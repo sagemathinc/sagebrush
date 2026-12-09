@@ -14,6 +14,7 @@ import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wa
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
 import { pollInterrupt } from "./ops";
+import { ndLuFactors } from "./nd";
 
 const { T, raise, tuple } = Obj;
 const F64 = () => toDtype("float64");
@@ -70,6 +71,47 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number
   const [A] = mat(a);
   const L = lu(A, n);
   return { sign: L.sign, d: L.lu, s: n + 1 };
+}
+
+// MATLAB's dense LU of the m x n A (row-major), as lib/_matlab.py lu_ forms it and reference LAPACK's dgetf2 does:
+// partial pivoting on the first largest magnitude in the column, the multipliers by the pivot's reciprocal when the
+// pivot is at least the smallest normal number and by division below it, each row update a - l*u (two roundings);
+// past an exactly zero pivot, on to the next column. The packed factors (L's multipliers below the diagonal, U on
+// and above), the row order (perm[i]: A's row now at row i), the permutation's sign, and the first zero pivot's
+// column (1-based), 0 if none.
+const SFMIN = 2.2250738585072014e-308;
+function luMatlab(A: Float64Array, m: number, n: number): { lu: Float64Array; perm: number[]; sign: number; info: number } {
+  const a = Float64Array.from(A), k = Math.min(m, n);
+  const perm = Array.from({ length: m }, (_, i) => i);
+  let sign = 1, info = 0;
+  for (let j = 0; j < k; j++) {
+    let p = j, big = Math.abs(a[j * n + j]);
+    for (let i = j + 1; i < m; i++) {
+      const v = Math.abs(a[i * n + j]);
+      if (v > big) {
+        big = v;
+        p = i;
+      }
+    }
+    if (p !== j) {
+      for (let c = 0; c < n; c++) [a[j * n + c], a[p * n + c]] = [a[p * n + c], a[j * n + c]];
+      [perm[j], perm[p]] = [perm[p], perm[j]];
+      sign = -sign;
+    }
+    const d = a[j * n + j];
+    if (d === 0) {
+      if (!info) info = j + 1;
+      continue;
+    }
+    const recip = Math.abs(d) >= SFMIN, r = 1 / d;
+    for (let i = j + 1; i < m; i++) {
+      const l = recip ? a[i * n + j] * r : a[i * n + j] / d;
+      a[i * n + j] = l;
+      for (let c = j + 1; c < n; c++) a[i * n + c] = a[i * n + c] - l * a[j * n + c];
+    }
+    if ((j & 15) === 15) pollInterrupt();
+  }
+  return { lu: a, perm, sign, info };
 }
 
 function linalgError(msg: string): never {
@@ -2358,6 +2400,50 @@ newBuiltinModule("_nplinalg", (m) => {
     const rc = gecon(L.lu, n, anorm);
     const X = luSolve(L, n, Bv, bc);
     return tuple([out(X, [n, bc]), rc > 0 && rc < 2.220446049250313e-16 ? 4 : 1, 0, structure, rc]);
+  });
+  // MATLAB's lu, det and eigs' shift-invert (lib/_matlab.py lu_factors): the m x n real A's factors as luMatlab
+  // forms them, (LU, perm, sign, info). A finite square A from LU_ND_MIN rows on engine/nd's blocked dgetrf (the
+  // same pivot rule; the blocked schedule rounds differently, within about 1e-15: @sagebrush's ruling, Dec 8, as
+  // MATLAB's own blocked LAPACK does).
+  fn("lu_factors", (a: NDArray) => {
+    const [m, n] = dims(a);
+    if (a.ndim !== 2) raise(T.ValueError, "lu_factors: A must be a matrix");
+    const nd = m === n && m >= LU_ND_MIN && useNd();
+    // (A as contiguous float64, the working copy and the output; on engine/nd, A and the work in the module's
+    // memory and its scratch)
+    work(4 * m * n + (nd ? ndScratch() : 0), "lu");
+    const N = nd ? ndLuFactors(view(a), n) : null;
+    if (N) {
+      let info = 0;
+      if (N.singular) for (let j = 0; j < n && !info; j++) if (N.lu[j * n + j] === 0) info = j + 1;
+      return tuple([out(N.lu, [m, n]), out(N.perm, [m]), N.sign, info]);
+    }
+    const [A] = mat(a);
+    const L = luMatlab(A, m, n);
+    return tuple([out(L.lu, [m, n]), out(L.perm, [m]), L.sign, L.info]);
+  });
+  // X = A \ B from lu_factors' factors of a square A (LU, perm) and B (n x r): B's rows in perm's order, then L's
+  // and U's substitutions, column by column
+  fn("lu_solve", (lu: NDArray, perm: NDArray, b: NDArray) => {
+    const [n] = dims(lu), [br, r] = dims(b);
+    if (br !== n || perm.ndim !== 1 || perm.shape[0] !== n) raise(T.ValueError, "lu_solve: the factors and B must have as many rows");
+    work(n * n + 3 * n * r + n, "lu_solve");
+    const [F] = mat(lu), [B] = mat(b), P = ascontig(perm.dt.name === "float64" ? perm : npcopy(perm, F64())).data;
+    const X = new Float64Array(n * r);
+    for (let i = 0; i < n; i++) for (let j = 0; j < r; j++) X[i * r + j] = B[P[i] * r + j];
+    for (let j = 0; j < r; j++) {
+      for (let i = 1; i < n; i++) {
+        let s = X[i * r + j];
+        for (let c = 0; c < i; c++) s -= F[i * n + c] * X[c * r + j];
+        X[i * r + j] = s;
+      }
+      for (let i = n - 1; i >= 0; i--) {
+        let s = X[i * r + j];
+        for (let c = i + 1; c < n; c++) s -= F[i * n + c] * X[c * r + j];
+        X[i * r + j] = s / F[i * n + i];
+      }
+    }
+    return out(X, [n, r]);
   });
   fn("inv", (a: NDArray) => {
     // (as det's, and the identity, the solution and the output)

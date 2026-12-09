@@ -110,6 +110,13 @@ def _dense_lu(M):
     (perm, LU), or None when a pivot is exactly zero (M singular); a matrix
     of tiny but nonzero numbers is not singular"""
     n = M.shape[0]
+    if M.dtype.kind == "f":
+        # (the engine's factors from 16 rows, solved by its own substitutions: lib/_matlab.py _lu_engine)
+        from _matlab import _lu_engine
+        f = _lu_engine(M, np.float64)
+        if f is not None:
+            LU, perm, _sign, info = f
+            return None if info else ("engine", LU, perm.astype(np.float64))
     U = np.array(M, dtype=float)
     perm = np.arange(n)
     for j in range(n):
@@ -130,6 +137,10 @@ def _lu_solve(lu, b):
         # (real factors: a complex right-hand side's real and imaginary parts
         # solved each, so that a complex Ritz vector keeps its imaginary part)
         return _lu_solve(lu, np.real(b)) + 1j * _lu_solve(lu, np.imag(b))
+    if len(lu) == 3:
+        import _nplinalg
+        _, LU, P = lu
+        return _nplinalg.lu_solve(LU, P, np.array(b, dtype=float).reshape((-1, 1))).reshape(-1)
     perm, U = lu
     n = U.shape[0]
     x = np.array(b, dtype=float)[perm]

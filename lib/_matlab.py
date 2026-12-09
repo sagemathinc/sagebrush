@@ -7852,6 +7852,16 @@ def det_(x):
         return 1.0
     if M.dtype.kind == "c":
         return complex(np.linalg.det(M))
+    # (the engine's factors: P's sign, then U's diagonal multiplied in order, as below; 0 at a zero pivot)
+    f = _lu_engine(M.astype(np.float64), np.float64)
+    if f is not None:
+        LU, _perm, sign, info = f
+        if info:
+            return 0.0
+        d = 1.0 if sign > 0 else -1.0
+        for k in range(LU.shape[0]):
+            d = d * LU[k, k]
+        return float(d)
     # (LU with partial pivoting, the multipliers by the pivot's reciprocal,
     # as LAPACK computes them: det(magic(3)) is -360 exactly)
     U = M.astype(np.float64).copy()
@@ -8088,6 +8098,18 @@ def svd_(nargout, x, *args):
     return [_unmat(U), _unmat(S), _unmat(np.conj(Vh.T))]
 
 
+def _lu_engine(A, dt):
+    """the engine's dense LU of a real double A (src/runtime/numpy_linalg.ts lu_factors: the factors lu_ forms,
+    bit for bit, below 256 rows; engine/nd's blocked dgetrf for a square A from 256, within about 1e-15) as (LU,
+    perm, sign, info), or None where lu_'s own elimination runs: single, complex, an Inf or NaN (whose pivots
+    are the elimination's own), or fewer than 16 rows or columns (the engine audit's crossover, Dec 8)"""
+    if dt is not np.float64 or min(A.shape) < 16 or not np.all(np.isfinite(A)):
+        return None
+    import _nplinalg
+    LU, perm, sign, info = _nplinalg.lu_factors(np.ascontiguousarray(A, dtype=np.float64))
+    return LU, perm.astype(np.intp), int(sign), int(info)
+
+
 @_bi("lu")
 def lu_(nargout, x, *args):
     """lu as documented for an m-by-n matrix, real or complex: Gaussian
@@ -8116,24 +8138,38 @@ def lu_(nargout, x, *args):
     sfmin = 1.1754943508222875e-38 if single else 2.2250738585072014e-308
     m, n = A.shape
     k = min(m, n)
-    U = np.array(A, dtype=dt)
-    L = np.zeros((m, k), dtype=dt)
-    perm = list(range(m))
-    for j in range(k):
-        p = int(np.argmax(np.abs(U[j:, j]))) + j
-        if p != j:
-            U[[j, p], :] = U[[p, j], :]
-            L[[j, p], :j] = L[[p, j], :j]
-            perm[j], perm[p] = perm[p], perm[j]
-        L[j, j] = 1.0
-        if U[j, j] != 0:
-            recip = abs(U[j, j]) >= sfmin
-            r = (np.ones(1, dtype=dt) / U[j, j])[0] if recip else None
-            for i in range(j + 1, m):
-                L[i, j] = U[i, j] * r if recip else U[i, j] / U[j, j]
-                U[i, j + 1:] = U[i, j + 1:] - L[i, j] * U[j, j + 1:]
-                U[i, j] = 0.0
-    U = U[:k, :]
+    f = _lu_engine(A, dt)
+    if f is not None:
+        # (the packed factors split as the elimination below leaves them: below an exactly zero pivot, U keeps
+        # its column's zeros, signed as they were, and L has +0)
+        LU, perm_a, _sign, _info = f
+        U = np.triu(LU[:k, :])
+        L = np.tril(LU[:, :k], -1)
+        for j in range(k):
+            if LU[j, j] == 0:
+                U[j + 1:, j] = LU[j + 1:k, j]
+                L[j + 1:, j] = 0.0
+        L[np.arange(k), np.arange(k)] = 1.0
+        perm = [int(i) for i in perm_a]
+    else:
+        U = np.array(A, dtype=dt)
+        L = np.zeros((m, k), dtype=dt)
+        perm = list(range(m))
+        for j in range(k):
+            p = int(np.argmax(np.abs(U[j:, j]))) + j
+            if p != j:
+                U[[j, p], :] = U[[p, j], :]
+                L[[j, p], :j] = L[[p, j], :j]
+                perm[j], perm[p] = perm[p], perm[j]
+            L[j, j] = 1.0
+            if U[j, j] != 0:
+                recip = abs(U[j, j]) >= sfmin
+                r = (np.ones(1, dtype=dt) / U[j, j])[0] if recip else None
+                for i in range(j + 1, m):
+                    L[i, j] = U[i, j] * r if recip else U[i, j] / U[j, j]
+                    U[i, j + 1:] = U[i, j + 1:] - L[i, j] * U[j, j + 1:]
+                    U[i, j] = 0.0
+        U = U[:k, :]
     if nargout <= 1:
         Y = np.zeros((m, n), dtype=dt)
         Y[:k, :] = U
