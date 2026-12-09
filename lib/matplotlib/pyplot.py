@@ -2563,7 +2563,7 @@ class Axes:
                 tops[k] = [a + b for a, b in zip(tops[k - 1], tops[k])]
             if density:
                 total = _pairwise_sum(tops[-1], float)
-                tops = [[(c / widths[i]) / total for i, c in enumerate(row)] for row in tops]
+                tops = [[_hist_fdiv(_hist_fdiv(c, widths[i]), total) for i, c in enumerate(row)] for row in tops]
         if cumulative:
             back = isinstance(cumulative, numbers.Number) and cumulative < 0
             order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
@@ -2684,10 +2684,7 @@ class Axes:
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
             # total is IEEE's inf or nan, not an error)
-            def fdiv(a, b):
-                if b:
-                    return a / b
-                return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
+            fdiv = _hist_fdiv
             # (the total as NumPy's sum of its counts: exact for integers, else its pairwise sum, in float32 for
             # float32 weights; the widths are float32 differences for float32 edges, divided by in double)
             if wkind == "i":
@@ -3863,7 +3860,8 @@ class Axes:
         or legend(labels), legend(handles, labels), legend(handles=...),
         as matplotlib's; its entries are those of the moment it is called,
         each artist as it is then.  fontsize= (points or a named size) or
-        prop={'size': ...} sizes the entries.  Returns the Legend
+        prop={'size': ...} sizes the entries, title_fontsize= or
+        title_fontproperties={'size': ...} the title.  Returns the Legend
         (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
         if len(args) == 1:
@@ -3887,6 +3885,10 @@ class Axes:
             entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
+        title_fontsize, title_prop = kw.pop("title_fontsize", None), kw.pop("title_fontproperties", None)
+        if title_fontsize is not None and title_prop is not None:
+            raise ValueError("title_fontsize and title_fontproperties can't be specified at the same time. "
+                             "Only use one of them. ")
         if prop is not None and not (isinstance(prop, dict) and set(prop) <= {"size"}):
             # (font properties other than the size: refused, rather than drawn without them)
             kw["prop" if not isinstance(prop, dict) else "prop " + ", ".join(sorted(set(prop) - {"size"}))] = prop
@@ -3934,10 +3936,16 @@ class Axes:
         else:
             size = _font_size(fontsize if fontsize is not None else rcParams.get("legend.fontsize", "medium"))
         pad = None if pad is None else float(pad) * size * PT  # (in font sizes: the legend's own)
+        # (the title's size, as matplotlib's Legend takes it: title_fontproperties' size, title_fontsize, else
+        # rcParams["legend.title_fontsize"] (None: rcParams["font.size"]))
+        from matplotlib.legend import _title_size
+        default = rcParams.get("legend.title_fontsize")
+        tsize = _title_size(title_prop, default) if title_prop is not None else \
+            _font_size(title_fontsize if title_fontsize is not None else default)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
         leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
-                     None if anchor is None else tuple(anchor), pad, size)
+                     None if anchor is None else tuple(anchor), pad, size, tsize)
         self.__dict__["_legend_obj"] = leg
         return leg
 
@@ -4035,7 +4043,9 @@ class Axes:
                     (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=False)
         if kw:
             raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kw)))
-        return tuple(self._xlim()) + tuple(self._ylim())
+        # (four values whatever the getters return, as matplotlib's: a getter overridden to return a tuple subclass
+        # with its own + still gives (xmin, xmax, ymin, ymax))
+        return (*self.get_xlim(), *self.get_ylim())
 
     def set(self, **kw):
         for k, v in kw.items():
@@ -5236,6 +5246,13 @@ def _quiver_single(du, dv):
         return d.kind == "b" or (d.kind in "iu" and d.itemsize <= ints) or (d.kind == "f" and d.itemsize <= 4) or \
             (d.kind == "c" and d.itemsize <= 8)
     return fits(dv, 0) and fits(du, 2) and dv.kind != "b"
+
+
+def _hist_fdiv(a, b):
+    """a / b as IEEE's: a zero b gives nan (0 / 0, nan / 0) or a signed inf, not an error, as NumPy's divide."""
+    if b:
+        return a / b
+    return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
 
 
 def _pairwise_sum(vals, rnd):
