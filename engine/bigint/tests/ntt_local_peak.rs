@@ -283,6 +283,8 @@ fn another_thread_allocating_does_not_reach_a_measurement() {
 #[cfg(not(feature = "num-backend"))]
 #[test]
 fn gcd_and_xgcd_peaks_within_their_bounds() {
+    // (gcd and xgcd poll Stop: never while peak_within_64n_plus_8m has one armed)
+    let _hooks = INTERRUPT_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
     use dashu_base::BitTest;
     use dashu_int::UBig;
     use sagebrush_bigint::hgcd::{gcd, gcd_peak_bytes, xgcd, xgcd_peak_bytes};
