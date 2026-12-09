@@ -302,7 +302,7 @@ print(_sbraster.loaded())
   assert.equal(out, "False\nTrue\n");
 });
 
-test("what PNG output and imread do not do is an error, and a character the font lacks is named", () => {
+test("what PNG output and imread do not do is an error", () => {
   const out = py(`
 import io, matplotlib.pyplot as plt
 plt.plot([1, 2])
@@ -312,11 +312,6 @@ for kw in [dict(format="pdf"), dict(format="jpg"), dict(bbox_inches=[0, 0, 1, 1]
         print("no error", kw)
     except NotImplementedError as e:
         print("NotImplementedError", e)
-plt.title("\\u3042 and \\u2603")
-try:
-    plt.savefig(io.BytesIO())
-except NotImplementedError as e:
-    print("NotImplementedError", e)
 for f in [${file("x.jpg", Buffer.from("\xff\xd8\xff\xe0 a JPEG", "latin1"))}, "http://example.com/a.png"]:
     try:
         plt.imread(f)
@@ -337,11 +332,32 @@ except SyntaxError as e:
     "NotImplementedError savefig: bbox_inches=[0, 0, 1, 1] is not implemented in Sagebrush",
     "NotImplementedError savefig: orientation is not implemented in Sagebrush",
     "NotImplementedError savefig: metadata for SVG is not implemented in Sagebrush",
-    "NotImplementedError savefig: PNG output in Sagebrush supports Latin-1, Greek and common math symbols, and this figure has 'あ' (U+3042), '☃' (U+2603); save it as SVG (a .svg file name) to keep them",
     "NotImplementedError imread: Sagebrush reads PNG files only, and this file is not",
     "ValueError Please open the URL for reading and pass the result to Pillo",
     "NotImplementedError imread: Sagebrush reads PNG files only, and this file is not one (.jpeg)",
     "SyntaxError not a PNG file",
+    "",
+  ].join("\n"));
+});
+
+test("a PNG of text the font lacks is written, with matplotlib's missing-glyph warning for each character (#6094)", () => {
+  const out = py(`
+import io, warnings, matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.set_title("\\u6f22\\u5b57 and \\u2603 \\u6f22")
+b = io.BytesIO()
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    fig.savefig(b, format="png")
+for x in w:
+    print(x.category.__name__, x.message)
+print(b.getvalue()[:8] == b"\\x89PNG\\r\\n\\x1a\\n")
+`);
+  assert.equal(out, [
+    "UserWarning Glyph 28450 (\\N{CJK UNIFIED IDEOGRAPH-6F22}) missing from font(s) DejaVu Sans.",
+    "UserWarning Glyph 23383 (\\N{CJK UNIFIED IDEOGRAPH-5B57}) missing from font(s) DejaVu Sans.",
+    "UserWarning Glyph 9731 (\\u2603) missing from font(s) DejaVu Sans.",
+    "True",
     "",
   ].join("\n"));
 });

@@ -43,10 +43,21 @@ def figure_png(svg, width_in, height_in, dpi, background, text):
                          % (w, h, MAX_AXIS, MAX_PIXELS))
     png, missing = _sbraster.render(svg, dpi / 100.0, w, h, background, float(dpi), text)
     if missing:
-        chars = ", ".join("%r (U+%04X)" % (c, ord(c)) for c in missing)
-        raise NotImplementedError("savefig: PNG output in Sagebrush supports Latin-1, Greek and common math symbols, "
-                                  "and this figure has %s; save it as SVG (a .svg file name) to keep them" % chars)
+        import warnings
+        for c in missing:
+            warnings.warn("Glyph %d (%s) missing from font(s) DejaVu Sans." % (ord(c), _glyph_name(c)), UserWarning, stacklevel=3)
     return png
+
+
+def _glyph_name(c):
+    """How matplotlib's missing-glyph warning names a character
+    (c.encode("ascii", "namereplace")): \\N{...} for a CJK unified ideograph (whose name is
+    algorithmic), else the \\x, \\u or \\U escape (Sagebrush has no table of
+    the other characters' names)."""
+    o = ord(c)
+    if 0x4E00 <= o <= 0x9FFF or 0x3400 <= o <= 0x4DBF or 0x20000 <= o <= 0x2A6DF:
+        return "\\N{CJK UNIFIED IDEOGRAPH-%04X}" % o
+    return "\\x%02x" % o if o < 0x100 else "\\u%04x" % o if o < 0x10000 else "\\U%08x" % o
 
 
 def _url_scheme(s):
