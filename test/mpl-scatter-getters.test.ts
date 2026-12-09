@@ -94,3 +94,38 @@ test("scatter's rc defaults, review rows: color= and edge aliases win, 'FACE', D
     "",
   ].join("\n"));
 });
+
+test("scatter review round 2: edge color sequences through the aliases, line markers of NaN size, hollow markers (#4051)", () => {
+  const code = [
+    "import io, re, warnings",
+    "import numpy as np",
+    "import matplotlib.pyplot as plt",
+    "def svg(fig):",
+    "    b = io.StringIO(); fig.savefig(b, format='svg'); return b.getvalue()",
+    "for k in [dict(edgecolor=['red', 'lime']), dict(ec=np.array([[1, 0, 0, 1], [0, 1, 0, 1.]])), dict(edgecolor=[])]:",
+    "    fig, ax = plt.subplots()",
+    "    pc = ax.scatter([1, 2], [1, 2], c='blue', **k)",
+    "    print(pc.get_edgecolors().tolist(), re.findall(r'<circle [^>]*stroke=\"([^\"]*)\"', svg(fig)))",
+    "for fmt in ('svg', 'png'):",
+    "    fig, ax = plt.subplots(); ax.plot([1, 2], [1, 2], 'o-', color='blue', markersize=float('nan'))",
+    "    b = io.BytesIO(); fig.savefig(b, format=fmt); print(fmt, len(b.getvalue()) > 0)",
+    "with plt.rc_context({'markers.fillstyle': 'none'}):",
+    "    with warnings.catch_warnings(record=True) as w:",
+    "        warnings.simplefilter('always')",
+    "        pc = plt.scatter([1], [2], c='blue', edgecolor='red')",
+    "    print(pc.get_edgecolors().tolist(), [x.category.__name__ for x in w])",
+    "fig, ax = plt.subplots()",
+    "ax.scatter([1, 2], [1, 2], s=400, c=[0, 1], alpha=[0.25, 0.75], edgecolor=(1, 0, 0, 0.5), linewidths=4)",
+    "print(re.findall(r'<circle [^>]*stroke=\"([^\"]*)\"', svg(fig)))",
+  ].join("\n");
+  assert.equal(run(["-c", code]), [
+    "[[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] ['#ff0000', '#00ff00']",
+    "[[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]] ['#ff0000', '#00ff00']",
+    "[] []",
+    "svg True",
+    "png True",
+    "[[0.0, 0.0, 1.0, 1.0]] ['UserWarning']",
+    "['rgba(255, 0, 0, 0.25)', 'rgba(255, 0, 0, 0.75)']",
+    "",
+  ].join("\n"));
+});

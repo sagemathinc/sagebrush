@@ -803,6 +803,10 @@ class Points(Primitive):
 
     def svg(self, P):
         o = self.options
+        r = o.get("size", 3.5)
+        if o.get("finite_size") and o.get("sizes") is None and not math.isfinite(r):
+            # (scatter's: as matplotlib's drawing refuses a marker size that isn't finite)
+            raise ValueError("a marker size must be finite, not %r" % (r,))
         # (a step line's markers at its data points, not its steps' corners)
         mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
         return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
@@ -822,8 +826,6 @@ def _edge_css(edge):
 def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None):
     # (ew: the edge's width, matplotlib's linewidths; 0.8 unless given; edge one color, or a list of one per point)
     ew = 0.8 if ew is None else abs(ew)
-    if sizes is None and not math.isfinite(r):  # (as matplotlib's drawing refuses a marker size that isn't finite)
-        raise ValueError("a marker size must be finite, not %r" % (r,))
     out = []
     many = isinstance(color, list)
     edges = isinstance(edge, list)
