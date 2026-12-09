@@ -215,7 +215,9 @@ export const LATEX_LAZY = {
 //  323,172 / 110,132), + 64)
 // (337,705 raw / 115,961 gzip: Dec 7 2026, R0 above on its merge with master 9e09a708, after the clean-room TikZ
 //  (#5731): 337,641 / 115,897 measured on the shipped build (+11,342 / +4,371 over master's 326,299 / 111,526), + 64)
-export const LATEX_CAPS = { raw: 337705, gzip: 115961 };
+// (338,382 raw / 116,190 gzip: Dec 9 2026, beamer's columns as a talk writes them: [T], [b], [c] read, and the short form
+//  \column{width}: 338,318 / 116,126 measured on the shipped build (+677 / +229 over master's 337,641 / 115,897), + 64)
+export const LATEX_CAPS = { raw: 338382, gzip: 116190 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

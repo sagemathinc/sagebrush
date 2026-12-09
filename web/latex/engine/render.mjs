@@ -70,6 +70,9 @@ function cssDim(s) {
   v = Math.max(-2000, Math.min(2000, v * pt));
   return (u === "em" || u === "ex") ? (parseFloat(m[1]).toFixed(3) + u) : v.toFixed(2) + "pt";
 }
+// (a beamer column's width: a length, or a bare number, what is left of 0.5\textwidth once \textwidth has expanded to
+//  nothing in the preview: a share of the frame's width)
+const colWidth = (t) => (/^\s*(?:\d+\.?\d*|\.\d+)\s*$/.test(t) ? Math.max(0, Math.min(100, parseFloat(t) * 100)).toFixed(2) + "%" : cssDim(t) || "auto");
 const dimPt = (s) => { const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px)?/.exec(String(s)); if (!m) return null; const k = { pt: 1, bp: 1.00375, pc: 12, mm: 2.84528, cm: 28.4528, in: 72.27, px: 0.75, em: 10, ex: 4.3 }[m[2] || "pt"]; const v = parseFloat(m[1]) * k; return Number.isFinite(v) ? Math.max(-5000, Math.min(5000, v)) : null; };
 
 // ------------------------------------------------------------------ events -> tree
@@ -833,14 +836,34 @@ class Renderer {
         const b = flow.open("div", ' class="multicols" style="column-count:' + k + '"'); this.walk(n.kids.slice((o ? j2 : j) + 1), c2, flow); flow.close(b); return;
       }
       // (beamer: columns side by side, each a minipage of its width)
-      case "columns": { const b = flow.open("div", ' class="bcols" style="display:flex;gap:1em;align-items:flex-start"'); this.walk(n.kids, c2, flow); flow.close(b); return; }
+      //  [T] or [t] aligns their tops, [b] their bottoms, [c] (beamer's default) their middles; the other options (onlytextwidth,
+      //  totalwidth=) read and left. Each column a column environment, or beamer's short form: \column[pos]{width}, to the
+      //  next \column or the end
+      case "columns": {
+        const [o, j0] = this.opt(n.kids, -1), op = o ? this.str(o) : "";
+        const al = /(^|,)\s*[tT]\s*(,|$)/.test(op) ? "flex-start" : /(^|,)\s*b\s*(,|$)/.test(op) ? "flex-end" : "center";
+        const b = flow.open("div", ' class="bcols" style="display:flex;gap:1em;align-items:' + al + '"');
+        const kids = n.kids.slice(j0 + 1), at = [];
+        for (let k = 0; k < kids.length; k++) if (this.csName(kids[k]) === "column") at.push(k);
+        if (!at.length) this.walk(kids, c2, flow);
+        else {
+          this.walk(kids.slice(0, at[0]), c2, flow);
+          at.forEach((k, q) => {
+            let [po, j] = this.opt(kids, k); const [w, j2] = this.arg(kids, j);
+            const pos = po ? this.str(po).trim()[0] || "" : "";
+            const bc = flow.open("div", ' class="minipage' + (pos ? " va-" + esc(pos) : "") + '" style="width:' + colWidth(this.str(w)) + '"');
+            this.walk(kids.slice(j2 + 1, q + 1 < at.length ? at[q + 1] : kids.length), c2, flow); flow.close(bc);
+          });
+        }
+        flow.close(b); return;
+      }
       case "lrbox": { const [a, j] = this.arg(n.kids, -1); this.saveBox(a, () => this.inline(n.kids.slice(j + 1), c2)); return; }
       case "column":
       case "minipage": {
         let j = -1; let pos = "c"; let o;
         [o, j] = this.opt(n.kids, j); if (o) pos = this.str(o).trim()[0] || "c";
         [o, j] = this.opt(n.kids, j); [o, j] = this.opt(n.kids, j);
-        const [w, j2] = this.arg(n.kids, j); const width = cssDim(this.str(w)) || "100%";
+        const [w, j2] = this.arg(n.kids, j); const width = (env === "column" ? colWidth(this.str(w)) : cssDim(this.str(w))) || "100%";
         const b = flow.open("div", ' class="minipage va-' + esc(pos) + '" style="width:' + width + '"');
         this.walk(n.kids.slice(j2 + 1), c2, flow); flow.close(b); return;
       }
