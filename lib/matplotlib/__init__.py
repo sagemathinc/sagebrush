@@ -178,6 +178,21 @@ def _v_color(key, v):
     return v
 
 
+def _v_color_rc(key, v):
+    # (a color as an rc value, as matplotlib's validate_color reads one: hex digits without the '#', or the
+    # numbers of an RGB(A) tuple in one string, comma separated)
+    if isinstance(v, str):
+        from matplotlib.colors import to_rgba
+        for c in ("#" + v, v.split(",") if "," in v else None):
+            try:
+                c = c if isinstance(c, str) else tuple(float(f) for f in c)
+                to_rgba(c)
+                return c
+            except (ValueError, TypeError):
+                pass
+    return _v_color(key, v)
+
+
 def _v_color_or_auto(key, v):
     return v if v == "auto" else _v_color(key, v)
 
@@ -374,12 +389,15 @@ _VALIDATE = {
     "axes.linewidth": _v_float, "lines.linewidth": _v_float, "grid.linewidth": _v_float, "grid.alpha": _v_float,
     "axes.grid": _v_bool, "axes.axisbelow": _v_axisbelow, "grid.linestyle": _v_linestyle,
     "axes.prop_cycle": _v_cycle, "figure.figsize": _v_figsize, "axes.titlelocation": _v_titleloc,
+    "patch.edgecolor": _v_color_rc, "patch.force_edgecolor": _v_bool, "patch.linewidth": _v_float,
 }
 
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
 # (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
-_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
+# (the patch keys are drawn for matplotlib.patches shapes only, not bars yet: a style that sets them still says so)
+_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation", "patch.edgecolor", "patch.force_edgecolor",
+                                  "patch.linewidth"}) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
 }

@@ -1107,6 +1107,11 @@ def _handle_artist(p):
                    label=o.get("label_given", o.get("label")))
         # (the colors set as the patch had them, not checked again: one past 1 under its alpha stays as given)
         r._face, r._edge = face, edge
+        # (the defaults the patch had when drawn, not those in rcParams now: a shape drawn without an edge has none)
+        if edge is None:
+            r._edge_rc = None
+        if o.get("thickness") is not None:
+            r._lw_rc = float(o["thickness"])
         r._prim = p
         return r
     if p.kind == "axline":
@@ -1180,7 +1185,7 @@ def _patch_prim(p, face_default):
             "box_patch": isinstance(p, _PRect)}
     if edge is not None:
         opts["edgecolor"] = edge
-        opts["thickness"] = float(p._lw) if p._lw is not None else 1.0
+        opts["thickness"] = p.get_linewidth()
         if p._alpha is not None:
             opts["edge_alpha"] = p._alpha
     return Polygon([v[0] for v in vs], [v[1] for v in vs], **opts)
