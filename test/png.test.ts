@@ -374,6 +374,26 @@ print([(str(x.message), x.filename == __file__) for x in w], len(b.getvalue()) >
   ].join("\n"));
 });
 
+test("where sys._getframe can't verify the stack (as on Bun), a PNG with missing glyphs is still written, with the warning (#6094)", () => {
+  const out = py(`
+import io, sys, warnings, matplotlib.pyplot as plt
+def no_frames(*a):
+    raise AttributeError("sys._getframe is not available on this JavaScript engine (frames can't be verified)")
+plt.title("\\u6587")
+b = io.BytesIO()
+saved = sys._getframe
+sys._getframe = no_frames
+try:
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        plt.savefig(b, format="png")
+finally:
+    sys._getframe = saved
+print([str(x.message) for x in w], b.getvalue()[:8] == b"\\x89PNG\\r\\n\\x1a\\n")
+`);
+  assert.equal(out, "['Glyph 25991 (\\\\N{CJK UNIFIED IDEOGRAPH-6587}) missing from font(s) DejaVu Sans.'] True\n");
+});
+
 test("savefig(bbox_inches='tight') cuts the figure to what it draws, padded by pad_inches, a legend outside it included", () => {
   const out = py(`
 import io, struct

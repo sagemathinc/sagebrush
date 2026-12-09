@@ -47,9 +47,15 @@ def figure_png(svg, width_in, height_in, dpi, background, text):
         import warnings
         # (attributed to the first caller outside matplotlib and Sagebrush's
         # plotting modules, as matplotlib's warning is: plt.savefig's too)
-        level, frame = 2, sys._getframe(1)
-        while frame.f_back is not None and _internal(frame.f_globals.get("__name__", "")):
-            level, frame = level + 1, frame.f_back
+        level = 2
+        try:
+            frame = sys._getframe(1)
+            while frame.f_back is not None and _internal(frame.f_globals.get("__name__", "")):
+                level, frame = level + 1, frame.f_back
+        except (AttributeError, RuntimeError):
+            # (where the runtime can't verify the stack, as on JavaScriptCore:
+            # warnings.warn attributes it to <sys> there, as lib/warnings.py does)
+            level = 2
         for c in missing:
             warnings.warn("Glyph %d (%s) missing from font(s) DejaVu Sans." % (ord(c), _glyph_name(c)), UserWarning, stacklevel=level)
     return png
