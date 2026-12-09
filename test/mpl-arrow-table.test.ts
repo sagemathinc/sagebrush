@@ -270,13 +270,18 @@ test("review row: a non-Cell assigned to a table named as Matplotlib names it (#
 from matplotlib.table import Table
 fig, ax = plt.subplots(); t = Table(ax)
 class D: pass
-for v in ('x', None, 1.5, D()):
+class DisplayModule(str):
+    def __format__(self, spec): return "formatted_module"
+class E: pass
+E.__module__ = DisplayModule("display_module")
+for v in ('x', None, 1.5, D(), E()):
     def f(): t[4, 4] = v
     print(tr(f))
 `);
   assert.equal(out, [
     "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a str",
-    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a NoneType",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a None",
     "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a float",
-    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a __main__.D", ""].join("\n"));
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a __main__.D",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a formatted_module.E", ""].join("\n"));
 });
