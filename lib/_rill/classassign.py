@@ -31,8 +31,10 @@ def _method_call(call, value, double):
     elif len(vals) == 1 and nm is None:
         shown = RVector(value.type, vals)
     elif value.type in ("character", "logical", "double", "complex"):
+        # (several elements break as a vector's, also after the last one; a named one, c(y = "z"), as a call's, R 4.5.3)
         from .fmt import VectorCall
-        shown = VectorCall(sym("c"), [(None if nm is None else nm.data[k], RVector(value.type, [e])) for k, e in enumerate(vals)])
+        shown = (VectorCall if len(vals) > 1 else Lang)(
+            sym("c"), [(None if nm is None else nm.data[k], RVector(value.type, [e])) for k, e in enumerate(vals)])
     else:
         return None
     return Lang(sym(name), [(None, sym("*tmp*")), *target.args[1:], ("value", shown)])
@@ -82,10 +84,10 @@ def class_value(sess, x, value, call, double=False):
                 # f <- factor(c("NaN", "a")); f[2] <- NaN is level "NaN")
                 quiet = {k for k, e in enumerate(value.data) if e is not None and e != e}
             if value.type == "complex":
-                # (a complex NaN ("NaN+0i") is NA, with no warning, R 4.5.3, even with a level "NaN")
+                # (a complex NaN likewise by its text, "NaN+0i" or "1+NaNi", with no warning where no level is it,
+                # R 4.5.3: never the level "NaN")
                 from .values import cplx_parts
-                labels = [None if any(p is not None and p != p for p in cplx_parts(e)) else s
-                          for e, s in zip(value.data, labels)]
+                quiet = {k for k, e in enumerate(value.data) if any(p is not None and p != p for p in cplx_parts(e))}
         else:
             raise NotSupported("[<- of a factor with this kind of value")
         where = {s: k + 1 for k, s in reversed(list(enumerate(levels)))}

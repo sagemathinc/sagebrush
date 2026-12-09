@@ -103,3 +103,13 @@ g <- factor(c("x", "a")); g[2] <- NaN; print(as.integer(g))
 #-- factor-assign-complex-nan-is-na
 f <- factor(c("NaN", "a", "1")); f[2:3] <- complex(real = NaN, imaginary = 0); print(as.integer(f))
 f <- factor(c("NaN", "a", "1")); f[2:3] <- complex(real = 1, imaginary = NaN); print(as.integer(f))
+#-- factor-assign-complex-nan-matches-its-text
+f <- factor(c("NaN+0i", "a", "1+NaNi")); f[1] <- complex(real = NaN, imaginary = 0); f[[2]] <- complex(real = 1, imaginary = NaN); print(as.integer(f))
+g <- factor(c("NaN", "a")); g[1] <- complex(real = NaN, imaginary = 0); print(as.integer(g))
+h <- factor(c("NA", "a")); h[1] <- NA_complex_; print(as.integer(h))
+#-- factor-assign-warning-call-named-scalar
+f <- factor(c("a", "b")); f[[1]] <- c(y = paste(rep("z", 70), collapse = "")); as.integer(f)
+#-- factor-assign-warning-call-named-scalar-single-bracket
+f <- factor(c("a", "b")); f[1] <- c(y = paste(rep("z", 70), collapse = "")); as.integer(f)
+#-- factor-assign-warning-call-named-pair-long-last
+f <- factor(c("a", "b")); v <- c(y = "a", w = paste(rep("z", 70), collapse = "")); f[seq_along(v)] <- v; as.integer(f)

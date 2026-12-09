@@ -185,6 +185,30 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1]  3 NA NA\n[1]  3 NA NA\n"
+  },
+  {
+   "id": "factor-assign-complex-nan-matches-its-text",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 1 1\n[1] NA  1\n[1] NA  1\n"
+  },
+  {
+   "id": "factor-assign-warning-call-named-scalar",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[[<-.factor`(`*tmp*`, 1, value = c(y = \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\")) :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA  2\n"
+  },
+  {
+   "id": "factor-assign-warning-call-named-scalar-single-bracket",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1, value = c(y = \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\")) :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] NA  2\n"
+  },
+  {
+   "id": "factor-assign-warning-call-named-pair-long-last",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, seq_along(v), value = c(y = \"a\", w = \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\" :\n  invalid factor level, NA generated\n",
+   "stdout": "[1]  1 NA\n"
   }
  ],
  "file": "rill-tests/fac/test_1.R",
