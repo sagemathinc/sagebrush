@@ -14,3 +14,115 @@ const expected = "no argument (-0.1, 2.1, -0.2, 4.2) (-0.1, 2.1, -0.2, 4.2)\nlis
 test("Axes.axis returns the limits as Matplotlib's: no argument, a list, keywords, the string options, errors", () => {
   assert.equal(run([TEST + "mpl_axis_limits_cases.py"]), expected);
 });
+
+// A string limit: Matplotlib converts it through the axis's units (a category's position: set_xlim("1", "10") gives
+// (0.0, 1.0)), never parsing it as a number. Sagebrush has no category units on an axis, so it refuses the limit
+// rather than read "10" as 10.0, and leaves the limits as they were (#4137).
+test("a string limit to set_xlim, set_ylim or axis is refused, not parsed as a number", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+for label, f in [("axis", lambda ax: ax.axis(["1", "10", "2", "20"])),
+                 ("set_xlim", lambda ax: ax.set_xlim("1", "10")),
+                 ("set_xlim pair", lambda ax: ax.set_xlim(("1", 10))),
+                 ("set_ylim top", lambda ax: ax.set_ylim(top="20")),
+                 ("set_ylim bytes", lambda ax: ax.set_ylim(0, b"20")),
+                 ("set_xlim numpy str", lambda ax: ax.set_xlim(0, np.str_("10"))),
+                 ("pyplot xlim", lambda ax: plt.xlim(xmax="10"))]:
+    fig, ax = plt.subplots()
+    ax.plot([0, 2], [0, 4])
+    try:
+        out = f(ax)
+    except Exception as e:
+        out = "%s: %s" % (type(e).__name__, e)
+    print(label, out, tuple(round(float(v), 6) for v in ax.get_xlim() + ax.get_ylim()))
+    plt.close(fig)
+`], { encoding: "utf8" });
+  const lims = "(-0.1, 2.1, -0.2, 4.2)";
+  const refused = (a: string, t: string) =>
+    `NotImplementedError: set_${a}lim: a limit of ${t} (matplotlib's unit conversion: categories) is not supported by Sagebrush's matplotlib ${lims}`;
+  assert.equal(out, [
+    "axis " + refused("x", "str"),
+    "set_xlim " + refused("x", "str"),
+    "set_xlim pair " + refused("x", "str"),
+    "set_ylim top " + refused("y", "str"),
+    "set_ylim bytes " + refused("y", "bytes"),
+    "set_xlim numpy str " + refused("x", "str_"),
+    "pyplot xlim " + refused("x", "str"),
+    "",
+  ].join("\n"));
+});
+
+// Numeric x limits with text y limits given to axis(): refused before either axis changes, so the x limits, both
+// autoscale flags and an Axes sharing x stay as they were (review of #7077: x had been set before y was refused).
+test("axis() with numeric x and text y limits changes neither axis", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+for label, f in [("list", lambda ax: ax.axis([1, 10, "2", "20"])),
+                 ("keywords", lambda ax: ax.axis(xmin=1, xmax=10, ymax="20")),
+                 ("pyplot", lambda ax: plt.axis([1, 10, 2, b"20"]))]:
+    fig, (ax, other) = plt.subplots(2, sharex=True)
+    ax.plot([0, 2], [0, 4])
+    other.plot([0, 2], [0, 4])
+    plt.sca(ax)
+    try:
+        out = f(ax)
+    except Exception as e:
+        out = type(e).__name__
+    print(label, out, tuple(round(float(v), 6) for v in ax.get_xlim() + ax.get_ylim()),
+          ax.get_autoscalex_on(), ax.get_autoscaley_on(), tuple(round(float(v), 6) for v in other.get_xlim()),
+          other.get_autoscalex_on())
+    plt.close(fig)
+`], { encoding: "utf8" });
+  const kept = "NotImplementedError (-0.1, 2.1, -0.2, 4.2) True True (-0.1, 2.1) True";
+  assert.equal(out, ["list " + kept, "keywords " + kept, "pyplot " + kept, ""].join("\n"));
+});
+
+// axis() calls set_xlim and set_ylim themselves, so a subclass's own may convert text limits; a refusal after x was
+// set (a text pair given as ymin, alone in a list or from a generator) puts both axes and an Axes sharing x back as
+// they were (review round 2 of #7077).
+test("axis() keeps a subclass's set_ylim and puts the limits back when set_ylim refuses", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+r = lambda v: tuple(round(float(x), 6) for x in v)
+
+
+class Named(plt.Axes):
+    def set_ylim(self, bottom=None, top=None, **kw):
+        names = {"low": 2, "high": 20}
+        return super().set_ylim(names.get(bottom, bottom), names.get(top, top), **kw)
+
+
+fig, ax = plt.subplots()
+ax.__class__ = Named
+ax.plot([0, 2], [0, 4])
+print("subclass", r(ax.axis([1, 10, "low", "high"])))
+for label, f in [("ymin pair", lambda ax: ax.axis(xmin=1, xmax=10, ymin=("2", "20"))),
+                 ("ymin generator", lambda ax: ax.axis(xmin=1, xmax=10, ymin=(v for v in ("2", "20")))),
+                 ("nan x, text y", lambda ax: ax.axis([float("nan"), 10, "2", "20"]))]:
+    fig, (ax, other) = plt.subplots(2, sharex=True)
+    ax.plot([0, 2], [0, 4])
+    other.plot([0, 2], [0, 4])
+    try:
+        out = f(ax)
+    except Exception as e:
+        out = type(e).__name__
+    print(label, out, r(ax.get_xlim() + ax.get_ylim()), ax.get_autoscalex_on(), ax.get_autoscaley_on(),
+          r(other.get_xlim()), other.get_autoscalex_on())
+    plt.close(fig)
+`], { encoding: "utf8" });
+  const kept = "(-0.1, 2.1, -0.2, 4.2) True True (-0.1, 2.1) True";
+  assert.equal(out, [
+    "subclass (1.0, 10.0, 2.0, 20.0)",
+    "ymin pair NotImplementedError " + kept,
+    "ymin generator NotImplementedError " + kept,
+    "nan x, text y ValueError " + kept,
+    "",
+  ].join("\n"));
+});

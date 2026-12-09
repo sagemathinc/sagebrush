@@ -1218,9 +1218,18 @@ def _lim_args(axis, lo, hi, kw):
             raise TypeError("Cannot pass both '%s' and '%s'" % (names[1], names[3]))
         hi = vmax
     for v in (lo, hi):
+        _text_lim(axis, v)
         if isinstance(v, Real) and not math.isfinite(v):
             raise ValueError("Axis limits cannot be NaN or Inf")
     return lo, hi, auto, emit
+
+
+def _text_lim(axis, v):
+    """A str or bytes limit refused: matplotlib converts it through the axis's units, a category's position, never
+    parsing it as a number; Sagebrush's axes have no category units, so it is refused rather than read as one."""
+    if isinstance(v, (str, bytes)):
+        raise NotImplementedError("set_%slim: a limit of %s (matplotlib's unit conversion: categories) is not "
+                                  "supported by Sagebrush's matplotlib" % (axis, type(v).__name__))
 
 
 def _lim_result(log, given, kept, view):
@@ -4036,11 +4045,24 @@ class Axes:
                 limits = {"x": tuple(arg[0:2]), "y": tuple(arg[2:4])}
             else:
                 limits = {a: (kw.pop(a + "min", None), kw.pop(a + "max", None)) for a in ("x", "y")}
-            for a, (lo, hi) in limits.items():
-                # (a limit given turns that axis's autoscaling off, as matplotlib's; none given leaves the axis as it
-                # is, autoscaling on with the Axes sharing it)
-                if lo is not None or hi is not None:
-                    (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=False)
+            # (a text limit refused by set_ylim after set_xlim took its limits: every Axes sharing either axis put
+            # back as it was, so the refusal changes neither axis; set_xlim and set_ylim themselves are called, as
+            # matplotlib's, so a subclass's own may convert such limits)
+            saved = [(ax, dict(ax.__dict__), dict(ax._opts)) for ax in {id(ax): ax for a in ("x", "y")
+                                                                        for ax in self._group(a)}.values()]
+            try:
+                for a, (lo, hi) in limits.items():
+                    # (a limit given turns that axis's autoscaling off, as matplotlib's; none given leaves the axis
+                    # as it is, autoscaling on with the Axes sharing it)
+                    if lo is not None or hi is not None:
+                        (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=False)
+            except NotImplementedError:
+                for ax, d, o in saved:
+                    ax.__dict__.clear()
+                    ax.__dict__.update(d)
+                    ax._opts.clear()
+                    ax._opts.update(o)
+                raise
         if kw:
             raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kw)))
         # (four values whatever the getters return, as matplotlib's: a getter overridden to return a tuple subclass
