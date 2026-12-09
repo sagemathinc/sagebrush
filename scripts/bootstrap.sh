@@ -5,6 +5,8 @@
 #
 #   scripts/bootstrap.sh            # install what's missing, then check the system's own prerequisites
 #   scripts/bootstrap.sh --check    # only say what's missing
+#   scripts/bootstrap.sh --build    # only what `make` (a build of the CLI) needs (with --check: only say what): Node, pnpm, bun and Rust, and of
+#                                   # the system's own prerequisites git, curl, xz, make and a C compiler
 #
 # What it can't install without root (a C compiler, git, the browser's system libraries) it names, with the exact
 # command to install it, and exits 1. Linux (x86-64, arm64) and macOS (Apple silicon, Intel).
@@ -25,14 +27,18 @@ ci_python_ubuntu() {
   elif ((major == 2 && minor >= 35)); then echo 22.04; fi
 }
 host_glibc() { getconf GNU_LIBC_VERSION 2> /dev/null | awk '{print $2}'; }
-CHECK=0
+CHECK=0 BUILD=0
 case "${1:-}" in
   --python-build) ci_python_ubuntu "${2:-}"; exit 0 ;;
-  --check) CHECK=1 ;;
   --env) echo "$T/env.sh"; exit 0 ;;
-  "") ;;
-  *) echo "usage: scripts/bootstrap.sh [--check | --env]" >&2; exit 2 ;;
 esac
+for a in "$@"; do
+  case "$a" in
+    --check) CHECK=1 ;;
+    --build) BUILD=1 ;;
+    *) echo "usage: scripts/bootstrap.sh [--build] [--check] | --env" >&2; exit 2 ;;
+  esac
+done
 
 os=$(uname -s) arch=$(uname -m)
 case "$os/$arch" in
@@ -59,7 +65,10 @@ else
   #  then the fonts and X server the browser tests use)
   need_cmd() { command -v "$1" > /dev/null || { missing+=("$1"); pkgs+=("$2"); }; }
   need_cmd git git; need_cmd curl "curl ca-certificates"; need_cmd unzip unzip; need_cmd xz xz-utils
-  need_cmd make build-essential; need_cmd cc build-essential; need_cmd pkg-config pkg-config; need_cmd Xvfb xvfb; need_cmd patchelf patchelf
+  need_cmd make build-essential; need_cmd cc build-essential
+  # (a build needs only those; the tests' browser and CI's Python need the rest)
+  if ((BUILD == 0)); then
+  need_cmd pkg-config pkg-config; need_cmd Xvfb xvfb; need_cmd patchelf patchelf
   libs=$( (ldconfig -p 2> /dev/null || /sbin/ldconfig -p 2> /dev/null) | awk '{print $1}')
   for x in libglib-2.0.so.0:libglib2.0-0 libnspr4.so:libnspr4 libnss3.so:libnss3 libdbus-1.so.3:libdbus-1-3 \
     libatk-1.0.so.0:libatk1.0-0 libatk-bridge-2.0.so.0:libatk-bridge2.0-0 libcups.so.2:libcups2 libexpat.so.1:libexpat1 \
@@ -76,6 +85,7 @@ else
     grep -qi 'dejavu' <<< "$fonts" || { missing+=("DejaVu fonts"); pkgs+=(fonts-dejavu); }
   else
     missing+=("fonts"); pkgs+=(fontconfig fonts-liberation fonts-dejavu)
+  fi
   fi
   if [ -n "${missing[0]+x}" ]; then
     echo "bootstrap: missing from this system: ${missing[*]}" >&2
@@ -101,6 +111,10 @@ stamp() { echo "$2" > "$T/.stamp-$1"; }
 todo=()
 have node "$NODE_VERSION" || todo+=(node)
 have bun "$BUN_VERSION" || todo+=(bun)
+if ((BUILD)); then
+  have rust "$RUST_TOOLCHAIN" || todo+=(rust)
+  have pnpm "$PNPM_VERSION" || todo+=(pnpm)
+else
 have deno "$DENO_VERSION" || todo+=(deno)
 have uv "$UV_VERSION" || todo+=(uv)
 have python "$PYTHON_VERSION+rpath" || todo+=(python)
@@ -110,10 +124,12 @@ have pnpm "$PNPM_VERSION" || todo+=(pnpm)
 # (Linux x86-64: Google Chrome stable, as CI's runner image installs it; elsewhere Chrome for Testing at CHROME_VERSION)
 [ "$os/$arch" = Linux/x86_64 ] && CHROME_KIND=google-chrome-stable || CHROME_KIND="cft-$CHROME_VERSION"
 have chrome "$CHROME_KIND" || todo+=(chrome)
+fi
 # (a whole build is tens of GB: cargo's target, the browsers, the pnpm store; said now, not halfway)
 free_gb() { df -Pk "$1" | awk 'NR == 2 {print int($4 / 1048576)}'; }
 mkdir -p "$T"
-NEED_GB=${SAGEBRUSH_NEED_GB:-40}
+# (a build alone: the engine's cargo target and the pnpm store)
+if ((BUILD)); then NEED_GB=${SAGEBRUSH_NEED_GB:-10}; else NEED_GB=${SAGEBRUSH_NEED_GB:-40}; fi
 for d in "$T" "$ROOT"; do
   g=$(free_gb "$d")
   if [ "$g" -lt "$NEED_GB" ]; then
@@ -207,7 +223,9 @@ for t in ${todo[@]+"${todo[@]}"}; do
       # (rustup-init of a pinned rustup release: the archive, never dist/, which moves with each release)
       fetch "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$TRIPLE/rustup-init" "https://static.rust-lang.org/rustup/archive/$RUSTUP_VERSION/$TRIPLE/rustup-init.sha256" rustup-init "RUSTUP_SHA256_$(echo "$TRIPLE" | tr - _)"
       chmod 0755 rustup-init
-      RUSTUP_HOME="$T/rustup" CARGO_HOME="$T/cargo" ./rustup-init -y -q --no-modify-path --profile minimal \
+      # (a system Rust, /usr/bin/cargo say, is no concern of ours: this toolchain is used by PATH from env.sh, so
+      #  rustup's warning about another installation is skipped)
+      RUSTUP_INIT_SKIP_PATH_CHECK=yes RUSTUP_HOME="$T/rustup" CARGO_HOME="$T/cargo" ./rustup-init -y -q --no-modify-path --profile minimal \
         --default-toolchain "$RUST_TOOLCHAIN" -t wasm32-unknown-unknown -c clippy -c rustfmt
       rm -f rustup-init
       stamp rust "$RUST_TOOLCHAIN" ;;
@@ -290,5 +308,5 @@ if [ "$os" = Linux ] && [ -n "$chrome" ]; then
     exit 1
   fi
 fi
-[ -n "$chrome" ] || { echo "bootstrap: Chrome for Testing isn't under $T/chrome" >&2; exit 1; }
+((BUILD)) || [ -n "$chrome" ] || { echo "bootstrap: Chrome for Testing isn't under $T/chrome" >&2; exit 1; }
 echo "bootstrap: ready ($T). In your shell: . \"$T/env.sh\""

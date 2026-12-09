@@ -443,6 +443,15 @@ try {
   ok(c.status === 1 && /to install into .*: node bun deno uv python rust pnpm pydeps chrome/.test(c.stdout), `--check on an empty tools dir: everything to install, nothing installed (${c.stdout.trim()})`);
   ok(bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "999999" }).stderr.includes("GB free"), "too little disk is said before anything is installed");
   ok(bs(["--frob"]).status === 2, "a bad argument is refused");
+  // (`make`'s bootstrap: only what a build of the CLI needs, and rustup's check of another Rust on PATH skipped)
+  const b2 = bs(["--build", "--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "0" });
+  ok(/to install into .*: node bun rust pnpm$/m.test(b2.stdout), `--build installs only node, bun, rust and pnpm (${b2.stdout.trim()} ${b2.stderr.trim().split("\n").pop()})`);
+  const bsSrc = readFileSync(join(ROOT, "scripts/bootstrap.sh"), "utf8");
+  ok(/RUSTUP_INIT_SKIP_PATH_CHECK=yes [^\n]*rustup-init -y/.test(bsSrc), "rustup-init runs with its PATH check skipped (no warning wall over a system Rust)");
+  // (`make` is the build: its launcher's native engine is loaded only with the sha256 of the addon just built)
+  const mk = readFileSync(join(ROOT, "Makefile"), "utf8"), bld = readFileSync(join(ROOT, "scripts/build.sh"), "utf8");
+  ok(/^\.DEFAULT_GOAL := build$/m.test(mk) && /^build: bootstrap-build$/m.test(mk) && /^all: bootstrap$/m.test(mk) && /^help:$/m.test(mk), "make's default target is the build; make all and make help exist");
+  ok(/SAGEBRUSH_ADDON=%q SAGEBRUSH_ADDON_SHA256=%s/.test(bld) && /createHash\("sha256"\)/.test(bld) && /running on WebAssembly/.test(bld), "the launcher sets the addon's path and sha256, or says it runs on WebAssembly");
   // (CI's CPython build by the host's glibc: Debian 12's 2.36 takes 22.04's, which needs 2.35; 2.39 and newer 24.04's)
   const pick = (g) => bs(["--python-build", g]).stdout.trim();
   ok(pick("2.36") === "22.04" && pick("2.35") === "22.04" && pick("2.39") === "24.04" && pick("2.43") === "24.04" && pick("2.34") === "" && pick("x") === "", "CI's CPython build is chosen by the host's glibc; too old a glibc falls back to uv's");
