@@ -17,6 +17,7 @@ cut), are not in the subset.
 import numpy as np
 
 from ._pd_column import Column
+from ._pd_datetime import Timestamp
 from ._pd_index import Index
 
 __all__ = ["Interval", "IntervalDtype", "IntervalIndex"]
@@ -41,6 +42,10 @@ class Interval(object):
         if closed not in _CLOSED:
             raise ValueError("invalid option for 'closed': %s" % (closed,))
         if not (_number(left) and _number(right)):
+            # (pandas' own error for ends that are not numbers, Timestamps or Timedeltas: bools, strings, None, ...;
+            # Timestamp ends are valid in pandas but not in the subset)
+            if not all(_number(v) or isinstance(v, Timestamp) for v in (left, right)):
+                raise ValueError("Only numeric, Timestamp and Timedelta endpoints are allowed when constructing an Interval.")
             raise _refuse("Interval of %s and %s ends (numbers only)" % (type(left).__name__, type(right).__name__))
         if not left <= right:
             raise ValueError("left side of interval must be <= right side")
