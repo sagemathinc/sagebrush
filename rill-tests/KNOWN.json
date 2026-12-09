@@ -130,6 +130,16 @@
    "reason": "aggregate() of a factor with a summary FUN: refused until the summaries give a factor R's result (#3563; A3)",
    "sha256": "29c5871c4a0f56104a4a6097f07df4847be075a5a5d843a4c40f7571c5b9c57c"
   },
+  "rill-tests/dplyr/test_1.R#error-filter-top-level": {
+   "class": "not-implemented",
+   "reason": "rlang's backtrace after a top-level dplyr error (dplyr's internal call tree; the error's own lines match): not in phase D",
+   "sha256": "904d4a3f8adc28a03a8be28acda66433433f4e975f3c7f54715553a14240a62f"
+  },
+  "rill-tests/dplyr/test_1.R#library-tidyverse": {
+   "class": "not-implemented",
+   "reason": "readr, forcats, lubridate, purrr, stringr are beyond phase D: the banner lists the packages Rill attaches and names the rest (rlead's ruling, Dec 7 2026)",
+   "sha256": "79a4e0198cff9e173c3976e0fd7200eea70d1e091e61a9628a34a23f2b884bc2"
+  },
   "rill-tests/df/test_1.R#df-13": {
    "class": "not-implemented",
    "reason": "colMeans() and sapply() (A3: apply family)",
