@@ -109,6 +109,7 @@ class Poly3DCollection(ScalarMappable):
         self._clip = bool(axlim_clip)
         self._label = "" if label is None else str(label)
         self.axes = None
+        self._2d = None  # (the projected colors, as last drawn or first read: _project)
 
     # (the colors)
     def _face_colors(self):
@@ -169,18 +170,26 @@ class Poly3DCollection(ScalarMappable):
             return [colors[i] for i in order]
         return list(colors)
 
+    def _project(self, order=None):
+        """the face and edge colors as Matplotlib's 2-D collection holds them after the projection, kept (in an
+        Axes) until the next draw: as Matplotlib's, the first read projects them, and set_facecolor, set_alpha, a
+        new array or view change what is read only once drawn"""
+        if order is None:
+            order, _ = self._order()
+        fc = self._per_face(self._face_colors(), order)
+        ec = self._edge_colors()
+        ec = ec if self._ec != "face" and len(ec) == 1 else (self._per_face(ec, order) if ec else [])
+        if self.axes is not None:
+            self._2d = (fc, ec)
+        return fc, ec
+
     def get_facecolor(self):
-        order, _ = self._order()
-        return _array(self._per_face(self._face_colors(), order))
+        return _array((self._2d if self._2d is not None and self.axes is not None else self._project())[0])
 
     get_facecolors = get_facecolor
 
     def get_edgecolor(self):
-        order, _ = self._order()
-        ec = self._edge_colors()
-        if self._ec != "face" and len(ec) == 1:
-            return _array(ec)
-        return _array(self._per_face(ec, order) if ec else [])
+        return _array((self._2d if self._2d is not None and self.axes is not None else self._project())[1])
 
     get_edgecolors = get_edgecolor
 
@@ -260,6 +269,7 @@ class Poly3DCollection(ScalarMappable):
         order, _ = self._order()
         shown = self._shown()
         fcs, ecs = self._per_face(self._face_colors(), order), self._per_face(self._edge_colors(), order)
+        self._project(order)
         out, run = [], None
         for k, i in enumerate(order):
             runs, closed = self._runs(shown[i])
