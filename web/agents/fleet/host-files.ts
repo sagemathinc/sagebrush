@@ -236,7 +236,8 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
     let at = 0;
     for (const c of chunks) { all.set(c, at); at += c.length; }
     let text: string | null;
-    try { text = new TextDecoder("utf-8", { fatal: true }).decode(all); } catch { text = null; }
+    // (a BOM kept as text, so a save writes it back)
+    try { text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(all); } catch { text = null; }
     return { entry: first.entry, text, big: false };
   }
 

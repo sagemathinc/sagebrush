@@ -100,11 +100,11 @@ const call0 = async (verb, params) => {
       const g = stages.get(st.id); stages.delete(st.id);
       if (g.base !== undefined && rev(p) !== g.base) fail("conflict", entry(p));
       const all = new Uint8Array(g.parts.reduce((n, x) => n + x.length, 0)); let at = 0; for (const x of g.parts) { all.set(x, at); at += x.length; }
-      disk.set(p, new TextDecoder().decode(all)); revs.set(p, "r" + tick++);
+      disk.set(p, new TextDecoder("utf-8", { ignoreBOM: true }).decode(all)); revs.set(p, "r" + tick++);
       return entry(p);
     }
     check();
-    disk.set(p, new TextDecoder().decode(u)); revs.set(p, "r" + tick++);
+    disk.set(p, new TextDecoder("utf-8", { ignoreBOM: true }).decode(u)); revs.set(p, "r" + tick++);
     return entry(p);
   }
   fail("bad_form");
@@ -421,6 +421,17 @@ try {
   await until(() => ev("rows().includes('/mixed.py')"));
   await ev("row('/mixed.py').click()");
   check(await until(() => ev("errText().includes('mixed line endings')")), "a file mixing CRLF and LF opens read-only: " + (await ev("errText()")));
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+  // (a UTF-8 BOM survives an edit)
+  await ev("(hostWrite('/bom.py', '\\ufeffx = 1\\n'), btn('Show hidden').click(), 1)");
+  await ev("btn('Show hidden').click()");
+  await until(() => ev("rows().includes('/bom.py')"));
+  await ev("row('/bom.py').click()");
+  await until(() => ev("!!ta() && !ta().readOnly && ta().value.includes('x = 1')"));
+  await ev("(type(ta().value.replace('1', '2')), btn('Save').click(), 1)");
+  await until(() => ev("st() === 'Saved'"));
+  check((await ev("disk.get('/bom.py')")) === "\ufeffx = 2\n", "a UTF-8 BOM survives an edit: " + JSON.stringify(await ev("disk.get('/bom.py')")));
   await ev("btn('Files').click()");
   await until(() => ev("rows().includes('/train.py')"));
   // (512 KiB of characters JSON escapes: read and saved within the stream's cap, base64 both ways)
