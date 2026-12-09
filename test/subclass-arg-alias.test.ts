@@ -32,3 +32,22 @@ print(complex(z) is z, complex.__new__(complex, z) is z, type(complex.__new__(C,
     "",
   ].join("\n"));
 });
+
+// (frozenset is not one of the allocator's bases; a frozenset subclass's comparison and iteration hit a separate,
+// pre-existing RecursionError, filed apart)
+test("each base the allocator covers: the subclass instance has its own type, the value and hash, the caller's object is unchanged", () => {
+  const out = py(`
+for base, v in ((complex, 1.5 - 2j), (complex, complex(float("inf"), -0.0)), (bytes, b"ab"), (tuple, (1, 2))):
+    S = type("S", (base,), {})
+    h = hash(v)
+    s = S(v)
+    print(base.__name__, type(v).__name__, type(s).__name__, s == v, hash(s) == h, hash(v) == h, s is v, repr(v))
+`);
+  assert.equal(out, [
+    "complex complex S True True True False (1.5-2j)",
+    "complex complex S True True True False (inf-0j)",
+    "bytes bytes S True True True False b'ab'",
+    "tuple tuple S True True True False (1, 2)",
+    "",
+  ].join("\n"));
+});

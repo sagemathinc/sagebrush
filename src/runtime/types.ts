@@ -4717,7 +4717,8 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = []) {
   // arguments, as complex(z) gives z itself, a copy of it, so the caller's object keeps its type and value)
   const adopt = (cls: any, o: any, args: any[]) => {
     if (cls === P) return o;
-    if (args.includes(o)) o = Object.assign(Object.create(Object.getPrototypeOf(o)), o);
+    // (every own property, non-enumerable and Symbol-keyed ones too, so no hidden slot or cache is dropped)
+    if (args.includes(o)) o = Object.create(Object.getPrototypeOf(o), Object.getOwnPropertyDescriptors(o));
     Object.setPrototypeOf(o, cls.$ctor!.prototype);
     return o;
   };
