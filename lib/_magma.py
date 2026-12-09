@@ -5819,6 +5819,8 @@ def _str1(v, indent, col, tail):
         raise MagmaError("printing a tuple or record holding a matrix over a finite field is not supported yet")
     if isinstance(v, _MOrder):
         return v._str(col, indent, tail), True
+    if isinstance(v, MTuple) and not _making_string() and not _IN_REC[0] and _SPRINT[0] is None and _order_tuple(v):
+        return _order_tuple_str(v, col, indent, tail), True
     if getattr(v, "_magma_nowrap", False):
         return _inline(v), False
     if isinstance(v, MTuple) and any(_multiline(p) for p in v):
@@ -5935,6 +5937,120 @@ def _cont_words(pieces):
                 cur += ch
     words.append((cur, False, at))
     return words
+
+
+def _order_tuple(v, depth=0):
+    """Whether the tuple v (its tuples too) holds a maximal order, laid out by _order_tuple_str; None where it holds
+    what that layout doesn't model (kept on the general path): a value printed over several lines, a polynomial or
+    permutation of its own (its printer's continuation, _extra), or a string with a newline."""
+    if depth >= _PRINT_DEPTH_MAX:
+        return None  # (past the printing depth: the general path, which refuses it)
+    found = False
+    for p in v:
+        if isinstance(p, MTuple):
+            sub = _order_tuple(p, depth + 1)
+            if sub is None:
+                return None
+            found = found or sub
+        elif isinstance(p, _MOrder):
+            found = True
+        elif _multiline(p) or _extra(p) or "\n" in _inline(p, True):
+            return None
+    return found
+
+
+def _order_tuple_tokens(v, out):
+    """The tuple's text as tokens (text, kind): "w" a word the output stream lays out (_flow), "p0" and "p" an
+    equation order's polynomial's first and later terms, "r0" and "r" an order of index > 1's; "<", ">" and ", "
+    stuck to the words they follow or precede ("<" put on the next token, after this returns). An order alone
+    (not a tuple): its tokens without the brackets."""
+    alone = isinstance(v, _MOrder)
+    if not alone:
+        out.append(["<", "<"])
+    for k, p in enumerate([v] if alone else v):
+        if isinstance(p, MTuple) and _order_tuple(p):
+            _order_tuple_tokens(p, out)
+        elif isinstance(p, _MOrder):
+            head, f, rest = p._parts()
+            out.extend([w, "w"] for w in head.split(" "))
+            if p._is_equation_order():
+                terms = f.split(" ")
+                out.append([terms[0], "p0"])
+                out.extend([t, "p"] for t in terms[1:])
+            else:
+                terms = f.split(" ")
+                out.append([terms[0], "r0"])
+                out.extend([t, "r"] for t in terms[1:])
+            out.extend([w, "w"] for w in rest.split(" "))
+        else:
+            out.extend([w, "w"] for w in _inline(p, True).split(" "))
+        if not alone and k < len(v) - 1:
+            out.append([",", ","])
+    if not alone:
+        out.append([">", ">"])
+
+
+def _order_tuple_str(v, col, indent, tail):
+    """A tuple holding maximal orders laid out as Magma 2.18-5 prints it (#1760): its words by the output stream
+    (_flow: a word that would cross column WIDTH starts a new line at the tuple's indentation), an equation
+    order's polynomial by its own printer, which continues a term that doesn't fit 4 further in (and starts its
+    first term at the indentation when the line before it is full), and an order of index > 1's polynomial
+    written where it falls, the stream's column counted again from its end (Magma's line counter restarts
+    there). Measured against Magma 2.18-5 as a black box: strings, integers and orders before an order, nested
+    tuples and sequences of tuples."""
+    raw = []
+    _order_tuple_tokens(v, raw)
+    toks, glue = [], ""
+    for text, kind in raw:
+        if kind == "<":
+            glue += "<"
+        elif kind in (",", ">"):
+            toks[-1][0] += text
+        else:
+            toks.append([glue + text, kind])
+            glue = ""
+    toks[-1][0] += tail
+    out, c, off, space = [], indent if col is None else col, 0, False
+    for k, (text, kind) in enumerate(toks):
+        s = c - off
+        last = k == len(toks) - 1
+        if kind == "w":
+            if space and s < WIDTH:
+                out.append(" ")
+                c, s = c + 1, s + 1
+            t = _flow([(text, False)], s, indent, indent)
+            out.append(t)
+            c, off = (len(t) - t.rfind("\n") - 1, 0) if "\n" in t else (c + len(t), off)
+        elif kind in ("r0", "r"):
+            # (an order of index > 1's polynomial: written where it falls, counted from its first term; a term that
+            # doesn't fit continues 4 further in; the stream counts from its end)
+            if space:
+                out.append(" ")
+                c += 1
+            if kind == "r0":
+                off = c
+            elif c - off + len(text) > WIDTH:
+                out.append("\n" + " " * (indent + 4))
+                c, off = indent + 4, 0
+            out.append(text)
+            c += len(text)
+            if last or toks[k + 1][1] != "r":
+                off = c
+        else:
+            # (a term: the space before it where the line has room, kept at the line's end when it moves)
+            if space and s < WIDTH:
+                out.append(" ")
+                c, s = c + 1, s + 1
+            if kind == "p0" and s >= WIDTH:
+                out.append("\n" + " " * indent)
+                c, off = indent, 0
+            elif s + len(text) > WIDTH:
+                out.append("\n" + " " * (indent + 4))
+                c, off = indent + 4, 0
+            out.append(text)
+            c += len(text)
+        space = not last
+    return "".join(out)
 
 
 def _flow(chunks, first_col, cont, indent=None):
@@ -11554,8 +11670,11 @@ class _MOrder:
     def _str(self, col, indent, tail):
         """Laid out as Magma prints a maximal equation order past WIDTH
         columns (_pieces); under printf's %o without the polynomial's 4."""
-        if _making_string() or not self._is_equation_order() or _IN_REC[0]:
+        if _making_string() or _IN_REC[0] or (not self._is_equation_order() and _SPRINT[0] is not None):
             return repr(self) + tail
+        if not self._is_equation_order() and _SPRINT[0] is None:
+            # (an order of index > 1: its polynomial written where it falls, _order_tuple_str)
+            return _order_tuple_str(self, col, indent, tail)
         plus = 0 if _SPRINT[0] is not None else 4
         return _flow(_cont_words(self._pieces(indent, plus) + [(tail, indent)]), col, indent, indent)
 

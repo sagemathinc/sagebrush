@@ -2974,6 +2974,24 @@ const MAGMA_ROW_FILES: string[] = require("node:fs").readdirSync(MAGMA_ROW_DIR)
   .filter((f: string) => f.endsWith(".js") && !f.startsWith("_")).sort();
 for (const f of MAGMA_ROW_FILES) require(require("node:path").join(MAGMA_ROW_DIR, f));
 
+test("a tuple holding a maximal order is refused past the printing depth as any other value is: 101 levels refused, 100 printed (review of #6584)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "Q<u> := PolynomialRing(Integers()); O := MaximalOrder(NumberField(u^3 - 2));\n" +
+    "t := <1>; for i in [1..98] do t := <t>; end for; print <<O, t>>;\n" +
+    "s := [1]; for i in [1..99] do s := [s]; end for; print <O, s>;\n" +
+    "t := <1>; for i in [1..97] do t := <t>; end for; print <<O, t>>;\nprint \"end\";\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.signal, null, r.stderr);
+  assert.equal(r.stdout.split("printing a value nested more than 100 deep is not supported yet").length - 1, 2, r.stdout);
+  // (the 100 levels: the order's layout, 100 "<" in all)
+  const last = r.stdout.slice(r.stdout.lastIndexOf("not supported yet"));
+  assert.equal((last.match(/</g) ?? []).length, 100, r.stdout);
+  assert.match(r.stdout, /<<Maximal Equation Order with defining polynomial x\^3 - 2 over its ground order,\n/);
+  assert.match(r.stdout, /\nend\n$/);
+  assert.doesNotMatch(r.stdout, /Traceback|RecursionError/);
+});
+
 test("every row file under test/magma/ is loaded, and every Magma test name is unique (the shards select by name)", () => {
   const { readFileSync, readdirSync } = require("node:fs");
   const { join } = require("node:path");
