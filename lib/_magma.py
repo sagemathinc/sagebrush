@@ -5940,8 +5940,9 @@ def _cont_words(pieces):
 
 
 def _order_tuple(v, depth=0):
-    """Whether the tuple v (its tuples too) holds a maximal order and nothing printed over several lines: laid out
-    by _order_tuple_str."""
+    """Whether the tuple v (its tuples too) holds a maximal order, laid out by _order_tuple_str; None where it holds
+    what that layout doesn't model (kept on the general path): a value printed over several lines, a polynomial or
+    permutation of its own (its printer's continuation, _extra), or a string with a newline."""
     if depth > _PRINT_DEPTH_MAX:
         return False
     found = False
@@ -5953,7 +5954,7 @@ def _order_tuple(v, depth=0):
             found = found or sub
         elif isinstance(p, _MOrder):
             found = True
-        elif _multiline(p):
+        elif _multiline(p) or _extra(p) or "\n" in _inline(p, True):
             return None
     return found
 
@@ -5967,7 +5968,7 @@ def _order_tuple_tokens(v, out):
     if not alone:
         out.append(["<", "<"])
     for k, p in enumerate([v] if alone else v):
-        if isinstance(p, MTuple):
+        if isinstance(p, MTuple) and _order_tuple(p):
             _order_tuple_tokens(p, out)
         elif isinstance(p, _MOrder):
             head, f, rest = p._parts()

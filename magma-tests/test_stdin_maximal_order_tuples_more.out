@@ -1,0 +1,337 @@
+<<>, Maximal Equation Order with defining polynomial x^3 - 2 over its ground 
+order>
+<1, <>, Maximal Equation Order with defining polynomial x^3 - 2 over its ground 
+order>
+<<1, <>>, Maximal Equation Order with defining polynomial x^3 - 2 over its 
+ground order>
+<Maximal Equation Order with defining polynomial x^3 - 2 over its ground order, 
+"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\
+b">
+<x^30 + 6*x^29 + 2*x^28 + 5*x^23 + 2*x^22 + 3*x^21 + 5*x^16 + 2*x^15 + 3*x^14 + 
+    3*x^9 + 4*x^8 + 6*x^7 + 4*x^2 + 3*x + 1, Maximal Equation Order with 
+defining polynomial x^3 - 2 over its ground order>
+<x^30 + 6*x^29 + 2*x^28 + 5*x^23 + 2*x^22 + 3*x^21 + 5*x^16 + 2*x^15 + 3*x^14 + 
+    3*x^9 + 4*x^8 + 6*x^7 + 4*x^2 + 3*x + 1, 1>
+<Maximal Equation Order with defining polynomial x^3 - 2 over its ground order, 
+x^30 + 6*x^29 + 2*x^28 + 5*x^23 + 2*x^22 + 3*x^21 + 5*x^16 + 2*x^15 + 3*x^14 + 
+    3*x^9 + 4*x^8 + 6*x^7 + 4*x^2 + 3*x + 1>
+<"", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"a", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining 
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining 
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining 
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining 
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining 
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining 
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining 
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining 
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining 
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining 
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with defining
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order with
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order 
+with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order 
+with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order 
+with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order 
+with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation Order
+with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation 
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation 
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation 
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation 
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation 
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "", Maximal Order of Equation Order with defining
+polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "a", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaa", Maximal Order of Equation Order with 
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaa", Maximal Order of Equation Order with
+defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaa", Maximal Order of Equation Order 
+with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaa", Maximal Order of Equation Order 
+with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaa", Maximal Order of Equation Order 
+with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaa", Maximal Order of Equation Order 
+with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaa", Maximal Order of Equation Order
+with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaa", Maximal Order of Equation 
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaa", Maximal Order of Equation 
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaa", Maximal Order of Equation 
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaa", Maximal Order of Equation 
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaa", Maximal Order of Equation 
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaa", Maximal Order of Equation
+Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of 
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order of
+Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order 
+of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order 
+of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal Order
+of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal 
+Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal 
+Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal 
+Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal 
+Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal 
+Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Maximal
+Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
+<Maximal Equation Order with defining polynomial x^6 + x^5 + x^4 + x^3 + x^2 + x
+    + 1 over its ground order, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 
+Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
+    390625*x^2 + 1953125*x + 39062500 over its ground order>
