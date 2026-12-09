@@ -73,7 +73,8 @@ show_tol("rosen maxcor", minimize(rosen, [1.3, 0.7, 0.8, 1.9, 1.2], method="L-BF
 show_tol("rosen maxls", minimize(rosen, [-1.2, 1.0], method="L-BFGS-B", jac=rosen_der, options={"maxls": 1}))
 show_tol("rosen gtol ftol", minimize(rosen, [-1.2, 1.0], method="L-BFGS-B", jac=rosen_der,
                                      options={"gtol": 1e-10, "ftol": 1e-14}))
-show("quad eps", minimize(quad, [3.0, -2.0], method="L-BFGS-B", options={"eps": 1e-6}))
+# (finite differences with a fixed eps: the gradient's last bit follows the oracle machine's BLAS kernels, so within a tolerance)
+show_tol("quad eps", minimize(quad, [3.0, -2.0], method="L-BFGS-B", options={"eps": 1e-6}), jatol=1e-4)
 show("quad tol", minimize(quad, [3.0, -2.0], method="L-BFGS-B", jac=quad_grad, tol=1e-12))
 show("maxcor 0", minimize(quad, [3.0, -2.0], method="L-BFGS-B", jac=quad_grad, options={"maxcor": 0}))
 
