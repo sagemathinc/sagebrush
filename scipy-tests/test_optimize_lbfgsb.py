@@ -170,3 +170,27 @@ for c in cases:
         print("no error")
     except ValueError as e:
         print("ValueError", e)
+
+# NumPy scalars as options, taken as setulb takes them (C ints and doubles): a float32 gtol compared as a double, an
+# int64 maxcor and int32 maxls, float32 ftol and eps; a non-integer maxcor refused
+c = 0.5 * (1 + 2 ** -26)
+show("gtol float32", minimize(lambda x: c * (x[0] + 1) ** 2, [0.0], jac=lambda x: np.array([2 * c * (x[0] + 1)]),
+                              method="L-BFGS-B", options={"gtol": np.float32(1)}))
+show("maxcor int64", minimize(quad, [3.0, -2.0], method="L-BFGS-B", jac=quad_grad,
+                              options={"maxcor": np.int64(3), "maxls": np.int32(5)}))
+show_tol("ftol eps float32", minimize(quad, [3.0, -2.0], method="L-BFGS-B",
+                                      options={"ftol": np.float32(1e-3), "eps": np.float32(1e-6)}), jatol=1e-4)
+for bad in (3.0, "3"):
+    try:
+        minimize(quad, [3.0, -2.0], method="L-BFGS-B", jac=quad_grad, options={"maxcor": bad})
+        print("no error")
+    except TypeError:
+        print("TypeError")
+# constraints=None, empty, and given (warned, then ignored)
+show("constraints None", minimize(quad, [3.0, -2.0], method="L-BFGS-B", jac=quad_grad, constraints=None))
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    minimize(quad, [3.0, -2.0], method="L-BFGS-B", jac=quad_grad, constraints=[{"type": "eq", "fun": lambda x: x[0]}])
+    minimize(quad, [3.0, -2.0], method="L-BFGS-B", jac=quad_grad, constraints=[])
+    minimize(quad, [3.0, -2.0], method="L-BFGS-B", jac=quad_grad, constraints={})
+print("constraints warnings", sorted(str(x.message) for x in w))

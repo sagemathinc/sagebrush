@@ -18,6 +18,7 @@ import warnings
 from warnings import warn
 from math import sqrt, fsum, nextafter, copysign
 from itertools import chain as _lb_chain
+from operator import index as _operator_index
 from collections import namedtuple
 import numpy as np
 from numpy import asarray
@@ -3703,9 +3704,11 @@ def _minimize_lbfgsb(fun, x0, args=(), jac=None, bounds=None, maxcor=10, ftol=2.
                      eps=1e-8, maxfun=15000, maxiter=15000, callback=None, maxls=20, finite_diff_rel_step=None,
                      workers=None, **unknown_options):
     _check_unknown_options(unknown_options)
-    m = maxcor
-    pgtol = gtol
-    factr = ftol / np.finfo(float).eps
+    # (the scalars as setulb receives them, C ints and doubles: a NumPy integer maxcor is an int, and a float32 gtol
+    # or ftol is compared as a double, not by NEP 50 at float32 with a projected-gradient norm rounded down to it)
+    m = _operator_index(maxcor)
+    pgtol = float(gtol)
+    factr = float(ftol / np.finfo(float).eps)
     x0 = np.asarray(x0).ravel()
     n, = x0.shape
     if m < 0:
@@ -3748,6 +3751,7 @@ def _minimize_lbfgsb(fun, x0, args=(), jac=None, bounds=None, maxcor=10, ftol=2.
             nbd[i] = bounds_map[L, U]
     if not maxls > 0:
         raise ValueError('maxls must be positive.')
+    maxls = _operator_index(maxls)
     x = np.array(x0, dtype=np.float64)
     f = np.array(0.0, dtype=np.float64)
     S = _LbState()
@@ -4025,6 +4029,18 @@ def _optimize_result_for_equal_bounds(fun, bounds, method, args=(), constraints=
 _PORTED = ('nelder-mead', 'cg', 'bfgs', 'l-bfgs-b')
 
 
+def _any_constraints(constraints):
+    # (np.any(constraints) as NumPy reads it: None, a dict or a sequence of dicts held as an object array, truthy
+    # when some element is; Sagebrush's np.any doesn't reduce object arrays)
+    if constraints is None:
+        return False
+    if isinstance(constraints, dict):
+        return bool(constraints)
+    if isinstance(constraints, (list, tuple)):
+        return any(bool(c) for c in constraints)
+    return bool(np.any(constraints))
+
+
 def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bounds=None, constraints=(), tol=None,
              callback=None, options=None):
     x0 = np.atleast_1d(np.asarray(x0))
@@ -4055,7 +4071,7 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         warn(f'Method {method} does not use Hessian information (hess).', RuntimeWarning, stacklevel=2)
     if meth not in ('newton-cg', 'trust-ncg', 'trust-constr', 'trust-krylov', '_custom') and hessp is not None:
         warn(f'Method {method} does not use Hessian-vector product information (hessp).', RuntimeWarning, stacklevel=2)
-    if meth not in ('cobyla', 'cobyqa', 'slsqp', 'trust-constr', '_custom') and np.any(constraints):
+    if meth not in ('cobyla', 'cobyqa', 'slsqp', 'trust-constr', '_custom') and _any_constraints(constraints):
         warn(f'Method {method} cannot handle constraints.', RuntimeWarning, stacklevel=2)
     if meth not in ('nelder-mead', 'powell', 'l-bfgs-b', 'cobyla', 'cobyqa', 'slsqp', 'tnc', 'trust-constr', '_custom') and bounds is not None:
         warn(f'Method {method} cannot handle bounds.', RuntimeWarning, stacklevel=2)
