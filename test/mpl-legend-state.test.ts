@@ -251,3 +251,25 @@ print(type(ax.legend().legend_handles[0].get_facecolor()[3]).__name__)`]);
     "int",
   ].join("\n") + "\n");
 });
+
+test("patch.facecolor: a 'none' cycle entry stays transparent; an rc color Sagebrush can't read breaks no setter or legend handle (#6946 review 2)", () => {
+  // (matplotlib 3.11.2, per the review: (0, 0, 0, 0) and no swatch fill under a ['none'] cycle; set_alpha and set_fill
+  // complete, drawn as their getters say (Sagebrush keeps the default it had: it reads no xkcd colors); a red patch's
+  // legend handle red)
+  const out = run(["-c", `import re
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+def swatch(fig):
+    return re.search(r'width="22" height="10"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1)
+with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["none"])}):
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((.25, .25), .5, .5, alpha=.5, label="R")); ax.legend()
+print(p.get_facecolor(), p._prim.options["color"], swatch(fig))
+fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1)); q = ax.add_patch(Rectangle((0, 0), 1, 1))
+fig2, ax2 = plt.subplots(); ax2.add_patch(Rectangle((0, 0), 1, 1, facecolor="red", label="R"))
+with mpl.rc_context({"patch.facecolor": "xkcd:sky blue"}):
+    p.set_alpha(.5); q.set_fill(False)
+    print(p.get_facecolor()[3], p._prim.options["alpha"], q.get_facecolor()[3], q._prim.options["fill"])
+    print(ax2.legend().legend_handles[0].get_facecolor())`]);
+  assert.equal(out, '(0.0, 0.0, 0.0, 0.0) none  fill="none" fill-opacity="0.5"\n0.5 0.5 0 False\n(1.0, 0.0, 0.0, 1.0)\n');
+});

@@ -59,6 +59,29 @@ def _frozen(c):
     return c
 
 
+def _rc_face_default():
+    """rcParams['patch.facecolor'] as a patch's default face: RGBA, or 'none' (a 'C<n>' whose cycle entry is
+    'none' too), transparent under any alpha, as matplotlib's"""
+    from matplotlib import rcParams
+    from matplotlib.colors import to_rgba, _cycle_colors
+    import re
+    fd = rcParams["patch.facecolor"]
+    if isinstance(fd, str) and re.fullmatch(r"C[0-9]+", fd):
+        cyc = _cycle_colors()
+        e = cyc[int(fd[1:]) % len(cyc)] if cyc else None
+        if isinstance(e, str) and e.lower() == "none":
+            return "none"
+    if isinstance(fd, str) and fd.lower() == "none":
+        return "none"
+    try:
+        return to_rgba(fd)
+    except ValueError:
+        if not (isinstance(fd, str) and "," in fd):
+            raise
+        # (an rc color written "r, g, b", as matplotlib's rc files and rcParams take it)
+        return to_rgba(tuple(float(v) for v in fd.split(",")))
+
+
 class Patch:
     """A shape on an Axes (the common options of matplotlib's patches)."""
 
@@ -85,21 +108,15 @@ class Patch:
         # (matplotlib's patch.facecolor, read as RGBA when the patch is made without a face, and again when its face
         # is reset to None or its alpha or fill set, as matplotlib's: its default 'C0' from the color cycle then;
         # 'none' kept, transparent under any alpha; a face given reads none of it)
+        # (one Sagebrush can't read (an xkcd name) refused when the patch is made; read again later, the default it
+        # had kept, as before patch.facecolor was read)
         if self._face is not None:
             return
-        from matplotlib import rcParams
-        from matplotlib.colors import to_rgba
-        fd = rcParams["patch.facecolor"]
-        if isinstance(fd, str) and fd.lower() == "none":
-            self._face_default = "none"
-            return
         try:
-            self._face_default = to_rgba(fd)
-        except ValueError:
-            if not (isinstance(fd, str) and "," in fd):
+            self._face_default = _rc_face_default()
+        except NotImplementedError:
+            if self._face_default is None:
                 raise
-            # (an rc color written "r, g, b", as matplotlib's rc files and rcParams take it)
-            self._face_default = to_rgba(tuple(float(v) for v in fd.split(",")))
 
     def __repr__(self):
         # (matplotlib's: str() is the readable form, repr() the object's)
@@ -150,6 +167,8 @@ class Patch:
 
     def set_facecolor(self, c):
         _check_color(c, self._alpha)
+        if c is None and self._face_default is None:
+            self._face_default = _rc_face_default()  # (refused before anything changes)
         self._face = _frozen(c)
         self._rc_face()
         self._restyle()
