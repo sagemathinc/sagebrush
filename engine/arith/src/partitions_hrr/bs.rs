@@ -83,15 +83,13 @@ pub fn ln2(prec: u64) -> Ball {
     s.mul_2exp(1).div_i64(3, prec)
 }
 
-/// e^x for an exact dyadic 0 <= x = u / 2^v < 2^-s (s >= 0, x <= 1), with
-/// the series truncated where the rest is below 2^-(wp+2).
-fn exp_chunk(u: &BigInt, v: u64, s: u64, wp: u64) -> Ball {
+/// e^x of a chunk as a fraction (numerator, denominator), each rounded to
+/// wp bits: (Q + T +- tail Q) / Q.
+fn exp_chunk_frac(u: &BigInt, v: u64, s: u64, wp: u64) -> (Ball, Ball) {
     if u.is_zero() {
-        return Ball::one();
+        return (Ball::one(), Ball::one());
     }
-    // x = u / 2^v < 2^(bits(u) - v): a tighter s than the chunk's position
     let s = s.max(v.saturating_sub(u.bits()));
-    // terms: x^j/j!; rest after J terms <= 2 xmax^J / J! (xmax <= 1/2... 1)
     let xmax = Mag::pow2(-(s as i64));
     let goal = Mag::pow2(-(wp as i64) - 2);
     let mut tb = Mag::from_u64(1);
@@ -99,16 +97,16 @@ fn exp_chunk(u: &BigInt, v: u64, s: u64, wp: u64) -> Ball {
     let tail = loop {
         j += 1;
         tb = tb.mul(xmax).div_u64(j);
-        // rest after j terms (indices 0..j-1) <= 2 x^j / j! for x <= 1, j >= 2
         let rest = tb.mul_2exp(1);
         if j >= 2 && rest <= goal {
             break rest;
         }
     };
     let (_, q, t) = super::timed("exp split", || split2(1, j, v, &|i| (u.clone(), BigInt::from(i))));
-    // 1 + T / (Q 2^S), S = v (j - 1)
     let q = q << (v * (j - 1));
-    super::timed("exp quotient", || quotient(&(&q + &t), &q, wp)).add_error(tail)
+    // the value is (Q + T)/Q within tail: the numerator within tail Q
+    let num = Ball::from_int(&(&q + &t)).add_error(tail.mul(Mag::from_bigint_up(&q, 0))).rounded(wp);
+    (num, Ball::from_int(&q).rounded(wp))
 }
 
 /// The bit-burst chunks of an exact 0 <= f < 1 given as F / 2^w: the
@@ -150,11 +148,16 @@ pub fn exp(x: &Ball, prec: u64) -> Ball {
     let sh = e - s as i64 + w as i64;
     let fx = if sh >= 0 { &m << sh as u64 } else { &m >> (-sh) as u64 };
     let exact_cut = sh >= 0 || m.trailing_zeros().unwrap_or(0) >= (-sh) as u64;
-    let mut r = Ball::one();
+    // the chunks' numerators and denominators multiplied apart, one division
+    let (mut num, mut den) = (Ball::one(), Ball::one());
     for (u, l, lo) in chunks(&fx, w) {
-        let c = super::timed(if l <= 64 { "exp chunk <=64" } else if l <= 4096 { "exp chunk <=4096" } else { "exp chunk big" }, || exp_chunk(&u, l, lo, wp));
-        r = super::timed("exp chunk mul", || r.mul(&c, wp));
+        let (a, b) = super::timed(if l <= 64 { "exp chunk <=64" } else if l <= 4096 { "exp chunk <=4096" } else { "exp chunk big" }, || exp_chunk_frac(&u, l, lo, wp));
+        super::timed("exp chunk mul", || {
+            num = num.mul(&a, wp);
+            den = den.mul(&b, wp);
+        });
     }
+    let mut r = super::timed("exp quotient", || num.div(&den, wp).expect("denominators > 0"));
     if !exact_cut {
         // the dropped bits below 2^-w: e^(y + d) within e^y 2^(1-w) of e^y
         r = r.add_error(r.upper_abs().mul_2exp(1 - w as i64));
@@ -310,20 +313,30 @@ pub fn cos_pi(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
         let (m, e) = nx.mid();
         x = Ball::exact(m, e).rounded(w);
     }
-    // the certificate
+    // the certificate, from one evaluation at the full precision: with
+    // F >= |f(x)| and D <= |f'(x)|, rho = 2F/D; if rho M2 <= D/2, where
+    // M2 >= max |f''| on [-1, 1] (U_n''(1) = (n-1)n(n+1)(n+2)(n+3)/15 <=
+    // (q+2)^5/15, n = q - 1, the maximum at the ends), then |f'| >= D/2 on
+    // [x - rho, x + rho], so f changes sign there: a root, and the one inside
+    // the 64-bit enclosure
     let (m, e) = x.mid();
-    let r_exp = e + m.bits() as i64 - prec as i64 - 4;
-    let r = BigInt::one();
-    let a = Ball::exact(m.clone(), e).sub(&Ball::exact(r.clone(), r_exp), wp + 64);
-    let b = Ball::exact(m.clone(), e).add(&Ball::exact(r, r_exp), wp + 64);
-    let ok_inside = lb.contains(&a) && lb.contains(&b);
-    let (_, fa) = cheb(&a, q, wp + 64);
-    let (_, fb) = cheb(&b, q, wp + 64);
-    let signs = (fa.is_positive() && fb.is_negative()) || (fa.is_negative() && fb.is_positive());
-    if !(ok_inside && signs) {
+    let xb = Ball::exact(m, e);
+    let (_, f) = cheb(&xb, q, wp + 64);
+    let fu = f.upper_abs();
+    let (t1, v1) = cheb(&xb, q, 160);
+    let fp = t1.mul_i64(q as i64, 160).sub(&xb.mul(&v1, 160), 160).div(&xb.sqr(160).sub(&Ball::one(), 160), 160)?;
+    let d = fp.lower_abs();
+    let q2 = Mag::from_u64(q + 2);
+    let m2 = q2.mul(q2).mul(q2).mul(q2).mul(q2).div_u64(15).mul_2exp(1);
+    let rho = fu.mul_2exp(1).div(d);
+    if !(rho.mul(m2) <= d.mul_down(Mag::pow2(-1))) {
         return None;
     }
-    Some(Ball::exact(m, e).add_error(Mag::pow2(r_exp)).rounded(prec))
+    let out = xb.add_error(rho);
+    if !lb.contains(&out) {
+        return None;
+    }
+    Some(out.rounded(prec))
 }
 
 #[cfg(test)]
