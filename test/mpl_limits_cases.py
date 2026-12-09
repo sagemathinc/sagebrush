@@ -277,3 +277,74 @@ def shared_empty_log(a, b):
     return t(a.get_xlim()), t(b.get_xlim())
 runw("shared empty autoscaled, then log", shared_empty_log, 2, sharex=True)
 runw("NaN-only bar, auto True view, log", lambda ax: (ax.bar([3], [float("nan")]), ax.set_xlim(2, 4, auto=True), ax.set_xscale("log"), t(ax.get_xlim()))[3])
+# a sibling's data autoscaling a shared axis gives its new limits to an Axes whose limits set_xlim(emit=False) set apart,
+# at the next read of the autoscaling Axes' limits, that Axes' own autoscale flag kept (#4134)
+def emit_false_then_sibling(lo=1, hi=2):
+    def f(a, b):
+        a.plot([0, 2], [0, 12]); b.plot([1, 5], [1, 5]); a.set_xlim(lo, hi, emit=False); b.plot([1, 10], [1, 5])
+        return t(b.get_xlim()), t(a.get_xlim()), a.get_autoscalex_on(), b.get_autoscalex_on()
+    return f
+runw("emit False, sibling autoscales, read b", lambda a, b: print(*emit_false_then_sibling()(a, b)), 2, sharex=True)
+runw("emit False inverted, sibling autoscales", lambda a, b: print(*emit_false_then_sibling(2, 1)(a, b), a.xaxis_inverted()), 2, sharex=True)
+def emit_false_three(a, b, c):
+    a.plot([0, 2], [0, 12]); b.plot([1, 5], [1, 5]); a.set_xlim(1, 2, emit=False); c.plot([1, 10], [1, 5])
+    print(t(c.get_xlim()), t(b.get_xlim()), t(a.get_xlim()))
+runw("emit False, third Axes autoscales", emit_false_three, 3, sharex=True)
+def emit_false_then_own_plot(a, b):
+    a.plot([0, 2], [0, 12]); b.plot([1, 5], [1, 5]); a.set_ylim(1, 2, emit=False); b.plot([1, 5], [1, 10])
+    print(t(b.get_ylim()), t(a.get_ylim())); a.plot([0, 1], [0, 30]); print(t(b.get_ylim()), t(a.get_ylim()))
+runw("emit False ylim, sibling then own plot", emit_false_then_own_plot, 2, sharey=True)
+# (the review of #4134's fix: only a read of the view that autoscales uses the request up and sets the limits apart;
+# a read that doesn't autoscale (the detached Axes', a tick read through the first Axes', the first Axes' in a draw,
+# one whose autoscaling was turned off) uses it up and leaves them; add_patch and an axvline inside the view ask
+# nothing; an empty or all-NaN line asks; a direction set apart is the autoscaled one's again.  Only the values
+# Sagebrush has as matplotlib's printed: the plotting Axes' own view after a request used up elsewhere isn't)
+def apart(label, f, first_b=False):
+    from matplotlib.patches import Rectangle
+    fig, axs = plt.subplots(2, sharex=True)
+    a, b = axs[::-1] if first_b else axs
+    a.plot([0, 2], [0, 2]); b.plot([1, 5], [1, 5]); a.set_xlim(1, 2, emit=False)
+    try:
+        print(label, *f(a, b, Rectangle))
+    except Exception as e:
+        print(label, type(e).__name__, e)
+    plt.close(fig)
+apart("apart, axvline inside", lambda a, b, R: (b.get_xlim(), a.axvline(1.5), t(b.get_xlim()), t(a.get_xlim()))[2:])
+apart("apart, add_patch", lambda a, b, R: (b.get_xlim(), b.add_patch(R((3, 0), 1, 1)), t(b.get_xlim()), t(a.get_xlim()))[2:])
+apart("apart, other axis read", lambda a, b, R: (b.plot([1, 10], [1, 5]), a.get_ylim(), t(a.get_xlim()))[2:])
+apart("apart, tick read", lambda a, b, R: (b.plot([1, 10], [1, 5]), b.get_xticks(), t(a.get_xlim()))[2:])
+apart("apart, sibling's other axis read", lambda a, b, R: (b.plot([1, 10], [1, 5]), b.get_ylim(), t(a.get_xlim()), t(b.get_xlim()))[2:])
+apart("apart, draw", lambda a, b, R: (b.plot([1, 10], [1, 5]), a.figure.canvas.draw(), t(a.get_xlim()))[2:])
+def apart_svg(a, b, R):
+    import io
+    b.plot([1, 10], [1, 5]); a.figure.savefig(io.StringIO(), format="svg")
+    return (t(a.get_xlim()),)
+apart("apart, savefig", apart_svg)
+apart("apart, draw, autoscaling Axes first", lambda a, b, R: (b.plot([1, 10], [1, 5]), a.figure.canvas.draw(), t(a.get_xlim()), t(b.get_xlim()))[2:], True)
+apart("apart, autoscale off", lambda a, b, R: (b.plot([1, 10], [1, 5]), b.autoscale(False, axis="x"), t(a.get_xlim()))[2:])
+def apart_twice(a, b, R):
+    b.plot([1, 10], [1, 5]); b.get_xlim(); b.plot([1, 20], [1, 5])
+    return t(a.get_xlim()), a.get_autoscalex_on()
+apart("apart, given limits then read first", apart_twice)
+apart("apart, empty line", lambda a, b, R: (b.get_xlim(), b.plot([], []), t(b.get_xlim()), t(a.get_xlim()))[2:])
+apart("apart, NaN line", lambda a, b, R: (b.get_xlim(), b.plot([nan], [nan]), t(b.get_xlim()), t(a.get_xlim()))[2:])
+def apart_reversed(a, b, R):
+    b.get_xlim(); a.set_xlim(2, 1, emit=False, auto=True); b.plot([1, 10], [1, 5])
+    return t(b.get_xlim()), t(a.get_xlim()), a.xaxis_inverted()
+apart("apart, reversed autoscaling view", apart_reversed)
+# (the review's round 2: a view the autoscaling Axes holds with no finite data in the group stays, the one set apart
+# too; the reads a tick label, minor tick or inversion makes use the request up as a limits read does)
+def held_no_data(label, y):
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    b.set_xlim(3, 4, auto=True, emit=False); a.set_xlim(1, 2, emit=False)
+    b.plot([y], [y]) if y is not None else b.plot([], [])
+    print(label, t(b.get_xlim()), t(a.get_xlim()))
+    plt.close(fig)
+held_no_data("apart, held view, empty line", None)
+held_no_data("apart, held view, NaN line", nan)
+for _read in ("b.get_xticks(minor=True)", "b.get_xticklabels()", "b.get_xticklabels(minor=True)", "a.get_yticklabels()",
+              "b.get_yticklabels()", "a.invert_yaxis()", "b.invert_yaxis()"):
+    def _f(a, b, R, _read=_read):
+        b.get_xlim(); b.plot([1, 10], [1, 5]); eval(_read); b.get_ylim()
+        return (t(a.get_xlim()),)
+    apart("apart, %s then sibling's y read" % _read, _f)
