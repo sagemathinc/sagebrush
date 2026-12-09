@@ -261,7 +261,7 @@ Inputs come from three sources:
 
 **Oracles.** The interpreter is the oracle for the JIT. The language references (CPython/NumPy, MATLAB via its existing recorded outputs, R 4.5.3, Sage 10.10, Magma's recorded outputs) remain the oracles for the interpreter, as now. The JIT never introduces its own reference.
 
-**Aliasing after the return.** Where the interpreter returns a view (`a[1:]`), the compiled code returns a view of the same buffer, never a copy. The harness checks it: after the call it writes into every returned array and compares the argument arrays with the interpreter's after the same write.
+**Aliasing after the return.** Where the interpreter returns a view (`a[1:]`), the compiled code returns a view of the same buffer, never a copy. The harness checks it: after the call it writes into each returned array in turn and, after each write, compares every returned array and every argument array with the interpreter's after the same write. Comparing the other returned arrays catches views of a local copy boxed as independent copies: for `b = a.copy(); return b[:2], b[1:]`, writing `9` into `x[1]` of the first result must show `9` at `y[0]` of the second, while the argument stays `[1, 2, 3]` either way.
 
 **Gate.** A compiled function that disagrees with the interpreter on any harness case is a bug in the JIT, never a "known deviation".
 
