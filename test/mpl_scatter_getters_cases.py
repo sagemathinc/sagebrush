@@ -243,3 +243,8 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# get_offsets and get_sizes return the collection's own arrays, not copies: a write through either is kept (#4048)
+wt = plt.scatter([1, 2], [3, 4], s=[7, 8])
+wt.get_offsets()[0, 0] = 9
+wt.get_sizes()[0] = 9
+print("getters write through", wt.get_offsets()[0, 0], wt.get_sizes()[0])
