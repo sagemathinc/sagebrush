@@ -698,3 +698,28 @@ test("null and orth use input precision and spacing in rank tolerance", () => {
     "single", "[2 2]", "single", "[2 0]",
   ]);
 });
+
+test("sortrows: NaN rows as sort places NaN, complex columns, descending ties, through stable passes (engine-bypass audit, Dec 8)", () => {
+  // (NaN after every number, first when descending, NaNs equal so the next column decides; it ordered NaN rows
+  // wrongly, and refused complex: "ufunc 'less' not supported for complex input")
+  const out = lines(run([
+    "[B, i] = sortrows([NaN 1; 2 1; NaN 0; 1 5; 2 0]); disp(B), disp(i')",
+    "[B, i] = sortrows([NaN 1; 2 1; NaN 0; 1 5; 2 0], -1); disp(i')",
+    "[B, i] = sortrows([1 2; -0 1; 0 0; 1 1], [1 -2]); disp(i')",
+    "[B, i] = sortrows([1+1i 2; -1 1; 1i 3]); disp(i')",
+    "[B, i] = sortrows(int8([-128 1; 127 2; -128 0]), -1); disp(i')",
+    // (and at 1,500 rows, the order of a stable sort of one combined key)
+    "M = mod((1:1500)' * [7 13 29], [11 5 17]); [~, i] = sortrows(M, [1 -2 3]); [~, j] = sort(M(:,1)*1e6 + (99 - M(:,2))*1e3 + M(:,3)); disp(isequal(i, j))",
+    // (complex median: magnitude, then phase angle: 1i, -1, 1+1i, 2i, 3)
+    "disp(median([1+1i, -1, 1i, 3, 2i]))",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "1     5", "2     0", "2     1", "NaN     0", "NaN     1", "4     5     2     3     1",
+    "1     3     2     5     4",
+    "2     3     1     4",
+    "3     2     1",
+    "2     1     3",
+    "1",
+    "1.0000 + 1.0000i",
+  ], out.join("\n"));
+});

@@ -6528,13 +6528,40 @@ def mean_(x, *args):
     return _reduce(x, args, m, "mean", empty_value=_math.nan, out_cls="single" if cls == "single" else "double")
 
 
+def _ckeys():
+    """the keys of MATLAB's order of complex numbers, least significant first, for stable passes: phase
+    angle in (-pi, pi], then magnitude, then NaN (in either part) last"""
+    def phase(z):
+        a = np.angle(z)
+        return np.where(a == -_math.pi, _math.pi, a)
+
+    def nan(z):
+        return np.isnan(z).astype(np.int8)
+    return (phase, np.abs, nan)
+
+
+def _stable_order(k, desc=False):
+    """the stable order of the 1-D keys k (argsort's own radix path): ascending with NaN last; descending
+    with NaN first, ties still in their original order (the reverse of the reversed keys' order, so no
+    key is negated: intmin and unsigned keys keep theirs)"""
+    if not desc:
+        return np.argsort(k, kind="stable")
+    n = k.shape[0]
+    return (n - 1 - np.argsort(k[::-1], kind="stable"))[::-1]
+
+
 def _csort(A, ax):
     """complex A sorted along ax as MATLAB's sort orders complex numbers: by magnitude, then by
-    phase angle in (-pi, pi]; NaN last"""
-    import cmath as _cm
-    B = np.moveaxis(A, ax, -1)
+    phase angle in (-pi, pi]; NaN last (_ckeys' stable passes)"""
+    B = np.moveaxis(np.asarray(A, dtype=np.complex128), ax, -1)
     shp = B.shape
     flat = B.reshape((-1, shp[-1]))
+    idx = np.broadcast_to(np.arange(shp[-1]), flat.shape).copy()
+    for key in _ckeys():
+        k = key(np.take_along_axis(flat, idx, -1))
+        idx = np.take_along_axis(idx, np.argsort(k, axis=-1, kind="stable"), -1)
+    out = np.take_along_axis(flat, idx, -1).reshape(shp)
+    return np.moveaxis(out, -1, ax)
 
     def key(z):
         if z != z:
@@ -7310,15 +7337,19 @@ def sort_(nargout, x, *args):
 def sortrows_(nargout, x, col=None):
     M = _mat_kept(x)
     cols = [int(c) for c in _arr(col).reshape(-1)] if col is not None else list(range(1, M.shape[1] + 1))
-    idx = list(range(M.shape[0]))
-    for c in reversed(cols):
+    # (stable passes, the last sort column first, through argsort's radix path; each key as sort orders it:
+    # NaN after every number, first when descending, NaNs equal so later columns decide; complex by magnitude,
+    # then phase angle; ties in their original order)
+    idx = np.arange(M.shape[0], dtype=np.intp)
+    keys = _ckeys() if M.dtype.kind == "c" else (lambda v: v,)
+    for c in reversed(cols if M.shape[0] else ()):
         j = abs(c) - 1
-        idx.sort(key=lambda r: M[r, j], reverse=c < 0)
-    # (an integer index array: an empty idx would otherwise index as floats; the class is kept)
-    out = _unmat_like(M[np.array(idx, dtype=np.intp)], x)
+        for key in keys:
+            idx = idx[_stable_order(key(M[idx, j]), c < 0)]
+    out = _unmat_like(M[idx], x)
     if nargout <= 1:
         return out
-    return [out, np.array([float(i + 1) for i in idx]).reshape((1, -1))]
+    return [out, (idx + 1).astype(np.float64).reshape((1, -1))]
 
 
 @_bi("find")
