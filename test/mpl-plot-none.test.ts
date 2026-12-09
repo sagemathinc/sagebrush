@@ -40,3 +40,17 @@ for args in (([[], deep],), ([0, 1], [[], deep])):
     print(time.time() - t < 2)`]);
   assert.equal(out, "True\nTrue\n");
 });
+
+test("an int too large for a float is refused by plot, before any line is made, as Matplotlib's", () => {
+  // (Matplotlib 3.11.1 raises OverflowError in plot itself; the axes keep their empty limits)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+for args in ((10**400,), (10**400, 1), (1, 10**400), ([0, 1], [1, 10**400])):
+    fig, ax = plt.subplots()
+    try:
+        ax.plot(*args)
+        print("drawn")
+    except OverflowError as e:
+        print("OverflowError:", e, ax.get_xlim(), ax.get_ylim())
+    plt.close(fig)`]);
+  assert.equal(out, "OverflowError: int too large to convert to float (np.float64(0.0), np.float64(1.0)) (np.float64(0.0), np.float64(1.0))\n".repeat(4));
+});
