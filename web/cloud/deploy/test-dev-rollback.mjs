@@ -134,6 +134,28 @@ test("rollback: rollbackTo's error is surfaced, with what is live read once; no 
   assert.equal(r.reason, "POST sagebrush-site-dev/deployments: 403");
   assert.equal(r.after, V1);
   assert.equal(s.reads, 2);
+  // (the request landed but its response failed, e.g. a timeout: the version named live is a success, the error kept)
+  const t = fakeWorker({ live: V1 });
+  t.cf.rollbackTo = async (v) => { t.s.posts.push(v); t.s.target = v; throw new Error("POST sagebrush-site-dev/deployments: timeout"); };
+  const r2 = await rollback({ worker: "sagebrush-site-dev", version: V0, cf: t.cf, sleep: async () => assert.fail("no wait") });
+  assert.equal(r2.outcome, "rolled back, read back");
+  assert.equal(r2.ok, true);
+  assert.equal(r2.after, V0);
+  assert.match(r2.reason, /reported an error \(POST .*timeout\), but .* is live/);
+});
+
+test("rollback: a timer that wakes past the limit starts no read; a version seen only after it is a failure", async () => {
+  // (a read ends at 85 s; the next wake is at 90.001 s; the version would be live on that read)
+  let t = 0, reads = 0;
+  const cf = {
+    async activeVersion() { reads++; if (reads === 1) return V1; t = reads === 2 ? 85000 : t; return t > VERIFY_WAIT_MS ? V0 : V1; },
+    async rollbackTo() {},
+  };
+  const r = await rollback({ worker: "sagebrush-site-dev", version: V0, cf, now: () => t, sleep: async () => { t += 5001; } });
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.equal(r.outcome, "read-back failed");
+  assert.equal(r.after, V1);
+  assert.equal(reads, 2, "the before read and one read-back, none after the wake past 90 s");
 });
 
 test("rollback through cfApi: the keys Worker's own path, one POST of the version at 100%, the token in no message", async () => {

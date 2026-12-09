@@ -56,8 +56,10 @@ export async function rollback({ worker, version, cf, waitMs = VERIFY_WAIT_MS, p
   try { out.before = await cf.activeVersion(); } catch (e) { return { ...out, outcome: "unknown", ok: false, reason: `the live version can't be read: ${e.message}: nothing done` }; }
   if (out.before === version) return { ...out, after: version, outcome: "already live", ok: true, reason: `${version} is already live: nothing to do` };
   try { await cf.rollbackTo(version); } catch (e) {
-    // (a request that failed may yet have landed: what is live now is read once, for the record)
-    try { out.after = await cf.activeVersion(); } catch {}
+    // (a request that failed may yet have landed, e.g. its response timed out: what is live now is read once; the
+    // version named live is a rollback read back, with the request's error kept as a diagnostic (Codex #7794))
+    try { out.after = await cf.activeVersion(); out.reads = 1; } catch {}
+    if (out.after === version) return { ...out, outcome: "rolled back, read back", ok: true, reason: `the rollback request reported an error (${e.message}), but ${version} is live` };
     return { ...out, outcome: "rollback failed", ok: false, reason: e.message };
   }
   let last = null;
@@ -69,6 +71,8 @@ export async function rollback({ worker, version, cf, waitMs = VERIFY_WAIT_MS, p
   await read();
   while (out.after !== version && out.reads <= Math.floor(waitMs / pollMs) && waited() + pollMs <= waitMs) {
     await sleep(pollMs);
+    // (no read starts past the limit, however late the timer woke: a version seen only after it is a failure)
+    if (waited() > waitMs) break;
     await read();
   }
   if (out.after === version) return { ...out, outcome: "rolled back, read back", ok: true };
