@@ -1,0 +1,91 @@
+{
+  "source_commit": "8e1ef22864c9a80256643ece8d41a3753d32910b",
+  "source_files": [
+    {
+      "path": "engine/arith/src/coprime.rs",
+      "git_blob": "d26c29fdefa97efbefa92ae7d633539133d63a22",
+      "sha256": "a1e10ffa1a7288289231abebdcc4c4ebd3c89dc4bba97b13bbe1d437f27aa99e",
+      "identical_to_previous_survey": true
+    }
+  ],
+  "extraction_tools": {
+    "charon": "d8d7ce8db0d39b017f79d139ecf838134e22c14e",
+    "aeneas": "b434e6e83413c88a359dd15a2068885ccc4744c2",
+    "rustc": "nightly-2026-11-25 (739adecd444342128b4ef32cbbd8352856cb1651)"
+  },
+  "extraction_roots": [
+    "sagebrush_arith::coprime::gcd_u64"
+  ],
+  "profiles": {
+    "dev": {
+      "llbc_sha256": "beb0a97b02e0495ca94447770b5f8fab730bcfb18e633eab5cb61083a2a9ee2e"
+    },
+    "release": {
+      "llbc_sha256": "fe7fbcf3c4542996d232f72fd29fdaff9d34534e4399cc0a375011408838f23d"
+    }
+  },
+  "accepted_packet_archive_sha256": "57110d4fba2a7512dfc994c472b16e837226d253a4b8dda7d800257a51f54f3e",
+  "independent_rebuild": {
+    "verdict": "CLEAR",
+    "reviewer": "sagebrush-cx1",
+    "source_tools_rebuilt": true,
+    "fresh_tool_binary_sha256": {
+      "charon": "8eab97c99ac3763900c9bb74c3751e24ec9a6b8a8937987cde0806679866fa7d",
+      "charon-driver": "f3ec155a595f07b7632aeca02e467c8d7638c074dd305e106a841e6d26ef1daf",
+      "main.exe": "4262d9a6a35f18234e81bb4aee233ec6ad948d9ceffd14efa0d6f46dde55ab92"
+    },
+    "generated_lean_and_llbc_byte_identical": true,
+    "comparison_scope": "dev and release separately; both match original LLBC and generated Lean; dev/release Lean also match each other",
+    "plain_lake_build": "PASS",
+    "theorems_audited": 17,
+    "required_types_matched": 11,
+    "approved_required_sha256": "18b4e26516c15baa3f035be8d8aff4b47649347f9ab8cbc7bc3d4a804af7880c",
+    "axioms": "Subsets of propext, Classical.choice, Quot.sound only",
+    "started_at": "2026-12-09T08:58:34Z",
+    "finished_at": "2026-12-09T09:02:24Z",
+    "evidence_manifest_sha256": "40cffeff5e2d4dc0f25e3c15e7b3ef204fff031e59986b8fb61a3416918c64ac",
+    "publication_rebuild": "PASS; 17 explicit axiom lines and 11 required types match",
+    "publication_evidence_manifest_sha256": "a1509e055065965b15da9c7768cc4995b9cccd5fa1e220e8a85861216dd0ee83"
+  },
+  "statement_acceptance": {
+    "lead": "CLEAR",
+    "independent_opus": "ACCEPT-WITH-CHANGES to prose only",
+    "coordinator": "ACCEPTED, headers unchanged",
+    "theorem_headers_sha256": "7168c52ad11faa9bb6a1390b9035560ac50388b1705c6ab0bb82d5d71ec7ff32"
+  },
+  "trusted_primitives": [],
+  "trust_boundary": "Pinned Charon/Aeneas translation, unchanged published Aeneas backend models, Lean kernel and the listed standard axioms. No new External model.",
+  "publication_changes": {
+    "generated_sources": "Unchanged",
+    "proof_terms": "Proofs/Gcd.lean unchanged",
+    "axiom_inventory": "Proofs/Axioms.lean adds printing of the five support lemmas",
+    "documentation": "Replace draft status with accepted/proved status; keep reviewed contract headers",
+    "extraction_artifacts": "LLBC and extraction logs retained in the frozen original packet and independent evidence; omitted from source-only publication"
+  },
+  "lean_source_bindings": {
+    "Engine/Funs.lean": {
+      "accepted_sha256": "2660fc1e455756cc6c058d1ca3f7e6bfb7f7e3a62165e7fbd94e9b355e7faec2",
+      "published_sha256": "2660fc1e455756cc6c058d1ca3f7e6bfb7f7e3a62165e7fbd94e9b355e7faec2"
+    },
+    "Engine/Types.lean": {
+      "accepted_sha256": "4fe2434c60421f6bb24a84dd1dbbfd87898c9a7ec7ba1c830501ffcc87f223c7",
+      "published_sha256": "4fe2434c60421f6bb24a84dd1dbbfd87898c9a7ec7ba1c830501ffcc87f223c7"
+    },
+    "Proofs/Axioms.lean": {
+      "accepted_sha256": "358e3a21b5a0859996b972ab788f892362e41018598bf63d87f37ebfa1cb9404",
+      "published_sha256": "3ac555f71d6bf7910b3042de92d580e8a29dc10b711f6696726d6dc92ef724df"
+    },
+    "Proofs/Gcd.lean": {
+      "accepted_sha256": "a9e344e994c4d0f95a769e0be7ae1190739aed4ae8b044fcdf2e43ec895533e9",
+      "published_sha256": "a9e344e994c4d0f95a769e0be7ae1190739aed4ae8b044fcdf2e43ec895533e9"
+    },
+    "REQUIRED_THEOREMS.lean": {
+      "accepted_sha256": null,
+      "published_sha256": "18b4e26516c15baa3f035be8d8aff4b47649347f9ab8cbc7bc3d4a804af7880c"
+    },
+    "lakefile.lean": {
+      "accepted_sha256": "9bb71c7c6596acb15356538a5700912101cb76d826156018378afe2664046ddf",
+      "published_sha256": "9bb71c7c6596acb15356538a5700912101cb76d826156018378afe2664046ddf"
+    }
+  }
+}
