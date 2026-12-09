@@ -2992,7 +2992,7 @@ def gcd(*args):
             a = _Fraction(a)
             r = _Fraction(_math.gcd(r.numerator, a.numerator), _math.lcm(r.denominator, a.denominator))
         return _q(r)
-    if len(args) == 2 and isinstance(args[0], int) and isinstance(args[1], int) and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
+    if len(args) == 2 and _exact_int(args[0]) and _exact_int(args[1]) and _engine_size(*args, _ENGINE_GCD_MIN_BITS):
         # (the arguments' own values, as math.gcd reads them: no __int__ or
         # __abs__ of a subclass)
         return int(_zz("zz_gcd", args[0], args[1])["g"], 16)
@@ -3035,6 +3035,13 @@ def lcm(*args):
 _PYJS = _sys0.implementation.name == "pyjs"
 _ENGINE_XGCD_MIN_BITS = 1 << (10 if _PYJS else 9)       # xgcd and inverse_mod
 _ENGINE_GCD_MIN_BITS = 1 << (11 if _PYJS else 15)
+
+
+def _exact_int(x):
+    """Whether x is exactly an int or Sage's Integer: only those take the
+    engine's route, so a subclass of int keeps the Python route, with
+    every hook of its own (its __pow__, __bool__, __abs__) as before."""
+    return type(x) is int or (_Integer is not None and type(x) is _Integer)
 
 
 def _engine_size(a, b, bits):
@@ -3366,15 +3373,14 @@ def inverse_mod(a, m):
     if isinstance(a, int) and isinstance(m, int):
         if abs(m) == 1:
             return 0
-        if m and _engine_size(a, m, _ENGINE_XGCD_MIN_BITS):
+        if _exact_int(a) and _exact_int(m) and m != 0 and _engine_size(a, m, _ENGINE_XGCD_MIN_BITS):
             x = _zz("zz_invmod", a, abs(m))["inv"]
             if x is None:
                 raise ZeroDivisionError("inverse of Mod(%s, %s) does not exist" % (a, m))
             # (the type pow(a, -1, |m|) gives: an Integer for an Integer a,
             # whose __pow__ wraps its result, else int)
-            t = type(pow(a, 1, 2))
             x = int(x, 16)
-            return x if t is int else t(x)
+            return _Integer(x) if type(a) is not int else x
         try:
             return pow(a, -1, abs(m))
         except ValueError:

@@ -117,6 +117,17 @@ fn a_refused_reservation_is_the_memory_reply() {
         let r = call(&req);
         assert!(r.get("ok").is_some(), "{}: {}", f, r);
     }
+    // nothing stays reserved once a call has returned (its reservation is
+    // held until the reply's text is written, then released)
+    total(1 << 40);
+    let r = call(&format!(r#"{{"fn": "zz_gcd", "a": "{}", "b": "{}"}}"#, hx(&a), hx(&a)));
+    assert!(r.get("ok").is_some(), "{}", r);
+    assert_eq!(sagebrush_ledger::outstanding_bytes(), 0, "a reservation outlived the call");
+    total(16 << 20);
+    let r = call(&format!(r#"{{"fn": "zz_xgcd", "a": "{}", "b": "{}"}}"#, hx(&a), hx(&b)));
+    assert!(r.get("memory").is_some(), "{}", r);
+    assert_eq!(sagebrush_ledger::outstanding_bytes(), 0, "a refused call left a reservation");
+    total(1 << 40);
     // the next call starts clean: an error is an error again
     let e = call(r#"{"fn": "zz_gcd", "a": "12"}"#);
     assert!(e.get("error").is_some() && e.get("memory").is_none(), "{}", e);

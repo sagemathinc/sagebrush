@@ -667,10 +667,34 @@ thread_local! {
     /// A memory refusal a dispatched op met, for call's typed "memory" reply
     /// (in place of its error text).
     static REFUSED: std::cell::RefCell<Option<sagebrush_ledger::Refusal>> = const { std::cell::RefCell::new(None) };
+    /// Reservations an op keeps until call has written its reply (the
+    /// reply's text is made after the op returns): released by call, on
+    /// every path, once the reply string exists.
+    static HELD_FOR_REPLY: std::cell::RefCell<Vec<sagebrush_ledger::Reservation>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Keep a reservation until call has serialized the reply.
+fn hold_for_reply(r: sagebrush_ledger::Reservation) {
+    HELD_FOR_REPLY.with(|h| h.borrow_mut().push(r));
+}
+
+/// Releases what ops held for their reply when dropped: call's guard,
+/// dropped after the returned string is made (an unwinding too).
+struct ReleaseHeld;
+
+impl Drop for ReleaseHeld {
+    fn drop(&mut self) {
+        HELD_FOR_REPLY.with(|h| h.borrow_mut().clear());
+    }
 }
 
 /// The same JSON call natively (examples/atlas.rs builds the atlas with it).
 pub fn call(req: &str) -> String {
+    // (what an op held for its reply is released once the reply's text
+    // exists, or as an interrupt unwinds; a wasm trap doesn't unwind, and
+    // the next call's start releases it)
+    HELD_FOR_REPLY.with(|h| h.borrow_mut().clear());
+    let _release = ReleaseHeld;
     REFUSED.with(|c| c.borrow_mut().take());
     // (an internal error's provenance: cleared here, read by error_json)
     let _ = sagebrush_poly::take_internal_raised();
@@ -1269,7 +1293,7 @@ fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
     let (ta, tb) = (text("a")?, text(k2)?);
     let digits = |t: &str| u64::try_from(t.trim_start_matches('-').len()).unwrap_or(u64::MAX);
     let need = zz_gcd_reservation(digits(ta), digits(tb)).ok_or_else(|| format!("{}: operands too large to bound", f))?;
-    let _r = match sagebrush_ledger::reserve(f, need) {
+    let held = match sagebrush_ledger::reserve(f, need) {
         Ok(r) => r,
         Err(sagebrush_ledger::EngineError::Memory(r)) => {
             let m = format!("{}: the call's memory reservation was refused", f);
@@ -1278,6 +1302,8 @@ fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
         }
         Err(e) => return Err(e.to_string()),
     };
+    // (held until call has written the reply, whose text the reservation counts)
+    hold_for_reply(held);
     let parse = |k: &str, t: &str| BigInt::parse_bytes(t.as_bytes(), 16).ok_or_else(|| format!("{}: '{}' is not a hexadecimal integer", f, k));
     let (a, b) = (parse("a", ta)?, parse(k2, tb)?);
     let hex = |x: &BigInt| x.to_str_radix(16);

@@ -2987,13 +2987,20 @@ test("Gcd, Xgcd and Modinv of large integers take the engine's half-gcd, with th
     "print Gcd(3^50000 * 2^10, 6^41300) eq 2^10 * 3^41300;",
     "print Gcd([3^5000 * 2^10, 6^4130, 12^2000]) eq 2^10 * 3^2000;",
     "Modinv(2^1200, 3 * 2^1100);",
+    "Modinv(2^16384, 2^16385);",
+    "x := Modinv(GF(5)!2, 7); print x, Type(x);",
+    "Modinv(GF(5)!2, 4);",
   ].join("\n") + "\n";
   const out = spawnSync(process.execPath, [cli, "--magma"], { input: src, encoding: "utf8" }).stdout;
   const lines = out.split("\n");
   assert.deepEqual(lines.slice(0, 7), [
     "443480982", "592780395", "1", "443480982", "105071947", "true", "true",
   ], out);
-  assert.match(out.replace(/\s+/g, " "), /Runtime error in 'Modinv': Argument 1 is not a unit mod argument 2/, out);
+  // (three non-units: a large one, a huge one, never printed in decimal, and a finite-field element's, whose
+  // route is Magma's own, unchanged)
+  assert.equal((out.match(/Runtime error in 'Modinv': Argument 1 is not a unit mod argument 2/g) ?? []).length, 3, out);
+  // (a finite-field element keeps its own route and type)
+  assert.match(out, /^3 FldFinElt$/m, out);
 });
 
 test("every row file under test/magma/ is loaded, and every Magma test name is unique (the shards select by name)", () => {

@@ -133,6 +133,23 @@ def types_and_subclasses():
         want = python_route(S.gcd, x, y)
         for route in (python_route, engine_route):
             assert route(S.gcd, Odd(x), Odd(y)) == want, route.__name__
+    # a subclass keeps the Python route whole: no hook of its own is called
+    # beyond what pow(a, -1, |m|) itself calls (a __pow__ that only answers
+    # -1, a modulus whose truth value raises)
+    class PowOnly(int):
+        def __pow__(self, e, mod=None):
+            if e != -1:
+                raise RuntimeError("unexpected exponent %r" % (e,))
+            return int.__pow__(self, e, mod)
+
+    class NoBool(int):
+        def __bool__(self):
+            raise RuntimeError("truth value asked")
+
+    a0, m0 = 2 ** 600 + 1, 2 ** 601 + 1
+    for route in (python_route, engine_route):
+        assert route(S.inverse_mod, PowOnly(a0), m0) == pow(a0, -1, m0)
+        assert route(S.inverse_mod, a0, NoBool(m0)) == pow(a0, -1, m0)
     print("types and subclasses: ok")
 
 
