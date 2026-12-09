@@ -224,6 +224,31 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   e.store.close?.();
 }
 {
+  // (#6279) an edit made while the file was refused is never replaced by the reconnect's read: kept, and said
+  const f = fakeSession({ projectId: PROJECT, files: { "hw/lab1.ipynb": NB } });
+  f.fail("AUTH_LAPSED", { times: 1 });
+  const doc = fakeDoc(true), root = doc.createElement("div"), statuses = [];
+  const opened = [];
+  const note = { name: "lab1", mode: "python", cells: [{ id: "c1", type: "markdown", code: "# Lab 1" }, { id: "c2", type: "code", code: "# Keep this offline note" }] };
+  let store = null, typed = null;
+  const entry = { hub: COCALC_HUB, ready: Promise.resolve({ files: f.files, session: Object.assign(Object.create(f.session), { path: "hw/lab1.ipynb" }) }) };
+  const e = await finishCocalcEntry(entry, { doc, root, status: (t) => statuses.push(t), open: async (s) => { store = s; opened.push(await s.load()); },
+    flushEdits: () => typed ? store.save(typed) : undefined });
+  ok(e.store.state === "refused" && opened.length === 1, "#6279: the first read refused (a lapsed sign-in)", e.store.state);
+  // (typed in the editor, not yet autosaved: the reconnect's flush hands it to the store, which refuses and keeps it)
+  typed = note;
+  f.emit("reconnected");
+  for (let i = 0; i < 20 && !statuses.length; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opened.length === 1 && e.store.refusedDoc?.cells[1].code === "# Keep this offline note" && /^Reconnected, but this notebook wasn't read again from CoCalc: it has changes made here/.test(statuses[0] ?? ""),
+    "…an edit made meanwhile: reconnected, the file not read over it, the edit kept, and the page says why", { opens: opened.length, statuses });
+  // (once the edit is discarded, a later reconnect reads the file again)
+  e.store.discardUnsaved(); typed = null;
+  f.emit("reconnected");
+  for (let i = 0; i < 20 && opened.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+  ok(opened.length === 2 && opened[1]?.cells?.[0]?.code === "# Lab 1", "…with nothing unsaved, the next reconnect reads the file again", opened.length);
+  e.store.close?.();
+}
+{
   // (9) a malformed answer (a path that isn't a string): said in the status, never thrown
   const w = fakeWin();
   const real = w.fetch;

@@ -26,6 +26,8 @@ import { connect as defaultConnect } from "./connect.js";
 export const COCALC_HUB = "https://cocalc.ai";
 /** Whether the entry saves to the project (milestone M2); until then the store sees a read-only session. */
 export const ENTRY_WRITES = false;
+// (how long a reconnect waits for the editor's edits to be flushed before deciding whether to read the file again)
+const RECONNECT_FLUSH_MS = 2000;
 
 const LOOPBACK = /^(127\.0\.0\.1|localhost|\[::1\])$/;
 // (the test seam, on a loopback page only)
@@ -111,8 +113,20 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
     if (store) {
       // (signed out while the file was read: the store, closed, discarded what it read; nothing opened, nothing to say)
       try { await open(store, path); } catch (e) { if (!store.closed) throw e; return { files, session, store, bar }; }
-      // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out)
-      session.on("reconnected", () => { if (store.state === "refused" && !store.closed) Promise.resolve(open(store, path)).catch(() => {}); });
+      // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out,
+      //  and never over edits made here meanwhile (#6279): the editor's edits are flushed first (a refused save keeps its
+      //  document in the store), and while anything is unsaved the page keeps what it shows and says why)
+      session.on("reconnected", async () => {
+        if (store.state !== "refused" || store.closed) return;
+        if (flushEdits) {
+          let timer;
+          await Promise.race([Promise.resolve().then(flushEdits).catch(() => {}), new Promise((r) => { timer = setTimeout(r, RECONNECT_FLUSH_MS); })]);
+          clearTimeout(timer);
+          if (store.state !== "refused" || store.closed) return;
+        }
+        if (store.unsynced()) { status("Reconnected, but this notebook wasn't read again from CoCalc: it has changes made here that would be replaced. Download it to keep them, then open the notebook from CoCalc again."); return; }
+        Promise.resolve(open(store, path)).catch(() => {});
+      });
     } else status("Open a notebook from CoCalc to see it here.");
     return { files, session, store, bar };
   } catch (e) {
