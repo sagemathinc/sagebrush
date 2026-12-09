@@ -235,7 +235,8 @@ try {
     const P = await page();
     const AUD = "https://dev.sagebrush.space";
     const C1 = "c".repeat(25) + "a", C2 = "c".repeat(25) + "e", C3 = "c".repeat(25) + "i", C4 = "c".repeat(25) + "m";
-    const mk = (f, extra = "") => `fd.createFleet(${JSON.stringify(f)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000, name: "Test browser"${extra} }).then((r) => ({ entry: [...r.entry], code: r.recoveryCode, device: r.device }))`;
+    // (created and committed, as the page does once the server has the genesis)
+    const mk = (f, extra = "") => `fd.createFleet(${JSON.stringify(f)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000, name: "Test browser"${extra} }).then(async (r) => { await r.commit(); return { entry: [...r.entry], code: r.recoveryCode, device: r.device }; })`;
     // (no network and no other storage while it runs: fetch, XHR and beacons counted, localStorage and sessionStorage read)
     const made = await P.ev(`(async () => {
       let net = 0; const f = window.fetch, x = XMLHttpRequest.prototype.open, b = navigator.sendBeacon;
@@ -275,6 +276,29 @@ try {
     const kept = await P.ev(`fd.deviceKey(${JSON.stringify(C4)}).then((k) => k && [...k.publicRaw])`);
     const wv = won.length === 1 ? await verifyGenesis(won[0].entry, C4, AUD) : null;
     ok(won.length === 1 && race.some((r) => /already has a device key/.test(r.error ?? "")) && wv?.ok && JSON.stringify(wv.deviceKey) === JSON.stringify(kept), "C-3/G3: two createFleet at once: one entry returned, matching the key kept; the other refused", race.map((r) => r.error ?? r.device));
+    // (the Codex review's final round: nothing is kept before commit(), which the page runs only once the server has the
+    //  genesis; a POST refused for a sign-in that ran out in between leaves nothing, and a new create after signing in
+    //  again goes ahead; a commit runs once)
+    {
+      const C9 = "k".repeat(25) + "q";
+      const r = await P.ev(`(async () => {
+        const first = await fd.createFleet(${JSON.stringify(C9)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000, name: "First" });
+        window.__firstCommit = first.commit;
+        const before = { key: await fd.deviceKey(${JSON.stringify(C9)}), pin: await fd.pin(${JSON.stringify(C9)}) };
+        // (the server refused the first (stale_auth): never committed; signed in again, a new create)
+        const second = await fd.createFleet(${JSON.stringify(C9)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now(), name: "Second" });
+        await second.commit();
+        const kept = await fd.deviceKey(${JSON.stringify(C9)});
+        let again; try { await second.commit(); again = "committed"; } catch (e) { again = String(e.message); }
+        let stale; try { await window.__firstCommit(); stale = "committed"; } catch (e) { stale = String(e.message); }
+        return { before: before.key === null && before.pin === null, second: [...second.entry], kept: kept && [...kept.publicRaw], again, stale };
+      })()`);
+      const sv = await verifyGenesis(r.second, C9, AUD);
+      ok(r.before === true, "C-7: before commit() nothing is kept: no key, no pin (a genesis the server refused leaves nothing behind)", r);
+      ok(sv.ok && JSON.stringify(sv.deviceKey) === JSON.stringify(r.kept), "C-7: a new createFleet after the first was never committed goes ahead, and its commit keeps its own key", r);
+      ok(/already kept/.test(r.again) && /already has a device key/.test(r.stale), "C-7: a commit runs once, and the uncommitted first one can't overwrite the kept key", r);
+      await P.ev(`fd.resetDevice(${JSON.stringify(C9)}).then(() => true)`);
+    }
     // (G1/G2: a caller can't put anything in the body: extra options are ignored, and bad ones refused with nothing kept)
     const C5 = "c".repeat(25) + "q";
     const extra = await P.ev(mk(C5, `, body: { op: "add" }, device: "aaaaaaaaaaaaaaaaaaaaaaaaaa", tier: "native", recovery_key: { alg: "ed25519", key: "AAAA" }, seq: 7`));
@@ -290,6 +314,7 @@ try {
     // (Codex r1: forbidden characters at an edge, which a trim would have hidden; a stale sign-in)
     for (const [what, nm] of [["a leading tab", "\tLaptop"], ["a trailing newline", "Laptop\n"], ["a leading BOM", "\uFEFFLaptop"], ["a trailing paragraph separator", "Laptop\u2029"]])
       ok(/control or formatting/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now(), name: ${JSON.stringify(nm)} })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null, `C-5/N1: a name with ${what}: refused, nothing kept`);
+    ok(/too old/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() + 6 * 60_000, name: "x" })`))), "C-5: a sign-in time six minutes in the future: refused (the cutoff both ways)");
     ok(/too old/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 6 * 60_000, name: "x" })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null && (await P.ev(`fd.pin(${JSON.stringify(C6)})`)) === null, "C-5: a sign-in six minutes old: refused before any key is made (the server would refuse the entry)");
     // (the length in characters, as the schema counts them: 64 rockets are one name, 65 aren't)
     const C8 = "c".repeat(25) + "4";

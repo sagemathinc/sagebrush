@@ -172,8 +172,9 @@ export async function advancePinOnChain(fleet: string, hashes: readonly string[]
 }
 
 /** What createFleet gives back: the genesis entry to POST to /api/fleet/v1/chain, the recovery code to show the person
- * once (in groups of four), and this device's id in the fleet. */
-export type NewFleet = { entry: Uint8Array; recoveryCode: string; device: string };
+ * once (in groups of four), this device's id in the fleet, and commit(), which keeps the device key and pins the
+ * genesis: called once the server has the fleet, never before. */
+export type NewFleet = { entry: Uint8Array; recoveryCode: string; device: string; commit(): Promise<void> };
 
 /**
  * Start `fleet` from this browser (the Dec 12 path, piece 7; the security review's G1-G5): this install's device key and the fleet's
@@ -183,9 +184,13 @@ export type NewFleet = { entry: Uint8Array; recoveryCode: string; device: string
  * tier, the recovery key's public half), seals it with the new key, and checks the entry as the chain's own genesis rules
  * do (core apply, the server's check) before keeping anything. A caller supplies no body and no bytes: only the fleet's
  * id, the audience, the sign-in time the signer's session reports (auth_time_ms) and the device's name.
+ *   - Nothing is kept until the server has the fleet: the key lives in this call's result until commit(), which the
+ *     caller runs after the genesis POST succeeds (or a conflict verifies as this genesis). A POST the server refuses
+ *     (a sign-in that ran out in between, stale_auth) leaves nothing behind, so a new createFleet after signing in again
+ *     goes ahead (the Codex review's final round).
  *   - One use (G3), enforced here: refused if this install already has a key or a pin for the fleet, checked first and
- *     again inside the one IndexedDB transaction that stores the key and pins the genesis (seq 0). Two tabs creating at
- *     once can't both keep a key: the loser's entry is dropped, never returned.
+ *     again by commit(), inside the one IndexedDB transaction that stores the key and pins the genesis (seq 0). Two tabs
+ *     creating at once can't both keep a key: the second commit is refused. commit() runs at most once.
  *   - The recovery key's private half never leaves this call (G4): only its public half is in the body, and only the
  *     code is returned, to be shown once. Neither is stored or sent anywhere here.
  */
@@ -230,16 +235,21 @@ export async function createFleet(fleet: string, opts: { aud: string; authTimeMs
   // (the chain state's own position: seq, and head, the entry's hash)
   const head: Pin = { seq: state.seq, hash: state.head };
   if (head.seq !== 0 || typeof head.hash !== "string" || !HASH.test(head.hash)) throw new Error("the genesis didn't verify");
-  const tx = (await open()).transaction(["keys", "pins"], "readwrite");
-  const ks = tx.objectStore("keys"), ps = tx.objectStore("pins");
-  if ((await req(ks.getKey(fleet))) !== undefined || (await req(ps.getKey(fleet))) !== undefined) {
-    tx.abort();
-    throw new Error("this install already has a device key for the fleet");
-  }
-  ks.add({ keys, publicRaw, created: Date.now() } satisfies KeyRecord, fleet);
-  ps.add({ seq: 0, hash: head.hash } satisfies PinRecord, fleet);
-  await done(tx);
-  return { entry, recoveryCode: c.showCode(code), device };
+  let committed = false;
+  const commit = async () => {
+    if (committed) throw new Error("this fleet's key is already kept");
+    committed = true;
+    const tx = (await open()).transaction(["keys", "pins"], "readwrite");
+    const ks = tx.objectStore("keys"), ps = tx.objectStore("pins");
+    if ((await req(ks.getKey(fleet))) !== undefined || (await req(ps.getKey(fleet))) !== undefined) {
+      tx.abort();
+      throw new Error("this install already has a device key for the fleet");
+    }
+    ks.add({ keys, publicRaw, created: Date.now() } satisfies KeyRecord, fleet);
+    ps.add({ seq: 0, hash: head.hash } satisfies PinRecord, fleet);
+    await done(tx);
+  };
+  return { entry, recoveryCode: c.showCode(code), device, commit };
 }
 
 /** "Reset this device" (§2): this install's key and pin for `fleet` deleted, the fork mark with them. The install is
