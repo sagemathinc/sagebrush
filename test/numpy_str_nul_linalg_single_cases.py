@@ -226,6 +226,16 @@ class _IndexProxy:
 
 
 show("matrix_power n=index proxy of array([2])", lambda: L.matrix_power(np.array([[0., 1.], [1., 0.]]), _IndexProxy(np.array([2]))))
+# an array of fewer than two dimensions: the square check's LinAlgError, raised while the unpack of its last two
+# axes fails, so its __context__ is that ValueError (#3978); qr, svd, pinv and cond check without one
+for f_, args in (("matrix_power", ([1., 2.], 1.5)), ("matrix_power", (np.float64(1.), 2)), ("inv", ([1., 2.],)),
+                 ("det", (3.,)), ("slogdet", ([1., 2.],)), ("solve", ([1., 2.], [1., 2.])), ("cholesky", ([1., 2.],)),
+                 ("eig", ([1., 2.],)), ("eigh", ([1., 2.],)), ("eigvals", ([1., 2.],)), ("eigvals", ([1j, 2.],)),
+                 ("qr", ([1., 2.],)), ("svd", ([1., 2.],)), ("pinv", ([1., 2.],)), ("cond", ([1., 2.],))):
+    try:
+        getattr(L, f_)(*args)
+    except Exception as e:
+        print(f"{f_} {args!r} context | {type(e).__name__} {e} <- {e.__context__!r}")
 import time
 for n in (40_000, 200_000):
     s = "a" + "\0" * n + "b"
