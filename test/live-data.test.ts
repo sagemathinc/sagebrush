@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { checkParams, checkAnswer, datasetText, seabornDatasetUrl, waitForAnswer, writeAnswer, LIVE_MAX_BYTES, LIVE_MAX_POINTS, SEABORN_MAX_BYTES } from "../src/live-data";
 import { hostLiveData, nodeLiveData } from "../src/live-data-node";
 import { INTR, INTR_GRADING } from "../src/runtime/interrupt";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 // src/live-data.ts, the bridge's closed grammar and its wait (design-data-access r3.1 §1; grader's four edges
 // and B6): the parameters' bounds, the answer's, the deadline (an injected clock), a Stop winning over an answer,
@@ -182,4 +184,15 @@ test("the command line keeps every dataset of a session: the first again after s
   assert.equal(n, 18);
   const again = nodeLiveData("seaborn.dataset", { name: `k${tag}_0` }, () => ({ error: "unavailable" }));
   assert.deepEqual(again, { ok: { text: `url\nhttps://raw.githubusercontent.com/mwaskom/seaborn-data/master/k${tag}_0.csv\n` } });
+});
+
+test("every side that takes the worker's buffer by its size takes 8 + LIVE_MAX_BYTES (the desktop engine too, #5822)", () => {
+  // (the plain worker's writer, the runner frame and the desktop engine can't import src/live-data.ts: each keeps
+  // its own copy of the size, and a buffer of another size is dropped there, the call timing out)
+  const ROOT = join(__dirname, "..", "..");
+  for (const [file, name] of [["web/notebook/worker-kernel.js", "LIVE_BUFFER"], ["web/runner/index.html", "LIVE_BYTES"], ["app/engine/serve.mjs", "LIVE_BYTES"], ["web/test-live-data.mjs", "BYTES"]]) {
+    const m = new RegExp(`const ${name} = ([0-9 +*()<]+);`).exec(readFileSync(join(ROOT, file), "utf8"));
+    assert.ok(m, `${file}: ${name}`);
+    assert.equal(Function(`return ${m[1]}`)(), 8 + LIVE_MAX_BYTES, `${file}: ${name} = ${m[1]}`);
+  }
 });
