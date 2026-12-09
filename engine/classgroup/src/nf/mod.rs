@@ -6,6 +6,7 @@ pub mod embed;
 pub mod bnf;
 pub mod certify;
 pub mod cost;
+pub mod dlog;
 pub mod factor;
 pub mod grh;
 pub mod mem;

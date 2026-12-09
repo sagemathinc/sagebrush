@@ -1198,12 +1198,19 @@ class IntegerMod:
 
     def log(self, b=None):
         """The discrete logarithm: k with b^k = self (b default: the
-        multiplicative generator).
+        multiplicative generator).  Pohlig-Hellman over the factorization of
+        b's order: a part of prime order q is searched by baby-step
+        giant-step, with a table of about sqrt(q) entries, or, for a prime
+        modulus of at most 1024 bits and q from 2^28 up, by Pollard's rho in
+        the engine (sagebrush.nf.dlog), which takes about as many
+        multiplications and a small table whatever q is.
 
         EXAMPLES::
 
             sage: a = Mod(3, 23); a.log(Mod(5, 23)), Mod(5, 23)^16
             (16, 3)
+            sage: p = 2000000000123; g = Mod(4, p); g.multiplicative_order(), (g^123456789012).log(g)
+            (1000000000061, 123456789012)
             sage: Mod(3, 7).log(Mod(6, 7))
             Traceback (most recent call last):
             ...
@@ -1213,7 +1220,7 @@ class IntegerMod:
         if b is None:
             b = self._parent.multiplicative_generator()
         b = self._parent(b)
-        k = _dlog(self._v, b._v, n, _order_mod(b._v, n), lambda x, y: x * y % n, 1)
+        k = _dlog(self._v, b._v, n, _order_mod(b._v, n), lambda x, y: x * y % n, 1, prime_modulus=self._parent.is_field())
         if k is None:
             raise ValueError("no logarithm of %s found to base %s modulo %d" % (self, b, n))
         return _Integer(k)
@@ -1465,9 +1472,50 @@ def _order_mod(a, n):
     return o
 
 
-def _dlog(a, b, mod_n, order, mul, one):
+# A part of prime order from _RHO_FROM up, in the units modulo an odd prime
+# of at most _RHO_MODULUS_BITS bits (the engine's Montgomery arithmetic), is
+# searched by the engine's Pollard rho (sagebrush.nf.dlog) where _bsgs would
+# build a table of sqrt(order) entries.  Below _RHO_FROM that table has at
+# most 2^14 entries and _bsgs takes a few milliseconds, as the call does.
+_RHO_FROM = 1 << 28
+_RHO_MODULUS_BITS = 1024
+
+
+def _rho_applies(q, n):
+    """Whether the engine searches a subgroup of prime order q of the units
+    modulo the prime n (n's primality is the caller's to know)."""
+    return q >= _RHO_FROM and n % 2 == 1 and n.bit_length() <= _RHO_MODULUS_BITS
+
+
+def _rho_digit(g, h, q, n):
+    """The d in [0, q) with g^d = h modulo the odd prime n, for g of prime
+    order q (_rho_applies(q, n); the caller has checked the order), by the
+    engine; None if h is not a power of g.  (The units modulo a prime are
+    cyclic, so the powers of g are the h with h^q = 1.)
+
+    EXAMPLES::
+
+        sage: from _sage_ff import _rho_digit  # sagebrush only
+        sage: q = 1000000000061; p = 2 * q + 1
+        sage: _rho_digit(4, pow(4, 987654321, p), q, p), _rho_digit(4, p - 1, q, p)
+        (987654321, None)
+    """
+    if pow(h, q, n) != 1:
+        return None
+    from _sagebrush_lib import nf as _nf
+    try:
+        return _nf.dlog(h, g, n, q)
+    except ValueError as e:
+        # (everything the engine refuses was checked before the call: this
+        # is its own failure, which a caller's "no logarithm" must not hide)
+        raise RuntimeError(str(e)) from None
+
+
+def _dlog(a, b, mod_n, order, mul, one, prime_modulus=False):
     """k in [0, order) with b^k = a (Pohlig-Hellman with baby-step giant-step
-    on the prime-power parts), for a group given by mul; None if none."""
+    on the prime-power parts), for a group given by mul; None if none.  With
+    prime_modulus (a, b and one integers modulo the prime mod_n, mul their
+    product), a part of large prime order is the engine's (_rho_digit)."""
     def power(x, e):
         r = one
         while e:
@@ -1483,10 +1531,16 @@ def _dlog(a, b, mod_n, order, mul, one):
         h = power(a, order // pe)
         # solve g^x = h in a group of order p^e, digit by digit
         gamma = power(g, p ** (e - 1))
+        # (the engine needs gamma of order p.  A base that is no unit, 0
+        # modulo a prime, has none, and the table answers for it)
+        rho = prime_modulus and _rho_applies(p, mod_n) and gamma != one and power(gamma, p) == one
         x = 0
         for k in range(e):
             hk = power(mul(power(_inv_by_power(g, pe, power), x), h), p ** (e - 1 - k))
-            d = _bsgs(gamma, hk, p, mul, one, power)
+            if rho:
+                d = _rho_digit(gamma, hk, p, mod_n)
+            else:
+                d = _bsgs(gamma, hk, p, mul, one, power)
             if d is None:
                 return None
             x += d * p ** k

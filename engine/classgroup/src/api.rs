@@ -37,6 +37,24 @@ pub fn is_prime(n: &BigInt) -> bool {
     *n >= BigInt::from(2) && crate::nf::factor::is_probable_prime(n)
 }
 
+/// The x in [0, q) with g^x = h modulo p, in the subgroup of prime order q
+/// of (Z/p)^*: p an odd prime of at most 1024 bits, q prime, g of order q
+/// and h a power of g, each checked (nf::dlog).  h and g are any integers,
+/// taken modulo p.  The powers of g are tried in turn for q below 2^16.
+/// Beyond, the first sqrt(q) / 8 or so are tried and then Pollard's rho
+/// finds x, in about sqrt(q) products; Stop interrupts it.
+pub fn dlog(h: &BigInt, g: &BigInt, p: &BigInt, q: &BigInt) -> Result<BigInt, String> {
+    // (a p or q below 1 gets the refusal of one that is not prime)
+    let (pu, qu) = match (p.to_biguint(), q.to_biguint()) {
+        (Some(p), _) if p.is_zero() => return Err("dlog: p must be an odd prime of at most 1024 bits".into()),
+        (Some(p), Some(q)) => (p, q),
+        (None, _) => return Err("dlog: p must be an odd prime of at most 1024 bits".into()),
+        (_, None) => return Err("dlog: q must be a prime below p".into()),
+    };
+    let residue = |a: &BigInt| a.mod_floor(p).to_biguint().unwrap_or_default();
+    crate::nf::dlog::dlog(&residue(h), &residue(g), &pu, &qu).map(BigInt::from)
+}
+
 /// A number field and its maximal order.
 pub struct NfData {
     pub degree: usize,
@@ -1095,6 +1113,27 @@ mod tests {
         for a in shapes {
             assert_eq!(elementary_divisors(&a), elementary_divisors_elim(&a), "{:?}", a);
         }
+    }
+
+    // dlog: BigInt in and out, h and g taken modulo p.
+    #[test]
+    fn dlog_in_a_prime_field() {
+        let b = |s: &str| s.parse::<BigInt>().unwrap();
+        // 2 has order 11 modulo 23, and 2^5 = 9
+        assert_eq!(dlog(&b("9"), &b("2"), &b("23"), &b("11")), Ok(b("5")));
+        // p = 2 q + 1 for q = 1000000000061, and 4^987654321 = 649007966595
+        assert_eq!(dlog(&b("649007966595"), &b("4"), &b("2000000000123"), &b("1000000000061")), Ok(b("987654321")));
+        // h and g modulo p: -14 = 32 = 9 and -21 = 25 = 2
+        for (h, g) in [("-14", "2"), ("32", "25"), ("9", "-21"), ("-37", "-44")] {
+            assert_eq!(dlog(&b(h), &b(g), &b("23"), &b("11")), Ok(b("5")), "{} {}", h, g);
+        }
+        for p in ["-23", "0"] {
+            assert_eq!(dlog(&b("9"), &b("2"), &b(p), &b("11")).unwrap_err(), "dlog: p must be an odd prime of at most 1024 bits");
+        }
+        for q in ["-11", "0"] {
+            assert_eq!(dlog(&b("9"), &b("2"), &b("23"), &b(q)).unwrap_err(), "dlog: q must be a prime below p");
+        }
+        assert_eq!(dlog(&b("5"), &b("2"), &b("23"), &b("11")).unwrap_err(), "dlog: h is not a power of g modulo p");
     }
 
     #[test]
