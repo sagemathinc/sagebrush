@@ -1,0 +1,216 @@
+// ci: web-runner order=353 runner=bun chrome
+// The signer origin's page (web/cloud/keys/page/, built into page.gen.ts; the Dec 12 path, piece 7), end to end in
+// headless Chromium: the page's own HTML, script and stylesheet, served with keys.ts's page headers (its CSP, Trusted
+// Types, no framing), against a stand-in for the signer's API that verifies everything with the fleet core, as the
+// fleet Worker does: the genesis by the chain's rules, the approval and the certificate by verifyApproval and
+// verifyHostCert. Each flow is a person's: buttons clicked, a code typed.
+//   - create: a fresh sign-in, "Create my fleet", the genesis accepted, the recovery code shown once and never sent;
+//     a conflict on a fleet the server already has: only this device's own genesis is taken as ours.
+//   - approve: the code typed, the host's fingerprint (recomputed) shown, nothing signed before the click, then an
+//     approval and certificate the core verifies; a tampered lookup, an expired code, and a server chain that isn't
+//     this device's all approve nothing.
+//   - a stale sign-in offers "Sign in again" and no button; the page can't be framed by another origin.
+//   CHROME=chromium bun web/cloud/keys/test-signer-page.mjs
+import { browser } from "../../agents/a14-cases.mjs";
+import { PAGE_CSS, PAGE_HTML, PAGE_JS } from "./page.gen.ts";
+import { PAGE_CSP } from "./keys.ts";
+
+let failures = 0;
+const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 500) : "")); if (!c) failures++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const core = await import("../../workspace/fleet/core/index.mjs");
+const fleetSchema = (await import("../../workspace/fleet/fleet.schema.json", { with: { type: "json" } })).default;
+const reasons = (await import("../../workspace/fleet/reasons.json", { with: { type: "json" } })).default;
+core.useCrypto(core.webCrypto());
+core.useSchemas((n) => ({ "fleet.schema.json": fleetSchema, "reasons.json": reasons })[n]);
+const AUD = "https://dev.sagebrush.space", ACCOUNT = "acct-test-1";
+
+// ---- the stand-in signer API (the fleet Worker's routes, as the page uses them)
+const S = {
+  reauthAge: 1000, fleet: null, chain: [], state: null, mode: "ok", approvals: [], requests: [],
+  host: null, code: "abcd2345", expired: false, tamper: false,
+};
+async function fakeHost() {
+  const k = await core.keyFromSeed(core.random(32));
+  const enc = core.random(32); enc[0] |= 1;
+  const host = core.newId(), full = await core.hostFingerprint(host, k.raw, enc);
+  return { pairing: core.newId(), host, sign_key: core.b64(k.raw), enc_key: core.b64(enc), fingerprint: core.b64(full), name: "gpu-" + host.slice(0, 6), shown: core.showFingerprint(full) };
+}
+/** Another device's genesis for `fleet`: what a server holding someone else's fleet under that id would serve. */
+async function otherGenesis(fleet) {
+  const k = await core.keyFromSeed(core.random(32)), rk = await core.keyFromSeed(core.random(32)), device = core.newId();
+  const body = { fleet, aud: AUD, seq: 0, prev: "", at_ms: Date.now(), auth_time_ms: Date.now(), op: "genesis", device: { id: device, alg: "ed25519", key: core.b64(k.raw), name: "other", tier: "browser" }, recovery_key: { alg: "ed25519", key: core.b64(rk.raw) } };
+  return core.seal("sb.device-chain.v1", { kind: "device", id: device, alg: "ed25519", key: k.key }, body, k);
+}
+const json = (status, v) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const td = new TextDecoder();
+const session = () => ({ account: ACCOUNT, reauth_ms: Date.now() - S.reauthAge, now_ms: Date.now(), fresh_ms: 5 * 60_000 });
+const PAGE_HEADERS = { "content-security-policy": PAGE_CSP, "x-frame-options": "DENY", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
+
+const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
+  const url = new URL(req.url), body = req.method === "POST" ? new Uint8Array(await req.arrayBuffer()) : null;
+  S.requests.push({ method: req.method, url: url.pathname + url.search, body: body ? td.decode(body) : "" });
+  const page = { "/fleet/": [PAGE_HTML, "text/html; charset=utf-8"], "/fleet/fleet.js": [PAGE_JS, "text/javascript"], "/fleet/fleet.css": [PAGE_CSS, "text/css"] }[url.pathname];
+  if (page) return new Response(page[0], { headers: { ...PAGE_HEADERS, "content-type": page[1] } });
+  const expectOk = () => req.headers.get("x-fleet-expect-account") === ACCOUNT && /^\d+$/.test(req.headers.get("x-fleet-expect-reauth-ms") ?? "");
+  switch (url.pathname) {
+    case "/api/fleet/v1/session": return json(200, session());
+    case "/api/fleet/v1/fleet": return S.fleet ? json(200, { fleet: S.fleet, aud: AUD }) : json(404, { error: "no_fleet" });
+    case "/api/fleet/v1/chain": {
+      if (req.method === "GET") {
+        const after = url.searchParams.has("after") ? Number(url.searchParams.get("after")) : -1;
+        const rows = S.chain.map((bytes, seq) => ({ seq, bytes })).filter((r) => r.seq > after);
+        return new Response(core.chainPageBody({ head: S.chain.length - 1, entries: rows }, after), { headers: { "content-type": "application/json" } });
+      }
+      if (!expectOk()) return json(409, { error: "session_changed" });
+      const env = core.parseCanonical(body);
+      const fleet = env?.body?.fleet;
+      try {
+        if (S.mode === "conflict-same") {
+          // (the genesis arrived before, its answer lost: the server has exactly it, and says conflict)
+          S.state = (await core.applyChainEntry(null, body, { aud: AUD, fleet })).state; S.chain = [td.decode(body)]; S.fleet = fleet;
+          return json(409, { error: "chain_fork" });
+        }
+        if (S.mode === "conflict-other") {
+          const other = await otherGenesis(fleet);
+          S.state = (await core.applyChainEntry(null, other, { aud: AUD, fleet })).state; S.chain = [td.decode(other)]; S.fleet = fleet;
+          return json(409, { error: "chain_fork" });
+        }
+        S.state = (await core.applyChainEntry(S.state, body, { aud: AUD, fleet })).state;
+        S.chain.push(td.decode(body)); S.fleet ??= fleet;
+        return json(200, { seq: S.state.seq });
+      } catch (e) { return json(400, { error: e?.code ?? "bad_form" }); }
+    }
+    case "/api/fleet/v1/pairings/lookup": {
+      const code = String(JSON.parse(td.decode(body)).code ?? "").toLowerCase().replace(/[\s-]/g, "");
+      if (code !== S.code || !S.host) return json(404, { error: "not_found" });
+      const h = S.host;
+      return json(200, { pairing: h.pairing, host: h.host, sign_key: h.sign_key, enc_key: h.enc_key, fingerprint: S.tamper ? core.b64(core.random(32)) : h.fingerprint, name: h.name, expires_at_ms: S.expired ? Date.now() - 1000 : Date.now() + 15 * 60_000 });
+    }
+    case "/api/fleet/v1/pairings/approve": {
+      if (!expectOk()) return json(409, { error: "session_changed" });
+      const b = JSON.parse(td.decode(body)), h = S.host, now = Date.now();
+      const subject = { host: h.host, sign_key: h.sign_key, enc_key: h.enc_key, fingerprint: h.fingerprint, name: h.name };
+      try {
+        const a = await core.verifyApproval(core.enc(b.approval), { aud: AUD, fleet: S.fleet, chain: S.state, now, expect: { kind: "host-pair", subject, requester: { pairing: h.pairing } }, current: null, used: (id) => S.approvals.some((x) => x.approval === id) });
+        const c = await core.verifyHostCert(core.enc(b.cert), { aud: AUD, fleet: S.fleet, chain: S.state, now });
+        if (b.pairing !== h.pairing || c.body.host !== h.host) return json(403, { error: "approval_mismatch" });
+        S.approvals.push(a);
+        return json(200, { host: h.host });
+      } catch (e) { return json(403, { error: e?.code ?? "bad_signature" }); }
+    }
+  }
+  return new Response("", { status: 404 });
+} });
+const site = `http://127.0.0.1:${server.port}`;
+// (a second origin, for the framing case: localhost, not 127.0.0.1)
+const framer = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(`<!doctype html><iframe id="f" src="${site}/fleet/"></iframe>`, { headers: { "content-type": "text/html" } }) });
+
+const B = await browser();
+// (every request's URL and body the page sends, from the network log)
+const sent = [];
+B.handlers.add((m) => { if (m.method === "Network.requestWillBeSent") sent.push((m.params.request.url ?? "") + " " + (m.params.request.postData ?? "")); });
+const page = async () => {
+  const P = await B.tab();
+  await P.send("Network.enable", { maxPostDataSize: 1 << 20 });
+  P.go = async (url) => { const n = P.loads; await P.send("Page.navigate", { url }); for (const t = Date.now(); P.loads === n && Date.now() - t < 15000; ) await sleep(50); };
+  P.click = (text) => P.ev(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === ${JSON.stringify(text)} && !x.disabled); if (!b) return false; b.click(); return true; })()`);
+  P.status = () => P.ev(`document.getElementById("status").textContent`);
+  return P;
+};
+
+try {
+  // ---- a stale sign-in: "Sign in again", no Create button
+  {
+    S.reauthAge = 10 * 60_000;
+    const P = await page();
+    await P.go(`${site}/fleet/`);
+    await P.until(`!!document.querySelector("#app h2")`, 15000);
+    const v = await P.ev(`({ link: document.querySelector("#app a")?.getAttribute("href"), buttons: [...document.querySelectorAll("#app button")].map((b) => b.textContent) })`);
+    ok(v.link === "/auth/login?return=%2Ffleet%2F&reauth=1" && v.buttons.length === 0, "P-1: a sign-in older than the window: the create screen offers \"Sign in again\" and no button", v);
+    S.reauthAge = 1000;
+  }
+  // ---- create, then the recovery code shown once, never sent
+  let P = await page();
+  await P.go(`${site}/fleet/`);
+  await P.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`, 15000);
+  ok(P.errors.length === 0, "P-2: the page runs under its CSP and Trusted Types with no error", P.errors);
+  await P.ev(`(() => { const i = document.querySelector("#app input"); i.value = "Test laptop"; return true; })()`);
+  await P.click("Create my fleet");
+  await P.until(`!!document.querySelector(".recovery")`, 20000);
+  const code = await P.ev(`document.querySelector(".recovery").textContent`);
+  const g = S.state && core.parseCanonical(core.enc(S.chain[0])).body;
+  ok(S.chain.length === 1 && g?.op === "genesis" && g.device.tier === "browser" && g.device.name === "Test laptop" && /^[a-z2-7]{4}(-[a-z2-7]{1,4}){6}$/.test(code), "P-3: Create my fleet: the server accepted the genesis (the chain's own rules), and the recovery code is shown", { chain: S.chain.length, code });
+  ok(g && g.recovery_key.key === core.b64((await core.recoveryKey(code, S.fleet)).raw), "P-3: the code shown derives the genesis's recovery key");
+  const bare = code.replace(/-/g, "");
+  ok(!sent.some((x) => x.includes(code) || x.includes(bare)) && !S.requests.some((r) => r.body.includes(bare) || r.url.includes(bare)), "P-4/R5: the recovery code is in no request the page sent (the network log, and the server's)", sent.length);
+  await P.click("I've saved it");
+  await P.until(`[...document.querySelectorAll("#app h2")].some((h) => h.textContent === "Pair a machine")`, 15000);
+  ok(!(await P.ev(`document.body.textContent.includes(${JSON.stringify(code)})`)), "P-5: after \"I've saved it\" the code is gone from the page, which shows Pair a machine");
+  // ---- approve: the code typed, the fingerprint shown, nothing signed before the click
+  S.host = await fakeHost();
+  const type = (c) => P.ev(`(() => { const i = document.querySelector("#app input"); i.value = ${JSON.stringify(c)}; return true; })()`);
+  await type("ABCD-2345");
+  await P.click("Find the machine");
+  await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+  const fp = await P.ev(`document.querySelector(".fingerprint").textContent`);
+  ok(fp === "Fingerprint: " + S.host.shown && S.approvals.length === 0 && !S.requests.some((r) => r.url === "/api/fleet/v1/pairings/approve"), "P-6: the host's fingerprint, recomputed from its keys, is shown; nothing is sent for approval before the click", fp);
+  ok(S.requests.filter((r) => r.url.startsWith("/api/fleet/v1/pairings/lookup")).every((r) => r.url === "/api/fleet/v1/pairings/lookup" && r.body.includes("ABCD-2345")), "P-6: the code goes in the lookup's POST body only, never in a URL");
+  await P.click("Approve this machine");
+  await P.until(`/^(Approved|Not approved)/.test(document.getElementById("status").textContent)`, 20000);
+  ok(S.approvals.length === 1 && /^Approved: /.test(await P.status()), "P-7: Approve: the server's core verifies the approval and the certificate; the page says Approved", await P.status());
+  // ---- a tampered lookup (its fingerprint isn't its keys'): nothing approved
+  const before = S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length;
+  S.tamper = true;
+  await type("abcd2345"); await P.click("Find the machine");
+  await P.until(`/fingerprint doesn't match/.test(document.getElementById("status").textContent)`, 15000);
+  ok(!(await P.ev(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Approve this machine")`)) && S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length === before, "P-8/R2: a lookup whose fingerprint isn't its keys': refused, no Approve button, nothing sent");
+  S.tamper = false;
+  // ---- an expired code: shown, but the click approves nothing
+  S.expired = true; S.host = await fakeHost();
+  await type("abcd2345"); await P.click("Find the machine");
+  await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+  await P.click("Approve this machine");
+  await P.until(`/^Not approved/.test(document.getElementById("status").textContent)`, 15000);
+  ok(/expired/.test(await P.status()) && S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length === before, "P-9: an expired code: Not approved, nothing sent", await P.status());
+  S.expired = false;
+  // ---- the server's chain isn't this device's (another genesis under the fleet id): nothing approved
+  const fleet = S.fleet;
+  const mine = S.chain, mineState = S.state;
+  S.chain = [td.decode(await otherGenesis(fleet))]; S.state = (await core.applyChainEntry(null, core.enc(S.chain[0]), { aud: AUD, fleet })).state;
+  S.host = await fakeHost();
+  await type("abcd2345"); await P.click("Find the machine");
+  await P.until(`!!document.querySelector(".fingerprint")`, 15000);
+  await P.click("Approve this machine");
+  await P.until(`/^Not approved/.test(document.getElementById("status").textContent)`, 15000);
+  ok(S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length === before, "P-10: a server chain that isn't this device's (a fork): Not approved, nothing sent", await P.status());
+  S.chain = mine; S.state = mineState;
+  // ---- the genesis's answer lost (409, the server has exactly it): taken as ours; another fleet under the id: refused
+  for (const [mode, expect] of [["conflict-same", true], ["conflict-other", false]]) {
+    Object.assign(S, { fleet: null, chain: [], state: null, mode });
+    const Q = await page();
+    await Q.go(`${site}/fleet/`);
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`, 15000);
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery") || /^Not created/.test(document.getElementById("status").textContent)`, 20000);
+    const shown = await Q.ev(`!!document.querySelector(".recovery")`);
+    ok(shown === expect, expect ? "P-11/(1b): a conflict where the server holds this device's own genesis: taken as ours, the code shown" : "P-11/(1b): a conflict where the server holds another genesis: Not created, the code not shown", await Q.status());
+  }
+  S.mode = "ok";
+  // ---- framing by another origin: refused (frame-ancestors 'none', X-Frame-Options DENY): the page's script never runs
+  {
+    const n = S.requests.filter((r) => r.url === "/api/fleet/v1/session").length;
+    const F = await page();
+    await F.go(`http://localhost:${framer.port}/`);
+    await sleep(2000);
+    ok(S.requests.filter((r) => r.url === "/api/fleet/v1/session").length === n, "P-12/R4: framed by another origin, the page doesn't run (no request from it)");
+  }
+} catch (e) {
+  ok(false, "the test ran to its end: " + (e?.stack ?? e));
+} finally {
+  await B.close();
+  server.stop(true); framer.stop(true);
+}
+console.log(failures ? `${failures} FAILED` : "all passed");
+process.exit(failures ? 1 : 0);
