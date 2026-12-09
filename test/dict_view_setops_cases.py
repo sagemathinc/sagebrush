@@ -115,3 +115,13 @@ show("b ^ a", lambda: b ^ a)
 show("a ^ b", lambda: a ^ b)
 show("{0} & bad items", lambda: {0} & {1: []}.items())
 show("bad items & {0}", lambda: {1: []}.items() & {0})
+print("== review round 2")
+s = {1} | {2}
+k = {1 + 0j: 0}.keys()
+for label, f in (("k & s", lambda: k & s), ("s & k", lambda: s & k), ("s | k", lambda: s | k), ("s - k", lambda: s - k),
+                 ("s ^ k", lambda: s ^ k), ("copy | k", lambda: s.copy() | k), ("fs | k", lambda: frozenset(s) | k)):
+    r = f()
+    print(label, len(r), sorted((type(x).__name__, abs(x)) for x in r))
+# (sets made by set algebra find a key of another numeric type equal to theirs)
+for label, made in (("|", {1} | {2}), ("&", {1, 2} & {1, 3}), ("-", {1, 2} - {3}), ("^", {1} ^ {2}), ("copy", {1, 2}.copy())):
+    print(label, (1 + 0j) in made, 1.0 in made, True in made)

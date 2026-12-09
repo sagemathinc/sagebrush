@@ -120,3 +120,16 @@ b ^ a set [(2, 3)]
 a ^ b set [(2, 3)]
 {0} & bad items ! TypeError unhashable type: 'list'
 bad items & {0} ! TypeError unhashable type: 'list'
+== review round 2
+k & s 1 [('complex', 1.0)]
+s & k 1 [('complex', 1.0)]
+s | k 2 [('int', 1), ('int', 2)]
+s - k 1 [('int', 2)]
+s ^ k 1 [('int', 2)]
+copy | k 2 [('int', 1), ('int', 2)]
+fs | k 2 [('int', 1), ('int', 2)]
+| True True True
+& True True True
+- True True True
+^ True True True
+copy True True True

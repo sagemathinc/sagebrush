@@ -2987,8 +2987,10 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
       r.$m = values ? new Map(d.$m) : new Map([...d.$m.keys()].map((k) => [k, true]));
       r.$orig = d.$orig && new Map(d.$orig);
       r.$buckets = d.$buckets && new Map([...d.$buckets].map(([h, l]) => [h, l.slice()]));
-      r.$nidx = d.$nidx && new Map([...d.$nidx].map(([h, l]) => [h, l.slice()]));
-      r.$hasNum = d.$hasNum;
+      // (its numeric keys' index rebuilt on demand, from the keys themselves: a set made by set algebra writes its
+      // table directly and doesn't mark them, so 1+0j still finds the int key 1)
+      r.$nidx = null;
+      for (const k of r.$m.keys()) if (typeof k === "number" || typeof k === "bigint") (r.$hasNum = true);
       return r;
     };
     const walk = (x: any, f: (v: any) => void) => {
