@@ -70,15 +70,19 @@ for (const [mode, env] of [["engine/nd", {}], ["TypeScript", { SAGEBRUSH_NO_WASM
   });
 }
 
-test("the corpus's two hard factors through chol2inv(), as R 4.5.3 prints them, on engine/nd and in TypeScript", { timeout: 300000 }, () => {
+test("the corpus's two hard factors and #6783's overflow at 64 columns through chol2inv(), as R 4.5.3 prints them, on engine/nd and in TypeScript", { timeout: 300000 }, () => {
   // (rill-tests/mat/test_8.R chol2inv-engine-huge-entries and chol2inv-cancellation, R 4.5.3's output)
   const progs = [
     "for (n in c(63, 64, 65, 80)) {\n  u <- as.vector(diag(n)); u[1 + (0:3) * n] <- c(1e308, -1e308, 1e308, 1e308); u[3 * n + 2:3] <- -1\n  x <- as.vector(chol2inv(matrix(u, n))); print(c(sum(!is.finite(x)), x[1], x[1 + 3 * n], sum(x)))\n}\n",
     "n <- 64; u <- as.vector(diag(n)); a <- 2^54\nu[c(2, 3) + (1:2) * n] <- a; u[1 + (1:3) * n] <- c(a, -a, 1); u[2:4 + 4 * n] <- c(-a, -a, -1)\nx <- as.vector(chol2inv(matrix(u, n))); print(c(x[1 + 4 * n], x[1], sum(!is.finite(x))))\n",
+    // (#6783's mixed-scale overflow at 64 columns: upper_inverse's route, then the overflow's recomputation in
+    // LAPACK's order, which builds R's rows itself; rill-tests/mat/test_6.R chol2inv-mixed-scale-overflow)
+    "u <- as.vector(diag(64)) * 1e154; u[1] <- 1e-160; u[2 * 64 + 1] <- -1e300; x <- chol2inv(matrix(u, 64)); print(c(sum(!is.finite(x)), sum(x == 0)))\n",
   ];
   const want = [
     ["[1]  0  3 -1 67\n[1]  0  3 -1 68\n[1]  0  3 -1 69\n[1]  0  3 -1 84\n", "", 0],
     ["[1] -1  5  0\n", "", 0],
+    ["[1] 127  NA\n", "", 0],
   ];
   for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
     const res = JSON.parse(py(RUN + `print(json.dumps([R(p) for p in json.loads(${JSON.stringify(JSON.stringify(progs))})]))\n`, env));
