@@ -1416,8 +1416,8 @@ test("matrix arithmetic over a finite field is admitted before it computes, unde
   const { spawnSync } = require("node:child_process");
   const { join } = require("node:path");
   const t0 = Date.now();
-  const src = "F := GF(5); Matrix(F, 300, 300, [1..90000]);\nMatrix(F, 2, 2, [1..10^12]);\nr := [1..30000]; Matrix(F, [r : i in [1..16000]]);\nM := Matrix(F, 130, 130, [1..16900]);\nN := M * M;\nDeterminant(M);\nRank(M);\n" +
-    "M^(10^100);\nCharacteristicPolynomial(M);\nK<w> := GF(9); P := Matrix(K, 80, 80, [w : i in [1..6400]]); Q := P * P;\nNrows(M); Rank(Matrix(F, 20, 20, [1..400]));\n\"end\";\n";
+  const src = "F := GF(5); Matrix(F, 300, 300, [1..90000]);\nMatrix(F, 2, 2, [1..10^12]);\nr := [1..30000]; Matrix(F, [r : i in [1..16000]]);\nM := Matrix(F, 130, 130, [1..16900]);\nN := M * M; N[1,1], N[130,130];\nDeterminant(M);\nRank(M);\n" +
+    "M^(10^100);\nCharacteristicPolynomial(M);\nK<w> := GF(9); P := Matrix(K, 80, 80, [w : i in [1..6400]]); Q := P * P;\nDeterminant(P);\nRank(P);\nNrows(M); Rank(Matrix(F, 20, 20, [1..400]));\n\"end\";\n";
   const r = spawnSync(process.execPath, ["--max-old-space-size=96", join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
   assert.equal(r.signal, null, r.stderr);
   const out = r.stdout.replace(/\s+/g, " ");
@@ -1427,14 +1427,20 @@ test("matrix arithmetic over a finite field is admitted before it computes, unde
   // on CI), not 30000)
   // (M is 130 x 130, 16900 entries, admitted with room: the bound was 22528
   // under Node 24 in Nov 2026 and moves in steps of 1024 with the runner's
-  // heap, so a 150 x 150 M, 22500, was refused on one runner; its products,
-  // 130^3 = 2197000, are still past the 2000000 entry products)
+  // heap, so a 150 x 150 M, 22500, was refused on one runner.  Over GF(5)
+  // its product, Determinant, Rank and CharacteristicPolynomial, 130^3 =
+  // 2197000 entry products, are the engine's (nmod_mat_mul, nmod_echelon,
+  // nmod_charpoly) under its memory admission, Magma 2.18's values; over
+  // GF(9) P's, 80^3 counting 8 each, stay past the 2000000 of the Python
+  // loops)
   assert.equal((out.match(/a matrix of more than \d+ entries, rows or columns is not supported yet/g) ?? []).length, 1, r.stdout);
   assert.equal((out.match(/a matrix of more than \d+ entries is not supported yet/g) ?? []).length, 1, r.stdout);
   assert.match(out, /Runtime error in 'Matrix': Sequence should have length 4/);
-  assert.equal((out.match(/a product of matrices over a finite field of more than 2000000 entry products is not supported yet/g) ?? []).length, 2, r.stdout);
-  for (const what of ["Determinant", "Rank", "a power", "CharacteristicPolynomial"])
+  assert.equal((out.match(/a product of matrices over a finite field of more than 2000000 entry products is not supported yet/g) ?? []).length, 1, r.stdout);
+  for (const what of ["Determinant", "Rank", "a power"])
     assert.ok(out.includes(`${what} of matrices over a finite field of more than 2000000 entry products is not supported yet`), what + r.stdout);
+  assert.ok(!out.includes("CharacteristicPolynomial of matrices"), r.stdout);
+  assert.match(r.stdout, /\n0 0\n0\n1\n[^]*\n\$\.1\^130\n/);
   assert.doesNotMatch(out, /TypeError|Traceback|AttributeError/);
   assert.match(r.stdout, /\n130\n1\nend\n$/);
   assert.ok(Date.now() - t0 < WALL(30000), `${Date.now() - t0} ms`);
@@ -1793,6 +1799,7 @@ test("polynomial arithmetic over a finite field is admitted before it computes, 
   const t0 = Date.now();
   const src = "R<x> := PolynomialRing(GF(7)); K<w> := GF(9); S<y> := PolynomialRing(K);\n" +
     "(x+1)^100000;\nx^(10^20);\n(R!3)^(10^20);\nFactorization(x^1001 + 1);\nFactorization(y^70 + w);\nIsIrreducible(y^70 + w);\n" +
+    // (f * f over GF(7) is the engine's nmod_poly_mul; h * h over GF(9) the Python loop's, refused)
     `f := x^3000 + 3*x + 1; g := f * f;\nh := y^400 + w; k := h * h;\nEvaluate(f, f);\nGCD(f, f);\nDerivative(x^${D} + x, ${D - 1});\n` +
     // (each step within the allowance, the fold past it: HARD-53E-1)
     "a := x^500 + 1; GCD([a, a, a, a, a, a]);\nLCM([x^300 + 1, x^300 + 2, x^300 + 3, x^300 + 4]);\n" +
