@@ -196,6 +196,38 @@ def wrapper_checks():
                       sorted({w.category.__name__ for w in ws}))
             else:
                 print('complex RHS',name,sol.tolist(),sorted({w.category.__name__ for w in ws}))
+    # NumPy's discovery: __array__ is asked for float64, a list or tuple
+    # subclass or another sequence is iterated, a shape mismatch is refused
+    # before any warning, and a complex subclass's own __float__ is used.
+    class AD:
+        def __array__(self, dtype=None, copy=None):
+            return np.array([2.] if dtype is None else [3.], dtype=dtype)
+    class AV:
+        def __array__(self, dtype=None, copy=None):
+            return np.array([2.], dtype=dtype)
+    class PC(complex):
+        def __float__(self):
+            return 3.0
+    class LI(list):
+        def __iter__(self):
+            return (2*x for x in super().__iter__())
+    class TI(tuple):
+        def __iter__(self):
+            return (2*x for x in super().__iter__())
+    class SI(S):
+        def __iter__(self):
+            return (2*x for x in self.v)
+    for name,f,y0 in (('__array__ dtype',lambda y,t:AD(),[1.]),('complex subclass list',lambda y,t:[PC(1+2j)],[1.]),
+                      ('iterated list subclass',lambda y,t:LI([c]),[1.]),('iterated tuple subclass',lambda y,t:TI((c,)),[1.]),
+                      ('iterated sequence',lambda y,t:SI([c]),[1.]),('vector element',lambda y,t:(c,AV()),[1.,1.])):
+        with warnings.catch_warnings(record=True) as ws:
+            warnings.simplefilter('always')
+            try:
+                sol=odeint(f,y0,[0.,1.])
+            except (TypeError,ValueError,RuntimeError) as exc:
+                print('complex RHS',name,type(exc).__name__,sorted({w.category.__name__ for w in ws}))
+            else:
+                print('complex RHS',name,sol.tolist(),sorted({w.category.__name__ for w in ws}))
     for first in (1+2j,'bad'):
         with warnings.catch_warnings():
             warnings.simplefilter('error',np.exceptions.ComplexWarning)

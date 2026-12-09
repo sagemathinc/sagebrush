@@ -1025,10 +1025,31 @@ def _complex_warning():
                   stacklevel=level if fr is not None else 2)
 
 
-def _has_complex(v):
+def _array_float(r):
+    # (an object's __array__ asked for float64, as NumPy's conversion asks)
+    a = type(r).__array__(r, np.dtype(float), copy=None)
+    return a if isinstance(a, np.ndarray) else np.asarray(a)
+
+
+def _discover(v):
+    # NumPy's discovery, before any conversion: a list or tuple as it is,
+    # another sequence by iterating it (as PySequence_Fast), an array-like
+    # as an array; returns the materialized nesting and whether a NumPy
+    # complex scalar is in it.
     if isinstance(v, np.complexfloating):
-        return True
-    return _is_seq(v) and any(_has_complex(v[i]) for i in range(len(v)))
+        return v, True
+    if not isinstance(v, np.ndarray) and hasattr(type(v), "__array__"):
+        return np.asarray(v), False
+    if _is_seq(v):
+        items = [_discover(x) for x in (v if type(v) in (list, tuple) else list(v))]
+        return [x for x, _ in items], any(c for _, c in items)
+    return v, False
+
+
+def _shape_probe(v):
+    if isinstance(v, list):
+        return [_shape_probe(x) for x in v]
+    return np.zeros(v.shape) if isinstance(v, np.ndarray) else 0.0
 
 
 def _is_seq(v):
@@ -1041,13 +1062,16 @@ def _is_seq(v):
 def _real_values(v):
     # Each element in order, as NumPy's float64 conversion: a NumPy complex
     # scalar by its real part (complex's own, not an overridden .real or
-    # __float__) with ComplexWarning, anything else by NumPy's conversion,
-    # so an earlier bad element raises before a later warning.
+    # __float__) with ComplexWarning, a Python complex by float() (its
+    # subclass's __float__), anything else by NumPy's conversion, so an
+    # earlier bad element raises before a later warning.
     if isinstance(v, np.complexfloating):
         _complex_warning()
         return complex.real.__get__(v)
-    if _is_seq(v):
-        return [_real_values(v[i]) for i in range(len(v))]
+    if isinstance(v, list):
+        return [_real_values(x) for x in v]
+    if isinstance(v, complex):
+        return float(v)
     return v if isinstance(v, np.ndarray) else np.asarray(v, dtype=float).item()
 
 
@@ -1062,9 +1086,9 @@ def _rhs_thunk(func, args, n, tfirst):
         # The common small-RHS list and scalar cases need no temporary
         # ndarray. Convert each original result after checking its container;
         # the general path retains shape and safe-scalar error behavior.
-        # (not a complex element: a NumPy complex subclass's __float__ is
-        # not its value)
-        if type(r) is list and len(r) == n and not any(isinstance(v, complex) for v in r):
+        # (not a NumPy complex element: its subclass's __float__ is not its
+        # value)
+        if type(r) is list and len(r) == n and not any(isinstance(v, np.complexfloating) for v in r):
             try:
                 values = [float(v) for v in r]
             except (TypeError, ValueError):
@@ -1081,14 +1105,18 @@ def _rhs_thunk(func, args, n, tfirst):
         # one is refused; NumPy complex scalars, alone or in any sequence,
         # give their real parts with ComplexWarning (a Python complex stays
         # refused).
+        # Discovery (shape included) precedes any conversion or warning.
         if not isinstance(r, np.ndarray) and hasattr(type(r), "__array__"):
-            r = np.asarray(r)
+            r = _array_float(r)
         if isinstance(r, np.ndarray):
             if r.dtype.kind not in "biuf":
                 raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
                                 % ("scalar" if r.ndim == 0 else "array data", r.dtype))
-        elif _has_complex(r):
-            r = _real_values(r)
+        else:
+            found, complex_found = _discover(r)
+            if complex_found:
+                np.asarray(_shape_probe(found), dtype=float)
+                r = _real_values(found)
         a = np.asarray(r, dtype=float)
         if a.ndim > 1:
             raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % a.ndim)
