@@ -411,10 +411,20 @@ export async function fleetsHere(): Promise<string[]> {
 }
 
 /** "Reset this device" (§2): this install's key and pin for `fleet` deleted, the fork mark with them. The install is
- * then a new device, enrolled again from another device or with the recovery code. */
-export async function resetDevice(fleet: string): Promise<void> {
+ * then a new device, enrolled again from another device or with the recovery code.
+ *   - unfinishedOnly (the signer page's "unfinished fleet" reset): the pin is read in the same transaction that deletes,
+ *     and a pin past genesis or marked forked (the server took that fleet, under some account) refuses the reset, with
+ *     nothing deleted: another tab that moves the pin between the page's check and this call can't lose its key (#6804). */
+export async function resetDevice(fleet: string, opts: { unfinishedOnly?: boolean } = {}): Promise<void> {
   fleetOk(fleet);
   const tx = (await open()).transaction(["keys", "pins"], "readwrite");
+  if (opts.unfinishedOnly) {
+    const p = (await req(tx.objectStore("pins").get(fleet))) as PinRecord | undefined;
+    if (p && (p.seq > 0 || p.forked)) {
+      tx.abort();
+      throw new Error("this browser's fleet moved on since it was checked: nothing was reset");
+    }
+  }
   tx.objectStore("keys").delete(fleet);
   tx.objectStore("pins").delete(fleet);
   await done(tx);

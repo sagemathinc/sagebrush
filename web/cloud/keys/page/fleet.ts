@@ -270,7 +270,9 @@ async function unfinishedScreen(fleets: string[]) {
       const f = await getJson<Fleet>("/api/fleet/v1/fleet");
       const again = await Promise.all(fleets.map((x) => pin(x)));
       if (f.status !== 404 || again.some((p) => p && (p.seq > 0 || p.forked))) { await main(); say("Not reset: this browser's fleet changed since the first click."); return; }
-      for (const f of fleets) await resetDevice(f);
+      // (and each fleet's pin checked again inside the transaction that deletes it, #6804)
+      try { for (const f of fleets) await resetDevice(f, { unfinishedOnly: true }); }
+      catch (e) { await main(); say(`Not reset: ${msg(e)}`); return; }
       say("Reset.");
       await main();
     } catch (e) { say(`Not reset: ${msg(e)}`); reset.disabled = false; }
