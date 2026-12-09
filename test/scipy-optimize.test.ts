@@ -145,3 +145,23 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
     Object.assign(np.ARRAY_LIMITS, saved);
   }
 });
+
+test("scipy.optimize: L-BFGS-B's dnrm2 is correctly rounded at the ends of the double range, as BLAS's", () => {
+  // (SciPy's OpenBLAS dnrm2 values; the subnormal and overflowing ends take _lb_nrm2_exact's integer path)
+  const out = py(`
+from scipy.optimize import _lb_dnrm2 as nrm
+M = 1.7976931348623157e308
+for v in ([5e-324], [1e-320, 3e-320], [M, M], [1e-160, 3e-160], [3e300, 4e300], [0.0, -0.0], [1e-310, 1e300]):
+    print(nrm(len(v), v).hex())
+`);
+  assert.equal(out, [
+    "0x0.0000000000001p-1022",
+    "0x0.0000000001900p-1022",
+    "inf",
+    "0x1.1c894a6a87fdfp-530",
+    "0x1.ddd4baa009303p+998",
+    "0x0.0p+0",
+    "0x1.7e43c8800759cp+996",
+    "",
+  ].join("\n"));
+});

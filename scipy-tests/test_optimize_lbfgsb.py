@@ -194,3 +194,9 @@ with warnings.catch_warnings(record=True) as w:
     minimize(quad, [3.0, -2.0], method="L-BFGS-B", jac=quad_grad, constraints=[])
     minimize(quad, [3.0, -2.0], method="L-BFGS-B", jac=quad_grad, constraints={})
 print("constraints warnings", sorted(str(x.message) for x in w))
+
+# a gradient component changing by 1e-320 (subnormal): the curvature update's norm at the bottom of the double range
+t = 1e-320
+show("subnormal gradient change", minimize(lambda x: (x[0] + t * x[0] * x[1], np.array([1.0 + t * x[1], t * x[0]])),
+                                           [0.0, 1.0], jac=True, method="L-BFGS-B", bounds=[(-1.0, 1.0), (None, None)],
+                                           options={"gtol": 0.0, "ftol": 0.0, "maxiter": 3}))

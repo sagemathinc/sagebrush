@@ -16,7 +16,7 @@ differences) raises NotImplementedError, never a plausible answer.
 import functools
 import warnings
 from warnings import warn
-from math import sqrt, fsum, nextafter, copysign, frexp, ldexp
+from math import sqrt, fsum, nextafter, copysign, isqrt
 from itertools import chain as _lb_chain
 from operator import index as _operator_index
 from collections import namedtuple
@@ -2494,12 +2494,28 @@ def _lb_dnrm2(nn, x):
             big = a
     if big == 0.0 or big == _lb_inf:
         return big
-    # (far from 1, the vector scaled by a power of two first, exactly but for entries below 2^-1074 of the largest,
-    # whose squares can't reach the result's last bit, and the root scaled back, so it stays correctly rounded)
-    k = frexp(big)[1] if big > 1e150 or big < 1e-140 else 0
-    if k:
-        return ldexp(_lb_nrm2_scaled(nn, x, ldexp(1.0, -k)), k)
+    if big > 1e150 or big < 1e-140:
+        return _lb_nrm2_exact(nn, x)
     return _lb_nrm2_scaled(nn, x, 1.0)
+
+
+def _lb_nrm2_exact(nn, x):
+    # (far from 1, where squares would overflow or lose bits: the sum of squares exactly, an integer over a power of
+    # four, its root to 66 or more bits by isqrt with a sticky bit for any remainder, and that rounded once by int
+    # division, correctly rounded into the subnormals, inf past the largest double, as BLAS's dnrm2 there)
+    # (two passes over x, no list of its ratios beside L-BFGS-B's admitted state)
+    qmax = max(float(x[i]).as_integer_ratio()[1].bit_length() - 1 for i in range(nn))
+    total = 0
+    for i in range(nn):
+        p, d = float(x[i]).as_integer_ratio()
+        total += (p * p) << (2 * (qmax - (d.bit_length() - 1)))
+    t = max(0, (134 - total.bit_length()) // 2 + 1)
+    r = isqrt(total << (2 * t))
+    m = 2 * r + (1 if r * r != total << (2 * t) else 0)
+    try:
+        return m / (1 << (qmax + t + 1))
+    except OverflowError:
+        return _lb_inf
 
 
 def _lb_nrm2_scaled(nn, x, scale):
