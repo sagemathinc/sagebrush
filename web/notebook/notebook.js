@@ -1253,7 +1253,7 @@ export function createNotebook(root, opts = {}) {
 
   // (`gesture`: a person's Run, from its handler: their consent to run the cell as shown is captured)
   // (`too`: the cells it needs run first, none asked about)
-  function run(cell, gesture = false, too = false) {
+  function run(cell, gesture = false, too = false, extra = null) {
     if (cell.type === "markdown") return renderMd(cell);
     if (cell.type === "raw") return Promise.resolve(); // raw text is not run
     // (a Run the page knows its interpreter would refuse: no cell touched, its outputs kept; the page says why instead)
@@ -1286,7 +1286,7 @@ export function createNotebook(root, opts = {}) {
         .then(async (report) => { if (report) await saySkipped(cell); return report; });
     }
     if (kernel?.remote) { appendText(cell.out, REMOTE_NEEDS_REACTIVE, true); return Promise.resolve(); }
-    return execCell(cell, cell.ta.value);
+    return execCell(cell, cell.ta.value, [], null, extra);
   }
   // Run a cell's code (`forget`: global names to delete first); resolves to
   // {ok, ms, stopped} when it is done.
@@ -1298,12 +1298,17 @@ export function createNotebook(root, opts = {}) {
   //  kernel when they arrive)
   function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
     let cleared = false;
+    // (an R cell whose run ended in R's error (stop(), a runtime error, a function not implemented yet) is marked
+    // failed, as a cell with an error is: whoever checks the notebook, a person or an agent, sees it (graph()'s
+    // "error"), and Run all stops there (stopGroup); a warning isn't an error, nor is a Stop)
+    const rFailed = (info) => !reactive() && runMode === "r" && !!info?.error && !info?.interrupted;
     const clear = () => {
       if (cleared) return;
       cleared = true;
       forgetInteracts(cell.out);
       cell.out.textContent = "";
       setHostOutputs(cell, !!runK?.remote);
+      setFailed(cell, false);
       cell.time.textContent = "";
       cell.stoppedAfter = null;
       freshen(cell);
@@ -1334,6 +1339,8 @@ export function createNotebook(root, opts = {}) {
     armStop(cell);
     let failed = false;
     let waited = 0, waitFrom = null;
+    // (the language it runs in, as the page's was when it was sent: an R run's error marks its cell failed (done))
+    const runMode = mode;
     const k = runK;
     const send = viaWave ?? ((c, o, sink) => k.execute(c, o, sink));
     // (a run of this cell is on its way: unqueue() leaves its marks and Stop alone until it ends)
@@ -1379,6 +1386,7 @@ export function createNotebook(root, opts = {}) {
             const n = ++k.execCount;
             k.ran?.add(cell.id);
             (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote });
+            k.parked.get(cell.id).failed = rFailed(info);
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
           if (!live) return resolve({ ok: false, ms, stopped: true });
@@ -1395,6 +1403,7 @@ export function createNotebook(root, opts = {}) {
         if (reactive()) refreshSkipped();
         if (!info?.interrupted) rememberTime(cell, ms);
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
+        if (rFailed(info)) setFailed(cell, true);
         announce(`Cell ${index(cell) + 1} ${failed || info?.error ? "raised an error" : "finished"}`);
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
@@ -1453,7 +1462,11 @@ export function createNotebook(root, opts = {}) {
   // (the kernel runs them in order; the reactive notebook in graph order)
   // (`gesture`: a person's Run all: their consent to every code cell as shown)
   // (refused: nothing ran, so no report, as a page reading one (a version's recompute) expects)
-  const runAll = (gesture = false) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}) : Promise.all(cells().map((c) => run(c))));
+  // (an R notebook's Run all stops at the first cell that fails, as Jupyter's does: its runs are queued together, as
+  // any notebook's are, as one group (stopGroup), and the interpreter skips the group's runs after a failed one)
+  let runAllGroups = 0;
+  const runAll = (gesture = false) => opts.refuseRun?.(null) ? Promise.resolve(null) : (gesture && opts.onExplicitRun?.(), reactive() ? engine().runAll(gesture ? consentFor(cells().filter((c) => c.type === "code").map((c) => c.id)) : {}) : runEach(mode === "r" ? { stopGroup: `all${++runAllGroups}` } : null));
+  const runEach = (extra) => Promise.all(cells().map((c) => run(c, false, false, extra)));
 
   // ---------------------------------------------------------- the reactive notebook
   // (design/reactive-notebook.md; the scheduler is src/notebook-reactive.ts,
@@ -1665,6 +1678,19 @@ export function createNotebook(root, opts = {}) {
     const sb = { ...sbOf(cell) };
     if (on) sb.hostOutputs = true;
     else delete sb.hostOutputs;
+    const md = { ...(cell.metadata ?? {}) };
+    if (Object.keys(sb).length) md.sagebrush = sb;
+    else delete md.sagebrush;
+    cell.metadata = Object.keys(md).length ? md : null;
+  }
+  // (an R cell whose run ended in R's error (execCell): marked failed, and kept so in its metadata, sagebrush.failed, so
+  //  that the mark is shown again when the notebook is (load); only exactly true marks it)
+  function setFailed(cell, on) {
+    if (on) cell.el.classList.add("error");
+    if (on === (cell.metadata?.sagebrush?.failed === true)) return;
+    const sb = { ...sbOf(cell) };
+    if (on) sb.failed = true;
+    else delete sb.failed;
     const md = { ...(cell.metadata ?? {}) };
     if (Object.keys(sb).length) md.sagebrush = sb;
     else delete md.sagebrush;
@@ -2955,6 +2981,8 @@ export function createNotebook(root, opts = {}) {
     // made at random: the history matches cells by id; and saved once by the writer, below, so the ids are stored)
     const stored = list ?? [], given = withCellIds(rest.id, stored), idsGiven = given !== stored;
     for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c);
+    // (an R cell whose last run failed, as its metadata says (setFailed), is shown marked failed again)
+    if (!reactive()) for (const c of cells()) if (c.type === "code" && sbOf(c).failed === true) c.el.classList.add("error");
     const snap = snapshot();
     lastJson = JSON.stringify(snap);
     // (the base: the document as loaded, not as shown: an empty one is shown with a blank cell it doesn't have; and
@@ -2983,6 +3011,7 @@ export function createNotebook(root, opts = {}) {
       setHostOutputs(c, r.host); // (marked as the kernel that ran it was, whatever the copy loaded says)
       settle(c);
       c.el.classList.remove("cancelled", "error");
+      setFailed(c, r.failed);
       // (fresh only if its interpreter's scheduler hasn't made it stale since: then it shows its output, stale)
       if (kernel.reactive?.stale?.has(id)) markStale(c);
       else freshen(c);
