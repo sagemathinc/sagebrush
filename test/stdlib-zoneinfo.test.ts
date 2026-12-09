@@ -21,10 +21,22 @@ import { join } from "node:path";
 const TEST = __dirname + "/../../test/";
 const PINNED = __dirname + "/../../tzdata/zoneinfo";
 const BROWSER = { SAGEBRUSH_TIME_NO_ZONE_FILES: "1", SAGEBRUSH_TIME_PINNED_DIR: PINNED, PYTHONTZPATH: "" };
-const run = (cmd: string, args: string[], env: Record<string, string>) =>
-  execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env }, maxBuffer: 256 << 20, timeout: 600000 }).split("\n");
+const run = (cmd: string, args: string[], env: Record<string, string>, base: NodeJS.ProcessEnv = process.env) =>
+  execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...base, ...env }, maxBuffer: 256 << 20, timeout: 600000 }).split("\n");
 const sagebrush = (file: string, env: Record<string, string> = {}) => run(process.execPath, [__dirname + "/../src/cli.js", TEST + file], env);
-const cpython = (file: string, env: Record<string, string> = {}) => run("python3", [TEST + file], env);
+// (CPython with -S: no site-packages, so no tzdata package even where the host's python3 has one installed (the
+//  oracle is "CPython without one", above; with one, a missing key's context is IsADirectoryError, not
+//  ModuleNotFoundError). The cases use the standard library only)
+//  and without PYTHONPATH or PYTHONHOME, which -S still honours (a tzdata on PYTHONPATH would be imported: Codex and
+//  tests6 on #6695); not -I, which would also drop PYTHONTZPATH, which the modes set)
+const PY = ["-S"];
+const PYBASE: NodeJS.ProcessEnv = (() => {
+  const e = { ...process.env };
+  delete e.PYTHONPATH;
+  delete e.PYTHONHOME;
+  return e;
+})();
+const cpython = (file: string, env: Record<string, string> = {}) => run("python3", [...PY, TEST + file], env, PYBASE);
 
 // TODO(python-core-semantics): Sagebrush cannot pickle getattr yet, which
 // ZoneInfo's pickles (getattr(ZoneInfo, "_unpickle")) need; until that
@@ -60,17 +72,22 @@ for (const [mode, sb, py] of [
   ["as a browser, the pinned zone files", BROWSER, { PYTHONTZPATH: PINNED }],
 ] as const)
   // (68 s and 55 s on master: slow tests, test/slow-tests.ts)
-  test(`zoneinfo_sweep_cases.py ${mode}: CPython's output for every zone`, { skip: slowSkip }, async () => {
+  test(`zoneinfo_sweep_cases.py ${mode}: CPython's output for every zone`, { skip: slowSkip }, async (t) => {
+    // (every zone the mode's zone files have, as CPython lists them over the same TZPATH (-S: no tzdata package):
+    //  the host's own count, or the pinned tzdata's; not a fixed number, which a host's slimmed zoneinfo (486 zones
+    //  on a project box, without the legacy ones) fell under. A host with none is skipped, saying so)
+    const available = Number(execFileSync("python3", [...PY, "-c", "import zoneinfo; print(len(zoneinfo.available_timezones()))"], { encoding: "utf8", env: { ...PYBASE, ...py } }).trim());
+    if (!(available > 0)) return t.skip(`no zone files on this host's TZPATH (${py.PYTHONTZPATH ?? process.env.PYTHONTZPATH ?? "the default"}): nothing to sweep`);
     const { execFile } = await import("node:child_process");
-    const go = (cmd: string, args: string[], env: Record<string, string>) =>
-      new Promise<string>((ok, no) => execFile(cmd, args, { encoding: "utf8", env: { ...process.env, ...env }, maxBuffer: 256 << 20, timeout: 900000 }, (e, out) => (e ? no(e) : ok(out))));
+    const go = (cmd: string, args: string[], env: Record<string, string>, base: NodeJS.ProcessEnv = process.env) =>
+      new Promise<string>((ok, no) => execFile(cmd, args, { encoding: "utf8", env: { ...base, ...env }, maxBuffer: 256 << 20, timeout: 900000 }, (e, out) => (e ? no(e) : ok(out))));
     const shards = [...Array(SHARDS).keys()];
     const [got, want] = await Promise.all([
       Promise.all(shards.map((i) => go(process.execPath, [__dirname + "/../src/cli.js", TEST + "zoneinfo_sweep_cases.py"], { ...sb, ZI_SHARD: `${i}/${SHARDS}` }))),
-      Promise.all(shards.map((i) => go("python3", [TEST + "zoneinfo_sweep_cases.py"], { ...py, ZI_SHARD: `${i}/${SHARDS}` }))),
+      Promise.all(shards.map((i) => go("python3", [...PY, TEST + "zoneinfo_sweep_cases.py"], { ...py, ZI_SHARD: `${i}/${SHARDS}` }, PYBASE))),
     ]);
-    const zones = want.join("").split("\n").filter((l) => /^\S/.test(l)).length;
-    assert.ok(zones > 500, `(the sweep covered ${zones} zones)`);
+    const zones = want.join("").split("\n").filter((l) => /^['"]/.test(l)).length;
+    assert.equal(zones, available, `the sweep covered ${zones} zones of the ${available} available`);
     same(got.join("").split("\n"), want.join("").split("\n"), `zoneinfo_sweep_cases.py ${mode}`);
   });
 
