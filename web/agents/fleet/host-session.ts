@@ -12,6 +12,7 @@ import { requestBind, siteKey, siteSigner } from "../../workspace/fleet-site-key
 import { serviceSource, type Source } from "./client";
 import type { HostChannel } from "../../workspace/fleet-channel";
 import { mountHostFiles, type HostFilesView } from "./host-files";
+import { mountHostTerminal } from "../../notebook/remote-terminal-view";
 
 /** Why a host can't be opened: a code the page words. */
 export class HostOpenError extends Error {
@@ -113,5 +114,14 @@ export function mountFilesFor(el: HTMLElement, ref: string): HostFilesView {
     const h = await hostChannelFor(ref);
     const { openHostFiles } = await import("../../workspace/fleet-channel");
     return openHostFiles(h);
+  });
+}
+
+/** A terminal on host `ref` in `el` (remote-terminal-view.ts mountHostTerminal): its channel verified as for the kernel. */
+export function mountTerminalFor(el: HTMLElement, ref: string) {
+  return mountHostTerminal(el, async () => {
+    const h = await hostChannelFor(ref);
+    const { openHostTerminal } = await import("../../workspace/fleet-channel");
+    return openHostTerminal(h);
   });
 }

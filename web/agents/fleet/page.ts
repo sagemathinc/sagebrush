@@ -579,10 +579,28 @@ async function hostView(l: Loaded, id: string, ticket: { n: number; key: string 
   }
 }
 
+// ---- a terminal on one of your machines (#terminal/<fingerprint>, the machine card's Terminal): host.js (host-session.ts,
+//  its own script) verifies the host and builds the channel exactly as for the notebook's kernel; this page only hosts it
+let terminalView: { close(): void; focus(): void } | null = null;
+async function terminalPage(ref: string, ticket: { n: number; key: string }) {
+  const box = el("div", { id: "host-terminal" });
+  draw(el("a", { href: "#hosts", className: "back", textContent: T.back }), box);
+  const mod = await import(new URL("/agents/fleet/host.js", location.href).href);
+  if (!fresh.current(ticket)) return;
+  terminalView = mod.mountTerminalFor(box, ref);
+  terminalView!.focus();
+}
+
 // ---- routing: each change of view takes a ticket; a load's answer is drawn only for the newest ticket
 let loaded: Promise<Loaded> | null = null;
 async function route() {
   const hash = location.hash.slice(1);
+  // (leaving a terminal ends it)
+  terminalView?.close(); terminalView = null;
+  if (hash.startsWith("terminal/")) {
+    const ref = decodeURIComponent(hash.slice(9));
+    return void terminalPage(ref, fresh.take({ account: "", fleet: "", host: ref }));
+  }
   const id = hash.startsWith("host/") ? hash.slice(5) : null;
   const ticket = fresh.take({ account: "", fleet: "", host: id ?? hash });
   draw(note(T.loading));
