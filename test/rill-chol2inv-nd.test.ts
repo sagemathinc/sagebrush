@@ -57,13 +57,17 @@ for name, u in factors():
     w = m._upper_inverse([u[i][j] for j in range(k) for i in range(k)], k)
     v = w.ravel().tolist()
     out.append([name, hexes(loops(u, k)), hexes(v), all(abs(e) != float('inf') and e == e for e in v)])
-print(json.dumps(out))
+import _nplinalg
+print(json.dumps([out, _nplinalg._upper_inverse_calls(), _nplinalg._kernels()[0]]))
 `;
 
 for (const [mode, env] of [["engine/nd", {}], ["TypeScript", { SAGEBRUSH_NO_WASM: "1" }]] as const) {
   test(`upper_inverse (${mode}) gives the Python substitution's bits on every factor, the two hard ones too`, { timeout: 300000 }, () => {
-    const res = JSON.parse(py("import json\n" + BITS, env));
+    const [res, calls, path] = JSON.parse(py("import json\n" + BITS, env));
     assert.equal(res.length, 11);
+    // (the backend that computed them: engine/nd's module once per factor, or never, the TypeScript loops)
+    if (mode === "engine/nd") assert.deepEqual([path, calls], ["engine/nd", 11]);
+    else assert.deepEqual([path, calls], ["typescript", 0]);
     for (const [name, want, got] of res) assert.deepEqual(got, want, name);
     // (the huge entries' inverse finite, as the substitution's: a blocked solve's overflowed)
     for (const r of res.filter((r: [string]) => r[0].startsWith("huge entries"))) assert.equal(r[3], true, r[0]);
@@ -84,9 +88,12 @@ test("the corpus's two hard factors and #6783's overflow at 64 columns through c
     ["[1] -1  5  0\n", "", 0],
     ["[1] 127  NA\n", "", 0],
   ];
-  for (const env of [{}, { SAGEBRUSH_NO_WASM: "1" }]) {
-    const res = JSON.parse(py(RUN + `print(json.dumps([R(p) for p in json.loads(${JSON.stringify(JSON.stringify(progs))})]))\n`, env));
+  for (const [env, path] of [[{}, "engine/nd"], [{ SAGEBRUSH_NO_WASM: "1" }, "typescript"]] as const) {
+    const [res, calls, got] = JSON.parse(py(RUN + `import _nplinalg\nres = [R(p) for p in json.loads(${JSON.stringify(JSON.stringify(progs))})]\n` +
+      "print(json.dumps([res, _nplinalg._upper_inverse_calls(), _nplinalg._kernels()[0]]))\n", env));
     assert.deepEqual(res, want, JSON.stringify(env));
+    // (the backend: engine/nd's module for each factor of 64 columns or more (64, 65, 80, 64, 64), or never)
+    assert.deepEqual([got, calls], [path, path === "engine/nd" ? 5 : 0], JSON.stringify(env));
   }
 });
 
@@ -94,10 +101,13 @@ test("the route is chosen by the size alone: 64 columns or more on upper_inverse
   const out = py(RUN + "import _rill.mat as m\ncalls = []\norig = m._upper_inverse\n" +
     "def spy(d, k):\n    calls.append(k)\n    return orig(d, k)\nm._upper_inverse = spy\n" +
     "res = [R('x <- chol2inv(diag(%d)); print(sum(x))' % k) for k in (1, 63, 64, 100)]\n" +
-    "res.append(R('x <- chol2inv(diag(100) * 2, size = 70); print(dim(x))'))\nprint(json.dumps([res, calls]))\n");
-  const [res, calls] = JSON.parse(out);
+    "res.append(R('x <- chol2inv(diag(100) * 2, size = 70); print(dim(x))'))\nimport _nplinalg\n" +
+    "print(json.dumps([res, calls, _nplinalg._upper_inverse_calls()]))\n");
+  const [res, calls, module] = JSON.parse(out);
   assert.deepEqual(res.map((r: unknown[]) => r[0]), ["[1] 1\n", "[1] 63\n", "[1] 64\n", "[1] 100\n", "[1] 70 70\n"]);
   assert.deepEqual(calls, [64, 100, 70]);
+  // (each on engine/nd's module, here where it runs)
+  assert.equal(module, 3);
 });
 
 test("the runtime's memory limit is Rill's allocation error, not the Python loops nor a traceback", { timeout: 300000 }, () => {

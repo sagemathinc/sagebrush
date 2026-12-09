@@ -381,6 +381,13 @@ export function ndMatlabSolve(A: Float64Array, n: number, B: Float64Array, r: nu
  *  trinv.rs): unblocked back substitution in one fixed order, X's strictly lower part 0, row-major. Only U's upper
  *  triangle is read. null where that triangle has an Inf or NaN or its diagonal a zero (nothing computed). Only
  *  when useNd(). A RangeError if the module's memory can't hold the operands. */
+let upperInverses = 0;
+/** How many times ndUpperInverse has run the module (nd_solve mode 3) in this session, for the tests (through
+ *  _nplinalg._upper_inverse_calls()): which backend computed an inverse. */
+export function ndUpperInverseCalls(): number {
+  return upperInverses;
+}
+
 export function ndUpperInverse(U: Float64Array, n: number): Float64Array | null {
   // (the layout as ndMatlabSolve's, with no work: B, n x n, receives X; only A's upper triangle is written)
   live();
@@ -392,6 +399,7 @@ export function ndUpperInverse(U: Float64Array, n: number): Float64Array | null 
   for (let i = 0, p = a / 8; i < n; i++) for (let j = i; j < n; j++) f64[p + i + j * n] = U[i * n + j];
   u32.set([a, b, ipiv, work, report, n, n, Math.max(n, 1), Math.max(n, 1), 0, lo, hi, 3], desc / 4);
   if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused an upper-inverse layout");
+  upperInverses++;
   if (u32[report / 4] !== 1) return null;
   const x = new Float64Array(n * n);
   for (let i = 0, p = b / 8; i < n; i++) for (let j = 0; j < n; j++) x[i * n + j] = f64[p + i + j * n];

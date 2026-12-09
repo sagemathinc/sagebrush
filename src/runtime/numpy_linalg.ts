@@ -13,6 +13,7 @@ import { glibcLog, glibcExp } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
+import { ndUpperInverseCalls } from "./nd";
 import { pollInterrupt } from "./ops";
 import { ndLuFactors } from "./nd";
 
@@ -2327,6 +2328,8 @@ newBuiltinModule("_nplinalg", (m) => {
     }
     return out(X, [n, n]);
   });
+  // (how many inverses upper_inverse has computed on engine/nd in this session: the tests' check of the backend)
+  fn("_upper_inverse_calls", () => ndUpperInverseCalls());
   fn("mldivide", (a: NDArray, b: NDArray) => {
     // MATLAB's A \ B for the real square A and the 2-D B (lib/_matlab.py _solve): (X, code, column, structure,
     // rcond) with code 1 solved, 2 singular (X holds MATLAB's Inf and NaN), 3 an
