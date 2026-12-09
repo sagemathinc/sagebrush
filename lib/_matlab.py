@@ -6528,20 +6528,46 @@ def mean_(x, *args):
     return _reduce(x, args, m, "mean", empty_value=_math.nan, out_cls="single" if cls == "single" else "double")
 
 
+def _ckeys():
+    """the keys of MATLAB's order of complex numbers, least significant first, for stable passes: phase
+    angle in (-pi, pi], then magnitude, then NaN (in either part) last; a NaN's phase and magnitude keys are
+    0, so NaNs are equal and a later sort column decides between them"""
+    def phase(z):
+        a = np.angle(z)
+        return np.where(np.isnan(z), 0.0, np.where(a == -_math.pi, _math.pi, a))
+
+    def mag(z):
+        return np.where(np.isnan(z), 0.0, np.abs(z))
+
+    def nan(z):
+        return np.isnan(z).astype(np.float64)
+    return (phase, mag, nan)
+
+
+def _stable_order(k, desc=False):
+    """the stable order of the 1-D keys k (argsort's own radix path): ascending with NaN last; descending
+    with NaN first, ties still in their original order (the reverse of the reversed keys' order, so no
+    key is negated: intmin and unsigned keys keep theirs)"""
+    if not desc:
+        return np.argsort(k, kind="stable")
+    n = k.shape[0]
+    return (n - 1 - np.argsort(k[::-1], kind="stable"))[::-1]
+
+
 def _csort(A, ax):
     """complex A sorted along ax as MATLAB's sort orders complex numbers: by magnitude, then by
-    phase angle in (-pi, pi]; NaN last"""
-    import cmath as _cm
-    B = np.moveaxis(A, ax, -1)
+    phase angle in (-pi, pi]; NaN last (_ckeys' stable passes, over the slices flattened, then by slice: each
+    pass one-dimensional, argsort's radix path)"""
+    B = np.moveaxis(np.asarray(A, dtype=np.complex128), ax, -1)
     shp = B.shape
-    flat = B.reshape((-1, shp[-1]))
-
-    def key(z):
-        if z != z:
-            return (1, 0.0, 0.0)
-        ph = _cm.phase(z)
-        return (0, abs(z), _math.pi if ph == -_math.pi else ph)
-    out = np.array([sorted((complex(z) for z in row), key=key) for row in flat], dtype=np.complex128).reshape(shp)
+    flat = np.ascontiguousarray(B).reshape(-1)
+    m = shp[-1] if shp else 1
+    idx = np.arange(flat.shape[0])
+    for key in _ckeys():
+        idx = idx[np.argsort(key(flat[idx]), kind="stable")]
+    if m:
+        idx = idx[np.argsort((idx // m).astype(np.float64), kind="stable")]
+    out = flat[idx].reshape(shp)
     return np.moveaxis(out, -1, ax)
 
 
@@ -7310,15 +7336,19 @@ def sort_(nargout, x, *args):
 def sortrows_(nargout, x, col=None):
     M = _mat_kept(x)
     cols = [int(c) for c in _arr(col).reshape(-1)] if col is not None else list(range(1, M.shape[1] + 1))
-    idx = list(range(M.shape[0]))
-    for c in reversed(cols):
+    # (stable passes, the last sort column first, through argsort's radix path; each key as sort orders it:
+    # NaN after every number, first when descending, NaNs equal so later columns decide; complex by magnitude,
+    # then phase angle; ties in their original order)
+    idx = np.arange(M.shape[0], dtype=np.intp)
+    keys = _ckeys() if M.dtype.kind == "c" else (lambda v: v,)
+    for c in reversed(cols if M.shape[0] else ()):
         j = abs(c) - 1
-        idx.sort(key=lambda r: M[r, j], reverse=c < 0)
-    # (an integer index array: an empty idx would otherwise index as floats; the class is kept)
-    out = _unmat_like(M[np.array(idx, dtype=np.intp)], x)
+        for key in keys:
+            idx = idx[_stable_order(key(M[idx, j]), c < 0)]
+    out = _unmat_like(M[idx], x)
     if nargout <= 1:
         return out
-    return [out, np.array([float(i + 1) for i in idx]).reshape((1, -1))]
+    return [out, (idx + 1).astype(np.float64).reshape((1, -1))]
 
 
 @_bi("find")
@@ -7852,6 +7882,17 @@ def det_(x):
         return 1.0
     if M.dtype.kind == "c":
         return complex(np.linalg.det(M))
+    # (the engine's factors, this elimination's own: P's sign, then U's diagonal multiplied in order, as below; 0 at
+    # the first zero pivot, where the elimination stops)
+    f = _lu_engine(M, np.float64, stop=True, diag_only=True)
+    if f is not None:
+        diag, _perm, sign, info = f
+        if info:
+            return 0.0
+        d = 1.0 if sign > 0 else -1.0
+        for k in range(diag.shape[0]):
+            d = d * diag[k]
+        return float(d)
     # (LU with partial pivoting, the multipliers by the pivot's reciprocal,
     # as LAPACK computes them: det(magic(3)) is -360 exactly; and, as dgetf2,
     # by division for a pivot below the smallest normal number, sfmin, whose
@@ -8094,6 +8135,24 @@ def svd_(nargout, x, *args):
     return [_unmat(U), _unmat(S), _unmat(np.conj(Vh.T))]
 
 
+def _lu_engine(A, dt, divide=False, blocked=False, stop=False, diag_only=False):
+    """the engine's dense LU of a real double A (src/runtime/numpy_linalg.ts lu_factors) as (LU, perm, sign,
+    info), each caller's own elimination bit for bit: lu_'s (dgetf2's reciprocal rule), with `divide` every
+    multiplier by division (rcond's _lu_factors, eigs' _dense_lu), with `stop` done at the first zero pivot
+    (det, rcond, eigs).  With `blocked` (lu_ only), a square A from 256 rows on engine/nd's blocked dgetrf
+    (@sagebrush's ruling, Dec 8); with `diag_only`, LU is only U's diagonal (det).  None where the caller's
+    own Python runs: single, complex, an Inf or NaN, or fewer than 16 rows or columns (the engine audit's
+    crossover, Dec 8)"""
+    if dt is not np.float64 or min(A.shape) < 16:
+        return None
+    import _nplinalg
+    # (info -1: an Inf or NaN in A, seen as the engine copies it)
+    LU, perm, sign, info, _blocked = _nplinalg.lu_factors(A, divide, blocked, stop, diag_only)
+    if info < 0:
+        return None
+    return LU, perm.astype(np.intp), int(sign), int(info)
+
+
 @_bi("lu")
 def lu_(nargout, x, *args):
     """lu as documented for an m-by-n matrix, real or complex: Gaussian
@@ -8122,24 +8181,38 @@ def lu_(nargout, x, *args):
     sfmin = 1.1754943508222875e-38 if single else 2.2250738585072014e-308
     m, n = A.shape
     k = min(m, n)
-    U = np.array(A, dtype=dt)
-    L = np.zeros((m, k), dtype=dt)
-    perm = list(range(m))
-    for j in range(k):
-        p = int(np.argmax(np.abs(U[j:, j]))) + j
-        if p != j:
-            U[[j, p], :] = U[[p, j], :]
-            L[[j, p], :j] = L[[p, j], :j]
-            perm[j], perm[p] = perm[p], perm[j]
-        L[j, j] = 1.0
-        if U[j, j] != 0:
-            recip = abs(U[j, j]) >= sfmin
-            r = (np.ones(1, dtype=dt) / U[j, j])[0] if recip else None
-            for i in range(j + 1, m):
-                L[i, j] = U[i, j] * r if recip else U[i, j] / U[j, j]
-                U[i, j + 1:] = U[i, j + 1:] - L[i, j] * U[j, j + 1:]
-                U[i, j] = 0.0
-    U = U[:k, :]
+    f = _lu_engine(A, dt, blocked=True)
+    if f is not None:
+        # (the packed factors split as the elimination below leaves them: below an exactly zero pivot, U keeps
+        # its column's zeros, signed as they were, and L has +0)
+        LU, perm_a, _sign, _info = f
+        U = np.triu(LU[:k, :])
+        L = np.tril(LU[:, :k], -1)
+        for j in range(k):
+            if LU[j, j] == 0:
+                U[j + 1:, j] = LU[j + 1:k, j]
+                L[j + 1:, j] = 0.0
+        L[np.arange(k), np.arange(k)] = 1.0
+        perm = [int(i) for i in perm_a]
+    else:
+        U = np.array(A, dtype=dt)
+        L = np.zeros((m, k), dtype=dt)
+        perm = list(range(m))
+        for j in range(k):
+            p = int(np.argmax(np.abs(U[j:, j]))) + j
+            if p != j:
+                U[[j, p], :] = U[[p, j], :]
+                L[[j, p], :j] = L[[p, j], :j]
+                perm[j], perm[p] = perm[p], perm[j]
+            L[j, j] = 1.0
+            if U[j, j] != 0:
+                recip = abs(U[j, j]) >= sfmin
+                r = (np.ones(1, dtype=dt) / U[j, j])[0] if recip else None
+                for i in range(j + 1, m):
+                    L[i, j] = U[i, j] * r if recip else U[i, j] / U[j, j]
+                    U[i, j + 1:] = U[i, j + 1:] - L[i, j] * U[j, j + 1:]
+                    U[i, j] = 0.0
+        U = U[:k, :]
     if nargout <= 1:
         Y = np.zeros((m, n), dtype=dt)
         Y[:k, :] = U

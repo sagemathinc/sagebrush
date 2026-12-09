@@ -18,6 +18,31 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new URL
 const site = `http://127.0.0.1:${server.port}`;
 
 const F1 = "a".repeat(25) + "a", F2 = "b".repeat(25) + "e";
+// (the fleet core on this side, with Node's WebCrypto and the frozen schemas: createFleet's entries verified as the
+//  server verifies them, core chain.mjs apply)
+const core = await import("./fleet/core/index.mjs");
+const fleetSchema = (await import("./fleet/fleet.schema.json", { with: { type: "json" } })).default, reasons = (await import("./fleet/reasons.json", { with: { type: "json" } })).default;
+core.useCrypto(core.webCrypto());
+core.useSchemas((n) => ({ "fleet.schema.json": fleetSchema, "reasons.json": reasons })[n]);
+async function verifyGenesis(entry, fleet, aud) {
+  try {
+    const bytes = new Uint8Array(entry);
+    const { state } = await core.applyChainEntry(null, bytes, { aud, fleet });
+    const env = core.parseCanonical(bytes);
+    const signed = core.signedBytes(env.type, env.signer, env.body);
+    return { ok: true, type: env.type, op: env.body.op, seq: env.body.seq, signerKind: env.signer.kind, signerId: env.signer.id, deviceId: env.body.device.id, tier: env.body.device.tier, name: env.body.device.name,
+      deviceKey: [...core.unb64(env.body.device.key, 32)], recoveryKey: env.body.recovery_key.key, head: state.head, signedHex: Buffer.from(signed).toString("hex") };
+  } catch (e) { return { ok: false, error: String(e?.message ?? e) }; }
+}
+const recoveryPublic = async (code, fleet) => core.b64((await core.recoveryKey(code, fleet)).raw);
+/** A waiting host, as /pairings/lookup answers for it: real keys, its fingerprint, and what the GPU card shows. */
+async function fakeHost() {
+  const k = await core.keyFromSeed(core.random(32));
+  const enc = core.random(32); enc[0] |= 1;
+  const host = core.newId(), full = await core.hostFingerprint(host, k.raw, enc), name = "gpu-" + host.slice(0, 6);
+  const lookup = { pairing: core.newId(), host, sign_key: core.b64(k.raw), enc_key: core.b64(enc), fingerprint: core.b64(full), name, expires_at_ms: 0 };
+  return { lookup, subject: { host, sign_key: lookup.sign_key, enc_key: lookup.enc_key, fingerprint: lookup.fingerprint, name }, shown: core.showFingerprint(full) };
+}
 // (canonical base64url SHA-256 values: 42 characters, then one whose pad bits are zero)
 const H = (c) => c.repeat(42) + "A";
 const B = await browser();
@@ -213,9 +238,184 @@ try {
     ok(/forked/.test(r.overtaken), "D-7: a fork committed while the signature was being made: the signature is dropped, refused as forked", r);
   }
   {
+    // ---- createFleet (the Dec 12 path, piece 7; the security review's G1-G5): the device key and the fleet's genesis in one call that
+    // takes no body and no bytes, built and checked here; each entry verified again below by the core as the server does
+    const P = await page();
+    const AUD = "https://dev.sagebrush.space";
+    const C1 = "c".repeat(25) + "a", C2 = "c".repeat(25) + "e", C3 = "c".repeat(25) + "i", C4 = "c".repeat(25) + "m";
+    // (created and committed, as the page does once the server has the genesis)
+    const mk = (f, extra = "") => `fd.createFleet(${JSON.stringify(f)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000, name: "Test browser"${extra} }).then(async (r) => { await r.commit(); return { entry: [...r.entry], code: r.recoveryCode, device: r.device }; })`;
+    // (no network and no other storage while it runs: fetch, XHR and beacons counted, localStorage and sessionStorage read)
+    const made = await P.ev(`(async () => {
+      let net = 0; const f = window.fetch, x = XMLHttpRequest.prototype.open, b = navigator.sendBeacon;
+      window.fetch = (...a) => (net++, f(...a)); XMLHttpRequest.prototype.open = function (...a) { net++; return x.apply(this, a); }; navigator.sendBeacon = (...a) => (net++, b.apply(navigator, a));
+      const snap = () => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]);
+      const before = snap();
+      try { const r = await ${mk(C1)}; return { ...r, net, storage: snap() === before }; } finally { window.fetch = f; XMLHttpRequest.prototype.open = x; navigator.sendBeacon = b; }
+    })()`);
+    const v = await verifyGenesis(made.entry, C1, AUD);
+    ok(v.ok && v.op === "genesis" && v.seq === 0 && v.type === "sb.device-chain.v1" && v.signerKind === "device" && v.signerId === made.device && v.deviceId === made.device && v.tier === "browser", "C-1: createFleet gives a genesis the chain's own rules accept: sb.device-chain.v1, op genesis, seq 0, signed by the device it enrolls, tier browser", v);
+    const stored = await P.ev(`Promise.all([fd.deviceKey(${JSON.stringify(C1)}), fd.pin(${JSON.stringify(C1)})]).then(([k, p]) => ({ key: k && [...k.publicRaw], pin: p }))`);
+    ok(v.ok && JSON.stringify(stored.key) === JSON.stringify(v.deviceKey) && stored.pin?.seq === 0 && stored.pin.hash === v.head && stored.pin.forked === false, "C-1: the device key it stored is the one the genesis enrolls, and the pin is the genesis (seq 0, its hash)", { stored, v });
+    ok(/^[a-z2-7]{4}(-[a-z2-7]{1,4}){6}$/.test(made.code) && v.ok && v.recoveryKey === (await recoveryPublic(made.code, C1)), "C-1: the recovery code shown derives exactly the recovery key in the genesis (its public half only)", { code: made.code });
+    ok(made.net === 0 && made.storage === true, "C-1/R5: nothing is sent, and localStorage and sessionStorage are unchanged, while it runs", { net: made.net, storage: made.storage });
+    // (G4: the code and its seed are nowhere in this origin's IndexedDB: every record's fields, and its text where it has any)
+    const idb = await P.ev(`(async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-fleet-v1"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const all = async (s) => new Promise((ok) => { const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result); });
+      const one = async (s, k) => new Promise((ok) => { const r = db.transaction(s).objectStore(s).get(k); r.onsuccess = () => ok(r.result); });
+      const mine = { key: await one("keys", ${JSON.stringify(C1)}), pin: await one("pins", ${JSON.stringify(C1)}) };
+      const keys = await all("keys"), pins = await all("pins");
+      db.close();
+      return { keyFields: Object.keys(mine.key ?? {}).sort().join(), pinFields: Object.keys(mine.pin ?? {}).sort().join(), stores: [...db.objectStoreNames].sort().join(),
+        text: JSON.stringify(pins) + JSON.stringify(keys.map((k) => ({ ...k, keys: null, publicRaw: [...k.publicRaw] }))) };
+    })()`);
+    const bare = made.code.replace(/-/g, "");
+    ok(idb.keyFields === "created,device,keys,publicRaw" && idb.pinFields === "hash,seq" && idb.stores === "keys,pins" && !idb.text.includes(bare) && !idb.text.includes(made.code), "C-2/G4: the recovery code and key are stored nowhere: the stores hold only the device key's record and the pin", idb);
+    // (G3: one use; and refused where the install already has a key or a pin for the fleet)
+    ok(/already has a device key/.test(String(await err(P, mk(C1)))), "C-3/G3: a second createFleet for the same fleet is refused");
+    await P.ev(`fd.makeDeviceKey(${JSON.stringify(C2)}).then(() => true)`);
+    ok(/already has a device key/.test(String(await err(P, mk(C2)))), "C-3/G3: a fleet this install already has a key for: refused");
+    await P.ev(`fd.advancePin(${JSON.stringify(C3)}, { seq: 3, hash: ${JSON.stringify(H("Q"))} }).then(() => true)`);
+    ok(/already follows/.test(String(await err(P, mk(C3)))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C3)})`)) === null, "C-3/G3: a fleet this install follows (a pin): refused, no key made", null);
+    // (two at once, as two tabs: exactly one keeps a key and gets its entry; the other's is dropped)
+    const race = await P.ev(`Promise.allSettled([${mk(C4)}, ${mk(C4)}]).then((rs) => rs.map((r) => r.status === "fulfilled" ? { device: r.value.device, entry: r.value.entry } : { error: String(r.reason?.message ?? r.reason) }))`);
+    const won = race.filter((r) => r.device);
+    const kept = await P.ev(`fd.deviceKey(${JSON.stringify(C4)}).then((k) => k && [...k.publicRaw])`);
+    const wv = won.length === 1 ? await verifyGenesis(won[0].entry, C4, AUD) : null;
+    ok(won.length === 1 && race.some((r) => /already has a device key/.test(r.error ?? "")) && wv?.ok && JSON.stringify(wv.deviceKey) === JSON.stringify(kept), "C-3/G3: two createFleet at once: one entry returned, matching the key kept; the other refused", race.map((r) => r.error ?? r.device));
+    // (the Codex review's final round: nothing is kept before commit(), which the page runs only once the server has the
+    //  genesis; a POST refused for a sign-in that ran out in between leaves nothing, and a new create after signing in
+    //  again goes ahead; a commit runs once)
+    {
+      const C9 = "k".repeat(25) + "q";
+      const r = await P.ev(`(async () => {
+        const first = await fd.createFleet(${JSON.stringify(C9)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000, name: "First" });
+        window.__firstCommit = first.commit;
+        const before = { key: await fd.deviceKey(${JSON.stringify(C9)}), pin: await fd.pin(${JSON.stringify(C9)}) };
+        // (the server refused the first (stale_auth): never committed; signed in again, a new create)
+        const second = await fd.createFleet(${JSON.stringify(C9)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now(), name: "Second" });
+        await second.commit();
+        const kept = await fd.deviceKey(${JSON.stringify(C9)});
+        let again; try { await second.commit(); again = "committed"; } catch (e) { again = String(e.message); }
+        let stale; try { await window.__firstCommit(); stale = "committed"; } catch (e) { stale = String(e.message); }
+        return { before: before.key === null && before.pin === null, second: [...second.entry], kept: kept && [...kept.publicRaw], again, stale };
+      })()`);
+      const sv = await verifyGenesis(r.second, C9, AUD);
+      ok(r.before === true, "C-7: before commit() nothing is kept: no key, no pin (a genesis the server refused leaves nothing behind)", r);
+      ok(sv.ok && JSON.stringify(sv.deviceKey) === JSON.stringify(r.kept), "C-7: a new createFleet after the first was never committed goes ahead, and its commit keeps its own key", r);
+      ok(/already kept/.test(r.again) && /already has a device key/.test(r.stale), "C-7: a commit runs once, and the uncommitted first one can't overwrite the kept key", r);
+      await P.ev(`fd.resetDevice(${JSON.stringify(C9)}).then(() => true)`);
+    }
+    // (G1/G2: a caller can't put anything in the body: extra options are ignored, and bad ones refused with nothing kept)
+    const C5 = "c".repeat(25) + "q";
+    const extra = await P.ev(mk(C5, `, body: { op: "add" }, device: "aaaaaaaaaaaaaaaaaaaaaaaaaa", tier: "native", recovery_key: { alg: "ed25519", key: "AAAA" }, seq: 7`));
+    const ev = await verifyGenesis(extra.entry, C5, AUD);
+    ok(ev.ok && ev.op === "genesis" && ev.seq === 0 && ev.tier === "browser" && ev.deviceId === extra.device && extra.device !== "aaaaaaaaaaaaaaaaaaaaaaaaaa" && ev.recoveryKey === (await recoveryPublic(extra.code, C5)), "C-4/G1: a caller's body, device, tier, recovery key or seq are ignored: the body is createFleet's own", ev);
+    const C6 = "c".repeat(25) + "u";
+    for (const [what, opts] of [["another audience", `{ aud: "https://evil.example", authTimeMs: 1, name: "x" }`], ["a negative sign-in time", `{ aud: ${JSON.stringify(AUD)}, authTimeMs: -1, name: "x" }`],
+      ["an empty name", `{ aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: "  " }`], ["a 65-character name", `{ aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: "${"n".repeat(65)}" }`]])
+      ok(typeof (await err(P, `fd.createFleet(${JSON.stringify(C6)}, ${opts})`)) === "string" && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null && (await P.ev(`fd.pin(${JSON.stringify(C6)})`)) === null, `C-5: ${what}: refused, nothing kept`);
+    // (N1: the name as it's signed: control and format characters refused, NFC kept)
+    for (const [what, nm] of [["a bidi override", "evil\u202Egnp.exe"], ["a zero-width space", "Lap\u200Btop"], ["a newline", "two\nlines"], ["a line separator", "a\u2028b"], ["a NUL", "a\u0000b"]])
+      ok(/control or formatting/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: ${JSON.stringify(nm)} })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null, `C-5/N1: a name with ${what}: refused, nothing kept`);
+    // (Codex r1: forbidden characters at an edge, which a trim would have hidden; a stale sign-in)
+    for (const [what, nm] of [["a leading tab", "\tLaptop"], ["a trailing newline", "Laptop\n"], ["a leading BOM", "\uFEFFLaptop"], ["a trailing paragraph separator", "Laptop\u2029"]])
+      ok(/control or formatting/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now(), name: ${JSON.stringify(nm)} })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null, `C-5/N1: a name with ${what}: refused, nothing kept`);
+    ok(/too old/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() + 6 * 60_000, name: "x" })`))), "C-5: a sign-in time six minutes in the future: refused (the cutoff both ways)");
+    ok(/too old/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 6 * 60_000, name: "x" })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null && (await P.ev(`fd.pin(${JSON.stringify(C6)})`)) === null, "C-5: a sign-in six minutes old: refused before any key is made (the server would refuse the entry)");
+    // (the length in characters, as the schema counts them: 64 rockets are one name, 65 aren't)
+    const C8 = "c".repeat(25) + "4";
+    const rockets = await P.ev(mk(C8).replace('name: "Test browser"', `name: ${JSON.stringify("🚀".repeat(64))}`));
+    ok((await verifyGenesis(rockets.entry, C8, AUD)).name === "🚀".repeat(64), "C-5: a name of 64 characters outside the BMP is accepted (code points, not UTF-16 units)");
+    ok(/1 to 64/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now(), name: ${JSON.stringify("🚀".repeat(65))} })`))), "C-5: 65 characters: refused");
+    const C7 = "c".repeat(25) + "y";
+    const nfc = await P.ev(mk(C7).replace('name: "Test browser"', 'name: "  Cafe\u0301 laptop "'));
+    const nv = await verifyGenesis(nfc.entry, C7, AUD);
+    ok(nv.ok && nv.name === "Caf\u00e9 laptop", "C-5/N1: the name is signed NFC-normalized and trimmed", nv.name);
+    ok(/not a fleet id/.test(String(await err(P, `fd.createFleet("NOT-A-FLEET", { aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: "x" })`))), "C-5: not a fleet id: refused");
+    // (G5: no chain signer is given out, and the session signer refuses this very genesis's signed bytes)
+    const signedHex = v.signedHex;
+    const g5 = await P.ev(`(async () => {
+      const tryT = async (t) => { try { await fd.deviceSigner(${JSON.stringify(C1)}, t); return "given"; } catch (e) { return String(e.message); } };
+      const s = await fd.deviceSigner(${JSON.stringify(C1)}, "sb.browser-session.v1");
+      const bytes = new Uint8Array(${JSON.stringify(signedHex)}.match(/../g).map((h) => parseInt(h, 16)));
+      let chain; try { await s.sign(bytes); chain = "signed"; } catch (e) { chain = String(e.message); }
+      return { chainType: await tryT("sb.device-chain.v1"), chain };
+    })()`);
+    ok(/no device signer/.test(g5.chainType) && /envelopes only/.test(g5.chain), "C-6/G5: no sb.device-chain.v1 signer is given out, and the session signer refuses a genesis's signed bytes", g5);
+    await P.ev(`Promise.all(${JSON.stringify([C1, C2, C3, C4, C5, "c".repeat(25) + "y", "c".repeat(25) + "4"])}.map((f) => fd.resetDevice(f))).then(() => true)`);
+  }
+  {
+    // ---- approveHostPair (PR 3; the security review's conditions): both objects built here from the lookup's answer,
+    // and verified below by the core as the approve route verifies them
+    const P = await page();
+    const AUD = "https://dev.sagebrush.space";
+    const A1 = "h".repeat(25) + "a";
+    const made = await P.ev(`fd.createFleet(${JSON.stringify(A1)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000, name: "Approver" }).then(async (r) => { await r.commit(); return { entry: [...r.entry] }; })`);
+    const chain = (await core.applyChainEntry(null, new Uint8Array(made.entry), { aud: AUD, fleet: A1 })).state;
+    const host = await fakeHost();
+    const lookup = (over = {}) => ({ ...host.lookup, expires_at_ms: Date.now() + 15 * 60_000, ...over });
+    // (signatures counted: a refusal must come before any is made)
+    const approve = (lk, extra = "") => P.ev(`(async () => {
+      let n = 0; const orig = crypto.subtle.sign; crypto.subtle.sign = function (...a) { n++; return orig.apply(this, a); };
+      try { const r = await fd.approveHostPair(${JSON.stringify(A1)}, ${JSON.stringify(lk)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000${extra} });
+        return { approval: [...r.approval], cert: [...r.cert], fingerprint: r.fingerprint, host: r.host, name: r.name, signs: n };
+      } catch (e) { return { error: String(e?.message ?? e), signs: n }; } finally { crypto.subtle.sign = orig; }
+    })()`);
+    const good = await approve(lookup());
+    const now = Date.now();
+    let va = null, vc = null, verr = null;
+    try {
+      va = await core.verifyApproval(new Uint8Array(good.approval ?? []), { aud: AUD, fleet: A1, chain, now, expect: { kind: "host-pair", subject: host.subject, requester: { pairing: host.lookup.pairing } }, current: null, used: () => false });
+      vc = await core.verifyHostCert(new Uint8Array(good.cert ?? []), { aud: AUD, fleet: A1, chain, now });
+    } catch (e) { verr = String(e?.message ?? e) + " " + (e?.code ?? ""); }
+    ok(!verr && va?.kind === "host-pair" && va.requester.pairing === host.lookup.pairing && va.chain_seq === 0 && vc?.body?.host === host.lookup.host, "A-1: the approval and certificate verify as the approve route verifies them (core verifyApproval and verifyHostCert, against the fleet's chain)", verr ?? good.error);
+    ok(va && va.subject_hash === (await core.sha256b64(core.enc(core.canonText({ host: vc.body.host, sign_key: vc.body.sign_key, enc_key: vc.body.enc_key, fingerprint: vc.body.fingerprint, name: vc.body.name })))), "A-1: the approval's subject_hash is the certificate's own subject fields", va?.subject_hash);
+    ok(good.fingerprint === host.shown && good.host === host.lookup.host && good.name === host.lookup.name && good.signs === 2, "A-1: it returns the fingerprint recomputed from the keys, in the card's form, and signs exactly twice", { fp: good.fingerprint, shown: host.shown, signs: good.signs });
+    ok(va && va.not_after_ms - va.at_ms === 10 * 60_000, "A-1: the approval lives 10 minutes when the code lives longer", va && va.not_after_ms - va.at_ms);
+    const short = await approve(lookup({ expires_at_ms: Date.now() + 2 * 60_000 }));
+    const sa = short.approval ? core.parseCanonical(new Uint8Array(short.approval)).body : null;
+    ok(sa && sa.not_after_ms - sa.at_ms <= 2 * 60_000 && sa.not_after_ms - sa.at_ms > 60_000, "A-2: and only until the code expires when that's sooner", sa && sa.not_after_ms - sa.at_ms);
+    // (R2: a lookup whose fingerprint isn't its keys', bad keys, an expired code, a name or id that isn't one: nothing signed)
+    const other = await fakeHost();
+    for (const [what, lk] of [["a fingerprint that isn't the keys'", lookup({ fingerprint: other.lookup.fingerprint })],
+      ["another host's keys under this fingerprint", lookup({ sign_key: other.lookup.sign_key })],
+      ["a 31-byte signing key", lookup({ sign_key: core.b64(new Uint8Array(31).fill(7)) })], ["a zero encryption key", lookup({ enc_key: core.b64(new Uint8Array(32)) })],
+      ["an expired code", lookup({ expires_at_ms: Date.now() - 1 })], ["a name with a bidi override", lookup({ name: "gpu‮1" })], ["a name the schema refuses", lookup({ name: "GPU Box" })],
+      ["a pairing id that isn't one", lookup({ pairing: "nope" })], ["no lookup", null]]) {
+      const r = await approve(lk);
+      ok(typeof r.error === "string" && r.signs === 0, `A-3: ${what}: refused, nothing signed`, r);
+    }
+    // (chain_seq is this device's pin, never the caller's)
+    const forced = await approve(lookup(), ", chainSeq: 99, chain_seq: 99");
+    ok(forced.approval && core.parseCanonical(new Uint8Array(forced.approval)).body.chain_seq === 0 && core.parseCanonical(new Uint8Array(forced.cert)).body.chain_seq === 0, "A-4: a caller's chain_seq is ignored: both carry this device's pin", forced.error);
+    // (the chain moving or forking while it signs: the signatures are dropped)
+    const moved = await P.ev(`(async () => {
+      const orig = crypto.subtle.sign; let once = false;
+      crypto.subtle.sign = async function (...a) { const out = await orig.apply(this, a); if (!once) { once = true; await fd.advancePin(${JSON.stringify(A1)}, { seq: 1, hash: ${JSON.stringify(H("M"))} }); } return out; };
+      try { await fd.approveHostPair(${JSON.stringify(A1)}, ${JSON.stringify(lookup())}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000 }); return "approved"; } catch (e) { return String(e.message); } finally { crypto.subtle.sign = orig; }
+    })()`);
+    ok(/chain moved/.test(moved), "A-5: the fleet's chain moving while it signs: nothing returned", moved);
+    const forkedAp = await P.ev(`(async () => {
+      try { await fd.advancePin(${JSON.stringify(A1)}, { seq: 1, hash: ${JSON.stringify(H("N"))} }); } catch {}
+      try { await fd.approveHostPair(${JSON.stringify(A1)}, ${JSON.stringify(lookup())}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000 }); return "approved"; } catch (e) { return String(e.message); }
+    })()`);
+    ok(/forked/.test(forkedAp), "A-5: a forked fleet approves nothing", forkedAp);
+    // (a key not enrolled here by createFleet, or no pin: nothing signed)
+    const A2 = "h".repeat(25) + "e";
+    const notHere = await P.ev(`(async () => { await fd.makeDeviceKey(${JSON.stringify(A2)}); await fd.advancePin(${JSON.stringify(A2)}, { seq: 0, hash: ${JSON.stringify(H("K"))} });
+      try { await fd.approveHostPair(${JSON.stringify(A2)}, ${JSON.stringify(lookup())}, { aud: ${JSON.stringify(AUD)}, authTimeMs: 1 }); return "approved"; } catch (e) { return String(e.message); } })()`);
+    ok(/wasn't enrolled here/.test(notHere), "A-6: a key made without createFleet (no device id here): refused", notHere);
+    const A3 = "h".repeat(25) + "i";
+    ok(/doesn't follow/.test(String(await err(P, `fd.approveHostPair(${JSON.stringify(A3)}, ${JSON.stringify(lookup())}, { aud: ${JSON.stringify(AUD)}, authTimeMs: 1 })`))), "A-6: a fleet this device doesn't follow: refused");
+    // (nothing stored: the stores hold what they held)
+    await P.ev(`Promise.all(${JSON.stringify([A1, A2])}.map((f) => fd.resetDevice(f))).then(() => true)`);
+  }
+  {
     const P = await page();
     const names = await P.ev(`Object.keys(fd).sort().join()`);
-    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,deviceKey,deviceSigner,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage and narrow signers (deviceSigner, SIGNER_TYPES): no verify and no private-key accessor", names);
+    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,createFleet,deviceKey,deviceSigner,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
