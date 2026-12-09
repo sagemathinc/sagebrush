@@ -2231,6 +2231,13 @@ def _where_mask(a, where, axis):
     # (a reduction's where=: a bool mask. An array is converted by the safe rule (an int or float one refused, a 0-d one
     # as a scalar in NumPy's words), anything else by its truth values, below. Then the reduction's axes are checked,
     # and then the mask must broadcast to the operand without stretching it, refused in NumPy's words: NumPy's order)
+    m = None if isinstance(where, ndarray) else getattr(where, "__array__", None)
+    if m is not None:
+        # (an array-protocol object is its array, as NumPy's: its __array__ asked for bool positionally, the result
+        # then converted by the safe rule below, not the object's own truth value, #3941)
+        where = m(_np_dtype("bool"))
+        if not isinstance(where, ndarray):
+            raise ValueError("object __array__ method not producing an array")
     if isinstance(where, ndarray):
         w = where
         if w.dtype != bool_:

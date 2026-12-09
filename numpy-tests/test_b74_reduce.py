@@ -703,3 +703,29 @@ with np.errstate(over="raise"):
     print("saturating initial", repr(np.sum(np.array([0], dtype=np.int64), initial=_SaturatingInitial())))
 with np.errstate(over="raise"):
     print("wrapping initial", repr(np.sum(np.array([2**62], dtype=np.int64), initial=2**62)))
+# an array-protocol where= mask is its array, element by element, not one truthy object (#3941)
+class _ArrayMask:
+    def __init__(self, v):
+        self.v = v
+
+    def __array__(self, dtype=None, copy=None):
+        return np.array(self.v) if dtype is None else np.array(self.v, dtype=dtype)
+
+
+show("sum where __array__", lambda: np.sum([2, 9], where=_ArrayMask([True, False])))
+show("prod where __array__", lambda: np.prod([2, 9], where=_ArrayMask([True, False])))
+show("mean where __array__", lambda: np.mean([2.0, 9.0], where=_ArrayMask([True, False])))
+show("add.reduce where __array__", lambda: np.add.reduce([2, 9], where=_ArrayMask([True, False])))
+show("any where __array__", lambda: np.any([1, 1], where=_ArrayMask([False, False])))
+show("sum 2d axis where __array__", lambda: np.sum([[1, 2], [3, 4]], axis=0, where=_ArrayMask([[True, False], [True, True]])))
+show("sum where __array__ float", lambda: np.sum([2, 9], where=_ArrayMask([1.0, 0.0])))
+show("sum where __array__ wrong shape", lambda: np.sum([2, 9], where=_ArrayMask([True, False, True])))
+
+
+class _FloatMask:  # (an __array__ that ignores the bool it is asked for: its float array refused by the safe rule)
+    def __array__(self, *a, **k):
+        print("  __array__ args", a, k)
+        return np.array([1.0, 0.0])
+
+
+show("sum where __array__ ignoring dtype", lambda: np.sum([2, 9], where=_FloatMask()))
