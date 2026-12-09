@@ -236,19 +236,31 @@ export async function createFleet(fleet: string, opts: { aud: string; authTimeMs
   // (the chain state's own position: seq, and head, the entry's hash)
   const head: Pin = { seq: state.seq, hash: state.head };
   if (head.seq !== 0 || typeof head.hash !== "string" || !HASH.test(head.hash)) throw new Error("the genesis didn't verify");
-  let committed = false;
+  // (one commit at a time, and none after one succeeded; a commit that failed (storage full, the database closed) kept
+  //  nothing, all or nothing in its transaction, so it may run again: the server may already hold this genesis, and
+  //  this key is then the fleet's only device key (the Codex review's final round))
+  let phase: "open" | "running" | "kept" = "open";
   const commit = async () => {
-    if (committed) throw new Error("this fleet's key is already kept");
-    committed = true;
-    const tx = (await open()).transaction(["keys", "pins"], "readwrite");
-    const ks = tx.objectStore("keys"), ps = tx.objectStore("pins");
-    if ((await req(ks.getKey(fleet))) !== undefined || (await req(ps.getKey(fleet))) !== undefined) {
-      tx.abort();
-      throw new Error("this install already has a device key for the fleet");
+    if (phase === "kept") throw new Error("this fleet's key is already kept");
+    if (phase === "running") throw new Error("this fleet's key is being kept");
+    phase = "running";
+    try {
+      const tx = (await open()).transaction(["keys", "pins"], "readwrite");
+      const ks = tx.objectStore("keys"), ps = tx.objectStore("pins");
+      if ((await req(ks.getKey(fleet))) !== undefined || (await req(ps.getKey(fleet))) !== undefined) {
+        tx.abort();
+        throw new Error("this install already has a device key for the fleet");
+      }
+      // (both or neither: a request that throws aborts the transaction, so no key is kept without its pin)
+      try {
+        ks.add({ keys, publicRaw, created: Date.now(), device } satisfies KeyRecord, fleet);
+        ps.add({ seq: 0, hash: head.hash } satisfies PinRecord, fleet);
+      } catch (e) { try { tx.abort(); } catch { /* (already ended) */ } throw e; }
+      await done(tx);
+      phase = "kept";
+    } finally {
+      if (phase === "running") phase = "open";
     }
-    ks.add({ keys, publicRaw, created: Date.now(), device } satisfies KeyRecord, fleet);
-    ps.add({ seq: 0, hash: head.hash } satisfies PinRecord, fleet);
-    await done(tx);
   };
   return { entry, recoveryCode: c.showCode(code), device, commit };
 }
@@ -324,6 +336,78 @@ export async function approveHostPair(fleet: string, lookup: PairLookup, opts: {
   const cert: Uint8Array = await c.seal("sb.host-cert.v1", signer, certBody, key);
   await check();
   return { approval, cert, fingerprint: c.showFingerprint(full), host: L.host as string, name };
+}
+
+/** How long a browser-key binding lives (the security review's ruling: at most 7 days; rebinding is one click). */
+export const BIND_LIFE_MS = 7 * 24 * 60 * 60_000;
+/** What bindBrowserKey gives back: the chain entry to POST to /api/fleet/v1/chain, the new binding's id (for the site
+ * page), and when it ends. */
+export type NewBinding = { entry: Uint8Array; binding: string; notAfterMs: number };
+
+/**
+ * Bind the site page's own key to this device (the Dec 12 path, piece 7, PR 4; the binding spec and the security
+ * review's B1-B10): one sb.device-chain.v1 "bind" entry, built HERE, so no chain signer is handed out (G1). The caller
+ * gives only the site key's 32 raw bytes and the site's 32-byte request, as base64url, and, for a rebind, the id of
+ * this device's live binding to supersede (the server checks it is one). In the body:
+ *   - device: this install's own device id (createFleet's record), signing its own binding;
+ *   - bound: exactly one key, purpose "channel-sign", alg ed25519 (a valid Ed25519 key): nothing else may be bound;
+ *   - seq and prev: this device's pin, the next position after it (the page syncs the chain first);
+ *   - not_after_ms: at_ms + 7 days (BIND_LIFE_MS).
+ * Signed with the stored key, with the fork, chain-move and key-reset checks before and after. Nothing is stored here.
+ */
+export async function bindBrowserKey(fleet: string, site: { key: string; request: string }, opts: { aud: string; authTimeMs: number; supersedes?: string; now?: number }): Promise<NewBinding> {
+  fleetOk(fleet);
+  const c = fleetCore();
+  if (!c.AUDIENCES.includes(opts.aud)) throw new Error("not a Sagebrush audience");
+  if (!Number.isSafeInteger(opts.authTimeMs) || opts.authTimeMs < 0) throw new Error("not a sign-in time");
+  let keyRaw: Uint8Array, request: Uint8Array;
+  try {
+    keyRaw = c.unb64(site?.key, 32);
+    c.checkPublicKey(keyRaw);
+    request = c.unb64(site?.request, 32);
+  } catch { throw new Error("the browser's key or request isn't valid"); }
+  if (opts.supersedes !== undefined && !c.isId(opts.supersedes)) throw new Error("not a binding id");
+  const p = await pin(fleet);
+  if (!p) throw new Error("this device doesn't follow that fleet");
+  if (p.forked) throw new Error("this device's view of the fleet is forked: it signs nothing until it is reset");
+  const tx = (await open()).transaction("keys", "readonly");
+  const k = (await req(tx.objectStore("keys").get(fleet))) as KeyRecord | undefined;
+  if (!k) throw new Error("this install has no device key for the fleet");
+  if (!k.device || !c.isId(k.device)) throw new Error("this install's key wasn't enrolled here (createFleet): it can't bind");
+  const publicRaw = new Uint8Array(k.publicRaw), priv = k.keys.privateKey;
+  // (the device's own key is never bound back to it: a site page must never hold the root key's binding)
+  if (keyRaw.length === publicRaw.length && keyRaw.every((x: number, i: number) => x === publicRaw[i])) throw new Error("that is this device's own key: it can't be bound");
+  const at = opts.now ?? Date.now();
+  const binding = c.newId() as string;
+  const body: Record<string, unknown> = {
+    fleet, aud: opts.aud, seq: p.seq + 1, prev: p.hash, at_ms: at, auth_time_ms: opts.authTimeMs, op: "bind",
+    binding, device: k.device, bound: [{ purpose: "channel-sign", alg: "ed25519", key: c.b64(keyRaw) }],
+    not_after_ms: at + BIND_LIFE_MS, request: c.b64(request),
+  };
+  if (opts.supersedes !== undefined) body.supersedes = opts.supersedes;
+  c.bodyValidator("device-chain")(body);
+  const check = async () => {
+    const now = await pin(fleet);
+    if (!now || now.forked) throw new Error("this device's view of the fleet is forked: it signs nothing until it is reset");
+    if (now.seq !== p.seq || now.hash !== p.hash) throw new Error("the fleet's chain moved while binding: try again");
+    const key = await deviceKey(fleet);
+    if (!key || key.publicRaw.length !== 32 || key.publicRaw.some((b, i) => b !== publicRaw[i])) throw new Error("this install's device key for the fleet changed");
+  };
+  await check();
+  const signer = { kind: "device", id: k.device, alg: "ed25519", key: await c.keyId("ed25519", publicRaw) };
+  const key = await c.asKey(publicRaw, async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", priv, new Uint8Array(m))));
+  const entry: Uint8Array = await c.seal("sb.device-chain.v1", signer, body, key);
+  await check();
+  return { entry, binding, notAfterMs: at + BIND_LIFE_MS };
+}
+
+/** The fleets this install holds a key or a pin for (the signer page's "unfinished fleet" check: a key made, its
+ * genesis never accepted by the server). */
+export async function fleetsHere(): Promise<string[]> {
+  const tx = (await open()).transaction(["keys", "pins"], "readonly");
+  const keys = (await req(tx.objectStore("keys").getAllKeys())) as IDBValidKey[];
+  const pins = (await req(tx.objectStore("pins").getAllKeys())) as IDBValidKey[];
+  return [...new Set([...keys, ...pins].map(String))].filter((f) => FLEET_ID.test(f)).sort();
 }
 
 /** "Reset this device" (§2): this install's key and pin for `fleet` deleted, the fork mark with them. The install is
