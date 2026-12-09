@@ -12,7 +12,7 @@
 // read folder by folder as they open; what only this browser's workspace has (sync, versions and the file preview,
 // the Storage panel, Open in 3D) isn't offered, nor, while the project's files are read-only here, any write.
 import { Workspace, WorkspaceError, LIMITS, type Entry, type TrashGate } from "./api";
-import { TRASH, freePath, join, nameOf, parentOf, splitExt, within, type DocKind } from "./paths";
+import { TRASH, freePath, join, kindOf, nameOf, parentOf, splitExt, within, type DocKind } from "./paths";
 import { fileHead, openableAsFile } from "./upload";
 import { dropFolderVersions, estimate, fmtBytes, openPreview, openStorage } from "./preview";
 import { SyncOwner } from "./sync-owner";
@@ -59,7 +59,7 @@ export type BrowserHost = {
   /** A file the page opens in an editor of its own rather than the file preview (the board page: a .tex file in the
    * LaTeX editor, on the notebook page's /?tex=); true if it took the file. (The notebook page's own hook, __sbTex,
    * is web/latex/boot.ts's.) */
-  openFile?(e: Entry, tab: boolean): boolean;
+  openFile?(e: Entry, tab: boolean, anyText?: boolean): boolean;
   /** New ▸ LaTeX document, in `folder` (the page's LaTeX editor: web/latex/boot.ts); none: not offered (U0). */
   newLatex?(folder: string): void;
   /** New ▸ From an example… (the page's examples); none: not offered (U0). */
@@ -156,7 +156,7 @@ const STYLE = `
 .sbfiles .fh { display: flex; gap: 4px; padding: 10px 10px 6px; align-items: center; }
 .sbfiles .fh .sb-mode { margin-left: 4px; }
 .sbfiles .fh b { flex: 1; }
-.sbfiles .fwho { padding: 0 12px 6px; font-size: 12px; color: #5f665f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbfiles .fwho { padding: 0 12px 6px; font-size: 12px; color: #5a615a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sbfiles .ib { border: 0; background: none; padding: 3px 7px; border-radius: 5px; color: #5d645f; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
 .sbfiles .ib:hover, .sbfiles .ib:focus-visible { background: #e6e5de; }
 /* (U2, William: "Selecting a checkbox MUST NOT move the checkbox or row". The search box and the selection bar share
@@ -245,6 +245,7 @@ const STYLE = `
 :root[data-theme="dark"] .sbfmenu button.danger:hover, :root[data-theme="dark"] .sbfmenu button.danger:focus-visible { background: #4a2724; }
 :root[data-theme="dark"] .sbfmenu hr { border-top-color: #39403a; }
 :root[data-theme="dark"] .sbfiles .fagents { background: #262b27; border-color: #39403a; }
+:root[data-theme="dark"] .sbfiles .fwho { color: #b3bab2; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .sbfiles { --sbf-bg: #1d211e; --sbf-fg: #e4e6e1; }
   :root:not([data-theme="light"]) .sbfiles .fsearch { background: #161917; color: #e4e6e1; border-color: #39403a; }
@@ -255,6 +256,7 @@ const STYLE = `
   :root:not([data-theme="light"]) .sbfmenu button.danger:hover, :root:not([data-theme="light"]) .sbfmenu button.danger:focus-visible { background: #4a2724; }
   :root:not([data-theme="light"]) .sbfmenu hr { border-top-color: #39403a; }
   :root:not([data-theme="light"]) .sbfiles .fagents { background: #262b27; border-color: #39403a; }
+  :root:not([data-theme="light"]) .sbfiles .fwho { color: #b3bab2; }
 }
 `;
 let styled = false;
@@ -338,9 +340,10 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   root.setAttribute("aria-label", "Files");
   // (whose files these are, said in the heading itself: on a page whose notebook can run on one of your machines
   //  (?host=), the browser's own panel and the machine's are told apart at a glance, William Dec 9)
-  const where = host.heading ?? "This browser";
+  // (the desktop app's workspace is real files on the computer (#1539), not this browser's storage)
+  const where = host.heading ?? (host.where || inApp ? "This computer" : "This browser");
   const head = h("div", { className: "fh" }, h("b", { textContent: "Files" }));
-  const whose = h("div", { className: "fwho", textContent: where === "This browser" ? "In this browser" : where, title: `The files shown here: ${where}` });
+  const whose = h("div", { className: "fwho", textContent: where === "This browser" ? "In this browser" : where === "This computer" ? "On this computer" : where, title: `The files shown here: ${where}` });
   const newBtn = h("button", { className: "ib", textContent: "＋", title: "New notebook, board, file or folder" });
   const upBtn = h("button", { className: "ib", textContent: "⇪", title: "Upload files from this computer" });
   const moreBtn = h("button", { className: "ib", textContent: "⋯", title: "Trash, Storage" });
@@ -953,9 +956,13 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       done = true;
       renamingNow = false;
       note.remove();
-      const v = input.value.trim();
+      // (whole: a new file's name exactly as typed, spaces included (the workspace allows them); only all-blank is none)
+      const v = whole && input.value.trim() ? input.value : input.value.trim();
       let now: Entry | null = e;
-      if (keep && v && finalName(v) !== full) {
+      // (a new file's name can't make it a notebook or a board: New ▸ Notebook and Board make those (U9's kinds))
+      if (keep && whole && v && kindOf(join(parentOf(e.path), finalName(v))) !== "file") {
+        say(`"${finalName(v)}" is a notebook's or board's name: use New ▸ Notebook or Board. Kept as "${full}"`, undefined, true);
+      } else if (keep && v && finalName(v) !== full) {
         host.renaming?.(e);
         try {
           // (a document renamed since the row was drawn, as by its typed
@@ -1008,6 +1015,8 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
   //  opened where its kind opens: a .tex in the LaTeX editor, a .ipynb or .board.json is refused as a file (Notebook and
   //  Board make those), and anything else on the code page, as plain text when it isn't a language it knows)
   async function makeFile(folder: string) {
+    // (the new row must be drawn for its name box: out of Trash's view, and the search cleared, first)
+    if (trashView || query || search.value) { trashView = false; query = ""; search.value = ""; await refresh(); }
     const taken = new Set(entries.map((x) => x.path));
     const p = freePath(folder, "untitled", ".txt", (x) => taken.has(x));
     if (!p) return say("No free name here");
@@ -1026,8 +1035,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (e.kind !== "file") return host.open(e, "here");
     if (typeof __SB_LATEX__ !== "undefined" && __SB_LATEX__ && /\.tex$/i.test(e.path) && g.__sbTex?.(e, false)) return;
     if (ws && g.__sbCode?.(e, false, true)) return;
-    if (host.openFile?.(e, false)) return;
-    host.open(e, "here");
+    if (host.openFile?.(e, false, true)) return;
+    // (no page hook took it: said, never opened as a document of another kind)
+    say(`Made "${nameOf(e.path)}": open it from Files`);
   }
 
   async function upload(all: File[], folder: string) {

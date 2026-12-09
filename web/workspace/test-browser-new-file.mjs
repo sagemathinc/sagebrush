@@ -21,31 +21,37 @@ if (!built.success) {
   console.error(built.logs.join("\n"));
   process.exit(1);
 }
-writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><title>new file test</title><div id="box" style="width:300px;height:600px"></div><div id="box2" style="width:300px;height:300px"></div>
+writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><title>new file test</title><div id="box" style="width:300px;height:600px"></div><div id="box2" style="width:300px;height:300px"></div><div id="box3" style="width:300px;height:400px"></div><div id="box4" style="width:300px;height:200px"></div>
 <script type="module">
 import { mountBrowser } from "/browser.js";
 const now = Date.now();
 const files = new Map([["/data", { path: "/data", kind: "folder", created: now, updated: now }]]);
-let watcher = null, fid = 0;
+const watchers = new Set(); let fid = 0;
+const told = (x) => watchers.forEach((f) => f(x));
 const kindOf = (p) => (p.endsWith(".ipynb") ? "notebook" : p.endsWith(".board.json") ? "board" : "file");
 window.made = []; window.renamed = []; window.opened = []; window.coded = [];
 const ws = new Proxy({
   list: async () => [...files.values()],
-  watch: (f) => { watcher = f; return () => {}; },
+  watch: (f) => { watchers.add(f); return () => watchers.delete(f); },
   contentIds: async () => ({ notebook: new Set(), board: new Set() }),
   pathOf: async () => null,
   stat: async (p) => files.get(p) ?? null,
   createByPerson: async (p, o) => {
     if (files.has(p)) throw new Error("exists");
     const e = { path: p, kind: kindOf(p), fid: "f" + ++fid, size: o?.content?.length ?? 0, created: now, updated: now, made: "person" };
-    files.set(p, e); made.push({ path: p, bytes: o?.content instanceof Uint8Array ? o.content.length : -1 }); watcher?.({ path: p }); return e;
+    files.set(p, e); made.push({ path: p, bytes: o?.content instanceof Uint8Array ? o.content.length : -1 }); told({ path: p }); return e;
   },
-  rename: async (from, to) => { const e = { ...files.get(from), path: to }; files.delete(from); files.set(to, e); renamed.push([from, to]); watcher?.({ path: to }); return e; },
+  rename: async (from, to) => { const e = { ...files.get(from), path: to }; files.delete(from); files.set(to, e); renamed.push([from, to]); told({ path: to }); return e; },
 }, { get: (t, k) => (k in t ? t[k] : async () => null) });
 // (the code page's hook, as web/code/boot.ts installs it: records what it was asked to open, and takes it)
 globalThis.__sbCode = (e, tab, anyText) => { coded.push({ path: e.path, fid: e.fid, anyText: !!anyText }); return true; };
 window.b = mountBrowser(document.getElementById("box"), { ws, current: () => undefined, open: (e) => opened.push(e.path) });
 window.b2 = mountBrowser(document.getElementById("box2"), { ws, heading: "planb", current: () => undefined, open: () => {} });
+// (the board page's way: no __sbCode on the page; its openFile opens a code file, and any file when asked with anyText)
+window.b3opened = []; window.b3files = [];
+window.b3 = mountBrowser(document.getElementById("box3"), { ws, current: () => undefined, open: (e) => b3opened.push(e.path), openFile: (e, tab, anyText) => { b3files.push({ path: e.path, anyText: !!anyText }); return true; } });
+// (the desktop app's way: a workspace of real files on the computer, which it says where they are)
+window.b4 = mountBrowser(document.getElementById("box4"), { ws, where: () => "/home/me/Sagebrush", current: () => undefined, open: () => {} });
 window.menu = () => [...document.querySelectorAll(".sbfmenu button")].map((x) => x.textContent);
 window.ready = true;
 </script>`);
@@ -107,7 +113,17 @@ try {
 
   // the heading says whose files: this browser's by default, the page's heading when it gives one
   const heads = await ev(`[...document.querySelectorAll(".sbfiles")].map((x) => [x.querySelector(".fh > b").textContent, x.querySelector(".fwho")?.textContent])`);
-  check(JSON.stringify(heads) === JSON.stringify([["Files", "In this browser"], ["Files", "planb"]]), "under the heading, a line says whose files they are: " + JSON.stringify(heads));
+  check(JSON.stringify(heads) === JSON.stringify([["Files", "In this browser"], ["Files", "planb"], ["Files", "In this browser"], ["Files", "On this computer"]]), "under the heading, a line says whose files they are (the desktop app's: on this computer): " + JSON.stringify(heads));
+  // (in dark mode the line keeps WCAG AA's 4.5:1 against the panel)
+  const contrast = await ev(`(() => {
+    document.documentElement.dataset.theme = "dark";
+    const rgb = (c) => c.match(/\\d+(\\.\\d+)?/g).slice(0, 3).map(Number);
+    const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const fg = lum(rgb(getComputedStyle(document.querySelector(".fwho")).color)), bg = lum(rgb(getComputedStyle(document.querySelector(".sbfiles")).backgroundColor));
+    delete document.documentElement.dataset.theme;
+    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+  })()`);
+  check(contrast >= 4.5, "the line's contrast in dark mode is at least 4.5:1: " + contrast);
 
   // New offers File… before Folder
   const items = await newMenu();
@@ -144,6 +160,42 @@ try {
     await choose("New file here…"); await typeName("run.sh");
     check(await until(() => ev("coded.length === 5"), 5000) && (await ev("coded"))[4]?.path === "/data/run.sh", "New file here… makes it in that folder: " + JSON.stringify(await ev("coded")));
   }
+  // a reserved suffix: refused, said, and the file kept as its placeholder (a notebook or board is made by its own New)
+  for (const reserved of ["draft.ipynb", "draft.board.json"]) {
+    const before = (await ev("renamed")).length, codedBefore = await ev("coded.length");
+    await newMenu(); await choose("File…"); await typeName(reserved);
+    check(await until(() => ev(`coded.length === ${codedBefore + 1}`), 5000), `${reserved}: the placeholder is still opened`);
+    check((await ev("renamed")).length === before, `${reserved}: not renamed to a document's suffix: ` + JSON.stringify((await ev("renamed")).slice(before)));
+    const said = await ev(`${box}.textContent`);
+    check(/notebook's or board's name/.test(said), `${reserved}: the panel says why`);
+  }
+  // the whole name as typed: spaces kept
+  await newMenu(); await choose("File…"); await typeName("  padded  ");
+  check(await until(() => ev(`renamed.some((r) => r[1] === "/  padded  ")`), 5000), "a name with spaces at its ends is kept as typed: " + JSON.stringify(await ev("renamed")));
+  // a search typed, and Trash shown: New ▸ File… shows all files, the search cleared, and the name box on a free name
+  await ev(`(() => { const i = ${box}.querySelector(".fsearch"); i.value = "zzz"; i.dispatchEvent(new Event("input")); return 1; })()`);
+  await sleep(400);
+  await newMenu(); await choose("File…");
+  const searched = await typeName("found.py");
+  check(/^untitled \(\d+\)\.txt$/.test(searched[0]) && searched[1] === 0 && searched[2] === searched[0].length, "with a search typed and untitled.txt taken: a name box on a free placeholder, all selected: " + JSON.stringify(searched));
+  check(await ev(`${box}.querySelector(".fsearch").value`) === "", "…and the search cleared");
+  check(await until(() => ev(`renamed.some((r) => r[1] === "/found.py")`), 5000), "…and the name typed is used");
+  await ev(`(document.querySelectorAll(".sbfmenu").forEach((m) => m.remove()), ${box}.querySelector('.fh button[aria-label="More"]').click(), 1)`); await sleep(50);
+  await choose("Trash"); await sleep(300);
+  await newMenu(); await choose("File…");
+  await typeName("from-trash.txt");
+  check(await until(() => ev(`renamed.some((r) => r[1] === "/from-trash.txt")`), 5000), "from Trash's view: the file made among all files and named");
+  // the board page (no __sbCode): its openFile asked with anyText, never the page's open (which would take an
+  // extensionless file for a notebook)
+  const box3 = `document.getElementById("box3")`;
+  await ev(`(window.__sbCodeSaved = globalThis.__sbCode, delete globalThis.__sbCode, 1)`);
+  await ev(`(document.querySelectorAll(".sbfmenu").forEach((m) => m.remove()), ${box3}.querySelector('.fh button[aria-label="New"]').click(), 1)`); await sleep(50);
+  await choose("File…");
+  check(await until(() => ev(`!!${box3}.querySelector(".frow input")`), 5000), "the board's panel: a name box");
+  await ev(`(() => { const i = ${box3}.querySelector(".frow input"); i.value = "BoardMakefile"; i.dispatchEvent(new Event("input")); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return 1; })()`);
+  check(await until(() => ev("b3files.length === 1"), 5000), "the board's panel: the page's openFile is asked");
+  check(JSON.stringify(await ev("b3files")) === JSON.stringify([{ path: "/BoardMakefile", anyText: true }]) && (await ev("b3opened")).length === 0, "…for /BoardMakefile, any text allowed, and never the page's open: " + JSON.stringify({ files: await ev("b3files"), opened: await ev("b3opened") }));
+  await ev(`(globalThis.__sbCode = window.__sbCodeSaved, 1)`);
   check((await ev("opened")).length === 0, "nothing went to the page's plain open: the code page took each file");
   for (const e of errors) fails.push("page error: " + e);
   ws.close();
