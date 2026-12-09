@@ -38,6 +38,26 @@ for grid,h0,critical in (([1.,.1],-2.,[.1]),([0.,.9],2.,[.9])):
 `), "True True\nTrue True\n");
 });
 
+test("odeint: the shortened first step returns the state at tcrit, and tiny times do not underflow the check", () => {
+  // The step ends 7.5e-16 short of tcrit; with slope 2**52 the state there is
+  // 3.5, not the exact 0.125. 1e-157 * -1e-154 underflows to -0.0.
+  assert.equal(py(`
+from scipy.integrate import odeint
+for slope,y0,grid,h0,critical,atol in (
+        (2.**52,4053239664633446.5,[1.,.1],-2.,[.1],1e-12),
+        (2.**52,-4053239664633446.5,[-1.,-.1],2.,[-.1],1e-12),
+        (1e154,1.,[1e-154,1e-157],-2e-154,[1e-157],1.49012e-8),
+        (1e180,0.,[0.,1e-180],2e-180,[1e-180],1.49012e-8)):
+    calls=[]
+    def rhs(y,t):
+        calls.append(t)
+        return [slope]
+    result=odeint(rhs,[y0],grid,h0=h0,tcrit=critical,atol=atol)
+    lo,hi=sorted(grid)
+    print(all(lo <= t <= hi for t in calls),float(result[-1,0]))
+`), "True 0.125\nTrue -0.125\nTrue 0.0010000000000000271\nTrue 1.0\n");
+});
+
 test("odeint: float, NumPy scalar and zero-dimensional y0 normalize before callbacks", () => {
   assert.equal(py(`
 import numpy as np
