@@ -878,6 +878,7 @@ import { mountAccount } from "./workspace/account.ts";
 import { latexBoot, latexHereFor, mountTex, texNew } from "./latex/boot.ts";
 // (whether this is the desktop app: in every build, the editor's or not)
 import { desktopApp } from "./desktop-app.ts";
+import { phoneOpenFilters } from "./open-filters.ts";
 import { codeBoot, codeHooks } from "./code/boot.ts";
 import { createPermissions, hostMade, canonicalScope } from "./notebook/permissions.js";
 import { covers, stateOf, meetTrees, sameTrees, EPOCH_MAX } from "./notebook/confine.js";
@@ -4564,7 +4565,7 @@ fileMenu.addEventListener("click", async (e) => {
     case "import": { const inp = $("#importinput"); inp.multiple = !!ws; inp.accept = ws ? "" : ".ipynb,.py,.sage,.m,.mag,.r,.sbreplay"; inp.click(); break; }
     case "openfile": {
       // (the desktop app: its own dialog, which grants the file picked; a phone: the dialog plugin's path)
-      const p = desktopApp() ? await TAURI.core.invoke("file_open_dialog") : await TAURI.dialog.open({ multiple: false, filters: [{ name: "Notebooks", extensions: ["ipynb", "sage", "py", "m"] }] });
+      const p = desktopApp() ? await TAURI.core.invoke("file_open_dialog") : await TAURI.dialog.open({ multiple: false, filters: phoneOpenFilters() });
       if (p) await openDiskFile(p);
       break;
     }
