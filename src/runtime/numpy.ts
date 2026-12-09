@@ -304,6 +304,9 @@ const cStrides = (shape: number[]): number[] => {
   }
   return keepExact(st, shape, false, false);
 };
+// (a freshly allocated array's strides: C order, or all 0 when it has no elements, as NumPy's np.empty(0) and
+// np.zeros((0, 3)); a view or a reshape keeps its own)
+const allocStrides = (shape: number[]): number[] => (prod(shape) === 0 ? shape.map(() => 0) : cStrides(shape));
 // Strides past 2**53 (an array with no elements can have them: np.zeros(0).reshape((0, d, d)) has d * d) may not be a
 // double's integers: their exact values, in BigInt, are kept on the strides array (its `exact`) for the strides
 // attribute, which refuses a stride past 2**53 without them, never rounding it. f: Fortran order; skipZero: a
@@ -438,10 +441,10 @@ export function empty(shape: number[], dt: DType): NDArray {
   // (a 1-D array, the common small one: its strides made directly)
   if (shape.length === 1) {
     const n = shape[0];
-    return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), [n], [1]);
+    return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), [n], [n === 0 ? 0 : 1]);
   }
   const n = prod(shape);
-  return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), shape.slice(), cStrides(shape));
+  return new NDArray(dt, new dt.ctor(dt.cplx ? 2 * n : n), shape.slice(), allocStrides(shape));
 }
 
 // Store a JS number into an array of dtype dt (truncating and wrapping as C does).
@@ -2036,9 +2039,12 @@ function reshapeCheck(shape: readonly number[], itemsize: number, dims: readonly
 }
 // (checked: the shape is reshapeCheck's, its unknown dimension solved and its size matched exactly, so the size is not
 // compared again here in doubles, which round past 2**53)
-function reshapeNp(a: NDArray, shape: number[], order: string, copyMode: number, copyC: (x: NDArray) => NDArray = (x) => copy(x), checked = false): NDArray {
+// asked: the dimensions as given, before the unknown one was solved; NumPy compares those with the array's, so an empty
+// array reshaped with -1 into its own shape gets _array_fill_strides' strides (np.empty(0).reshape(-1) has (8,)), not
+// its own (0,)
+function reshapeNp(a: NDArray, shape: number[], order: string, copyMode: number, copyC: (x: NDArray) => NDArray = (x) => copy(x), checked = false, asked: bigint[] | null = null): NDArray {
   const f = order === "F";
-  if (copyMode !== 1 && shape.length === a.ndim && shape.every((d, i) => d === a.shape[i]))
+  if (copyMode !== 1 && shape.length === a.ndim && shape.every((d, i) => d === a.shape[i]) && !(a.size === 0 && asked?.some((d) => d < 0n)))
     return viewOf(new NDArray(a.dt, a.data, a.shape.slice(), keepStrides(a.strides), a.offset, a.base ?? a), a);
   const n = a.size, dims = shape.slice();
   if (!checked) {
@@ -5089,7 +5095,7 @@ function numStr(dt: DType, data: any, p: number): string {
 export function strEmpty(shape: number[], dt: StrDType): StrArray {
   // (admitArray refuses more than 64 dimensions before the strings are made)
   admitArray(shape, dt as unknown as DType);
-  return new StrArray(dt, new Array(prod(shape)).fill(""), shape.slice(), cStrides(shape));
+  return new StrArray(dt, new Array(prod(shape)).fill(""), shape.slice(), allocStrides(shape));
 }
 // a C-ordered copy
 export function strCopy(a: StrArray, dt: StrDType = a.dt): StrArray {
@@ -5166,7 +5172,7 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
   };
   walk(x, 0);
   const n = sized ? sd.n : Math.max(1, len);
-  const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), cStrides(shape));
+  const out = new StrArray(strDtype(n), vals.map((s) => strStore(s, n)), shape.slice(), allocStrides(shape));
   admitArray(shape, out.dt as unknown as DType);
   return given || dtype === null || dtype === undefined ? out : strAstype(out, dtype);
 }
@@ -5482,7 +5488,7 @@ function objRefs(shape: number[]): any[] {
 }
 export function objEmpty(shape: number[]): ObjArray {
   admitObjects(shape);
-  return new ObjArray(OBJ_DT, objRefs(shape), shape.slice(), cStrides(shape));
+  return new ObjArray(OBJ_DT, objRefs(shape), shape.slice(), allocStrides(shape));
 }
 // a C-ordered copy (of the references: the objects are shared, as NumPy's)
 export function objCopy(a: ObjArray): ObjArray {
@@ -6057,7 +6063,7 @@ newBuiltinModule("_numpy", (m) => {
   Ty.getset(A, "shape", (a: NDArray) => tuple(a.shape.map(intOf)), (a: NDArray, v: any) => {
     const dims = shapeBig(v);
     const noCopy = (): NDArray => raise(T.AttributeError, "Incompatible shape for in-place modification. Use `.reshape()` to make a copy with the desired shape.");
-    const r = reshapeNp(a, reshapeCheck(a.shape, a.dt.itemsize, dims), "C", 0, noCopy, true);
+    const r = reshapeNp(a, reshapeCheck(a.shape, a.dt.itemsize, dims), "C", 0, noCopy, true, dims);
     a.shape = r.shape;
     a.strides = r.strides;
   });
@@ -6677,10 +6683,10 @@ newBuiltinModule("_numpy", (m) => {
   fn("reshape", (a: any, shape: any, order: any = "C", copyMode: any = 0) => {
     const o = String(order), c = Number(copyMode);
     const dims = shapeBig(shape);
-    if (a instanceof StrArray) return strView(reshapeNp(N(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => N(strCopy(strView(x))), true));
-    if (a instanceof ObjArray) return objView(reshapeNp(NO(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => NO(objCopy(objView(x))), true));
+    if (a instanceof StrArray) return strView(reshapeNp(N(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => N(strCopy(strView(x))), true, dims));
+    if (a instanceof ObjArray) return objView(reshapeNp(NO(a), reshapeCheck(a.shape, a.dt.itemsize, dims), o, c, (x) => NO(objCopy(objView(x))), true, dims));
     const x = asarray(a);
-    return reshapeNp(x, reshapeCheck(x.shape, x.dt.itemsize, dims), o, c, undefined, true);
+    return reshapeNp(x, reshapeCheck(x.shape, x.dt.itemsize, dims), o, c, undefined, true, dims);
   });
   fn("transpose", (a: any, axes: any = null) => tr(a instanceof StrArray || a instanceof ObjArray ? a : asarray(a), axes === null ? null : permArg(axes)));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
