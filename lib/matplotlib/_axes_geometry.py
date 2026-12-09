@@ -499,6 +499,10 @@ def autoscale(ax, enable, axis, tight=None):
     # of them only autoscaling made and nothing has read, before reading them)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
     views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+    # (tight=True or False: whether the views autoscaled are tight, unrounded in rcParams["axes.autolimit_mode"]
+    # "round_numbers", as matplotlib's _tight; None leaves it)
+    if tight is not None and enable is not False:
+        ax._opts["_tight"] = bool(tight)
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
@@ -524,6 +528,7 @@ def autoscale(ax, enable, axis, tight=None):
             for k in (a + "min", a + "max", "_" + a + "view", "_" + a + "fixed", "_" + a + "view_auto", "_" + a + "off",
                       "_" + a + "auto_kept"):
                 ax._opts.pop(k, None)
+            ax._unpin(a)
             ax._opts[a + "invert"] = bool(hi < lo)
             if not ax._has_data(a):
                 # (no data: a view set before kept, as matplotlib's mutated viewLim; the initial 0 to 1, or a view
@@ -533,6 +538,14 @@ def autoscale(ax, enable, axis, tight=None):
                     from _graphics import _mpl_autoscale
                     m = ax._opts.get(a + "margin")
                     lo, hi = _mpl_autoscale(None, None, ax._opts.get("margins", 0.05) if m is None else m, (), True)
+                    # (rounded out to the locator's ticks in rcParams["axes.autolimit_mode"] "round_numbers", as
+                    # matplotlib's view_limits, unless tight or the ticks are fixed)
+                    mode, bins = ax._round_pin(a)
+                    if mode == "round_numbers" and bins and not ax._opts.get("_tight") \
+                            and ax._opts.get(a + "ticks") is None and ax._opts.get(a + "scale", "linear") != "log":
+                        from _graphics import mpl_ticks
+                        t = mpl_ticks(lo, hi, bins, round_numbers=True)
+                        lo, hi = t[0], t[-1]
                     ax._opts[a + "invert"] = False
                     ax._opts["_" + a + "view_auto"] = True
                 ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))

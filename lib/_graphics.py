@@ -1871,8 +1871,14 @@ def _mpl_decade_le(x):
 
 
 def _mpl_decade_ge(x):
-    # (matplotlib.ticker._decade_greater_equal, base 10, for x > 0: x if a decade, else the decade above it)
-    return 10.0 ** math.ceil(math.log(x) / math.log(10.0))
+    # (matplotlib.ticker._decade_greater_equal, base 10, for x > 0: x if a decade, else the decade above it; past the
+    # doubles inf, with numpy's overflow warning)
+    try:
+        return 10.0 ** math.ceil(math.log(x) / math.log(10.0))
+    except OverflowError:
+        import warnings
+        warnings.warn("overflow encountered in scalar power", RuntimeWarning, stacklevel=4)
+        return math.inf
 
 
 def _mpl_log_autoscale(lo, hi, margin, stickies=(), warned=None, key=""):
@@ -2050,7 +2056,9 @@ def mpl_ticks(vmin, vmax, nbins, three_d=False, round_numbers=False):
 
 
 def _frange(a, b):
-    # (numpy.arange(a, b) of floats with step 1)
+    # (numpy.arange(a, b) of floats with step 1; NaN or infinite ends its ValueError, as numpy's)
+    if not (math.isfinite(a) and math.isfinite(b)):
+        raise ValueError("arange: cannot compute length")
     out, k = [], 0
     while a + k < b:
         out.append(a + k)
@@ -2380,6 +2388,7 @@ class Panel:
                or (mpl and any(isinstance(p, AxLine) and p.vertical == (a == "x") and b is None
                                and p.options.get("autoscale_request") for p, b in zip(prims, boxes))))
               and not o.get(a + "invert") for a in ("x", "y")]
+        margins = {"x": m_x, "y": m_y}
         if mx:
             xlo, xhi = _mpl_autoscale(xlo, xhi, m_x, sx, nf[0])
         if my:
@@ -2393,21 +2402,41 @@ class Panel:
             if o.get("ymin") is None or o.get("ymax") is None:
                 ylo, yhi = _mpl_log_autoscale(ylo, yhi, m_y, sy, o.get("log_warned"), "y overflow")
             m_y = 0.0
-        if o.get("autolimit_mode") == "round_numbers":
+        ra = o.get("round_axes")
+        if ra is None:
+            ra = dict(o.get("tick_bins") or {}) if o.get("autolimit_mode") == "round_numbers" else {}
+            ra.setdefault("x", None), ra.setdefault("y", None)
+        if ra and not o.get("autolimit_tight"):
             # (rcParams["axes.autolimit_mode"] "round_numbers": the autoscaled view widened out to its locator's ticks
             # just outside it, as matplotlib's MaxNLocator.view_limits, or to the decades around it on a log axis, as
-            # its LogLocator.view_limits; an axis whose limits are set keeps them, below)
-            bins = o.get("tick_bins") or {}
-            if mx and bins.get("x") and math.isfinite(xhi - xlo):
-                t = mpl_ticks(xlo, xhi, bins["x"], round_numbers=True)
-                xlo, xhi = t[0], t[-1]
-            if my and bins.get("y") and math.isfinite(yhi - ylo):
-                t = mpl_ticks(ylo, yhi, bins["y"], round_numbers=True)
-                ylo, yhi = t[0], t[-1]
-            if mlog and xlog and xlo is not None and 0 < xlo <= xhi < math.inf:
-                xlo, xhi = _mpl_decade_le(xlo), _mpl_decade_ge(xhi)
-            if mlog and ylog and ylo is not None and 0 < ylo <= yhi < math.inf:
-                ylo, yhi = _mpl_decade_le(ylo), _mpl_decade_ge(yhi)
+            # its LogLocator.view_limits; not a tight view (axis("tight"), autoscale(tight=True)), an axis whose
+            # limits are both set, as it doesn't autoscale, nor one with fixed ticks (set_xticks: matplotlib's
+            # FixedLocator keeps the view); round_axes: the axes that round, with the tick room the view was
+            # resolved with, as matplotlib's view, once autoscaled, stays)
+            lims = {"x": [xlo, xhi], "y": [ylo, yhi]}
+            for a, lin, log in (("x", mx, mlog and xlog), ("y", my, mlog and ylog)):
+                lo, hi = lims[a]
+                if a not in ra or (o.get(a + "min") is not None and o.get(a + "max") is not None) \
+                        or o.get(a + "ticks") is not None:
+                    continue
+                if lin and ra[a]:
+                    t = mpl_ticks(lo, hi, ra[a], round_numbers=True)
+                    lo, hi = t[0], t[-1]
+                elif log and lo is not None and 0 < lo <= hi:
+                    lo, hi = _mpl_decade_le(lo), _mpl_decade_ge(hi)
+                    if lo == 0:
+                        # (the decade below underflows: matplotlib's set_xlim refuses the nonpositive limit and keeps
+                        # the one before, an axis without data's)
+                        import warnings
+                        warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a,
+                                      UserWarning, stacklevel=3)
+                        lo = _mpl_decade_le(_mpl_log_autoscale(None, None, margins[a])[0])
+                else:
+                    continue
+                if not (math.isfinite(lo) and math.isfinite(hi)):
+                    raise ValueError("Axis limits cannot be NaN or Inf")
+                lims[a] = [lo, hi]
+            (xlo, xhi), (ylo, yhi) = lims["x"], lims["y"]
         if m_x and xlo is not None and not mx:
             if xlog:
                 f = (xhi / xlo) ** m_x
