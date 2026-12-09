@@ -72,7 +72,15 @@ function cssDim(s) {
 }
 // (a beamer column's width: a length, or a bare number, what is left of 0.5\textwidth once \textwidth has expanded to
 //  nothing in the preview: a share of the frame's width)
-const colWidth = (t) => (/^\s*(?:\d+\.?\d*|\.\d+)\s*$/.test(t) ? Math.max(0, Math.min(100, parseFloat(t) * 100)).toFixed(2) + "%" : cssDim(t) || "auto");
+// (a column's width as TeX reads it: a sign, a decimal comma, a bare \textwidth (1 of it), a bare number (that share of the
+//  line, the short form's own))
+const colWidth = (t) => {
+  const s = String(t).trim().replace(/^\+\s*/, "").replace(/^(\d*),(\d)/, "$1.$2"), u = /^\\/.test(s) ? "1" + s : s;
+  return /^(?:\d+\.?\d*|\.\d+)$/.test(u) ? Math.max(0, Math.min(100, parseFloat(u) * 100)).toFixed(2) + "%" : cssDim(u) || "100%";
+};
+// (beamer's column alignments: the last of t, T, b, c in the options; as CSS's align-items)
+const colAlign = (op) => { let a = ""; for (const x of op.split(",")) if (/^\s*[tTbc]\s*$/.test(x)) a = x.trim(); return a; };
+const COL_ALIGN = { t: "baseline", T: "flex-start", b: "last baseline", c: "center" };
 const dimPt = (s) => { const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px)?/.exec(String(s)); if (!m) return null; const k = { pt: 1, bp: 1.00375, pc: 12, mm: 2.84528, cm: 28.4528, in: 72.27, px: 0.75, em: 10, ex: 4.3 }[m[2] || "pt"]; const v = parseFloat(m[1]) * k; return Number.isFinite(v) ? Math.max(-5000, Math.min(5000, v)) : null; };
 
 // ------------------------------------------------------------------ events -> tree
@@ -836,34 +844,34 @@ class Renderer {
         const b = flow.open("div", ' class="multicols" style="column-count:' + k + '"'); this.walk(n.kids.slice((o ? j2 : j) + 1), c2, flow); flow.close(b); return;
       }
       // (beamer: columns side by side, each a minipage of its width)
-      //  [T] or [t] aligns their tops, [b] their bottoms, [c] (beamer's default) their middles; the other options (onlytextwidth,
-      //  totalwidth=) read and left. Each column a column environment, or beamer's short form: \column[pos]{width}, to the
-      //  next \column or the end
+      //  [t] aligns their first lines' baselines, [T] their tops, [b] their last lines' baselines, [c] their middles (the
+      //  last of these given wins; none: the class's [t], else [c]); the other options (onlytextwidth, totalwidth=) read
+      //  and left; an overlay spec before them read (every step shown). Each column a column environment or beamer's short
+      //  form, \column<overlay>[pos]{width} to the next \column or the end, a group of its own (its \bfseries and
+      //  \color not the next one's); a column's [pos] its own alignment, its overlay its content's (its room kept)
       case "columns": {
-        const [o, j0] = this.opt(n.kids, -1), op = o ? this.str(o) : "";
-        const al = /(^|,)\s*[tT]\s*(,|$)/.test(op) ? "flex-start" : /(^|,)\s*b\s*(,|$)/.test(op) ? "flex-end" : "center";
-        const b = flow.open("div", ' class="bcols" style="display:flex;gap:1em;align-items:' + al + '"');
+        const [o, j0] = this.opt(n.kids, this.spec(n.kids, -1));
+        const al = colAlign(o ? this.str(o) : "") || (/(^|,)\s*t\s*(,|$)/.test(this.clsOpt || "") ? "t" : "c");
+        const b = flow.open("div", ' class="bcols" style="display:flex;gap:1em;align-items:' + COL_ALIGN[al] + '"');
         const kids = n.kids.slice(j0 + 1), at = [];
         for (let k = 0; k < kids.length; k++) if (this.csName(kids[k]) === "column") at.push(k);
         if (!at.length) this.walk(kids, c2, flow);
         else {
           this.walk(kids.slice(0, at[0]), c2, flow);
           at.forEach((k, q) => {
-            let [po, j] = this.opt(kids, k); const [w, j2] = this.arg(kids, j);
-            const pos = po ? this.str(po).trim()[0] || "" : "";
-            const bc = flow.open("div", ' class="minipage' + (pos ? " va-" + esc(pos) : "") + '" style="width:' + colWidth(this.str(w)) + '"');
-            this.walk(kids.slice(j2 + 1, q + 1 < at.length ? at[q + 1] : kids.length), c2, flow); flow.close(bc);
+            const [js, spec] = this.ovSpec(kids, k), [po, j] = this.opt(kids, js), [w, j2] = this.arg(kids, j);
+            this.column(kids.slice(j2 + 1, q + 1 < at.length ? at[q + 1] : kids.length), po, w, spec, Object.assign({}, c2, { st: Object.assign({}, c2.st) }), flow);
           });
         }
         flow.close(b); return;
       }
       case "lrbox": { const [a, j] = this.arg(n.kids, -1); this.saveBox(a, () => this.inline(n.kids.slice(j + 1), c2)); return; }
-      case "column":
+      case "column": { const [js, spec] = this.ovSpec(n.kids, -1), [po, j] = this.opt(n.kids, js), [w, j2] = this.arg(n.kids, j); this.column(n.kids.slice(j2 + 1), po, w, spec, c2, flow); return; }
       case "minipage": {
         let j = -1; let pos = "c"; let o;
         [o, j] = this.opt(n.kids, j); if (o) pos = this.str(o).trim()[0] || "c";
         [o, j] = this.opt(n.kids, j); [o, j] = this.opt(n.kids, j);
-        const [w, j2] = this.arg(n.kids, j); const width = (env === "column" ? colWidth(this.str(w)) : cssDim(this.str(w))) || "100%";
+        const [w, j2] = this.arg(n.kids, j); const width = cssDim(this.str(w)) || "100%";
         const b = flow.open("div", ' class="minipage va-' + esc(pos) + '" style="width:' + width + '"');
         this.walk(n.kids.slice(j2 + 1), c2, flow); flow.close(b); return;
       }
@@ -911,6 +919,13 @@ class Renderer {
         else c2.st.size = SIZES[env];
         { const b = flow.open("div", ' class="env-unknown" title="' + esc(env) + '"'); this.walk(n.kids, c2, flow); flow.close(b); }
     }
+  }
+  // a beamer column: a minipage of its width; its [pos], if given, its alignment in the row (else the row's)
+  column(kids, po, w, spec, ctx, flow) {
+    const al = po ? colAlign(this.str(po)) : "";
+    const bc = flow.open("div", ' class="minipage' + (al ? " col-" + al : "") + '" style="width:' + colWidth(this.str(w)) + '"');
+    if (spec) this.ovWrap(kids, spec, "uncover", ctx, flow); else this.walk(kids, ctx, flow);
+    flow.close(bc);
   }
   // a beamer overlay specification <..> right after i: [its last index, its text normalized (step numbers, "+" and "." resolved
   // with the frame's counter: "2-", "1,3-4", "-3"), or null]; outside a frame, the text as written
