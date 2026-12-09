@@ -43,6 +43,8 @@ const S = {
   dup409: false, chainReadFail: 0, sessionFail: false, approveLost: false, paired: new Set(),
   // (the service's own rule, before it compares a genesis: an entry's auth_time_ms is exactly the session's reauth_ms)
   strictAuth: false, signedInAt: Date.now() - 1000, reauthAt: undefined,
+  // (the cookie switched to another account (account), whose own fleet's chain (otherChain) the chain read then serves)
+  account: undefined, otherChain: [],
 };
 async function fakeHost() {
   const k = await core.keyFromSeed(core.random(32));
@@ -61,7 +63,7 @@ const td = new TextDecoder();
 // (the sign-in time stays put between reads, as the service's does: signedInAt, or reauthAt once a test signs in again;
 //  an aged sign-in (reauthAge over a minute) is set relative to now)
 const reauthMs = () => S.reauthAt ?? (S.reauthAge > 60_000 ? Date.now() - S.reauthAge : S.signedInAt);
-const session = () => ({ account: ACCOUNT, reauth_ms: reauthMs(), now_ms: Date.now(), fresh_ms: 5 * 60_000 });
+const session = () => ({ account: S.account ?? ACCOUNT, reauth_ms: reauthMs(), now_ms: Date.now(), fresh_ms: 5 * 60_000 });
 const PAGE_HEADERS = { "content-security-policy": PAGE_CSP, "x-frame-options": "DENY", "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" };
 
 const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
@@ -70,13 +72,14 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   const page = { "/fleet/": [PAGE_HTML, "text/html; charset=utf-8"], "/fleet/fleet.js": [PAGE_JS, "text/javascript"], "/fleet/fleet.css": [PAGE_CSS, "text/css"] }[url.pathname];
   if (page) return new Response(page[0], { headers: { ...PAGE_HEADERS, "content-type": page[1] } });
   if (url.pathname === "/blank") return new Response("<!doctype html><title>blank</title>", { headers: { "content-type": "text/html" } });
-  const expectOk = () => req.headers.get("x-fleet-expect-account") === ACCOUNT && /^\d+$/.test(req.headers.get("x-fleet-expect-reauth-ms") ?? "");
+  const expectOk = () => req.headers.get("x-fleet-expect-account") === (S.account ?? ACCOUNT) && /^\d+$/.test(req.headers.get("x-fleet-expect-reauth-ms") ?? "");
   switch (url.pathname) {
     case "/api/fleet/v1/session": return S.sessionFail ? json(503, {}) : json(200, session());
     case "/api/fleet/v1/fleet": return S.fleet ? json(200, { fleet: S.fleet, aud: AUD }) : json(404, { error: "no_fleet" });
     case "/api/fleet/v1/chain": {
       if (req.method === "GET") {
         if (S.chainReadFail > 0) { S.chainReadFail--; return json(503, {}); }
+        if (S.account) return new Response(core.chainPageBody({ head: S.otherChain.length - 1, entries: S.otherChain.map((bytes, seq) => ({ seq, bytes })) }, -1), { headers: { "content-type": "application/json" } });
         const after = url.searchParams.has("after") ? Number(url.searchParams.get("after")) : -1;
         const rows = S.chain.map((bytes, seq) => ({ seq, bytes })).filter((r) => r.seq > after);
         return new Response(core.chainPageBody({ head: S.chain.length - 1, entries: rows }, after), { headers: { "content-type": "application/json" } });
@@ -182,7 +185,7 @@ const kept = (Q) => Q.ev(`new Promise((ok) => { const r = indexedDB.open("sagebr
   if (!db.objectStoreNames.contains("keys")) { db.close(); return ok({ keys: 0, pins: 0 }); }
   const tx = db.transaction(["keys", "pins"]); const a = tx.objectStore("keys").count(), b = tx.objectStore("pins").count();
   tx.oncomplete = () => { db.close(); ok({ keys: a.result, pins: b.result }); }; }; })`);
-const fresh = (mode = "ok") => Object.assign(S, { fleet: null, chain: [], state: null, mode, failed: false, dup409: false, chainReadFail: 0, sessionFail: false, strictAuth: false, reauthAt: undefined, signedInAt: Date.now() - 1000 });
+const fresh = (mode = "ok") => Object.assign(S, { fleet: null, chain: [], state: null, mode, failed: false, dup409: false, chainReadFail: 0, sessionFail: false, strictAuth: false, reauthAt: undefined, signedInAt: Date.now() - 1000, account: undefined, otherChain: [] });
 /** Set this browser's pin for its one fleet (as another tab's sync would leave it). */
 const setPin = (Q, seq, hash) => Q.ev(`(async () => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-fleet-v1"); r.onsuccess = () => ok(r.result); });
   const tx = db.transaction("pins", "readwrite"); const s = tx.objectStore("pins"); const k = (await new Promise((ok) => { const r = s.getAllKeys(); r.onsuccess = () => ok(r.result); }))[0];
@@ -389,6 +392,28 @@ try {
     const k = await kept(Q);
     ok((await Q.ev(`!!document.querySelector(".recovery")`)) && k.keys === 1 && k.pins === 1 && S.chain.length === 1 && (reads === 1 || (/stale_auth/.test(mid.status) && mid.kept.keys === 0 && mid.link?.target === "_blank" && mid.link.href === "/auth/login?return=%2Ffleet%2F&reauth=1")),
       `P-27/final: a lost answer, a renewed sign-in, a retry refused stale_auth, the chain ${what}: the code shows and the key is kept${reads === 2 ? "; in between, Try again stays with a sign-in in a new tab, nothing kept" : ""}`, { mid, k });
+  }
+  // ---- the security review on the final fix: the cookie switches to another account B that has a fleet of its own,
+  // after this fleet's genesis landed under A with its answer lost. Whether the page sees B at its session read or only
+  // through a session_changed answer (and B's chain read), "Try again" stays and nothing is dropped; back as A, it lands
+  for (const [how, sessionFails] of [["at the session read", false], ["through session_changed and B's chain", true]]) {
+    fresh("lost-once"); S.chainReadFail = 1;
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
+    S.account = "acct-test-2"; S.otherChain = [td.decode(await otherGenesis(core.newId()))]; S.sessionFail = sessionFails;
+    const posts = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length;
+    await Q.click("Try again");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again") || !!document.querySelector(".recovery") || /^Not created:/.test(document.getElementById("status").textContent)`);
+    const mid = { status: await Q.status(), again: (await Q.buttons()).includes("Try again"), kept: await kept(Q), link: await Q.ev(`!![...document.querySelectorAll("#app a")].find((x) => /Sign in again/.test(x.textContent) && x.target === "_blank")`), posted: S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length - posts };
+    S.account = undefined; S.otherChain = []; S.sessionFail = false;
+    await Q.click("Try again");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const k = await kept(Q);
+    ok(mid.again && mid.link && mid.kept.keys === 0 && /Not created yet/.test(mid.status) && mid.posted === (sessionFails ? 1 : 0) && k.keys === 1 && S.chain.length === 1,
+      `P-28/security: signed in as another account that has a fleet, seen ${how}: Try again stays with a sign-in link, nothing dropped or kept; back as the first account, the code shows and the key is kept`, { mid, k });
   }
   // ---- a stale_auth refusal when the server holds nothing: the answer stands (P-18 covers the new create after it)
   // ---- H1: a failed POST, then "Try again" with the same entry; a lost answer; a reload after a failed create

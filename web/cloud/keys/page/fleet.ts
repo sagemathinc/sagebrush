@@ -149,16 +149,17 @@ async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
   const again = el("button", "Try again");
   app.append(again);
   // (a sign-in to renew while the server may hold this fleet: in a new tab, so this page keeps the entry and the code)
-  let renew: HTMLElement | null = null;
-  if (reauth) {
-    renew = el("p", "Your sign-in needs renewing. ");
+  const renewLink = () => {
+    const p = el("p", "Your sign-in needs renewing. ");
     const a = el("a", "Sign in again (in a new tab), then click Try again");
     a.href = "/auth/login?return=%2Ffleet%2F&reauth=1";
     a.target = "_blank";
     a.rel = "noopener noreferrer";
-    renew.append(a);
-    app.append(renew);
-  }
+    p.append(a);
+    return p;
+  };
+  let renew: HTMLElement | null = reauth ? renewLink() : null;
+  if (renew) app.append(renew);
   again.onclick = async () => {
     again.remove();
     renew?.remove();
@@ -166,7 +167,13 @@ async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
     // (the session as it is now: a renewed sign-in is named in the headers; another account's sends nothing)
     let now: Session | null = null;
     try { now = await session(); } catch { /* (no answer: the same session, the POST says the rest) */ now = s; }
-    if (!now || now.account !== s.account) { pending = false; say("Not created: you're no longer signed in with this account. Reload the page."); return; }
+    // (another account, or none: the server may hold this fleet under the first, so the entry is kept, never dropped)
+    if (!now || now.account !== s.account) {
+      say("Not created yet: you're signed in with another account (or not at all). Sign in with the account you created this fleet with, then click Try again.");
+      renew ??= renewLink();
+      app.append(again, renew);
+      return;
+    }
     await finishCreate(now, f, made);
   };
 }
@@ -198,6 +205,9 @@ async function sendGenesis(s: Session, entry: Uint8Array): Promise<{ outcome: "o
   const reauth = r.error === "stale_auth" || r.error === "session_changed";
   const held = await serverGenesis(entry);
   if (held === "ours") return { outcome: "ok", reauth: false };
+  // (session_changed: the cookie may now be another account's, and the chain read is that account's, so its "other" or
+  //  "none" says nothing of this fleet: the entry is kept for "Try again" (the security review))
+  if (r.error === "session_changed" && held !== "unknown") { say("Not created yet: you're signed in differently than when this fleet was made. Sign in with the account you created it with, then click Try again."); return { outcome: "retry", reauth: true }; }
   if (held === "other") { say("Not created: the server holds another fleet under this id. Nothing was kept in this browser: reload the page to create your fleet again."); return { outcome: "refused", reauth: false }; }
   if (held === "unknown") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}, and your fleet's chain couldn't be read to check it.`); return { outcome: "retry", reauth }; }
   // (the server holds no chain for this account: the answer stands, and nothing of this fleet is anywhere)
