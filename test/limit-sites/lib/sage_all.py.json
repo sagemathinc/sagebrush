@@ -39,6 +39,11 @@
   "owner": "continued fractions",
   "row": "inv-16"
  },
+ "lib/sage_all.py ::  :: _PRIME_PI_ENGINE_MIN, _PRIME_PI_ENGINE_MAX = 1000, 10**16 #0": {
+  "class": "none",
+  "owner": "sage layer (prime_pi engine route)",
+  "reason": "prime_pi's routing range: inside it the engine counts, outside it the sieve answers as before; refuses nothing"
+ },
  "lib/sage_all.py ::  :: _SIMPLEST_MAX_PREC = 1 << 14 #0": {
   "class": "3",
   "owner": "real/rational arithmetic",
@@ -329,5 +334,10 @@
   "class": "coverage",
   "owner": "sage layer (is_prime proofs)",
   "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
+ },
+ "lib/sage_all.py :: prime_pi :: if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX and _prime_pi_engine_bytes(n) <= _prime_cells(): #0": {
+  "class": "none",
+  "owner": "sage layer (prime_pi engine route)",
+  "reason": "the engine route's range and its tables' fit in the prime sieve's heap share: otherwise the sieve answers, with its own admission (_admit_prime_sieve); refuses nothing"
  }
 }

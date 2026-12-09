@@ -3525,6 +3525,16 @@ export function createNotebook(root, opts = {}) {
     get leftOutstanding() { return leftCount(); },
     /** Saves of documents no longer shown that met a change made elsewhere and couldn't be kept: only in this page. */
     get unkeptCount() { return unkept.size; },
+    /** The document shown now, as a key (a new one each time a document is shown): the `left` of what saved() rejects
+     * with, when it names a notebook left. */
+    get docKey() { return shown; },
+    /** Why the saves of the document `key` (docKey, taken while it was shown) aren't made, said as saved() says it, or
+     * that a copy of it couldn't be kept; null if neither (saved, or still to save): saved() names only one notebook. */
+    saveFailure(key) {
+      const f = failed.get(key);
+      if (f) return key === shown ? f.error : Object.assign(new Error(`${f.sent?.name ?? "a notebook"}, a notebook you left: ${f.error?.message ?? f.error}`), { left: key });
+      return unkept.get(key)?.error ?? null;
+    },
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
     detach() { if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard(); },
     get store() { return store; },
