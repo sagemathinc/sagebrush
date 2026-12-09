@@ -4790,9 +4790,9 @@ def einsum(subscripts, *operands, optimize=False):
             c = next(c for c in spec if spec.count(c) > 1)
             i = spec.index(c)
             j = spec.index(c, i + 1)
-            # (a view of the diagonal, as NumPy's: a lone operand's result left a view of it, writes going through,
-            # read-only where it is; strings and objects, which einsum doesn't multiply, a copy)
-            op = _np.diagonal_view(op, i, j) if op.dtype.kind in "biufc" else diagonal(op, 0, i, j).copy()
+            # (a view of the diagonal, as NumPy's, for every dtype: a lone operand's result left a view of it, writes
+            # going through, read-only where it is)
+            op = _np.diagonal_view(op, i, j)
             spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
         ins[k], ops[k] = spec, op
     # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)

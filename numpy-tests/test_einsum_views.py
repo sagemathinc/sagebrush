@@ -32,3 +32,16 @@ for e in (np.einsum('ii->', r), np.einsum('ij->i', r), np.einsum('ij,jk->ik', r,
     print(np.asarray(e).tolist(), np.asarray(e).flags.writeable if np.ndim(e) else "scalar")
 e = np.einsum('ij,jk->ik', np.zeros((0, 2)), np.zeros((2, 3)))
 print(e.shape, e.flags.writeable)
+# strings and objects: the same views
+for a in (np.array([["a", "b"], ["c", "d"]]), np.array([[1, "x"], [None, 2.5]], dtype=object)):
+    e = np.einsum('ii->i', a)
+    e[1] = "z"
+    print(a.tolist(), e.tolist(), e.flags.writeable, np.einsum('ij->ji', a).tolist())
+    a.flags.writeable = False
+    r = np.einsum('ii->i', a)
+    print(r.flags.writeable, np.einsum('ij->ji', a).flags.writeable)
+    try:
+        r[0] = "q"
+        print("written")
+    except ValueError as err:
+        print("ValueError", err)
