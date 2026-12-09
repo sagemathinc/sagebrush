@@ -516,3 +516,27 @@ class SL: __slots__ = ("q",)
 class AL: pass
 class ML(AL, SL): pass
 print("f2", ML.__base__, AL.__base__, bool.__base__, object.__base__)
+# (__bases__ with three or more bases: best_base's winner advanced by a later, more derived layout, and kept when a
+# later base's layout is a base of the winner's)
+class B3(Exception): pass
+for bases in ((ValueError, OSError, Exception), (Exception, ValueError, OSError), (OSError, ValueError, Exception), (ValueError, KeyError, OSError)):
+    class E3(Exception): pass
+    show("b3", lambda: setattr(E3, "__bases__", bases))
+    print("b3", [b.__name__ for b in E3.__bases__], E3.__base__.__name__)
+for bases in ((ValueError, OSError, Exception), (Exception, ValueError, OSError), (OSError, ValueError, Exception)):
+    class O3(OSError): pass
+    show("b3", lambda: setattr(O3, "__bases__", bases))
+    print("b3", [b.__name__ for b in O3.__bases__], O3.__base__.__name__)
+class S1: __slots__ = ("a",)
+class S2(S1): __slots__ = ("b",)
+class P1: pass
+for bases in ((P1, S1, S2), (S2, P1, S1), (P1, S2)):
+    class W3(S1): pass
+    show("b3", lambda: setattr(W3, "__bases__", bases))
+    print("b3", [b.__name__ for b in W3.__bases__], W3.__base__.__name__)
+# (the MRO error names the bases left to merge, as CPython's set_mro_error)
+class MA: pass
+class MB(MA): pass
+class MC(MB): pass
+for make in (lambda: type("X", (MA, MB), {}), lambda: type("Y", (MA, MC, MB), {}), lambda: type("Z", (object, MA), {})):
+    show("mro", make)

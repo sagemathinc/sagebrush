@@ -58,7 +58,8 @@ function c3Merge(seqs: PyType[][]): PyType[] {
         break;
       }
     }
-    if (cand === undefined) raise(T.TypeError, "Cannot create a consistent method resolution order (MRO)");
+    // (CPython's set_mro_error: the remaining lists' heads, each once, in order)
+    if (cand === undefined) raise(T.TypeError, `Cannot create a consistent method resolution order (MRO) for bases ${[...new Set(seqs.map((s) => s[0]))].map((c) => c.$name).join(", ")}`);
     out.push(cand);
     seqs = seqs.map((s) => (s[0] === cand ? s.slice(1) : s)).filter((s) => s.length);
   }

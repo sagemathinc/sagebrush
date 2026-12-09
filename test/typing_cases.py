@@ -395,3 +395,37 @@ def union_eq_calls():
 
 
 union_eq_calls()
+
+
+# (union equality's member count first: unions of different sizes, either way, never equal; a hashed pair of equal
+# size and different hashes unequal without a comparison; members whose hashes differ only in high bits, so the
+# probe's perturbation decides the order of comparisons)
+def union_eq_sizes_and_probe():
+    print(int | str == int | str | float, int | str | float == int | str, (int | str) != (int | str | float))
+    print(int | str | None == str | None | int, (list[int] | int) == (int | list[int]))
+    calls = []
+
+    class M(type):
+        def __hash__(cls): return cls.h
+
+        def __eq__(cls, o):
+            calls.append((cls.__name__, o.__name__)); return cls is o
+    A, B, C = (M(n, (), {"h": 5 + (k << 40)}) for k, n in enumerate("ABC"))
+    D, E = (M(n, (), {"h": 5 + (k << 40)}) for k, n in enumerate("DE", 3))
+    u, v = A | B | C, C | B | A
+    calls.clear(); print(u == v, calls)
+    w = A | B | D
+    hash(u); hash(w)
+    calls.clear(); print(u == w, calls)
+    calls.clear(); x = D | E | A | B; print(len(x.__args__), calls)
+    P, Q, R, S, T = (M(n, (), {"h": h}) for n, h in zip("PQRST", (5, 5 + (1 << 40), 5, 5 + (1 << 41), 5)))
+    calls.clear(); p1 = P | Q | R | S | T; print(len(p1.__args__), calls)
+    calls.clear(); p2 = T | S | R | Q | P; print(p1 == p2, calls)
+    big = [M("Y%d" % i, (), {"h": 9 + (i % 3 << 33)}) for i in range(7)]
+    import typing
+    calls.clear(); y1 = typing.Union[tuple(big)]; n1 = len(calls)
+    calls.clear(); y2 = typing.Union[tuple(big[::-1])]; n2 = len(calls)
+    calls.clear(); print(n1, n2, y1 == y2, len(calls))
+
+
+union_eq_sizes_and_probe()

@@ -178,3 +178,26 @@ f2 (<class 'Exception'>,) False
 f2 TypeError multiple bases have instance lay-out conflict
 f2 <class 'OSError'> (<class 'ValueError'>, <class 'OSError'>)
 f2 <class '__main__.SL'> <class 'object'> <class 'int'> None
+b3 TypeError __bases__ assignment: 'OSError' object layout differs from 'Exception'
+b3 ['Exception'] Exception
+b3 TypeError __bases__ assignment: 'OSError' object layout differs from 'Exception'
+b3 ['Exception'] Exception
+b3 TypeError __bases__ assignment: 'OSError' object layout differs from 'Exception'
+b3 ['Exception'] Exception
+b3 TypeError __bases__ assignment: 'OSError' object layout differs from 'Exception'
+b3 ['Exception'] Exception
+b3 None
+b3 ['ValueError', 'OSError', 'Exception'] OSError
+b3 TypeError Cannot create a consistent method resolution order (MRO) for bases Exception, ValueError, OSError
+b3 ['OSError'] OSError
+b3 None
+b3 ['OSError', 'ValueError', 'Exception'] OSError
+b3 TypeError __bases__ assignment: 'S2' object layout differs from 'S1'
+b3 ['S1'] S1
+b3 TypeError __bases__ assignment: 'S2' object layout differs from 'S1'
+b3 ['S1'] S1
+b3 TypeError __bases__ assignment: 'S2' object layout differs from 'S1'
+b3 ['S1'] S1
+mro TypeError Cannot create a consistent method resolution order (MRO) for bases MA, MB
+mro TypeError Cannot create a consistent method resolution order (MRO) for bases MA, MC, MB
+mro TypeError Cannot create a consistent method resolution order (MRO) for bases object, MA
