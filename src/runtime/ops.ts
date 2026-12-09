@@ -2464,8 +2464,11 @@ export function setOp(a: PySet, b: PySet, op: string): PySet {
     // a's, intersection takes the smaller (iterated) set's.
     const ao = a.$d.$orig, bo = b.$d.$orig;
     let ro: Map<any, any> | null = null;
+    // (a numeric key marks the result, as dictSet does, so a key of another numeric type equal to it, 1+0j for 1,
+    // still finds it)
     const add = (k: any, orig: Map<any, any> | null) => {
       rm.set(k, true);
+      if (typeof k === "number" || typeof k === "bigint") r.$d.$hasNum = true;
       const o = orig?.get(k);
       if (o !== undefined) (ro ??= new Map()).set(k, o);
     };
