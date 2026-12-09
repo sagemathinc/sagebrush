@@ -807,6 +807,9 @@ def to_rgba_array(c, alpha=None):
     else:
         rgba = np.array([to_rgba(cc) for cc in c], dtype=float)
     if alpha is not None:
+        if np.iterable(alpha) and len(alpha) not in (1, len(rgba)):
+            # (NumPy's message for the assignment below)
+            raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (len(alpha), len(rgba)))
         rgba[:, 3] = alpha
         if isinstance(c, Sequence):
             # (an explicit alpha doesn't make a 'none' visible)
