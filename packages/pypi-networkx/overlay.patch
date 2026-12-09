@@ -1,0 +1,47 @@
+--- a/py/networkx/utils/decorators.py
++++ b/py/networkx/utils/decorators.py
+@@ -753,11 +753,17 @@
+         [1] https://github.com/networkx/networkx/issues/4732
+ 
+         """
+-        real_func = func.__argmap__.compile(func.__wrapped__)
+-        func.__code__ = real_func.__code__
+-        func.__globals__.update(real_func.__globals__)
+-        func.__dict__.update(real_func.__dict__)
+-        return func
++        # Sagebrush (packages/pypi-networkx/overlay.patch): a function's __code__ can't be
++        # replaced there (its functions are compiled), so the compiled function is kept on
++        # the wrapper, with the wrapper's defaults, and called in its place.
++        real_func = func.__dict__.get("_sagebrush_compiled")
++        if real_func is None:
++            real_func = func.__argmap__.compile(func.__wrapped__)
++            func.__globals__.update(real_func.__globals__)
++            real_func.__defaults__ = func.__defaults__
++            real_func.__kwdefaults__ = func.__kwdefaults__
++            func._sagebrush_compiled = real_func
++        return real_func
+ 
+     def __call__(self, f):
+         """Construct a lazily decorated wrapper of f.
+--- a/py/networkx/algorithms/isomorphism/matchhelpers.py
++++ b/py/networkx/algorithms/isomorphism/matchhelpers.py
+@@ -21,9 +21,16 @@
+ 
+ def copyfunc(f, name=None):
+     """Returns a deepcopy of a function."""
+-    return types.FunctionType(
+-        f.__code__, f.__globals__, name or f.__name__, f.__defaults__, f.__closure__
+-    )
++    # Sagebrush (packages/pypi-networkx/overlay.patch): types.FunctionType can't make a
++    # function from another's code there (its functions are compiled), so the copy is a
++    # function calling f, with f's docstring and module, under its own name.
++    def copy(*args, **kwargs):
++        return f(*args, **kwargs)
++
++    copy.__name__ = copy.__qualname__ = name or f.__name__
++    copy.__doc__ = f.__doc__
++    copy.__module__ = f.__module__
++    return copy
+ 
+ 
+ def allclose(x, y, rtol=1.0000000000000001e-05, atol=1e-08):
