@@ -4274,6 +4274,10 @@ class Axes:
         return Panel(prims, **o)
 
 
+# (the name Axes.axis's __qualname__ gives, so pickle finds the unbound method by it, as matplotlib's)
+_AxesBase = Axes
+
+
 def _rotation(r):
     """matplotlib's text rotation in degrees ('horizontal' 0, 'vertical' 90)."""
     if isinstance(r, str):

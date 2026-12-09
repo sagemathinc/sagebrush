@@ -60,6 +60,15 @@ def bind_two(ax):
 case("signature bind two", bind_two)
 
 
+def pickle_unbound(ax):
+    import pickle
+    f = type(ax).axis
+    return pickle.loads(pickle.dumps(f)) is f
+
+
+case("pickle unbound", pickle_unbound)
+
+
 def tight_then_plot(ax):
     ax.axis("tight")
     ax.plot([0, 5], [0, 1])
