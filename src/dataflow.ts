@@ -551,9 +551,10 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     let last = 0;
     const seen = new Set<string>(), at = new Map<number, string[]>();
     for (const [n, i] of injectedAt) { (at.get(i) ?? at.set(i, []).get(i)!).push(n); if (i > last) last = i; }
+    const units = sageUnits(tree);
     for (let i = 0; i <= last; i++) {
       const sv = new Visitor("cell_" + cellId, !!opts.strict);
-      sv.visit({ _type: "Module", body: [tree.body[i]], type_ignores: [] });
+      sv.visit({ _type: "Module", body: [units[i]], type_ignores: [] });
       for (const n of sv.refs.keys()) seen.add(n);
       for (const n of at.get(i) ?? []) if (seen.has(n)) readEarly.add(n);
     }
@@ -780,15 +781,47 @@ function topBinds(st: Node): Set<string> {
   return out;
 }
 
-// The names a Sage cell's top-level `var("x y")`, `var("x", "y")`, `var(["x", "y"])` or `function("f")` statements
-// bind in the notebook's namespace, with the index of the first statement that binds each: the call alone, or its
+// A Sage cell's module-level statements in the order they run (#5466): a compound statement (if, for, while, try,
+// with, match) as its header's expressions, then the statements of its blocks, at any depth; a def's, class's or
+// lambda's body is not module level. A loop's or with's target is bound by an assignment from its iterable or context.
+function sageUnits(tree: Node): Node[] {
+  const out: Node[] = [];
+  const pos = (n: Node) => ({ lineno: n.lineno, col_offset: n.col_offset, end_lineno: n.end_lineno, end_col_offset: n.end_col_offset });
+  const expr = (e: Node | null | undefined) => { if (e) out.push({ _type: "Expr", value: e, ...pos(e) }); };
+  const assign = (t: Node, value: Node) => out.push({ _type: "Assign", targets: [t], value, type_comment: null, ...pos(value) });
+  const walk = (body: Node[] | undefined): void => {
+    for (const st of body ?? []) {
+      switch (st._type) {
+        case "If": case "While": expr(st.test); walk(st.body); walk(st.orelse); break;
+        case "For": case "AsyncFor": assign(st.target, st.iter); walk(st.body); walk(st.orelse); break;
+        case "With": case "AsyncWith":
+          for (const it of st.items) it.optional_vars ? assign(it.optional_vars, it.context_expr) : expr(it.context_expr);
+          walk(st.body);
+          break;
+        case "Try": case "TryStar":
+          walk(st.body);
+          for (const h of st.handlers) { expr(h.type); walk(h.body); }
+          walk(st.orelse); walk(st.finalbody);
+          break;
+        case "Match": expr(st.subject); for (const c of st.cases) { expr(c.guard); walk(c.body); } break;
+        default: out.push(st);
+      }
+    }
+  };
+  walk(tree.body);
+  return out;
+}
+
+// The names a Sage cell's module-level `var("x y")`, `var("x", "y")`, `var(["x", "y"])` or `function("f")` statements
+// bind in the notebook's namespace, also inside if, for, while, try, with or match blocks (#5466), with the index in
+// sageUnits of the first statement that binds each: the call alone, or its
 // value assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`); not a var or
 // function the cell has bound itself in an earlier statement.
 function sageInjected(tree: Node): Map<string, number> {
   const out = new Map<string, number>();
   // (a var or function the cell binds itself, from that statement on: its own, binding nothing)
   const shadowed = new Set<string>();
-  tree.body.forEach((st: Node, i: number) => {
+  sageUnits(tree).forEach((st: Node, i: number) => {
     const call = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
     const was = new Set(shadowed);
     for (const n of topBinds(st)) if (n === "var" || n === "function") shadowed.add(n);
