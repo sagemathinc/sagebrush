@@ -5013,7 +5013,7 @@ def _negative_field_log(v, b):
                 return _negative_real_log(x, b)
             except TypeError:
                 pass
-        if x._R._prec != 53:
+        if x._R._prec != 53 and not isinstance(b, Expression):
             raise NotImplementedError("symbolic logarithms of negative RealField elements at this precision are not available")
         denominator = _log1(b) if isinstance(b, Expression) else _negative_symbolic_log(b)
         return _expr(_negative_real_log(x)) / denominator
