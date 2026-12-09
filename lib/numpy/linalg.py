@@ -324,11 +324,13 @@ def _eigvals(a, balance=True):
 def eig(a):
     """Eigenvalues and right eigenvectors, complex (as NumPy 2.5 returns
     them, also when they are real)."""
-    if _np.asarray(a).dtype.kind == "c":
+    # (converted once, as NumPy's)
+    a = _np.asarray(a)
+    if a.dtype.kind == "c":
         from numpy._linalg_complex import ceig
-        return EigResult(*ceig(_np.asarray(a)))
+        return EigResult(*ceig(a))
     # (complex64 for float32, as NumPy's)
-    t = _np.complex64 if _np.asarray(a).dtype == _np.float32 else _np.complex128
+    t = _np.complex64 if a.dtype == _np.float32 else _np.complex128
     w, v = _eig(a)
     return EigResult(_np.asarray(w).astype(t), _np.asarray(v).astype(t))
 

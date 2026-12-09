@@ -5,6 +5,7 @@ lstsq, so that numpy's start doesn't load it."""
 import cmath as _cmath
 import math as _math
 
+import _numpy as _array_core
 import numpy as _np
 from numpy.linalg import LinAlgError, _float, _ldexp, _square, svd
 
@@ -38,10 +39,13 @@ def ceig(a):
     if a.ndim < 2:
         raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
     _square(a)
+    # (its typed buffers admitted before any is made, as numpy.linalg's other operations: the finiteness mask, a
+    # contiguous copy, the results in double precision and their casts, a matrix's eigenvectors as an array)
+    n = a.shape[-1]
+    _array_core._admit_work(a.size * 49 + 48 * (a.size // n if n else 0) + 32 * n * n, "eig")
     if not _np.all(_np.isfinite(a)):
         raise LinAlgError("Array must not contain infs or NaNs")
     t = _np.complex64 if a.dtype == _np.complex64 else _np.complex128
-    n = a.shape[-1]
     lead = a.shape[:-2]
     if n == 0 or a.size == 0:
         return _np.zeros(lead + (n,), dtype=t), _np.zeros(lead + (n, n), dtype=t)
@@ -398,7 +402,9 @@ def _ceigvals1(H, n, vectors=False):
         return w
     # ztrevc: for each eigenvalue T[ki][ki] of the triangular T (H now), the solution of (T - T[ki][ki]) x = 0 with
     # x[ki] = 1 by back-substitution (a diagonal entry smaller than smin replaced by smin), Z x, scaled to a
-    # largest entry (by |re| + |im|) of 1
+    # largest entry (by |re| + |im|) of 1. Where a quotient would exceed 2^300 (a tiny or replaced diagonal entry),
+    # x is scaled down first, as zlatrs scales its right-hand side, so that it never overflows (a defective
+    # eigenvalue: its smallest entries underflow to 0 instead)
     smlnum = _SAFMIN * (n / _ULP)
     V = [[0j] * n for _ in range(n)]
     for ki in range(n - 1, -1, -1):
@@ -409,6 +415,10 @@ def _ceigvals1(H, n, vectors=False):
             d = H[k][k] - lam
             if abs1(d) < smin:
                 d = complex(smin)
+            lim = 2.0 ** 300 * min(1.0, abs1(d))
+            if abs1(x[k]) > lim:
+                f = lim / abs1(x[k])
+                x = [complex(z.real * f, z.imag * f) for z in x]
             x[k] = _zladiv(x[k], d)
             for j in range(k):
                 x[j] -= H[j][k] * x[k]

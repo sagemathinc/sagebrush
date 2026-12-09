@@ -39,6 +39,10 @@ cases = [
     np.array([[1 + 2j, 3], [4j, 5]]) * 1e290,
     rng.standard_normal((6, 6)) + 1j * rng.standard_normal((6, 6)),
     rng.standard_normal((2, 3, 3)) + 1j * rng.standard_normal((2, 3, 3)),
+    # (defective and nearly so: back-substitution through tiny diagonal differences, scaled so it doesn't overflow)
+    np.array([[0, 1, 0], [0, 0, 1], [0, 0, 0]], dtype=np.complex64),
+    np.array([[0, 1j, 0], [0, 1e-200, 1], [0, 0, 2e-200]]),
+    np.array([[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0]], dtype=complex),
     np.zeros((0, 0), dtype=complex),
     np.zeros((2, 0, 0), dtype=complex),
     np.array([1j, 2j]),
@@ -49,3 +53,18 @@ for a in cases:
     print(np.asarray(a).shape, np.asarray(a).dtype)
     show(a)
 print(r(np.linalg.eigvals(cases[1])))
+
+
+class Logged:
+    # (an array-like whose conversions are counted: NumPy's eig converts its input once)
+    def __init__(self, a):
+        self.a, self.calls = a, 0
+
+    def __array__(self, dtype=None, copy=None):
+        self.calls += 1
+        return self.a
+
+
+for a in (np.array([[2.0, 1.0], [1.0, 2.0]]), np.array([[2j, 1], [1, 2]])):
+    x = Logged(a)
+    print(r(np.linalg.eig(x)[0]), x.calls)
