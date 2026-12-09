@@ -300,6 +300,29 @@ test("Sage var() inside an expression: only a call that runs, of Sage's var, wit
   assert.deepEqual([...analyzeCell("a = (var(['u', 'v']),)", "c", { mode: "sage" }).defs].sort(), ["a", "u", "v"]);
 });
 
+test("Sage var() inside an expression: shadowing is per function and from above, a walrus only where it runs, reads in evaluation order (Codex #7564 final 1-5)", () => {
+  const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  const provider = (cells: string[], c = cells.length - 1) => {
+    const x = g(cells);
+    assert.deepEqual([...x.errors.keys()], [], JSON.stringify(cells));
+    return [...x.parents(`c${c}`)].sort();
+  };
+  // (1: a shadowed function leaves var's names; a var the cell defines after its call, below it, shadows nothing)
+  assert.deepEqual(provider(["u = 42", "function = str.upper", "a = var('u')\nb = function('f')", "print(u)"]), ["c2"]);
+  assert.deepEqual(provider(["a = var('u')\nvar = str.upper", "print(u)"]), ["c0"]);
+  assert.deepEqual(provider(["a = var('u')", "print(u)", "var = str.upper"], 1), ["c0"]);
+  // (2: a walrus in an operand that is skipped binds nothing; one whose value calls var() calls Sage's)
+  assert.deepEqual(provider(["False and (var := str.upper)\na = var('u')", "print(u)"]), ["c0"]);
+  assert.deepEqual(provider(["a = (var := var('u'))", "print(u)"]), ["c0"]);
+  // (3: a call another cell's var shadows binds nothing: the cell's read of u after it is a read)
+  assert.deepEqual(provider(["u = 42", "var = str.upper", "a = (var('u'), u)", "print(a)"], 2), ["c0", "c1"]);
+  // (4: a call's *u is evaluated before its keywords)
+  assert.deepEqual(provider(["u = [42]", "a = print(end=str(var('u')), *u)", "print(a)"], 1), ["c0"]);
+  // (5: a constant's `or`, `and` and `if` run the operand they don't skip)
+  for (const mid of ["a = False or var('u')", "a = True and var('u')", "a = var('u') if True else 0", "a = 0 if False else var('u')"]) assert.deepEqual(provider(["u = 42", mid, "print(u)"]), ["c1"], mid);
+  assert.deepEqual(provider(["u = 42", "a = None and var('u')", "print(u)"]), ["c0"]);
+});
+
 test("Sage var(): an assigned private var() binds the cell's own name too (Codex #5436 8)", () => {
   const tree: any = parse("a = var('_u')", "exec");
   mangleLocals(tree, "abc", { sage: true });
