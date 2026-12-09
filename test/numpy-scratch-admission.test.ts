@@ -50,6 +50,7 @@ test("each widening operation is refused one byte under the typed buffers it all
       "OUT65 = np.zeros((3, 65), complex)",
       "C2 = rng.standard_normal((50, 40)) + 1j * rng.standard_normal((50, 40))",
       "S = rng.standard_normal((40, 40)); SPD = S @ S.T + 40 * np.eye(40); V = rng.standard_normal(40); BM = rng.standard_normal((40, 5))",
+      "CEYE = np.eye(2, dtype=complex)",
       "TALL = rng.standard_normal((90, 12)); WIDE = TALL.T.copy(); ROT = np.array([[0.0, -1.0], [1.0, 0.0]])",
       // (cholesky's engine/nd module is loaded once, at the session's first call that uses it (src/runtime/nd.ts;
       // from n = 48), as the PNG module is: that load is not the operation's work)
@@ -94,6 +95,8 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["eigh", () => call("L", "eigh", [g("SPD"), false])],
     ["eig", () => call("L", "eig", [g("S"), false])],
     ["eig complex", () => call("L", "eig", [g("ROT"), false])],
+    // (numpy.linalg.eig of a complex matrix: Python over the runtime's arrays, admitted at its start)
+    ["eig of a complex matrix", () => Obj.callObj(Obj.getattr(Obj.getattr(g("np"), "linalg"), "eig"), [g("CEYE")])],
     ["svd tall", () => call("L", "svd", [g("TALL"), false, true])],
     ["svd tall full", () => call("L", "svd", [g("TALL"), true, true])],
     ["svd wide full", () => call("L", "svd", [g("WIDE"), true, true])],
