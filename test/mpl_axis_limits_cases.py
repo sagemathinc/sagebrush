@@ -84,6 +84,21 @@ print("shared ymin after autoscale off", shared(lambda a: (a.autoscale(False, ax
 print("shared all None after autoscale off", shared(lambda a: (a.autoscale(False, axis="x"), a.axis([None] * 4))))
 
 
+# the Axes whose autoscaling is off read first: the shared view as it was, not autoscaled yet, for both (#4135)
+def shared_off_read_first():
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    a.plot([0, 2], [0, 4])
+    b.plot([1, 5], [1, 5])
+    a.autoscale(False, axis="x")
+    b.plot([1, 10], [1, 5])
+    out = (r(a.get_xlim()), r(b.get_xlim()))
+    plt.close(fig)
+    return out
+
+
+print("shared autoscale off read first", shared_off_read_first())
+
+
 # 'on' after a pie: the pie's ticks stay hidden; after 'off', the ticks come back
 def tick_labels(setup):
     import io

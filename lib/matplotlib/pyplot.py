@@ -1731,6 +1731,8 @@ class Axes:
                 if finite:
                     ax._opts.pop("_" + a + "view", None)
                     ax._opts.pop("_" + a + "view_auto", None)
+                    # (the view stale until the next read works it out, as matplotlib's lazy autoscaling)
+                    ax.__dict__["_stale_" + a] = True
                 else:
                     ax._drop_unheld_view(a)
         return p
@@ -1810,6 +1812,34 @@ class Axes:
     def sharey(self, other):
         """Share the y axis with other: one view of its limits and scale."""
         self._share("y", other)
+
+    def _view_keys(self, a):
+        # (what makes the a axis's view besides the data, of each Axes sharing it)
+        ks = (a + "min", a + "max", a + "invert", a + "scale", "_" + a + "view", "_" + a + "fixed")
+        return tuple(tuple(g._opts.get(k) for k in ks) for g in self._group(a))
+
+    def _settle(self, r):
+        """The shared views just read (xmin, xmax, ymin, ymax): what matplotlib's lazy view holds until its next
+        read, for an Axes turning its autoscaling off before then."""
+        for a, lim in (("x", (r[0], r[1])), ("y", (r[2], r[3]))):
+            if len(self._group(a)) > 1:
+                s = (lim, self._view_keys(a))
+                for g in self._group(a):
+                    g.__dict__["_settled_" + a] = s
+
+    def _settled_view(self, a):
+        """A shared a axis given data since its view was last read: the view as matplotlib's still holds it, not
+        autoscaled yet (it is, lazily, at the next read): the view last read, or the initial 0 to 1; None if not
+        stale, not shared, or not known (something else set the view since)."""
+        if len(self._group(a)) < 2 or not self.__dict__.get("_stale_" + a):
+            return None
+        keys = self._view_keys(a)
+        s = self.__dict__.get("_settled_" + a, False)
+        if s is False:
+            fresh = all(lo is None and hi is None and not inv and sc in (None, "linear") and v is None and not fx
+                        for lo, hi, inv, sc, v, fx in keys)
+            return (0.0, 1.0) if fresh else None
+        return s[0] if s is not None and s[1] == keys else None
 
     def _sync(self, a):
         """This Axes' limits, scale and direction on its a axis, given to the
@@ -3617,6 +3647,7 @@ class Axes:
         self._opts.pop("_yview_auto", None)
         p = self._panel()
         r = p.ranges(500, 400)
+        self._settle(r)
         return (r[0], r[1])
 
     def _ylim(self):
@@ -3625,6 +3656,7 @@ class Axes:
         self._opts.pop("_yview_auto", None)
         p = self._panel()
         r = p.ranges(500, 400)
+        self._settle(r)
         return (r[2], r[3])
 
     def set_xscale(self, s, **kw):
@@ -4184,6 +4216,21 @@ class Axes:
         return np.array(mpl_ticks(lo, hi, p.options["tick_bins"][axis]))
 
     def _panel(self):
+        for a in ("x", "y"):
+            group = self._group(a)
+            if len(group) > 1 and self.__dict__.get("_stale_" + a):
+                # (data given since the shared view was last worked out: matplotlib works it out now, lazily, for all
+                # of them, by the Axes read first; one whose autoscaling is off leaves it as it is, for all of them)
+                lim = None
+                if self._opts.get("_" + a + "fixed") and self._opts.get("_" + a + "off"):
+                    lim = (self._opts.get(a + "min"), self._opts.get(a + "max"))
+                    lim = None if None in lim else lim
+                for g in group:
+                    g.__dict__.pop("_stale_" + a, None)
+                    g.__dict__["_settled_" + a] = None
+                    if lim is not None and g is not self and not g._opts.get("_" + a + "fixed"):
+                        g._opts["_" + a + "view"] = (min(lim), max(lim))
+                        g._opts[a + "invert"] = bool(lim[1] < lim[0])
         o = {k: v for k, v in self._opts.items() if not k.startswith("_")}
         # matplotlib's text: sizes from rc as it was when the Axes was made
         # (10 pt ticks and labels, a 12 pt title), titles not bold

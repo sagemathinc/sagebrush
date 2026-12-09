@@ -497,7 +497,10 @@ def autoscale(ax, enable, axis, tight=None):
     # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
     # of them only autoscaling made and nothing has read, before reading them)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
-    views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+    # (turning autoscaling off reads no view: a shared view given data since its last read is kept as it was, not
+    # autoscaled, as matplotlib's lazy one)
+    settled = {a: ax._settled_view(a) for a in ("x", "y")}
+    views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")} if enable is not False else None
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
@@ -538,7 +541,7 @@ def autoscale(ax, enable, axis, tight=None):
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
             # left to turn them again)
-            lo, hi = ax._xlim() if a == "x" else ax._ylim()
+            lo, hi = settled[a] or (ax._xlim() if a == "x" else ax._ylim())
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
