@@ -61,7 +61,7 @@ f <- factor(c("a", "b")); f[1:2] <- matrix(c("a", "z")); f
 f <- factor(c("1970-01-03", "b")); f[1] <- as.Date(2); f
 f <- factor(c("1", "2")); f[1] <- as.Date(2); f
 f <- factor(c("a", "b", "a")); f[2] <- as.Date(5) - as.Date(1); f
-#-- subassign-factor-warning-call-long-refused
+#-- subassign-factor-warning-call-long
 f <- factor(c("a", "b", "a")); f[c(TRUE, FALSE, TRUE)] <- c("q", "r"); f
 #-- subassign-factor-nan-and-names
 f <- factor(c("a", "b")); f[1] <- NaN; f
@@ -73,3 +73,43 @@ f <- factor(c("a", "b")); `[<-`(f, 2, "z")
 #-- subassign-factor-empty-value
 f <- factor(c("a", "b")); f[0] <- character(0); f
 f <- factor(c("a", "b")); `[[<-`(f, 1, value = "b")
+#-- factor-assign-long-invalid-level
+f <- factor(c("a", "b")); f[1] <- paste(rep("a", 52), collapse = ""); as.integer(f)
+#-- factor-assign-very-long-invalid-level
+f <- factor(c("a", "b")); f[1] <- paste(rep("a", 100), collapse = ""); as.integer(f)
+#-- factor-assign-warning-call-vector-breaks-after-last
+f <- factor(c("a", "b")); f[1:2] <- c(paste(rep("a", 10), collapse = ""), paste(rep("b", 10), collapse = "")); as.integer(f)
+#-- factor-assign-warning-call-vector-breaks-after-first
+f <- factor(c("a", "b")); f[1:2] <- c(paste(rep("a", 20), collapse = ""), paste(rep("b", 20), collapse = "")); as.integer(f)
+#-- factor-assign-warning-call-three-elements
+f <- factor(c("a", "b")); f[1:3] <- c("aaaaaaaaaa", "bbbbbbbbbb", "c"); as.integer(f)
+#-- factor-assign-warning-call-named-elements
+f <- factor(c("a", "b")); f[1:2] <- c(x = "aaaaaaaaaaaaaaaaaaaa", y = "b"); as.integer(f)
+#-- factor-assign-warning-call-numbers
+f <- factor(c("a", "b")); f[1:3] <- c(1.5, 2.25, 333333333333.125, 4)[1:3]; as.integer(f)
+#-- factor-assign-warning-call-long-index
+f <- factor(c("a", "b")); iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii <- 1
+f[iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii] <- paste(rep("a", 30), collapse = ""); as.integer(f)
+#-- factor-assign-by-name-long-value
+f <- factor(c("a", "b")); f <- `[<-`(f, 1, value = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); as.integer(f)
+#-- factor-assign-by-name-long-vector
+f <- factor(c("a", "b")); f <- `[<-`(f, 1:2, value = c("aaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbb")); as.integer(f)
+#-- factor-assign-nan-level
+f <- factor(c("NaN", "a")); f[2] <- NaN; as.integer(f)
+f <- factor(c("NaN", "a", "1")); f[2:3] <- NaN; print(as.integer(f))
+f <- factor(c("NaN", "a", "1")); f[2:3] <- c(NaN, 1); print(as.integer(f))
+f <- factor(c("NaN", "a")); f[[2]] <- NaN; print(as.integer(f))
+g <- factor(c("x", "a")); g[2] <- NaN; print(as.integer(g))
+#-- factor-assign-complex-nan-is-na
+f <- factor(c("NaN", "a", "1")); f[2:3] <- complex(real = NaN, imaginary = 0); print(as.integer(f))
+f <- factor(c("NaN", "a", "1")); f[2:3] <- complex(real = 1, imaginary = NaN); print(as.integer(f))
+#-- factor-assign-complex-nan-matches-its-text
+f <- factor(c("NaN+0i", "a", "1+NaNi")); f[1] <- complex(real = NaN, imaginary = 0); f[[2]] <- complex(real = 1, imaginary = NaN); print(as.integer(f))
+g <- factor(c("NaN", "a")); g[1] <- complex(real = NaN, imaginary = 0); print(as.integer(g))
+h <- factor(c("NA", "a")); h[1] <- NA_complex_; print(as.integer(h))
+#-- factor-assign-warning-call-named-scalar
+f <- factor(c("a", "b")); f[[1]] <- c(y = paste(rep("z", 70), collapse = "")); as.integer(f)
+#-- factor-assign-warning-call-named-scalar-single-bracket
+f <- factor(c("a", "b")); f[1] <- c(y = paste(rep("z", 70), collapse = "")); as.integer(f)
+#-- factor-assign-warning-call-named-pair-long-last
+f <- factor(c("a", "b")); v <- c(y = "a", w = paste(rep("z", 70), collapse = "")); f[seq_along(v)] <- v; as.integer(f)
