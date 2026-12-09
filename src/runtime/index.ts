@@ -153,13 +153,15 @@ function funcStr(f: any): string {
 // as CPython's DICT_MERGE: a name given twice, also by a mapping that is not
 // a dict, is a TypeError, keys must be strings, and a KeyError from the
 // mapping's __getitem__ reads as a name given twice (format_kwargs_error).
-export function kwMerge(names: string[], values: any[], mapping: any, f?: any): void {
+// (defer: a key that isn't a str is kept, refused by kwDone once every keyword is merged, as CPython's call refuses it
+// after building its keywords dict)
+export function kwMerge(names: string[], values: any[], mapping: any, f?: any, defer = false): void {
   const who = () => (f === undefined ? "" : funcStr(f) + " ");
   const twice = (key: string) => raise(T.TypeError, `${who()}got multiple values for keyword argument '${key}'`);
   if (mapping instanceof Obj.PyDict) {
     for (const [k, v] of mapping.$m) {
       const key = Obj.dictKeyOf(mapping, k);
-      if (typeof key !== "string") raise(T.TypeError, "keywords must be strings");
+      if (typeof key !== "string" && !defer) raise(T.TypeError, "keywords must be strings");
       if (names.includes(key)) twice(key);
       names.push(key);
       values.push(v);
@@ -184,11 +186,24 @@ export function kwMerge(names: string[], values: any[], mapping: any, f?: any): 
       if (typeof a !== "string") raise(T.TypeError, "keywords must be strings");
       twice(a);
     }
-    if (typeof k !== "string") raise(T.TypeError, "keywords must be strings");
+    if (typeof k !== "string" && !defer) raise(T.TypeError, "keywords must be strings");
     if (names.includes(k)) twice(k);
     names.push(k);
     values.push(v);
   });
+}
+
+// (every keyword merged: a key that isn't a str refused now, as CPython's call does)
+export function kwDone(names: any[]): void {
+  if (names.some((k) => typeof k !== "string")) raise(T.TypeError, "keywords must be strings");
+}
+
+// (a call's keyword written after a ** mapping: added in the order written, as CPython builds the call's keywords
+// dict, a name the mapping gave already refused)
+export function kwAdd(names: string[], values: any[], key: string, v: any, f?: any): void {
+  if (names.includes(key)) raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}got multiple values for keyword argument '${key}'`);
+  names.push(key);
+  values.push(v);
 }
 
 export function callEx(f: any, pos: any[], names: string[], values: any[], maps: any[]): any {
@@ -1073,6 +1088,8 @@ B.builtins.locals = Obj.builtin(() => raise(T.RuntimeError, "locals() called ind
 const originalBuiltins: any = Object.create(null);
 for (const n of ["globals", "locals", "vars", "dir", "eval", "exec", "tuple", "list", "set", "frozenset", "sum", "any", "all", "sorted", "min", "max", "range"]) originalBuiltins[n] = B.builtins[n];
 Object.freeze(originalBuiltins);
+// (the builtin an introspection call runs in place, as its errors name it: eval's, exec's)
+export const introFn = (name: string): any => originalBuiltins[name];
 
 // ------------------------------------------------------------------ classes
 
@@ -1913,6 +1930,9 @@ export const R: any = {
   evalIn,
   introCall,
   callEx,
+  kwAdd,
+  kwDone,
+  introFn,
   dictOf,
   yieldFrom,
   yfr,
