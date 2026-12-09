@@ -1269,10 +1269,12 @@ function getattrMiss(o: any, name: string, S: any): any {
   return getattr(o, name);
 }
 
-// (a __slots__ member's store: the instance's own runtime key, by plain assignment, so that instances made alike keep
-// one shape; a `$` key, which no attribute listing includes)
+// (a __slots__ member's store: the instance's own runtime key. For an object without a __dict__, by plain assignment,
+// so that instances made alike keep one shape (a `$` key, which no attribute listing includes); for one with a
+// __dict__, non-enumerable, so that listing its attributes (vars(), len of its __dict__) never walks its slots)
 export function storeSlot(o: any, key: string, v: any): void {
-  o[key] = v;
+  if (hasOwn.call(o, key) || (o.$cls as any)?.$noDict === true) o[key] = v;
+  else Object.defineProperty(o, key, { value: v, writable: true, configurable: true, enumerable: false });
 }
 
 function setattrMiss(o: any, name: string, v: any, S: any): void {
@@ -1284,7 +1286,7 @@ function setattrMiss(o: any, name: string, v: any, S: any): void {
       storeSlot(o, S.mk, v);
       return;
     }
-    if ((cls as any).$slotted === true && !cls.$customSet && !reservedName(name)) {
+    if ((cls as any).$slotted === true && !cls.$customSet && !reservedName(name) && !(cls.$impl !== undefined && cls.$impl.has(name))) {
       const d = lookupType(cls, name);
       if (d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && Object.getPrototypeOf(o) === instanceProto(cls)) {
         S.mc = cls;

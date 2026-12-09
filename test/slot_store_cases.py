@@ -75,3 +75,27 @@ store(p, [1])
 p.b = 2
 q = copy.copy(p)
 print(read(q), q.b, read(pickle.loads(pickle.dumps(p))))
+# (a slot named as a base's runtime field takes the slow path; copy of such an object as CPython's)
+class Buffer(bytearray):
+    __slots__ = ("a",)
+
+
+buf = Buffer(b"abc")
+try:
+    store(buf, 1)
+except AttributeError:
+    pass
+print(bytes(copy.copy(buf)), bytes(copy.deepcopy(buf)), bytes(pickle.loads(pickle.dumps(buf))))
+# (slots beside a __dict__: vars() lists only the __dict__)
+
+
+class Mixed:
+    __slots__ = ("p", "q", "__dict__")
+
+
+m = Mixed()
+for i in range(3):
+    m.p = i
+m.q = "q"
+m.extra = 1
+print(vars(m), len(vars(m)), m.p, m.q)
