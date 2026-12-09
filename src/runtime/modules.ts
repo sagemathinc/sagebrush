@@ -136,9 +136,10 @@ newBuiltinModule("unicodedata", (m) => {
   }
   define("category", 1, (s: any) => UD.category(character("category", s)));
   define("east_asian_width", 1, (s: any) => UD.eastAsianWidth(character("east_asian_width", s)));
-  define("normalize", 2, (form: any, value: any) => {
-    const f = strArg("normalize", "argument 1", form);
-    const s = strArg("normalize", "argument 2", value);
+  // (an empty string is returned, or normalized, before the form is checked, as CPython's)
+  const normalized = (name: string, form: any, value: any): string => {
+    const f = strArg(name, "argument 1", form);
+    const s = strArg(name, "argument 2", value);
     if (s === "") return s;
     switch (f) {
       case "NFC": return UD.normalize(s, false, true);
@@ -147,7 +148,10 @@ newBuiltinModule("unicodedata", (m) => {
       case "NFKD": return UD.normalize(s, true, false);
       default: return raise(T.ValueError, "invalid normalization form");
     }
-  });
+  };
+  define("normalize", 2, (form: any, value: any) => normalized("normalize", form, value));
+  // (UD.normalize returns the source itself when it is already normalized)
+  define("is_normalized", 2, (form: any, value: any) => normalized("is_normalized", form, value) === strArg("is_normalized", "argument 2", value));
 });
 
 // (None in sys.modules stops an import, as CPython's _find_and_load: a way

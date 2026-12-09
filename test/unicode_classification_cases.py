@@ -53,8 +53,21 @@ elif group == "data":
         ("NFC", "\uac00\u11a8"), ("NFKC", "\ufb03\ufb03\u0301"), ("NFD", "\u1e0b\u0323\u00e9\u0323"),
         ("NFC", "\u1100\u1161\u1100\u1161\u11a8"), ("bad", ""), ("nfc", "a"), ("NFC\0", "a"),
         (False, ""), ("NFC", 1),
+        # (a boundary is judged by the decomposition's first code point: U+0F73 is class 0,
+        # its decomposition starts with a class-129 mark)
+        ("NFD", "a\u0f72\u0f73"), ("NFC", "a\u0f72\u0f73"), ("NFKD", "\u0f72\u0f73"),
+        # (a canonical recomposition doesn't decide a compatibility one: U+1E9B stays under
+        # NFC, becomes U+1E61 under NFKC)
+        ("NFC", "\u1e9b"), ("NFKC", "\u1e9b"), ("NFD", "\u1e9b"), ("NFKD", "\u1e9b"),
     ):
         show(u.normalize, form, s)
+    for form, s in (
+        ("NFC", "a"), ("NFC", ""), ("bad", ""), ("bad", "a"), ("nfc", "a"), (False, ""), ("NFC", 1),
+        ("NFC", "e\u0301"), ("NFD", "e\u0301"), ("NFC", "\u00e9"), ("NFD", "\u00e9"),
+        ("NFC", "\u1e9b"), ("NFKC", "\u1e9b"), ("NFKD", "\u1e9b\u0323"), ("NFD", "a\u0f72\u0f73"),
+        ("NFC", "\uac01"), ("NFD", "\uac01"), ("NFKC", "\uff21"), ("NFC", "\uff21"),
+    ):
+        show(u.is_normalized, form, s)
 elif group == "args":
     import unicodedata as u
 
@@ -69,6 +82,9 @@ elif group == "args":
     show(lambda: u.east_asian_width())
     show(lambda: u.east_asian_width("a", "b"))
     show(lambda: u.east_asian_width(chr="a"))
+    show(lambda: u.is_normalized("NFC"))
+    show(lambda: u.is_normalized("NFC", "a", "b"))
+    show(lambda: u.is_normalized(form="NFC", unistr="a"))
 elif group == "long-normalize":
     import unicodedata as u
 
@@ -97,6 +113,15 @@ elif group == "long-normalize":
     s = "\uac01" * 12_000_000
     show(lambda: u.normalize("NFC", s) == s)
     show(lambda: u.normalize("NFKC", s) == s)
+    del s
+    # (a Hangul syllable's decomposition is two or three units: an NFD of 20M of them is
+    # admitted, as 60M units, up front, a MemoryError rather than a host abort)
+    s = "\uac01" * 20_000_000
+    try:
+        u.normalize("NFD", s)
+        print("normalized")
+    except MemoryError:
+        print("MemoryError")
     del s
 elif group == "many-code-points":
     # (normalizing every code point of a range keeps no memory per code point:
