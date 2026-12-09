@@ -297,7 +297,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   }
   // (the change, for the person's prompt, only where a grant could let it happen: a file that is there; a folder isn't
   // moved or removed from Python (noFolder), so its refusal asks nothing)
-  async function fileWhat(p: string, what: string): Promise<string | undefined> {
+  // (looked up only once the person's permission refuses the change (`also`: its other end): an allowed change lists
+  // nothing more than it did)
+  async function fileWhat(p: string, what: string, also = p): Promise<string | undefined> {
+    if (!o.allowed || (o.allowed(p) === true && o.allowed(also) === true)) return what;
     return (await stat(p).catch(() => undefined))?.kind === "file" ? what : undefined;
   }
   // The change itself, conditional on the version just looked up (the service checks it with the change, under the
@@ -492,7 +495,14 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     async mkdir(p: string, recursive: boolean) {
       // (what is there first, as CPython's mkdir: FileExistsError, or nothing for makedirs, whatever may be changed; the
       // person is asked (the prompt) only for a folder a grant would let Python make)
-      const e = await stat(p, true);
+      // (a lookup that fails: refused as before by what may be changed (PermissionError, no prompt), else its error)
+      let e: Entry | undefined;
+      try {
+        e = await stat(p, true);
+      } catch (err) {
+        mutating(p);
+        throw err;
+      }
       if (e && (!recursive || e.kind !== "folder")) throw refuse("EEXIST", p);
       if (e) return;
       mutating(p, service.mkdir ? "mkdir" : undefined);
@@ -529,7 +539,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       o.wrote?.(p);
     },
     async mv(a: string, b: string) {
-      const what = await fileWhat(a, "rename");
+      const what = await fileWhat(a, "rename", b);
       mutating(a, what);
       mutating(b, what);
       const mark = pushesDone;
