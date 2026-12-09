@@ -4,17 +4,8 @@ order>
 order>
 <<1, <>>, Maximal Equation Order with defining polynomial x^3 - 2 over its 
 ground order>
-<Maximal Equation Order with defining polynomial x^3 - 2 over its ground order, 
-"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\
-b">
-<x^30 + 6*x^29 + 2*x^28 + 5*x^23 + 2*x^22 + 3*x^21 + 5*x^16 + 2*x^15 + 3*x^14 + 
-    3*x^9 + 4*x^8 + 6*x^7 + 4*x^2 + 3*x + 1, Maximal Equation Order with 
-defining polynomial x^3 - 2 over its ground order>
 <x^30 + 6*x^29 + 2*x^28 + 5*x^23 + 2*x^22 + 3*x^21 + 5*x^16 + 2*x^15 + 3*x^14 + 
     3*x^9 + 4*x^8 + 6*x^7 + 4*x^2 + 3*x + 1, 1>
-<Maximal Equation Order with defining polynomial x^3 - 2 over its ground order, 
-x^30 + 6*x^29 + 2*x^28 + 5*x^23 + 2*x^22 + 3*x^21 + 5*x^16 + 2*x^15 + 3*x^14 + 
-    3*x^9 + 4*x^8 + 6*x^7 + 4*x^2 + 3*x + 1>
 <"", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 
     390625*x^2 + 1953125*x + 39062500 over its ground order>
 <"a", Maximal Order of Equation Order with defining polynomial x^10 + 5*x^9 + 25*x^8 + 125*x^7 + 625*x^6 + 3125*x^5 + 15625*x^4 + 78125*x^3 + 

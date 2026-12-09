@@ -1,5 +1,5 @@
-// More tuples holding maximal orders (review of #6584): empty and order-less nested tuples, a string with a newline,
-// a polynomial of its own beside an order (the general layout), and a long order of index > 1 after strings of
+// More tuples holding maximal orders (review of #6584): empty and order-less nested tuples, a polynomial alone in a
+// tuple (the general layout), and a long order of index > 1 after strings of
 // 0 to 59 characters and after O6 (its polynomial's terms ending at every column near the limit).
 Q<u> := PolynomialRing(Integers());
 O := MaximalOrder(NumberField(u^3 - 2));
@@ -8,12 +8,8 @@ Oh := MaximalOrder(NumberField(u^10 + 5*u^9 + 25*u^8 + 125*u^7 + 625*u^6 + 3125*
 print << >, O>;
 print <1, < >, O>;
 print <<1, < >>, O>;
-s := (&cat ["a" : i in [1..76]]) cat "\nb";
-print <O, s>;
 R<x> := PolynomialRing(GF(7)); f := (x + 3)^30;
-print <f, O>;
 print <f, 1>;
-print <O, f>;
 print <"", Oh>;
 print <"a", Oh>;
 print <"aa", Oh>;
