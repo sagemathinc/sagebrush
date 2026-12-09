@@ -430,6 +430,14 @@ def _list(v, keep_none=False):
     return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
 
 
+def _flat(v):
+    """v as a flat list of floats, its rows (any depth) in order, as numpy's ravel (scatter's x, y and s)"""
+    out = []
+    for t in _list(v):
+        out.extend(_flat(t) if isinstance(t, (list, tuple)) else [t])
+    return out
+
+
 def _given_values(v):
     """a line setter's values as given (a NumPy array's as Python's), for its getter, as matplotlib keeps them"""
     if isinstance(v, (int, float)):
@@ -2225,7 +2233,8 @@ class Axes:
 
     def scatter(self, x, y, s=None, c=None, marker=None, cmap=None, alpha=None, label=None,
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
-        xs, ys = _list(x), _list(y)
+        # (x and y flattened, any shape, as matplotlib's scatter ravels them)
+        xs, ys = _flat(x), _flat(y)
         n = len(xs)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
@@ -2255,9 +2264,9 @@ class Axes:
             if mapped:
                 keep = [math.isfinite(float(a)) and math.isfinite(float(b)) and math.isfinite(v)
                         for a, b, v in zip(xs, ys, carr.tolist())]
-                if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
-                    keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
-                    s = [v for v, k in zip(_list(s), keep) if k]
+                if s is not None and not isinstance(s, (int, float)) and len(_flat(s)) == n:
+                    keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _flat(s))]
+                    s = [v for v, k in zip(_flat(s), keep) if k]
                 xs = [v for v, k in zip(xs, keep) if k]
                 ys = [v for v, k in zip(ys, keep) if k]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
@@ -2317,7 +2326,7 @@ class Axes:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
         sizes = None
         if s is not None and not isinstance(s, (int, float)):
-            sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
+            sizes = [math.sqrt(float(v)) * PT / 2 for v in _flat(s)]
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,

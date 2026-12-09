@@ -243,3 +243,7 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# x, y and s of any shape: flattened, as matplotlib's scatter ravels them
+g1 = ax.scatter([[1, 2]], [[3, 4]])
+g2 = ax.scatter(np.array([[1, 2]]), np.array([[3, 4]]), s=np.array([[10, 20]]))
+print("2-D x y", rows(g1.get_offsets()), rows(g2.get_offsets()), np.asarray(g2.get_sizes()).tolist())
