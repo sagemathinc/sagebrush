@@ -192,8 +192,13 @@ try {
   await P.click("I've saved it");
   await P.until(`[...document.querySelectorAll("#app h2")].some((h) => h.textContent === "Pair a machine")`, 15000);
   ok(!(await P.ev(`document.body.textContent.includes(${JSON.stringify(code)})`)), "P-5: after \"I've saved it\" the code is gone from the page, which shows Pair a machine");
-  // ---- approve: the code typed, the fingerprint shown, nothing signed before the click
+  // ---- approve: the code field is focused on load (the card copies the code and opens this page: paste, Enter)
   S.host = await fakeHost();
+  ok(await P.ev(`document.activeElement === document.querySelector("#app input") && document.querySelector("#app h2").textContent === "Pair a machine"`), "P-6a: Pair a machine opens with the code field focused, ready for a paste");
+  await P.ev(`(() => { const i = document.querySelector("#app input"); i.value = "ABCD-2345"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  await P.until(`!!document.querySelector(".fingerprint")`);
+  ok(true, "P-6a: Enter in the code field finds the machine");
+  // ---- approve: the code typed, the fingerprint shown, nothing signed before the click
   const type = (c) => P.ev(`(() => { const i = document.querySelector("#app input"); i.value = ${JSON.stringify(c)}; return true; })()`);
   await type("ABCD-2345");
   await P.click("Find the machine");

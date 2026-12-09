@@ -211,6 +211,10 @@ function approveScreen(s: Session, f: Fleet) {
   const find = el("button", "Find the machine");
   const found = el("div");
   app.append(label, find, found);
+  // (the card's one button copies the code and opens this page: the field is focused, so the person pastes and presses
+  //  Enter; the code still never travels in a URL)
+  input.focus();
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !find.disabled) { e.preventDefault(); find.click(); } });
   find.onclick = async () => {
     find.disabled = true;
     while (found.firstChild) found.firstChild.remove();
