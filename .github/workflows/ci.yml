@@ -339,9 +339,11 @@ jobs:
           show /proc/self/cgroup
           cg=$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)
           for f in memory.peak memory.max memory.events; do show "/sys/fs/cgroup${cg}/$f"; done
-          # (memory.peak counts page cache too: the build's and the tests' files, which the kernel drops under pressure.
-          # anon is the processes' own memory, file the cache: a peak near MemTotal with oom 0 is mostly file)
-          echo "== memory.stat anon, file (now, bytes)"
+          # (memory.peak counts page cache too: the build's and the tests' files. anon (the processes' own memory) and
+          # file (the cache, shmem included) are a snapshot as this step runs, not at the peak, so they show what the
+          # job holds at its end and don't say by themselves what made the peak; a test's own peak is its process's
+          # maxrss)
+          echo "== memory.stat anon, file (at this step, not at the peak; bytes)"
           grep -E '^(anon|file) ' "/sys/fs/cgroup${cg}/memory.stat" 2>/dev/null || echo unavailable
           echo "== MemTotal"
           grep '^MemTotal:' /proc/meminfo || echo unavailable
