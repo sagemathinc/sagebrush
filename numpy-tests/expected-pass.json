@@ -33,6 +33,7 @@
   "test_int_negzero.py",
   "test_interp_knots.py",
   "test_item.py",
+  "test_lexsort.py",
   "test_linalg.py",
   "test_linalg_basic.py",
   "test_linalg_cholesky.py",
