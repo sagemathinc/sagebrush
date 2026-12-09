@@ -50,6 +50,10 @@ def _is_list_like(v):
     return isinstance(v, (list, tuple, set, frozenset, range, dict, np.ndarray, Index, Series, Categorical))
 
 
+# (_values' result for a str column holding no strings)
+_NO_STRINGS = object()
+
+
 def _values(x):
     """x's values as a numeric 1-D numpy array (int64 or float64), as
     pandas' Index of x holds them."""
@@ -74,6 +78,8 @@ def _values(x):
             raise ValueError("Input array must be 1 dimensional")
         items = list(x)
         if any(isinstance(v, (list, tuple, np.ndarray)) for v in items):
+            # (numpy's array of them: a ragged nesting raises its inhomogeneous-shape ValueError)
+            np.array(items)
             raise ValueError("Input array must be 1 dimensional")
         if not items:
             return np.array([], dtype=np.float64)
@@ -87,6 +93,8 @@ def _values(x):
         if col.dtype is DT:
             raise _refuse("qcut of a datetime64 column")
         if col.dtype is STR or (col.dtype == "object" and any(isinstance(v, str) for v in col.tolist())):
+            if col.dtype is STR and not any(isinstance(v, str) for v in col.tolist()):
+                return _NO_STRINGS
             return None
         if col.dtype == "object":
             raise _refuse("qcut of an object column")
@@ -186,6 +194,9 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     qs = _quantiles(q)
     if values is None:
         raise TypeError("unsupported operand type(s) for -: 'str' and 'str'")
+    if values is _NO_STRINGS:
+        # (pandas' quantiles of it are NaN, a StringArray it can't build)
+        raise ValueError("StringArray requires a sequence of strings or pandas.NA")
     missing = values != values if values.dtype.kind == "f" else np.zeros(len(values), dtype=bool)
     present = values[~missing]
     if len(present):

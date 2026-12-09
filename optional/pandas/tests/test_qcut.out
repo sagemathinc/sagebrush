@@ -291,6 +291,22 @@ array([0, 0, 0, 2, 2, 2, 2, 2, 2])
 !! TypeError: unsupported operand type(s) for -: 'str' and 'str'
 == bad-strings-q
 !! ValueError: `q` should be a positive integer.
+== bad-ragged
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-mixed
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-deep
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 2) + inhomogeneous part.
+== bad-ragged-q
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-strings-none
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== bad-strings-empty
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== bad-strings-none-index
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== bad-strings-none-q
+!! ValueError: `q` should be a positive integer.
 == bad-scalar
 !! ValueError: Input array must be 1 dimensional
 == bad-str-x
