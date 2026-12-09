@@ -74,23 +74,32 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number
 }
 
 // MATLAB's dense LU of the m x n A (row-major), as lib/_matlab.py lu_ forms it and reference LAPACK's dgetf2 does:
-// partial pivoting on the first largest magnitude in the column, the multipliers by the pivot's reciprocal when the
-// pivot is at least the smallest normal number and by division below it, each row update a - l*u (two roundings);
-// past an exactly zero pivot, on to the next column. The packed factors (L's multipliers below the diagonal, U on
-// and above), the row order (perm[i]: A's row now at row i), the permutation's sign, and the first zero pivot's
-// column (1-based), 0 if none.
+// partial pivoting on the first largest magnitude in the column (numpy's argmax: the first NaN, if any, as lu_'s
+// np.argmax chooses it after an overflow), the multipliers by the pivot's reciprocal when the pivot is at least the
+// smallest normal number and by division below it, each row update a - l*u (two roundings); past an exactly zero
+// pivot, on to the next column. The packed factors (L's multipliers below the diagonal, U on and above), the row
+// order (perm[i]: A's row now at row i), the permutation's sign, and the first zero pivot's column (1-based), 0 if
+// none. `divide`: every multiplier by division, as _lu_factors (rcond) and eigs' _dense_lu form them; `stop`: done
+// at the first zero pivot, as det, rcond and eigs stop there.
 const SFMIN = 2.2250738585072014e-308;
-function luMatlab(A: Float64Array, m: number, n: number): { lu: Float64Array; perm: number[]; sign: number; info: number } {
+function luMatlab(A: Float64Array, m: number, n: number, divide = false, stop = false): { lu: Float64Array; perm: number[]; sign: number; info: number } {
   const a = Float64Array.from(A), k = Math.min(m, n);
   const perm = Array.from({ length: m }, (_, i) => i);
   let sign = 1, info = 0;
   for (let j = 0; j < k; j++) {
+    if ((j & 15) === 15) pollInterrupt();
     let p = j, big = Math.abs(a[j * n + j]);
-    for (let i = j + 1; i < m; i++) {
-      const v = Math.abs(a[i * n + j]);
-      if (v > big) {
-        big = v;
-        p = i;
+    if (big === big) {
+      for (let i = j + 1; i < m; i++) {
+        const v = Math.abs(a[i * n + j]);
+        if (v !== v) {
+          p = i;
+          break;
+        }
+        if (v > big) {
+          big = v;
+          p = i;
+        }
       }
     }
     if (p !== j) {
@@ -101,15 +110,15 @@ function luMatlab(A: Float64Array, m: number, n: number): { lu: Float64Array; pe
     const d = a[j * n + j];
     if (d === 0) {
       if (!info) info = j + 1;
+      if (stop) break;
       continue;
     }
-    const recip = Math.abs(d) >= SFMIN, r = 1 / d;
+    const recip = !divide && Math.abs(d) >= SFMIN, r = 1 / d;
     for (let i = j + 1; i < m; i++) {
       const l = recip ? a[i * n + j] * r : a[i * n + j] / d;
       a[i * n + j] = l;
       for (let c = j + 1; c < n; c++) a[i * n + c] = a[i * n + c] - l * a[j * n + c];
     }
-    if ((j & 15) === 15) pollInterrupt();
   }
   return { lu: a, perm, sign, info };
 }
@@ -2401,14 +2410,15 @@ newBuiltinModule("_nplinalg", (m) => {
     const X = luSolve(L, n, Bv, bc);
     return tuple([out(X, [n, bc]), rc > 0 && rc < 2.220446049250313e-16 ? 4 : 1, 0, structure, rc]);
   });
-  // MATLAB's lu, det and eigs' shift-invert (lib/_matlab.py lu_factors): the m x n real A's factors as luMatlab
-  // forms them, (LU, perm, sign, info). A finite square A from LU_ND_MIN rows on engine/nd's blocked dgetrf (the
-  // same pivot rule; the blocked schedule rounds differently, within about 1e-15: @sagebrush's ruling, Dec 8, as
-  // MATLAB's own blocked LAPACK does).
-  fn("lu_factors", (a: NDArray) => {
+  // MATLAB's lu, det, rcond and eigs' shift-invert (lib/_matlab.py _lu_engine): the m x n real A's factors as
+  // luMatlab forms them (with `divide` and `stop` as there), (LU, perm, sign, info, blocked). With `blocked` (lu
+  // itself), a finite square A from LU_ND_MIN rows on engine/nd's blocked dgetrf (the same pivot rule; the blocked
+  // schedule rounds differently, within about n*eps*growth: @sagebrush's ruling, Dec 8), `blocked` true in the
+  // result; det, rcond and eigs keep their own elimination at every size.
+  fn("lu_factors", (a: NDArray, divide = false, blocked = false, stop = false) => {
     const [m, n] = dims(a);
     if (a.ndim !== 2) raise(T.ValueError, "lu_factors: A must be a matrix");
-    const nd = m === n && m >= LU_ND_MIN && useNd();
+    const nd = !!blocked && m === n && m >= LU_ND_MIN && useNd();
     // (A as contiguous float64, the working copy and the output; on engine/nd, A and the work in the module's
     // memory and its scratch)
     work(4 * m * n + (nd ? ndScratch() : 0), "lu");
@@ -2416,14 +2426,15 @@ newBuiltinModule("_nplinalg", (m) => {
     if (N) {
       let info = 0;
       if (N.singular) for (let j = 0; j < n && !info; j++) if (N.lu[j * n + j] === 0) info = j + 1;
-      return tuple([out(N.lu, [m, n]), out(N.perm, [m]), N.sign, info]);
+      return tuple([out(N.lu, [m, n]), out(N.perm, [m]), N.sign, info, true]);
     }
     const [A] = mat(a);
-    const L = luMatlab(A, m, n);
-    return tuple([out(L.lu, [m, n]), out(L.perm, [m]), L.sign, L.info]);
+    const L = luMatlab(A, m, n, !!divide, !!stop);
+    return tuple([out(L.lu, [m, n]), out(L.perm, [m]), L.sign, L.info, false]);
   });
-  // X = A \ B from lu_factors' factors of a square A (LU, perm) and B (n x r): B's rows in perm's order, then L's
-  // and U's substitutions, column by column
+  // X = A \ B from lu_factors' factors of a square A (LU, perm) and B (n x r), as lib/_matlab_eigs.py _lu_solve
+  // solves: B's rows in perm's order, then x[i] - dot for L (its unit diagonal) and (x[i] - dot) / u_ii for U, each
+  // dot summed in order from 0 (as numpy's 1-D dot here), column by column
   fn("lu_solve", (lu: NDArray, perm: NDArray, b: NDArray) => {
     const [n] = dims(lu), [br, r] = dims(b);
     if (br !== n || perm.ndim !== 1 || perm.shape[0] !== n) raise(T.ValueError, "lu_solve: the factors and B must have as many rows");
@@ -2433,14 +2444,16 @@ newBuiltinModule("_nplinalg", (m) => {
     for (let i = 0; i < n; i++) for (let j = 0; j < r; j++) X[i * r + j] = B[P[i] * r + j];
     for (let j = 0; j < r; j++) {
       for (let i = 1; i < n; i++) {
-        let s = X[i * r + j];
-        for (let c = 0; c < i; c++) s -= F[i * n + c] * X[c * r + j];
-        X[i * r + j] = s;
+        if ((i & 15) === 15) pollInterrupt();
+        let s = 0;
+        for (let c = 0; c < i; c++) s += F[i * n + c] * X[c * r + j];
+        X[i * r + j] = X[i * r + j] - s;
       }
       for (let i = n - 1; i >= 0; i--) {
-        let s = X[i * r + j];
-        for (let c = i + 1; c < n; c++) s -= F[i * n + c] * X[c * r + j];
-        X[i * r + j] = s / F[i * n + i];
+        if ((i & 15) === 15) pollInterrupt();
+        let s = 0;
+        for (let c = i + 1; c < n; c++) s += F[i * n + c] * X[c * r + j];
+        X[i * r + j] = (X[i * r + j] - s) / F[i * n + i];
       }
     }
     return out(X, [n, r]);
