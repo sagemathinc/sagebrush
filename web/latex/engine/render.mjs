@@ -166,15 +166,17 @@ class Flow {
   atRoot(p) { if (this.cur() === this.root) this.rootPos[this.root.items.length - 1] = p; }
   cur() { return this.stack[this.stack.length - 1]; }
   ensure(st) { if (!this.runs) { this.runs = []; this.pni = this.noindent; this.noindent = false; this.afterDisplay = false; this.pal = st ? st.al || "" : ""; this.parPos = this.pos; } }
-  text(s, st) { if (!s) return; st = zst(st); this.ensure(st); this.runs.push({ s, st, k: styleKey(st), tt: st.f === "tt", raw: false }); }
+  // (a run keeps its style as it was then: a switch later in the paragraph (\small, \normalsize, \bfseries) changes
+  //  the style object the text before it was given, not that text)
+  text(s, st) { if (!s) return; st = { ...zst(st) }; this.ensure(st); this.runs.push({ s, st, k: styleKey(st), tt: st.f === "tt", raw: false }); }
   space(st) {
     if (!this.runs || !this.runs.length) return;
-    st = zst(st);
+    st = { ...zst(st) };
     const last = this.runs[this.runs.length - 1];
     if (!last.raw && (last.s.endsWith(" ") || last.s.endsWith(" "))) return;
     this.runs.push({ s: " ", st, k: styleKey(st), tt: st.f === "tt", raw: false });
   }
-  html(h, st) { st = zst(st); this.ensure(st); this.runs.push({ s: h, st, k: styleKey(st), raw: true }); }
+  html(h, st) { st = { ...zst(st) }; this.ensure(st); this.runs.push({ s: h, st, k: styleKey(st), raw: true }); }
   par() {
     if (!this.runs) return;
     const runs = this.runs; this.runs = null;
@@ -1030,7 +1032,10 @@ class Renderer {
   }
   tabular(n, ctx, flow) {
     let kids = n.kids; let j = -1;
-    if (n.env === "tabular*" || n.env === "tabularx") { [, j] = this.arg(kids, j); }
+    // (tabularx's width: the table's, its X columns sharing what the others leave, each as wide as the others; tabular*'s
+    //  read and dropped)
+    let tw = null;
+    if (n.env === "tabular*" || n.env === "tabularx") { let wa; [wa, j] = this.arg(kids, j); const t = this.str(wa).trim(); if (n.env === "tabularx") tw = cssDim(/^\\/.test(t) ? "1" + t : t); }
     let o; [o, j] = this.opt(kids, j); void o;
     const [specN, j2] = this.arg(kids, j);
     kids = kids.slice(j2 + 1);
@@ -1039,7 +1044,7 @@ class Renderer {
     for (let s = spec.replace(/\*\{(\d+)\}\{([^{}]*)\}/g, (_, k, x) => x.repeat(Math.min(50, +k))), p = 0; p < s.length; p++) {
       const ch = s[p];
       if (ch === "|") { if (cols.length) cols[cols.length - 1].br = true; else borderL = true; continue; }
-      if ("lcrX".includes(ch)) { cols.push({ al: ch === "X" ? "l" : ch }); continue; }
+      if ("lcrX".includes(ch)) { cols.push({ al: ch === "X" ? "l" : ch, x: ch === "X" }); continue; }
       if ("pmb".includes(ch) && s[p + 1] === "{") { let d = 0, q = p + 1; for (; q < s.length; q++) { if (s[q] === "{") d++; else if (s[q] === "}" && --d === 0) break; } cols.push({ al: "l", w: cssDim(s.slice(p + 2, q)) }); p = q; continue; }
       if ((ch === "@" || ch === ">" || ch === "<" || ch === "!") && s[p + 1] === "{") { let d = 0, q = p + 1; for (; q < s.length; q++) { if (s[q] === "{") d++; else if (s[q] === "}" && --d === 0) break; } p = q; continue; }
     }
@@ -1057,7 +1062,11 @@ class Renderer {
     if (rows.length && rows[rows.length - 1].cells.length === 1 && rows[rows.length - 1].cells[0].every((y) => this.isSp(y))) {
       const last = rows.pop(); if (last.top && rows.length) rows[rows.length - 1].bottom = true;
     }
-    let h = '<table class="tabular' + (borderL ? " bl" : "") + '"><tbody>';
+    const nX = cols.filter((c) => c.x).length;
+    // (the cells' text: the table's size and colour are the span's around it (flow.html below), not set again inside each
+    //  cell: a table in \footnotesize text as small as that text, not .8 of it)
+    const cctx = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { size: "", color: "" }) });
+    let h = '<table class="tabular' + (borderL ? " bl" : "") + '"' + (tw && nX ? ' style="width:' + tw + '"' : "") + "><tbody>";
     for (const r of rows) {
       h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
       let ci = 0;
@@ -1070,8 +1079,8 @@ class Renderer {
           span = Math.max(1, Math.min(50, parseInt(this.str(a1), 10) || 1)); const sp = this.str(a2); al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l"; content = a3;
         }
         const col = cols[ci] || {};
-        const style = (col.w ? "width:" + col.w + ";" : "") + (col.br ? "border-right:1px solid currentColor;" : "");
-        h += "<td" + (span > 1 ? ' colspan="' + span + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + this.inline(content, ctx) + "</td>";
+        const style = (col.w ? "width:" + col.w + ";" : tw && nX ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" : "width:1%;white-space:nowrap;") : "") + (col.br ? "border-right:1px solid currentColor;" : "");
+        h += "<td" + (span > 1 ? ' colspan="' + span + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + this.inline(content, cctx) + "</td>";
         ci += span;
       }
       h += "</tr>";
