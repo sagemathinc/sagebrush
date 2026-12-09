@@ -6,94 +6,175 @@
 import { openHostTerminal, type HostChannel } from "../workspace/fleet-channel.ts";
 import { mountHostTerminal } from "../notebook/remote-terminal-view.ts";
 
-type Paired = { port: number; fleet: string; host: string; device_id: string; chain_seq: number; host_name: string; keys: CryptoKeyPair };
+interface Paired {
+  port: number;
+  fleet: string;
+  host: string;
+  device_id: string;
+  chain_seq: number;
+  host_name: string;
+  keys: CryptoKeyPair;
+}
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const status = (t: string, err = false) => { const s = $("status"); s.textContent = t; s.className = err ? "err" : ""; };
-const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const showStatus = (text: string, isError = false) => {
+  const statusLine = element("status");
+  statusLine.textContent = text;
+  statusLine.className = isError ? "err" : "";
+};
+const toBase64Url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const fromBase64Url = (text: string) =>
+  Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (character) => character.charCodeAt(0));
 
 // ---- this browser's pairing, in IndexedDB (a CryptoKey is stored as is; its private half can't be exported)
-function db(): Promise<IDBDatabase> {
-  return new Promise((ok, no) => {
-    const r = indexedDB.open("sagebrush-host-demo", 1);
-    r.onupgradeneeded = () => r.result.createObjectStore("kv");
-    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+function openDatabase(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const opening = indexedDB.open("sagebrush-host-demo", 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore("kv");
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error);
   });
 }
-async function kv(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest): Promise<any> {
-  const d = await db();
-  return new Promise((ok, no) => { const r = f(d.transaction("kv", mode).objectStore("kv")); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+async function withStore(mode: IDBTransactionMode, operation: (store: IDBObjectStore) => IDBRequest): Promise<any> {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const request = operation(database.transaction("kv", mode).objectStore("kv"));
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
 }
-const load = (): Promise<Paired | undefined> => kv("readonly", (s) => s.get("paired"));
-const save = (p: Paired) => kv("readwrite", (s) => s.put(p, "paired"));
-const forget = () => kv("readwrite", (s) => s.delete("paired"));
+const loadPairing = (): Promise<Paired | undefined> => withStore("readonly", (store) => store.get("paired"));
+const savePairing = (paired: Paired) => withStore("readwrite", (store) => store.put(paired, "paired"));
+const forgetPairing = () => withStore("readwrite", (store) => store.delete("paired"));
 
-async function post(port: number, path: string, body: unknown) {
-  let r: Response;
-  try { r = await fetch(`http://127.0.0.1:${port + 1}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); }
-  catch { throw new Error(`No sagebrush-host demo answers on 127.0.0.1:${port}. Is it running (and is the port right)?`); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error ?? `the host said ${r.status}`);
-  return j;
+async function postToHost(port: number, path: string, body: unknown) {
+  let response: Response;
+  try {
+    response = await fetch(`http://127.0.0.1:${port + 1}${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error(`No sagebrush-host demo answers on 127.0.0.1:${port}. Is it running (and is the port right)?`);
+  }
+  const answer = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(answer.error ?? `the host said ${response.status}`);
+  return answer;
 }
 
 async function pair(code: string, port: number): Promise<Paired> {
-  status("Pairing…");
-  const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]) as CryptoKeyPair;
-  const pub = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
-  const b = await post(port, "/demo/pair/begin", { code, device_key: b64u(pub), name: "browser" });
-  const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", keys.privateKey, unb64u(b.to_sign)));
-  const c = await post(port, "/demo/pair/finish", { pending: b.pending, sig: b64u(sig) });
-  const p: Paired = { port, fleet: c.fleet, host: c.host, device_id: c.device_id, chain_seq: c.chain_seq, host_name: c.host_name, keys };
-  await save(p);
-  return p;
+  showStatus("Pairing…");
+  const keys = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
+  const begun = await postToHost(port, "/demo/pair/begin", { code, device_key: toBase64Url(publicKey), name: "browser" });
+  const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", keys.privateKey, fromBase64Url(begun.to_sign)));
+  const finished = await postToHost(port, "/demo/pair/finish", { pending: begun.pending, sig: toBase64Url(signature) });
+  const paired: Paired = {
+    port,
+    fleet: finished.fleet,
+    host: finished.host,
+    device_id: finished.device_id,
+    chain_seq: finished.chain_seq,
+    host_name: finished.host_name,
+    keys,
+  };
+  await savePairing(paired);
+  return paired;
 }
 
 let view: { close(): void } | null = null;
 const demoStats = { outputBytes: 0 };
 (globalThis as any).sagebrushHostDemo = demoStats;
-async function open(p: Paired) {
-  status("Connecting…");
+
+async function openTerminal(paired: Paired) {
+  showStatus("Connecting…");
   // (the host's current facts each time: its grant generation is part of the session record)
-  const s = await post(p.port, "/demo/status", {});
-  if (s.fleet !== p.fleet || s.host !== p.host) { await forget(); throw new Error("That host isn't the one this browser paired with (its demo state was reset). Pair again."); }
-  const pub = new Uint8Array(await crypto.subtle.exportKey("raw", p.keys.publicKey));
-  const h: HostChannel = { url: s.url, aud: s.aud, fleet: s.fleet, host: s.host, hostKey: s.hostKey, host_gen: s.host_gen, chain_seq: p.chain_seq,
-    device: { id: p.device_id, signer: { type: "sb.browser-session.v1", publicRaw: pub, sign: async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", p.keys.privateKey, m)) } } };
-  $("pair").hidden = true; $("forget").hidden = false;
-  $("where").textContent = `on ${s.host_name} (127.0.0.1:${p.port})`;
-  const el = $("term"); el.style.display = "block";
+  const facts = await postToHost(paired.port, "/demo/status", {});
+  if (facts.fleet !== paired.fleet || facts.host !== paired.host) {
+    await forgetPairing();
+    throw new Error("That host isn't the one this browser paired with (its demo state was reset). Pair again.");
+  }
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", paired.keys.publicKey));
+  const channel: HostChannel = {
+    url: facts.url,
+    aud: facts.aud,
+    fleet: facts.fleet,
+    host: facts.host,
+    hostKey: facts.hostKey,
+    host_gen: facts.host_gen,
+    chain_seq: paired.chain_seq,
+    device: {
+      id: paired.device_id,
+      signer: {
+        type: "sb.browser-session.v1",
+        publicRaw: publicKey,
+        sign: async (message: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", paired.keys.privateKey, message)),
+      },
+    },
+  };
+  element("pair").hidden = true;
+  element("forget").hidden = false;
+  element("where").textContent = `on ${facts.host_name} (127.0.0.1:${paired.port})`;
+  const terminalElement = element("term");
+  terminalElement.style.display = "block";
   view?.close();
-  view = mountHostTerminal(el, async () => {
-    const terminal = await openHostTerminal(h);
+  view = mountHostTerminal(terminalElement, async () => {
+    const terminal = await openHostTerminal(channel);
     // (every output byte this page receives, counted, so a test can check nothing was dropped: window.sagebrushHostDemo)
     const listen = terminal.listen.bind(terminal);
-    terminal.listen = (on) => listen({ ...on, output: (bytes) => { demoStats.outputBytes += bytes.length; return on.output(bytes); } });
-    status("Connected");
+    terminal.listen = (handlers) =>
+      listen({
+        ...handlers,
+        output: (bytes) => {
+          demoStats.outputBytes += bytes.length;
+          return handlers.output(bytes);
+        },
+      });
+    showStatus("Connected");
     return terminal;
   });
 }
 
-function showPair(msg = "", err = false) {
-  view?.close(); view = null;
-  $("term").style.display = "none"; $("pair").hidden = false; $("forget").hidden = true; $("where").textContent = "";
-  status(msg, err); $<HTMLInputElement>("code").focus();
+function showPairing(message = "", isError = false) {
+  view?.close();
+  view = null;
+  element("term").style.display = "none";
+  element("pair").hidden = false;
+  element("forget").hidden = true;
+  element("where").textContent = "";
+  showStatus(message, isError);
+  element<HTMLInputElement>("code").focus();
 }
 
 async function start() {
-  if (!globalThis.crypto?.subtle) return showPair("This page needs WebCrypto: open it at http://127.0.0.1:<port>/ (not a file).", true);
-  const q = new URLSearchParams(location.search).get("port");
-  if (q) $<HTMLInputElement>("port").value = q;
-  $("go").onclick = async () => {
-    const code = $<HTMLInputElement>("code").value, port = Number($<HTMLInputElement>("port").value);
-    if (!Number.isInteger(port) || port < 1024 || port > 65534) return status("The host port is a number like 7780.", true);
-    try { await open(await pair(code, port)); } catch (e: any) { status(String(e?.message ?? e), true); }
+  if (!globalThis.crypto?.subtle) return showPairing("This page needs WebCrypto: open it at http://127.0.0.1:<port>/ (not a file).", true);
+  const portFromUrl = new URLSearchParams(location.search).get("port");
+  if (portFromUrl) element<HTMLInputElement>("port").value = portFromUrl;
+  element("go").onclick = async () => {
+    const code = element<HTMLInputElement>("code").value;
+    const port = Number(element<HTMLInputElement>("port").value);
+    if (!Number.isInteger(port) || port < 1024 || port > 65534) return showStatus("The host port is a number like 7780.", true);
+    try {
+      await openTerminal(await pair(code, port));
+    } catch (error: any) {
+      showStatus(String(error?.message ?? error), true);
+    }
   };
-  $("code").onkeydown = (e) => { if ((e as KeyboardEvent).key === "Enter") $("go").click(); };
-  $("forget").onclick = async () => { await forget(); showPair("Forgotten. Pair again with a new code."); };
-  const p = await load().catch(() => undefined);
-  if (!p) return showPair();
-  try { await open(p); } catch (e: any) { showPair(String(e?.message ?? e), true); }
+  element("code").onkeydown = (event) => {
+    if ((event as KeyboardEvent).key === "Enter") element("go").click();
+  };
+  element("forget").onclick = async () => {
+    await forgetPairing();
+    showPairing("Forgotten. Pair again with a new code.");
+  };
+  const paired = await loadPairing().catch(() => undefined);
+  if (!paired) return showPairing();
+  try {
+    await openTerminal(paired);
+  } catch (error: any) {
+    showPairing(String(error?.message ?? error), true);
+  }
 }
 start();
