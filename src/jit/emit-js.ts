@@ -183,8 +183,12 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
         })();
         return [`${v} = ${e};`];
       }
-      case "len":
-        return [`${v} = ${name(a[0])}.shape[${num(a[1])}];`];
+      case "len": {
+        // (the contract has checked the dimension: a constant within the rank)
+        const d = (a[1] as Inst).imm;
+        if (!(typeof d === "number" && Number.isInteger(d) && d >= 0)) return refuse("len with a dimension that is not a constant");
+        return [`${v} = ${name(a[0])}.shape[${d}];`];
+      }
       case "load": {
         const arr = tyOf(a[0]);
         if (arr.k !== "arr") return refuse("a load from a non-array");

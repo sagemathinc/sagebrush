@@ -340,7 +340,9 @@ export const H = {
   /** np.sum of a contiguous float64 array: the runtime's pairwise sum, in its order. */
   sumF(a: NDArray): number {
     if (!a.isC()) bail("a strided sum");
-    return NS.pairwise(a.data, a.offset, a.size, 1);
+    // (0 + the pairwise sum, as the interpreter's fold from 0: pairwise starts from -0, so an empty or all -0.0 array
+    //  would give -0.0 where NumPy gives 0.0)
+    return 0 + NS.pairwise(a.data, a.offset, a.size, 1);
   },
   meanF(a: NDArray): number {
     const n = a.size;

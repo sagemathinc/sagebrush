@@ -125,7 +125,14 @@ export const PYTHON: Contract = {
         if (rounding) return PY_INT;
         return np ? NP_FLOAT : PY_FLOAT;
       }
-      case "len": return PY_INT;
+      case "len": {
+        // (len(a, d): d a constant within a's rank, so the emitter reads a.shape[d]; anything else is refused)
+        const a = args[0], d = inst.args[1] as Inst;
+        if (a.k !== "arr") return refuse(`len of a ${a.k}`);
+        const k = d.op === "const" ? d.imm : undefined;
+        if (!(typeof k === "number" && Number.isInteger(k) && k >= 0 && k < a.rank)) return refuse(`len with a dimension that is not a constant in [0, ${a.rank})`);
+        return PY_INT;
+      }
       case "load": {
         const a = args[0];
         if (a.k !== "arr") return refuse(`indexing a ${a.k}`);
