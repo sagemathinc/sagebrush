@@ -185,18 +185,20 @@ def _counts_engine(counts, k, arrangements):
         if c:
             groups[c] = groups.get(c, 0) + 1
     hexl = lambda xs: ",".join(format(x, "x") for x in xs)
+    if arrangements and groups:
+        # every group's denominator top! (its largest value) within B_MAX bits,
+        # checked before any request is built: the largest top decides, the
+        # product stopping at the first factor past the limit
+        f = 1
+        for i in range(2, min(max(groups), k) + 1):
+            f *= i
+            if f.bit_length() > _SERIES_COEFF_BITS:
+                return None
     n, acc = k + 1, None
     try:
         for c in sorted(groups):
             top = min(c, k)
             if arrangements:
-                # the denominator top! (the largest value) within B_MAX bits,
-                # stopping at the first factor past it
-                f = 1
-                for i in range(2, top + 1):
-                    f *= i
-                    if f.bit_length() > _SERIES_COEFF_BITS:
-                        return None
                 f = factorial(top)
                 a, da = [f // factorial(j) for j in range(top + 1)], f
             else:
