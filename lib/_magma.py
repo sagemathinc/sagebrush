@@ -5943,8 +5943,8 @@ def _order_tuple(v, depth=0):
     """Whether the tuple v (its tuples too) holds a maximal order, laid out by _order_tuple_str; None where it holds
     what that layout doesn't model (kept on the general path): a value printed over several lines, a polynomial or
     permutation of its own (its printer's continuation, _extra), or a string with a newline."""
-    if depth > _PRINT_DEPTH_MAX:
-        return False
+    if depth >= _PRINT_DEPTH_MAX:
+        return None  # (past the printing depth: the general path, which refuses it)
     found = False
     for p in v:
         if isinstance(p, MTuple):
