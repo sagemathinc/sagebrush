@@ -201,3 +201,9 @@ b3 ['S1'] S1
 mro TypeError Cannot create a consistent method resolution order (MRO) for bases MA, MB
 mro TypeError Cannot create a consistent method resolution order (MRO) for bases MA, MC, MB
 mro TypeError Cannot create a consistent method resolution order (MRO) for bases object, MA
+mro2 TypeError Cannot create a consistent method resolution order (MRO) for bases Alpha, Beta
+mro2 TypeError Cannot create a consistent method resolution order (MRO) for bases Renamed, NB
+mro2 TypeError Cannot create a consistent method resolution order (MRO) for bases ?, ?
+mro2 TypeError Cannot create a consistent method resolution order (MRO) for bases <no name>, <no name>
+mro2 TypeError Cannot create a consistent method resolution order (MRO) for bases KE
+mro2 TypeError cannot use 'NoHash' as a dict key (unhashable type: 'NoHash')
