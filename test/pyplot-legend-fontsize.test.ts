@@ -71,3 +71,18 @@ test("a bytes subclass with its own __float__ is read through it, as CPython's f
   const out = run("import io\nimport matplotlib.pyplot as plt\nclass B(bytes):\n    def __float__(self): return 10.0\nclass BA(bytearray):\n    def __float__(self): return 10.0\nfor v in [B(b'8'), BA(b'8')]:\n    plt.rcParams['legend.fontsize'] = v; plt.plot([1, 2], label='a'); print(type(v).__name__, repr(float(plt.rcParams['legend.fontsize'])), [t.get_fontsize() for t in plt.legend().get_texts()]); plt.close('all')\nplt.rcParams['legend.fontsize'] = 'medium'\nplt.plot([1, 2], label='a'); plt.legend(fontsize=10_000_000, loc='upper left', borderaxespad=0); buf = io.StringIO(); plt.savefig(buf, format='svg'); plt.close('all')\ns = buf.getvalue()\nprint('sb-legend' in s, 'nan' in s.replace('dominant', ''), 'inf' in s)");
   assert.equal(out, "B 10.0 [10.0]\nBA 10.0 [10.0]\nTrue False False\n");
 });
+
+test("a legend title's size, as matplotlib's (#3965): set_title(prop={'size': ...}), get_title().set_fontsize(), legend(title_fontsize=..., title_fontproperties=...), rcParams['legend.title_fontsize'], drawn at it", () => {
+  const out = run("import io, re\nimport matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nax.plot([0, 1], label='a')\nleg = ax.legend(title='T')\nprint(leg.get_title().get_fontsize())\nleg.set_title('New', prop={'size': 15})\nprint(leg.get_title().get_text(), leg.get_title().get_fontsize())\nleg.set_title('N2'); print(leg.get_title().get_fontsize())\nleg.set_title('N3', prop={}); print(leg.get_title().get_fontsize())\nleg.get_title().set_fontsize('large'); print(leg.get_title().get_fontsize())\nb = io.StringIO(); fig.savefig(b, format='svg')\nprint(re.findall(r'font-size=\"([0-9.]+)\"', re.search(r'<g class=\"sb-legend\">.*?</g>', b.getvalue()).group(0)))\nfor k in ({}, {'title_fontsize': 14}, {'title_fontsize': 'small'}, {'title_fontproperties': {'size': 20}}, {'title_fontproperties': {}}):\n    print(sorted(k.items()), ax.legend(title='T', **k).get_title().get_fontsize())\nfor k in ({'title_fontsize': 14, 'title_fontproperties': {'size': 3}}, {'title_fontproperties': {'weight': 'bold'}}):\n    try: ax.legend(title='T', **k)\n    except Exception as e: print(type(e).__name__, e)\ntry: leg.set_title('x', prop={'weight': 'bold'})\nexcept Exception as e: print(type(e).__name__, e)\nprint(leg.get_title().get_text())\nplt.rcParams['legend.title_fontsize'] = 16\nprint(ax.legend(title='T').get_title().get_fontsize(), ax.legend(title='T', title_fontproperties={'size': 7}).get_title().get_fontsize())");
+  assert.equal(out,
+    "10.0\nNew 15.0\n15.0\n10.0\n12.0\n" +
+    // (the title drawn at its 12 points, 13.2 as 10 draws at 11; the entry as before)
+    "['13.2', '11']\n" +
+    "[] 10.0\n[('title_fontsize', 14)] 14.0\n[('title_fontsize', 'small')] 8.33\n" +
+    "[('title_fontproperties', {'size': 20})] 20.0\n[('title_fontproperties', {})] 10.0\n" +
+    "ValueError title_fontsize and title_fontproperties can't be specified at the same time. Only use one of them. \n" +
+    // (font properties other than the size refused, the title left as it was)
+    "NotImplementedError a legend title's font properties weight are not in Sagebrush yet\n" +
+    "NotImplementedError a legend title's font properties weight are not in Sagebrush yet\n" +
+    "N3\n16.0 7.0\n");
+});

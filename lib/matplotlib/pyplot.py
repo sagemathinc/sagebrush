@@ -3863,7 +3863,8 @@ class Axes:
         or legend(labels), legend(handles, labels), legend(handles=...),
         as matplotlib's; its entries are those of the moment it is called,
         each artist as it is then.  fontsize= (points or a named size) or
-        prop={'size': ...} sizes the entries.  Returns the Legend
+        prop={'size': ...} sizes the entries, title_fontsize= or
+        title_fontproperties={'size': ...} the title.  Returns the Legend
         (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
         if len(args) == 1:
@@ -3887,6 +3888,10 @@ class Axes:
             entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
+        title_fontsize, title_prop = kw.pop("title_fontsize", None), kw.pop("title_fontproperties", None)
+        if title_fontsize is not None and title_prop is not None:
+            raise ValueError("title_fontsize and title_fontproperties can't be specified at the same time. "
+                             "Only use one of them. ")
         if prop is not None and not (isinstance(prop, dict) and set(prop) <= {"size"}):
             # (font properties other than the size: refused, rather than drawn without them)
             kw["prop" if not isinstance(prop, dict) else "prop " + ", ".join(sorted(set(prop) - {"size"}))] = prop
@@ -3934,10 +3939,16 @@ class Axes:
         else:
             size = _font_size(fontsize if fontsize is not None else rcParams.get("legend.fontsize", "medium"))
         pad = None if pad is None else float(pad) * size * PT  # (in font sizes: the legend's own)
+        # (the title's size, as matplotlib's Legend takes it: title_fontproperties' size, title_fontsize, else
+        # rcParams["legend.title_fontsize"] (None: rcParams["font.size"]))
+        from matplotlib.legend import _title_size
+        default = rcParams.get("legend.title_fontsize")
+        tsize = _title_size(title_prop, default) if title_prop is not None else \
+            _font_size(title_fontsize if title_fontsize is not None else default)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
         leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
-                     None if anchor is None else tuple(anchor), pad, size)
+                     None if anchor is None else tuple(anchor), pad, size, tsize)
         self.__dict__["_legend_obj"] = leg
         return leg
 

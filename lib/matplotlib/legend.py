@@ -16,10 +16,24 @@ its swatch, as matplotlib's legend handles are copies.
 from matplotlib.text import Text
 
 
+def _title_size(prop, default):
+    """The title's size in points from font properties prop (a dict; only
+    its 'size' is in Sagebrush), default (a size, or None for
+    rcParams["font.size"]) where prop has none."""
+    from matplotlib.text import _font_size
+    if not isinstance(prop, dict):
+        raise NotImplementedError("a legend title's font properties other than a dict are not in Sagebrush yet")
+    if set(prop) - {"size"}:
+        # (font properties other than the size: refused, rather than drawn without them)
+        raise NotImplementedError("a legend title's font properties %s are not in Sagebrush yet"
+                                  % ", ".join(sorted(map(str, set(prop) - {"size"}))))
+    return _font_size(prop["size"] if "size" in prop else default)
+
+
 class Legend:
     """The legend of an Axes."""
 
-    def __init__(self, ax, entries=(), title=None, loc=None, anchor=None, pad=None, fontsize=None):
+    def __init__(self, ax, entries=(), title=None, loc=None, anchor=None, pad=None, fontsize=None, title_fontsize=None):
         self._ax = ax
         self._fontsize = fontsize  # (the entries' size in points; None the default)
         self._entries = [list(e) for e in entries]
@@ -35,7 +49,10 @@ class Legend:
         if fontsize is not None:
             for t in self._texts:
                 t._size = float(fontsize)
-        self._title_text = Text._bound(lambda: self._title or "", self.set_title)
+        # (the title's size its own: set_title(prop=...) or get_title().set_fontsize(), drawn at it)
+        self._title_text = Text._bound(lambda: self._title or "", self.set_title, own=("fontsize",))
+        if title_fontsize is not None:
+            self._title_text._size = float(title_fontsize)
         from matplotlib.pyplot import _handle_artist
         self._handles = [_handle_artist(p) for p, _ in self._entries]
 
@@ -48,8 +65,13 @@ class Legend:
         return self._title_text
 
     def set_title(self, title, prop=None):
-        """Set the title ('' or None for none)."""
+        """Set the title ('' or None for none); prop, a dict of its font
+        properties ({'size': ...}: points or a named size; a prop without one
+        the default size, as matplotlib's FontProperties)."""
+        size = _title_size(prop, None) if prop is not None else None
         self._title = None if title is None or title == "" else str(title)
+        if size is not None:
+            self._title_text._size = size
 
     def get_visible(self):
         return self._visible
@@ -75,7 +97,8 @@ class Legend:
         # (the panel options the Axes draws this legend with)
         o = {"legend": self._visible, "legend_entries": [tuple(e) for e in self._entries]}
         for k, v in (("legend_title", self._title), ("legend_loc", self._loc), ("legend_anchor", self._anchor),
-                     ("legend_pad", self._pad), ("legend_fontsize", self._fontsize)):
+                     ("legend_pad", self._pad), ("legend_fontsize", self._fontsize),
+                     ("legend_title_fontsize", self._title_text.get_fontsize())):
             if v is not None:
                 o[k] = v
         return o
