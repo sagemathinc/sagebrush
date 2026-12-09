@@ -31,3 +31,18 @@ for g in [(1, 1), (3, 2), (1, 3)]:
     "(3, 2) (0, 2) (0, 2) (2, 2) (3, 2) (0, 2) (1, 2) 0 []\n" +
     "(1, 3) (0, 3) (0, 3) (1, 3) (1, 3) (0, 3) (0, 3) 0 []\n");
 });
+
+test("a bool key is refused with an IndexError, not read as row 0 or 1 (matplotlib's a[True] has shape (1, 3, 2))", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+import numpy as np
+_, a = plt.subplots(3, 2, squeeze=False)
+_, b = plt.subplots(1, 3)
+for g, k in [(a, True), (a, False), (a, (True, 0)), (a, (0, False)), (b, True), (a, np.True_)]:
+    try:
+        print(g[k])
+    except IndexError as e:
+        print("IndexError")
+print(a[1].shape, a[1, 0] is a[1][0], b[2] is b[-1], a[0:2].shape)`);
+  assert.equal(out, "IndexError\n".repeat(6) + "(2,) True True (2, 2)\n");
+});
