@@ -44,8 +44,8 @@ export function attachProjectFiles(
     files: FileSync;
     gen: number;
     folder: string;
-    /** the person's permission for this notebook to change a path: true, or why not */
-    allowed?: (path: string) => true | string;
+    /** the person's permission for this notebook to change a path (`what`: the change): true, or why not */
+    allowed?: (path: string, what?: string) => true | string;
     wrote?: (path: string) => void;
     failed?: (path: string, why: string) => void;
     /** how many writes are pending (not in the project yet), as that changes */

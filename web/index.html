@@ -1232,7 +1232,13 @@ function makeKernel(owner) {
         const name = (p) => p.slice(p.lastIndexOf("/") + 1);
         projectAt.set(w, attachProjectFiles(w, {
           files: pf, gen: gens.get(w), folder,
-          allowed: (p) => (admit(w, p) ? true : "this notebook isn't allowed to change this file: allow its folder in File > Permissions…, then run the cell again"),
+          // (refused: a PermissionError, and the prompt for that path, for the document shown, as a refusal the
+          // interpreter reports (fsRefused below))
+          allowed: (p, what) => {
+            if (admit(w, p)) return true;
+            if (owner === current.id && w === k.worker) filesPrompt(owner, gens.get(w), p, false, what);
+            return "this notebook isn't allowed to change this file: allow its folder in File > Permissions…, then run the cell again";
+          },
           wrote: (p) => { if (owner === current.id) savedEl.textContent = `wrote ${name(p)} to the project`; },
           failed: (p, why) => { if (owner === current.id) savedEl.textContent = `${name(p)} wasn't saved to the project: ${why}`; },
           // (writes not in the project yet: the browser asks before the page is left while there are any; one the project
