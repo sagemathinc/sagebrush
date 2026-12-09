@@ -4315,51 +4315,6 @@ class _AxesFraction:
     _axes_fraction = True
 
 
-class _AxesArray:
-    """What subplots() returns for several axes: indexable like a numpy array."""
-
-    def __init__(self, rows, squeeze_1d, ncols=None):
-        self._rows = rows
-        self._1d = squeeze_1d
-        # (kept apart from the rows: a grid sliced down to no rows still has its columns, a[:0].shape == (0, ncols))
-        self._ncols = len(rows[0]) if ncols is None and rows else (ncols or 0)
-
-    def _flat(self):
-        return [a for r in self._rows for a in r]
-
-    def __getitem__(self, i):
-        if isinstance(i, tuple):
-            return self._rows[i[0]][i[1]]
-        if self._1d:
-            return self._flat()[i]
-        # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
-        # has shape (1,); a slice of rows is a grid)
-        if isinstance(i, slice):
-            return _AxesArray(self._rows[i], False, self._ncols)
-        return _AxesArray([self._rows[i]], True)
-
-    def __iter__(self):
-        if self._1d:
-            return iter(self._flat())
-        return iter(_AxesArray([r], True) for r in self._rows)
-
-    def __len__(self):
-        return len(self._flat()) if self._1d else len(self._rows)
-
-    @property
-    def flat(self):
-        return self._flat()
-
-    def ravel(self):
-        return self._flat()
-
-    flatten = ravel
-
-    @property
-    def shape(self):
-        return (len(self._flat()),) if self._1d else (len(self._rows), self._ncols)
-
-
 class Figure:
     __sagebrush_missing__ = _hint_known("matplotlib.figure.Figure", "matplotlib's Figure", _names.FIGURE)
 
@@ -5399,9 +5354,13 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
                 ax._opts["ytick_labels"] = False
     if squeeze and nrows == 1 and ncols == 1:
         return fig, rows[0][0]
-    if squeeze and (nrows == 1 or ncols == 1):
-        return fig, _AxesArray(rows if nrows > 1 else rows, True)
-    return fig, _AxesArray(rows, False)
+    # (several Axes are a NumPy object array, as matplotlib's: nrows x ncols, squeezed to 1-D for one row or column)
+    import numpy as np
+    grid = np.empty((nrows, ncols), dtype=object)
+    for r in builtin_range(nrows):
+        for c in builtin_range(ncols):
+            grid[r, c] = rows[r][c]
+    return fig, (grid.squeeze() if squeeze else grid)
 
 
 def subplot(nrows=1, ncols=1, index=1, **kw):
