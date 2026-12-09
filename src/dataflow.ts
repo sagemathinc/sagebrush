@@ -537,8 +537,9 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     const sv = new Visitor("cell_" + cellId, !!opts.strict);
     sv.visit({ _type: "Module", body: [u.st], type_ignores: [] });
     unitRefs.push(new Set(sv.refs.keys()));
-    // (a bare annotation, `var: str`, binds nothing)
-    unitBinds.push(u.st._type === "AnnAssign" && !u.st.value ? new Set() : sv.blocks[0].defs);
+    // (a bare annotation, `var: str`, binds nothing; nor a `:=` that may not run)
+    const maybe = maybeWalrus(u.st);
+    unitBinds.push(u.st._type === "AnnAssign" && !u.st.value ? new Set() : new Set([...sv.blocks[0].defs].filter((n) => !maybe.has(n))));
   }
   const injectedAt = sageInjected(units, unitBinds);
   const injected = [...injectedAt.keys()];
@@ -735,48 +736,35 @@ const IDENT = /^[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*$/u;
 // the global _x, shared by every cell; as `_x, ... = SR.var('_x ...')` (which
 // sets no global) it binds the cell's own _x, renamed as the cell's other
 // private names are.  In place, in pyparse's tree.
-// Also in the blocks of if, for, while, try, with and match (#5466), not in a def's or class's.
 function privateVars(tree: Node): void {
-  const COMPOUND = ["If", "While", "For", "AsyncFor", "With", "AsyncWith", "Try", "TryStar", "Match"];
-  // (a var the cell binds itself, from that statement on, is the cell's own: not rewritten; in a block, from there to
-  // its end)
-  const rewrite = (body: any[], inherited: boolean): any[] => {
-    let shadowed = inherited;
-    return body.flatMap((st: any) => {
-      const was = shadowed;
-      if (topBinds(st).has("var")) shadowed = true;
-      if (COMPOUND.includes(st._type)) {
-        // (a loop's target binds var in its blocks, which may not run: not after them, as in sageInjected)
-        for (const k of ["body", "orelse", "finalbody"]) if (st[k]) st[k] = rewrite(st[k], shadowed);
-        for (const h of [...(st.handlers ?? []), ...(st.cases ?? [])]) h.body = rewrite(h.body, was);
-        shadowed = was;
-        return [st];
-      }
-      // (the call alone, or its value assigned: the private names bound too, as the cell's own)
-      const call = st._type === "Expr" || st._type === "Assign" || (st._type === "AnnAssign" && st.value) ? st.value : null;
-      if (was || call?._type !== "Call" || call.func._type !== "Name" || call.func.id !== "var" || !call.args.length) return [st];
-      if (!call.args.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return [st];
-      const names = call.args.flatMap((a: any) => a.value.split(/[\s,]+/).filter(Boolean));
-      if (!names.some(isLocal) || !names.every((n: string) => IDENT.test(n))) return [st];
-      const pos = { lineno: st.lineno, col_offset: st.col_offset, end_lineno: st.end_lineno, end_col_offset: st.end_col_offset };
-      const name = (id: string) => ({ _type: "Name", id, ctx: { _type: "Store" }, ...pos });
-      const target = names.length === 1 ? name(names[0]) : { _type: "Tuple", elts: names.map(name), ctx: { _type: "Store" }, ...pos };
-      const func = { _type: "Attribute", value: { _type: "Name", id: "SR", ctx: { _type: "Load" }, ...pos }, attr: "var", ctx: { _type: "Load" }, ...pos };
-      // (one string: SR.var('a b') gives a tuple for several names; keywords
-      // such as domain= kept)
-      const arg = { _type: "Constant", value: names.join(" "), kind: null, ...pos };
-      const value = { ...call, func, args: [arg] };
-      // (annotated: the names bound first, then the annotated target from them, its annotation kept)
-      if (st._type === "AnnAssign") {
-        const load = (id: string) => ({ _type: "Name", id, ctx: { _type: "Load" }, ...pos });
-        const got = names.length === 1 ? load(names[0]) : { _type: "Tuple", elts: names.map(load), ctx: { _type: "Load" }, ...pos };
-        return [{ _type: "Assign", targets: [target], value, type_comment: null, ...pos }, { ...st, value: got }];
-      }
-      const targets = st._type === "Assign" ? [...st.targets, target] : [target];
-      return [{ _type: "Assign", targets, value, type_comment: null, ...pos }];
-    });
-  };
-  tree.body = rewrite(tree.body, false);
+  // (a var the cell binds itself, from that statement on, is the cell's own: not rewritten)
+  let shadowed = false;
+  tree.body = tree.body.flatMap((st: any) => {
+    const was = shadowed;
+    if (topBinds(st).has("var")) shadowed = true;
+    // (the call alone, or its value assigned: the private names bound too, as the cell's own)
+    const call = st._type === "Expr" || st._type === "Assign" || (st._type === "AnnAssign" && st.value) ? st.value : null;
+    if (was || call?._type !== "Call" || call.func._type !== "Name" || call.func.id !== "var" || !call.args.length) return [st];
+    if (!call.args.every((a: any) => a._type === "Constant" && typeof a.value === "string")) return [st];
+    const names = call.args.flatMap((a: any) => a.value.split(/[\s,]+/).filter(Boolean));
+    if (!names.some(isLocal) || !names.every((n: string) => IDENT.test(n))) return [st];
+    const pos = { lineno: st.lineno, col_offset: st.col_offset, end_lineno: st.end_lineno, end_col_offset: st.end_col_offset };
+    const name = (id: string) => ({ _type: "Name", id, ctx: { _type: "Store" }, ...pos });
+    const target = names.length === 1 ? name(names[0]) : { _type: "Tuple", elts: names.map(name), ctx: { _type: "Store" }, ...pos };
+    const func = { _type: "Attribute", value: { _type: "Name", id: "SR", ctx: { _type: "Load" }, ...pos }, attr: "var", ctx: { _type: "Load" }, ...pos };
+    // (one string: SR.var('a b') gives a tuple for several names; keywords
+    // such as domain= kept)
+    const arg = { _type: "Constant", value: names.join(" "), kind: null, ...pos };
+    const value = { ...call, func, args: [arg] };
+    // (annotated: the names bound first, then the annotated target from them, its annotation kept)
+    if (st._type === "AnnAssign") {
+      const load = (id: string) => ({ _type: "Name", id, ctx: { _type: "Load" }, ...pos });
+      const got = names.length === 1 ? load(names[0]) : { _type: "Tuple", elts: names.map(load), ctx: { _type: "Load" }, ...pos };
+      return [{ _type: "Assign", targets: [target], value, type_comment: null, ...pos }, { ...st, value: got }];
+    }
+    const targets = st._type === "Assign" ? [...st.targets, target] : [target];
+    return [{ _type: "Assign", targets, value, type_comment: null, ...pos }];
+  });
 }
 
 // The names a top-level statement binds itself (assignments, definitions, imports): enough to see a cell's own var
@@ -846,6 +834,24 @@ function sageUnits(tree: Node): SageUnit[] {
     }
   };
   walk(tree.body, "/");
+  return out;
+}
+
+// The names a statement binds with `:=` where it may not be evaluated: a later operand of and/or, a branch of an
+// if-expression, a comprehension's (#5466: `if False and (var := str)` binds nothing).  Not in a lambda's body.
+function maybeWalrus(st: Node): Set<string> {
+  const out = new Set<string>();
+  const walk = (n: any, cond: boolean): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach((e) => walk(e, cond));
+    if (n._type === "Lambda") return;
+    if (n._type === "NamedExpr" && cond && n.target._type === "Name") out.add(n.target.id);
+    if (n._type === "BoolOp") return n.values.forEach((v: Node, i: number) => walk(v, cond || i > 0));
+    if (n._type === "IfExp") return walk(n.test, cond), walk(n.body, true), walk(n.orelse, true);
+    const comp = ["ListComp", "SetComp", "DictComp", "GeneratorExp"].includes(n._type);
+    for (const k of Object.keys(n)) if (k !== "_type") walk(n[k], cond || comp);
+  };
+  walk(st, false);
   return out;
 }
 

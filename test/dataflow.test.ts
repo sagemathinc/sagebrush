@@ -322,18 +322,31 @@ test("Sage var() in a block: only what surely ran before shadows var or owns a r
   assert.ok(g(["match True:\n    case u.value:\n        var('u')\n        print(u)", "from types import SimpleNamespace\nu = SimpleNamespace(value=True)"]).parents("c0").has("c1"));
 });
 
-test("Sage var(): a private var() in a block binds the cell's own name (Codex on #7565, 6)", () => {
-  const tree: any = parse("if True:\n    var('_u')\n    print(_u)\ndef g():\n    var('_v')", "exec");
-  mangleLocals(tree, "abc", { sage: true });
-  const st = tree.body[0].body[0];
-  assert.equal(st._type, "Assign");
-  assert.deepEqual(st.targets.map((t: any) => t.id), ["_cell_abc_u"]);
-  assert.equal(tree.body[0].body[1].value.args[0].id, "_cell_abc_u");
-  // (not in a def, nor where the block has bound var)
-  assert.equal(tree.body[1].body[0]._type, "Expr");
-  const t2: any = parse("if True:\n    var = str\n    var('_u')", "exec");
-  mangleLocals(t2, "abc", { sage: true });
-  assert.equal(t2.body[0].body[1]._type, "Expr");
+test("Sage var() in a block: a private var() there is left as it is, var maybe bound otherwise; a var() cell's edge that closes a cycle yields; a := that may not run binds nothing (Codex on #7565, round 2)", () => {
+  // (2: a call of var() in a block isn't rewritten to SR.var: in the block, a case, a with, a := or another cell may
+  // have bound var)
+  for (const code of ["match str:\n    case var:\n        result = var('_u')", "if True:\n    result = var('_u')"]) {
+    const tree: any = parse(code, "exec");
+    mangleLocals(tree, "abc", { sage: true });
+    const st = code.startsWith("match") ? tree.body[0].cases[0].body[0] : tree.body[0].body[0];
+    assert.equal(st.value.func._type, "Name", code);
+    assert.equal(st.value.func.id, "var", code);
+  }
+  const g = (cells: string[]) => new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  // (1: a var() above its reader that it reaches: from the ordinary definition below, no cycle)
+  const a = g(["print(y)\nif False:\n    var('u')", "y = u + 1", "u = 7"]);
+  assert.deepEqual([...a.errors.keys()], []);
+  assert.deepEqual([...a.parents("c1")], ["c2"]);
+  assert.ok(a.parents("c0").has("c1"));
+  // (the nearest var() above, not reached from the reader, still provides)
+  assert.deepEqual([...g(["if True:\n    var('u')", "y = u + 1", "u = 7"]).parents("c1")], ["c0"]);
+  // (3: a := in a later operand of and/or, an if-expression's branch or a comprehension may not run)
+  const injects = (code: string) => [...(analyzeCell(code, "c", { mode: "sage" }).injects ?? [])];
+  assert.deepEqual(injects("if False and (var := str):\n    pass\nvar('u')"), ["u"]);
+  assert.deepEqual(injects("if True:\n    x = str if True else (var := str)\n    var('u')"), ["u"]);
+  assert.deepEqual(injects("if [(var := s) for s in []]:\n    pass\nif True:\n    var('u')"), ["u"]);
+  assert.deepEqual(injects("if (var := str) and False:\n    pass\nvar('u')"), []);
+  assert.ok(g(["print(u)", "if False and (var := str):\n    pass\nvar('u')"]).parents("c0").has("c1"));
 });
 
 test("Sage var(): an assigned private var() binds the cell's own name too (Codex #5436 8)", () => {
