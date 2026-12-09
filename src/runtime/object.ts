@@ -182,6 +182,72 @@ export function lookupType(cls: PyType, name: string): any {
   return undefined;
 }
 
+// (type.__bases__ assignment, src/runtime/types.ts, as CPython's type_set_bases: the new bases and best base in place,
+// then mro_hierarchy, each class's MRO made again and set at once, the class's then each subclass's; on an error, each
+// MRO set put back unless a reentrant assignment set a newer one, and the bases unless it replaced them; the
+// subclass links moved only when the bases are still these)
+export function rebase(cls: PyType, bases: PyType[], basesTuple: any, best: PyType) {
+  const oldBases = cls.$bases, oldTuple = (cls as any).$basesTuple, oldBest = (cls as any).$bestBase;
+  cls.$bases = bases;
+  (cls as any).$basesTuple = basesTuple;
+  (cls as any).$bestBase = best;
+  const temp: [PyType, PyType[], PyType[]][] = [];
+  try {
+    mroHierarchy(cls, temp);
+  } catch (e) {
+    for (let i = temp.length - 1; i >= 0; i--) {
+      const [c, now, was] = temp[i];
+      if (c.$mro === now) {
+        c.$mro = was;
+        bumpVersion(c);
+      }
+    }
+    if ((cls as any).$basesTuple === basesTuple) {
+      cls.$bases = oldBases;
+      (cls as any).$basesTuple = oldTuple;
+      (cls as any).$bestBase = oldBest;
+    }
+    throw e;
+  }
+  if ((cls as any).$basesTuple === basesTuple) {
+    for (const b of oldBases) b.$subclasses = b.$subclasses.filter((x) => x !== cls);
+    for (const b of bases) if (!b.$subclasses.includes(cls)) b.$subclasses.push(cls);
+  }
+  bumpVersion(cls);
+}
+// (CPython's mro_hierarchy: false when a reentrant assignment set the class's MRO while its own was being made)
+function mroHierarchy(c: PyType, temp: [PyType, PyType[], PyType[]][]): boolean {
+  const was = c.$mro;
+  const now = mroInvoke(c);
+  if (c.$mro !== was) return false;
+  c.$mro = now;
+  bumpVersion(c);
+  temp.push([c, now, was]);
+  for (const s of c.$subclasses.slice()) mroHierarchy(s, temp);
+  return true;
+}
+// (CPython's mro_invoke: a class whose metaclass isn't type has its metaclass's mro() called, looked up on the
+// metaclass, its result checked (mro_check: classes only, each with a layout the class's solid base has); else C3)
+export const mroHooks: { check: ((c: PyType, mro: PyType[]) => void) | null } = { check: null };
+function mroInvoke(c: PyType): PyType[] {
+  const meta = typeOf(c);
+  const custom = meta !== T.type;
+  let r: any[];
+  if (custom) {
+    const f = lookupType(meta, "mro");
+    if (f === undefined) raise(T.AttributeError, "mro");
+    // (any iterable it returns, as a tuple: a Python list is the runtime's array)
+    r = callObj(getattr(hooks.importModule("builtins"), "list"), [callSpecial(f, c, meta, [])]);
+  } else r = mroImplementation(c);
+  if (r.length === 0) raise(T.TypeError, "type MRO must not be empty");
+  if (custom) mroHooks.check!(c, r);
+  return r as PyType[];
+}
+// (CPython's mro_implementation: C3 over the class's bases as they are now)
+export function mroImplementation(c: PyType): PyType[] {
+  return [c, ...c3Merge([...c.$bases.map((b) => b.$mro), c.$bases])];
+}
+
 export function bumpVersion(cls: PyType) {
   cls.$ver = versionCounter++;
   refreshFlags(cls);
@@ -966,9 +1032,11 @@ export function selfChecked(f: any): any {
   if (f.$orig !== undefined) return (f.$selfChecked = selfChecked(f.$orig));
   const cls: PyType = f.$owner;
   if (cls === undefined) throw new Error(`selfChecked: ${f.__name__} has no owner`);
+  // (a slot wrapper's words for a slot's method, as CPython's __init__ is one; a method descriptor's otherwise)
+  const slot = f.$slotWrapper === true;
   const check = (self: any) => {
-    if (self === undefined) raise(T.TypeError, `unbound method ${cls.$name}.${f.__name__}() needs an argument`);
-    if (!isinstance(self, cls)) raise(T.TypeError, `descriptor '${f.__name__}' for '${cls.$name}' objects doesn't apply to a '${typeName(self)}' object`);
+    if (self === undefined) raise(T.TypeError, slot ? `descriptor '${f.__name__}' of '${cls.$name}' object needs an argument` : `unbound method ${cls.$name}.${f.__name__}() needs an argument`);
+    if (!isinstance(self, cls)) raise(T.TypeError, slot ? `descriptor '${f.__name__}' requires a '${cls.$name}' object but received a '${typeName(self)}'` : `descriptor '${f.__name__}' for '${cls.$name}' objects doesn't apply to a '${typeName(self)}' object`);
   };
   // (int's, float's and str's own methods take a subclass instance, a box,
   // as self by its value, as CPython's: str.__eq__(K('ab'), 'ab'), or a
@@ -1543,6 +1611,15 @@ export function setContext(e: any): void {
 
 export function raise(cls: PyType, msg?: string): never {
   const e = newException(cls, msg === undefined ? [] : [msg]);
+  if (handledExceptions.length !== 0) setContext(e);
+  throw e;
+}
+
+// (a name lookup's miss, as CPython's _PyEval_FormatExcCheckArg: a NameError whose name member is the name; an
+// unbound local's UnboundLocalError has none)
+export function raiseNameError(name: string, msg: string): never {
+  const e = newException(T.NameError, [msg]);
+  Object.defineProperty(e, "$name_", { value: name, writable: true, enumerable: false, configurable: true });
   if (handledExceptions.length !== 0) setContext(e);
   throw e;
 }

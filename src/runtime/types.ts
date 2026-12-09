@@ -12,6 +12,10 @@ import {
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
+  rebase,
+  mroHooks,
+  mroImplementation,
+  raiseNameError,
 } from "./object";
 import * as O from "./ops";
 import { timsort } from "./listsort";
@@ -179,8 +183,179 @@ export function typeModule(c: PyType): any {
 }
 getset(type, "__module__", typeModule, (c, v) => c.$dict.set("__module__", v));
 getset(type, "__mro__", (c) => tuple(c.$mro.slice()));
-getset(type, "__bases__", (c) => tuple(c.$bases.slice()));
-getset(type, "__base__", (c) => c.$bases[0] ?? null);
+// (assignable on a class a class statement made, as CPython's type_set_bases: a tuple of classes, none of them below
+// it, whose best base has the old one's instance layout)
+// (assignable on a class a class statement made, as CPython's type_set_bases: a tuple of classes (its own, kept as
+// it is), none of them below it, whose best base is compatible_for_assignment with the class's: the same deallocator,
+// and the same instance layout by what each adds to its parent)
+getset(
+  type,
+  "__bases__",
+  (c) => ((c as any).$basesTuple ??= tuple(c.$bases.slice())),
+  (c, v) => {
+    if (c.$heap !== true) raise(T.TypeError, `cannot set '__bases__' attribute of immutable type '${c.$name}'`);
+    if (!isinstance(v, T.tuple)) raise(T.TypeError, `can only assign tuple to ${c.$name}.__bases__, not ${typeName(v)}`);
+    const bases = [...v];
+    if (!bases.length) raise(T.TypeError, `can only assign non-empty tuple to ${c.$name}.__bases__, not ()`);
+    for (const b of bases) {
+      if (!isType(b)) raise(T.TypeError, `${c.$name}.__bases__ must be tuple of classes, not '${typeName(b)}'`);
+      // (below it by its MRO, or by the chain of best bases, which a metaclass's mro() may leave out of the MRO)
+      let below = b.$mro.includes(c);
+      for (let t: any = b; !below && t; t = tpBase(t)) below = t === c;
+      if (below) raise(T.TypeError, "a __bases__ item causes an inheritance cycle");
+    }
+    for (let i = 0; i < bases.length; i++) if (bases.indexOf(bases[i]) !== i) raise(T.TypeError, `duplicate base class ${bases[i].$name}`);
+    // (CPython's best_base, by the layouts compatible_for_assignment compares: the base whose solid base is the most
+    // derived, so (ValueError, OSError)'s is OSError; two bases whose layouts can't be one, its TypeError)
+    let newto = bases[0], winner = layoutSolid(bases[0]);
+    for (let i = 1; i < bases.length; i++) {
+      const s = layoutSolid(bases[i]);
+      if (winner.$mro.includes(s)) continue;
+      if (!s.$mro.includes(winner)) raise(T.TypeError, "multiple bases have instance lay-out conflict");
+      winner = s;
+      newto = bases[i];
+    }
+    compatibleForAssignment(tpBase(c), newto, "__bases__");
+    rebase(c, bases, v, newto);
+  },
+  (c) => raise(T.TypeError, `cannot delete '__bases__' attribute of immutable type '${c.$name}'`),
+);
+// CPython's type layout, what compatible_for_assignment compares (__bases__ and __class__ assignment): a type's
+// tp_basicsize, tp_itemsize, tp_dictoffset and tp_weaklistoffset, whether it is collected (its tp_free the GC's), its
+// managed dict and weakref (Py_TPFLAGS_PREHEADER) and inline values, and a class statement's ht_slots (its __slots__
+// names but __dict__ and __weakref__, mangled and sorted, as made: never what __slots__ is later). A builtin's are
+// CPython 3.14.10's on x86-64 (BUILTIN_LAYOUTS); a class statement's are made as type_new makes them (heapLayout).
+export type Layout = { size: number; item: number; dict: number; weak: number; gc: boolean; inline: boolean; mdict: boolean; mweak: boolean; heap: boolean; slots: string[] | null };
+// (name: [tp_basicsize, tp_itemsize, tp_dictoffset, tp_weaklistoffset, flags: G collected, I inline values, D managed
+// dict, W managed weakref])
+const BUILTIN_LAYOUTS: Record<string, [number, number, number, number, string]> = {
+  module: [56, 0, 16, 40, "G"],
+  ArithmeticError: [72, 0, 16, 0, "G"], AssertionError: [72, 0, 16, 0, "G"], AttributeError: [88, 0, 16, 0, "G"],
+  BaseException: [72, 0, 16, 0, "G"], BaseExceptionGroup: [96, 0, 16, 0, "G"], BlockingIOError: [112, 0, 16, 0, "G"],
+  BrokenPipeError: [112, 0, 16, 0, "G"], BufferError: [72, 0, 16, 0, "G"], BytesWarning: [72, 0, 16, 0, "G"],
+  ChildProcessError: [112, 0, 16, 0, "G"], ConnectionAbortedError: [112, 0, 16, 0, "G"],
+  ConnectionError: [112, 0, 16, 0, "G"], ConnectionRefusedError: [112, 0, 16, 0, "G"],
+  ConnectionResetError: [112, 0, 16, 0, "G"], DeprecationWarning: [72, 0, 16, 0, "G"], EOFError: [72, 0, 16, 0, "G"],
+  EncodingWarning: [72, 0, 16, 0, "G"], Exception: [72, 0, 16, 0, "G"], ExceptionGroup: [96, 0, 16, -32, "GW"],
+  FileExistsError: [112, 0, 16, 0, "G"], FileNotFoundError: [112, 0, 16, 0, "G"],
+  FloatingPointError: [72, 0, 16, 0, "G"], FutureWarning: [72, 0, 16, 0, "G"], GeneratorExit: [72, 0, 16, 0, "G"],
+  ImportError: [104, 0, 16, 0, "G"], ImportWarning: [72, 0, 16, 0, "G"], IndentationError: [144, 0, 16, 0, "G"],
+  IndexError: [72, 0, 16, 0, "G"], InterruptedError: [112, 0, 16, 0, "G"], IsADirectoryError: [112, 0, 16, 0, "G"],
+  KeyError: [72, 0, 16, 0, "G"], KeyboardInterrupt: [72, 0, 16, 0, "G"], LookupError: [72, 0, 16, 0, "G"],
+  MemoryError: [72, 0, 16, 0, "G"], ModuleNotFoundError: [104, 0, 16, 0, "G"], NameError: [80, 0, 16, 0, "G"],
+  NotADirectoryError: [112, 0, 16, 0, "G"], NotImplementedError: [72, 0, 16, 0, "G"], OSError: [112, 0, 16, 0, "G"],
+  OverflowError: [72, 0, 16, 0, "G"], PendingDeprecationWarning: [72, 0, 16, 0, "G"],
+  PermissionError: [112, 0, 16, 0, "G"], ProcessLookupError: [112, 0, 16, 0, "G"],
+  PythonFinalizationError: [72, 0, 16, 0, "G"], RecursionError: [72, 0, 16, 0, "G"],
+  ReferenceError: [72, 0, 16, 0, "G"], ResourceWarning: [72, 0, 16, 0, "G"], RuntimeError: [72, 0, 16, 0, "G"],
+  RuntimeWarning: [72, 0, 16, 0, "G"], StopAsyncIteration: [72, 0, 16, 0, "G"], StopIteration: [80, 0, 16, 0, "G"],
+  SyntaxError: [144, 0, 16, 0, "G"], SyntaxWarning: [72, 0, 16, 0, "G"], SystemError: [72, 0, 16, 0, "G"],
+  SystemExit: [80, 0, 16, 0, "G"], TabError: [144, 0, 16, 0, "G"], TimeoutError: [112, 0, 16, 0, "G"],
+  TypeError: [72, 0, 16, 0, "G"], UnboundLocalError: [80, 0, 16, 0, "G"], UnicodeDecodeError: [112, 0, 16, 0, "G"],
+  UnicodeEncodeError: [112, 0, 16, 0, "G"], UnicodeError: [72, 0, 16, 0, "G"],
+  UnicodeTranslateError: [112, 0, 16, 0, "G"], UnicodeWarning: [72, 0, 16, 0, "G"], UserWarning: [72, 0, 16, 0, "G"],
+  ValueError: [72, 0, 16, 0, "G"], Warning: [72, 0, 16, 0, "G"], ZeroDivisionError: [72, 0, 16, 0, "G"],
+  _IncompleteInputError: [144, 0, 16, 0, "G"], bool: [24, 4, 0, 0, ""], bytearray: [56, 0, 0, 0, ""],
+  bytes: [33, 1, 0, 0, ""], classmethod: [32, 0, 24, 0, "G"], complex: [32, 0, 0, 0, ""], dict: [48, 0, 0, 0, "G"],
+  enumerate: [56, 0, 0, 0, "G"], filter: [32, 0, 0, 0, "G"], float: [24, 0, 0, 0, ""],
+  frozenset: [200, 0, 0, 192, "G"], int: [24, 4, 0, 0, ""], list: [40, 0, 0, 0, "G"], map: [40, 0, 0, 0, "G"],
+  memoryview: [144, 8, 0, 136, "G"], object: [16, 0, 0, 0, ""], property: [64, 0, 0, 0, "G"],
+  range: [48, 0, 0, 0, ""], reversed: [32, 0, 0, 0, "G"], set: [200, 0, 0, 192, "G"], slice: [40, 0, 0, 0, "G"],
+  staticmethod: [32, 0, 24, 0, "G"], str: [64, 0, 0, 0, ""], super: [40, 0, 0, 0, "G"], tuple: [32, 8, 0, 0, "G"],
+  type: [936, 40, 264, 368, "G"], zip: [48, 0, 0, 0, "G"]
+};
+const flagged = (size: number, item: number, dict: number, weak: number, f: string, heap: boolean, slots: string[] | null): Layout => ({
+  size, item, dict, weak, gc: f.includes("G"), inline: f.includes("I"), mdict: f.includes("D"), mweak: f.includes("W"), heap, slots,
+});
+// (a type's base along its layout, CPython's tp_base: a class statement's best base, a builtin's first)
+export function tpBase(t: any): any {
+  return t.$heap === true ? (t.$bestBase ?? t.$bases[0] ?? object) : t === object ? null : (t.$bases[0] ?? object);
+}
+export function layoutOf(t: any): Layout {
+  if (t.$layout !== undefined) return t.$layout;
+  if (t.$heap === true) return (t.$layout = heapLayout(tpBase(t), t.$bases, null, false, false));
+  const row = t.$module === "builtins" || t.$module === undefined ? BUILTIN_LAYOUTS[t.$name] : undefined;
+  if (row !== undefined && Object.prototype.hasOwnProperty.call(BUILTIN_LAYOUTS, t.$name)) return (t.$layout = flagged(...row, false, null));
+  // (a builtin type CPython doesn't have: a layout of its own, its base's and one field more)
+  const b = layoutOf(tpBase(t) ?? object);
+  return (t.$layout = { ...b, size: b.size + 8, heap: false, slots: null });
+}
+// (type_new's: the best base's layout, a field for each slot, and a managed dict and weakref where the base has none
+// and the class asks for them (no __slots__, or __dict__ and __weakref__ in them, or another base that has them))
+export function heapLayout(base: any, bases: any[], slots: string[] | null, dictSlot: boolean, weakSlot: boolean): Layout {
+  const b = layoutOf(base);
+  const mayDict = b.dict === 0, mayWeak = b.weak === 0 && b.item === 0;
+  let addDict = slots === null ? mayDict : dictSlot, addWeak = slots === null ? mayWeak : weakSlot;
+  if (slots !== null && bases.length > 1)
+    for (const o of bases) {
+      if (o === base) continue;
+      const l = layoutOf(o);
+      if (mayDict && !addDict && l.dict !== 0) addDict = true;
+      if (mayWeak && !addWeak && l.weak !== 0) addWeak = true;
+    }
+  const mdict = addDict || b.mdict;
+  return {
+    size: b.size + 8 * (slots?.length ?? 0), item: b.item, dict: addDict ? -1 : b.dict, weak: addWeak ? -32 : b.weak,
+    gc: true, inline: mdict && b.item === 0, mdict, mweak: addWeak || b.mweak, heap: true, slots,
+  };
+}
+// (CPython's: the builtin exceptions share one deallocator; any other builtin has its own)
+const sameDealloc = (a: any, b: any): boolean => a === b || (a.$mro.includes(T.BaseException) && b.$mro.includes(T.BaseException));
+function compatibleWithTpBase(child: any): boolean {
+  const parent = tpBase(child);
+  if (parent === null) return false;
+  const a = layoutOf(child), b = layoutOf(parent);
+  return a.size === b.size && a.item === b.item && a.dict === b.dict && a.weak === b.weak && a.gc === b.gc && (a.heap || sameDealloc(child, parent));
+}
+function sameSlotsAdded(a: any, b: any): boolean {
+  const la = layoutOf(a), lb = layoutOf(b);
+  let size = layoutOf(tpBase(a)).size;
+  if (la.dict === size && lb.dict === size) size += 8;
+  if (la.weak === size && lb.weak === size) size += 8;
+  if (!la.heap || !lb.heap) return false;
+  if (la.slots !== null && lb.slots !== null) {
+    if (la.slots.length !== lb.slots.length || la.slots.some((n, i) => n !== lb.slots![i])) return false;
+    size += 8 * la.slots.length;
+  }
+  return size === la.size && size === lb.size;
+}
+// CPython's compatible_for_assignment: the same deallocator, and the same layout, found by climbing each type to the
+// highest base it adds nothing to; else its TypeError
+export function compatibleForAssignment(oldto: any, newto: any, attr: string): void {
+  if (layoutOf(newto).gc !== layoutOf(oldto).gc) raise(T.TypeError, `${attr} assignment: '${newto.$name}' deallocator differs from '${oldto.$name}'`);
+  let nb = newto, ob = oldto;
+  while (compatibleWithTpBase(nb)) nb = tpBase(nb);
+  while (compatibleWithTpBase(ob)) ob = tpBase(ob);
+  const lo = layoutOf(oldto), ln = layoutOf(newto);
+  if ((nb === ob || (tpBase(nb) === tpBase(ob) && sameSlotsAdded(nb, ob))) && lo.inline === ln.inline && lo.mdict === ln.mdict && lo.mweak === ln.mweak) return;
+  raise(T.TypeError, `${attr} assignment: '${newto.$name}' object layout differs from '${oldto.$name}'`);
+}
+// (CPython's solid_base, by these layouts: the nearest type along tp_base whose shape (size and item size) differs
+// from its base's solid base)
+// (two str by their code points, as Python's < on str)
+function cmpCodePoints(x: string, y: string): number {
+  const a = [...x], b = [...y];
+  for (let i = 0; i < a.length && i < b.length; i++) {
+    const d = a[i].codePointAt(0)! - b[i].codePointAt(0)!;
+    if (d !== 0) return d;
+  }
+  return a.length - b.length;
+}
+// (CPython's mro_check of what a metaclass's mro() returned)
+mroHooks.check = (c: any, mro: any[]) => {
+  const solid = layoutSolid(c);
+  for (const x of mro) {
+    if (!isType(x)) raise(T.TypeError, `mro() returned a non-class ('${typeName(x)}')`);
+    if (!solid.$mro.includes(layoutSolid(x))) raise(T.TypeError, `mro() returned base with unsuitable layout ('${(x as any).$name}')`);
+  }
+};
+export function layoutSolid(t: any): any {
+  const p = tpBase(t);
+  const base = p === null ? object : layoutSolid(p);
+  const a = layoutOf(t), b = layoutOf(base);
+  return a.size !== b.size || a.item !== b.item ? t : base;
+}
+getset(type, "__base__", (c) => (c.$heap === true ? tpBase(c) : (c.$bases[0] ?? null)));
 // types.MappingProxyType: a read-only view of a mapping, as CPython's (what
 // a class's __dict__ is)
 export class MappingProxy {
@@ -354,12 +529,14 @@ method(getsetType, "__set__", (d: GetSet, o: any, v: any) => {
 // A __slots__ entry: type `member_descriptor`, the value kept in the
 // instance's own runtime slot (a `$` key, never an attribute), as
 // CPython's member descriptors; each its own slot, so that a subclass's
-// slot of the same name as a base's is another (CORR-D77-1)
-let memberIds = 0;
+// slot of the same name as a base's is another (CORR-D77-1). The slot is its
+// offset in the layout (the slots of the bases below it, then its index), as
+// CPython's member offset: two classes' slots at one offset are one store, so
+// a __bases__ assignment between same-slotted bases keeps an instance's values
 export class PyMember {
   key: string;
-  constructor(public owner: PyType, public name: string) {
-    this.key = `$slot:${++memberIds}:${name}`;
+  constructor(public owner: PyType, public name: string, offset: number) {
+    this.key = `$slot@${offset}`;
   }
 }
 const memberType = builtinType("member_descriptor", [object], () => raise(T.TypeError, "cannot create 'member_descriptor' instances"));
@@ -562,7 +739,7 @@ superType.$customGet = true;
 // __class__ or super() (the class body passes it to type.__new__ as
 // __classcell__), and types.CellType.
 // (src/runtime/index.ts: a __classdictcell__'s dict made the class's own)
-export const classDictHooks: { bind: ((c: PyCell, cls: PyType) => void) | null; view: ((ns: Map<string, any>) => PyDict) | null } = { bind: null, view: null };
+export const classDictHooks: { bind: ((c: PyCell, cls: PyType) => void) | null; view: ((ns: Map<string, any>) => PyDict) | null; detach: ((ns: Map<string, any>) => void) | null } = { bind: null, view: null, detach: null };
 export class PyCell {
   constructor(public v: any = undefined) {}
 }
@@ -592,7 +769,7 @@ export function withClassCell(f: any, cell: PyCell): any {
 }
 // A function's free __class__, from its class's cell
 export function classCellGet(c: PyCell): any {
-  if (c.v === undefined) raise(T.NameError, "cannot access free variable '__class__' where it is not associated with a value in enclosing scope");
+  if (c.v === undefined) raiseNameError("__class__", "cannot access free variable '__class__' where it is not associated with a value in enclosing scope");
   return c.v;
 }
 // Zero-argument super() compiles to superOf(cell, firstArg): the cell
@@ -941,7 +1118,7 @@ export function makeClass(name: string, bases: any[], ns: Map<string, any> | Pre
     if (!isType(meta)) return callKw(meta, [name, tuple(bases), nsDict(ns, module, qualname)], [...kw.keys()], [...kw.values()]);
     for (const b of bases) if (!isType(b)) raise(T.TypeError, `bases must be types, not ${typeName(b)}`);
     if (meta !== T.type) return callKw(meta, [name, tuple(bases), nsDict(ns, module, qualname)], [...kw.keys()], [...kw.values()]);
-    return buildClass(name, bases, ns, module, qualname, kw, T.type);
+    return buildClass(name, bases, bodyCopy(ns, module, qualname), module, qualname, kw, T.type);
   }
   let meta: any = null;
   const kw = new Map<string, any>();
@@ -968,7 +1145,16 @@ export function makeClass(name: string, bases: any[], ns: Map<string, any> | Pre
     }
     return callKw(winner, [name, tuple(bases), d], [...kw.keys()], [...kw.values()]);
   }
-  return buildClass(name, bases, ns, module, qualname, kw, T.type);
+  return buildClass(name, bases, bodyCopy(ns, module, qualname), module, qualname, kw, T.type);
+}
+// (the class's own dict: the body's namespace, which its annotations go on reading; the dict over it that locals() in
+// the body gave, if one did, keeps a copy of it as it is now, as CPython's type_new copies the namespace for the
+// class: a write to that dict later is not the class's)
+function bodyCopy(ns: Map<string, any>, module: string, qualname: string): Map<string, any> {
+  if (!ns.has("__module__")) ns.set("__module__", module);
+  if (!ns.has("__qualname__")) ns.set("__qualname__", qualname);
+  classDictHooks.detach!(ns);
+  return ns;
 }
 
 // The namespace a metaclass is given: the class body's own, a dict over
@@ -1018,7 +1204,7 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
   // descriptors; the instances have no __dict__ unless a slot or a base
   // gives them one
   const best = bestBase(bases);
-  let slotNames: string[] | null = null, slotDict = false;
+  let slotNames: string[] | null = null, slotDict = false, slotWeak = false;
   if (ns.has("__slots__")) {
     const sv = ns.get("__slots__");
     const items = typeof unbox(sv) === "string" ? [sv] : O.toArray(sv);
@@ -1042,18 +1228,32 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
         slotDict = true;
         continue;
       }
-      if (n === "__weakref__") continue;
+      if (n === "__weakref__") {
+        slotWeak = true;
+        continue;
+      }
       // (a private name mangled, as CPython's _Py_Mangle)
       const owner = name.replace(/^_+/, "");
       slotNames.push(n.startsWith("__") && !n.endsWith("__") && owner !== "" ? `_${owner}${n}` : n);
     }
     for (const n of slotNames) if (ns.has(n)) raise(T.ValueError, `'${n}' in __slots__ conflicts with class variable`);
+    // (sorted, as CPython's ht_slots: the members' order, and their offsets)
+    slotNames.sort(cmpCodePoints);
   }
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
   (cls as any).$heap = true;
   (cls as any).$bestBase = best;
   if (slotNames !== null) {
-    for (const n of slotNames) ns.set(n, new PyMember(cls, n));
+    // (the slots below it along its layout: its best base's, or the nearest base's along that line that has them)
+    let below = 0;
+    for (let c: any = best; c; c = c.$bestBase ?? c.$bases?.[0])
+      if (c.$slotCount !== undefined) {
+        below = c.$slotCount;
+        break;
+      }
+    slotNames.forEach((n, i) => ns.set(n, new PyMember(cls, n, below + i)));
+    (cls as any).$layout = heapLayout(best, bases.length ? bases : [object], slotNames, slotDict, slotWeak);
+    (cls as any).$slotCount = below + slotNames.length;
     if (!slotDict && !bases.some(givesDict)) (cls as any).$noDict = true;
     if (slotNames.length) (cls as any).$slotLayout = true;
   }
@@ -1279,6 +1479,88 @@ method(NotYetError, "__reduce__", (self: any) => {
   if (self.$attr_name !== undefined) dictSet(state, "name", self.$attr_name);
   return tuple([AttributeError, tuple([notYetStr(self)]), state]);
 });
+// (CPython's keyword-typo hint, Python/suggestions.c: the nearest of `candidates` to `name` by its Levenshtein distance,
+// a move costing 2 and a case change 1, within (len(name) + len(candidate) + 3) * 2 / 6; "" when none is)
+function kwSuggestion(name: string, candidates: string[]): string {
+  const MOVE = 2, CASE = 1, MAX = 40;
+  // (Py_TOLOWER: an ASCII letter's case only)
+  const lower = (ch: string): string => (ch >= "A" && ch <= "Z" ? String.fromCharCode(ch.charCodeAt(0) + 32) : ch);
+  const dist = (a: string, b: string, maxCost: number): number => {
+    if (a === b) return 0;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    a = a.slice(i); b = b.slice(i);
+    let j = 0;
+    while (j < a.length && j < b.length && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    a = a.slice(0, a.length - j); b = b.slice(0, b.length - j);
+    if (!a.length || !b.length) return (a.length + b.length) * MOVE;
+    if (a.length > MAX || b.length > MAX) return maxCost + 1;
+    if (a.length > b.length) [a, b] = [b, a];
+    if ((b.length - a.length) * MOVE > maxCost) return maxCost + 1;
+    const row = Array.from({ length: a.length }, (_, k) => (k + 1) * MOVE);
+    let result = 0;
+    for (let bi = 0; bi < b.length; bi++) {
+      let distance = (result = bi * MOVE), minimum = Infinity;
+      for (let ai = 0; ai < a.length; ai++) {
+        const sub = a[ai] === b[bi] ? 0 : lower(a[ai]) === lower(b[bi]) ? CASE : MOVE;
+        const viaSub = distance + sub;
+        distance = row[ai];
+        result = Math.min(result + MOVE, distance + MOVE, viaSub);
+        row[ai] = result;
+        if (result < minimum) minimum = result;
+      }
+      if (minimum > maxCost) return maxCost + 1;
+    }
+    return result;
+  };
+  // (over the names' UTF-8 bytes, as suggestions.c reads them, an ASCII letter's case changed by its tolower)
+  // (a byte at a time: a long name's bytes as one call's arguments would overflow the stack)
+  const utf8 = (x: string): string => {
+    let out = "";
+    for (const b of new TextEncoder().encode(x)) out += String.fromCharCode(b);
+    return out;
+  };
+  const nb = utf8(name);
+  let best = "", bestDistance = Infinity;
+  for (const c of candidates) {
+    if (c === name) continue;
+    const cb = utf8(c);
+    const maxDistance = Math.min(Math.floor(((nb.length + cb.length + 3) * MOVE) / 6), bestDistance - 1);
+    const d = dist(nb, cb, maxDistance);
+    if (d > maxDistance) continue;
+    best = c;
+    bestDistance = d;
+  }
+  return best;
+}
+// (an exception's keyword-only members, as CPython 3.10's NameError(name=) and AttributeError(name=, obj=): args set
+// first, as BaseException_init sets them, then the keywords checked (a bad one refused with CPython's hint, the args
+// already new), then each member set in its slot, unset when not given, never through __setattr__ or past a class
+// attribute that shadows it; __init__ a slot wrapper, by its words for a wrong receiver)
+function keywordMembers(c: PyType, label: string, members: [string, string][]) {
+  const init = c.$mro.find((m: any) => m.$dict.has("__init__"))?.$dict.get("__init__");
+  const known = members.map(([k]) => k);
+  const run = (self: any, args: any[], names: string[], values: any[]) => {
+    if (init !== undefined) init(self, ...args);
+    else self.args = tuple(args);
+    for (const k of names) {
+      if (known.includes(k)) continue;
+      const hint = kwSuggestion(k, known);
+      raise(T.TypeError, `${label}() got an unexpected keyword argument '${k}'${hint ? `. Did you mean '${hint}'?` : ""}`);
+    }
+    // (a member not given is unset, CPython's NULL: read as None, left out of a pickle's state)
+    for (const [k, slot] of members) {
+      const i = names.indexOf(k);
+      if (i < 0) delete self[slot];
+      else setAttrSlot(self, slot, values[i]);
+    }
+    return null;
+  };
+  const own = method(c, "__init__", (self: any, ...args: any[]) => run(self, args, [], []));
+  own.$kw = (pos: any[], names: string[], values: any[]) => run(pos[0], pos.slice(1), names, values);
+  own.$slotWrapper = true;
+}
+keywordMembers(AttributeError, "AttributeError", [["name", "$attr_name"], ["obj", "$attr_obj"]]);
 exc("BufferError", Exception);
 exc("EOFError", Exception);
 // (as CPython's ImportError_init: keyword-only name, path and name_from, and
@@ -1308,6 +1590,9 @@ const ImportError = exc("ImportError", Exception, (c) => {
 exc("ModuleNotFoundError", ImportError);
 exc("MemoryError", Exception);
 const NameError = exc("NameError", Exception);
+// (its name member, None until set, as CPython 3.10's; NameError(msg, name=...) sets it)
+getset(NameError, "name", (o: any) => (o.$name_ !== undefined ? o.$name_ : null), (o: any, v: any) => void setAttrSlot(o, "$name_", v), (o: any) => void delete o.$name_);
+keywordMembers(NameError, "NameError", [["name", "$name_"]]);
 exc("UnboundLocalError", NameError);
 const OSError = exc("OSError", Exception);
 T.IOError = T.EnvironmentError = OSError;
@@ -4142,8 +4427,16 @@ export function builtinTypeFor(name: string, jsClass: any, module: string, call:
 
 // object.__class__ and object.__dict__ (a snapshot for now; writes through
 // __dict__ are not reflected).
+// (as CPython's object_set_class: a class; both classes a class statement made (a builtin type is immutable), unless
+// both are ModuleType or its subclasses; then compatible_for_assignment, the same deallocator and layout. Ours: a
+// class over a builtin's JS representation (a list's or an int's subclass) keeps its class)
 getset(object, "__class__", (o) => typeOf(o), (o, c) => {
-  if (!isType(c) || c.$ctor === null || !hasInstanceDict(o) || c.$jsBase !== null || o.$cls.$jsBase !== null) raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
+  if (!isType(c)) raise(T.TypeError, `__class__ must be set to a class, not '${typeName(c)}' object`);
+  const old: any = typeOf(o);
+  const modules = c.$mro.includes(moduleType) && old.$mro.includes(moduleType);
+  if ((!modules && ((c as any).$heap !== true || old.$heap !== true)) || c.$ctor === null || c.$jsBase !== null || old.$jsBase !== null || o === null || typeof o !== "object")
+    raise(T.TypeError, "__class__ assignment only supported for mutable types or ModuleType subclasses");
+  compatibleForAssignment(old, c, "__class__");
   Object.setPrototypeOf(o, c.$ctor!.prototype);
 });
 // (an instance's __dict__ descriptor, as CPython's lookup finds it along the MRO, in the class that gave its instances
@@ -4705,7 +4998,8 @@ for (const [P, L] of [[int, IntLayout], [float, FloatLayout], [S, StrLayout]] as
   allocator(P, (cls: any, ...args: any[]) => box(cls, P(...args)), (pos, names, values) => box(pos[0], callKw(P, pos.slice(1), names, values)));
 }
 getset(type, "__mro__", (c) => tuple(c.$mro.filter((x: any) => !x.$hidden)));
-method(type, "mro", (c: any) => c.$mro.filter((x: any) => !x.$hidden));
+// (C3 over the class's bases as they are now, CPython's mro_implementation, whatever its __mro__ is)
+method(type, "mro", (c: any) => mroImplementation(c).filter((x: any) => !x.$hidden));
 
 // Types whose instances are runtime JS objects: a subclass instance is the
 // base type's object re-prototyped onto the subclass.
