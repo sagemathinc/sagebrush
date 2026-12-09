@@ -181,6 +181,39 @@ test("a page's picture-only key: every primitive's, a color as drawn now, and ne
   }
 });
 
+test("an edge color is read once per display: its key and its picture are that read's, inline and as a page", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-edgeread-"));
+  try {
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "builtins.__sagebrush_jupyter__ = True",
+        "class Palette:",
+        "    def __init__(self, *rgbs): self.rgbs = iter(rgbs)",
+        "    def rgb(self): return next(self.rgbs)",
+        "def tri(**kw): return p3.Mesh([(0, 0, 0), (1, 0, 0), (0, 1, 1)], [(0, 1, 2)], color='gray', **kw)",
+        "def strokes(html): return sorted(set(re.findall(r'stroke=\"(#[0-9a-f]+)\"', html)))",
+        "def page(g):",
+        "    b = g._repr_mimebundle_()",
+        "    return strokes(open(re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)).read())",
+        // (inline: the picture draws the first read, red)
+        "print(strokes(p3.Graphics3d([tri(edge_color=Palette((1, 0, 0), (0, 0, 1)))])._repr_mimebundle_()['image/svg+xml']))",
+        // (a surface's mesh lines and its edges: the scene's read, then the picture's, red and red)
+        "g = p3.plot3d(lambda u, v: u * v, (-1, 1), (-1, 1), plot_points=4, mesh=True, mesh_color=Palette((1, 0, 0), (1, 0, 0), (0, 0, 1)))",
+        "b = g._repr_mimebundle_()",
+        "print('#ff0000' in b['text/html'], [c for c in strokes(b['image/svg+xml']) if c in ('#f00', '#00f')])",
+        // (a page: red under red's key, and a literal red after it the same red)
+        "p3.JUPYTER_INLINE = 100",
+        "print(page(p3.Graphics3d([tri(edge_color=Palette((1, 0, 0), (0, 0, 1)))])), page(p3.Graphics3d([tri(edge_color='red')])))",
+      ].join("\n"),
+      dir,
+    );
+    assert.deepEqual(out.trim().split("\n"), ["['#f00']", "True ['#f00']", "['#f00'] ['#f00']"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("_temp_for names a new temporary each time, by host, process, thread and 64 random bits; _write_page leaves no temporary", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-"));
   try {

@@ -628,20 +628,29 @@ class Graphics3d:
 
             def picture():
                 if not svg:
-                    svg.append(self._svg())
+                    # (the edge colors read once, for the key below: the picture draws those, never a second read's,
+                    # on a copy of the figure that carries them)
+                    d = self._svg
+                    if edges and type(d) is _MethodType and d.__func__ is Graphics3d._svg and d.__self__ is self:
+                        g = Graphics3d(self._primitives, **self._options)
+                        g._edges = edges
+                        svg.append(_render_svg(g))
+                    else:
+                        svg.append(d())
                 return svg[0]
 
             def page():
                 # (the scene with "fill": true, the last key, as json.dumps writes it added)
                 return viewer_html(scene[:-1] + ',"fill":true}', picture(), title, standalone=True, full=True)
             # (the page's picture follows the figure's options (figsize, aspect_ratio, ...): they key its page too,
-            # with what only the picture reads of each primitive: a mesh's edge color as the picture draws it (now,
-            # whatever object gives it), a line kept out of it. Every one, and always a part: a page named before
-            # this part, when these were ignored, is never reused)
-            svg_only = []
+            # with what only the picture reads of each primitive: a mesh's edge color as the picture draws it (read
+            # once, now, whatever object gives it: the picture draws this read's), a line kept out of it. Every one,
+            # and always a part: a page named before this part, when these were ignored, is never reused)
+            svg_only, edges = [], {}
             for i, p in enumerate(self._primitives):
                 if isinstance(p, Mesh) and p.options.get("edge_color"):
-                    svg_only.append("%d:%s" % (i, _edge_key(p.options["edge_color"])))
+                    edges[i], k = _edge(p.options["edge_color"])
+                    svg_only.append("%d:%s" % (i, k))
                 elif isinstance(p, Lines) and p.options.get("svg") is False:
                     svg_only.append("%d:-" % i)
             key = _page_key(self._options) + "|svg:" + ",".join(svg_only)
@@ -740,21 +749,23 @@ def _urlq(s):
     return "".join(c if c in safe else "".join("%%%02X" % b for b in c.encode("utf-8")) for c in s)
 
 
-def _edge_key(c):
-    """A mesh's edge color as the picture draws it, for its page's key; any
-    other color by _page_key (the picture's own error, if any, is the
-    picture's).
+def _edge(c):
+    """A mesh's edge color, read once: (what the picture draws, its page's
+    key). What the picture draws is the color's (r, g, b), or the error
+    reading it raised (the picture raises it); the key is the color as the
+    picture draws it, or any other color by _page_key.
 
     EXAMPLES::
 
-        sage: from sage_plot3d import _edge_key  # sagebrush only
-        sage: _edge_key("red") == _edge_key((1, 0, 0)), _edge_key("red") == _edge_key("blue")  # sagebrush only
+        sage: from sage_plot3d import _edge  # sagebrush only
+        sage: _edge("red")[1] == _edge((1, 0, 0))[1], _edge("red")[1] == _edge("blue")[1]  # sagebrush only
         (True, False)
     """
     try:
-        return _hex3(_rgb(c))
-    except Exception:
-        return _page_key(c)
+        rgb = _rgb(c)
+    except Exception as e:
+        return e, _page_key(c)
+    return rgb, _hex3(rgb)
 
 
 def _page_key(options):
@@ -1111,7 +1122,9 @@ def _render_svg(g):
         return (W / 2 + (_dot(d, u) - cx) * k, top + (H - top) / 2 - (_dot(d, w) - cy) * k, _dot(d, e))
 
     items = []  # (depth, svg)
-    for p in g._primitives:
+    # (a mesh's edge color by its index, as _repr_mimebundle_'s _edge read it, or its error)
+    edges = getattr(g, "_edges", None)
+    for ip, p in enumerate(g._primitives):
         if isinstance(p, Mesh):
             base = p.color()
             op = float(p.options.get("opacity", 1))
@@ -1123,7 +1136,12 @@ def _render_svg(g):
             # (each vertex's "x y" made once, for the polygons around it)
             xy = [_f1(q[0]) + " " + _f1(q[1]) if q is not None else None for q in pv]
             edge = p.options.get("edge_color")
-            edge = _hex3(_rgb(edge)) if edge else None
+            if edges and ip in edges:
+                if isinstance(edges[ip], Exception):
+                    raise edges[ip]
+                edge = _hex3(edges[ip])
+            else:
+                edge = _hex3(_rgb(edge)) if edge else None
             for f in faces:
                 a, b, c = dv[f[0]], dv[f[1]], dv[f[2]]
                 n = _norm(_cross((b[0] - a[0], b[1] - a[1], b[2] - a[2]), (c[0] - a[0], c[1] - a[1], c[2] - a[2])))
