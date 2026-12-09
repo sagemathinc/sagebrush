@@ -220,8 +220,31 @@ for k in (99, 100, 101):
         a = r._solver is not None
         r.integrate(0.2)
     print(k, len(w), a, r._solver is not None, round(r.y[0], 12))
+# (the given rtol is converted once per call, by the new solver: an object whose __float__ may be read only twice
+# serves two calls)
+for name in ("dopri5", "dop853"):
+    readings = iter([100 * math.ulp(1.0)] * 2)
+    class Tolerance:
+        def __float__(self):
+            return next(readings)
+    r = ode(lambda t, y: [1.0]).set_integrator(name, rtol=Tolerance()).set_initial_value([0.0])
+    print(name, round(r.integrate(0.1)[0], 12), round(r.integrate(0.2)[0], 12))
+# (whether a solver is kept is decided by the rtol it was made with: one below 100 eps, raised to 100 eps inside f
+# during the call, still warns at the next call)
+rt = [50 * math.ulp(1.0)]
+def f(t, y):
+    rt[0] = 1e-6
+    return [1.0]
+r = ode(f).set_integrator("dopri5", rtol=rt).set_initial_value([0.0])
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    r.integrate(0.1)
+    rt[0] = 50 * math.ulp(1.0)
+    r.integrate(0.2)
+print("changed in f", len(w))
 `);
-  assert.equal(out, ["99 2 False False 0.2", "100 0 True True 0.2", "101 0 True True 0.2", ""].join("\n"));
+  assert.equal(out, ["99 2 False False 0.2", "100 0 True True 0.2", "101 0 True True 0.2", "dopri5 0.1 0.2",
+    "dop853 0.1 0.2", "changed in f 2", ""].join("\n"));
 });
 
 test("the kept solver: an option array changed in place, a copy, a nested call and pickling, each as a new ode per call", () => {

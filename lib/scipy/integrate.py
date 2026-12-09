@@ -539,7 +539,7 @@ class _RungeKutta(OdeSolver):
         if max_step <= 0:
             raise ValueError("`max_step` must be positive.")
         self.max_step = float(max_step)
-        self._rtol, self._atol = _tolerances(rtol, atol, self.n)
+        self._rtol, self._atol, self._rtol_raised = _tolerances(rtol, atol, self.n)
         self._first_step = first_step
         self._begin(t0, t_bound)
 
@@ -649,12 +649,13 @@ class DOP853(_RungeKutta):
 
 
 def _tolerances(rtol, atol, n):
-    """rtol and atol as lists of n floats (validated as SciPy's validate_tol)."""
+    """rtol and atol as lists of n floats (validated as SciPy's validate_tol), and whether rtol was raised."""
     r = np.asarray(rtol, dtype=float)
     if r.ndim > 0 and r.shape != (n,):
         raise ValueError("`rtol` has wrong shape.")
     rl = [float(r)] * n if r.ndim == 0 else [float(v) for v in r.tolist()]
-    if any(v < 100 * _EPS for v in rl):
+    raised = any(v < 100 * _EPS for v in rl)
+    if raised:
         warnings.warn("At least one element of `rtol` is too small. Setting `rtol = np.maximum(rtol, %s)`."
                       % (100 * _EPS), stacklevel=4)
         rl = [max(v, 100 * _EPS) for v in rl]
@@ -664,7 +665,7 @@ def _tolerances(rtol, atol, n):
     al = [float(a)] * n if a.ndim == 0 else [float(v) for v in a.tolist()]
     if any(v < 0 for v in al):
         raise ValueError("`atol` must be positive.")
-    return rl, al
+    return rl, al, raised
 
 
 class OdeSolution:
@@ -1234,9 +1235,10 @@ class ode:
                 cls = DOP853 if it["name"] == "dop853" else RK45
                 solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
                              rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
-                # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call. The given
-                # rtol is checked, as _tolerances does: one of exactly 100 eps is not raised, so it is kept)
-                if not busy and not np.any(np.asarray(it["rtol"], dtype=float) < 100 * _EPS):
+                # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call. One of
+                # exactly 100 eps is not raised, so it is kept. The solver's own record is used: the given rtol is
+                # converted only once per call, as a new solver does)
+                if not busy and not solver._rtol_raised:
                     self._solver = (key, shape, solver)
             steps = 0
             while solver.status == "running":
