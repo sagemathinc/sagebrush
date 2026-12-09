@@ -648,6 +648,18 @@ def _intdy(st, t, yh, dky):
     tp = st.tn - hu - 100.0 * _EPS * (st.tn + hu)
     if (t - tp) * (t - st.tn) > 0.0:
         return -2
+    _nordsieck(st, t, yh, dky)
+    return 0
+
+
+def _crosses(d, h):
+    """d = t + h - tcrit lies beyond tcrit in h's direction; unlike
+    d * h > 0.0, the signs cannot underflow (1e-157 * -1e-154 == -0.0)."""
+    return d > 0.0 if h > 0.0 else d < 0.0
+
+
+def _nordsieck(st, t, yh, dky):
+    """The step's Nordsieck polynomial at t, with no range check."""
     s = _div(t - st.tn, st.h)
     n, nyh = st.n, st.nyh
     for i in range(n):
@@ -656,7 +668,6 @@ def _intdy(st, t, yh, dky):
         c = st.nq - jb
         for i in range(n):
             dky[i] = yh[i + c * nyh] + s * dky[i]
-    return 0
 
 
 # Ported from ODEPACK LSODA (public domain) / SciPy 1.18.1 (BSD-3):
@@ -812,11 +823,19 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
         st.tn = t
         st.tsw = t
         st.maxord = st.mxordn
+        st.h0_short = False
         if itask == 4:
             if (tcrit - tout) * (tout - t) < 0.0:
                 return _mark_error(st, t)
-            if h0 != 0.0 and (t + h0 - tcrit) * h0 > 0.0:
+            if h0 != 0.0 and _crosses(t + h0 - tcrit, h0):
                 h0 = tcrit - t
+                # t + (tcrit - t) can round past tcrit (1 + (0.1 - 1) ==
+                # 0.09999999999999998); then shrink as the in-step clamps do,
+                # and take the first step's outputs up to tcrit from its
+                # polynomial, not from the step's end just short of tcrit.
+                if _crosses(t + h0 - tcrit, h0):
+                    h0 *= 1.0 - 4.0 * _EPS
+                    st.h0_short = True
         st.jstart = 0
         st.nhnil = 0
         st.nst = 0
@@ -890,6 +909,9 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             if (st.tn - tout) * st.h < 0.0:
                 hmx = abs(st.tn) + abs(st.h)
                 if abs(st.tn - tcrit) <= 100.0 * _EPS * hmx:
+                    if st.h0_short and st.nst == 1:
+                        _nordsieck(st, tout, yh, y)
+                        return _finish(st, tout, 2)
                     for i in range(n):
                         y[i] = yh[i]
                     return _finish(st, tcrit, 2)
@@ -969,6 +991,10 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             return _finish(st, tout, 2)
         hmx = abs(st.tn) + abs(st.h)
         if abs(st.tn - tcrit) <= 100.0 * _EPS * hmx:
+            if st.h0_short and st.nst == 1:
+                # tout lies in (tn, tcrit] here: it may be short of tcrit.
+                _nordsieck(st, tout, yh, y)
+                return _finish(st, tout, 2)
             for i in range(n):
                 y[i] = yh[i]
             return _finish(st, tcrit, 2)
@@ -1008,6 +1034,7 @@ class _State:
         self.hu = self.tn = self.tsw = self.tolsf = 0.0
         self.nst = self.nfe = self.nje = self.nqu = self.mused = 0
         self.imxer = 0
+        self.h0_short = False
         self.hmin = self.hmxi = 0.0
         self.el = [0.0] * 13
         self.snapshot = (0.0, 0.0, 0.0, 0, 0, 0, 0, 0)
