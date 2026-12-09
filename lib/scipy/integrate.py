@@ -539,7 +539,7 @@ class _RungeKutta(OdeSolver):
         if max_step <= 0:
             raise ValueError("`max_step` must be positive.")
         self.max_step = float(max_step)
-        self._rtol, self._atol = _tolerances(rtol, atol, self.n)
+        self._rtol, self._atol, self._rtol_raised = _tolerances(rtol, atol, self.n)
         self._first_step = first_step
         self._begin(t0, t_bound)
 
@@ -649,12 +649,13 @@ class DOP853(_RungeKutta):
 
 
 def _tolerances(rtol, atol, n):
-    """rtol and atol as lists of n floats (validated as SciPy's validate_tol)."""
+    """rtol and atol as lists of n floats (validated as SciPy's validate_tol), and whether rtol was raised."""
     r = np.asarray(rtol, dtype=float)
     if r.ndim > 0 and r.shape != (n,):
         raise ValueError("`rtol` has wrong shape.")
     rl = [float(r)] * n if r.ndim == 0 else [float(v) for v in r.tolist()]
-    if any(v < 100 * _EPS for v in rl):
+    raised = any(v < 100 * _EPS for v in rl)
+    if raised:
         warnings.warn("At least one element of `rtol` is too small. Setting `rtol = np.maximum(rtol, %s)`."
                       % (100 * _EPS), stacklevel=4)
         rl = [max(v, 100 * _EPS) for v in rl]
@@ -664,7 +665,7 @@ def _tolerances(rtol, atol, n):
     al = [float(a)] * n if a.ndim == 0 else [float(v) for v in a.tolist()]
     if any(v < 0 for v in al):
         raise ValueError("`atol` must be positive.")
-    return rl, al
+    return rl, al, raised
 
 
 class OdeSolution:
@@ -1234,8 +1235,10 @@ class ode:
                 cls = DOP853 if it["name"] == "dop853" else RK45
                 solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
                              rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
-                # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call)
-                if not busy and all(v > 100 * _EPS for v in solver._rtol):
+                # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call. One of
+                # exactly 100 eps is not raised, so it is kept. The solver's own record is used: the given rtol is
+                # converted only once per call, as a new solver does)
+                if not busy and not solver._rtol_raised:
                     self._solver = (key, shape, solver)
             steps = 0
             while solver.status == "running":
@@ -1319,12 +1322,29 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
     # and general arrays retain the original conversion/validation route.
     short = type(t) in (list,tuple) and len(t) <= 8 and all(type(v) in (float,int) for v in t)
     if short:
-        tt = [float(v) for v in t]
+        # Diff as np.diff(t) would, in the dtype NumPy infers for the list:
+        # each int is int64, uint64 beyond 2**63-1, or object beyond uint64;
+        # int64 with uint64 (or any float) is float64. Integer diffs wrap,
+        # object diffs are exact. Only then convert to float (#5013).
+        kinds = {'f' if type(v) is float else 'i' if -2**63 <= v < 2**63
+                 else 'u' if 0 <= v < 2**64 else 'O' for v in t}
+        if 'O' in kinds:
+            tc,wrap = t,None
+        elif 'f' in kinds or kinds == {'i','u'}:
+            tc,wrap = [float(v) for v in t],None
+        else:
+            tc,wrap = t,('i' in kinds)
         inc = dec = True
-        for a,b in zip(tt[:-1],tt[1:]):
+        for a,b in zip(tc[:-1],tc[1:]):
             delta = b-a
+            if wrap is not None:
+                delta %= 2**64
+                if wrap and delta >= 2**63:
+                    delta -= 2**64
             inc,dec = inc and delta >= 0,dec and delta <= 0
         monotone = inc or dec
+        if monotone:
+            tt = tc if wrap is None and 'O' not in kinds else [float(v) for v in t]
     else:
         d = np.diff(t)
         monotone = (d >= 0).all() or (d <= 0).all()
@@ -1365,6 +1385,11 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
         ya = [float(v) for v in y0]
         n = len(ya)
     else:
+        # An ndarray is cast to float64 under the 'safe' rule, as SciPy does; other inputs (lists of numeric
+        # text, str scalars, array-likes) are converted to float64 directly.
+        if isinstance(y0, np.ndarray) and y0.dtype.kind in ("O", "U", "S"):
+            raise TypeError(f"Cannot cast {'scalar' if y0.ndim == 0 else 'array data'} from {y0.dtype!r} "
+                            "to dtype('float64') according to the rule 'safe'")
         ya = np.asarray(y0)
         if ya.dtype.kind == "c":
             raise TypeError("odeint: y0 is complex; odeint integrates real systems (use solve_ivp for complex ones)")
@@ -1377,6 +1402,8 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
         if value is None or type(value) in (float,int):
             tolerances.append([1.49012e-8 if value is None else float(value)]*n)
             continue
+        if isinstance(value, np.ndarray) and value.dtype.kind in ("O", "U", "S"):
+            raise _lsoda.error(f"Error converting {'relative' if flag == 2 else 'absolute'} tolerance.")
         a = np.asarray(1.49012e-8 if value is None else value, dtype=float)
         if a.ndim > 1 or (a.ndim == 1 and a.size != n):
             raise _lsoda.error("Tolerances must be an array of the same length as the\n     number of equations or a scalar.")
@@ -1385,6 +1412,8 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
         else:
             tolerances.append([float(v) for v in a.tolist()])
             itol += flag
+    if isinstance(tcrit, np.ndarray) and tcrit.dtype.kind in ("O", "U", "S"):
+        raise _lsoda.error("Error constructing critical times.")
     crit = None if tcrit is None else np.asarray(tcrit, dtype=float)
     if crit is not None:
         if crit.ndim > 1:

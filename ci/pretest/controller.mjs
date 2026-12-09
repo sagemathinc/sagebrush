@@ -25,7 +25,7 @@ import { Worker } from "node:worker_threads";
 import { appendFileSync, copyFileSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
-import { clean } from "./vm.mjs";
+import { CHECK_ITEMS, clean } from "./vm.mjs";
 import { boundTail, ENGINE_USERS, redact, redactLine, TAIL_LINES, TAIL_JOB_MAX, TAIL_JOBS, TAIL_ALL_MAX } from "./worker-run.mjs";
 
 export const REPO = "https://github.com/sagemathinc/sagebrush";
@@ -353,9 +353,11 @@ async function attemptOn(vm, { run, shard, jobs, repo, master, head, tree, long,
     if ((await untilDeadline(created.ready, deadline, now, sleep)) === LATE || now() >= deadline) return out("infra", { why: "run_budget" });
     // (SEC D2: the owner drops and the resolver are present, or nothing runs)
     // (a failed or timed-out check runs nothing, and is retried once on a fresh VM, as any infrastructure failure)
-    const checked = await untilDeadline(vm.check(name), deadline, now, sleep);
+    let failedChecks = [];
+    const checked = await untilDeadline(vm.check(name, { onItems: (items) => { failedChecks = items; } }), deadline, now, sleep);
     if (checked === LATE) return out("infra", { why: "run_budget" });
-    if (checked !== true) return out("infra", { why: "check_rules" });
+    // (which checks failed, check-rules.sh's fixed names, when the worker said: the record shows the step)
+    if (checked !== true) return out("infra", { why: "check_rules", ...(failedChecks.length ? { detail: failedChecks.join("; ") } : {}) });
     // (the shard's own limit, or what's left of the run's budget when that's sooner: then a timeout is the budget's)
     const own = (jobs.minutes + 20) * 60_000;
     const left = deadline - now();
@@ -446,7 +448,9 @@ export async function measurePr(vm, { pr, master, head, tree, shards, repo, long
     v: 1, run, pr, master, head, tree, outcome, long: !!long,
     wall_seconds: Math.round((now() - t0) / 1000),
     vm_minutes: Math.round(results.flatMap((r) => r.attempts).reduce((t, a) => t + a.vm_seconds, 0) / 6) / 10,
-    shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}) })) })),
+    shards: results.map((r) => ({ jobs: r.jobs, attempts: r.attempts.map((a) => ({ outcome: a.outcome, why: a.why ?? null, vm_seconds: a.vm_seconds, ...(a.destroy_failed ? { destroy_failed: a.destroy_failed } : {}),
+      // (which rule checks failed: check-rules.sh's own fixed names, allowlisted twice, so they go in the record (Codex on #6509))
+      ...(a.why === "check_rules" && typeof a.detail === "string" && a.detail ? { checks_failed: a.detail.split("; ").filter((x) => CHECK_ITEMS.includes(x)) } : {}) })) })),
     jobs, seconds,
     // (a run its budget stopped says so, with the budget: the reap and its reason in runs.jsonl)
     ...(results.some((r) => r.final.why === "run_budget") ? { why: "run_budget", budget_minutes: RUN_BUDGET_MIN } : {}),
