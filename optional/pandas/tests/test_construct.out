@@ -189,6 +189,16 @@ dtype: int64
 
    a   b
 0  1 NaN
+== frame.dict-columns-name
+
+cols  v  u
+rows      
+y     1  2
+x     4  5
+== frame.dict-columns-name-attr
+Index(['u', 'w'], dtype='str', name='cols')
+== frame.dicts-columns-name
+Index(['u', 'w'], dtype='str', name='cols')
 == frame.ndarray
 
    0  1  2
