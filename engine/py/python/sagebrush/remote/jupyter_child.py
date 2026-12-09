@@ -44,7 +44,7 @@ import threading
 import time
 import tokenize
 
-from sagebrush.remote.child import DISPLAY_FRAME_MAX, DISPLAY_MAX, _CELL, _NAME, _SEED, _too_big, _wire  # noqa: F401
+from sagebrush.remote.child import DISPLAY_FRAME_MAX, DISPLAY_MAX, _CELL, _NAME, _SEED, _frame, _too_big, _wire  # noqa: F401
 
 READY_S = 120  # (a kernel's start: a sagemath kernel's first start can take a minute)
 OUT_PIECE = 64 * 1024  # (a stream's text in pieces of at most this many characters: one protocol line each)
@@ -85,7 +85,7 @@ def _cap(bundle, metadata=None):
         text = json.dumps(b)
     except (TypeError, ValueError):
         return {"text/plain": str(b.get("text/plain", "(an output that could not be sent)"))}, None
-    over = _too_big(text, b)
+    over = _too_big(text)
     if over:
         plain = b.get("text/plain")
         note = "(an output of %d bytes, over this remote's limit of %d for one output)" % over

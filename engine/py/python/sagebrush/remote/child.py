@@ -37,10 +37,10 @@ import threading
 import time
 
 DISPLAY_MAX = 768 * 1024  # (one display's JSON: a relay frame is at most 1 MiB, with its envelope)
-# (and one display event as the gateway's frame finally carries it (_wire: its JSON again as a string, so each quote
-# or backslash is escaped twice), at most this: the relay's 1 MiB frame less room for the frame's own fields; a bundle
-# within DISPLAY_MAX but past this (quote-heavy text) is replaced by its note, never sent to close the relay)
-DISPLAY_FRAME_MAX = 1024 * 1024 - 64 * 1024
+# (and one display event in the gateway's frame to the page (_frame: its JSON again as a string, so each quote or
+# backslash is escaped twice), at most this: the relay's frame for a kernel page; a bundle within DISPLAY_MAX but past
+# this (quote-heavy text) is replaced by its note, never sent to close the relay)
+DISPLAY_FRAME_MAX = 1024 * 1024
 FLUSH_S = 0.05            # (printed output goes out at most every 50 ms while code runs)
 EVALUE_MAX = 4096         # (an error's str() as its evalue, clipped: it goes with each chunk of its traceback)
 _NAME = re.compile(r"^[^\W\d]\w*$")
@@ -55,11 +55,21 @@ def _wire(obj):
     return len(json.dumps(text, ensure_ascii=False).encode("utf-8", "surrogatepass"))
 
 
-def _too_big(text, bundle):
-    """A display's size against the limits, or None when it fits: (its size, the limit it is over).  text: its JSON."""
+def _frame(ev):
+    """ev's bytes in the gateway's subscription frame (gateway.py's listener), at the longest frame id the page sends
+    (t and 15 digits) and the largest seq (2^53 - 1): {id, chunk: "id: <seq>\\ndata: <{seq, ...ev}>\\n\\n"}, in UTF-8."""
+    seq = 2 ** 53 - 1
+    text = json.dumps({"seq": seq, **ev}, separators=(",", ":"), ensure_ascii=False)
+    frame = {"id": "t" + "9" * 15, "chunk": "id: %d\ndata: %s\n\n" % (seq, text)}
+    return len(json.dumps(frame, separators=(",", ":"), ensure_ascii=False).encode("utf-8", "surrogatepass"))
+
+
+def _too_big(text):
+    """A display's size against the limits, or None when it fits: (its size, the limit it is over).  text: its JSON,
+    measured as the gateway parses it again (a key twice, as 1 and "1": the last one only)."""
     if len(text) > DISPLAY_MAX:
         return len(text), DISPLAY_MAX
-    n = _wire({"type": "display", "data": bundle, "result": True})
+    n = _frame({"type": "display", "data": json.loads(text), "result": True})
     return (n, DISPLAY_FRAME_MAX) if n > DISPLAY_FRAME_MAX else None
 
 
@@ -142,7 +152,7 @@ class _Kernel:
         except (TypeError, ValueError):
             bundle = {"text/plain": str(bundle.get("text/plain", "(an output that could not be sent)"))}
             text = json.dumps(bundle)
-        over = _too_big(text, bundle)
+        over = _too_big(text)
         if over:
             plain = bundle.get("text/plain")
             note = "(an output of %d bytes, over this remote's limit of %d for one output)" % over
