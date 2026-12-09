@@ -20,7 +20,9 @@ import { open } from "./envelope.mjs";
 import { bodyValidator } from "./schemas.mjs";
 
 const RANK = { browser: 1, native: 2 };
-const AUTH_MS = 5 * 60_000;
+// (a signed write's sign-in age: 15 minutes, cocalc-ai's default fresh-auth window; William, Dec 9 2026. The service
+//  checks it, hosts and apps can't know it)
+const AUTH_MS = 15 * 60_000;
 
 const rawKey = (k) => checkPublicKey(unb64(k.key, 32));
 /** The tier of a signer, from its own enrolled entry; the recovery key counts as native (§2.1). */

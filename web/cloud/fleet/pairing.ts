@@ -29,8 +29,8 @@ export const PAIRING_HOST_RESUME_MAX_MS = 7 * 24 * 3600_000;
  * limit is CPU time, not time spent awaiting D1, so a lapsed holder may still reach pairHost. What keeps a host in one
  * fleet is fleet_hosts.host, a global key that pairHost inserts only where it is absent. */
 export const PAIRING_CLAIM_MS = 60_000;
-/** A host-pair approval's sign-in age at the claim: the core's own (freshAuth's AUTH_MS, 5 minutes). */
-const AUTH_FRESH_MS = 5 * 60_000;
+/** A host-pair approval's sign-in age at the claim: the core's own (freshAuth's AUTH_MS, 15 minutes). */
+export const AUTH_FRESH_MS = 15 * 60_000;
 /** A pairing request's body cap. */
 export const PAIRING_BODY_MAX = 4096;
 /** An approval's body: a person's approval and the host's certificate, each one signed object. Fixed, not SIGNED_MAX:

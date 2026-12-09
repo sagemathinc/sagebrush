@@ -601,7 +601,7 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   // (fresh_ms is the core's own freshness: an entry signed in exactly fresh_ms ago is accepted by the core's chain rule,
   // one signed in a millisecond earlier is stale_auth)
   const fresh = r.json?.fresh_ms;
-  ok(fresh === 300_000, "P-11: fresh_ms 300000", fresh);
+  ok(fresh === 900_000, "P-11: fresh_ms 900000 (15 minutes)", fresh);
   const f = await fleetOf().init();
   const g = await core.seal("sb.device-chain.v1", f.sN, f.body("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(f.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(f.R.raw) } }), f.N);
   const apply = (now) => core.applyChainEntry(null, g, { aud: AUD, fleet: f.fleet, now, checkAuthTime: true }).then(() => "ok", (e) => e.code);

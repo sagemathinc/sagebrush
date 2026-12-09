@@ -20,7 +20,7 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
 // ---- the mirror: the upstream commit and each file's sha256 there (a new upstream version means new pins, reviewed)
-const UPSTREAM = "db2e21f9204fa8504178597cd7c7d34f5faf6b73";
+const UPSTREAM = "62b17bdefa010b9fa059bbccd883a38e2782b290";
 const PINS = {
   "core/agent-bounds.mjs": ["lib/fleet/core/agent-bounds.mjs", "a74ea70c01581f2d0d5e3a09e98307d9ff6fcd96464d8a87888afc6a99314d50"],
   "core/bytes.mjs": ["lib/fleet/core/bytes.mjs", "be5c199fcadf375336c49dae692fce6af96644af6f98b11161a4fb0d65eaaf6b"],
@@ -29,7 +29,7 @@ const PINS = {
   "core/canon.mjs": ["lib/fleet/core/canon.mjs", "d9b7831f6772f6010689ecb74a8727280470e8e1437a2166fc0fd6b1728f08e8"],
   "core/canonical.mjs": ["lib/fleet/core/canonical.mjs", "29b1040b0b49d1073cfac75ab4d343644cb3332d3e81c188f387f1c1001a6fe0"],
   "core/chain-service.mjs": ["lib/fleet/core/chain-service.mjs", "1b9313a4b326bd153a3901fc842d9b2ffce080bc5cee9945cc3122de609d4fec"],
-  "core/chain.mjs": ["lib/fleet/core/chain.mjs", "d5e04ac18ff49efcde1f66f1d3b4bbd7db0b921add4e470c823fb0f055b850d0"],
+  "core/chain.mjs": ["lib/fleet/core/chain.mjs", "398ec776b28694a0227ba465fea37a74707ccce1c8b7b6f7446a6d3499922701"],
   "core/crypto.mjs": ["lib/fleet/core/crypto.mjs", "34d85de82f75c4bbae276d7fb24fddce0b8fd576825298fbe452535db12557b4"],
   "core/ed25519.mjs": ["lib/fleet/core/ed25519.mjs", "63420ae7dd5f17d159e56bc3a0ad91a3e96269a7eedf56196da2599a3a05c4ad"],
   "core/envelope.mjs": ["lib/fleet/core/envelope.mjs", "76dbb7e61427d1c93bab90707ba00107ebc5536a5c984f1cc1be0ae5d5bdf5fe"],
@@ -48,7 +48,7 @@ const PINS = {
   "core/schemas.mjs": ["lib/fleet/core/schemas.mjs", "871a9e3278d9312d82eb4871fc267e204bb5df7af587a3d1f1005571724135d1"],
   "core/sealed.mjs": ["lib/fleet/core/sealed.mjs", "bd9d9843486dd5a70061bc30c4db2defaa1afbada4fdaa52401361d53ba52fb5"],
   "core/source-rate.mjs": ["lib/fleet/core/source-rate.mjs", "a289ba01df6f8c9d25c0b51cba86d3f033bf94c5710a321b00498df199ab87b3"],
-  "core/verify.mjs": ["lib/fleet/core/verify.mjs", "4380fd341c633ecadd69ac6cc3066f608c5360a312d301d7d5d8ace5989bff1c"],
+  "core/verify.mjs": ["lib/fleet/core/verify.mjs", "a6a4388622a1800d455a44aa92aab3ba41fc4548eabbb7e4af30283838a18778"],
   "core/webcrypto.mjs": ["lib/fleet/core/webcrypto.mjs", "4d5cad6661951bd2800bea78892a1df6acc48ec493104de1607db174ef114799"],
   "channel/frames.mjs": ["lib/fleet/channel/frames.mjs", "8e2b278ff987e18036d68f415b28fc55277cc6b973875ba692c7ffaea2e230bd"],
   "channel/link.mjs": ["lib/fleet/channel/link.mjs", "2ecf856a492862de274ab2ee0fe07e056c037183cf6f1dd33eca5d151064ea5c"],
