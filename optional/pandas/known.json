@@ -492,6 +492,11 @@
       "reason": "this argument of a supported method is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
+      "case": "param.DataFrame.mean-axis1-str",
+      "message": "pandas.DataFrame.mean(axis=1) of a non-numeric column is not in Sagebrush's pandas 0.x subset",
+      "reason": "the row-wise mean is of int, float and bool columns only; with a str, object, category or datetime column it raises before any work (pandas raises TypeError for a str one)"
+    },
+    {
       "case": "param.sample-frac",
       "message": "pandas.Series.sample(frac=, replace=, weights=, axis=, ignore_index=) is not in Sagebrush's pandas 0.x subset",
       "reason": "this argument of a supported method is outside M1's frozen support table (plan r7 C4); it raises before any work"
