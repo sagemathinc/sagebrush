@@ -125,7 +125,9 @@ const held = await run(control);
 //  be right, everywhere. The control only shows the test can see the hang, so where it isn't reproduced its checks
 //  are skipped and said so, never failed (William, Dec 8: a test must not depend on the exact browser))
 const reproduced = held.paths[0] === "/" && !held.paths.includes("/mod.js");
-const ifHeld = (c, what) => (reproduced ? ok(c, what) : console.log("SKIP " + what + " (the control's hang is not reproduced with this browser and machine)"));
+let skipped = 0;
+const ifHeld = (c, what) => (reproduced ? ok(c, what) : (skipped++, console.log("SKIP " + what + " (the control's hang is not reproduced with this browser and machine)")));
+if (!reproduced) skipped++;
 console.log(reproduced ? "ok   the control (the body left unread) holds the server, the import's request with it: " + JSON.stringify(held.paths.slice(0, 6))
   : "SKIP the control did not hold the server here (this browser or machine took in the unread body): " + JSON.stringify(held.paths.slice(0, 6)));
 // (the diagnosis: the page's own fetch, answered, its body never read in the control and cancelled in the block)
@@ -157,5 +159,6 @@ ok(html.split("__sbSelftestHeld").length === 3, "the diagnosis is defined once a
 ok(fixed.refused === "rejected TypeError" && page(fixed.held, CLOSED).endsWith(", not answered"),
   `a fetch to a closed port still rejects through the wrapper and is listed as not answered: ${fixed.refused}; ${JSON.stringify(page(fixed.held, CLOSED))}`);
 reports.close();
-console.log(failures ? `${failures} FAILED` : "all passed");
+// (the skips counted in the last line, so a control that runs nowhere is noticed)
+console.log((failures ? `${failures} FAILED` : "all passed") + (skipped ? `, ${skipped} control checks SKIPPED (the hang not reproduced here)` : ""));
 process.exit(failures ? 1 : 0);
