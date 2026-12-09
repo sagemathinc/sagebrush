@@ -203,8 +203,9 @@ const texOf = (d: Directive) => {
 // a CommonMark HTML block's start (its kinds 1, 2 and 6; 7, an element alone on its line, only after a blank line or
 // at the start), and its end: kind 1 and 2 at their closers, the others at a blank line
 const HTML_RAW = /^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)/i, HTML_COMMENT = /^ {0,3}<!--/;
-// (CommonMark's HTML blocks 3 to 5, as the renderer (Marked) has them: a processing instruction, a declaration, CDATA)
-const HTML_SPECIAL = /^ {0,3}<(\?|!\[CDATA\[|![A-Za-z])/, SPECIAL_END: Record<string, RegExp> = { "?": /\?>/, "![CDATA[": /\]\]>/ };
+// (CommonMark's HTML blocks 3 to 5, as myst-parser (markdown-it) has them: a processing instruction, a declaration (an
+// upper-case letter after "<!"), CDATA; each may close on its own first line, "<?>" too)
+const HTML_SPECIAL = /^ {0,3}<(\?|!\[CDATA\[|![A-Z])/, SPECIAL_END: Record<string, RegExp> = { "?": /\?>/, "![CDATA[": /\]\]>/ };
 const HTML_BLOCK = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/;
 
@@ -249,7 +250,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         const tag = HTML_RAW.test(line) ? /<(\w+)/.exec(line)![1].toLowerCase() : "";
         const end = tag ? new RegExp(`</${tag}>`, "i") : HTML_COMMENT.test(line) ? /-->/ : sp ? SPECIAL_END[sp[1]] ?? />/ : /^$/;
         // (one that closes on its own first line ends there)
-        if (end.source === "^$" || !end.test(line.replace(/^ {0,3}<(?:!--|\?|!\[CDATA\[|!|\w+)/, ""))) html = end;
+        if (end.source === "^$" || !end.test(sp ? line.replace(/^ {0,3}</, "") : line.replace(/^ {0,3}<(?:!--|\w+)/, ""))) html = end;
         pos = next;
         blank = false;
         continue;

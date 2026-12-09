@@ -120,6 +120,28 @@ test("#5505 review: a plain chapter's front matter, a bad escape, and raw HTML b
   assert.deepEqual(await shown(`# a\n<?x ?>\n\n${eqlem("eq-a")}`), ["(2)", "Lemma 2"]);
 });
 
+test("#5505 review 2: a later \"---\", a lower-case declaration and \"<?>\" hide nothing", async () => {
+  const eqlem = (k: string) => `\`\`\`{math}\n:label: ${k}\nx\n\`\`\`\n\n` + lemma(`lem-${k}`);
+  const toc = "format: jb-book\nroot: a\nchapters:\n- file: b\n";
+  const b = MYST_FM + "# b\n" + eqlem("eq-b");
+  const shown = async (a: string) => {
+    const book = await bookOf({ "_toc.yml": toc, "a.md": a, "b.md": b }, "b.ipynb");
+    return ["eq-b", "lem-eq-b"].map((l) => book.labels.get(l)?.display);
+  };
+  // (horizontal rules after a code sample: not front matter, so the sample stays a sample)
+  const sample = "# A\n\n````markdown\nsample\n" + eqlem("eq-a") + "````\n\n---\n\nA short break.\n\n---\n";
+  assert.deepEqual(await shown(sample), ["(1)", "Lemma 1"]);
+  // (a {math} with a "---" options block, then a lemma: both count)
+  const opts = "# A\n\n```{math}\n---\nlabel: eq-a\n---\nx\n```\n\n" + lemma("lem-a");
+  assert.deepEqual(await shown(opts), ["(2)", "Lemma 2"]);
+  // (markdown-it's declaration block wants an upper-case letter; "<?>" closes on its own line)
+  for (const o of ["<!doctype x", "<?>"]) {
+    const body = `# A\n\n${o}\n\n${eqlem("eq-a")}\n>\n`;
+    assert.deepEqual(await shown(MYST_FM + body), ["(2)", "Lemma 2"], "MyST " + o);
+    assert.deepEqual(await shown(body), ["(2)", "Lemma 2"], "plain " + o);
+  }
+});
+
 test("B1307 #6: a quoted YAML label names its equation", () => {
   for (const q of ["'eq-a'", '"eq-a"']) {
     const { html } = one(`\`\`\`{math}\n---\nlabel: ${q}\n---\nx\n\`\`\`\n\nSee {eq}\`eq-a\`.\n`);

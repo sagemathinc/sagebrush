@@ -184,7 +184,8 @@ const sha = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.dige
 // A plain chapter's body: after its front matter as myst-parser (markdown-it's front-matter rule) reads it: a byte-order
 // mark before it, a first line of three or more dashes (trailing blanks allowed), up to a line of dashes or "..."
 const PLAIN_FM = /^\uFEFF?-{3,}[ \t]*\n[^]*?^(?:-{3,}|\.{3})[ \t]*(?:\n|(?![^]))/m;
-const plainBody = (t: string) => t.slice(PLAIN_FM.exec(t)?.[0].length ?? 0).replace(/^\uFEFF/, "");
+// (only at the file's start: a later "---" is a rule or a directive's options, never front matter)
+const plainBody = (t: string) => { const m = PLAIN_FM.exec(t); return t.slice(m?.index === 0 ? m[0].length : 0).replace(/^\uFEFF/, ""); };
 
 /** The book `cap`'s folder is, built one chapter at a time; null if stopped (another document opened: `signal`, or
  * the capability not live), refused if its TOC isn't read or it's past a bound. */
