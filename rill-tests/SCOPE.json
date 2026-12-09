@@ -9,6 +9,7 @@
   "rill-tests/access/test_4.R",
   "rill-tests/dplyr/test_1.R",
   "rill-tests/dplyr/test_2.R",
+  "rill-tests/dplyr/test_3.R",
   "rill-tests/dplyr/test_4.R",
   "rill-tests/args/test_1.R",
   "rill-tests/arith/test_2.R",

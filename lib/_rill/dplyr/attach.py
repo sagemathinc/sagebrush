@@ -21,7 +21,7 @@ from ..frames import _pick_reservation, is_df, nrow_of
 from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import index_tbl_df, print_tbl_df
 from .rlang import RlangError
-from .frame import TBL_CLASS, columns, like, take, tibble_of
+from .frame import TBL_CLASS, classed, columns, like, take, tibble_of
 from .mask import Dot, Mask, deparse_arg, evaluate, pronoun_get
 from .tidyselect import SelectError, select_columns
 
@@ -90,6 +90,8 @@ def _recycled(v, n, hold=None):
 @_trampolined
 def filter_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "filter")
+    if classed(data, "grouped_df"):
+        return groups.grouped_filter(sess, call, data, dots)
     n = nrow_of(data)
     # (the whole peak, admitted before anything is built, as d[rows, , drop = FALSE] admits it: the copy of up to
     # n rows, the row mask and the row positions; each condition's own value is its expression's)
@@ -119,7 +121,17 @@ def select_(sess, call, args):
         chosen = select_columns(sess, dots, names)
     except SelectError as err:
         raise RlangError(err.message, call, "select")
-    return like(data, [(new, cols[i][1]) for new, i in chosen], nrow_of(data))
+    keep = groups.group_vars_of(data)
+    if keep:
+        # (a grouped tibble keeps its grouping columns, first, and says which it added; a renamed one is grouped
+        # under its new name)
+        missing = [k for k in keep if names.index(k) not in [i for _, i in chosen]]
+        if missing:
+            sess.write_err("Adding missing grouping variables: %s\n" % ", ".join("`%s`" % k for k in missing))
+            chosen = [(k, names.index(k)) for k in missing] + chosen
+        keep = [next(new for new, i in chosen if i == names.index(k)) for k in keep]
+    out = like(data, [(new, cols[i][1]) for new, i in chosen], nrow_of(data))
+    return groups.regroup(out, keep) if keep else out
 
 
 # ---------------------------------------------------------------- mutate()
@@ -127,17 +139,21 @@ def select_(sess, call, args):
 @_trampolined
 def mutate_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "mutate")
+    if classed(data, "grouped_df"):
+        return groups.grouped_mutate(sess, call, data, dots)
     with contextlib.ExitStack() as hold:
-        return _mutated(sess, call, data, dots, hold)
+        return mutate_columns(sess, call, data, dots, "mutate", hold)
 
 
-def _mutated(sess, call, data, dots, hold):
+def mutate_columns(sess, call, data, dots, verb, hold=None):
+    """data with the columns dots make, as mutate() makes them (group_by() and count() make theirs so too).  With
+    `hold`, the recycled columns' reservations stay open until the caller's result is built (_recycled)."""
     n = nrow_of(data)
     mask = Mask(columns(data))
     for name, e in dots:
         if name in (".by", ".keep", ".before", ".after"):
             raise NotSupported("mutate(%s =)" % name)
-        v = evaluate(sess, mask, e, "mutate", call, name)
+        v = evaluate(sess, mask, e, verb, call, name)
         col = name if name is not None else deparse_arg(e)
         if v is NULL:
             mask.drop(col)
@@ -195,7 +211,9 @@ def _arranged(sess, call, data, dots, n):
         # (reverse=True keeps equal keys in their order, as dplyr's does)
         present.sort(key=lambda i: key[i], reverse=descending)
         order = present + absent
-    return like(data, [(k, take(c, order)) for k, c in columns(data)], n, order)
+    out = like(data, [(k, take(c, order)) for k, c in columns(data)], n, order)
+    # (a grouped tibble is sorted ignoring its groups, then grouped again)
+    return groups.regroup_like(data, out) if classed(data, "grouped_df") else out
 
 
 def desc_(sess, call, args):
@@ -347,11 +365,24 @@ ENTRIES = {
     "as_tibble": as_tibble_,
 }
 
-from . import vecs
+from . import glimpse, groups, vecs
 ENTRIES.update(vecs.ENTRIES)
+ENTRIES.update({
+    "group_by": _trampolined(groups.group_by_steps),
+    "ungroup": groups.ungroup_,
+    "group_vars": groups.group_vars_,
+    "summarise": _trampolined(groups.summarise_steps),
+    "summarize": _trampolined(groups.summarise_steps),
+    "count": _trampolined(groups.count_steps),
+    "tally": _trampolined(groups.tally_steps),
+    "n": groups.n_,
+    "n_distinct": groups.n_distinct_,
+    "glimpse": glimpse.glimpse_,
+})
 
 METHODS = {
     "print.tbl_df": print_tbl_df,
+    "print.grouped_df": print_tbl_df,
     "[.tbl_df": index_tbl_df,
     "$.rlang_data_pronoun": pronoun_get,
     "[[.rlang_data_pronoun": pronoun_get,

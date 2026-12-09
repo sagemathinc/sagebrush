@@ -4001,3 +4001,39 @@ print(json.dumps(r))
   for (const k of Object.keys(want)) want[k + " open"] = 0;
   assert.deepEqual(got, want);
 });
+
+// dplyr's grouping and n_distinct() reserve their peak before building it (design/rill.md §8.5): at a 1 MiB
+// allowance, 10,000 groups are refused, and with room each possible group is reserved (CPython's tracemalloc
+// measured 4.2 MB for this split against the 5.6 MB reserved).
+test("dplyr: group_by(), count() and n_distinct() reserve their peak before building", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill.eval import Session
+from _rill.parse import parse
+import _memguard
+s = Session(lambda t: None, lambda t: None)
+for src in ("library(dplyr, warn.conflicts = FALSE)", "df <- data.frame(g = seq_len(10000L))"):
+    s.evaluate(parse(src)[0])
+mem._allowance = lambda: ((1 << 20) - mem.open_bytes(), None)
+out = []
+for src in ("group_by(df, g)", "count(df, g)", "n_distinct(df$g)"):
+    try:
+        s.evaluate(parse(src)[0])
+        out.append("admitted")
+    except _memguard.SagebrushMemoryError:
+        out.append(mem.open_bytes())
+from _rill.dplyr import groups
+mem._allowance = lambda: (1 << 40, None)
+reserved = []
+real = mem.Reservation.__enter__
+def spy(self):
+    reserved.append(self.nbytes)
+    return real(self)
+mem.Reservation.__enter__ = spy
+df = s.evaluate(parse("df")[0])
+split = groups.split_rows(df, ["g"])
+print(json.dumps([out, len(split), max(reserved) >= 10000 * groups.GROUP_BYTES]))
+`);
+  assert.deepEqual(got, [[0, 0, 0], 10000, true]);
+});
