@@ -147,8 +147,13 @@ export async function openTemplate(host: Host): Promise<void> {
     drawNote();
   }
   // (an outline in the notebook's metadata this code can't read, as the metadata is now: said whatever else the note
-  // says, a write under way or why one failed with it, until one this code can read replaces it)
-  const unread = () => { const r = readOutline(doc().metadata); return r && "error" in r ? `The saved outline couldn't be read (${r.error}); Save outline replaces it.` : null; };
+  // says, a write under way or why one failed with it, until one this code can read replaces it; the metadata read only
+  // while the page shows this dialog's document, another one's is not this outline's)
+  let unreadable = found.error ?? null;
+  const unread = () => {
+    if (docOf(nb) === mine) { const r = readOutline(doc().metadata); unreadable = r && "error" in r ? r.error : null; }
+    return unreadable ? `The saved outline couldn't be read (${unreadable}); Save outline replaces it.` : null;
+  };
   const withUnread = (text: string, keep: boolean) => { const u = unread(); return !u ? text : keep && text ? `${text} ${u}` : u; };
   function drawNote() {
     const o = outline();
