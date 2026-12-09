@@ -66,3 +66,8 @@ print(h(torch.linspace(-0.0, -0.0, 4, dtype=torch.float64)), h(torch.linspace(-0
 print(h(torch.linspace(0.1 + 0.2j, 1.7 - 0.9j, 7, dtype=torch.complex64)))
 print(h(torch.linspace(0.1 + 0.2j, 1.7 - 0.9j, 6, dtype=torch.complex128)))
 print(h(torch.linspace(-300.25, 271.5, 23, dtype=torch.float64)))
+# integer linspace: the bounds cast (wrapped) to the dtype first, then the double kernel, truncated
+print(torch.linspace(-3, 3, 7, dtype=torch.uint8).tolist(), torch.linspace(250, -5, 11, dtype=torch.uint8).tolist())
+print(torch.linspace(-3, 3, 100, dtype=torch.int64).tolist()[30:36], torch.linspace(-3.0, 3.0, 100, dtype=torch.int8)[66].item())
+print(torch.linspace(-10, 10, 61, dtype=torch.int64).tolist()[18:43:3], torch.linspace(3, -3, 100, dtype=torch.int32)[33].item())
+print(torch.linspace(-2 ** 31, 2 ** 31 - 1, 9, dtype=torch.int32).tolist())
