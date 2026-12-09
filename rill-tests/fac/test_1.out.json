@@ -107,6 +107,12 @@
    "status": 1,
    "stderr": "Error in `[<-.factor`(f, 2, \"z\") : \n  argument \"value\" is missing, with no default\nCalls: [<- -> [<-.factor -> is.factor\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "subassign-factor-empty-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a b\n[1] b b\nLevels: a b\n"
   }
  ],
  "file": "rill-tests/fac/test_1.R",

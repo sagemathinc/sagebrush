@@ -47,9 +47,10 @@ def class_value(sess, x, value, call, double=False):
     fitted here is refused."""
     if isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("[<-", "[[<-") and \
             (not call.args or call.args[-1][0] != "value") and \
-            any(has_class(x, c) for c in ("factor", "Date", "difftime")):
-        # (called by name with the value unnamed: R's method has no value, "argument "value" is missing, with no
-        # default", under the method's call, not fitted)
+            any(has_class(x, c) for c in (("factor",) if call.fn.name == "[[<-" else ("factor", "Date", "difftime"))):
+        # (called by name with the value unnamed, where R has a method, `[<-` of a factor, Date or difftime and `[[<-`
+        # of a factor: its value is missing, "argument "value" is missing, with no default", under the method's
+        # call, not fitted; `[[<-` of a Date or difftime is R's default, which takes the value by position)
         raise NotSupported("[<- of a classed value called by name without value =")
     if double and (has_class(x, "Date") or has_class(x, "difftime")):
         # ([[<- has no Date or difftime method: the value is taken as its numbers, unconverted, as R 4.5.3's default

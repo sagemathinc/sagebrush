@@ -162,6 +162,10 @@ def _assign_empty(x, i, v, call):
             raise RError("replacement has length zero", call)
         # (a logical subscript longer than x still grows it, with NA: x[c(FALSE, FALSE, FALSE, FALSE)] <- NULL)
         grow = len(i.data) - n if isinstance(i, RVector) and i.type == "logical" and len(i.data) > n else 0
+        if not grow and x.attrs and "class" in x.attrs:
+            # (a classed x, nothing replaced: as it was, its class's method converting the value first, R 4.5.3:
+            # f[0] <- character(0) leaves the factor)
+            return x
         if rtype == x.type and not grow:
             return x
         data = list(x.data) if rtype == x.type else _coerce(x, rtype)

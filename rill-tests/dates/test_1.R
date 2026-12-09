@@ -505,3 +505,7 @@ d <- difftime(as.Date(5:6), as.Date(1), units = "mins"); d[[1]] <- 3; d
 d <- as.Date(1:2); d[[1]] <- "1971-01-01"; d
 #-- subassign-date-by-name-refused
 d <- as.Date(1:2); `[<-`(d, 2, 5)
+#-- subassign2-date-difftime-by-name
+d <- as.Date(1:2); as.integer(`[[<-`(d, 1, 9)); `[[<-`(d, 1, 9)
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); `[[<-`(dt, 1, 9)
+d <- as.Date(1:2); `[<-`(d, 2, value = 5)

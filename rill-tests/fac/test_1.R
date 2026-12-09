@@ -70,3 +70,6 @@ f <- factor(c("a", "b")); f[1] <- NA_real_; f
 f <- factor(c("a", "b")); f[1:2] <- c(x = "a", y = "z"); f
 #-- subassign-factor-by-name-refused
 f <- factor(c("a", "b")); `[<-`(f, 2, "z")
+#-- subassign-factor-empty-value
+f <- factor(c("a", "b")); f[0] <- character(0); f
+f <- factor(c("a", "b")); `[[<-`(f, 1, value = "b")
