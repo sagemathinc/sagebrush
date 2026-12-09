@@ -20,12 +20,12 @@ let failures = 0;
 const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 
 // ---- the mirror: the upstream commit and each file's sha256 there (a new upstream version means new pins, reviewed)
-const UPSTREAM = "2b9a9fafaab0cda9ddf2033f22649786fac8d070";
+const UPSTREAM = "db2e21f9204fa8504178597cd7c7d34f5faf6b73";
 const PINS = {
   "core/agent-bounds.mjs": ["lib/fleet/core/agent-bounds.mjs", "a74ea70c01581f2d0d5e3a09e98307d9ff6fcd96464d8a87888afc6a99314d50"],
   "core/bytes.mjs": ["lib/fleet/core/bytes.mjs", "be5c199fcadf375336c49dae692fce6af96644af6f98b11161a4fb0d65eaaf6b"],
   "core/candidates-service.mjs": ["lib/fleet/core/candidates-service.mjs", "7785ada46bb377eb85d47cd5184f6db493e7c28ee2a2992b0ff24faac63e9378"],
-  "core/candidates.mjs": ["lib/fleet/core/candidates.mjs", "727e12180b8f3c550959016b5fd1a4429e8df71f5f51db9483a71a1cb0c2516e"],
+  "core/candidates.mjs": ["lib/fleet/core/candidates.mjs", "a0f2c3bbe3ca9c9b9ad3bc01269d861113ec6f8da0011807f75f8224e56db312"],
   "core/canon.mjs": ["lib/fleet/core/canon.mjs", "d9b7831f6772f6010689ecb74a8727280470e8e1437a2166fc0fd6b1728f08e8"],
   "core/canonical.mjs": ["lib/fleet/core/canonical.mjs", "29b1040b0b49d1073cfac75ab4d343644cb3332d3e81c188f387f1c1001a6fe0"],
   "core/chain-service.mjs": ["lib/fleet/core/chain-service.mjs", "1b9313a4b326bd153a3901fc842d9b2ffce080bc5cee9945cc3122de609d4fec"],
@@ -57,7 +57,7 @@ const PINS = {
   "channel/crypto-noble.mjs": ["lib/fleet/channel/crypto-noble.mjs", "05d47a26b64212c54836444bf4b1b5352168167f0065c477c92330f5891a517e"],
   "channel/prologue.mjs": ["lib/fleet/channel/prologue.mjs", "8731f4210846d676da21ebf83679ffa0090784cf4db7f75cbbb94efcfe69c62b"],
   "channel/streams.mjs": ["lib/fleet/channel/streams.mjs", "0e31da039366df13e89bdf097485af3639ecba9b95c25c6a508d465972b66fed"],
-  "client/web-channel.mjs": ["lib/fleet/client/web-channel.mjs", "973e1c5b23ea67b4ea29cd04d8b93943ed53890c7fe08a8d3669a155f7638ba5"],
+  "client/web-channel.mjs": ["lib/fleet/client/web-channel.mjs", "0a8f9a9fe196971208110cbe90bb3042923ce283b92873a9e950ad221b24f45a"],
   "fleet.schema.json": ["schema/fleet/fleet.schema.json", "d7ef3d26514f6bf0c8f5833ed4f5a5f98e56982faf7df060f9965be8de171172"],
   "reasons.json": ["schema/fleet/reasons.json", "2554649100dd0bcbaee264bc4ab8476072e57511afb17c566ad3d38773b7b793"],
   "fleet-fixtures.json": ["test/fixtures/fleet-fixtures.json", "322175ed2342a5457145fbc9b44b0e40986a4e4edc7204884623b91feff69eb8"],
@@ -198,15 +198,17 @@ const coreUsers = (webDir) => {
     const inCore = p.startsWith(coreDir + "/") && p.endsWith(".mjs");
     const verifier = relative(webDir, p) === join("workspace", "fleet-verify.ts");
     const channel = relative(webDir, p) === join("workspace", "fleet-channel.ts");
+    // (this browser's device key and its fleet genesis, createFleet: through fleet/install.ts only, reviewed with it)
+    const device = relative(webDir, p) === join("workspace", "fleet-device.ts");
     // (the site's one recovery derivation, shared by both cores: pure, by named imports of the core's pure functions)
     const siteRecovery = relative(webDir, p) === join("workspace", "site-recovery.mjs");
-    if ((/fleet\/core/.test(t) && !((inCore && coreImportOk(t)) || (siteRecovery && coreImportOk(t, "\\./")))) || (/fleet\/install/.test(t) && !p.startsWith(e2eDir + "/") && !verifier && !channel)) out.push(relative(webDir, p));
+    if ((/fleet\/core/.test(t) && !((inCore && coreImportOk(t)) || (siteRecovery && coreImportOk(t, "\\./")))) || (/fleet\/install/.test(t) && !p.startsWith(e2eDir + "/") && !verifier && !channel && !device)) out.push(relative(webDir, p));
   } };
   scan(webDir);
   return out;
 };
 const users = coreUsers(web);
-ok(users.length === 0, "N-1: only e2e/, the verifier (fleet-verify.ts), the host channel (fleet-channel.ts) and the site recovery derivation (site-recovery.mjs) use the fleet core (trees under their own licence aside): page modules through fleet/install.ts, e2e/core/'s and site-recovery.mjs's pure modules by named imports of the core's pure functions, never an installer", users);
+ok(users.length === 0, "N-1: only e2e/, the verifier (fleet-verify.ts), the host channel (fleet-channel.ts), the device key's createFleet (fleet-device.ts) and the site recovery derivation (site-recovery.mjs) use the fleet core (trees under their own licence aside): page modules through fleet/install.ts, e2e/core/'s and site-recovery.mjs's pure modules by named imports of the core's pure functions, never an installer", users);
 // (and only the fleet pages reach the verifier: /agents/fleet/'s page.ts, read only, reviewed with it. Any other page
 //  module naming it is reported. The scan covers fleet/ too, its own installer included: only the byte-pinned mirror
 //  files, PINS, are left out)

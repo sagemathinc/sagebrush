@@ -42,3 +42,21 @@ test("the browser interim (ruling d): master's LU caps are registered to D0, and
   // for js-heap and js-arraybuffer in the browser, deletes them and this test with them)
   assert.ok(caps.every(([k]) => /:: (_legacy_lu|) ::/.test(k)), JSON.stringify(caps.map(([k]) => k)));
 });
+
+test("MATLAB's dense lu, det and eigs' shift-invert on the engine's LU: bit for bit below 256 rows, engine/nd's within 1e-13 from 256 (test/matlab_dense_lu_cases.py)", () => {
+  const r = spawnSync(process.execPath, [CLI, TEST + "matlab_dense_lu_cases.py"], { encoding: "utf8", timeout: WALL(600000) });
+  assert.equal(r.stderr, "");
+  assert.equal(r.status, 0);
+  const lines = r.stdout.trim().split("\n");
+  assert.ok(lines.every((l) => l.startsWith("ok ")), r.stdout);
+  assert.equal(lines.length, 6, r.stdout);
+});
+
+test("MATLAB's rcond and the close-to-singular warning on the engine's LU: the estimate bit for bit at every size, near eps included (test/matlab_rcond_cases.py)", () => {
+  const r = spawnSync(process.execPath, [CLI, TEST + "matlab_rcond_cases.py"], { encoding: "utf8", timeout: WALL(600000) });
+  assert.equal(r.stderr, "");
+  assert.equal(r.status, 0);
+  const lines = r.stdout.trim().split("\n");
+  assert.ok(lines.every((l) => l.startsWith("ok ")), r.stdout);
+  assert.equal(lines.length, 4, r.stdout);
+});

@@ -262,14 +262,17 @@ def _read_local(root_fd, raw, size, sha256):
 def _row(root_fd, raw, sha256, fid, snapshot=False, revision=None):
     """The base row for the file fs-sync just wrote at `raw`: `sha256` (what is in sync on both sides) with the stat key
     of the bytes read back there and found to be exactly those (the scan's bounded reader, its identity checked), so
-    the next scan's shortcut never pairs a key with bytes it didn't hash. If they aren't (changed already) or can't be
-    read, the row has no key (ino 0 matches no file), and the next scan hashes the file."""
+    the next scan's shortcut never pairs a key with bytes it didn't hash. If they aren't (changed already), can't be
+    read, or its timestamps are too close to the read to rule out a same-tick edit after it (scan.racy: always, for a
+    file just written), the row has no key (ino 0 matches no file), and the next scan hashes the file."""
     folders, name = _split(raw)
     try:
         d = M.open_dir(root_fd, folders)
         try:
+            t0 = S._now(d)              # (on the folder's own filesystem's clock, before the read-back)
             st = os.stat(name, dir_fd=d, follow_symlinks=False)
-            if stat.S_ISREG(st.st_mode) and st.st_size <= S.MAX_FILE_BYTES and S._hash(d, name, st) == sha256:
+            if (stat.S_ISREG(st.st_mode) and st.st_size <= S.MAX_FILE_BYTES
+                    and not S.racy(st.st_mtime_ns, st.st_ctime_ns, t0) and S._hash(d, name, st) == sha256):
                 return Row(sha256, st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev, fid, snapshot,
                            revision)
         finally:
@@ -280,7 +283,18 @@ def _row(root_fd, raw, sha256, fid, snapshot=False, revision=None):
 
 
 def _scan_row(loc, fid):
-    return Row(loc.sha256, loc.size, loc.mtime_ns, loc.ctime_ns, loc.ino, loc.dev, fid)
+    return Row(loc.sha256, *loc.recorded_key, fid)
+
+
+def _refresh_keys(plan, scan, base):
+    """The base's key for each file no step touched whose scanned bytes are the base's but whose recorded key isn't
+    its scanned one (none: it was racy when recorded, or it was touched since): the scan's key, once it isn't racy, so
+    the next scan's shortcut takes it instead of hashing the file at every run."""
+    stepped = {s.path for s in plan.steps} | {s.copy for s in plan.steps if s.copy}
+    rows = base.rows()
+    base.refresh_keys([(p, loc.sha256, loc.key) for p, loc in scan.files.items()
+                       if p not in stepped and p in rows and not loc.racy and rows[p].sha256 == loc.sha256
+                       and rows[p].key != loc.key])
 
 
 def _unlink(root_fd, folders, name):
@@ -656,6 +670,9 @@ def apply(plan, scan, listing, root_fd, ws, base, state_dir, local_dir, workspac
             report.outcomes.append(out)
             if step is last:
                 hold.release()
+        base.settle_keys()                              # (a base from before the racy rule: its keys dropped)
+        if not report.stopped:
+            _refresh_keys(plan, scan, base)
         base.flush()
         _hook(hooks, "after_base_commit", None)
     finally:
