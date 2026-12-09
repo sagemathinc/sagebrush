@@ -450,6 +450,12 @@ def _labels(ax, xlabel=None, ylabel=None):
 
 def _vector(data, x, name="x"):
     """The values to plot: data itself (a sequence or an array), or data's column x."""
+    a = _values(data, x)
+    return a[np.isfinite(a)]
+
+
+def _values(data, x):
+    """_vector's values before its missing ones are left out."""
     if x is None:
         v = data
     elif data is None:
@@ -460,8 +466,7 @@ def _vector(data, x, name="x"):
         v = data[x]
     else:
         v = x
-    a = np.asarray(v, dtype=float).ravel()
-    return a[np.isfinite(a)]
+    return np.asarray(v, dtype=float).ravel()
 
 
 def _label(data, x):
@@ -520,8 +525,8 @@ def _edges(x, bins, binwidth, binrange, discrete):
     return np.asarray(bins, dtype=float)
 
 
-def _hist(x, edges, stat):
-    counts = np.histogram(x, bins=edges)[0].astype(float)
+def _hist(x, edges, stat, weights=None, cumulative=False):
+    counts = np.histogram(x, bins=edges, weights=weights)[0].astype(float)
     widths = np.diff(edges)
     # (seaborn normalizes by the values the bins count: those outside a binrange or explicit bins are left out; none
     # counted, NaN)
@@ -538,6 +543,9 @@ def _hist(x, edges, stat):
         h = counts / n / widths if n else np.full(counts.size, np.nan)
     else:
         raise ValueError("stat must be one of count, frequency, probability, proportion, percent, density")
+    if cumulative:
+        # (seaborn's running total after the normalization: of the bars' areas for density and frequency)
+        h = np.cumsum(h * widths if stat in ("density", "frequency") else h)
     return h, widths
 
 
@@ -595,17 +603,30 @@ def histplot(data=None, *, x=None, y=None, hue=None, weights=None, stat="count",
              element="bars", fill=True, shrink=1, kde=False, kde_kws=None, line_kws=None, thresh=0, pthresh=None,
              pmax=None, cbar=False, cbar_ax=None, cbar_kws=None, palette=None, hue_order=None, hue_norm=None,
              color=None, log_scale=None, legend=True, ax=None, **kwargs):
-    for name, value in (("y", y), ("hue", hue), ("weights", weights), ("log_scale", log_scale)):
+    for name, value in (("y", y), ("hue", hue), ("log_scale", log_scale)):
         if value is not None:
             raise _unsupported("histplot(%s=...)" % name)
-    if cumulative or element != "bars" or not fill or multiple != "layer":
-        raise _unsupported("histplot's cumulative, element, fill and multiple options")
-    v = _vector(data, x)
+    if element != "bars" or not fill or multiple != "layer":
+        raise _unsupported("histplot's element, fill and multiple options")
+    if kde and (weights is not None or cumulative):
+        raise _unsupported("histplot(kde=True) with weights or cumulative")
+    if weights is None:
+        v, wv = _vector(data, x), None
+    else:
+        v, wv = _values(data, x), _values(data, weights)
+        if v.size != wv.size:
+            raise ValueError("histplot: x has %d values and weights %d" % (v.size, wv.size))
+        # (seaborn leaves out the rows missing x or a weight)
+        keep = np.isfinite(v) & ~np.isnan(wv)
+        v, wv = v[keep], wv[keep]
     if ax is None:
         ax = plt.gca()
     color = _DEEP[0] if color is None else color
+    if wv is not None and isinstance(bins, str) and binwidth is None and not discrete:
+        # (seaborn bins weighted values with NumPy's histogram_bin_edges, which refuses a bin estimator for them)
+        raise TypeError("Automated estimation of the number of bins is not supported for weighted data")
     edges = _edges(v, bins, binwidth, binrange, bool(discrete))
-    h, widths = _hist(v, edges, stat)
+    h, widths = _hist(v, edges, stat, wv, bool(cumulative))
     left = edges[:-1] + (1 - shrink) / 2 * widths
     bar_kw = {"alpha": kwargs.pop("alpha", 0.75), "edgecolor": kwargs.pop("edgecolor", kwargs.pop("ec", "white"))}
     lw = kwargs.pop("linewidth", kwargs.pop("lw", None))

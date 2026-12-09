@@ -53,6 +53,43 @@ except MemoryError:
   assert.equal(out, "MemoryError\n");
 });
 
+test("seaborn: histplot's weights and cumulative bars, as seaborn 0.13.2 draws them (#4594)", () => {
+  // (the weights' sums in each bin, 3, 4 and 8, normalized as stat says, then their running total; x = 9 is past the
+  // last edge)
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import numpy as np, seaborn as sns, matplotlib.pyplot as plt
+x, w, b = [0, 1, 3, 7, 9], [2, 1, 4, 8, 16], [0, 2, 4, 8]
+def h(*a, **kw):
+    fig, ax = plt.subplots()
+    sns.histplot(*a, ax=ax, **kw)
+    print(np.round(ax._sns_layers[0]["h"], 9).tolist())
+h(x=x, weights=w, bins=b, cumulative=True)
+h(x=x, weights=w, bins=b)
+for stat in ("probability", "percent", "density", "frequency"):
+    h(x=x, weights=w, bins=b, cumulative=True, stat=stat)
+h(x=x, bins=b, cumulative=True)
+h({"a": [0, 1, float("nan"), 3, 7], "w": [2, 1, 5, float("nan"), 8]}, x="a", weights="w", bins=b, cumulative=True)
+print(np.round(sns.displot(x=x, weights=w, bins=b, cumulative=True).ax._sns_layers[0]["h"], 9).tolist())
+try:
+    sns.histplot(x=x, weights=w)
+except TypeError as e:
+    print("TypeError", e)
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "[3.0, 7.0, 15.0]",
+    "[3.0, 4.0, 8.0]",
+    "[0.2, 0.466666667, 1.0]",
+    "[20.0, 46.666666667, 100.0]",
+    "[0.2, 0.466666667, 1.0]",
+    "[3.0, 7.0, 15.0]",
+    "[2.0, 3.0, 4.0]",
+    "[3.0, 3.0, 11.0]",
+    "[3.0, 7.0, 15.0]",
+    "TypeError Automated estimation of the number of bins is not supported for weighted data",
+    "",
+  ].join("\n"));
+});
+
 test("seaborn: bar edges, marker edges, filled and unfilled shapes and line colors are drawn as seaborn's (final-round review)", () => {
   const out = execFileSync(process.execPath, [CLI, "-c", `
 import io, re, seaborn as sns, matplotlib.pyplot as plt
