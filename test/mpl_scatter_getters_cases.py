@@ -243,3 +243,33 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# alpha per point with listed colors: as many as the colors, or one color for them all (#4079)
+for kw in (dict(c=["red", "blue"], alpha=[0.4]), dict(c=["red", "blue"], alpha=[0.4, 0.5, 0.6]),
+           dict(c=[(1, 0, 0), (0, 0, 1)], alpha=np.array([0.4])), dict(c=np.array(["red", "blue"]), alpha=[0.4]),
+           dict(c=np.array(["red", "blue"]), alpha=[0.25, 0.75]), dict(c=["red"], alpha=[0.25, 0.75]),
+           dict(c="red", alpha=[0.25, 0.5, 0.75])):
+    try:
+        print("alpha count", rows(ax.scatter([1, 2], [3, 4], **kw).get_facecolors()))
+    except ValueError as e:
+        print("alpha count", type(e).__name__, e)
+# the alpha itself checked before its count (a Fraction is a number; an iterator, an empty list, one out of range, a
+# string or a 0-d array refused as set_alpha refuses them); 'none' is no color; a string array's gray levels one by one
+from fractions import Fraction
+for x, kw in (([0], dict(c=["red"], alpha=Fraction(1, 2))), ([0, 1], dict(c=np.array(["0.25", "0.75"]), alpha=[0.2, 0.8])),
+              ([0, 1, 2], dict(c=np.array(["0.25", "0.5", "0.75"]), alpha=[0.25])),
+              ([0, 1], dict(c=["red", "blue"], alpha=iter([0.25, 0.75]))), ([0, 1], dict(c="none", alpha=[0.25, 0.75])),
+              ([0, 1], dict(c=["red", "blue"], alpha=[])), ([0, 1], dict(c=["red", "blue"], alpha=[1.5])),
+              ([0, 1], dict(c=["red", "blue"], alpha="0.5")), ([0, 1], dict(c=["red", "blue"], alpha=np.array(0.4)))):
+    try:
+        print("alpha checked", rows(ax.scatter(x, x, **kw).get_facecolors()))
+    except (TypeError, ValueError) as e:
+        # (an iterator's refusal by its type alone)
+        print("alpha checked", type(e).__name__, "" if type(kw["alpha"]) is type(iter([])) else str(e)[:24])
+# a buffer's alphas (array('d'), bytearray) read as numbers; a 0-d string array of a number is the point's value, mapped
+from array import array
+for a in (array("d", [0.25, 0.75]), bytearray([0, 1])):
+    print("alpha buffer", rows(ax.scatter([0, 1], [0, 1], c=["red", "blue"], alpha=a).get_facecolors()))
+for kw in (dict(alpha=[0.25]), dict()):
+    zs = ax.scatter([0], [0], c=np.array("0.25"), **kw)
+    fig.canvas.draw()
+    print("c 0-d number string", zs.get_array().tolist(), rows(zs.get_facecolors()))
