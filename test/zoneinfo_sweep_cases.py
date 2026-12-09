@@ -64,6 +64,8 @@ for key in zones:
             row.append(at(z, d))
             row.append(utc(z, int((d - EPOCH).total_seconds())))
         lines.append(" ".join(row))
-    print(key, len(lines), "|", fmt((z.utcoffset(None), z.dst(None), z.tzname(None))))
+    # (the key as its repr: a header line always starts with a quote, whatever the key (one with a leading space is
+    #  valid), so the test counts the zones covered exactly)
+    print(repr(key), len(lines), "|", fmt((z.utcoffset(None), z.dst(None), z.tzname(None))))
     for line in lines:
         print(" ", line)
