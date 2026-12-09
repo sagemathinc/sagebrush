@@ -80,6 +80,7 @@ const expectedPython = {
     "python3 engine/py/test_poly_mul.py",
     "python3 engine/py/test_modular_forms.py",
     "python3 engine/py/test_cusp_hecke.py",
+    "python3 engine/py/test_zz_gcd.py",
   ],
   b: [
     "python3 engine/py/test_factor_callback.py",
