@@ -1,4 +1,9 @@
 {
+ "engine/bigint/tests/ntt_local_peak.rs :: bernoulli_table_within_its_bounds :: assert!(table_bytes(usize::MAX - 1).is_none() || table_bytes(usize::MAX - 1).unwrap() > 1 << 50); #0": {
+  "class": "none",
+  "owner": "bigint exact",
+  "reason": "test code: the Bernoulli table's bound at the largest n overflows to None or exceeds any ledger; refuses nothing itself"
+ },
  "engine/bigint/tests/ntt_local_peak.rs :: facade_gcd_calls_within_their_bound :: assert_eq!(gcd_call_peak_bytes(u64::MAX, 1), None); #0": {
   "class": "none",
   "owner": "bigint",

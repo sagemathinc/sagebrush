@@ -3919,6 +3919,14 @@ def sum(*args, **kw):
     return builtins.sum(*args, **kw)
 
 
+# bernoulli(n) from the engine (engine/bigint exact.rs, the table its zeta
+# values share) from this even n on: measured through the engine's JSON call
+# against the Akiyama-Tanigawa loop below (TIMING in the PR); the loop is
+# quadratic in n on numbers of n log n bits, the table's per-call cost is the
+# reply once made.
+_ENGINE_BERNOULLI_MIN = 32
+
+
 def bernoulli(n):
     """The Bernoulli number B_n (B_1 = -1/2).
 
@@ -3926,6 +3934,11 @@ def bernoulli(n):
 
         sage: [bernoulli(n) for n in range(7)]
         [1, -1/2, 1/6, 0, -1/30, 0, 1/42]
+
+    From n = 32 on, the engine's (its Bernoulli table, made once)::
+
+        sage: bernoulli(100).denominator(), bernoulli(1000).denominator()
+        (33330, 342999030)
     """
     n = int(n)
     if n < 0:
@@ -3934,6 +3947,12 @@ def bernoulli(n):
         return _q(_Fraction(-1, 2))
     if n % 2:
         return Integer(0)
+    if n >= _ENGINE_BERNOULLI_MIN:
+        # (the engine's table: Brent and Harvey's tangent numbers, made once per
+        # thread and admitted; B_n in hexadecimal, lowest terms already)
+        from _sagebrush_lib._engine import call
+        r = call("bernoulli", n=n)
+        return _q(_Fraction(int(r["num"], 16), int(r["den"], 16)))
     # Akiyama-Tanigawa (gives B_1 = +1/2; only even n reach here)
     a = [_Fraction(1, m + 1) for m in range(n + 1)]
     for m in range(n + 1):

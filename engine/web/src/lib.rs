@@ -1323,6 +1323,63 @@ fn zz_gcd_op(f: &str, v: &Value) -> Result<Value, String> {
     }
 }
 
+/// A ledger reservation for an op, a memory refusal recorded for call's
+/// typed "memory" reply (its text the error).
+fn op_reserve(what: &str, bytes: u64) -> Result<sagebrush_ledger::Reservation, String> {
+    match sagebrush_ledger::reserve(what, bytes) {
+        Ok(r) => Ok(r),
+        Err(sagebrush_ledger::EngineError::Memory(r)) => {
+            REFUSED.with(|c| *c.borrow_mut() = Some(r));
+            Err(format!("{}: the call's memory reservation was refused", what))
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+thread_local! {
+    /// The resident that holds this thread's Bernoulli table
+    /// (sagebrush_bigint::exact), registered by the "bernoulli" op that made
+    /// it and replaced when one makes it longer.
+    static BERNOULLI_TABLE: std::cell::RefCell<Option<sagebrush_ledger::Resident>> = const { std::cell::RefCell::new(None) };
+}
+
+/// "bernoulli" (n): B_n in lowest terms, {"num", "den"} in signed
+/// hexadecimal (never decimal: linear on both sides, whatever the size).
+/// When the thread's table must be made longer (exact::table_target), the
+/// new table's bytes (exact::table_bytes) and the making's own
+/// (exact::make_extra_bytes) are reserved before it is made: refused, the
+/// typed memory reply, and the old table stays.  Made, the new table's
+/// reservation becomes the resident that holds it, replacing the old one's.
+/// The reply (B_n as a value, then twice as text) is reserved in either case.
+fn bernoulli_op(v: &Value) -> Result<Value, String> {
+    let n = v.get("n").and_then(Value::as_u64).ok_or("bernoulli: 'n' must be a nonnegative integer")?;
+    // (B_n = 0 for every odd n > 1: answered at once, with no table and no
+    // reservation, however large n is)
+    if n > 1 && n % 2 == 1 {
+        return Ok(json!({ "num": "0", "den": "1" }));
+    }
+    let n = usize::try_from(n).map_err(|_| "bernoulli: 'n' too large".to_string())?;
+    let too_large = || "bernoulli: n too large to bound".to_string();
+    // (B_n: one entry's bound, O(1) for any n; B_0 and B_1 are a few words)
+    let entry = if n >= 2 { sagebrush_bigint::exact::entry_bytes(n as u64 / 2).ok_or_else(too_large)? } else { 64 };
+    let reply = entry.checked_mul(3).and_then(|x| x.checked_add(1024)).ok_or_else(too_large)?;
+    let _reply = op_reserve("bernoulli", reply)?;
+    let made = match sagebrush_bigint::exact::table_target(n) {
+        None => None,
+        Some(t) => {
+            let keep = sagebrush_bigint::exact::table_bytes(t).ok_or_else(too_large)?;
+            let extra = sagebrush_bigint::exact::make_extra_bytes(t).ok_or_else(too_large)?;
+            Some((op_reserve("bernoulli", keep)?, op_reserve("bernoulli", extra)?))
+        }
+    };
+    let b = sagebrush_bigint::exact::bernoulli_number(n);
+    if let Some((keep, _extra)) = made {
+        let resident = keep.register_resident();
+        BERNOULLI_TABLE.with(|c| drop(c.borrow_mut().replace(resident)));
+    }
+    Ok(json!({ "num": b.numer().to_str_radix(16), "den": b.denom().to_str_radix(16) }))
+}
+
 /// "c0,c1,..." in hexadecimal, each optionally signed (no decimal
 /// conversion on either side, whatever the size).
 fn hex_bigs(v: Option<&Value>) -> Result<Vec<BigInt>, String> {
@@ -1882,6 +1939,8 @@ fn dispatch(v: &Value) -> Result<Value, String> {
         "is_prime" => Ok(json!(sagebrush_classgroup::api::is_prime(&big1(v.get("n"))?))),
         // ---- integer gcd, extended gcd and inverse (the Sage and Magma layers' route above their crossovers) ----
         "zz_gcd" | "zz_xgcd" | "zz_invmod" => zz_gcd_op(f, v),
+        // ---- Sage's bernoulli from its crossover: the shared table (engine/bigint exact.rs), admitted ----
+        "bernoulli" => bernoulli_op(v),
         "nf_data" => {
             let d = typed(sagebrush_classgroup::api::nf_data(&bigs(v.get("f"))?))?;
             Ok(json!({ "degree": d.degree, "r1": d.r1, "r2": d.r2, "disc": d.disc.to_string(), "index": d.index.to_string(),
