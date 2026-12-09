@@ -768,8 +768,11 @@ _SERIES_ENGINE_MIN = 32
 def _series_engine(B, a, b, n, k=None):
     """The first n coefficients of a * b (b None: of a^k) by the engine's
     series_mul (series_pow), coefficients in B; for B QQ or ZZ, n and each
-    side's length at least _SERIES_ENGINE_MIN.  None otherwise, and when the
-    engine refuses for memory: the caller then computes them in Python, as
+    side's length at least _SERIES_ENGINE_MIN.  Only the first n
+    coefficients of each side are sent (and their denominators cleared).
+    None otherwise, and when the engine refuses, for memory or past its own
+    bounds (4096-bit coefficients, 131072 terms, its exponent and output
+    estimates: a ValueError): the caller then computes them in Python, as
     before, so the route refuses nothing."""
     sa = _sa()
     if (B is not sa.QQ and B is not sa.ZZ) or n < _SERIES_ENGINE_MIN or len(a) < _SERIES_ENGINE_MIN:
@@ -785,13 +788,13 @@ def _series_engine(B, a, b, n, k=None):
         return [x * (d // q) for x, q in nd], d
 
     try:
-        na, da = scaled(a)
+        na, da = scaled(a[:n])
         if b is None:
             r = poly.series_pow(na, k, n, da=da)
         else:
-            nb, db = scaled(b)
+            nb, db = scaled(b[:n])
             r = poly.series_mul(na, nb, n, da=da, db=db)
-    except MemoryError:
+    except (MemoryError, ValueError):
         return None
     return [B(x) for x in r]
 
