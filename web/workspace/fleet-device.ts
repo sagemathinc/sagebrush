@@ -194,8 +194,11 @@ export async function createFleet(fleet: string, opts: { aud: string; authTimeMs
   const c = fleetCore();
   if (!c.AUDIENCES.includes(opts.aud)) throw new Error("not a Sagebrush audience");
   if (!Number.isSafeInteger(opts.authTimeMs) || opts.authTimeMs < 0) throw new Error("not a sign-in time");
-  const name = String(opts.name ?? "").trim();
+  // (the name is signed into the chain and shown on the fleet's other devices and hosts: NFC, no control or format
+  //  character (bidi overrides, zero-width characters), no line or paragraph separator; the security review's N1)
+  const name = String(opts.name ?? "").normalize("NFC").trim();
   if (name.length < 1 || name.length > 64) throw new Error("a device's name is 1 to 64 characters");
+  if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(name)) throw new Error("a device's name can't have control or formatting characters");
   if (await deviceKey(fleet)) throw new Error("this install already has a device key for the fleet");
   if (await pin(fleet)) throw new Error("this install already follows that fleet");
   let keys: CryptoKeyPair;

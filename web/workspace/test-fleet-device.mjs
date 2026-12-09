@@ -30,7 +30,7 @@ async function verifyGenesis(entry, fleet, aud) {
     const { state } = await core.applyChainEntry(null, bytes, { aud, fleet });
     const env = core.parseCanonical(bytes);
     const signed = core.signedBytes(env.type, env.signer, env.body);
-    return { ok: true, type: env.type, op: env.body.op, seq: env.body.seq, signerKind: env.signer.kind, signerId: env.signer.id, deviceId: env.body.device.id, tier: env.body.device.tier,
+    return { ok: true, type: env.type, op: env.body.op, seq: env.body.seq, signerKind: env.signer.kind, signerId: env.signer.id, deviceId: env.body.device.id, tier: env.body.device.tier, name: env.body.device.name,
       deviceKey: [...core.unb64(env.body.device.key, 32)], recoveryKey: env.body.recovery_key.key, head: state.head, signedHex: Buffer.from(signed).toString("hex") };
   } catch (e) { return { ok: false, error: String(e?.message ?? e) }; }
 }
@@ -284,6 +284,13 @@ try {
     for (const [what, opts] of [["another audience", `{ aud: "https://evil.example", authTimeMs: 1, name: "x" }`], ["a negative sign-in time", `{ aud: ${JSON.stringify(AUD)}, authTimeMs: -1, name: "x" }`],
       ["an empty name", `{ aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: "  " }`], ["a 65-character name", `{ aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: "${"n".repeat(65)}" }`]])
       ok(typeof (await err(P, `fd.createFleet(${JSON.stringify(C6)}, ${opts})`)) === "string" && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null && (await P.ev(`fd.pin(${JSON.stringify(C6)})`)) === null, `C-5: ${what}: refused, nothing kept`);
+    // (N1: the name as it's signed: control and format characters refused, NFC kept)
+    for (const [what, nm] of [["a bidi override", "evil\u202Egnp.exe"], ["a zero-width space", "Lap\u200Btop"], ["a newline", "two\nlines"], ["a line separator", "a\u2028b"], ["a NUL", "a\u0000b"]])
+      ok(/control or formatting/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: ${JSON.stringify(nm)} })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null, `C-5/N1: a name with ${what}: refused, nothing kept`);
+    const C7 = "c".repeat(25) + "y";
+    const nfc = await P.ev(mk(C7).replace('name: "Test browser"', 'name: "  Cafe\u0301 laptop "'));
+    const nv = await verifyGenesis(nfc.entry, C7, AUD);
+    ok(nv.ok && nv.name === "Caf\u00e9 laptop", "C-5/N1: the name is signed NFC-normalized and trimmed", nv.name);
     ok(/not a fleet id/.test(String(await err(P, `fd.createFleet("NOT-A-FLEET", { aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: "x" })`))), "C-5: not a fleet id: refused");
     // (G5: no chain signer is given out, and the session signer refuses this very genesis's signed bytes)
     const signedHex = v.signedHex;
@@ -295,7 +302,7 @@ try {
       return { chainType: await tryT("sb.device-chain.v1"), chain };
     })()`);
     ok(/no device signer/.test(g5.chainType) && /envelopes only/.test(g5.chain), "C-6/G5: no sb.device-chain.v1 signer is given out, and the session signer refuses a genesis's signed bytes", g5);
-    await P.ev(`Promise.all(${JSON.stringify([C1, C2, C3, C4, C5])}.map((f) => fd.resetDevice(f))).then(() => true)`);
+    await P.ev(`Promise.all(${JSON.stringify([C1, C2, C3, C4, C5, "c".repeat(25) + "y"])}.map((f) => fd.resetDevice(f))).then(() => true)`);
   }
   {
     const P = await page();
