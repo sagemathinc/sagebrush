@@ -240,6 +240,16 @@ async function world() {
   ok((await codeOf(W.applyGrant(db, core, { fleet: g.fleet, aud: AUD, grant: gB.bytes, transfers: [t.bytes], now: NOW, serviceKeys: g.keys }))) !== "ok", "G-2: the exact retry presented for another fleet: refused");
 }
 
+// ---- G-3a: a transfer's sign-in window, accepted on both edges (writers.ts's check: AUTH_MAX_AGE_MS = 15 minutes old,
+// AUTH_SKEW_MS = 5 minutes ahead), each in its own world; G-3's rows refuse 1 ms past each
+for (const [what, auth] of [["exactly 15 minutes old", NOW - 900_000], ["exactly 5 minutes ahead", NOW + 300_000]]) {
+  const { f, A, B, X } = await world();
+  await apply(f, await grantOf(f, A, 2, [agentEntry(X)]));
+  const gB = await grantOf(f, B, 1, [agentEntry(X)]);
+  const got = await codeOf(apply(f, gB, [await transferOf(f, X, A, B, gB, { auth_time_ms: auth })]));
+  ok(got === "ok", `G-3a: a transfer whose sign-in is ${what}: accepted`, got);
+}
+
 // ---- G-3: each refusal of §3.7.2 refuses the whole request, with ALL durable state unchanged
 {
   const { f, A, B, C, X } = await world();
