@@ -5850,14 +5850,14 @@ async function toggleHostFiles() {
   if (hostFilesEl && !hostFilesEl.hidden) { hostFilesEl.hidden = true; return; }
   if (!hostFilesEl) {
     hostFilesEl = Object.assign(document.createElement("aside"), { id: "hostfiles" });
-    hostFilesEl.setAttribute("aria-label", "Files on your machine");
+    hostFilesEl.setAttribute("aria-label", `Files on ${hostName}`);
     document.body.append(hostFilesEl);
   }
   hostFilesEl.hidden = false;
   if (!hostFilesView) {
     hostLoad ??= import(new URL("/agents/fleet/host.js", location.href).href);
     const hostMod = await hostLoad;
-    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5));
+    hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5), () => hostName);
     // (leaving with unsaved edits in the host files pane: the page asks, as for its own files. Added only once the pane
     //  exists: a page with no beforeunload listener reloads and leaves as before)
     addEventListener("beforeunload", (e) => { if (hostFilesView?.dirty()) { e.preventDefault(); e.returnValue = ""; } });

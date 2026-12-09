@@ -112,7 +112,9 @@ export type HostFilesView = { el: HTMLElement; destroy(): void; /** Unsaved edit
 
 /** The host's files in `root` (its children replaced). getFiles opens the host's `files` stream (the page's: it builds
  * the channel); it is called at the first verb and again after a stream ended, and destroy closes the one open. */
-export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFiles>): HostFilesView {
+/** `machine`: the machine's name, read each time the heading is drawn ("Files on <name>"), so the pane says whose files
+ * it shows (William Dec 9); none, "this host". */
+export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFiles>, machine?: () => string): HostFilesView {
   style();
   let stream: Promise<HostFiles> | null = null, lim: HostFiles["limits"] = undefined;
   // (the bounds in force: the host's advertised ones, each only if a positive whole number, else the defaults)
@@ -164,7 +166,7 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
     hid.onclick = () => { showHidden = !showHidden; void showFolder(folder); };
     const nf = el("button", "", T.newFile);
     nf.onclick = () => void newFile();
-    head.append(el("b", "", T.title), el("span", "hf-path", folder), up, hid, nf);
+    head.append(el("b", "", machine?.() ? `Files on ${machine()}` : T.title), el("span", "hf-path", folder), up, hid, nf);
     const err = el("div", "hf-err"); err.hidden = true; err.setAttribute("role", "alert");
     const list = el("div", "hf-list");
     list.setAttribute("role", "list");
