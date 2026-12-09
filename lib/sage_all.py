@@ -2232,14 +2232,18 @@ def is_prime(n, proof=None):
         [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
         sage: ZZ(2^61 - 1).is_prime(proof=True), ZZ(2^127 - 3).is_prime(proof=True)
         (True, False)
-        sage: factor(QQ(2^127 - 1)/2, proof=True)  # sagebrush only
+        sage: ZZ(2^89 - 1).is_prime(proof=True), ZZ(2^127 - 1).is_prime(proof=True)
+        (True, True)
+        sage: factor(QQ(2^127 - 1)/2, proof=True)
+        2^-1 * 170141183460469231731687303715884105727
+        sage: is_prime(2722258935367507707706996859454145693607, proof=True)  # 2 q + 1, q a 130-bit prime proved in turn
+        True
+        sage: n = 174 * next_prime(2^100) * next_prime(2^101) + 1; is_prime(n)
+        True
+        sage: is_prime(n, proof=True)  # sagebrush only
         Traceback (most recent call last):
         ...
-        NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
-        sage: ZZ(2^127 - 1).is_prime(proof=True)  # sagebrush only
-        Traceback (most recent call last):
-        ...
-        NotImplementedError: a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)
+        NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here for Pocklington's criterion (call is_prime with proof=False)
     """
     if isinstance(n, _Fraction):
         import warnings
