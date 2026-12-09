@@ -490,6 +490,373 @@ class FancyArrow(Polygon):
     def __str__(self):
         return "FancyArrow()"
 
+def rcParams_get(k, default):
+    from matplotlib import rcParams
+    return rcParams.get(k, default)
+
+
+_LS_NAMES = {"-": "solid", "--": "dashed", "-.": "dashdot", ":": "dotted", "solid": "solid", "dashed": "dashed",
+             "dashdot": "dashdot", "dotted": "dotted", "None": "solid", "none": "solid", " ": "solid", "": "solid"}
+
+
+def _check_linestyle(ls):
+    """A patch's linestyle as matplotlib checks it: a name or short form, or (offset, (on, off, ...))."""
+    if isinstance(ls, str):
+        if ls not in _LS_NAMES:
+            raise ValueError("Unrecognized linestyle: %r" % (ls,))
+        return
+    if not (isinstance(ls, tuple) and len(ls) == 2 and isinstance(ls[1], (tuple, list))):
+        raise ValueError("Unrecognized linestyle: %r" % (ls,))
+
+
+def _patch_dashes(ls, lw):
+    """The SVG dasharray (pixels at 100 an inch) of a patch's linestyle at width lw points; None for a solid one."""
+    from matplotlib import rcParams
+    PT = 100 / 72
+    if isinstance(ls, str):
+        name = _LS_NAMES.get(ls, "solid")
+        if name == "solid":
+            return None
+        seq = rcParams["lines.%s_pattern" % name]
+    else:
+        seq = ls[1]
+    if not seq:
+        return None
+    return ",".join(("%.2f" % (float(v) * float(lw) * PT)).rstrip("0").rstrip(".") for v in seq)
+
+
+def _plain_color(c):
+    """A patch's stored color as annotate's arrowprops take it: a string, or an RGB(A) tuple of floats; None as is."""
+    if c is None or isinstance(c, str):
+        return c
+    if hasattr(c, "tolist"):
+        c = c.tolist()
+    return tuple(float(v) for v in c)
+
+
+class _Style:
+    """A style by name, as matplotlib's ArrowStyle(...) and ConnectionStyle(...) make it from a string
+    'name,key=value,...' (the name in any case): kept as that string, which an arrow reads
+    (matplotlib._annotations); its parameters as attributes, matplotlib's defaults for the rest."""
+
+    _what, _name, _defaults = "style", None, {}
+
+    def __init__(self, stylename=None, **kw):
+        from matplotlib._annotations import _style, _STYLES
+        if stylename is None:
+            stylename = self._name
+        if not isinstance(stylename, str):
+            raise TypeError("%s: a style name (a str) is expected" % type(self).__name__)
+        name, *rest = [p.strip() for p in stylename.replace(" ", "").split(",")]
+        spec = ",".join([name.lower()] + rest) + "".join(",%s=%s" % (k, float(v)) for k, v in kw.items())
+        names = _STYLES[self._what][0].split()
+        if name.lower() not in names:
+            raise ValueError("Unknown style: %r" % stylename)
+        params = _style(spec, self._what, tuple(names))[1]  # (its parameters checked as matplotlib's)
+        self._spec = spec
+        for k, v in dict(self._defaults, **params).items():
+            setattr(self, k, v)
+
+    def __repr__(self):
+        return "<%s %r>" % (type(self).__name__, self._spec)
+
+
+class ConnectionStyle(_Style):
+    """matplotlib.patches.ConnectionStyle: ConnectionStyle('arc3'), ConnectionStyle('arc3,rad=0.2') (an instance of
+    ConnectionStyle.Arc3), or ConnectionStyle.Arc3(rad=0.2); an arrow takes it as its connectionstyle. An Arc3 called
+    with two points in display coordinates is its path there, shrunk by shrinkA and shrinkB, as matplotlib's (its
+    control point rad times the distance off the middle); the other styles are not drawn here."""
+
+    _what, _name = "connectionstyle", None
+
+    def __new__(cls, stylename=None, **kw):
+        if cls is ConnectionStyle:
+            name = stylename.replace(" ", "").split(",")[0].lower() if isinstance(stylename, str) else None
+            sub = _CONNECTIONS.get(name)
+            if sub is None:
+                if not isinstance(stylename, str):
+                    raise TypeError("ConnectionStyle: a style name (a str) is expected")
+                raise ValueError("Unknown style: %r" % stylename)
+            return object.__new__(sub)
+        return object.__new__(cls)
+
+    def __init__(self, stylename=None, **kw):
+        super().__init__(stylename, **kw)
+
+    def __call__(self, posA, posB, shrinkA=2.0, shrinkB=2.0, patchA=None, patchB=None):
+        raise NotImplementedError("ConnectionStyle.%s is not drawn by Sagebrush's matplotlib" % type(self).__name__)
+
+
+class _Arc3(ConnectionStyle):
+    _name = "arc3"
+    rad = 0.0
+
+    def __call__(self, posA, posB, shrinkA=2.0, shrinkB=2.0, patchA=None, patchB=None):
+        from matplotlib._annotations import _clip
+        from matplotlib.path import Path
+        if patchA is not None or patchB is not None:
+            raise NotImplementedError("ConnectionStyle.Arc3 with patchA or patchB is not supported by Sagebrush's matplotlib")
+        (x1, y1), (x2, y2) = (float(posA[0]), float(posA[1])), (float(posB[0]), float(posB[1]))
+        f = float(self.rad)
+        bez = [(x1, y1), ((x1 + x2) / 2 + f * (y2 - y1), (y1 + y2) / 2 - f * (x2 - x1)), (x2, y2)]
+        if shrinkA:
+            c, r = bez[0], float(shrinkA)
+            bez = _clip(bez, lambda x, y: (x - c[0]) * (x - c[0]) + (y - c[1]) * (y - c[1]) < r * r, True)
+        if shrinkB:
+            c, r = bez[2], float(shrinkB)
+            bez = _clip(bez, lambda x, y: (x - c[0]) * (x - c[0]) + (y - c[1]) * (y - c[1]) < r * r, False)
+        return Path(bez, [Path.MOVETO, Path.CURVE3, Path.CURVE3])
+
+
+_Arc3.__name__ = _Arc3.__qualname__ = "Arc3"
+_CONNECTIONS = {"arc3": _Arc3}
+ConnectionStyle.Arc3 = _Arc3
+for _n, _c in (("angle3", "Angle3"), ("angle", "Angle"), ("arc", "Arc"), ("bar", "Bar")):
+    _CONNECTIONS[_n] = type(_c, (ConnectionStyle,), {"_name": _n, "__qualname__": "ConnectionStyle." + _c})
+    setattr(ConnectionStyle, _c, _CONNECTIONS[_n])
+_Arc3.__qualname__ = "ConnectionStyle.Arc3"
+
+
+class ArrowStyle(_Style):
+    """matplotlib.patches.ArrowStyle: ArrowStyle('-|>'), ArrowStyle('->', head_length=0.4) (an instance of the
+    style's class, ArrowStyle.CurveB here), its parameters as attributes; an arrow takes it as its arrowstyle."""
+
+    _what = "arrowstyle"
+
+    def __new__(cls, stylename=None, **kw):
+        if cls is ArrowStyle:
+            name = stylename.replace(" ", "").split(",")[0].lower() if isinstance(stylename, str) else None
+            sub = _ARROWS.get(name)
+            if sub is None:
+                if not isinstance(stylename, str):
+                    raise TypeError("ArrowStyle: a style name (a str) is expected")
+                raise ValueError("Unknown style: %r" % stylename)
+            return object.__new__(sub)
+        return object.__new__(cls)
+
+
+_CURVE = {"head_length": 0.4, "head_width": 0.2}
+_ARROWS = {}
+for _n, _c, _d in (("-", "Curve", _CURVE), ("<-", "CurveA", _CURVE), ("->", "CurveB", _CURVE), ("<->", "CurveAB", _CURVE),
+                   ("<|-", "CurveFilledA", _CURVE), ("-|>", "CurveFilledB", _CURVE), ("<|-|>", "CurveFilledAB", _CURVE),
+                   ("]-", "BracketA", {}), ("-[", "BracketB", {}), ("]-[", "BracketAB", {}), ("|-|", "BarAB", {}),
+                   ("]->", "BracketCurve", {}), ("<-[", "CurveBracket", {}),
+                   ("simple", "Simple", {"head_length": 0.5, "head_width": 0.5, "tail_width": 0.2}),
+                   ("fancy", "Fancy", {"head_length": 0.4, "head_width": 0.4, "tail_width": 0.4}),
+                   ("wedge", "Wedge", {"tail_width": 0.3, "shrink_factor": 0.5})):
+    _ARROWS[_n] = type(_c, (ArrowStyle,), {"_name": _n, "_defaults": _d, "__qualname__": "ArrowStyle." + _c})
+    setattr(ArrowStyle, _c, _ARROWS[_n])
+
+
+
+# (Patch properties a FancyArrowPatch takes that change nothing drawn here)
+_FAP_INERT = {"agg_filter", "animated", "antialiased", "aa", "capstyle", "joinstyle", "gid", "in_layout", "mouseover",
+              "path_effects", "picker", "rasterized", "sketch_params", "snap", "url"}
+_FAP_KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label", "hatch"}
+
+
+class FancyArrowPatch(Patch):
+    """An arrow from posA to posB, in data coordinates, as matplotlib's FancyArrowPatch draws it once added to an
+    Axes (add_patch): its arc3 connection shrunk by shrinkA and shrinkB points at its ends, its arrowstyle's heads
+    mutation_scale points across (matplotlib._annotations, annotate's arrows); its styles, colors, width, linestyle,
+    visibility and clipping as matplotlib's, changes after it is added drawn. zorder 1 unless given."""
+
+    def __init__(self, posA=None, posB=None, *, path=None, arrowstyle="simple", connectionstyle="arc3", patchA=None,
+                 patchB=None, shrinkA=2.0, shrinkB=2.0, mutation_scale=1.0, mutation_aspect=1.0, zorder=None, **kw):
+        if path is not None or posA is None or posB is None:
+            raise NotImplementedError("FancyArrowPatch(path=...): Sagebrush's matplotlib draws an arrow from posA to posB")
+        if patchA is not None or patchB is not None or mutation_aspect != 1:
+            raise NotImplementedError("FancyArrowPatch: patchA, patchB and mutation_aspect are not supported by Sagebrush's matplotlib")
+        # (its styles made now, as matplotlib's: an unknown one its ValueError)
+        self._arrowstyle = arrowstyle if isinstance(arrowstyle, ArrowStyle) else ArrowStyle(arrowstyle)
+        self._cs = connectionstyle if isinstance(connectionstyle, ConnectionStyle) or callable(connectionstyle) and \
+            not isinstance(connectionstyle, str) else ConnectionStyle(connectionstyle)
+        ls = kw.pop("linestyle", kw.pop("ls", None))
+        if ls is not None:
+            _check_linestyle(ls)
+        visible, clip_on = kw.pop("visible", True), kw.pop("clip_on", True)
+        for k in list(kw):
+            if k in _FAP_INERT:
+                kw.pop(k)
+            elif k not in _FAP_KW:
+                raise AttributeError("FancyArrowPatch.set() got an unexpected keyword argument %r" % k)
+        # (color sets both, over a facecolor or edgecolor given, with matplotlib's warning)
+        if kw.get("color") is not None and any(kw.get(k) is not None for k in ("facecolor", "fc", "edgecolor", "ec")):
+            import warnings
+            warnings.warn("Setting the 'color' property will override the edgecolor or facecolor properties.", UserWarning, stacklevel=2)
+            for k in ("facecolor", "fc", "edgecolor", "ec"):
+                kw.pop(k, None)
+        color = kw.pop("color", None)
+        super().__init__(**kw)
+        if color is not None:
+            self._face = self._edge = _rgba_now(color)
+        if self._edge is None:
+            self._edge = "black"  # (a FancyArrowPatch's edge, black, as matplotlib's patch.edgecolor)
+        if self._face is None:
+            self._face = rcParams_get("patch.facecolor", "C0")  # (rcParams', 'C0' read now from the cycle)
+        self._face, self._edge = _rgba_now(self._face), _rgba_now(self._edge)
+        self._posA, self._posB = (float(posA[0]), float(posA[1])), (float(posB[0]), float(posB[1]))
+        self._shrink = (float(shrinkA), float(shrinkB))
+        # (as matplotlib's: its ends, its patches (none here), its shrinks, and the points-to-pixels factor, 1 until
+        # it is drawn (the figure's dpi / 72 then, Figure._predraw))
+        self._posA_posB = [self._posA, self._posB]
+        self.patchA = self.patchB = None
+        self.shrinkA, self.shrinkB = shrinkA, shrinkB
+        self._dpi_cor = 1.0
+        self._ms = mutation_scale
+        self._ls = ls
+        self._z = 1 if zorder is None else zorder
+        self._visible, self._clip_on = bool(visible), bool(clip_on)
+        self._prim = None
+
+    def get_zorder(self):
+        return self._z
+
+    def set_zorder(self, z):
+        self._z = 1 if z is None else z  # (None: the patches' class default, 1)
+        if self._prim is not None:
+            self._prim.options["zorder"] = self._z
+
+    def get_visible(self):
+        return self._visible
+
+    def set_visible(self, b):
+        self._visible = bool(b)
+        self._restyle()
+
+    def get_clip_on(self):
+        return self._clip_on
+
+    def set_clip_on(self, b):
+        self._clip_on = bool(b)
+        self._restyle()
+
+    def set_color(self, c):
+        self._face = self._edge = _rgba_now(c)
+        self._restyle()
+
+    def set_linestyle(self, ls):
+        _check_linestyle(ls)
+        self._ls = ls
+        self._restyle()
+
+    set_ls = set_linestyle
+
+    def get_mutation_scale(self):
+        return self._ms
+
+    def get_arrowstyle(self):
+        return self._arrowstyle
+
+    def get_connectionstyle(self):
+        return self._cs
+
+    def _convert_xy_units(self, xy):
+        return xy
+
+    def set_positions(self, posA, posB):
+        if self._prim is not None:
+            raise NotImplementedError("FancyArrowPatch.set_positions after it is added: not supported by Sagebrush's matplotlib")
+        if posA is not None:
+            self._posA = (float(posA[0]), float(posA[1]))
+        if posB is not None:
+            self._posB = (float(posB[0]), float(posB[1]))
+        self._posA_posB = [self._posA, self._posB]
+
+    def _arrowprops(self):
+        props = {"arrowstyle": self._arrowstyle._spec, "connectionstyle": self._cs._spec, "shrinkA": self._shrink[0],
+                 "shrinkB": self._shrink[1], "mutation_scale": float(self._ms)}
+        face, edge = _plain_color(self._face), _plain_color(self._edge)
+        if face is not None:
+            props["facecolor"] = face
+        if edge is not None:
+            props["edgecolor"] = edge
+        if self._lw is not None:
+            props["linewidth"] = self._lw
+        if self._ls is not None:
+            props["linestyle"] = self._ls if isinstance(self._ls, str) else "-"
+            # (its dashes in points times its width, as matplotlib's patches scale them: rcParams' patterns for the
+            # named styles, or the (offset, (on, off, ...)) given)
+            props["_dash"] = _patch_dashes(self._ls, self._lw if self._lw is not None else rcParams_get("patch.linewidth", 1.0))
+        if self._alpha is not None:
+            props["alpha"] = self._alpha
+        if not self._fill:
+            props["fill"] = False
+        props["_quiet0"] = True
+        return props
+
+    def _text(self):
+        from matplotlib._annotations import annotation
+        return annotation("", self._posB, self._posA, "data", "data", self._arrowprops(), False, {}, 10.0)
+
+    def _restyle(self):
+        # (the arrow drawn as it is now: its colors, width, style, visibility and clipping)
+        if getattr(self, "_prim", None) is None:
+            return
+        t = self._text()
+        o = self._prim.options
+        o["arrow"] = t.options.get("arrow")
+        o["hidden"] = not self._visible
+        o["clip"] = self._clip_on
+        self._legend_options(o)
+
+    def _legend_options(self, o):
+        # (a label not starting with '_' a legend entry, its swatch the patch's face, edge and width, as matplotlib's
+        # legend draws a patch)
+        from _graphics import to_color
+        lab = self.get_label()
+        for k in ("patch_label", "color", "legend_edge", "thickness"):
+            o.pop(k, None)
+        if lab and not str(lab).startswith("_"):
+            o["patch_label"] = str(lab)
+            face, edge = self.get_facecolor(), self.get_edgecolor()
+            o["color"] = to_color(face)
+            o["legend_edge"] = to_color(edge) if edge[3] > 0 else None
+            o["thickness"] = self.get_linewidth() * 100 / 72
+
+    def set_label(self, s):
+        self._label = s
+        if getattr(self, "_prim", None) is not None:
+            self._legend_options(self._prim.options)
+
+    def _added(self, ax):
+        """Drawn in ax: an annotation without text from posA to posB (annotate's arrow), at its zorder."""
+        if not isinstance(self._cs, ConnectionStyle):
+            raise NotImplementedError("FancyArrowPatch: a connectionstyle function (such as networkx's self-loops) is not supported by Sagebrush's matplotlib")
+        from matplotlib.pyplot import _claim
+        _claim(self, ax)
+        if self._prim is not None and self._prim in ax._prims:
+            return self  # (added again to the same Axes: drawn once, as matplotlib's)
+        if float(self._ms) == 0 and self._arrowstyle._spec.split(",")[0] not in ("-", "simple", "fancy", "wedge"):
+            # (a head of no size: matplotlib's NumPy warnings for its 0/0, given as it takes the patch's limits)
+            import warnings
+            for _ in range(2):
+                warnings.warn("invalid value encountered in scalar divide", RuntimeWarning, stacklevel=2)
+        t = self._text()
+        t.options["zorder"] = self._z
+        t.options["clip"] = self._clip_on  # (clipped to the Axes unless clip_on=False, as a patch is)
+        t.options["hidden"] = not self._visible
+        self._legend_options(t.options)
+        self._prim = ax._add(t)
+        self._prim._patch = self  # (in Axes.patches, as matplotlib's)
+        return self
+
+    def __getattr__(self, name):
+        if name == "get_path":
+            raise NotImplementedError("FancyArrowPatch.get_path is not supported by Sagebrush's matplotlib yet")
+        raise AttributeError("'FancyArrowPatch' object has no attribute %r" % name)
+
+
+def _rgba_now(c):
+    """A color as matplotlib's patch keeps it once set: its RGBA (a (color, alpha) pair's too; 'C<n>' read now);
+    None stays None."""
+    if c is None:
+        return None
+    from matplotlib.colors import to_rgba
+    if hasattr(c, "tolist"):
+        c = c.tolist()
+    return to_rgba(c)
+
 
 try:
     __import__("_not_yet").install(__name__)

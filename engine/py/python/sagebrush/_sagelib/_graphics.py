@@ -708,6 +708,20 @@ def _coords(points):
     return xs, ys
 
 
+# (matplotlib's default zorder of each kind of artist, for a panel where one was given: an image 0; a patch, a
+# scatter's points, bars and a quiver 1; a line and a line collection 2; a text 3)
+_Z_DEFAULT = {"image": 0, "table": 0, "points": 1, "polygon": 1, "bars": 1, "patches": 1, "quiver": 1, "arrow": 1, "line": 2,
+              "segments": 2, "axline": 2, "text": 3}
+
+
+def _z_order(prims):
+    """The order a panel's primitives are drawn in: as they were added, or, when one has a zorder given (its
+    "zorder" option), by zorder, matplotlib's default for the others (_Z_DEFAULT), ties as added."""
+    if not any(p.options.get("zorder") is not None for p in prims):
+        return prims
+    return sorted(prims, key=lambda p: p.options["zorder"] if p.options.get("zorder") is not None else _Z_DEFAULT.get(p.kind, 2))
+
+
 class Line(Primitive):
     """A polyline; None entries (or non-finite values) break it into pieces."""
     kind = "line"
@@ -1416,7 +1430,8 @@ class Text(Primitive):
         return (self.x, self.x, self.y, self.y)
 
     def legend(self):
-        return None
+        # (an arrow drawn for a labelled FancyArrowPatch: its legend entry, a patch's swatch; option patch_label)
+        return self.options.get("patch_label")
 
     def svg(self, P):
         o = self.options
@@ -2272,7 +2287,8 @@ class Panel:
     def _data_prims(self):
         # (the primitives drawn, and those not drawn that still count for the data limits: invisible artists, as
         # matplotlib's data limits keep them; option undrawn_prims)
-        return list(self.primitives) + list(self.options.get("undrawn_prims") or ())
+        # (a collection added with autolim=False: drawn, not in the data limits; option nolimits)
+        return [p for p in list(self.primitives) + list(self.options.get("undrawn_prims") or ()) if not p.options.get("nolimits")]
 
     def ranges(self, w, h):
         o = self.options
@@ -2869,7 +2885,9 @@ class Panel:
             out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s" stroke="none"/>' % (
                 _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph), _esc(o["facecolor"])))
         # (what draws under the rest, unclipped: matplotlib's tables, zorder 0)
-        out += [p.svg(P) for p in self.primitives if p.options.get("under")]
+        z_mode = _z_order(self.primitives) is not self.primitives
+        if not z_mode:
+            out += [p.svg(P) for p in self.primitives if p.options.get("under")]
         grid = ""
         if o.get("grid"):
             g = []
@@ -2893,13 +2911,27 @@ class Panel:
                 out.append(grid)
         if show_axes:
             out.append(self._axes_svg(P, xt, yt, frame))
-        out.append('<g clip-path="url(#%s)">' % cid)
-        free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
-        for p in self.primitives:
-            if not p.options.get("under"):
-                (free if p.options.get("clip") is False else out).append(p.svg(P))
-        out.append("</g>")
-        out += free
+        order = _z_order(self.primitives)
+        if order is self.primitives:
+            out.append('<g clip-path="url(#%s)">' % cid)
+            free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
+            for p in order:
+                if not p.options.get("under"):
+                    (free if p.options.get("clip") is False else out).append(p.svg(P))
+            out.append("</g>")
+            out += free
+        else:
+            # (by zorder: the clipped and the unclipped in that one order, each run of clipped ones in a clipped group)
+            # (what is drawn under the rest (a table) taking its place by its zorder, unclipped)
+            clipped = False
+            for p in order:
+                c = p.options.get("clip") is not False and not p.options.get("under")
+                if c != clipped:
+                    out.append('<g clip-path="url(#%s)">' % cid if c else "</g>")
+                    clipped = c
+                out.append(p.svg(P))
+            if clipped:
+                out.append("</g>")
         if grid and o.get("grid_above"):
             out.append(grid)
         if show_axes and frame and any(isinstance(p, Patches) for p in self.primitives):
