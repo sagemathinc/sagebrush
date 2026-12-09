@@ -2554,7 +2554,9 @@ class Axes:
         else:
             _, edges = self._hist_counts(sets[0], bins, range, False, False, None)
         e32 = f32 and isinstance(bins, int) or str(getattr(bins, "dtype", "")) == "float32"
-        tops = [self._hist_counts(xi, edges, None, density and not stacked, False, wi, edges32=e32)[0]
+        # (each dataset over the bins as given, as matplotlib passes them to NumPy: integer edges' exact widths)
+        tops = [self._hist_counts(xi, edges if isinstance(bins, int) else bins, None, density and not stacked, False, wi,
+                                  edges32=e32)[0]
                 for xi, wi in zip(sets, wsets)]
         nb = len(edges) - 1
         widths = [edges[i + 1] - edges[i] for i in builtin_range(nb)]
@@ -2662,19 +2664,22 @@ class Axes:
             edges = [float(b) for b in raw]
             first, last = (edges[0], edges[-1]) if edges else (0.0, 0.0)
             # (integer edges' widths as NumPy's diff of their integer array: exact, wrapped to its type, so adjacent
-            # integers past 2**53 are 1 apart; Python ints are int64's, else uint64's, else floats)
+            # integers past 2**53 are 1 apart. Python ints (and bools) are NumPy's: int64's, else uint64's when all
+            # are past int64, floats for a mix of the two, objects (exact) when one fits neither)
             dt = getattr(bins, "dtype", None)
-            if cmp is raw and raw and not any(isinstance(b, bool) for b in raw):
+            if cmp is raw and raw:
                 if dt is not None:
-                    ibits = (8 * dt.itemsize, dt.kind == "i") if dt.kind in "iu" else None
-                elif all(-2 ** 63 <= b < 2 ** 63 for b in raw):
-                    ibits = (64, True)
+                    ibits = (8 * dt.itemsize, dt.kind == "i") if dt.kind in "iu" else (0, False) if dt.kind in "bO" else None
                 else:
-                    ibits = (64, False) if all(0 <= b < 2 ** 64 for b in raw) else None
+                    kinds = {"i" if -2 ** 63 <= b < 2 ** 63 else "u" if 0 <= b < 2 ** 64 else "O" for b in raw}
+                    ibits = (0, False) if "O" in kinds else (64, True) if kinds == {"i"} else (64, False) if kinds == {"u"} else None
                 if ibits is not None:
-                    m = 1 << ibits[0]
-                    iw = [(raw[i + 1] - raw[i]) % m for i in builtin_range(len(raw) - 1)]
-                    iwidths = [float(d - m if ibits[1] and d >= m >> 1 else d) for d in iw]
+                    iw = [raw[i + 1] - raw[i] for i in builtin_range(len(raw) - 1)]
+                    if ibits[0]:
+                        m = 1 << ibits[0]
+                        iw = [d % m for d in iw]
+                        iw = [d - m if ibits[1] and d >= m >> 1 else d for d in iw]
+                    iwidths = [float(d) for d in iw]
         nb = max(len(edges) - 1, 0)
 
         def place(v):
@@ -2758,8 +2763,8 @@ class Axes:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
             # from the right, anything else true from the left)
             import numbers
-            dw = iwidths or [edges[i + 1] - edges[i] for i in builtin_range(nb)]
-            shares = [c * dw[i] for i, c in enumerate(counts)] if density else counts
+            # (the widths of matplotlib's returned edges, which are floats: integer edges' too)
+            shares = [c * (edges[i + 1] - edges[i]) for i, c in enumerate(counts)] if density else counts
             back = isinstance(cumulative, numbers.Number) and cumulative < 0
             order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
             acc, counts = 0.0, [0.0] * nb
