@@ -113,10 +113,18 @@ export function inlineText(s: string, noAlt = false): string {
   // (code spans, `...`, kept as written: set aside as placeholders (\u0000 n \u0000) while the Markdown around them,
   // emphasis around a code span included, is read, then put back, their backticks dropped)
   const code: string[] = [];
-  const t = s.replace(/\u0000/g, "").replace(/\s+/g, " ").trim().replace(/`([^`]*)`/g, (_, c: string) => `\u0000${code.push(c) - 1}\u0000`)
+  let t = s.replace(/\u0000/g, "").replace(/\s+/g, " ").trim().replace(/`([^`]*)`/g, (_, c: string) => `\u0000${code.push(c) - 1}\u0000`);
+  if (noAlt) {
+    // (a picture as CommonMark reads one: its address without spaces unless in <...> (one level of parentheses; read
+    // once, no backtracking into it), then an optional title; then a link or emphasis it leaves empty, dropped too)
+    const n = t.length;
+    t = t.replace(/!\[[^[\]]*\]\( ?(?:<[^<>]*>|(?=((?:[^()\s]|\([^()\s]*\))*))\1)(?: (?:"[^"]*"|'[^']*'|\([^()]*\)))? ?\)/g, "");
+    if (t.length < n) t = t.replace(/\[ ?\]\((?:[^()]|\([^()]*\))*\)/g, "").replace(/(\*{1,3}|_{1,3}) ?\1/g, "");
+  }
+  t = t
     // (a link or picture: its text; brackets inside it end the try at once; its address may hold one level of
     // parentheses)
-    .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, (p: string, x: string) => (noAlt && p[0] === "!" ? "" : x))
+    .replace(/!?\[([^[\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, "$1")
     .replace(/`+/g, "")
     // (emphasis: a run of * or _ opening a word, closed by the same run ending one; a lone * ("C* overview",
     // "*nix"), an _ inside a word (snake_case) stay; its text holds no * or _, so each try ends at the next one)
@@ -222,7 +230,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
   let pending: { lab: string; o: Occurrence }[] = [];
   const scan = (text: string, cell: string, depth: number, quote = 0) => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
-    let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true;
+    let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true, chain = -1, chainRest = "";
     while (pos < text.length) {
       const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
       const next = nl < 0 ? text.length : nl + 1;
@@ -303,9 +311,17 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         ts.push(o);
         // (what it names: the heading after it, a table or figure right after it (labelled when it is read), else the
         // label)
-        let rest = text.slice(next).replace(/^\s*\n/, "");
-        // (more targets right after it: it names what the last of them names, as docutils chains them)
-        while (/^ {0,3}\([^()\s]+\)=[ \t]*(?:\n|$)/.test(rest)) rest = rest.replace(/^[^\n]*\n?/, "").replace(/^\s*\n/, "");
+        // (more targets right after it: it names what the last of them names, as docutils chains them; found once for
+        // the whole run of them, so a run of thousands stays linear)
+        if (next > chain) {
+          const ws = /\s*\n/y, tg = / {0,3}\([^()\s]+\)=[ \t]*(?:\n|$)/y;
+          const skip = (r: number) => ((ws.lastIndex = r), ws.test(text) ? ws.lastIndex : r);
+          let r = skip(next);
+          while (r < text.length && ((tg.lastIndex = r), tg.test(text))) r = skip(tg.lastIndex);
+          chain = r;
+          chainRest = text.slice(r);
+        }
+        const rest = chainRest;
         const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest);
         const obj = !h && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/.test(rest) ? matchDirective(rest) : null;
         // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)

@@ -445,6 +445,23 @@ test("B1307 #5507 review: an unnumbered table or figure's {numref}: its own text
   assert.match(d, /<span class="myst-ref-missing">reused \(no number\)<\/span><span class="myst-note"> \(label in two chapters\)<\/span>/);
 });
 
+test("B1307 #5507 final review: a picture as CommonMark reads one, inside emphasis or a link; a run of aliases stays linear", async () => {
+  const two = (cap: string) => one("```{figure} x.png\n:name: f\n" + cap + "\n```\n\n```{figure} y.png\n:name: next\nNext.\n```\n\n{numref}`f`, {numref}`next`.\n", 1);
+  // (an address with spaces is no picture: its text is a caption, numbered)
+  assert.match(two("![Key](pixel with space.png)").html, /data-myst-ref="f">Fig\. 1\.1<\/a>, <a href="#" class="myst-ref" data-myst-ref="next">Fig\. 1\.2<\/a>/);
+  // (a picture in emphasis, in a link, or with a title: no caption text, no number)
+  for (const cap of ["*![Key](pixel.png)*", "[![Key](pixel.png)](https://example.org)", '![Key](<a b.png> "T")', "**[![Key](p.png)](u)**"]) {
+    const { idx, html } = two(cap);
+    assert.equal(idx.labels.get("f")?.number, undefined, cap);
+    assert.match(html, /<span class="myst-ref-missing">f \(no number\)<\/span>, <a href="#" class="myst-ref" data-myst-ref="next">Fig\. 1\.1<\/a>/, cap);
+  }
+  // (20000 targets on consecutive lines: all name the figure, read in linear time)
+  const t0 = Date.now();
+  const many = one(Array.from({ length: 20000 }, (_, i) => `(alias-${i})=\n`).join("") + "```{figure} x.png\nCap.\n```\n\n{numref}`alias-0`, {numref}`alias-19999`.\n", 1);
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  assert.equal(many.html.match(/>Fig\. 1\.1<\/a>/g)?.length, 2);
+});
+
 test("B1307 last round (#5473) 8: a comment after a key, and block scalars", async () => {
   const { fromMyst } = await load();
   const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags: # render options\n- hide-input\ndescription: >\n  first line\n  second line\nliteral: |-\n  a\n  b\n---\nx\n```\n", newId);
