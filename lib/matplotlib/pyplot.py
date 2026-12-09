@@ -442,6 +442,17 @@ def _given_values(v):
     return list(v)
 
 
+def _flat(vs):
+    """a line's values flattened, as matplotlib's recache ravels them: a column or row array's (2-D) values in order"""
+    out = []
+    for v in vs:
+        if isinstance(v, (list, tuple)):
+            out += _flat(v)
+        else:
+            out.append(v)
+    return out
+
+
 def _given_data(given, drawn):
     """a line's coordinates as given, as floats (a NaN or an infinity kept); the drawn ones where any is not a
     number (a column of lists), as before"""
@@ -551,8 +562,8 @@ class Line2D:
     def _processed(self):
         # (matplotlib's recache: x and y as floats, broadcast against each other (one value repeated), or NumPy's
         # broadcast error)
-        x = [math.nan if v is None else float(v) for v in self.get_xdata(True)]
-        y = [math.nan if v is None else float(v) for v in self.get_ydata(True)]
+        x = [math.nan if v is None else float(v) for v in _flat(self.get_xdata(True))]
+        y = [math.nan if v is None else float(v) for v in _flat(self.get_ydata(True))]
         if len(x) != len(y):
             if len(x) == 1:
                 x = x * len(y)
@@ -588,7 +599,7 @@ class Line2D:
         had, before = "_xgiven" in p.__dict__, p.__dict__.get("_xgiven")
         p._xgiven = _given_values(x)
         try:
-            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._xgiven]
+            p.xs = [None if v is None or not math.isfinite(float(v)) else float(v) for v in _flat(p._xgiven)]
         except BaseException:
             if had:
                 p._xgiven = before
@@ -607,7 +618,7 @@ class Line2D:
         had, before = "_ygiven" in p.__dict__, p.__dict__.get("_ygiven")
         p._ygiven = _given_values(y)
         try:
-            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in p._ygiven]
+            p.ys = [None if v is None or not math.isfinite(float(v)) else float(v) for v in _flat(p._ygiven)]
         except BaseException:
             if had:
                 p._ygiven = before
@@ -621,11 +632,11 @@ class Line2D:
         p = self._prim
         where = getattr(p, "_step_where", None)
         if where is not None and hasattr(p, "_xgiven") and hasattr(p, "_ygiven"):
-            sx, sy = _step_expand(p._xgiven, p._ygiven, where)
+            sx, sy = _step_expand(_flat(p._xgiven), _flat(p._ygiven), where)
             # (as plot draws them: floats, a non-finite value (a Decimal's too) a gap, out of the limits; a value that
             # isn't a number (a date) as given; its markers at the data points)
             p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
-            p.marker_xs, p.marker_ys = ([_step_vertex(v) for v in g] for g in (p._xgiven, p._ygiven))
+            p.marker_xs, p.marker_ys = ([_step_vertex(v) for v in g] for g in (_flat(p._xgiven), _flat(p._ygiven)))
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -2990,7 +3001,7 @@ class Axes:
                 # (each line drawn through its own columns' steps)
                 l._restep()
             # (its markers at the data points, not the steps' corners, as matplotlib's drawstyle draws only the line)
-            p.marker_xs, p.marker_ys = ([number(v) for v in g] for g in (p._xgiven, p._ygiven))
+            p.marker_xs, p.marker_ys = ([number(v) for v in g] for g in (_flat(p._xgiven), _flat(p._ygiven)))
         return lines
 
     def stem(self, x, y=None, **kw):
