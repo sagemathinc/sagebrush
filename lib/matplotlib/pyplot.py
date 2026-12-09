@@ -4305,6 +4305,18 @@ class _AxesFraction:
     _axes_fraction = True
 
 
+def _axes_index(k):
+    """k as an index into a subplots array: a slice or an integer; numpy's boolean and fancy indexing are refused"""
+    if isinstance(k, slice):
+        return k
+    # (a bool is numpy's boolean mask, a[True] has shape (1, rows, cols), never row 1; a tuple, list or array
+    # inside the index is numpy's fancy indexing: neither is a row of this array)
+    if isinstance(k, bool) or type(k).__name__ in ("bool", "bool_") or not hasattr(type(k), "__index__"):
+        raise TypeError("sagebrush: a subplots array is indexed only by integers and slices here, not by %r"
+                        " (numpy's boolean or fancy indexing isn't supported)" % (k,))
+    return k.__index__()
+
+
 class _AxesArray:
     """What subplots() returns for several axes: indexable like a numpy array."""
 
@@ -4323,9 +4335,13 @@ class _AxesArray:
             if not i:
                 return _AxesArray(self._rows, self._1d, self._ncols)
             if len(i) == 1:
-                return self[i[0]]
+                return self[_axes_index(i[0])]
             return self._rows[i[0]][i[1]]
+        i = _axes_index(i)
         if self._1d:
+            # (a slice of a 1-D array is a 1-D array, as numpy's: b[::-2] has a shape and b[1:][()] works)
+            if isinstance(i, slice):
+                return _AxesArray([self._flat()[i]], True)
             return self._flat()[i]
         # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
         # has shape (1,); a slice of rows is a grid)

@@ -47,3 +47,28 @@ print(b[()].shape, b[1,] is b[1])`);
     "(2, 1) (1,) (2, 1) (1, 1) (1,) True False\n" +
     "(3,) True\n");
 });
+
+// (expected: a NumPy 2.5.1 object array of 3 objects run through the same indexing, which is what matplotlib returns)
+test("a slice of a squeezed subplots array, one-entry tuple too, is a 1-D array, not a list, as numpy's (#7087)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+_, b = plt.subplots(1, 3)
+r = b[::-2,]
+print(r.shape, r[0] is b[2], r[1] is b[0], b[1:,][()].shape, b[1:].shape, b[5:].shape, b[::-1][0] is b[2], b[1:][1:,].shape, len(b[:0]))`);
+  assert.equal(out, "(2,) True True (2,) (2,) (0,) True (1,) 0\n");
+});
+
+// (numpy's boolean and fancy indexing give arrays this one can't hold, a[True,].shape == (1, 3, 2), a[((0, 1),)] rows 0
+// and 1: refused with a TypeError rather than reading True as row 1 or (0, 1) as a[0, 1])
+test("a subplots array refuses boolean and nested-tuple selectors instead of picking a wrong row (#7087)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt, numpy as np
+_, a = plt.subplots(3, 2, squeeze=False)
+_, b = plt.subplots(1, 3)
+for f in [lambda: a[np.True_,], lambda: a[((0, 1),)], lambda: a[((),)], lambda: a[False,], lambda: a[True,], lambda: a[True], lambda: b[True,], lambda: b[(1,),]]:
+    try:
+        print(f())
+    except TypeError as e:
+        print("TypeError", "isn't supported" in str(e))`);
+  assert.equal(out, "TypeError True\n".repeat(8));
+});
