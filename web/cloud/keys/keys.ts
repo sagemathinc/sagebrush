@@ -80,7 +80,8 @@ export async function handleKeys(request: Request, env: KeysEnv): Promise<Respon
     if (request.method === "GET" || request.method === "HEAD") return answer(200, request.method === "HEAD" ? null : HEALTH);
     return answer(405, null);
   }
-  const page = url.search === "" ? PAGE[url.pathname] : undefined;
+  // (exactly the path, with no query at all: a bare "?" is no query to URL, so the raw request URL is asked)
+  const page = url.search === "" && !request.url.includes("?") ? PAGE[url.pathname] : undefined;
   if (page) {
     if (request.method !== "GET" && request.method !== "HEAD") return answer(405, null);
     // (the page's own CSP, and no COOP isolation: the site's hosts page opens /fleet/ and the page answers it through

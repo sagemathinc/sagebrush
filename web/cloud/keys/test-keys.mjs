@@ -32,7 +32,7 @@ function ok(cond, what, extra) {
 }
 
 const CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-const script = execFileSync("bun", ["build", join(here, "src/dev.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
+const script = execFileSync(process.env.BUN ?? "bun", ["build", join(here, "src/dev.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 // (the stand-in SignerGate: a named WorkerEntrypoint, as the site's, answering with what it was sent: method, URL, every
 // header, the body's length; and with the headers a site's answer might carry that the keys Worker must override or drop)
 const SITE = `import { WorkerEntrypoint } from "cloudflare:workers";
@@ -100,7 +100,7 @@ try {
     }
   }
   // P3: only those three paths, exactly: a near miss is the plain 404, with the origin's CSP (nothing served)
-  for (const path of ["/fleet", "/fleet/?x=1", "/fleet/fleet.js?v=2", "/fleet/index.html", "/FLEET/", "/fleet//", "/fleet/fleet.ts", "/fleet/build.ts", "/fleet/page.gen.ts", "/page/fleet.ts", "/fleet/fleet.js/"]) {
+  for (const path of ["/fleet", "/fleet/?x=1", "/fleet/?", "/fleet/fleet.js?", "/fleet/fleet.css?", "/fleet/fleet.js?v=2", "/fleet/index.html", "/FLEET/", "/fleet//", "/fleet/fleet.ts", "/fleet/build.ts", "/fleet/page.gen.ts", "/page/fleet.ts", "/fleet/fleet.js/"]) {
     const r = await get(mf, `${ORIGIN}${path}`);
     ok(r.status === 404 && r.body === "" && headersOk(r), `P3: ${path}: 404, nothing served`, { status: r.status });
   }
@@ -113,7 +113,13 @@ try {
     const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
     ok(scripts.length === 1 && /\bsrc="\/fleet\/fleet\.js"/.test(scripts[0][1]) && scripts[0][2].trim() === "" && /\btype="module"/.test(scripts[0][1]), "P5: one script, the page's own module, nothing inline");
     ok(!/<style\b|\sstyle=|\son[a-z]+=|javascript:|https?:\/\//i.test(html), "P5: no inline style, no handler attribute, no javascript: URL, no absolute URL");
-    ok([...html.matchAll(/<link\b[^>]*>/gi)].every((m) => /rel="stylesheet"/.test(m[0]) && /href="\/fleet\/fleet\.css"/.test(m[0])), "P5: the one stylesheet link is the page's own");
+    const links = [...html.matchAll(/<link\b[^>]*>/gi)];
+    ok(links.length === 1 && /rel="stylesheet"/.test(links[0][0]) && /href="\/fleet\/fleet\.css"/.test(links[0][0]), "P5: exactly one stylesheet link, the page's own");
+    // (the sign-in returns to a path this Worker serves: /fleet/, exactly)
+    const signin = /<a id="signin-link" href="([^"]+)"/.exec(html)?.[1] ?? "";
+    const ret = new URL(signin, ORIGIN).searchParams.get("return");
+    ok(new URL(signin, ORIGIN).pathname === "/auth/login" && ret === "/fleet/" && (await get(mf, ORIGIN + ret)).status === 200, "P5: the sign-in link returns to /fleet/, which is served", signin);
+    ok(!/keys(-dev)?\.sagebrush\.space/.test(html), "P5: the page names no host of its own (DEV and production serve the same page)");
     ok(!/\.innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/.test(genValue("PAGE_JS")), "P5: the script writes no HTML string to the DOM and evaluates no code");
   }
   // P6: page.gen.ts is what web/cloud/keys/page/ makes, built by CI's pinned Bun (page/build.ts --check)
@@ -241,7 +247,7 @@ try {
     const tmp = mkdtempSync(join(tmpdir(), "keys-unit-"));
     let K;
     try {
-      writeFileSync(join(tmp, "keys.mjs"), execFileSync("bun", ["build", join(here, "keys.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
+      writeFileSync(join(tmp, "keys.mjs"), execFileSync(process.env.BUN ?? "bun", ["build", join(here, "keys.ts"), "--format", "esm", "--target", "node"], { encoding: "utf8" }));
       K = await import(pathToFileURL(join(tmp, "keys.mjs")).href);
     } finally { rmSync(tmp, { recursive: true, force: true }); }
     const seen = [];
