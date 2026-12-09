@@ -24,6 +24,25 @@ fn split(l: u64, r: u64, f: &dyn Fn(u64) -> (BigInt, BigInt, BigInt)) -> (BigInt
     (&p1 * &p2, &q1 * &q2, t)
 }
 
+/// The same for terms p(i) / (q(i) 2^sh) with the powers of two kept as a
+/// shift (they are most of the size of q when the argument has many bits):
+/// sum_{j=l}^{r-1} prod_{i=l}^{j} p(i) / (q(i) 2^sh) = T / (Q 2^S), S = sh (r - l).
+fn split2(l: u64, r: u64, sh: u64, f: &dyn Fn(u64) -> (BigInt, BigInt)) -> (BigInt, BigInt, BigInt) {
+    if r - l == 1 {
+        let (p, q) = f(l);
+        return (p.clone(), q, p);
+    }
+    if r - l > 64 {
+        sagebrush_interrupt::check_coarse();
+    }
+    let m = l + (r - l) / 2;
+    let (p1, q1, t1) = split2(l, m, sh, f);
+    let (p2, q2, t2) = split2(m, r, sh, f);
+    // T = T1 Q2 2^(sh (r - m)) + P1 T2
+    let t = ((&t1 * &q2) << (sh * (r - m))) + &p1 * &t2;
+    (&p1 * &p2, &q1 * &q2, t)
+}
+
 /// T / Q as a ball at wp bits (the division's rounding in the radius).
 fn quotient(t: &BigInt, q: &BigInt, wp: u64) -> Ball {
     Ball::from_int(t).div(&Ball::from_int(q), wp).expect("Q != 0")
@@ -84,8 +103,9 @@ fn exp_chunk(u: &BigInt, v: u64, s: u64, wp: u64) -> Ball {
             break rest;
         }
     };
-    let (_, q, t) = super::timed("exp split", || split(1, j, &|i| (u.clone(), BigInt::from(i) << v, BigInt::one())));
-    // 1 + T/Q
+    let (_, q, t) = super::timed("exp split", || split2(1, j, v, &|i| (u.clone(), BigInt::from(i))));
+    // 1 + T / (Q 2^S), S = v (j - 1)
+    let q = q << (v * (j - 1));
     super::timed("exp quotient", || quotient(&(&q + &t), &q, wp)).add_error(tail)
 }
 
@@ -201,9 +221,11 @@ fn sincos_chunk(u: &BigInt, v: u64, s: u64, wp: u64) -> (Ball, Ball) {
     };
     let jc = jn / 2 + 1; // cos terms 0..jc-1 cover powers < 2 jc >= jn
     let u2 = u * u;
-    let (_, qc, tc) = split(1, jc, &|i| (-u2.clone(), BigInt::from((2 * i - 1) * (2 * i)) << (2 * v), BigInt::one()));
+    let (_, qc, tc) = split2(1, jc, 2 * v, &|i| (-u2.clone(), BigInt::from((2 * i - 1) * (2 * i))));
+    let qc = qc << (2 * v * (jc - 1));
     let cosb = quotient(&(&qc + &tc), &qc, wp).add_error(goal);
-    let (_, qs, ts) = split(1, jc, &|i| (-u2.clone(), BigInt::from((2 * i) * (2 * i + 1)) << (2 * v), BigInt::one()));
+    let (_, qs, ts) = split2(1, jc, 2 * v, &|i| (-u2.clone(), BigInt::from((2 * i) * (2 * i + 1))));
+    let qs = qs << (2 * v * (jc - 1));
     let xs = Ball::exact(u.clone(), -(v as i64));
     let sinb = quotient(&(&qs + &ts), &qs, wp).mul(&xs, wp).add_error(goal);
     (cosb, sinb)
