@@ -43,6 +43,7 @@ case("list of three", lambda ax: ax.axis([0, 1, 2]))
 case("unknown string", lambda ax: ax.axis("middle"))
 case("unknown keyword", lambda ax: ax.axis(zmin=1))
 case("list and keyword", lambda ax: ax.axis([0, 1, 0, 1], xmin=3))
+case("two positional", lambda ax: ax.axis("off", "on"))
 
 
 def tight_then_plot(ax):
