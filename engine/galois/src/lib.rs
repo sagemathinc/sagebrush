@@ -50,7 +50,7 @@ pub mod zq;
 use fq::{El, Fq};
 use num_integer::Integer;
 use num_traits::{One, Signed, Zero};
-use sagebrush_bigint::BigInt;
+use sagebrush_bigint::{div_exact, sub_mul_assign, BigInt};
 use sagebrush_group::{Group, Perm};
 use std::collections::{HashMap, HashSet};
 use tables::{transitive_groups, TGroup};
@@ -132,8 +132,10 @@ fn det(mut a: Vec<Vec<BigInt>>) -> BigInt {
         }
         for i in k + 1..n {
             for j in k + 1..n {
-                let v = &a[i][j] * &a[k][k] - &a[i][k] * &a[k][j];
-                a[i][j] = v / &prev;
+                // (the minor in one buffer, divided exactly by the last pivot into it)
+                let mut v = &a[i][j] * &a[k][k];
+                sub_mul_assign(&mut v, &a[i][k], &a[k][j]);
+                a[i][j] = div_exact(v, &prev);
             }
         }
         prev = a[k][k].clone();

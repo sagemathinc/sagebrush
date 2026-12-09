@@ -12,7 +12,6 @@ import { PortableDiskBucket } from "../r2-disk";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createHmac } from "node:crypto";
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 
@@ -21,7 +20,6 @@ const ACCOUNT = "5e5e5e5e-00d5-4e5e-8e5e-5e5e5e5e5ed5";
 const OWNER = createHash("sha256").update("sagebrush-account\n" + ACCOUNT).digest("hex");
 const DOC = "1111aaaa5555";
 const ACCOUNT2 = "6e6e6e6e-00d6-4e6e-8e6e-6e6e6e6e6ed6";
-const PURGE_KEY = "portable-e2e-purge-key";
 
 async function serve(dir: string): Promise<void> {
   exitWithParent();
@@ -30,7 +28,7 @@ async function serve(dir: string): Promise<void> {
     stateDir: join(dir, "state"),
     bucket: new PortableDiskBucket(join(dir, "bucket")),
     testMode: true,
-    vars: { SESSION_KEY: "portable-e2e", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_TEST_ACCOUNTS: `${ACCOUNT},${ACCOUNT2}`, SYNC_URL_KEY: "u", PURGE_KEY: PURGE_KEY, LIMITS_KEY: "l" },
+    vars: { SESSION_KEY: "portable-e2e", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_TEST_ACCOUNTS: `${ACCOUNT},${ACCOUNT2}`, SYNC_URL_KEY: "u" },
     // (tests: BEGIN fails with an I/O error while this file exists, so an object refuses)
     hooks: { beforeBegin: () => { if (existsSync(join(dir, "fail-begin"))) throw Object.assign(new Error("disk I/O error (test)"), { code: "SQLITE_IOERR" }); } },
   });
@@ -166,19 +164,16 @@ async function main(root: string): Promise<Row> {
   lateAck = out.msgs.find((m) => m.req === 77 && m.t === "ack") ?? null;
   check(lo.status === 200 && closedBy !== null && lateAck === null && out.msgs.some((m) => m.t === "revoked"), "sign-out closes the session's socket, and no later write is acknowledged", { status: lo.status, closedBy, lateAck, last: out.msgs.slice(-3) });
 
-  // (CoCalc's signed purge of an account: sync's part first (its request recorded), then sharing's)
+  // ("Delete my synced data" for an account: its own deletion, recorded in D1 as running or done, kind self)
   const cookie2 = await signIn(s.url, ACCOUNT2);
-  await fetch(s.url + "/api/sync/v1/enable", { method: "POST", headers: { cookie: cookie2, origin: s.url, "content-type": "application/json" }, body: "{}" });
-  const rid = crypto.randomUUID();
-  const body = JSON.stringify({ account_id: ACCOUNT2, request_id: rid });
-  const ts = String(Math.floor(Date.now() / 1000));
-  const sig = "sha256=" + createHmac("sha256", PURGE_KEY).update(`${ts}\nPOST\n/api/admin/purge\n${body}`).digest("hex");
-  const pu = await fetch(s.url + "/api/admin/purge", { method: "POST", headers: { "x-sagebrush-timestamp": ts, "x-sagebrush-signature": sig, "content-type": "application/json", "content-length": String(body.length) }, body });
+  const en2 = await (await fetch(s.url + "/api/sync/v1/enable", { method: "POST", headers: { cookie: cookie2, origin: s.url, "content-type": "application/json" }, body: "{}" })).json() as Row;
+  const pu = await fetch(s.url + "/api/sync/v1/delete", { method: "POST", headers: { cookie: cookie2, origin: s.url, "content-type": "application/json" }, body: JSON.stringify({ confirm: "delete", generation: en2.generation }) });
+  const puBody = await pu.json() as Row;
+  const OWNER2 = createHash("sha256").update("sagebrush-account\n" + ACCOUNT2).digest("hex");
   const db = new Database(join(dir, "share.sqlite"), { readonly: true });
-  const syncPart = db.query("SELECT state FROM sync_admin_requests WHERE request_id = ?").get(rid) as Row | null;
-  const sharePart = db.query("SELECT status FROM purges WHERE request_id = ?").get(rid) as Row | null;
+  const syncPart = db.query("SELECT state, kind FROM sync_accounts WHERE account_hash = ? AND generation = ?").get(OWNER2, en2.generation) as Row | null;
   db.close();
-  check(pu.status === 202 && syncPart && sharePart, "a signed purge runs sync's part and then sharing's", { status: pu.status, text: pu.status === 202 ? "" : await pu.text(), syncPart, sharePart });
+  check(pu.status === 202 && puBody.state === "deleting" && syncPart?.kind === "self" && (syncPart.state === "deleting" || syncPart.state === "purged"), "\"Delete my synced data\" starts the account's own deletion, recorded in D1", { status: pu.status, puBody, en2, syncPart });
 
   // (a sign-out whose revocation can't be recorded fails (503), and the session stays.  A failed BEGIN is a disk error:
   // the whole site stops (disk-gate.ts), so the session is read from the database itself; this is the run's last step)
@@ -200,7 +195,7 @@ async function main(root: string): Promise<Row> {
   check(lo3.status === 503 && sessions() === before3, "a sign-out that can't revoke fails, and keeps the session", { logout: lo3.status, before3, after: sessions() });
   check(me.status === 503 && record.state === "poisoned", "the failed BEGIN stopped the site: every request refused, recorded durably", { me: me.status, record });
   await kill(s);
-  return { enabled, op: op.ops[0], claim: claim.claim, batches: acked.length, head, afterRestart: { index: idx.ops.length, nextDseq: welcome.next_dseq, lastBatchPulled: lastPresent }, signOut: { status: lo.status, socketClosed: closedBy, lateAck: lateAck !== null }, purge: { status: pu.status, sync: syncPart, share: sharePart }, refusedSignOut: { logout: lo3.status, sessionStill: me.status } };
+  return { enabled, op: op.ops[0], claim: claim.claim, batches: acked.length, head, afterRestart: { index: idx.ops.length, nextDseq: welcome.next_dseq, lastBatchPulled: lastPresent }, signOut: { status: lo.status, socketClosed: closedBy, lateAck: lateAck !== null }, purge: { status: pu.status, sync: syncPart }, refusedSignOut: { logout: lo3.status, sessionStill: me.status } };
 }
 
 if (process.argv[2] === "--serve") await serve(process.argv[3]);

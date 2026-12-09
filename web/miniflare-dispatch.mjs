@@ -12,10 +12,21 @@
 // leaves no task boundary for the collection's cleanup to run in.
 //
 // An answer that has no body (1xx, 204, 205, 304) is returned as it came.
+//
+// And a user-content host never sets a cookie (sec2 U1, C3): an answer from files., run., render. or a project page
+// p-<26 base32> (web/cocalc-entry-worker) that carries a Set-Cookie throws, when redirects aren't followed (redirect
+// "manual" or "error"), so that the answer is surely the host's own; the share suites read files that way.  When
+// Miniflare follows a redirect its answer says nothing of where it came from (no url, redirected false), so a followed
+// answer isn't checked: every way of looking past it here changed what a request does (Codex, #5695).
+
+export const CONTENT_HOST = /^(?:files|tightfiles|openfiles|run|render|p-[a-z2-7]{26})\./i;
 
 /** `m.dispatchFetch(url, init)`, its body already read into a new Response. */
 export async function dispatch(m, url, init) {
   const r = await m.dispatchFetch(url, init);
+  const host = new URL(typeof url === "string" || url instanceof URL ? url : url.url).hostname;
+  const followed = (init?.redirect ?? (typeof url === "object" && !(url instanceof URL) ? url.redirect : undefined) ?? "follow") === "follow";
+  if (!followed && CONTENT_HOST.test(host) && r.headers.has("set-cookie")) throw new Error(`a user-content host set a cookie: ${host} (sec2 U1)`);
   if (r.status < 200 || r.status === 204 || r.status === 205 || r.status === 304) return r;
   const body = await r.arrayBuffer();
   return new Response(body, { status: r.status, statusText: r.statusText, headers: r.headers });

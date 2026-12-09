@@ -100,7 +100,15 @@ class _Interpolator1D:
         return y
 
     def _reshape_yi(self, yi, check=False):
-        yi = np.moveaxis(np.asarray(yi), self._y_axis, 0)
+        yi = np.asarray(yi)
+        # (axis 0 already first: moveaxis's identity view, which reshape below makes a view of the same base anyway)
+        if not (self._y_axis == 0 and type(self._y_axis) is int and yi.ndim > 0):
+            # (a 2-D y with its last axis to the front: moveaxis's view is the transpose, made directly: a solver's
+            # history (2, N), rebuilt every step)
+            if yi.ndim == 2 and type(self._y_axis) is int and self._y_axis in (1, -1):
+                yi = yi.T
+            else:
+                yi = np.moveaxis(yi, self._y_axis, 0)
         if check and yi.shape[1:] != self._y_extra_shape:
             ok_shape = (f"{self._y_extra_shape[-self._y_axis:]!r} + (N,) + "
                         f"{self._y_extra_shape[:-self._y_axis]!r}")
@@ -163,7 +171,7 @@ def _ascending_f64(x, y, axis):
         return False
     if y.shape[axis] != x.shape[0]:
         return False
-    return x.shape[0] < 2 or bool((x[1:] >= x[:-1]).all())
+    return _numpy.ascending_f64(x)
 
 
 _F64 = np.dtype(np.float64)
@@ -381,6 +389,14 @@ class interp1d(_Interpolator1D):
             # (_call_linear's interval, clipped to the inner ones, and its two weights, in its order)
             if dtype != _F64:
                 return None, False
+            # (the loop below in one runtime call, exactly; None where the loop would return None or not run)
+            if self._extrapolate:
+                y = _numpy.interp1d_linear_rows(vs, x, _y, True, None, None, None)
+            else:
+                y = _numpy.interp1d_linear_rows(vs, x, _y, False, self.bounds_error, self._fill_value_below,
+                                                self._fill_value_above)
+            if y is not None:
+                return y, False
             for v in vs:
                 hi = min(max(_bisect_left(x, v), 1), n - 1)
                 lo = hi - 1

@@ -178,11 +178,13 @@ function writeLive(buffer, a) {
   Atomics.store(ctl, 0, 1);
   Atomics.notify(ctl, 0);
 }
-// (no admission given, as until the key broker exists: every request is unavailable, nothing fetched)
+// (no admission given, and no page default (WorkerKernel.defaultLive): every request is unavailable, nothing fetched)
 const NO_LIVE_DATA = { admit: (m, w, gen, active, send) => active() && send({ error: "unavailable" }), abort() {} };
 
 export class WorkerKernel {
   static count = 0;
+  // (live data's admission for a kernel given none: set by web/notebook/kernel-live.js, which the pages import)
+  static defaultLive = null;
   /**
    * @param {object} o
    * @param {() => Worker} o.createWorker a new worker (or anything with postMessage/onmessage/terminate)
@@ -195,7 +197,8 @@ export class WorkerKernel {
    *   anything else supplied (an object, a number...) is passed on as it is, for the worker to refuse:
    *   settings given wrongly are never the defaults (astra CORR-FF93-1)
    * @param {{admit: Function, abort: Function}} [o.live] live data's admission (web/notebook/live-data.js's
-   *   LiveCalls, with the adapter that holds the reader's key); none: every live-data request is unavailable
+   *   LiveCalls, with the adapter that holds the reader's key); none: WorkerKernel.defaultLive's, if the page set one
+   *   (web/notebook/kernel-live.js), else every live-data request is unavailable
    */
   constructor({ createWorker, onStart, onMessage, limits = null, live = null }) {
     this.uid = ++WorkerKernel.count; // (one of several: a page may run one per notebook)
@@ -238,7 +241,9 @@ export class WorkerKernel {
     this.askKeys = new Set();
     this.stoppedThrough = 0;
     // live data's admission (web/notebook/live-data.js): one for every worker this kernel starts
-    this.live = live ?? NO_LIVE_DATA;
+    // (none given, as until the key broker exists: the page's default, web/notebook/kernel-live.js's LiveCalls
+    // with no adapter: FRED unavailable, seaborn's example datasets fetched by the page)
+    this.live = live ?? WorkerKernel.defaultLive?.() ?? NO_LIVE_DATA;
     // where output addressed to an @interact goes (set by the notebook)
     this.targetSink = () => null;
   }

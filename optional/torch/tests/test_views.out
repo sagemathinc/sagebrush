@@ -1,0 +1,36 @@
+tensor([7, 2, 3]) tensor(7) tensor(7) tensor(3)
+9 9 4
+tensor([30.,  4.]) tensor([2., 4.]) tensor(4.)
+tensor([10, 30])
+tensor([10, 30])
+IndexError tensors used as indices must be long, int, byte or bool tensors
+IndexError tensors used as indices must be long, int, byte or bool tensors
+ValueError step must be greater than zero
+IndexError too many indices for tensor of dimension 1
+IndexError index 5 is out of bounds for dimension 0 with size 3
+IndexError The shape of the mask [2] at index 0 does not match the shape of the indexed tensor [3] at index 0
+tensor([10, 30])
+tensor([20, 30])
+tensor([[30.,  4.]])
+tensor([ 1., 30.])
+tensor(2.)
+RuntimeError value cannot be converted to type int8_t without overflow
+tensor([-128,    2], dtype=torch.int8)
+tensor([255,   2], dtype=torch.uint8)
+RuntimeError value cannot be converted to type float without overflow
+RuntimeError value cannot be converted to type float without overflow
+tensor([inf, 2.])
+tensor([2, 2])
+tensor([1., 1.])
+TypeError can't assign a list to a torch.LongTensor
+TypeError can't assign a numpy.ndarray to a torch.LongTensor
+tensor([0, 2, 0])
+tensor([5., 2.])
+torch.Size([4]) tensor([100,   2,   3,   4])
+torch.Size([4]) (4, 1)
+[1, 2] [9, 2]
+ValueError Unable to avoid copy while creating an array as requested.
+If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
+For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
+torch.int64
+[[9, 9], [3, 4]]

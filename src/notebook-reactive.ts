@@ -92,7 +92,7 @@ export interface ReactiveHost {
    * defining cell, each later definition renamed (src/rename.ts
    * renameRedefinitions, with SCOPE_SEP), or null if it cannot be done.
    */
-  rename?(request: { name: string; cells: { id: string; code: string; defines: boolean; reads: boolean }[]; taken: string[] }): Promise<[string, string][] | null>;
+  rename?(request: { name: string; cells: { id: string; code: string; defines: boolean; soft?: boolean; reads: boolean }[]; taken: string[] }): Promise<[string, string][] | null>;
   /**
    * Remote approval (optional; web/notebook/remote-gate.js): a person's run
    * carries their consent (opaque here), checked before registration
@@ -190,6 +190,33 @@ export interface ExecResult {
   shown?: boolean;
   notRun?: "skip" | "wait";
   note?: string;
+}
+
+/**
+ * What the renamer (src/rename.ts, renameRedefinitions) is told of a cell for a name: one rule for the scheduler and
+ * the page's fix of a name (#5629 3).  `defines`: it binds the name, `except E as x` included (it binds x and deletes
+ * it: a definition, after which x is gone, as in plain Python); `soft`: only Sage's var() or function() binds it
+ * (`f(x) = ...`, #5436's injects), a definition the renamer does not start renaming at; `reads`: it reads the name.
+ */
+export function renameFlags(a: CellAnalysis, name: string): { defines: boolean; soft: boolean; reads: boolean } {
+  return { defines: a.defs.has(name) || !!a.unbinds?.has(name), soft: !!a.injects?.has(name) && !a.unbinds?.has(name), reads: a.refs.has(name) };
+}
+
+/**
+ * The names a fix of a name must not make (the renamer's `taken`): every name the cells' analyses define, unbind or
+ * read, and every name written anywhere in them, in any scope (a parameter or an `except` alias named xʹ2 must not
+ * capture the new name).  One rule for the scheduler and the page's fix of a name (Codex review of #6394).
+ */
+export function renameTaken(cells: { code: string; analysis?: CellAnalysis }[]): Set<string> {
+  const taken = new Set<string>();
+  for (const { code, analysis: a } of cells) {
+    if (a) for (const n of [...a.defs, ...(a.unbinds ?? []), ...a.refs]) taken.add(n);
+    // (as written and as Python reads it, NFKC: a fullwidth ｘ_3 is the name x_3, Codex round 2 of #6394)
+    // (Python's identifier classes, ID_Start and ID_Continue, which hold every connector punctuation: a fullwidth low
+    // line in \uff58\uff3f\uff13 is part of the name, coordinator check of #6394)
+    for (const m of code.matchAll(/[\p{ID_Start}_][\p{ID_Continue}\u02b9]*/gu)) { taken.add(m[0]); taken.add(m[0].normalize("NFKC")); }
+  }
+  return taken;
 }
 
 /** The separator of page-order scoping's names: `xʹ2` (U+02B9, a letter Python allows in names). */
@@ -630,6 +657,9 @@ export class Reactive {
         continue;
       }
       const a = await this.host.analyze(code);
+      // (a cell whose code changed, on a run or a load: whether it shows a value is unknown again until it runs, and the
+      // output names' order waits for it, #5587)
+      if (prev && prev.code !== code) this.graph.forgetRan(id);
       this.registered.set(id, Object.freeze("error" in a ? { source, code, version, error: frozenError(a.error) } : { source, code, version, analysis: analysisView(a) }));
     }
     this.graph.set(cells.filter((c) => this.registered.has(c.id)).map((c) => this.graphCell(c.id)));
@@ -651,18 +681,13 @@ export class Reactive {
       const a = await this.host.analyze(code);
       if (!("error" in a)) an.set(id, a);
     }
-    const definers = new Map<string, string[]>(), readers = new Set<string>(), taken = new Set<string>();
-    // (`except E as x` binds x and deletes it: for page-order scoping, a
-    // definition, after which x is gone, as in plain Python)
-    const definesName = (a: CellAnalysis, n: string) => a.defs.has(n) || !!a.unbinds?.has(n);
+    const definers = new Map<string, string[]>(), readers = new Set<string>();
+    const definesName = (a: CellAnalysis, n: string) => renameFlags(a, n).defines;
     for (const [id, a] of an) {
       for (const n of new Set([...a.defs, ...(a.unbinds ?? [])])) (definers.get(n) ?? definers.set(n, []).get(n)!).push(id);
       for (const n of a.refs) readers.add(n);
-      for (const n of [...a.defs, ...a.refs]) taken.add(n);
     }
-    // (and every name written anywhere in the cells, in any scope: a
-    // parameter or local named xʹ2 must not capture the new name)
-    for (const code of sources.values()) for (const m of code.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)) taken.add(m[0]);
+    const taken = renameTaken([...sources].map(([id, code]) => ({ code, analysis: an.get(id) })));
     // (`unread`: defined by several cells but read by none, as the analysis
     // says; still renamed if a later definition reads the one before it,
     // as `x += 1` does, which marimo's analysis does not count as a read)
@@ -676,7 +701,7 @@ export class Reactive {
     }).map(([n]) => n).sort();
     const scoped = new Map<string, string>();
     for (const name of conflicts) {
-      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, defines: !!an.get(id) && definesName(an.get(id)!, name), reads: !!an.get(id)?.refs.has(name) }));
+      const cells = [...sources.keys()].map((id) => ({ id, code: eff.get(id)!, ...(an.get(id) ? renameFlags(an.get(id)!, name) : { defines: false, soft: false, reads: false }) }));
       const r = await this.host.rename({ name, cells, taken: [...taken] });
       if (!r) continue;
       // (kept only if a renamed definition reads an earlier one: its code
@@ -722,6 +747,8 @@ export class Reactive {
     const definersBefore = new Map([...this.graph.definers].map(([n, ds]) => [n, ds.length]));
     // (where each reader's `_`, `__`, `___` come from: a deleted or moved cell that showed a value moves them)
     const providersBefore = this.graph.outputProviders();
+    // (each name's updaters in page order: a move that changes it reruns the family, in its new order)
+    const updatersBefore = new Map([...this.graph.updatersOf].map(([n, us]) => [n, us.join()]));
     // children of the cells whose registration changes, before it does
     const oldChildren = new Set<string>();
     const forgetNow = new Set<string>();
@@ -803,14 +830,18 @@ export class Reactive {
     for (const id of errors.keys()) {
       if (!errorsBefore.has(id) && before.has(id) && !changed.has(id)) for (const n of this.defsOf(id)) if (!keepAlive.has(n)) { forgetNow.add(n); forgetCells.add(id); }
       this.stale.delete(id);
+      // (nor does it show a value: `_` below it comes from the cells that do, and its readers move: movedReaders)
+      this.shown.delete(id);
       this.host.status(id, { state: "error", errors: errors.get(id)!, ...(submitted.has(id) ? { submitted: true } : {}) });
     }
+    this.graph.setShown(this.shown);
     // names another valid cell still defines, as it last ran (#1477's write-only names), stay
     for (const n of [...forgetNow]) if ((this.graph.definers.get(n) ?? []).some((d) => !changed.has(d) && !errors.has(d))) forgetNow.delete(n);
     // (with a host that sends waves, they go in the wave, before its first entry: execute)
     const initialForget = forgetNow.size ? { names: [...forgetNow], cells: [...forgetCells] } : null;
     if (initialForget && !this.host.executeWave) await this.host.forget(initialForget.names, initialForget.cells);
 
+    for (const [n, us] of this.graph.updatersOf) if ((updatersBefore.get(n) ?? us.join()) !== us.join()) oldMutations.add(n);
     const noLongerErrors = [...errorsBefore].filter((id) => !errors.has(id) && inGraph.has(id));
     const transitioned = [...errors.keys()].filter((id) => !errorsBefore.has(id) && before.has(id));
     // (a cell now with an error is out of the computation: what it changed
@@ -866,15 +897,38 @@ export class Reactive {
       initialForget = null;
       await this.host.forget(f.names, f.cells);
     };
+    if (!followAgain) this.actionRan = new Set();
+    // (the cells the action asked for: those withFamilies adds to them are brought in, and wait as automatic ones do)
+    const own = new Set(required);
     optional = this.withFamilies(required, optional);
+    // (a later follow-up (after the action's first one, as followUps has it: a reader that ran before a writer reruns in
+    // the first): the families it brings in run no cell already run in the action either; those are left stale, with
+    // what depends on them and doesn't run now)
+    // (the cells it leaves stale: in this round's report too)
+    const dropped: string[] = [];
+    const later = followAgain && this.laterRound;
+    if (later) {
+      const again = optional.filter((id) => this.actionRan.has(id));
+      if (again.length) {
+        optional = optional.filter((id) => !this.actionRan.has(id));
+        const run = new Set([...required, ...optional]);
+        for (const id of this.graph.closure(again)) if (!run.has(id) && !this.errors.has(id)) { this.markStale(id, "ancestor"); dropped.push(id); }
+      }
+    }
     const manual = new Set(this.host.cells().filter((c) => c.manual).map((c) => c.id));
     // optional cells not run: manual ones, and everything downstream of them
     const held = new Set<string>();
     for (const id of optional) if (manual.has(id) && !all) for (const d of this.graph.closure([id])) if (!required.has(d)) held.add(d);
+    // and those downstream of a stale cell not run now (a manual one left stale before, one over the budget): run, they
+    // would use its old values, and look current
+    const running = new Set([...required, ...optional.filter((id) => !held.has(id))]);
+    const waiting = [...this.stale].filter((id) => !running.has(id) && this.graph.ids.includes(id));
+    if (waiting.length) for (const d of this.graph.closure(waiting)) if (!own.has(d) && running.has(d)) held.add(d);
+    for (const id of held) required.delete(id);
     const auto = optional.filter((id) => !held.has(id));
     const order = this.graph.order([...required, ...auto]);
     const ran: string[] = [], failed: string[] = [], cancelled: string[] = [];
-    const stale = new Set<string>();
+    const stale = new Set<string>(dropped);
     for (const id of held) {
       stale.add(id);
       this.markStale(id, manual.has(id) ? "manual" : "ancestor");
@@ -921,6 +975,8 @@ export class Reactive {
     const forgetLater: string[] = [];
     const forgetLaterCells: string[] = [];
     const followUp = new Set<string>();
+    // (readers of `_`, `__`, `___` whose sources moved: noteShown)
+    const outFollow = new Set<string>();
     for (const id of order) {
       const isAuto = !required.has(id);
       if (stopped) {
@@ -994,7 +1050,7 @@ export class Reactive {
           if (reader !== id && (!order.includes(reader) || ran.includes(reader)) && !this.errors.has(reader)) followUp.add(reader);
         }
       }
-      this.noteShown(id, r, order, ran, followUp);
+      this.noteShown(id, r, order, ran, outFollow);
       this.times.set(id, r.ms);
       if (isAuto) autoMs += r.ms;
       if (r.stopped) {
@@ -1019,9 +1075,10 @@ export class Reactive {
     }
     if (forgetLater.length) await this.host.forget(forgetLater, forgetLaterCells);
     // readers of files written in this run (once: a writer they lead back to is not rerun)
-    if (followUp.size && !stopped && !followAgain) {
-      // (one round: what it writes in turn is not followed again)
-      const more = [...this.graph.closure(followUp)].filter((id) => !this.errors.has(id));
+    const more = this.followUps(followUp, outFollow, followAgain, stale);
+    if (more.length && !stopped) {
+      // (the first round: every reader; later ones: only cells not yet run in the action, so it ends: followUps)
+      this.laterRound = followAgain;
       const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
@@ -1091,6 +1148,8 @@ export class Reactive {
     budget: number, all: boolean, followAgain: boolean): Promise<RunReport> {
     const ran: string[] = [], failed: string[] = [], cancelled: string[] = [];
     const followUp = new Set<string>();
+    // (readers of `_`, `__`, `___` whose sources moved: noteShown)
+    const outFollow = new Set<string>();
     let autoMs = 0, stopped = false;
     for (let k = 0; k < order.length; k++) {
       const id = order[k];
@@ -1123,7 +1182,7 @@ export class Reactive {
           if (reader !== id && (!order.includes(reader) || ran.includes(reader)) && !this.errors.has(reader)) followUp.add(reader);
         }
       }
-      this.noteShown(id, r, order, ran, followUp);
+      this.noteShown(id, r, order, ran, outFollow);
       this.times.set(id, r.ms);
       if (isAuto) autoMs += r.ms;
       if (r.stopped) {
@@ -1141,8 +1200,9 @@ export class Reactive {
       if (!r.ok) failed.push(id);
     }
     // (the names of the entries it cancelled were deleted by the gateway at the wave's end: nothing to send)
-    if (followUp.size && !stopped && !followAgain) {
-      const more = [...this.graph.closure(followUp)].filter((id) => !this.errors.has(id));
+    const more = this.followUps(followUp, outFollow, followAgain, stale);
+    if (more.length && !stopped) {
+      this.laterRound = followAgain;
       const r2 = await this.execute(new Set(), more, all ? Infinity : Math.max(0, budget - autoMs), all, true);
       return this.report([...ran, ...r2.ran], [...new Set([...stale, ...r2.stale])], [...failed, ...r2.failed], [...cancelled, ...r2.cancelled]);
     }
@@ -1196,12 +1256,39 @@ export class Reactive {
     for (const d of this.graph.closure([id], { inclusive: false })) if (order.includes(d) && !blockedBy.has(d)) blockedBy.set(d, block);
   }
 
+  // The cells a run's follow-up round runs: in the action's first follow-up, every reader of a file it wrote and of an
+  // output name whose sources moved; in a later one, only those not yet run in the action, as a cell run again there
+  // would be a loop (a writer and a reader, a value that moves its own output name): those are left stale, never
+  // current with what moved.  Each round runs cells not run before it, so the rounds end.
+  private actionRan = new Set<string>();
+  // (whether the follow-up round execute() is called for comes after another follow-up: set just before the call)
+  private laterRound = false;
+  // Returns the cells to run: the readers and what depends on them (in a later round, none that already ran: those,
+  // a reader's or a dependency's, are left stale, and so is everything that depends on them and doesn't run now, so
+  // that nothing reading an old value looks current).
+  private followUps(files: Set<string>, outs: Set<string>, followAgain: boolean, stale: Set<string>): string[] {
+    const all = [...new Set([...files, ...outs])];
+    const left = followAgain ? all.filter((id) => this.actionRan.has(id)) : [];
+    let more = [...this.graph.closure(followAgain ? all.filter((id) => !this.actionRan.has(id)) : all)].filter((id) => !this.errors.has(id));
+    if (followAgain) {
+      for (const id of more) if (this.actionRan.has(id)) left.push(id);
+      more = more.filter((id) => !this.actionRan.has(id));
+    }
+    if (left.length) {
+      const run = new Set(more);
+      for (const id of this.graph.closure(left)) if (!run.has(id) && !this.errors.has(id)) { stale.add(id); this.markStale(id, "ancestor"); }
+    }
+    return more;
+  }
+
   // Whether the cell showed a value this time (a kernel that doesn't say: one that completed may have), in the graph's
   // facts.  A cell that starts or stops showing one moves `_`, `__`, `___` for the readers below it, its children or
   // not (a `___` two showing cells further down): every reader whose names now come from other cells and that
   // didn't run after this in the action reruns (a follow-up, as the readers of a file written).
   private noteShown(id: string, r: ExecResult, order: string[], ran: string[], followUp: Set<string>): void {
     const now = r.shown ?? (r.ok && !r.stopped);
+    this.actionRan.add(id);
+    this.graph.markRan(id);
     if (now === this.shown.has(id)) return;
     const before = this.graph.outputProviders();
     if (now) this.shown.add(id);

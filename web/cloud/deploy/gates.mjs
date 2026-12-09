@@ -128,8 +128,9 @@ export function haltOf(records) {
   return null;
 }
 
-// The person's acknowledgment of migrations applied to DEV by hand (r3 §5): exactly the new files, by full path and
-// sha256, no extras or duplicates; never a changed or removed file.  null when it holds, else the reason.
+// The person's acknowledgment of the new migrations (r3 §5): exactly the new files, by full path and sha256, no extras
+// or duplicates; never a changed or removed file.  The deploy's D1 step (d1-migrate.mjs) then applies those DEV's D1
+// still has pending (one applied by hand already isn't).  null when it holds, else the reason.
 export function ackRefusal(ack, pending, gone) {
   if (gone.length) return `changed or removed migration files can't be acknowledged (${gone.join(", ")}): undo the change in core, or bring D1 to the intended state by hand and record a new seed`;
   if (!Array.isArray(ack) || !ack.length) return "no migrations_applied input";
@@ -167,10 +168,15 @@ export function syncAckRefusal(ack, changed) {
   return null;
 }
 
-export function decideDeploy({ main, n = null, history = null, ci, records, migrations, drift, syncChanged, enabled = false, event = "schedule", ack = null, ackDrift = null, ackSync = null, resume = false, mode = null, adoption = null }) {
+export function decideDeploy({ main, n = null, history = null, ci, records, migrations, drift, syncChanged, enabled = false, event = "schedule", ack = null, ackDrift = null, ackSync = null, resume = false, mode = null, adoption = null, ackVersion = null }) {
   if (!SHA.test(main ?? "")) return { action: "stop", reason: `master's head isn't a commit: ${JSON.stringify(main)}` };
   // (a person's dispatch deploys whatever the switch says; the schedule only with it on)
   const person = event === "workflow_dispatch";
+  // (ack_version: a person's dispatch in mode deploy only, one exact version id (a full lowercase uuid, never a prefix
+  // or a pattern), never with adopt_run; dev-state.mjs prior compares it with the live id and the baseline's n and stamp)
+  if (ackVersion !== null && !(person && mode === "deploy")) return { action: "stop", reason: `ack_version is only for a person's dispatch in mode deploy (event ${event}, mode ${mode ?? "none"})` };
+  if (ackVersion !== null && !UUID.test(ackVersion)) return { action: "stop", reason: `ack_version isn't a full version id (a lowercase uuid): ${JSON.stringify(ackVersion)}` };
+  if (ackVersion !== null && adoption !== null) return { action: "stop", reason: "ack_version and adopt_run together: one prior-state exception per run" };
   // (adopt_run: adoptionOf's answer, only on a person's dispatch in mode deploy with resume, which clears the halt the
   // failed rollback left; the schedule never adopts)
   if (adoption !== null && !(person && mode === "deploy" && resume === true)) return { action: "stop", reason: `adopt_run is only for a person's dispatch in mode deploy with resume (event ${event}, mode ${mode ?? "none"}, resume ${resume === true})` };
@@ -197,7 +203,7 @@ export function decideDeploy({ main, n = null, history = null, ci, records, migr
   let acknowledged = false;
   if (pending.length || gone.length) {
     const why = person && ack !== null ? ackRefusal(ack, pending, gone) : "no acknowledgment";
-    if (why) return { action: "stop", reason: `D1: migration files differ from the baseline's${adoption !== null ? ` (with run ${adoption.run_id}'s acknowledged files)` : ""} (new or changed: ${pending.join(", ") || "none"}; gone: ${gone.join(", ") || "none"}): ${why}; apply by hand, then a person's dispatch acknowledges them (migrations_applied)` };
+    if (why) return { action: "stop", reason: `D1: migration files differ from the baseline's${adoption !== null ? ` (with run ${adoption.run_id}'s acknowledged files)` : ""} (new or changed: ${pending.join(", ") || "none"}; gone: ${gone.join(", ") || "none"}): ${why}; a person's dispatch names them (migrations_applied), and the deploy applies those DEV's D1 still has pending (d1-migrate.mjs)` };
     acknowledged = true;
   }
   const drifted = (drift ?? []).filter((f) => DRIFT.some((re) => re.test(f)));
