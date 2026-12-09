@@ -14,13 +14,23 @@ test("Axes label and title getters as Matplotlib's: text set, per-location title
   assert.equal(run([TEST + "mpl_label_getters_cases.py"]), expected);
 });
 
-test("axes.titlelocation is validated but not drawn: a style setting it still says so", () => {
-  // (Sagebrush draws every title centered; Matplotlib places it, so the style warning stays)
-  const out = run(["-c", `import warnings, matplotlib, matplotlib.pyplot as plt
+test("each Axes title is drawn at its location, and axes.titlelocation places one (#4038)", () => {
+  // (Matplotlib draws every location's title: the left one starting at the Axes' left edge, the center one centered,
+  // the right one ending at its right edge; a style setting axes.titlelocation is drawn, so it gives no warning)
+  const out = run(["-c", `import io, re, warnings, matplotlib, matplotlib.pyplot as plt
+def drawn(fig):
+    b = io.StringIO(); fig.savefig(b, format="svg")
+    return re.findall(r'<text x="([0-9.]+)"[^>]*text-anchor="(\\w+)"[^>]*>(L|C|R|OnlyTitle)<', b.getvalue())
+fig, ax = plt.subplots()
+ax.set_title("L", loc="left"); ax.set_title("C"); ax.set_title("R", loc="right")
+d = drawn(fig)
+print([(a, t) for _, a, t in d], float(d[0][0]) < float(d[1][0]) < float(d[2][0]))
+fig.tight_layout()
+print([(a, t) for _, a, t in drawn(fig)])
 with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter("always")
     with matplotlib.style.context({"axes.titlelocation": "right"}):
         fig, ax = plt.subplots(); ax.set_title("OnlyTitle")
-print(any("axes.titlelocation" in str(x.message) for x in w), ax.get_title("right"))`]);
-  assert.equal(out, "True OnlyTitle\n");
+print(any("axes.titlelocation" in str(x.message) for x in w), [(a, t) for _, a, t in drawn(fig)])`]);
+  assert.equal(out, "[('start', 'L'), ('middle', 'C'), ('end', 'R')] True\n[('start', 'L'), ('middle', 'C'), ('end', 'R')]\nFalse [('end', 'OnlyTitle')]\n");
 });
