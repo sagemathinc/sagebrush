@@ -220,12 +220,12 @@ const fn inv_table() -> [u128; 64] {
 }
 const INV: [u128; 64] = inv_table();
 
-/// e^r for a fixed-point 0 <= r < 1.1 (units 2^-126) with error er: (value,
+/// e^r for a fixed-point 0 <= r <= 1.1 (units 2^-126) with error er: (value,
 /// error) in units of 2^-126 (the value is below 4).  The terms by
 /// t_j = t_(j-1) r (1/j) (every t_j below 1.1); after 37 terms the rest is
 /// below 2 * 1.1^38 / 38! < 2^-140, one unit.
 pub fn exp_fixed(r: u128, er: u128) -> (u128, u128) {
-    debug_assert!(r < ONE + ONE / 10);
+    debug_assert!(r <= ONE + ONE / 10);
     let (mut sum, mut esum) = (ONE, 0u128);
     let (mut term, mut eterm) = (ONE, 0u128);
     for j in 1..=37usize {
@@ -270,16 +270,19 @@ pub fn sincos_fixed1(t: u128, et: u128, want_sin: bool) -> (u128, u128) {
 /// fixed-point 0 <= x < 2 with error ex: (value, error) in units of 2^-126
 /// (the value is below 2).  Positive terms (no cancellation), t_1 = x^2/3,
 /// t_(j+1) = t_j x^2 / (2j (2j + 3)); after 22 terms the rest is below
-/// 2 t_23 < 2 * 4^23 * 46 / 47! < 2^-150: one unit.
+/// 2 t_23 < 2 * 4^23 * 46 / 47! < 2^-150: one unit.  Every intermediate
+/// stays below 4 (the fixed point's range): x^2 < 3.81 for x < 1.95, t_1 < 1.27,
+/// and each step divides by 2j before multiplying by x^2 (t_j x^2 / (2j) < 2.5),
+/// then by 2j + 3.
 pub fn u_small(x: u128, ex: u128) -> (u128, u128) {
-    debug_assert!(x < 2 * ONE);
+    debug_assert!(x < ONE / 20 * 39);
     let (x2, ex2) = fmul(x, ex, x, ex);
     let (t, et) = fmul(x2, ex2, INV[3], 1);
     let (mut term, mut eterm) = (t, et);
     let (mut sum, mut esum) = (t, et);
     for j in 1..=21usize {
-        let (a, ea) = fmul(term, eterm, x2, ex2);
-        let (a, ea) = fmul(a, ea, INV[2 * j], 1);
+        let (a, ea) = fmul(term, eterm, INV[2 * j], 1);
+        let (a, ea) = fmul(a, ea, x2, ex2);
         let (a, ea) = fmul(a, ea, INV[2 * j + 3], 1);
         term = a;
         eterm = ea;
