@@ -142,3 +142,21 @@ for opt in ("scaled", "tight", "image"):
     print("shared", opt, "drawn", shared_drawn(opt), shared_drawn(opt, emit=False))
 for opt in ("tight", "image"):
     print("shared", opt, "read first", shared_first(opt))
+
+
+# the same, read from the other Axes first, before any draw: it autoscales the shared limits to all the data, as
+# Matplotlib's lazy shared limits (the issue's Matplotlib 3.11.1 run, #4198)
+def shared_other_first(opt):
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    a.plot([0, 2], [0, 4])
+    b.plot([1, 5], [1, 5])
+    a.axis(opt)
+    b.plot([1, 10], [1, 5])
+    bx = r(b.get_xlim())
+    out = (bx, r(a.get_xlim()))
+    plt.close(fig)
+    return out
+
+
+for opt in ("tight", "image", "scaled"):
+    print("shared", opt, "other read first", shared_other_first(opt))

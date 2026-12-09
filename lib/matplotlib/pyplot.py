@@ -1728,6 +1728,9 @@ class Axes:
                 continue
             for ax in self._group(a):
                 ax.__dict__["_mfrom_" + a] = self
+                # (an autoscaling asked for and not yet done: the next read of any of these Axes does it, as
+                # matplotlib's stale views, which the first Axes of the group to read clears for all of them)
+                ax.__dict__["_stale_" + a] = True
                 if finite:
                     ax._opts.pop("_" + a + "view", None)
                     ax._opts.pop("_" + a + "view_auto", None)
@@ -4007,17 +4010,20 @@ class Axes:
                 set_aspect(self, "auto")
                 if arg == "equal":
                     set_aspect(self, "equal", "datalim")
-                elif arg in ("scaled", "image", "tight", "square"):
-                    # (the limits kept as they are now, for every Axes sharing them, as matplotlib's autoscaling off
-                    # draws them; emit= only for 'square', as matplotlib's)
+                elif arg in ("scaled", "image", "tight"):
+                    # (the limits kept as they are now, this Axes' autoscaling alone off, as matplotlib's
+                    # set_autoscale_on(False): an Axes sharing them still autoscales them, unless this one reads
+                    # them first)
                     if arg != "tight":
                         set_aspect(self, "equal", "box")
+                    self.autoscale(False)
+                elif arg == "square":
+                    # (square limits set, for every Axes sharing them, as matplotlib's set_xlim; emit= passed on)
+                    set_aspect(self, "equal", "box")
                     (x0, x1), (y0, y1) = self._xlim(), self._ylim()
-                    if arg == "square":
-                        edge = max(x1 - x0, y1 - y0)
-                        x1, y1 = x0 + edge, y0 + edge
-                    self.set_xlim(x0, x1, emit=emit if arg == "square" else True, auto=False)
-                    self.set_ylim(y0, y1, emit=emit if arg == "square" else True, auto=False)
+                    edge = max(x1 - x0, y1 - y0)
+                    self.set_xlim(x0, x0 + edge, emit=emit, auto=False)
+                    self.set_ylim(y0, y0 + edge, emit=emit, auto=False)
             else:
                 raise ValueError("Unrecognized string %r to axis; try 'on' or 'off'" % (arg,))
         else:
@@ -4248,6 +4254,19 @@ class Axes:
         prims = [p for p in self._prims if not p.options.get("hidden")]
         # (artists not drawn still count for the data limits, as matplotlib's)
         o["undrawn_prims"] = [p for p in self._prims if p.options.get("hidden")]
+        for a in ("x", "y"):
+            group = self._group(a)
+            stale = [g.__dict__.pop("_stale_" + a, False) for g in group]
+            if len(group) > 1 and any(stale) and self._opts.get("_" + a + "off") and o.get(a + "min") is not None \
+                    and o.get(a + "max") is not None:
+                # (this Axes' autoscaling alone off, read first since data came: its view is the group's, the others
+                # not autoscaling again until more data asks them to, as matplotlib's first read of a stale shared
+                # view (#4135, #4198))
+                lim = (min(o[a + "min"], o[a + "max"]), max(o[a + "min"], o[a + "max"]))
+                for g in group:
+                    if g is not self and not g._opts.get("_" + a + "fixed") and g._opts.get(a + "min") is None \
+                            and g._opts.get(a + "max") is None and g._opts.get("_" + a + "view") is None:
+                        g._opts["_" + a + "view"] = lim
         for a in ("x", "y"):
             if len(self._group(a)) > 1 and o.get(a + "min") is None and o.get(a + "max") is None:
                 o[a + "min"], o[a + "max"] = self._shared_limits(a, o)
