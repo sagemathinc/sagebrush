@@ -265,6 +265,14 @@ const failing = (i) => ({ prepare: (s) => db.prepare(s), batch: (stmts) => { con
   let innerR;
   const outerR = await r0.append(await r0.genesis, { beforeBatch: async (n) => { if (n === 0) innerR = await W.appendChainEntry(db, core, { fleet: r0.fleet, aud: AUD, bytes: await r0.genesis, now: NOW, account: r0.account }); } });
   ok(innerR?.ok === true && outerR.ok === true && outerR.seq === 0 && (await all("SELECT COUNT(*) AS n FROM fleet_chain_entries WHERE fleet = ?1", r0.fleet))[0].n === 1, "W-8: two identical genesis POSTs racing: both ok, seq 0, one entry", { innerR, outerR });
+  // (the loser's two checks: a DIFFERENT genesis won the race, or the SAME bytes won under ANOTHER account)
+  const r1 = await fleetOf(), G3 = await key();
+  const rival = await core.seal("sb.device-chain.v1", { ...r1.sN, key: G3.key }, { ...r1.body("genesis", { device: { id: r1.nId, alg: "ed25519", key: core.b64(G3.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(G3.raw) } }), seq: 0, prev: "" }, G3);
+  const lost1 = await r1.append(await r1.genesis, { beforeBatch: async (n) => { if (n === 0) await W.appendChainEntry(db, core, { fleet: r1.fleet, aud: AUD, bytes: rival, now: NOW, account: r1.account }); } });
+  ok(lost1.refused === "chain_fork", "W-8: a different genesis won the race: the loser stays chain_fork", lost1);
+  const r2 = await fleetOf(), otherAccount = core.newId();
+  const lost2 = await r2.append(await r2.genesis, { beforeBatch: async (n) => { if (n === 0) await W.appendChainEntry(db, core, { fleet: r2.fleet, aud: AUD, bytes: await r2.genesis, now: NOW, account: otherAccount }); } });
+  ok(lost2.refused === "not_found", "W-8: the same genesis won the race under another account: the loser is refused (not_found)", lost2);
   const G2 = await key();
   const other = await core.seal("sb.device-chain.v1", { ...f.sN, key: G2.key }, { ...f.body("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(G2.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(G2.raw) } }), seq: 0, prev: "" }, G2);
   ok((await codeOf(f.append(other))) === "chain_fork", "W-8: another genesis for an owned fleet: chain_fork");
