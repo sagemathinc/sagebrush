@@ -243,3 +243,8 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# a NumPy array of gray-level strings: colors one by one, not numbers
+fig, ax = plt.subplots()
+ga = ax.scatter([0, 1], [0, 1], c=np.array(["0.2", "0.8"]))
+fig.canvas.draw()
+print("gray strings array", rows(ga.get_facecolors()), rows(ga.get_edgecolors()))

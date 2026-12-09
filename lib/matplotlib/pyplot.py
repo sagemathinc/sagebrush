@@ -902,6 +902,11 @@ def _rgba_list(c):
     import numpy as np
     if isinstance(c, str):
         return [_to_rgba(c)]
+    if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
+        # (an array of strings is colors one by one, "0.5" a gray level, as _scatter_c reads it)
+        c = c.tolist()
+        if isinstance(c, (str, bytes)):
+            c = [c]
     try:
         # (a sequence with a string in it is colors one by one: "0.5" a gray level, not a number)
         arr = None if isinstance(c, (list, tuple)) and any(isinstance(v, str) for v in c) else np.asarray(c, dtype=float)
