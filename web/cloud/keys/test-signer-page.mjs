@@ -44,7 +44,7 @@ const S = {
   // (the service's own rule, before it compares a genesis: an entry's auth_time_ms is exactly the session's reauth_ms)
   strictAuth: false, signedInAt: Date.now() - 1000, reauthAt: undefined,
   // (the cookie switched to another account (account), whose own fleet's chain (otherChain) the chain read then serves)
-  account: undefined, otherChain: [],
+  account: undefined, otherChain: [], switchAfterPost: undefined,
 };
 async function fakeHost() {
   const k = await core.keyFromSeed(core.random(32));
@@ -85,7 +85,11 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
         return new Response(core.chainPageBody({ head: S.chain.length - 1, entries: rows }, after), { headers: { "content-type": "application/json" } });
       }
       if (!expectOk()) return json(409, { error: "session_changed" });
-      if (S.strictAuth && core.parseCanonical(body)?.body?.auth_time_ms !== reauthMs()) return json(401, { error: "stale_auth" });
+      if (S.strictAuth && core.parseCanonical(body)?.body?.auth_time_ms !== reauthMs()) {
+        // (and, to test the race, the cookie switches account right after this answer)
+        if (S.switchAfterPost) { S.account = S.switchAfterPost; S.switchAfterPost = undefined; }
+        return json(401, { error: "stale_auth" });
+      }
       if (S.mode === "fail" || (S.mode === "fail-once" && !S.failed)) { S.failed = true; return json(503, {}); }
       // (the sign-in ran out between the page's check and the POST: refused, nothing applied)
       if (S.mode === "stale-once" && !S.failed) { S.failed = true; return json(403, { error: "stale_auth" }); }
@@ -185,7 +189,7 @@ const kept = (Q) => Q.ev(`new Promise((ok) => { const r = indexedDB.open("sagebr
   if (!db.objectStoreNames.contains("keys")) { db.close(); return ok({ keys: 0, pins: 0 }); }
   const tx = db.transaction(["keys", "pins"]); const a = tx.objectStore("keys").count(), b = tx.objectStore("pins").count();
   tx.oncomplete = () => { db.close(); ok({ keys: a.result, pins: b.result }); }; }; })`);
-const fresh = (mode = "ok") => Object.assign(S, { fleet: null, chain: [], state: null, mode, failed: false, dup409: false, chainReadFail: 0, sessionFail: false, strictAuth: false, reauthAt: undefined, signedInAt: Date.now() - 1000, account: undefined, otherChain: [] });
+const fresh = (mode = "ok") => Object.assign(S, { fleet: null, chain: [], state: null, mode, failed: false, dup409: false, chainReadFail: 0, sessionFail: false, strictAuth: false, reauthAt: undefined, signedInAt: Date.now() - 1000, account: undefined, otherChain: [], switchAfterPost: undefined });
 /** Set this browser's pin for its one fleet (as another tab's sync would leave it). */
 const setPin = (Q, seq, hash) => Q.ev(`(async () => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-fleet-v1"); r.onsuccess = () => ok(r.result); });
   const tx = db.transaction("pins", "readwrite"); const s = tx.objectStore("pins"); const k = (await new Promise((ok) => { const r = s.getAllKeys(); r.onsuccess = () => ok(r.result); }))[0];
@@ -414,6 +418,41 @@ try {
     const k = await kept(Q);
     ok(mid.again && mid.link && mid.kept.keys === 0 && /Not created yet/.test(mid.status) && mid.posted === (sessionFails ? 1 : 0) && k.keys === 1 && S.chain.length === 1,
       `P-28/security: signed in as another account that has a fleet, seen ${how}: Try again stays with a sign-in link, nothing dropped or kept; back as the first account, the code shows and the key is kept`, { mid, k });
+  }
+  // ---- the Codex review's final round: a retry refused stale_auth, and the cookie switched to account B (no fleet)
+  // before the chain read: B's "no fleet" says nothing of A's, so Try again stays; back as A, the code shows
+  {
+    fresh("lost-once"); S.strictAuth = true; S.chainReadFail = 1;
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
+    S.reauthAt = Date.now(); S.switchAfterPost = "acct-test-2";
+    await Q.click("Try again");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again") || !!document.querySelector(".recovery") || /^Not created:/.test(document.getElementById("status").textContent)`);
+    const mid = { status: await Q.status(), again: (await Q.buttons()).includes("Try again"), kept: await kept(Q) };
+    S.account = undefined;
+    await Q.click("Try again");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const k = await kept(Q);
+    ok(mid.again && mid.kept.keys === 0 && /signed in differently/.test(mid.status) && k.keys === 1 && S.chain.length === 1, "P-29/final: a retry refused stale_auth, then the account switched before the chain read: Try again stays, nothing dropped; back as the first account, the code shows and the key is kept", { mid, k });
+  }
+  // ---- the Codex review's final round: storage full when the key is kept (the server already holds the genesis):
+  // the fleet stays pending, with "Save this browser's key"; once storage works, the key is kept and the code shown
+  {
+    fresh("ok");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.ev(`(() => { const add = IDBObjectStore.prototype.add; window.__fail = 1; IDBObjectStore.prototype.add = function (...a) { if (window.__fail-- > 0) throw new DOMException("full", "QuotaExceededError"); return add.apply(this, a); }; return true; })()`);
+    await Q.click("Create my fleet");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Save this browser's key")`);
+    const mid = { status: await Q.status(), kept: await kept(Q), code: await Q.ev(`!!document.querySelector(".recovery")`), asks: await asksToLeave(Q) };
+    await Q.click("Save this browser's key");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const k = await kept(Q);
+    ok(/couldn't save its key/.test(mid.status) && mid.kept.keys === 0 && mid.code === false && mid.asks === true && k.keys === 1 && k.pins === 1 && S.chain.length === 1, "P-30/final: storage full when keeping the key: the fleet stays pending (leaving asks first) with Save this browser's key; then the key and pin are kept and the code shows", { mid, k });
   }
   // ---- a stale_auth refusal when the server holds nothing: the answer stands (P-18 covers the new create after it)
   // ---- H1: a failed POST, then "Try again" with the same entry; a lost answer; a reload after a failed create
