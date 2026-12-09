@@ -2162,6 +2162,8 @@ def _normalize_axis_tuple(axis, ndim, argname=None, allow_duplicate=False):
     try:
         it = iter(axis)
     except TypeError:
+        if isinstance(axis, ndarray):
+            raise  # (a 0-d array's own words, as NumPy's: "iteration over a 0-d array")
         t = type(axis)
         raise TypeError("'%s' object is not iterable" % (t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__name__)) from None
     axis = tuple(_normalize_axis_index(ax, ndim, argname) for ax in it)

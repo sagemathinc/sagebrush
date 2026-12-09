@@ -88,3 +88,8 @@ try:
     print("nanmedian empty axis np.array([0]) -> no error")
 except Exception as err:
     print("nanmedian empty axis np.array([0]) ->", type(err).__name__)
+
+# (a 0-d array axis that is no integer refused in the 0-d array's own words, as NumPy's iter() refuses it, #3973)
+show("moveaxis destination np.array(1.0)", lambda: np.moveaxis(np.arange(3), 0, np.array(1.0)))
+show("moveaxis source np.array(0.0)", lambda: np.moveaxis(np.arange(3), np.array(0.0), 0))
+show("median axis np.array(1.0)", lambda: np.median(x, axis=np.array(1.0)))
