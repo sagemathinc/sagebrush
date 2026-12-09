@@ -80,10 +80,11 @@ function detLU(a: NDArray, n: number, nd: boolean, what: string): { sign: number
 // pivot, on to the next column. The packed factors (L's multipliers below the diagonal, U on and above), the row
 // order (perm[i]: A's row now at row i), the permutation's sign, and the first zero pivot's column (1-based), 0 if
 // none. `divide`: every multiplier by division, as _lu_factors (rcond) and eigs' _dense_lu form them; `stop`: done
-// at the first zero pivot, as det, rcond and eigs stop there.
+// at the first zero pivot, as det, rcond and eigs stop there. (`diagOnly` in lu_factors: only U's diagonal back, det's)
 const SFMIN = 2.2250738585072014e-308;
-function luMatlab(A: Float64Array, m: number, n: number, divide = false, stop = false): { lu: Float64Array; perm: number[]; sign: number; info: number } {
-  const a = Float64Array.from(A), k = Math.min(m, n);
+function luMatlab(a: Float64Array, m: number, n: number, divide = false, stop = false): { lu: Float64Array; perm: number[]; sign: number; info: number } {
+  // (in place: `a` is the caller's own copy)
+  const k = Math.min(m, n);
   const perm = Array.from({ length: m }, (_, i) => i);
   let sign = 1, info = 0;
   for (let j = 0; j < k; j++) {
@@ -2415,21 +2416,33 @@ newBuiltinModule("_nplinalg", (m) => {
   // itself), a finite square A from LU_ND_MIN rows on engine/nd's blocked dgetrf (the same pivot rule; the blocked
   // schedule rounds differently, within about n*eps*growth: @sagebrush's ruling, Dec 8), `blocked` true in the
   // result; det, rcond and eigs keep their own elimination at every size.
-  fn("lu_factors", (a: NDArray, divide = false, blocked = false, stop = false) => {
+  fn("lu_factors", (a: NDArray, divide = false, blocked = false, stop = false, diagOnly = false) => {
     const [m, n] = dims(a);
     if (a.ndim !== 2) raise(T.ValueError, "lu_factors: A must be a matrix");
     const nd = !!blocked && m === n && m >= LU_ND_MIN && useNd();
-    // (A as contiguous float64, the working copy and the output; on engine/nd, A and the work in the module's
-    // memory and its scratch)
-    work(4 * m * n + (nd ? ndScratch() : 0), "lu");
+    // (the working copy and the output (only U's diagonal with `diagOnly`: det's), and a float64 copy of an A of
+    // another type; on engine/nd, A, A and the work in the module's memory and its scratch, and the output)
+    work((nd ? 4 : diagOnly ? 2 : 3) * m * n + (nd ? ndScratch() : 0), "lu");
+    // (engine/nd's blocked LU has no Stop of its own: asked before and after it)
+    if (nd) pollInterrupt();
     const N = nd ? ndLuFactors(view(a), n) : null;
+    if (nd) pollInterrupt();
     if (N) {
       let info = 0;
       if (N.singular) for (let j = 0; j < n && !info; j++) if (N.lu[j * n + j] === 0) info = j + 1;
       return tuple([out(N.lu, [m, n]), out(N.perm, [m]), N.sign, info, true]);
     }
-    const [A] = mat(a);
+    // (one working copy, owned: ascontig's own copy where it made one; an Inf or NaN anywhere: info -1, and the
+    // caller's own elimination runs instead)
+    const c = ascontig(a.dt.name === "float64" ? a : npcopy(a, F64()));
+    const A = c === a ? Float64Array.from(c.data.subarray(0, m * n)) : c.data.subarray(0, m * n);
+    for (let i = 0; i < m * n; i++) if (!Number.isFinite(A[i])) return tuple([out([], [0]), out([], [0]), 1, -1, false]);
     const L = luMatlab(A, m, n, !!divide, !!stop);
+    if (diagOnly) {
+      const k = Math.min(m, n), d = new Float64Array(k);
+      for (let i = 0; i < k; i++) d[i] = L.lu[i * n + i];
+      return tuple([out(d, [k]), out(L.perm, [m]), L.sign, L.info, false]);
+    }
     return tuple([out(L.lu, [m, n]), out(L.perm, [m]), L.sign, L.info, false]);
   });
   // X = A \ B from lu_factors' factors of a square A (LU, perm) and B (n x r), as lib/_matlab_eigs.py _lu_solve

@@ -7872,14 +7872,14 @@ def det_(x):
         return complex(np.linalg.det(M))
     # (the engine's factors, this elimination's own: P's sign, then U's diagonal multiplied in order, as below; 0 at
     # the first zero pivot, where the elimination stops)
-    f = _lu_engine(M.astype(np.float64), np.float64, stop=True)
+    f = _lu_engine(M, np.float64, stop=True, diag_only=True)
     if f is not None:
-        LU, _perm, sign, info = f
+        diag, _perm, sign, info = f
         if info:
             return 0.0
         d = 1.0 if sign > 0 else -1.0
-        for k in range(LU.shape[0]):
-            d = d * LU[k, k]
+        for k in range(diag.shape[0]):
+            d = d * diag[k]
         return float(d)
     # (LU with partial pivoting, the multipliers by the pivot's reciprocal,
     # as LAPACK computes them: det(magic(3)) is -360 exactly; and, as dgetf2,
@@ -8123,17 +8123,21 @@ def svd_(nargout, x, *args):
     return [_unmat(U), _unmat(S), _unmat(np.conj(Vh.T))]
 
 
-def _lu_engine(A, dt, divide=False, blocked=False, stop=False):
+def _lu_engine(A, dt, divide=False, blocked=False, stop=False, diag_only=False):
     """the engine's dense LU of a real double A (src/runtime/numpy_linalg.ts lu_factors) as (LU, perm, sign,
     info), each caller's own elimination bit for bit: lu_'s (dgetf2's reciprocal rule), with `divide` every
     multiplier by division (rcond's _lu_factors, eigs' _dense_lu), with `stop` done at the first zero pivot
     (det, rcond, eigs).  With `blocked` (lu_ only), a square A from 256 rows on engine/nd's blocked dgetrf
-    (@sagebrush's ruling, Dec 8).  None where the caller's own Python runs: single, complex, an Inf or NaN, or
-    fewer than 16 rows or columns (the engine audit's crossover, Dec 8)"""
-    if dt is not np.float64 or min(A.shape) < 16 or not np.all(np.isfinite(A)):
+    (@sagebrush's ruling, Dec 8); with `diag_only`, LU is only U's diagonal (det).  None where the caller's
+    own Python runs: single, complex, an Inf or NaN, or fewer than 16 rows or columns (the engine audit's
+    crossover, Dec 8)"""
+    if dt is not np.float64 or min(A.shape) < 16:
         return None
     import _nplinalg
-    LU, perm, sign, info, _blocked = _nplinalg.lu_factors(np.ascontiguousarray(A, dtype=np.float64), divide, blocked, stop)
+    # (info -1: an Inf or NaN in A, seen as the engine copies it)
+    LU, perm, sign, info, _blocked = _nplinalg.lu_factors(A, divide, blocked, stop, diag_only)
+    if info < 0:
+        return None
     return LU, perm.astype(np.intp), int(sign), int(info)
 
 

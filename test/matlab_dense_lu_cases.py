@@ -178,3 +178,27 @@ assert _nplinalg.lu_factors(R, False, True)[4] is True
 assert _nplinalg.lu_factors(R[:255, :255], False, True)[4] is False
 assert _nplinalg.lu_factors(R, False, False)[4] is False and _nplinalg.lu_factors(R, True, False, True)[4] is False
 print("ok the review's cases: eigs' shift decision and solve, an overflowing solve, NaN pivots, det at 256 and its early stop, the blocked route lu's only")
+
+# the public routes (Codex round 2 on #6690): lu asks for the blocked route, det for its own elimination's
+# diagonal (stopping at a zero pivot), eigs for division; an Inf or NaN leaves each to its own Python
+calls = []
+
+
+def recording(A, dt, **k):
+    calls.append(k)
+    return ENGINE(A, dt, **k)
+
+
+_matlab._lu_engine = recording
+try:
+    R = matrix(256, 256, "uniform")
+    _matlab.lu_(3, np.ascontiguousarray(R.T))
+    _matlab.det_(np.ascontiguousarray(R.T))
+    E._dense_lu(R[:40, :40])
+finally:
+    _matlab._lu_engine = ENGINE
+assert calls == [{"blocked": True}, {"stop": True, "diag_only": True}, {"divide": True, "stop": True}], calls
+N = matrix(20, 20, "uniform")
+N[3, 5] = np.nan
+assert ENGINE(N, np.float64) is None and ENGINE(N, np.float64, blocked=True) is None
+print("ok the public routes: lu blocked, det its diagonal, eigs by division; an Inf or NaN left to the Python")
