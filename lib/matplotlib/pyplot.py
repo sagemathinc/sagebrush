@@ -4035,7 +4035,9 @@ class Axes:
                     (self.set_xlim if a == "x" else self.set_ylim)(lo, hi, emit=emit, auto=False)
         if kw:
             raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kw)))
-        return self.get_xlim() + self.get_ylim()
+        # (four values whatever the getters return, as matplotlib's: a getter overridden to return a tuple subclass
+        # with its own + still gives (xmin, xmax, ymin, ymax))
+        return (*self.get_xlim(), *self.get_ylim())
 
     def set(self, **kw):
         for k, v in kw.items():

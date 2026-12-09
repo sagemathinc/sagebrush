@@ -73,6 +73,25 @@ def types(f):
 
 
 print("types", types(lambda ax: ax.axis()), types(lambda ax: ax.axis([0, 1, 0, 1])))
+
+
+# a subclass whose limit getters return a tuple subclass with its own +: still the four limits (#6830)
+class LimitPair(tuple):
+    def __add__(self, other):
+        return tuple(a + b for a, b in zip(self, other))
+
+
+class CustomAxes(plt.Axes):
+    def get_xlim(self):
+        return LimitPair((3.0, 4.0))
+
+    def get_ylim(self):
+        return LimitPair((15.0, 18.0))
+
+
+fig = plt.figure()
+print("overridden getters", CustomAxes(fig, [0, 0, 1, 1]).axis())
+plt.close(fig)
 plt.figure()
 plt.plot([1, 3], [2, 6])
 print("pyplot", repr(r(plt.axis())), repr(r(plt.axis([0, 4, 0, 8]))), repr(r(plt.axis("tight"))))
