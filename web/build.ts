@@ -832,12 +832,12 @@ rmSync(join(here, "dist", "shell", "preview-set.json"), { force: true });
   if (!/^[0-9a-f]{64}$/.test(S)) throw new Error(`the terminal preview's package set: not an id: ${JSON.stringify(S)}`);
   mkdirSync(join(here, "dist", "shell"), { recursive: true });
   writeFileSync(join(here, "dist", "shell", "preview-set.json"), JSON.stringify({ S }) + "\n");
-  // the notebooks' package set (QRPM 1b): pandas, sklearn and sklearn's datasets, numba's no-op decorators, and PIL's Image subset, source only, so its id changes only when the package does,
+  // the notebooks' package set (QRPM 1b): pandas, sklearn and sklearn's datasets, numba's no-op decorators, PIL's Image subset and the numpy-backed torch subset, source only, so its id changes only when the package does,
   // never with the core's build; named in pkgset/latest.json, which a notebook without a pin resolves once and
   // pins (index.html notebookPkgset, plan-modular-packages-r4 §4.4).  Nothing is fetched until a cell imports
-  // it (web/pkgset-browser.ts).  For notebooks only: no grading context admits pandas or sklearn yet
+  // it (web/pkgset-browser.ts).  For notebooks only: no grading context admits pandas, sklearn or torch yet
   // (src/pkgset.ts gradingExcluded).
-  const N = execFileSync("node", [join(here, "..", "scripts", "optional-packages.mjs"), "build", "--out", join(here, "dist"), "pandas", "sklearn", "sklearn-datasets", "numba", "pil"], { encoding: "utf8" }).trim().split("\n").pop()!;
+  const N = execFileSync("node", [join(here, "..", "scripts", "optional-packages.mjs"), "build", "--out", join(here, "dist"), "pandas", "sklearn", "sklearn-datasets", "numba", "pil", "torch"], { encoding: "utf8" }).trim().split("\n").pop()!;
   if (!/^[0-9a-f]{64}$/.test(N)) throw new Error(`the notebooks' package set: not an id: ${JSON.stringify(N)}`);
   writeFileSync(join(here, "dist", "pkgset", "latest.json"), JSON.stringify({ id: N }) + "\n");
   if (hasSite) {

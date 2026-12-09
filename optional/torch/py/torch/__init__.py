@@ -1376,3 +1376,209 @@ Tensor.cumsum, Tensor.norm, Tensor.dot, Tensor.matmul, Tensor.mm, Tensor.mv = cu
 Tensor.outer, Tensor.count_nonzero = outer, count_nonzero
 Tensor.__matmul__ = matmul
 Tensor.__rmatmul__ = lambda self, other: matmul(other, self)
+
+
+# ------------------------------------------------------------------ shapes (views where PyTorch's are views)
+
+def _torch_shape_arg(shape):
+    if len(shape) == 1 and isinstance(shape[0], (list, tuple)):
+        shape = shape[0]
+    return [n.__index__() for n in shape]
+
+
+def _torch_infer_size(shape, size):
+    # (PyTorch's infer_size: at most one -1, the product checked, with its words)
+    neg = [i for i, n in enumerate(shape) if n == -1]
+    if len(neg) > 1:
+        raise RuntimeError("only one dimension can be inferred")
+    for n in shape:
+        if n < -1:
+            raise RuntimeError("invalid shape dimension %d" % n)
+    known = 1
+    for i, n in enumerate(shape):
+        if i not in neg:
+            known *= n
+    out = list(shape)
+    if neg:
+        if known == 0:
+            if size == 0:
+                raise RuntimeError("cannot reshape tensor of 0 elements into shape [%s] because the unspecified "
+                                   "dimension size -1 can be any value and is ambiguous"
+                                   % ", ".join(str(n) for n in shape))
+            raise RuntimeError("shape '[%s]' is invalid for input of size %d" % (", ".join(str(n) for n in shape), size))
+        if size % known:
+            raise RuntimeError("shape '[%s]' is invalid for input of size %d" % (", ".join(str(n) for n in shape), size))
+        out[neg[0]] = size // known
+    elif known != size:
+        raise RuntimeError("shape '[%s]' is invalid for input of size %d" % (", ".join(str(n) for n in shape), size))
+    return tuple(out)
+
+
+def _torch_view_shape(a, shape):
+    # (a view of numpy array a with the new shape, or None where its strides can't give one: numpy's reshape is a
+    # view exactly when one exists, so a copy is told by its owning its data)
+    r = a.reshape(shape)
+    return r if (r.size == 0 or r.base is not None or a.size <= 1) else None
+
+
+def reshape(x, *shape):
+    a = x._torch_a
+    return _torch_wrap(a.reshape(_torch_infer_size(_torch_shape_arg(shape), a.size)))
+
+
+def view(x, *shape):
+    if len(shape) == 1 and isinstance(shape[0], dtype):
+        _torch_refuse("Tensor.view(dtype) (a reinterpretation of the bytes)")
+    a = x._torch_a
+    r = _torch_view_shape(a, _torch_infer_size(_torch_shape_arg(shape), a.size))
+    if r is None:
+        raise RuntimeError("view size is not compatible with input tensor's size and stride (at least one dimension "
+                           "spans across two contiguous subspaces). Use .reshape(...) instead.")
+    return _torch_wrap(r)
+
+
+def transpose(x, dim0, dim1):
+    a = x._torch_a
+    n = a.ndim
+    d0, d1 = _torch_dim(dim0.__index__(), n), _torch_dim(dim1.__index__(), n)
+    if n == 0:
+        return _torch_wrap(a)
+    return _torch_wrap(np.swapaxes(a, d0, d1))
+
+
+def t(x):
+    if x.dim() > 2:
+        raise RuntimeError("t() expects a tensor with <= 2 dimensions, but self is %dD" % x.dim())
+    return _torch_wrap(x._torch_a.T)
+
+
+def permute(x, *dims):
+    if not dims:
+        raise TypeError('permute() missing 1 required positional arguments: "dims"')
+    dims = _torch_shape_arg(dims)
+    a = x._torch_a
+    if len(dims) != a.ndim:
+        raise RuntimeError("permute(sparse_coo): number of dimensions in the tensor input does not match the length of "
+                           "the desired ordering of dimensions i.e. input.dim() = %d is not equal to len(dims) = %d"
+                           % (a.ndim, len(dims)))
+    norm = [_torch_dim(d, a.ndim) for d in dims]
+    if len(set(norm)) != len(norm):
+        raise RuntimeError("permute(): duplicate dims are not allowed.")
+    return _torch_wrap(np.transpose(a, norm) if a.ndim else a)
+
+
+def unsqueeze(x, dim):
+    a = x._torch_a
+    d = _torch_dim(dim.__index__(), a.ndim + 1)
+    return _torch_wrap(np.expand_dims(a, d))
+
+
+def squeeze(x, dim=None):
+    a = x._torch_a
+    if dim is None:
+        return _torch_wrap(a.reshape(tuple(n for n in a.shape if n != 1)))
+    dims = dim if isinstance(dim, (tuple, list)) else (dim,)
+    ds = {_torch_dim(d.__index__(), a.ndim) for d in dims}
+    return _torch_wrap(a.reshape(tuple(n for i, n in enumerate(a.shape) if not (i in ds and n == 1))))
+
+
+def flatten(x, start_dim=0, end_dim=-1):
+    a = x._torch_a
+    if a.ndim == 0:
+        return _torch_wrap(a.reshape(1))
+    s, e = _torch_dim(start_dim.__index__(), a.ndim), _torch_dim(end_dim.__index__(), a.ndim)
+    if s > e:
+        raise RuntimeError("flatten() has invalid args: start_dim cannot come after end_dim")
+    n = 1
+    for k in a.shape[s:e + 1]:
+        n *= k
+    return _torch_wrap(a.reshape(a.shape[:s] + (n,) + a.shape[e + 1:]))
+
+
+def contiguous(x, memory_format=None):
+    return x if x._torch_a.flags.c_contiguous else _torch_wrap(np.ascontiguousarray(x._torch_a))
+
+
+def is_contiguous(x, memory_format=None):
+    return _torch_bool(x._torch_a.flags.c_contiguous)
+
+
+def _torch_list(tensors, fn):
+    ts = list(tensors)
+    for k, v in enumerate(ts):
+        if not isinstance(v, Tensor):
+            raise TypeError("expected Tensor as element %d in argument 0, but got %s" % (k, type(v).__name__))
+    return ts
+
+
+def cat(tensors, dim=0):
+    ts = _torch_list(tensors, "cat")
+    if not ts:
+        raise ValueError("torch.cat(): expected a non-empty list of Tensors")
+    d = ts[0].dtype
+    for v in ts[1:]:
+        d = _torch_ops.promote(d, v.dtype, _torch_mod)
+    # (PyTorch's legacy rule: a 1-D tensor with no elements is skipped)
+    # (positions kept by index: a tensor's == is elementwise, so list.index can't find one)
+    keep = [(k, v) for k, v in enumerate(ts) if not (v.dim() == 1 and v.numel() == 0)]
+    if not keep:
+        return _torch_wrap(np.zeros(0, d._torch_np))
+    ref = keep[0][1]
+    for k, v in keep:
+        if v.dim() == 0:
+            raise RuntimeError("zero-dimensional tensor (at position %d) cannot be concatenated" % k)
+    n = ref.dim()
+    ax = _torch_dim(dim.__index__(), n)
+    for k, v in keep:
+        if v.dim() != n:
+            raise RuntimeError("Tensors must have same number of dimensions: got %d and %d" % (n, v.dim()))
+        for i in range(n):
+            if i != ax and v.shape[i] != ref.shape[i]:
+                raise RuntimeError("Sizes of tensors must match except in dimension %d. Expected size %d but got size %d "
+                                   "for tensor number %d in the list." % (ax, ref.shape[i], v.shape[i], k))
+    return _torch_wrap(np.concatenate([v._torch_a.astype(d._torch_np, copy=False) for _, v in keep], axis=ax))
+
+
+def stack(tensors, dim=0):
+    ts = _torch_list(tensors, "stack")
+    if not ts:
+        raise RuntimeError("stack expects a non-empty TensorList")
+    for k, v in enumerate(ts):
+        if v.shape != ts[0].shape:
+            raise RuntimeError("stack expects each tensor to be equal size, but got [%s] at entry 0 and [%s] at entry %d"
+                               % (", ".join(str(n) for n in ts[0].shape), ", ".join(str(n) for n in v.shape), k))
+    ax = _torch_dim(dim.__index__(), ts[0].dim() + 1)
+    return cat([unsqueeze(v, ax) for v in ts], ax)
+
+
+concat = concatenate = cat
+
+
+def _torch_T(self):
+    import warnings
+    if self.dim() == 0:
+        warnings.warn("Tensor.T is deprecated on 0-D tensors. This function is the identity in these cases.",
+                      UserWarning, stacklevel=2)
+    elif self.dim() != 2 and self.dim() != 1:
+        warnings.warn("The use of `x.T` on tensors of dimension other than 2 to reverse their shape is deprecated and it "
+                      "will throw an error in a future release. Consider `x.mT` to transpose batches of matrices or "
+                      "`x.permute(*torch.arange(x.ndim - 1, -1, -1))` to reverse the dimensions of a tensor.",
+                      UserWarning, stacklevel=2)
+    return _torch_wrap(self._torch_a.T)
+
+
+def _torch_mT(self):
+    if self.dim() < 2:
+        raise RuntimeError("tensor.mT is only supported on matrices or batches of matrices. Got %d-D tensor." % self.dim())
+    return _torch_wrap(np.swapaxes(self._torch_a, -1, -2))
+
+
+Tensor.T = property(_torch_T)
+Tensor.mT = property(_torch_mT)
+Tensor.reshape, Tensor.view, Tensor.transpose, Tensor.t, Tensor.permute = reshape, view, transpose, t, permute
+Tensor.unsqueeze, Tensor.squeeze, Tensor.flatten = unsqueeze, squeeze, flatten
+Tensor.contiguous, Tensor.is_contiguous = contiguous, is_contiguous
+Tensor.swapaxes = Tensor.swapdims = transpose
+swapaxes = swapdims = transpose
+Tensor.view_as = lambda self, other: view(self, other.shape)
+Tensor.reshape_as = lambda self, other: reshape(self, other.shape)

@@ -1,0 +1,230 @@
+(tensor([[0., 1.],
+        [2., 3.],
+        [4., 5.]]), torch.Size([3, 2]), torch.float32)
+(tensor([0., 1., 2., 3., 4., 5.]), torch.Size([6]), torch.float32)
+(tensor([[0., 1.],
+        [2., 3.],
+        [4., 5.]]), torch.Size([3, 2]), torch.float32)
+RuntimeError shape '[4, 2]' is invalid for input of size 6
+RuntimeError only one dimension can be inferred
+RuntimeError shape '[0, -1]' is invalid for input of size 6
+RuntimeError cannot reshape tensor of 0 elements into shape [-1, 0] because the unspecified dimension size -1 can be any value and is ambiguous
+(tensor([[0., 1.],
+        [2., 3.],
+        [4., 5.]]), torch.Size([3, 2]), torch.float32)
+RuntimeError view size is not compatible with input tensor's size and stride (at least one dimension spans across two contiguous subspaces). Use .reshape(...) instead.
+(tensor([0., 3., 1., 4., 2., 5.]), torch.Size([6]), torch.float32)
+(tensor([[0., 1.],
+        [2., 3.],
+        [4., 5.]]), torch.Size([3, 2]), torch.float32)
+(tensor([[0., 3.],
+        [1., 4.],
+        [2., 5.]]), torch.Size([3, 2]), torch.float32)
+(tensor([[[ 0, 12],
+         [ 4, 16],
+         [ 8, 20]],
+
+        [[ 1, 13],
+         [ 5, 17],
+         [ 9, 21]],
+
+        [[ 2, 14],
+         [ 6, 18],
+         [10, 22]],
+
+        [[ 3, 15],
+         [ 7, 19],
+         [11, 23]]]), torch.Size([4, 3, 2]), torch.int64)
+W UserWarning The use of `x.T` on tensors of dimension other than 2 to rev
+(tensor(5.), torch.Size([]), torch.float32)
+W UserWarning Tensor.T is deprecated on 0-D tensors. This function is the 
+(tensor([0, 1, 2]), torch.Size([3]), torch.int64)
+(tensor([[[ 0,  4,  8],
+         [ 1,  5,  9],
+         [ 2,  6, 10],
+         [ 3,  7, 11]],
+
+        [[12, 16, 20],
+         [13, 17, 21],
+         [14, 18, 22],
+         [15, 19, 23]]]), torch.Size([2, 4, 3]), torch.int64)
+RuntimeError tensor.mT is only supported on matrices or batches of matrices. Got 1-D tensor.
+(tensor([[0., 3.],
+        [1., 4.],
+        [2., 5.]]), torch.Size([3, 2]), torch.float32)
+RuntimeError t() expects a tensor with <= 2 dimensions, but self is 3D
+(tensor([[0., 3.],
+        [1., 4.],
+        [2., 5.]]), torch.Size([3, 2]), torch.float32)
+(tensor([[[ 0, 12],
+         [ 4, 16],
+         [ 8, 20]],
+
+        [[ 1, 13],
+         [ 5, 17],
+         [ 9, 21]],
+
+        [[ 2, 14],
+         [ 6, 18],
+         [10, 22]],
+
+        [[ 3, 15],
+         [ 7, 19],
+         [11, 23]]]), torch.Size([4, 3, 2]), torch.int64)
+IndexError Dimension out of range (expected to be in range of [-2, 1], but got 2)
+(tensor([[[ 0,  4,  8],
+         [12, 16, 20]],
+
+        [[ 1,  5,  9],
+         [13, 17, 21]],
+
+        [[ 2,  6, 10],
+         [14, 18, 22]],
+
+        [[ 3,  7, 11],
+         [15, 19, 23]]]), torch.Size([4, 2, 3]), torch.int64)
+(tensor([[[ 0,  4,  8],
+         [12, 16, 20]],
+
+        [[ 1,  5,  9],
+         [13, 17, 21]],
+
+        [[ 2,  6, 10],
+         [14, 18, 22]],
+
+        [[ 3,  7, 11],
+         [15, 19, 23]]]), torch.Size([4, 2, 3]), torch.int64)
+RuntimeError permute(sparse_coo): number of dimensions in the tensor input does not match the length of the desired ordering of dimensions i.e. input.dim() = 3 is not equal to len(dims) = 2
+RuntimeError permute(): duplicate dims are not allowed.
+(tensor([[[0., 1., 2.],
+         [3., 4., 5.]]]), torch.Size([1, 2, 3]), torch.float32)
+(tensor([[[0.],
+         [1.],
+         [2.]],
+
+        [[3.],
+         [4.],
+         [5.]]]), torch.Size([2, 3, 1]), torch.float32)
+IndexError Dimension out of range (expected to be in range of [-3, 2], but got 3)
+(tensor([0., 0., 0.]), torch.Size([3]), torch.float32)
+(tensor([[0.],
+        [0.],
+        [0.]]), torch.Size([3, 1]), torch.float32)
+(tensor([[[0.],
+         [0.],
+         [0.]]]), torch.Size([1, 3, 1]), torch.float32)
+(tensor([0., 0., 0.]), torch.Size([3]), torch.float32)
+(tensor([ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11, 12, 13, 14, 15, 16, 17,
+        18, 19, 20, 21, 22, 23]), torch.Size([24]), torch.int64)
+(tensor([[ 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, 10, 11],
+        [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]]), torch.Size([2, 12]), torch.int64)
+(tensor([[ 0,  1,  2,  3],
+        [ 4,  5,  6,  7],
+        [ 8,  9, 10, 11],
+        [12, 13, 14, 15],
+        [16, 17, 18, 19],
+        [20, 21, 22, 23]]), torch.Size([6, 4]), torch.int64)
+(tensor([3.]), torch.Size([1]), torch.float32)
+RuntimeError flatten() has invalid args: start_dim cannot come after end_dim
+(tensor([[0., 1., 2.],
+        [3., 4., 5.],
+        [0., 1., 2.],
+        [3., 4., 5.]]), torch.Size([4, 3]), torch.float32)
+(tensor([[0., 1., 2., 0., 1., 2.],
+        [3., 4., 5., 3., 4., 5.]]), torch.Size([2, 6]), torch.float32)
+(tensor([[0., 1., 2.],
+        [3., 4., 5.],
+        [0., 1., 2.]]), torch.Size([3, 3]), torch.float32)
+(tensor([[0., 1., 2.],
+        [3., 4., 5.]]), torch.Size([2, 3]), torch.float32)
+RuntimeError Sizes of tensors must match except in dimension 0. Expected size 3 but got size 2 for tensor number 1 in the list.
+ValueError torch.cat(): expected a non-empty list of Tensors
+RuntimeError Tensors must have same number of dimensions: got 2 and 3
+(tensor([[0., 1., 2., 0., 1., 2.],
+        [3., 4., 5., 3., 4., 5.]]), torch.Size([2, 6]), torch.float32)
+(tensor([[[0., 1., 2.],
+         [3., 4., 5.]],
+
+        [[0., 1., 2.],
+         [3., 4., 5.]]]), torch.Size([2, 2, 3]), torch.float32)
+(tensor([[[0., 0.],
+         [1., 1.],
+         [2., 2.]],
+
+        [[3., 3.],
+         [4., 4.],
+         [5., 5.]]]), torch.Size([2, 3, 2]), torch.float32)
+RuntimeError stack expects each tensor to be equal size, but got [2, 3] at entry 0 and [3, 2] at entry 1
+RuntimeError stack expects a non-empty TensorList
+IndexError Dimension out of range (expected to be in range of [-3, 2], but got 3)
+False
+True
+(tensor([[0., 3.],
+        [1., 4.],
+        [2., 5.]]), torch.Size([3, 2]), torch.float32)
+(tensor([[0., 3.],
+        [1., 4.],
+        [2., 5.]]), torch.Size([3, 2]), torch.float32)
+(tensor([0., 1., 2., 3., 4., 5.]), torch.Size([6]), torch.float32)
+(tensor([[0., 3.],
+        [1., 4.],
+        [2., 5.]]), torch.Size([3, 2]), torch.float32)
+(tensor([[0., 3.],
+        [1., 4.],
+        [2., 5.]]), torch.Size([3, 2]), torch.float32)
+(tensor([0., 1., 2., 3., 4., 5.]), torch.Size([6]), torch.float32)
+(tensor([[[0., 1., 2.]],
+
+        [[3., 4., 5.]]]), torch.Size([2, 1, 3]), torch.float32)
+(tensor([[0., 1., 2.],
+        [3., 4., 5.]]), torch.Size([2, 3]), torch.float32)
+(tensor([[0., 3.],
+        [1., 4.],
+        [2., 5.]]), torch.Size([3, 2]), torch.float32)
+3
+IndexError Dimension out of range (expected to be in range of [-2, 1], but got -3)
+100.0
+-1.0
+9.0
+7.0
+[[0.0, 4.0, 8.0, 12.0, 16.0, 20.0], [1.0, 5.0, 9.0, 13.0, 17.0, 21.0], [2.0, 6.0, 10.0, 14.0, 18.0, 22.0], [3.0, 7.0, 11.0, 15.0, 19.0, 23.0]] torch.Size([4, 6]) torch.float32
+[[0.0, 4.0, 8.0, 12.0, 16.0, 20.0], [1.0, 5.0, 9.0, 13.0, 17.0, 21.0], [2.0, 6.0, 10.0, 14.0, 18.0, 22.0], [3.0, 7.0, 11.0, 15.0, 19.0, 23.0]] torch.Size([4, 6]) torch.float32
+RuntimeError view size is not compatible with input tensor's size and stride (at least one dimension spans across two contiguous subspaces). Use .reshape(...) instead.
+[0.0, 4.0, 8.0, 12.0, 16.0, 20.0] torch.Size([6]) torch.float32
+[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0] torch.Size([12]) torch.float32
+[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 20.0, 21.0, 22.0, 23.0] torch.Size([24]) torch.float32
+[0.0, 4.0, 8.0, 12.0, 16.0, 20.0, 1.0, 5.0, 9.0, 13.0, 17.0, 21.0, 2.0, 6.0, 10.0, 14.0, 18.0, 22.0, 3.0, 7.0, 11.0, 15.0, 19.0, 23.0] torch.Size([24]) torch.float32
+[[0.0, 4.0, 8.0, 12.0, 16.0, 20.0], [1.0, 5.0, 9.0, 13.0, 17.0, 21.0], [2.0, 6.0, 10.0, 14.0, 18.0, 22.0], [3.0, 7.0, 11.0, 15.0, 19.0, 23.0]] torch.Size([4, 6]) torch.float32
+[] torch.Size([0]) torch.float32
+[] torch.Size([0, 3]) torch.float32
+[[[0.0, 1.0, 2.0, 3.0], [4.0, 5.0, 6.0, 7.0], [8.0, 9.0, 10.0, 11.0]], [[12.0, 13.0, 14.0, 15.0], [16.0, 17.0, 18.0, 19.0], [20.0, 21.0, 22.0, 23.0]]] torch.Size([2, 3, 4]) torch.float32
+[0.0] torch.Size([1]) torch.float32
+5.0 torch.Size([]) torch.float32
+[5.0] torch.Size([1]) torch.float32
+[5.0] torch.Size([1]) torch.float32
+IndexError Dimension out of range (expected to be in range of [-1, 0], but got 1)
+[1, 0, 1, 2] torch.Size([4]) torch.int64
+[1.0, 2.0, 1.5] torch.Size([3]) torch.float32
+[1j, (2+0j)] torch.Size([2]) torch.complex64
+[] torch.Size([0]) torch.float32
+RuntimeError zero-dimensional tensor (at position 0) cannot be concatenated
+torch.Size([2, 3, 8])  
+[[True, True], [False, False]] torch.Size([2, 2]) torch.bool
+[1, 2] torch.Size([2]) torch.int64
+torch.Size([3, 2, 4])  
+5.0 torch.Size([]) torch.float32
+[1.0, 2.0] torch.Size([2]) torch.float32
+5.0 torch.Size([]) torch.float32
+TypeError permute() missing 1 required positional arguments: "dims"
+[[1], [2]] torch.Size([2, 1]) torch.int64
+torch.Size([2, 3, 4])  
+torch.Size([2, 6, 2])  
+torch.Size([4, 6])  
+torch.Size([24])  
+torch.Size([2, 3, 4, 1])  
+torch.Size([24])  
+torch.Size([6, 4])  
+torch.Size([4, 6])  
+0.0
+9.0
+8.0
