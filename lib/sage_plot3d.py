@@ -634,8 +634,15 @@ class Graphics3d:
             def page():
                 # (the scene with "fill": true, the last key, as json.dumps writes it added)
                 return viewer_html(scene[:-1] + ',"fill":true}', picture(), title, standalone=True, full=True)
-            # (the page's picture follows the figure's options (figsize, aspect_ratio, ...): they key its page too)
-            out = jupyter_bundle(scene, picture, title, page, _page_key(self._options))
+            # (the page's picture follows the figure's options (figsize, aspect_ratio, ...): they key its page too,
+            # with the options only the picture reads (a mesh's edge_color, a line's svg=False), which the scene lacks)
+            key = _page_key(self._options)
+            svg_only = [[i, k, p.options[k]] for i, p in enumerate(self._primitives)
+                        for k in (("edge_color",) if isinstance(p, Mesh) else ("svg",) if isinstance(p, Lines) else ())
+                        if p.options.get(k) is not None]
+            if svg_only:
+                key += ";" + _page_key({"svg_only": svg_only})
+            out = jupyter_bundle(scene, picture, title, page, key)
             out["text/plain"] = repr(self)
             return out
         svg = self._svg()
