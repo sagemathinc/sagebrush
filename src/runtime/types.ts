@@ -1375,6 +1375,9 @@ const SyntaxError = exc("SyntaxError", Exception, (c) => {
   });
 });
 exc("IndentationError", SyntaxError);
+// (CPython 3.13+: what compile() raises for input that stopped too soon, where it allows that; IPython shows it for
+//  such a notebook cell, src/compile.ts incompleteCell)
+exc("_IncompleteInputError", SyntaxError);
 exc("TabError", (T as any).IndentationError);
 exc("SystemError", Exception);
 exc("TypeError", Exception);
@@ -2976,8 +2979,102 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
     return w !== undefined && O.eqBool(w, kv[1]);
   });
   if (kind !== 1) {
+    // (CPython's PySet_New of a binary operator's other operand: a set or frozenset (a subclass too) by its table, its
+    // hashes kept and its __iter__ not called; an exact dict by its keys, likewise; anything else through the
+    // iteration protocol, each element hashed, Stop polled)
+    const cloneDict = (d: PyDict, values: boolean): PyDict => {
+      const r = new PyDict();
+      r.$m = values ? new Map(d.$m) : new Map([...d.$m.keys()].map((k) => [k, true]));
+      r.$orig = d.$orig && new Map(d.$orig);
+      r.$buckets = d.$buckets && new Map([...d.$buckets].map(([h, l]) => [h, l.slice()]));
+      // (its numeric keys' index rebuilt on demand, from the keys themselves: a set made by set algebra writes its
+      // table directly and doesn't mark them, so 1+0j still finds the int key 1)
+      r.$nidx = null;
+      for (const k of r.$m.keys()) if (typeof k === "number" || typeof k === "bigint") (r.$hasNum = true);
+      return r;
+    };
+    const walk = (x: any, f: (v: any) => void) => {
+      const it = O.iter(x);
+      for (let n = 1; ; n++) {
+        if ((n & 1023) === 0) O.pollInterrupt();
+        const v = it.$next();
+        if (v === DONE) return;
+        f(v);
+      }
+    };
+    const setNew = (x: any): O.PySet => {
+      const r = O.newSet();
+      if (x instanceof O.PySet) r.$d = cloneDict(x.$d, true);
+      else if (x instanceof PyDict && typeOf(x) === T.dict) r.$d = cloneDict(x, false);
+      else walk(x, (v) => O.setAdd(r, v));
+      (r.$d as any).$elem = true;
+      return r;
+    };
+    // (the view's own containment: a key by the dict's lookup (an unhashable one its "dict key" TypeError), an item
+    // only as a pair, its value compared, as dictkeys_contains and dictitems_contains)
+    const has = (w: DictView, x: any): boolean => {
+      if (w.kind === 0) return dictGet(w.d, x) !== undefined;
+      if (!isinstance(x, T.tuple) || x.length !== 2) return false;
+      const got = dictGet(w.d, x[0]);
+      return got !== undefined && O.eqBool(got, x[1]);
+    };
+    // (a set's lookup of x, x hashed once, an unhashable one's own TypeError, as set_intersection's PyObject_Hash)
+    const hashOf = (x: any): number | undefined => (typeof x === "object" && x !== null ? O.hashAny(x) : undefined);
+    // CPython's _PyDictView_Intersect: an exact set at least as large walks the view, keeping the view's elements the
+    // set has (set.intersection); another view larger than this one is walked against it instead; else the other
+    // operand is walked, each element kept that the view contains
+    const intersect = (v: DictView, other: any): any => {
+      const n = v.d.$m.size;
+      const result = O.newSet();
+      if (other instanceof O.PySet && typeOf(other) === T.set && n <= other.$d.$m.size) {
+        walk(v, (x) => {
+          const h = hashOf(x);
+          if (dictGet(other.$d, x, h) !== undefined) dictSet(result.$d, x, true, h);
+        });
+        return result;
+      }
+      if (other instanceof DictView && other.kind !== 1 && other.d.$m.size > n) [v, other] = [other, v];
+      walk(other, (x) => {
+        if (has(v, x)) O.setAdd(result, x);
+      });
+      return result;
+    };
+    // (CPython's dictitems_xor, two items views: the second's pairs whose key the first lacks or holds with another
+    // value, then the first's pairs not matched; a matched pair is never hashed whole, so its unhashable value is no
+    // error)
+    const itemsXor = (a: DictView, b: DictView): any => {
+      const temp = cloneDict(a.d, true);
+      const result = O.newSet();
+      O.forEach(O.toArray(O.dictIter(b.d, 2)), (pair: any) => {
+        const val1 = dictGet(temp, pair[0]);
+        if (val1 !== undefined && O.eqBool(val1, pair[1])) dictDelete(temp, pair[0]);
+        else O.setAdd(result, pair);
+      });
+      O.forEach(O.toArray(O.dictIter(temp, 2)), (pair: any) => O.setAdd(result, pair));
+      return result;
+    };
+    // (the view as the right operand, as CPython's dictviews_or, _sub and _xor called with it second: PySet_New of the
+    // left operand, then updated with, less, or symmetric-differenced with the view's elements)
+    const reflected = (v: DictView, other: any, f: string): any => {
+      if (f === "and") return intersect(v, other);
+      if (f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2) return itemsXor(other, v);
+      const r = setNew(other);
+      if (f === "or") walk(v, (x) => O.setAdd(r, x));
+      else if (f === "sub") walk(v, (x) => void dictDelete(r.$d, x));
+      else {
+        const o = setNew(v);
+        for (const x of O.setItems(o)) {
+          const h = hashOf(x);
+          if (dictGet(r.$d, x, h) !== undefined) dictDelete(r.$d, x);
+          else dictSet(r.$d, x, true, h);
+        }
+      }
+      return r;
+    };
     for (const [op, f] of [["__and__", "and"], ["__or__", "or"], ["__sub__", "sub"], ["__xor__", "xor"]] as const) {
-      method(vt, op, (v: DictView, other: any) => O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f));
+      method(vt, op, (v: DictView, other: any) =>
+        f === "and" ? intersect(v, other) : f === "xor" && v.kind === 2 && other instanceof DictView && other.kind === 2 ? itemsXor(v, other) : O.setOp(O.newSet(O.dictIter(v.d, v.kind)), O.newSet(other), f));
+      method(vt, "__r" + op.slice(2), (v: DictView, other: any) => reflected(v, other, f));
     }
     // (set-like comparisons, as CPython's dictview_richcompare: against a set, a frozenset or another keys or items
     // view only, else NotImplemented; the sizes first, then whether every element of the one is in the other)

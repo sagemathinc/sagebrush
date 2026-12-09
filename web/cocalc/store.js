@@ -92,7 +92,7 @@ export class CocalcProjectStore {
     const gone = () => Object.assign(new Error("signed out of Sagebrush: not opened"), { code: "CLOSED" });
     if (this.closed) throw gone();
     // (a signed-in notebook opening: its drafts may be kept, web/cocalc/drafts.js startSession; never once signed out)
-    if (this.drafts && !this.session?.lapsed) await this.drafts.startSession().catch(() => {});
+    if (this.drafts && !this.session?.lapsed) await this.drafts.startSession(this.session?.since ?? 0).catch(() => {});
     try {
       const [v] = await this.files.versions([this.path]);
       if (!v || v.missing) return this.refuse(base, "this file isn't in the project (deleted or renamed?)", "missing");

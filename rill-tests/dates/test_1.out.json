@@ -1067,6 +1067,66 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"a\" \"b\" \"c\" \"d\"\n"
+  },
+  {
+   "id": "date-strings-dispatch",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"NA\"         \"1970-01-02\"\n[1] \"x1970-01-01\" \"xNA\"         \"x1970-01-02\"\n[1] \"1970-01-01+NA+1970-01-02\"\n[1] \"1970-01-01\" NA           \"1970-01-02\"\n[1] \"1970\" NA     \"1970\"\n[1] \"01-01\" NA      \"01-02\"\n[1] \"1970-01-01\" NA           \"1970-01-02\"\n[1] \"1970-01-01|\" \"NA|\"         \"1970-01-02|\"\n[1] \"1\" \"2\"\n a  b  c \n 1 NA  1 \n[1] \"0\"  \"NA\" \"1\" \n[1] \"1970-01-02\" \"1970-01-03\"\n[1] \"1970-01-02\" \"1970-01-03\"\n[1] \"01\" \"01\"\n"
+  },
+  {
+   "id": "range-use-names-plain",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 5\n[1] 2 4\n[1] 2 4\n[1] \"numeric\"\n[1] 5 5\n[1] NA NA\n"
+  },
+  {
+   "id": "range-difftime-date-refused",
+   "status": 1,
+   "stderr": "Error in units == units[1L] : \n  comparison of these types is not implemented\nCalls: Summary.difftime\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "range-finite-first-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"Inf\"       \n[1] \"1970-01-01\" \"Inf\"       \n[1] NA NA\n[1] \"1970-01-01\" \"Inf\"       \n[1] \"1970-01-01\" \"1970-01-04\"\n[1] 99\n"
+  },
+  {
+   "id": "format-date-table-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "           a            b \n\"1970-01-02\" \"1970-01-03\" \n"
+  },
+  {
+   "id": "range-use-names-twice-refused",
+   "status": 1,
+   "stderr": "Error in c(..., recursive = TRUE) : repeated formal argument 'use.names'\nCalls: range -> .rangeNum\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "date-strings-past-last-year",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1e+12\"\n[1] \"1e+12\"\n[1] \"1E+12\"\n[1] \"1970-01-01\" \"1e+12\"      \"NA\"         \"-1e+12\"    \n[1] \"1970-01-01\" \"1E+12\"      NA           \"-1E+12\"    \n[1] \"1970-01-01\" \"1e+12\"      \"NA\"         \"-1e+12\"    \n"
+  },
+  {
+   "id": "date-strings-error-window-refused",
+   "status": 1,
+   "stderr": "Error in sprintf(\"%d-%02d-%02d\", 1900 + x$year, x$mon + 1L, x$mday) : \n  invalid format '%d'; use format %f, %e, %g or %a for numeric objects\nCalls: paste ... as.character.Date -> as.character -> as.character.POSIXt -> sprintf\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "range-use-names-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-02\" \"1970-01-03\"\n[1] \"1970-01-02\" \"1970-01-03\"\n[1] \"1970-01-02\" \"1970-01-03\"\n[1] 5 5\n[1] \"1970-01-02\" \"1970-01-06\"\n"
+  },
+  {
+   "id": "date-strings-year-before-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1970-01-01\" \"NA-01-01\"   \"1e+12\"     \n[1] \"NA-01-01\"          \"NA-12-31\"          \"-2147481747-01-01\"\n[4] \"-784352321873\"     \"-784352321872.5\"  \n[1] \"NA-01-01\"          \"NA-12-31\"          \"-2147481747-01-01\"\n[4] \"-784352321873\"     \"-784352321872.5\"  \n[1] \"NA-01-01\"          \"NA-12-31\"          \"-2147481747-01-01\"\n[4] \"-784352321873\"     \"-784352321872.5\"  \n"
   }
  ],
  "file": "rill-tests/dates/test_1.R",

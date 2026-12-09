@@ -1105,12 +1105,19 @@ def main():
     failed = False
     interrupted = None
     unresolved = None
+    # (CI_LOCAL_JOB_MARKERS=1: a line before and after each job run, so a scheduler reading the output (ci/pretest's
+    #  worker-run) can tell which lines are whose without parsing step headers)
+    markers = os.environ.get("CI_LOCAL_JOB_MARKERS") == "1"
     try:
         for n in plan:
             combos = combos_of(n)
             for index in chosen(n):
                 combo = combos[index]
+                if markers:
+                    print(f"::ci-local-job:: start {n} {index}", flush=True)
                 ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))
+                if markers:
+                    print(f"::ci-local-job:: end {n} {index} {'ok' if ok else 'fail'}", flush=True)
                 report.append((n, combo, ok, secs, notes, index))
                 if not ok:
                     failed = True

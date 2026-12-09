@@ -40,7 +40,7 @@ _RANK = {"logical": 0, "integer": 1, "double": 2, "complex": 3, "character": 4}
 _LANGUAGE = {"rm", "with", "outer", "%o%", "aggregate"}
 # operators R calls with the group's values alone, where each needs another operand (R: an argument error): refused
 _OPERANDS = {"!=", "$", "$<-", "%%", "%*%", "%/%", "%in%", "&", "*", "/", ":", "<", "<=", "==", ">", ">=", "[<-",
-             "[[", "[[<-", "^", "names<-", "|"}
+             "[[", "[[<-", "^", "names<-", "dim<-", "|"}
 _NA_ACTIONS = ("na.omit", "na.exclude", "na.pass")
 # FUNs that give a factor R's result: any other is refused on a factor column for now
 _FACTOR_FUNS = {"length", "paste", "paste0"}
@@ -219,6 +219,7 @@ _NAMESPACE_FIRST = frozenset("""
     seq_len signif solve sort sprintf sqrt startsWith stop str substr substring sum summary t table tail
     tcrossprod terms tolower toupper trimws trunc typeof unique unlist vapply var which which.max which.min with
     ! != $ $<- %% %*% %/% %in% %o% & * + - / : < <= == > >= [ [<- [[ [[<- ^ names<- |
+    array is.array dim<-
 """.split())
 
 
