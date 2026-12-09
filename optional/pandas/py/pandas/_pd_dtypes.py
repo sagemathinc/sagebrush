@@ -19,6 +19,8 @@ An int in [2^63, 2^64) is uint64 in pandas, and beyond that object: neither
 is in the 0.x subset (NotImplementedError), rather than another dtype.
 """
 
+import decimal
+
 import numpy as np
 
 __all__ = ["StringDtype", "STR", "SMALL_INTS", "INTS", "FLOATS", "is_missing", "infer", "resolve_dtype"]
@@ -101,13 +103,17 @@ def _string_dtype():
 
 
 def is_missing(v):
-    """None, a float NaN, numpy's NaN or NaT: pandas' missing values."""
+    """None, a float NaN, numpy's NaN, a complex or Decimal NaN, or NaT:
+    pandas' missing values."""
     if v is None or v is _NaT():
         return True
-    if isinstance(v, float):
+    if isinstance(v, (float, complex)):
         return v != v
-    if isinstance(v, np.floating):
+    if isinstance(v, (np.floating, np.complexfloating)):
         return bool(v != v)
+    if isinstance(v, decimal.Decimal):
+        # (v != v, not is_nan(): a signaling NaN raises InvalidOperation in the default context, as in pandas)
+        return v != v
     return False
 
 

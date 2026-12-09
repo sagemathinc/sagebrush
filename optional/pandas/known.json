@@ -487,9 +487,14 @@
       "reason": "this argument of a supported method is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
-      "case": "param.DataFrame.sum-axis1",
-      "message": "pandas.DataFrame.sum(axis=1) is not in Sagebrush's pandas 0.x subset",
-      "reason": "this argument of a supported method is outside M1's frozen support table (plan r7 C4); it raises before any work"
+      "case": "param.DataFrame.sum-axis1-str",
+      "message": "pandas.DataFrame.sum(axis=1) of a frame with non-numeric columns is not in Sagebrush's pandas 0.x subset",
+      "reason": "a row-wise reduction other than count is only of numeric and bool columns (pandas sums str values or raises TypeError on a mix); it raises before any work"
+    },
+    {
+      "case": "param.DataFrame.sum-axis1-unsigned",
+      "message": "pandas.DataFrame.sum(axis=1) of unsigned integer columns (pandas gives uint64) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas sums unsigned integer rows to uint64, a dtype outside the subset; it raises before any work"
     },
     {
       "case": "param.sample-frac",
