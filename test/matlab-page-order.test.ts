@@ -73,6 +73,16 @@ test("MATLAB page-order scoping: refused where the workspace is reached by name,
     "s=struct('x',3); names=fieldnames(s); clear(names{1}); fprintf('%d\\n', x);", "n=strcat('x'); save('review.mat',n); s=load('review.mat'); fprintf('%d %d\\n', s.x, x);",
     "p=''; n=[p ('x')]; clear(n); try, fprintf('%d\\n', x); catch, fprintf('cleared\\n'); end;", "exist('z', 'var'); s = struct('x', 3); y = x"])
     assert.equal(ren(src, "x"), null, src);
+  // (nor through a field-only name the notebook makes its own, or fprintf to a file read back; the Codex review of
+  // #7560 round 2)
+  for (const src of ["strcmp=@(name) name; n=strcmp(('x'));\nfprintf('%d %d\\n', exist(n,'var'), x);", "strcmp(1) = 'x'; n=strcmp(('x')); exist(n, 'var'); y = x",
+    "function r = strcmp(n)\n  r = n;\nend\nexist(strcmp('x'), 'var'); y = x",
+    "fid=fopen('review-name.txt','w'); suffix='';\nfprintf(fid,'%s',['x' suffix]); fclose(fid);\nn=fileread('review-name.txt');\nfprintf('%d %d\\n', exist(n,'var'), x);"])
+    assert.equal(ren(src, "x"), null, src);
+  const shadow = [{ id: "a", code: "if false, x=1; end;", defines: true, reads: false }, { id: "s", code: "strcmp=@(name) name;", defines: false, reads: false },
+    { id: "b", code: "x=2;", defines: true, reads: false }, { id: "c", code: "n=strcmp('x'); fprintf('%d %d\\n', exist(n,'var'), x);", defines: false, reads: true }];
+  assert.equal(renameRedefinitions(shadow, "x", new Set(["x"]), "matlab", S), null);
+  assert.notEqual(renameRedefinitions(shadow.filter((c) => c.id !== "s"), "x", new Set(["x"]), "matlab", S), null);
   const c3 = "fprintf('%d %d %d\\n', exist('z','var'), isfield(struct(x=3), 'x'), x);";
   assert.deepEqual([...renameRedefinitions([{ id: "a", code: "z=1; x=1;", defines: true, reads: false }, { id: "b", code: "x=2;", defines: true, reads: false }, { id: "c", code: c3, defines: false, reads: true }], "x", new Set(["x"]), "matlab", S)!], [["b", `x${S}2=2;`], ["c", c3.replace("), x)", `), x${S}2)`)]]);
   // (the cells' renames together, in page order, as the notebook asks for them)

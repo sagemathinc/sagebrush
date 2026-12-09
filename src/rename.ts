@@ -15,7 +15,7 @@
 import { parse } from "../pyparse/src/index";
 import { preparse } from "./sagepre";
 import { isTranslated, type ModeName } from "./modes";
-import { renameMatlabCell } from "./rename-matlab";
+import { renameMatlabCell, matlabRebindsFieldOnly } from "./rename-matlab";
 
 type Mode = ModeName;
 
@@ -1264,7 +1264,7 @@ function maskMagics(source: string, name: string | null): string | null {
   return refused ? null : lines.join("\n");
 }
 
-export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string } = {}): string | null {
+export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string; rebound?: boolean } = {}): string | null {
   // (MATLAB in its own tokens: src/rename-matlab.ts; Magma is not renamed yet)
   if (opts.mode === "matlab") return renameMatlabCell(source, name, to, opts);
   if (isTranslated(opts.mode)) return null;
@@ -1512,6 +1512,9 @@ export function renameRedefinitions(
   // Sage's, and cannot be told apart, B1303-12; a cell that only reads the name but calls var('x') rebinds it, B1303
   // review 6)
   if (mode === "sage" && cells.some((c, i) => bindsVar(c.code) || (i >= renamedFrom && !c.defines && varCalls(c.code, name).length > 0))) return null;
+  // (MATLAB: a cell that makes isfield, strcmp and the like its own: their string arguments may reach a variable by
+  // name in any cell, the Codex review of #7560 round 2)
+  const rebound = mode === "matlab" && cells.some((c) => matlabRebindsFieldOnly(c.code));
   const out = new Map<string, string>();
   let current = name, k = 1, seen = false;
   const fresh = () => {
@@ -1526,7 +1529,7 @@ export function renameRedefinitions(
       const to = fresh();
       // its reads before its definition are of the previous name (one pass: a Sage
       // cell is mapped back through the preparser by the original name)
-      let code = renameInCell(c.code, name, to, { mode, from: "definition", ...(current === name ? {} : { before: current }) });
+      let code = renameInCell(c.code, name, to, { mode, rebound, from: "definition", ...(current === name ? {} : { before: current }) });
       if (code === null) return null;
       if (code === c.code && mode === "sage") code = renameVar(c.code, name, to, current);
       if (code === null || code === c.code) return null;
@@ -1542,7 +1545,7 @@ export function renameRedefinitions(
     } else if (c.defines) {
       seen = true;
     } else if (c.reads && current !== name) {
-      const code = renameInCell(c.code, name, current, { mode });
+      const code = renameInCell(c.code, name, current, { mode, rebound });
       if (code === null) return null;
       out.set(c.id, code);
     }
