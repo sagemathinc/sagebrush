@@ -1783,20 +1783,38 @@ function hashTuple(a: any[]): number {
 const hashLane = (v: any): bigint => BigInt.asUintN(64, BigInt(hashExact(v)));
 const M64 = (1n << 64n) - 1n;
 // A slice's hash, as CPython 3.14's slice_hash: its start, stop and step mixed as a tuple's items, without the
-// length term (an unhashable one, slice([], 2)'s list, a TypeError)
+// length term (an unhashable one, slice([], 2)'s list, a TypeError). A slice nested in a slice is hashed on an
+// explicit stack, not by recursion: slice(1, s, 3) applied thousands of times still hashes, as in CPython.
 export function hashSliceOf(s: PySlice): any {
-  return normBig(hashTupleExact([s.start, s.stop, s.step], false));
+  const stack: { s: PySlice; lanes: bigint[] }[] = [{ s, lanes: [] }];
+  for (;;) {
+    const f = stack[stack.length - 1];
+    if (f.lanes.length < 3) {
+      const v = f.lanes.length === 0 ? f.s.start : f.lanes.length === 1 ? f.s.stop : f.s.step;
+      if (v instanceof PySlice) stack.push({ s: v, lanes: [] });
+      else f.lanes.push(hashLane(v));
+      continue;
+    }
+    const h = mixLanes(f.lanes, false);
+    stack.pop();
+    if (stack.length === 0) return normBig(h);
+    stack[stack.length - 1].lanes.push(BigInt.asUintN(64, h));
+  }
 }
 // CPython's tuplehash (xxHash-based) on 64-bit lanes.
-function hashTupleExact(a: any[], withLen = true): bigint {
+function hashTupleExact(a: any[]): bigint {
+  return mixLanes(a.map(hashLane), true);
+}
+// The tuplehash mix of the items' lanes (withLen false: without the length term, as slice_hash)
+function mixLanes(lanes: bigint[], withLen: boolean): bigint {
   const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
   let acc = P5;
-  for (const v of a) {
-    acc = (acc + hashLane(v) * P2) & M64;
+  for (const l of lanes) {
+    acc = (acc + l * P2) & M64;
     acc = ((acc << 31n) | (acc >> 33n)) & M64;
     acc = (acc * P1) & M64;
   }
-  if (withLen) acc = (acc + (BigInt(a.length) ^ (P5 ^ 3527539n))) & M64;
+  if (withLen) acc = (acc + (BigInt(lanes.length) ^ (P5 ^ 3527539n))) & M64;
   if (acc === M64) return 1546275796n;
   return BigInt.asIntN(64, acc);
 }
