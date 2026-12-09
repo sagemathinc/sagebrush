@@ -456,7 +456,7 @@
    "kind": "renderer",
    "owner": "renderer"
   },
-  "web/notebook/remote-terminal-view.ts :: start :: term.loadAddon(fit); #0": {
+  "web/notebook/remote-terminal-view.ts :: attachXterm :: term.loadAddon(fit); #0": {
    "kind": "rich",
    "owner": "terminal",
    "readers": []
