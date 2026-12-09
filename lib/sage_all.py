@@ -2573,6 +2573,12 @@ def prime_pi(x):
 
         sage: prime_pi(100), prime_pi(10^6)
         (25, 78498)
+        sage: prime_pi(10^12)
+        37607912018
+        sage: [prime_pi(n) for n in (0, 1, 2, 999, 1000, 1001, 7919, 7920, 1000.5)]
+        [0, 0, 1, 168, 168, 168, 1000, 1000, 168]
+        sage: prime_pi(10^16)  # long time
+        279238341033925
     """
     return len(prime_range(int(x) + 1))
 
