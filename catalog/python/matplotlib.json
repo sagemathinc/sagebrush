@@ -267,7 +267,7 @@
       }
     ],
     "differs": [
-      "Rectilinear and 3-D Axes: projection='3d' makes mpl_toolkits.mplot3d's Axes3D, which draws plot_surface and plot_wireframe (its other plotting methods raise NotImplementedError); 'polar' and the map projections raise NotImplementedError.",
+      "Rectilinear and 3-D Axes: projection='3d' makes mpl_toolkits.mplot3d's Axes3D, which draws plot_surface and plot_wireframe and their legend (its other plotting methods raise NotImplementedError); 'polar' and the map projections raise NotImplementedError.",
       "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture."
     ],
     "status": "partial",
@@ -493,7 +493,8 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex U and V, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "Complex U and V draw the arrows U + V*1j, as matplotlib's; complex C, complex U or V with a nonzero imaginary part and angles or scale_units 'xy', and complex U and V whose arrows U + V*1j overflow raise NotImplementedError.",
       "q.scale and q.width are set when quiver is called; matplotlib's are None until the figure is first drawn."
     ],
     "status": "partial",
@@ -512,7 +513,8 @@
     ],
     "differs": [
       "Not yet reviewed in full against Matplotlib 3.11.1: the signature shown and the examples are what is tested.",
-      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, complex U and V, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "units= is 'width' only, scale_units= 'width' or 'xy' (with scale= given); angles='xy' or scale_units='xy' without the other on a log axis, a norm other than Normalize or 'linear', category or date X and Y, data=, and the Collection properties (edgecolor, linewidth, facecolors, visible, zorder, transform, ...) raise NotImplementedError. quiverkey, set_UVC and masked arrays are not here yet.",
+      "Complex U and V draw the arrows U + V*1j, as matplotlib's; complex C, complex U or V with a nonzero imaginary part and angles or scale_units 'xy', and complex U and V whose arrows U + V*1j overflow raise NotImplementedError.",
       "q.scale and q.width are set when quiver is called; matplotlib's are None until the figure is first drawn."
     ],
     "status": "partial",
@@ -1033,5 +1035,44 @@
     ],
     "status": "partial",
     "upstream_version": "Matplotlib 3.11.1"
+  },
+  {
+    "name": "matplotlib.figure.Figure.legend",
+    "kind": "method",
+    "signature": "(self, *args, **kw)",
+    "summary": "A legend of the whole figure: the labelled artists of all its Axes, or the labels or handles given; each call adds one to fig.legends.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nfig, (a, b) = plt.subplots(1, 2)\na.plot([0, 1], label='a')\nb.plot([1, 0], label='b')\nleg = fig.legend(loc='upper right')\nprint([t.get_text() for t in leg.get_texts()], len(fig.legends))",
+        "expected": "['a', 'b'] 1\n[figure 1: Figure with 2 plots: line \"a\" through 2 points; x from -0.05 to 1.05, y from -0.05 to 1.05 | line \"b\" through 2 points; x from -0.05 to 1.05, y from -0.05 to 1.05]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.2: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
+      "Takes Axes.legend's options (loc, bbox_to_anchor, title, fontsize, prop's size, borderaxespad), loc and bbox_to_anchor in figure fractions; others raise NotImplementedError.",
+      "loc='best' raises ValueError, as Matplotlib's figure legend does."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.2"
+  },
+  {
+    "name": "matplotlib.pyplot.figlegend",
+    "kind": "function",
+    "signature": "(*args, **kwargs)",
+    "summary": "A legend of the current figure, Figure.legend.",
+    "examples": [
+      {
+        "code": "import matplotlib.pyplot as plt\nplt.plot([0, 1], label='up')\nleg = plt.figlegend()\nprint([t.get_text() for t in leg.get_texts()])",
+        "expected": "['up']\n[figure 1: Plot: line \"up\" through 2 points; x from -0.05 to 1.05, y from -0.05 to 1.05]\n"
+      }
+    ],
+    "differs": [
+      "Not yet reviewed in full against Matplotlib 3.11.2: the signature shown and the examples are what is tested.",
+      "Draws an SVG figure; a catalog example shows it as its description, [figure N: ...] (catalog/SCHEMA.md), where Matplotlib draws a picture.",
+      "As Figure.legend."
+    ],
+    "status": "partial",
+    "upstream_version": "Matplotlib 3.11.2"
   }
 ]

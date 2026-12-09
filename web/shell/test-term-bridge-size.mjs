@@ -16,9 +16,10 @@ import { join } from "node:path";
 // (Nov 28 2026, a Codex audit's finding): measured by CI 23 738 / 8 573 (+103 / +28); the ceilings at that
 // measurement + 64)
 const LIMIT_RAW = 23802, LIMIT_GZIP = 8637;
-// (the reviewed inputs: the bridge, the command line's reader, the file channel and a prompt's two requests' wire
-// format; loader.ts and host.ts by type only)
-const INPUTS = ["web/shell/term-bridge.ts", "src/term-command.ts", "web/term-sync.ts", "web/term-prompt-wire.ts"];
+// (the reviewed inputs: the bridge, its file channel's handler (file-channel.ts, shared with a notebook's project
+// port), the command line's reader, the file channel and a prompt's two requests' wire format; loader.ts and host.ts
+// by type only)
+const INPUTS = ["web/shell/term-bridge.ts", "web/shell/file-channel.ts", "src/term-command.ts", "web/term-sync.ts", "web/term-prompt-wire.ts"];
 const root = join(import.meta.dir, "..", "..");
 const fails = [];
 const chunk = join(root, "web", "dist", "shell", "term-bridge.js");

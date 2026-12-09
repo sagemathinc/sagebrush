@@ -360,6 +360,10 @@ class float32(float, floating):
     def __new__(cls, v=0.0):
         if isinstance(v, (list, tuple, ndarray)):
             return asarray(v, float32)
+        if cls is float32 and isinstance(v, float32) and float.__ne__(v, v):
+            # (a NaN keeps its bits, as NumPy's: through an array, which holds them; float's own comparison, not one
+            # a subclass defines, and a subclass of float32 made as before)
+            return asarray(v, float32)[()]
         return float.__new__(cls, _f32(v))
 
     def __repr__(self):
@@ -613,9 +617,16 @@ class iinfo:
         return "iinfo(min=%d, max=%d, dtype=%s)" % (self.min, self.max, self.dtype)
 
 
+_SUBDTYPE_KINDS = []
+
+
 def issubdtype(arg1, arg2):
-    kinds = {number: "biufc", integer: "iu", signedinteger: "i", unsignedinteger: "u", inexact: "fc",
-             floating: "f", complexfloating: "c", generic: "biufcU", bool_: "b", flexible: "U", character: "U", str_: "U"}
+    # (the table made once, at the first call, when every name in it is bound)
+    if not _SUBDTYPE_KINDS:
+        _SUBDTYPE_KINDS.append({number: "biufc", integer: "iu", signedinteger: "i", unsignedinteger: "u",
+                                inexact: "fc", floating: "f", complexfloating: "c", generic: "biufcU", bool_: "b",
+                                flexible: "U", character: "U", str_: "U"})
+    kinds = _SUBDTYPE_KINDS[0]
     k = dtype(arg1).kind
     if arg2 in kinds:
         return k in kinds[arg2]
@@ -3035,6 +3046,11 @@ def nanargmin(a, axis=None):
 def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     # (as NumPy's _median: the mean of the middle element, or of the two middle ones, so an integer array gives
     # float64 and a float array keeps its type; a NaN in a slice makes its median NaN)
+    # (a whole float64 or integer ndarray: one runtime call, the same value; None where the general path answers)
+    if axis is None and out is None and not keepdims and type(a) is ndarray:
+        r = _np.median_flat(a)
+        if r is not None:
+            return r
     a = asarray(a)
     if axis is not None:
         # (read once, as NumPy's _ureduce reads it: an iterator is used up by the reading)
@@ -3588,6 +3604,140 @@ def concatenate(arrays, axis=0, out=None, dtype=None):
 concat = concatenate
 
 
+def _r_linspace(start, stop, num):
+    """np.r_'s num points from start to stop inclusive, computed as NumPy 2.5.1's linspace computes them, in the
+    endpoints' own float dtype (result_type(start, stop, float)): delta = stop - start, the points
+    arange(num) * (delta / (num - 1)) + start, the last one stop (float32 endpoints: float32 arithmetic throughout,
+    so the points and an overflow, [nan, inf, stop], are NumPy's).  Ported from NumPy 2.5.1
+    (numpy/_core/function_base.py, linspace), BSD 3-Clause."""
+    dt = result_type(start, stop, float(num))
+    s = asarray(start, dtype=dt)
+    e = asarray(stop, dtype=dt)
+    with errstate(over="ignore", invalid="ignore"):
+        delta = e - s
+        y = arange(0, num, dtype=dt)
+        div = num - 1
+        if div > 0:
+            step = delta / div
+            if step == 0:
+                y = y / div
+                y = y * delta
+            else:
+                y = y * step
+        else:
+            y = y * delta
+        y = y + s
+    if num > 1:
+        y[-1] = e
+    return y
+
+
+class _AxisConcatenator:
+    """Translates slice objects to concatenation along an axis: the class of
+    np.r_ and np.c_.  Ported from NumPy 2.5.1's lib/_index_tricks_impl.py
+    (AxisConcatenator), BSD-3-Clause; NOTICE.md.  The 'r' and 'c' directives
+    and a string expression make an np.matrix, which Sagebrush does not have:
+    they raise NotImplementedError."""
+    __slots__ = ("axis", "matrix", "ndmin", "trans1d")
+
+    def __init__(self, axis=0, matrix=False, ndmin=1, trans1d=-1):
+        self.axis, self.matrix, self.trans1d, self.ndmin = axis, matrix, trans1d, ndmin
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            raise NotImplementedError("np.r_ of a string expression makes an np.matrix, which is not in Sagebrush")
+        if not isinstance(key, tuple):
+            key = (key,)
+        trans1d, ndmin, axis = self.trans1d, self.ndmin, self.axis
+        objs, result_type_objs = [], []
+        for k, item in enumerate(key):
+            scalar = False
+            if isinstance(item, slice):
+                start = 0 if item.start is None else item.start
+                step = 1 if item.step is None else item.step
+                if isinstance(step, (complexfloating, complex)):
+                    # (a complex step: that many points from start to stop, inclusive, in NumPy's linspace dtype,
+                    # result_type(start, stop, float): float32 endpoints give float32 points)
+                    for end in (start, item.stop):
+                        # (a 0-d complex array counts as complex: np.array(5j, dtype=complex64))
+                        if isinstance(end, (complexfloating, complex)) or ndim(end) != 0 or \
+                                getattr(getattr(end, "dtype", None), "kind", "") == "c":
+                            raise NotImplementedError("np.r_/np.c_ slice with complex or array endpoints is not in Sagebrush yet")
+                    num = int(abs(step))
+                    newobj = _r_linspace(start, item.stop, num)
+                else:
+                    for end in (start, item.stop):
+                        if isinstance(end, (complexfloating, complex)) or getattr(getattr(end, "dtype", None), "kind", "") == "c":
+                            raise NotImplementedError("np.r_/np.c_ slice with complex endpoints is not in Sagebrush yet")
+                    newobj = arange(start, item.stop, step)
+                if ndmin > 1:
+                    newobj = array(newobj, copy=None, ndmin=ndmin)
+                    if trans1d != -1:
+                        newobj = swapaxes(newobj, -1, trans1d)
+            elif isinstance(item, str):
+                if k != 0:
+                    raise ValueError("special directives must be the first entry.")
+                if item in ("r", "c"):
+                    raise NotImplementedError("np.r_[%r, ...] makes an np.matrix, which is not in Sagebrush" % item)
+                if "," in item:
+                    vec = item.split(",")
+                    try:
+                        axis, ndmin = [int(x) for x in vec[:2]]
+                        if len(vec) == 3:
+                            trans1d = int(vec[2])
+                        continue
+                    except Exception as e:
+                        raise ValueError("unknown special directive %r" % (item,)) from e
+                try:
+                    axis = int(item)
+                    continue
+                except (ValueError, TypeError) as e:
+                    raise ValueError("unknown special directive") from e
+            elif type(item) in (int, float, complex, bool, bytes, memoryview) or isinstance(item, generic):
+                scalar = True
+                newobj = item
+            else:
+                item_ndim = ndim(item)
+                newobj = array(item, copy=None, subok=True, ndmin=ndmin)
+                if trans1d != -1 and item_ndim < ndmin:
+                    # (a lower-dimensional item's own axes moved to trans1d, the new ones around them)
+                    k2 = ndmin - item_ndim
+                    k1 = trans1d
+                    if k1 < 0:
+                        k1 += k2 + 1
+                    defaxes = list(range(ndmin))
+                    newobj = transpose(newobj, defaxes[:k1] + defaxes[k2:] + defaxes[k1:k2])
+            objs.append(newobj)
+            result_type_objs.append(item if scalar else newobj.dtype)
+        if result_type_objs:
+            final_dtype = result_type(*result_type_objs)
+            objs = [array(obj, copy=None, subok=True, ndmin=ndmin, dtype=final_dtype) for obj in objs]
+        return concatenate(tuple(objs), axis=axis)
+
+    def __len__(self):
+        return 0
+
+
+class _RClass(_AxisConcatenator):
+    """np.r_: concatenation along the first axis (slices are ranges)."""
+    __slots__ = ()
+
+    def __init__(self):
+        _AxisConcatenator.__init__(self, 0)
+
+
+class _CClass(_AxisConcatenator):
+    """np.c_: 1-D items stacked as columns, concatenated along the last axis."""
+    __slots__ = ()
+
+    def __init__(self):
+        _AxisConcatenator.__init__(self, -1, ndmin=2, trans1d=0)
+
+
+r_ = _RClass()
+c_ = _CClass()
+
+
 def stack(arrays, axis=0, out=None):
     arrs = [asarray(a) for a in arrays]
     if not arrs:
@@ -3695,15 +3845,92 @@ def take_along_axis(arr, indices, axis=-1):
     return arr[_make_along_axis_idx(arr.shape, indices, axis)]
 
 
+_REPEAT_DEPTH = ("setting an array element with a sequence. The requested array would exceed the maximum number of "
+                 "dimension of 1.")
+
+
+def _repeat_seq(v):
+    # (a sequence where NumPy's array discovery finds one: not a string or bytes, nor a 0-d array)
+    if isinstance(v, ndarray):
+        return v.ndim > 0
+    if isinstance(v, (str, bytes)):
+        return False
+    return hasattr(v, "__len__") and hasattr(v, "__getitem__")
+
+
+def _repeat_count(v, alone=False):
+    # (one count, as NumPy reads repeats: a NumPy complex scalar's real part, with ComplexWarning (a Python complex
+    # refused); repeats that is itself one NumPy scalar cast as C casts it (an unsigned one wraps; a float out of
+    # range, NaN or infinite is the cast's invalid value, with its warning); any other count read as int() reads it,
+    # one past intp refused)
+    import warnings
+
+    if isinstance(v, ndarray):
+        v = v[()]
+    if isinstance(v, complexfloating):
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=4)
+        v = float64(v.real)
+    if alone and isinstance(v, floating):
+        f = float(v)
+        if not -9223372036854775808.0 <= f < 9223372036854775808.0:
+            warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+            return -(1 << 63)
+        return int(f)
+    r = int(v)
+    if alone and isinstance(v, unsignedinteger) and r >= (1 << 63):
+        return r - (1 << 64)
+    if not -(1 << 63) <= r < (1 << 63):
+        raise OverflowError("Python int too large to convert to C long")
+    return r
+
+
+def _repeat_counts(repeats):
+    # (as NumPy's PyArray_Repeat: repeats read as an array of counts of at most one dimension, an array cast to intp
+    # under the safe rule, any other sequence's elements each as one count)
+    if isinstance(repeats, ndarray):
+        if repeats.ndim > 1:
+            raise ValueError("object too deep for desired array")
+        dt = repeats.dtype
+        # (int64 under the safe rule: bool, a signed integer, or an unsigned one narrower than 64 bits)
+        if not (dt.kind in "bi" or (dt.kind == "u" and dt.itemsize < 8)):
+            raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
+                            % ("scalar" if repeats.ndim == 0 else "array data", dt))
+        return [int(v) for v in repeats.ravel().tolist()]
+    if not _repeat_seq(repeats):
+        return [_repeat_count(repeats, True)]
+    items = list(repeats)
+    if _builtins.any(_repeat_seq(v) for v in items):
+        raise ValueError(_REPEAT_DEPTH)
+    return [_repeat_count(v) for v in items]
+
+
+def _repeat_fit(counts, n):
+    # (one count broadcasts along the axis, any other length must be the axis's; a negative count is refused for
+    # each element it would repeat, so none on an empty axis)
+    if len(counts) == 1:
+        if n > 0 and counts[0] < 0:
+            raise ValueError("negative dimensions are not allowed")
+        return counts * n
+    if len(counts) != n:
+        raise ValueError("operands could not be broadcast together with shape (%d,) (%d,)" % (n, len(counts)))
+    if _builtins.any(r < 0 for r in counts):
+        raise ValueError("repeats may not contain negative values.")
+    return counts
+
+
 def repeat(a, repeats, axis=None):
     a = asarray(a)
+    counts = _repeat_counts(repeats)
     if axis is None:
         a, axis = a.ravel(), 0
-    n = a.shape[axis]
-    reps = [repeats] * n if isinstance(repeats, int) else list(repeats)
+    else:
+        # (as NumPy's PyArray_CheckAxis: a 0-d array is taken as one element)
+        if a.ndim == 0:
+            a = a.reshape(1)
+        axis = _normalize_axis_index(_axis_arg(axis), a.ndim)
     idx = []
-    for i, r in enumerate(reps):
-        idx.extend([i] * int(r))
+    for i, r in enumerate(_repeat_fit(counts, a.shape[axis])):
+        idx.extend([i] * r)
     return take(a, array(idx, dtype=int64), axis=axis)
 
 

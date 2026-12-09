@@ -58,9 +58,8 @@ WHERE a.account_id = ?4`,
   // Q-A3: sync's rows for the shown accounts (?1 = a JSON array of their hashes)
   A3: `SELECT account_hash, state, generation, claim_bytes FROM sync_accounts
 WHERE account_hash IN (SELECT value FROM json_each(?1))`,
-  // Q-A4: the cached tier of the shown accounts (?1 = a JSON array of their ids)
-  A4: `SELECT account_id, json_extract(limits, '$.tier') AS tier, fetched FROM limits_cache
-WHERE account_id IN (SELECT value FROM json_each(?1))`,
+  // (Q-A4, the cached CoCalc tier of the shown accounts, from limits_cache, is gone with CoCalc's limits: the table is
+  // retired, and no tier is shown)
   // Q-A5: one account's purges (?1 = its hash)
   A5: `SELECT kind, status, created, finished, collections, bytes FROM purges
 WHERE account_hash = ?1 ORDER BY created DESC LIMIT 20`,
@@ -89,6 +88,13 @@ FROM activity_days WHERE day >= ?1 AND day <= ?2 ORDER BY day, population, clien
 FROM activity_country_days WHERE day >= ?1 AND day <= ?2 GROUP BY country, population ORDER BY country, population`,
   // §4: a refused view, about once an hour per account (best-effort: no unique key) (?1 = now, ?2 = the account,
   // ?3 = not-admin; check-failed in rows written before ADMIN_ACCOUNTS)
+  // /admin/lti's single-use form tokens (migration 0021; lti.ts): expired ones swept, then at most FORM_TOKENS_MAX of an
+  // account's kept (the newest), when the page issues new ones
+  FT_SWEEP: `DELETE FROM admin_form_tokens WHERE expires < ?1`,
+  FT_CAP: `DELETE FROM admin_form_tokens WHERE account_id = ?1 AND form_id NOT IN (SELECT form_id FROM admin_form_tokens WHERE account_id = ?1 ORDER BY expires DESC LIMIT ?2)`,
+  FT_ISSUE: `INSERT INTO admin_form_tokens (form_id, account_id, session, form, expires) VALUES (?1, ?2, ?3, ?4, ?5)`,
+  // (a POST takes its token once: this account's, this session's, this form's, unexpired; nothing else matches)
+  FT_TAKE: `DELETE FROM admin_form_tokens WHERE form_id = ?1 AND account_id = ?2 AND session = ?3 AND form = ?4 AND expires >= ?5 RETURNING form_id`,
   DENIED: `INSERT INTO admin_views (at, admin_id, view, detail)
 SELECT ?1, ?2, 'denied', ?3
 WHERE NOT EXISTS (SELECT 1 FROM admin_views WHERE admin_id = ?2 AND view = 'denied' AND at > ?1 - 3600)`,

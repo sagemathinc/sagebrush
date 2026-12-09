@@ -19,10 +19,24 @@ dialog.gs-tpl { width: min(720px, 95vw); max-height: 92vh; }
 .gs-tpl label.paper { display: flex; gap: 8px; align-items: center; }
 `;
 let styled = false;
-// (per notebook, a Save or Remove outline still being written and why the last one wasn't: a dialog opened again in the
-// meantime says "Saving…" or "Not saved", not "Saved")
-const writing = new WeakMap<object, Promise<void>>();
-const failed = new WeakMap<object, string>();
+// (per notebook, a Save or Remove outline still being written and why the last one wasn't, each with the document it was
+// for: a dialog opened again on that document says "Saving…" or "Not saved", not "Saved"; another document shown in the
+// page meanwhile has its own status, and the first's comes back with it)
+const writings = new WeakMap<object, Map<unknown, Promise<void>>>();
+const faileds = new WeakMap<object, Map<unknown, string>>();
+// (per notebook, the writes not yet known saved: each document's, with the store it was opened through, a new one each
+// time the page opens it)
+const outs = new WeakMap<object, Map<unknown, { doc: unknown; store: unknown }>>();
+const per = <V>(m: WeakMap<object, Map<unknown, V>>, nb: object): Map<unknown, V> => {
+  let x = m.get(nb);
+  if (!x) m.set(nb, (x = new Map()));
+  return x;
+};
+// (the document shown, as the notebook's store names it: its id, the same each time it is opened; else the store itself)
+const docOf = (nb: { store?: unknown }): unknown => {
+  const s = nb.store as { id?: unknown } | null | undefined;
+  return s && typeof s.id === "string" ? `id:${s.id}` : (s ?? nb);
+};
 const same = (a: Outline | null, b: Outline | null) => (a && b ? outlineHash(a) === outlineHash(b) && JSON.stringify(a.exercises.map((e) => e.title)) === JSON.stringify(b.exercises.map((e) => e.title)) : a === b);
 
 export async function openTemplate(host: Host): Promise<void> {
@@ -40,6 +54,12 @@ export async function openTemplate(host: Host): Promise<void> {
   dlg.showModal();
 
   const nb = host.nb;
+  // (this dialog's document, taken as it opens: what it shows about writes stays this document's, whatever the page
+  // shows by the time the exercises are measured)
+  const mine = docOf(nb);
+  const writing = per(writings, nb), failed = per(faileds, nb), out = per(outs, nb);
+  const mineStore = nb.store;
+  const failedHere = () => failed.get(mine) ?? null;
   const doc = () => nb.snapshot();
   const savedNow = () => { const o = readOutline(doc().metadata); return o && !("error" in o) ? o : null; };
   let saved = savedNow();
@@ -57,9 +77,9 @@ export async function openTemplate(host: Host): Promise<void> {
   const advice = el("p", { className: "note", textContent: "Each exercise gets the pages the handout takes, plus one for the answer. Give an exercise whose answer prints long output or a figure two more." });
   const note = el("p", { className: "note" });
   // (why the last Save or Remove outline didn't save, shown in place of the saved note)
-  let problem: string | null = failed.get(nb) ?? null;
+  let problem: string | null = failedHere();
   // (a write under way when the dialog opens, taken now: it may settle while the exercises are measured)
-  const pending = writing.get(nb);
+  const pending = writing.get(mine);
   let busy = !!pending;
   const saveBtn = el("button", { type: "button", className: "primary", textContent: "Save outline" });
   const removeBtn = el("button", { type: "button", textContent: "Remove outline" });
@@ -124,6 +144,10 @@ export async function openTemplate(host: Host): Promise<void> {
     const total = 1 + rows.reduce((a, e) => a + e.pages, 0);
     let at = 2;
     list.textContent = o ? ["Name: page 1", ...rows.map((e) => { const first = at; at += e.pages; return `${e.title}: ${e.pages === 1 ? `page ${first}` : `pages ${first}–${at - 1}`}`; })].join("\n") + `\n(${plural(total, "page")})` : "";
+    drawNote();
+  }
+  function drawNote() {
+    const o = outline();
     note.textContent = busy ? "Saving…" : problem ?? (!o ? "" : same(o, saved) ? `Saved in this notebook (layout ${o.v}·${outlineHash(o)}): every copy made from it now has these pages.` : saved ? "Changed since it was saved: Save outline, then hand it out again. Copies made before keep the pages they had." : "Not saved yet: Save outline before you hand the notebook out, so every copy has these pages.");
   }
   async function redraw() {
@@ -166,19 +190,35 @@ export async function openTemplate(host: Host): Promise<void> {
       draw();
       return false;
     }
-    failed.delete(nb);
+    if (nb.store !== mineStore) {
+      // (the page shows another document than this dialog's: its outline would be written into that one)
+      problem = "Not saved: the page now shows another notebook. Open the Gradescope template again from it.";
+      draw();
+      return false;
+    }
+    failed.delete(mine);
     nb.setMeta({ metadata: withOutline(doc().metadata, outline) });
+    const key = {};
+    out.set(key, { doc: mine, store: mineStore });
     const w = (async () => {
       try {
         await nb.saved?.();
+        // (the notebook saved: every document's writes, those of documents left too)
+        out.clear();
+        failed.clear();
       } catch (e) {
-        failed.set(nb, `Not saved: ${(e as Error)?.message ?? e}`);
+        // (the notebook says whose failure it is: one of a notebook left behind (left) is that of the writes made
+        // through a store no longer shown, this document's opened before too; any other is the document shown)
+        const why = `Not saved: ${(e as Error)?.message ?? e}`;
+        if ((e as { left?: unknown })?.left) {
+          for (const o of out.values()) if (o.store !== nb.store) failed.set(o.doc, why);
+        } else failed.set(docOf(nb), why);
       }
     })();
-    writing.set(nb, w);
-    void w.then(() => { if (writing.get(nb) === w) writing.delete(nb); });
+    writing.set(mine, w);
+    void w.then(() => { if (writing.get(mine) === w) writing.delete(mine); });
     await follow(w);
-    return !failed.has(nb);
+    return failedHere() === null;
   };
   // (a write under way: Saving… and the buttons held until it settles, then Saved or why not)
   async function follow(w: Promise<void>) {
@@ -187,7 +227,7 @@ export async function openTemplate(host: Host): Promise<void> {
     await w;
     busy = false;
     saved = savedNow();
-    problem = failed.get(nb) ?? null;
+    problem = failedHere();
     draw();
   }
   saveBtn.addEventListener("click", async () => {
@@ -211,7 +251,24 @@ export async function openTemplate(host: Host): Promise<void> {
   });
 
   if (found.error) status.textContent = `${found.error[0].toUpperCase()}${found.error.slice(1)}: it is shown as found from the headings.`;
+  // (while the exercises are first measured: Saving… and the buttons held if a write is under way, and Save outline held
+  // until there is an outline to save)
+  saveBtn.disabled = true;
+  removeBtn.disabled = busy;
+  note.textContent = busy ? "Saving…" : "";
+  // (a write under way as the dialog opens followed as soon as it settles, the exercises measured or not: Saved or
+  // why not then, not once they are)
+  let measured = false;
+  if (pending) {
+    void pending.then(() => {
+      busy = false;
+      saved = savedNow();
+      problem = failedHere();
+      if (measured) draw();
+      else { drawNote(); removeBtn.hidden = !saved; removeBtn.disabled = false; }
+    });
+  }
   await redraw();
-  if (pending) await follow(pending);
+  measured = true;
   if (found.error) note.textContent = `The saved outline couldn't be read (${found.error}); Save outline replaces it.`;
 }

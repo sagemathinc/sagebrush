@@ -7,7 +7,7 @@
 // - buildEntry, migrate, makeSignIn, makeSocket: test-sync.mjs's own helpers,
 //   moved here unchanged.
 // - startCloud: one sync Worker in Miniflare (real SyncAccount/SyncDoc on
-//   SQLite, D1, R2, a fake CoCalc for the limits), listening on a local port so
+//   SQLite, D1, R2, the accounts' plans through the test entry's plan seam), listening on a local port so
 //   that a browser page's socket can be proxied to it.
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -63,6 +63,8 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
       status: 101,
       ws,
       queue,
+      /** Every automatic claim sent, in order: { doc, client, req, answer } (test-harness-smoke.mjs's expiry case). */
+      claims: [],
       get closed() { return closed; },
       send: (m) => ws.send(JSON.stringify(m)),
       /** The next message `match` accepts, or null after 3 seconds. */
@@ -100,10 +102,19 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
           for (const c of cs) {
             const k = `${m.doc}:${epoch}:${c}`;
             if (claimed.has(k)) continue;
-            const cr = ++req;
-            s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
+            // (a claim that outlives the tests' 1 s pin, as one can on a loaded host, is answered "busy: this call
+            // expired; send again" and claims nothing: sent again, at most 5 times, as test-sync.mjs's resendExpired
+            // does; otherwise the batch went unclaimed, unknown_client, and every later one a gap (run 47930048958))
+            // (the exact message only: any other busy is the answer; each claim's answer kept in s.claims, in order)
             const t0 = Date.now();
-            const a = await answer(cr, 30_000);
+            let a = null;
+            for (let i = 0; i < 5; i++) {
+              const cr = ++req;
+              s.send({ t: "doc_claim", req: cr, doc: m.doc, epoch, client: c, ...(m.owner ? { owner: m.owner } : {}) });
+              a = await answer(cr, 30_000);
+              s.claims.push({ doc: m.doc, client: c, req: cr, answer: a });
+              if (!(a?.t === "error" && a.code === "busy" && a.detail?.message === "this call expired; send again")) break;
+            }
             if (Date.now() - t0 > 3000) console.log(`SLOW-CLAIM ${m.doc} ${c} ${Date.now() - t0} ms: ${a === null ? "no answer" : a.t}`);
             if (a?.t === "ack") claimed.add(k);
           }
@@ -122,7 +133,7 @@ export function makeSocket(fetchAt, SITE, clientOfId) {
 
 /**
  * One sync Worker for tests from outside this file (sync-client's two-device cases): `accounts` allowlisted, each with
- * a plan of `storage_bytes` (default 16 MiB) at the fake CoCalc. Listens on 127.0.0.1 (`port`, default any free one).
+ * a plan of `storage_bytes` (default 16 MiB), given by the test entry's plan seam (its test_plans table, share/test-plans.ts). Listens on 127.0.0.1 (`port`, default any free one).
  * Resolves to:
  * - `url`: the Worker's origin, http://127.0.0.1:<port>, to proxy pages' requests and sockets to (the server checks
  *   that `Origin` is this origin);
@@ -136,13 +147,6 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 
   const require = createRequire(join(here, "../../site/package.json"));
   const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
   const limits = { storage_bytes, max_file_bytes: 50_000, sync: { enabled: true, version_bytes: 1000, read_bytes_per_day: 1 << 30 } };
-  const cocalc = async (req) => {
-    const u = new URL(req.url);
-    if (u.pathname === "/api/v2/sagebrush/limits") {
-      return accounts.includes(u.searchParams.get("account_id")) ? Response.json(limits) : Response.json({ error: "no_account" }, { status: 404 });
-    }
-    return new Response("not found", { status: 404 });
-  };
   const mf = new Miniflare(convertV4MiniflareOptions({
     host: "127.0.0.1",
     port,
@@ -154,15 +158,18 @@ export async function startCloud({ accounts, storage_bytes = 16 << 20, port = 0 
         d1Databases: ["SHARE_DB"],
         r2Buckets: ["SHARE_BUCKET"],
         name: "sync",
-        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY: "purge-key", LIMITS_KEY: "limits-key", SYNC_ACCOUNTS: accounts.join(",") },
+        bindings: { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", SYNC_ACCOUNTS: accounts.join(",") },
         durableObjects: { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } },
-        outboundService: cocalc,
-        ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "1102", simple: { limit: 100000, period: 60 } } },
+        ratelimits: { SYNC_PREAUTH: { namespace_id: "1101", simple: { limit: 100000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "81101", simple: { limit: 1000000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "91101", simple: { limit: 1000000, period: 60 } } },
       },
     ],
   }));
   const url = (await mf.ready).origin;
-  await migrate(await mf.getD1Database("SHARE_DB", "sync"));
+  const db = await mf.getD1Database("SHARE_DB", "sync");
+  await migrate(db);
+  // (each account's plan, for the test entry's plan seam; an account not named has no plan)
+  await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
+  for (const a of accounts) await db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2)").bind(a, JSON.stringify(limits)).run();
   // (one Worker, at `url`: every request goes there, whatever origin a helper names; the helpers send `origin: url`)
   const fetchAt = (_origin, path, init = {}) => dispatch(mf, url + path, { redirect: "manual", ...init });
   const signIn = makeSignIn(fetchAt, url);

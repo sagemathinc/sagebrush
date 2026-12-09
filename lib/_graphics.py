@@ -1190,6 +1190,34 @@ class Segments(Primitive):
         return self.options.get("what") or "%d segments" % len(self.segs)
 
 
+def _f32(v):
+    """v rounded to float32 (back as a Python float)"""
+    import struct
+    try:
+        return struct.unpack("f", struct.pack("f", v))[0]
+    except OverflowError:
+        return math.copysign(math.inf, v)
+
+
+def _np_abs(x, y, single=False):
+    """NumPy's absolute value of the complex x + yj, as NumPy 2.5.1 gives it (measured on x86-64, where it isn't
+    math.hypot's correctly rounded value): the larger part times the square root of a fused 1 + r*r, r the smaller
+    over the larger; each step float32 when single"""
+    x, y = abs(x), abs(y)
+    hi, lo = (x, y) if x >= y else (y, x)
+    if hi == 0 or hi != hi or lo != lo or hi == math.inf:
+        return math.hypot(x, y)
+    if single:
+        r = _f32(lo / hi)
+        return _f32(hi * _f32(math.sqrt(_f32(1.0 + r * r))))
+    r = lo / hi
+    fma = getattr(math, "fma", None)
+    if fma is None:
+        from fractions import Fraction
+        return hi * math.sqrt(float(Fraction(r) * Fraction(r) + 1))
+    return hi * math.sqrt(fma(r, r, 1.0))
+
+
 class Quiver(Primitive):
     """Arrows from points (x, y) along vectors (u, v), as matplotlib's quiver draws them: each a filled
     arrow whose shaft is `width` of the axes' width wide, headwidth 3, headlength 5 and headaxislength 4.5 shaft
@@ -1217,13 +1245,16 @@ class Quiver(Primitive):
         o = self.options
         hw, hl, ha = o.get("headwidth", 3.0), o.get("headlength", 5.0), o.get("headaxislength", 4.5)
         minlen = o.get("minlength", 1.0)
-        if n < minlen:
+        # (single: n float32, as matplotlib's lengths from complex64 arrows, compared with float32 constants and
+        # shrunk in float32, as NumPy's float32 with Python floats, those cast to float32 first)
+        r32 = _f32 if o.get("single") else (lambda v: v)
+        if n < r32(minlen):
             # (a dot, about the point whatever the pivot)
             r = minlen / 2
             return [(r * math.cos(k * math.pi / 3), r * math.sin(k * math.pi / 3)) for k in range(6)]
         minsh = o.get("minshaft", 1.0) * hl
-        full = n if n >= minsh else minsh
-        k = 1.0 if n >= minsh else (n / minsh if minsh else 0.0)
+        full = n if n >= r32(minsh) else minsh
+        k = 1.0 if n >= r32(minsh) else (r32(n / r32(minsh)) if minsh else 0.0)
         pts = [(x * k, y * k) for x, y in
                [(0, -0.5), (full - ha, -0.5), (full - hl, -hw / 2), (full, 0), (full - hl, hw / 2), (full - ha, 0.5), (0, 0.5)]]
         pivot = o.get("pivot")
@@ -1288,8 +1319,11 @@ class Quiver(Primitive):
                 ang_xy = math.atan2(dy, dx)
                 len_xy = math.hypot(dx, dy) / eps if eps else math.nan
             # (a in axes widths: scale units "xy" measure pixels, as matplotlib's widthu_per_lenu)
-            a = (len_xy if sa else math.hypot(u, v)) / P.w if su == "xy" else math.hypot(u, v)
-            n = a / den if den else (math.inf if a > 0 else math.nan)
+            a = (len_xy if sa else _np_abs(u, v)) / P.w if su == "xy" else _np_abs(u, v, o.get("single"))
+            if o.get("single"):
+                n = _f32(a * _f32(1.0 / den)) if den else (math.inf if a > 0 else math.nan)
+            else:
+                n = a / den if den else (math.inf if a > 0 else math.nan)
             if n != n:
                 continue  # (a NaN length: matplotlib's NaN outline, nothing drawn)
             n = min(max(n, 0.0), 65536.0)
@@ -2821,6 +2855,9 @@ class Panel:
         out = ['<g class="sb-panel" data-xr="%r %r" data-yr="%r %r" data-box="%s %s %s %s"%s%s>' % (
             xlo, xhi, ylo, yhi, _fmt(P.left), _fmt(P.top), _fmt(pw), _fmt(ph),
             ' data-xlog="1"' if xlog else "", ' data-ylog="1"' if ylog else "")]
+        if o.get("overlay"):
+            # (a figure's legend over its plots (Figure.legend): no data range of its own for a pointer readout)
+            out = ['<g class="sb-overlay">']
         cid = "sbclip%d" % _next_id()
         # (matplotlib clips to the Axes box itself, clip_exact: a line just
         # past a limit drew in the margin, W51; Sage's figures keep a little
@@ -3034,10 +3071,35 @@ class Panel:
 
     def _best_legend_loc(self, P, place, w, h):
         """matplotlib's loc 'best' (Legend._find_best_position): of its locations in order, the first whose box
-        covers the fewest data vertices, markers and line segments (and bars' boxes)"""
+        covers the fewest data vertices, markers and line segments (and bars' and texts' boxes)"""
         verts, segs, boxes = [], [], []
         for p in self.primitives:
             if p.options.get("hidden"):
+                continue
+            if isinstance(p, Text):
+                # (a text on the Axes: its box, as matplotlib counts a Text's window extent; none for an annotation
+                # of a point outside the axes, which it doesn't draw)
+                o = p.options
+                if o.get("only_inside") is not None and not _inside(P, _anchor(P, *o["only_inside"])):
+                    continue
+                a = _anchor(P, p.x, p.y, o) if p.x is not None and p.y is not None else None
+                if a is None or not p.string:
+                    continue
+                x0, y0, x1, y1 = p._extent(a)
+                if self.options.get("text_measure") is not None:
+                    # (its width as matplotlib's renderer measures DejaVu Sans, where the panel can: pyplot's)
+                    w = max(self._text_extent(_rich(s), p._px())[0] for s in p.string.split("\n"))
+                    x0 = {"left": a[0], "right": a[0] - w}.get(o.get("horizontal_alignment", "center"), a[0] - w / 2)
+                    x1 = x0 + w
+                rot = float(o.get("rotation", 0) or 0)
+                if rot % 180:
+                    # (turned: the box of the turned text, aligned by ha and va as a whole, as matplotlib's)
+                    c, s = abs(math.cos(math.radians(rot))), abs(math.sin(math.radians(rot)))
+                    tw, th = (x1 - x0) * c + (y1 - y0) * s, (x1 - x0) * s + (y1 - y0) * c
+                    x0 = {"left": a[0], "right": a[0] - tw}.get(o.get("horizontal_alignment", "center"), a[0] - tw / 2)
+                    y0 = {"top": a[1], "bottom": a[1] - th, "baseline": a[1] - th}.get(o.get("vertical_alignment", "center"), a[1] - th / 2)
+                    x1, y1 = x0 + tw, y0 + th
+                boxes.append((x0, y0, x1, y1))
                 continue
             if isinstance(p, (Line, Points)):
                 pts = [P.map(x, y, clamp=False) for x, y in zip(p.xs, p.ys)]
@@ -3125,8 +3187,20 @@ class Panel:
         mk = o.get("markup")
         title = o.get("legend_title")
         th = 18 if title else 0  # (a title's line above the entries)
-        w = max([len(mk.plain(s) if mk else str(s)) * 6.6 + 40 for _, s in items] + ([len(str(title)) * 6.6 + 16] if title else []))
-        h = len(items) * 18 + 8 + th
+        # (the entries scaled by their font size, legend(fontsize=...): their text, rows, swatches and gaps, as
+        # matplotlib's legend measures them in its font size; the title at its own)
+        k = float(o.get("legend_fontsize") or 10) / 10
+        if not math.isfinite(k * 1e6):
+            return ""  # (a size that isn't finite, or so large its geometry overflows: no legend, never a non-finite coordinate)
+        meas = o.get("text_measure")
+
+        def tw(t, size):
+            # (a text's width: measured as matplotlib's renderer measures DejaVu Sans where the panel can (pyplot's),
+            # else estimated at 0.6 of the size a character; the legend's box, and where 'best' finds room, by it)
+            t = mk.plain(t) if mk else str(t)
+            return meas(t, size)[0] if meas is not None else len(t) * 0.6 * size
+        w = max([(tw(s, 11) + 40) * k for _, s in items] + ([tw(str(title), 11) + 16] if title else []))
+        h = len(items) * 18 * k + 8 * k + th
         loc = o.get("legend_loc") or "upper right"
         if isinstance(loc, int):
             loc = LEGEND_LOCS[loc] if 1 <= loc < len(LEGEND_LOCS) else "upper right"
@@ -3138,7 +3212,7 @@ class Panel:
             bx, bw = P.left + anchor[0] * P.w, (anchor[2] * P.w if len(anchor) == 4 else 0.0)
             bh = anchor[3] * P.h if len(anchor) == 4 else 0.0
             by = P.top + (1 - anchor[1]) * P.h - bh
-            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72)
+            pad = o.get("legend_pad", 0.5 * 10 * 100 / 72 * k)  # (borderaxespad in font sizes: the legend's)
 
             def place_in(loc):
                 return (bx + pad if "left" in loc else bx + bw - w - pad if "right" in loc else bx + (bw - w) / 2,
@@ -3152,7 +3226,7 @@ class Panel:
             # (the legend centred on the axes in the directions its loc
             # doesn't name: "center right" is halfway up, "upper center"
             # halfway across)
-            pad = o.get("legend_pad", 8)
+            pad = o.get("legend_pad", 8 * k)
 
             def place(loc):
                 return (P.left + pad if "left" in loc else P.left + P.w - w - pad if "right" in loc else P.left + (P.w - w) / 2,
@@ -3167,19 +3241,21 @@ class Panel:
             out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="11">%s</text>' % (
                 _fmt(lx + w / 2), _fmt(ly + 13), mk.svg(str(title), 11) if mk else _rich(str(title))))
         for i, (p, s) in enumerate(items):
-            cy = ly + 13 + th + i * 18
+            cy = ly + 13 * k + th + i * 18 * k
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))
             if p.options.get("hidden"):
                 pass  # (an artist not drawn: its text, no swatch)
             elif p.kind in ("line", "axline"):
                 dash = p.options.get("dash") or DASHES.get(p.options.get("linestyle", "-"))
-                out.append('<path d="M%s %sh22" stroke="%s" stroke-width="%s"%s%s/>' % (
-                    _fmt(lx + 7), _fmt(cy), c, _fmt(p.options.get("thickness", 1.5)), ' stroke-dasharray="%s"' % dash if dash else "",
+                out.append('<path d="M%s %sh%s" stroke="%s" stroke-width="%s"%s%s/>' % (
+                    _fmt(lx + 7 * k), _fmt(cy), _fmt(22 * k), c, _fmt(p.options.get("thickness", 1.5)),
+                    (' stroke-dasharray="%s"' % dash + (' stroke-dashoffset="%s"' % _fmt(p.options["dash_offset"])
+                                                        if p.options.get("dash_offset") else "")) if dash else "",
                     ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
                 if p.kind == "line" and p.options.get("marker"):  # (a line with markers: one, in the middle, as matplotlib's)
-                    out.append(_marker(p.options["marker"], lx + 18, cy, p.options.get("markersize", 3.5), to_color(p.options.get("color"), "#1f77b4")))
+                    out.append(_marker(p.options["marker"], lx + 18 * k, cy, p.options.get("markersize", 3.5), to_color(p.options.get("color"), "#1f77b4")))
             elif p.kind == "points":
-                out.append(_marker(p.options.get("marker", "o"), lx + 18, cy, 3.5, to_color(p.options.get("color"), "#1f77b4")))
+                out.append(_marker(p.options.get("marker", "o"), lx + 18 * k, cy, 3.5, to_color(p.options.get("color"), "#1f77b4")))
             else:
                 # (a swatch's outline, if its entry asks for one or the patch has an edge; a patch not filled, none)
                 ec = to_color(p.options.get("legend_edge") or (p.options.get("edgecolor") if p.kind == "polygon" else None))
@@ -3188,11 +3264,12 @@ class Panel:
                 if al is not None:
                     # (the artist's alpha replaces a color's own, as matplotlib's: not applied on top of it)
                     ec, fc = _without_alpha(ec), _without_alpha(fc)
-                out.append('<rect x="%s" y="%s" width="22" height="10" fill="%s"%s%s/>' % (
-                    _fmt(lx + 7), _fmt(cy - 5), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
+                out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s/>' % (
+                    _fmt(lx + 7 * k), _fmt(cy - 5 * k), _fmt(22 * k), _fmt(10 * k), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
                     (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt(p.options.get("thickness", 1)))
                      + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")) if ec else ""))
-            out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="11">%s</text>' % (_fmt(lx + 35), _fmt(cy), mk.svg(s, 11) if mk else _rich(s)))
+            out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="%s">%s</text>' % (
+                _fmt(lx + 35 * k), _fmt(cy), _fmt(11 * k), mk.svg(s, 11 * k) if mk else _rich(s)))
         out.append("</g>")
         return "".join(out)
 
@@ -3327,6 +3404,8 @@ def render_frame(panels, width=640, height=480, title=None, markup=None):
                 panel.options[k] = not panel.options.get(k)
             panel._mirror = (False, False)
         body.append(s)
+        if panel.options.get("overlay"):
+            continue  # (a figure's legend (Figure.legend), over the plots: not a plot of its own)
         # (a twin's (twinx) description goes with its host's: one plot with a second y axis)
         host = getattr(panel, "_host_panel", None)
         if host is not None and id(host) in hosts:
