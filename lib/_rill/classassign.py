@@ -10,14 +10,13 @@ from .values import Lang, RVector, Sym, has_class
 def _method_call(call, value, double):
     """The call R 4.5.3's `[<-.factor` (`[[<-.factor`) warns under for `x[i] <- value`: `[<-.factor`(`*tmp*`, i,
     value = <value>), i as written and the value as R deparses it; None where that isn't fitted (a target inside
-    another, `[<-` called by name, a value deparsed otherwise)."""
+    another, a value deparsed otherwise).  The warning shows its first line, however long (fmt.deparse_call_line):
+    the arguments as written break as a call's, a value of several elements as a vector's (fmt.VectorCall)."""
     from .values import Lang, Sym, sym
     name = "[[<-.factor" if double else "[<-.factor"
     if isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("[<-", "[[<-"):
         # (called by name: R's warning shows that call's own arguments, `[<-.factor`(f, 2, value = "z"))
-        out = Lang(sym(name), list(call.args))
-        from .fmt import deparse_call_line
-        return out if len(deparse_call_line(out).encode("utf-8")) <= 60 else None
+        return Lang(sym(name), list(call.args))
     target = call.args[0][1] if isinstance(call, Lang) and call.args else None
     if not (isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("<-", "=", "<<-")
             and isinstance(target, Lang) and isinstance(target.fn, Sym) and target.fn.name in ("[", "[[")
@@ -32,13 +31,11 @@ def _method_call(call, value, double):
     elif len(vals) == 1 and nm is None:
         shown = RVector(value.type, vals)
     elif value.type in ("character", "logical", "double", "complex"):
-        shown = Lang(sym("c"), [(None if nm is None else nm.data[k], RVector(value.type, [e])) for k, e in enumerate(vals)])
+        from .fmt import VectorCall
+        shown = VectorCall(sym("c"), [(None if nm is None else nm.data[k], RVector(value.type, [e])) for k, e in enumerate(vals)])
     else:
         return None
-    out = Lang(sym(name), [(None, sym("*tmp*")), *target.args[1:], ("value", shown)])
-    # (R breaks a deparse longer than its 60-byte cutoff and shows the first line, a cut not fitted here)
-    from .fmt import deparse_call_line
-    return out if len(deparse_call_line(out).encode("utf-8")) <= 60 else None
+    return Lang(sym(name), [(None, sym("*tmp*")), *target.args[1:], ("value", shown)])
 
 
 def class_value(sess, x, value, call, double=False):
@@ -60,6 +57,7 @@ def class_value(sess, x, value, call, double=False):
         raise NotSupported("[[<- of a Date or time difference with this kind of value")
     if has_class(x, "factor"):
         levels = x.attrs["levels"].data if "levels" in x.attrs else []
+        quiet = ()
         if has_class(value, "factor"):
             from .factors import labels_of
             labels = labels_of(value)
@@ -79,13 +77,19 @@ def class_value(sess, x, value, call, double=False):
             # (matched as text, as R's match() does: f[2] <- 1 is level "1")
             from .base import coerce
             labels = value.data if value.type == "character" else coerce(RVector(value.type, value.data), "character")
-            if value.type in ("double", "complex"):
-                # (a NaN is missing to R's match(): NA, with no warning)
-                labels = [None if e is not None and e != e else s for e, s in zip(value.data, labels)]
+            if value.type == "double":
+                # (a NaN matches a level "NaN" by its text, and is NA, with no warning, where there is none: R 4.5.3,
+                # f <- factor(c("NaN", "a")); f[2] <- NaN is level "NaN")
+                quiet = {k for k, e in enumerate(value.data) if e is not None and e != e}
+            if value.type == "complex":
+                # (a complex NaN ("NaN+0i") is NA, with no warning, R 4.5.3, even with a level "NaN")
+                from .values import cplx_parts
+                labels = [None if any(p is not None and p != p for p in cplx_parts(e)) else s
+                          for e, s in zip(value.data, labels)]
         else:
             raise NotSupported("[<- of a factor with this kind of value")
         where = {s: k + 1 for k, s in reversed(list(enumerate(levels)))}
-        if any(s is not None and s not in where for s in labels):
+        if any(s is not None and s not in where and k not in quiet for k, s in enumerate(labels)):
             # (a value not among the levels: NA, with R's warning under its method's call)
             mcall = _method_call(call, value, double)
             if mcall is None:
@@ -124,7 +128,10 @@ def class_value(sess, x, value, call, double=False):
                 raise NotSupported("[<- of a time difference with one in these units")
             if to.data[0] == frm.data[0]:
                 return RVector(value.type, value.data)
-            return RVector("double", [None if e is None else e * secs[frm.data[0]] / secs[to.data[0]] for e in value.data])
+            # (R 4.5.3's order, bit for bit: the number times the ratio of the units' seconds, so 1e308 hours is
+            # 4.166667e+306 days, not an overflow of 1e308 * 3600)
+            ratio = secs[frm.data[0]] / secs[to.data[0]]
+            return RVector("double", [None if e is None else e * ratio for e in value.data])
         # (any other value is taken as its numbers: a Date's days, a factor's codes, as R 4.5.3 does)
         if value.type in ("logical", "integer", "double"):
             return RVector(value.type, value.data)

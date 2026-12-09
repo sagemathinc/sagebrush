@@ -1187,6 +1187,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 9 2\n[1] \"1970-01-10\" \"1970-01-03\"\nTime differences in days\n[1] 9 8\n[1] \"1970-01-02\" \"1970-01-06\"\n"
+  },
+  {
+   "id": "difftime-assign-units-overflow",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 4.166667e+306\n"
+  },
+  {
+   "id": "difftime-assign-units-every-pair",
+   "status": 0,
+   "stderr": "",
+   "stdout": "secs mins 1.6666666666666665e+306 \nsecs mins 0.0016666666666666668 \nsecs mins 0.0055555555555555549 \nsecs mins 2057.6131500000001 \nsecs mins 0.11666666666666667 \nsecs hours 2.7777777777777778e+304 \nsecs hours 2.7777777777777779e-05 \nsecs hours 9.2592592592592588e-05 \nsecs hours 34.293552500000004 \nsecs hours 0.0019444444444444444 \nsecs days 1.1574074074074073e+303 \nsecs days 1.1574074074074074e-06 \nsecs days 3.8580246913580239e-06 \nsecs days 1.4288980208333333 \nsecs days 8.1018518518518516e-05 \nsecs weeks 1.6534391534391535e+302 \nsecs weeks 1.6534391534391537e-07 \nsecs weeks 5.5114638447971777e-07 \nsecs weeks 0.2041282886904762 \nsecs weeks 1.1574074074074075e-05 \nmins secs Inf \nmins secs 6 \nmins secs 20 \nmins secs 7407407.3399999999 \nmins secs 420 \nmins hours 1.6666666666666665e+306 \nmins hours 0.0016666666666666668 \nmins hours 0.0055555555555555549 \nmins hours 2057.6131500000001 \nmins hours 0.11666666666666667 \nmins days 6.9444444444444446e+304 \nmins days 6.9444444444444444e-05 \nmins days 0.00023148148148148149 \nmins days 85.73388125000001 \nmins days 0.0048611111111111112 \nmins weeks 9.9206349206349212e+303 \nmins weeks 9.9206349206349206e-06 \nmins weeks 3.3068783068783064e-05 \nmins weeks 12.247697321428571 \nmins weeks 0.00069444444444444447 \nhours secs Inf \nhours secs 360 \nhours secs 1200 \nhours secs 444444440.40000004 \nhours secs 25200 \nhours mins Inf \nhours mins 6 \nhours mins 20 \nhours mins 7407407.3399999999 \nhours mins 420 \nhours days 4.1666666666666665e+306 \nhours days 0.0041666666666666666 \nhours days 0.013888888888888888 \nhours days 5144.0328749999999 \nhours days 0.29166666666666663 \nhours weeks 5.9523809523809518e+305 \nhours weeks 0.00059523809523809529 \nhours weeks 0.001984126984126984 \nhours weeks 734.86183928571427 \nhours weeks 0.041666666666666664 \ndays secs Inf \ndays secs 8640 \ndays secs 28800 \ndays secs 10666666569.6 \ndays secs 604800 \ndays mins Inf \ndays mins 144 \ndays mins 480 \ndays mins 177777776.16 \ndays mins 10080 \ndays hours Inf \ndays hours 2.4000000000000004 \ndays hours 8 \ndays hours 2962962.9360000002 \ndays hours 168 \ndays weeks 1.4285714285714286e+307 \ndays weeks 0.014285714285714285 \ndays weeks 0.047619047619047616 \ndays weeks 17636.684142857142 \ndays weeks 1 \nweeks secs Inf \nweeks secs 60480 \nweeks secs 201600 \nweeks secs 74666665987.199997 \nweeks secs 4233600 \nweeks mins Inf \nweeks mins 1008 \nweeks mins 3360 \nweeks mins 1244444433.1200001 \nweeks mins 70560 \nweeks hours Inf \nweeks hours 16.800000000000001 \nweeks hours 56 \nweeks hours 20740740.552000001 \nweeks hours 1176 \nweeks days Inf \nweeks days 0.70000000000000007 \nweeks days 2.333333333333333 \nweeks days 864197.52300000004 \nweeks days 49 \n"
   }
  ],
  "file": "rill-tests/dates/test_1.R",
