@@ -30,6 +30,9 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "", cls = ""):
   return e;
 };
 const clear = () => { while (app.firstChild) app.firstChild.remove(); };
+/** A create is under way: the server may have its genesis, and this browser doesn't keep its key yet. */
+let pending = false;
+addEventListener("beforeunload", (e) => { if (pending) e.preventDefault(); });
 const msg = (e: unknown) => String((e as Error)?.message ?? e).slice(0, 200);
 
 async function getJson<T>(path: string): Promise<{ status: number; body: T | null }> {
@@ -87,7 +90,8 @@ async function syncChain(f: Fleet): Promise<{ seq: number; hash: string }> {
     if (!page.entries.length || after >= page.head) break;
   }
   if (!state) throw new Error("the fleet's chain is empty");
-  await advancePinOnChain(f.fleet, hashes, { seq: state.seq, hash: state.head });
+  // (a chain shorter than this device's pin can't show the pin is on it: nothing is signed on it (the Codex review, #4))
+  if ((await advancePinOnChain(f.fleet, hashes, { seq: state.seq, hash: state.head })) === "behind") throw new Error("Sagebrush's copy of your fleet is behind this browser's: try again in a minute");
   return { seq: state.seq, hash: state.head };
 }
 
@@ -109,6 +113,11 @@ function createScreen(s: Session, aud: string | null) {
   go.onclick = async () => {
     go.disabled = true;
     try {
+      // (the sign-in as it is now, not as the page found it (the Codex review, #5))
+      const now = await session();
+      if (!now || now.account !== s.account) { say("Not created: you're no longer signed in with this account. Reload the page."); return; }
+      if (!fresh(now)) { label.remove(); go.remove(); app.append(reauthLink("Creating a fleet needs a recent sign-in.")); say("Sign in again to create your fleet."); return; }
+      s = now;
       const fleet = fleetCore().newId() as string;
       say("Creating your fleet…");
       const made = await createFleet(fleet, { aud, authTimeMs: s.reauth_ms as number, name: name.value });
@@ -127,15 +136,27 @@ function createScreen(s: Session, aud: string | null) {
  * commit() runs at once, before anything else is awaited or shown (the security review's note on #6730), and only then
  * is the code shown. A refused POST (a sign-in that ran out, stale_auth) leaves nothing here. */
 async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
+  // (until the server has the fleet and this browser keeps its key, leaving the page loses the entry and the code: the
+  //  browser asks first (the Codex review, #2; the code is never stored, G4))
+  pending = true;
   const outcome = await sendGenesis(s, f, made.entry);
   if (outcome === "ok") {
-    try { await made.commit(); } catch (e) { say(`Not created: ${msg(e)}`); return; }
+    try { await made.commit(); } catch (e) { pending = false; say(`Not created: ${msg(e)}`); return; }
+    pending = false;
     return showRecovery(made.recoveryCode);
   }
-  if (outcome === "refused") return;
+  if (outcome === "refused") { pending = false; return; }
   const again = el("button", "Try again");
   app.append(again);
-  again.onclick = async () => { again.remove(); say("Sending your fleet again…"); await finishCreate(s, f, made); };
+  again.onclick = async () => {
+    again.remove();
+    say("Sending your fleet again…");
+    // (the session as it is now: a renewed sign-in is named in the headers; another account's sends nothing)
+    let now: Session | null = null;
+    try { now = await session(); } catch { /* (no answer: the same session, the POST says the rest) */ now = s; }
+    if (!now || now.account !== s.account) { pending = false; say("Not created: you're no longer signed in with this account. Reload the page."); return; }
+    await finishCreate(now, f, made);
+  };
 }
 
 /** POST the genesis: "ok" once the server has it; "refused" when it never will (it holds another fleet under the id,
@@ -184,6 +205,11 @@ async function unfinishedScreen(fleets: string[]) {
     if (!armed) { armed = true; reset.textContent = "Click again to reset"; return; }
     reset.disabled = true;
     try {
+      // (checked again at the confirming click: another tab may have signed in to that fleet's account and moved its
+      //  chain since the first (the Codex review, #1))
+      const f = await getJson<Fleet>("/api/fleet/v1/fleet");
+      const again = await Promise.all(fleets.map((x) => pin(x)));
+      if (f.status !== 404 || again.some((p) => p && (p.seq > 0 || p.forked))) { await main(); say("Not reset: this browser's fleet changed since the first click."); return; }
       for (const f of fleets) await resetDevice(f);
       say("Reset.");
       await main();
@@ -200,10 +226,15 @@ function showRecovery(code: string) {
   app.append(done);
   say("Fleet created.");
   // (the code leaves the page when the person says it's kept: nothing else holds it)
-  done.onclick = () => { void main(); };
+  done.onclick = () => { clear(); say("Loading…"); void main(); };
 }
 
 // ---- approve
+
+/** Pairings this page approved without hearing back: a later "not found" for one most likely means it went through. */
+const unconfirmed = new Set<string>();
+const UNCONFIRMED = "Not confirmed: Sagebrush didn't answer. Look at the machine: if it says it's paired, you're done. Otherwise, approve again.";
+const PROBABLY_DONE = "That pairing is no longer waiting: the approval you sent most likely went through. Look at the machine: it says whether it's paired.";
 
 function approveScreen(s: Session, f: Fleet) {
   clear();
@@ -228,7 +259,7 @@ function approveScreen(s: Session, f: Fleet) {
     try {
       // (the code in the POST body only, never in a URL)
       const r = await fetch("/api/fleet/v1/pairings/lookup", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: input.value }) });
-      if (r.status === 404) { say("No machine is waiting for that code. Check it, or start the pairing again on the machine."); return; }
+      if (r.status === 404) { say(unconfirmed.size ? PROBABLY_DONE : "No machine is waiting for that code. Check it, or start the pairing again on the machine."); return; }
       if (!r.ok) { say(`The lookup failed (${r.status}).`); return; }
       await showHost(s, f, (await r.json()) as PairLookup, found);
     } catch (e) {
@@ -253,13 +284,22 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
   ok.onclick = async () => {
     ok.disabled = true;
     try {
+      // (the sign-in as it is now (the Codex review, #5))
+      const now = await session();
+      if (!now || now.account !== s.account) { say("Not approved: you're no longer signed in with this account. Reload the page."); return; }
+      if (!fresh(now)) { ok.remove(); into.append(reauthLink("Approving needs a recent sign-in.")); say("Sign in again to approve."); return; }
+      s = now;
       say("Checking your fleet…");
       await syncChain(f);
       const a = await approveHostPair(f.fleet, lookup, { aud: f.aud, authTimeMs: s.reauth_ms as number });
       const td = new TextDecoder();
-      const r = await post("/api/fleet/v1/pairings/approve", s, JSON.stringify({ pairing: lookup.pairing, approval: td.decode(a.approval), cert: td.decode(a.cert) }));
-      if (r.status === 200) say(`Approved: ${a.name} is now one of your machines.`);
-      else { say(`Not approved: the server refused (${r.error ?? r.status}).`); ok.disabled = false; }
+      let r: { status: number; error: string | null };
+      try { r = await post("/api/fleet/v1/pairings/approve", s, JSON.stringify({ pairing: lookup.pairing, approval: td.decode(a.approval), cert: td.decode(a.cert) })); } catch { r = { status: 0, error: null }; }
+      if (r.status === 200) { unconfirmed.delete(lookup.pairing); say(`Approved: ${a.name} is now one of your machines.`); return; }
+      // (no answer: the server may have paired it (the Codex review, #7); the machine's own screen says)
+      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); say(UNCONFIRMED); ok.disabled = false; return; }
+      if (unconfirmed.has(lookup.pairing) && (r.status === 404 || r.error === "approval_used" || r.error === "replay")) { say(PROBABLY_DONE); return; }
+      say(`Not approved: the server refused (${r.error ?? r.status}).`); ok.disabled = false;
     } catch (e) {
       say(`Not approved: ${msg(e)}`);
       ok.disabled = false;
