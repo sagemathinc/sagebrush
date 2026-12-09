@@ -21,6 +21,14 @@ def ends(r):
     return [(type(v.left).__name__, float(v.left).hex(), float(v.right).hex(), v.closed) for v in r.categories]
 
 
+
+def _try(fn):
+    """fn()'s value, or its exception's type and message."""
+    try:
+        return fn()
+    except Exception as e:
+        return "%s: %s" % (type(e).__name__, e)
+
 data = [0, 4, 8, 12, 16, 20, 24, 28, 32]
 case("int-q", lambda: pd.qcut(data, 4))
 case("int-q-repr-str", lambda: str(pd.qcut(data, 4)))
@@ -80,6 +88,37 @@ case("interval", lambda: pd.qcut(data, 4)[0])
 case("interval-str", lambda: str(pd.qcut(data, 4)[0]))
 case("interval-fields", lambda: (lambda i: (i.left, i.right, i.closed, i.mid, i.length, i.closed_left, i.closed_right, i.open_left, i.open_right))(pd.qcut(data, 4)[1]))
 case("interval-contains", lambda: (lambda i: (8.0 in i, 16 in i, 12 in i, 17 in i))(pd.qcut(data, 4)[3]))
+# (bools as the numbers 0 and 1; an interval inside another, its ends' closedness counting; a non-number refused)
+case("interval-contains-bool", lambda: (True in pd.Interval(0, 2), False in pd.Interval(0, 2), np.True_ in pd.Interval(0, 2),
+                                        True in pd.Interval(1, 2), np.False_ in pd.Interval(0, 2, closed="both")))
+case("interval-contains-interval", lambda: [k in i for k, i in [
+    (pd.Interval(1, 2), pd.Interval(0, 3)), (pd.Interval(0, 1, closed="both"), pd.Interval(0, 3)),
+    (pd.Interval(0, 1, closed="neither"), pd.Interval(0, 3)), (pd.Interval(0, 3, closed="left"), pd.Interval(0, 3)),
+    (pd.Interval(0, 3), pd.Interval(0, 3)), (pd.Interval(0, 3, closed="both"), pd.Interval(0, 3, closed="both")),
+    (pd.Interval(0, 3, closed="neither"), pd.Interval(0, 3, closed="neither")), (pd.Interval(1, 1), pd.Interval(1, 2)),
+    (pd.Interval(0, 0, closed="neither"), pd.Interval(0, 3)), (pd.Interval(1, 1, closed="neither"), pd.Interval(5, 6)),
+    (pd.Interval(-1, 1), pd.Interval(0, 3)), (pd.Interval(0, 4), pd.Interval(0, 3)), (pd.Interval(5, 6), pd.Interval(0, 3)),
+    (pd.Interval(0.5, 1.5), pd.Interval(0, 3)), (pd.Interval(1, 2), pd.Interval(0, 3, closed="neither"))]])
+case("interval-contains-str", lambda: "a" in pd.Interval(0, 2))
+# (an array key: its comparison's truth as a scalar's, so only a 0-d array is a key; the right end compared only
+# when the key is past the left one; an Interval subclass's own ends; inclusive ends compared with <=)
+case("interval-contains-array", lambda: (np.array(1) in pd.Interval(0, 2), np.array(5.0) in pd.Interval(0, 2)))
+case("interval-contains-array-1", lambda: np.array([1]) in pd.Interval(0, 2))
+case("interval-contains-array-1-out", lambda: np.array([-5]) in pd.Interval(0.0, 2.0, closed="both"))
+case("interval-contains-array-2", lambda: np.array([1, 2]) in pd.Interval(0, 2))
+case("interval-contains-short-circuit", lambda: type("BelowOnly", (), {"__gt__": lambda s, o: False})() in pd.Interval(0, 2))
+case("interval-contains-subclass", lambda: type("InteriorView", (pd.Interval,), {"left": property(lambda s: 1)})(-1, 2)
+     in pd.Interval(0, 3))
+case("interval-contains-le", lambda: pd.Interval(type("TaggedInt", (int,), {"__eq__": lambda s, o: False,
+                                                                            "__hash__": int.__hash__})(0), 1)
+     in pd.Interval(0, 2, "both"))
+case("interval-contains-open-right", lambda: [pd.Interval(1, 3, closed=c) in pd.Interval(0, 3, "left")
+                                              for c in ("right", "left", "both", "neither")])
+# (a Decimal key: compared with a NumPy integer right end, refused as CPython's Decimal refuses it; else compared)
+case("interval-contains-decimal", lambda: [_try(lambda: __import__("decimal").Decimal(k) in i) for k, i in [
+    ("0.5", pd.Interval(np.int64(0), np.int64(1))), ("-1", pd.Interval(np.int64(0), np.int64(1))),
+    ("5", pd.Interval(np.int64(0), np.int64(1))), ("0.5", pd.Interval(0, np.int64(1))), ("0.5", pd.Interval(np.int64(0), 1)),
+    ("0.5", pd.Interval(np.uint8(0), np.uint8(1))), ("0.5", pd.Interval(0, 1)), ("0.5", pd.Interval(np.float64(0), np.float64(1)))]])
 case("interval-eq", lambda: pd.qcut(data, 4)[3] == pd.Interval(8.0, 16.0))
 case("interval-hash", lambda: hash(pd.qcut(data, 4)[3]) == hash(pd.Interval(8.0, 16.0, closed="right")))
 case("interval-new", lambda: pd.Interval(0, 5, closed="both"))

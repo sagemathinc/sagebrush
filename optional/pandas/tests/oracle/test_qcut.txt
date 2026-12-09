@@ -197,6 +197,30 @@ Interval(-0.001, 8.0, closed='right')
 (np.float64(-0.001), np.float64(8.0), 'right', np.float64(3.9995), np.float64(8.001), False, True, True, False)
 == interval-contains
 (False, True, True, False)
+== interval-contains-bool
+(True, False, True, False, True)
+== interval-contains-interval
+[True, False, True, False, True, True, True, True, True, False, False, False, False, True, True]
+== interval-contains-str
+!! TypeError: '<' not supported between instances of 'int' and 'str'
+== interval-contains-array
+(True, False)
+== interval-contains-array-1
+!! TypeError: only 0-dimensional arrays can be converted to Python scalars
+== interval-contains-array-1-out
+!! TypeError: only 0-dimensional arrays can be converted to Python scalars
+== interval-contains-array-2
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== interval-contains-short-circuit
+False
+== interval-contains-subclass
+True
+== interval-contains-le
+True
+== interval-contains-open-right
+[False, True, False, True]
+== interval-contains-decimal
+['TypeError: argument must be an integer', False, 'TypeError: argument must be an integer', 'TypeError: argument must be an integer', True, 'TypeError: argument must be an integer', True, True]
 == interval-eq
 True
 == interval-hash

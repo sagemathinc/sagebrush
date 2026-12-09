@@ -14,6 +14,8 @@ methods pandas has beyond these (overlaps, set operations, interval_range,
 cut), are not in the subset.
 """
 
+from decimal import Decimal
+
 import numpy as np
 
 from ._pd_column import Column
@@ -92,11 +94,26 @@ class Interval(object):
         return self._pd_left == self._pd_right and self._pd_closed != "both"
 
     def __contains__(self, key):
-        if isinstance(key, Interval) or not _number(key):
-            raise TypeError("__contains__ not defined for two intervals")
-        lo = self._pd_left <= key if self.closed_left else self._pd_left < key
-        hi = key <= self._pd_right if self.closed_right else key < self._pd_right
-        return bool(lo and hi)
+        if isinstance(key, Interval):
+            # (an interval inside another, through the key's left, right and closed as a subclass may define them:
+            # each end inside, strictly only where this interval is open and the key closed, as pandas 3.1 tests it)
+            closed = key.closed
+            strict_left = self.open_left and closed in ("left", "both")
+            strict_right = self.open_right and closed in ("right", "both")
+            return bool((self._pd_left < key.left if strict_left else self._pd_left <= key.left)
+                        and (key.right < self._pd_right if strict_right else key.right <= self._pd_right))
+        if isinstance(key, np.ndarray) and key.ndim > 0 and key.size == 1:
+            # (pandas takes the truth of an array's comparison as a scalar's: an empty or longer array's is ambiguous)
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        # (a number, a bool as 0 or 1; anything else raises the comparison's TypeError, as in pandas; the right end
+        # compared only when the key is past the left one)
+        if not (self._pd_left <= key if self.closed_left else self._pd_left < key):
+            return False
+        if isinstance(key, Decimal) and isinstance(self._pd_right, np.integer):
+            # (CPython's Decimal compares with a Rational through its numerator, and refuses a NumPy integer's, which
+            # is not an int: pandas 3.1 raises this for `key <= right`)
+            raise TypeError("argument must be an integer")
+        return bool(key <= self._pd_right if self.closed_right else key < self._pd_right)
 
     def __eq__(self, other):
         if not isinstance(other, Interval):
