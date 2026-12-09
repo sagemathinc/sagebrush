@@ -388,7 +388,7 @@ function upperInverse(U: Float64Array, n: number): Float64Array {
   return X;
 }
 
-test("nd_solve (mode 3): the upper triangle's inverse, the substitution's bits; NaN below the diagonal never read; B not n x n refused; Inf, NaN or a zero diagonal computes nothing", () => {
+test("nd_solve (mode 3): the upper triangle's inverse, the substitution's bits; NaN below the diagonal never read; the last r columns alone; B wider than n refused; Inf, NaN or a zero diagonal computes nothing", () => {
   for (const n of [1, 2, 63, 64, 65, 130]) {
     const L = layout(n, n, n, n, 0, UPPER_INVERSE);
     const { memory, ex } = instance(Math.ceil(L.hi / PAGE) + 1);
@@ -416,13 +416,31 @@ test("nd_solve (mode 3): the upper triangle's inverse, the substitution's bits; 
       assert.ok(f64.subarray(L.b / 8, L.b / 8 + n * n).every((x) => x === 7), "nothing written");
     }
   }
-  // (B with n - 1 columns: refused, nothing written)
-  const n = 8, L = layout(n, n - 1, n, n, 0, UPPER_INVERSE);
+  // (the last r < n columns alone: those of the inverse; more columns than n: refused, nothing written)
+  {
+    const n = 9, r = 4, L = layout(n, r, n, n, 0, UPPER_INVERSE);
+    const { memory, ex } = instance(Math.ceil(L.hi / PAGE) + 1);
+    const f64 = new Float64Array(memory.buffer), u32 = new Uint32Array(memory.buffer);
+    const S = seeded(n * n, { s: 4200 });
+    const U = new Float64Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) U[i + j * n] = i < j ? S[i + j * n] : i === j ? 2 + Math.abs(S[i + j * n]) : NaN;
+    f64.set(U, L.a / 8);
+    f64.fill(NaN, L.b / 8, L.b / 8 + n * r);
+    u32.set(L.words, BASE / 4);
+    assert.equal(ex.nd_solve(BASE), 1);
+    assert.equal(u32[L.report / 4], 1);
+    const want = upperInverse(U, n).subarray((n - r) * n);
+    const got = f64.slice(L.b / 8, L.b / 8 + n * r);
+    for (let e = 0; e < n * r; e++) assert.ok(Object.is(got[e], want[e]), `column piece, element ${e}`);
+  }
+  const n = 8, L = layout(n, n + 1, n, n, 0, UPPER_INVERSE);
   const { memory, ex } = instance(Math.ceil(L.hi / PAGE) + 1);
   const f64 = new Float64Array(memory.buffer), u32 = new Uint32Array(memory.buffer);
   for (let i = 0; i < n; i++) f64[L.a / 8 + i * (n + 1)] = 2;
-  f64.fill(7, L.b / 8, L.b / 8 + n * (n - 1));
+  f64.fill(7, L.b / 8, L.b / 8 + n * (n + 1));
   u32.set(L.words, BASE / 4);
   assert.equal(ex.nd_solve(BASE), 0);
-  assert.ok(f64.subarray(L.b / 8, L.b / 8 + n * (n - 1)).every((x) => x === 7), "a refused call wrote");
+  assert.ok(f64.subarray(L.b / 8, L.b / 8 + n * (n + 1)).every((x) => x === 7), "a refused call wrote");
+  // (the module says it has mode 3: nd_info(4) bit 1; a module built before it answers 0)
+  assert.equal(ex.nd_info(4) & 1, 1);
 });

@@ -25,10 +25,11 @@ pub enum Mode {
     Gesv,
     /// MATLAB's mldivide: the structure pass, the dispatch and rcond from the factors
     Matlab,
-    /// X = U^-1 for the upper triangle of A ([`crate::trinv`]: unblocked back substitution in one fixed order, R's
-    /// chol2inv() in Rill): B is n x n and receives X, its strictly lower part +0. Only A's upper triangle is read:
-    /// an Inf or NaN in it is NonFinite and a zero on its diagonal Singular (the first), with nothing computed. No
-    /// work, no pivots; rcond NaN (not estimated); structure Upper
+    /// The last r columns of X = U^-1 for the upper triangle of A ([`crate::trinv`]: unblocked back substitution in
+    /// one fixed order, R's chol2inv() in Rill): B is n x r (r <= n; r = n the whole inverse) and receives them,
+    /// below each column's diagonal +0. Only A's upper triangle is read: an Inf or NaN in it is NonFinite and a zero
+    /// on its diagonal Singular (the first), with nothing computed. No work, no pivots; rcond NaN (not estimated);
+    /// structure Upper
     UpperInverse,
 }
 
@@ -199,10 +200,11 @@ fn zero_diagonal(a: &[f64], n: usize, lda: usize) -> Option<usize> {
     (0..n).find(|&i| a[i + i * lda] == 0.0)
 }
 
-/// [`Mode::UpperInverse`]: B := U^-1 (B n x n), after the layout, finiteness of the triangle and its diagonal.
+/// [`Mode::UpperInverse`]: B := the last r columns of U^-1 (B n x r, r <= n), after the layout, finiteness of the
+/// triangle and its diagonal.
 fn upper_inverse(a: &[f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize) -> Result<Report, Refused> {
     match (span(n, n, lda), span(n, r, ldb)) {
-        (Some(na), Some(nb)) if r == n && a.len() >= na && b.len() >= nb => {}
+        (Some(na), Some(nb)) if r <= n && a.len() >= na && b.len() >= nb => {}
         _ => return Err(Refused::Layout),
     }
     let nothing = |status| Ok(Report { status, rcond: f64::NAN, structure: Structure::Upper });
@@ -212,7 +214,7 @@ fn upper_inverse(a: &[f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: 
     if let Some(k) = zero_diagonal(a, n, lda) {
         return nothing(Status::Singular(k));
     }
-    crate::trinv::upper_inverse(a, n, lda, b, ldb);
+    crate::trinv::upper_inverse(a, n, lda, b, ldb, r);
     nothing(Status::Solved)
 }
 
@@ -1045,7 +1047,7 @@ mod tests {
         }
     }
 
-    /// The upper-inverse mode: B n x n only; only A's upper triangle read (NaN below it ignored); an Inf or NaN
+    /// The upper-inverse mode: B n x r, the last r columns (r <= n); only A's upper triangle read (NaN below it ignored); an Inf or NaN
     /// in the triangle or a zero on its diagonal computes nothing; otherwise trinv's bits, the same on every kernel.
     #[test]
     fn upper_inverse_mode() {
@@ -1057,7 +1059,7 @@ mod tests {
             }
         }
         let mut want = vec![f64::NAN; n * n];
-        crate::trinv::upper_inverse(&a, n, n, &mut want, n);
+        crate::trinv::upper_inverse(&a, n, n, &mut want, n, n);
         for k in kernels() {
             let mut b = vec![f64::NAN; n * n];
             let rep = solve(k, Mode::UpperInverse, &mut a.clone(), n, n, &mut b, n, n, &mut [], &mut []).unwrap();
@@ -1065,8 +1067,11 @@ mod tests {
             assert_eq!(rep.structure, Structure::Upper);
             assert!(rep.rcond.is_nan());
             assert_eq!(b.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), want.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
-            // (B not n x n: refused)
-            assert_eq!(solve(k, Mode::UpperInverse, &mut a.clone(), n, n, &mut b, n - 1, n, &mut [], &mut []), Err(Refused::Layout));
+            // (the last 2 columns alone: X's last 2; more columns than n: refused)
+            let mut b2 = vec![f64::NAN; n * 2];
+            assert_eq!(solve(k, Mode::UpperInverse, &mut a.clone(), n, n, &mut b2, 2, n, &mut [], &mut []).unwrap().status, Status::Solved);
+            assert_eq!(b2.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), want[(n - 2) * n..].iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+            assert_eq!(solve(k, Mode::UpperInverse, &mut a.clone(), n, n, &mut vec![0.0; n * (n + 1)], n + 1, n, &mut [], &mut []), Err(Refused::Layout));
             assert_eq!(solve(k, Mode::UpperInverse, &mut a.clone(), n, n, &mut b[..n * n - 1], n, n, &mut [], &mut []), Err(Refused::Layout));
             for (at, v, status) in [(2 + 3 * n, f64::INFINITY, Status::NonFinite), (3 + 3 * n, f64::NAN, Status::NonFinite), (2 + 2 * n, 0.0, Status::Singular(2))] {
                 let mut a2 = a.clone();

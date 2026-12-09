@@ -13,7 +13,7 @@ import { glibcLog, glibcExp } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
 import * as FD from "./fdlibm";
 import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
-import { ndUpperInverseCalls } from "./nd";
+import { ndHasUpperInverse, ndUpperInverseCalls } from "./nd";
 import { pollInterrupt } from "./ops";
 import { ndLuFactors } from "./nd";
 
@@ -40,6 +40,8 @@ function out(data: Float64Array | number[], shape: number[]): NDArray {
   r.data.set(data);
   return r;
 }
+// (upper_inverse's columns by its own loops in this session, for the tests: _upper_inverse_columns)
+let upperInverseColumns = 0;
 // The smallest n at which cholesky runs on engine/nd, where that runs: below it the TypeScript loop is faster
 // (the public call, Node: n = 40 0.026 vs 0.028 ms, n = 48 0.038 vs 0.035; daybreak2's VM1 PERF, n = 16 slower on
 // engine/nd; /scratch/matlab-speed/chol1b-xover). Per input, so a given matrix always takes the same path.
@@ -2300,18 +2302,19 @@ newBuiltinModule("_nplinalg", (m) => {
   fn("upper_inverse", (a: NDArray) => {
     // U^-1 for the upper triangle of the real square U (Rill's chol2inv, lib/_rill/mat.py): column by column, rows
     // c down to 0, x[i][c] = (0 - u[i][i+1] x[i+1][c] - ... - u[i][c] x[c][c]) / u[i][i] (x[c][c] = 1 / u[c][c]),
-    // each product subtracted in that order, never fused; X's strictly lower part 0. engine/nd's trinv on engine/nd,
-    // these loops elsewhere: the same IEEE operations in the same order, so the same bits. Only the upper triangle is
-    // read; None if it has an Inf or NaN or its diagonal a zero (nothing computed). (Memory: U's view or copy and X;
-    // on engine/nd its operands, 2 n^2)
+    // each product subtracted in that order, never fused; X's strictly lower part 0. engine/nd's trinv where its
+    // module has it (one built before it, from an older pin, hasn't), these loops elsewhere: the same IEEE operations
+    // in the same order, so the same bits. Only the upper triangle is read; None if it has an Inf or NaN or its
+    // diagonal a zero. Stop is checked between engine/nd's pieces and after each column here. (Memory: U's view or
+    // copy, X and the result, 3 n^2; on engine/nd also its operands, 2 n^2)
     const [n, c0] = dims(a);
     if (a.ndim !== 2 || n !== c0) raise(T.ValueError, "upper_inverse: U must be square");
-    const nd = useNd();
-    work(2 * n * n + (nd ? 2 * n * n : 0), "upper_inverse");
+    const nd = useNd() && ndHasUpperInverse();
+    work(3 * n * n + (nd ? 2 * n * n : 0), "upper_inverse");
     const U = view(a);
     if (nd) {
       // (past the module's memory's maximum, or a grow refused: a MemoryError, never the loops below)
-      const X = ndUpperInverse(U, n);
+      const X = ndUpperInverse(U, n, pollInterrupt);
       return X ? out(X, [n, n]) : null;
     }
     for (let i = 0; i < n; i++) {
@@ -2325,11 +2328,15 @@ newBuiltinModule("_nplinalg", (m) => {
         for (let j = i + 1; j <= c; j++) acc -= U[i * n + j] * X[j * n + c];
         X[i * n + c] = acc / U[i * n + i];
       }
+      upperInverseColumns++;
+      pollInterrupt();
     }
     return out(X, [n, n]);
   });
-  // (how many inverses upper_inverse has computed on engine/nd in this session: the tests' check of the backend)
+  // (how many inverses, or pieces of one, upper_inverse has computed on engine/nd in this session, and how many
+  // columns its own loops have: the tests' check of the backend, and of where a Stop ended it)
   fn("_upper_inverse_calls", () => ndUpperInverseCalls());
+  fn("_upper_inverse_columns", () => upperInverseColumns);
   fn("mldivide", (a: NDArray, b: NDArray) => {
     // MATLAB's A \ B for the real square A and the 2-D B (lib/_matlab.py _solve): (X, code, column, structure,
     // rcond) with code 1 solved, 2 singular (X holds MATLAB's Inf and NaN), 3 an

@@ -13,13 +13,20 @@
 //! diagonal is ever added (a blocked solve against the identity would add their +-0 products, and its other order
 //! can overflow, or lose a cancelling term, where this one doesn't). Only the upper triangle of U is read; X's
 //! strictly lower triangle is set to +0.
+//!
+//! Each column of X depends on U alone (column c reads only column c of X), so the columns can be computed in
+//! separate calls: [`upper_inverse`] computes the last r columns of the inverse of U's leading n x n block, which
+//! are those columns of the whole inverse above row n (and 0 below it). A caller then makes the inverse in pieces,
+//! checking between them whether its computation was stopped, with the same bits as in one call.
 
-/// X = U^-1 for the upper triangle of the n x n `u` (leading dimension `ldu`, column-major), into the n x n `x`
-/// (leading dimension `ldx`), in the module's order. The caller has checked the layout, that the triangle is
-/// finite and that no diagonal element is zero ([`crate::solve::solve`]'s upper-inverse mode).
-pub fn upper_inverse(u: &[f64], n: usize, ldu: usize, x: &mut [f64], ldx: usize) {
-    for c in 0..n {
-        let col = c * ldx;
+/// Columns n - r to n - 1 of X = U^-1 for the upper triangle of the n x n `u` (leading dimension `ldu`,
+/// column-major), into the n x r `x` (leading dimension `ldx`: x's column j is X's column n - r + j), in the module's
+/// order; r = n is the whole inverse. The caller has checked the layout (r <= n), that the triangle is finite and that
+/// no diagonal element is zero ([`crate::solve::solve`]'s upper-inverse mode).
+pub fn upper_inverse(u: &[f64], n: usize, ldu: usize, x: &mut [f64], ldx: usize, r: usize) {
+    for k in 0..r {
+        let c = n - r + k;
+        let col = k * ldx;
         for i in (0..=c).rev() {
             let mut acc = if i == c { 1.0 } else { 0.0 };
             for j in i + 1..=c {
@@ -72,7 +79,7 @@ mod tests {
         let k = u.len();
         let a = column_major(u, ldu);
         let mut x = vec![f64::NAN; ldx * k.max(1)];
-        upper_inverse(&a, k, ldu, &mut x, ldx);
+        upper_inverse(&a, k, ldu, &mut x, ldx, k);
         let r = reference(u);
         for c in 0..k {
             for i in 0..k {
@@ -125,7 +132,7 @@ mod tests {
             check(&u, n, n);
             let a = column_major(&u, n);
             let mut x = vec![0.0; n * n];
-            upper_inverse(&a, n, n, &mut x, n);
+            upper_inverse(&a, n, n, &mut x, n, n);
             assert_eq!(x.iter().filter(|v| !v.is_finite()).count(), 0, "n = {n}");
         }
         let n = 64;
@@ -140,5 +147,29 @@ mod tests {
         u[2][4] = -a54;
         u[3][4] = -1.0;
         check(&u, n, n);
+    }
+
+    /// In pieces (the last r columns of each leading block, as a caller that checks for Stop between them makes
+    /// them): the same bits as in one call, every column, its rows below the block 0.
+    #[test]
+    fn in_pieces_the_same_bits() {
+        let k = 70;
+        let u = sample(k, 1e3);
+        let a = column_major(&u, k);
+        let mut whole = vec![f64::NAN; k * k];
+        upper_inverse(&a, k, k, &mut whole, k, k);
+        for cuts in [vec![0, 1, 2, 40, 70], vec![0, 70], vec![0, 13, 14, 63, 64, 65, 69, 70]] {
+            let mut x = vec![f64::NAN; k * k];
+            for w in cuts.windows(2) {
+                let (c0, c1) = (w[0], w[1]);
+                upper_inverse(&a, c1, k, &mut x[c0 * k..], k, c1 - c0);
+                for c in c0..c1 {
+                    for i in c1..k {
+                        x[i + c * k] = 0.0;
+                    }
+                }
+            }
+            assert_eq!(x.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), whole.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), "{cuts:?}");
+        }
     }
 }
