@@ -10,6 +10,10 @@ copy on modify), and a refusal leaves the variable as it was.  What R does, obse
   result's type is the higher of x's and the value's.
 - `x[[i]] <- value`: one position or name, one value.
 - `names(x) <- value`: as character, padded with NA; NULL removes them.
+- x's other attributes stay (a matrix's dim and dimnames, a factor's levels, a class): all of them when x keeps its
+  length, all but dim and dimnames when it grows.  A Date, a factor and a time difference take the value as their
+  own `[<-` methods do (_class_value); a value one of them would warn about or convert in a way not yet fitted is
+  refused, never stored as plain numbers or codes.
 
 Lists have their own module (lists.py): their branches go on top of these.
 
@@ -24,7 +28,7 @@ import math
 from . import mem
 from .access import _positions
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, RList, RVector, has_class
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 
@@ -117,6 +121,76 @@ def _size_bound(i, n):
     return n
 
 
+def _kept_attrs(x, names, grown):
+    """x's attributes for x[i] <- v's result (R 4.5.3): all of them, names as `names` (None: none), but dim and
+    dimnames dropped when it grew (m <- matrix(1:4, 2); m[6] <- 1L is a plain vector)."""
+    out = {}
+    for k, v in (x.attrs or {}).items():
+        if k == "names":
+            if names is not None:
+                out[k] = names
+        elif not (grown and k in ("dim", "dimnames")):
+            out[k] = v
+    if names is not None and "names" not in out:
+        out["names"] = names
+    return out or None
+
+
+def _class_value(sess, x, value, call):
+    """value as x's class's `[<-` method takes it (R 4.5.3), a plain vector: a factor's level codes, a Date's days, a
+    time difference's number in x's units; any other value as it is.  What a method would warn about or convert in
+    a way not fitted here is refused."""
+    if has_class(x, "factor"):
+        levels = x.attrs["levels"].data if "levels" in x.attrs else []
+        if has_class(value, "factor"):
+            from .factors import labels_of
+            labels = labels_of(value)
+        elif value.type == "character" and not value.attrs:
+            labels = value.data
+        elif value.type == "logical" and all(e is None for e in value.data):
+            labels = value.data
+        else:
+            raise NotSupported("[<- of a factor with this kind of value")
+        where = {s: k + 1 for k, s in reversed(list(enumerate(levels)))}
+        if any(s is not None and s not in where for s in labels):
+            # (R's "invalid factor level, NA generated", under its method's call)
+            raise NotSupported("[<- of a factor with a value not among its levels")
+        return RVector("integer", [None if s is None else where[s] for s in labels])
+    if has_class(x, "Date"):
+        if has_class(value, "Date"):
+            return RVector(value.type, value.data)
+        if value.attrs and set(value.attrs) - {"names"}:
+            raise NotSupported("[<- of a Date with this kind of value")
+        if value.type == "character":
+            from .dates import as_date
+            try:
+                d = as_date(sess, call, [("x", RVector("character", value.data))])
+            except RError:
+                # (R's as.Date error, under `[<-.Date`'s call)
+                raise NotSupported("[<- of a Date with a string that isn't a date") from None
+            return RVector(d.type, d.data)
+        if value.type in ("integer", "double"):
+            return RVector(value.type, value.data)
+        if value.type == "logical" and all(e is None for e in value.data):
+            return RVector("double", value.data)
+        raise NotSupported("[<- of a Date with this kind of value")
+    if has_class(x, "difftime"):
+        if has_class(value, "difftime"):
+            if value.attrs.get("units") is None or x.attrs.get("units") is None or \
+                    value.attrs["units"].data != x.attrs["units"].data:
+                raise NotSupported("[<- of a time difference with one in other units")
+            return RVector(value.type, value.data)
+        if value.attrs and set(value.attrs) - {"names"}:
+            raise NotSupported("[<- of a time difference with this kind of value")
+        if value.type in ("logical", "integer", "double"):
+            return RVector(value.type, value.data)
+        raise NotSupported("[<- of a time difference with this kind of value")
+    if x.attrs and "class" in x.attrs and set(x.attrs["class"].data) & {"POSIXct", "POSIXlt", "data.frame",
+                                                                        "numeric_version"}:
+        raise NotSupported("[<- of this class")
+    return value
+
+
 def _assign_empty(x, i, v, call):
     """x[i] <- a zero-length value (R 4.5.3): NULL, or a zero-length x and a value of its type, stay as they are;
     else nothing may be selected (an NA position counts), and x takes the higher type."""
@@ -159,6 +233,8 @@ def subassign(sess, call, args):
         return _assign_empty(args[0][1], i, raw, call)
     x = _target(args[0][1], call)
     value = _value(raw, call)
+    if x.attrs and "class" in x.attrs:
+        value = _class_value(sess, x, value, call)
     n = len(x.data)
     li = len(i.data) if isinstance(i, RVector) else n
     m = len(value.data)
@@ -196,12 +272,14 @@ def subassign(sess, call, args):
         for k, p in enumerate(pos):
             data[p] = vals[k % m]
         out = RVector(rtype, data)
+        names = None
         if nm is not None or added:
             names = list(nm.data) if nm is not None else [""] * n
             names.extend(itertools.repeat("", size - n))
             for p, s in added.items():
                 names[p] = s
-            out.attrs = {"names": RVector("character", names)}
+            names = RVector("character", names)
+        out.attrs = _kept_attrs(x, names, size > n)
         return out
 
 

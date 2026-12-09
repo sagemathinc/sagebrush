@@ -74,3 +74,38 @@ month.name[1:3]
 #-- vec-30
 x <- 1:12
 x[x %% 2 == 0]
+#-- subassign-keeps-matrix
+m <- matrix(1:4, 2); m[1] <- 9L; m
+m <- matrix(1:4, 2, dimnames = list(c("a", "b"), c("x", "y"))); m[2] <- 0L; m
+m <- matrix(1:6, 2); m[m > 3] <- 0L; m
+m <- matrix(1:4, 2); m[1] <- "a"; m
+m <- matrix(1:4, 2); m[[3]] <- 99L; m
+m <- matrix(1:4, 2); m[-1] <- 0L; m
+m <- matrix(1:4, 2); m[] <- 0L; m
+m <- matrix(1:4, 2); m[6] <- 1L; m
+#-- subassign-keeps-factor
+f <- factor(c("a", "b", "a")); f[2] <- "a"; f
+f <- factor(c("a", "b", "a")); f[c(1, 3)] <- c("b", NA); f
+f <- factor(c("a", "b", "a")); f[5] <- "b"; f
+f <- factor(c("a", "b"), levels = c("b", "a")); f[1] <- factor("b"); f; as.integer(f)
+f <- factor(c("x", "y", "x"), ordered = TRUE); f[3] <- "y"; f
+f <- factor(c("a", "b", "a")); f[[2]] <- "a"; f
+f <- factor(c("a", "b", "a")); f[] <- "b"; f
+#-- subassign-keeps-date
+x <- as.Date(1:3); x[2] <- NA; x; class(x)
+x <- as.Date(((1:10 * 53) %% 1000)); x[c(4, 9)] <- as.Date(NA); x
+d <- as.Date(c(1, 2, 3)); d[2] <- "1971-01-01"; d
+d <- as.Date(c(1, 2, 3)); d[2:3] <- c("1971-01-01", NA); d
+d <- as.Date(c(1, 2, 3)); d[2] <- 100; d
+d <- as.Date(c(1, 2, 3)); d[5] <- as.Date(10); d
+d <- as.Date(c(a = 1, b = 2)); d["c"] <- as.Date(3); d
+d <- as.Date(c(1, 2, 3)); d[[2]] <- as.Date(50); d
+d <- as.Date(c(a = 1, b = 2)); d[["b"]] <- as.Date(30); d
+x <- 1:3; x[2] <- as.Date(5); x; class(x)
+#-- subassign-keeps-difftime
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- 10; dt
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[2] <- as.Date(3) - as.Date(1); dt
+#-- subassign-factor-new-level-refused
+f <- factor(c("a", "b", "a")); f[2] <- "z"; f
+#-- subassign-date-bad-string-refused
+d <- as.Date(c(1, 2, 3)); d[2] <- "nonsense"; d
