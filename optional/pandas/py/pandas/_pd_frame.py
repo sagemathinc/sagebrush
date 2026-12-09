@@ -11,7 +11,7 @@ import operator
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, set_values
+from ._pd_column import Column, column_from, column_of_rows, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
@@ -299,7 +299,7 @@ class DataFrame(object):
                 for k in r:
                     keys[k] = True
             labels = list(keys) if columns is None else ensure_index(columns).tolist()
-            cols = [column_from([r.get(k, float("nan")) for r in rows], want) for k in labels]
+            cols = [column_of_rows([r.get(k, float("nan")) for r in rows], want) for k in labels]
             self._pd_init_checked(cols, labels, index, len(rows))
             return
         if all(isinstance(r, (list, tuple)) for r in rows):
@@ -308,12 +308,12 @@ class DataFrame(object):
                 raise _unsupported("DataFrame of rows of different lengths (deprecated in pandas 3)")
             if columns is not None and len(ensure_index(columns)) != m:
                 raise ValueError("%d columns passed, passed data had %d columns" % (len(ensure_index(columns)), m))
-            cols = [column_from([r[j] for r in rows], want) for j in range(m)]
+            cols = [column_of_rows([r[j] for r in rows], want) for j in range(m)]
             self._pd_init_checked(cols, columns, index, len(rows))
             return
         if any(isinstance(r, (list, tuple, dict, Series, np.ndarray)) for r in rows):
             raise _unsupported("DataFrame of a list mixing rows and values")
-        self._pd_init_checked([column_from(rows, want)], columns, index, len(rows))
+        self._pd_init_checked([column_of_rows(rows, want)], columns, index, len(rows))
 
     @classmethod
     def _pd_new(cls, cols, columns, index):

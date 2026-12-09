@@ -361,3 +361,109 @@ dtype: uint8
 !! ValueError: Trying to coerce float values to integers
 == frame.int16
 [('a', 'int16')]
+== series.small-int-0-int8
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype int8
+== series.small-int-1-int8
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype int8
+== series.small-int-2-int8
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype int8
+== series.small-int-3-uint8
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== series.small-int-4-uint8
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== series.small-int-5-uint8
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype uint8
+== series.small-int-6-uint8
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== series.small-int-7-uint16
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== series.small-int-8-int8
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype int8
+== series.small-int-9-int8
+!! ValueError: string values cannot be losslessly cast to int8
+== series.small-int-10-uint32
+!! ValueError: string values cannot be losslessly cast to uint32
+== series.small-int-11-int16
+[1, 1]
+== series.small-int-12-int8
+!! ValueError: values cannot be losslessly cast to int8
+== series.small-int-13-uint8
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== series.small-int-14-uint16
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== series.small-int-15-uint8
+!! ValueError: Trying to coerce float values to integers
+== series.small-int-16-int8
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype int8
+== series.small-int-17-uint8
+!! ValueError: string values cannot be losslessly cast to uint8
+== series.small-int-18-int64
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype int64
+== series.small-int-19-int64
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype int64
+== index.small-int-none-first
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== frame.dict-small-int-str
+[('a', 'int8')]
+== frame.rows-small-int-0-int8
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== frame.rows-small-int-1-int8
+!! ValueError: Trying to coerce float values to integers
+== frame.rows-small-int-2-int8
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== frame.rows-small-int-3-int8
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== frame.rows-small-int-4-int8
+!! ValueError: Trying to coerce object values to integers
+== frame.rows-small-int-5-uint8
+!! TypeError: '<' not supported between instances of 'str' and 'int'
+== frame.rows-small-int-6-int8
+!! ValueError: invalid literal for int() with base 10: 'a'
+== frame.rows-small-int-7-uint8
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== frame.rows-small-int-8-uint16
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== frame.rows-small-int-9-uint8
+[[128]]
+== frame.rows-small-int-10-uint16
+!! ValueError: Values are too large to be losslessly converted to uint16. To cast anyway, use pd.Series(values).astype(uint16)
+== frame.rows-small-int-11-int32
+!! ValueError: values cannot be losslessly cast to int32
+== frame.rows-small-int-12-int8
+!! ValueError: values cannot be losslessly cast to int8
+== frame.rows-small-int-13-uint32
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype uint32
+== frame.rows-small-int-14-uint32
+!! TypeError: '<' not supported between instances of 'str' and 'int'
+== frame.rows-small-int-15-int8
+!! OverflowError: The elements provided in the data cannot all be casted to the dtype int8
+== frame.rows-small-int-16-int8
+[[1, 2]]
+== frame.rows-small-int-17-int64
+!! ValueError: Trying to coerce object values to integers
+== frame.rows-small-int-18-int64
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== frame.records-small-int
+[[300]]
+== frame.records-missing-key
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== frame.flat-small-int
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== series.ndarray-small-int-0-uint8
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== series.ndarray-small-int-1-uint8
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== series.ndarray-small-int-2-uint8
+!! ValueError: Trying to coerce float values to integers
+== series.ndarray-small-int-3-uint8
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== series.ndarray-small-int-4-int8
+!! ValueError: Trying to coerce float values to integers
+== series.ndarray-small-int-5-int8
+[1, 0]
+== series.ndarray-small-int-6-int16
+[1, -2]
+== series.ndarray-small-int-7-uint8
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== frame.ndarray-small-int
+!! ValueError: Trying to coerce float values to integers
