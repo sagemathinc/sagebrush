@@ -3,7 +3,8 @@
 // non-extractable), the host's local demo authority enrolls it (this page countersigns the chain's add entry), and a
 // terminal opens on the host over the real browser channel (openHostTerminal, Noise IK). The real path pairs through
 // the Keys page and the fleet service instead; nothing here is that path.
-import { openHostFiles, openHostTerminal, type HostChannel } from "../workspace/fleet-channel.ts";
+import { openHostFiles, openHostKernel, openHostTerminal, type HostChannel } from "../workspace/fleet-channel.ts";
+import { mountPythonCell, startKernelSession } from "./python-cell.ts";
 import { mountHostTerminal } from "../notebook/remote-terminal-view.ts";
 import { mountHostFiles, type HostFilesView } from "../agents/fleet/host-files.ts";
 
@@ -87,6 +88,7 @@ async function pair(code: string, port: number): Promise<Paired> {
 
 let view: { close(): void } | null = null;
 let filesView: HostFilesView | null = null;
+let pythonView: { destroy(): void } | null = null;
 const demoStats = { outputBytes: 0 };
 (globalThis as any).sagebrushHostDemo = demoStats;
 
@@ -121,16 +123,24 @@ async function openTerminal(paired: Paired) {
   element("tabs").hidden = false;
   filesView?.destroy();
   filesView = null;
-  // (the host's files, over the same kind of channel: mounted the first time the Files tab is opened)
-  const showTab = (tab: "term" | "files") => {
-    element("term").style.display = tab === "term" ? "block" : "none";
-    element("files").style.display = tab === "files" ? "block" : "none";
-    element("tab-term").setAttribute("aria-selected", String(tab === "term"));
-    element("tab-files").setAttribute("aria-selected", String(tab === "files"));
+  pythonView?.destroy();
+  pythonView = null;
+  // (the host's files and its Python kernel, each over the same kind of channel: mounted when its tab first opens)
+  const tabs = ["term", "files", "python"] as const;
+  const showTab = (tab: (typeof tabs)[number]) => {
+    for (const name of tabs) {
+      element(name).style.display = name === tab ? "block" : "none";
+      element(`tab-${name}`).setAttribute("aria-selected", String(name === tab));
+    }
     if (tab === "files" && !filesView) filesView = mountHostFiles(element("files"), () => openHostFiles(channel));
+    if (tab === "python" && !pythonView) {
+      pythonView = mountPythonCell(element("python"), async () => {
+        const kernel = await openHostKernel(channel, "python");
+        return startKernelSession(kernel.socket, kernel.close);
+      });
+    }
   };
-  element("tab-term").onclick = () => showTab("term");
-  element("tab-files").onclick = () => showTab("files");
+  for (const name of tabs) element(`tab-${name}`).onclick = () => showTab(name);
   element("where").textContent = `on ${facts.host_name} (127.0.0.1:${paired.port})`;
   const terminalElement = element("term");
   terminalElement.style.display = "block";
@@ -157,6 +167,9 @@ function showPairing(message = "", isError = false) {
   view = null;
   filesView?.destroy();
   filesView = null;
+  pythonView?.destroy();
+  pythonView = null;
+  element("python").style.display = "none";
   element("tabs").hidden = true;
   element("files").style.display = "none";
   element("term").style.display = "none";

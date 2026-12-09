@@ -17,7 +17,7 @@
   button { font-size: 14px; padding: 6px 12px; }
   #status { font-size: 14px; }
   #status.err { color: #d33; }
-  #term, #files { flex: 1; min-height: 0; display: none; overflow: auto; }
+  #term, #files, #python { flex: 1; min-height: 0; display: none; overflow: auto; }
   .tabs { display: flex; gap: 4px; }
   .tabs button[aria-selected="true"] { font-weight: 600; border-bottom: 2px solid currentColor; }
   .hint { color: #888; font-size: 13px; }
@@ -31,6 +31,7 @@
   <span class="tabs" id="tabs" hidden role="tablist">
     <button id="tab-term" role="tab" aria-selected="true">Terminal</button>
     <button id="tab-files" role="tab" aria-selected="false">Files</button>
+    <button id="tab-python" role="tab" aria-selected="false">Python</button>
   </span>
   <span style="flex:1"></span>
   <button id="forget" hidden>Forget this host</button>
@@ -48,6 +49,7 @@
 </section>
 <div id="term"></div>
 <div id="files"></div>
+<div id="python"></div>
 <script type="module" src="./dist/main.js"></script>
 </body>
 </html>
