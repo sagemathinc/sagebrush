@@ -508,18 +508,14 @@ def table(ax, cellText=None, cellColours=None, cellLoc="right", colWidths=None, 
             cols = [df.iloc[:, j].tolist() for j in range(df.shape[1])]
             dtypes = [df.iloc[:, j].dtype for j in range(df.shape[1])]
 
-            def unit(dt, c):
+            def unit(dt):
                 # (a column's datetime64 unit as pandas' values see it, else None: a categorical counts as its
-                # categories' dtype, and an object column of NaT and None alone is pandas' inferred datetime64[s])
+                # categories' dtype)
                 cats = getattr(dt, "categories", None)
                 if cats is not None:
                     dt = cats.dtype
-                if getattr(dt, "kind", None) == "M":
-                    return getattr(dt, "unit", None)
-                if pd.NaT in c and all(t is pd.NaT or t is None or t != t for t in c):
-                    return "s"
-                return None
-            units = [unit(dt, c) for dt, c in zip(dtypes, cols)]
+                return getattr(dt, "unit", None) if getattr(dt, "kind", None) == "M" else None
+            units = [unit(dt) for dt in dtypes]
             if len(dtypes) > 1 and getattr(dtypes[0], "categories", None) is not None and all(dt == dtypes[0] for dt in dtypes):
                 units = [None]  # (columns all of one categorical dtype: an object array of its values in pandas)
             if cols and None not in units:
