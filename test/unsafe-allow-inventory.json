@@ -5,12 +5,12 @@
    "dashu-base": {
     "version": "0.6.1",
     "git": "https://github.com/sagemathinc/dashu",
-    "rev": "36ff7ad5b9225198bf6a322a70f0947e9376cece"
+    "rev": "96341580ba7b26cdebb7fa40328c1e7e73a56f3c"
    },
    "dashu-int": {
     "version": "0.6.2",
     "git": "https://github.com/sagemathinc/dashu",
-    "rev": "36ff7ad5b9225198bf6a322a70f0947e9376cece"
+    "rev": "96341580ba7b26cdebb7fa40328c1e7e73a56f3c"
    }
   },
   "no_ledger_dep": [

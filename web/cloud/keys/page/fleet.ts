@@ -5,7 +5,10 @@
 //     POST /api/fleet/v1/chain, and the recovery code shown once the server has the fleet.
 //   - A fleet this browser holds a key for: "Pair a machine": the code typed, POST /pairings/lookup, the host's name and
 //     its fingerprint (recomputed here from its keys) beside "compare with the GPU card", and only on the click,
-//     approveHostPair (which checks the lookup again itself), then POST /pairings/approve.
+//     approveHostPair (which checks the lookup again itself), then POST /pairings/approve, and at once, under the same
+//     fresh sign-in, the machine's grant turning its notebooks and terminals on (grantHostEngine, POST
+//     /hosts/<id>/grants): a host opens a kernel or a terminal only under such a grant. A machine of the fleet with no
+//     grant yet is listed under the form with a button doing just that grant.
 // Every signed write needs a sign-in under fresh_ms (GET /api/fleet/v1/session): the page names that session in the
 // x-fleet-expect-* headers, and offers a fresh sign-in when it has run out.
 //   - Opened by the site's hosts page as /fleet/#bind: the browser-key binding (bindBrowserKey). Its messages go only to
@@ -15,7 +18,7 @@
 //   - Everything shown is set as text (textContent); the CSP requires Trusted Types, so an HTML sink would throw.
 //   - It reads nothing from its URL but the #bind mode itself, and talks only to its own origin (connect-src 'self')
 //     and, in bind mode, to its opener by postMessage.
-import { advancePinOnChain, approveHostPair, bindBrowserKey, BIND_LIFE_MS, createFleet, deviceKey, fleetsHere, pin, resetDevice, type NewFleet, type PairLookup } from "../../../workspace/fleet-device.ts";
+import { advancePinOnChain, approveHostPair, bindBrowserKey, BIND_LIFE_MS, createFleet, deviceKey, fleetsHere, grantHostEngine, pin, resetDevice, type NewFleet, type PairLookup } from "../../../workspace/fleet-device.ts";
 import { fleetCore } from "../../../workspace/fleet/install.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -294,7 +297,68 @@ function showRecovery(code: string) {
 /** Pairings this page approved without hearing back: a later "not found" for one most likely means it went through. */
 const unconfirmed = new Set<string>();
 const UNCONFIRMED = "Not confirmed: Sagebrush didn't answer. Look at the machine: if it says it's paired, you're done. Otherwise, approve again.";
-const PROBABLY_DONE = "That pairing is no longer waiting: the approval you sent most likely went through. Look at the machine: it says whether it's paired.";
+const PROBABLY_DONE = "That pairing is no longer waiting: the approval you sent most likely went through. Look at the machine: it says whether it's paired. If it is, turn on its notebooks and terminals below.";
+
+/**
+ * Turn on a machine's notebooks and terminals: its certificate verified here against the fleet's chain (this page's own
+ * sync, not the server's word), then grantHostEngine's one grant, posted under the session `s` (fresh: the caller checked).
+ * Resolves a sentence for the person.
+ */
+async function turnOn(s: Session, f: Fleet, certText: string, gen: number): Promise<{ ok: boolean; text: string }> {
+  const c = fleetCore();
+  const certBytes = new TextEncoder().encode(certText);
+  const st = await syncChain(f);
+  let host: string, name: string;
+  try {
+    const v = (await c.verifyHostCert(certBytes, { aud: f.aud, fleet: f.fleet, chain: st.state })) as { body: { host: string; name?: unknown } };
+    host = v.body.host; name = typeof v.body.name === "string" ? v.body.name : "your machine";
+  } catch (e) { return { ok: false, text: `Notebooks and terminals not turned on: that machine's certificate doesn't verify (${msg(e)}).` }; }
+  // (signed on the SERVICE's clock, the session's now_ms read just before: a browser clock ahead would date the grant in
+  //  the service's future, refused as not yet valid (Codex #7863, #3))
+  const g = await grantHostEngine(f.fleet, certBytes, { aud: f.aud, authTimeMs: s.reauth_ms as number, gen, now: s.now_ms });
+  if (g.host !== host) return { ok: false, text: "Notebooks and terminals not turned on: the certificate changed." };
+  let r: { status: number; error: string | null };
+  try { r = await post(`/api/fleet/v1/hosts/${encodeURIComponent(host)}/grants`, s, g.grant as BodyInit); } catch { r = { status: 0, error: null }; }
+  if (r.status === 200) return { ok: true, text: `Notebooks and terminals are on for ${name}.` };
+  if (r.status === 0 || r.status >= 500) return { ok: false, text: `Sagebrush didn't answer while turning on notebooks and terminals for ${name}. Reload this page and try again.` };
+  return { ok: false, text: `Notebooks and terminals not turned on for ${name}: the server refused (${r.error ?? r.status}).` };
+}
+
+/** The fleet's machines that have no grant yet (paired before grants were given here): each with its button. */
+async function machinesWithoutGrant(s: Session, f: Fleet, into: HTMLElement) {
+  const r = await getJson<{ hosts?: { host: string; cert: string; grant_gen: number | null; revoked: boolean; expired_ms: number | null }[] }>("/api/fleet/v1/hosts");
+  const off = (r.status === 200 && Array.isArray(r.body?.hosts) ? r.body!.hosts! : []).filter((h) => !h.revoked && h.expired_ms === null && !h.grant_gen && typeof h.cert === "string");
+  if (!off.length) return;
+  const c = fleetCore();
+  into.append(el("h2", "Machines with notebooks and terminals off"));
+  for (const h of off) {
+    let name = "a machine";
+    try { const b = c.parseCanonical(new TextEncoder().encode(h.cert))?.body; if (typeof b?.name === "string" && b.name) name = b.name; } catch { continue; }
+    const row = el("div");
+    const go = el("button", "Turn on notebooks and terminals");
+    row.append(el("p", `${name}: notebooks and terminals are off.`), go);
+    into.append(row);
+    go.onclick = async () => {
+      go.disabled = true;
+      try {
+        const now = await session();
+        if (!now || now.account !== s.account) { say("You're no longer signed in with this account. Reload the page."); return; }
+        if (!fresh(now)) { go.remove(); row.append(reauthLink("Turning them on needs a recent sign-in.")); return; }
+        s = now;
+        say("Checking your fleet…");
+        const t = await turnOn(now, f, h.cert, 1);
+        say(t.text);
+        if (t.ok) row.remove(); else go.disabled = false;
+      } catch (e) { say(`Not turned on: ${msg(e)}`); go.disabled = false; }
+    };
+  }
+}
+
+/** The machines-with-no-grant list in `into`, drawn again (a pairing that most likely went through shows up there). */
+function refreshMachines(s: Session, f: Fleet, into: HTMLElement) {
+  while (into.firstChild) into.firstChild.remove();
+  void machinesWithoutGrant(s, f, into).catch(() => { /* (a convenience: the form works without it) */ });
+}
 
 function approveScreen(s: Session, f: Fleet) {
   clear();
@@ -308,7 +372,9 @@ function approveScreen(s: Session, f: Fleet) {
   label.append(input);
   const find = el("button", "Find the machine");
   const found = el("div");
-  app.append(label, find, found);
+  const machines = el("div");
+  app.append(label, find, found, machines);
+  refreshMachines(s, f, machines);
   // (the card's one button copies the code and opens this page: the field is focused, so the person pastes and presses
   //  Enter; the code still never travels in a URL)
   input.focus();
@@ -319,9 +385,14 @@ function approveScreen(s: Session, f: Fleet) {
     try {
       // (the code in the POST body only, never in a URL)
       const r = await fetch("/api/fleet/v1/pairings/lookup", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: input.value }) });
-      if (r.status === 404) { say(unconfirmed.size ? PROBABLY_DONE : "No machine is waiting for that code. Check it, or start the pairing again on the machine."); return; }
+      if (r.status === 404) {
+        say(unconfirmed.size ? PROBABLY_DONE : "No machine is waiting for that code. Check it, or start the pairing again on the machine.");
+        // (most likely approved already: its "Turn on notebooks and terminals" is in the list, read again)
+        if (unconfirmed.size) refreshMachines(s, f, machines);
+        return;
+      }
       if (!r.ok) { say(`The lookup failed (${r.status}).`); return; }
-      await showHost(s, f, (await r.json()) as PairLookup, found);
+      await showHost(s, f, (await r.json()) as PairLookup, found, () => refreshMachines(s, f, machines));
     } catch (e) {
       say(`The lookup failed: ${msg(e)}`);
     } finally { find.disabled = false; }
@@ -330,7 +401,7 @@ function approveScreen(s: Session, f: Fleet) {
 
 /** The waiting host: its name and its fingerprint recomputed from its keys, beside "compare with the GPU card", then
  * the Approve button. Nothing is signed before the click; approveHostPair checks the lookup again itself. */
-async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElement) {
+async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElement, refresh: () => void = () => {}) {
   const c = fleetCore();
   let full: Uint8Array;
   try { full = await c.hostFingerprint(lookup.host, c.unb64(lookup.sign_key, 32), c.unb64(lookup.enc_key, 32)); } catch { say("That machine's keys aren't valid: not approved."); return; }
@@ -355,10 +426,21 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
       const td = new TextDecoder();
       let r: { status: number; error: string | null };
       try { r = await post("/api/fleet/v1/pairings/approve", s, JSON.stringify({ pairing: lookup.pairing, approval: td.decode(a.approval), cert: td.decode(a.cert) })); } catch { r = { status: 0, error: null }; }
-      if (r.status === 200) { unconfirmed.delete(lookup.pairing); say(`Approved: ${a.name} is now one of your machines.`); return; }
+      if (r.status === 200) {
+        unconfirmed.delete(lookup.pairing);
+        say(`Approved: ${a.name} is now one of your machines. Turning on its notebooks and terminals…`);
+        // (at once, under the same fresh sign-in: the new host's first grant, gen 1)
+        let t: { ok: boolean; text: string };
+        try { t = await turnOn(s, f, td.decode(a.cert), 1); } catch (e) { t = { ok: false, text: `Notebooks and terminals not turned on: ${msg(e)}` }; }
+        say(t.ok ? `Approved: ${a.name} is now one of your machines, with notebooks and terminals on.` : `Approved: ${a.name} is now one of your machines. ${t.text}`);
+        // (not turned on: the list offers the button to try again)
+        if (!t.ok) refresh();
+        return;
+      }
       // (no answer: the server may have paired it (the Codex review, #7); the machine's own screen says)
-      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); say(UNCONFIRMED); ok.disabled = false; return; }
-      if (unconfirmed.has(lookup.pairing) && (r.status === 404 || r.error === "approval_used" || r.error === "replay")) { say(PROBABLY_DONE); return; }
+      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); say(UNCONFIRMED); ok.disabled = false; refresh(); return; }
+      // (most likely approved by the lost one: the machine's "Turn on notebooks and terminals" is offered in the list (Codex #7863, #4))
+      if (unconfirmed.has(lookup.pairing) && (r.status === 404 || r.error === "approval_used" || r.error === "replay")) { say(PROBABLY_DONE); refresh(); return; }
       say(`Not approved: the server refused (${r.error ?? r.status}).`); ok.disabled = false;
     } catch (e) {
       say(`Not approved: ${msg(e)}`);
