@@ -687,6 +687,10 @@ asfarray = _removed_alias(_asfarray, "asfarray", "np.asarray(a, dtype=float)")
 def _contiguous(a, forward):
     # (each axis's stride is the item size times the sizes of the axes after
     # it, C order, or before it, Fortran order; axes of size 1 don't matter)
+    # (an array with no elements is both C and F contiguous, whatever its
+    # strides, as NumPy's flags)
+    if a.size == 0:
+        return True
     step = a.itemsize
     axes = list(zip(a.shape, a.strides))
     for n, st in (axes if forward else reversed(axes)):

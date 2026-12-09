@@ -2471,6 +2471,35 @@ newBuiltinModule("_nplinalg", (m) => {
     }
     return out(X, [n, r]);
   });
+  // One of rcond's triangular solves with lu_factors' packed factors of a square A, as lib/_matlab.py _tri_solve
+  // computes it: x[i] = (x[i] - dot) / diagonal, each dot summed in order from 0 (as numpy's 1-D dot here).
+  // `kind`: 0 L \\ x (L's unit diagonal), 1 U \\ x, 2 U' \\ x, 3 L' \\ x.
+  fn("lu_tri", (lu: NDArray, b: NDArray, kind: any) => {
+    const [n] = dims(lu), k = Number(kind);
+    if (b.ndim !== 1 || b.shape[0] !== n) raise(T.ValueError, "lu_tri: x must have as many elements as the factors' rows");
+    // (the factors read in place where they are contiguous float64, as lu_factors returns them; x's copy)
+    work(n * n + 2 * n, "lu_tri");
+    const F = view(lu), x = Float64Array.from(ascontig(b.dt.name === "float64" ? b : npcopy(b, F64())).data.subarray(0, n));
+    // (M's element (i, c): L or U itself, or its transpose)
+    const M = k >= 2 ? (i: number, c: number) => F[c * n + i] : (i: number, c: number) => F[i * n + c];
+    const unit = k === 0 || k === 3;
+    if (k === 0 || k === 2) {
+      for (let i = 0; i < n; i++) {
+        if ((i & 15) === 15) pollInterrupt();
+        let s = 0;
+        for (let c = 0; c < i; c++) s += M(i, c) * x[c];
+        x[i] = (x[i] - s) / (unit ? 1 : M(i, i));
+      }
+    } else {
+      for (let i = n - 1; i >= 0; i--) {
+        if ((i & 15) === 15) pollInterrupt();
+        let s = 0;
+        for (let c = i + 1; c < n; c++) s += M(i, c) * x[c];
+        x[i] = (x[i] - s) / (unit ? 1 : M(i, i));
+      }
+    }
+    return out(x, [n]);
+  });
   fn("inv", (a: NDArray) => {
     // (as det's, and the identity, the solution and the output)
     // (on engine/nd, at most as many: A as contiguous float64, A, the identity, the work and its scratch in the

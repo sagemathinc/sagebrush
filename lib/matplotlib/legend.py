@@ -21,10 +21,24 @@ _OUTSIDE_LOCS = ("upper left", "upper center", "upper right", "right upper", "ri
                  "lower right", "lower center", "lower left", "left lower", "left center", "left upper")
 
 
+def _title_size(prop, default):
+    """The title's size in points from font properties prop (a dict; only
+    its 'size' is in Sagebrush), default (a size, or None for
+    rcParams["font.size"]) where prop has none."""
+    from matplotlib.text import _font_size
+    if not isinstance(prop, dict):
+        raise NotImplementedError("a legend title's font properties other than a dict are not in Sagebrush yet")
+    if set(prop) - {"size"}:
+        # (font properties other than the size: refused, rather than drawn without them)
+        raise NotImplementedError("a legend title's font properties %s are not in Sagebrush yet"
+                                  % ", ".join(sorted(map(str, set(prop) - {"size"}))))
+    return _font_size(prop["size"] if "size" in prop else default)
+
+
 class Legend:
     """The legend of an Axes."""
 
-    def __init__(self, parent, handles, labels, *, loc=None, title=None, fontsize=None):
+    def __init__(self, parent, handles, labels, *, loc=None, title=None, fontsize=None, title_fontsize=None):
         """Legend(parent, handles, labels), as matplotlib's: an entry for each handle (what plot, bar... returned)
         with its label, each artist as it is now; parent an Axes or a Figure.  As matplotlib's, it isn't the
         parent's legend (get_legend()), and remove() refuses it."""
@@ -52,18 +66,20 @@ class Legend:
         else:
             loc = _legend_loc(loc)
         size = _font_size(fontsize if fontsize is not None else rcParams.get("legend.fontsize", "medium"))
-        self._init(parent, entries, None if title is None else str(title), loc, None, None, size)
+        # (the title's size: title_fontsize, else rcParams["legend.title_fontsize"] (None: rcParams["font.size"]))
+        tsize = _font_size(title_fontsize if title_fontsize is not None else rcParams.get("legend.title_fontsize"))
+        self._init(parent, entries, None if title is None else str(title), loc, None, None, size, tsize)
         self._attached = False
 
     @classmethod
-    def _make(cls, ax, entries, title=None, loc=None, anchor=None, pad=None, fontsize=None):
+    def _make(cls, ax, entries, title=None, loc=None, anchor=None, pad=None, fontsize=None, title_fontsize=None):
         # (the Legend Axes.legend makes, from (primitive, label) pairs it has checked)
         leg = cls.__new__(cls)
-        leg._init(ax, entries, title, loc, anchor, pad, fontsize)
+        leg._init(ax, entries, title, loc, anchor, pad, fontsize, title_fontsize)
         leg._attached = True
         return leg
 
-    def _init(self, ax, entries, title, loc, anchor, pad, fontsize):
+    def _init(self, ax, entries, title, loc, anchor, pad, fontsize, title_fontsize):
         self._ax = ax
         self._fontsize = fontsize  # (the entries' size in points; None the default)
         self._entries = [list(e) for e in entries]
@@ -79,7 +95,10 @@ class Legend:
         if fontsize is not None:
             for t in self._texts:
                 t._size = float(fontsize)
-        self._title_text = Text._bound(lambda: self._title or "", self.set_title)
+        # (the title's size its own: set_title(prop=...) or get_title().set_fontsize(), drawn at it)
+        self._title_text = Text._bound(lambda: self._title or "", self.set_title, own=("fontsize",))
+        if title_fontsize is not None:
+            self._title_text._size = float(title_fontsize)
         from matplotlib.pyplot import _handle_artist
         self._handles = [_handle_artist(p) for p, _ in self._entries]
 
@@ -92,8 +111,13 @@ class Legend:
         return self._title_text
 
     def set_title(self, title, prop=None):
-        """Set the title ('' or None for none)."""
+        """Set the title ('' or None for none); prop, a dict of its font
+        properties ({'size': ...}: points or a named size; a prop without one
+        the default size, as matplotlib's FontProperties)."""
+        # (the title set before prop is read: a prop refused leaves the new title at the size it had, as matplotlib's)
         self._title = None if title is None or title == "" else str(title)
+        if prop is not None:
+            self._title_text._size = _title_size(prop, None)
 
     def get_visible(self):
         return self._visible
@@ -121,7 +145,8 @@ class Legend:
         # (the panel options the Axes draws this legend with)
         o = {"legend": self._visible, "legend_entries": [tuple(e) for e in self._entries]}
         for k, v in (("legend_title", self._title), ("legend_loc", self._loc), ("legend_anchor", self._anchor),
-                     ("legend_pad", self._pad), ("legend_fontsize", self._fontsize)):
+                     ("legend_pad", self._pad), ("legend_fontsize", self._fontsize),
+                     ("legend_title_fontsize", self._title_text.get_fontsize())):
             if v is not None:
                 o[k] = v
         return o
