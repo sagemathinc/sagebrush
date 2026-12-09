@@ -89,6 +89,7 @@ assert _matlab.det_(np.ascontiguousarray(matrix(20, 20, "subnormal").T)) == 1e-3
 print("ok det below 256 rows: the sign times the diagonal in order, 0 when singular, 1e-309 at a subnormal pivot")
 
 # from 256 rows: engine/nd's blocked LU, the row order and det's sign exact, the factors within 1e-13
+worst = 0.0
 for n in (256, 300):
     M = matrix(n, n, "uniform")
     x = np.ascontiguousarray(M.T)
@@ -102,7 +103,12 @@ for n in (256, 300):
     assert np.sign(d0) == np.sign(d1), n
     for a, b in ((L1, L0), (U1, U0)):
         assert np.linalg.norm(a - b) / np.linalg.norm(b) <= 1e-13, n
-print("ok lu from 256 rows: the row order and det's sign exact, the factors within 1e-13 normwise")
+    # (and the backward error, in MATLAB's orientation: norm(P*A - L*U, 1) / (n * eps * norm(A, 1)) below 10)
+    L, U, P = [_matlab._mat(v) for v in _matlab.lu_(3, x)]
+    be = np.max(np.sum(np.abs(P @ M - L @ U), axis=0)) / (n * 2.0 ** -52 * np.max(np.sum(np.abs(M), axis=0)))
+    worst = max(worst, be)
+    assert be < 10, (n, be)
+print("ok lu from 256 rows: the row order and det's sign exact, the factors within 1e-13 normwise, backward error below 10 (worst %.3f)" % worst)
 
 # eigs' shift-invert on the engine's factors: the eigenvalues nearest sigma of a 40-by-40 tridiagonal
 n = 40
