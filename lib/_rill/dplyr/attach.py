@@ -105,11 +105,13 @@ def select_(sess, call, args):
         raise RlangError(err.message, call, "select")
     keep = groups.group_vars_of(data)
     if keep:
-        # (a grouped tibble keeps its grouping columns, first, and says which it added)
+        # (a grouped tibble keeps its grouping columns, first, and says which it added; a renamed one is grouped
+        # under its new name)
         missing = [k for k in keep if names.index(k) not in [i for _, i in chosen]]
         if missing:
             sess.write_err("Adding missing grouping variables: %s\n" % ", ".join("`%s`" % k for k in missing))
             chosen = [(k, names.index(k)) for k in missing] + chosen
+        keep = [next(new for new, i in chosen if i == names.index(k)) for k in keep]
     out = like(data, [(new, cols[i][1]) for new, i in chosen], nrow_of(data))
     return groups.regroup(out, keep) if keep else out
 

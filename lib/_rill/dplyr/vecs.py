@@ -168,11 +168,44 @@ def _nth_args(args, call, fn, takes_n):
             x = RVector(x.type, keep, {a: v for a, v in (x.attrs or {}).items() if a != "names"} or None)
     default = vals.get("default")
     default = None if default is NULL else default
-    # (default's size is checked whether or not it is used)
+    # (default's size is checked whether or not it is used, and it is cast to x's type)
     if default is not None and (not isinstance(default, (RVector, RList)) or len(default.data) != 1):
         size = len(default.data) if isinstance(default, (RVector, RList)) else 0
         raise RlangError("`default` must have size 1, not size %d." % size, call, fn)
+    if default is not None:
+        default = _cast_default(default, x, call, fn)
     return x, vals.get("n"), default
+
+
+_NUM = {"logical": 0, "integer": 1, "double": 2}
+
+
+def _cast_default(d, x, call, fn):
+    """default cast to x's type, as vctrs casts it: a widening cast, or a whole double to integer; a lossy one
+    is vctrs' error."""
+    if isinstance(x, RList) or isinstance(d, RList):
+        raise NotSupported("%s(default =) with a list" % fn)
+    if (x.attrs and "class" in x.attrs) or (d.attrs and "class" in d.attrs):
+        raise NotSupported("%s(default =) with a classed vector" % fn)
+    if d.type == x.type:
+        return RVector(d.type, list(d.data))
+    if d.type in _NUM and x.type in _NUM:
+        v = d.data[0]
+        if v is None:
+            return RVector(x.type, [None])
+        if _NUM[d.type] <= _NUM[x.type]:
+            return RVector(x.type, [float(v) if x.type == "double" else int(v)])
+        if x.type == "integer" and isinstance(v, float) and math.isfinite(v) and v == math.trunc(v) \
+                and abs(v) < 2 ** 31:
+            return RVector("integer", [int(v)])
+        if x.type == "logical" and v in (0, 1):
+            return RVector("logical", [bool(v)])
+        raise RlangError("Can't convert from `default` <%s> to `x` <%s> due to loss of precision.\n\u2022 Locations: 1"
+                         % ({"double": "double", "integer": "integer"}[d.type],
+                            {"integer": "integer", "logical": "logical"}[x.type]), call, "nth")
+    if {d.type, x.type} <= {"logical", "integer", "double", "character"}:
+        raise RlangError("Can't convert `default` <%s> to match type of `x` <%s>." % (d.type, x.type), call, "nth")
+    raise NotSupported("%s(default =) of another type than x" % fn)
 
 
 def first_(sess, call, args):

@@ -119,6 +119,36 @@
    "status": 0,
    "stderr": "",
    "stdout": " int NA\n chr NA\n num NA\n num 2\n num 9\n int 5\n int NA\n Factor w/ 2 levels \"x\",\"y\": 2\n[1] \"2024-01-02\"\n num 1\nCan't convert from `n` <double> to <integer> due to loss of precision.\n• Locations: 1 \n`default` must have size 1, not size 2. \n[1] 1\n"
+  },
+  {
+   "id": "group-keys-na-nan-distinct",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1\n# A tibble: 3 × 2\n      g     n\n  <dbl> <int>\n1     1     1\n2   NaN     2\n3    NA     1\n    g n\n1   1 1\n2 NaN 2\n3  NA 1\n"
+  },
+  {
+   "id": "summarise-replaces-grouping-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n  g         n\n  <chr> <int>\n1 z         2\n2 z         1\n# A tibble: 3 × 3\n  g         h     s\n  <chr> <dbl> <int>\n1 a        10     1\n2 a        20     3\n3 b        10     2\n"
+  },
+  {
+   "id": "empty-grouped-summarise-mutate",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 0 × 2\n# ℹ 2 variables: g <chr>, s <int>\n# A tibble: 0 × 3\n# Groups:   g [0]\n# ℹ 3 variables: g <chr>, v <int>, w <dbl>\n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <chr>, v <int>\n# A tibble: 0 × 2\n# ℹ 2 variables: g <chr>, nn <int>\n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <chr>, n <int>\n# A tibble: 0 × 2\n# ℹ 2 variables: g <chr>, n <int>\n"
+  },
+  {
+   "id": "select-renames-grouping-column",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 2\n# Groups:   h [2]\n  h         v\n  <chr> <int>\n1 a         1\n2 b         2\n[1] \"h\"\n# A tibble: 2 × 1\n# Groups:   h [2]\n  h    \n  <chr>\n1 a    \n2 b    \n"
+  },
+  {
+   "id": "first-last-nth-default-cast",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int 9\n int 9\n logi TRUE\n[1] 1\nCan't convert from `default` <double> to `x` <integer> due to loss of precision.\n• Locations: 1 \nCan't convert `default` <character> to match type of `x` <integer>. \nCan't convert `default` <double> to match type of `x` <character>. \n"
   }
  ],
  "file": "rill-tests/dplyr/test_3.R",

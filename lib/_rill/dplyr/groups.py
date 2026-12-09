@@ -36,17 +36,20 @@ def group_vars_of(df):
 
 
 def _sort_key(col):
-    """Each row's key for grouping and sorting: (is NA, value), strings by their bytes (the C locale)."""
+    """Each row's key for grouping and sorting: (rank, value), rank 0 for a value, 1 for NaN and 2 for NA (NaN and
+    NA are distinct keys, NaN first, as dplyr groups and counts them); strings by their bytes (the C locale)."""
     if is_factor(col):
-        return [(True, 0) if c is None else (False, c) for c in col.data]
+        return [(2, 0) if c is None else (0, c) for c in col.data]
     if not isinstance(col, RVector) or col.type not in ("character", "double", "integer", "logical"):
         raise NotSupported("grouping by a column of this type")
     out = []
     for v in col.data:
-        if v is None or (isinstance(v, float) and v != v):
-            out.append((True, 0))
+        if v is None:
+            out.append((2, 0))
+        elif isinstance(v, float) and v != v:
+            out.append((1, 0))
         else:
-            out.append((False, v.encode("utf-8") if col.type == "character" else v))
+            out.append((0, v.encode("utf-8") if col.type == "character" else v))
     return out
 
 
@@ -139,6 +142,11 @@ def _same_class(a, b):
     return (la is None) == (lb is None) and (la is None or list(la.data) == list(lb.data))
 
 
+def _empty_of(v):
+    """A zero-length vector of v's type and class (a value computed on no rows)."""
+    return RVector(v.type, [], {k: a for k, a in (v.attrs or {}).items() if k != "names"} or None)
+
+
 def _plain(v, what):
     if v is NULL:
         raise NotSupported("a %s value of NULL" % what)
@@ -188,6 +196,16 @@ def grouped_mutate(sess, call, data, dots):
         if col in names:
             raise NotSupported("mutate() of a grouping variable")
         parts = []
+        if not groups:
+            # (no groups, no rows: the value on no rows gives the column's type, as dplyr evaluates it)
+            v = evaluate(sess, Mask([(k, take(full[k], [])) for k in order], 0), e, "mutate", call, name)
+            if v is NULL:
+                parts = None
+            else:
+                full[col] = _empty_of(_plain(v, "mutate()"))
+                if col not in order:
+                    order.append(col)
+                continue
         for label, rows in groups:
             mask = Mask([(k, take(full[k], rows)) for k in order], len(rows))
             v = evaluate(sess, mask, e, "mutate", call, name, group=label)
@@ -299,7 +317,7 @@ def n_distinct_(sess, call, args):
     seen = set()
     for i in range(size):
         key = tuple(_sort_key(v)[i if len(v.data) > 1 else 0] for v in vecs)
-        if na_rm and any(k[0] for k in key):
+        if na_rm and any(k[0] != 0 for k in key):
             continue
         seen.add(key)
     return RVector("integer", [len(seen)])
@@ -372,9 +390,17 @@ def summarise_steps(sess, call, args):
     groups = groups_of(data)
     masks = [Mask([(k, take(c, rows)) for k, c in cols], len(rows)) for _, rows in groups]
     out = []
+    if not groups:
+        # (no groups: each value on no rows gives its column's type)
+        empty = Mask([(k, take(c, [])) for k, c in cols], 0)
     for name, e in exprs:
         col = name if name is not None else deparse_arg(e)
         parts = []
+        if not groups:
+            v = _plain(evaluate(sess, empty, e, "summarise", call, name), "summarise()")
+            empty.set(col, v)
+            out = [(k, c) for k, c in out if k != col] + [(col, _empty_of(v))]
+            continue
         for (label, rows), mask in zip(groups, masks):
             v = _plain(evaluate(sess, mask, e, "summarise", call, name, group=label), "summarise()")
             if len(v.data) != 1:
@@ -388,7 +414,9 @@ def summarise_steps(sess, call, args):
                                                                       len(groups)))]
     firsts = [rows[0] if rows else None for _, rows in groups]
     by_name = dict(cols)
-    keys = [(k, take(by_name[k], firsts)) for k in names]
+    # (an argument naming a grouping variable replaces that key column in place, as dplyr does)
+    made = dict(out)
+    keys = [(k, made[k] if k in made else take(by_name[k], firsts)) for k in names]
     result = keys + [(k, c) for k, c in out if k not in names]
     n = len(groups)
     if not names:
