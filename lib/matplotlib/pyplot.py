@@ -2303,6 +2303,14 @@ class Axes:
                 clim = (nrm.vmin, nrm.vmax)
             else:
                 colors = ["none" if isinstance(v, str) and v.lower() == "none" else _css_own_alpha(v) for v in carr]
+                # (an alpha per point: as many as the colors, or one color for them all, as matplotlib's to_rgba_array
+                # checks it on the colors as given, before one is repeated for every point)
+                if alpha is not None and not isinstance(alpha, (int, float)):
+                    k = len(_rgba_list(c))
+                    a_n = np.asarray(alpha.tolist() if isinstance(alpha, memoryview) else list(alpha)).size
+                    if k != 1 and a_n != k:
+                        raise ValueError("The number of colors must match the number of alpha values if there are more "
+                                         "than one of each.")
                 if not colors:
                     # (no colors at all (c=[]): no point painted, as matplotlib's empty facecolors; an edge color given
                     # still outlines each, unfilled)

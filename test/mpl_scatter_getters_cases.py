@@ -243,3 +243,12 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# alpha per point with listed colors: as many as the colors, or one color for them all (#4079)
+for kw in (dict(c=["red", "blue"], alpha=[0.4]), dict(c=["red", "blue"], alpha=[0.4, 0.5, 0.6]),
+           dict(c=[(1, 0, 0), (0, 0, 1)], alpha=np.array([0.4])), dict(c=np.array(["red", "blue"]), alpha=[0.4]),
+           dict(c=np.array(["red", "blue"]), alpha=[0.25, 0.75]), dict(c=["red"], alpha=[0.25, 0.75]),
+           dict(c="red", alpha=[0.25, 0.5, 0.75])):
+    try:
+        print("alpha count", rows(ax.scatter([1, 2], [3, 4], **kw).get_facecolors()))
+    except ValueError as e:
+        print("alpha count", type(e).__name__, e)
