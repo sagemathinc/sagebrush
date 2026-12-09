@@ -417,9 +417,32 @@ test("B1307 last round (#5473) 4, 5, 6: a trailing comma, a 140000-item block li
 test("B1307 #5507: {numref} to a captionless figure, which has no number, is not a link", () => {
   const { html } = one("```{figure} x.png\n:name: no-caption\n```\n\n{numref}`no-caption` and {numref}`Fig %s <no-caption>`.\n", 4);
   assert.doesNotMatch(html, /myst-ref"/);
-  assert.equal([...html.matchAll(/<span class="myst-ref-missing">no-caption \(no number: a figure without a caption\)<\/span>/g)].length, 2);
+  assert.match(html, /<span class="myst-ref-missing">no-caption \(no number\)<\/span> and <span class="myst-ref-other">Fig %s<\/span>/);
   // ({ref} to it still links, by its label)
   assert.match(one("```{figure} x.png\n:name: no-caption\n```\n\n{ref}`no-caption`.\n").html, /data-myst-ref="no-caption">no-caption<\/a>/);
+});
+
+test("B1307 #5507 review: an unnumbered table or figure's {numref}: its own text kept, aliases, image captions, two chapters", async () => {
+  // (an explicit title as text; an untitled table; no claim that a caption is missing)
+  const a = one("```{figure} x.png\n:name: overview\n```\n\n```{table}\n:name: t\n| a |\n|---|\n| 1 |\n```\n\n{numref}`the overview <overview>`, {numref}`t`.\n", 1).html;
+  assert.match(a, /<span class="myst-ref-other">the overview<\/span>, <span class="myst-ref-missing">t \(no number\)<\/span>/);
+  // (two targets on consecutive lines above it both name it)
+  const b = one("(first-alias)=\n(second-alias)=\n```{figure} x.png\n```\n\n{numref}`first-alias`, {numref}`second-alias`.\n", 1);
+  assert.equal(b.idx.labels.get("first-alias")?.kind, "figure");
+  assert.doesNotMatch(b.html, /myst-ref"/);
+  const b2 = one("(first-alias)=\n(second-alias)=\n```{figure} x.png\nCap.\n```\n\n{numref}`first-alias`, {numref}`second-alias`.\n", 1).html;
+  assert.equal(b2.match(/>Fig\. 1\.1<\/a>/g)?.length, 2, b2);
+  // (a caption that is only a picture has no text, its alt text not counted, as Sphinx reads it: no number; the next
+  // figure is the first)
+  const c = one("```{figure} x.png\n:name: diagram\n![Key](k.png)\n```\n\n```{figure} y.png\n:name: next\nNext.\n```\n\n{numref}`diagram`, {numref}`next`.\n", 1);
+  assert.equal(c.idx.labels.get("diagram")?.number, undefined);
+  assert.match(c.html, /<span class="myst-ref-missing">diagram \(no number\)<\/span>, <a href="#" class="myst-ref" data-myst-ref="next">Fig\. 1\.1<\/a>/);
+  // (a label in two chapters, the first's unnumbered: still said so)
+  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n";
+  const book = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n```{figure} x.png\n:name: reused\n```\n", "b.md": MYST_FM + "# B\n```{figure} y.png\n:name: reused\nCap.\n```\n" }, "intro.ipynb");
+  const text = "{numref}`reused`.\n";
+  const d = render(text, { myst: hook(buildIndex([{ id: "i", text }], 0), "i", undefined, book) });
+  assert.match(d, /<span class="myst-ref-missing">reused \(no number\)<\/span><span class="myst-note"> \(label in two chapters\)<\/span>/);
 });
 
 test("B1307 last round (#5473) 8: a comment after a key, and block scalars", async () => {
