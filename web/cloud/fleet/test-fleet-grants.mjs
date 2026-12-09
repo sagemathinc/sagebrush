@@ -255,6 +255,8 @@ async function world() {
     ["at another gen", () => transferOf(f, X, A, B, gB, { gen: 2 }), "stale_generation"],
     ["to another host than the grant's", () => transferOf(f, X, A, { ...C, fingerprint: C.fingerprint }, gB), "not_granted"],
     ["a sign-in 15 minutes and 1 ms old", () => transferOf(f, X, A, B, gB, { auth_time_ms: NOW - 900_001 }), "stale_auth"],
+    // (the future side is the 5-minute clock skew, AUTH_SKEW_MS, not the 15-minute age)
+    ["a sign-in time 5 minutes and 1 ms ahead", () => transferOf(f, X, A, B, gB, { auth_time_ms: NOW + 300_001 }), "stale_auth"],
     ["at not_after_ms", () => transferOf(f, X, A, B, gB, { at_ms: NOW - 1000, not_after_ms: NOW }), "grant_expired"],
     ["at_ms more than 5 minutes ahead", () => transferOf(f, X, A, B, gB, { at_ms: NOW + 300_001, not_after_ms: NOW + 600_000, auth_time_ms: NOW }), "grant_expired"],
     ["living over 10 minutes", () => transferOf(f, X, A, B, gB, { not_after_ms: NOW + 600_001 }), "bad_form"],

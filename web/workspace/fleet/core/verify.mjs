@@ -15,9 +15,10 @@ import { checkNetworks } from "./host-message.mjs";
 const B32 = "abcdefghijklmnopqrstuvwxyz234567";
 const TEN_MIN = 10 * 60_000;
 const SEVEN_DAYS = 7 * 24 * 3600_000;
-// (a signed write's sign-in age: 15 minutes, cocalc-ai's default fresh-auth window; William, Dec 9 2026. The service
-//  checks it, hosts and apps can't know it)
-const AUTH_MS = 15 * 60_000;
+// (a signed write's sign-in: at most AUTH_MAX_AGE_MS old, 15 minutes, cocalc-ai's default fresh-auth window (William,
+//  Dec 9 2026), and at most AUTH_SKEW_MS, the clock skew, ahead. The service checks it; hosts and apps can't know it)
+const AUTH_MAX_AGE_MS = 15 * 60_000;
+const AUTH_SKEW_MS = 5 * 60_000;
 
 // ---- fingerprints (§2.2, §3.1): computed by every verifier, never taken from the object
 
@@ -68,7 +69,7 @@ function inForce(body, now) {
 }
 
 function freshAuth(ctx, body) {
-  if (ctx.checkAuthTime && !(ctx.now - body.auth_time_ms <= AUTH_MS && body.auth_time_ms <= ctx.now + AUTH_MS)) refuse("stale_auth");
+  if (ctx.checkAuthTime && !(ctx.now - body.auth_time_ms <= AUTH_MAX_AGE_MS && body.auth_time_ms <= ctx.now + AUTH_SKEW_MS)) refuse("stale_auth");
 }
 
 // ---- bound keys (device-binding-and-browser-channel-d1.md §2, "Using a bound key"): a record signed by the
@@ -385,7 +386,7 @@ export async function verifyHostOp(bytes, ctx) {
   if (o.gen !== ctx.currentGen) refuse("stale_generation");
   if (o.not_after_ms - o.at_ms > TEN_MIN || o.not_after_ms <= o.at_ms) refuse("bad_form", "an op lives at most 10 minutes");
   if (ctx.now < o.at_ms - 5 * 60_000 || ctx.now >= o.not_after_ms) refuse("grant_expired");
-  // (resume and delete need a sign-in under AUTH_MS (15 minutes) old, §3.2: the body has no auth_time, so the service checks the
+  // (resume and delete need a sign-in under AUTH_MAX_AGE_MS (15 minutes) old, §3.2: the body has no auth_time, so the service checks the
   // submitting session's own sign-in time, ctx.sessionAuthTimeMs; hosts can't know it and don't check)
   if (WIDENING_OPS.has(o.op) && ctx.checkAuthTime) freshAuth(ctx, { auth_time_ms: ctx.sessionAuthTimeMs });
   if (ctx.seenOp(o.op_id)) refuse("replay", "this op_id has run");
@@ -408,7 +409,7 @@ export async function verifyRevocation(bytes, ctx) {
 export async function verifyApproval(bytes, ctx) {
   const env = await openByDevice(bytes, ctx, "sb.approval.v1", "approval");
   const a = env.body;
-  // (pairing a host changes the fleet's shape: a sign-in under AUTH_MS (15 minutes) old, checked by the service, R1. Other
+  // (pairing a host changes the fleet's shape: a sign-in under AUTH_MAX_AGE_MS (15 minutes) old, checked by the service, R1. Other
   // approvals need only a live session; their auth_time is recorded, §3.2)
   if (a.kind === "host-pair") freshAuth(ctx, a);
   if (a.subject_hash !== (await sha256b64(enc(canonText(a.subject))))) refuse("approval_mismatch", "the subject's hash");

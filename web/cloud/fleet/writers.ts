@@ -70,7 +70,7 @@ export const HOSTS_MAX = 64;
  */
 export const HOST_ROWS_MAX = 256;
 
-/** How far an entry's at_ms may be from the service's clock (5 minutes, as the core's sign-in window, AUTH_MS). */
+/** How far an entry's at_ms may be from the service's clock (5 minutes, the clock skew; AUTH_SKEW_MS bounds a sign-in's the same way). */
 export const ENTRY_SKEW_MS = 300_000;
 /** A browser binding's longest life (SEC B9, Dec 8 2026: rebinding is one click). The core allows 30 days. */
 export const BIND_MAX_MS = 7 * 24 * 3600_000;
@@ -228,9 +228,12 @@ export interface Pair { transfer: string; receipt: string }
 export type GrantResult = { ok: true; gen: number; reapply: boolean; replayed: boolean; pairs: Pair[] } | { refused: string };
 
 const TEN_MIN = 600_000, WINDOW_MS = 300_000;
-/** A signed write's sign-in is fresh this long (ms): the core's AUTH_MS (its freshAuth), which it doesn't export.
- * 15 minutes, cocalc-ai's default fresh-auth window (William, Dec 9 2026); test-fleet-auth-window.mjs keeps every copy equal. */
-export const AUTH_MS = 900_000;
+/** A signed write's sign-in is fresh this long (ms): the core's AUTH_MAX_AGE_MS (its freshAuth), which it doesn't export.
+ * 15 minutes, cocalc-ai's default fresh-auth window (William, Dec 9 2026). Served to the signer page as fresh_ms. */
+export const AUTH_MAX_AGE_MS = 900_000;
+/** How far ahead of the service's clock a sign-in time may be (ms): the core's AUTH_SKEW_MS, the 5-minute clock skew.
+ * test-fleet-auth-window.mjs keeps every copy of both equal. */
+export const AUTH_SKEW_MS = 300_000;
 /** §1.8: agents in one grant, so transfers in one request. */
 export const TRANSFERS_MAX = 64;
 /** The stored result's bytes (the JSON of its receipt pairs): the migration's CHECK is the same bound. */
@@ -286,7 +289,7 @@ export async function applyGrant(db: D1, core: WriterCore, input: { fleet: strin
       const b = (await core.verifyAgentTransfer(t.bytes, ctx)).body;
       if (b.not_after_ms <= b.at_ms || b.not_after_ms - b.at_ms > TEN_MIN) core.refuse("bad_form", "a transfer lives at most 10 minutes");
       if (now < b.at_ms - WINDOW_MS || now >= b.not_after_ms) core.refuse("grant_expired");
-      if (!(now - b.auth_time_ms <= AUTH_MS && b.auth_time_ms <= now + AUTH_MS)) core.refuse("stale_auth");
+      if (!(now - b.auth_time_ms <= AUTH_MAX_AGE_MS && b.auth_time_ms <= now + AUTH_SKEW_MS)) core.refuse("stale_auth");
       if (moved.has(b.agent)) core.refuse("bad_form", "one agent moved twice in one request");
       moved.add(b.agent);
       if (nonces.has(b.nonce)) replayInRequest = true;

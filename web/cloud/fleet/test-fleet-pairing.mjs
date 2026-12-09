@@ -617,10 +617,10 @@ for (const order of ["B-first", "A-first"]) {
   ok(a.r.status === 401 && a.r.json?.error === "stale_auth" && (await certs(a.g.h)) === 0, "T-4: the sign-in passes 15 minutes old before the claim: stale_auth", a.r.json);
   const at = await go({ at: NOW, auth: NOW - 899_999 }, 1);
   ok(at.r.status === 200, "T-4: its twin: certified", at.r.json);
-  // (the checks' own sample still decides first: a sign-in time more than 15 minutes ahead at the checks is refused there,
-  // though it would be within 15 minutes of the later claim)
-  const ahead = await go({ at: NOW, auth: NOW + 900_001 }, 2);
-  ok(ahead.r.status === 401 && ahead.r.json?.error === "stale_auth" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 15 min + 1 ms ahead at the checks: stale_auth, before the claim", ahead.r.json);
+  // (the checks' own sample still decides first: a sign-in time more than the 5-minute skew ahead at the checks is refused
+  // there, though it would be within it at the later claim)
+  const ahead = await go({ at: NOW, auth: NOW + 300_001 }, 2);
+  ok(ahead.r.status === 401 && ahead.r.json?.error === "stale_auth" && (await certs(ahead.g.h)) === 0, "T-4: a sign-in time 5 min + 1 ms ahead at the checks (the skew, not the 15-minute age): stale_auth, before the claim", ahead.r.json);
   const d = await go({}, 1000, "die-after-claim");
   const held = (await all("SELECT claim_until_ms FROM fleet_pairings WHERE pairing = ?1", d.g.pairing))[0];
   ok(held?.claim_until_ms === NOW + 1000 + P.PAIRING_CLAIM_MS, "T-5: the lease runs from the claim's sample", held);
