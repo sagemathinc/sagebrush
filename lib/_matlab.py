@@ -7883,7 +7883,10 @@ def det_(x):
     if M.dtype.kind == "c":
         return complex(np.linalg.det(M))
     # (LU with partial pivoting, the multipliers by the pivot's reciprocal,
-    # as LAPACK computes them: det(magic(3)) is -360 exactly)
+    # as LAPACK computes them: det(magic(3)) is -360 exactly; and, as dgetf2,
+    # by division for a pivot below the smallest normal number, sfmin, whose
+    # reciprocal overflows: det of a triangular A with a 1e-309 pivot is
+    # 1e-309, not 0 * Inf = NaN)
     U = M.astype(np.float64).copy()
     n = U.shape[0]
     d = 1.0
@@ -7895,7 +7898,10 @@ def det_(x):
             U[[k, p], :] = U[[p, k], :]
             d = -d
         if k + 1 < n:
-            l = U[k + 1:, k] * (1.0 / U[k, k])
+            if abs(U[k, k]) >= 2.2250738585072014e-308:
+                l = U[k + 1:, k] * (1.0 / U[k, k])
+            else:
+                l = U[k + 1:, k] / U[k, k]
             U[k + 1:, k + 1:] = U[k + 1:, k + 1:] - l.reshape((-1, 1)) * U[k, k + 1:].reshape((1, -1))
     for k in range(n):
         d = d * U[k, k]
