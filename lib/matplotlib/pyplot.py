@@ -4321,17 +4321,45 @@ class _AxesArray:
     def _take(seq, i):
         # (a list of indices picks those items in that order, negative ones from the end; a list of bools as long as
         # seq picks where it is True, as numpy's integer and boolean array indexing; an index out of range is
-        # numpy's IndexError)
-        from operator import index
+        # numpy's IndexError. The list is read as numpy.asarray reads it: bools (numpy's too) alone are a mask, with
+        # an int they are 0 and 1; a Python int from 2**63 to 2**64 - 1 or a numpy.uint64 makes the array uint64,
+        # whose indices wrap to intp (2**64 - 1 is -1), and uint64 with a signed int is float64; a float or any
+        # other object is no integer array, numpy's IndexError)
         n = len(seq)
-        if i and all(isinstance(j, bool) for j in i):
-            if len(i) != n:
-                raise IndexError("boolean index did not match indexed array along axis 0; size of axis is %d but size "
-                                 "of corresponding boolean axis is %d" % (n, len(i)))
-            return [x for x, b in zip(seq, i) if b]
-        out = []
+        bad = IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
+                         "boolean arrays are valid indices")
+        kinds, vals = set(), []
         for j in i:
-            j = index(j)
+            if isinstance(j, (list, tuple)) or getattr(j, "ndim", 0):
+                raise TypeError("a nested list or array as an index of a subplots array is not supported")
+            dt = getattr(j, "dtype", None)
+            if isinstance(j, bool) or (dt is not None and dt.kind == "b"):
+                k, v = "b", int(bool(j))
+            elif dt is not None and dt.kind in "iu":
+                k, v = ("u64" if dt.kind == "u" and dt.itemsize == 8 else "i" if dt.kind == "i" else "u"), int(j)
+            elif dt is None and isinstance(j, int):
+                v = int(j)
+                if -2**63 <= v < 2**63:
+                    k = "i"
+                elif 0 <= v < 2**64:
+                    k = "u64"
+                else:
+                    raise bad
+            else:
+                raise bad
+            kinds.add(k)
+            vals.append(v)
+        if kinds == {"b"}:
+            if len(vals) != n:
+                raise IndexError("boolean index did not match indexed array along axis 0; size of axis is %d but size "
+                                 "of corresponding boolean axis is %d" % (n, len(vals)))
+            return [x for x, b in zip(seq, vals) if b]
+        if "u64" in kinds and "i" in kinds:
+            raise bad
+        out = []
+        for j in vals:
+            if j >= 2**63:
+                j -= 2**64
             if not -n <= j < n:
                 raise IndexError("index %d is out of bounds for axis 0 with size %d" % (j, n))
             out.append(seq[j])
@@ -4340,7 +4368,8 @@ class _AxesArray:
     def __getitem__(self, i):
         if isinstance(i, tuple):
             return self._rows[i[0]][i[1]]
-        if isinstance(i, list):
+        # (a list subclass with __index__ is one index, as numpy reads it)
+        if isinstance(i, list) and not hasattr(type(i), "__index__"):
             if self._1d:
                 return _AxesArray([self._take(self._flat(), i)], True)
             return _AxesArray(self._take(self._rows, i), False, self._ncols)
