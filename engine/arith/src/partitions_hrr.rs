@@ -55,10 +55,42 @@ pub mod prof {
     pub fn take() -> BTreeMap<&'static str, (f64, u64)> {
         T.with(|m| std::mem::take(&mut *m.borrow_mut()))
     }
+    thread_local! {
+        /// per path: (count, sum of slack bits, least slack bits, the precision bits summed)
+        pub static S: RefCell<BTreeMap<&'static str, (u64, f64, f64, f64)>> = RefCell::new(BTreeMap::new());
+    }
+    /// One term's slack: log2(budget / error used), and its working precision in bits.
+    pub fn slack(name: &'static str, bits: f64, prec: f64) {
+        S.with(|m| {
+            let mut m = m.borrow_mut();
+            let e = m.entry(name).or_insert((0, 0.0, f64::INFINITY, 0.0));
+            e.0 += 1;
+            e.1 += bits;
+            e.2 = e.2.min(bits);
+            e.3 += prec;
+        });
+    }
+    pub fn take_slack() -> BTreeMap<&'static str, (u64, f64, f64, f64)> {
+        S.with(|m| std::mem::take(&mut *m.borrow_mut()))
+    }
 }
 
 #[cfg(feature = "test-hooks")]
+fn slack(name: &'static str, used_units: f64, budget_units: f64, prec: u64) {
+    prof::slack(name, (budget_units / used_units.max(1e-300)).log2(), prec as f64);
+}
+#[cfg(not(feature = "test-hooks"))]
+#[inline(always)]
+fn slack(_: &'static str, _: f64, _: f64, _: u64) {}
+
+#[cfg(feature = "test-hooks")]
 use prof::time as timed;
+
+#[cfg(feature = "test-hooks")]
+fn sagebrush_bigint_to_f64(m: &BigInt) -> f64 {
+    use num_traits::ToPrimitive;
+    m.to_f64().unwrap_or(f64::INFINITY)
+}
 #[cfg(not(feature = "test-hooks"))]
 #[inline(always)]
 fn timed<R>(_: &'static str, f: impl FnOnce() -> R) -> R {
@@ -787,7 +819,8 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
             let bits = term_bits(c_f64, k, f.twos, n).max(0.0) as u64;
             if let Some(fc) = &fastc {
                 if bits + g as u64 + 8 <= 100 {
-                    if let Some((v, e)) = timed("fast term", || fc.term(&f, k, gf)) {
+                    if let Some((v, e)) = timed("f128 term", || fc.term(&f, k, gf)) {
+                        slack("f128", e as f64, budget as f64, 128);
                         if e <= budget && v < 1u128 << 125 {
                             if acc_s.unsigned_abs() >= 1u128 << 125 {
                                 acc += BigInt::from(acc_s);
@@ -806,6 +839,7 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
                     let l = ((rho + 64 + 2 * (rho as f64).sqrt() as u64) / 64 + 1) as usize;
                     if l <= md.lmax {
                         if let Some((v, e)) = timed("mid term", || md.term(&f, k, gf, l)) {
+                            slack("mid", e as f64, budget as f64, 64 * l as u64);
                             if e <= budget {
                                 acc += if f.sign < 0 { -v } else { v };
                                 err_s = err_s.saturating_add(e);
@@ -816,7 +850,7 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
                 }
             }
             let wp = (bits + g as u64 + 24).max(64);
-            let bucket = match k { 1 => "ball k=1", 2..=4 => "ball k=2..4", 5..=16 => "ball k=5..16", 17..=64 => "ball k=17..64", _ => "ball k>64" };
+            let bucket = match k { 1 => "ball k=1", 2..=9 => "ball k=2..9", 10..=99 => "ball k=10..99", 100..=999 => "ball k=100..999", _ => "ball k>=1000" };
             if e1.is_none() {
                 // e^C once, at the first term's precision (with the root's guard bits)
                 let w1 = (term_bits(c_f64, 1, 0, n).max(0.0) as u64 + g as u64 + 24) + 16 + 64;
@@ -825,6 +859,11 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
             let t = timed(bucket, || term(&f, k, &c, &pi, e1.as_ref(), n, wp));
             let (m, r) = t.to_fixed(gf).ok_or(HrrError::Uncertified)?;
             acc += m;
+            #[cfg(feature = "test-hooks")]
+            {
+                let used = r.to_dyadic().map(|(m, e)| sagebrush_bigint_to_f64(&m) * 2f64.powi(e as i32)).unwrap_or(0.0);
+                slack(bucket, used, budget as f64, wp);
+            }
             err = err.add(r);
         }
         acc += BigInt::from(acc_s);
@@ -839,6 +878,13 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
         let dist = (&acc - (&q << gf as u64)).abs();
         let d = Mag::from_bigint_up(&dist, -gf);
         if d.add(total) < Mag::pow2(-1) {
+            #[cfg(feature = "test-hooks")]
+            {
+                let f = |m: Mag| m.to_dyadic().map(|(a, e)| sagebrush_bigint_to_f64(&a) * 2f64.powi(e as i32)).unwrap_or(0.0);
+                prof::slack("certificate: |S-q|", (0.5 / f(d).max(1e-300)).log2(), 0.0);
+                prof::slack("certificate: term errors", (0.5 / f(err.mul_2exp(-gf)).max(1e-300)).log2(), 0.0);
+                prof::slack("certificate: remainder M", (0.5 / f(rem).max(1e-300)).log2(), nn as f64);
+            }
             return Ok(q);
         }
         guard += 32;

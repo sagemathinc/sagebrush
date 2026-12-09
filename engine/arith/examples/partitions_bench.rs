@@ -34,6 +34,10 @@ fn main() {
                 let runs = 3.0_f64.min(p.get("pi").map(|x| x.1 as f64).unwrap_or(1.0));
                 let parts: Vec<String> = p.iter().map(|(k, (t, c))| format!("{k}: {:.4}s/{}", t / runs, c / runs as u64)).collect();
                 println!("    {}", parts.join(", "));
+                for (k, (c, sum, min, prec)) in sagebrush_arith::partitions_hrr::prof::take_slack() {
+                    let c3 = (c as f64 / runs).max(1.0);
+                    println!("    slack {k}: {:.0} terms, mean {:.1} bits, least {:.1} bits, mean precision {:.0} bits", c as f64 / runs, sum / c as f64, min, prec / c as f64 / c3 * c3);
+                }
             }
         }
     }
