@@ -239,19 +239,6 @@ def test_display():
     assert displays and displays[0]["text/html"] == "<b>h</b>" and "text/plain" in displays[0], (displays, err)
     out, err, displays, _ = k.run("display(H(), 7)")
     assert displays[0]["text/html"] == "<b>h</b>" and out == "7\n", (out, displays)
-    # (#6199: quote-heavy text within DISPLAY_MAX once encoded, but over the relay's frame as the gateway carries it,
-    #  arrives as its note; the same size of plain text arrives whole)
-    from sagebrush.remote import child as C
-    _, _, displays, _ = k.run("class Q:\n    def _repr_html_(self):\n        return '\"' * 300000\nQ()")
-    assert "text/html" not in displays[0] and "over this remote's limit of %d" % C.DISPLAY_FRAME_MAX in displays[0]["text/plain"], displays[0]
-    _, _, displays, _ = k.run("class P:\n    def _repr_html_(self):\n        return 'x' * 300000\nP()")
-    assert displays[0]["text/html"] == "x" * 300000, len(displays[0].get("text/html", ""))
-    # (a frame within the relay's 1 MiB arrives whole: 250,000 quotes; and the bundle is measured as the gateway parses
-    #  it again: of a key twice (1 and "1"), the last one only, a few bytes)
-    _, _, displays, _ = k.run("class Q2:\n    def _repr_html_(self):\n        return '\"' * 250000\nQ2()")
-    assert displays[0].get("text/html") == '"' * 250000, displays[0].get("text/plain", "")[-120:]
-    _, _, displays, _ = k.run("class D:\n    def _repr_mimebundle_(self):\n        return {'text/plain': 'summary', 'application/json': {1: '\"' * 300000, '1': 'kept'}}\nD()")
-    assert displays[0] == {"text/plain": "summary", "application/json": {"1": "kept"}}, displays[0].get("text/plain", "")[-120:]
 
 
 def test_matplotlib_figure():

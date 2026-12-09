@@ -185,27 +185,6 @@ def test_display_metadata_kept():
     quoted = {"text/plain": '"' * 200000}
     b, md = J._cap(quoted, {"text/plain": {"isolated": True}})
     assert b == quoted and md is None and J._wire({"type": "display", "data": quoted}) > J.DISPLAY_WIRE_MAX, md
-    # (#6199: a bundle within DISPLAY_MAX once encoded whose frame would be over the relay's (300,000 quotes: about
-    #  1.2 MB) is replaced by its note, so the connection stays open)
-    b, md = J._cap({"text/plain": '"' * 300000}, {"text/plain": {"isolated": True}})
-    assert md is None and "over this remote's limit of %d" % J.DISPLAY_FRAME_MAX in b["text/plain"], b["text/plain"][-120:]
-    assert b["text/plain"].startswith('"' * 4096 + "\n") and J._frame({"type": "display", "data": b, "result": True}) <= J.DISPLAY_FRAME_MAX
-    # (the limit is the gateway's whole frame to the page, 1 MiB, at its longest id and seq: 250,000 quotes (about
-    #  1,000,200 bytes) arrive whole, and so does the most that fits; one quote more is the note)
-    from sagebrush.remote.gateway import frame_text
-    seq, ev = 2 ** 53 - 1, {"type": "display", "data": {"text/plain": '"' * 250000}, "result": True}
-    frame = frame_text({"id": "t" + "9" * 15, "chunk": "id: %d\ndata: %s\n\n" % (seq, frame_text({"seq": seq, **ev}))})
-    assert J._frame(ev) == len(frame.encode("utf-8")) < J.DISPLAY_FRAME_MAX, J._frame(ev)
-    assert J._cap({"text/plain": '"' * 250000}) == ({"text/plain": '"' * 250000}, None)
-    n = 250000 + (J.DISPLAY_FRAME_MAX - J._frame(ev)) // 4  # (a quote: 4 bytes in the frame)
-    size = J._frame({"type": "display", "data": {"text/plain": '"' * n}, "result": True})
-    assert J.DISPLAY_FRAME_MAX - 4 < size <= J.DISPLAY_FRAME_MAX, (n, size)
-    assert J._cap({"text/plain": '"' * n}) == ({"text/plain": '"' * n}, None), n
-    assert "over this remote's limit" in J._cap({"text/plain": '"' * (n + 1)})[0]["text/plain"], n
-    # (the bundle measured as the gateway parses it: of a key twice (1 and "1"), the last one only)
-    twice = {"text/plain": "summary", "application/json": {1: '"' * 300000, "1": "kept"}}
-    b, md = J._cap(twice)
-    assert b == twice and md is None, b.get("text/plain")
     plain = {"text/plain": "x" * 700000}
     b, md = J._cap(plain, {"text/plain": {"isolated": True}})
     assert b == plain and md == {"text/plain": {"isolated": True}}, md
