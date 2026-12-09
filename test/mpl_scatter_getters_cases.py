@@ -263,3 +263,25 @@ try:
     print("0-d none: no error")
 except ValueError:
     print("0-d none: ValueError")
+# an array-like (not an ndarray) with a string dtype is colors too, never values for the colormap
+class Palette:
+    data = np.array([".2", ".8"])
+    dtype, ndim = data.dtype, data.ndim
+
+    def __len__(self):
+        return len(self.data)
+
+    def __iter__(self):
+        return iter(self.data)
+
+    def __array__(self, dtype=None, copy=None):
+        return np.asarray(self.data, dtype=dtype)
+
+    def tolist(self):
+        return self.data.tolist()
+
+
+fig, ax = plt.subplots()
+pl = ax.scatter([0, 1], [0, 1], c=Palette(), cmap="viridis")
+fig.canvas.draw()
+show("gray strings array-like, drawn", pl)
