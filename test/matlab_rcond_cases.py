@@ -84,3 +84,31 @@ finally:
     _matlab.warning_ = orig
 assert seen == ["MATLAB:nearlySingularMatrix"], seen
 print("ok rcond of a singular A is 0; inv warns for a nearly singular A only")
+
+# the route itself (Codex round 2 on #6699): rcond asks for division and the stop, never the blocked route, and
+# solves through lu_tri (all four kinds); a Python-only estimator would pass the checks above too
+import _nplinalg
+asked, kinds = [], set()
+tri = _nplinalg.lu_tri
+
+
+def recording(A, dt, **k):
+    asked.append(k)
+    return ENGINE(A, dt, **k)
+
+
+def tri_recording(LU, x, kind):
+    kinds.add(int(kind))
+    return tri(LU, x, kind)
+
+
+_matlab._lu_engine = recording
+_nplinalg.lu_tri = tri_recording
+try:
+    D = np.diag(np.concatenate([np.ones(15), [0.25]]))
+    r = _matlab._rcond_estimate(D)
+finally:
+    _matlab._lu_engine = ENGINE
+    _nplinalg.lu_tri = tri
+assert r == 0.25 and asked == [{"divide": True, "stop": True}] and kinds == {0, 1, 2, 3}, (r, asked, kinds)
+print("ok rcond's route: the engine's factors (division, stop, never blocked) and all four triangular solves")

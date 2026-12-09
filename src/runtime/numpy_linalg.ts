@@ -2477,8 +2477,9 @@ newBuiltinModule("_nplinalg", (m) => {
   fn("lu_tri", (lu: NDArray, b: NDArray, kind: any) => {
     const [n] = dims(lu), k = Number(kind);
     if (b.ndim !== 1 || b.shape[0] !== n) raise(T.ValueError, "lu_tri: x must have as many elements as the factors' rows");
+    // (the factors read in place where they are contiguous float64, as lu_factors returns them; x's copy)
     work(n * n + 2 * n, "lu_tri");
-    const [F] = mat(lu), x = Float64Array.from(ascontig(b.dt.name === "float64" ? b : npcopy(b, F64())).data.subarray(0, n));
+    const F = view(lu), x = Float64Array.from(ascontig(b.dt.name === "float64" ? b : npcopy(b, F64())).data.subarray(0, n));
     // (M's element (i, c): L or U itself, or its transpose)
     const M = k >= 2 ? (i: number, c: number) => F[c * n + i] : (i: number, c: number) => F[i * n + c];
     const unit = k === 0 || k === 3;
