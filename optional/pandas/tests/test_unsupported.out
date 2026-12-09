@@ -376,6 +376,8 @@
 !! NotImplementedError: pandas.Series.sum(axis=1) is not in Sagebrush's pandas 0.x subset
 == param.DataFrame.sum-axis1
 !! NotImplementedError: pandas.DataFrame.sum(axis=1) is not in Sagebrush's pandas 0.x subset
+== param.DataFrame.mean-axis1-str
+!! NotImplementedError: pandas.DataFrame.mean(axis=1) of a non-numeric column is not in Sagebrush's pandas 0.x subset
 == param.sample-frac
 !! NotImplementedError: pandas.Series.sample(frac=, replace=, weights=, axis=, ignore_index=) is not in Sagebrush's pandas 0.x subset
 == param.sample-unseeded-random_state

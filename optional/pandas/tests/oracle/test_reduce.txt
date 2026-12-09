@@ -270,3 +270,115 @@ dtype: float64
 
 a    0.0
 dtype: float64
+== df.mean-axis1
+
+0    3.0
+1    6.0
+dtype: float64
+== df.mean-axis1-noskip
+
+0    3.0
+1    NaN
+dtype: float64
+== df.mean-columns-int
+
+x    1.5
+y    3.5
+dtype: float64
+== df.mean-axis1-int-float
+
+0    1.25
+1    2.00
+dtype: float64
+== df.mean-axis1-bool
+
+0    1.166667
+1    1.000000
+dtype: float64
+== df.mean-axis1-numeric
+
+0    1.166667
+1    1.000000
+dtype: float64
+== df.mean-axis1-float32
+
+0    1.5
+1    3.0
+dtype: float32
+== df.mean-axis1-all-nan
+
+0    NaN
+1    1.5
+dtype: float64
+== df.mean-axis1-no-columns
+
+0   NaN
+1   NaN
+dtype: float64
+== df.mean-axis1-no-rows
+
+Series([], dtype: float64)
+== df.mean-axis1-pairwise
+
+0    0.666667
+dtype: float64
+== df.mean-axis1-named-index
+
+k
+5    1.0
+6    3.0
+dtype: float64
+== df.mean-axis1-cancel-2rows
+
+0    0.0
+1    0.0
+dtype: float64
+== df.mean-axis1-float32-bool
+
+0    inf
+dtype: float32
+== df.mean-axis1-int-bool
+
+0    0.333333
+dtype: float64
+== df.mean-axis1-float-int-float
+
+0    0.333333
+1    0.333333
+dtype: float64
+== df.mean-axis1-no-rows-float32
+
+Series([], dtype: float64)
+== df.mean-axis1-skipna-None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== df.mean-axis-ndarray
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
+== df.mean-axis1-transposed
+
+0    0.666667
+1    0.666667
+dtype: float64
+== df.mean-axis1-transposed-copy
+
+0    0.666667
+1    0.666667
+dtype: float64
+== df.mean-axis1-set-columns
+
+0    0.0
+1    0.0
+dtype: float64
+== df.mean-axis1-set-columns-select
+
+0    0.333333
+1    0.333333
+dtype: float64
+== df.mean-axis1-set-columns-copy
+
+0    0.333333
+1    0.333333
+dtype: float64
+== df.mean-axis1-negative-zero
+[False, False]
+== df.mean-axis1-negative-zero-noskip
+[False]

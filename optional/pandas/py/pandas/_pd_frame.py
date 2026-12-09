@@ -5,6 +5,7 @@ and the row Index, every column of the row Index's length.  Everything
 derived from a frame is an eager copy (Copy-on-Write, r7 §C3).
 """
 
+import itertools
 import math
 import operator
 
@@ -171,10 +172,17 @@ def _same_name(a, b):
         return False
 
 
+_BLOCK_NUMBERS = itertools.count()
+
+
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
-    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index")
+    # (_pd_blk: pandas' blocks where they are not one per dtype, which decide the order of mean(axis=1)'s sum: the
+    # id of a column object -> (that column, its block's number, whether the block's rows are contiguous). Set by
+    # transpose (one block, rows contiguous) and df[label] = value (the column its own block), kept by copy, head
+    # and column selection; a column not in it, or replaced since, is in its dtype's block)
+    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_blk")
 
     def __init__(self, data=None, index=None, columns=None, dtype=None, copy=None):
         if isinstance(data, np.ndarray) and copy is False:
@@ -225,6 +233,29 @@ class DataFrame(object):
         self._pd_cols = cols
         self._pd_columns = columns
         self._pd_index = index
+        self._pd_blk = None
+
+    def _pd_tag_block(self, cols, rows):
+        """Record cols (column objects of this frame) as one new pandas block (see _pd_blk)."""
+        blk = self._pd_blk
+        if blk is None:
+            blk = self._pd_blk = {}
+        k = next(_BLOCK_NUMBERS)
+        for c in cols:
+            blk[id(c)] = (c, k, rows)
+
+    def _pd_carry_blocks(self, f, positions, rows_only):
+        """f's columns are this frame's at positions: f keeps their blocks (rows_only: only the blocks whose rows are
+        contiguous, as pandas' copy and head, which merge the others into their dtype's)."""
+        if not self._pd_blk:
+            return f
+        out = {}
+        for j, c in zip(positions, f._pd_cols):
+            b = self._pd_blk.get(id(self._pd_cols[j]))
+            if b is not None and b[0] is self._pd_cols[j] and (b[2] or not rows_only):
+                out[id(c)] = (c, b[1], b[2])
+        f._pd_blk = out or None
+        return f
 
     def _pd_init_checked(self, cols, columns, index, n):
         m = len(cols)
@@ -495,7 +526,8 @@ class DataFrame(object):
         raise ValueError("The truth value of a DataFrame is ambiguous. Use a.empty, a.item(), a.any() or a.all().")
 
     def copy(self, deep=True):
-        return DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
+        f = DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
+        return self._pd_carry_blocks(f, range(len(self._pd_cols)), True)
 
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
@@ -534,11 +566,70 @@ class DataFrame(object):
             raise _unsupported("DataFrame.transpose(*args)")
         d = _common_dtype(self._pd_cols)
         cols = [_column_of(_row_values(self._pd_cols, i, d), d) for i in range(len(self))]
-        return DataFrame._pd_new(cols, self._pd_index.copy(), self._pd_columns.copy())
+        f = DataFrame._pd_new(cols, self._pd_index.copy(), self._pd_columns.copy())
+        f._pd_tag_block(cols, True)
+        return f
 
     # --- reductions --------------------------------------------------------
 
+    def _pd_mean_rows(self, skipna, numeric_only):
+        """mean(axis=1) of int, float and bool columns, as pandas 3.1.0 (measured on the oracle, black box): the
+        result is float32 when NumPy's result_type of the columns' dtypes is float32, else float64 (and float64
+        with no rows); the columns are summed in that dtype block by block (pandas' blocks: those of _pd_blk, and
+        one per dtype of the other columns), in the order of their first columns: within a block, a single row,
+        or a block whose rows are contiguous (a transposed frame's), by NumPy's pairwise sum, else left to right;
+        then the blocks' sums left to right, from +0.0. Missing values count as 0 and are not counted
+        unless skipna=False; a row with no values is NaN."""
+        if not isinstance(skipna, (bool, np.bool_)):
+            raise ValueError('For argument "skipna" expected type bool, received type %s.' % type(skipna).__name__)
+        keep = [c for c in self._pd_cols
+                if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
+        if any(not (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") for c in keep):
+            raise _unsupported("DataFrame.mean(axis=1) of a non-numeric column")
+        n = len(self)
+        d = "float32" if n and keep and str(np.result_type(*[c.dtype for c in keep])) == "float32" else "float64"
+        if not keep:
+            return Series._pd_new(Column(d, np.full(n, float("nan"), dtype=d)), self._pd_index.copy())
+        blk = self._pd_blk or {}
+        groups = {}
+        for c in keep:
+            b = blk.get(id(c))
+            key = (0, c.dtype, False) if b is None or b[0] is not c else (1, b[1], b[2])
+            groups.setdefault(key, []).append(c._pd_values.astype(d))
+        # (the sum starts at +0.0: a row of -0.0 has mean 0.0)
+        total = np.zeros(n, dtype=d)
+        cnt = np.zeros(n, dtype=d)
+        for key, vals in groups.items():
+            for v in vals:
+                miss = v != v
+                if skipna:
+                    v[miss] = 0.0
+                cnt = cnt + (~miss).astype(d)
+            if n == 1 or key[2]:
+                part = np.stack(vals, axis=1).sum(axis=1)
+            else:
+                part = vals[0]
+                for v in vals[1:]:
+                    part = part + v
+            total = total + part
+        if not skipna:
+            cnt = np.full(n, float(len(keep)), dtype=d)
+        none = cnt == 0
+        cnt[none] = 1.0
+        out = (total / cnt).astype(d)
+        out[none] = float("nan")
+        return Series._pd_new(Column(d, out), self._pd_index.copy())
+
     def _pd_reduce(self, op, axis, skipna, numeric_only, kwargs, min_count=0):
+        try:
+            hash(axis)
+        except TypeError:
+            # (pandas looks the axis up in a dict: CPython's message)
+            t = type(axis)
+            t = t.__name__ if t.__module__ == "builtins" else "%s.%s" % (t.__module__, t.__name__)
+            raise TypeError("cannot use '%s' as a dict key (unhashable type: '%s')" % (t, t)) from None
+        if op == "mean" and axis in (1, "columns") and not kwargs:
+            return self._pd_mean_rows(skipna, numeric_only)
         R.check_args("DataFrame.%s" % op, axis, kwargs, min_count)
         keep = [j for j, c in enumerate(self._pd_cols)
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
@@ -602,10 +693,12 @@ class DataFrame(object):
         return Series._pd_new(self._pd_cols[j].copy(), self._pd_index.copy(), self._pd_columns[j] if not isinstance(self._pd_columns, RangeIndex) else int(self._pd_columns[j]))
 
     def _pd_take_rows(self, positions):
-        return DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
+        f = DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
+        return self._pd_carry_blocks(f, range(len(self._pd_cols)), True)
 
     def _pd_take_cols(self, positions):
-        return DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
+        f = DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
+        return self._pd_carry_blocks(f, positions, False)
 
     def _pd_row_series(self, i, cols=None):
         js = list(range(len(self._pd_cols))) if cols is None else cols
@@ -1378,6 +1471,8 @@ class DataFrame(object):
             p = self._pd_columns._pd_positions(label)
         except KeyError:
             p = None
+        # (pandas puts the new column in a block of its own, after the others)
+        self._pd_tag_block([col], False)
         if p is None:
             self._pd_cols.append(col)
             self._pd_columns = Index(self._pd_columns.tolist() + [label]) if len(self._pd_columns) or not isinstance(self._pd_columns, RangeIndex) else Index([label])
