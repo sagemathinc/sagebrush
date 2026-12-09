@@ -210,3 +210,11 @@ print(json.dumps(res))
   assert.deepEqual(got["e-75000"], [1, 0, "cannot allocate vector", 0]);
   assert.deepEqual(got[`w-${2 ** 40}`], [0, 1, "", 0]);
 });
+
+test("an R program on the command line prints its values as print() does, though it shows figures (never the notebook's form)", () => {
+  const { spawnSync } = require("node:child_process");
+  const cli = join(__dirname, "..", "src", "cli.js");
+  const r = spawnSync(process.execPath, [cli, "--rill", "-c", "d <- data.frame(a = 1:2)\nd$`a b` <- 1\nd\nlist(k = 1)"], { encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "  a a b\n1 1   1\n2 2   1\n$k\n[1] 1\n\n");
+});
