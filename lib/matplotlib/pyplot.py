@@ -4319,6 +4319,11 @@ class _AxesArray:
 
     def __getitem__(self, i):
         if isinstance(i, tuple):
+            # (as numpy's: a[()] is the whole array, a view of it, and a[k,] is a[k])
+            if not i:
+                return _AxesArray(self._rows, self._1d, self._ncols)
+            if len(i) == 1:
+                return self[i[0]]
             return self._rows[i[0]][i[1]]
         if self._1d:
             return self._flat()[i]
