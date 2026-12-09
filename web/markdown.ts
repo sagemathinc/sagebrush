@@ -76,7 +76,14 @@ function mathExtension() {
   };
 }
 
+// (blockquote levels the renderer reads one by one; Marked recurses per level, so thousands of ">" overflow the stack:
+// past this many, a line's further markers are dropped, its text kept, as Jupyter Book bounds the nesting)
+const MAX_QUOTES = 64;
+// (a marker's optional space and the next one's indent read as one gap, so the match never backtracks per level)
+const deepQuote = new RegExp(`^( {0,3}>(?:(?:\\t {0,3}| {0,4})>){${MAX_QUOTES - 1}})(?:(?:\\t {0,3}| {0,4})>)+`, "gm");
+
 export function render(src: string, opts: Options = {}): string {
+  src = src.replace(deepQuote, "$1");
   const md = new Marked({ gfm: true, breaks: false });
   md.use(mathExtension());
   md.use({

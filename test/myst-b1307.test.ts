@@ -419,3 +419,16 @@ test("B1307 last round (#5473) 8: a comment after a key, and block scalars", asy
   const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags: # render options\n- hide-input\ndescription: >\n  first line\n  second line\nliteral: |-\n  a\n  b\n---\nx\n```\n", newId);
   assert.deepEqual(d.cells[0].metadata, { tags: ["hide-input"], description: "first line second line\n", literal: "a\nb" });
 });
+
+test("#5504: thousands of nested quotes render, their nesting bounded, instead of overflowing the stack", () => {
+  for (const levels of [5000, 10000]) {
+    const { html } = one(">".repeat(levels) + " (lab)=\n");
+    assert.equal((html.match(/<blockquote>/g) ?? []).length, 64);
+    const plain = render("> ".repeat(levels) + "x\n");
+    assert.equal((plain.match(/<blockquote>/g) ?? []).length, 64);
+    assert.match(plain, /<p>x<\/p>/);
+  }
+  // (64 levels or fewer are untouched, and a line just short of the bound with text after it is matched in linear time)
+  assert.equal((render("> ".repeat(64) + "y\n").match(/<blockquote>/g) ?? []).length, 64);
+  assert.equal((render(">".repeat(3) + " z\n").match(/<blockquote>/g) ?? []).length, 3);
+});
