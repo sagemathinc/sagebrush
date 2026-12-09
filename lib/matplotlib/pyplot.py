@@ -1272,6 +1272,31 @@ class _Artist:
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
 
 
+class _TextArtist(_Artist):
+    """What ax.text returns, as matplotlib's Text: get_text(), get_position() (x and y as given), get_fontsize()
+    (points) and get_color() (as given, rcParams["text.color"] if none), and setters that change what is drawn"""
+
+    def __init__(self, prim, xy, size, color):
+        super().__init__(prim, "text.Text")
+        self._xy, self._size, self._color = xy, size, color
+
+    def get_text(self):
+        return self._prim.string
+
+    def set_position(self, xy):
+        super().set_position(xy)
+        self._xy = (xy[0], xy[1])
+
+    def get_position(self):
+        return self._xy
+
+    def get_fontsize(self):
+        return self._size
+
+    def get_color(self):
+        return rcParams["text.color"] if self._color is None else self._color
+
+
 def _scatter_sizes(s):
     """scatter's s as matplotlib keeps it: an array of the sizes as given (dtype kept, a buffer's items too), 36.0
     by default"""
@@ -3100,6 +3125,7 @@ class Axes:
         # (ax.transAxes: axes fractions, wherever the limits are when it is
         # drawn; as matplotlib's ax.text, not clipped unless clip_on=True)
         coords = "axes fraction" if transform is not None and getattr(transform, "_axes_fraction", False) else None
+        given = color
         if color is None:
             color = rcParams._given("text.color")  # (None: the page's text color)
         size = float(kw.get("size", fontsize))
@@ -3110,10 +3136,10 @@ class Axes:
                 box = text_box(kw["bbox"], size)
             except _Later as e:  # (matplotlib's error when it is drawn)
                 later = e.args
-        return _Artist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
+        return _TextArtist(self._add(Text(s, x, y, fontsize=size * PT, color=to_color(color),
                        horizontal_alignment=kw.get("horizontalalignment", ha),
                        vertical_alignment=kw.get("verticalalignment", va), rotation=rotation, no_bbox=True,
-                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later)), "text.Text")
+                       coords=coords, clip=bool(kw.get("clip_on", False)), box=box, later=later)), (x, y), size, given)
 
     @property
     def transAxes(self):
