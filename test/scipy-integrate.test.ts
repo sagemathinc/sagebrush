@@ -277,3 +277,20 @@ print(float(s.sol(8)[0]))
     "",
   ].join("\n"));
 });
+
+test("solve_ivp: RK45 dense output near the float range keeps a tiny finite imaginary part (#4993)", () => {
+  assert.equal(py(`
+from scipy.integrate import solve_ivp
+M = float.fromhex("0x1.fffffffffffffp+1023"); u = 2.**-1074
+for d in (2.**1021, 12 * 2.**1017):
+    kw = dict(method="RK45", first_step=1, rtol=.125, atol=M/2)
+    s = solve_ivp(lambda t, y: [complex(d, 0)], (0, 1), [complex(M-d, u)], dense_output=True, **kw)
+    v = complex(s.sol(1)[0])
+    w = complex(solve_ivp(lambda t, y: [complex(d, 0)], (0, 1), [complex(M-d, u)], t_eval=[1.], **kw).y[0][0])
+    print(v.real.hex(), v.imag.hex(), w == v)
+`), [
+    "0x1.fffffffffffffp+1023 0x0.0000000000001p-1022 True",
+    "inf 0x0.0000000000001p-1022 True",
+    "",
+  ].join("\n"));
+});

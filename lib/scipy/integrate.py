@@ -320,9 +320,21 @@ class _RkInterp:
         for j, row in enumerate(self.Q):
             v = self.y_old[j] + h * _rk_poly(row, x)
             if self.Qs is not None and not cmath.isfinite(v):
-                v = _rk_ldexp(_rk_ldexp(self.y_old[j], -self.e) + h * _rk_poly(self.Qs[j], x), self.e)
+                if isinstance(v, complex):   # part by part: scaling would flush a tiny finite part
+                    v = complex(self._part(j, x, "real"), self._part(j, x, "imag"))
+                else:
+                    v = _rk_ldexp(_rk_ldexp(self.y_old[j], -self.e) + h * _rk_poly(self.Qs[j], x), self.e)
             out.append(v)
         return out
+
+    def _part(self, j, x, part):
+        """The real or imaginary part of component j: unscaled where finite, else scaled."""
+        y = getattr(self.y_old[j], part)
+        v = y + self.h * _rk_poly([getattr(q, part) for q in self.Q[j]], x)
+        if math.isfinite(v):
+            return v
+        ys = _rk_ldexp(y, -self.e)
+        return _rk_ldexp(ys + self.h * _rk_poly([getattr(q, part) for q in self.Qs[j]], x), self.e)
 
 
 def _rk_ldexp(v, e):
