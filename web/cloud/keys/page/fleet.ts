@@ -559,7 +559,14 @@ function bindSignIn() {
   p.append(a);
   const go = el("button", "I've signed in: continue");
   app.append(p, el("p", "Then come back to this window and click:"), go);
-  go.onclick = () => { go.disabled = true; say("Loading…"); void main(); };
+  go.onclick = async () => {
+    go.disabled = true;
+    say("Loading…");
+    await main();
+    // (still on this screen: the session or the fleet couldn't be read (main said why); Continue works again, in this
+    //  same window, once Sagebrush answers (Codex #7869, round 1))
+    if (go.isConnected) go.disabled = false;
+  };
 }
 
 async function main() {
