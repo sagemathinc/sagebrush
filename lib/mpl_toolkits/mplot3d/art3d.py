@@ -115,7 +115,14 @@ class Poly3DCollection(ScalarMappable):
     def _face_colors(self):
         if self._A is not None:
             import numpy as np
-            return [tuple(r) for r in np.asarray(self.to_rgba(self._A, self._alpha)).tolist()]
+            # (the array mapped once and kept until the array, the norm, its limits, the colormap or the alpha
+            # change, as Matplotlib's collection keeps its mapped colors from draw to draw)
+            key = (self._A, self.norm, self.norm.vmin, self.norm.vmax, self.cmap, self._alpha)
+            kept = getattr(self, "_mapped", None)
+            if kept is None or not all(x is y or (k in (2, 3, 5) and x == y)
+                                       for k, (x, y) in enumerate(zip(kept[0], key))):
+                kept = self._mapped = (key, [tuple(r) for r in np.asarray(self.to_rgba(self._A, self._alpha)).tolist()])
+            return kept[1]
         return self._fc
 
     def _edge_colors(self):
