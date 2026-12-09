@@ -6,7 +6,7 @@ frames and factors are refused.
 
 import math
 
-from ..eval import NotSupported, RError
+from ..eval import NotSupported, RError, force_arg
 from ..values import RVector, lgl
 from .rlang import RlangError
 
@@ -50,7 +50,7 @@ def _key(a):
     return ("nan",) if isinstance(a, float) and a != a else a
 
 
-def _two(args, call, fn):
+def _two(sess, args, call, fn):
     """x and y as R binds them: x = and y = by name first, then the unnamed arguments in order (dplyr 1.2.1:
     setdiff(y = c(1, 2), x = c(2, 3)) is 3)."""
     named = {n: v for n, v in args if n is not None}
@@ -59,17 +59,21 @@ def _two(args, call, fn):
         raise NotSupported("%s() with these arguments" % fn)
     x = named["x"] if "x" in named else unnamed.pop(0)
     y = named["y"] if "y" in named else unnamed.pop(0)
+    # (taken unevaluated and forced x first, as the generic's dispatch on x forces it: setdiff(y = f(), x = g())
+    # runs g() before f())
+    x = force_arg(sess, x)
+    y = force_arg(sess, y)
     return _plain(x, fn), _plain(y, fn)
 
 
 def union_(sess, call, args):
-    x, y = _two(args, call, "union")
+    x, y = _two(sess, args, call, "union")
     t = _common(x, y, "union")
     return RVector(t, _unique(_conv(x, t) + _conv(y, t)))
 
 
 def intersect_(sess, call, args):
-    x, y = _two(args, call, "intersect")
+    x, y = _two(sess, args, call, "intersect")
     t = _common(x, y, "intersect")
     ys = {_key(a) for a in _conv(y, t)}
     return RVector(t, _unique([a for a in _conv(x, t) if _key(a) in ys]))
@@ -78,7 +82,7 @@ def intersect_(sess, call, args):
 def setdiff_(sess, call, args):
     """x's values not in y, compared in the common type, kept in x's own type (R 4.5.3 with dplyr 1.2.1:
     setdiff(1:3, 2) is integer, setdiff(c(TRUE, FALSE), 1L) logical)."""
-    x, y = _two(args, call, "setdiff")
+    x, y = _two(sess, args, call, "setdiff")
     t = _common(x, y, "setdiff")
     ys = {_key(a) for a in _conv(y, t)}
     seen, out = set(), []
@@ -91,7 +95,7 @@ def setdiff_(sess, call, args):
 
 
 def setequal_(sess, call, args):
-    x, y = _two(args, call, "setequal")
+    x, y = _two(sess, args, call, "setequal")
     t = _common(x, y, "setequal")
     xs, ys = {_key(a) for a in _conv(x, t)}, {_key(a) for a in _conv(y, t)}
     return lgl([xs == ys])
@@ -125,5 +129,8 @@ def lag_(sess, call, args):
     k = min(n, len(x.data))
     return RVector(x.type, [None] * k + x.data[:len(x.data) - k])
 
+
+for _f in (union_, intersect_, setdiff_, setequal_):
+    _f.unevaluated = True
 
 ENTRIES = {"union": union_, "intersect": intersect_, "setdiff": setdiff_, "setequal": setequal_, "lag": lag_}

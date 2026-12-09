@@ -3950,9 +3950,10 @@ print(json.dumps([cold, "_rill.dplyr.attach" in warm, "_rill.tibble" in warm]))
   assert.deepEqual(got, [[], true, true]);
 });
 
-// (#7763's final-round review, item 1) filter(), arrange() and mutate() admit their results as `[` does: with the
-// frame already built and a 64 KiB allowance, each is refused where d[TRUE, , drop = FALSE] is, and leaves
-// nothing reserved
+// (#7763's final-round review, item 1, and #7842's round 1) filter(), arrange() and mutate() admit their whole peak
+// before building anything, as `[` does: with the frame already built and a 64 KiB allowance, each is refused where
+// d[TRUE, , drop = FALSE] is, filter() even when no row is kept (its mask and positions are n long), and nothing
+// stays reserved; columns recycled by one mutate(), tibble() or as_tibble() are admitted together
 test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
   const got = py(`
 import json, io
@@ -3962,30 +3963,41 @@ from _rill.eval import Session
 from _rill.parse import parse
 out = io.StringIO()
 s = Session(out.write, out.write)
-for src in ("library(dplyr, warn.conflicts = FALSE)", "d <- data.frame(x = 1:50000)", "e <- data.frame(x = 1:10)"):
+for src in ("library(dplyr, warn.conflicts = FALSE)", "d <- data.frame(x = 1:50000)", "e <- data.frame(x = 1:10)",
+            "flags <- rep(TRUE, 50000)", "none <- rep(FALSE, 50000)", "w <- data.frame(x = 1:150000)", "wx <- w$x"):
     s.evaluate(parse(src)[0])
 real = mem._allowance
-mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
-r = {}
-for src in ("nrow(d[TRUE, , drop = FALSE])", "nrow(filter(d, TRUE))", "nrow(arrange(d, x))",
-            "nrow(mutate(d, y = 1L))", "nrow(filter(e, x > 5))", "nrow(arrange(e, x))", "nrow(mutate(e, y = 1L))"):
-    try:
-        v = s.evaluate(parse(src)[0])
-        r[src] = v.data[0]
-    except Exception as e:
-        r[src] = "refused" if "allocate" in str(e) or type(e).__name__ == "SagebrushMemoryError" else type(e).__name__ + ": " + str(e)
-    r[src + " open"] = mem.open_bytes()
-mem._allowance = real
+def run(srcs, allowance):
+    mem._allowance = lambda: (allowance - mem.open_bytes(), None)
+    r = {}
+    for src in srcs:
+        try:
+            v = s.evaluate(parse(src)[0])
+            r[src] = v.data[0]
+        except Exception as e:
+            r[src] = "refused" if "allocate" in str(e) or type(e).__name__ == "SagebrushMemoryError" else type(e).__name__ + ": " + str(e)
+        r[src + " open"] = mem.open_bytes()
+    mem._allowance = real
+    return r
+r = run(("nrow(d[TRUE, , drop = FALSE])", "nrow(filter(d, TRUE))", "nrow(filter(d, flags))", "nrow(filter(d, none))",
+         "nrow(arrange(d, x))", "nrow(mutate(d, y = 1L))", "nrow(filter(e, x > 5))", "nrow(arrange(e, x))",
+         "nrow(mutate(e, y = 1L))"), 64 * 1024)
+r.update(run(("ncol(mutate(w, y = TRUE))", "ncol(mutate(w, y = TRUE, z = FALSE))", "ncol(tibble(x = wx, y = TRUE))",
+              "ncol(tibble(x = wx, y = TRUE, z = FALSE))", "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))"),
+             3 * 1024 * 1024 // 2))
 print(json.dumps(r))
 `);
-  assert.deepEqual(got, {
-    "nrow(d[TRUE, , drop = FALSE])": "refused", "nrow(d[TRUE, , drop = FALSE]) open": 0,
-    "nrow(filter(d, TRUE))": "refused", "nrow(filter(d, TRUE)) open": 0,
-    "nrow(arrange(d, x))": "refused", "nrow(arrange(d, x)) open": 0,
-    "nrow(mutate(d, y = 1L))": "refused", "nrow(mutate(d, y = 1L)) open": 0,
+  const want: Record<string, unknown> = {
+    "nrow(d[TRUE, , drop = FALSE])": "refused", "nrow(filter(d, TRUE))": "refused",
+    "nrow(filter(d, flags))": "refused", "nrow(filter(d, none))": "refused", "nrow(arrange(d, x))": "refused",
+    "nrow(mutate(d, y = 1L))": "refused",
     // (small results are admitted under the same allowance)
-    "nrow(filter(e, x > 5))": 5, "nrow(filter(e, x > 5)) open": 0,
-    "nrow(arrange(e, x))": 10, "nrow(arrange(e, x)) open": 0,
-    "nrow(mutate(e, y = 1L))": 10, "nrow(mutate(e, y = 1L)) open": 0,
-  });
+    "nrow(filter(e, x > 5))": 5, "nrow(arrange(e, x))": 10, "nrow(mutate(e, y = 1L))": 10,
+    // (one recycled column of 150000 fits 1.5 MiB; two, held together, don't)
+    "ncol(mutate(w, y = TRUE))": 2, "ncol(mutate(w, y = TRUE, z = FALSE))": "refused",
+    "ncol(tibble(x = wx, y = TRUE))": 2, "ncol(tibble(x = wx, y = TRUE, z = FALSE))": "refused",
+    "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))": "refused",
+  };
+  for (const k of Object.keys(want)) want[k + " open"] = 0;
+  assert.deepEqual(got, want);
 });

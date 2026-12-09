@@ -498,6 +498,10 @@
    "decision": "internal",
    "why": "exact arithmetic only (mean's exact sum)"
   },
+  "import:contextlib": {
+   "decision": "internal",
+   "why": "ExitStack holding the dplyr verbs' memory reservations; no I/O"
+  },
   "import:math": {
    "decision": "internal",
    "why": "arithmetic only"

@@ -11,6 +11,7 @@ What dplyr 1.2.1 does, observed as a black box on R 4.5.3 (rill-tests/dplyr/):
 - x %>% f(y) is f(x, y), x %>% f is f(x), and a `.` argument of the call takes x's place instead.
 """
 
+import contextlib
 import math
 
 from ..eval import Callback, LazyArg, NotSupported, RError, _InEnvironment
@@ -52,13 +53,14 @@ def _data_and_dots(sess, call, args, verb):
     data = (yield first.expr) if isinstance(first, LazyArg) else first
     if not is_df(data):
         raise NotSupported("%s() of something other than a data frame" % verb)
-    if verb in ("filter", "mutate", "arrange"):
-        # (their data mask refuses a frame whose column names repeat, before any argument runs; select() doesn't,
+    dots = [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k]
+    if verb in ("filter", "mutate") or verb == "arrange" and dots:
+        # (their data mask refuses a frame whose column names repeat, before any argument runs, even with none for
+        # filter() and mutate(); arrange() with no keys builds none and returns the frame, as select() takes it,
         # dplyr 1.2.1)
         names = data.attrs["names"].data
         if len(set(names)) != len(names):
             raise RlangError("Can't transform a data frame with duplicate names.", call, verb)
-    dots = [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k]
     return data, dots
 
 
@@ -66,13 +68,17 @@ def _length(v):
     return len(v.data) if isinstance(v, (RVector, RList)) else 0
 
 
-def _recycled(v, n):
+def _recycled(v, n, hold=None):
+    """v recycled to n elements, reserved before it is built (mutate(d, y = 1L) is n integers, as d$y <- 1L is).
+    With `hold` (a contextlib.ExitStack) the reservation stays open until the caller's result is built, so the
+    columns an operation recycles are admitted together, its whole peak."""
     if _length(v) == n:
         return v
     if _length(v) == 1:
         attrs = {k: a for k, a in (v.attrs or {}).items() if k != "names"} or None
-        # (the recycled column, reserved before it is built: mutate(d, y = 1L) is n integers, as d$y <- 1L is)
-        with mem.reserve(n, "list" if isinstance(v, RList) else v.type):
+        r = mem.reserve(n, "list" if isinstance(v, RList) else v.type)
+        with contextlib.ExitStack() as own:
+            (hold or own).enter_context(r)
             if isinstance(v, RList):
                 return RList(v.data * n, attrs)
             return RVector(v.type, v.data * n, attrs)
@@ -85,19 +91,20 @@ def _recycled(v, n):
 def filter_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "filter")
     n = nrow_of(data)
-    keep = [True] * n
-    mask = Mask(columns(data))
-    for name, e in dots:
-        if name is not None:
-            raise NotSupported("a named argument to filter()")
-        v = evaluate(sess, mask, e, "filter", call)
-        if not (isinstance(v, RVector) and v.type == "logical" and not (v.attrs and "dim" in v.attrs)):
-            raise NotSupported("a filter() condition that isn't a logical vector")
-        v = _recycled(v, n)
-        keep = [k and c is True for k, c in zip(keep, v.data)]
-    rows = [i for i in range(n) if keep[i]]
-    # (the rows kept, admitted as d[rows, , drop = FALSE] admits them, before any column is copied)
-    with _pick_reservation(data, len(rows), len(data.data)):
+    # (the whole peak, admitted before anything is built, as d[rows, , drop = FALSE] admits it: the copy of up to
+    # n rows, the row mask and the row positions; each condition's own value is its expression's)
+    with _pick_reservation(data, n, len(data.data), (n, "logical"), (n, "integer")):
+        keep = [True] * n
+        mask = Mask(columns(data))
+        for name, e in dots:
+            if name is not None:
+                raise NotSupported("a named argument to filter()")
+            v = evaluate(sess, mask, e, "filter", call)
+            if not (isinstance(v, RVector) and v.type == "logical" and not (v.attrs and "dim" in v.attrs)):
+                raise NotSupported("a filter() condition that isn't a logical vector")
+            v = _recycled(v, n)
+            keep = [k and c is True for k, c in zip(keep, v.data)]
+        rows = [i for i in range(n) if keep[i]]
         return like(data, [(k, take(c, rows)) for k, c in columns(data)], len(rows), rows)
 
 
@@ -120,6 +127,11 @@ def select_(sess, call, args):
 @_trampolined
 def mutate_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "mutate")
+    with contextlib.ExitStack() as hold:
+        return _mutated(sess, call, data, dots, hold)
+
+
+def _mutated(sess, call, data, dots, hold):
     n = nrow_of(data)
     mask = Mask(columns(data))
     for name, e in dots:
@@ -136,7 +148,7 @@ def mutate_(sess, call, args):
             raise NotSupported("a mutate() value with these attributes")
         if v.attrs and set(v.attrs) == {"names"}:
             v = RVector(v.type, v.data)
-        mask.set(col, _recycled(v, n))
+        mask.set(col, _recycled(v, n, hold))
     return like(data, [(k, mask.cols[k]) for k in mask.order], n)
 
 
@@ -157,6 +169,14 @@ def _key(col):
 def arrange_(sess, call, args):
     data, dots = yield from _data_and_dots(sess, call, args, "arrange")
     n = nrow_of(data)
+    # (the whole peak, admitted before anything is built: the sorted copy as d[order, , drop = FALSE] admits it, a
+    # sort key per argument and the order with its two partitions)
+    peak = _pick_reservation(data, n, len(data.data), (n * len(dots), "double"), (3 * n, "integer"))
+    with peak:
+        return _arranged(sess, call, data, dots, n)
+
+
+def _arranged(sess, call, data, dots, n):
     mask = Mask(columns(data))
     keys = []
     for name, e in dots:
@@ -175,9 +195,7 @@ def arrange_(sess, call, args):
         # (reverse=True keeps equal keys in their order, as dplyr's does)
         present.sort(key=lambda i: key[i], reverse=descending)
         order = present + absent
-    # (the sorted copy, admitted as d[order, , drop = FALSE] admits it)
-    with _pick_reservation(data, n, len(data.data)):
-        return like(data, [(k, take(c, order)) for k, c in columns(data)], n, order)
+    return like(data, [(k, take(c, order)) for k, c in columns(data)], n, order)
 
 
 def desc_(sess, call, args):
@@ -267,6 +285,11 @@ def tibble_(sess, call, args):
     dup = _duplicated(names)
     if dup is not None:
         raise RlangError(dup, call, "tibble")
+    with contextlib.ExitStack() as hold:
+        return _tibbled(sess, call, args, names, hold)
+
+
+def _tibbled(sess, call, args, names, hold):
     mask = Mask([])
     size = None
     for col, (name, a) in zip(names, args):
@@ -280,10 +303,10 @@ def tibble_(sess, call, args):
         if size is None or n == size:
             size = n
         elif n == 1:
-            v = _recycled(v, size)
+            v = _recycled(v, size, hold)
         elif size == 1:
             for k in mask.order:
-                mask.set(k, _recycled(mask.cols[k], n))
+                mask.set(k, _recycled(mask.cols[k], n, hold))
             size = n
         else:
             raise RlangError("Tibble columns must have compatible sizes.\n\u2022 Size %d: Existing data.\n\u2022 Size %d: "
@@ -306,7 +329,8 @@ def as_tibble_(sess, call, args):
             raise NotSupported("as_tibble() of a list without names")
         lengths = {_length(v) for v in x.data}
         n = max(lengths) if lengths else 0
-        return tibble_of([(k, _recycled(v, n)) for k, v in zip(names.data, x.data)], n)
+        with contextlib.ExitStack() as hold:
+            return tibble_of([(k, _recycled(v, n, hold)) for k, v in zip(names.data, x.data)], n)
     raise NotSupported("as_tibble() of this kind of value")
 
 
