@@ -220,7 +220,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
   let pending: { lab: string; o: Occurrence } | null = null;
   const scan = (text: string, cell: string, depth: number, quote = 0) => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
-    let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true;
+    let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true, prev = "";
     while (pos < text.length) {
       const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
       const next = nl < 0 ? text.length : nl + 1;
@@ -246,6 +246,9 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         blank = false;
         continue;
       }
+      // (the line before: a paragraph's, which only a bullet or a "1." item interrupts)
+      const para = !blank && !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|\([^()\s]+\)=[ \t]*$)/.test(prev);
+      prev = line;
       blank = !line.trim();
       const d = matchDirective(text.slice(pos));
       if (d) {
@@ -293,6 +296,28 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         const strip = quote < MAX_QUOTES ? /^ {0,3}>[ \t]?/ : /^(?: {0,3}>[ \t]?)+/;
         scan(text.slice(pos, end).split("\n").map((l) => l.replace(strip, "")).join("\n"), cell, depth, quote + 1);
         pos = end;
+        continue;
+      }
+      // (a list item: its text without its marker and its content's indent, scanned as the renderer draws it, so a
+      // target or a heading indented under "1.  " is read; its lines run to the first one indented less after a blank
+      // line, or one that starts another block; past MAX_QUOTES levels, read as before: the bound keeps it linear)
+      const li = quote < MAX_QUOTES && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line) ? /^( {0,3})([-*+]|(\d{1,9})[.)])(?:([ \t]+)(.*)|$)/.exec(line) : null;
+      if (li && !(para && (!li[5]?.trim() || (li[3] !== undefined && li[3] !== "1")))) {
+        const gap = li[4]?.replace(/\t/g, "    ").length ?? 0;
+        const w = li[1].length + li[2].length + (gap >= 1 && gap <= 4 && li[5]?.trim() ? gap : 1);
+        const body = [li[5]?.trim() ? (gap > 4 ? " ".repeat(gap - 1) : "") + li[5] : ""];
+        let end = next, lastBlank = !li[5]?.trim();
+        while (end < text.length) {
+          const nl2 = text.indexOf("\n", end), l2 = text.slice(end, nl2 < 0 ? text.length : nl2);
+          const ind = /^ */.exec(l2)![0].length;
+          if (l2.trim() && ind < w && (lastBlank || /^ {0,3}(?:#{1,6}(?:[ \t]|$)|`{3,}|~{3,}|:{3,}|>|<|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$)/.test(l2))) break;
+          body.push(l2.slice(Math.min(ind, w)));
+          lastBlank = !l2.trim();
+          end = nl2 < 0 ? text.length : nl2 + 1;
+        }
+        scan(body.join("\n"), cell, depth, quote + 1);
+        pos = end;
+        blank = lastBlank;
         continue;
       }
       const t = /^ {0,3}\(([^()\s]+)\)=[ \t]*$/.exec(line);

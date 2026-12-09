@@ -419,3 +419,14 @@ test("B1307 last round (#5473) 8: a comment after a key, and block scalars", asy
   const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags: # render options\n- hide-input\ndescription: >\n  first line\n  second line\nliteral: |-\n  a\n  b\n---\nx\n```\n", newId);
   assert.deepEqual(d.cells[0].metadata, { tags: ["hide-input"], description: "first line second line\n", literal: "a\nb" });
 });
+
+test("#5511: a target indented under a list item's text is read there, and the next one keeps its own anchor", () => {
+  const { idx, html } = one("1.  Item\n\n    (p)=\n    ## Inside\n\n    See {ref}`p`.\n\n(q)=\n## Outside\n\nSee {ref}`q` and {ref}`p`.\n");
+  assert.deepEqual([...idx.labels].map(([k, v]) => [k, v.display]), [["p", "Inside"], ["q", "Outside"]]);
+  for (const [lab, h] of [["p", "Inside"], ["q", "Outside"]]) assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get(lab)!.anchor}"></span>\\n<h2>${h}</h2>`));
+  assert.doesNotMatch(html, /myst-ref-missing/);
+  // (in a nested item, and an indented code block in an item holds no target)
+  const n = one("- a\n  - b\n\n    (r)=\n    ## R\n\n- c\n\n      (x)=\n\n(s)=\n## S\n");
+  assert.deepEqual([...n.idx.labels].map(([k, v]) => [k, v.display]), [["r", "R"], ["s", "S"]]);
+  assert.match(n.html, new RegExp(`data-myst-anchor="${n.idx.labels.get("s")!.anchor}"></span>\\n<h2>S</h2>`));
+});
