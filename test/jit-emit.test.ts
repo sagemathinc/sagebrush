@@ -204,3 +204,42 @@ test("the poll: a pending interrupt raises KeyboardInterrupt from a loop, passed
     INTR[0] = 0;
   }
 });
+
+test("np.sum and np.mean of a float64 array as the interpreter's: an empty array and all -0.0 give 0.0, not -0.0 (engine review of #6651)", async () => {
+  const g = await py(`
+import numpy as np
+XS = [np.array([], dtype=float), np.array([-0.0]), np.array([-0.0] * 9), np.array([1.5, -2.25, 3.0])]
+SUMS = [np.sum(x) for x in XS]
+MEANS = [np.mean(x) if len(x) else None for x in XS]
+`);
+  const xs: any[] = g("XS"), sums: any[] = g("SUMS"), means: any[] = g("MEANS");
+  const red = (how: string, x: any) => {
+    const b = new Builder("r", "python", [{ name: "a", ty: arr(NP_FLOAT, 1) }]);
+    b.ret(b.emit("reduce", [b.fn.params[0]], { imm: how }));
+    return run(b.fn, [x]);
+  };
+  xs.forEach((x, k) => {
+    const s = red("sum", x);
+    assert.ok(s.ok, (s as any).why);
+    assert.equal(show((s as any).value), show(sums[k]), `sum of ${repr(x)}`);
+    if (means[k] !== null) {
+      const m = red("mean", x);
+      assert.ok(m.ok, (m as any).why);
+      assert.equal(show((m as any).value), show(means[k]), `mean of ${repr(x)}`);
+    }
+  });
+});
+
+test("len's dimension is a constant within the array's rank, or the function is refused (engine review of #6651)", () => {
+  const mk = (dim: (b: Builder) => any) => {
+    const b = new Builder("n", "python", [{ name: "a", ty: arr(NP_FLOAT, 1) }, { name: "d", ty: PY_INT }]);
+    b.ret(b.emit("len", [b.fn.params[0], dim(b)]));
+    return b.fn;
+  };
+  assert.throws(() => infer(mk((b) => b.const(3, PY_INT)), PYTHON), /len/);
+  assert.throws(() => infer(mk((b) => b.const(-1, PY_INT)), PYTHON), /len/);
+  assert.throws(() => infer(mk((b) => b.fn.params[1]), PYTHON), /len/);
+  const ok = mk((b) => b.const(0, PY_INT));
+  infer(ok, PYTHON);
+  assert.ok(emitJs(ok, PYTHON).src.includes(".shape[0]"));
+});
