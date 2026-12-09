@@ -366,7 +366,7 @@ try {
   // renderPdfPage; the CMaps' pack and the decoder fetched from beside the chunk)
   const data = await ev(`(async () => {
     const m = await import(new URL("sagebrush-pdf.js", location.href).href);
-    const dark = (img) => { let n = 0; for (let i = 0; i < img.data.length; i += 4) if (img.data[i] + img.data[i + 1] + img.data[i + 2] < 384) n++; return n; };
+    const dark = (img) => { let n = 0; for (let i = 0; i < img.data.length; i += 4) if (img.data[i + 3] >= 128 && img.data[i] + img.data[i + 1] + img.data[i + 2] < 384) n++; return n; };
     const cjk = await m.renderPdfPage(new Uint8Array(${JSON.stringify(PDF_CJK)}), 1), jpx = await m.renderPdfPage(new Uint8Array(${JSON.stringify(PDF_JPX)}), 1);
     const at = (100 * jpx.width + 100) * 4;
     // (whether this browser has a font for 日本語 at all: drawn on a canvas, it differs from a private-use character no
@@ -385,8 +385,18 @@ try {
   check(jx !== null && jx[0] > 0.5, "the preview of a JPEG 2000 image's PDF: its colour drawn: " + JSON.stringify(jx));
   await closePanel();
   await openRow("/cjk.pdf");
-  const cjkShown = await until(`${V}?.dataset.page === "1"`, 30000) && await ev(`(() => { const cv = ${V}.querySelector("canvas"), d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 384) n++; return n; })()`);
-  check(!data.canCjk || cjkShown > 50, "the preview of a CJK font's PDF: its text drawn, where the browser has a CJK font: " + cjkShown);
+  // (read until the glyphs are drawn, as the other colour checks are: a redraw (Fit width) may leave the canvas
+  //  transparent or white for a while after dataset.page; only opaque dark pixels count, and a canvas mostly dark is
+  //  not glyphs: { dark, all } of the canvas, polled until 50 < dark < all / 2)
+  const glyphs = `(() => { const cv = ${V}?.querySelector("canvas"); if (!cv || !cv.width) return { dark: 0, all: 0 }; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] >= 128 && d[i] + d[i + 1] + d[i + 2] < 384) n++; return { dark: n, all: d.length / 4 }; })()`;
+  const drawn = (g) => g.dark > 50 && g.dark < g.all / 2;
+  let cjkShown = { dark: 0, all: 0 };
+  if (await until(`${V}?.dataset.page === "1"`, 30000) && data.canCjk) {
+    const t = Date.now();
+    cjkShown = await ev(glyphs);
+    while (!drawn(cjkShown) && Date.now() - t < 15000) { await sleep(100); cjkShown = await ev(glyphs); }
+  }
+  check(!data.canCjk || drawn(cjkShown), "the preview of a CJK font's PDF: its text drawn (opaque dark pixels, not a blank or a dark canvas), where the browser has a CJK font: " + JSON.stringify(cjkShown));
   await closePanel();
   // (zoom: from Fit width on a small page, whose fit is past the largest zoom, + doesn't shrink it; on a very wide page
   // Fit width fits it in the viewer, below the least zoom)
