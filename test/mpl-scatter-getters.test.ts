@@ -13,3 +13,30 @@ const expected = "default ('float64', [[1.0, 3.0], [2.0, 4.0]], [36.0], None, [[
 test("scatter's PathCollection getters as Matplotlib's: offsets, sizes, mapped values, face and edge colors", () => {
   assert.equal(run([TEST + "mpl_scatter_getters_cases.py"]), expected);
 });
+
+// s checked as Matplotlib 3.11.1 checks it (#4053): numbers that aren't bool, one or one per point, flattened; the
+// expected lines are what Matplotlib printed for the same program
+test("scatter's s refused as Matplotlib's: bool, a generator, strings, complex, a size not 1 or the points'", () => {
+  const prog = `import matplotlib.pyplot as plt, array
+fig, ax = plt.subplots()
+for s in [True, (v for v in (3, 4)), [1, 2, 3], [], [True, False], [1+0j, 2], ["3", "4"], [5], [[1], [2]], array.array("f", [1, 2]), 7]:
+    try:
+        print("ok", ax.scatter([1, 2], [3, 4], s=s).get_sizes().tolist())
+    except ValueError as e:
+        print("ValueError", e)
+`;
+  assert.equal(run(["-c", prog]), [
+    "ValueError s must be float, but has type bool",
+    "ValueError s must be float, but has type object",
+    "ValueError s (size 3) cannot be broadcast to match x and y (size 2)",
+    "ValueError s (size 0) cannot be broadcast to match x and y (size 2)",
+    "ValueError s must be float, but has type bool",
+    "ValueError s must be float, but has type complex128",
+    "ValueError s must be float, but has type <U1",
+    "ok [5]",
+    "ok [1, 2]",
+    "ok [1.0, 2.0]",
+    "ok [7]",
+    "",
+  ].join("\n"));
+});

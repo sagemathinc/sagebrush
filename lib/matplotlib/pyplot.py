@@ -2227,8 +2227,18 @@ class Axes:
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
         xs, ys = _list(x), _list(y)
         n = len(xs)
+        given_s = s
+        if s is not None:
+            # (as matplotlib checks s: numbers that aren't bool, one or one per point; its type first, then its size)
+            sa = _scatter_sizes_given(s)()
+            if sa.dtype.kind not in "iuf":
+                raise ValueError("s must be float, but has type %s" % sa.dtype)
+            if sa.size not in (1, n):
+                raise ValueError("s (size %d) cannot be broadcast to match x and y (size %d)" % (sa.size, n))
+            if not isinstance(s, (int, float)) and getattr(s, "ndim", 1):
+                s = sa.tolist()  # (flattened, as matplotlib ravels it)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
-        given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
+        given_xy, given_alpha, value_array, mapped_by = list(zip(xs, ys)), alpha, None, None
         if marker is None:
             marker = rcParams["scatter.marker"]
         if edgecolors is not None and _unfilled(marker):
