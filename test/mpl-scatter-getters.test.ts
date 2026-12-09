@@ -17,12 +17,14 @@ test("scatter's PathCollection getters as Matplotlib's: offsets, sizes, mapped v
 
 // A write through get_offsets and get_sizes reaches the figure (test/mpl_scatter_write_through_cases.py, #4048): drawn
 // as the same scatter made with the written values, a mapped scatter's left-out points staying out, a marker whose
-// size isn't a finite area of 0 or more not painted, and the data limits those of the points as made ((0.95, 2.05),
+// size isn't a finite area of 0 or more not painted, set_offsets of the same values drawn again, a plotnonfinite
+// point at a non-finite position drawn once written, and the data limits those of the points as made ((0.95, 2.05),
 // what Matplotlib 3.11.1 returns for that scatter after the write).
 test("a write through scatter's get_offsets and get_sizes is drawn, as Matplotlib's", () => {
   assert.equal(
     run([TEST + "mpl_scatter_write_through_cases.py"]),
     "drawn as written True True False\nmasked offset [16, 25, 36] True True\nmasked offset 16 True True\nmasked size True\n" +
-      "xlim (0.95, 2.05)\nsize s -1 True False\nsize s inf True False\nsize . nan True False\nsize o nan True False\n",
+      "xlim (0.95, 2.05)\nsize s -1 True False\nsize s inf True False\nsize . nan True False\nsize o nan True False\n" +
+      "set_offsets same values True True\nplotnonfinite written True True\n",
   );
 });

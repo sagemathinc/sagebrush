@@ -1365,13 +1365,14 @@ def _scatter_watch(p, art, drawn=None, sizes_drawn=False):
         return math.sqrt(v) * PT / 2 if 0 <= v < math.inf else None
 
     made, listed = art._offsets, p.options.get("sizes") is not None
-    seen = [made.tolist(), sizes_now()]
+    # (the offsets array, its values and the sizes' last drawn: set_offsets' new array redrawn even with the same values)
+    seen = [made, made.tolist(), sizes_now()]
 
     def refresh():
         xy, sz = art._offsets.tolist(), sizes_now()
-        if xy == seen[0] and sz == seen[1]:
+        if art._offsets is seen[0] and xy == seen[1] and sz == seen[2]:
             return
-        seen[0], seen[1] = xy, sz
+        seen[:] = [art._offsets, xy, sz]
         # (offsets set anew, set_offsets: every row drawn, as set_offsets draws them)
         rows = drawn if drawn is not None and art._offsets is made else range(len(xy))
         mx, my = [_finite(xy[k][0]) for k in rows], [_finite(xy[k][1]) for k in rows]
@@ -2305,7 +2306,9 @@ class Axes:
             import numpy as np
             mapped, carr = _scatter_c(c, n)
             if mapped:
-                keep = [math.isfinite(float(a)) and math.isfinite(float(b)) and math.isfinite(v)
+                # (with plotnonfinite, a point at a non-finite position kept, not drawn until its offset is written)
+                pnf = bool(kw.get("plotnonfinite"))
+                keep = [(pnf or math.isfinite(float(a)) and math.isfinite(float(b))) and math.isfinite(v)
                         for a, b, v in zip(xs, ys, carr.tolist())]
                 if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
                     keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]

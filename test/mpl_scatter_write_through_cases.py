@@ -62,3 +62,19 @@ for m, v, s in (("s", -1, [16, 25]), ("s", float("inf"), [16.0, 25.0]), (".", na
     f2, a2 = fixed()
     a2.scatter([nan, 2] if isinstance(s, list) else [nan, nan], [3, 4], s=s, marker=m)
     print("size", m, v, svg(f2) == t, bool(re.search(r'="-?(nan|inf)', t)))
+# set_offsets with the values already written: every row drawn again; with plotnonfinite, a point at a non-finite
+# position kept, drawn once its offset is written
+f1, a1 = fixed()
+p = a1.scatter([1, nan, 3], [3, 4, 5], s=16, c=[0, 0, 0], cmap="cool", plotnonfinite=True)
+p.get_offsets()[1, :] = [7, 4]
+svg(f1)
+p.set_offsets([[1, 3], [7, 4], [3, 5]])
+f2, a2 = fixed()
+a2.scatter([1, 7, 3], [3, 4, 5], s=16, c=[0, 0, 0], cmap="cool", plotnonfinite=True)
+print("set_offsets same values", svg(f1) == svg(f2), png(f1) == png(f2))
+f1, a1 = fixed()
+p = a1.scatter([1, nan, 3], [3, 4, 5], s=16, c=[0, .5, 1], cmap="cool", plotnonfinite=True)
+p.get_offsets()[1, :] = [7, 4]
+f2, a2 = fixed()
+a2.scatter([1, 7, 3], [3, 4, 5], s=16, c=[0, .5, 1], cmap="cool", plotnonfinite=True)
+print("plotnonfinite written", svg(f1) == svg(f2), png(f1) == png(f2))
