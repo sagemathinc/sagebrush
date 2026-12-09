@@ -399,8 +399,9 @@ fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
 /// - 3 | q: x = cos theta is a root of f(x) = 4x^3 - 3x - cos 3theta.  Newton
 ///   from a 64-bit enclosure lb of cos theta, then two checks: (1) f' = 12x^2 - 3
 ///   evaluated on all of lb excludes 0, so f has at most one root in lb, and
-///   cos theta (in lb) is it; (2) with F >= |f(x)|, D <= |f'(x)|, rho = 2F/D and
-///   rho * 24 <= D/2 (|f''| = |24x| <= 24 on [-1, 1]), |f'| >= D/2 on
+///   cos theta (in lb) is it; (2) with F >= |f(x)|, D <= |f'(x)|, rho = 2F/D,
+///   rho <= 1/4 and rho * 32 <= D/2 (|f''| = 24|x| <= 24 (1 + rho) <= 32 on the
+///   interval, x in [0, 1]), |f'| >= D/2 on
 ///   [x - rho, x + rho], so f changes sign there: a root in that interval, inside
 ///   lb, so the one root, cos theta.
 fn cos_chain(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
@@ -446,7 +447,9 @@ fn cos_chain(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
         let fu = f.upper_abs();
         let d = xb.sqr(160).mul_i64(12, 160).sub(&Ball::from_i64(3), 160).lower_abs();
         let rho = fu.mul_2exp(1).div(d);
-        if !(rho.mul_u64(24) <= d.mul_down(Mag::pow2(-1))) {
+        // |f''| = 24 |x| <= 24 (1 + rho) <= 32 on [x - rho, x + rho] when rho <= 1/3
+        // (|x| <= 1: x is in lb, inside [0, 1])
+        if !(rho <= Mag::pow2(-2) && rho.mul_u64(32) <= d.mul_down(Mag::pow2(-1))) {
             return None;
         }
         let out = xb.add_error(rho);
