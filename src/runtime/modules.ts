@@ -2,7 +2,7 @@
 
 import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
-import { bumpVersion } from "./object";
+import { bumpVersion, raiseNameError } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
@@ -29,10 +29,16 @@ export const loader: {
   load: (name: string) => any | null;
   exec: (src: string, g: any, mode: string, filename: string, opts?: { sage?: boolean }) => any;
   graded: (name: string, m: any) => void;
+  astTree: (src: string, filename: string, mode: "exec" | "eval") => any;
+  resource: (path: string) => string | null;
+  resourceNames: (dir: string) => string[] | null;
 } = {
   load: () => null,
   exec: () => null,
   graded: () => {},
+  astTree: () => null,
+  resource: () => null,
+  resourceNames: () => null,
 };
 
 export function builtinModuleNames(): string[] {
@@ -302,6 +308,19 @@ newBuiltinModule("_pyjs_import", (m) => {
     importEpoch.n++;
     return null;
   }, "invalidate_caches");
+  // (importlib.resources over the library and packages Sagebrush carries, at their virtual paths: a file's text or
+  // None; a directory's entry names or None)
+  m.resource = builtin((p: any) => (typeof p === "string" ? loader.resource(p) : null), "resource");
+  m.resource_names = builtin((p: any) => (typeof p === "string" ? loader.resourceNames(p) : null), "resource_names");
+});
+
+// lib/ast.py's parser: CPython's AST of a str source, each node a tuple (its class name, a dict of its fields and
+// positions), or the SyntaxError compile() gives
+newBuiltinModule("_pyjs_ast", (m) => {
+  m.tree = builtin((src: any, filename: any, mode: any) => {
+    if (typeof src !== "string" || typeof filename !== "string" || (mode !== "exec" && mode !== "eval")) raise(T.TypeError, "tree(source: str, filename: str, mode: 'exec' or 'eval')");
+    return loader.astTree(src, filename, mode);
+  }, "tree");
 });
 
 // builtins.__import__, and the import statements, which call a replaced
@@ -369,7 +388,7 @@ export function builtinName(b: any, k: string, G?: any): any {
     // globals these are: its stringifier_dict's __missing__; a compiled one's own code asks for it itself, R.fwdMiss)
     const fake = Ty.annotateState.fake;
     if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G) return callObj(getattr(fake.dict, "__missing__"), [k]);
-    raise(T.NameError, `name '${k}' is not defined`);
+    raiseNameError(k, `name '${k}' is not defined`);
   }
   return v;
 }

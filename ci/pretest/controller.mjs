@@ -21,6 +21,7 @@
 // from that shard's list; anything else in it is ignored, and a result that doesn't parse is an infrastructure
 // failure, never a red.
 import { spawn, spawnSync } from "node:child_process";
+import { Worker } from "node:worker_threads";
 import { appendFileSync, copyFileSync, lstatSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -549,6 +550,30 @@ export function runPreflight(log = console.log, { file = new URL("./preflight.mj
   });
 }
 
+// The fetch, merge and plan of one PR, in a worker thread (the same functions, synchronous there): -> { got, m, shards }
+// or { got, moved: true } (the head isn't the one chosen) or { got, error }
+const PREP_THREAD = `const { parentPort, workerData: w } = require("node:worker_threads");
+import(w.url).then((C) => {
+  let got = {};
+  try {
+    got = C.fetchPr(w.bare, w.repo, w.pr);
+    if (w.expect && w.expect !== got.head) { parentPort.postMessage({ got, moved: true }); return; }
+    const m = C.mergeTree(w.bare, got.master, got.head);
+    const shards = m.conflict ? null : C.planShards(C.masterPlan(w.masterCheckout, w.bare, got.master, w.long), w.shards ?? undefined, { units: true, engineBuild: true });
+    parentPort.postMessage({ got, m, shards });
+  } catch (e) { parentPort.postMessage({ got, error: String(e && e.message ? e.message : e) }); }
+}, (e) => parentPort.postMessage({ got: {}, error: "the prep thread couldn't load the controller: " + String(e && e.message) }));`;
+export function prepareInThread(work) {
+  return new Promise((resolveP) => {
+    const t = new Worker(PREP_THREAD, { eval: true, workerData: { ...work, url: import.meta.url } });
+    let done = false;
+    const end = (r) => { if (!done) { done = true; resolveP(r); t.terminate().catch(() => {}); } };
+    t.on("message", end);
+    t.on("error", (e) => end({ got: {}, error: `the prep thread failed: ${String(e?.message ?? e)}` }));
+    t.on("exit", () => end({ got: {}, error: "the prep thread ended without an answer" }));
+  });
+}
+
 // ---- step 1: the PRs one after another, each line appended as it's done (and, with post, its check posted)
 // (a.prep: the service's lock when it runs several PRs at once (lanes): the preflight, and each PR's fetch, merge and
 //  plan, which share the bare repository, master's checkout and the preflight's VM name, run one lane at a time; only
@@ -563,7 +588,15 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
     // (what was resolved before a failure stays on the error line, so its check still goes to that head: Codex on #3717)
     let got = {};
     try {
+      // (with the service's lanes (a.prep given) the fetch, merge and plan run in a worker thread: their git and python
+      //  are synchronous, and on this thread they'd hold up another lane's deadlines and cleanup (Codex on #6431))
       const prepared = await prep(async () => {
+        if (typeof a.prep === "function") {
+          const r = await prepareInThread({ bare: a.bare, repo: a.repo, masterCheckout: a.masterCheckout, long: a.long === true, shards: a.shards ?? null, pr, expect: a.expect?.get(pr) ?? null });
+          got = r.got ?? {};
+          if (r.error) throw new Error(r.error);
+          return r.moved ? null : { master: got.master, head: got.head, m: r.m, shards: r.shards };
+        }
         const { master, head } = (got = fetchPr(a.bare, a.repo, pr));
         // (a head chosen by the service is measured only if the PR still points at it: else nothing is run or posted,
         //  and the next pass picks up the new head)
