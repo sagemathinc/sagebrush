@@ -768,6 +768,9 @@ def arange(start, stop=None, step=None, dtype=None, *, like=None):
 
 
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
+    # (NumPy moves the axis before it casts to dtype, so an out-of-bounds axis is its AxisError whatever the dtype)
+    if axis != 0:
+        _normalize_axis_tuple(axis, 1 + _builtins.max(ndim(start), ndim(stop)), "destination")
     a = _np.linspace(start, stop, num, endpoint, dtype)
     # (as NumPy's: an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move
     # that leaves the layout as it was, the samples' own axis by another name, keeps the array its own, not a view)
