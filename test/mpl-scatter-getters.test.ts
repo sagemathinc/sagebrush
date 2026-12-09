@@ -14,26 +14,10 @@ test("scatter's PathCollection getters as Matplotlib's: offsets, sizes, mapped v
   assert.equal(run([TEST + "mpl_scatter_getters_cases.py"]), expected);
 });
 
-test("scatter takes the Collection color aliases: facecolor(s) and fc for the face, edgecolor and ec for the edge", () => {
-  // (#4049: Matplotlib's scatter normalizes these, as its documentation lists them; they were dropped before)
-  const { mkdtempSync, writeFileSync } = require("node:fs");
-  const file = mkdtempSync(require("node:os").tmpdir() + "/scatter-aliases-") + "/t.py";
-  writeFileSync(file, [
-    "import matplotlib.pyplot as plt",
-    "for kw in ({'facecolors': 'orange'}, {'facecolor': 'orange'}, {'fc': 'orange'}, {'edgecolor': 'orange'}, {'ec': 'orange'}):",
-    "    plt.figure(); s = plt.scatter([1, 2], [3, 4], **kw)",
-    "    print(list(kw)[0], s.get_facecolor().round(3).tolist(), s.get_edgecolor().round(3).tolist())",
-    "for kw in ({'fc': 'r', 'facecolor': 'b'}, {'ec': 'r', 'edgecolor': 'b'}):",
-    "    try:",
-    "        plt.scatter([1], [2], **kw)",
-    "    except TypeError as e:",
-    "        print(e)",
-  ].join("\n") + "\n");
-  const orange = "[[1.0, 0.647, 0.0, 1.0]]", c0 = "[[0.122, 0.467, 0.706, 1.0]]";
-  assert.equal(run([file]), [
-    `facecolors ${orange} ${orange}`, `facecolor ${orange} ${orange}`, `fc ${orange} ${orange}`,
-    `edgecolor ${c0} ${orange}`, `ec ${c0} ${orange}`,
-    "Got both 'fc' and 'facecolor', which are aliases of one another",
-    "Got both 'ec' and 'edgecolor', which are aliases of one another",
-  ].join("\n") + "\n");
+// The Collection color aliases (#4049), as Matplotlib 3.11.1 printed them for test/mpl_scatter_aliases_cases.py (CPython
+// 3.14.10, NumPy 2.5.5): getters, warnings, errors, and the marker strokes the SVG draws.
+const aliases = "['facecolors'] ([[1.0, 0.647059, 0.0, 1.0]], [[1.0, 0.647059, 0.0, 1.0]], None, None) []\n['facecolor'] ([[1.0, 0.647059, 0.0, 1.0]], [[1.0, 0.647059, 0.0, 1.0]], None, None) []\n['fc'] ([[1.0, 0.647059, 0.0, 1.0]], [[1.0, 0.647059, 0.0, 1.0]], None, None) []\n['edgecolor'] ([[0.121569, 0.466667, 0.705882, 1.0]], [[1.0, 0.647059, 0.0, 1.0]], None, ['#ffa500']) []\n['ec'] ([[0.121569, 0.466667, 0.705882, 1.0]], [[1.0, 0.647059, 0.0, 1.0]], None, ['#ffa500']) []\n['facecolor', 'fc'] TypeError: Got both 'fc' and 'facecolor', which are aliases of one another []\n['facecolors', 'fc'] TypeError: Got both 'facecolors' and 'fc', which are aliases of one another []\n['ec', 'edgecolor'] TypeError: Got both 'ec' and 'edgecolor', which are aliases of one another []\n['ec', 'edgecolors'] TypeError: Got both 'ec' and 'edgecolors', which are aliases of one another []\n['edgecolor', 'edgecolors'] TypeError: Got both 'edgecolor' and 'edgecolors', which are aliases of one another []\n['ec', 'edgecolor', 'facecolor', 'fc'] TypeError: Got both 'ec' and 'edgecolor', which are aliases of one another []\n['ec'] ([[0.121569, 0.466667, 0.705882, 1.0]], [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]], None, ['#0000ff', '#ff0000']) []\n['ec'] ([[0.121569, 0.466667, 0.705882, 1.0]], [], None, []) []\n['ec'] ([[0.121569, 0.466667, 0.705882, 1.0]], [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 0.5]], None, ['#0000ff', '#ff0000']) []\n['edgecolors'] ([[0.121569, 0.466667, 0.705882, 1.0]], [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]], None, ['#0000ff', '#ff0000']) []\n['fc'] ([[1.0, 0.0, 0.0, 0.4]], [[1.0, 0.0, 0.0, 0.4]], None, None) []\n['ec'] ([[0.121569, 0.466667, 0.705882, 1.0]], [[1.0, 0.0, 0.0, 1.0], [0.4, 0.4, 0.4, 1.0]], None, ['#666666', '#ff0000']) []\n['fc'] ([[0.2, 0.3, 0.4, 1.0]], [[0.2, 0.3, 0.4, 1.0]], None, None) []\n['fc'] ValueError: 'c' argument must be a color, a sequence of colors, or a sequence of numbers, not [0.2, 0.3] []\n['fc'] ([[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]], [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0]], None, None) []\n['color', 'edgecolors', 'fc'] ValueError: 'color' kwarg must be a color or sequence of color specs.  For a sequence of values to be color-mapped, use the 'c' argument instead. []\n['color', 'fc', 'marker'] ValueError: 'color' kwarg must be a color or sequence of color specs.  For a sequence of values to be color-mapped, use the 'c' argument instead. []\n['color', 'fc'] ([[1.0, 0.647059, 0.0, 1.0]], [[0.0, 0.0, 1.0, 1.0], [1.0, 0.0, 0.0, 1.0]], None, ['#0000ff', '#ff0000']) []\n['color', 'fc'] ([[1.0, 0.647059, 0.0, 1.0]], [[1.0, 0.0, 0.0, 1.0]], None, ['#ff0000']) []\n['color', 'fc', 'marker'] ([[1.0, 0.647059, 0.0, 1.0]], [[1.0, 0.647059, 0.0, 1.0]], None, ['#ffa500']) []\n['c', 'fc'] ([[0.0, 0.501961, 0.0, 1.0]], [[0.0, 0.501961, 0.0, 1.0]], None, None) ['You passed both c and facecolor/facecolors for the markers. c has precedence over facecolor/facecolors. This behavior may change in the future.']\n['ec', 'marker'] ([[0.121569, 0.466667, 0.705882, 1.0]], [[0.121569, 0.466667, 0.705882, 1.0]], None, ['#1f77b4']) [\"You passed an edgecolor/edgecolors ('orange') for an unfilled marker ('x').  Matplotlib is ignoring the edgecolor in favor of the facecolor.  This behavior may change in the future.\"]\n['ec', 'fc'] ([], [[0.0, 0.0, 0.0, 1.0]], None, []) []\n['alpha', 'fc'] ([[1.0, 0.647059, 0.0, 0.5]], [[1.0, 0.647059, 0.0, 0.5]], None, None) []\n";
+
+test("scatter takes the Collection color aliases: facecolor(s) and fc for the face, edgecolor(s) and ec for the edge", () => {
+  assert.equal(run([TEST + "mpl_scatter_aliases_cases.py"]), aliases);
 });
