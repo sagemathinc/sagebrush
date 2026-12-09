@@ -72,3 +72,20 @@ for f in [lambda: a[np.True_,], lambda: a[((0, 1),)], lambda: a[((),)], lambda: 
         print("TypeError", "isn't supported" in str(e))`);
   assert.equal(out, "TypeError True\n".repeat(8));
 });
+
+// (expected: the same program on NumPy 2.5.1 object arrays of the same shapes, which is what matplotlib returns: an int
+// subclass indexes by its own value, not its __index__, and one item of a 1-D array or a grid's row can be assigned)
+test("a subplots array takes an int subclass as its value and assigns one item of a 1-D array (#7087)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+class Row(int):
+    def __index__(self):
+        return 2
+_, a = plt.subplots(3, 2, squeeze=False)
+_, b = plt.subplots(1, 3)
+print(a[Row(1)][0] is a[1, 0], a[Row(1),][1] is a[1, 1], a[Row(1), 0] is a[1, 0])
+x = b[0]; r = a[0]; r[1] = x; print(a[0, 1] is x)
+tail = b[1:]; tail[0] = b[0]; print(tail[0] is b[0])
+c = b[::-1]; c[Row(0),] = b[2]; print(c[0] is b[2])`);
+  assert.equal(out, "True True True\nTrue\nTrue\nTrue\n");
+});
