@@ -384,3 +384,18 @@ for kw in [{"vmax": 10}, {"vmin": -3}]:
     "-3.0 3.0 (-3.0, 3.0)",
   ]);
 });
+
+test("Figure.clear and clf clear the Axes they held, as matplotlib's: a kept Axes has no title, labels or legend (#4043)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+fig, ax = plt.subplots(); ax.set_title('T'); ax.set_xlabel('X'); ax.set_ylabel('Y'); ax.plot([1, 2]); ax.legend(['a'])
+fig.clear()
+print(repr(ax.get_title()), repr(ax.get_xlabel()), repr(ax.get_ylabel()), fig.axes, ax.get_legend())
+plt.figure(); plt.plot([1, 2]); plt.title('Z'); a = plt.gca(); plt.clf()
+print(plt.gcf().axes, repr(a.get_title()))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "'' '' '' [] None",
+    "[] ''",
+  ]);
+});
