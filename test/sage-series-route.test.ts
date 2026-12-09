@@ -30,13 +30,14 @@ for (P, k) in [(R, 8), (R, 32), (R, 200), (S, 32), (F, 64)]:
     print("mul", P.base_ring(), k, calls.count("series_mul"))
     del calls[:]
     c = a ^ 5
-    print("pow", P.base_ring(), k, calls.count("series_pow") + calls.count("series_mul") > 0)
+    print("pow", P.base_ring(), k, calls.count("series_pow"), calls.count("series_mul"))
 `);
   assert.deepEqual(out.trim().split("\n"), [
-    "mul Rational Field 8 0", "pow Rational Field 8 False",
-    "mul Rational Field 32 1", "pow Rational Field 32 True",
-    "mul Rational Field 200 1", "pow Rational Field 200 True",
-    "mul Integer Ring 32 1", "pow Integer Ring 32 True",
-    "mul Finite Field of size 7 64 0", "pow Finite Field of size 7 64 False",
+    // (a power is one series_pow, not the repeated products' series_mul: Codex review of #6707)
+    "mul Rational Field 8 0", "pow Rational Field 8 0 0",
+    "mul Rational Field 32 1", "pow Rational Field 32 1 0",
+    "mul Rational Field 200 1", "pow Rational Field 200 1 0",
+    "mul Integer Ring 32 1", "pow Integer Ring 32 1 0",
+    "mul Finite Field of size 7 64 0", "pow Finite Field of size 7 64 0 0",
   ]);
 });
