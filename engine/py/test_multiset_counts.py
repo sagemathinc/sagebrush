@@ -132,6 +132,10 @@ def past_the_limits():
         # 4000!/j! for j <= 4000: about 22 MB of numerators
         assert C._counts_engine([4001], 4000, True) is None
         assert C._counts_engine([EDGE + 2], EDGE + 1, True) is None
+        # every group's limit is checked before the first request is built:
+        # here the smaller group (top = EDGE) is within it and comes first, the
+        # larger (top = EDGE + 1) is not, and no series op may be asked at all
+        assert C._counts_engine([EDGE + 2, EDGE], EDGE + 1, True) is None
         assert card("perm", [4001], 4000) == 1
         # k + 1 terms past 2^17
         assert C._counts_engine([1 << 17], 1 << 17, False) is None
