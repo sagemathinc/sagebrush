@@ -340,24 +340,36 @@ except SyntaxError as e:
   ].join("\n"));
 });
 
-test("a PNG of text the font lacks is written, with matplotlib's missing-glyph warning for each character (#6094)", () => {
+test("a PNG of text the font lacks is written, with matplotlib's missing-glyph warning for each character, at the caller (#6094)", () => {
   const out = py(`
 import io, warnings, matplotlib.pyplot as plt
 fig, ax = plt.subplots()
-ax.set_title("\\u6f22\\u5b57 and \\u2603 \\u6f22")
+ax.set_title("\\u6f22\\u5b57 \\U0002a700 \\U00031350 \\uf900 \\u6f22")
 b = io.BytesIO()
 with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter("always")
     fig.savefig(b, format="png")
 for x in w:
-    print(x.category.__name__, x.message)
+    print(x.category.__name__, x.message, x.filename == __file__)
 print(b.getvalue()[:8] == b"\\x89PNG\\r\\n\\x1a\\n")
+# (plt.savefig's warning is the caller's too, not matplotlib's)
+plt.figure()
+plt.title("\\u6587")
+b = io.BytesIO()
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    warnings.filterwarnings("error", message="Glyph ", module=r"^matplotlib(?:\\.|$)")
+    plt.savefig(b)
+print([(str(x.message), x.filename == __file__) for x in w], len(b.getvalue()) > 0)
 `);
   assert.equal(out, [
-    "UserWarning Glyph 28450 (\\N{CJK UNIFIED IDEOGRAPH-6F22}) missing from font(s) DejaVu Sans.",
-    "UserWarning Glyph 23383 (\\N{CJK UNIFIED IDEOGRAPH-5B57}) missing from font(s) DejaVu Sans.",
-    "UserWarning Glyph 9731 (\\u2603) missing from font(s) DejaVu Sans.",
+    "UserWarning Glyph 28450 (\\N{CJK UNIFIED IDEOGRAPH-6F22}) missing from font(s) DejaVu Sans. True",
+    "UserWarning Glyph 23383 (\\N{CJK UNIFIED IDEOGRAPH-5B57}) missing from font(s) DejaVu Sans. True",
+    "UserWarning Glyph 173824 (\\N{CJK UNIFIED IDEOGRAPH-2A700}) missing from font(s) DejaVu Sans. True",
+    "UserWarning Glyph 201552 (\\N{CJK UNIFIED IDEOGRAPH-31350}) missing from font(s) DejaVu Sans. True",
+    "UserWarning Glyph 63744 (\\N{CJK COMPATIBILITY IDEOGRAPH-F900}) missing from font(s) DejaVu Sans. True",
     "True",
+    "[('Glyph 25991 (\\\\N{CJK UNIFIED IDEOGRAPH-6587}) missing from font(s) DejaVu Sans.', True)] True",
     "",
   ].join("\n"));
 });
