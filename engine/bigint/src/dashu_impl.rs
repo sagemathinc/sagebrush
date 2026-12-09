@@ -265,7 +265,7 @@ pub const NTT_MUL_WORDS: usize = 4096;
 pub const NTT_MIN_WORDS: usize = 1024;
 
 /// Above this many 64-bit words on the shorter side, dashu's own route is its NTT (its threshold), which ours beats
-/// unless the product is highly unbalanced (see NTT_MAX_RATIO).
+/// unless the product is highly unbalanced (see NTT_LONG_RATIO).
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub const NTT_ALWAYS_WORDS: usize = 4000;
 
@@ -274,12 +274,12 @@ pub const NTT_ALWAYS_WORDS: usize = 4000;
 /// the whole product (measured: ours 0.92 of dashu's time at 16:1, 1.07 at 32:1 and 1.17 at 65:1 with 4001 words).
 /// From NTT_MUL_WORDS on, every product is ours, as before.
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
-pub const NTT_MAX_RATIO: usize = 16;
+pub const NTT_LONG_RATIO: usize = 16;
 
 /// Whether a product of `la` by `lb` 64-bit words (not a square: see [`ntt_route_sqr`]) is the 3-prime NTT's
 /// (64-bit targets), chosen from the two lengths alone:
 /// - never below NTT_MIN_WORDS on the shorter side, and always from NTT_MUL_WORDS;
-/// - above NTT_ALWAYS_WORDS (dashu's own NTT), the NTT unless the longer side is more than NTT_MAX_RATIO times the
+/// - above NTT_ALWAYS_WORDS (dashu's own NTT), the NTT unless the longer side is more than NTT_LONG_RATIO times the
 ///   shorter;
 /// - from NTT_MIN_WORDS to NTT_ALWAYS_WORDS, by the two routes' cost models, with a margin.  dashu's route there is
 ///   Toom-3 on chunks of the shorter operand's length, about 10.2 lo^1.465 ns per chunk; the NTT's cost follows its
@@ -299,7 +299,7 @@ pub fn ntt_route(la: usize, lb: usize) -> bool {
         return true;
     }
     if lo > NTT_ALWAYS_WORDS {
-        return hi / NTT_MAX_RATIO <= lo;
+        return hi / NTT_LONG_RATIO <= lo;
     }
     // (lo <= 4000 and hi < 2^58 on any real input: these are exact enough in f64, and the choice depends on
     // the lengths only)
