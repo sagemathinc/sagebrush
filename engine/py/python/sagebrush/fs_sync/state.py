@@ -289,6 +289,9 @@ class Base:
         self.conn, self.path, self.lock, self.damaged = conn, path, lock, damaged
         self.pending = 0            # non-destructive rows not yet committed
         self.commits = 0
+        # (a base written before the racy-clean rule (scan.racy) may hold a key recorded in the same tick as its
+        # hash: none of its keys is trusted until settle_keys has dropped them all, in a run's final commit)
+        self.stale_keys = conn.execute("SELECT 1 FROM meta WHERE k = 'keys'").fetchone() is None
 
     # ---- opening
 
@@ -384,11 +387,10 @@ class Base:
                      "revision TEXT)")
         conn.execute("INSERT OR IGNORE INTO meta VALUES ('version', ?)", (str(SCHEMA_VERSION),))
         conn.execute("INSERT OR IGNORE INTO meta VALUES ('ident', ?)", (json.dumps(ident),))
-        if conn.execute("SELECT 1 FROM meta WHERE k = 'keys'").fetchone() is None:
-            # (a base from before the racy-clean rule (scan.racy) may hold a key recorded in the same tick as its hash:
-            # every key is dropped once, so the next scan hashes every file and records only safe keys)
-            conn.execute("UPDATE base SET size = 0, mtime_ns = 0, ctime_ns = 0, ino = 0, dev = 0")
-            conn.execute("INSERT INTO meta VALUES ('keys', 'racy-clean')")
+        # (a new or empty base starts under the racy-clean rule; one written before it is settled by its first run's
+        # final commit (settle_keys), never here: opening writes nothing to an existing base)
+        if conn.execute("SELECT 1 FROM base LIMIT 1").fetchone() is None:
+            conn.execute("INSERT OR IGNORE INTO meta VALUES ('keys', 'racy-clean')")
         conn.execute("COMMIT")
 
     # ---- reading
@@ -403,6 +405,8 @@ class Base:
 
     def known(self):
         """{path: (stat key, sha256)} for the scan's hashing shortcut."""
+        if self.stale_keys:
+            return {p: ((0, 0, 0, 0, 0), r.sha256) for p, r in self.rows().items()}
         return {p: (r.key, r.sha256) for p, r in self.rows().items()}
 
     # ---- writing
@@ -444,6 +448,17 @@ class Base:
         self.pending += 1
         if self.pending >= BATCH:
             self.flush()
+
+    def settle_keys(self):
+        """A base from before the racy-clean rule: every key dropped and the base marked as under the rule, in the
+        pending batch (committed with the run's last commit, so the run's commit bound is unchanged; a run that dies
+        first leaves the base unmarked, and the next run settles it)."""
+        if not self.stale_keys:
+            return
+        self._begin()
+        self._exec("UPDATE base SET size = 0, mtime_ns = 0, ctime_ns = 0, ino = 0, dev = 0")
+        self._exec("INSERT OR IGNORE INTO meta VALUES ('keys', 'racy-clean')")
+        self.stale_keys = False
 
     def refresh_keys(self, items):
         """[(path, sha256, key)]: each path's stat key, where its row still has that sha256, in the pending batch (one

@@ -670,6 +670,7 @@ def apply(plan, scan, listing, root_fd, ws, base, state_dir, local_dir, workspac
             report.outcomes.append(out)
             if step is last:
                 hold.release()
+        base.settle_keys()                              # (a base from before the racy rule: its keys dropped)
         if not report.stopped:
             _refresh_keys(plan, scan, base)
         base.flush()

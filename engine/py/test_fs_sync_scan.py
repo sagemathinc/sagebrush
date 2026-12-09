@@ -7,6 +7,7 @@ import hashlib
 import os
 import resource
 import shutil
+import stat
 import tempfile
 import time
 import unicodedata
@@ -116,7 +117,8 @@ def test_scan_files_links_specials():
         assert snapshot(root) == before                         # read-only
         assert all(f.racy for f in r.files.values())            # (no clock: no key may be recorded)
         r = S.scan(S.refuse_overlap(root, []))
-        assert snapshot(root)[0] == before[0]                   # (the clock probe: gone, only the folder's times moved)
+        files = lambda snap: [e for e in snap[0] if not stat.S_ISDIR(e[1])]
+        assert files(snapshot(root)) == files(before)           # (the clock probe: gone; only a folder's times moved)
         assert {p: f.sha256 for p, f in r.files.items()} == {"a.txt": sha(b"one"), "d/b.bin": sha(b"\x00two"), "d/e/c.md": sha(b"three")}, r.files
         skipped = dict(r.skipped)
         assert skipped == {"link.txt": S.SYMLINK, "linkdir": S.SYMLINK, "pipe": S.SPECIAL}, r.skipped
@@ -891,6 +893,33 @@ def test_the_clock_is_the_filesystems():
                     assert all(f.racy for f in S.scan(S.refuse_overlap(root, [])).files.values())
         finally:
             os.chmod(root, 0o755)
+    finally:
+        shutil.rmtree(root)
+
+
+def test_one_clock_per_filesystem():
+    # one probe per device, in the folder of its first file and before that file is read; a file on another device
+    # than its folder gets no clock (no key); a mount inside LOCAL_DIR is probed in its own folder
+    root = tmp()
+    try:
+        tree(root, {"a.txt": b"a", "d/b.txt": b"b", "d/e/c.txt": b"c"})
+        calls, real = [], S._now
+        S._now = lambda dfd: calls.append(os.fstat(dfd).st_dev) or real(dfd)
+        try:
+            r = S.scan(S.refuse_overlap(root, []))
+        finally:
+            S._now = real
+        assert calls == [os.stat(root).st_dev] and r.hashed == 3, calls     # (one filesystem: one probe)
+        fd = os.open(root, os.O_RDONLY)
+        try:
+            dev = os.fstat(fd).st_dev
+            clocks = {}
+            with clock(123):
+                assert S._clock(clocks, dev, fd) == 123 and S._clock(clocks, dev + 1, fd) is None
+                assert S._clock({}, dev, fd, probe=False) is None
+            assert clocks == {dev: 123, dev + 1: None}
+        finally:
+            os.close(fd)
     finally:
         shutil.rmtree(root)
 

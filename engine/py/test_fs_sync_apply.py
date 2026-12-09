@@ -2100,6 +2100,41 @@ def test_key_refresh_bounds_and_refusals():
         p.close()
 
 
+def test_a_base_from_before_the_racy_rule():
+    # a base master wrote (its keys recorded without the racy rule, no 'keys' mark): a key that still matches its file
+    # while the bytes changed (a same-tick edit) isn't trusted, the edit is uploaded, and the run settles the base in
+    # its one final commit, however many keys it then refreshes
+    n = St.BATCH + 1
+    files = {"f%04d" % i: b"%d" % i for i in range(n)}
+    p = Pair(files, dict(files))
+    try:
+        with later():
+            p.sync()
+        p.write("f0000", b"X")                                      # (as a same-tick edit master's key hid:)
+        st = os.stat(p.path("f0000"))
+        p.base.close()
+        c = sqlite3.connect(p.base.path, isolation_level=None)
+        try:
+            c.execute("DELETE FROM meta WHERE k = 'keys'")
+            c.execute("UPDATE base SET size = ?, mtime_ns = ?, ctime_ns = ?, ino = ?, dev = ? WHERE path = 'f0000'",
+                      (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev))
+        finally:
+            c.close()
+        p.base = St.Base.open(p.state, "acct", "grant1", p.local, "/Thesis")
+        commits = []
+        with later():
+            p.sync(now=NOW + 60, hooks={"after_base_commit": commits.append})
+        assert p.kinds() == [(P.UPLOAD, "f0000", A.DONE, None)] and p.ws.files["f0000"][1] == b"X", p.kinds()
+        assert commits == [None] and p.base.commits == 1 and not p.base.stale_keys
+        st = os.stat(p.path("f0001"))
+        assert p.base.rows()["f0001"].key == (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
+        with later():
+            p.plan()
+        assert p.scan.hashed <= 1                                   # (f0000, uploaded this run, may be racy)
+    finally:
+        p.close()
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):

@@ -720,12 +720,15 @@ def test_space_checks():
 
 
 
-def test_keys_from_before_the_racy_rule_are_dropped_once():
-    # a base written before the racy-clean rule (scan.racy) may hold a key recorded in the same tick as its hash: the
-    # first open drops every key (the next scan hashes every file), and later opens keep the keys recorded since
+def test_keys_from_before_the_racy_rule_are_never_trusted():
+    # a base written before the racy-clean rule (scan.racy) may hold a key recorded in the same tick as its hash:
+    # opening it writes nothing; its keys aren't given to the scan (known() has none) until settle_keys drops them
+    # all, in the run's final commit; a run that dies before leaves it unsettled, and later opens keep keys recorded
+    # since
     d = tmp()
     try:
         b = St.Base.open(d, *IDENT)
+        assert not b.stale_keys                                        # (a new base starts under the rule)
         b.record("a", row(7))
         b.close()
         c = sqlite3.connect(b.path, isolation_level=None)
@@ -734,13 +737,21 @@ def test_keys_from_before_the_racy_rule_are_dropped_once():
             c.execute("DELETE FROM meta WHERE k = 'keys'")          # (as master wrote it)
         finally:
             c.close()
+        size = os.path.getsize(b.path)
         b = St.Base.open(d, *IDENT)
-        r = b.rows_one("a")
-        assert r.key == (0, 0, 0, 0, 0) and (r.sha256, r.fid) == (row(7).sha256, "f7"), r
+        assert b.stale_keys and b.known() == {"a": ((0, 0, 0, 0, 0), row(7).sha256)} and b.commits == 0
+        assert b.rows_one("a").key == row(7).key                        # (nothing written at open)
+        b.close()                                                      # (a run that dies before settling)
+        b = St.Base.open(d, *IDENT)
+        assert b.stale_keys
+        b.settle_keys()
+        assert b.commits == 0 and not b.stale_keys
+        b.flush()                                                      # (the run's final commit)
+        assert b.commits == 1 and b.rows_one("a").key == (0, 0, 0, 0, 0)
         b.record("a", row(7))
         b.close()
         b = St.Base.open(d, *IDENT)
-        assert b.rows_one("a").key == row(7).key and b.damaged is None
+        assert not b.stale_keys and b.known()["a"][0] == row(7).key and b.damaged is None and size > 0
         b.close()
     finally:
         shutil.rmtree(d)

@@ -17,8 +17,9 @@ moment its bytes were read (`racy`) may still be edited within the same timestam
 bytes change, and filesystems with coarse timestamps (ext4's ctime at the kernel's tick, FAT's 2 s, an NFS server's)
 make that tick long. Such a file's row has no key, so the next scan hashes it, and a later run records its key once its
 timestamps are old enough (apply's key refresh). Git's index has the same "racy clean" rule. "That moment" is read
-from the folder's own filesystem clock, not this computer's (`fs_now`: a probe file's timestamps, as git compares
-with its index file's mtime), so a server clock behind this one can't make a fresh key look old. The probe is the one
+from the file's own filesystem clock, not this computer's (`fs_now`: a probe file's timestamps, as git compares
+with its index file's mtime; one probe per filesystem the walk enters, a mount inside LOCAL_DIR included), so a
+server clock behind this one can't make a fresh key look old. The probe is the one
 thing the scan writes: a TMP_PREFIX file, created and removed at once (and swept if a crash leaves it). Where it
 can't be made (a read-only folder), no key is recorded and every run hashes every file.
 
@@ -82,6 +83,20 @@ def fs_now(dfd):
 
 
 _now = fs_now               # (a seam for tests: folder fd -> time_ns or None)
+
+
+def _clock(clocks, dev, dfd, probe=True):
+    """The time on device `dev`'s filesystem clock for a file in the folder `dfd`, from `clocks` (st_dev -> time):
+    one probe per filesystem, in the folder of its first file, taken before that file is read, so a mount inside
+    LOCAL_DIR has its own clock. A file on another device than its folder (a file mounted on its own) has none, as
+    has every file when `probe` is False."""
+    if dev not in clocks:
+        try:
+            same = os.fstat(dfd).st_dev == dev
+        except OSError:
+            same = False
+        clocks[dev] = _now(dfd) if probe and same else None
+    return clocks[dev]
 
 
 def racy(mtime_ns, ctime_ns, t0):
@@ -467,7 +482,10 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
                file_bytes=MAX_FILE_BYTES)
     lim.update(limits or {})
     known = known or {}
-    t0 = None                       # (taken from LOCAL_DIR's filesystem before any file is read: see `racy`)
+    clocks = {}                     # st_dev -> its filesystem's time, probed before its first file is read (`racy`)
+
+    def clock(dev, dfd):
+        return _clock(clocks, dev, dfd, probe)
     out = ScanResult()
     visited = [0]
     top_names = []
@@ -574,6 +592,7 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
             raise TooMany("Stopped before planning: %s has more than %s files (the limit for one sync)."
                           % (shown, format(lim["files"], ",")))
         key = (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
+        t0 = clock(st.st_dev, dfd)
         k = known.get(rel)
         if k is not None and tuple(k[0]) == key:
             sha = k[1]
@@ -588,7 +607,6 @@ def scan(root, workspace_path="/", known=None, limits=None, probe=True):
 
     root_fd = open_root(root)
     try:
-        t0 = _now(root_fd) if probe else None
         walk(root_fd, "", "", 0, Ignore(read_ignore_file(root_fd)))
         out.case_insensitive = _case_insensitive(root_fd, top_names)
     finally:
