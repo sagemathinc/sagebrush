@@ -1,0 +1,342 @@
+//! A small binary float for the many low-precision terms: a value m 2^e with
+//! a 128-bit mantissa (top bit set) and a proven error bound err (the true
+//! value is within err 2^e of m 2^e).  Integer operations only, so the same
+//! on every platform; each operation's rounding is counted in err.
+//!
+//! Only positive values occur (signs are applied to the finished term).
+
+use num_traits::{Signed, ToPrimitive, Zero};
+use sagebrush_ball::Ball;
+use sagebrush_bigint::BigInt;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct F {
+    pub m: u128,
+    pub e: i64,
+    pub err: u128,
+}
+
+/// The 256-bit product a b as (hi, lo).
+fn mul_wide(a: u128, b: u128) -> (u128, u128) {
+    let (a1, a0) = (a >> 64, a & u64::MAX as u128);
+    let (b1, b0) = (b >> 64, b & u64::MAX as u128);
+    let p00 = a0 * b0;
+    let p01 = a0 * b1;
+    let p10 = a1 * b0;
+    let p11 = a1 * b1;
+    let mid = (p00 >> 64) + (p01 & u64::MAX as u128) + (p10 & u64::MAX as u128);
+    let lo = (p00 & u64::MAX as u128) | (mid << 64);
+    let hi = p11 + (p01 >> 64) + (p10 >> 64) + (mid >> 64);
+    (hi, lo)
+}
+
+/// ceil((hi 2^128 + lo) / 2^s) for 1 <= s <= 255, saturating at u128::MAX.
+fn shr_ceil(hi: u128, lo: u128, s: u32) -> u128 {
+    let (q, rem) = if s >= 128 {
+        let k = s - 128;
+        let q = if k == 0 { hi } else { hi >> k };
+        let rem = lo != 0 || (k > 0 && hi & ((1u128 << k) - 1) != 0);
+        (Some(q), rem)
+    } else {
+        // the quotient has 256 - s > 128 bits only if hi >> s != 0
+        if s > 0 && hi >> s != 0 {
+            (None, false)
+        } else {
+            let q = (hi << (128 - s)) | (lo >> s);
+            (Some(q), lo & ((1u128 << s) - 1) != 0)
+        }
+    };
+    match q {
+        Some(q) => q.saturating_add(rem as u128),
+        None => u128::MAX,
+    }
+}
+
+impl F {
+    /// x exactly (x > 0).
+    pub fn from_u64(x: u64) -> F {
+        let lz = x.leading_zeros() as i64;
+        F { m: (x as u128) << (64 + lz), e: -(64 + lz), err: 0 }
+    }
+
+    /// A ball's value (positive, finite) rounded to 128 bits, its radius
+    /// and the rounding in err.
+    pub fn from_ball(b: &Ball) -> Option<F> {
+        let (m, e) = b.mid();
+        if m.is_zero() || m.is_negative() {
+            return None;
+        }
+        let bits = m.bits() as i64;
+        let s = bits - 128; // shift right by s (left if negative)
+        let mm = if s >= 0 { &m >> s as u64 } else { &m << (-s) as u64 };
+        let mm = mm.to_u128()?;
+        let ee = e + s;
+        // the dropped bits (< 1 unit) and the radius in units of 2^ee
+        let rad = b.rad();
+        let r_units = if rad.is_zero() {
+            0u128
+        } else {
+            let (rm, re) = rad.mul_2exp(-ee).to_dyadic()?;
+            // ceil(rm 2^re)
+            let v = if re >= 0 { rm << re as u64 } else { (rm + ((BigInt::from(1) << (-re) as u64) - 1)) >> (-re) as u64 };
+            v.to_u128()?
+        };
+        Some(F { m: mm, e: ee, err: r_units.checked_add(if s > 0 { 1 } else { 0 })? })
+    }
+
+    /// a b.
+    pub fn mul(self, o: F) -> F {
+        let (hi, lo) = mul_wide(self.m, o.m);
+        // the product has 255 or 256 bits
+        let s: u32 = if hi >> 127 == 1 { 128 } else { 127 };
+        let m = if s == 128 { hi } else { (hi << 1) | (lo >> 127) };
+        // error: (ea mb + eb ma + ea eb) / 2^s, rounded up, plus 1 for the truncation
+        let (h1, l1) = mul_wide(self.err, o.m);
+        let (h2, l2) = mul_wide(o.err, self.m);
+        let (h3, l3) = mul_wide(self.err, o.err);
+        let (l, c1) = l1.overflowing_add(l2);
+        let (l, c2) = l.overflowing_add(l3);
+        let h = h1.saturating_add(h2).saturating_add(h3).saturating_add(c1 as u128 + c2 as u128);
+        let err = shr_ceil(h, l, s).saturating_add(1);
+        F { m, e: self.e + o.e + s as i64, err }
+    }
+
+    /// a 2^k.
+    pub fn mul_2exp(self, k: i64) -> F {
+        F { e: self.e + k, ..self }
+    }
+
+    /// a / d for an integer d >= 1.
+    pub fn div_u64(self, d: u64) -> F {
+        let d128 = d as u128;
+        let q = self.m / d128;
+        let r = self.m % d128;
+        let sh = q.leading_zeros();
+        // r < d <= 2^64 and sh <= 64 (q >= 2^127 / 2^64), so r << sh fits
+        let m = (q << sh) | ((r << sh) / d128);
+        // err 2^sh / d, rounded up, plus 1 for the truncation
+        let err = if self.err == 0 {
+            0
+        } else {
+            let (hi, lo) = mul_wide(self.err, 1u128 << sh);
+            let num = if hi == 0 { lo } else { u128::MAX - d128 };
+            num.saturating_add(d128 - 1) / d128
+        };
+        F { m, e: self.e - sh as i64, err: err.saturating_add(1) }
+    }
+
+    /// Shift the mantissa right by d bits (d >= 0): the value kept, its
+    /// truncation and err (in the new units) rounded up.
+    fn align(self, d: i64) -> (u128, u128) {
+        if d == 0 {
+            return (self.m, self.err);
+        }
+        if d >= 128 {
+            return (0, 1 + if self.err == 0 { 0 } else { 1 });
+        }
+        let d = d as u32;
+        let m = self.m >> d;
+        let trunc = (self.m & ((1u128 << d) - 1) != 0) as u128;
+        let err = (self.err >> d) + ((self.err & ((1u128 << d) - 1) != 0) as u128);
+        (m, err.saturating_add(trunc))
+    }
+
+    /// a + b.
+    pub fn add(self, o: F) -> F {
+        let (a, b) = if self.e >= o.e { (self, o) } else { (o, self) };
+        let (bm, berr) = b.align(a.e - b.e);
+        let (m, carry) = a.m.overflowing_add(bm);
+        let err = a.err.saturating_add(berr);
+        if carry {
+            // (2^128 + m) / 2
+            let m2 = (m >> 1) | (1u128 << 127);
+            let trunc = (m & 1) as u128;
+            F { m: m2, e: a.e + 1, err: (err >> 1) + (err & 1) + trunc }
+        } else {
+            F { m, e: a.e, err }
+        }
+    }
+
+    /// a - b, None unless certainly positive with room to normalize.
+    pub fn sub(self, o: F) -> Option<F> {
+        if o.e > self.e {
+            return None;
+        }
+        let (bm, berr) = o.align(self.e - o.e);
+        let diff = self.m.checked_sub(bm)?;
+        let err = self.err.saturating_add(berr);
+        if diff <= err {
+            return None;
+        }
+        let lz = diff.leading_zeros();
+        let err = if lz == 0 { err } else { err.checked_mul(1u128 << lz)? };
+        Some(F { m: diff << lz, e: self.e - lz as i64, err })
+    }
+
+    /// The value's fixed-point form at scale 2^-g: (v, e) with
+    /// |value 2^g - v| <= e, or None if v would not fit an i128 below 2^126.
+    pub fn to_fixed(self, g: i64) -> Option<(u128, u128)> {
+        let s = self.e + g;
+        if s >= 0 {
+            // a normalized mantissa shifted left would pass 2^127
+            return None;
+        }
+        let (v, err) = self.align(-s);
+        Some((v, err))
+    }
+
+    /// The relative error bound as log2 (err / m), rounded up (an f64 only
+    /// to choose a route; never part of a bound).
+    pub fn rel_err_log2(self) -> f64 {
+        if self.err == 0 {
+            return -200.0;
+        }
+        (self.err as f64).log2() - 127.0
+    }
+}
+
+// ------------------------------------------------------------------ fixed point
+
+/// Fixed point with 126 fractional bits: values below 4.
+const FB: u32 = 126;
+const ONE: u128 = 1u128 << FB;
+
+/// (a b) / 2^126 rounded down, with the error of a (ea) and b (eb) carried:
+/// returns (product, error), all in units of 2^-126.
+fn fmul(a: u128, ea: u128, b: u128, eb: u128) -> (u128, u128) {
+    let (hi, lo) = mul_wide(a, b);
+    let p = (hi << (128 - FB)) | (lo >> FB);
+    // (ea b + eb a + ea eb) / 2^126 rounded up, + 1 truncation
+    let (h1, l1) = mul_wide(ea, b);
+    let (h2, l2) = mul_wide(eb, a);
+    let (h3, l3) = mul_wide(ea, eb);
+    let (l, c1) = l1.overflowing_add(l2);
+    let (l, c2) = l.overflowing_add(l3);
+    let h = h1 + h2 + h3 + c1 as u128 + c2 as u128;
+    (p, shr_ceil(h, l, FB).saturating_add(1))
+}
+
+/// e^r for a fixed-point 0 <= r < 1.1 (units 2^-126) with error er: (value,
+/// error) in units of 2^-126 (the value is below 4).
+pub fn exp_fixed(r: u128, er: u128) -> (u128, u128) {
+    debug_assert!(r < ONE + ONE / 10);
+    let (mut sum, mut esum) = (ONE, 0u128);
+    let (mut term, mut eterm) = (ONE, 0u128);
+    // 1.1^40 / 40! < 2^-150: 40 terms leave less than one unit
+    for j in 1..=40u128 {
+        let (t, et) = fmul(term, eterm, r, er);
+        term = t / j;
+        eterm = et.div_ceil(j) + 1;
+        sum += term;
+        esum += eterm;
+    }
+    (sum, esum + 1)
+}
+
+/// (cos t, sin t) for a fixed-point 0 <= t <= 0.8 (units 2^-126) with
+/// error et: each with its error, in units of 2^-126.
+pub fn sincos_fixed(t: u128, et: u128) -> ((u128, u128), (u128, u128)) {
+    debug_assert!(t <= ONE / 10 * 8);
+    let (t2, et2) = fmul(t, et, t, et);
+    // cos: 1 - t^2/2 + ...; sin: t - t^3/6 + ...; 0.8^31/31! < 2^-140
+    let (mut c, mut ec) = (ONE as i128, 0u128);
+    let (mut tc, mut etc) = (ONE, 0u128);
+    let (mut s, mut es) = (t as i128, et);
+    let (mut ts, mut ets) = (t, et);
+    for j in 1..=15u128 {
+        let (a, ea) = fmul(tc, etc, t2, et2);
+        tc = a / ((2 * j - 1) * (2 * j));
+        etc = ea.div_ceil((2 * j - 1) * (2 * j)) + 1;
+        let (b, eb) = fmul(ts, ets, t2, et2);
+        ts = b / ((2 * j) * (2 * j + 1));
+        ets = eb.div_ceil((2 * j) * (2 * j + 1)) + 1;
+        if j % 2 == 1 {
+            c -= tc as i128;
+            s -= ts as i128;
+        } else {
+            c += tc as i128;
+            s += ts as i128;
+        }
+        ec += etc;
+        es += ets;
+    }
+    ((c as u128, ec + 1), (s as u128, es + 1))
+}
+
+/// The F of a fixed-point value v (units 2^-126) with error ev, v > ev.
+pub fn from_fixed(v: u128, ev: u128) -> Option<F> {
+    if v == 0 || v <= ev {
+        return None;
+    }
+    let lz = v.leading_zeros();
+    Some(F { m: v << lz, e: -(FB as i64) - lz as i64, err: ev.checked_mul(1u128 << lz)? })
+}
+
+/// A ball's value (0 <= x < 4) in fixed point with its error.
+pub fn fixed_from_ball(b: &Ball) -> Option<(u128, u128)> {
+    let (v, r) = b.to_fixed(FB as i64)?;
+    let v = v.to_u128()?;
+    let (rm, re) = r.to_dyadic()?;
+    let r = if re >= 0 { rm << re as u64 } else { (rm + ((BigInt::from(1) << (-re) as u64) - 1)) >> (-re) as u64 };
+    Some((v, r.to_u128()?.checked_add(1)?))
+}
+
+/// x p / q for fixed-point x, p < q < 2^63 (rounded down), error carried.
+pub fn mul_div(x: u128, ex: u128, p: u64, q: u64) -> (u128, u128) {
+    let (hi, lo) = mul_wide(x, p as u128);
+    // (hi 2^128 + lo) / q by 64-bit limbs; hi < q since p < q
+    let q128 = q as u128;
+    let mut rem = hi;
+    let mut out: u128 = 0;
+    for limb in [lo >> 64, lo & u64::MAX as u128] {
+        let cur = (rem << 64) | limb;
+        out = (out << 64) | (cur / q128);
+        rem = cur % q128;
+    }
+    let (eh, el) = mul_wide(ex, p as u128);
+    let e = if eh == 0 { el.div_ceil(q128) } else { u128::MAX };
+    (out, e.saturating_add(1))
+}
+
+pub const FIXED_BITS: u32 = FB;
+pub const FIXED_ONE: u128 = ONE;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn val(f: F) -> f64 {
+        f.m as f64 * 2f64.powi(f.e as i32)
+    }
+
+    #[test]
+    fn arithmetic_bounds() {
+        let a = F::from_u64(3);
+        let b = F::from_u64(7);
+        assert_eq!(val(a.mul(b)), 21.0);
+        assert!((val(a.div_u64(7)) - 3.0 / 7.0).abs() < 1e-15);
+        assert_eq!(val(a.add(b)), 10.0);
+        assert_eq!(val(b.sub(a).unwrap()), 4.0);
+        assert!(a.sub(b).is_none());
+    }
+
+    #[test]
+    fn exp_and_cos_enclose() {
+        // against the ball functions: |fixed - ball mid| within the counted error + ball radius
+        for (p, q) in [(1i64, 3i64), (2, 3), (1, 1), (11, 10), (1, 1000)] {
+            let x = Ball::from_rational(&BigInt::from(p), &BigInt::from(q), 300);
+            let (r, er) = fixed_from_ball(&x).unwrap();
+            let (v, ev) = exp_fixed(r, er);
+            let want = x.exp(300).unwrap().to_fixed(FB as i64).unwrap().0.to_u128().unwrap();
+            assert!(v.abs_diff(want) <= ev + 1, "exp {p}/{q}: {} > {}", v.abs_diff(want), ev);
+            if 10 * p <= 8 * q {
+                let ((c, ec), (s, es)) = sincos_fixed(r, er);
+                let wc = x.cos(300).unwrap().to_fixed(FB as i64).unwrap().0.to_u128().unwrap();
+                let ws = x.sin(300).unwrap().to_fixed(FB as i64).unwrap().0.to_u128().unwrap();
+                assert!(c.abs_diff(wc) <= ec + 1 && s.abs_diff(ws) <= es + 1, "sincos {p}/{q}");
+                assert!(ec < 64 && es < 64, "loose: {ec} {es}");
+            }
+            assert!(ev < 256, "loose: {ev}");
+        }
+    }
+}

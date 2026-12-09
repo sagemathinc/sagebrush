@@ -1,0 +1,249 @@
+//! High-precision pi, exp and cos/sin as balls by binary splitting (the
+//! textbook method: Brent; the bit-burst splitting of the argument), with
+//! every truncation bounded and added to the radius.
+
+use num_traits::{One, Signed, ToPrimitive, Zero};
+use sagebrush_ball::{Ball, Mag};
+use sagebrush_bigint::BigInt;
+
+/// P, Q, T of a hypergeometric series over terms [l, r):
+/// sum_{j=l}^{r-1} a(j) prod_{i=l}^{j} p(i)/q(i) = T/Q.
+fn split(l: u64, r: u64, f: &dyn Fn(u64) -> (BigInt, BigInt, BigInt)) -> (BigInt, BigInt, BigInt) {
+    if r - l == 1 {
+        let (p, q, a) = f(l);
+        let t = &a * &p;
+        return (p, q, t);
+    }
+    if r - l > 64 {
+        sagebrush_interrupt::check_coarse();
+    }
+    let m = l + (r - l) / 2;
+    let (p1, q1, t1) = split(l, m, f);
+    let (p2, q2, t2) = split(m, r, f);
+    let t = &t1 * &q2 + &p1 * &t2;
+    (&p1 * &p2, &q1 * &q2, t)
+}
+
+/// T / Q as a ball at wp bits (the division's rounding in the radius).
+fn quotient(t: &BigInt, q: &BigInt, wp: u64) -> Ball {
+    Ball::from_int(t).div(&Ball::from_int(q), wp).expect("Q != 0")
+}
+
+/// pi by the Chudnovsky series: 1/pi = 12 sum_j (-1)^j (6j)! (13591409 +
+/// 545140134 j) / ((3j)! (j!)^3 640320^(3j + 3/2)).
+///
+/// Tail: for j >= 1 the ratio of consecutive terms is at most
+/// (6j+6)^6 / ((3j+1)^3 (j+1)^3 640320^3) * (1 + 545140134/13591409)
+/// <= 5832 * 41.2 / 2.6e17 < 2^-40, and |t_1| < |t_0|, so after N >= 1
+/// terms the rest is below 2 |t_0| 2^(-40 (N - 1)) <= 4 S 2^(-40 (N-1)).
+pub fn pi(prec: u64) -> Ball {
+    let wp = prec + 32;
+    let nterms = (wp + 8) / 40 + 2;
+    let c3_24 = BigInt::from(10_939_058_860_032_000u64); // 640320^3 / 24
+    let (_, q, t) = split(1, nterms, &|j| {
+        let jb = BigInt::from(j);
+        let p = -(BigInt::from(6 * j - 5) * BigInt::from(2 * j - 1) * BigInt::from(6 * j - 1));
+        let q = &jb * &jb * &jb * &c3_24;
+        let a = BigInt::from(13_591_409u64) + BigInt::from(545_140_134u64) * &jb;
+        (p, q, a)
+    });
+    // S = a(0) + T/Q, a(0) = 13591409; pi = 426880 sqrt(10005) / S
+    let s = Ball::from_int(&(BigInt::from(13_591_409u64) * &q + &t)).div(&Ball::from_int(&q), wp).expect("Q != 0");
+    let s = s.add_error(s.upper_abs().mul_2exp(2 - 40 * (nterms as i64 - 1)));
+    let r = Ball::from_i64(10005).sqrt(wp).expect("positive").mul_i64(426_880, wp);
+    r.div(&s, prec).expect("S > 0")
+}
+
+/// log 2 = 2 atanh(1/3) = (2/3) sum_j 1/((2j+1) 9^j); the rest after J
+/// terms is below (9/8) / ((2J+1) 9^J) < 2^(-3.17 J).
+pub fn ln2(prec: u64) -> Ball {
+    let wp = prec + 32;
+    let nterms = wp * 100 / 317 + 4;
+    let (_, q, t) = split(1, nterms, &|j| (BigInt::from(2 * j - 1), BigInt::from(9 * (2 * j + 1)), BigInt::one()));
+    let s = quotient(&(&q + &t), &q, wp).add_error(Mag::pow2(-(wp as i64)));
+    s.mul_2exp(1).div_i64(3, prec)
+}
+
+/// e^x for an exact dyadic 0 <= x = u / 2^v < 2^-s (s >= 0, x <= 1), with
+/// the series truncated where the rest is below 2^-(wp+2).
+fn exp_chunk(u: &BigInt, v: u64, s: u64, wp: u64) -> Ball {
+    if u.is_zero() {
+        return Ball::one();
+    }
+    // terms: x^j/j!; rest after J terms <= 2 xmax^J / J! (xmax <= 1/2... 1)
+    let xmax = Mag::pow2(-(s as i64));
+    let goal = Mag::pow2(-(wp as i64) - 2);
+    let mut tb = Mag::from_u64(1);
+    let mut j = 0u64;
+    let tail = loop {
+        j += 1;
+        tb = tb.mul(xmax).div_u64(j);
+        // rest after j terms (indices 0..j-1) <= 2 x^j / j! for x <= 1, j >= 2
+        let rest = tb.mul_2exp(1);
+        if j >= 2 && rest <= goal {
+            break rest;
+        }
+    };
+    let (_, q, t) = split(1, j, &|i| (u.clone(), BigInt::from(i) << v, BigInt::one()));
+    // 1 + T/Q
+    quotient(&(&q + &t), &q, wp).add_error(tail)
+}
+
+/// The bit-burst chunks of an exact 0 <= f < 1 given as F / 2^w: the
+/// integers u_i with f = sum u_i 2^-L_i, L_i = 16 2^i (last one w), and the
+/// lower bound s_i on -log2 of each chunk.
+fn chunks(f: &BigInt, w: u64) -> Vec<(BigInt, u64, u64)> {
+    let mut out = Vec::new();
+    let (mut lo, mut hi) = (0u64, 16u64.min(w));
+    loop {
+        // bits lo..hi of the fraction: floor(f 2^hi / 2^w) mod 2^(hi - lo)
+        let top = f >> (w - hi);
+        let mask = (BigInt::one() << (hi - lo)) - BigInt::one();
+        let u = top & mask;
+        out.push((u, hi, lo));
+        if hi == w {
+            return out;
+        }
+        lo = hi;
+        hi = (hi * 2).min(w);
+    }
+}
+
+/// e^x for a ball x with |x| < 2^40, at prec bits: e^m e^f (m = floor x,
+/// f = x - m in [0, 1) split into bit-burst chunks), plus the radius term.
+pub fn exp(x: &Ball, prec: u64) -> Ball {
+    let wp = prec + 48;
+    let (mid, rad) = (x.mid(), x.rad());
+    let (m, e) = mid;
+    // x = M 2^e; to fixed with w fractional bits
+    let w = wp + 8;
+    let fx = if e >= 0 { &m << (e as u64 + w) } else { let s = (-e) as u64; if s <= w { &m << (w - s) } else { &m >> (s - w) } };
+    let exact_cut = e >= 0 || (-e) as u64 <= w;
+    // floor and fraction (fx floor division by 2^w, toward -inf)
+    let ip = &fx >> w; // arithmetic shift: floor for negatives too
+    let frac = &fx - (&ip << w);
+    let ip = ip.to_i64().expect("|x| < 2^40");
+    let mut r = Ball::one();
+    for (u, l, s) in chunks(&frac, w) {
+        r = r.mul(&exp_chunk(&u, l, s, wp), wp);
+    }
+    if !exact_cut {
+        // the dropped bits of x below 2^-w: |dx| <= 2^-w, |e^(x) - e^(x - dx)| <= e^x 2^-w (1 + 2^-w)
+        r = r.add_error(r.upper_abs().mul_2exp(1 - w as i64));
+    }
+    // e^m
+    if ip != 0 {
+        let gw = wp + 64 - (ip.unsigned_abs()).leading_zeros() as u64;
+        let e1 = exp_chunk(&BigInt::one(), 0, 0, gw);
+        let em = e1.pow_i64(ip, gw).expect("e^m finite");
+        r = r.mul(&em, wp);
+    }
+    if !rad.is_zero() {
+        // |e^x - e^mid| <= rad e^(mid + rad)
+        r = r.add_error(rad.mul(r.upper_abs()).mul_2exp(1));
+    }
+    r.rounded(prec)
+}
+
+/// (cos x, sin x) of an exact dyadic 0 <= x = u / 2^v < 2^-s, s >= 0.
+fn sincos_chunk(u: &BigInt, v: u64, s: u64, wp: u64) -> (Ball, Ball) {
+    if u.is_zero() {
+        return (Ball::one(), Ball::zero());
+    }
+    let xmax = Mag::pow2(-(s as i64));
+    let goal = Mag::pow2(-(wp as i64) - 2);
+    // alternating series with decreasing terms (x <= 1): the rest is below
+    // the first omitted term, x^(2J)/(2J)! for cos, x^(2J+1)/(2J+1)! for sin
+    let mut tb = Mag::from_u64(1);
+    let mut j = 0u64;
+    let jn = loop {
+        j += 1;
+        tb = tb.mul(xmax).div_u64(j);
+        if j >= 4 && tb <= goal {
+            break j;
+        }
+    };
+    let jc = jn / 2 + 1; // cos terms 0..jc-1 cover powers < 2 jc >= jn
+    let u2 = u * u;
+    let (_, qc, tc) = split(1, jc, &|i| (-u2.clone(), BigInt::from((2 * i - 1) * (2 * i)) << (2 * v), BigInt::one()));
+    let cosb = quotient(&(&qc + &tc), &qc, wp).add_error(goal);
+    let (_, qs, ts) = split(1, jc, &|i| (-u2.clone(), BigInt::from((2 * i) * (2 * i + 1)) << (2 * v), BigInt::one()));
+    let xs = Ball::exact(u.clone(), -(v as i64));
+    let sinb = quotient(&(&qs + &ts), &qs, wp).mul(&xs, wp).add_error(goal);
+    (cosb, sinb)
+}
+
+/// cos x for a ball 0 <= x < 2 at prec bits (bit-burst with the addition
+/// formulas), plus the radius (|cos'| <= 1).
+pub fn cos(x: &Ball, prec: u64) -> Ball {
+    let wp = prec + 48;
+    let (m, e) = x.mid();
+    let rad = x.rad();
+    assert!(!m.is_negative(), "cos: x >= 0");
+    let w = wp + 8;
+    let fx = if e >= 0 { &m << (e as u64 + w) } else { let s = (-e) as u64; if s <= w { &m << (w - s) } else { &m >> (s - w) } };
+    let exact_cut = e >= 0 || (-e) as u64 <= w;
+    let ip = (&fx >> w).to_u64().expect("x < 2");
+    let frac = &fx - (BigInt::from(ip) << w);
+    // the integer part (0 or 1) as one more chunk
+    let mut parts = vec![(BigInt::from(ip), 0u64, 0u64)];
+    parts.extend(chunks(&frac, w));
+    let (mut c, mut s) = (Ball::one(), Ball::zero());
+    for (u, l, sb) in parts {
+        let (c2, s2) = sincos_chunk(&u, l, sb, wp);
+        let nc = c.mul(&c2, wp).sub(&s.mul(&s2, wp), wp);
+        let ns = s.mul(&c2, wp).add(&c.mul(&s2, wp), wp);
+        c = nc;
+        s = ns;
+    }
+    let mut err = rad;
+    if !exact_cut {
+        err = err.add(Mag::pow2(-(w as i64)));
+    }
+    c.add_error(err).rounded(prec)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn agree(a: &Ball, b: &Ball, bits: i64) {
+        // both enclose the same number: they overlap, and both are tight
+        assert!(a.overlaps(b), "disjoint: {a:?} {b:?}");
+        assert!(a.rel_accuracy_bits() >= bits, "loose: {}", a.rel_accuracy_bits());
+    }
+
+    #[test]
+    fn pi_against_machin() {
+        for p in [64u64, 200, 1000, 5000] {
+            agree(&pi(p), &sagebrush_ball::pi(p), p as i64 - 8);
+        }
+    }
+
+    #[test]
+    fn ln2_against_atanh() {
+        for p in [64u64, 300, 3000] {
+            agree(&ln2(p), &sagebrush_ball::ln2(p), p as i64 - 8);
+        }
+    }
+
+    #[test]
+    fn exp_against_taylor() {
+        for p in [64u64, 300, 2000] {
+            for (a, b) in [(1i64, 3i64), (25, 7), (256_000, 3), (1, 1), (0, 1), (100_003, 1000)] {
+                let x = Ball::from_rational(&BigInt::from(a), &BigInt::from(b), p + 64);
+                agree(&exp(&x, p), &x.exp(p).unwrap(), p as i64 - 8);
+            }
+        }
+    }
+
+    #[test]
+    fn cos_against_taylor() {
+        for p in [64u64, 300, 2000] {
+            for (a, b) in [(1i64, 3i64), (1, 7), (11, 7), (1, 1000), (3, 2)] {
+                let x = Ball::from_rational(&BigInt::from(a), &BigInt::from(b), p + 64);
+                agree(&cos(&x, p), &x.cos(p).unwrap(), p as i64 - 8);
+            }
+        }
+    }
+}
