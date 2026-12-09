@@ -213,6 +213,47 @@ fn half(a: &UBig, b: &UBig) -> Mat {
     m
 }
 
+/// An upper bound on the bytes [`gcd`] (and the facade's gcd, which calls
+/// it from GCD_THRESHOLD_BITS on) allocates beyond its inputs, for operands
+/// of `bits_a` and `bits_b` bits: 64 times the larger operand's bytes, plus
+/// 4 MiB.  None on overflow (refuse: no such product fits anyway).
+///
+/// For callers that admit memory before a gcd (an engine operation's
+/// budget, a language entry point): the bytes live at once, before the
+/// allocator's own overhead.  It covers the transforms' tables, built inside
+/// the call when the cache doesn't hold them, and every route: the half-gcd
+/// with its shared transforms, the divisions of a large quotient, and
+/// dashu's Lehmer below the threshold.  Measured (tests/ntt_local_peak.rs,
+/// each case with the table caches emptied first, 64-bit and 32-bit
+/// targets alike; random, Fibonacci, common-factor and unequal operands
+/// from 2^10 to 2^22 bits, and each threshold with the smaller operand a
+/// bit short of it):
+/// - the proportional part is at most 54.3 times the larger operand's
+///   bytes, constant in the size: each half-gcd level's transforms and
+///   residues are a fixed multiple of its operands, and the levels below
+///   hold geometrically less;
+/// - on top of 64 times, at most 1.36 MB, near the dispatch sizes: dashu's
+///   Lehmer just below the half-gcd threshold (operands of 2^17 to 2^18
+///   bits build multiplication tables of a fixed size), and a half-gcd
+///   whose hand-over lands just below it.  The 4 MiB covers it about 3
+///   times over.
+pub const fn gcd_peak_bytes(bits_a: u64, bits_b: u64) -> Option<u64> {
+    let bits = if bits_a > bits_b { bits_a } else { bits_b };
+    let words = bits.div_ceil(64);
+    match words.checked_mul(64 * 8) {
+        Some(x) => x.checked_add(4 << 20),
+        None => None,
+    }
+}
+
+/// An upper bound on the bytes [`xgcd`] (and the facade's extended gcd)
+/// allocates beyond its inputs, its outputs included: the same 64 times the
+/// larger operand's bytes plus 4 MiB as [`gcd_peak_bytes`] (measurements
+/// there).
+pub const fn xgcd_peak_bytes(bits_a: u64, bits_b: u64) -> Option<u64> {
+    gcd_peak_bytes(bits_a, bits_b)
+}
+
 /// gcd(a, b) by half-gcd reductions down to GCD_THRESHOLD_BITS, then dashu's.
 pub fn gcd(a: &UBig, b: &UBig) -> UBig {
     gcd_from(a, b, GCD_THRESHOLD_BITS)
@@ -608,6 +649,12 @@ mod tests {
         let got = dots(&[&at, &under], [&[(0, 1, true)]]);
         assert_eq!(DOTS_SHARED.with(|c| c.get()), before, "one operand a word under: not shared");
         assert_eq!(got[0], -mm(&at, &under));
+        // the smallest operand of NTT_MUL_WORDS words, 2^(64 (w - 1)): shared (a gate one bit higher misses it)
+        let least = IBig::from(UBig::ONE << (64 * (w - 1)));
+        let before = DOTS_SHARED.with(|c| c.get());
+        let got = dots(&[&least, &at], [&[(0, 1, false)]]);
+        assert_eq!(DOTS_SHARED.with(|c| c.get()), before + SHARED, "the smallest NTT_MUL_WORDS-word operand: shared");
+        assert_eq!(got[0], mm(&least, &at));
     }
 
     /// The half-gcd and the extended gcd at sizes whose matrices take the
