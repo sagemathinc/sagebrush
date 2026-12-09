@@ -90,6 +90,13 @@ print(tr(lambda: ax.table(cellText=pd.DataFrame({'a': [1]}), rowLabels=['x'], co
 print(cells(ax.table(cellText=pd.DataFrame({'date': pd.to_datetime(['2026-01-01'])}))))
 print(cells(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01 03:04:05.5', None]), 'e': pd.to_datetime(['1999-12-31 23:59:59.000001', '2026-01-01 00:00:00.000000'])}))))
 print(cells(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01 03:04:05.5', None]), 'n': [1, 2]}))))
+from datetime import datetime
+c = pd.Categorical([datetime(2026, 1, 2), None])
+data = lambda t: [c.get_text().get_text() for k, c in sorted(t.get_celld().items()) if k[0] > 0 and k[1] >= 0]
+print(data(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01', None]), 'c': c}))))
+print(data(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01', None]), 'missing': [pd.NaT, None]}))))
+print(data(ax.table(cellText=pd.DataFrame({'c': c}))), data(ax.table(cellText=pd.DataFrame({'missing': [pd.NaT, None]}))))
+print(data(ax.table(cellText=pd.DataFrame({'a': c, 'b': c})))[:2], data(ax.table(cellText=pd.DataFrame({'c': c, 'n': [1, 2]})))[:2])
 `);
   assert.equal(out, [
     "[((0, 0), 'name'), ((0, 1), 'n'), ((1, -1), '0'), ((1, 0), 'a'), ((1, 1), '1'), ((2, -1), '1'), ((2, 0), 'b'), ((2, 1), '2')]",
@@ -99,7 +106,13 @@ print(cells(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01 03:
     // (only datetime64 columns: a datetime64[us] array, NumPy's str of each element; mixed: an object array)
     "[((0, 0), 'date'), ((1, -1), '0'), ((1, 0), '2026-01-01T00:00:00.000000')]",
     "[((0, 0), 'd'), ((0, 1), 'e'), ((1, -1), '0'), ((1, 0), '2026-01-01T03:04:05.500000'), ((1, 1), '1999-12-31T23:59:59.000001'), ((2, -1), '1'), ((2, 0), 'NaT'), ((2, 1), '2026-01-01T00:00:00.000000')]",
-    "[((0, 0), 'd'), ((0, 1), 'n'), ((1, -1), '0'), ((1, 0), '2026-01-01 03:04:05.500000'), ((1, 1), '1'), ((2, -1), '1'), ((2, 0), 'NaT'), ((2, 1), '2')]", ""].join("\n"));
+    "[((0, 0), 'd'), ((0, 1), 'n'), ((1, -1), '0'), ((1, 0), '2026-01-01 03:04:05.500000'), ((1, 1), '1'), ((2, -1), '1'), ((2, 0), 'NaT'), ((2, 1), '2')]",
+    // (a categorical counts as its categories' dtype, an object column of NaT and None as pandas' inferred
+    // datetime64[s]; columns all of one categorical dtype, or mixed with int, are an object array)
+    "['2026-01-01T00:00:00.000000', '2026-01-02T00:00:00.000000', 'NaT', 'NaT']",
+    "['2026-01-01T00:00:00.000000', 'NaT', 'NaT', 'NaT']",
+    "['2026-01-02T00:00:00.000000', 'NaT'] ['NaT', 'NaT']",
+    "['2026-01-02 00:00:00', '2026-01-02 00:00:00'] ['2026-01-02 00:00:00', '1']", ""].join("\n"));
 });
 
 test("arrows: NaN closes the path, set_data keeps the limits, get_xy is the path's, style arguments", () => {
