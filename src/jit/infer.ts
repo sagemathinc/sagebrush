@@ -55,9 +55,10 @@ export function joinStructural(a: Ty, b: Ty, scalars: (a: ScalarTy[], b: ScalarT
 export const scalarUnion = (a: ScalarTy[], b: ScalarTy[]): Ty => union([...a, ...b]);
 
 /**
- * A guard against a bug in a contract's rules: how many times one value's type may change.  With widening the lattice
- * is finite and types only climb it, so this is never reached.  It counts per value, not rounds: a round may move a
- * type across only one back edge, so a loop rotating values through N slots needs about N rounds (#6557).
+ * A guard against a bug in a contract's rules: with widening the lattice is finite, so this is never reached.  The
+ * round cap is MAX_ROUNDS plus the number of block parameters: a round may move a type across only one back edge, so
+ * a loop rotating values through N slots needs about N rounds (#6557), while a value's type may change any number of
+ * times within a round (a tuple refined leaf by leaf).
  */
 export const MAX_ROUNDS = 1000;
 
@@ -70,17 +71,12 @@ export function infer(fn: Fn, contract: Contract): void {
   const known = (v: Value): Ty | null => v.ty;
   let ret: Ty | null = null;
   const meet = (cur: Ty | null, t: Ty): Ty => widen(cur === null ? t : contract.join(cur, t));
-  // (each value's type changes, and the return type's: a type changing MAX_ROUNDS times is a contract bug)
-  const changes = new Map<Value | null, number>();
-  const bump = (v: Value | null) => {
-    const n = (changes.get(v) ?? 0) + 1;
-    if (n > MAX_ROUNDS) refuse(`type inference did not settle (${v === null ? "the return" : `%${v.id}`}'s type changed ${MAX_ROUNDS} times)`);
-    changes.set(v, n);
-  };
-  for (let changed = true; changed;) {
+  const slots = fn.blocks.reduce((n, b) => n + b.params.length, 0);
+  for (let round = 0, changed = true; changed; round++) {
+    if (round >= MAX_ROUNDS + slots) refuse("type inference did not settle");
     changed = false;
     const set = (v: Value, t: Ty) => {
-      if (v.ty === null || tyKey(v.ty) !== tyKey(t)) { bump(v); v.ty = t; changed = true; }
+      if (v.ty === null || tyKey(v.ty) !== tyKey(t)) { v.ty = t; changed = true; }
     };
     for (const b of order) {
       // (a block not yet reached with known types waits for a later round)
@@ -105,7 +101,7 @@ export function infer(fn: Fn, contract: Contract): void {
         const t: Ty | null = term.value === null ? { k: "none" } : term.value.ty;
         if (t !== null) {
           const r = meet(ret, t);
-          if (ret === null || tyKey(ret) !== tyKey(r)) { bump(null); ret = r; changed = true; }
+          if (ret === null || tyKey(ret) !== tyKey(r)) { ret = r; changed = true; }
         }
       }
     }

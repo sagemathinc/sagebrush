@@ -416,4 +416,49 @@ test("a loop rotating a type through more than MAX_ROUNDS slots settles; a contr
   b.at(exit);
   b.ret(head.params[0]);
   assert.throws(() => infer(b.fn, flip), /type inference did not settle/);
+
+test("inference: a type refined more than MAX_ROUNDS times in one round settles; a fault circulating through a loop is refused within MAX_ROUNDS plus its slots (Codex review of #7685)", () => {
+  // t = ((0,) * 10,) * 10,) * 10, and 1,000 variants, each with a different leaf a float; return one of them
+  const b = new Builder("f", "python", [{ name: "c", ty: PY_BOOL }]);
+  const [c] = b.fn.params;
+  const zero = b.const(0, PY_INT), half = b.const(0.5, PY_FLOAT);
+  const leaf = b.emit("tuple", Array(10).fill(zero)), mid = b.emit("tuple", Array(10).fill(leaf));
+  const top = b.emit("tuple", Array(10).fill(mid));
+  const join = b.newBlock(["t"]);
+  b.at(join);
+  b.ret(join.params[0]);
+  b.at(b.fn.entry);
+  for (let k = 0; k < 1000; k++) {
+    const [i, j, l] = [Math.floor(k / 100), Math.floor(k / 10) % 10, k % 10];
+    const take = b.newBlock(), next = b.newBlock();
+    b.cbr(c, take, next);
+    b.at(take);
+    const leaf2 = b.emit("tuple", Array.from({ length: 10 }, (_, m) => (m === l ? half : zero)));
+    const mid2 = b.emit("tuple", Array.from({ length: 10 }, (_, m) => (m === j ? leaf2 : leaf)));
+    b.br(join, [b.emit("tuple", Array.from({ length: 10 }, (_, m) => (m === i ? mid2 : mid)))]);
+    b.at(next);
+  }
+  b.br(join, [top]);
+  assert.deepEqual(verify(b.fn), []);
+  infer(b.fn, PYTHON);
+  const leafTy = "U<f64:py|int:py>", l10 = `(${Array(10).fill(leafTy).join(",")})`, m10 = `(${Array(10).fill(l10).join(",")})`;
+  assert.equal(tyKey(b.fn.ret!), `(${Array(10).fill(m10).join(",")})`);
+  // (a contract whose join overwrites: one float circulates among 32 int slots forever; refused within the cap)
+  let rounds = 0;
+  const overwrite = { name: "overwrite", result: () => (rounds++, PY_BOOL), join: (_: unknown, t: any) => t };
+  const r = new Builder("rot", "python", [{ name: "c", ty: PY_BOOL }]);
+  const f = r.const(0.5, PY_FLOAT), one = r.const(1, PY_INT);
+  const head = r.newBlock(Array.from({ length: 32 }, (_, k) => `v${k}`)), body = r.newBlock(), exit = r.newBlock();
+  r.br(head, [f, ...Array(31).fill(one)]);
+  r.at(head);
+  r.emit("not", [r.fn.params[0]]);
+  r.cbr(r.fn.params[0], body, exit);
+  r.at(body);
+  r.br(head, [...head.params.slice(1), head.params[0]]);
+  r.at(exit);
+  r.ret(head.params[0]);
+  assert.deepEqual(verify(r.fn), []);
+  assert.throws(() => infer(r.fn, overwrite), /type inference did not settle/);
+  assert.ok(rounds > MAX_ROUNDS && rounds <= MAX_ROUNDS + 32, `refused after ${rounds} rounds`);
+});
 });
