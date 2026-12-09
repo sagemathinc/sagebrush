@@ -61,6 +61,60 @@ def _location(e, k, n):
     return k
 
 
+# (POSIX character classes in a bracket expression, as ASCII ranges: matches() takes an extended regular
+# expression, R's default regex, where [[:digit:]] is a digit; Python's re has no such classes)
+_POSIX = {"alpha": "a-zA-Z", "digit": "0-9", "alnum": "a-zA-Z0-9", "upper": "A-Z", "lower": "a-z",
+          "space": " \\t\\n\\r\\f\\v", "blank": " \\t", "xdigit": "0-9A-Fa-f",
+          "punct": "!-/:-@\\[-`{-~", "cntrl": "\\x00-\\x1f\\x7f", "print": " -~", "graph": "!-~"}
+
+
+def _posix_classes(p, names):
+    """Pattern p with its bracket expressions' POSIX classes as Python's ranges.  Refused: a class Rill doesn't
+    map, an equivalence class or collating element, a backslash inside brackets (literal in R, an escape in
+    Python), and a class used where a column's name isn't ASCII (R's classes take the locale's letters)."""
+    out, i, used = [], 0, False
+    while i < len(p):
+        c = p[i]
+        if c == "\\":
+            out.append(p[i:i + 2])
+            i += 2
+            continue
+        if c != "[":
+            out.append(c)
+            i += 1
+            continue
+        # (a bracket expression: "]" first, or after "^", is a literal)
+        j = i + 1
+        body = ["["]
+        if j < len(p) and p[j] == "^":
+            body.append("^")
+            j += 1
+        if j < len(p) and p[j] == "]":
+            body.append("\\]")
+            j += 1
+        while j < len(p) and p[j] != "]":
+            if p.startswith("[:", j):
+                k = p.find(":]", j + 2)
+                cls = p[j + 2:k] if k >= 0 else None
+                if cls not in _POSIX:
+                    raise NotSupported("matches() with this character class")
+                body.append(_POSIX[cls])
+                used = True
+                j = k + 2
+            elif p.startswith("[=", j) or p.startswith("[.", j) or p[j] == "\\":
+                raise NotSupported("matches() with this bracket expression")
+            else:
+                body.append("\\[" if p[j] == "[" else p[j])
+                j += 1
+        if j >= len(p):
+            raise NotSupported("matches() with an unclosed bracket")
+        out.append("".join(body) + "]")
+        i = j + 1
+    if used and any(not col.isascii() for col in names):
+        raise NotSupported("matches() with a character class on names that aren't ASCII")
+    return "".join(out)
+
+
 def positions(sess, e, names):
     """The 0-based column positions selected by expression e, in order (a list; may repeat)."""
     n = len(names)
@@ -96,10 +150,12 @@ def positions(sess, e, names):
         return [i for i in range(n) if i not in drop]
     if name == "c":
         out = []
-        for argname, a in e.args:
+        for k, (argname, a) in enumerate(e.args):
             if argname is not None:
                 raise NotSupported("select() of a named element of c()")
-            if _excludes(a) and not out:
+            # (only a first element that excludes starts from every column; a later one removes from what came
+            # before, even when nothing is left: c(a, -a, -b) is no column, dplyr 1.2.1)
+            if _excludes(a) and k == 0:
                 out = list(range(n))
             if _excludes(a):
                 drop = set(positions(sess, a.args[0][1], names))
@@ -131,7 +187,7 @@ def positions(sess, e, names):
             q = p.lower() if ignore and name != "matches" else p
             if name == "matches":
                 try:
-                    rx = re.compile(p, re.IGNORECASE if ignore else 0)
+                    rx = re.compile(_posix_classes(p, names), re.IGNORECASE if ignore else 0)
                 except re.error:
                     raise NotSupported("matches() with a pattern Rill can't compile as a regular expression")
             for i, col in enumerate(names):

@@ -51,11 +51,15 @@ def _key(a):
 
 
 def _two(args, call, fn):
-    xs = [v for n, v in args]
-    if len(xs) != 2:
+    """x and y as R binds them: x = and y = by name first, then the unnamed arguments in order (dplyr 1.2.1:
+    setdiff(y = c(1, 2), x = c(2, 3)) is 3)."""
+    named = {n: v for n, v in args if n is not None}
+    unnamed = [v for n, v in args if n is None]
+    if set(named) - {"x", "y"} or len(named) + len(unnamed) != 2 or len(named) != len([n for n, _ in args if n]):
         raise NotSupported("%s() with these arguments" % fn)
-    x, y = (_plain(v, fn) for v in xs)
-    return x, y
+    x = named["x"] if "x" in named else unnamed.pop(0)
+    y = named["y"] if "y" in named else unnamed.pop(0)
+    return _plain(x, fn), _plain(y, fn)
 
 
 def union_(sess, call, args):
@@ -72,10 +76,18 @@ def intersect_(sess, call, args):
 
 
 def setdiff_(sess, call, args):
+    """x's values not in y, compared in the common type, kept in x's own type (R 4.5.3 with dplyr 1.2.1:
+    setdiff(1:3, 2) is integer, setdiff(c(TRUE, FALSE), 1L) logical)."""
     x, y = _two(args, call, "setdiff")
     t = _common(x, y, "setdiff")
     ys = {_key(a) for a in _conv(y, t)}
-    return RVector(x.type if x.type == t else t, _unique([a for a in _conv(x, t) if _key(a) not in ys]))
+    seen, out = set(), []
+    for c, a in zip(_conv(x, t), x.data):
+        k = _key(c)
+        if k not in ys and k not in seen:
+            seen.add(k)
+            out.append(a)
+    return RVector(x.type, out)
 
 
 def setequal_(sess, call, args):

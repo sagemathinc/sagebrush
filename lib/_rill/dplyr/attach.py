@@ -15,7 +15,8 @@ import math
 
 from ..eval import Callback, LazyArg, NotSupported, RError, _InEnvironment
 from ..factors import is_factor
-from ..frames import is_df, nrow_of
+from .. import mem
+from ..frames import _pick_reservation, is_df, nrow_of
 from ..values import NULL, Lang, RList, RVector, Sym, lgl
 from ..tibble import index_tbl_df, print_tbl_df
 from .rlang import RlangError
@@ -51,6 +52,12 @@ def _data_and_dots(sess, call, args, verb):
     data = (yield first.expr) if isinstance(first, LazyArg) else first
     if not is_df(data):
         raise NotSupported("%s() of something other than a data frame" % verb)
+    if verb in ("filter", "mutate", "arrange"):
+        # (their data mask refuses a frame whose column names repeat, before any argument runs; select() doesn't,
+        # dplyr 1.2.1)
+        names = data.attrs["names"].data
+        if len(set(names)) != len(names):
+            raise RlangError("Can't transform a data frame with duplicate names.", call, verb)
     dots = [(n, a.expr if isinstance(a, LazyArg) else a) for i, (n, a) in enumerate(args) if i != k]
     return data, dots
 
@@ -64,9 +71,11 @@ def _recycled(v, n):
         return v
     if _length(v) == 1:
         attrs = {k: a for k, a in (v.attrs or {}).items() if k != "names"} or None
-        if isinstance(v, RList):
-            return RList(v.data * n, attrs)
-        return RVector(v.type, v.data * n, attrs)
+        # (the recycled column, reserved before it is built: mutate(d, y = 1L) is n integers, as d$y <- 1L is)
+        with mem.reserve(n, "list" if isinstance(v, RList) else v.type):
+            if isinstance(v, RList):
+                return RList(v.data * n, attrs)
+            return RVector(v.type, v.data * n, attrs)
     raise NotSupported("a value whose length is neither the number of rows nor one")
 
 
@@ -87,7 +96,9 @@ def filter_(sess, call, args):
         v = _recycled(v, n)
         keep = [k and c is True for k, c in zip(keep, v.data)]
     rows = [i for i in range(n) if keep[i]]
-    return like(data, [(k, take(c, rows)) for k, c in columns(data)], len(rows), rows)
+    # (the rows kept, admitted as d[rows, , drop = FALSE] admits them, before any column is copied)
+    with _pick_reservation(data, len(rows), len(data.data)):
+        return like(data, [(k, take(c, rows)) for k, c in columns(data)], len(rows), rows)
 
 
 # ---------------------------------------------------------------- select()
@@ -164,7 +175,9 @@ def arrange_(sess, call, args):
         # (reverse=True keeps equal keys in their order, as dplyr's does)
         present.sort(key=lambda i: key[i], reverse=descending)
         order = present + absent
-    return like(data, [(k, take(c, order)) for k, c in columns(data)], n, order)
+    # (the sorted copy, admitted as d[order, , drop = FALSE] admits it)
+    with _pick_reservation(data, n, len(data.data)):
+        return like(data, [(k, take(c, order)) for k, c in columns(data)], n, order)
 
 
 def desc_(sess, call, args):
