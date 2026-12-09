@@ -18,6 +18,23 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => new URL
 const site = `http://127.0.0.1:${server.port}`;
 
 const F1 = "a".repeat(25) + "a", F2 = "b".repeat(25) + "e";
+// (the fleet core on this side, with Node's WebCrypto and the frozen schemas: createFleet's entries verified as the
+//  server verifies them, core chain.mjs apply)
+const core = await import("./fleet/core/index.mjs");
+const fleetSchema = (await import("./fleet/fleet.schema.json", { with: { type: "json" } })).default, reasons = (await import("./fleet/reasons.json", { with: { type: "json" } })).default;
+core.useCrypto(core.webCrypto());
+core.useSchemas((n) => ({ "fleet.schema.json": fleetSchema, "reasons.json": reasons })[n]);
+async function verifyGenesis(entry, fleet, aud) {
+  try {
+    const bytes = new Uint8Array(entry);
+    const { state } = await core.applyChainEntry(null, bytes, { aud, fleet });
+    const env = core.parseCanonical(bytes);
+    const signed = core.signedBytes(env.type, env.signer, env.body);
+    return { ok: true, type: env.type, op: env.body.op, seq: env.body.seq, signerKind: env.signer.kind, signerId: env.signer.id, deviceId: env.body.device.id, tier: env.body.device.tier,
+      deviceKey: [...core.unb64(env.body.device.key, 32)], recoveryKey: env.body.recovery_key.key, head: state.head, signedHex: Buffer.from(signed).toString("hex") };
+  } catch (e) { return { ok: false, error: String(e?.message ?? e) }; }
+}
+const recoveryPublic = async (code, fleet) => core.b64((await core.recoveryKey(code, fleet)).raw);
 // (canonical base64url SHA-256 values: 42 characters, then one whose pad bits are zero)
 const H = (c) => c.repeat(42) + "A";
 const B = await browser();
@@ -213,9 +230,77 @@ try {
     ok(/forked/.test(r.overtaken), "D-7: a fork committed while the signature was being made: the signature is dropped, refused as forked", r);
   }
   {
+    // ---- createFleet (the Dec 12 path, piece 7; the security review's G1-G5): the device key and the fleet's genesis in one call that
+    // takes no body and no bytes, built and checked here; each entry verified again below by the core as the server does
+    const P = await page();
+    const AUD = "https://dev.sagebrush.space";
+    const C1 = "c".repeat(25) + "a", C2 = "c".repeat(25) + "e", C3 = "c".repeat(25) + "i", C4 = "c".repeat(25) + "m";
+    const mk = (f, extra = "") => `fd.createFleet(${JSON.stringify(f)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000, name: "Test browser"${extra} }).then((r) => ({ entry: [...r.entry], code: r.recoveryCode, device: r.device }))`;
+    // (no network and no other storage while it runs: fetch, XHR and beacons counted, localStorage and sessionStorage read)
+    const made = await P.ev(`(async () => {
+      let net = 0; const f = window.fetch, x = XMLHttpRequest.prototype.open, b = navigator.sendBeacon;
+      window.fetch = (...a) => (net++, f(...a)); XMLHttpRequest.prototype.open = function (...a) { net++; return x.apply(this, a); }; navigator.sendBeacon = (...a) => (net++, b.apply(navigator, a));
+      const snap = () => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]);
+      const before = snap();
+      try { const r = await ${mk(C1)}; return { ...r, net, storage: snap() === before }; } finally { window.fetch = f; XMLHttpRequest.prototype.open = x; navigator.sendBeacon = b; }
+    })()`);
+    const v = await verifyGenesis(made.entry, C1, AUD);
+    ok(v.ok && v.op === "genesis" && v.seq === 0 && v.type === "sb.device-chain.v1" && v.signerKind === "device" && v.signerId === made.device && v.deviceId === made.device && v.tier === "browser", "C-1: createFleet gives a genesis the chain's own rules accept: sb.device-chain.v1, op genesis, seq 0, signed by the device it enrolls, tier browser", v);
+    const stored = await P.ev(`Promise.all([fd.deviceKey(${JSON.stringify(C1)}), fd.pin(${JSON.stringify(C1)})]).then(([k, p]) => ({ key: k && [...k.publicRaw], pin: p }))`);
+    ok(v.ok && JSON.stringify(stored.key) === JSON.stringify(v.deviceKey) && stored.pin?.seq === 0 && stored.pin.hash === v.head && stored.pin.forked === false, "C-1: the device key it stored is the one the genesis enrolls, and the pin is the genesis (seq 0, its hash)", { stored, v });
+    ok(/^[a-z2-7]{4}(-[a-z2-7]{1,4}){6}$/.test(made.code) && v.ok && v.recoveryKey === (await recoveryPublic(made.code, C1)), "C-1: the recovery code shown derives exactly the recovery key in the genesis (its public half only)", { code: made.code });
+    ok(made.net === 0 && made.storage === true, "C-1/R5: nothing is sent, and localStorage and sessionStorage are unchanged, while it runs", { net: made.net, storage: made.storage });
+    // (G4: the code and its seed are nowhere in this origin's IndexedDB: every record's fields, and its text where it has any)
+    const idb = await P.ev(`(async () => {
+      const db = await new Promise((ok, no) => { const r = indexedDB.open("sagebrush-fleet-v1"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      const all = async (s) => new Promise((ok) => { const r = db.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result); });
+      const one = async (s, k) => new Promise((ok) => { const r = db.transaction(s).objectStore(s).get(k); r.onsuccess = () => ok(r.result); });
+      const mine = { key: await one("keys", ${JSON.stringify(C1)}), pin: await one("pins", ${JSON.stringify(C1)}) };
+      const keys = await all("keys"), pins = await all("pins");
+      db.close();
+      return { keyFields: Object.keys(mine.key ?? {}).sort().join(), pinFields: Object.keys(mine.pin ?? {}).sort().join(), stores: [...db.objectStoreNames].sort().join(),
+        text: JSON.stringify(pins) + JSON.stringify(keys.map((k) => ({ ...k, keys: null, publicRaw: [...k.publicRaw] }))) };
+    })()`);
+    const bare = made.code.replace(/-/g, "");
+    ok(idb.keyFields === "created,keys,publicRaw" && idb.pinFields === "hash,seq" && idb.stores === "keys,pins" && !idb.text.includes(bare) && !idb.text.includes(made.code), "C-2/G4: the recovery code and key are stored nowhere: the stores hold only the device key's record and the pin", idb);
+    // (G3: one use; and refused where the install already has a key or a pin for the fleet)
+    ok(/already has a device key/.test(String(await err(P, mk(C1)))), "C-3/G3: a second createFleet for the same fleet is refused");
+    await P.ev(`fd.makeDeviceKey(${JSON.stringify(C2)}).then(() => true)`);
+    ok(/already has a device key/.test(String(await err(P, mk(C2)))), "C-3/G3: a fleet this install already has a key for: refused");
+    await P.ev(`fd.advancePin(${JSON.stringify(C3)}, { seq: 3, hash: ${JSON.stringify(H("Q"))} }).then(() => true)`);
+    ok(/already follows/.test(String(await err(P, mk(C3)))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C3)})`)) === null, "C-3/G3: a fleet this install follows (a pin): refused, no key made", null);
+    // (two at once, as two tabs: exactly one keeps a key and gets its entry; the other's is dropped)
+    const race = await P.ev(`Promise.allSettled([${mk(C4)}, ${mk(C4)}]).then((rs) => rs.map((r) => r.status === "fulfilled" ? { device: r.value.device, entry: r.value.entry } : { error: String(r.reason?.message ?? r.reason) }))`);
+    const won = race.filter((r) => r.device);
+    const kept = await P.ev(`fd.deviceKey(${JSON.stringify(C4)}).then((k) => k && [...k.publicRaw])`);
+    const wv = won.length === 1 ? await verifyGenesis(won[0].entry, C4, AUD) : null;
+    ok(won.length === 1 && race.some((r) => /already has a device key/.test(r.error ?? "")) && wv?.ok && JSON.stringify(wv.deviceKey) === JSON.stringify(kept), "C-3/G3: two createFleet at once: one entry returned, matching the key kept; the other refused", race.map((r) => r.error ?? r.device));
+    // (G1/G2: a caller can't put anything in the body: extra options are ignored, and bad ones refused with nothing kept)
+    const C5 = "c".repeat(25) + "q";
+    const extra = await P.ev(mk(C5, `, body: { op: "add" }, device: "aaaaaaaaaaaaaaaaaaaaaaaaaa", tier: "native", recovery_key: { alg: "ed25519", key: "AAAA" }, seq: 7`));
+    const ev = await verifyGenesis(extra.entry, C5, AUD);
+    ok(ev.ok && ev.op === "genesis" && ev.seq === 0 && ev.tier === "browser" && ev.deviceId === extra.device && extra.device !== "aaaaaaaaaaaaaaaaaaaaaaaaaa" && ev.recoveryKey === (await recoveryPublic(extra.code, C5)), "C-4/G1: a caller's body, device, tier, recovery key or seq are ignored: the body is createFleet's own", ev);
+    const C6 = "c".repeat(25) + "u";
+    for (const [what, opts] of [["another audience", `{ aud: "https://evil.example", authTimeMs: 1, name: "x" }`], ["a negative sign-in time", `{ aud: ${JSON.stringify(AUD)}, authTimeMs: -1, name: "x" }`],
+      ["an empty name", `{ aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: "  " }`], ["a 65-character name", `{ aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: "${"n".repeat(65)}" }`]])
+      ok(typeof (await err(P, `fd.createFleet(${JSON.stringify(C6)}, ${opts})`)) === "string" && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null && (await P.ev(`fd.pin(${JSON.stringify(C6)})`)) === null, `C-5: ${what}: refused, nothing kept`);
+    ok(/not a fleet id/.test(String(await err(P, `fd.createFleet("NOT-A-FLEET", { aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: "x" })`))), "C-5: not a fleet id: refused");
+    // (G5: no chain signer is given out, and the session signer refuses this very genesis's signed bytes)
+    const signedHex = v.signedHex;
+    const g5 = await P.ev(`(async () => {
+      const tryT = async (t) => { try { await fd.deviceSigner(${JSON.stringify(C1)}, t); return "given"; } catch (e) { return String(e.message); } };
+      const s = await fd.deviceSigner(${JSON.stringify(C1)}, "sb.browser-session.v1");
+      const bytes = new Uint8Array(${JSON.stringify(signedHex)}.match(/../g).map((h) => parseInt(h, 16)));
+      let chain; try { await s.sign(bytes); chain = "signed"; } catch (e) { chain = String(e.message); }
+      return { chainType: await tryT("sb.device-chain.v1"), chain };
+    })()`);
+    ok(/no device signer/.test(g5.chainType) && /envelopes only/.test(g5.chain), "C-6/G5: no sb.device-chain.v1 signer is given out, and the session signer refuses a genesis's signed bytes", g5);
+    await P.ev(`Promise.all(${JSON.stringify([C1, C2, C3, C4, C5])}.map((f) => fd.resetDevice(f))).then(() => true)`);
+  }
+  {
     const P = await page();
     const names = await P.ev(`Object.keys(fd).sort().join()`);
-    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,deviceKey,deviceSigner,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage and narrow signers (deviceSigner, SIGNER_TYPES): no verify and no private-key accessor", names);
+    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,createFleet,deviceKey,deviceSigner,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

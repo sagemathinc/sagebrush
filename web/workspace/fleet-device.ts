@@ -1,7 +1,8 @@
 // This browser's device key and chain pin for an Autonomous fleet (design: agent-autonomous-app-pairing r4 §1-§2;
 // schemas r2.3 §1.4, §2.4). Storage, and narrow signers: deviceSigner gives the fleet's modules a signer for ONE
 // envelope type over the stored key (the host channel's sessions: sb.browser-session.v1), refused when the fleet is
-// forked here. No verifying and no protocol here.
+// forked here; and createFleet, which makes the key and the fleet's genesis in one call that takes no body (the security review's G1).
+// No other protocol here, and no verifying beyond createFleet's check of its own genesis.
 //
 // - The key: Ed25519, made by WebCrypto with `extractable: false`, kept as its CryptoKey pair in this origin's
 //   IndexedDB (PROD and DEV are separate origins, so separate keys). Its private half never leaves WebCrypto: this
@@ -13,6 +14,8 @@
 //   another hash is a fork, and a lower one a rollback: either marks the fleet forked, permanently. A forked device
 //   signs nothing, and nothing here clears the mark or the pin but resetDevice, which deletes the key too (§2: the
 //   device then becomes a new device, enrolled again).
+
+import { fleetCore } from "./fleet/install.ts";
 
 const DB = "sagebrush-fleet-v1";
 /** A fleet id (schemas r2.3 §1.1): 26 lowercase base32 characters, 128 random bits and 2 zero bits. */
@@ -166,6 +169,67 @@ export async function advancePinOnChain(fleet: string, hashes: readonly string[]
   await done(tx);
   if (out === "fork") throw new Error("chain_fork");
   return out;
+}
+
+/** What createFleet gives back: the genesis entry to POST to /api/fleet/v1/chain, the recovery code to show the person
+ * once (in groups of four), and this device's id in the fleet. */
+export type NewFleet = { entry: Uint8Array; recoveryCode: string; device: string };
+
+/**
+ * Start `fleet` from this browser (the Dec 12 path, piece 7; the security review's G1-G5): this install's device key and the fleet's
+ * genesis, in one call that hands out nothing chain-shaped. It makes the device key (Ed25519, non-extractable, tier
+ * "browser": what a WebCrypto key honestly is), a recovery code and the recovery key it derives (core recovery.mjs),
+ * builds the genesis body ITSELF (fleet.schema.json's sb.device-chain.v1 "genesis", as is: this device's id, key and
+ * tier, the recovery key's public half), seals it with the new key, and checks the entry as the chain's own genesis rules
+ * do (core apply, the server's check) before keeping anything. A caller supplies no body and no bytes: only the fleet's
+ * id, the audience, the sign-in time the signer's session reports (auth_time_ms) and the device's name.
+ *   - One use (G3), enforced here: refused if this install already has a key or a pin for the fleet, checked first and
+ *     again inside the one IndexedDB transaction that stores the key and pins the genesis (seq 0). Two tabs creating at
+ *     once can't both keep a key: the loser's entry is dropped, never returned.
+ *   - The recovery key's private half never leaves this call (G4): only its public half is in the body, and only the
+ *     code is returned, to be shown once. Neither is stored or sent anywhere here.
+ */
+export async function createFleet(fleet: string, opts: { aud: string; authTimeMs: number; name: string; now?: number }): Promise<NewFleet> {
+  fleetOk(fleet);
+  const c = fleetCore();
+  if (!c.AUDIENCES.includes(opts.aud)) throw new Error("not a Sagebrush audience");
+  if (!Number.isSafeInteger(opts.authTimeMs) || opts.authTimeMs < 0) throw new Error("not a sign-in time");
+  const name = String(opts.name ?? "").trim();
+  if (name.length < 1 || name.length > 64) throw new Error("a device's name is 1 to 64 characters");
+  if (await deviceKey(fleet)) throw new Error("this install already has a device key for the fleet");
+  if (await pin(fleet)) throw new Error("this install already follows that fleet");
+  let keys: CryptoKeyPair;
+  try { keys = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair; } catch { throw new Error("this browser can't hold a Sagebrush device key"); }
+  if (keys.privateKey.extractable !== false) throw new Error("this browser can't hold a Sagebrush device key");
+  const publicRaw = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
+  if (publicRaw.length !== 32) throw new Error("not an Ed25519 public key");
+  const code = c.newRecoveryCode();
+  const recovery = await c.recoveryKey(code, fleet);
+  const device = c.newId();
+  const body = {
+    fleet, aud: opts.aud, seq: 0, prev: "", at_ms: opts.now ?? Date.now(), auth_time_ms: opts.authTimeMs, op: "genesis",
+    device: { id: device, alg: "ed25519", key: c.b64(publicRaw), name, tier: "browser" },
+    recovery_key: { alg: "ed25519", key: c.b64(recovery.raw) },
+  };
+  c.bodyValidator("device-chain")(body);
+  const signer = { kind: "device", id: device, alg: "ed25519", key: await c.keyId("ed25519", publicRaw) };
+  const key = await c.asKey(publicRaw, async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", keys.privateKey, new Uint8Array(m))));
+  const entry: Uint8Array = await c.seal("sb.device-chain.v1", signer, body, key);
+  // (the chain's genesis rules, as the server applies them: a chain's first entry, signed by the device it enrolls)
+  const { state } = await c.applyChainEntry(null, entry, { aud: opts.aud, fleet });
+  // (the chain state's own position: seq, and head, the entry's hash)
+  const head: Pin = { seq: state.seq, hash: state.head };
+  if (head.seq !== 0 || typeof head.hash !== "string" || !HASH.test(head.hash)) throw new Error("the genesis didn't verify");
+  const tx = (await open()).transaction(["keys", "pins"], "readwrite");
+  const ks = tx.objectStore("keys"), ps = tx.objectStore("pins");
+  if ((await req(ks.getKey(fleet))) !== undefined || (await req(ps.getKey(fleet))) !== undefined) {
+    tx.abort();
+    throw new Error("this install already has a device key for the fleet");
+  }
+  ks.add({ keys, publicRaw, created: Date.now() } satisfies KeyRecord, fleet);
+  ps.add({ seq: 0, hash: head.hash } satisfies PinRecord, fleet);
+  await done(tx);
+  return { entry, recoveryCode: c.showCode(code), device };
 }
 
 /** "Reset this device" (§2): this install's key and pin for `fleet` deleted, the fork mark with them. The install is
