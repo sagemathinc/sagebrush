@@ -498,7 +498,14 @@ def autoscale(ax, enable, axis, tight=None):
     # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
     # of them only autoscaling made and nothing has read, before reading them)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
-    views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+    def view(a):
+        try:
+            return ax._xlim() if a == "x" else ax._ylim()
+        except ValueError:
+            # (a view that can't be resolved, its limits rounded out past the doubles: autoscaling again starts it
+            # over, in its direction, as matplotlib's autoscale asks for a view without resolving the one before)
+            return (1.0, 0.0) if ax._opts.get(a + "invert") else (0.0, 1.0)
+    views = {a: view(a) for a in ("x", "y")}
     # (tight=True or False: whether the views autoscaled are tight, unrounded in rcParams["axes.autolimit_mode"]
     # "round_numbers", as matplotlib's _tight; None leaves it)
     if tight is not None and enable is not False:
@@ -538,16 +545,11 @@ def autoscale(ax, enable, axis, tight=None):
                     from _graphics import _mpl_autoscale
                     m = ax._opts.get(a + "margin")
                     lo, hi = _mpl_autoscale(None, None, ax._opts.get("margins", 0.05) if m is None else m, (), True)
-                    # (rounded out to the locator's ticks in rcParams["axes.autolimit_mode"] "round_numbers", as
-                    # matplotlib's view_limits, unless tight or the ticks are fixed)
-                    mode, bins = ax._round_pin(a)
-                    if mode == "round_numbers" and bins and not ax._opts.get("_tight") \
-                            and ax._opts.get(a + "ticks") is None and ax._opts.get(a + "scale", "linear") != "log":
-                        from _graphics import mpl_ticks
-                        t = mpl_ticks(lo, hi, bins, round_numbers=True)
-                        lo, hi = t[0], t[-1]
                     ax._opts[a + "invert"] = False
                     ax._opts["_" + a + "view_auto"] = True
+                    # (rounded out to the locator's ticks in rcParams["axes.autolimit_mode"] "round_numbers" when
+                    # first read, as matplotlib's lazy view_limits, with the rcParam it has then: Axes._panel)
+                    ax._opts["_" + a + "view_round"] = (min(lo, hi), max(lo, hi))
                 ax._opts["_" + a + "view"] = (min(lo, hi), max(lo, hi))
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag

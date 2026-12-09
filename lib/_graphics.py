@@ -2404,9 +2404,9 @@ class Panel:
             m_y = 0.0
         ra = o.get("round_axes")
         if ra is None:
-            ra = dict(o.get("tick_bins") or {}) if o.get("autolimit_mode") == "round_numbers" else {}
-            ra.setdefault("x", None), ra.setdefault("y", None)
-        if ra and not o.get("autolimit_tight"):
+            ra = {} if o.get("autolimit_mode") != "round_numbers" or o.get("autolimit_tight") else \
+                {a: (o.get("tick_bins") or {}).get(a) for a in ("x", "y") if o.get(a + "ticks") is None}
+        if ra:
             # (rcParams["axes.autolimit_mode"] "round_numbers": the autoscaled view widened out to its locator's ticks
             # just outside it, as matplotlib's MaxNLocator.view_limits, or to the decades around it on a log axis, as
             # its LogLocator.view_limits; not a tight view (axis("tight"), autoscale(tight=True)), an axis whose
@@ -2416,8 +2416,7 @@ class Panel:
             lims = {"x": [xlo, xhi], "y": [ylo, yhi]}
             for a, lin, log in (("x", mx, mlog and xlog), ("y", my, mlog and ylog)):
                 lo, hi = lims[a]
-                if a not in ra or (o.get(a + "min") is not None and o.get(a + "max") is not None) \
-                        or o.get(a + "ticks") is not None:
+                if a not in ra or (o.get(a + "min") is not None and o.get(a + "max") is not None):
                     continue
                 if lin and ra[a]:
                     t = mpl_ticks(lo, hi, ra[a], round_numbers=True)
@@ -2426,11 +2425,13 @@ class Panel:
                     lo, hi = _mpl_decade_le(lo), _mpl_decade_ge(hi)
                     if lo == 0:
                         # (the decade below underflows: matplotlib's set_xlim refuses the nonpositive limit and keeps
-                        # the one before, an axis without data's)
+                        # the one before: the lower limit last resolved, else an axis without data's)
                         import warnings
                         warnings.warn("Attempt to set non-positive %slim on a log-scaled axis will be ignored." % a,
                                       UserWarning, stacklevel=3)
-                        lo = _mpl_decade_le(_mpl_log_autoscale(None, None, margins[a])[0])
+                        prev = o.get(a + "resolved_lo")
+                        lo = prev if prev is not None and 0 < prev else \
+                            _mpl_decade_le(_mpl_log_autoscale(None, None, margins[a])[0])
                 else:
                     continue
                 if not (math.isfinite(lo) and math.isfinite(hi)):
