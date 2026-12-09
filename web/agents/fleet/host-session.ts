@@ -4,7 +4,8 @@
 // - the host's certificate in that chain (its enc_key is the Noise key the channel authenticates the host by), and no
 //   verified revocation, and not gone by the service's word either;
 // - the host's signed candidates list, verified against that certificate: its browser ways in (verifiedWayIns);
-// - host_gen: the generation of the grant the host acknowledged, from its signed acknowledgement (verifyGrantAck);
+// - host_gen: the host's grant generation, from its signed acknowledgement (verifyGrantAck) when the service has one, else
+//   the service's grant_gen (a freshness value the host itself checks; see hostChannelFor);
 // - the signer: this page's site key (fleet-site-key.ts), and its binding as the verified chain holds it (bindingFor).
 //   With no live binding the page asks the person to Allow this browser (the signer origin's #bind page) first.
 import { bindingFor, hostFingerprintShown, readChainPage, syncChain, PinMoved, verifiedWayIns, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert } from "../../workspace/fleet-verify";
@@ -16,7 +17,7 @@ import { mountHostTerminal } from "../../notebook/remote-terminal-view";
 
 /** Why a host can't be opened: a code the page words. */
 export class HostOpenError extends Error {
-  constructor(readonly code: "no_fleet" | "no_host" | "revoked" | "no_way_in" | "not_allowed" | "no_grant") { super(code); }
+  constructor(readonly code: "no_fleet" | "no_host" | "revoked" | "no_way_in" | "not_allowed") { super(code); }
 }
 
 async function chainOf(src: Source, ctx: FleetCtx): Promise<Chain> {
@@ -76,8 +77,11 @@ export async function hostChannelFor(ref: string, src: Source = serviceSource(re
   if (!list) throw new HostOpenError("no_way_in");
   const urls = await verifiedWayIns(list, ctx, cert, false, now);
   if (!urls.length) throw new HostOpenError("no_way_in");
-  if (!row.ack || row.grant_gen === null) throw new HostOpenError("no_grant");
-  const gen = ((await verifyGrantAck(ctx, cert, row.ack, row.grant_gen)) as { gen: number }).gen;
+  // (host_gen: the generation of the grant the host holds, from its signed acknowledgement when the service has one;
+  //  else the service's stored grant_gen, or 0 for a host with none. It is only a freshness value the host compares
+  //  with its own and echoes in message 2: a wrong one is refused there, never more access)
+  const stored = Number.isSafeInteger(row.grant_gen) && (row.grant_gen as number) >= 0 ? (row.grant_gen as number) : 0;
+  const gen = row.ack ? ((await verifyGrantAck(ctx, cert, row.ack, stored)) as { gen: number }).gen : stored;
   if (!binding) throw new HostOpenError("not_allowed");
   const signer = await siteSigner(ctx.fleet);
   return {

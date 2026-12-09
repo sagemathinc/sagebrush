@@ -1540,6 +1540,8 @@ let remoteMod = null, remoteLoad = null, remoteSw = null, pairedSw = null, paire
 // (one of your enrolled computers, through the relay: its picker values are "relay:<remote id>", one switch for them all)
 let relayedSw = null, relayedStart = null;
 let hostSw = null, hostStart = null, hostLoad = null;
+// (the machine's Files pane: made on first use, hidden whenever the notebook leaves the machine)
+let hostFilesEl = null, hostFilesView = null, hostBindBC = null;
 const pickedKind = () => (kernelPick.value.startsWith("relay:") ? "relayed" : kernelPick.value.startsWith("host:") ? "host" : kernelPick.value);
 // The status line's actions for remote compute ([{label, run, disabled}]; [] removes them).  Real buttons, reachable by
 // keyboard; when one that has the focus goes, the focus goes to the notebook's active cell, not to the page.
@@ -1573,6 +1575,7 @@ function leaveRemote() {
   pairedSw?.leave();
   relayedSw?.leave();
   hostSw?.leave();
+  if (hostFilesEl) hostFilesEl.hidden = true;
   kernelPick.value = "local";
   syncRunsIn();
 }
@@ -1654,7 +1657,8 @@ async function useRemote() {
         // (the notebook page is cross-origin isolated, so it can't hold the keys page's popup: the fleet page (same
         //  origin) does the Allow, and says so on a same-origin channel; then this re-checks the verified chain itself)
         const again = () => { if (gen === remoteGen && pickedKind() === "host") { remoteActions([]); void useRemote(); } };
-        try { const bc = new BroadcastChannel("sagebrush-site-bind"); bc.onmessage = (ev) => { if (ev.data?.fleet === info.fleet) { bc.close(); again(); } }; } catch { /* (Retry below) */ }
+        // (one listener at a time: a Retry or a new attempt replaces the last one)
+        try { hostBindBC?.close(); hostBindBC = new BroadcastChannel("sagebrush-site-bind"); const bc = hostBindBC; bc.onmessage = (ev) => { if (ev.data?.fleet === info.fleet) { bc.close(); if (hostBindBC === bc) hostBindBC = null; again(); } }; } catch { /* (Retry below) */ }
         remoteActions([
           { label: "Allow…", run() { window.open("/agents/fleet/#allow", "_blank"); statusEl.textContent = `${hostName}: allow this browser in the tab that opened, then come back here.`; } },
           { label: "Retry", run: again },
@@ -5840,7 +5844,6 @@ const wsSidebar = $("#wssidebar"), wsFilesBtn = $("#wsfilesbtn");
 // (while this notebook runs on one of your machines (?host=), Files shows that machine's files instead: the host files
 //  pane (agents/fleet/host-files.ts, in host.js), on a channel verified as the kernel's is. Back on This browser, Files is
 //  the browser's own again)
-let hostFilesEl = null, hostFilesView = null;
 const onHost = () => pickedKind() === "host" && kernelPick.value.startsWith("host:");
 async function toggleHostFiles() {
   if (hostFilesEl && !hostFilesEl.hidden) { hostFilesEl.hidden = true; return; }
@@ -5856,7 +5859,13 @@ async function toggleHostFiles() {
     hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5));
   }
 }
-filesToggle(wsFilesBtn, () => (onHost() ? void toggleHostFiles() : wsShowFiles(wsSidebar.hidden)), () => (onHost() ? !!hostFilesEl && !hostFilesEl.hidden : !wsSidebar.hidden));
+// (one toggle for the button and its shortcut: the machine's files while the notebook runs on it, else the browser's;
+//  only one pane is ever shown)
+const toggleFiles = () => {
+  if (onHost()) { if (!wsSidebar.hidden) wsShowFiles(false); void toggleHostFiles(); }
+  else { if (hostFilesEl) hostFilesEl.hidden = true; wsShowFiles(wsSidebar.hidden); }
+};
+filesToggle(wsFilesBtn, toggleFiles, () => (onHost() ? !!hostFilesEl && !hostFilesEl.hidden : !wsSidebar.hidden));
 // (leaving with unsaved edits in the host files pane: the page asks, as for its own files)
 addEventListener("beforeunload", (e) => { if (hostFilesView?.dirty()) { e.preventDefault(); e.returnValue = ""; } });
 // (their width: the edge at their right, remembered on this device: workspace/resize.ts)
@@ -6169,7 +6178,7 @@ function wsShowFiles(on) {
     });
   }
 }
-wsFilesBtn.onclick = () => wsShowFiles(wsSidebar.hidden);
+wsFilesBtn.onclick = toggleFiles;
 // (the File menu drawn once the workspace is open, or isn't: what needs it, enabled or not)
 drawFileMenu();
 wsReady.then(() => drawFileMenu());

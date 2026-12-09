@@ -119,7 +119,6 @@ const T = {
   allowRefused: (why: string) => `Not allowed (${why}). Nothing changed.`,
   allowNotSeen: "Your keys page said yes, but your fleet's device list doesn't show it yet. Try again in a moment.",
   openNotebook: "Open notebook",
-  needAllow: "Allow this browser above to open this machine.",
 } as const;
 
 // ---- the source, and the guard against late answers
@@ -571,9 +570,10 @@ async function hostView(l: Loaded, id: string, ticket: { n: number; key: string 
   for (const o of ops ?? []) opList.append(el("li", { textContent: `${V.bounded(String(o.kind))}: ${V.bounded(String(o.state))}` }));
   // (a host revoked, or gone by the service's word, offers nothing to open)
   const live = !h.revoked && !h.gone;
-  const actions = live ? el("div", { className: "card", id: "host-actions" }, ...((await bindingNow(l))
-    ? [el("a", { href: `/?host=${encodeURIComponent(h.host)}`, target: "_blank", rel: "noopener", id: "open-notebook", textContent: T.openNotebook })]
-    : [note(T.needAllow)])) : null;
+  // (with no binding yet, this machine's page offers the Allow itself: a fresh browser reaches it from the card)
+  const actions = live ? ((await bindingNow(l))
+    ? el("div", { className: "card", id: "host-actions" }, el("a", { href: `/?host=${encodeURIComponent(h.host)}`, target: "_blank", rel: "noopener", id: "open-notebook", textContent: T.openNotebook }))
+    : await allowCard(l)) : null;
   if (!fresh.current(ticket)) return;
   draw(back, head, actions, agents, ...(ops && ops.length ? [el("h3", { textContent: T.ops }), reportBox(r, opList)] : []));
   // (a fresh report goes stale while the page stays open: the view is read again just after its bound, so it never

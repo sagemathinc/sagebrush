@@ -13,6 +13,18 @@
 // other site can show it in a frame and steer its clicks (its Allow, and
 // "Remember this agent").  The pages made to be embedded have policies of
 // their own: framePolicy below, and the cloud's LTI pages.
+/**
+ * The secure WebSocket origins a page may open a machine's channel to (Dec 12 GPU path): a machine's ways in are
+ * host-signed wss URLs, verified against the host's certificate before use, and the channel is Noise to the host key
+ * pinned in this browser's own verified chain. Only the pages that open a machine get them: the notebook page (its
+ * kernel and Files) and the fleet pages (/agents/*, the terminal). RunPod's HTTPS proxy, and Cloudflare quick tunnels
+ * (the demo and Plan B way in). Every other page's connect-src is pagePolicy's, without any wss: source.
+ */
+export const MACHINE_WAYS = Object.freeze(["wss://*.proxy.runpod.net", "wss://*.trycloudflare.com"]);
+export function machinePagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
+  return pagePolicy(scriptHashes, frameAncestors).replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ${MACHINE_WAYS.join(" ")}`);
+}
+
 export function pagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'" | "'none'" = "'self'"): string {
   return [
     "default-src 'self'",
