@@ -307,6 +307,62 @@ array([0, 0, 0, 2, 2, 2, 2, 2, 2])
 !! TypeError: unsupported operand type(s) for -: 'str' and 'str'
 == bad-strings-q
 !! ValueError: `q` should be a positive integer.
+== bad-ragged
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-mixed
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-deep
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 2) + inhomogeneous part.
+== bad-ragged-q
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-strings-none
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== bad-strings-empty
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== bad-strings-none-index
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
+== bad-strings-none-q
+!! ValueError: `q` should be a positive integer.
+== bad-nested-wide
+!! ValueError: Input array must be 1 dimensional
+== bad-ragged-wide
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 1) + inhomogeneous part.
+== bad-ragged-empty-0d
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-deep-empty
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-0d-list
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-list-0d
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-array-list
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-tuples
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-nested-empty
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-empty-array
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-series
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-index
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-categorical
+!! ValueError: Input array must be 1 dimensional
+== bad-ragged-series
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-deep-series
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 1) + inhomogeneous part.
+== bad-ragged-huge-range
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-empty-2d
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 0) + inhomogeneous part.
+== bad-strings-empty-q-empty
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== bad-strings-none-q-empty
+!! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
+== bad-strings-empty-q-one
+!! ValueError: StringArray requires a sequence of strings or pandas.NA
 == bad-scalar
 !! ValueError: Input array must be 1 dimensional
 == bad-str-x

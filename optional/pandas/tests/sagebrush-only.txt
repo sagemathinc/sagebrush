@@ -8,6 +8,7 @@ test_groupby_blocks.py
 test_interval_empty.py
 test_known.py
 test_name_errors.py
+test_qcut_shared.py
 test_read_excel_budget.py
 test_read_excel_limits.py
 test_repr_escape.py

@@ -50,6 +50,81 @@ def _is_list_like(v):
     return isinstance(v, (list, tuple, set, frozenset, range, dict, np.ndarray, Index, Series, Categorical))
 
 
+# (_values' result for a str column holding no strings)
+_NO_STRINGS = object()
+
+
+def _check_ragged(items):
+    """Raise numpy's inhomogeneous-shape ValueError if the nested list
+    items is ragged, as numpy's array of it finds its shape: a list, tuple
+    or range is a dimension of its length, an array its shape, an empty
+    sequence or anything else ends the nesting; the dimensions are the
+    deepest all elements agree on."""
+    from ._pd_index import Index
+    from ._pd_series import Series
+    from ._pd_category import Categorical
+    shape = []
+    state = {"max": 64, "ends": False, "ragged": False}
+
+    def update(depth, dims, sequence):
+        ragged = False
+        n = len(dims)
+        if depth + n > state["max"]:
+            ragged = True
+            n = state["max"] - depth
+        elif not sequence and state["max"] != depth + n:
+            state["max"] = depth + n
+            ragged = state["ends"]
+        for i in range(n):
+            if depth + i >= len(shape):
+                shape.append(dims[i])
+            elif shape[depth + i] != dims[i]:
+                state["max"] = depth + i
+                ragged = True
+                break
+        if not sequence:
+            state["ends"] = True
+        if ragged:
+            state["ragged"] = True
+        return ragged
+
+    seen = set()
+
+    def walk(v, depth):
+        if isinstance(v, (list, tuple, range)):
+            try:
+                n = len(v)
+            except OverflowError:
+                # (numpy takes a range too long for a length as a scalar)
+                n = None
+        if isinstance(v, np.ndarray):
+            update(depth, tuple(int(d) for d in v.shape), False)
+        elif isinstance(v, (Series, Index, Categorical)):
+            update(depth, (len(v),), False)
+        elif isinstance(v, (list, tuple, range)) and n is not None:
+            if not n:
+                # (an empty sequence is the last dimension, as an empty array)
+                update(depth, (0,), False)
+                return
+            if (id(v), depth) in seen:
+                # (the same sequence at the same depth finds nothing new: a list holding itself, or shared twice, ends)
+                return
+            seen.add((id(v), depth))
+            if update(depth, (n,), True):
+                return
+            for e in v:
+                walk(e, depth + 1)
+        else:
+            update(depth, (), False)
+
+    walk(items, 0)
+    if state["ragged"]:
+        raise ValueError(
+            "setting an array element with a sequence. The requested array has an inhomogeneous shape "
+            "after %d dimensions. The detected shape was %r + inhomogeneous part."
+            % (state["max"], tuple(shape[:state["max"]])))
+
+
 def _values(x):
     """x's values as a numeric 1-D numpy array (int64 or float64), as
     pandas' Index of x holds them."""
@@ -74,6 +149,7 @@ def _values(x):
             raise ValueError("Input array must be 1 dimensional")
         items = list(x)
         if any(isinstance(v, (list, tuple, np.ndarray)) for v in items):
+            _check_ragged(items)
             raise ValueError("Input array must be 1 dimensional")
         if not items:
             return np.array([], dtype=np.float64)
@@ -87,6 +163,8 @@ def _values(x):
         if col.dtype is DT:
             raise _refuse("qcut of a datetime64 column")
         if col.dtype is STR or (col.dtype == "object" and any(isinstance(v, str) for v in col.tolist())):
+            if col.dtype is STR and not any(isinstance(v, str) for v in col.tolist()):
+                return _NO_STRINGS
             return None
         if col.dtype == "object":
             raise _refuse("qcut of an object column")
@@ -186,6 +264,10 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     qs = _quantiles(q)
     if values is None:
         raise TypeError("unsupported operand type(s) for -: 'str' and 'str'")
+    if values is _NO_STRINGS:
+        # (pandas' quantiles of it are NaN, a StringArray it can't build; with no quantiles an empty float64 array, whose dtype it names)
+        raise ValueError("StringArray requires a sequence of strings or pandas.NA"
+                         + (". Got 'float64' dtype instead." if not len(qs) else ""))
     missing = values != values if values.dtype.kind == "f" else np.zeros(len(values), dtype=bool)
     present = values[~missing]
     if len(present):
