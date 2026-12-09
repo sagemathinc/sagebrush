@@ -212,8 +212,15 @@ class _RefusesModule(type):
     @property
     def __module__(cls): raise RuntimeError("module lookup")
 class _WithMetaclass(metaclass=_RefusesModule): pass
+# (and a scalar subclass whose metaclass names it with a str subclass)
+class _DisplayName(str): pass
+class _NamesWithSubclass(type):
+    @property
+    def __name__(cls): return _DisplayName("_NamedScalar")
+class _NamedScalar(np.float32, metaclass=_NamesWithSubclass): pass
 for lab, n_ in (("poly1d", lambda: np.poly1d([1, 2])), ("finfo", lambda: np.finfo("float32")), ("iinfo", lambda: np.iinfo("int64")),
-                ("errstate", lambda: np.errstate()), ("float32 subclass", lambda: _F32Sub(2)), ("metaclass", lambda: _WithMetaclass())):
+                ("errstate", lambda: np.errstate()), ("float32 subclass", lambda: _F32Sub(2)), ("metaclass", lambda: _WithMetaclass()),
+                ("str-subclass name", lambda: _NamedScalar(2))):
     try: L.matrix_power(np.eye(2), n_())
     except Exception as e: print(f"matrix_power n={lab} | {type(e).__name__} {e} | cause {type(e.__cause__).__name__} {e.__cause__}")
 show("matrix_power non-square n=1.5", lambda: L.matrix_power(np.ones((2, 3)), 1.5))
