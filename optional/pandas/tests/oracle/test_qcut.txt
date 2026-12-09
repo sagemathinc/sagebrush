@@ -250,6 +250,22 @@ Index([8.0, 16.0, 24.0, 32.0], dtype='float64')
 IntervalIndex([(8.0, 16.0], (16.0, 24.0]], dtype='interval[float64, right]')
 == intervalindex-len
 4
+== intervalindex-predicates
+(False, True, False, True)
+== intervalindex-predicates-reversed
+(False, False, True, True)
+== intervalindex-predicates-step
+(False, False, True, True)
+== intervalindex-predicates-one
+(False, True, True, True)
+== intervalindex-predicates-empty
+(False, True, True, True)
+== intervalindex-predicates-take-dup
+('IntervalIndex', True, True, True, False)
+== intervalindex-predicates-take-mixed
+(True, False, False, False)
+== intervalindex-predicates-types
+['bool', 'bool', 'bool', 'bool']
 == intervaldtype
 interval[float64, right]
 == intervaldtype-str
