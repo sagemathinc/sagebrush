@@ -40,5 +40,58 @@ print(left is r[0], left.get_ha(), ax.get_title("left"), ax.get_title())
 print([type(f("p")).__name__ for f in (plt.title, plt.xlabel, plt.ylabel)])
 ax.cla(); print(repr(r[0].get_text()))`]);
   assert.equal(out, "['Text', 'Text', 'Text'] ['T', 'T', 'T']\nTrue True True\n20.0 12.0 10.0 center baseline\n" +
-    "'B' '' '3'\nFalse left LL B\n['Text', 'Text', 'Text']\n''\n");
+    "'B' '' '3'\nFalse left LL B\n['Text', 'Text', 'Text']\n'p'\n");
+});
+
+test("the Texts of set_title, set_xlabel and set_ylabel as Matplotlib's: font sizes, clearing, alignment, place", () => {
+  // (the Codex review of #7063: the values Matplotlib 3.11.1 gives for each scenario, as that review reports them)
+  const out = run(["-c", `import matplotlib, matplotlib.pyplot as plt
+def info(t): return (t.get_text(), t.get_fontsize(), t.get_position(), t.get_ha(), t.get_va())
+for k, f in (("axes.titlesize", "set_title"), ("axes.labelsize", "set_xlabel"), ("axes.labelsize", "set_ylabel")):
+    with matplotlib.rc_context({k: "Large"}):
+        fig, ax = plt.subplots(); print("capitalized rc", getattr(ax, f)("T").get_fontsize()); plt.close(fig)
+fig, ax = plt.subplots()
+old = ax.set_title("before"); ax.cla(); print("cleared", repr(old.get_text()))
+new = ax.set_title("after"); old.set_text("changed"); print(new is old, ax.get_title(), old.get_text())
+fig, ax = plt.subplots()
+left = ax.set_title("LeftBefore", loc="left"); ax.set_title("CenterKept"); left.set_text("LeftAfter")
+print("drawn", ax._opts["title"], ax.get_title("left"))
+with matplotlib.rc_context({"axes.labelsize": 19}):
+    fig, ax = plt.subplots()
+print("made under 19", ax.set_xlabel("x").get_fontsize(), ax.set_ylabel("y").get_fontsize())
+x = ax.set_xlabel("x", fontsize=23)
+with matplotlib.rc_context({"axes.labelsize": 15}):
+    ax.cla()
+print("cleared under 15", x is ax.set_xlabel("z"), x.get_fontsize())
+with matplotlib.rc_context({"axes.labelsize": 19}):
+    fig, ax = plt.subplots()
+    for f in (ax.set_xlabel, ax.set_ylabel):
+        try: f("x", fontsize="bogus")
+        except ValueError: pass
+        print("after bogus", f("x").get_fontsize())
+fig, ax = plt.subplots()
+print("zero", ax.set_xlabel("x", fontsize=0).get_fontsize(), ax.set_ylabel("y", fontsize=0).get_fontsize())
+with matplotlib.rc_context({"font.size": 15, "axes.titlesize": 20}):
+    fig, ax = plt.subplots()
+    for f in (ax.set_title, ax.set_xlabel, ax.set_ylabel):
+        f("a", fontsize=23); a = f("a", fontsize=None).get_fontsize(); f("a", fontsize=23)
+        print("None", a, f("a", size=None).get_fontsize())
+fig, ax = plt.subplots()
+fs = (ax.set_title, ax.set_xlabel, ax.set_ylabel)
+print("fontdict", [f("a", fontdict={"fontsize": 19}).get_fontsize() for f in fs], [f("a", {"fontsize": 19}).get_fontsize() for f in fs])
+fig, ax = plt.subplots()
+print(info(ax.set_title("T", y=1.25, ha="right", va="top")))
+with matplotlib.rc_context({"axes.titley": 1.25}):
+    print(info(ax.set_title("T")))
+print(info(ax.set_xlabel("X", loc="left")), info(ax.set_ylabel("Y", loc="top")))
+print(info(ax.set_xlabel("X", x=0.3, ha="right")), info(ax.set_ylabel("Y", y=0.2, ha="left")))
+for kw in ({"loc": "left", "ha": "left"}, {"loc": "middle"}):
+    try: ax.set_xlabel("X", **kw)
+    except Exception as e: print(type(e).__name__)`]);
+  assert.equal(out, "capitalized rc 12.0\ncapitalized rc 12.0\ncapitalized rc 12.0\ncleared 'before'\nFalse after changed\n" +
+    "drawn CenterKept LeftAfter\nmade under 19 19.0 19.0\ncleared under 15 True 15.0\nafter bogus 19.0\nafter bogus 19.0\n" +
+    "zero 1.0 1.0\nNone 15.0 15.0\nNone 15.0 15.0\nNone 15.0 15.0\nfontdict [19.0, 19.0, 19.0] [19.0, 19.0, 19.0]\n" +
+    "('T', 12.0, (0.5, 1.25), 'right', 'top')\n('T', 12.0, (0.5, 1.25), 'center', 'baseline')\n" +
+    "('X', 10.0, (0, 0), 'left', 'top') ('Y', 10.0, (0, 1), 'right', 'bottom')\n" +
+    "('X', 10.0, (0.3, 0), 'right', 'top') ('Y', 10.0, (0, 0.2), 'left', 'bottom')\nTypeError\nValueError\n");
 });
