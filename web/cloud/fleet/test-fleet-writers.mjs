@@ -253,6 +253,34 @@ const failing = (i) => ({ prepare: (s) => db.prepare(s), batch: (stmts) => { con
   ok(full.r.refused === "limit" && full.r.cap === "host_rows" && (await rows()) === W.HOST_ROWS_MAX && (await live()) === 1, "W-7: at 256 rows (1 live): limit, host_rows; nothing written", full.r);
 }
 
+// ---- W-8: the service's own rules on an append (SEC B9 and the createFleet review, Dec 8 2026): a browser binding is
+// channel-sign only, at most 7 days, at most 5 live per device; every entry's at_ms within 5 minutes; a genesis sent
+// again byte for byte is already applied, any other one a fork
+{
+  const f = await fleetOf();
+  ok((await codeOf(f.append(await f.genesis))) === "ok", "W-8 precondition: genesis");
+  ok((await codeOf(f.append(await f.genesis))) === "ok" && (await all("SELECT COUNT(*) AS n FROM fleet_chain_entries WHERE fleet = ?1", f.fleet))[0].n === 1, "W-8: the same genesis again, byte for byte: ok (already applied), nothing added");
+  const G2 = await key();
+  const other = await core.seal("sb.device-chain.v1", { ...f.sN, key: G2.key }, { ...f.body("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(G2.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(G2.raw) } }), seq: 0, prev: "" }, G2);
+  ok((await codeOf(f.append(other))) === "chain_fork", "W-8: another genesis for an owned fleet: chain_fork");
+  const bindOf = async ({ days = 7, purposes = ["channel-sign"], at = NOW, supersedes } = {}) => {
+    const bound = [];
+    for (const p of purposes) { const kem = p === "e2e-kem"; const k = kem ? { raw: new Uint8Array(32).fill(seedN++) } : await key(); bound.push({ purpose: p, alg: kem ? "x25519" : "ed25519", key: core.b64(k.raw) }); }
+    const extra = { binding: core.newId(), device: f.nId, bound, request: core.b64(new Uint8Array(32).fill(seedN++)), not_after_ms: at + days * 24 * 3600_000, ...(purposes.some((p) => p.startsWith("e2e")) ? { account: core.newId() } : {}), ...(supersedes ? { supersedes } : {}) };
+    return core.seal("sb.device-chain.v1", f.sN, { ...f.body("bind", extra), at_ms: at }, f.N);
+  };
+  ok((await codeOf(f.append(await bindOf({ days: 8 })))) === "bad_form", "W-8: a binding of 8 days: bad_form (the core allows 30)");
+  ok((await codeOf(f.append(await bindOf({ purposes: ["channel-sign", "e2e-sign"] })))) === "bad_form", "W-8: a binding with another purpose beside channel-sign: bad_form");
+  ok((await codeOf(f.append(await bindOf({ purposes: ["e2e-sign"] })))) === "bad_form", "W-8: a binding without channel-sign: bad_form");
+  ok((await codeOf(f.append(await bindOf({ at: NOW - 6 * 60_000 })))) === "bad_form", "W-8: an entry dated 6 minutes before the service's clock: bad_form");
+  ok((await codeOf(f.append(await core.seal("sb.device-chain.v1", f.sN, { ...f.body("policy", { policy: { require_native_for_widening: true } }), at_ms: NOW + 6 * 60_000 }, f.N)))) === "bad_form", "W-8: any entry dated 6 minutes ahead: bad_form");
+  for (let i = 0; i < W.BINDINGS_PER_DEVICE_MAX; i++) ok((await codeOf(f.append(await bindOf()))) === "ok", `W-8: live binding ${i + 1} of ${W.BINDINGS_PER_DEVICE_MAX}, 7 days, channel-sign: ok`);
+  ok((await codeOf(f.append(await bindOf()))) === "limit", "W-8: a 6th live binding for the device: limit");
+  const st = await W.loadChain(db, core, f.fleet, AUD);
+  const oldest = [...st.state.bindings.entries()].find(([, b]) => b.seq_ended === null)[0];
+  ok((await codeOf(f.append(await bindOf({ supersedes: oldest })))) === "ok", "W-8: a renewal at the cap supersedes its own binding: ok (still 5 live)");
+}
+
 await mf.dispose();
 console.log(`${count - failures}/${count} passed`);
 if (failures) process.exit(1);

@@ -70,6 +70,27 @@ export const HOSTS_MAX = 64;
  */
 export const HOST_ROWS_MAX = 256;
 
+/** How far an entry's at_ms may be from the service's clock (5 minutes, as the core's sign-in window, AUTH_MS). */
+export const ENTRY_SKEW_MS = 300_000;
+/** A browser binding's longest life (SEC B9, Dec 8 2026: rebinding is one click). The core allows 30 days. */
+export const BIND_MAX_MS = 7 * 24 * 3600_000;
+/** Live bindings one device may hold at once (SEC B9). */
+export const BINDINGS_PER_DEVICE_MAX = 5;
+
+/**
+ * The service's own rules for a bind, beyond the core's (SEC B9, Dec 8 2026): bound purposes exactly ["channel-sign"],
+ * not_after_ms at most BIND_MAX_MS after at_ms, and the device holding at most BINDINGS_PER_DEVICE_MAX live bindings
+ * after it (a renewal supersedes its old one, so it doesn't count twice). The core already checks the signer is the
+ * live root device, the keys, the algs and the request. Null when allowed, else the refusal's code.
+ */
+export function bindPolicy(body: { at_ms: number; not_after_ms: number; device: string; bound: { purpose: string }[] }, next: { bindings: Map<string, { device: string; seq_ended: number | null; not_after_ms: number }> }, now: number): string | null {
+  if (!Array.isArray(body.bound) || body.bound.length !== 1 || body.bound[0]?.purpose !== "channel-sign") return "bad_form";
+  if (!(body.not_after_ms - body.at_ms <= BIND_MAX_MS)) return "bad_form";
+  let live = 0;
+  for (const b of next.bindings.values()) if (b.device === body.device && b.seq_ended === null && b.not_after_ms > now) live++;
+  return live > BINDINGS_PER_DEVICE_MAX ? "limit" : null;
+}
+
 /**
  * Append one chain entry under the person's `account` (the reads scope r4 §1): the core checks it against the stored
  * chain (auth_time included), then ONE batch. A genesis binds the fleet to the account in that batch, only if neither
@@ -86,9 +107,21 @@ export async function appendChainEntry(db: D1, core: WriterCore, input: { fleet:
   let seq: unknown = null;
   try { seq = core.parseCanonical(input.bytes)?.body?.seq; } catch { /* (the core refuses the form below) */ }
   if (!owner && typeof seq === "number" && seq !== 0) return { refused: "not_found" };
-  if (owner && seq === 0) return { refused: "chain_fork" };
+  // (a genesis sent again, byte for byte, after a lost answer: already applied, so the page can confirm its own fleet;
+  //  any other genesis for an owned fleet is a fork)
+  if (owner && seq === 0) {
+    const first = await db.prepare("SELECT bytes FROM fleet_chain_entries WHERE fleet = ?1 AND seq = 0").bind(input.fleet).first<{ bytes: string }>();
+    return first && first.bytes === text(input.bytes) ? { ok: true, seq: 0 } : { refused: "chain_fork" };
+  }
   const chain = owner ? await loadChain(db, core, input.fleet, input.aud) : null;
   const next = (await core.applyChainEntry(chain ? chain.state : null, input.bytes, { aud: input.aud, fleet: input.fleet, now: input.now, checkAuthTime: true })).state;
+  const body = core.parseCanonical(input.bytes)?.body as { op?: string; at_ms?: number; not_after_ms?: number; device?: string; bound?: { purpose: string }[] };
+  // (every entry's own clock within the service's: an entry dated far off can't be kept to be used later or earlier)
+  if (typeof body?.at_ms !== "number" || Math.abs(input.now - body.at_ms) > ENTRY_SKEW_MS) return { refused: "bad_form" };
+  if (body.op === "bind") {
+    const refused = bindPolicy(body as Required<typeof body>, next as unknown as Parameters<typeof bindPolicy>[1], input.now);
+    if (refused) return { refused };
+  }
   const prev = chain ? chain.head : { seq: -1, hash: "" };
   if (hooks.beforeBatch) await hooks.beforeBatch(0);
   // ?1 fleet  ?2 seq  ?3 text  ?4 prev seq  ?5 prev hash  ?6 account
