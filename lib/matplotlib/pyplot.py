@@ -1146,7 +1146,8 @@ def _given_rgba(c, alpha=None):
 
 def _patch_prim(p, face_default):
     """the filled polygon a matplotlib.patches shape draws, as add_patch draws it: its face (face_default without
-    one), no edge unless one is given or it isn't filled (then black)"""
+    one), no edge unless one is given, patch.force_edgecolor is set or it isn't filled (then rcParams'
+    patch.edgecolor, black by default)"""
     from matplotlib.patches import Rectangle as _PRect
     vs = p.get_verts()
     def css(c):
@@ -1168,7 +1169,8 @@ def _patch_prim(p, face_default):
                     c = tuple(c[i] for i in range(3))
         return to_color(c)
     face = css(p._face) if p._face is not None else face_default
-    edge = css(p._edge) if p._edge is not None else (to_color("black") if not p._fill else None)
+    rc_edge = getattr(p, "_edge_rc", None if p._fill else "black")
+    edge = css(p._edge) if p._edge is not None else (css(rc_edge) if rc_edge is not None else None)
     lab = p._label
     # (a patch's label is '' when not set, so a legend of explicit handles shows it with no text, as matplotlib's)
     opts = {"color": face, "fill": p._fill, "alpha": p._alpha, "label_given": "" if lab is None else lab,

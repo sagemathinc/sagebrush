@@ -79,6 +79,14 @@ class Patch:
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
         self.axes = None
+        self._edge_rc_now()
+
+    def _edge_rc_now(self):
+        # (the edge used when none is given: rcParams["patch.edgecolor"] when patch.force_edgecolor is set or the
+        # patch isn't filled, else none; read when the edge, fill or alpha is set, as matplotlib's _set_edgecolor)
+        from matplotlib import rcParams
+        force = rcParams["patch.force_edgecolor"] or not self._fill
+        self._edge_rc = rcParams["patch.edgecolor"] if force else None
 
     def __repr__(self):
         # (matplotlib's: str() is the readable form, repr() the object's)
@@ -135,6 +143,7 @@ class Patch:
     def set_edgecolor(self, c):
         _check_color(c, self._alpha)
         self._edge = _frozen(c)
+        self._edge_rc_now()
         self._restyle()
 
     def set_color(self, c):
@@ -148,10 +157,12 @@ class Patch:
         _check_color(self._face, a)
         _check_color(self._edge, a)
         self._alpha = a
+        self._edge_rc_now()
         self._restyle()
 
     def set_fill(self, b):
         self._fill = bool(b)
+        self._edge_rc_now()
         self._restyle()
 
     def get_fill(self):
@@ -176,10 +187,12 @@ class Patch:
         return c[:3] + (0,) if not self._fill else c  # (an int 0, as matplotlib's)
 
     def get_edgecolor(self):
-        """The edge as RGBA, as matplotlib's: none ((0, 0, 0, 0)) unless given or the patch isn't filled (black)."""
+        """The edge as RGBA, as matplotlib's: none ((0, 0, 0, 0)) unless given, patch.force_edgecolor is set or the
+        patch isn't filled (then rcParams["patch.edgecolor"], black by default)."""
         from matplotlib.colors import to_rgba
         if self._edge is None:
-            return (0.0, 0.0, 0.0, 0.0) if self._fill else to_rgba("black", self._alpha)
+            rc = getattr(self, "_edge_rc", None if self._fill else "black")
+            return (0.0, 0.0, 0.0, 0.0) if rc is None else to_rgba(rc, self._alpha)
         e = self._edge
         return e if isinstance(e, tuple) and len(e) == 4 and self._alpha is None else to_rgba(e, self._alpha)
 
