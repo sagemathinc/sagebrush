@@ -142,6 +142,12 @@ export async function appendChainEntry(db: D1, core: WriterCore, input: { fleet:
   if (!row) throw new Error("the append's read-back returned no row");
   if (row.owner !== null && row.owner !== input.account) return { refused: "not_found" };
   if (row.mine !== null && row.mine !== input.fleet) return { refused: "not_granted" };
+  // (two identical genesis POSTs racing: the one that lost the insert finds its own bytes already stored, under its own
+  //  account, and answers as the replay above does, so both see {ok, seq 0} and one entry is kept)
+  if (next.seq === 0 && row.owner === input.account) {
+    const first = await db.prepare("SELECT bytes FROM fleet_chain_entries WHERE fleet = ?1 AND seq = 0").bind(input.fleet).first<{ bytes: string }>();
+    if (first && first.bytes === text(input.bytes)) return { ok: true, seq: 0 };
+  }
   return { refused: "chain_fork" };
 }
 
