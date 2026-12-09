@@ -296,16 +296,18 @@ chrome=$( { find "$T/chrome" -maxdepth 5 \( -path '*/opt/google/chrome/chrome' -
   ex UV_CACHE_DIR "$T/cache/uv"; ex NPM_CONFIG_CACHE "$T/cache/npm"; ex npm_config_store_dir "$T/cache/pnpm-store"
   [ -z "$chrome" ] || ex CHROME "$chrome"
   printf 'export PATH=%q:"$PATH"\n' "$T/py/bin:$T/cargo/bin:$T/npm/bin:$T/node/bin:$T/bin"
-} > "$T/env.sh.tmp"
-mv "$T/env.sh.tmp" "$T/env.sh"
+} > "$T/env.sh.tmp.$$"
+# (a temporary file of this run's own: two bootstraps at once, make -j's, each rename a whole file)
+mv "$T/env.sh.tmp.$$" "$T/env.sh"
 # (ci.yml's browser jobs run CHROME=google-chrome: on PATH here, that name is this Chromium)
 if [ -n "$chrome" ]; then
-  printf '#!/bin/sh\nexec %q "$@"\n' "$chrome" > "$T/bin/google-chrome.tmp" && chmod 0755 "$T/bin/google-chrome.tmp" && mv "$T/bin/google-chrome.tmp" "$T/bin/google-chrome"
+  printf '#!/bin/sh\nexec %q "$@"\n' "$chrome" > "$T/bin/google-chrome.tmp.$$" && chmod 0755 "$T/bin/google-chrome.tmp.$$" && mv "$T/bin/google-chrome.tmp.$$" "$T/bin/google-chrome"
 fi
 mkdir -p "$T/wasm-cache"
 
 # ---- the browser's system libraries (Linux): Chromium's own check -----------------------------------------------------
-if [ "$os" = Linux ] && [ -n "$chrome" ]; then
+# (not for a build: a browser left from an earlier `make test` is no build's concern)
+if [ "$os" = Linux ] && [ -n "$chrome" ] && ((BUILD == 0)); then
   lack=$( (ldd "$chrome" 2> /dev/null || true) | awk '/not found/ {print $1}' | sort -u | tr '\n' ' ')
   if [ -n "$lack" ]; then
     # (the check above should have named these: a library it doesn't list yet)

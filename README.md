@@ -357,7 +357,7 @@ POSIX defaults.
 ## Build and test
 
 On a fresh Linux or macOS machine, with only git, make and a C compiler
-(`sudo apt-get install build-essential git curl` on Ubuntu,
+(`sudo apt-get install build-essential git curl unzip xz-utils` on Ubuntu,
 `xcode-select --install` on a Mac):
 
 ```sh

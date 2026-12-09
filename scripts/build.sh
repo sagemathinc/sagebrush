@@ -45,7 +45,8 @@ fi
 cp packages/sagebrush/bin/sagebrush.cjs packages/sagebrush/bin/native-choice.cjs build/cli/
 node=$(command -v node)
 {
-  echo '#!/bin/sh'
+  # (bash: %q quotes a path with non-ASCII bytes as $'...', which only bash reads)
+  echo '#!/usr/bin/env bash'
   echo "# written by scripts/build.sh (make): the CLI built from $ROOT"
   if [ -n "$addon" ]; then
     sha=$(node -e 'process.stdout.write(require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("hex"))' "$addon")

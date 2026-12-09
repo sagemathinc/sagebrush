@@ -447,10 +447,11 @@ try {
   const b2 = bs(["--build", "--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "0" });
   ok(/to install into .*: node bun rust pnpm$/m.test(b2.stdout), `--build installs only node, bun, rust and pnpm (${b2.stdout.trim()} ${b2.stderr.trim().split("\n").pop()})`);
   const bsSrc = readFileSync(join(ROOT, "scripts/bootstrap.sh"), "utf8");
+  ok(/&& \(\(BUILD == 0\)\); then/.test(bsSrc) && /env\.sh\.tmp\.\$\$/.test(bsSrc), "a build's bootstrap skips the browser's library check; env.sh is written through a temporary file of its own (make -j)");
   ok(bsSrc.includes('RUSTUP_INIT_SKIP_PATH_CHECK=yes RUSTUP_HOME="$T/rustup"') && bsSrc.includes("> rustup-init.log 2>&1; then"), "rustup-init runs with its PATH check skipped and its output in a log (no warning wall over a system Rust, no cc-rs echo)");
   // (`make` is the build: its launcher's native engine is loaded only with the sha256 of the addon just built)
   const mk = readFileSync(join(ROOT, "Makefile"), "utf8"), bld = readFileSync(join(ROOT, "scripts/build.sh"), "utf8");
-  ok(/^\.DEFAULT_GOAL := build$/m.test(mk) && /^build: bootstrap-build$/m.test(mk) && /^all: bootstrap$/m.test(mk) && /^help:$/m.test(mk), "make's default target is the build; make all and make help exist");
+  ok(/^\.DEFAULT_GOAL := build$/m.test(mk) && /^build: bootstrap-build$/m.test(mk) && /^all: bootstrap\n\t@\$\(ENV\) && scripts\/build-all\.sh && scripts\/build\.sh$/m.test(mk) && /^help:$/m.test(mk), "make's default target is the build; make all and make help exist");
   ok(/SAGEBRUSH_ADDON=%q SAGEBRUSH_ADDON_SHA256=%s/.test(bld) && /createHash\("sha256"\)/.test(bld) && /running on WebAssembly/.test(bld), "the launcher sets the addon's path and sha256, or says it runs on WebAssembly");
   // (CI's CPython build by the host's glibc: Debian 12's 2.36 takes 22.04's, which needs 2.35; 2.39 and newer 24.04's)
   const pick = (g) => bs(["--python-build", g]).stdout.trim();
@@ -506,7 +507,8 @@ try {
 // native engine; when the addon fails to build, it still builds a launcher, on WebAssembly with its notice, and passes
 // its own check run (the build's tools are stubs: pnpm, the engine and the CLI builds, the addon, the CLI bundle)
 const buildRun = (addonOk) => {
-  const t = mkdtempSync(join(tmpdir(), "make-build-"));
+  // (a checkout path with a non-ASCII letter, built in the C locale: the launcher must still find its files)
+  const t = mkdtempSync(join(tmpdir(), "make-build-café-"));
   try {
     for (const d of ["scripts", "packages/sagebrush/bin", "engine/node", "stub"]) mkdirSync(join(t, d), { recursive: true });
     writeFileSync(join(t, "scripts/build.sh"), readFileSync(join(ROOT, "scripts/build.sh")), { mode: 0o755 });
@@ -517,8 +519,8 @@ if (a.includes("print(2**100)")) console.log("1267650600228229401496703205376");
 else if (a.includes("engine_info")) console.log(process.env.SAGEBRUSH_ADDON ? "native" : "WebAssembly: none");\n`);
     writeFileSync(join(t, "engine/node/build.sh"), addonOk ? "#!/bin/sh\nprintf addon > \"$(dirname \"$0\")/sagebrush.node\"\n" : "#!/bin/sh\necho 'cc: error: the compiler failed' >&2\nexit 7\n", { mode: 0o755 });
     writeFileSync(join(t, "stub/pnpm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    const r = spawnSync("bash", [join(t, "scripts/build.sh")], { encoding: "utf8", env: { ...process.env, PATH: `${join(t, "stub")}:${dirname(process.execPath)}:/usr/bin:/bin` } });
-    const run = spawnSync(join(t, "build/bin/sagebrush"), ["-c", "print(2**100)"], { encoding: "utf8" });
+    const r = spawnSync("bash", [join(t, "scripts/build.sh")], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", PATH: `${join(t, "stub")}:${dirname(process.execPath)}:/usr/bin:/bin` } });
+    const run = spawnSync(join(t, "build/bin/sagebrush"), ["-c", "print(2**100)"], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
     return { status: r.status, out: r.stdout, err: r.stderr, launcher: existsSync(join(t, "build/bin/sagebrush")) ? readFileSync(join(t, "build/bin/sagebrush"), "utf8") : "", run };
   } finally {
     rmSync(t, { recursive: true, force: true });
