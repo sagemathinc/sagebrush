@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
 
 // lib/scipy/integrate.py where it is not SciPy (scipy-tests/ compares the
 // rest with SciPy itself): what it does not implement raises an error, never
@@ -231,6 +232,81 @@ print(info["message"],info["lenrw"],info["leniw"],len(w))
     "0 True True True 52 22", "1 True True True 52 22",
     "True", "True", "True",
     "Internal workspace insufficient to finish (internal error). 274 32 1", "",
+  ].join("\n"));
+});
+
+// SciPy 1.18.1 (NumPy 2.5.1) converts y0, rtol/atol and tcrit with a safe cast to float64: object and text arrays
+// are refused, each with its own error, before any RHS call (#5012).
+test("odeint: object and text arrays for y0, rtol, atol and tcrit are refused, not cast", () => {
+  const out = py(`
+import numpy as np
+from scipy.integrate import odeint
+calls=[0]
+def f(y,t):
+    calls[0]+=1
+    return -y
+for kw in ({"rtol":np.array([1e-8],dtype=object)},{"rtol":np.array(["1e-8"])},{"atol":np.array([1e-8],dtype=object)},
+           {"atol":np.array(["1e-8"])},{"tcrit":np.array([1.],dtype=object)},{"tcrit":np.array(["1.0"])}):
+    try:
+        odeint(f,[1.],[0.,1.],**kw)
+    except Exception as e:
+        print(type(e).__name__,e)
+for y0 in (np.array([1.],dtype=object),np.array(["1.0"])):
+    try:
+        odeint(f,y0,[0.,1.])
+    except TypeError as e:
+        print("TypeError",e)
+print(calls[0])
+sol=odeint(f,np.array([1],dtype=np.int32),[0.,1.],rtol=np.array([1e-8],dtype=np.float32),atol=np.array([1e-10]),tcrit=np.array([1]))
+print(bool(abs(float(sol[-1,0])-np.exp(-1.)) < 1e-6))
+`);
+  assert.equal(out, [
+    "error Error converting relative tolerance.", "error Error converting relative tolerance.",
+    "error Error converting absolute tolerance.", "error Error converting absolute tolerance.",
+    "error Error constructing critical times.", "error Error constructing critical times.",
+    "TypeError Cannot cast array data from dtype('O') to dtype('float64') according to the rule 'safe'",
+    "TypeError Cannot cast array data from dtype('<U3') to dtype('float64') according to the rule 'safe'",
+    "0", "True", "",
+  ].join("\n"));
+});
+
+// Only an ndarray goes through the safe cast: lists of numeric text, str scalars and array-likes (a pandas Series
+// included) are converted as SciPy converts them; a rank-0 array says "scalar"; the cast precedes the rank check (#5012).
+test("odeint: only ndarray inputs take the safe cast; numeric text, str scalars and array-likes still convert", () => {
+  const out = py(`
+import sys; sys.path.insert(0, ${JSON.stringify(join(__dirname, "..", "..", "optional", "pandas", "py"))})
+import numpy as np, pandas as pd
+from scipy.integrate import odeint
+f=lambda y,t:-y
+def go(*a,**k):
+    try:
+        print(abs(float(odeint(f,*a,**k)[-1,0])-np.exp(-1.)) < 1e-6)
+    except Exception as e:
+        print(type(e).__name__,e)
+class Like:
+    def __array__(self,dtype=None,copy=None):
+        return np.array([1e-8],dtype=object if dtype is None else dtype)
+for y0 in (["1.0"],("1.0",),"1.0"):
+    go(y0,[0.,1.])
+try:
+    odeint(f,["oops"],[0.,1.])
+except ValueError:
+    print("ValueError")
+for k,v in (("rtol","1e-8"),("atol","1e-8"),("tcrit","1.0")):
+    go([1.],[0.,1.],**{k:np.str_(v)})
+    go([1.],[0.,1.],**{k:pd.Series([float(v)],dtype=object)})
+    go([1.],[0.,1.],**{k:pd.Series([v],dtype=str)})
+go([1.],[0.,1.],rtol=Like())
+for y0 in (np.array(1.0,dtype=object),np.array("1.0"),np.array([[1.0]],dtype=object),np.array([["1.0"]])):
+    go(y0,[0.,1.])
+`);
+  assert.equal(out, [
+    "True", "True", "True", "ValueError",
+    ...Array(10).fill("True"),
+    "TypeError Cannot cast scalar from dtype('O') to dtype('float64') according to the rule 'safe'",
+    "TypeError Cannot cast scalar from dtype('<U3') to dtype('float64') according to the rule 'safe'",
+    "TypeError Cannot cast array data from dtype('O') to dtype('float64') according to the rule 'safe'",
+    "TypeError Cannot cast array data from dtype('<U3') to dtype('float64') according to the rule 'safe'", "",
   ].join("\n"));
 });
 
