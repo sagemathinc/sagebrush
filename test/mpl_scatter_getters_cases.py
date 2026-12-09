@@ -249,3 +249,32 @@ show("color alpha pair", ax.scatter([0], [0], color=("red", 0.25)))
 show("c alpha pair", ax.scatter([1, 2], [3, 4], c=("0.5", 0.25)))
 show("color alpha pair edge", ax.scatter([0], [0], color=("red", 0.25), edgecolors="k"))
 show("c rgb alpha pair", ax.scatter([1, 2], [3, 4], c=((0, 0, 1), 0.5)))
+# for two points matplotlib reads a (color, alpha) pair given as the edges (color=, or edgecolors=) as two colors, a
+# number a gray level; an RGB tuple in it refused. 'none' in a pair is no color (no rows, no marker drawn); the alpha a
+# Decimal, or the color itself a pair
+from decimal import Decimal
+fig, ax = plt.subplots()
+show("color alpha pair two points", ax.scatter([0, 1], [0, 1], color=("red", 0.25)))
+show("edgecolors alpha pair two points", ax.scatter([0, 1], [0, 1], color="lime", edgecolors=("red", 0.25)))
+show("color alpha pair two points alpha", ax.scatter([0, 1], [0, 1], color=("red", 0.25), alpha=0.6))
+show("color alpha pair three points", ax.scatter([0, 1, 2], [0, 1, 2], color=("red", 0.25)))
+show("color alpha pair two points marker x", ax.scatter([0, 1], [0, 1], color=("red", 0.25), marker="x"))
+show("c none pair alpha", ax.scatter([0, 1], [0, 1], c=("none", 0.25), alpha=0.6))
+show("c none pair", ax.scatter([0, 1], [0, 1], c=("none", 0.25)))
+show("color none pair", ax.scatter([0], [0], color=("none", 0.25)))
+show("color none pair two points", ax.scatter([0, 1], [0, 1], color=("none", 0.25), alpha=0.6))
+for label, kw in [("color rgb pair two points alpha", dict(color=((0, 0, 1), 0.5), alpha=0.6)),
+                  ("color rgb pair two points", dict(color=((0, 0, 1), 0.5))),
+                  ("edgecolors rgb pair two points", dict(color="lime", edgecolors=((0, 0, 1), 0.5))),
+                  ("color Decimal pair two points", dict(color=("red", Decimal("0.25"))))]:
+    try:
+        ax.scatter([0, 1], [0, 1], **kw)
+        print(label, "accepted")
+    except ValueError:
+        print(label, "ValueError")
+show("c rgb pair two points alpha", ax.scatter([0, 1], [0, 1], c=((0, 0, 1), 0.5), alpha=0.6))
+show("color rgb pair one point alpha", ax.scatter([0], [0], color=((0, 0, 1), 0.5), alpha=0.6))
+show("c Decimal alpha", ax.scatter([0], [0], c=("red", Decimal("0.25"))))
+show("color Decimal alpha", ax.scatter([0], [0], color=("red", Decimal("0.25"))))
+show("c pair in a pair", ax.scatter([0], [0], c=(("red", 0.3), 0.25)))
+show("c pair in a pair two points", ax.scatter([0, 1], [0, 1], c=(("red", 0.3), 0.25)))

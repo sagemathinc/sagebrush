@@ -893,22 +893,56 @@ def _scatter_c(c, n):
     if len(cols) not in (0, 1, n):
         raise ValueError("'c' argument has %d elements, which is inconsistent with 'x' and 'y' with size %d." % (len(cols), n))
     # (the colors as given, names kept ('none' an unfilled marker), checked as RGBA above)
-    specs = [c] if isinstance(c, str) or _color_alpha_pair(c) else list(c) if strings else cols
+    specs = [c] if isinstance(c, str) else cols if _color_alpha_pair(c) else list(c) if strings else cols
     return False, specs * n if len(specs) == 1 else specs
 
 
 def _color_alpha_pair(c):
-    """a (color, alpha) tuple, as matplotlib's to_rgba_array takes it: one color with that alpha"""
+    """a (color, alpha) tuple, as matplotlib's to_rgba_array takes it: one color with that alpha (a number, a Decimal
+    too)"""
+    from decimal import Decimal
     from numbers import Real
-    return isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], Real)
+    return isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], (Real, Decimal))
+
+
+def _pair_rgba(c):
+    """a (color, alpha) pair as matplotlib's to_rgba_array reads it: the color's RGBA with that alpha, None for 'none'
+    (no color); the color itself a pair (its alpha replaced) when the outer alpha is a real number, as matplotlib's"""
+    from numbers import Real
+    color, a = c
+    if _color_alpha_pair(color):
+        if not isinstance(a, Real) or _color_alpha_pair(color[0]):
+            raise ValueError("Invalid RGBA argument: %r" % (c,))
+        color = color[0]
+    if isinstance(color, str) and color.lower() == "none":
+        return None
+    return _to_rgba(color, float(a))
+
+
+def _pair_edges(c, n):
+    """the edge colors of scatter's color= or edgecolors= when they are a (color, alpha) pair: for two points,
+    matplotlib reads the pair as one color per point, a number as a gray level (0.25 is '0.25'), an RGB tuple in it
+    refused (ValueError); else the pair as it is"""
+    import numpy as np
+    from numbers import Integral
+    if n != 2 or not _color_alpha_pair(c):
+        return c
+    if not all(isinstance(v, (str, float, Integral, np.number)) for v in c):  # (a Decimal or Fraction refused too)
+        raise ValueError("Invalid RGBA argument: %r" % (c,))
+    items = [v if isinstance(v, str) else str(v) for v in c]
+    _rgba_list(items)  # (refused as matplotlib's when made)
+    return items
 
 
 def _rgba_list(c):
     """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple, a (color, alpha) pair) or a sequence of them,
     as RGBA tuples"""
     import numpy as np
-    if isinstance(c, str) or _color_alpha_pair(c):
+    if isinstance(c, str):
         return [_to_rgba(c)]
+    if _color_alpha_pair(c):
+        rgba = _pair_rgba(c)
+        return [] if rgba is None else [rgba]
     try:
         # (a sequence with a string in it is colors one by one: "0.5" a gray level, not a number)
         arr = None if isinstance(c, (list, tuple)) and any(isinstance(v, str) for v in c) else np.asarray(c, dtype=float)
@@ -2253,6 +2287,11 @@ class Axes:
                           UserWarning, stacklevel=2)
             marker = "s"
         colors = clim = None
+        # (the edges the getters report: color= when no edgecolors= is given, as matplotlib's; a (color, alpha) pair
+        # for two points read as two colors there)
+        edge_spec = _pair_edges(edgecolors, n)
+        if edgecolors is None and c is None and n == 2 and _color_alpha_pair(color):
+            edge_spec = _pair_edges(color, n)
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
@@ -2319,7 +2358,10 @@ class Axes:
         if colors is not None and color is None:
             col = colors[0] if colors and colors[0] is not None else self._cycle()[0]
         else:
-            col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
+            given_col = color if color is not None else (c if isinstance(c, (str, tuple)) else None)
+            if _color_alpha_pair(given_col):
+                given_col = _pair_rgba(given_col) or "none"
+            col = self._color(given_col, True)
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
         sizes = None
@@ -2341,7 +2383,7 @@ class Axes:
         else:
             specs = self._style.get("_cycle_specs")
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
-        _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
+        _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edge_spec, marker,
                          bool(kw.get("plotnonfinite", False)))
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
