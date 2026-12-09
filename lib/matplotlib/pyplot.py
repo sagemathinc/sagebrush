@@ -1084,10 +1084,28 @@ def _snapshot(p):
     # (a legend's own handle has its own label only, '' for a 3-D collection's, as matplotlib's: legend(handles=
     # L.legend_handles) shows that, not the artist's)
     q.options.pop("entry_label", None)
+    if hasattr(p, "_style_spec"):
+        # (the style its getters read back (get_color...), its own too: the original's later changes aren't the copy's)
+        q._style_spec = dict(p._style_spec)
     if p.kind == "quiver":
         # (a quiver's swatch: its color as of now, the first arrow's once drawn, as matplotlib's legend copies it)
         q.options["color"] = p.swatch
     return q
+
+
+def _legend_loc(loc):
+    """a legend's loc as matplotlib checks it: a name, a code 0-10 (as its name) or a pair; "best" placed where it
+    covers the least data"""
+    if isinstance(loc, str):
+        if loc not in _LEGEND_LOCS:
+            raise ValueError("%r is not a valid value for loc." % loc)
+    elif isinstance(loc, (tuple, list)) and len(loc) == 2:
+        loc = (float(loc[0]), float(loc[1]))
+    elif isinstance(loc, int) and not isinstance(loc, bool) and 0 <= loc < len(_LEGEND_LOCS):
+        loc = _LEGEND_LOCS[loc]
+    else:
+        raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
+    return loc
 
 
 def _handle_artist(p):
@@ -3916,16 +3934,7 @@ class Axes:
             if self.__dict__.get("_legend_figure") is not None and loc in ("best", 0):
                 loc = "upper right"
         if loc is not None:
-            # (as matplotlib checks it; "best" placed where it covers the least data)
-            if isinstance(loc, str):
-                if loc not in _LEGEND_LOCS:
-                    raise ValueError("%r is not a valid value for loc." % loc)
-            elif isinstance(loc, (tuple, list)) and len(loc) == 2:
-                loc = (float(loc[0]), float(loc[1]))
-            elif isinstance(loc, int) and not isinstance(loc, bool) and 0 <= loc < len(_LEGEND_LOCS):
-                loc = _LEGEND_LOCS[loc]
-            else:
-                raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
+            loc = _legend_loc(loc)
         # (every value made before the Axes changes: a title whose str() fails leaves the legend there was)
         title = None if title is None else str(title)
         # (the entries' size as matplotlib's Legend takes it: prop's size over fontsize; a prop without one, and no
@@ -3944,8 +3953,8 @@ class Axes:
             _font_size(title_fontsize if title_fontsize is not None else default)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
-        leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
-                     None if anchor is None else tuple(anchor), pad, size, tsize)
+        leg = Legend._make(self, [(_snapshot(p), s) for p, s in entries], title, loc,
+                           None if anchor is None else tuple(anchor), pad, size, tsize)
         self.__dict__["_legend_obj"] = leg
         return leg
 

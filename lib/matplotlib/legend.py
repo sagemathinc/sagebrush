@@ -16,6 +16,11 @@ its swatch, as matplotlib's legend handles are copies.
 from matplotlib.text import Text
 
 
+# (the places matplotlib's "outside <place>" puts a figure's legend)
+_OUTSIDE_LOCS = ("upper left", "upper center", "upper right", "right upper", "right center", "right lower",
+                 "lower right", "lower center", "lower left", "left lower", "left center", "left upper")
+
+
 def _title_size(prop, default):
     """The title's size in points from font properties prop (a dict; only
     its 'size' is in Sagebrush), default (a size, or None for
@@ -33,7 +38,48 @@ def _title_size(prop, default):
 class Legend:
     """The legend of an Axes."""
 
-    def __init__(self, ax, entries=(), title=None, loc=None, anchor=None, pad=None, fontsize=None, title_fontsize=None):
+    def __init__(self, parent, handles, labels, *, loc=None, title=None, fontsize=None, title_fontsize=None):
+        """Legend(parent, handles, labels), as matplotlib's: an entry for each handle (what plot, bar... returned)
+        with its label, each artist as it is now; parent an Axes or a Figure.  As matplotlib's, it isn't the
+        parent's legend (get_legend()), and remove() refuses it."""
+        from matplotlib.pyplot import Axes, Figure, _handle_prim, _snapshot, _legend_loc, rcParams
+        from matplotlib.text import _font_size
+        if not isinstance(parent, (Axes, Figure)):
+            raise TypeError("Legend needs either Axes or FigureBase as parent")
+        # (a label None: an empty text, as matplotlib's)
+        entries = [(_snapshot(_handle_prim(h)), "" if s is None else str(s)) for h, s in zip(handles, labels)]
+        if loc is None:
+            loc = rcParams.get("legend.loc", "best")
+            if isinstance(loc, bool):
+                loc = int(loc)
+            if isinstance(parent, Figure) and loc in ("best", 0):
+                loc = "upper right"
+        if isinstance(parent, Figure):
+            # (a figure's legend: not "best", which places it by the data; "outside ..." names, as matplotlib's)
+            if loc in ("best", 0) and not isinstance(loc, bool):
+                raise ValueError("Automatic legend placement (loc='best') not implemented for figure legend")
+            if isinstance(loc, str) and loc.startswith("outside "):
+                if loc[8:] not in _OUTSIDE_LOCS:
+                    raise ValueError("%r is not a valid value for loc." % loc)
+            else:
+                loc = _legend_loc(loc)
+        else:
+            loc = _legend_loc(loc)
+        size = _font_size(fontsize if fontsize is not None else rcParams.get("legend.fontsize", "medium"))
+        # (the title's size: title_fontsize, else rcParams["legend.title_fontsize"] (None: rcParams["font.size"]))
+        tsize = _font_size(title_fontsize if title_fontsize is not None else rcParams.get("legend.title_fontsize"))
+        self._init(parent, entries, None if title is None else str(title), loc, None, None, size, tsize)
+        self._attached = False
+
+    @classmethod
+    def _make(cls, ax, entries, title=None, loc=None, anchor=None, pad=None, fontsize=None, title_fontsize=None):
+        # (the Legend Axes.legend makes, from (primitive, label) pairs it has checked)
+        leg = cls.__new__(cls)
+        leg._init(ax, entries, title, loc, anchor, pad, fontsize, title_fontsize)
+        leg._attached = True
+        return leg
+
+    def _init(self, ax, entries, title, loc, anchor, pad, fontsize, title_fontsize):
         self._ax = ax
         self._fontsize = fontsize  # (the entries' size in points; None the default)
         self._entries = [list(e) for e in entries]
@@ -81,7 +127,9 @@ class Legend:
 
     def remove(self):
         """Take the legend off its Axes (get_legend() is None after).  As matplotlib's, this clears the Axes'
-        legend, even if another has replaced this one since."""
+        legend, even if another has replaced this one since; a Legend made directly, never added, can't be removed."""
+        if not self._attached:
+            raise NotImplementedError("cannot remove artist")
         self._ax.__dict__.pop("_legend_obj", None)
         # (a figure's legend (Figure.legend): out of fig.legends too, as matplotlib's)
         fig = self._ax.__dict__.get("_legend_figure")
