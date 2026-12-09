@@ -1112,20 +1112,27 @@ xlog1py = _ufunc("xlog1py", 2, _xlog1py, lambda x, y: 0j if (x == 0 and y == y) 
 
 
 def _expit(x):
-    if x >= 0:
-        return 1.0 / (1.0 + _math.exp(-x))
-    e = _math.exp(x)
-    return e / (1.0 + e)
+    # (xsf's expit, 1 / (1 + exp(-x)), for every x)
+    try:
+        e = _math.exp(-x)
+    except OverflowError:
+        e = _INF
+    return 1.0 / (1.0 + e)
 
 
 def _logit(p):
-    if p < 0 or p > 1:
+    # (xsf's logit: log(p / (1 - p)) away from 1/2, and log1p(s) - log1p(-s), s = 2 (p - 1/2), on [0.3, 0.65],
+    # where the quotient's rounding would cost the result's low bits)
+    if p != p or p < 0 or p > 1:
         return _NAN
-    if p == 0:
-        return -_INF
-    if p == 1:
-        return _INF
-    return _math.log(p / (1 - p))
+    if p < 0.3 or p > 0.65:
+        if p == 0:
+            return -_INF
+        if p == 1:
+            return _INF
+        return _math.log(p / (1 - p))
+    s = 2 * (p - 0.5)
+    return _math.log1p(s) - _math.log1p(-s)
 
 
 def _log_expit(x):
