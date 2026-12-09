@@ -2227,6 +2227,8 @@ class Axes:
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
         xs, ys = _list(x), _list(y)
         n = len(xs)
+        if s is None:  # (as matplotlib's: the rc marker size squared, read now)
+            s = rcParams["lines.markersize"] ** 2.0
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
         if marker is None:
@@ -2239,6 +2241,8 @@ class Axes:
                           "the edgecolor in favor of the facecolor.  This behavior may change in the future."
                           % (edgecolors, marker), UserWarning, stacklevel=2)
             edgecolors = "face"
+        elif edgecolors is None:  # (as matplotlib's: the rc default, an unfilled marker's edge its face)
+            edgecolors = "face" if _unfilled(marker) else rcParams["scatter.edgecolors"]
         if marker == ",":  # (as matplotlib's scatter: a square, with its warning)
             import warnings
             warnings.warn("The pixel maker ',' is not supported on scatter(); using a finite-sized square instead, which is "
@@ -2318,7 +2322,7 @@ class Axes:
         sizes = None
         if s is not None and not isinstance(s, (int, float)):
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
-        r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
+        r = math.sqrt(36 if sizes is not None else float(s)) * PT / 2
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))

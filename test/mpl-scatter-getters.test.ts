@@ -13,3 +13,23 @@ const expected = "default ('float64', [[1.0, 3.0], [2.0, 4.0]], [36.0], None, [[
 test("scatter's PathCollection getters as Matplotlib's: offsets, sizes, mapped values, face and edge colors", () => {
   assert.equal(run([TEST + "mpl_scatter_getters_cases.py"]), expected);
 });
+
+test("scatter's defaults from rcParams: s is lines.markersize squared, edgecolors scatter.edgecolors (#4051)", () => {
+  const code = [
+    "import warnings",
+    "import matplotlib.pyplot as plt",
+    "plt.rcParams['lines.markersize'] = 10",
+    "plt.rcParams['scatter.edgecolors'] = 'black'",
+    "fig, ax = plt.subplots()",
+    "pc = ax.scatter([1, 2], [3, 4])",
+    "print(pc.get_sizes().tolist(), pc.get_edgecolors().tolist())",
+    "pc = ax.scatter([1, 2], [3, 4], s=5, edgecolors='red')",
+    "print(pc.get_sizes().tolist(), pc.get_edgecolors().tolist())",
+    "with warnings.catch_warnings(record=True) as w:",
+    "    warnings.simplefilter('always')",
+    "    pc = ax.scatter([1], [2], marker='x', color='blue')",
+    "print(pc.get_edgecolors().tolist(), len(w))",
+  ].join("\n");
+  assert.equal(run(["-c", code]),
+    "[100.0] [[0.0, 0.0, 0.0, 1.0]]\n[5] [[1.0, 0.0, 0.0, 1.0]]\n[[0.0, 0.0, 1.0, 1.0]] 0\n");
+});
