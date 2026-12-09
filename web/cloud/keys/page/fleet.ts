@@ -8,9 +8,14 @@
 //     approveHostPair (which checks the lookup again itself), then POST /pairings/approve.
 // Every signed write needs a sign-in under fresh_ms (GET /api/fleet/v1/session): the page names that session in the
 // x-fleet-expect-* headers, and offers a fresh sign-in when it has run out.
+//   - Opened by the site's hosts page as /fleet/#bind: the browser-key binding (bindBrowserKey). Its messages go only to
+//     the opener, at the exact site origin, and only a message from exactly that origin and that window, for this
+//     browser's own fleet, is read; the person sees the site, the fleet, the key's fingerprint and the expiry, and
+//     clicks Allow (the security review's B1, B3).
 //   - Everything shown is set as text (textContent); the CSP requires Trusted Types, so an HTML sink would throw.
-//   - It reads nothing from its URL, and talks only to its own origin (connect-src 'self').
-import { advancePinOnChain, approveHostPair, createFleet, deviceKey, fleetsHere, pin, resetDevice, type PairLookup } from "../../../workspace/fleet-device.ts";
+//   - It reads nothing from its URL but the #bind mode itself, and talks only to its own origin (connect-src 'self')
+//     and, in bind mode, to its opener by postMessage.
+import { advancePinOnChain, approveHostPair, bindBrowserKey, BIND_LIFE_MS, createFleet, deviceKey, fleetsHere, pin, resetDevice, type PairLookup } from "../../../workspace/fleet-device.ts";
 import { fleetCore } from "../../../workspace/fleet/install.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -70,17 +75,18 @@ function reauthLink(why: string) {
 
 /** The fleet's chain from the server, verified from genesis; this device's pin moved to its head (a fork is refused,
  * and marks the fleet forked here: fleet-device.ts advancePinOnChain). */
-async function syncChain(f: Fleet): Promise<{ seq: number; hash: string }> {
+type ChainState = { seq: number; head: string; devices: Map<string, { raw: Uint8Array; removed: number | null }>; bindings: Map<string, { device: string; seq_added: number; seq_ended: number | null; not_after_ms: number }> };
+async function syncChain(f: Fleet): Promise<{ seq: number; hash: string; state: ChainState }> {
   const c = fleetCore();
   const hashes: string[] = [];
-  let state: { seq: number; head: string } | null = null;
+  let state: ChainState | null = null;
   for (let after = -1; ;) {
     const r = await fetch(`/api/fleet/v1/chain${after >= 0 ? `?after=${after}` : ""}`, { credentials: "same-origin", cache: "no-store" });
     if (!r.ok) throw new Error(`the fleet's chain couldn't be read (${r.status})`);
     // (core parseChainPage: the page's form checked, each entry's bytes, still unverified: verified here, from genesis)
     const page = c.parseChainPage(new Uint8Array(await r.arrayBuffer()), after) as { entries: Uint8Array[]; head: number };
     for (const entry of page.entries) {
-      state = (await c.applyChainEntry(state, entry, { aud: f.aud, fleet: f.fleet })).state as { seq: number; head: string };
+      state = (await c.applyChainEntry(state, entry, { aud: f.aud, fleet: f.fleet })).state as ChainState;
       hashes[state.seq] = state.head;
     }
     after = state ? state.seq : -1;
@@ -88,7 +94,7 @@ async function syncChain(f: Fleet): Promise<{ seq: number; hash: string }> {
   }
   if (!state) throw new Error("the fleet's chain is empty");
   await advancePinOnChain(f.fleet, hashes, { seq: state.seq, hash: state.head });
-  return { seq: state.seq, hash: state.head };
+  return { seq: state.seq, hash: state.head, state };
 }
 
 // ---- create
@@ -256,6 +262,80 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
   };
 }
 
+// ---- bind (PR 4): the site's hosts page asks this device to bind the site page's own key
+
+const BIND_FIELDS = "fleet,key,request,type";
+/** Bind mode: the opener is the site's hosts page, at exactly AUDIENCE[host] (the site origin is the audience). */
+function bindMode(s: Session, f: Fleet) {
+  clear();
+  const site = AUDIENCE[location.hostname];
+  const opener = window.opener as Window | null;
+  if (!site || !opener) { app.append(el("p", "Open this from your hosts page in Sagebrush.")); return; }
+  app.append(el("h2", "Let Sagebrush open your machines"));
+  app.append(el("p", "Waiting for your hosts page…"));
+  const onMessage = (ev: MessageEvent) => {
+    // (B1: exactly the site origin and exactly the window that opened this one; anything else is ignored, unread)
+    if (ev.origin !== site || ev.source !== opener) return;
+    const d = ev.data as Record<string, unknown> | null;
+    if (!d || typeof d !== "object" || Object.keys(d).sort().join() !== BIND_FIELDS || d.type !== "sagebrush.bind.request") return;
+    if (typeof d.fleet !== "string" || d.fleet !== f.fleet || typeof d.key !== "string" || typeof d.request !== "string") return;
+    // (one request per page: the first well-formed one is the one shown)
+    window.removeEventListener("message", onMessage);
+    void allowScreen(s, f, site, opener, d.key, d.request);
+  };
+  window.addEventListener("message", onMessage);
+  opener.postMessage({ type: "sagebrush.bind.ready" }, site);
+}
+
+/** The Allow screen (B3): the site by its origin, the fleet, the key's fingerprint and when the binding ends; a click,
+ * and a fresh sign-in when it has run out. Nothing is signed before the click. */
+async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, key: string, request: string) {
+  const c = fleetCore();
+  const reply = (m: Record<string, unknown>) => opener.postMessage(m, site);
+  clear();
+  let shown: string;
+  try { const raw = c.unb64(key, 32); c.checkPublicKey(raw); c.unb64(request, 32); shown = c.showFingerprint(await c.sha256(raw)); }
+  catch { say("The hosts page sent a key that isn't valid: nothing was bound."); reply({ type: "sagebrush.bind.refused", reason: "bad_key" }); return; }
+  app.append(el("h2", "Let Sagebrush open your machines"));
+  app.append(el("p", `${site} asks to open the machines of your fleet from this browser: their notebooks, files and terminals.`));
+  app.append(el("p", "Fleet: " + f.fleet));
+  app.append(el("p", "Key fingerprint: " + shown, "fingerprint"));
+  app.append(el("p", "Until: " + new Date(Date.now() + BIND_LIFE_MS).toLocaleString()));
+  app.append(el("p", "Compare the fingerprint with the one your hosts page shows. Allow only if they are the same."));
+  if (!fresh(s)) {
+    const p = el("p", "Allowing needs a recent sign-in. ");
+    const a = el("a", "Sign in again");
+    a.href = "/auth/login?return=%2Ffleet%2F%23bind&reauth=1";
+    p.append(a);
+    app.append(p);
+    return;
+  }
+  const allow = el("button", "Allow"), deny = el("button", "Don't allow");
+  app.append(allow, deny);
+  deny.onclick = () => { reply({ type: "sagebrush.bind.refused", reason: "declined" }); say("Not allowed."); allow.disabled = deny.disabled = true; };
+  allow.onclick = async () => {
+    allow.disabled = deny.disabled = true;
+    try {
+      say("Checking your fleet…");
+      const synced = await syncChain(f);
+      // (this device's id in the chain, by its own key; its newest live binding is the one a rebind supersedes)
+      const mine = await deviceKey(f.fleet);
+      if (!mine) throw new Error("this browser has no key for the fleet");
+      const device = [...synced.state.devices].find(([, d]) => d.removed === null && d.raw.length === 32 && d.raw.every((b, i) => b === mine.publicRaw[i]))?.[0];
+      if (!device) throw new Error("this browser isn't a device of the fleet");
+      const live = [...synced.state.bindings].filter(([, b]) => b.device === device && b.seq_ended === null && b.not_after_ms > Date.now()).sort((x, y) => y[1].seq_added - x[1].seq_added)[0]?.[0];
+      const made = await bindBrowserKey(f.fleet, { key, request }, { aud: f.aud, authTimeMs: s.reauth_ms as number, ...(live ? { supersedes: live } : {}) });
+      const r = await post("/api/fleet/v1/chain", s, new Uint8Array(made.entry));
+      if (r.status !== 200) throw new Error(`the server refused (${r.error ?? r.status})`);
+      reply({ type: "sagebrush.bind.done", fleet: f.fleet, binding: made.binding, not_after_ms: made.notAfterMs });
+      say("Allowed. You can close this window.");
+    } catch (e) {
+      say(`Not allowed: ${msg(e)}`);
+      reply({ type: "sagebrush.bind.refused", reason: "failed" });
+    }
+  };
+}
+
 async function main() {
   try {
     const s = await session();
@@ -283,6 +363,8 @@ async function main() {
       app.append(el("p", "Your fleet exists, but this browser isn't one of its devices. Open this page in the browser you created the fleet in."));
       return;
     }
+    // (the #bind mode, the only thing read from the URL: opened by the site's hosts page to bind its key)
+    if (location.hash === "#bind") { bindMode(s, fl); return; }
     approveScreen(s, fl);
   } catch (e) {
     say(`This page couldn't reach Sagebrush: ${msg(e)}`);

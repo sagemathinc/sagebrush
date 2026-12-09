@@ -379,9 +379,67 @@ try {
     await P.ev(`Promise.all(${JSON.stringify([A1, A2])}.map((f) => fd.resetDevice(f))).then(() => true)`);
   }
   {
+    // ---- bindBrowserKey (PR 4; the binding spec and B1-B10): one "bind" entry built here from the site key and request,
+    // applied below to the fleet's chain by the core, as the server applies it
+    const P = await page();
+    const AUD = "https://dev.sagebrush.space";
+    const B1 = "j".repeat(25) + "a";
+    const made = await P.ev(`fd.createFleet(${JSON.stringify(B1)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000, name: "Binder" }).then((r) => ({ entry: [...r.entry], device: r.device }))`);
+    let state = (await core.applyChainEntry(null, new Uint8Array(made.entry), { aud: AUD, fleet: B1 })).state;
+    const siteKey = async () => core.b64((await core.keyFromSeed(core.random(32))).raw);
+    const req = () => core.b64(core.random(32));
+    const bind = (site, extra = "") => P.ev(`(async () => {
+      let n = 0; const orig = crypto.subtle.sign; crypto.subtle.sign = function (...a) { n++; return orig.apply(this, a); };
+      try { const r = await fd.bindBrowserKey(${JSON.stringify(B1)}, ${JSON.stringify(site)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000${extra} });
+        return { entry: [...r.entry], binding: r.binding, notAfterMs: r.notAfterMs, signs: n };
+      } catch (e) { return { error: String(e?.message ?? e), signs: n }; } finally { crypto.subtle.sign = orig; }
+    })()`);
+    const k1 = await siteKey(), r1 = req();
+    const b1 = await bind({ key: k1, request: r1 });
+    let applied = null, aerr = null;
+    try { applied = await core.applyChainEntry(state, new Uint8Array(b1.entry ?? []), { aud: AUD, fleet: B1 }); } catch (e) { aerr = String(e?.message ?? e); }
+    const body1 = b1.entry ? core.parseCanonical(new Uint8Array(b1.entry)).body : null;
+    ok(!aerr && applied?.state.bindings.get(b1.binding)?.seq_ended === null && body1?.device === made.device && body1.seq === 1 && body1.prev === state.head && b1.signs === 1, "B-1: the bind entry applies to the fleet's chain (the core's bind rules): seq 1 after the genesis, this device binding its own key", aerr ?? b1.error);
+    ok(body1 && body1.bound.length === 1 && body1.bound[0].purpose === "channel-sign" && body1.bound[0].alg === "ed25519" && body1.bound[0].key === k1 && Object.keys(body1.bound[0]).length === 3 && body1.request === r1 && body1.not_after_ms - body1.at_ms === 7 * 24 * 60 * 60_000 && b1.notAfterMs === body1.not_after_ms, "B-1: one channel-sign key, the site's request, and a 7-day life", body1 && { bound: body1.bound, life: body1.not_after_ms - body1.at_ms });
+    // (B4: only 32-byte values; a key that isn't a valid Ed25519 key; nothing else from the caller)
+    for (const [what, site] of [["a 31-byte key", { key: core.b64(new Uint8Array(31).fill(9)), request: req() }], ["a 31-byte request", { key: k1, request: core.b64(new Uint8Array(31).fill(1)) }],
+      ["a key that isn't an Ed25519 point", { key: core.b64(new Uint8Array(32)), request: req() }], ["no key", { request: req() }], ["nothing", null]]) {
+      const r = await bind(site);
+      ok(typeof r.error === "string" && r.signs === 0, `B-2/B4: ${what}: refused, nothing signed`, r);
+    }
+    const own = await bind({ key: core.b64(new Uint8Array((await P.ev(`fd.deviceKey(${JSON.stringify(B1)}).then((k) => [...k.publicRaw])`)))), request: req() });
+    ok(/own key/.test(own.error ?? "") && own.signs === 0, "B-2/B4: this device's own key, sent back as the site's: refused, nothing signed", own);
+    const extra = await bind({ key: await siteKey(), request: req(), purpose: "e2e-sign", bound: [{ purpose: "e2e-kem" }], not_after_ms: 1 }, ", notAfterMs: 1, device: \"aaaaaaaaaaaaaaaaaaaaaaaaaa\"");
+    const eb = extra.entry ? core.parseCanonical(new Uint8Array(extra.entry)).body : null;
+    ok(eb && eb.bound.length === 1 && eb.bound[0].purpose === "channel-sign" && eb.device === made.device && eb.not_after_ms - eb.at_ms === 7 * 24 * 60 * 60_000, "B-3/B4: a caller's purpose, bound list, device or lifetime are ignored", eb && { bound: eb.bound, device: eb.device });
+    // (a rebind supersedes this device's live binding: the old one ends in the same entry)
+    state = applied.state;
+    await P.ev(`fd.advancePin(${JSON.stringify(B1)}, { seq: 1, hash: ${JSON.stringify(state.head)} }).then(() => true)`);
+    const b2 = await bind({ key: await siteKey(), request: req() }, `, supersedes: ${JSON.stringify(b1.binding)}`);
+    const s2 = (await core.applyChainEntry(state, new Uint8Array(b2.entry), { aud: AUD, fleet: B1 })).state;
+    ok(s2.bindings.get(b1.binding)?.seq_ended === 2 && s2.bindings.get(b2.binding)?.seq_ended === null, "B-4: a rebind supersedes the old binding in the same entry (the old one ends at its seq)");
+    const bogus = await bind({ key: await siteKey(), request: req() }, `, supersedes: "nope"`);
+    ok(/not a binding id/.test(bogus.error ?? "") && bogus.signs === 0, "B-4: a supersedes that isn't an id: refused, nothing signed", bogus);
+    // (the chain moving while it signs, a fork, a key not enrolled here: nothing returned)
+    const moved = await P.ev(`(async () => {
+      const orig = crypto.subtle.sign; let once = false;
+      crypto.subtle.sign = async function (...a) { const out = await orig.apply(this, a); if (!once) { once = true; await fd.advancePin(${JSON.stringify(B1)}, { seq: 2, hash: ${JSON.stringify(H("Z"))} }); } return out; };
+      try { await fd.bindBrowserKey(${JSON.stringify(B1)}, ${JSON.stringify({ key: k1, request: r1 })}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000 }); return "bound"; } catch (e) { return String(e.message); } finally { crypto.subtle.sign = orig; }
+    })()`);
+    ok(/chain moved/.test(moved), "B-5: the fleet's chain moving while it signs: nothing returned", moved);
+    const forked = await P.ev(`(async () => { try { await fd.advancePin(${JSON.stringify(B1)}, { seq: 2, hash: ${JSON.stringify(H("Y"))} }); } catch {}
+      try { await fd.bindBrowserKey(${JSON.stringify(B1)}, ${JSON.stringify({ key: k1, request: r1 })}, { aud: ${JSON.stringify(AUD)}, authTimeMs: 1 }); return "bound"; } catch (e) { return String(e.message); } })()`);
+    ok(/forked/.test(forked), "B-5: a forked fleet binds nothing", forked);
+    const B2 = "j".repeat(25) + "e";
+    const notHere = await P.ev(`(async () => { await fd.makeDeviceKey(${JSON.stringify(B2)}); await fd.advancePin(${JSON.stringify(B2)}, { seq: 0, hash: ${JSON.stringify(H("K"))} });
+      try { await fd.bindBrowserKey(${JSON.stringify(B2)}, ${JSON.stringify({ key: k1, request: r1 })}, { aud: ${JSON.stringify(AUD)}, authTimeMs: 1 }); return "bound"; } catch (e) { return String(e.message); } })()`);
+    ok(/wasn't enrolled here/.test(notHere), "B-6: a key not made by createFleet binds nothing", notHere);
+    await P.ev(`Promise.all(${JSON.stringify([B1, B2])}.map((f) => fd.resetDevice(f))).then(() => true)`);
+  }
+  {
     const P = await page();
     const names = await P.ev(`Object.keys(fd).sort().join()`);
-    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,createFleet,deviceKey,deviceSigner,ed25519Available,fleetsHere,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
+    ok(names === "BIND_LIFE_MS,FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,bindBrowserKey,createFleet,deviceKey,deviceSigner,ed25519Available,fleetsHere,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
