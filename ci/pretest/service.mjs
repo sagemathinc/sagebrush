@@ -88,6 +88,7 @@ const worse = (had, e) => (had == null || (RIGHTS.test(String(e?.message ?? e)) 
 //  worst (8 workers for the 120-minute budget, at the dearest spot price, with disk): more lanes never overrun DAY_USD by
 //  more than one lane does: Codex #7)
 export const RUN_RESERVE_USD = 1.25;
+export const SKIP_SLACK = 8;
 export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, budget = null, log = console.log, now = Date.now }) {
   // (a deploy waiting for the run before: no new run until it's gone, so it isn't put off run after run)
   const waiting = () => { const w = deployWaiting(dirname(a.out), now); if (w) log("service: a deploy of master is waiting: no new run until it's done"); return w; };
@@ -119,10 +120,15 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
     }
   };
   let todo = [];
+  // (runs started this pass: a head skipped at its launch re-check (moved, closed, or unreadable) doesn't use one of the
+  //  pass's --max runs, so a few stuck older heads can't take every slot from healthy newer ones (Codex on #7873); the
+  //  pass looks at up to --max + SKIP_SLACK heads, each skip costing one API read)
+  let started = 0;
   try {
     if (trains) await trainsLook(done);
-    todo = pick(await list(), done, a.max);
+    todo = pick(await list(), done, a.max + SKIP_SLACK);
     for (const [i, p] of todo.entries()) {
+      if (started >= a.max) break;
       if (failed || (i > 0 && waiting())) break;
       // (a free lane first; then, before each PR after the first, the trains again: a PR's run can take an hour, and a
       //  train shouldn't wait it out. With one lane, as before: the run before has ended)
@@ -155,6 +161,7 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
         .then((r) => { if (r) ran++; }, (e) => { failed = worse(failed, e); })
         .finally(() => active.delete(job));
       active.add(job);
+      started++;
     }
   } catch (e) {
     failed = worse(failed, e);
@@ -163,7 +170,7 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
     await Promise.allSettled([...active]);
   }
   if (failed) throw failed;
-  log(`pass: ${todo.length} chosen, ${ran} measured`);
+  log(`pass: ${todo.length} looked at, ${started} started, ${ran} measured`);
   return ran;
 }
 
@@ -243,7 +250,11 @@ async function getJson(url, f = fetch) {
   if (!r.ok) throw new Error(`GitHub API ${r.status}`);
   return r.json();
 }
-export async function listOpen(f = fetch, pages = 3) {
+// (up to LIST_PAGES pages of 100, read only while each is full: with oldest-first picking, a cap at 3 pages left a PR
+//  past the 300 newest unlisted for as long as 300 newer stayed open (Codex on #7873); 1,000 open PRs is the bound now,
+//  and with today's ~160 it is still 2 reads)
+export const LIST_PAGES = 10;
+export async function listOpen(f = fetch, pages = LIST_PAGES) {
   const out = [];
   for (let page = 1; page <= pages; page++) {
     // (most recently updated first: past the last page, only the least recently updated are left out; a pass then

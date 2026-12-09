@@ -51,6 +51,14 @@ ok(!picked.includes(1) && !picked.includes(4), "a done head isn't measured again
 ok(picked.includes(2) && !picked.includes(3), `an infra head is run again, at most ${S.MAX_TRIES} times in all`);
 ok(picked.includes(5) && picked.includes(11) && !picked.includes(12), "a new head is measured, a fork's never");
 ok(picked.join() === "2,5,11", `the least recently updated first (${picked})`);
+// (Codex on #7873 #3: the order is the timestamps', not the list's or the numbers': newest-first input [2,10,20] whose
+//  times run the other way picks 20, then 10; equal times go by number)
+{
+  const inv = [pr(2, { updated_at: "2026-12-09T03:00:00Z" }), pr(10, { updated_at: "2026-12-09T02:00:00Z" }), pr(20, { updated_at: "2026-12-09T01:00:00Z" })];
+  ok(S.pick(inv, new Map(), 1).map((p) => p.number).join() === "20" && S.pick(inv, new Map(), 3).map((p) => p.number).join() === "20,10,2", "the oldest updated_at first, whatever the list's order or the PR numbers");
+  const tie = [pr(10, { updated_at: "2026-12-09T01:00:00Z" }), pr(2, { updated_at: "2026-12-09T01:00:00Z" })];
+  ok(S.pick(tie, new Map(), 2).map((p) => p.number).join() === "2,10", "equal updated_at: the lower PR number first");
+}
 // (starvation, Dec 9: an old unmeasured head is picked within a pass or two however much newer traffic keeps coming)
 {
   const sim = new Map();
@@ -127,6 +135,31 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     return { ok: true, json: async () => (page === 1 ? [...Array.from({ length: 99 }, (_, i) => pr(i + 101)), pr(100)] : [pr(100), pr(99)]) };
   });
   ok(dup.length === 101 && dup.filter((p) => p.number === 100).length === 1, "a PR on two pages (it moved up between the reads) is listed once");
+  // (Codex on #7873 #2: past 300 open PRs the oldest is still listed: pages are read while full, up to LIST_PAGES)
+  const big = []; const deep = await S.listOpen(async (url) => {
+    const page = Number(new URL(url).searchParams.get("page")); big.push(page);
+    return { ok: true, json: async () => (page <= 3 ? Array.from({ length: 100 }, (_, i) => pr(1000 + page * 100 + i)) : [pr(1)]) };
+  });
+  ok(deep.some((p) => p.number === 1) && big.join() === "1,2,3,4", `with 301 open PRs the 301st (the oldest) is listed (pages ${big})`);
+  const capped = []; await S.listOpen(async (url) => { capped.push(1); return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(5000 + capped.length * 100 + i)) }; });
+  ok(capped.length === S.LIST_PAGES, `never more than LIST_PAGES reads (${capped.length})`);
+}
+
+// ---- Codex on #7873 #1: heads skipped at their launch re-check don't use the pass's runs
+{
+  const dK = mkdtempSync(join(tmpdir(), "pretest-skip-"));
+  try {
+    const old = [20, 21, 22, 23].map((n) => pr(n, { updated_at: `2026-12-01T00:0${n - 20}:00Z` }));
+    const fresh = [30, 31, 32, 33].map((n) => pr(n, { updated_at: `2026-12-09T00:0${n - 30}:00Z` }));
+    const started = [];
+    // (the old heads' re-check fails (an API 503), or their head moved)
+    await S.pass({ out: join(dK, "a.jsonl"), max: 4 }, {
+      list: async () => [...fresh, ...old],
+      get: async (n) => { if (n === 20 || n === 21) throw new Error("GitHub API 503"); if (n >= 22 && n <= 23) return { ...pr(n), head: { sha: sha("f"), repo: repo(S.SAME_REPO) } }; return fresh.find((p) => p.number === n); },
+      measure: async (n) => { started.push(n); return true; }, log: () => {},
+    });
+    ok(started.join() === "30,31,32,33", `four stuck older heads don't take the four runs from healthy newer ones (${started})`);
+  } finally { rmSync(dK, { recursive: true, force: true }); }
 }
 
 // ---- the unit's mode: what the controller VM's installed unit runs (controller.mjs with no arguments)
