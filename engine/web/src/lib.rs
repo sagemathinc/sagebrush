@@ -1321,9 +1321,11 @@ fn partitions_p_op(v: &Value) -> Result<Value, String> {
     let cached = PARTITIONS_PI.with(|c| c.borrow().as_ref().filter(|(p, _, _)| *p >= need).map(|(p, b, _)| (*p, b.clone())));
     let r = hrr::partitions_hrr_pi(n, cached.as_ref().map(|(p, b)| (*p, b)));
     if let (Ok((_, (p, b))), None) = (&r, &cached) {
-        // the kept pi's bytes on the ledger as a resident, as the Bernoulli table's
+        // the kept pi's bytes on the ledger as a resident, as the Bernoulli
+        // table's (at most about 104 KB, n = N_MAX's pi); refused, nothing is
+        // kept and nothing is recorded (the call itself succeeded)
         let bytes = p / 8 + PI_RESIDENT_SLACK;
-        if let Ok(res) = op_reserve("partitions_p", bytes) {
+        if let Ok(res) = sagebrush_ledger::reserve("partitions_p's pi", bytes) {
             let resident = res.register_resident();
             PARTITIONS_PI.with(|c| drop(c.borrow_mut().replace((*p, b.clone(), resident))));
         }
