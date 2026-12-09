@@ -457,6 +457,10 @@ test("inference: a type refined more than MAX_ROUNDS times in one round settles;
   r.br(head, [...head.params.slice(1), head.params[0]]);
   r.at(exit);
   r.ret(head.params[0]);
+  // (an unreachable block's parameters do not raise the cap: Codex review of #7685, round 2)
+  const dead = r.newBlock(Array.from({ length: 4096 }, (_, k) => `d${k}`));
+  r.at(dead);
+  r.ret(dead.params[0]);
   assert.deepEqual(verify(r.fn), []);
   assert.throws(() => infer(r.fn, overwrite), /type inference did not settle/);
   assert.ok(rounds > MAX_ROUNDS && rounds <= MAX_ROUNDS + 32, `refused after ${rounds} rounds`);

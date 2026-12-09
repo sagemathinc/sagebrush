@@ -56,7 +56,7 @@ export const scalarUnion = (a: ScalarTy[], b: ScalarTy[]): Ty => union([...a, ..
 
 /**
  * A guard against a bug in a contract's rules: with widening the lattice is finite, so this is never reached.  The
- * round cap is MAX_ROUNDS plus the number of block parameters: a round may move a type across only one back edge, so
+ * round cap is MAX_ROUNDS plus the reachable blocks' parameters: a round may move a type across only one back edge, so
  * a loop rotating values through N slots needs about N rounds (#6557), while a value's type may change any number of
  * times within a round (a tuple refined leaf by leaf).
  */
@@ -71,7 +71,7 @@ export function infer(fn: Fn, contract: Contract): void {
   const known = (v: Value): Ty | null => v.ty;
   let ret: Ty | null = null;
   const meet = (cur: Ty | null, t: Ty): Ty => widen(cur === null ? t : contract.join(cur, t));
-  const slots = fn.blocks.reduce((n, b) => n + b.params.length, 0);
+  const slots = order.reduce((n, b) => n + b.params.length, 0);
   for (let round = 0, changed = true; changed; round++) {
     if (round >= MAX_ROUNDS + slots) refuse("type inference did not settle");
     changed = false;
