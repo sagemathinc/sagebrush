@@ -30,26 +30,22 @@ fn mul_wide(a: u128, b: u128) -> (u128, u128) {
     (hi, lo)
 }
 
-/// ceil((hi 2^128 + lo) / 2^s) for 1 <= s <= 255, saturating at u128::MAX.
-fn shr_ceil(hi: u128, lo: u128, s: u32) -> u128 {
-    let (q, rem) = if s >= 128 {
-        let k = s - 128;
-        let q = if k == 0 { hi } else { hi >> k };
-        let rem = lo != 0 || (k > 0 && hi & ((1u128 << k) - 1) != 0);
-        (Some(q), rem)
-    } else {
-        // the quotient has 256 - s > 128 bits only if hi >> s != 0
-        if s > 0 && hi >> s != 0 {
-            (None, false)
-        } else {
-            let q = (hi << (128 - s)) | (lo >> s);
-            (Some(q), lo & ((1u128 << s) - 1) != 0)
-        }
-    };
-    match q {
-        Some(q) => q.saturating_add(rem as u128),
-        None => u128::MAX,
+/// ceil(e ((m >> 64) + 1) / 2^63) for an error e (saturating): e m / 2^s
+/// for a 128-bit m and s >= 127, rounded up, when e is below 2^64.
+fn cross_err(e: u128, m: u128) -> u128 {
+    if e == 0 {
+        return 0;
     }
+    if e >> 64 != 0 {
+        return u128::MAX;
+    }
+    let t = (m >> 64) + 1; // <= 2^64
+    let (hi, lo) = mul_wide(e, t);
+    if hi >> 63 != 0 {
+        return u128::MAX;
+    }
+    let q = (hi << 65) | (lo >> 63);
+    q.saturating_add((lo & ((1u128 << 63) - 1) != 0) as u128)
 }
 
 impl F {
@@ -90,14 +86,10 @@ impl F {
         // the product has 255 or 256 bits
         let s: u32 = if hi >> 127 == 1 { 128 } else { 127 };
         let m = if s == 128 { hi } else { (hi << 1) | (lo >> 127) };
-        // error: (ea mb + eb ma + ea eb) / 2^s, rounded up, plus 1 for the truncation
-        let (h1, l1) = mul_wide(self.err, o.m);
-        let (h2, l2) = mul_wide(o.err, self.m);
-        let (h3, l3) = mul_wide(self.err, o.err);
-        let (l, c1) = l1.overflowing_add(l2);
-        let (l, c2) = l.overflowing_add(l3);
-        let h = h1.saturating_add(h2).saturating_add(h3).saturating_add(c1 as u128 + c2 as u128);
-        let err = shr_ceil(h, l, s).saturating_add(1);
+        // error: (ea mb + eb ma + ea eb) / 2^s rounded up, plus 1 for the
+        // truncation; m < ((m >> 64) + 1) 2^64 and s >= 127, so ea mb / 2^s
+        // <= ea ((mb >> 64) + 1) / 2^63
+        let err = cross_err(self.err, o.m).saturating_add(cross_err(o.err, self.m)).saturating_add(((self.err != 0 && o.err != 0) as u128) + 1);
         F { m, e: self.e + o.e + s as i64, err }
     }
 
@@ -206,61 +198,86 @@ const ONE: u128 = 1u128 << FB;
 fn fmul(a: u128, ea: u128, b: u128, eb: u128) -> (u128, u128) {
     let (hi, lo) = mul_wide(a, b);
     let p = (hi << (128 - FB)) | (lo >> FB);
-    // (ea b + eb a + ea eb) / 2^126 rounded up, + 1 truncation
-    let (h1, l1) = mul_wide(ea, b);
-    let (h2, l2) = mul_wide(eb, a);
-    let (h3, l3) = mul_wide(ea, eb);
-    let (l, c1) = l1.overflowing_add(l2);
-    let (l, c2) = l.overflowing_add(l3);
-    let h = h1 + h2 + h3 + c1 as u128 + c2 as u128;
-    (p, shr_ceil(h, l, FB).saturating_add(1))
+    // (ea b + eb a + ea eb) / 2^126 rounded up, + 1 truncation: with
+    // b < ((b >> 64) + 1) 2^64, ea b / 2^126 <= ea ((b >> 64) + 1) / 2^62
+    let x = |e: u128, v: u128| -> u128 {
+        if e == 0 {
+            return 0;
+        }
+        if e >> 64 != 0 {
+            return u128::MAX;
+        }
+        let t = (v >> 64) + 1;
+        let (hi, lo) = mul_wide(e, t);
+        if hi >> 62 != 0 {
+            return u128::MAX;
+        }
+        ((hi << 66) | (lo >> 62)).saturating_add((lo & ((1u128 << 62) - 1) != 0) as u128)
+    };
+    (p, x(ea, b).saturating_add(x(eb, a)).saturating_add(((ea != 0 && eb != 0) as u128) + 1))
 }
 
+/// floor(2^126 / j) for 1 <= j < 64, each within one unit of 2^126 / j.
+const fn inv_table() -> [u128; 64] {
+    let mut t = [0u128; 64];
+    let mut j = 1;
+    while j < 64 {
+        t[j] = ONE / j as u128;
+        j += 1;
+    }
+    t
+}
+const INV: [u128; 64] = inv_table();
+
 /// e^r for a fixed-point 0 <= r < 1.1 (units 2^-126) with error er: (value,
-/// error) in units of 2^-126 (the value is below 4).
+/// error) in units of 2^-126 (the value is below 4).  The terms by
+/// t_j = t_(j-1) r (1/j) (every t_j below 1.1); after 37 terms the rest is
+/// below 2 * 1.1^38 / 38! < 2^-140, one unit.
 pub fn exp_fixed(r: u128, er: u128) -> (u128, u128) {
     debug_assert!(r < ONE + ONE / 10);
     let (mut sum, mut esum) = (ONE, 0u128);
     let (mut term, mut eterm) = (ONE, 0u128);
-    // 1.1^40 / 40! < 2^-150: 40 terms leave less than one unit
-    for j in 1..=40u128 {
-        let (t, et) = fmul(term, eterm, r, er);
-        term = t / j;
-        eterm = et.div_ceil(j) + 1;
+    for j in 1..=37usize {
+        let (a, ea) = fmul(term, eterm, r, er);
+        let (b, eb) = fmul(a, ea, INV[j], 1);
+        term = b;
+        eterm = eb;
         sum += term;
-        esum += eterm;
+        esum = esum.saturating_add(eterm);
     }
-    (sum, esum + 1)
+    (sum, esum.saturating_add(1))
 }
 
-/// (cos t, sin t) for a fixed-point 0 <= t <= 0.8 (units 2^-126) with
-/// error et: each with its error, in units of 2^-126.
-pub fn sincos_fixed(t: u128, et: u128) -> ((u128, u128), (u128, u128)) {
+/// cos t (want_sin false) or sin t for a fixed-point 0 <= t <= 0.8 (units
+/// 2^-126) with error et: (value, error) in units of 2^-126.  The terms by
+/// t_j = t_(j-1) t^2 (1/a)(1/b) for the two new factorial factors a, b; an
+/// alternating series with decreasing terms, so after 16 terms the rest is
+/// below the next, 0.8^32/32! < 2^-127: one unit.
+pub fn sincos_fixed1(t: u128, et: u128, want_sin: bool) -> (u128, u128) {
     debug_assert!(t <= ONE / 10 * 8);
     let (t2, et2) = fmul(t, et, t, et);
-    // cos: 1 - t^2/2 + ...; sin: t - t^3/6 + ...; 0.8^31/31! < 2^-140
-    let (mut c, mut ec) = (ONE as i128, 0u128);
-    let (mut tc, mut etc) = (ONE, 0u128);
-    let (mut s, mut es) = (t as i128, et);
-    let (mut ts, mut ets) = (t, et);
-    for j in 1..=15u128 {
-        let (a, ea) = fmul(tc, etc, t2, et2);
-        tc = a / ((2 * j - 1) * (2 * j));
-        etc = ea.div_ceil((2 * j - 1) * (2 * j)) + 1;
-        let (b, eb) = fmul(ts, ets, t2, et2);
-        ts = b / ((2 * j) * (2 * j + 1));
-        ets = eb.div_ceil((2 * j) * (2 * j + 1)) + 1;
+    let (mut term, mut eterm) = if want_sin { (t, et) } else { (ONE, 0u128) };
+    let (mut acc, mut eacc) = (term as i128, eterm);
+    for j in 1..=16usize {
+        let (a1, a2) = if want_sin { (2 * j, 2 * j + 1) } else { (2 * j - 1, 2 * j) };
+        let (x, ex) = fmul(term, eterm, t2, et2);
+        let (x, ex) = fmul(x, ex, INV[a1], 1);
+        let (x, ex) = fmul(x, ex, INV[a2], 1);
+        term = x;
+        eterm = ex;
         if j % 2 == 1 {
-            c -= tc as i128;
-            s -= ts as i128;
+            acc -= term as i128;
         } else {
-            c += tc as i128;
-            s += ts as i128;
+            acc += term as i128;
         }
-        ec += etc;
-        es += ets;
+        eacc = eacc.saturating_add(eterm);
     }
-    ((c as u128, ec + 1), (s as u128, es + 1))
+    (acc as u128, eacc.saturating_add(1))
+}
+
+/// (cos t, sin t) (both; for the tests).
+pub fn sincos_fixed(t: u128, et: u128) -> ((u128, u128), (u128, u128)) {
+    (sincos_fixed1(t, et, false), sincos_fixed1(t, et, true))
 }
 
 /// The F of a fixed-point value v (units 2^-126) with error ev, v > ev.

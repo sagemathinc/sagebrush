@@ -562,12 +562,12 @@ impl Fast {
         let (pv, pe) = self.pi;
         if 4 * p <= q {
             let (t, et) = f128::mul_div(pv, pe, p, q);
-            let ((c, ec), _) = f128::sincos_fixed(t, et);
+            let (c, ec) = f128::sincos_fixed1(t, et, false);
             f128::from_fixed(c, ec)
         } else {
             // cos(pi p/q) = sin(pi (q - 2p) / (2q)), the angle at most pi/4
             let (t, et) = f128::mul_div(pv, pe, q - 2 * p, 2 * q);
-            let (_, (s, es)) = f128::sincos_fixed(t, et);
+            let (s, es) = f128::sincos_fixed1(t, et, true);
             f128::from_fixed(s, es)
         }
     }
@@ -584,9 +584,18 @@ impl Fast {
         };
         let x = self.c.div_u64(k);
         let e = self.exp(x, false)?;
-        let ei = self.exp(x, true)?;
         let y = self.inv_c.mul(F::from_u64(k));
-        let u = e.mul(self.one.sub(y)?).add(ei.mul(self.one.add(y))).mul_2exp(-1);
+        let a = e.mul(self.one.sub(y)?);
+        // U = (e^x (1 - y) + e^-x (1 + y)) / 2; for x >= 45 the second part is
+        // below e^(-2x) (1 + y)/(1 - y) < 1.3 e^-90 < 2^-128 of the first: one unit
+        let xf = x.m as f64 * 2f64.powi(x.e as i32);
+        let u = if xf >= 45.5 {
+            F { err: a.err.saturating_add(1), ..a }
+        } else {
+            let ei = self.exp(x, true)?;
+            a.add(ei.mul(self.one.add(y)))
+        }
+        .mul_2exp(-1);
         let mut t = u.mul(self.sq[idx]).mul(self.inv_24n);
         for &(p, q) in &f.cos {
             t = t.mul(self.cos(p, q)?);
@@ -663,11 +672,17 @@ impl Mid {
         let x2 = x.mul_u64(2);
         let xf = x2.x[l] as f64;
         let j3 = ((xf / std::f64::consts::LN_2) + 0.5).ceil() as u64;
-        let r3 = ln2.mul_u64(j3).sub(&x2)?;
-        if r3.x[l] > 1 {
-            return None;
-        }
-        let w = fixn::exp(&r3).shr(j3.min(u32::MAX as u64) as u32);
+        // w (1 + y) < 2 e^(-2x) < 2^(1 - (j3 - 2)) (j3 log 2 < 2x + 1.04): below
+        // one unit when j3 > 64 l + 3, and then left out (one unit of error)
+        let w = if j3 > 64 * l as u64 + 3 {
+            Fx { x: vec![0; l + 1], err: 1 }
+        } else {
+            let r3 = ln2.mul_u64(j3).sub(&x2)?;
+            if r3.x[l] > 1 {
+                return None;
+            }
+            fixn::exp(&r3).shr(j3.min(u32::MAX as u64) as u32)
+        };
         // y = 1/x = k / C (inv_c holds 2^INV_SHIFT / C)
         let y = self.inv_c.narrow(l).mul_u64(k).shr(INV_SHIFT as u32);
         let one = Fx::int(1, l);
