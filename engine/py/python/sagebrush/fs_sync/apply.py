@@ -43,7 +43,6 @@ import json
 import os
 import stat
 import time
-import dataclasses
 from dataclasses import dataclass, field
 
 from . import holding as H
@@ -270,7 +269,7 @@ def _row(root_fd, raw, sha256, fid, snapshot=False, revision=None):
     try:
         d = M.open_dir(root_fd, folders)
         try:
-            t0 = S._now()
+            t0 = S._now(d)              # (on the folder's own filesystem's clock, before the read-back)
             st = os.stat(name, dir_fd=d, follow_symlinks=False)
             if (stat.S_ISREG(st.st_mode) and st.st_size <= S.MAX_FILE_BYTES
                     and not S.racy(st.st_mtime_ns, st.st_ctime_ns, t0) and S._hash(d, name, st) == sha256):
@@ -293,12 +292,9 @@ def _refresh_keys(plan, scan, base):
     the next scan's shortcut takes it instead of hashing the file at every run."""
     stepped = {s.path for s in plan.steps} | {s.copy for s in plan.steps if s.copy}
     rows = base.rows()
-    for p, loc in scan.files.items():
-        r = rows.get(p)
-        if p in stepped or r is None or loc.racy or r.sha256 != loc.sha256 or r.key == loc.key:
-            continue
-        base.record(p, dataclasses.replace(r, size=loc.size, mtime_ns=loc.mtime_ns, ctime_ns=loc.ctime_ns,
-                                           ino=loc.ino, dev=loc.dev))
+    base.refresh_keys([(p, loc.sha256, loc.key) for p, loc in scan.files.items()
+                       if p not in stepped and p in rows and not loc.racy and rows[p].sha256 == loc.sha256
+                       and rows[p].key != loc.key])
 
 
 def _unlink(root_fd, folders, name):

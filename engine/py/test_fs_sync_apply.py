@@ -25,15 +25,15 @@ NOW = 1_794_200_000                 # a fixed "now" (November 2026, UTC)
 
 
 class later:
-    """The scan's and read-back's clock (scan._now) `s` seconds ahead: files written now are read as if long after,
-    so their keys aren't racy and are recorded."""
+    """The scan's and read-back's clock (scan._now, the filesystem's) `s` seconds ahead: files written now are read as
+    if long after, so their keys aren't racy and are recorded."""
 
     def __init__(self, s=10):
         self.s = s
 
     def __enter__(self):
         self.real = S._now
-        S._now = lambda: time.time_ns() + self.s * 10**9
+        S._now = lambda dfd: self.real(dfd) + self.s * 10**9
 
     def __exit__(self, *exc):
         S._now = self.real
@@ -2066,6 +2066,38 @@ def test_fake_refuses_bytes_other_than_named():
     except W.Conflict:
         pass
     assert ws.files == {}
+
+
+
+def test_key_refresh_bounds_and_refusals():
+    # the refresh of unchanged files' keys: never in a stopped run, never for a racy file, and in the run's one
+    # final commit, so a run with no actions makes at most one commit (§2.5's bound) however many keys it refreshes
+    n = St.BATCH + 1
+    files = {"f%04d" % i: b"%d" % i for i in range(n)}
+    p = Pair(files, dict(files))
+    try:
+        p.sync()                                                    # (all recorded, all racy: no keys)
+        assert all(r.ino == 0 for r in p.base.rows().values())
+        p.sync(now=NOW + 30)                                        # a racy file isn't refreshed
+        assert p.kinds() == [] and all(r.ino == 0 for r in p.base.rows().values())
+        p.write("new.txt", b"new")
+        p.ws.fail["write"] = [W.RateLimited(5)]
+        with later():
+            p.sync(now=NOW + 60)                                    # a stopped run refreshes nothing
+        assert p.report.stopped == "rate-limited" and all(r.ino == 0 for r in p.base.rows().values())
+        os.unlink(p.path("new.txt"))
+        c0, commits = p.base.commits, []
+        with later():
+            p.sync(now=NOW + 90, hooks={"after_base_commit": commits.append})
+        assert p.kinds() == [] and commits == [None] and p.base.commits == c0 + 1, (p.base.commits - c0, commits)
+        for name in ("f0000", "f%04d" % (n - 1)):
+            st = os.stat(p.path(name))
+            assert p.base.rows()[name].key == (st.st_size, st.st_mtime_ns, st.st_ctime_ns, st.st_ino, st.st_dev)
+        with later():
+            p.plan()
+        assert p.scan.hashed == 0
+    finally:
+        p.close()
 
 
 if __name__ == "__main__":

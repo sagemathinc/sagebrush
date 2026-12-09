@@ -1,7 +1,7 @@
-"""fs-sync's read-only scan of LOCAL_DIR (design/fs-sync.md §1, §2.2, §4.1, §4.4, §4.5).
+"""fs-sync's scan of LOCAL_DIR (read-only but for its clock probe) (design/fs-sync.md §1, §2.2, §4.1, §4.4, §4.5).
 
 `scan(root, workspace_path, known)` walks the folder depth first, without following any link and without writing
-anything. LOCAL_DIR itself is opened one component at a time from `/`, each with `O_NOFOLLOW`, and checked to be the
+anything but its clock probe (`fs_now`, below). LOCAL_DIR itself is opened one component at a time from `/`, each with `O_NOFOLLOW`, and checked to be the
 folder `refuse_overlap` resolved. Every later step is relative to an open directory handle (`os.open(..., dir_fd=...)`
 with `O_NOFOLLOW`, `os.scandir(fd)`, `os.stat(..., dir_fd=..., follow_symlinks=False)`), so a folder swapped for a
 link during the walk makes that step fail, never escape. A folder is opened only when it is walked and closed when it
@@ -16,7 +16,11 @@ A stat key is only kept (recorded in the base) once it is safe to: a file whose 
 moment its bytes were read (`racy`) may still be edited within the same timestamp tick, keeping its key while its
 bytes change, and filesystems with coarse timestamps (ext4's ctime at the kernel's tick, FAT's 2 s, an NFS server's)
 make that tick long. Such a file's row has no key, so the next scan hashes it, and a later run records its key once its
-timestamps are old enough (apply's key refresh). Git's index has the same "racy clean" rule.
+timestamps are old enough (apply's key refresh). Git's index has the same "racy clean" rule. "That moment" is read
+from the folder's own filesystem clock, not this computer's (`fs_now`: a probe file's timestamps, as git compares
+with its index file's mtime), so a server clock behind this one can't make a fresh key look old. The probe is the one
+thing the scan writes: a TMP_PREFIX file, created and removed at once (and swept if a crash leaves it). Where it
+can't be made (a read-only folder), no key is recorded and every run hashes every file.
 
 Bounds (§4.5): past 200,000 entries visited or 100,000 files, the scan stops before planning (TooMany, exit 1). A
 path deeper than 64 folders or longer than 1,024 bytes is skipped and listed (§4.5's "a deeper or longer path is
@@ -31,7 +35,6 @@ import os
 import re
 import stat
 import sys
-import time
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -47,14 +50,39 @@ WS_MAX_PATH, WS_MAX_DEPTH, WS_MAX_NAME = 1024, 32, 255      # a workspace path (
 HASH_CHUNK = 2**20
 RACY_NS = 2 * 10**9         # a key with a timestamp this close to its hash isn't kept (FAT's 2 s granularity)
 
-_now = time.time_ns         # (a seam for tests)
+
+
+def fs_now(dfd):
+    """The time (ns) on the clock of the filesystem holding the folder `dfd`, as a lower bound: the earlier of the
+    timestamps of a probe file created in it (named TMP_PREFIX..., so ignored, and swept if left) and removed at once.
+    None if it can't be made (a read-only folder, no space)."""
+    name = "%sclock-%s" % (TMP_PREFIX, os.urandom(6).hex())
+    try:
+        fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | getattr(os, "O_CLOEXEC", 0), 0o600,
+                     dir_fd=dfd)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        return min(st.st_mtime_ns, st.st_ctime_ns)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+        try:
+            os.unlink(name, dir_fd=dfd)
+        except OSError:
+            pass
+
+
+_now = fs_now               # (a seam for tests: folder fd -> time_ns or None)
 
 
 def racy(mtime_ns, ctime_ns, t0):
-    """Whether a stat key with these timestamps, taken from a file whose bytes were read after `t0` (time_ns), may
-    belong to a later edit too: one within RACY_NS of t0 (or after it) may share its timestamps with an edit made in the
-    same tick, after the read."""
-    return max(mtime_ns, ctime_ns) >= t0 - RACY_NS
+    """Whether a stat key with these timestamps, taken from a file whose bytes were read after `t0` (ns, on the file's
+    own filesystem's clock; None: unknown), may belong to a later edit too: one within RACY_NS of t0 (or after it) may
+    share its timestamps with an edit made in the same tick, after the read."""
+    return t0 is None or max(mtime_ns, ctime_ns) >= t0 - RACY_NS
 
 #: ignored both ways and never deleted (§4.4); a `!` line in .sagebrushignore can't un-ignore these
 DEFAULT_IGNORES = (".git/", "node_modules/", "__pycache__/", ".DS_Store", "Thumbs.db", "desktop.ini", "*.swp", "*~",
@@ -423,16 +451,17 @@ def _hash(dir_fd, name, st):
         os.close(fd)
 
 
-def scan(root, workspace_path="/", known=None, limits=None):
-    """Walk LOCAL_DIR (`root`, the Root `refuse_overlap` returned), read-only and depth first. `known`: NFC relative
+def scan(root, workspace_path="/", known=None, limits=None, probe=True):
+    """Walk LOCAL_DIR (`root`, the Root `refuse_overlap` returned), read-only but for its clock probe, depth first. `known`: NFC relative
     path -> (stat key, sha256) from the base, for the hashing shortcut. `limits` overrides the bounds (tests). Raises
     TooMany past the entries or files bound, and Refused if LOCAL_DIR changed since it was accepted or its
-    .sagebrushignore can't be read."""
+    .sagebrushignore can't be read. `probe=False`: nothing at all is written (not even the clock probe), and so no
+    file's key may be recorded (all racy): for a scan whose result isn't applied."""
     lim = dict(entries=MAX_ENTRIES, depth=MAX_DEPTH, files=MAX_FILES, path_bytes=MAX_PATH_BYTES,
                file_bytes=MAX_FILE_BYTES)
     lim.update(limits or {})
     known = known or {}
-    t0 = _now()                     # (before any file is read: see `racy`)
+    t0 = None                       # (taken from LOCAL_DIR's filesystem before any file is read: see `racy`)
     out = ScanResult()
     visited = [0]
     top_names = []
@@ -553,6 +582,7 @@ def scan(root, workspace_path="/", known=None, limits=None):
 
     root_fd = open_root(root)
     try:
+        t0 = _now(root_fd) if probe else None
         walk(root_fd, "", "", 0, Ignore(read_ignore_file(root_fd)))
         out.case_insensitive = _case_insensitive(root_fd, top_names)
     finally:

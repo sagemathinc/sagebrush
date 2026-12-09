@@ -112,8 +112,11 @@ def test_scan_files_links_specials():
         os.symlink(outside, os.path.join(root, "linkdir"))
         os.mkfifo(os.path.join(root, "pipe"))
         before = snapshot(root)
-        r = S.scan(S.refuse_overlap(root, []))
+        r = S.scan(S.refuse_overlap(root, []), probe=False)
         assert snapshot(root) == before                         # read-only
+        assert all(f.racy for f in r.files.values())            # (no clock: no key may be recorded)
+        r = S.scan(S.refuse_overlap(root, []))
+        assert snapshot(root)[0] == before[0]                   # (the clock probe: gone, only the folder's times moved)
         assert {p: f.sha256 for p, f in r.files.items()} == {"a.txt": sha(b"one"), "d/b.bin": sha(b"\x00two"), "d/e/c.md": sha(b"three")}, r.files
         skipped = dict(r.skipped)
         assert skipped == {"link.txt": S.SYMLINK, "linkdir": S.SYMLINK, "pipe": S.SPECIAL}, r.skipped
@@ -746,14 +749,14 @@ def test_listing_fails_partway():
 
 
 class clock:
-    """scan._now set to `ns` (time_ns) for the scans inside."""
+    """scan._now (the filesystem's clock) set to `ns` for the scans inside."""
 
     def __init__(self, ns):
         self.ns = ns
 
     def __enter__(self):
         self.real = S._now
-        S._now = lambda: self.ns
+        S._now = lambda dfd: self.ns
 
     def __exit__(self, *exc):
         S._now = self.real
@@ -845,6 +848,47 @@ def test_racy_rule():
             with clock(now):
                 f = S.scan(S.refuse_overlap(root, [])).files["a.txt"]
             assert f.racy == want and (f.recorded_key == f.key) == (not want), (now - last, f)
+    finally:
+        shutil.rmtree(root)
+
+
+
+def test_the_clock_is_the_filesystems():
+    # the racy rule's "now" is the folder's filesystem's clock (a probe file's timestamps), never this computer's: a
+    # client clock far ahead of the filesystem's (a server behind it) can't make a fresh key look old
+    root = tmp()
+    try:
+        tree(root, {"a.txt": b"aaaa"})
+        before = os.stat(os.path.join(root, "a.txt"))
+        fd = os.open(root, os.O_RDONLY)
+        try:
+            t = S.fs_now(fd)
+        finally:
+            os.close(fd)
+        tree(root, {"b.txt": b"bbbb"})
+        after = os.stat(os.path.join(root, "b.txt"))
+        assert before.st_mtime_ns <= t <= max(after.st_mtime_ns, after.st_ctime_ns), (before, t, after)
+        assert sorted(os.listdir(root)) == ["a.txt", "b.txt"]          # (the probe removed)
+        real = time.time_ns
+        time.time_ns = lambda: real() + 3600 * 10**9                    # (this computer an hour ahead)
+        try:
+            r = S.scan(S.refuse_overlap(root, []))
+        finally:
+            time.time_ns = real
+        assert all(f.racy for f in r.files.values()), r.files
+        # (a folder where no probe can be made: no clock, so no key is recorded)
+        os.chmod(root, 0o555)
+        try:
+            if not os.access(root, os.W_OK):                            # (root ignores the mode)
+                fd = os.open(root, os.O_RDONLY)
+                try:
+                    assert S.fs_now(fd) is None
+                finally:
+                    os.close(fd)
+                with clock(None):
+                    assert all(f.racy for f in S.scan(S.refuse_overlap(root, [])).files.values())
+        finally:
+            os.chmod(root, 0o755)
     finally:
         shutil.rmtree(root)
 

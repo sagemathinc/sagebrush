@@ -384,6 +384,11 @@ class Base:
                      "revision TEXT)")
         conn.execute("INSERT OR IGNORE INTO meta VALUES ('version', ?)", (str(SCHEMA_VERSION),))
         conn.execute("INSERT OR IGNORE INTO meta VALUES ('ident', ?)", (json.dumps(ident),))
+        if conn.execute("SELECT 1 FROM meta WHERE k = 'keys'").fetchone() is None:
+            # (a base from before the racy-clean rule (scan.racy) may hold a key recorded in the same tick as its hash:
+            # every key is dropped once, so the next scan hashes every file and records only safe keys)
+            conn.execute("UPDATE base SET size = 0, mtime_ns = 0, ctime_ns = 0, ino = 0, dev = 0")
+            conn.execute("INSERT INTO meta VALUES ('keys', 'racy-clean')")
         conn.execute("COMMIT")
 
     # ---- reading
@@ -439,6 +444,20 @@ class Base:
         self.pending += 1
         if self.pending >= BATCH:
             self.flush()
+
+    def refresh_keys(self, items):
+        """[(path, sha256, key)]: each path's stat key, where its row still has that sha256, in the pending batch (one
+        statement; committed with it at the run's end, so a run with no actions still makes one commit at most)."""
+        if not items:
+            return
+        self._begin()
+        try:
+            self.conn.executemany("UPDATE base SET size = ?, mtime_ns = ?, ctime_ns = ?, ino = ?, dev = ? "
+                                  "WHERE path = ? AND sha256 = ?", [(*key, p, sha) for p, sha, key in items])
+        except sqlite3.OperationalError as e:
+            if _full(e):
+                raise StateFull(str(e))
+            raise
 
     def flush(self):
         """Commit the pending batch (at the end of a run, or when it stops)."""

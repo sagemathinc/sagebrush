@@ -719,6 +719,54 @@ def test_space_checks():
         shutil.rmtree(d)
 
 
+
+def test_keys_from_before_the_racy_rule_are_dropped_once():
+    # a base written before the racy-clean rule (scan.racy) may hold a key recorded in the same tick as its hash: the
+    # first open drops every key (the next scan hashes every file), and later opens keep the keys recorded since
+    d = tmp()
+    try:
+        b = St.Base.open(d, *IDENT)
+        b.record("a", row(7))
+        b.close()
+        c = sqlite3.connect(b.path, isolation_level=None)
+        try:
+            assert c.execute("SELECT v FROM meta WHERE k = 'keys'").fetchone() == ("racy-clean",)
+            c.execute("DELETE FROM meta WHERE k = 'keys'")          # (as master wrote it)
+        finally:
+            c.close()
+        b = St.Base.open(d, *IDENT)
+        r = b.rows_one("a")
+        assert r.key == (0, 0, 0, 0, 0) and (r.sha256, r.fid) == (row(7).sha256, "f7"), r
+        b.record("a", row(7))
+        b.close()
+        b = St.Base.open(d, *IDENT)
+        assert b.rows_one("a").key == row(7).key and b.damaged is None
+        b.close()
+    finally:
+        shutil.rmtree(d)
+
+
+def test_refresh_keys_is_one_statement_in_the_batch():
+    d = tmp()
+    try:
+        b = St.Base.open(d, *IDENT)
+        for i in range(St.BATCH + 1):
+            b.record("f%d" % i, Row("%064x" % i, fid="f%d" % i))
+        b.flush()
+        n = b.commits
+        b.refresh_keys([("f%d" % i, "%064x" % i, (i, i, i, i + 1, 1)) for i in range(St.BATCH + 1)]
+                       + [("f0", "f" * 64, (9, 9, 9, 9, 9)), ("nowhere", "0" * 64, (1, 1, 1, 1, 1))])
+        assert b.commits == n and b.pending == 0                         # (nothing committed yet: the run's end does)
+        b.flush()
+        assert b.commits == n + 1
+        rows = b.rows()
+        assert rows["f0"].key == (0, 0, 0, 1, 1) and rows["f1000"].key == (1000, 1000, 1000, 1001, 1)
+        assert "nowhere" not in rows                                     # (only rows with that hash, never new ones)
+        b.close()
+    finally:
+        shutil.rmtree(d)
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_") and callable(f):
