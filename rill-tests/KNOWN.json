@@ -847,7 +847,7 @@
   },
   "rill-tests/fac/test_1.R#subassign-factor-warning-call-long-refused": {
    "class": "not-implemented",
-   "reason": "a value not among a factor's levels in [<- whose method call deparses past R's 60-byte cutoff: R 4.5.3 stores NA and warns under the call's first deparsed line (that cut not fitted); refused, never stored as codes (B)",
+   "reason": "a new factor level in [<- whose warning call deparses past R's 60-byte cut: R stores NA and warns under the cut call's first line (not fitted); refused (B)",
    "sha256": "62888623cced3ff9b257f08c9b110b80d3dba812b895214a84ec79508695cce1"
   },
   "rill-tests/dates/test_1.R#subassign-date-unconvertible-refused": {
@@ -857,7 +857,7 @@
   },
   "rill-tests/dates/test_1.R#subassign-difftime-string-refused": {
    "class": "not-implemented",
-   "reason": "a string assigned into a time difference: R 4.5.3 makes a character difftime (its printing not fitted); refused, never stored without its class (B)",
+   "reason": "a string assigned into a time difference: R 4.5.3 makes a character difftime (its printing not fitted); refused, not stored classless (B)",
    "sha256": "cfbe03ad0dcea04b74923f7648b6f0bd651f69e426f8fcdbd7a7dbd6fd284e5b"
   }
  },
