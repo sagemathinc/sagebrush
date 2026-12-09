@@ -221,10 +221,19 @@ test("pretest vm: ready refuses a host key that isn't one ed25519 line, and a VM
 });
 
 test("pretest vm: a zone or type without capacity moves on to the next; none anywhere is capacity", async () => {
-  const s = await setup({ refuse: (zone: string, type: string) => (type === "n2d-standard-4" || zone !== "us-central1-c" ? 503 : 200) });
+  // (the types in DEFAULTS order, c2d, n2d, c3d: c2d and n2d out of capacity everywhere, c3d only in zone c -> c3d in c)
+  const s = await setup({ refuse: (zone: string, type: string) => (type === "c2d-standard-4" || type === "n2d-standard-4" || zone !== "us-central1-c" ? 503 : 200) });
   const { name } = await s.vm.create({ run: "r1" });
   assert.match(s.gcp.inst.get(name).machineType, /c3d-standard-4$/);
   assert.equal(s.gcp.inst.get(name).zone, "us-central1-c");
+  // (c2d out of capacity everywhere: the next type, n2d, before c3d (#6508: a c2d stockout falls back, never stops))
+  const s2 = await setup({ refuse: (zone: string, type: string) => (type === "c2d-standard-4" ? 503 : 200) });
+  const second = await s2.vm.create({ run: "r1" });
+  assert.match(s2.gcp.inst.get(second.name).machineType, /n2d-standard-4$/);
+  // (the first preference is c2d when it has capacity)
+  const s3 = await setup({});
+  const first = await s3.vm.create({ run: "r1" });
+  assert.match(s3.gcp.inst.get(first.name).machineType, /c2d-standard-4$/);
   // (quota: on to the next, then capacity, never a PR's failure; a refusal of rights stops at once)
   const quota = await setup({ refuse: () => 403 }, undefined, {});
   const qapi = quota.gcp.api;
@@ -295,6 +304,21 @@ test("pretest vm: fetch returns at most maxBytes, null when larger, on a failure
   for (const bad of ["../etc/passwd", "/var/lib/pretest/result.json", "a b", ".hidden"]) assert.equal(await s.vm.fetch(name, bad, 10), null, bad);
 });
 
+test("pretest vm: check answers the primitive true or false, and relays the failed checks' names from ssh's stdout (Codex on #6509)", async () => {
+  const s = await setup({}, (args: string[]) => (args.includes("check") ? { code: 1, out: "check-rules: v4 reject missing\nnot an item\ncheck-rules: resolver query failed\n" } : { code: 0 }));
+  const { name, ready } = await s.vm.create({ run: "r1" });
+  await ready;
+  let items: Any = null;
+  const r = await s.vm.check(name, { onItems: (x: Any) => { items = x; } });
+  assert.equal(r, false);
+  assert.equal(typeof r, "boolean");
+  assert.deepEqual(items, ["v4 reject missing", "resolver query failed"]);
+  const ok = await setup({}, () => ({ code: 0 }));
+  const o = await ok.vm.create({ run: "r1" });
+  await o.ready;
+  assert.equal(await ok.vm.check(o.name), true);
+});
+
 test("pretest vm: capacity counts live pretest-w-* VMs from the API and the day's spend from the ledger; create refuses at either bound", async () => {
   const s = await setup({}, undefined, { workers: 2, dayUsd: 1 });
   assert.deepEqual(await s.vm.capacity(), { free: 2, dayUsdLeft: 1 });
@@ -303,9 +327,12 @@ test("pretest vm: capacity counts live pretest-w-* VMs from the API and the day'
   assert.equal((await s.vm.capacity()).free, 0);
   await assert.rejects(s.vm.create({ run: "r1", shard: 2 }), /capacity: no free worker/);
   await s.vm.destroy(a.name);
-  s.advance(6 * 3_600_000); // (18:00 UTC: the live one counts to its 3 h lifetime limit at most, 3 x 0.045 = 0.135)
+  s.advance(6 * 3_600_000); // (18:00 UTC: the live one counts to its 3 h lifetime limit at most, 3 h at its type's rate)
   const left = (await s.vm.capacity()).dayUsdLeft;
-  assert.ok(left > 0.86 && left < 0.87, String(left));
+  // (the default type's rate (c2d-standard-4 since #6508: 3 x 0.06 = 0.18), plus the destroyed one's few minutes)
+  const { DEFAULTS, SPOT_USD_PER_HOUR } = await load();
+  const live3h = 3 * SPOT_USD_PER_HOUR[DEFAULTS.types[0]];
+  assert.ok(left > 1 - live3h - 0.01 && left < 1 - live3h, String(left));
   s.advance(7 * 3_600_000); // (01:00 the next UTC day: GCP deleted it yesterday, nothing counts today)
   const next = (await s.vm.capacity()).dayUsdLeft;
   assert.ok(next > 0.999, String(next));

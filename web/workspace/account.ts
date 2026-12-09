@@ -216,7 +216,19 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
       btn.setAttribute("aria-expanded", "true");
       (menu.querySelector("button") as HTMLButtonElement | null)?.focus();
       const down = (e: PointerEvent) => { if (!slot.contains(e.target as Node)) close(); };
-      const key = (e: KeyboardEvent) => { if (e.key === "Escape") { close(); btn.focus(); } };
+      // (its keys, with the focus in it or on its button: Escape closes it, the focus back on the button, and goes no
+      //  further (a board's selection stays); the arrows, Home and End move among its items)
+      const key = (e: KeyboardEvent) => {
+        const here = slot.contains(document.activeElement);
+        // (with the focus elsewhere, in Find say, Escape closes the menu and goes on to whatever has the focus)
+        if (e.key === "Escape") { close(); if (here) { btn.focus(); e.preventDefault(); e.stopPropagation(); } return; }
+        const items = [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')], at = items.indexOf(document.activeElement as HTMLButtonElement);
+        const to = e.key === "ArrowDown" ? (at + 1) % items.length : e.key === "ArrowUp" ? (at <= 0 ? items.length - 1 : at - 1) : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : -1;
+        if (to < 0 || !items.length || !here || e.altKey || e.ctrlKey || e.metaKey) return;
+        e.preventDefault();
+        e.stopPropagation();
+        items[to].focus();
+      };
       document.addEventListener("pointerdown", down, true);
       document.addEventListener("keydown", key, true);
       offDoc = () => { document.removeEventListener("pointerdown", down, true); document.removeEventListener("keydown", key, true); };
@@ -236,7 +248,11 @@ export function mountAccount(slot: HTMLElement, host: AccountHost = {}): { ready
   };
 }
 
+/** This browser's site keys (fleet-site-key.ts's database): deleted at sign-out, so a binding made for them can sign
+ *  nothing more from this browser (it lapses at its own end, at most 7 days). By name, so no fleet code loads here. */
+const SITE_KEY_DB = "sagebrush-site-key-v1";
 async function signOut(): Promise<void> {
   try { await fetch(SIGN_OUT_URL, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: "{}" }); } catch {}
+  await new Promise<void>((done) => { try { const r = indexedDB.deleteDatabase(SITE_KEY_DB); r.onsuccess = r.onerror = r.onblocked = () => done(); } catch { done(); } });
   location.reload();
 }

@@ -38,6 +38,82 @@ test("a big scene's fresh page: written whole by jupyter_bundle, and .sagebrush 
   }
 });
 
+test("the same scene at another figure size gets its own page, never the first size's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-size-"));
+  try {
+    // (the same line at the default size, then at figsize=(7, 5), each past the inline bound: each page's fallback
+    // picture its own size's)
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "from sage_plot3d import line3d",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "for kw in ({}, {'figsize': (7, 5)}):",
+        "    b = line3d([(0, 0, 0), (1, 1, 1)], **kw)._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    print(path, re.search(r'viewBox=\"([^\"]+)\"', open(path).read()).group(1))",
+      ].join("\n"),
+      dir,
+    );
+    const lines = out.trim().split("\n").map((l) => l.split(" "));
+    assert.equal(lines.length, 2, out);
+    assert.notEqual(lines[0][0], lines[1][0], out);
+    assert.deepEqual(lines.map((l) => l.slice(1).join(" ")), ["0 0 560 460", "0 0 700 500"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a page's key: options the base rendered never raise, and sizes that differ never share a page", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-key-"));
+  try {
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "from sage_plot3d import line3d",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "def page(g):",
+        "    b = g._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    return path, re.search(r'viewBox=\"([^\"]+)\"', open(path).read()).group(1)",
+        "pts = [(0, 0, 0), (1, 1, 1)]",
+        // (axis labels with mixed dict keys, and a self-referential list: a bundle, as the base gave)
+        "a = []; a.append(a)",
+        "print(page(line3d(pts, axes_labels=[{0: 'X', 'k': 'V'}, 'y', 'z']))[1])",
+        "print(page(line3d(pts, axes_labels=[a, 'y', 'z']))[1])",
+        // (two sizes whose old 32-bit checksums collided)
+        "p, q = page(line3d(pts, figsize=(8.144, 10.034))), page(line3d(pts, figsize=(9.128, 6.578)))",
+        "print(p[0] != q[0], p[1], q[1])",
+        // (a size held in a buffer that changes between two displays of one figure)
+        "buf = bytearray([7, 5]); g = line3d(pts, figsize=memoryview(buf))",
+        "p = page(g); buf[:] = bytes([8, 6]); q = page(g)",
+        "print(p[0] != q[0], p[1], q[1])",
+        // (an iterator as an axis label: displayed, and still whole after)
+        "label = iter(range(4)); page(line3d(pts, figsize=(7, 5), axes_labels=[label, 'y', 'z']))",
+        "print(list(label))",
+        // (a size held in a 0-d NumPy array, changed past what its repr shows)
+        "import numpy as np",
+        "width = np.array(7.0000499999); g = line3d(pts, figsize=(width, 5))",
+        "p = page(g); width[...] = 7.0000500001; q = page(g)",
+        "print(p[0] != q[0])",
+      ].join("\n"),
+      dir,
+    );
+    assert.deepEqual(out.trim().split("\n"), [
+      "0 0 560 460",
+      "0 0 560 460",
+      "True 0 0 814.4 1003.4 0 0 912.8 657.8",
+      "True 0 0 700 500 0 0 800 600",
+      "[0, 1, 2, 3]",
+      "True",
+    ], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("_temp_for names a new temporary each time, by host, process, thread and 64 random bits; _write_page leaves no temporary", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-"));
   try {

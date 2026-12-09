@@ -1,0 +1,121 @@
+typing.List[int] typing.Dict[str, typing.List[int]] typing.Tuple[int, ...] typing.Tuple[()] typing.Set[str] typing.FrozenSet[int] typing.Type[int]
+int | None int | str int | None | str <class 'int'> <class 'int'> int | None
+True True True
+typing.Callable[[int, str], bool] typing.Callable[..., int] typing.Iterable[int] typing.Mapping[str, int] typing.Sequence
+<class 'list'> (<class 'str'>, <class 'int'>) True (<class 'int'>, <class 'NoneType'>)
+<class 'collections.abc.Callable'> ([<class 'int'>], <class 'str'>) None ()
+typing.Annotated (<class 'int'>, 'm', 3) typing.Literal (1, 'a')
+False True True True True
+typing.Any typing.Literal[1, 2] False typing.Final[int] typing.ClassVar[int] typing.Annotated[int, 'x'] typing.NoReturn typing.Never typing.Self
+TypeError Subscripted generics cannot be used with class and instance checks
+~T ~N ~B +C (<class 'int'>, <class 'float'>) <class 'collections.abc.Sized'> True T False
+~D <class 'int'> True
+TypeError A single constraint is not allowed
+__main__.Stack[int] (~T,) 3 <class '__main__.Stack'> (typing.Generic[~T],) True
+__main__.Pair[str, int] (<class 'str'>, <class 'int'>) (<class 'typing.Generic'>, <class 'object'>)
+TypeError Too few arguments for <class '__main__.Pair'>; actual 1, expected at least 2
+(__main__.Stack[int],) () (<class '__main__.IntStack'>, <class '__main__.Stack'>, <class 'typing.Generic'>, <class 'object'>)
+__main__.MyDict[int] (~T,)
+True False True False True
+TypeError Instance and class checks can only be used with @runtime_checkable protocols
+TypeError Protocols cannot be instantiated
+Point(x=1, y=0) 1 ('x', 'y') {'y': 0} {'x': <class 'int'>, 'y': <class 'int'>} Point(x=1, y=5) {'x': 1, 'y': 0} True
+Emp(name='a', id=1) {'name': <class 'str'>, 'id': <class 'int'>}
+{'title': 'x', 'year': 1} ['title', 'year'] ['title', 'year'] ['rating'] False True False
+['a'] ['b'] {'a': <class 'int'>, 'b': <class 'str'>}
+{'k': 1, 'v': 'a'} {'k': <class 'int'>, 'v': <class 'str'>}
+TypeError TypedDict does not support instance and class checks
+5 __main__.UserId <class 'int'> <class 'int'> UserId
+3 2
+NotImplementedError You should not call an overloaded function. A series of @overload-decorated functions outside a stub module should always be followed by an implementation that is not @overload-ed.
+{'nxt': __main__.Node | None, 'val': <class 'int'>, 'return': <class 'NoneType'>} {'other': <class '__main__.Node'>, 'return': <class '__main__.Node'>}
+{'a': <class 'int'>, 'b': typing.List[str], 'return': <class 'NoneType'>} {'a': typing.Annotated[int, 'meta'], 'b': typing.List[str], 'return': <class 'NoneType'>}
+3 3 ForwardRef('int') False
+~P_ P_.args P_.kwargs typing.Callable[~P_, int] typing.Callable[typing.Concatenate[int, ~P_], int]
+Ts __main__.Arr[int, str] tuple[int, typing.Unpack[Ts]] typing.Unpack[Ts]
+{'x': <class 'object'>, 'return': typing.TypeGuard[int]} {'x': <class 'object'>, 'return': typing.TypeIs[int]} typing.LiteralString ~AnyStr (<class 'bytes'>, <class 'str'>)
+True True
+True {}
+AssertionError Expected code to be unreachable, but got: 3
+3
+['name', 'rest'] 0 Cfg(name='n', rest=[])
+typing.DefaultDict[str, int] typing.Counter[str] typing.Deque[int] typing.OrderedDict[str, int] typing.ChainMap[str, int] typing.Awaitable[int] typing.IO[str] <class 'typing.TextIO'> <class 'str'>
+typing.Iterator[int] typing.Generator[int, NoneType, NoneType] typing.AsyncIterator[int] typing.Pattern typing.Match[str]
+['AbstractSet', 'Annotated', 'Any', 'AnyStr', 'AsyncContextManager', 'AsyncGenerator', 'AsyncIterable', 'AsyncIterator', 'Awaitable', 'BinaryIO', 'ByteString', 'Callable'] True
+{'w': <class 'int'>, 'return': typing.Self}
+GP(item=3) __main__.GP[int] (<class 'tuple'>, <class 'typing.Generic'>) (<class '__main__.GP'>, <class 'tuple'>, <class 'typing.Generic'>, <class 'object'>)
+True ForwardRef('List[Undefined]')
+typing.List[int] ForwardRef('x', module='m', is_class=True)
+NameError name 'Undefined' is not defined
+True ForwardRef('int') | None
+list[int] dict[str, int] dict[str, list[int]] tuple[int, ...] tuple[int, str]
+int | None <class 'int'> str | list[int] int | None str | int
+typing.List[int] typing.Dict[str, int] typing.Callable[[int], str] typing.Callable[[int, str], bool]
+collections.abc.Callable[[int], str] collections.abc.Callable[[int], str] collections.abc.Callable[..., str]
+tuple[int, str] tuple[int] tuple[int, str, bytes] list[list[int]]
+__main__.Box[int] list[__main__.Box[str]] dict[int, __main__.Box[str]]
+list[int][str] -> list[int] is not a generic class
+list[T][int, str] -> Too many arguments for list[~T]; actual 2, expected 1
+dict[T, S][int] -> Too few arguments for dict[~T, ~S]; actual 1, expected at least 2
+(int | str)[int] -> int | str is not a generic class
+(T | None)[int, str] -> Too many arguments for ~T | None; actual 2, expected 1
+<class 'types.GenericAlias'> <class 'list'> (<class 'int'>,) () (~T,) (~T, ~S)
+tuple[[int], int] ([<class 'int'>], <class 'int'>) list ((<class 'int'>, <class 'str'>), <class 'int'>)
+tuple[*tuple[int, ...]] tuple[int, str] tuple[int, *tuple[str, ...]]
+*tuple[~T] *tuple[int] True (<class 'int'>,)
+True True None
+{'k': <class 'int'>, 'v': <class 'str'>} ['k', 'v']
+True True False
+TypeError Protocols with non-method members don't support issubclass(). Non-method members: 'x'.
+True
+None
+None 'X' 5
+list[int] (~T,)
+int <class 'int'> <class 'int'>
+OverflowError Python int too large to convert to C long
+OverflowError signed integer is greater than maximum
+OverflowError signed integer is less than minimum
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'float' object cannot be interpreted as an integer
+[None, None, None] __main__
+True True True
+64 192
+TypeError unhashable type: 'list'
+TypeError type 'typing.Union' is not an acceptable base type
+False typing True
+int | None | str int | str | None True
+'Unknown | int' -> ForwardRef('Unknown | int')
+'int | Unknown' -> ForwardRef('int | Unknown')
+'Unknown | Foo' -> ForwardRef('Unknown | __main__.Foo')
+'Unknown[int, str]' -> ForwardRef('Unknown[int, str]')
+'dict[str, Unknown]' -> dict[str, ForwardRef('Unknown')]
+'Unknown.attr[int]' -> ForwardRef('Unknown.attr[int]')
+'list[Unknown] | None' -> list[ForwardRef('Unknown')] | None
+'Unknown | None' -> ForwardRef('Unknown | None')
+'dict[str, Unknown | int]' -> dict[str, ForwardRef('Unknown | int')]
+'list[Unknown] | Missing' -> ForwardRef("list[ForwardRef('Unknown')] | Missing")
+{'a': "ForwardRef('Missing | None'", 'b': "ForwardRef('int | Missing'", 'c': "ForwardRef('Missing[int]'", 'd': "ForwardRef('Missing.x'", 'e': "list[ForwardRef('Missing2'", 'h': "dict[str, ForwardRef('M3 | int'"}
+True None
+True True
+None (1,)
+None X
+list[int] dict[int, int]
+[None, None, None] ['__main__', '__main__', '__main__']
+r1 0 0 0 0 True True
+r2 16 0
+r3 64 192
+r4 True True
+2 10
+6
+8 2
+[('A', 'B'), ('A', 'B')]
+True []
+False []
+True [('B', 'A')]
+True [('E', 'B'), ('E', 'A'), ('B', 'A')]
+56
+56
+True 28 [('X7', 'X4'), ('X10', 'X4'), ('X8', 'X4'), ('X11', 'X4')]
+True 28
+True [('B', 'A')]
+False []

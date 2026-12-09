@@ -90,17 +90,18 @@ export async function fetchMoving(url, init = {}, stallMs = STALL_LIMIT_MS) {
 // A fetchMoving tried again for a passing failure (plan v3.24 §8.1 item 3; #5398): in a hub or host restart window one
 // failed chunk fetch became an ImportError in that cell. The runner's chunks are fetched here, by the page (web/notebook/
 // runner-worker.js fetchFor), so this is where Chromium's runs get the retry the plain worker's own synchronous fetch
-// has: two more tries, after 250 ms and 1 s, for no answer at all (the fetch threw, no status), a 5xx or 429. Never for
-// a stall (it already waited its bound), a caller's abort (the wait between tries ends with it too), a redirect, or
-// another status (a 404 is the same next time). A try again goes past the browser's cache (cache: "reload"): a 503
+// has: two more tries, after 250 ms and 1 s, for an answer of 5xx or 429. Never for a fetch that threw with no answer:
+// with the caller's redirect: "error" a refused redirect throws just as a dropped connection does, and a redirect must
+// be neither followed nor asked again (web/share/test-share-broker.mjs G4; "manual" would tell them apart, but DevTools
+// then logs a request for the redirect's target); never for a stall (it already waited its bound), a caller's abort (the
+// wait between tries ends with it too), or another status (a 404 is the same next time). A try again goes past the browser's cache (cache: "reload"): a 503
 // kept for its max-age is not the server's answer now.
 export const RETRY_DELAYS_MS = [250, 1000];
 /** Whether a failed fetchMoving is worth another try. */
 export function transientFetch(e, signal) {
   if (e?.stalled || signal?.aborted) return false;
   const status = e?.status;
-  if (typeof status !== "number") return true;
-  return status >= 500 || status === 429;
+  return typeof status === "number" && (status >= 500 || status === 429);
 }
 /** A wait of `ms`, ended early (rejected with its reason) by `signal`'s abort. */
 export function abortableSleep(ms, signal) {
@@ -112,9 +113,8 @@ export function abortableSleep(ms, signal) {
   });
 }
 /**
- * fetchMoving, again after each of `delays` while it fails for a passing reason; its bytes, or its last error.
- * A caller's `redirect: "error"` is asked as "manual", so a redirect is an answer (status 0, never followed) and never
- * mistaken for a dropped connection.
+ * fetchMoving, again after each of `delays` while it fails for a passing reason; its bytes, or its last error. The
+ * caller's options as given (a redirect: "error" stays "error"), with cache: "reload" on each try again.
  * @param {string} url
  * @param {RequestInit} [init]
  * @param {{ delays?: number[], sleep?: (ms: number, signal?: AbortSignal) => Promise<void>, stallMs?: number }} [o]
@@ -122,12 +122,11 @@ export function abortableSleep(ms, signal) {
  */
 export async function fetchMovingRetried(url, init = {}, o = {}) {
   const delays = o.delays ?? RETRY_DELAYS_MS, sleep = o.sleep ?? abortableSleep, signal = init.signal;
-  const first = init.redirect === "error" ? { ...init, redirect: "manual" } : init;
   for (let i = 0; ; i++) {
     if (signal?.aborted) throw signal.reason;
     try {
       // (o.stallMs undefined: fetchMoving's own default bound)
-      return await fetchMoving(url, i === 0 ? first : { ...first, cache: "reload" }, o.stallMs);
+      return await fetchMoving(url, i === 0 ? init : { ...init, cache: "reload" }, o.stallMs);
     } catch (e) {
       if (i >= delays.length || !transientFetch(e, signal)) throw e;
       await sleep(delays[i], signal);

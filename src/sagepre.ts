@@ -36,7 +36,9 @@ export function stripLiterals(code: string): [string, string[]] {
       const triple = code.startsWith(c.repeat(3), i);
       const q = triple ? c.repeat(3) : c;
       let raw = false;
-      for (let k = out.length - 1; k >= 0 && /[rRbBuUfF]/.test(out[k]); k--) if (/[rR]/.test(out[k])) raw = true;
+      // (read from the code, whose characters before the quote are the same letters: indexing the output string being
+      // built made this quadratic, Codex review of #6405)
+      for (let k = i - 1; k >= 0 && /[rRbBuUfF]/.test(code[k]); k--) if (/[rR]/.test(code[k])) raw = true;
       let j = i + q.length;
       while (j < n) {
         if (!raw && code[j] === "\\") { j += 2; continue; }

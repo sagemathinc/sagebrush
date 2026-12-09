@@ -64,9 +64,11 @@ test("hist adds weights over a bin count in NumPy's blocks of 65536 (float32 and
   assert.equal(out, "[16777216.0] [0.0]\n");
 });
 
-test("hist of 1.1 million weighted values over given edges, with a NaN, fits a 96 MiB heap, as on master", () => {
+// (its peak is between 92 and 96 MiB, too close to 96 for a loaded runner, where a late collection crossed it (run
+//  47896105078); with a list of pairs per sample, the regression this guards, it doesn't fit 144 MiB)
+test("hist of 1.1 million weighted values over given edges, with a NaN, fits a 128 MiB heap, as on master", () => {
   const { spawnSync } = require("node:child_process");
-  const r = spawnSync(process.execPath, ["--max-old-space-size=96", __dirname + "/../src/cli.js", "-c", `
+  const r = spawnSync(process.execPath, ["--max-old-space-size=128", __dirname + "/../src/cli.js", "-c", `
 import matplotlib.pyplot as plt
 x = [0.5] * 1_100_000
 x[550_000] = float("nan")

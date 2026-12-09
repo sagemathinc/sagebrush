@@ -4,7 +4,10 @@
 //   - is cross-origin isolated (COOP/COEP from the entry's _headers) and says it is the entry (its meta tag);
 //   - is sent with frame-ancestors 'none' and X-Frame-Options DENY (a relative SB_DIST too), and the left-out pages
 //     aren't there (404);
-//   - runs Python (the engine and its worker under the entry's headers);
+//   - opens a project notebook through the entry's boot (web/cocalc/entry-boot.js) from a landing URL, the hub and the
+//     project's files given by the loopback test seam (__SAGEBRUSH_TEST_COCALC__, honoured on 127.0.0.1 only): the
+//     fragment goes, the trust bar names the project, and the notebook's own cell runs Python (the engine and its
+//     worker under the entry's headers);
 //   - and with the server gone, the service worker serves this page from its cache, with the entry's headers (its record of the
 //     page made the entry's), not the site's or none.
 // Build web/dist first (bun web/build.ts), then
@@ -58,7 +61,8 @@ try {
   const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let n = 0; const waiting = new Map();
-  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } };
+  const events = [];
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); } else if (m.method) for (const f of [...events]) f(m); };
   const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
   const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400)); return r.result?.value; };
   // (on a timeout, `state` is evaluated in the page and its value printed, so a red run says what the page was doing)
@@ -69,19 +73,28 @@ try {
     throw new Error(`timeout after ${ms / 1000} s: ${expr}${seen === undefined ? "" : `; the page: ${JSON.stringify(seen).slice(0, 600)}`}`);
   };
 
-  at = "loading the page";
-  await send("Page.navigate", { url: base });
-  await until("window.sagebrush && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready");
+  at = "loading the page from a landing URL";
+  // (the hub's exchange and the project's files, as the test seam gives them: one notebook, lab.ipynb, a Python cell)
+  await send("Page.enable");
+  await send("Page.addScriptToEvaluateOnNewDocument", { source: `(() => {
+    const nb = JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: { kernelspec: { name: "python3", display_name: "Python 3", language: "python" } },
+      cells: [{ id: "c1", cell_type: "code", source: "print(6 * 7)", metadata: {}, outputs: [], execution_count: null }] });
+    const bytes = new TextEncoder().encode(nb), version = { size: bytes.length, mtime_ns: "1", ino: 1 };
+    globalThis.__SAGEBRUSH_TEST_COCALC__ = {
+      fetch: async () => new Response(JSON.stringify({ token: "tok-entry-test", exp: Date.now() + 900000, sid: "sid-t", project: { id: "6a1d2c3b-0000-4000-8000-000000000001", title: "Entry test" },
+        account: { account_id: "11111111-1111-4111-8111-111111111111", name: "Tester" }, host: { id: "h", connect_url: "https://h.cocalc.ai" }, path: "lab.ipynb" }), { status: 200, headers: { "content-type": "application/json" } }),
+      connect: () => ({ close() {}, versions: async (ps) => ps.map((path) => ({ path, ...version })), read: async () => ({ bytes, version, sha256: "s1" }), list: async () => ({ entries: [] }) }),
+    };
+  })();` });
+  await send("Page.navigate", { url: `${base}#code=ENTRYTEST&project=6a1d2c3b-0000-4000-8000-000000000001&path=lab.ipynb` });
+  const kernelState = "({ uid: sagebrush.kernel?.uid, ready: sagebrush.kernel?.ready, cells: sagebrush.notebook?.cells().length, status: document.querySelector('#status')?.textContent })";
+  // (a cold engine start on the runner is what takes the time)
+  await until("window.sagebrush && document.querySelectorAll('#cells .cell').length > 0 && sagebrush.kernel?.ready", 120000, kernelState);
   ok((await ev("globalThis.crossOriginIsolated")) === true, "the page is cross-origin isolated");
   ok((await ev(`document.querySelector('meta[name="sagebrush-entry"]')?.content`)) === "cocalc", "…and says it is the entry");
+  ok((await ev("location.hash")) === "" && /Files in CoCalc project Entry test · signed in as Tester\./.test(await ev("document.querySelector('.sb-trust-bar')?.textContent ?? ''")), "the landing fragment gone, the trust bar naming the project");
 
   at = "running Python";
-  const k = await ev("sagebrush.kernel.uid");
-  await ev(`document.querySelector('#filebtn').click(); document.querySelector('[data-f="new"]').click(); true`);
-  const kernelState = "({ uid: sagebrush.kernel?.uid, ready: sagebrush.kernel?.ready, cells: sagebrush.notebook?.cells().length })";
-  // (the new notebook's kernel, ready before anything runs: a cold engine start on the runner is what takes the time)
-  await until(`sagebrush.kernel.uid !== ${k} && sagebrush.kernel.ready`, 120000, kernelState);
-  await ev(`(() => { const nb = sagebrush.notebook; nb.setInput(nb.cells()[0], "print(6 * 7)"); return true; })()`);
   await ev(`(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()`);
   await until(`/42|Error|Traceback/.test(sagebrush.notebook.cells()[0].out.textContent)`, 240000,
     `({ ...${kernelState}, input: sagebrush.notebook.cells()[0].input?.value ?? null, output: sagebrush.notebook.cells()[0].out.textContent })`);
@@ -98,6 +111,51 @@ try {
   await sleep(300);
   const sw = await ev(`(async () => { try { const r = await fetch("./"); return { via: !!navigator.serviceWorker.controller, status: r.status, xfo: r.headers.get("x-frame-options"), csp: r.headers.get("content-security-policy"), meta: (await r.text()).includes('name="sagebrush-entry"') }; } catch (e) { return { error: String(e) }; } })()`);
   ok(sw.via && sw.status === 200 && sw.meta && sw.xfo === "DENY" && /frame-ancestors 'none'/.test(sw.csp ?? ""), `with the server gone, the service worker serves the entry's page with the entry's headers (${JSON.stringify({ ...sw, csp: undefined })})`);
+
+  at = "signing out with an edit that can't be saved";
+  // (a real click on a trust bar button, found by its text and scrolled into view, so the browser may ask before the
+  // page is left)
+  const click = async (label) => {
+    const at2 = await ev(`(() => { const b = [...document.querySelectorAll('.sb-trust-bar button')].find((x) => x.textContent === ${JSON.stringify(label)} && !x.hidden); if (!b) return null; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    if (!at2) throw new Error(`no button "${label}"`);
+    for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at2.x, y: at2.y, button: "left", clickCount: 1 });
+  };
+  const barStatus = "document.querySelector('.sb-trust-status')?.textContent ?? ''";
+  // (the editor as sign-out flushes it: locked from the click, so nothing typed meanwhile can be lost)
+  await ev(`(() => { const nb = sagebrush.notebook, saved = nb.saved; nb.saved = () => { globalThis.__lockedAtFlush = nb.cells()[0].ta.readOnly; return saved(); }; return true; })()`);
+  // (an edit typed into the cell, as the browser's own text insertion does it (its input event and all), and Sign out
+  // clicked in the same task, so the edit's autosave, half a second later, can't have run first on a slow machine
+  // (#6506: a CDP round trip between the typing and the click could take longer): the edit is flushed by sign-out,
+  // refused (read-only here), and sign-out refused with the way out offered)
+  const beforeAutosave = await ev(`(() => {
+    const ta = sagebrush.notebook.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    if (!document.execCommand("insertText", false, " # kept")) return "no insertText";
+    const before = !sagebrush.notebook.store?.refusedDoc;
+    const b = [...document.querySelectorAll('.sb-trust-bar button')].find((x) => x.textContent === "Sign out of Sagebrush" && !x.hidden);
+    if (!b) return "no Sign out button";
+    b.click();
+    return before;
+  })()`);
+  await until(`/^Not signed out/.test(${barStatus})`, 30000, barStatus);
+  const refusedView = await ev(`({ st: ${barStatus}, dl: [...document.querySelectorAll('.sb-trust-bar button')].some((b) => b.textContent === "Download this notebook" && !b.hidden), discard: [...document.querySelectorAll('.sb-trust-bar button')].some((b) => /^Sign out and discard/.test(b.textContent) && !b.hidden), cells: sagebrush.notebook.snapshot().cells.length, code: sagebrush.notebook.cells()[0].ta.value, hash: location.hash, lockedAtFlush: globalThis.__lockedAtFlush, editableAfter: !sagebrush.notebook.cells()[0].ta.readOnly })`);
+  ok(/can't be saved to CoCalc, because it is read-only here\. Download it to keep them, or sign out and discard them/.test(refusedView.st) && refusedView.dl && refusedView.discard && refusedView.cells === 1 && refusedView.code.endsWith("# kept") && beforeAutosave === true && refusedView.lockedAtFlush === true && refusedView.editableAfter, `an edit, Sign out clicked before its autosave: the editor locked, flushed, refused (editing back), read-only said plainly, Download and discard offered, the notebook kept (${JSON.stringify({ beforeAutosave, ...refusedView, st: refusedView.st.slice(0, 50) })})`);
+
+  at = "discarding and signing out with the leave prompt cancelled";
+  // (a page that asks before it is left: Sign out and discard, confirmed, the browser's leave prompt cancelled. The
+  // sign-out is done, so nothing of the project's notebook is left in the page: view, model (an empty notebook, its one
+// blank cell) or unsaved saves)
+  const dialogs = [];
+  events.push((m) => { if (m.method === "Page.javascriptDialogOpening") { dialogs.push(m.params.type); void send("Page.handleJavaScriptDialog", { accept: false }); } });
+  await ev(`addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }), true`);
+  // (TimeTravel open on the edit: another view of the notebook that a confirmed sign-out must clear too)
+  await ev(`(document.querySelector("#ttbtn").click(), true)`);
+  await until(`document.querySelector("#ttview")?.textContent.includes("# kept")`, 30000, `({ tt: !document.querySelector("#timetravel").hidden, info: document.querySelector("#ttinfo")?.textContent, view: document.querySelector("#ttview")?.textContent.slice(0, 80) })`);
+  await click("Sign out and discard what isn't saved");
+  await click("Click again to discard: changes not saved to CoCalc are lost");
+  await until(`/^Signed out of Sagebrush/.test(${barStatus})`, 30000, barStatus);
+  await sleep(1000);
+  const view = await ev(`({ main: getComputedStyle(document.querySelector("main")).display, cells: document.querySelectorAll("#cells .cell").length, model: sagebrush.notebook.snapshot().cells.filter((c) => (c.code ?? "") !== "" || (c.outputs ?? []).length).length, left: sagebrush.notebook.leftOutstanding, store: sagebrush.notebook.store === null, name: getComputedStyle(document.querySelector("#nbname")).display, text: document.body.innerText.includes("print(6 * 7)"), anywhere: document.body.textContent.includes("# kept"), tt: document.querySelector("#ttview").childElementCount, ttOpen: !document.querySelector("#timetravel").hidden })`);
+  ok(dialogs.includes("beforeunload") && view.main === "none" && view.cells === 0 && view.model === 0 && view.left === 0 && view.store && view.name === "none" && !view.text && !view.anywhere && view.tt === 0 && !view.ttOpen, `discarded and signed out, the leave prompt cancelled: nothing of the project's notebook remains, in the view, the model or TimeTravel (${JSON.stringify({ dialogs, ...view })})`);
 } catch (e) {
   ok(false, `${at}: ${e?.message ?? e}`);
 } finally {

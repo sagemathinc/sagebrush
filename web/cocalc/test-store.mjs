@@ -3,7 +3,7 @@
 // is a row of the document-layer annex's test matrix (S-xx), so a store that reloads over unsaved work, polls at the
 // wrong rate, or writes in M1 fails here.
 //   bun web/cocalc/test-store.mjs
-import { Drafts } from "./drafts.js";
+import { Drafts, SESSION_MARKER } from "./drafts.js";
 import { CocalcProjectStore, CHECK_HIDDEN_MS, CHECK_VISIBLE_MS, MAX_NOTEBOOK_BYTES, MIN_WRITE_GAP_MS as MIN_GAP } from "./store.js";
 
 let checks = 0;
@@ -508,10 +508,25 @@ const docOf = (src) => ({ name: "lab1", mode: "python", cells: [{ id: "c1", type
   ok(refused && t.p.count("write") === 0, "read-only: save refused, nothing written");
   t.store.close();
 }
+// (Codex final round at 831e14c4) read-only, the sign-in lapsed (the store paused), an edit, then reconnected: the
+// save refused as read-only both while paused and after, never "saved", nothing written
+{
+  const t = await open(nb("ro"), { write: false });
+  t.s.emit("authLapse");
+  t.store.markEdited();
+  const during = await t.store.save(docOf("101+9")).then(() => "saved", (e) => e.message);
+  t.s.emit("reconnected"); await t.c.settle();
+  t.store.markEdited();
+  const after = await t.store.save(docOf("101+9")).then(() => "saved", (e) => e.message);
+  await t.c.advance(60_000);
+  ok(during === "not saved: read-only here" && after === during && t.p.count("write") === 0, `read-only through a lapse and reconnect: refused, never saved, nothing written (${during}; ${after})`);
+  t.store.close();
+}
 
 // ---- drafts and recovery copies through the store (annex §1.11)
 function memKv(failPut = false) {
-  const m = new Map();
+  // (a signed-in origin: the session marker there, web/cocalc/drafts.js)
+  const m = new Map([[SESSION_MARKER, { at: 0 }]]);
   // (update: one step, as IndexedDB's one transaction; onKeys: a hook that can hold a listing, for interleavings)
   const kv = { m, onKeys: null, beforeUpdate: null, onPut: null, get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { if (kv.onPut) await kv.onPut(k); if (failPut) throw new Error("QuotaExceededError"); m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); },
     keys: async (pre) => { const ks = [...m.keys()].filter((k) => k.startsWith(pre)); if (kv.onKeys) await kv.onKeys(pre); return ks; },
@@ -539,7 +554,7 @@ async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = fals
   ok(e?.kind === "recovery" && e.doc.cells[0].code === "draft me" && !(await kv.get(t.drafts.key)), "a save keeps a draft, then a recovery copy once it lands (the draft dropped)");
   let code = null;
   try { await t.store.clearOrigin(); } catch (err) { code = err.code; }
-  ok(code === "UNCONFIRMED_RECOVERY" && kv.m.size === 1, "clearOrigin refuses while a recovery copy isn't confirmed; nothing cleared");
+  ok(code === "UNCONFIRMED_RECOVERY" && [...kv.m.keys()].filter((k) => k !== SESSION_MARKER).length === 1, "clearOrigin refuses while a recovery copy isn't confirmed; nothing cleared");
   t.store.markEdited(); t.store.save(docOf("more"));
   code = null;
   try { await t.store.clearOrigin(); } catch (err) { code = err.code; }

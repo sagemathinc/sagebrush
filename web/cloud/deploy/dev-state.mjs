@@ -21,7 +21,7 @@
 //     automation until a person clears it (gates.mjs haltOf): even with the prior version still live, a request that
 //     timed out may yet land, so "nothing deployed" is never claimed after an attempt.
 // A rollback restores the Worker's code and configuration only, never what the failed version wrote while it was live.
-import { readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -30,8 +30,10 @@ import { readFloors, artifactRelease } from "./gates.mjs";
 
 export const WORKER = "sagebrush-site-dev";
 export const SITE = "https://dev.sagebrush.space";
-// (web/cloud/site/cloudflare.config.ts's DEV branch: the four the deploy writes, write-secrets.mjs, and the five set by hand)
-export const DEV_SECRETS = ["DEV_AUTH_TOKEN", "GRANT_TAG_KEY", "REFRESH_KEYS", "RELAY_HMAC", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
+// (web/cloud/site/cloudflare.config.ts's DEV branch: the four the deploy writes, write-secrets.mjs, the five set by hand, and
+//  the fleet's lease key id and seed, set by the lease-seed command; sorted, as the API lists them. test-dev-state.mjs
+//  checks this list against the reviewed control data's secret bindings, so the two can't drift apart)
+export const DEV_SECRETS = ["DEV_AUTH_TOKEN", "GRANT_TAG_KEY", "LEASE_KEY_ID", "LEASE_KEY_SEED", "REFRESH_KEYS", "RELAY_HMAC", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "WORKOS_API_KEY", "WORKOS_CLIENT_ID", "WORKOS_ISSUER"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHA = /^[0-9a-f]{40}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
@@ -64,7 +66,8 @@ export function artifactStamp(dir) {
 
 /** Cloudflare's API for the one Worker: its active version, a rollback to a version, its secret names.  `worker` is the
  * site's unless named: keys-dev.mjs reads the keys Worker's versions (activeVersion, ownedBy) the same way, and never
- * calls anything else; every call here for the site passes no name. */
+ * calls anything else; dev-rollback.mjs (a person's dispatch, Dec 9 2026) reads and rolls back either Worker by name
+ * (activeVersion, rollbackTo); every call here for the site passes no name. */
 export function cfApi({ token, account, fetchImpl = fetch, worker = WORKER }) {
   if (worker !== WORKER && worker !== "sagebrush-keys-dev") throw new Error(`not a Worker this deploy reads: ${worker}`);
   if (!token || !/^[0-9a-f]{32}$/.test(account ?? "")) throw new Error("CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (32 hex) are needed");
@@ -153,14 +156,31 @@ export async function prior({ decision, cf, fetchImpl }) {
       if (annotated && annotated !== version) diff.push(`the deployment carrying "${ad.message}" is ${annotated}, not the live ${version}`);
     }
   } else {
-    if (b.worker_version && b.worker_version !== version) diff.push(`version ${version}, the baseline's ${b.worker_version}`);
+    // (ack_version, this run's input only: a person vouches for one exact live version id, made by changing only the
+    // Worker's secrets or config by hand (a new version, the same code).  It stands in for the baseline's id only when
+    // it IS the live id, string for string, and DEV still serves the baseline's n with a stamp of the baseline's core
+    // and n; anything else still stops.  The deploy that follows is the new baseline)
+    const acked = decision.deploy.ack_version ?? null;
+    if (acked !== null) {
+      if (!UUID.test(acked)) diff.push(`ack_version isn't a full version id: ${JSON.stringify(acked)}`);
+      else if (acked !== version) diff.push(`ack_version ${acked} isn't the live version ${version}`);
+      if (!Number.isSafeInteger(b.n)) diff.push("ack_version needs the baseline's n, and the baseline has none");
+      if (!s.stamp) diff.push("ack_version needs DEV's stamp (/api/version), and DEV answers none");
+    } else if (b.worker_version && b.worker_version !== version) diff.push(`version ${version}, the baseline's ${b.worker_version}`);
     if (Number.isSafeInteger(b.n) && b.n !== s.served) diff.push(`served n${s.served}, the baseline's n${b.n}`);
     if (s.stamp && s.stamp.core !== b.core) diff.push(`stamp core ${s.stamp.core.slice(0, 8)}, the baseline's ${b.core.slice(0, 8)}`);
     if (s.stamp && Number.isSafeInteger(b.n) && s.stamp.n !== b.n) diff.push(`stamp n${s.stamp.n}, the baseline's n${b.n}`);
     if (b.stamp && !s.stamp) diff.push("no stamp, where the baseline had one");
+    if (acked !== null && !diff.length) {
+      const line = b.worker_version === version
+        ? `prior: the live version ${version} is acked by this run's ack_version and is the baseline's own: nothing differs; DEV serves the baseline's n${b.n}, stamp core ${b.core.slice(0, 8)} n${b.n}`
+        : `prior: the live version ${version} is acked by this run's ack_version in place of the baseline's ${b.worker_version ?? "(unrecorded)"}; only the version id differs: DEV serves the baseline's n${b.n}, stamp core ${b.core.slice(0, 8)} n${b.n}`;
+      console.log(line);
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${line}\n`);
+    }
   }
   if (diff.length) throw new Error(`stop: DEV isn't ${ad ? `run ${ad.run_id}'s adopted deploy` : "the baseline"} (${diff.join("; ")}): a person deployed in between, or the baseline is stale; this workflow never overwrites what it didn't make`);
-  return { version, served: s.served, stamp: s.stamp };
+  return { version, served: s.served, stamp: s.stamp, ...(decision.deploy.ack_version && !ad ? { acked_version: version } : {}) };
 }
 
 /** The version id this run's own `cf deploy` reported: its log's one "Current Version ID: <uuid>" line (the cf CLI prints
@@ -178,7 +198,11 @@ export function reportedVersion(log) {
  * the cf CLI uploads with a classic PUT, and the deployment Cloudflare makes then may or may not carry this run's
  * message, so the message is a cross-check, never the proof: a deployment carrying it must be that same version.
  */
-export async function after({ priorState, cf, message, deployLog }) {
+// (Dec 9 2026: cf's live-version read can lag the deploy it just made. Run 48350159035 deployed and served its release,
+//  but read the prior version live at once, recorded unknown and halted DEV with nothing wrong. So when this run's own
+//  version is identified and the live one isn't it, the live version is read again every pollMs, up to waitMs (as
+//  verify re-reads the site) before anything is recorded; an identified version is never guessed, only re-read)
+export async function after({ priorState, cf, message, deployLog, waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => Date.now() }) {
   let live = null, annotated = null;
   const why = [];
   let ours = reportedVersion(deployLog);
@@ -189,21 +213,67 @@ export async function after({ priorState, cf, message, deployLog }) {
   if (ours && annotated && annotated !== ours) { why.push(`the deployment carrying this run's message is ${annotated}, not the ${ours} its cf deploy reported`); ours = null; }
   try { live = await cf.activeVersion(); } catch (e) { why.push(`the live version can't be read: ${e.message}`); }
   if (ours && ours === priorState.version) { why.push("the version this run reported is the prior one"); ours = null; }
+  if (ours && live !== ours) {
+    const start = now();
+    while (live !== ours && now() - start + pollMs <= waitMs) {
+      await sleep(pollMs);
+      try { live = await cf.activeVersion(); } catch (e) { live = null; }
+    }
+    if (live !== ours) why.push(`the live version was still ${live ?? "unreadable"}, not this run's ${ours}, after ${Math.round((now() - start) / 1000)} s of re-reads`);
+  }
   const deployed = ours && live === ours ? "true" : "unknown";
   return { deployed, ours, live, message, annotated, ...(why.length ? { reason: why.join("; ") } : {}) };
 }
 
 /** The live version is this run's own; it serves the artifact's release, exactly its stamp once main's Worker routes it, and exactly the declared secret names. */
-export async function verify({ decision, release, stamp, afterState, cf, fetchImpl }) {
+// (the site is read again every pollMs while it doesn't serve the artifact yet, and no read starts past waitMs: a new
+//  version takes a while to answer everywhere, and run 48107371145 read the old stamp 12 s after its own version went
+//  live, so it rolled back a good deploy, Dec 8 2026.  A known ownership mismatch refuses at once; the live version is
+//  read again after the site reads, so another version going live meanwhile refuses; every failure is reported)
+export const VERIFY_WAIT_MS = 90000, VERIFY_POLL_MS = 5000;
+export async function verify({ decision, release, stamp, afterState, cf, fetchImpl, waitMs = VERIFY_WAIT_MS, pollMs = VERIFY_POLL_MS, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = () => performance.now() }) {
   const why = [];
+  const notOurs = (v) => `the live version ${v} isn't this run's own (${afterState?.ours ?? "none identified"})`;
   const live = await cf.activeVersion();
-  if (!afterState?.ours || live !== afterState.ours) why.push(`the live version ${live} isn't this run's own (${afterState?.ours ?? "none identified"})`);
+  if (!afterState?.ours || live !== afterState.ours) throw new Error(notOurs(live));
   const route = decision.deploy.versionRoute === true;
-  const s = await siteState({ fetchImpl, needStamp: route });
-  if (s.served !== release.n) why.push(`served n${s.served}, not the artifact's n${release.n}`);
-  if (route && !sameStamp(s.stamp, stamp)) why.push(`the stamp is ${JSON.stringify(s.stamp)}, not the artifact's ${JSON.stringify(stamp)}`);
-  const names = await cf.secretNames();
-  if (JSON.stringify(names) !== JSON.stringify(DEV_SECRETS)) why.push(`the Worker's secret names aren't exactly the nine declared (${names.length} names; values never read)`);
+  const site = async () => {
+    try {
+      const s = await siteState({ fetchImpl, needStamp: route });
+      const bad = [];
+      if (s.served !== release.n) bad.push(`served n${s.served}, not the artifact's n${release.n}`);
+      if (route && !sameStamp(s.stamp, stamp)) bad.push(`the stamp is ${JSON.stringify(s.stamp)}, not the artifact's ${JSON.stringify(stamp)}`);
+      return { s, bad };
+    } catch (e) {
+      return { s: null, bad: [e.message] };
+    }
+  };
+  // (a monotonic clock by default; at most waitMs/pollMs further reads whatever the clock says)
+  // (a further read starts only when it should end by waitMs, at the last read's duration)
+  const t0 = now(), waited = () => Math.max(0, now() - t0);
+  let r = await site(), reads = 1, took = waited();
+  while (r.bad.length && reads <= Math.floor(waitMs / pollMs) && waited() + pollMs + took <= waitMs) {
+    await sleep(pollMs);
+    reads++;
+    const t = now();
+    r = await site();
+    took = Math.max(0, now() - t);
+  }
+  if (r.bad.length) why.push(...r.bad, `(still so after ${Math.round(waited() / 1000)} s, ${reads} site reads)`);
+  const s = r.s ?? { served: null, stamp: null };
+  try {
+    const names = await cf.secretNames();
+    if (JSON.stringify(names) !== JSON.stringify(DEV_SECRETS)) why.push(`the Worker's secret names aren't exactly the ${DEV_SECRETS.length} declared (${names.length} names; values never read)`);
+  } catch (e) { why.push(`the secret names can't be read: ${e.message}`); }
+  // (ownership again, last of all: another version going live during any read above refuses; a failed read is read
+  //  again, up to 3 tries pollMs apart, since a lookup error isn't a mismatch)
+  let again, err;
+  for (let i = 0; i < 3; i++) {
+    if (i) await sleep(pollMs);
+    try { again = await cf.activeVersion(); err = null; break; } catch (e) { err = e; }
+  }
+  if (err) why.push(`the live version can't be read again (3 tries): ${err.message}`);
+  else if (again !== afterState.ours) why.push(`${notOurs(again)}: it changed while the site and secrets were read`);
   if (why.length) throw new Error(why.join("; "));
   return { served: s.served, stamp: s.stamp };
 }
@@ -246,7 +316,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (cmd === "prior" && b) {
       const p = await prior({ decision: read(a), cf: cf() });
       writeFileSync(b, JSON.stringify(p) + "\n");
-      console.log(`prior: version ${p.version}, served n${p.served}, stamp ${p.stamp ? `core ${p.stamp.core.slice(0, 8)}` : "none"}: the baseline's`);
+      console.log(`prior: version ${p.version}, served n${p.served}, stamp ${p.stamp ? `core ${p.stamp.core.slice(0, 8)}` : "none"}: ${p.acked_version ? "acked by ack_version (the baseline's n and stamp)" : "the baseline's"}`);
     } else if (cmd === "after" && b) {
       let deployLog = "";
       try { deployLog = readFileSync(process.env.DEPLOY_LOG ?? "", "utf8"); } catch {}
@@ -260,7 +330,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const decision = read(a);
       if (decision.deploy.versionRoute === true && !st.ok) throw new Error(st.reason);
       const v = await verify({ decision, release: rel.release, stamp: st.ok ? st.stamp : null, afterState: read(c), cf: cf() });
-      console.log(`verify: serves n${v.served}${v.stamp ? `, stamp core ${v.stamp.core.slice(0, 8)}` : ""}; the nine secret names`);
+      console.log(`verify: serves n${v.served}${v.stamp ? `, stamp core ${v.stamp.core.slice(0, 8)}` : ""}; the ${DEV_SECRETS.length} secret names`);
     } else if (cmd === "recover" && c) {
       let afterState = null;
       try { afterState = read(b); } catch {}

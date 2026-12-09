@@ -9,7 +9,9 @@
 // Empty until control's key exists (control's DEV deploy generates it; its public key and kid come here). With no key,
 // every attestation is refused "unknown kid" and approve keeps the hand-typed flow.
 export const CONTROL_ATTEST_KEYS: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
-  "https://dev.sagebrush.space": Object.freeze({}),
+  // (DEV: control's key from its Dec 7 2026 DEV deploy, kid dev-pair-20261207; checked by SEC before this pin)
+  "https://dev.sagebrush.space": Object.freeze({ "dev-pair-20261207": "T-zQgQvSJOQ-CM2ED3aZ9spvnZgxOrt0lFWKPZGl6eo" }),
+  // (PROD: none yet; it gets its own key, generated for PROD, never DEV's)
   "https://sagebrush.space": Object.freeze({}),
 });
 
@@ -18,7 +20,7 @@ export const CONTROL_ATTEST_KEYS: Readonly<Record<string, Readonly<Record<string
  * member's GPU host pairs through P1'; control adds it in its next release. PROD requires it from the start.
  */
 export const ATTEST_AUD_REQUIRED: Readonly<Record<string, boolean>> = Object.freeze({
-  "https://dev.sagebrush.space": false,
+  "https://dev.sagebrush.space": true,
   "https://sagebrush.space": true,
 });
 

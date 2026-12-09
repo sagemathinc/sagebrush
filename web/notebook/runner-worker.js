@@ -259,8 +259,9 @@ export class RunnerWorker {
       const raw = String(url);
       const ix = this.indexes.get(raw);
       if (this.base && raw === new URL(raw).href && (this.allowed.has(raw) || ix || this.zones.has(raw) || this.mounted.has(raw))) {
-        // (bounded between pieces of data, as the plain worker's own fetches, and tried twice more for a dropped
-        // connection, a 5xx or 429, unless the service worker answers it: retriedFetch, web/stall-fetch.js)
+        // (bounded between pieces of data, as the plain worker's own fetches, and tried twice more for a 5xx or 429,
+        // unless the service worker answers it: retriedFetch, web/stall-fetch.js; a redirect is refused and never asked
+        // again)
         const get = retriedFetch(raw, swControlled()) ? fetchMovingRetried : fetchMoving;
         const u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
         // (its own buffer when the bytes fill it, as one piece does: no copy of a 13.6 MB chunk)

@@ -39,7 +39,7 @@ test("an action by tag, a checkout keeping credentials, a cache: refused", () =>
   refuses(once('          bun-version: "1.4.4"\n', '          bun-version: "1.4.4"\n          cache: true\n'), /a cache/);
 });
 test("a secret in another job, in a job's env, or in a script: refused", () => {
-  refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n        run: |\n          CHECKOUT_HEAD=", "          ADOPT_RUN: ${{ inputs.adopt_run }}\n          X: ${{ secrets.BUMP_APP_KEY }}\n        run: |\n          CHECKOUT_HEAD="), /secret BUMP_APP_KEY in job plan/);
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n        run: |\n          CHECKOUT_HEAD=", "          ACK_VERSION: ${{ inputs.ack_version }}\n          X: ${{ secrets.BUMP_APP_KEY }}\n        run: |\n          CHECKOUT_HEAD="), /secret BUMP_APP_KEY in job plan/);
   refuses(once("    timeout-minutes: 40\n    environment: dev\n", "    timeout-minutes: 40\n    environment: dev\n    env:\n      T: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n"), /isn't a step's env entry/);
   refuses(once("          umask 077\n          S=$(mktemp", "          umask 077\n          echo ${{ secrets.SESSION_KEY }}\n          S=$(mktemp"), /secret inside a run: script/);
 });
@@ -293,7 +293,7 @@ test("runner policy through the lint CLI itself: a protected cloud-selfhost.yml 
     writeFileSync(join(root, ".github/workflows/cloud-dev.yml"), real);
     // (what the CLI's ownership check reads besides: CODEOWNERS, the PROD workflow and the probe scripts)
     const repo = fileURLToPath(new URL("../../../", import.meta.url));
-    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
+    for (const f of [".github/CODEOWNERS", ".github/workflows/cloud-prod.yml", ".github/workflows/cloud-dev-tick.yml", ".github/workflows/cloud-dev-d1-inspect.yml", ".github/workflows/cloud-prod-d1.yml", ".github/workflows/cloud-dev-rollback.yml", "web/cloud/sync/dev-dbsize-probe.mjs", "web/cloud/sync/dev-purge-canary.mjs", "web/cloud/sync/size-fixture.mts"]) {
       mkdirSync(join(root, f, ".."), { recursive: true });
       cpSync(join(repo, f), join(root, f));
     }
@@ -336,6 +336,18 @@ test("adopt_run: only plan's decision gets it, as ADOPT_RUN with MODE beside it;
   assert.match(real, /\n      adopt_run:\n        description: "deploy only, with resume: [^"\n]+"\n        type: string\n        default: ""\n/);
   refuses(once("          MODE: ${{ inputs.mode }}\n", ""), /adopt_run doesn't reach exactly plan's decision step/);
   refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n", ""), /adopt_run doesn't reach exactly plan's decision step/);
+  // (ack_version: one env entry of plan's decision step, nowhere else: removed, defaulted, duplicated or moved, refused)
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", ""), /ack_version doesn't reach exactly plan's decision step/);
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "          ACK_VERSION: ${{ inputs.ack_version || '*' }}\n"), /ack_version doesn't reach exactly plan's decision step/);
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "          ACK_VERSION: ${{ inputs.ack_version }}\n          ACK_VERSION2: ${{ inputs.ack_version }}\n"), /ack_version doesn't reach exactly plan's decision step/);
+  refuses(once("          ACK_VERSION: ${{ inputs.ack_version }}\n", "").replace("      - id: out\n        run: ", "      - id: out\n        env:\n          ACK_VERSION: ${{ inputs.ack_version }}\n        run: "), /ack_version doesn't reach exactly plan's decision step/);
+  // (and its declaration: removed, a non-empty default, another type, required, or declared twice: refused)
+  const AVD = "        type: string\n        default: \"\"\n      tick:\n";
+  refuses(once("      ack_version:\n", "      ack_versionx:\n"), /ack_version isn't declared once as a dispatch input/);
+  refuses(once(AVD, "        type: string\n        default: \"7c023c7d-3944-499c-95b5-398637d088a3\"\n      tick:\n"), /ack_version isn't declared once as a dispatch input/);
+  refuses(once(AVD, "        type: choice\n        default: \"\"\n      tick:\n"), /ack_version isn't declared once as a dispatch input/);
+  refuses(once(AVD, "        type: string\n        default: \"\"\n        required: true\n      tick:\n"), /ack_version isn't declared once as a dispatch input/);
+  refuses(once(AVD, "        type: string\n        default: \"\"\n      ack_version:\n        type: string\n        default: \"\"\n      tick:\n"), /ack_version isn't declared once as a dispatch input/);
   refuses(once("          ADOPT_RUN: ${{ inputs.adopt_run }}\n", "          ADOPT_RUN: ${{ inputs.adopt_run || '1' }}\n"), /adopt_run doesn't reach exactly plan's decision step/);
   // (in the deploy job too, beside its message: refused)
   const env = "\n      AUTO_DEV_MESSAGE: auto-dev run ${{ github.run_id }} attempt ${{ github.run_attempt }}\n";
@@ -614,4 +626,51 @@ test("the CLI's checks (cliProblems) include checkProd: a cloud-prod.yml with pe
   assert.ok(cliProblems(reader({}), real.replace("\npermissions: {}\n", "\n")).some((x) => /^the workflow's permissions aren't \{\}/.test(x)));
   // (a file the checks need, missing: an error, never a pass)
   assert.throws(() => cliProblems(reader({ ".github/workflows/cloud-prod.yml": null })), /cloud-prod\.yml isn't in the repository/);
+});
+
+// ---- the DEV rollback workflow (cloud-dev-rollback.yml, Dec 9 2026): checkRollback on the real file and its mutations
+import { checkRollback } from "./check-workflow.mjs";
+const rbReal = readRepo(".github/workflows/cloud-dev-rollback.yml");
+const rbOnce = (a, b) => {
+  assert.equal(rbReal.split(a).length, 2, `once: ${a}`);
+  return rbReal.replace(a, b);
+};
+const refusesRb = (text, re) => {
+  const p = checkRollback(text);
+  assert.ok(p.some((x) => re.test(x)), `${re}: ${JSON.stringify(p)}`);
+};
+test("the DEV rollback workflow passes checkRollback, and the CLI's list includes it", () => {
+  assert.deepEqual(checkRollback(rbReal), []);
+  const reader = (over) => (f) => (f in over ? over[f] : readRepo(f));
+  const p = cliProblems(reader({ ".github/workflows/cloud-dev-rollback.yml": rbOnce("\npermissions: {}\n", "\n") }));
+  assert.ok(p.some((x) => /^cloud-dev-rollback\.yml: the workflow's permissions aren't \{\}/.test(x)), JSON.stringify(p));
+  assert.throws(() => cliProblems(reader({ ".github/workflows/cloud-dev-rollback.yml": null })), /cloud-dev-rollback\.yml isn't in the repository/);
+  // (every script its secret-holding job runs is owned: the secret closure runs on it)
+  assert.deepEqual(secretClosure(rbReal, readRepo, ownedBy(readRepo(".github/CODEOWNERS"))), []);
+  assert.match(secretClosure(rbReal, readRepo, () => false).join(), /job rollback runs web\/cloud\/deploy\/dev-rollback\.mjs with its secrets/);
+});
+test("the DEV rollback workflow: triggers, inputs, permissions, the lock: refused when loosened", () => {
+  refusesRb(rbOnce("on:\n  workflow_dispatch:\n", "on:\n  push:\n  workflow_dispatch:\n"), /triggers aren't exactly workflow_dispatch/);
+  refusesRb(rbOnce("options: [sagebrush-site-dev, sagebrush-keys-dev]", "options: [sagebrush-site-dev, sagebrush-keys-dev, sagebrush-site]"), /isn't a choice of exactly/);
+  refusesRb(rbOnce("        type: choice\n", "        type: string\n"), /isn't a choice of exactly/);
+  refusesRb(rbOnce("      reason:\n        description: \"why (for the job summary and the auto-dev issue only)\"\n        type: string\n        required: true\n", "      reason:\n        description: \"why\"\n        type: string\n        required: false\n"), /the input reason isn't required/);
+  refusesRb(rbOnce("\npermissions: {}\n", "\npermissions:\n  contents: write\n"), /permissions aren't \{\}/);
+  refusesRb(rbOnce("  group: cloud-dev\n", "  group: cloud-dev-rollback\n"), /concurrency isn't cloud-dev\.yml's group/);
+  refusesRb(rbOnce("cancel-in-progress: false", "cancel-in-progress: true"), /concurrency isn't/);
+  refusesRb(rbOnce("    permissions:\n      contents: read\n    outputs:", "    permissions:\n      contents: read\n      issues: write\n    outputs:"), /job rollback's permissions aren't exactly contents: read/);
+  refusesRb(rbOnce("      contents: read\n      issues: write\n", "      contents: write\n      issues: write\n"), /job record's permissions/);
+});
+test("the DEV rollback workflow: master only, hosted image, the environment and the token only where they belong", () => {
+  refusesRb(rbOnce("    if: github.ref == 'refs/heads/master'\n", "    if: true\n"), /job rollback's if:/);
+  refusesRb(rbOnce("    if: always() && github.ref == 'refs/heads/master'\n", "    if: always()\n"), /job record's if:/);
+  refusesRb(rbOnce("    runs-on: ubuntu-24.04\n    timeout-minutes: 10\n", "    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}\n    timeout-minutes: 10\n"), /job rollback doesn't run on a fixed GitHub-hosted image/);
+  refusesRb(rbOnce("    environment: dev\n", ""), /job rollback's environment is none/);
+  refusesRb(rbOnce("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    environment: dev\n"), /job record's environment is dev/);
+  refusesRb(rbOnce("          GITHUB_TOKEN: ${{ github.token }}\n", "          GITHUB_TOKEN: ${{ github.token }}\n          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n"), /isn't exactly once in the workflow/);
+  refusesRb(rbOnce("          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}\n", "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_PROD_WORKER_TOKEN }}\n"), /a secret other than the DEV Worker token/);
+  refusesRb(rbOnce("        run: node web/cloud/deploy/dev-rollback.mjs roll\n", "        run: node web/cloud/deploy/dev-rollback.mjs roll \"${{ inputs.version }}\"\n"), /an event or input expression outside a step's env/);
+  refusesRb(rbOnce("        run: node web/cloud/deploy/dev-rollback.mjs validate\n", "        run: echo ok\n"), /job rollback runs/);
+  // (the first checkout, rollback's)
+  refusesRb(rbReal.replace("        with:\n          persist-credentials: false\n", "        with:\n          fetch-depth: 1\n"), /job rollback: 1 checkouts, 0 with persist-credentials: false/);
+  refusesRb(rbOnce("    needs: rollback\n", ""), /job record doesn't need rollback/);
 });

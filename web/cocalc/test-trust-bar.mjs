@@ -1,0 +1,596 @@
+// ci: web-runner order=473 runner=bun
+// web/cocalc/trust-bar.js (S5): the entry's trust bar, with a tiny fake DOM and a session that keeps the S2 contract
+// agreed for it (reauth, lapsed, lapseReason, authLapse's {reason}): its text (plan §5) set as text, never HTML; Open in
+// CoCalc; Sign out of Sagebrush pushing, then clearing, then signing out, and refusing (nothing cleared) while
+// anything is unsynced; a lapsed sign-in by reason, read at start and on the event; Reconnect calling reauth() at once
+// in its click.
+//   bun web/cocalc/test-trust-bar.mjs
+import { deleteLocalHistory, isCocalcEntry, lapseFor, LOCAL_HISTORY_DBS, LOCAL_HISTORY_WAIT_MS, trustBar, trustText } from "./trust-bar.js";
+import { fakeSession } from "./fake-session.js";
+import { Drafts, DRAFT_EXPIRY_MS, draftKey, SESSION_MARKER } from "./drafts.js";
+import { readdirSync, readFileSync } from "node:fs";
+
+let checks = 0;
+const fails = [];
+const ok = (cond, what) => { checks++; if (!cond) { fails.push(what); console.log("FAIL " + what); } else console.log("ok   " + what); };
+
+// (a fake DOM: elements with children, textContent, onclick; innerHTML is a trap)
+function fakeDoc(metas = []) {
+  const mk = (tag) => {
+    const el = { tag, children: [], textContent: "", parent: null, disabled: false, hidden: false, attrs: {},
+      append(...cs) { for (const c of cs) { c.parent = el; el.children.push(c); } },
+      remove() { if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el); el.parent = null; },
+      setAttribute(k, v) { el.attrs[k] = v; } };
+    Object.defineProperty(el, "innerHTML", { set() { throw new Error("innerHTML used"); }, get() { return ""; } });
+    return el;
+  };
+  return { createElement: mk, querySelector: (sel) => (metas.includes(sel) ? {} : null) };
+}
+const all = (el) => [el, ...el.children.flatMap(all)];
+const byText = (root, t) => all(root).find((e) => e.tag === "button" && e.textContent === t);
+const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+
+// (a session as S2 gives it, with the agreed seams; `calls` records the order of what the bar asked)
+function session({ lapsed = false, lapseReason, reauth = "ok", signOutFails = false } = {}) {
+  const listeners = { authLapse: new Set(), reconnected: new Set(), signedOut: new Set() };
+  const calls = [];
+  const s = {
+    project: { title: "Lab <b>1</b>" }, account: { name: "Ada & Co" }, lapsed, lapseReason,
+    cocalcUrl: (p = "") => `https://cocalc.ai/projects/p/files/${p}`,
+    on(ev, cb) { listeners[ev].add(cb); return () => listeners[ev].delete(cb); },
+    reauth() { calls.push("reauth"); return reauth === "ok" ? Promise.resolve() : Promise.reject(Object.assign(new Error("closed"), { code: "AUTH_LAPSED" })); },
+    async signOut() { calls.push("signOut"); if (signOutFails) throw new Error("socket closed"); },
+  };
+  return { s, calls, emit: (ev, arg) => { for (const cb of [...listeners[ev]]) cb(arg); }, listeners };
+}
+const store = (calls, { unsynced = false, pushFails = null, dirtyAfterClear = false } = {}) => ({
+  dirty: false,
+  unsynced() { return this.dirty; },
+  async push() { calls.push("push"); if (pushFails) throw pushFails; },
+  async clearOrigin() { calls.push("clearOrigin"); if (unsynced) throw Object.assign(new Error("x"), { code: "UNSYNCED" }); if (dirtyAfterClear) this.dirty = true; },
+});
+
+// the entry is the page with the meta web/cocalc-entry.mts writes; the text is plan §5's, its names as given
+{
+  ok(isCocalcEntry(fakeDoc(['meta[name="sagebrush-entry"][content="cocalc"]'])) && !isCocalcEntry(fakeDoc()), "isCocalcEntry: the entry's meta, and only it");
+  const t = trustText("Lab 1", "Ada");
+  const tp = trustText("Lab 1", "Ada", { historyInProject: true });
+  ok(tp.startsWith("Files in CoCalc project Lab 1 · signed in as Ada. CoCalc can read these files; they are not end-to-end encrypted.") && tp.includes(".local/share/sagebrush; anyone with access to this project can read it."), "with the history kept in the project, the bar's text is plan §5's");
+  ok(t.startsWith("Files in CoCalc project Lab 1 · signed in as Ada.") && t.includes("in this browser on this computer, where anyone using this browser can read it; Sign out of Sagebrush deletes it.") && !t.includes(".local/share/sagebrush"), "until then it says the history is in this browser, never in the project");
+}
+{
+  const doc = fakeDoc(), root = doc.createElement("div"), { s } = session();
+  const bar = trustBar({ session: s, root, doc, path: "hw/lab1.ipynb" });
+  const [text, open] = bar.el.children;
+  ok(text.textContent.includes("project Lab <b>1</b> · signed in as Ada & Co."), "the project's title and the account's name are text (set with textContent; innerHTML would have thrown)");
+  ok(open.tag === "a" && open.href === "https://cocalc.ai/projects/p/files/hw/lab1.ipynb" && open.rel === "noopener noreferrer" && open.textContent === "Open in CoCalc", "Open in CoCalc: the open file in CoCalc, no opener, no referrer");
+  ok(bar.el.attrs.role === "region" && root.children[0] === bar.el, "the bar is a labelled region in its root");
+  ok(byText(bar.el, "Reconnect").hidden && all(bar.el).find((e) => e.className === "sb-trust-lapse").hidden, "no lapse: no lapse text, no Reconnect");
+}
+
+// Sign out of Sagebrush: push, then clear this origin's drafts, then the session; a refusal clears nothing
+{
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  let out = 0;
+  const bar = trustBar({ session: s, store: store(calls), root, doc, onSignedOut: () => out++ });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(calls.join(",") === "push,clearOrigin,signOut" && out === 1, `sign out: push, then clearOrigin, then signOut (${calls.join(",")})`);
+  ok(byText(bar.el, "Sign out of Sagebrush").hidden && /Signed out of Sagebrush on this computer/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "…then says so, and the button goes");
+}
+{
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  const bar = trustBar({ session: s, store: store(calls, { pushFails: Object.assign(new Error("offline"), { code: "OFFLINE" }) }), root, doc });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(calls.join(",") === "push" && /Not signed out: offline\. Nothing was cleared\./.test(st) && !byText(bar.el, "Sign out of Sagebrush").disabled, `a push that fails: nothing cleared, the session kept, the reason said (${calls.join(",")})`);
+}
+{
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  const bar = trustBar({ session: s, store: store(calls, { unsynced: true }), root, doc });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(calls.join(",") === "push,clearOrigin" && /not everything is saved to CoCalc yet\. Nothing was cleared\./.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "clearOrigin refusing UNSYNCED: the session is not signed out, and the bar says why");
+}
+{
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session({ signOutFails: true });
+  const bar = trustBar({ session: s, store: store(calls), root, doc });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(/socket closed\. This computer's drafts were cleared; try again to finish\./.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "the session's sign-out failing after the drafts went: said as it is, not as nothing cleared");
+}
+// with no notebook open, sign-out still clears the whole origin's drafts, refusing exactly as clearOrigin does (the
+// #5951 security review: earlier notebooks and other tabs leave entries in this origin's IndexedDB)
+const memKv = () => {
+  // (a signed-in origin: the session marker there, web/cocalc/drafts.js; entries() counts the drafts and copies only)
+  const m = new Map([[SESSION_MARKER, { at: 0 }]]);
+  return { m, entries: () => [...m.keys()].filter((k) => k !== SESSION_MARKER).length, get: async (k) => (m.has(k) ? structuredClone(m.get(k)) : undefined), put: async (k, v) => { m.set(k, structuredClone(v)); },
+    del: async (k) => { m.delete(k); }, keys: async (prefix) => [...m.keys()].filter((k) => k.startsWith(prefix)).sort() };
+};
+const NOW = 100 * DRAFT_EXPIRY_MS;
+const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", now: () => NOW });
+{
+  // (a leftover unsaved draft of another notebook: refused, the draft and the session kept)
+  const f = fakeSession({ files: { "a.ipynb": "{}" } });
+  const kv = memKv();
+  await kv.put(draftKey("p", "hw/other.ipynb", "tab9"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW - 1000 });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  trustBar({ session: f.session, drafts: originDrafts(kv), root, doc });
+  await byText(root, "Sign out of Sagebrush").onclick();
+  const st = all(root).find((e) => e.className === "sb-trust-status").textContent;
+  ok(!f.signedOut && kv.entries() === 1 && /isn't confirmed in CoCalc yet\. Copies not yet confirmed in CoCalc were kept/.test(st), "no notebook open, another notebook's unsaved draft left in this origin: refused, the draft and the session kept, the reason said");
+}
+{
+  // (only an expired draft left: cleared, then signed out; with the contract's fake, a later files call is AUTH_LAPSED)
+  const f = fakeSession({ files: { "a.ipynb": "{}" } });
+  const kv = memKv();
+  await kv.put(draftKey("p", "hw/old.ipynb", "tab1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW - DRAFT_EXPIRY_MS - 1 });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  trustBar({ session: f.session, drafts: originDrafts(kv), root, doc });
+  await byText(root, "Sign out of Sagebrush").onclick();
+  ok(kv.entries() === 0 && f.signedOut && await f.files.read("a.ipynb").then(() => "read", (e) => e.code) === "AUTH_LAPSED", "no notebook open, only an expired draft: the origin cleared, then signed out (a later files call is AUTH_LAPSED)");
+}
+
+// a lapsed sign-in: read at start and on the event; Reconnect only where it can help, called at once in the click
+{
+  ok(lapseFor("SID_DEAD").reconnect && !lapseFor("NOT_COLLABORATOR").reconnect && !lapseFor("EXAM_MODE").reconnect && !lapseFor("ARCHIVED").reconnect && lapseFor(undefined) === lapseFor("SID_DEAD"), "Reconnect for an ended sign-in only; not for a removed collaborator, exam mode or an archived project");
+  ok(/Restore the project in CoCalc/.test(lapseFor("ARCHIVED").text), "an archived project: restore it in CoCalc");
+}
+{
+  const doc = fakeDoc(), root = doc.createElement("div"), { s } = session({ lapsed: true, lapseReason: "EXAM_MODE" });
+  const bar = trustBar({ session: s, root, doc });
+  const lapse = all(bar.el).find((e) => e.className === "sb-trust-lapse");
+  ok(!lapse.hidden && /exam mode/.test(lapse.textContent) && byText(bar.el, "Reconnect").hidden, "a page opened already lapsed (exam mode): shown at once, no Reconnect");
+}
+{
+  const doc = fakeDoc(), root = doc.createElement("div"), h = session({ reauth: "refused" });
+  const bar = trustBar({ session: h.s, root, doc });
+  h.emit("authLapse", { reason: "SID_DEAD" });
+  const lapse = all(bar.el).find((e) => e.className === "sb-trust-lapse"), rc = byText(bar.el, "Reconnect");
+  ok(!lapse.hidden && !rc.hidden, "authLapse SID_DEAD: the lapse and Reconnect are shown");
+  const p = rc.onclick();
+  ok(h.calls.join(",") === "reauth", "Reconnect calls reauth() at once, before its handler awaits anything");
+  await p;
+  ok(!lapse.hidden && /Not reconnected/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "reauth refused: the bar stays as it was, and says it didn't reconnect");
+}
+{
+  const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+  const bar = trustBar({ session: h.s, root, doc });
+  h.emit("authLapse", { reason: "SID_DEAD" });
+  await byText(bar.el, "Reconnect").onclick();
+  ok(all(bar.el).find((e) => e.className === "sb-trust-lapse").hidden && byText(bar.el, "Reconnect").hidden, "reauth resolved: the lapse goes");
+  h.emit("authLapse", { reason: "NOT_COLLABORATOR" });
+  h.emit("reconnected");
+  ok(all(bar.el).find((e) => e.className === "sb-trust-lapse").hidden, "\"reconnected\" also clears a lapse");
+  bar.destroy();
+  ok(h.listeners.authLapse.size === 0 && h.listeners.reconnected.size === 0 && root.children.length === 0, "destroy: its listeners off, the bar removed");
+}
+
+// SEC C2 (#5926's review): the entry's origin, where the page token lives in sessionStorage, runs nothing a user wrote
+// as its own: every frame the notebook page makes is sandboxed to an opaque origin (allow-scripts, never
+// allow-same-origin). Each file's iframes are counted against its sandbox="allow-scripts" settings, so a new frame
+// without one fails here. The one exception is named: selftest-board.js frames Sagebrush's own board page for the
+// desktop app's self-test (never user content, and the board page isn't served on the entry, web/cocalc-entry.mts).
+const C2_EXEMPT = { "selftest-board.js": 1 };
+const frameAudit = (files) => files.flatMap(([f, src]) => {
+  const code = src.split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
+  const frames = (code.match(/createElement\(\s*["']iframe["']\s*\)|<iframe\b/g) ?? []).length;
+  const sandboxed = (code.match(/setAttribute\(\s*"sandbox",\s*"allow-scripts"\s*\)|\.sandbox\s*=\s*"allow-scripts"|sandbox="allow-scripts"/g) ?? []).length;
+  const bad = [];
+  if (/allow-same-origin/.test(code)) bad.push(`${f}: allow-same-origin`);
+  if (frames - (C2_EXEMPT[f] ?? 0) > sandboxed) bad.push(`${f}: ${frames} frame(s), ${sandboxed} sandboxed`);
+  return bad;
+});
+{
+  const dir = new URL("../notebook/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".js") && !f.startsWith("test-")).map((f) => [f, readFileSync(new URL(f, dir), "utf8")]);
+  const bad = frameAudit(files);
+  ok(bad.length === 0 && files.some(([f]) => f === "output-frames.js") && files.some(([f]) => f === "runner-worker.js"), `C2: every notebook frame is sandbox="allow-scripts" only, the self-test's own page excepted (${bad.join("; ") || "none bad"})`);
+  const fixture = [["extra.js", 'const a = document.createElement("iframe"); a.setAttribute("sandbox", "allow-scripts");\nconst b = document.createElement("iframe");']];
+  ok(frameAudit(fixture).length === 1 && frameAudit([["x.js", 'f.setAttribute("sandbox", "allow-scripts allow-same-origin")']]).length === 1, "…and the audit catches an added unsandboxed frame, or allow-same-origin");
+}
+
+// the review's findings (Codex round 1 at 2543b955)
+{
+  // (1) lapsed: sign-out refuses at once (nothing asked of the store), and a sign-out stuck saving never blocks Reconnect
+  const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+  const calls = h.calls;
+  const bar = trustBar({ session: h.s, store: store(calls), root, doc });
+  h.emit("authLapse", { reason: "SID_DEAD" });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(calls.length === 0 && /reconnect first/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "lapsed: Sign out refuses at once, asking to reconnect first; nothing pushed or cleared");
+  const doc2 = fakeDoc(), root2 = doc2.createElement("div"), h2 = session();
+  const stuck = { unsynced: () => true, push: () => new Promise(() => {}), clearOrigin: async () => {} };
+  const bar2 = trustBar({ session: h2.s, store: stuck, root: root2, doc: doc2 });
+  byText(bar2.el, "Sign out of Sagebrush").onclick();
+  h2.emit("authLapse", { reason: "SID_DEAD" });
+  byText(bar2.el, "Reconnect").onclick();
+  ok(h2.calls.includes("reauth"), "a sign-out waiting on a save that can't finish: Reconnect still calls reauth()");
+}
+{
+  // (2) an edit typed while the drafts were being cleared: refused before the session goes
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  const bar = trustBar({ session: s, store: store(calls, { dirtyAfterClear: true }), root, doc });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(calls.join(",") === "push,clearOrigin" && /not everything is saved to CoCalc yet\. This computer's drafts were cleared; try again to finish\./.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "an edit during the clearing: not signed out, said as it is");
+}
+{
+  // (3) another tab keeps a fresh draft after the keys were read: checked again, refused, the draft and session kept
+  const f = fakeSession({ files: { "a.ipynb": "{}" } });
+  const kv = memKv();
+  await kv.put(draftKey("p", "hw/old.ipynb", "tab1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW - DRAFT_EXPIRY_MS - 1 });
+  const d = originDrafts(kv);
+  const clearAll = d.clearAll.bind(d);
+  d.clearAll = async (p) => { const n = await clearAll(p); await kv.put(draftKey("p", "hw/new.ipynb", "tab2"), { kind: "draft", doc: { cells: [] }, baseSha: "y", editGen: 1, time: NOW }); return n; };
+  const doc = fakeDoc(), root = doc.createElement("div");
+  trustBar({ session: f.session, drafts: d, clearLocal: async () => {}, root, doc });
+  await byText(root, "Sign out of Sagebrush").onclick();
+  ok(!f.signedOut && kv.entries() === 1 && [...kv.m.keys()].some((k) => k.includes("hw/new.ipynb")), "a second tab's draft written after the keys were read: kept, and sign-out refused");
+}
+{
+  // (4) the local history is deleted before the session goes; a tab holding it open refuses sign-out
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  trustBar({ session: s, store: store(calls), clearLocal: async () => { calls.push("clearLocal"); }, root, doc });
+  await byText(root, "Sign out of Sagebrush").onclick();
+  ok(calls.join(",") === "push,clearOrigin,clearLocal,signOut", `the local history deleted after the drafts, before the session (${calls.join(",")})`);
+  const doc2 = fakeDoc(), root2 = doc2.createElement("div"), h2 = session();
+  trustBar({ session: h2.s, store: store(h2.calls), clearLocal: async () => { throw Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY" }); }, root: root2, doc: doc2 });
+  await byText(root2, "Sign out of Sagebrush").onclick();
+  ok(!h2.calls.includes("signOut") && /history isn't deleted yet \(another Sagebrush tab of this project may still have it open\)\. This computer's drafts were cleared\. Its history will finish deleting once no other tab has it open \(keep this tab open, or try again to finish\)\./.test(all(root2).find((e) => e.className === "sb-trust-status").textContent), "the history held open by another tab: not signed out, said why");
+  // (deleteLocalHistory: each database deleted; one blocked past the wait rejects LOCAL_HISTORY_BUSY)
+  const asked = [];
+  const idb = (block) => ({ deleteDatabase(name) { asked.push(name); const r = {}; setTimeout(() => (block && name === "sagebrush-history" ? r.onblocked?.() : r.onsuccess?.()), 1); return r; } });
+  await deleteLocalHistory(idb(false), LOCAL_HISTORY_DBS, 50);
+  ok(asked.join(",") === "sagebrush-history,sagebrush-board-history", "deleteLocalHistory deletes the history databases, and only them");
+  ok(await deleteLocalHistory(idb(true), LOCAL_HISTORY_DBS, 30).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_BUSY", "…and a database still held open past the wait is LOCAL_HISTORY_BUSY");
+  // (#6698: a refusal carries how the deletion still asked for ends; the trust bar corrects its words if it fails late)
+  {
+    const lateIdb = (outcome) => ({ deleteDatabase() { const r = {}; setTimeout(() => (outcome === "fail" ? r.onerror?.() : r.onsuccess?.()), 60); return r; } });
+    const ef = await deleteLocalHistory(lateIdb("fail"), LOCAL_HISTORY_DBS, 20).then(() => null, (e) => e);
+    ok(ef?.code === "LOCAL_HISTORY_BUSY" && (await ef.late) === "failed", "…a deletion that fails after the wait: refused BUSY, and its late end says failed");
+    const eo = await deleteLocalHistory(lateIdb("ok"), LOCAL_HISTORY_DBS, 20).then(() => null, (e) => e);
+    ok(eo?.code === "LOCAL_HISTORY_BUSY" && (await eo.late) === "deleted", "…and one that finishes after the wait: its late end says deleted");
+    const quick = { deleteDatabase(name) { const r = {}; setTimeout(() => (name === "sagebrush-history" ? r.onerror?.() : undefined), 1); return r; } };
+    ok(await deleteLocalHistory(quick, LOCAL_HISTORY_DBS, 500).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_FAILED", "…an error within the wait is FAILED at once, whatever the other deletion is doing");
+    // (#6698 r2: one deletion failing late while another still waits: "failed" at once, not when the other ends)
+    {
+      const reqs = {};
+      const held = { deleteDatabase(name) { const r = {}; reqs[name] = r; return r; } };
+      const e = await deleteLocalHistory(held, LOCAL_HISTORY_DBS, 20).then(() => null, (x) => x);
+      let end = null; e?.late?.then((r) => (end = r));
+      reqs["sagebrush-history"].onerror();
+      await new Promise((r) => setTimeout(r, 0));
+      ok(e?.code === "LOCAL_HISTORY_BUSY" && end === "failed", "…one deletion failing after the wait while another is still held: its late end is failed at once", end);
+    }
+    const throws = { deleteDatabase() { throw new DOMException("denied", "SecurityError"); } };
+    const t0 = Date.now();
+    ok(await deleteLocalHistory(throws, LOCAL_HISTORY_DBS, 500).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_FAILED" && Date.now() - t0 < 400, "…a request the browser refuses outright (it throws): FAILED at once, not BUSY after the wait");
+    for (const [outcome, expect] of [["failed", /^Not signed out: this computer's Sagebrush history couldn't be deleted\. This computer's drafts were cleared; try again to finish\.$/], ["deleted", /Its history will finish deleting/]]) {
+      const d3 = fakeDoc(), r3 = d3.createElement("div"), h3 = session();
+      let end; const late = new Promise((res) => (end = res));
+      trustBar({ session: h3.s, store: store(h3.calls), clearLocal: async () => { throw Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY", late }); }, root: r3, doc: d3 });
+      await byText(r3, "Sign out of Sagebrush").onclick();
+      end(outcome); await new Promise((res) => setTimeout(res, 0));
+      ok(expect.test(all(r3).find((e) => e.className === "sb-trust-status").textContent), `…the status after a late "${outcome}": ${outcome === "failed" ? "corrected to say the history couldn't be deleted" : "left as it was"}`);
+    }
+  }
+  // (#6698 r2: an earlier attempt's late failure never overwrites a retry's status, even with the same words)
+  {
+    const d4 = fakeDoc(), r4 = d4.createElement("div"), h4 = session();
+    const lates = [];
+    trustBar({ session: h4.s, store: store(h4.calls), clearLocal: async () => { let end; const late = new Promise((res) => (end = res)); lates.push(end); throw Object.assign(new Error("this computer's history isn't deleted yet (another Sagebrush tab of this project may still have it open)"), { code: "LOCAL_HISTORY_BUSY", late }); }, root: r4, doc: d4 });
+    await byText(r4, "Sign out of Sagebrush").onclick();
+    await byText(r4, "Sign out of Sagebrush").onclick();
+    lates[0]("failed"); lates[1]("deleted");
+    await new Promise((res) => setTimeout(res, 0));
+    ok(lates.length === 2 && /Its history will finish deleting/.test(all(r4).find((e) => e.className === "sb-trust-status").textContent), "…an earlier attempt's late failure leaves a retry's status as it was");
+  }
+  // (#6461: a tab the browser froze holds its connection and the browser never says "blocked": the wait still ends)
+  const silent = { deleteDatabase() { return {}; } };
+  const t0 = Date.now();
+  ok(await deleteLocalHistory(silent, LOCAL_HISTORY_DBS, 40).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_BUSY" && Date.now() - t0 < 1000, "…and a deletion the browser never answers (a frozen tab holding it, no \"blocked\"): LOCAL_HISTORY_BUSY after the wait, never a hang");
+  // (…and the wait itself, as shipped, not too short: a tab that lets go 1.5 s in, inside it, is not refused)
+  const late = { deleteDatabase() { const r = {}; setTimeout(() => r.onsuccess?.(), 1500); return r; } };
+  ok(LOCAL_HISTORY_WAIT_MS >= 5000 && await deleteLocalHistory(late).then(() => "ok", (e) => e.code) === "ok", `…and with the shipped wait (${LOCAL_HISTORY_WAIT_MS} ms), a deletion answered 1.5 s in is done, not refused early`);
+}
+{
+  // (5) an archived project as the service names it; an unknown or inherited name is an ended sign-in
+  ok(lapseFor("PROJECT_ARCHIVED") === lapseFor("ARCHIVED") && lapseFor("constructor") === lapseFor("SID_DEAD") && lapseFor("toString") === lapseFor("SID_DEAD"), "PROJECT_ARCHIVED is archived; constructor and toString are not table entries");
+  const doc = fakeDoc(), root = doc.createElement("div"), h = session({ lapsed: true, lapseReason: "PROJECT_ARCHIVED" });
+  const bar = trustBar({ session: h.s, root, doc });
+  ok(/Restore the project in CoCalc/.test(all(bar.el).find((e) => e.className === "sb-trust-lapse").textContent) && byText(bar.el, "Reconnect").hidden, "PROJECT_ARCHIVED at start: restore instructions, no Reconnect");
+}
+{
+  // (6) the clearing failing partway: said as possibly partial, never as nothing cleared
+  const f = fakeSession({ files: { "a.ipynb": "{}" } });
+  const d = { unconfirmed: async () => false, clearAll: async () => { throw new Error("the transaction was aborted"); } };
+  const doc = fakeDoc(), root = doc.createElement("div");
+  trustBar({ session: f.session, drafts: d, clearLocal: async () => {}, root, doc });
+  await byText(root, "Sign out of Sagebrush").onclick();
+  ok(!f.signedOut && /aborted\. Some of this computer's drafts may have been cleared; the rest were kept\./.test(all(root).find((e) => e.className === "sb-trust-status").textContent), "the clearing failing partway: not signed out, and not said as nothing cleared");
+}
+{
+  // (7) the page's callback throwing after a done sign-out: still shown as signed out
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  trustBar({ session: s, store: store(calls), clearLocal: async () => {}, root, doc, onSignedOut: () => { throw new Error("page broke"); } });
+  await byText(root, "Sign out of Sagebrush").onclick();
+  ok(calls.at(-1) === "signOut" && /^Signed out of Sagebrush/.test(all(root).find((e) => e.className === "sb-trust-status").textContent), "onSignedOut throwing: the bar still says signed out");
+}
+
+// the final review's findings (Codex at a2be02df)
+{
+  // (1) a second tab keeps a draft while the local history is being deleted: refused, the draft and session kept
+  for (const withStore of [false, true]) {
+    const f = fakeSession({ files: { "a.ipynb": "{}" } });
+    const kv = memKv();
+    const d = originDrafts(kv);
+    const calls = [];
+    const st = withStore ? { ...store(calls), drafts: d, placement: () => "p1" } : null;
+    const late = new Drafts({ kv, project: "p", path: "hw/late.ipynb", tab: "tab3", now: () => NOW });
+    const clearLocal = async () => { await late.writeDraft({ cells: [] }, "z", 1); };
+    const doc = fakeDoc(), root = doc.createElement("div");
+    trustBar({ session: f.session, store: st, drafts: withStore ? null : d, clearLocal, root, doc });
+    await byText(root, "Sign out of Sagebrush").onclick();
+    ok(!f.signedOut && kv.entries() === 1 && /Copies not yet confirmed in CoCalc were kept/.test(all(root).find((e) => e.className === "sb-trust-status").textContent), `a draft another tab kept during the history's deletion (${withStore ? "a notebook open" : "none open"}): refused, the draft and session kept`);
+    await settle();
+    ok(kv.m.has(SESSION_MARKER) && kv.m.get(SESSION_MARKER).out === undefined, `…and refused, the session marker is back, so drafts are kept again (${withStore ? "a notebook open" : "none open"})`);
+  }
+}
+{
+  // (2) access revoked while a save is in flight: the attempt ends at once, refused, Sign out usable again
+  const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+  const stuck = { unsynced: () => true, push: () => new Promise(() => {}), clearOrigin: async () => {} };
+  const bar = trustBar({ session: h.s, store: stuck, root, doc });
+  const p = byText(bar.el, "Sign out of Sagebrush").onclick();
+  await settle();
+  h.emit("authLapse", { reason: "NOT_COLLABORATOR" });
+  const done = await Promise.race([p.then(() => "done"), new Promise((r) => setTimeout(() => r("pending"), 200))]);
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(done === "done" && /lapsed while saving\. Nothing was cleared\./.test(st) && !byText(bar.el, "Sign out of Sagebrush").disabled && byText(bar.el, "Reconnect").hidden && !h.calls.includes("signOut"), `a lapse while the save waits: the sign-out ends, refused (${done}; ${st.slice(0, 80)})`);
+}
+{
+  // (backlog) a lapse after a done sign-out changes nothing; an older Reconnect never hides a newer lapse
+  const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+  const bar = trustBar({ session: h.s, store: store(h.calls), clearLocal: async () => {}, root, doc });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  h.emit("authLapse", { reason: "SID_DEAD" });
+  ok(byText(bar.el, "Reconnect").hidden && /^Signed out of Sagebrush/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "after sign-out, a late lapse shows no Reconnect, and the bar stays signed out");
+  const doc2 = fakeDoc(), root2 = doc2.createElement("div"), h2 = session();
+  let resolve;
+  h2.s.reauth = () => { h2.calls.push("reauth"); return new Promise((r) => { resolve = r; }); };
+  const bar2 = trustBar({ session: h2.s, root: root2, doc: doc2 });
+  h2.emit("authLapse", { reason: "SID_DEAD" });
+  const rp = byText(bar2.el, "Reconnect").onclick();
+  h2.emit("reconnected");
+  h2.emit("authLapse", { reason: "PROJECT_ARCHIVED" });
+  resolve();
+  await rp;
+  ok(/Restore the project in CoCalc/.test(all(bar2.el).find((e) => e.className === "sb-trust-lapse").textContent), "an older Reconnect resolving never hides a newer archive warning");
+}
+
+// #5969: a sign-in that can't come back offers Download and a discarding sign-out, asked twice; it deletes everything
+{
+  const h = session();
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const kv = memKv();
+  await kv.put(draftKey("p", "hw/a.ipynb", "t1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW });
+  await kv.put(draftKey("p", "hw/a.ipynb", "t1") + "~recovery", { kind: "recovery", doc: { cells: [] }, savedSha: "y", savedAt: NOW, placementAtSave: "p1", placementChangedAt: null, confirmations: [] });
+  let downloads = 0, out = 0;
+  const bar = trustBar({ session: h.s, drafts: originDrafts(kv), clearLocal: async () => { h.calls.push("clearLocal"); }, root, doc, onDownload: () => downloads++, onSignedOut: () => out++ });
+  const discard = byText(bar.el, "Sign out and discard what isn't saved"), download = byText(bar.el, "Download this notebook");
+  ok(discard.hidden && download.hidden, "no lapse: neither Download nor the discarding sign-out is offered");
+  h.emit("authLapse", { reason: "SID_DEAD" });
+  // (coordinator ruling at 68d91787: never Reconnect alone)
+  ok(!discard.hidden && !download.hidden && !byText(bar.el, "Reconnect").hidden, "an ended sign-in (Reconnect can help): Download and the discarding sign-out offered beside Reconnect");
+  h.emit("authLapse", { reason: "NOT_COLLABORATOR" });
+  ok(!discard.hidden && !download.hidden, "no longer a collaborator: Download and the discarding sign-out are offered");
+  download.onclick();
+  ok(downloads === 1, "Download calls the page's download");
+  await discard.onclick();
+  ok(kv.entries() === 2 && !h.calls.includes("signOut") && /Click again/.test(discard.textContent), "the first click only asks again: nothing deleted, still signed in");
+  await discard.onclick();
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(kv.entries() === 0 && h.calls.join(",") === "clearLocal,signOut" && out === 1, `the second click: every draft and copy deleted (unconfirmed too), the history, then the session (${h.calls.join(",")})`);
+  ok(/notebooks kept only in this browser's own workspace stay on this computer/.test(st) && discard.hidden && download.hidden, "…and the bar says the local workspace stays, the buttons gone");
+}
+{
+  // (exam mode and an archived project offer it too; a reconnect disarms and hides it; no page download: not offered)
+  const h = session({ lapsed: true, lapseReason: "EXAM_MODE" });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const bar = trustBar({ session: h.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root, doc });
+  const discard = byText(bar.el, "Sign out and discard what isn't saved"), download = byText(bar.el, "Download this notebook");
+  ok(!discard.hidden && download.hidden, "exam mode at start: the discarding sign-out offered; Download not, with no page download");
+  await discard.onclick();
+  h.emit("reconnected");
+  ok(discard.hidden && discard.textContent === "Sign out and discard what isn't saved" && !h.calls.includes("signOut"), "a reconnect hides it and takes back the first click");
+  h.emit("authLapse", { reason: "PROJECT_ARCHIVED" });
+  ok(!discard.hidden, "an archived project offers it");
+}
+
+// (Codex at 7b99dffc) a draft written while the history is deleted is discarded too; drafts go before the history;
+// two discards at once count each entry once
+{
+  const h = session({ lapsed: true, lapseReason: "NOT_COLLABORATOR" });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const kv = memKv();
+  await kv.put(draftKey("p", "hw/a.ipynb", "t1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW });
+  let draftsWhenHistory = -1;
+  const other = new Drafts({ kv, project: "p", path: "hw/b.ipynb", tab: "t2", now: () => NOW });
+  let otherWrite = null;
+  const clearLocal = async () => { draftsWhenHistory = kv.entries(); otherWrite = await other.writeDraft({ cells: [] }, "y", 1).then(() => "kept", (e) => e.code); };
+  const bar = trustBar({ session: h.s, drafts: originDrafts(kv), clearLocal, root, doc });
+  const discard = byText(bar.el, "Sign out and discard what isn't saved");
+  await discard.onclick(); await discard.onclick();
+  ok(draftsWhenHistory === 0, "the drafts are discarded before the history is deleted");
+  ok(otherWrite === "SIGNED_OUT" && kv.entries() === 0 && h.calls.includes("signOut"), "a draft another notebook tries to keep while the history goes: refused (the marker went first), then signed out");
+  const kv2 = memKv();
+  kv2.update = async (k, f) => { const r = f(kv2.m.get(k)); if (r === null) kv2.m.delete(k); else if (r !== undefined) kv2.m.set(k, r); };
+  await kv2.put(draftKey("p", "hw/a.ipynb", "t1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW });
+  const [n1, n2] = await Promise.all([originDrafts(kv2).discardAll(), originDrafts(kv2).discardAll()]);
+  ok(n1 + n2 === 1 && kv2.entries() === 0, `two discards at once count the one entry once (${n1} + ${n2})`);
+}
+
+// (coordinator ruling at 0b01a3f0) the session marker goes first, so after it no tab keeps a draft, and one scan finds
+// all there is; nothing touches storage after the session goes
+{
+  // (two tabs: the other keeps a draft just before the marker goes (found by the scan), and tries again while the
+  //  history goes and while the session goes (refused); the bar says done with no draft left)
+  const h = session({ lapsed: true, lapseReason: "NOT_COLLABORATOR" });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const kv = memKv();
+  const d = originDrafts(kv), other = new Drafts({ kv, project: "p", path: "hw/z.ipynb", tab: "t2", now: () => NOW });
+  const tries = [];
+  const save = async () => tries.push(await other.writeDraft({ cells: [] }, "z", tries.length + 1).then(() => "kept", (e) => e.code));
+  const end = d.endSession.bind(d);
+  d.endSession = async () => { await save(); return end(); };
+  h.s.signOut = async () => { await save(); h.calls.push("signOut"); };
+  const bar = trustBar({ session: h.s, drafts: d, clearLocal: save, root, doc });
+  const discard = byText(bar.el, "Sign out and discard what isn't saved");
+  await discard.onclick(); await discard.onclick();
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(tries.join() === "kept,SIGNED_OUT,SIGNED_OUT" && kv.entries() === 0 && kv.m.get(SESSION_MARKER)?.out !== undefined && /^Signed out of Sagebrush on this computer/.test(st), `two tabs: a draft kept before the marker went is discarded by the one scan, every later one refused; signed out, no draft left (${tries})`);
+}
+{
+  // (an autosave the other tab queued before sign-out, run after the bar says done: refused, nothing left)
+  const h = session({ lapsed: true, lapseReason: "NOT_COLLABORATOR" });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const kv = memKv();
+  const other = new Drafts({ kv, project: "p", path: "hw/z.ipynb", tab: "t2", now: () => NOW });
+  let release; const slow = other.run(() => new Promise((r) => (release = r)));
+  const queued = other.writeDraft({ cells: [] }, "z", 1).then(() => "kept", (e) => e.code);
+  let called = 0;
+  const bar = trustBar({ session: h.s, drafts: originDrafts(kv), clearLocal: async () => {}, root, doc, onSignedOut: () => called++ });
+  const discard = byText(bar.el, "Sign out and discard what isn't saved");
+  await discard.onclick(); await discard.onclick();
+  const done = /^Signed out of Sagebrush on this computer/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent);
+  release(); await slow;
+  ok(done && called === 1 && (await queued) === "SIGNED_OUT" && kv.entries() === 0, "an autosave queued before sign-out, run after it is done: refused, no draft left");
+}
+{
+  // (storage failing after the session went: nothing there touches it, so the bar says signed out and the page's
+  //  callback runs; storage failing before: not signed out, the session kept, and the marker back)
+  const h = session({ lapsed: true, lapseReason: "NOT_COLLABORATOR" });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const kv = memKv();
+  let broken = false, called = 0;
+  for (const m of ["get", "put", "del", "keys"]) { const f = kv[m]; kv[m] = async (...a) => { if (broken) throw Object.assign(new Error("The database connection is closing."), { name: "InvalidStateError" }); return f(...a); }; }
+  h.s.signOut = async () => { h.calls.push("signOut"); broken = true; };
+  const bar = trustBar({ session: h.s, drafts: originDrafts(kv), clearLocal: async () => {}, root, doc, onSignedOut: () => called++ });
+  const discard = byText(bar.el, "Sign out and discard what isn't saved");
+  await discard.onclick(); await discard.onclick();
+  ok(/^Signed out of Sagebrush on this computer/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent) && called === 1, "storage failing once the session went: signed out, the page's callback run");
+  const h2 = session({ lapsed: true, lapseReason: "NOT_COLLABORATOR" });
+  const kv2 = memKv(), root2 = doc.createElement("div");
+  await kv2.put(draftKey("p", "hw/a.ipynb", "t1"), { kind: "draft", doc: { cells: [] }, baseSha: "x", editGen: 1, time: NOW });
+  const keys = kv2.keys; kv2.keys = async () => { throw Object.assign(new Error("The database connection is closing."), { name: "InvalidStateError" }); };
+  const bar2 = trustBar({ session: h2.s, drafts: originDrafts(kv2), clearLocal: async () => {}, root: root2, doc });
+  const discard2 = byText(bar2.el, "Sign out and discard what isn't saved");
+  await discard2.onclick(); await discard2.onclick(); await settle();
+  kv2.keys = keys;
+  ok(!h2.calls.includes("signOut") && /^Not signed out/.test(all(bar2.el).find((e) => e.className === "sb-trust-status").textContent) && kv2.m.get(SESSION_MARKER)?.out === undefined && kv2.m.has(SESSION_MARKER), "storage failing before the session went: not signed out, the session kept, the marker back");
+}
+
+// (coordinator ruling at 68d91787) the editor's own edits, autosave still to run, flushed before sign-out decides
+{
+  // (signed in, an edit whose autosave hasn't run: flushed, refused (it can't be saved), sign-out refused and the way
+  //  out offered; nothing pushed, cleared or signed out)
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  let flushed = 0;
+  const bar = trustBar({ session: s, store: store(calls), clearLocal: async () => { calls.push("clearLocal"); }, root, doc, onDownload: () => {},
+    flushEdits: async () => { flushed++; throw new Error("not saved: read-only here"); } });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(flushed === 1 && calls.length === 0 && /^Not signed out: this notebook has changes not saved to CoCalc yet\. Download it to keep them, or sign out and discard them\. Nothing was cleared\./.test(st) && !byText(bar.el, "Sign out and discard what isn't saved").hidden && !byText(bar.el, "Download this notebook").hidden, `an edit still waiting for autosave: flushed first, sign-out refused, Download and discard offered, nothing done (${st})`);
+}
+{
+  // (a flush that never answers: taken as unsaved after the wait, never as saved)
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  const bar = trustBar({ session: s, store: store(calls), clearLocal: async () => {}, root, doc, flushEdits: () => new Promise(() => {}) });
+  const t0 = Date.now();
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(calls.length === 0 && Date.now() - t0 >= 2900 && Date.now() - t0 < 4500 && /^Not signed out/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "a flush that never answers: unsaved after the wait (3 s, no longer), not signed out");
+}
+{
+  // (lapsed, with an edit not saved: Download and discard offered beside Reconnect, the lapse said; nothing else done)
+  const h = session({ lapsed: true, lapseReason: "SID_DEAD" });
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const bar = trustBar({ session: h.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root, doc, onDownload: () => {}, flushEdits: async () => { throw new Error("not saved: read-only here"); } });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  const st = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(/^Not signed out: your CoCalc sign-in lapsed, and this notebook has changes not saved to CoCalc\. Reconnect, or Download/.test(st) && !byText(bar.el, "Reconnect").hidden && !byText(bar.el, "Sign out and discard what isn't saved").hidden && !byText(bar.el, "Download this notebook").hidden && !h.calls.includes("signOut"), `lapsed with an unsaved edit: Reconnect, Download and discard offered (${st.slice(0, 70)})`);
+  const h2 = session({ lapsed: true, lapseReason: "SID_DEAD" });
+  const root2 = doc.createElement("div");
+  const bar2 = trustBar({ session: h2.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root: root2, doc, flushEdits: async () => {} });
+  await byText(bar2.el, "Sign out of Sagebrush").onclick();
+  ok(/^Not signed out: reconnect first/.test(all(bar2.el).find((e) => e.className === "sb-trust-status").textContent), "lapsed with nothing unsaved: reconnect first, as before");
+}
+
+// (coordinator ruling at 805b2deb) the editor locked from the click until sign-out is refused (unlocked) or done
+{
+  // (refused: locked, then unlocked; the flush ran while locked)
+  const doc = fakeDoc(), root = doc.createElement("div"), { s, calls } = session();
+  const locks = [];
+  let lockedAtFlush = null;
+  const bar = trustBar({ session: s, store: store(calls), clearLocal: async () => {}, root, doc, lockEdits: (on) => locks.push(on),
+    flushEdits: async () => { lockedAtFlush = locks.at(-1); throw new Error("not saved: read-only here"); } });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(locks.join() === "true,false" && lockedAtFlush === true, `a refused sign-out: the editor locked from the click (the flush ran locked), unlocked when refused (${locks})`);
+  // (done: locked, never unlocked; the page goes)
+  const s2 = session(), locks2 = [], root2 = doc.createElement("div");
+  const bar2 = trustBar({ session: s2.s, store: store(s2.calls), clearLocal: async () => {}, root: root2, doc, lockEdits: (on) => locks2.push(on), flushEdits: async () => {} });
+  await byText(bar2.el, "Sign out of Sagebrush").onclick();
+  ok(locks2.join() === "true" && s2.calls.at(-1) === "signOut", `a done sign-out: locked from the click, never unlocked (${locks2})`);
+}
+{
+  // (the discard: locked from the confirming click; refused, unlocked; done, locked)
+  for (const fail of [true, false]) {
+    const h = session({ lapsed: true, lapseReason: "NOT_COLLABORATOR" });
+    const doc = fakeDoc(), root = doc.createElement("div"), locks = [];
+    if (fail) h.s.signOut = async () => { throw new Error("hub down"); };
+    const bar = trustBar({ session: h.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root, doc, lockEdits: (on) => locks.push(on) });
+    const discard = byText(bar.el, "Sign out and discard what isn't saved");
+    await discard.onclick();
+    const afterFirst = locks.join();
+    await discard.onclick();
+    ok(afterFirst === "" && locks.join() === (fail ? "true,false" : "true"), `the discard ${fail ? "refused: locked, then unlocked" : "done: locked, never unlocked"}; the first click locks nothing (${locks})`);
+  }
+  // (lapsed: locked while it decides, then unlocked: nothing was done)
+  const h = session({ lapsed: true, lapseReason: "SID_DEAD" }), locks = [];
+  const doc = fakeDoc(), root = doc.createElement("div");
+  const bar = trustBar({ session: h.s, drafts: originDrafts(memKv()), clearLocal: async () => {}, root, doc, lockEdits: (on) => locks.push(on), flushEdits: async () => {} });
+  await byText(bar.el, "Sign out of Sagebrush").onclick();
+  ok(locks.join() === "true,false", `lapsed: locked while it decides, unlocked after (${locks})`);
+}
+
+// #6318: signed out by another of the project's tabs
+{
+  // (nothing unsaved: this tab signed out too; its store closed, the page told once, the editor locked)
+  const h = session(), doc = fakeDoc(), root = doc.createElement("div"), locks = [];
+  let closed = 0, out = 0;
+  const st = { ...store(h.calls), close() { closed++; } };
+  const bar = trustBar({ session: h.s, store: st, clearLocal: async () => {}, root, doc, onSignedOut: () => out++, lockEdits: (on) => locks.push(on), flushEdits: async () => {} });
+  h.emit("signedOut", { elsewhere: true }); await settle();
+  const t = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  ok(/^Signed out of Sagebrush in another tab of this project/.test(t) && out === 1 && closed === 1 && locks.join() === "true" && byText(bar.el, "Sign out of Sagebrush").hidden, `another tab's sign-out, nothing unsaved here: signed out too, the store closed, the page told (${t.slice(0, 60)})`);
+  h.emit("signedOut", { elsewhere: true }); h.emit("authLapse", { reason: "SID_DEAD" }); await settle();
+  ok(out === 1 && /^Signed out of Sagebrush in another tab/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "…and nothing after changes it (told once)");
+}
+{
+  // (edits not saved here: kept, the editor locked, Download and the confirmed discard offered; the page not told
+  //  until the discard is confirmed)
+  const h = session(), doc = fakeDoc(), root = doc.createElement("div"), locks = [];
+  let out = 0, downloads = 0;
+  const kv = memKv();
+  const bar = trustBar({ session: h.s, drafts: originDrafts(kv), clearLocal: async () => {}, root, doc, onSignedOut: () => out++, onDownload: () => downloads++, lockEdits: (on) => locks.push(on),
+    flushEdits: async () => { throw new Error("not saved: read-only here"); } });
+  h.emit("signedOut", { elsewhere: true }); await settle();
+  const t = all(bar.el).find((e) => e.className === "sb-trust-status").textContent;
+  const discard = byText(bar.el, "Sign out and discard what isn't saved"), dl = byText(bar.el, "Download this notebook");
+  ok(/^Signed out of Sagebrush in another tab of this project\. This notebook has changes not saved to CoCalc: Download it to keep them, or discard them\./.test(t) && out === 0 && !discard.hidden && !dl.hidden && locks.join() === "true", `another tab's sign-out with edits not saved here: kept, locked, Download and discard offered, the page not told (${t.slice(0, 70)})`);
+  dl.onclick();
+  await discard.onclick();
+  ok(downloads === 1 && out === 0, "…Download gives the page's copy; one click on discard changes nothing");
+  await discard.onclick();
+  ok(out === 1 && /^Signed out of Sagebrush on this computer/.test(all(bar.el).find((e) => e.className === "sb-trust-status").textContent), "…the confirmed discard: the page told, signed out");
+}
+
+await settle();
+console.log(fails.length ? `${fails.length} of ${checks} failed` : `${checks}/${checks} passed`);
+process.exit(fails.length ? 1 : 0);

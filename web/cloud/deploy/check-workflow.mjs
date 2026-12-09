@@ -21,6 +21,8 @@
 //   - no R2 credential and no engine publisher anywhere (the deploy publishes nothing); deploy checks the engine's
 //     presence and DEV's prior state before cf deploy, and recovers on failure() || cancelled();
 //   - plan doesn't run in token-check mode;
+//   - the input ack_version, declared once (type string, default ""), reaches only plan's decision step, as ACK_VERSION
+//     (gates.mjs and dev-state.mjs prior check it);
 //   - the input adopt_run reaches only plan's decision step, as ADOPT_RUN, with MODE beside it (gates.mjs refuses it unless
 //     a person's dispatch in mode deploy with resume);
 //   - the keys Worker (keys-dev) is fail-safe (checkKeysJob): a job of its own, only after the site's deploy job
@@ -36,7 +38,8 @@
 //     RUNNER_ALLOWED may leave a fixed GitHub-hosted image (runs-on: ubuntu-<version>), and each of them holds nothing:
 //     no environment, no secret, every permission read or none (comments stripped; any other form refused), and no
 //     sudo, docker, service or container.
-// The PROD workflow, cloud-prod.yml, is checked by checkProd (below) on every run of the CLI.
+// The PROD workflow, cloud-prod.yml, is checked by checkProd (below) on every run of the CLI, and the DEV rollback
+// workflow, cloud-dev-rollback.yml, by checkRollback.
 //   node web/cloud/deploy/check-workflow.mjs [workflow.yml]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
@@ -160,6 +163,13 @@ export function check(text, { enabled = false } = {}) {
   let de = ds + 1; while (ds >= 0 && de < pj.length && !/^ {6}- /.test(pj[de]) && !/^ {4}\S/.test(pj[de])) de++;
   const decisionStep = ds < 0 ? [] : pj.slice(ds, de);
   if (lines.filter((l) => /inputs\.adopt_run\b|\bADOPT_RUN\b/.test(l)).length !== 1 || lines.filter((l) => /^\s+MODE:/.test(l)).length !== 1 || !decisionStep.includes(ADOPT) || !decisionStep.includes(MODE)) fail("adopt_run doesn't reach exactly plan's decision step (ADOPT_RUN, with MODE beside it, nowhere else)");
+  // (ack_version: likewise one env entry of plan's decision step only; the decision carries it to dev-state.mjs prior)
+  if (lines.filter((l) => /inputs\.ack_version\b|\bACK_VERSION\b/.test(l)).length !== 1 || !decisionStep.includes("          ACK_VERSION: ${{ inputs.ack_version }}")) fail("ack_version doesn't reach exactly plan's decision step (ACK_VERSION, nowhere else)");
+  // (and its declaration: a dispatch input of type string whose default is empty, so a blank dispatch acknowledges nothing)
+  const av = lines.flatMap((l, i) => (/^ {6}ack_version:$/.test(l) ? [i] : []));
+  let ae = av[0] + 1; while (av.length === 1 && ae < lines.length && /^ {8}/.test(lines[ae])) ae++;
+  const decl = av.length === 1 ? lines.slice(av[0] + 1, ae).filter((l) => !/^ {8}description: /.test(l)) : null;
+  if (!decl || decl.join("\n") !== '        type: string\n        default: ""') fail('ack_version isn\'t declared once as a dispatch input, type string, default ""');
   if (!/^ {4}needs: \[plan, build\]$/m.test(dj.join("\n"))) fail("deploy doesn't need build (whose build-release.sh writes the release it gates)");
   // (DEV's D1 migrations: after the prior state and the write-ahead attempt, before cf deploy; migrations_applied
   // reaches only plan's decision (ACK) and this step (MIGRATIONS))
@@ -459,6 +469,89 @@ export function runnerPolicy(text, allowed) {
   return problems;
 }
 
+// The DEV rollback workflow, cloud-dev-rollback.yml (Dec 9 2026), checked on its text:
+//   - workflow_dispatch its only trigger, with exactly the inputs worker (a choice of exactly the two DEV Workers),
+//     version and reason (required strings); permissions: {}; cloud-dev.yml's own concurrency group, never cancelling;
+//   - its jobs exactly rollback and record, each on master only (if: on github.ref), on a fixed GitHub-hosted image;
+//   - rollback: Environment dev, permissions exactly contents: read; the DEV Worker token exactly once, as
+//     CLOUDFLARE_API_TOKEN in the env of the step that runs dev-rollback.mjs roll, after a step that runs its validate;
+//   - record: no environment and no secret; permissions exactly contents: read and issues: write; runs after rollback
+//     whatever its outcome, and runs only dev-rollback.mjs report;
+//   - every input only in a step's env (never a run: line), every action pinned by a full sha, every checkout with
+//     persist-credentials: false, no cache.
+export const ROLLBACK_WORKERS = ["sagebrush-site-dev", "sagebrush-keys-dev"];
+export function checkRollback(text) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  const lines = text.split("\n");
+  const code = lines.filter((l) => !/^\s*#/.test(l)).join("\n");
+  const on = /\non:\n((?: {2}.*\n|\s*\n)+)/.exec(code)?.[1] ?? "";
+  const triggers = [...on.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
+  if (triggers.join() !== "workflow_dispatch") fail(`its triggers aren't exactly workflow_dispatch: ${triggers.join(", ") || "none"}`);
+  const inputs = [...on.matchAll(/^ {6}([a-z_]+):$/gm)].map((m) => m[1]);
+  if (inputs.join() !== "worker,version,reason") fail(`its inputs aren't exactly worker, version, reason: ${inputs.join(", ")}`);
+  const input = (n) => /^ {6}[a-z_]+:\n((?: {8}.*\n)+)/m.exec(on.slice(on.search(new RegExp(`^ {6}${n}:$`, "m"))))?.[1] ?? "";
+  if (!input("worker").includes("        type: choice\n") || !input("worker").includes(`        options: [${ROLLBACK_WORKERS.join(", ")}]\n`)) fail(`the input worker isn't a choice of exactly ${ROLLBACK_WORKERS.join(", ")}`);
+  for (const n of ["worker", "version", "reason"]) if (!input(n).includes("        required: true\n")) fail(`the input ${n} isn't required`);
+  for (const n of ["version", "reason"]) if (!input(n).includes("        type: string\n")) fail(`the input ${n} isn't a string`);
+  if (!/\npermissions: \{\}\n/.test(code)) fail("the workflow's permissions aren't {}");
+  if (!/\nconcurrency:\n {2}group: cloud-dev\n {2}cancel-in-progress: false\n/.test(code)) fail("concurrency isn't cloud-dev.yml's group cloud-dev without cancelling");
+  if (/actions\/cache|^\s+cache:/m.test(code)) fail("a cache");
+  const start = lines.indexOf("jobs:");
+  if (start < 0) return [...problems, "no jobs:"];
+  const jobs = {};
+  let cur = null;
+  for (let i = start + 1; i < lines.length; i++) {
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(lines[i]);
+    if (m) { cur = m[1]; jobs[cur] = []; continue; }
+    if (cur && !/^\s*#/.test(lines[i])) jobs[cur].push([i + 1, lines[i]]);
+  }
+  if (Object.keys(jobs).join() !== "rollback,record") return [...problems, `its jobs aren't exactly rollback, record: ${Object.keys(jobs).join(", ")}`];
+  const SECRET = "          CLOUDFLARE_API_TOKEN: ${{ secrets.CF_DEV_WORKER_TOKEN }}";
+  for (const [name, body] of Object.entries(jobs)) {
+    const b = body.map(([, l]) => l);
+    const t = b.join("\n");
+    const ifs = b.filter((l) => /^ {4}if:/.test(l));
+    const wantIf = name === "rollback" ? "    if: github.ref == 'refs/heads/master'" : "    if: always() && github.ref == 'refs/heads/master'";
+    if (ifs.length !== 1 || ifs[0] !== wantIf) fail(`job ${name}'s if: is ${JSON.stringify(ifs)}, not exactly ${wantIf.trim()}`);
+    if (!/^ {4}runs-on: ubuntu-\d\d\.\d\d$/m.test(t)) fail(`job ${name} doesn't run on a fixed GitHub-hosted image (runs-on: ubuntu-<version>)`);
+    if (!/^ {4}timeout-minutes: \d+$/m.test(t)) fail(`job ${name} has no timeout`);
+    const env = b.map((l) => /^ {4}environment: (.*)$/.exec(l)?.[1]).filter((x) => x !== undefined);
+    if (name === "rollback" ? env.join() !== "dev" : env.length) fail(`job ${name}'s environment is ${env.join() || "none"}`);
+    const pi = b.indexOf("    permissions:");
+    const perms = [];
+    for (let k = pi + 1; pi >= 0 && k < b.length && /^ {6}\S/.test(b[k]); k++) perms.push(b[k].trim());
+    const wantPerms = name === "rollback" ? ["contents: read"] : ["contents: read", "issues: write"];
+    if (JSON.stringify(perms) !== JSON.stringify(wantPerms)) fail(`job ${name}'s permissions aren't exactly ${wantPerms.join(", ")}: ${JSON.stringify(perms)}`);
+    let checkouts = 0, persistOff = 0;
+    for (const [n, l] of body) {
+      const uses = /^\s+(?:- )?uses: ([^\s#]+)/.exec(l)?.[1];
+      if (uses) {
+        if (!/^[\w.-]+\/[\w.\/-]+@[0-9a-f]{40}$/.test(uses)) fail(`line ${n}: ${uses} isn't pinned by a full commit sha`);
+        if (uses.startsWith("actions/checkout@")) checkouts++;
+      }
+      if (/^\s+persist-credentials: false\s*$/.test(l)) persistOff++;
+      if (/secrets\s*[.[]/.test(l) && l !== SECRET) fail(`line ${n}: a secret other than the DEV Worker token as CLOUDFLARE_API_TOKEN in a step's env`);
+      if (/\$\{\{\s*(?:github\.event|inputs)\./.test(l) && !/^ {10}ROLLBACK_(?:WORKER|VERSION|REASON): \$\{\{ inputs\.(?:worker|version|reason) \}\}$/.test(l)) fail(`line ${n}: an event or input expression outside a step's env (ROLLBACK_WORKER, ROLLBACK_VERSION, ROLLBACK_REASON)`);
+    }
+    if (checkouts !== persistOff) fail(`job ${name}: ${checkouts} checkouts, ${persistOff} with persist-credentials: false`);
+    const runs = b.filter((l) => /^\s+(?:- )?run:/.test(l)).map((l) => l.trim().replace(/^- /, ""));
+    const wantRuns = name === "rollback" ? ["run: node web/cloud/deploy/dev-rollback.mjs validate", "run: node web/cloud/deploy/dev-rollback.mjs roll"] : ["run: node web/cloud/deploy/dev-rollback.mjs report"];
+    if (JSON.stringify(runs) !== JSON.stringify(wantRuns)) fail(`job ${name} runs ${JSON.stringify(runs)}, not exactly ${JSON.stringify(wantRuns)}`);
+  }
+  // (the token: once in the workflow, in the roll step only)
+  const rb = jobs.rollback.map(([, l]) => l);
+  const steps = [];
+  for (const l of rb) {
+    if (/^ {6}- /.test(l)) steps.push([l]);
+    else if (steps.length && !/^ {0,4}\S/.test(l)) steps.at(-1).push(l);
+  }
+  const roll = steps.findIndex((st) => st.includes("        run: node web/cloud/deploy/dev-rollback.mjs roll"));
+  if (lines.filter((l) => /secrets\s*[.[]/.test(l)).length !== 1 || roll < 0 || !steps[roll].includes(SECRET)) fail("the DEV Worker token isn't exactly once in the workflow, as CLOUDFLARE_API_TOKEN in the env of the roll step");
+  if (!jobs.record.some(([, l]) => l === "    needs: rollback")) fail("job record doesn't need rollback");
+  return problems;
+}
+
 // token-check.mjs reads only: every fetch method is GET, no S3 client at all (r3: no R2 key), no write verb anywhere
 export function checkTokenScript(src) {
   const problems = [];
@@ -547,8 +640,9 @@ export function cliProblems(read, dev = read(".github/workflows/cloud-dev.yml"))
   p.push(...checkTick(read(".github/workflows/cloud-dev-tick.yml"), { enabled }).map((x) => `cloud-dev-tick.yml: ${x}`));
   p.push(...runnerPolicy(wf("cloud-selfhost.yml"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
   p.push(...checkProd(wf("cloud-prod.yml")).map((x) => `cloud-prod.yml: ${x}`));
+  p.push(...checkRollback(wf("cloud-dev-rollback.yml")).map((x) => `cloud-dev-rollback.yml: ${x}`));
   const owned = ownedBy(need(".github/CODEOWNERS"));
-  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml"]) p.push(...secretClosure(wf(n), read, owned).map((x) => `${n}: ${x}`));
+  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml", "cloud-dev-d1-inspect.yml", "cloud-prod-d1.yml", "cloud-dev-rollback.yml"]) p.push(...secretClosure(wf(n), read, owned).map((x) => `${n}: ${x}`));
   return p;
 }
 

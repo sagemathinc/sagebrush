@@ -1,0 +1,212 @@
+== ast.literal_eval
+'1' -> int 1
+'-1' -> int -1
+'+1.5' -> float 1.5
+'--1' ! ValueError malformed node or string on line 1: UnaryOp(op=USub(), operand=Constant(value=1, kind=None))
+'1+2j' -> complex (1+2j)
+'-1-2j' -> complex (-1-2j)
+'1+2' ! ValueError malformed node or string on line 1: BinOp(left=Constant(value=1, kind=None), op=Add(), right=Constant(value=2, kind=None))
+'2j+1' ! ValueError malformed node or string on line 1: BinOp(left=Constant(value=2j, kind=None), op=Add(), right=Constant(value=1, kind=None))
+'"a" "b"' -> str 'ab'
+"b'x'" -> bytes b'x'
+'u"s"' -> str 's'
+'(1, [2, {3: 4}], {5})' -> tuple (1, [2, {3: 4}], {5})
+'set()' -> set set()
+'set([1])' ! ValueError malformed node or string on line 1: Call(func=Name(id='set', ctx=Load()), args=[List(elts=[Constant(value=1, kind=None)], ctx=Load())], keywords=[])
+'{}' -> dict {}
+'{**a}' ! ValueError malformed node or string: None
+'None' -> NoneType None
+'True' -> bool True
+'...' -> ellipsis Ellipsis
+'  \t 7' -> int 7
+'\n7' -> int 7
+'1_000' -> int 1000
+'0x1F' -> int 31
+'1e400' -> float inf
+'-0.0' -> float -0.0
+'x' ! ValueError malformed node or string on line 1: Name(id='x', ctx=Load())
+'f(1)' ! ValueError malformed node or string on line 1: Call(func=Name(id='f', ctx=Load()), args=[Constant(value=1, kind=None)], keywords=[])
+'a.b' ! ValueError malformed node or string on line 1: Attribute(value=Name(id='a', ctx=Load()), attr='b', ctx=Load())
+'f([1,2,3,4,5])' ! ValueError malformed node or string on line 1: Call(func=Name(id='f', ctx=Load()), args=[List(elts=[Constant(value=1, kind=None), ..., Constant(value=5, kind=None)], ctx=Load())], keywords=[])
+'f(g(h(i(j(1)))))' ! ValueError malformed node or string on line 1: Call(func=Name(id='f', ctx=Load()), args=[Call(func=Name(id='g', ctx=Load(...)), args=[Call(func=Name(...), args=[Call(...)], keywords=[])], keywords=[])], keywords=[])
+'lambda x, *y, z=1, **k: x' ! ValueError malformed node or string on line 1: Lambda(args=arguments(posonlyargs=[], args=[arg(arg='x', annotation=None, type_comment=None)], vararg=arg(arg='y', annotation=None, type_comment=None), kwonlyargs=[arg(arg='z', annotation=None, type_comment=None)], kw_defaults=[Constant(value=1, kind=None)], kwarg=arg(arg='k', annotation=None, type_comment=None), defaults=[]), body=Name(id='x', ctx=Load()))
+'[x for x in y if x]' ! ValueError malformed node or string on line 1: ListComp(elt=Name(id='x', ctx=Load()), generators=[comprehension(target=Name(id='x', ctx=Store(...)), iter=Name(id='y', ctx=Load(...)), ifs=[Name(id='x', ctx=Load(...))], is_async=0)])
+'f"a{b!r:>{w}}"' ! ValueError malformed node or string on line 1: JoinedStr(values=[Constant(value='a', kind=None), FormattedValue(value=Name(id='b', ctx=Load(...)), conversion=114, format_spec=JoinedStr(values=[Constant(...), FormattedValue(...)]))])
+'a[1:2]' ! ValueError malformed node or string on line 1: Subscript(value=Name(id='a', ctx=Load()), slice=Slice(lower=Constant(value=1, kind=None), upper=Constant(value=2, kind=None), step=None), ctx=Load())
+'not x' ! ValueError malformed node or string on line 1: UnaryOp(op=Not(), operand=Name(id='x', ctx=Load()))
+'a < b < c' ! ValueError malformed node or string on line 1: Compare(left=Name(id='a', ctx=Load()), ops=[Lt(), Lt()], comparators=[Name(id='b', ctx=Load()), Name(id='c', ctx=Load())])
+'"abc" * 3' ! ValueError malformed node or string on line 1: BinOp(left=Constant(value='abc', kind=None), op=Mult(), right=Constant(value=3, kind=None))
+'(yield)' ! ValueError malformed node or string on line 1: Yield(value=None)
+'await x' ! ValueError malformed node or string on line 1: Await(value=Name(id='x', ctx=Load()))
+'a and b' ! ValueError malformed node or string on line 1: BoolOp(op=And(), values=[Name(id='a', ctx=Load()), Name(id='b', ctx=Load())])
+'(x := 1)' ! ValueError malformed node or string on line 1: NamedExpr(target=Name(id='x', ctx=Store()), value=Constant(value=1, kind=None))
+'t"x{y}"' ! ValueError malformed node or string on line 1: TemplateStr(values=[Constant(value='x', kind=None), Interpolation(value=Name(id='y', ctx=Load(...)), str='y', conversion=-1, format_spec=None)])
+'1 +' ! SyntaxError invalid syntax (<unknown>, line 1)
+'(' ! SyntaxError '(' was never closed (<unknown>, line 1)
+' 1\n 2' ! IndentationError unexpected indent (<unknown>, line 2)
+'{[1]: 2}' ! TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+'[1,\n x]' ! ValueError malformed node or string on line 2: Name(id='x', ctx=Load())
+"'''a\nb''' + x" ! ValueError malformed node or string on line 1: Constant(value='a\nb', kind=None)
+'-"a"' ! ValueError malformed node or string on line 1: Constant(value='a', kind=None)
+'1 if 2 else 3' ! ValueError malformed node or string on line 1: IfExp(test=Constant(value=2, kind=None), body=Constant(value=1, kind=None), orelse=Constant(value=3, kind=None))
+'*a' ! SyntaxError invalid syntax (<unknown>, line 1)
+'{1, 2, 1}' -> set {1, 2}
+'((1))' -> int 1
+'()' -> tuple ()
+'[]' -> list []
+'-(1)' -> int -1
+'0o17' -> int 15
+'1.5e-3j' -> complex 0.0015j
+ValueError malformed node or string: 5
+ValueError malformed node or string: None
+ValueError malformed node or string: [1]
+(<class 'ast.expr'>, <class 'ast.AST'>, <class 'object'>) Load() ('id', 'ctx') ('lineno', 'col_offset', 'end_lineno', 'end_col_offset') ast
+== queue
+[1, 2, 4, 5] True 0
+Empty _queue
+Full
+[2, 1, 0]
+1 1 SimpleQueue
+joined
+ShutDown
+timeout Empty
+_queue.SimpleQueue[int] (<class '_queue.Empty'>, <class 'Exception'>, <class 'BaseException'>, <class 'object'>)
+simple timeout
+'timeout' must be a non-negative number
+== blake2
+<class '_blake2.blake2b'> _blake2 16 16 64 64 8 32
+blake2b 16 128 <_blake2.blake2b object  cf4ab791c62b8d2b2109c90275287816
+blake2b 0 786a02f742015903c6c6fd852552d272 23331a13a8e3ad3da6ed5dd22a102e8bc1a958c9
+blake2b 1 2fa3f686df876995167e7c2e5d74c4c7 aacdd395716bff635f4885944d3f5026a47358b9
+blake2b 63 d10bf9a15b1c9fc8d41f89bb140bf0be 5c82ecc7f202c786f7ee781d308d49f2aa14c8e0
+blake2b 64 2fc6e69fa26a89a5ed269092cb9b2a44 3fb74782c7a99b0d1c30975eefd5cdeb8d3eda80
+blake2b 65 fcbe8be7dcb49a32dbdf239459e26308 b5ebdc636b26b4a779445c0de41ea6713a4443dd
+blake2b 127 b6292669ccd38d5f01caae96ba272c76 e1c262ae2b871d747a8c440211f6fa3102a697a1
+blake2b 128 2319e3789c47e2daa5fe807f61bec2a1 0686dddb62a6fd82eebe6c3ef79a1a5ff411269d
+blake2b 129 f59711d44a031d5f97a9413c065d1e61 51dd7a4b42c7d8d81ed3bf2750be28e6b37ac1ba
+blake2b 200 fb3c1f0f56a56f8e316fdf5d853c8c87 793a7dba4102a4870fa9b73302b440072c3c39f5
+blake2b 256 1ecc896f34d3f9cac484c73f75f6a5fb 56bea6ff38cb21eb3352d35420519b804e67bc17
+blake2b 300 d9cf5983dc6b34c0fa1f0226926855ad aecb7bb4b12c441e0e50275d8b1ae7fefa090ea1
+64ca7a8dbe234794 5989b2946c9dfa9e
+fbf6ea5a29463e09 ab668199fb50e33f
+blake2s 0 69217a3079908094e11121d042354a7c 1c744ee0ee33a2290d18f644d3cda5cfe92fbd8b
+blake2s 1 e34d74dbaf4ff4c6abd871cc220451d2 5fb6a24b6156b2e6dfeefbae9a2949aa6f91334d
+blake2s 63 e57cb79487dd57902432b250733813bd 6d7f3d4a07b196afd12cbf495ecc3d3debb73826
+blake2s 64 56f34e8b96557e90c1f24b52d0c89d51 6c3f8c33f521fa8d53ebd505bb6f70b65dbcee1f
+blake2s 65 1b53ee94aaf34e4b159d48de352c7f06 ecc42a024efa363359a0a8f405b6f6bc25ca3c47
+blake2s 127 f18417b39d617ab1c18fdf91ebd0fc6d bcdae13e0933da45c17a0c47e0a3a4a14e8b7194
+blake2s 128 1fa877de67259d19863a2a34bcc6962a 95df629b0aae8eed31108de2ec99116cb1c61215
+blake2s 129 5bd169e67c82c2c2e98ef7008bdf261f a01972dfd761afbc5d556e7ca7abc9d1828a93bf
+blake2s 200 6d244e1a06ce4ef578dd0f63aff09367 843d54d0d94e2e4f2e35740fb400cb849fd62728
+blake2s 256 5fdeb59f681d975f52c8e69c5502e02a bdbd962c969ec97f7de01a905c77269cc585f6ed
+blake2s 300 0d273350275ecbbb6d5631973856f57f 147b94f8659fbf2f11f2c3153c50389fb1deebc3
+95cfcc5a2173368d 2a8c639346a1ffe4
+663426655b6fed36 9c5e97c51c30b170
+ValueError digest_size for Blake2b must be between 1 and 64 bytes, here it is 0
+ValueError digest_size for Blake2b must be between 1 and 64 bytes, here it is 65
+ValueError maximum key length is 64 bytes
+ValueError maximum salt length is 16 bytes
+ValueError maximum person length is 16 bytes
+ValueError fanout must be between 0 and 255
+ValueError fanout must be between 0 and 255
+ValueError depth must be between 1 and 255
+ValueError depth must be between 1 and 255
+ValueError Cannot convert negative int
+OverflowError leaf_size is too large
+ValueError Cannot convert negative int
+OverflowError Python int too large for C unsigned long long
+ValueError node_depth must be between 0 and 255
+ValueError inner_size must be between 0 and is 64
+ValueError inner_size must be between 0 and is 64
+ValueError node_depth must be between 0 and 255
+ValueError digest_size for Blake2s must be between 1 and 32 bytes, here it is 33
+ValueError maximum key length is 32 bytes
+ValueError maximum salt length is 8 bytes
+OverflowError node_offset is too large
+ok {'node_offset': 281474976710655}
+TypeError Strings must be encoded before hashing
+TypeError 'data' and 'string' are mutually exclusive and support for 'string' keyword parameter is slated for removal in a future version.
+AttributeError attribute 'name' of '_blake2.blake2b' objects is not writable
+ValueError unsupported hash type BLAKE2S
+TypeError a bytes-like object is required, not 'str'
+4adf4367f96e584f blake2s d6764cd7
+True True
+ba80a53f981c4d0d6a2797b69f12f6e9 508c5e8c327c14e2e1a72ba34eeb452f37458b209ed63a294d999b4c86675982
+== bz2
+BZ2File True True True
+== importlib.util and importlib.resources
+a.c.b x.y
+ImportError no package specified for '.b' (required for relative module names)
+ImportError attempted relative import beyond top-level package
+True json True True True
+True
+== review round 1
+Queue inf ! OverflowError timestamp out of range for C PyTime_t
+Queue 1e10 ! OverflowError timestamp out of range for C PyTime_t
+Queue nan ! ValueError Invalid value NaN (not a number)
+Queue 0.05 ! Empty 
+Queue waited True
+SimpleQueue 0.075 ! Empty 
+SimpleQueue waited True
+SimpleQueue item nan ! ValueError Invalid value NaN (not a number)
+SimpleQueue item inf ! OverflowError timestamp out of range for C PyTime_t
+SimpleQueue item str ! TypeError 'str' object cannot be interpreted as an integer or float
+SimpleQueue item neg ! ValueError 'timeout' must be a non-negative number
+SimpleQueue item index -> 1
+SimpleQueue copy ! TypeError cannot pickle '_queue.SimpleQueue' object
+SimpleQueue kept 1
+SimpleQueue nonblocking nan -> 1
+blake2b index -> 'cec7ea'
+blake2s fanout index -> 'ee51b100ab96f08d'
+blake2b 2**40 ! OverflowError Python int too large to convert to C int
+blake2b -2**40 ! OverflowError Python int too large to convert to C int
+blake2b float ! TypeError 'float' object cannot be interpreted as an integer
+blake2b leaf 2**64 ! OverflowError Python int too large for C unsigned long
+blake2b offset 2**64 ! OverflowError Python int too large for C unsigned long long
+blake2b usedforsecurity ! RuntimeError bool!
+blake2s last_node ! RuntimeError bool!
+blake2b key view ! BufferError memoryview: underlying buffer is not C-contiguous
+blake2s person view ! BufferError memoryview: underlying buffer is not C-contiguous
+blake2b conversion first ! TypeError 'float' object cannot be interpreted as an integer
+ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d17d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923
+List -> []
+Tuple -> ()
+Dict -> {}
+Constant -> 'Constant(value=3, kind=None)'
+Expression -> 5
+twice ! TypeError Constant got multiple values for argument 'value'
+too many ! TypeError Constant constructor takes at most 2 positional arguments
+Load ! TypeError Load constructor takes at most 0 positional arguments
+arguments -> 'arguments(posonlyargs=[], args=[], vararg=None, kwonlyargs=[], kw_defaults=[], kwarg=None, defaults=[])'
+Name -> "Name(id='x', ctx=Load())"
+missing [('DeprecationWarning', "Constant.__init__ missing 1 required positional argument: 'value'. This will become an error in Python 3.15.")] False None None
+unknown [('DeprecationWarning', "Constant.__init__ got an unexpected keyword argument 'foo'. Support for arbitrary keyword arguments is deprecated and will be removed in Python 3.15.")] 2
+attribute [] 3
+missing repr ! AttributeError 'Constant' object has no attribute 'value'
+bom ! SyntaxError invalid non-printable character U+FEFF (<unknown>, line 1)
+surrogate ! UnicodeEncodeError 'utf-8' codec can't encode character '\ud800' in position 1: surrogates not allowed
+nul ! SyntaxError source code string cannot contain null bytes
+a b ! SyntaxError invalid syntax (<unknown>, line 2)
+deep ! ValueError malformed node or string on line 1: BinOp(left=BinOp(left=BinOp(left=BinOp(...), op=Add(...), right=Constant(...)), op=Add(), right=Constant(value=1, kind=None)), op=Add(), right=Constant(value=1, kind=None))
+bom fields 1 1 '\ufeff7' 1 1
+a b fields 2 1 'b'
+digits ! SyntaxError Exceeds the limit (640 digits) for integer string conversion: value has 641 digits; use sys.set_int_max_str_digits() to increase the limit - Consider hexadecimal for huge integer literals to avoid decimal conversion limits. (<unknown>, line 1)
+digits hex -> True
+digits ok -> True
+digits fields 2 0 '  -222' 2 0
+True decoder.py False
+True
+True
+json [('DeprecationWarning', "First parameter to files is renamed to 'anchor'")]
+files both ! TypeError files() takes from 0 to 1 positional arguments but 2 were given
+files int ! AttributeError 'int' object has no attribute '__spec__'
+files main ! AttributeError 'NoneType' object has no attribute 'name'
+== review round 2
+digits cr ! SyntaxError Exceeds the limit (640 digits) for integer string conversion: value has 641 digits; use sys.set_int_max_str_digits() to increase the limit - Consider hexadecimal for huge integer literals to avoid decimal conversion limits. (<unknown>, line 2)
+hex cr -> 2000
+digits crlf ! SyntaxError Exceeds the limit (640 digits) for integer string conversion: value has 641 digits; use sys.set_int_max_str_digits() to increase the limit - Consider hexadecimal for huge integer literals to avoid decimal conversion limits. (<unknown>, line 2)
+True decoder.py
+rb True False
+write rb ! UnsupportedOperation write
+r True False
+write r ! UnsupportedOperation not writable

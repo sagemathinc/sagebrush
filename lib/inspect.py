@@ -4,8 +4,7 @@
 # the signature section (Parameter, Signature, BoundArguments, signature), but for three marked places
 # (isabstract; object's own __init__ and __new__ in _signature_get_user_defined_method; object's signature).  Left out, since Sagebrush has no
 # source text, bytecode or frames to read: getsource and its family, getframeinfo, stack, the generator and
-# coroutine states, and the module's command line.  Sagebrush's own: the few names CPython takes from
-# annotationlib, dis and keyword, which Sagebrush doesn't have, defined just below; and builtins, which mostly carry
+# coroutine states, and the module's command line.  Sagebrush's own: builtins, which mostly carry
 # no __text_signature__ here, so signature() of one is a ValueError, as CPython's is for a builtin without one (time's
 # and atexit's carry CPython's, read by _signature_fromstr, which parses the plain ones without ast).
 
@@ -43,66 +42,9 @@ CO_ASYNC_GENERATOR = 512
 CO_HAS_DOCSTRING = 67108864
 CO_METHOD = 134217728
 
-# (keyword.iskeyword: Python 3.14's keywords)
-_KEYWORDS = frozenset([
-    'False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def',
-    'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is',
-    'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield'])
-iskeyword = _KEYWORDS.__contains__
-
-
-# (annotationlib's Format, ForwardRef and get_annotations, as far as the signature code uses them: a function's
-# __annotations__, copied; with eval_str, its string annotations evaluated in its globals)
-class Format(enum.IntEnum):
-    VALUE = 1
-    VALUE_WITH_FAKE_GLOBALS = 2
-    FORWARDREF = 3
-    STRING = 4
-
-
-class ForwardRef:
-    __slots__ = ('__forward_arg__',)
-
-    def __init__(self, arg):
-        if not isinstance(arg, str):
-            raise TypeError(f"Forward reference must be a string -- got {arg!r}")
-        self.__forward_arg__ = arg
-
-    def __repr__(self):
-        return f"ForwardRef({self.__forward_arg__!r})"
-
-
-def _type_repr(value):
-    if isinstance(value, (type, types.FunctionType, types.BuiltinFunctionType)):
-        if value.__module__ == "builtins":
-            return value.__qualname__
-        return f"{value.__module__}.{value.__qualname__}"
-    if value is ...:
-        return "..."
-    return repr(value)
-
-
-def get_annotations(obj, *, globals=None, locals=None, eval_str=False, format=Format.VALUE):
-    if eval_str and format != Format.VALUE:
-        raise ValueError("eval_str=True is only supported with format=Format.VALUE")
-    ann = getattr(obj, '__annotations__', None)
-    if ann is None:
-        return {}
-    if not isinstance(ann, dict):
-        raise ValueError(f"{obj!r}.__annotations__ is neither a dict nor None")
-    ann = dict(ann)
-    if format == Format.STRING:
-        return {k: v if isinstance(v, str) else _type_repr(v) for k, v in ann.items()}
-    if not eval_str:
-        return ann
-    unwrapped = obj
-    while hasattr(unwrapped, '__wrapped__'):
-        unwrapped = unwrapped.__wrapped__
-    if isinstance(unwrapped, functools.partial):
-        unwrapped = unwrapped.func
-    if globals is None:
-        globals = getattr(unwrapped, '__globals__', None)
-    return {k: v if not isinstance(v, str) else eval(v, globals, locals) for k, v in ann.items()}
+from keyword import iskeyword
+from annotationlib import Format, ForwardRef
+from annotationlib import get_annotations  # re-exported
 
 
 def _signature_fromstr(cls, obj, s, skip_bound_arg=True):

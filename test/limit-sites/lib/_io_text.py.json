@@ -9,6 +9,16 @@
   "owner": "python (@sagebrush-python)",
   "reason": "io's TextIOWrapper/BufferedWriter (lib/_io_text.py, CPython 3.14.10's _pyio) and BufferedIOBase's defaults: CPython's io semantics and messages, an abstract codec base, an import; refuses nothing of Sagebrush's"
  },
+ "lib/_io_text.py :: BufferedReader._init :: raise UnsupportedOperation(\"File or stream is not readable.\") # (Sagebrush: C's) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "C's refusal of a raw stream that isn't readable (io.BufferedReader's constructor), as CPython 3.14.10's message; not a Sagebrush limit"
+ },
+ "lib/_io_text.py :: BufferedReader.seek :: raise UnsupportedOperation(\"File or stream is not seekable.\") #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "zlib's stored-block size (zlib's first block at level 0), _ZlibDecompressor's max_length handling and C's 'not seekable' message: behaviour as CPython's, not a Sagebrush limit"
+ },
  "lib/_io_text.py :: BufferedWriter._init :: raise UnsupportedOperation(\"File or stream is not writable.\") #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
