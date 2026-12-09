@@ -259,3 +259,26 @@ ln2 = ax.scatter([1, 2, 3, 4], [1, 2, 3, 4], c=[1, 0, 10, -2], norm=LogNorm(vmin
                  cmap=ValueGray(["k"]))
 fig.canvas.draw()
 print("colormap own call log masked", rows(ln1.get_facecolors()), rows(ln2.get_facecolors()))
+# a colormap forwarding to ListedColormap's call: LogNorm's masked values the "bad" color (transparent); a NaN another
+# norm returns stays NaN for a colormap's own call (red here), at 1e308 too
+from matplotlib.colors import Normalize
+
+
+class Forward(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return super().__call__(X, alpha=alpha, bytes=bytes)
+
+
+class NegNan(Normalize):
+    def __call__(self, value, clip=None):
+        return np.where(np.asarray(value) < 0, np.nan, value)
+
+
+fig, ax = plt.subplots()
+fw = ax.scatter(range(5), range(5), c=[1, 0, -2, 10, 100], norm=LogNorm(1, 100), cmap=Forward(["black", "white"]))
+nn = ax.scatter([1, 2], [1, 2], c=[-1, 0.25], norm=NegNan(0, 1), cmap=ValueGray(["k"]))
+big = ax.scatter([1, 2], [1, 2], c=[-1e308, 1e308], norm=Normalize(-1e308, 1e308), cmap=ValueGray(["k"]))
+fig.canvas.draw()
+print("colormap own call masked kept", rows(fw.get_facecolors()[1:3]), rows(fw.get_edgecolors()[1:3]),
+      rows(nn.get_facecolors()[:1]), rows(nn.get_edgecolors()[:1]), rows(big.get_facecolors()[1:]),
+      rows(big.get_edgecolors()[1:]))

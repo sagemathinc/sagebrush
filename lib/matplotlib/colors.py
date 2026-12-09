@@ -13,6 +13,25 @@ _LISTED_BUILTINS = frozenset(n + r for n in (
     "vanimo", "viridis") for r in ("", "_r"))
 
 
+_masked_now = None
+
+
+class _masked_call:
+    """while a colormap's own call runs: (x, mask), the array it was given and the entries masked in it"""
+
+    def __init__(self, x, mask):
+        self.x, self.mask = x, mask
+
+    def __enter__(self):
+        global _masked_now
+        self.prev, _masked_now = _masked_now, (self.x, self.mask)
+
+    def __exit__(self, *exc):
+        global _masked_now
+        _masked_now = self.prev
+        return False
+
+
 class Colormap:
     def __init__(self, name="custom", N=256):
         self.name, self.N = name, N
@@ -33,6 +52,10 @@ class Colormap:
 
     def __call__(self, x, alpha=None, bytes=False):
         import numpy as np
+        if _masked_now is not None and x is _masked_now[0]:
+            # (the very array scatter's getters passed a colormap's own call, forwarded here: its masked entries
+            # the "bad" color, as matplotlib's call on its masked array; Sagebrush has no masked arrays)
+            x = np.where(_masked_now[1], np.nan, x)
         tab = self._exact()
         if tab is None:
             tab = self._table()

@@ -1353,7 +1353,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     import copy
     import math
     import numpy as np
-    from matplotlib.colors import Colormap as _Colormap
+    from matplotlib import colors as _colors
+    from matplotlib.colors import Colormap as _Colormap, LogNorm as _LogNorm
     art._offsets = np.array([tuple(p)[:2] for p in xy], dtype=float).reshape(-1, 2)
     # (an alpha array is matplotlib's own: read when the colors are, so a change before the drawing changes them,
     # its float type kept; any other sequence read now; one value per point, flattened)
@@ -1412,11 +1413,15 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
             # value for a colormap's own)
             own = type(cmap_obj).__call__ is not _Colormap.__call__
             bad = invalid if own else invalid | dropped
-            if own:
-                # (a finite value the norm masks, LogNorm's non-positive one, reaches matplotlib's colormap call as
-                # 1.0 under the mask, as a black-box run of Matplotlib 3.11.1 shows; NaN stays for non-finite input)
-                t = np.where(np.isfinite(vals) & np.isnan(t), 1.0, t)
-                bad = ~np.isfinite(vals)
+            # (a finite value LogNorm masks, a non-positive one, reaches a colormap's own call as 1.0 under the mask,
+            # as a black-box run of Matplotlib 3.11.1 shows; matplotlib's Colormap call, reached through it, still
+            # sees the mask and gives the "bad" color; a NaN any other norm returns stays NaN, unmasked)
+            masked = np.isfinite(vals) & np.isnan(t) & isinstance(nrm, _LogNorm) if own else None
+            if own and masked.any():
+                x = np.where(bad & ~masked, np.nan, np.where(masked, 1.0, t))
+                with _colors._masked_call(x, masked):
+                    out = cmap_obj(x, alpha=alpha_now())
+                return np.array(out, dtype=float).reshape(-1, 4)
             return np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha_now()), dtype=float).reshape(-1, 4)
         return face_now().copy()
 
