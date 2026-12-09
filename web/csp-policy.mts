@@ -52,7 +52,8 @@ export function pagePolicy(scriptHashes: string[] = [], frameAncestors: "'self'"
 // connect-src ipc: and that origin (http: already admits it; named, so it holds were http: ever narrowed).
 // web/test-app-frontend.mjs checks the conf holds exactly this.
 export function appPolicy(): string {
-  return pagePolicy().replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ipc: http://ipc.localhost`);
+  // (the notebook page's policy, as "/" has it: the machines' ways in too, since the app's notebook opens them alike)
+  return machinePagePolicy().replace(/(^|; )connect-src ([^;]*)/, (_m, at: string, sources: string) => `${at}connect-src ${sources} ipc: http://ipc.localhost`);
 }
 
 // A space in 3D (/space/, web/space): the page's policy, narrowed. It reads and shows this site's files (the viewer,

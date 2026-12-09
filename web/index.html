@@ -5857,6 +5857,9 @@ async function toggleHostFiles() {
     hostLoad ??= import(new URL("/agents/fleet/host.js", location.href).href);
     const hostMod = await hostLoad;
     hostFilesView = hostMod.mountFilesFor(hostFilesEl, kernelPick.value.slice(5));
+    // (leaving with unsaved edits in the host files pane: the page asks, as for its own files. Added only once the pane
+    //  exists: a page with no beforeunload listener reloads and leaves as before)
+    addEventListener("beforeunload", (e) => { if (hostFilesView?.dirty()) { e.preventDefault(); e.returnValue = ""; } });
   }
 }
 // (one toggle for the button and its shortcut: the machine's files while the notebook runs on it, else the browser's;
@@ -5866,8 +5869,6 @@ const toggleFiles = () => {
   else { if (hostFilesEl) hostFilesEl.hidden = true; wsShowFiles(wsSidebar.hidden); }
 };
 filesToggle(wsFilesBtn, toggleFiles, () => (onHost() ? !!hostFilesEl && !hostFilesEl.hidden : !wsSidebar.hidden));
-// (leaving with unsaved edits in the host files pane: the page asks, as for its own files)
-addEventListener("beforeunload", (e) => { if (hostFilesView?.dirty()) { e.preventDefault(); e.returnValue = ""; } });
 // (their width: the edge at their right, remembered on this device: workspace/resize.ts)
 filesResize(wsSidebar);
 // (the LaTeX editor's split between its source and preview, for the editor this page hosts (latex/page.ts): from here,
