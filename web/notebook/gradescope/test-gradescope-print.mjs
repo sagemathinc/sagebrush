@@ -545,6 +545,32 @@ try {
     t = await noteT();
     ok(/Not saved: the page now shows another notebook/.test(t) && !/Saved in this notebook/.test(t) && (await saved()) === beforeB, `a template left open as the page shows another notebook saves nothing into it, and says so: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    // (A's write and then B's under way, C shown, then both writes fail as notebooks left, in either order: each
+    // template says its own write's failure, not the one that failed last)
+    for (const order of [["a", "b"], ["b", "a"]]) {
+      for (const d of ["a", "b"]) {
+        await show(`doc-${d}`);
+        await load(notebook({}));
+        await openT();
+        await until(settled, 20000);
+        await ev(`(() => { sagebrush.notebook.saved = () => new Promise((_, no) => { window.__gsFail_${d} = no; }); return 1; })()`);
+        await click("Save outline");
+        await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+      }
+      await show("doc-c");
+      await load(notebook({}));
+      for (const d of order) await ev(`(window.__gsFail_${d}(Object.assign(new Error("Homework ${d.toUpperCase()}: the write timed out"), { left: {} })), 1)`);
+      await ev(`(() => { sagebrush.notebook.saved = () => Promise.resolve(); return 1; })()`);
+      for (const d of ["a", "b"]) {
+        await show(`doc-${d}`);
+        await load(notebook({}));
+        await openT();
+        await until(settled, 20000);
+        t = await noteT();
+        ok(new RegExp(`Not saved: Homework ${d.toUpperCase()}: the write timed out`).test(t), `writes of two notebooks left failing in the order ${order}: ${d.toUpperCase()}'s template says its own failure: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
+        await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+      }
+    }
     await ev(`(() => { const nb = sagebrush.notebook; if (window.__gsStoreA) Object.defineProperty(nb, "store", window.__gsStoreA); else delete nb.store; nb.saved = window.__gsSavedA; return 1; })()`);
   }
 
