@@ -24,3 +24,16 @@ with warnings.catch_warnings(record=True) as w:
 print(any("axes.titlelocation" in str(x.message) for x in w), ax.get_title("right"))`]);
   assert.equal(out, "True OnlyTitle\n");
 });
+
+test("a text= Text property overrides the string given to set_title, set_xlabel and set_ylabel, as Matplotlib's", () => {
+  // (Matplotlib 3.11.1 applies the Text kwargs after the string: 'B' for each; 3D Axes' labels the same)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+ax.set_title("A", text="B"); ax.set_xlabel("A", text="B"); ax.set_ylabel("A", text="B")
+ax.set_title("A", loc="left", text=None)
+print(repr((ax.get_title(), ax.get_xlabel(), ax.get_ylabel(), ax.get_title("left"))))
+a = plt.figure().add_subplot(projection="3d")
+a.set_xlabel("A", text="B"); a.set_ylabel("A", text="B"); a.set_zlabel("A", text="B")
+print(repr((a.get_xlabel(), a.get_ylabel(), a.get_zlabel())))`]);
+  assert.equal(out, "('B', 'B', 'B', '')\n('B', 'B', 'B')\n");
+});

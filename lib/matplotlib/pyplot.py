@@ -3317,6 +3317,8 @@ class Axes:
         loc = kw.pop("loc", None)
         loc = rcParams["axes.titlelocation"] if loc is None else loc
         loc = _check_title_loc(loc)
+        # (a text= Text property overrides the string, as matplotlib's Text.update after it)
+        s = kw.pop("text", s)
         s = "" if s is None else str(s)
         # (in the options, so clearing the Axes clears them)
         self._opts.setdefault("_titles", {})[loc] = s
@@ -3332,6 +3334,7 @@ class Axes:
         return self._opts.get("_titles", {}).get(_check_title_loc(loc), "")
 
     def set_xlabel(self, s, fontsize=None, **kw):
+        s = kw.pop("text", s)
         self._opts["xlabel"] = "" if s is None else str(s)
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = self._opts["_xlabel_size"] = _size_px(fontsize or kw.get("size"), 10)
@@ -3343,6 +3346,7 @@ class Axes:
         return self._opts.get("ylabel", "")
 
     def set_ylabel(self, s, fontsize=None, labelpad=None, **kw):
+        s = kw.pop("text", s)
         self._opts["ylabel"] = "" if s is None else str(s)
         if (fontsize or kw.get("size")) is not None:
             self._opts["label_size"] = self._opts["_ylabel_size"] = _size_px(fontsize or kw.get("size"), 10)
