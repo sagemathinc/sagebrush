@@ -113,5 +113,30 @@
   "class": "none",
   "owner": "Sage kernel",
   "reason": "the max_part keyword of Partitions and its value in the iterative enumeration: a parameter name, it refuses nothing"
+ },
+ "lib/_sage_combinat.py ::  :: _SERIES_N_MAX = 1 << 17 #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
+ },
+ "lib/_sage_combinat.py ::  :: _SERIES_REQUEST_MAX = 1 << 24 #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
+ },
+ "lib/_sage_combinat.py :: _counts_engine :: fixed limits (checked from bounds before it is built) or an op refuses #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
+ },
+ "lib/_sage_combinat.py :: _counts_engine :: if k + 1 > _SERIES_N_MAX: #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
+ },
+ "lib/_sage_combinat.py :: _counts_engine :: room = _SERIES_REQUEST_MAX - _SERIES_REQUEST_SLACK #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "the engine series ops' fixed limits mirrored (SERIES_MAX_REQUEST, SERIES_N_MAX, B_MAX) to choose the route from the input before a request is built: past them the exact loop answers, the same value; nothing that refuses a computation"
  }
 }
