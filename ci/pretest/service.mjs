@@ -73,7 +73,7 @@ export function measured(text) {
 // most max. (Newest first starved an older head whenever newer PRs kept arriving: #6652's head waited 11 h on Dec 9 and
 // was never measured. A new push moves its PR's updated_at forward, so a fresh head joins the end of the line.)
 export function pick(pulls, done, max, now = Date.now()) {
-  const cool = (p) => { const t = skippedAt.get(p.number); return t != null && now - t < SKIP_COOLDOWN_MS ? 1 : 0; };
+  const cool = (p) => (cooling(p, now) ? 1 : 0);
   return pulls.filter(eligible)
     .filter((p) => { const e = done.get(`${p.number}:${p.head.sha}`); return !e || (!e.final && e.tries < MAX_TRIES); })
     .sort((x, y) => cool(x) - cool(y) || String(x.updated_at ?? "").localeCompare(String(y.updated_at ?? "")) || x.number - y.number)
@@ -95,6 +95,7 @@ export const SKIP_COOLDOWN_MS = 30 * 60_000;
 const skippedAt = new Map();
 const now0 = () => Date.now();
 export function resetSkips() { skippedAt.clear(); }
+export function cooling(p, now = Date.now()) { const t = skippedAt.get(p?.number); return t != null && now - t < SKIP_COOLDOWN_MS; }
 export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, budget = null, log = console.log, now = Date.now }) {
   // (a deploy waiting for the run before: no new run until it's gone, so it isn't put off run after run)
   const waiting = () => { const w = deployWaiting(dirname(a.out), now); if (w) log("service: a deploy of master is waiting: no new run until it's done"); return w; };
@@ -135,10 +136,15 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   try {
     if (trains) await trainsLook(done);
     todo = pick(await list(), done, Infinity);
-    let lo = 0, hi = todo.length - 1;
-    for (let i = 0; lo <= hi; i++) {
+    // (the heads cooling after a recent skip come last, after both ends of the others: the newest-first fallback starts
+    //  at the newest head NOT recently skipped (the coordinator's follow-up on #7873))
+    const fresh = todo.filter((p) => !cooling(p)), cooled = todo.filter((p) => cooling(p));
+    let lo = 0, hi = fresh.length - 1, c = 0;
+    for (let i = 0; lo <= hi || c < cooled.length; i++) {
       if (started >= a.max || checked >= a.max + SKIP_SLACK) break;
-      const p = skips < SKIP_SLACK ? todo[lo++] : todo[hi--];
+      const p = lo <= hi ? (skips < SKIP_SLACK ? fresh[lo++] : fresh[hi--]) : cooled[c++];
+      // (heads re-checked: once per head, whatever budget re-reads its wait adds (the coordinator's follow-up))
+      checked++;
       if (failed || (i > 0 && waiting())) break;
       // (a free lane first; then, before each PR after the first, the trains again: a PR's run can take an hour, and a
       //  train shouldn't wait it out. With one lane, as before: the run before has ended)
@@ -152,7 +158,6 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
       for (;;) {
         now = null;
         try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
-        checked++;
         // (a lane that failed while the head was re-read: nothing new starts: Codex #1)
         if (failed) break;
         if (!active.size || (await room())) break;
@@ -267,7 +272,7 @@ async function getJson(url, f = fetch) {
 //  past the 300 newest unlisted for as long as 300 newer stayed open (Codex on #7873); 1,000 open PRs is the bound now,
 //  and with today's ~160 it is still 2 reads)
 export const LIST_PAGES = 10;
-export async function listOpen(f = fetch, pages = LIST_PAGES) {
+export async function listOpen(f = fetch, pages = LIST_PAGES, log = console.log) {
   const out = [];
   for (let page = 1; page <= pages; page++) {
     // (most recently updated first: past the last page, only the least recently updated are left out; a pass then
@@ -280,6 +285,8 @@ export async function listOpen(f = fetch, pages = LIST_PAGES) {
       if (!Array.isArray(got)) throw new Error("GitHub API: not a list");
     } catch (e) {
       if (page === 1) throw e;
+      // (said, so a short list is seen as one (the coordinator's follow-up on #7873))
+      log(`service: PR list page ${page} unreadable (${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 80)}): using the ${out.length} PRs of pages 1-${page - 1}`);
       break;
     }
     out.push(...got);

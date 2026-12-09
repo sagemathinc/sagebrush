@@ -144,8 +144,10 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   const capped = []; await S.listOpen(async (url) => { capped.push(1); return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(5000 + capped.length * 100 + i)) }; });
   ok(capped.length === S.LIST_PAGES, `never more than LIST_PAGES reads (${capped.length})`);
   // (Codex's final round on #7873 #2: a later page's failure keeps the pages read; the first page's still ends the pass)
-  const four = await S.listOpen(async (url) => { const page = Number(new URL(url).searchParams.get("page")); if (page === 4) return { ok: false, status: 503, json: async () => ({}) }; return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(page * 1000 + i)) }; });
+  const pageLogs = [];
+  const four = await S.listOpen(async (url) => { const page = Number(new URL(url).searchParams.get("page")); if (page === 4) return { ok: false, status: 503, json: async () => ({}) }; return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(page * 1000 + i)) }; }, S.LIST_PAGES, (l) => pageLogs.push(l));
   ok(four.length === 300, `a 503 on page 4 keeps pages 1-3 (${four.length})`);
+  ok(pageLogs.some((l) => /PR list page 4 unreadable \(GitHub API 503\): using the 300 PRs of pages 1-3/.test(l)), `...and says so (${pageLogs.join(" | ")})`);
 }
 
 // ---- Codex on #7873 #1: heads skipped at their launch re-check don't use the pass's runs
@@ -191,6 +193,37 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       const st = []; let gets = 0; const logs = [];
       await S.pass({ out: join(dK, "lim.jsonl"), max: 4 }, { list: async () => twelve, get: async (n) => { gets++; return twelve.find((p) => p.number === n); }, measure: async (n) => { st.push(n); return true; }, log: (l) => logs.push(l) });
       ok(st.join() === "200,201,202,203" && gets === 4 && logs.some((l) => /pass: 4 re-checked of 12 waiting, 4 started, 4 measured/.test(l)), `--max 4 starts 4 of 12, after 4 re-checks (${st}; ${gets}; ${logs.find((l) => l.startsWith("pass:"))})`);
+    }
+    // (the coordinator's follow-up on #7873: the newest-first fallback skips heads cooling after a recent skip)
+    {
+      S.resetSkips();
+      const hot = pr(900, { updated_at: "2026-12-09T23:00:00Z" });
+      await S.pass({ out: join(dK, "warm.jsonl"), max: 1 }, { list: async () => [hot], get: async () => { throw new Error("503"); }, measure: async () => false, log: () => {} });
+      const olds = Array.from({ length: 8 }, (_, k) => pr(k + 1, { updated_at: `2026-12-01T00:0${k}:00Z` }));
+      const h = pr(50, { updated_at: "2026-12-09T10:00:00Z" });
+      const order = [], st = [];
+      await S.pass({ out: join(dK, "cool2.jsonl"), max: 1 }, {
+        list: async () => [hot, h, ...olds], get: async (n) => { order.push(n); if (n === 50) return h; throw new Error("503"); },
+        measure: async (n) => { st.push(n); return true; }, log: () => {},
+      });
+      ok(st.join() === "50" && !order.slice(0, order.indexOf(50)).includes(900), `the fallback takes the newest head not recently skipped (re-checks ${order}; started ${st})`);
+      S.resetSkips();
+    }
+    // (and "re-checked" counts heads, not the budget wait's re-reads)
+    {
+      S.resetSkips();
+      const two = [pr(301, { updated_at: "2026-12-09T01:00:00Z" }), pr(302, { updated_at: "2026-12-09T02:00:00Z" })];
+      let release; const logs = []; let gets = 0, budgets = 0;
+      const p = S.pass({ out: join(dK, "rr.jsonl"), max: 2, lanes: 2 }, {
+        list: async () => two, get: async (n) => { gets++; return two.find((x) => x.number === n); },
+        budget: async () => (budgets++ === 1 ? 0 : 100),
+        measure: (n) => (n === 301 ? new Promise((r) => { release = () => r(true); }) : Promise.resolve(true)), log: (l) => logs.push(l),
+      });
+      for (let k = 0; k < 40; k++) await new Promise((r) => setImmediate(r));
+      release?.(); await p;
+      const line = logs.find((l) => l.startsWith("pass:")) ?? "";
+      ok(gets > 2 && /pass: 2 re-checked of 2 waiting/.test(line), `two heads, ${gets} reads with the budget wait: "${line}"`);
+      S.resetSkips();
     }
     S.resetSkips();
   } finally { rmSync(dK, { recursive: true, force: true }); }
