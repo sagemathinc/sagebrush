@@ -35,6 +35,11 @@ const FAKE = `(async () => {
   h.get = () => {
     h.opens++;
     if (h.next) { const code = h.next; h.next = null; return Promise.reject(Object.assign(new Error(code), { code })); }
+    // (h.hold: this open answers only when the test calls h.release())
+    if (h.hold) { h.hold = false; return new Promise((r) => { h.release = () => r(h.make()); }); }
+    return Promise.resolve(h.make());
+  };
+  h.make = () => {
     const t = { inputs: [], sizes: [], closed: 0, on: null, drawn: 0 };
     t.listen = (on) => { t.on = on; };
     t.input = (d) => t.inputs.push(typeof d === "string" ? d : "bytes:" + d.length);
@@ -42,12 +47,12 @@ const FAKE = `(async () => {
     t.close = () => { t.closed++; };
     t.out = async (s) => { await t.on.output(new TextEncoder().encode(s)); t.drawn++; };
     h.terms.push(t);
-    return Promise.resolve(t);
+    return t;
   };
   h.view = mountHostTerminal(document.querySelector("#t"), h.get);
   return true;
 })()`;
-const text = `document.querySelector('#t .xterm-rows')?.textContent ?? ''`;
+const text = `(document.querySelector('#t .xterm-rows')?.textContent ?? '')`;
 const status = `document.querySelector('#t .htstatus')?.textContent ?? null`;
 const again = `document.querySelector('#t .hthead button')`;
 try {
@@ -96,6 +101,40 @@ try {
   // (an end reported after close() is no news: nothing drawn into an element the page has emptied)
   await P.ev(`__h.terms[2].on.end({ reason: "cancel" }), true`);
   ok((await P.ev(`document.querySelector('#t').children.length`)) === 0, "V-9: an end after close() changes nothing");
+  // (TESTS r1 on #6735: a fresh view for the rows below)
+  await P.ev(FAKE);
+  await P.until(`__h.terms.length === 1 && !!__h.terms[0].on`);
+  await P.ev(`__h.terms[0].on.end({ reason: "cancel" }), true`);
+  ok((await P.ev(status)) === "The terminal ended." && (await P.ev(`${again}.hidden`)) === false, "V-10: an end the page or host cancelled is said plainly, never as an error", await P.ev(status));
+  await P.ev(`${again}.click(), true`);
+  await P.until(`__h.terms.length === 2 && !!__h.terms[1].on`);
+  await P.ev(`__h.terms[1].on.exit({ code: null, signal: "SIGKILL" }), __h.terms[1].on.end({ reason: "done" }), true`);
+  ok((await P.ev(status)) === "The shell ended (SIGKILL).", "V-11: an exit by a signal is said with the signal", await P.ev(status));
+  await P.ev(`${again}.click(), true`);
+  await P.until(`__h.terms.length === 3 && !!__h.terms[2].on`);
+  await P.ev(`__h.terms[2].out("OLDTEXT\\r\\n")`);
+  await P.until(`${text}.includes('OLDTEXT')`);
+  // (New terminal while one is open (the button is hidden then; a page could still call it): the old one is closed,
+  //  the screen cleared, and the old one's late exit isn't news)
+  await P.ev(`${again}.click(), true`);
+  await P.until(`__h.terms.length === 4 && !!__h.terms[3].on`);
+  // (xterm draws its cleared screen on the next frame)
+  await P.until(`!${text}.includes('OLDTEXT')`, 5000);
+  const cleared = !(await P.ev(`${text}.includes('OLDTEXT')`)), oldClosed = await P.ev(`__h.terms[2].closed`);
+  ok(cleared && oldClosed === 1, "V-12: New terminal closes the old one and clears the screen", { cleared, oldClosed, text: await P.ev(text) });
+  await P.ev(`__h.terms[2].on.exit({ code: 9, signal: null }), __h.terms[2].on.end({ reason: "done" }), true`);
+  ok((await P.ev(status)) === "" && (await P.ev(`${again}.hidden`)) === true, "V-13: the old terminal's late exit and end change nothing", await P.ev(status));
+  // (an open still pending when another starts: when it comes, it's closed and never listened to)
+  await P.ev(`__h.hold = true, ${again}.click(), true`);
+  await sleep(100);
+  await P.ev(`${again}.click(), true`);
+  await P.until(`__h.terms.length === 5 && !!__h.terms[4].on`);
+  await P.ev(`__h.release(), true`);
+  await P.until(`__h.terms.length === 6`);
+  await sleep(100);
+  const stale = await P.ev(`({ closed: __h.terms[5].closed, listened: !!__h.terms[5].on, current: __h.terms[4].closed })`);
+  ok(stale.closed === 1 && stale.listened === false && stale.current === 0, "V-14: an open answered after a newer one began is closed at once, never listened to; the newer one stays", stale);
+  await P.ev(`__h.view.close(), true`);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
 } finally {

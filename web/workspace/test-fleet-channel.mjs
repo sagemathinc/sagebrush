@@ -29,7 +29,7 @@ const { responder } = makeNoise(nobleCrypto);
 const seen = [];
 // (each files stream and each host socket is numbered as it opens, so a row checks its OWN stream's end and its OWN
 //  socket's close, never one left over from the row before)
-const term = { streams: 0, mode: null, meta: null, ends: [], ctrl: [], data: [] };
+const term = { streams: 0, mode: null, controls: [], meta: null, ends: [], ctrl: [], data: [] };
 const files = { tree: new Map(), rev: 0, seen: [], mode: null, ends: [], wire: [], streams: 0, sockets: 0, socketsClosed: new Set() };
 
 // ---- the host: one session per socket, after checking the open as the listener would
@@ -105,20 +105,30 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
           const n = ++term.streams;
           term.meta = meta;
           st.closed.then((c) => term.ends.push({ stream: n, reason: c.reason }));
+          const ctrl = (o) => st.send(Uint8Array.from([1, ...core.enc(typeof o === "string" ? o : JSON.stringify(o))]));
+          // ("noread": the host takes nothing the page sends, so the page's sends wait on credit)
+          if (term.mode === "noread") return void (await st.closed);
           if (term.mode === "badtag") await st.send(Uint8Array.of(7, 1));
-          await st.send(Uint8Array.of(0, 0xe2, 0x9c));
-          await st.send(Uint8Array.of(0, 0x93));
+          // ("controls": these controls, in order, as the host's first messages,
+          //  then "done", as the provider ends after its exit)
+          if (term.mode === "controls") { for (const c of term.controls) await ctrl(c); await new Promise((r) => setTimeout(r, 200)); try { st.close("done"); } catch {} return; }
+          // ("burst": three data messages at once, for the page's credit)
+          if (term.mode === "burst") { for (const c of ["a", "b", "c"]) await st.send(Uint8Array.from([0, ...core.enc(c)])); return void (await st.closed); }
+          if (term.mode !== "quiet") {
+            await st.send(Uint8Array.of(0, 0xe2, 0x9c));
+            await st.send(Uint8Array.of(0, 0x93));
+          }
           for await (const b of st) {
             const body = b.subarray(1);
             if (b[0] === 1) { term.ctrl.push(new TextDecoder().decode(body)); continue; }
             term.data.push(body.length);
             if (new TextDecoder().decode(body) === "exit\r") {
-              await st.send(Uint8Array.from([1, ...core.enc(JSON.stringify({ t: "exit", code: 0, signal: null }))]));
+              await ctrl({ t: "exit", code: 0, signal: null });
               return st.close("done");
             }
-            await st.send(Uint8Array.from([0, ...core.enc(`${body.length};`)]));
+            if (term.mode !== "quiet") await st.send(Uint8Array.from([0, ...core.enc(`${body.length};`)]));
           }
-        }, { accept: () => true });
+        }, { accept: () => term.mode === "refuse" ? "limit" : true });
         // (the host's receive, wrapped to record each stream close the page sends as it came on the wire: the streams
         //  core resolves a stream's closed with its reason only, and the page's detail is what F-4 checks)
         const record = (pt) => { try { const f = decodeFrame(pt); if (f.kind === "st" && f.nfrag === 1) { const v = decodeSt(f.body, "client"); if (v.op === "close") files.wire.push({ sid: ws.data.sid, stream: v.stream, reason: v.reason, detail: v.detail }); } } catch {} return pt; };
@@ -272,6 +282,106 @@ try {
       for (const t = Date.now(); !files.socketsClosed.has(sid) && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 50));
       ok(r.out === "✓" && r.exit === null && r.end?.reason === "cancel" && end?.reason === "cancel" && files.socketsClosed.has(sid),
         "T-4: the page's close() ends the terminal (\"cancel\" on the host, which ends the shell) and the session", { r, end, closed: files.socketsClosed.has(sid) });
+    }
+    // (the rows below: TESTS r1 on #6735, each named for the change it catches)
+    {
+      // (3 MiB typed over the session, in 64 KiB pieces the host takes: what waited is let go as it's sent, so the 1 MiB
+      //  ceiling is never reached, and the host gets every byte)
+      term.mode = "quiet";
+      term.data.length = 0;
+      const r = await tx(`for (let i = 0; i < 48; i++) { t.input(new Uint8Array(65536).fill(98)); await new Promise((r) => setTimeout(r, 5)); } t.input("exit\\r");`);
+      const total = term.data.reduce((a, b) => a + b, 0);
+      ok(r.end?.reason === "done" && total === 48 * 65536 + 5, "T-5: input sent is let go of: 3 MiB typed over a session, taken by the host, never ends it \"backlog\", and the host gets every byte", { end: r.end, total });
+    }
+    {
+      // (the host takes nothing: past 1 MiB waiting in the page, the terminal ends "error", "backlog")
+      term.mode = "noread";
+      const sid = files.sockets + 1;
+      const r = await tx(`for (let i = 0; i < 40; i++) t.input(new Uint8Array(65536).fill(99));`);
+      const wire = await wireOf(sid);
+      ok(r.end?.reason === "error" && wire?.reason === "error" && wire.detail === "backlog", "T-6: more than 1 MiB of input the host hasn't taken ends the terminal: closed { \"error\", \"backlog\" } on the wire", { end: r.end, wire });
+    }
+    {
+      // (credit: the next message from the host reaches output only once the last output's promise has settled)
+      term.mode = "burst";
+      const r = await P.ev(`(async () => {
+        const { openHostTerminal } = await import("/fleet-channel.js");
+        const t = await openHostTerminal(${JSON.stringify(channel)});
+        const seen = []; let release;
+        const gate = new Promise((r) => { release = r; });
+        t.listen({ output: (b) => { seen.push(new TextDecoder().decode(b)); if (seen.length === 1) return gate; } });
+        await new Promise((r) => setTimeout(r, 400));
+        const held = seen.slice();
+        release();
+        await new Promise((r) => setTimeout(r, 400));
+        t.close();
+        return { held, all: seen };
+      })()`);
+      ok(JSON.stringify(r) === JSON.stringify({ held: ["a"], all: ["a", "b", "c"] }), "T-7: output is read from the host one message at a time: the next only once the page's promise for the last has settled", r);
+    }
+    {
+      // (after the page's close(), nothing more reaches output, even messages the host had already sent)
+      term.mode = "burst";
+      const r = await P.ev(`(async () => {
+        const { openHostTerminal } = await import("/fleet-channel.js");
+        const t = await openHostTerminal(${JSON.stringify(channel)});
+        const seen = []; let release;
+        const gate = new Promise((r) => { release = r; });
+        t.listen({ output: (b) => { seen.push(new TextDecoder().decode(b)); if (seen.length === 1) return gate; } });
+        await new Promise((r) => setTimeout(r, 400));
+        t.close();
+        release();
+        await new Promise((r) => setTimeout(r, 400));
+        return seen;
+      })()`);
+      ok(JSON.stringify(r) === '["a"]', "T-7: after the page's close(), no more output is delivered, not even what the host had sent before it", r);
+    }
+    {
+      // (the host's controls: one exit of exactly its shape; anything else ends the terminal "error", "protocol")
+      term.mode = "controls";
+      const shapes = {
+        "a second exit": [{ t: "exit", code: 0, signal: null }, { t: "exit", code: 0, signal: null }],
+        "a code that isn't whole": [{ t: "exit", code: 1.5, signal: null }],
+        "a signal over 32 characters": [{ t: "exit", code: null, signal: "S".repeat(33) }],
+        "a signal that isn't a string": [{ t: "exit", code: null, signal: 7 }],
+        "a control that isn't an exit": [{ t: "resize", cols: 1, rows: 1 }],
+        "a control that isn't JSON": ["{"],
+      };
+      for (const [name, controls] of Object.entries(shapes)) {
+        term.controls = controls;
+        const sid = files.sockets + 1;
+        const r = await tx(``);
+        const wire = await wireOf(sid);
+        ok(r.end?.reason === "error" && wire?.reason === "error" && wire.detail === "protocol", `T-8 (${name}): ends the terminal, closed { "error", "protocol" } on the wire`, { r, wire });
+      }
+      term.controls = [{ t: "exit", code: null, signal: "SIGKILL" }];
+      const sig = await tx(``);
+      ok(JSON.stringify(sig.exit) === '{"code":null,"signal":"SIGKILL"}', "T-8: an exit by a signal is passed on as it came", sig);
+    }
+    {
+      term.mode = null;
+      term.ctrl.length = 0;
+      const r = await tx(`t.resize(0, NaN); t.resize(-5, Infinity); let twice = null; try { t.listen({ output() {} }); } catch (e) { twice = e.message; } t.input("exit\\r"); await new Promise((r) => setTimeout(r, 300)); globalThis.__twice = twice;`);
+      const twice = await P.ev(`globalThis.__twice`);
+      ok(JSON.stringify(term.ctrl) === JSON.stringify(['{"t":"resize","cols":1,"rows":1}', '{"t":"resize","cols":1,"rows":1}']) && r.end?.reason === "done",
+        "T-9: a resize is sent as whole numbers held to 1..1000, whatever it was given (0, NaN, negative, Infinity)", { ctrl: term.ctrl, end: r.end });
+      ok(twice === "listen once", "T-9: a second listen() is refused", twice);
+    }
+    {
+      // (after the end, input goes nowhere and throws nothing)
+      term.mode = null;
+      term.data.length = 0;
+      const r = await tx(`t.input("exit\\r"); await new Promise((r) => setTimeout(r, 300)); let threw = null; try { t.input("late"); t.resize(10, 10); } catch (e) { threw = String(e); } await new Promise((r) => setTimeout(r, 200)); globalThis.__threw = threw;`);
+      ok(r.end?.reason === "done" && JSON.stringify(term.data) === "[5]" && (await P.ev(`globalThis.__threw`)) === null, "T-10: input after the end sends nothing and throws nothing", { end: r.end, data: term.data });
+    }
+    {
+      // (the host refuses the terminal stream: the open rejects with the reason, and the session it made is closed)
+      term.mode = "refuse";
+      const sid = files.sockets + 1;
+      const r = await P.ev(`(async () => { const { openHostTerminal } = await import("/fleet-channel.js"); try { await openHostTerminal(${JSON.stringify(channel)}); return "opened"; } catch (e) { return e.code ?? String(e); } })()`);
+      for (const t = Date.now(); !files.socketsClosed.has(sid) && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 50));
+      ok(r === "limit" && files.socketsClosed.has(sid), "T-11: a terminal the host refuses (its limit) rejects with that reason, and the session is closed", { r, closed: files.socketsClosed.has(sid) });
+      term.mode = null;
     }
   }
 } catch (e) {
