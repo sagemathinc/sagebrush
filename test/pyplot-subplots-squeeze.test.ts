@@ -86,3 +86,12 @@ print(b.shape, [r.shape for r in b])`);
     "a[0][..., 5] index 5 is out of bounds for axis 0 with size 2\n" +
     "(3, 0) [(0,), (0,), (0,)]\n");
 });
+
+test("a 0-d selection of a subplots(squeeze=False) grid is true, as numpy's: bool(a[0, 0, ...]) is its Axes' truth", () => {
+  // (the expected line is what NumPy 2.5.1 prints for the same program on a 2-D object array of the same shape)
+  const out = run(`
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+print(bool(a[0, 0, ...]), bool(a[..., -1, 0]), bool(a[0][..., 1]), bool(a[0, 0, ...][...]), "yes" if a[..., 2, 1] else "no")`);
+  assert.equal(out, "True True True True yes\n");
+});

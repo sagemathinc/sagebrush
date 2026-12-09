@@ -4388,6 +4388,10 @@ class _AxesArray:
             return iter(self._flat())
         return iter(_AxesArray([r], True) for r in self._rows)
 
+    def __bool__(self):
+        # (a 0-d grid is as true as its Axes, as numpy's; otherwise by its length, as before)
+        return bool(self._rows[0][0]) if self._0d else len(self) > 0
+
     def __len__(self):
         if self._0d:
             raise TypeError("len() of unsized object")
