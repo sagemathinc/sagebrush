@@ -95,3 +95,23 @@ for kw in ({"loc": "left", "ha": "left"}, {"loc": "middle"}):
     "('X', 10.0, (0, 0), 'left', 'top') ('Y', 10.0, (0, 1), 'right', 'bottom')\n" +
     "('X', 10.0, (0.3, 0), 'right', 'top') ('Y', 10.0, (0, 0.2), 'left', 'bottom')\nTypeError\nValueError\n");
 });
+
+test("title and label Texts: another label's drawn size kept, fontsize= a dict, relative label sizes, fontdict's alignment", () => {
+  // (the second Codex review of #7063: Matplotlib 3.11.1's values as that review reports them; the drawing has one size
+  // for both labels, so a label set to None or 0 leaves it as base Sagebrush did)
+  const out = run(["-c", `import matplotlib, matplotlib.pyplot as plt
+for fs in (None, 0):
+    with matplotlib.rc_context({"font.size": 10, "axes.labelsize": 20}):
+        fig, ax = plt.subplots(); ax.set_xlabel("X"); ax.set_ylabel("Y")
+        print("drawn size kept", ax.set_xlabel("X", fontsize=fs).get_fontsize(), ax._opts.get("label_size")); plt.close(fig)
+fig, ax = plt.subplots()
+t = ax.set_title("T", fontsize={"fontsize": 19}); print("fontsize dict", t.get_fontsize(), round(ax._opts["title_size"] * 72 / 100, 6))
+with matplotlib.rc_context({"font.size": 20, "axes.labelsize": "large"}):
+    fig, ax = plt.subplots()
+    fig2, ax2 = plt.subplots(); ax2.cla()
+print("relative", ax.set_xlabel("x").get_fontsize(), ax.set_ylabel("y").get_fontsize(), ax2.set_xlabel("x").get_fontsize())
+fig, ax = plt.subplots()
+print("fontdict va", [f("a", fontdict={"verticalalignment": "center"}).get_va() for f in (ax.set_title, ax.set_xlabel, ax.set_ylabel)])`]);
+  assert.equal(out, "drawn size kept 10.0 None\ndrawn size kept 1.0 None\nfontsize dict 19.0 19.0\nrelative 24.0 24.0 24.0\n" +
+    "fontdict va ['center', 'center', 'center']\n");
+});

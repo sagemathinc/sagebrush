@@ -1252,6 +1252,16 @@ def _rc_font(key):
     return v.lower() if isinstance(v, str) else v
 
 
+def _label_font_now():
+    """rcParams['axes.labelsize'] in points now (a relative name of rcParams['font.size'] now, as matplotlib's label
+    takes it when the Axes is made or cleared); an invalid one as it is, refused when it is used"""
+    fs = _rc_font("axes.labelsize")
+    try:
+        return _text_font_size(fs)
+    except ValueError:
+        return fs
+
+
 def _text_font_size(size):
     from matplotlib.text import _font_size
     return _font_size(size)
@@ -1723,7 +1733,7 @@ class Axes:
         self._ci = self._pi = self._lcx = 0
         self._style = _axes_style()
         # (the labels' font size, rcParams['axes.labelsize'] when the Axes is made, as matplotlib's Axis label)
-        self._label_fs = rcParams["axes.labelsize"]
+        self._label_fs = _label_font_now()
         # (the Axes this one shares its x or y axis with, itself included,
         # one list for all of them; and the one it joined, as matplotlib's
         # _sharex/_sharey)
@@ -3359,6 +3369,9 @@ class Axes:
         loc = kw.pop("loc", None)
         loc = rcParams["axes.titlelocation"] if loc is None else loc
         loc = _check_title_loc(loc)
+        # (a dict given as fontsize= its fontdict, as base Sagebrush took it)
+        if fontdict is None and isinstance(kw.get("fontsize"), dict):
+            fontdict = kw.pop("fontsize")
         given, size = _text_size_arg(fontdict, kw)
         # (its size the rcParams default again when none is given, as matplotlib's set_title; checked before anything
         # changes)
@@ -3391,6 +3404,8 @@ class Axes:
         y = rcParams.get("axes.titley") if y is None else y
         t._y = 1.0 if y is None else y
         t._ha, t._va, t._size = loc, "baseline", pt
+        if isinstance(fontdict, dict):
+            _text_props(t, fontdict)
         _text_props(t, kw)
         return t
 
@@ -3415,12 +3430,19 @@ class Axes:
                              % (loc, ", ".join(map(repr, places))))
         self._opts[a + "label"] = "" if s is None else str(s)
         if given:
-            self._opts["label_size"] = self._opts["_%slabel_size" % a] = pt * PT
+            # (the size both labels are drawn at only for a size base Sagebrush drew (not None or 0): the drawing
+            # has one size for the two labels, so another one's mustn't change; tight_layout measures each its own)
+            self._opts["_%slabel_size" % a] = pt * PT
+            if size:
+                self._opts["label_size"] = pt * PT
         if labelpad is not None and a == "y":
             self._opts["ylabel_pad"] = float(labelpad) * PT
         t = self._label_texts()[a]
         if pt is not None:
             t._size = pt
+        # (fontdict's properties, then loc's place and alignment, then the keywords, as matplotlib's)
+        if isinstance(fontdict, dict):
+            _text_props(t, fontdict)
         if loc is not None:
             xy = places[loc][0]
             if a == "x":
@@ -3449,8 +3471,7 @@ class Axes:
         texts = self.__dict__.get("_texts")
         if texts is None:
             return
-        fs = self.__dict__.get("_label_fs", rcParams["axes.labelsize"])
-        size = _text_font_size(fs.lower() if isinstance(fs, str) else fs)
+        size = _text_font_size(self.__dict__.get("_label_fs", _label_font_now()))
         for a, xy, va in (("x", (0.5, 0), "top"), ("y", (0, 0.5), "bottom")):
             t = texts[a]
             (t._x, t._y), t._ha, t._va, t._size = xy, "center", va, size
@@ -4180,7 +4201,7 @@ class Axes:
         # (the adjustable kept, as matplotlib's)
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
         self._opts = {k: v for k, v in self._opts.items() if k == "_adjustable"}
-        self._label_fs = rcParams["axes.labelsize"]
+        self._label_fs = _label_font_now()
         self._reset_label_texts()
         self.__dict__.pop("_legend_obj", None)
         # (a shared axis keeps its sharing, as matplotlib's: an Axes that
