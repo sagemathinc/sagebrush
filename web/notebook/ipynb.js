@@ -75,6 +75,8 @@ export function fromFile(name, text, mode = "python") {
     // (jupytext's: its YAML names "jupyter:"; any other "# ---" block (a licence banner) is the script's own)
     if (end > 0 && lines.slice(1, end).every((l) => /^#/.test(l)) && lines.slice(1, end).some((l) => /^# ?jupyter:\s*$/.test(l))) lines = lines.slice(end + 1);
   }
+  // (a Markdown or raw line "%%" toScript wrote as "\%%", so that it does not read as a marker: one "\" less)
+  const unescape = (l) => (lang !== "matlab" && /^\\+%%/.test(l) ? l.slice(1) : l);
   const cells = [];
   let cur = { code: "" };
   for (const line of lines) {
@@ -84,7 +86,7 @@ export function fromFile(name, text, mode = "python") {
       cur = /\[markdown\]|\[md\]/.test(m[1]) ? { type: "markdown", code: "" } : /\[raw\]/.test(m[1]) ? { type: "raw", code: "" } : { code: "" };
       cur.marked = true;
       if (lang === "matlab" && !cur.type && m[1].trim()) cur.code = "% " + m[1].trim() + "\n";
-    } else cur.code += (cur.type ? line.replace(comment, "") : line) + "\n";
+    } else cur.code += (cur.type ? unescape(line.replace(comment, "")) : line) + "\n";
   }
   cells.push(cur);
   for (const c of cells) { c.code = c.code.replace(/\n+$/, "").replace(/^\n+/, ""); c.id = cellId(); }
@@ -107,6 +109,9 @@ export function scriptFile(mode) {
 export function toScript(doc) {
   const cm = doc.mode === "magma" ? "//" : doc.mode === "matlab" ? "%" : "#";
   const mark = doc.mode === "matlab" ? "%%" : cm + " %%";
-  const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + l : cm)).join("\n");
+  // (a Markdown or raw line "%%", "\%%", ... gets one more "\": "# %%" would read back as a marker (fromFile takes it off again);
+  // jupytext 1.18.1 loses such a line)
+  const esc = (l) => (doc.mode !== "matlab" && /^\\*%%/.test(l) ? "\\" + l : l);
+  const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + esc(l) : cm)).join("\n");
   return doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
 }

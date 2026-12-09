@@ -45,6 +45,13 @@ check(toScript(lic) === "# %%\n" + banner, "...and downloaded again: " + J(toScr
 const empties = { mode: "r", cells: [{ id: "a", code: "x <- 2L" }, { id: "b", code: "" }, { id: "c", type: "markdown", code: "" }, { id: "d", type: "raw", code: "" }, { id: "e", code: "print(x)" }] };
 check(kinds(fromFile("e.R", toScript(empties), "python")) === J([["code", "x <- 2L"], ["code", ""], ["markdown", ""], ["raw", ""], ["code", "print(x)"]]), "empty cells kept, downloaded and opened again: " + kinds(fromFile("e.R", toScript(empties), "python")));
 check(kinds(fromFile("f.R", "# %%\n\n# %%\nx\n", "python")) === J([["code", ""], ["code", "x"]]), "an empty first cell is kept");
+// (a Markdown or raw line starting "%%" (or "\\%%") is not a marker: downloaded and opened again, the same cells, in
+// every mode; jupytext 1.18.1 loses such a line)
+const pct = [{ id: "a", type: "markdown", code: "%%\n# Results\n\\%% kept\n%%time" }, { id: "b", type: "raw", code: "%% raw" }, { id: "c", code: "print(3L)" }];
+for (const mode of ["python", "sage", "matlab", "magma", "r"]) {
+  const back = fromFile("p" + scriptFile(mode).ext, toScript({ mode, cells: pct }), "python");
+  check(back.mode === mode && kinds(back) === J([["markdown", "%%\n# Results\n\\%% kept\n%%time"], ["raw", "%% raw"], ["code", "print(3L)"]]), `a ${mode} Markdown line "%%": its cells kept: ${kinds(back)}`);
+}
 check(J(scriptFile("r")) === J({ ext: ".R", type: "text/plain" }), `an R notebook downloads as .R, text/plain: ${J(scriptFile("r"))}`);
 check(J(scriptFile("python")) === J({ ext: ".py", type: "text/x-python" }) && J(scriptFile("sage")) === J({ ext: ".sage", type: "text/x-python" }) && J(scriptFile("matlab")) === J({ ext: ".m", type: "text/plain" }), "the other modes' files as before");
 
