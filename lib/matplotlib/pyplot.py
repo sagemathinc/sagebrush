@@ -2683,11 +2683,33 @@ class Axes:
                     counts[k] += 1.0
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
-            # total is IEEE's inf or nan, not an error)
-            def fdiv(a, b):
+            # total is IEEE's inf or nan, with NumPy's RuntimeWarning for each kind once per division, under np.seterr)
+            def fdiv(a, b, flags):
                 if b:
-                    return a / b
+                    r = a / b
+                    if r != r and a == a and b == b:
+                        flags.add("invalid")
+                    elif math.isinf(r) and math.isfinite(a) and math.isfinite(b):
+                        flags.add("over")
+                    return r
+                if a == a:
+                    flags.add("invalid" if a == 0 else "divide")
                 return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
+
+            def fwarn(flags):
+                import numpy as np
+                modes = np.geterr()
+                for k, what in (("divide", "divide by zero"), ("over", "overflow"), ("invalid", "invalid value")):
+                    if k in flags and modes[k] != "ignore":
+                        msg = what + " encountered in divide"
+                        if modes[k] == "raise":
+                            raise FloatingPointError(msg)
+                        if modes[k] == "print":
+                            import sys
+                            sys.stderr.write("Warning: %s\n" % msg)
+                        else:
+                            import warnings
+                            warnings.warn(msg, RuntimeWarning, stacklevel=1)
             # (the total as NumPy's sum of its counts: exact for integers, else its pairwise sum, in float32 for
             # float32 weights; the widths are float32 differences for float32 edges, divided by in double)
             if wkind == "i":
@@ -2696,7 +2718,11 @@ class Axes:
                 total = _pairwise_sum(counts, _f32 if wkind == "f4" else float)
             w32 = f32 and isinstance(bins, int) or edges32 or str(getattr(bins, "dtype", "")) == "float32"
             width = (lambda i: _f32(edges[i + 1] - edges[i])) if w32 else (lambda i: edges[i + 1] - edges[i])
-            counts = [fdiv(fdiv(float(c), width(i)), float(total)) for i, c in enumerate(counts)]
+            f1, f2 = set(), set()
+            counts = [fdiv(float(c), width(i), f1) for i, c in enumerate(counts)]
+            fwarn(f1)
+            counts = [fdiv(c, float(total), f2) for c in counts]
+            fwarn(f2)
         counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
         if cumulative:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums

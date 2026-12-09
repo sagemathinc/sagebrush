@@ -123,3 +123,19 @@ test("hist with weights over a bin count of float32 data (float32 edges and inde
     "10 [0.00031834968922384656, 0.0, 0.9662285630496958, 0.0] 7.255360289709246\n" +
     "11 [0.5067348392817874, 0.0, 5.457162212381501e-09, 8.576194223961664e-07] 11.22909990463658\n");
 });
+
+test("hist's density warns as NumPy's histogram does: overflow, divide by zero and invalid value encountered in divide, once per division, and np.errstate silences or raises them (#4025)", () => {
+  const out = run("import warnings\nimport matplotlib.pyplot as plt, numpy as np\ndef t(n, x, **kw):\n    with warnings.catch_warnings(record=True) as w:\n        warnings.simplefilter('always')\n        r = plt.hist(x, **kw)[0]\n    print(n, [float(v) for v in r], [(c.category.__name__, str(c.message)) for c in w])\n    plt.close('all')\nt('issue', [0., 1.], bins=[0, 4e-309, 1], density=True, cumulative=True)\nt('over', [0., 1.], bins=[0, 4e-309, 1], density=True)\nt('div-over', [0., 1.], bins=[0, 4e-309, 1, 1], density=True)\nt('over-inv', [0., .5], bins=[0, 4e-309, 1, 1], density=True)\nt('div-inv', [1.], bins=[0, 0, 1, 1], density=True)\nt('zero-total', [5.], bins=[0, 1, 2], density=True)\nt('fine', [0., 1.], bins=[0, 1e-308, 1], density=True)\nt('counts', [1.], bins=[0, 0, 1, 1])\nwith np.errstate(all='ignore'):\n    t('ignored', [0., 1.], bins=[0, 4e-309, 1], density=True)\nwith np.errstate(over='raise'):\n    try: plt.hist([0., 1.], bins=[0, 4e-309, 1], density=True)\n    except FloatingPointError as e: print('raised', e)\n    plt.close('all')");
+  // (values and warnings as NumPy 2.5.1's np.histogram(x, bins, density=True), which matplotlib's hist returns)
+  assert.equal(out,
+    "issue [inf, inf] [('RuntimeWarning', 'overflow encountered in divide')]\n" +
+    "over [inf, 0.5] [('RuntimeWarning', 'overflow encountered in divide')]\n" +
+    "div-over [inf, 0.0, inf] [('RuntimeWarning', 'divide by zero encountered in divide'), ('RuntimeWarning', 'overflow encountered in divide')]\n" +
+    "over-inv [inf, 0.5, nan] [('RuntimeWarning', 'overflow encountered in divide'), ('RuntimeWarning', 'invalid value encountered in divide')]\n" +
+    "div-inv [nan, 0.0, inf] [('RuntimeWarning', 'divide by zero encountered in divide'), ('RuntimeWarning', 'invalid value encountered in divide')]\n" +
+    "zero-total [nan, nan] [('RuntimeWarning', 'invalid value encountered in divide')]\n" +
+    "fine [5e+307, 0.5] []\n" +
+    "counts [0.0, 0.0, 1.0] []\n" +
+    "ignored [inf, 0.5] []\n" +
+    "raised overflow encountered in divide\n");
+});
