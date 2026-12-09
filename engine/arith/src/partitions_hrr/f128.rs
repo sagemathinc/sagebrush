@@ -355,9 +355,19 @@ mod tests {
     #[test]
     fn exp_and_cos_enclose() {
         // against the ball functions: |fixed - ball mid| within the counted error + ball radius
-        for (p, q) in [(1i64, 3i64), (2, 3), (1, 1), (11, 10), (1, 1000)] {
+        for (p, q) in [(1i64, 3i64), (2, 3), (1, 1), (11, 10), (1, 1000), (186, 100), (189, 100)] {
             let x = Ball::from_rational(&BigInt::from(p), &BigInt::from(q), 300);
             let (r, er) = fixed_from_ball(&x).unwrap();
+            if 10 * p > 11 * q {
+                // (beyond exp's domain: only U's series, below)
+                let (u, eu) = u_small(r, er);
+                let e = x.exp(300).unwrap();
+                let ei = e.recip(300).unwrap();
+                let want = e.add(&ei, 300).mul_2exp(-1).sub(&e.sub(&ei, 300).mul_2exp(-1).div(&x, 300).unwrap(), 300);
+                let w = want.to_fixed(FB as i64).unwrap().0.to_u128().unwrap();
+                assert!(u.abs_diff(w) <= eu + 1 && eu < 256, "U {p}/{q}: {} > {eu}", u.abs_diff(w));
+                continue;
+            }
             let (v, ev) = exp_fixed(r, er);
             let want = x.exp(300).unwrap().to_fixed(FB as i64).unwrap().0.to_u128().unwrap();
             assert!(v.abs_diff(want) <= ev + 1, "exp {p}/{q}: {} > {}", v.abs_diff(want), ev);
