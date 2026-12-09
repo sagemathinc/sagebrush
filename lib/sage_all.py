@@ -2250,6 +2250,11 @@ def is_prime(n, proof=None):
         Traceback (most recent call last):
         ...
         TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
+        sage: class Measurement(Decimal): pass
+        sage: is_prime(Measurement("618970019642690137449562111.5"), proof=True)
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
         sage: n = 174 * next_prime(2^100) * next_prime(2^101) + 1; is_prime(n)
         True
         sage: is_prime(n, proof=True)  # sagebrush only
