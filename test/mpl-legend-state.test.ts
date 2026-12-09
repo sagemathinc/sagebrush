@@ -172,3 +172,82 @@ print(Rectangle((0, 0), 1, 1).get_facecolor())`]);
   assert.equal(out, "(1.0, 0.0, 0.0, 1.0)\n(1.0, 0.0, 0.0, 1.0)\n" + ' fill="#ff0000"\n' +
     "(0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1)\n");
 });
+
+test("patch.facecolor read as matplotlib's: only without a face, again on set_alpha and set_fill, as RGBA kept exactly, 'none' transparent (#6946 review)", () => {
+  // (matplotlib 3.11.2, per the review: a translucent cycle's red attached; a face given under an rc color Sagebrush
+  // can't read; the current default after set_alpha or set_fill; the patch's alpha replacing the rc color's; 'none'
+  // transparent under an alpha; an unattached handle's swatch red; the rc tuple exact on a legend handle)
+  const out = run(["-c", `import re, warnings
+import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+def swatch(fig):
+    return re.search(r'width="22" height="10"([^>]*)/>', fig._svg().split('class="sb-legend"')[1]).group(1)
+with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=[(1, 0, 0, .25)])}):
+    fig, ax = plt.subplots(); print(ax.add_patch(Rectangle((0, 0), 1, 1)).get_facecolor())
+for v in ("1, 0, 0", "xkcd:sky blue"):
+    with mpl.rc_context({"patch.facecolor": v}):
+        print(Rectangle((0, 0), 1, 1, facecolor="red").get_facecolor())
+with mpl.rc_context({"patch.facecolor": "1, 0, 0"}):
+    print(Rectangle((0, 0), 1, 1).get_facecolor()[:3])
+with mpl.rc_context({"patch.facecolor": "red"}):
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1)); q = Rectangle((0, 0), 1, 1, fill=False)
+p.set_alpha(.5); q.set_fill(True); print(p.get_facecolor(), p._prim.options["color"], q.get_facecolor())
+with mpl.rc_context({"patch.facecolor": (1, 0, 0, .2)}):
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, alpha=.5, label="R")); ax.legend()
+print(p.get_facecolor(), swatch(fig))
+with mpl.rc_context({"patch.facecolor": "none"}):
+    fig, ax = plt.subplots(); p = ax.add_patch(Rectangle((0, 0), 1, 1, alpha=.5, label="R")); ax.legend()
+print(p.get_facecolor(), swatch(fig))
+with mpl.rc_context({"patch.facecolor": "red"}):
+    p = Rectangle((0, 0), 1, 1, label="R")
+fig, ax = plt.subplots(); ax.legend(handles=[p]); print(swatch(fig))
+with mpl.rc_context({"patch.facecolor": (.1, .2, .3, .32198765)}):
+    p = Rectangle((0, 0), 1, 1, label="R")
+fig, ax = plt.subplots(); ax.add_patch(p); print(ax.legend().legend_handles[0].get_facecolor())
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    with plt.style.context({"patch.facecolor": "red"}):
+        print(Rectangle((0, 0), 1, 1).get_facecolor(), len(w))`]);
+  assert.equal(out, [
+    "(1.0, 0.0, 0.0, 0.25)",
+    "(1.0, 0.0, 0.0, 1.0)",
+    "(1.0, 0.0, 0.0, 1.0)",
+    "(1.0, 0.0, 0.0)",
+    "(0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 0.5) #1f77b4 (0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1)",
+    '(1.0, 0.0, 0.0, 0.5)  fill="#ff0000" fill-opacity="0.5"',
+    '(0.0, 0.0, 0.0, 0.0)  fill="none" fill-opacity="0.5"',
+    ' fill="#ff0000"',
+    "(0.1, 0.2, 0.3, 0.32198765)",
+    "(1.0, 0.0, 0.0, 1.0) 0",
+  ].join("\n") + "\n");
+});
+
+test("a patch's C<n> default from the color cycle when it is made or reset, its alpha kept; add_patch keeps it (#6946 review)", () => {
+  // (matplotlib 3.11.2, per the review: magenta after a reset under a magenta cycle; C1's alpha kept; red under a
+  // red cycle; blue kept when added to axes made under a magenta cycle; the default's legend alpha an int 1)
+  const out = run(["-c", `import matplotlib as mpl
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+with mpl.rc_context({"patch.facecolor": "red"}):
+    p = Rectangle((0, 0), 1, 1)
+fig, ax = plt.subplots(); ax.add_patch(p)
+with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["magenta"])}):
+    p.set_facecolor(None); print(p.get_facecolor())
+with mpl.rc_context({"patch.facecolor": "C1", "axes.prop_cycle": mpl.cycler(color=["blue", (1, 0, 0, .25)])}):
+    print(Rectangle((0, 0), 1, 1).get_facecolor())
+with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["red"])}):
+    print(Rectangle((0, 0), 1, 1).get_facecolor())
+p = Rectangle((0, 0), 1, 1)
+with mpl.rc_context({"axes.prop_cycle": mpl.cycler(color=["magenta"])}):
+    fig, ax = plt.subplots(); print(ax.add_patch(p).get_facecolor())
+fig, ax = plt.subplots(); ax.add_patch(Rectangle((0, 0), 1, 1, label="R"))
+print(type(ax.legend().legend_handles[0].get_facecolor()[3]).__name__)`]);
+  assert.equal(out, [
+    "(1.0, 0.0, 1.0, 1)",
+    "(1.0, 0.0, 0.0, 0.25)",
+    "(1.0, 0.0, 0.0, 1)",
+    "(0.12156862745098039, 0.4666666666666667, 0.7058823529411765, 1)",
+    "int",
+  ].join("\n") + "\n");
+});

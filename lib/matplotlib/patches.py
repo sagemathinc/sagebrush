@@ -77,22 +77,29 @@ class Patch:
         _check_alpha(alpha)
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
+        self._face_default = None
         self._rc_face()
         self.axes = None
 
     def _rc_face(self):
-        # (matplotlib's patch.facecolor, read when the patch is made or its face reset to None: its default C0
-        # add_patch's own (the Axes' color cycle's first), another value that color)
+        # (matplotlib's patch.facecolor, read as RGBA when the patch is made without a face, and again when its face
+        # is reset to None or its alpha or fill set, as matplotlib's: its default 'C0' from the color cycle then;
+        # 'none' kept, transparent under any alpha; a face given reads none of it)
+        if self._face is not None:
+            return
         from matplotlib import rcParams
         from matplotlib.colors import to_rgba
         fd = rcParams["patch.facecolor"]
-        self._face_rc = fd != "C0"
-        if self._face_rc:
+        if isinstance(fd, str) and fd.lower() == "none":
+            self._face_default = "none"
+            return
+        try:
             self._face_default = to_rgba(fd)
-        elif getattr(self, "axes", None) is None:
-            self._face_default = "#1f77b4"
-        else:
-            self._face_default = self.axes._cycle()[0]
+        except ValueError:
+            if not (isinstance(fd, str) and "," in fd):
+                raise
+            # (an rc color written "r, g, b", as matplotlib's rc files and rcParams take it)
+            self._face_default = to_rgba(tuple(float(v) for v in fd.split(",")))
 
     def __repr__(self):
         # (matplotlib's: str() is the readable form, repr() the object's)
@@ -144,8 +151,7 @@ class Patch:
     def set_facecolor(self, c):
         _check_color(c, self._alpha)
         self._face = _frozen(c)
-        if c is None:
-            self._rc_face()
+        self._rc_face()
         self._restyle()
 
     def set_edgecolor(self, c):
@@ -164,10 +170,12 @@ class Patch:
         _check_color(self._face, a)
         _check_color(self._edge, a)
         self._alpha = a
+        self._rc_face()
         self._restyle()
 
     def set_fill(self, b):
         self._fill = bool(b)
+        self._rc_face()
         self._restyle()
 
     def get_fill(self):
@@ -187,8 +195,6 @@ class Patch:
         f = self._face if self._face is not None else getattr(self, "_face_default", "#1f77b4")
         # (an RGBA tuple as stored, as matplotlib keeps the one it made when the color was set)
         c = f if isinstance(f, tuple) and len(f) == 4 and self._alpha is None else to_rgba(f, self._alpha)
-        if self._face is None and self._alpha is None and c[3] == 1 and not getattr(self, "_face_rc", False):
-            c = c[:3] + (1,)  # (the default, 'C0', as matplotlib reads it: an int 1)
         return c[:3] + (0,) if not self._fill else c  # (an int 0, as matplotlib's)
 
     def get_edgecolor(self):
