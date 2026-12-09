@@ -662,5 +662,41 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   ok(!A.session.lapsed && ev === 0 && code === "read" && A.session.since === a.now(), "a landing after an earlier sign-out opens; a reauth code or another project's sign-out on the channel changes nothing");
 }
 
+// #6461 (the TESTS review of #6351): a renewal keeps `since`; a restore at the sign-out's own millisecond stays out;
+// the token is gone after either kind of sign-out
+{
+  const a = world(); const A = await a.open();
+  const since = A.session.since;
+  const n = a.requests.length;
+  await a.advance(900_000); // (a scheduled renewal)
+  ok(a.requests.length > n && a.now() > since && A.session.since === since, `a renewal keeps the session's start (${A.session.since} === ${since})`);
+  // (and the stored copy, which a reload restores from: a tab that slept through a sign-out made after its session
+  //  began, then reloaded, stays out)
+  const stored = JSON.parse(a.storage.get("sb-cocalc-session"));
+  ok(stored.since === since, `…in the stored session too (${stored.since} === ${since})`);
+  const r = world({ hash: "", saved: a.storage.get("sb-cocalc-session") }); r.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(since + 5));
+  const e = await r.open().then(() => null, (x) => x);
+  ok(e?.code === "AUTH_LAPSED" && e.reason === "SIGNED_OUT" && r.requests.length === 0, `…so a reload after a renewal, of a session begun before the sign-out: not opened, nothing sent (${e?.code} ${e?.reason})`);
+  A.session.signOut();
+}
+{
+  const a = world(); const A = await a.open();
+  const saved = a.storage.get("sb-cocalc-session");
+  const r = world({ hash: "", saved }); r.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(JSON.parse(saved).since));
+  const e = await r.open().then(() => null, (x) => x);
+  ok(e?.code === "AUTH_LAPSED" && e.reason === "SIGNED_OUT" && !r.storage.has("sb-cocalc-session"), "a reload whose session began at the sign-out's own millisecond: not opened (the boundary counts as before)");
+  A.session.signOut();
+}
+{
+  // (own sign-out, and another tab's: the connection's token reads null after either)
+  const a = world(), b = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` });
+  b.chans = a.chans; b.channel = a.channel; b.shared = a.shared;
+  const A = await a.open(), B = await b.open();
+  const ta = a.hosts.at(-1), tb = b.hosts.at(-1);
+  ok(ta.token() !== null && tb.token() !== null, "signed in: each connection has its token");
+  await A.session.signOut(); await settle();
+  ok(ta.token() === null && tb.token() === null, "after a sign-out here and its broadcast there: both connections' tokens read null");
+}
+
 console.log(failures ? `FAIL: ${failures}` : "all passed");
 if (failures) process.exit(1);
