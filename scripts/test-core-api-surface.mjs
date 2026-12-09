@@ -345,6 +345,35 @@ lifecycle("keyword-only default", ["a", "*r", "k:"], ["a", "*r", "k:="], ["a", "
     git("commit", "-q", "-am", "jump");
     const jump = run("--verify-stamp");
     check("CLI: a CORE_API_LEVEL other than the parent's + 1 fails", jump.status === 1 && jump.stderr.includes("the stamp's level is 62"), jump.stdout + jump.stderr);
+    // (a track's master sync, Codex #6215 r1, 1: master stamped twice (62, then 63) while the track went on; the track
+    //  merges master in.  Its surface is master's, two levels past its first parent's: --verify-stamp passes it as a
+    //  master sync, by the same predicate as --pr-check; with its surface edited, or no master ref, it fails)
+    git("reset", "-q", "--hard", "HEAD~1");
+    git("checkout", "-q", "-B", "master");
+    git("checkout", "-q", "-B", "track", "HEAD~1");
+    writeFileSync(join(dir, "track.txt"), "t\n");
+    git("add", "track.txt");
+    git("commit", "-q", "-m", "track work");
+    git("checkout", "-q", "master");
+    run("--stamp");
+    git("commit", "-q", "-am", "master's stamp 62");
+    const r63 = JSON.parse(readFileSync(join(dir, "core-api-surface.json"), "utf8"));
+    r63.level = 63;
+    writeFileSync(join(dir, "core-api-surface.json"), JSON.stringify(r63) + "\n");
+    writeFileSync(join(dir, "src", "pkgset.ts"), "export const CORE_API = 1;\nexport const CORE_API_LEVEL = 63;\n");
+    git("commit", "-q", "-am", "master's stamp 63");
+    git("checkout", "-q", "track");
+    git("merge", "-q", "--no-ff", "--no-edit", "master");
+    const sync = spawnSync(process.execPath, [script, "--verify-stamp"], { cwd: dir, env: { ...env, CORE_API_MASTER_REF: "master" }, encoding: "utf8" });
+    check("CLI: a master sync two stamps ahead of its first parent passes --verify-stamp", sync.status === 0 && sync.stdout.includes("master sync"), sync.stdout + sync.stderr);
+    const noref = spawnSync(process.execPath, [script, "--verify-stamp"], { cwd: dir, env: { ...env, CORE_API_MASTER_REF: "no-such-ref" }, encoding: "utf8" });
+    check("CLI: the same sync with no master ref fails closed", noref.status === 1, noref.stdout + noref.stderr);
+    writeFileSync(join(dir, "src", "pkgset.ts"), "export const CORE_API = 2;\nexport const CORE_API_LEVEL = 63;\n");
+    git("commit", "-q", "-am", "edit");
+    git("reset", "-q", "--soft", "HEAD~1");
+    git("commit", "-q", "--amend", "--no-edit");
+    const edited = spawnSync(process.execPath, [script, "--verify-stamp"], { cwd: dir, env: { ...env, CORE_API_MASTER_REF: "master" }, encoding: "utf8" });
+    check("CLI: a sync whose pkgset.ts isn't master's fails --verify-stamp", edited.status === 1, edited.stdout + edited.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

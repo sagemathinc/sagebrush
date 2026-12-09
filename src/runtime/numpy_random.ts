@@ -554,8 +554,11 @@ newBuiltinModule("_nprandom", (m) => {
   const fn = (name: string, f: any) => (m[name] = Obj.builtin(f, name));
   const shape = (size: any): number[] | null => (size === null || size === undefined ? null : Array.isArray(size) ? size.map(Number) : [Number(size)]);
   // the WebAssembly kernels for big fills (the same streams), else f()
+  // (a small fill is JavaScript's: the same stream, without copying the generator's state in and out of the module,
+  //  which costs more than the draws below a few hundred)
+  const WASM_MIN = 256;
   const wasm = (g: Gen, dist: number, a: NDArray, lo = 0, rng = 0): boolean => {
-    if (!(a.data instanceof Float64Array)) return false;
+    if (!(a.data instanceof Float64Array) || a.data.length < WASM_MIN) return false;
     if (g instanceof MT19937) {
       // (the key a copy, as the PCG words are: the generator changes only when every chunk is made, so a fill that
       //  falls back to JavaScript starts from the generator as it was)

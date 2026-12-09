@@ -32,6 +32,10 @@ Copyright (c) 2001 Python Software Foundation. See
   marked "Copied unchanged from CPython 3.14" in its first line.
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
+- `lib/_io_text.py`: CPython 3.14.10's `Lib/_pyio.py` `TextIOWrapper`, `BufferedReader`, `BufferedWriter` and
+  `IncrementalNewlineDecoder`, with `Lib/codecs.py`'s incremental codec base classes, changed (the PSF License's
+  clause 3 on derivative works): each change is marked "(Sagebrush)" (C's argument checks, messages and behaviour,
+  no thread locks, and codecs over `bytes.decode`).
 - `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
   runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
 - `lib/annotationlib.py`: CPython 3.14's `Lib/annotationlib.py` (`Format`, `ForwardRef`, the stringifier,
@@ -64,7 +68,15 @@ Copyright (c) 2001 Python Software Foundation. See
   `_bootstrap._sanity_check` and `_bootstrap._resolve_name`, ported over
   Sagebrush's own import system; `lib/importlib/metadata/__init__.py`:
   CPython 3.14's `PackageNotFoundError`, `version()` and name normalization,
-  over Sagebrush's package registry.
+  over Sagebrush's package registry; `lib/importlib/util.py`: CPython 3.14's
+  `resolve_name`; `lib/importlib/resources/__init__.py`: CPython 3.14's
+  `files` and `as_file`, over a module's directory.
+- `lib/ast.py`: CPython 3.14.10's `Lib/ast.py` `literal_eval`, over node classes with the names, bases, `_fields`,
+  `_attributes` and repr of CPython's `_ast` (`Python/Python-ast.c`).
+- `lib/_queue.py`: CPython 3.14's `_queue` C module's `Empty` and `SimpleQueue`, with the logic of
+  `Lib/queue.py`'s `_PySimpleQueue`; `lib/_bz2.py`: the names of CPython's `_bz2` C module.
+- `lib/hashlib.py`'s `blake2b` and `blake2s`: the parameters, checks and messages of CPython 3.14's `_blake2` C
+  module (`Modules/blake2module.c`); the algorithm is RFC 7693's.
 - `lib/_pytime.py`: CPython 3.14's `time` module, a C module there
   (`Modules/timemodule.c` and the struct sequence of `Objects/structseq.c`:
   `struct_time`, `gmtime`, `localtime`, `mktime`, `asctime`, `ctime`,
@@ -1415,3 +1427,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+### PDF.js 6.5.438 (Apache-2.0)
+
+`web/vendor/pdfjs/pdf.min.mjs` and `web/vendor/pdfjs/pdf.worker.min.mjs` are
+the files `build/pdf.min.mjs` and `build/pdf.worker.min.mjs` of the npm
+package `pdfjs-dist` 6.5.438, unmodified: the Files panel's PDF preview
+(`sagebrush-pdf.js`, built from `web/pdf/view.ts`, and its worker,
+`sagebrush-pdf-worker.js`), loaded when a PDF is first previewed.
+`web/vendor/pdfjs/provenance.json` records the registry tarball's integrity
+and each file's SHA-256.
+
+The package's data files the preview uses are vendored too, unmodified:
+`cmaps/` (Adobe's predefined CMaps, packed into `sagebrush-pdf-cmaps.bin`,
+fetched for a CJK font's text), and from `wasm/`, `openjpeg.wasm` and
+`jbig2.wasm` (the JPEG 2000 and JBIG2 image decoders, shipped as
+`sagebrush-pdf-openjpeg.wasm` and `sagebrush-pdf-jbig2.wasm`), with their
+licenses: the CMaps' BSD-3-Clause license (`cmaps/LICENSE`, copyright Adobe
+Systems Incorporated); OpenJPEG's BSD-2-Clause license
+(`wasm/LICENSE_OPENJPEG`) and PDF.js's for its build (`wasm/LICENSE_PDFJS_OPENJPEG`,
+BSD-2-Clause, Mozilla Foundation); PDFium's JBIG2 decoder, BSD-3-Clause
+(`wasm/LICENSE_JBIG2`), and PDF.js's for its build (`wasm/LICENSE_PDFJS_JBIG2`,
+Apache-2.0, Mozilla Foundation). Their texts follow the Apache License below.
+The package's standard fonts, ICC profiles, color-management and scripting
+wasm and its non-wasm fallbacks aren't vendored.
+
+Source: https://github.com/mozilla/pdf.js
+
+Copyright 2024 Mozilla Foundation, under the Apache License 2.0
+(`web/vendor/pdfjs/LICENSE`, the package's own copy, below).

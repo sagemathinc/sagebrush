@@ -1,0 +1,67 @@
+{
+ "lib/queue.py :: LifoQueue._init :: def _init(self, maxsize): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: PriorityQueue._init :: def _init(self, maxsize): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue :: '''Create a queue object with a given maximum size. #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue :: If maxsize is <= 0, the queue size is infinite. #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue.__init__ :: def __init__(self, maxsize=0): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue.__init__ :: self._init(maxsize) #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue.__init__ :: self.maxsize = maxsize #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue._init :: def _init(self, maxsize): #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue.full :: return 0 < self.maxsize <= self._qsize() #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue.put :: if self._qsize() >= self.maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue.put :: if self.maxsize > 0: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue.put :: while self._qsize() >= self.maxsize: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ },
+ "lib/queue.py :: Queue.put :: while self._qsize() >= self.maxsize: #1": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14.10's Lib/queue.py, copied unchanged: maxsize is the bound a user gives their own Queue, not a Sagebrush limit"
+ }
+}

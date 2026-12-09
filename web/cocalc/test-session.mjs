@@ -30,6 +30,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
     storage: new Map(saved ? [["sb-cocalc-session", saved]] : []),
     location: { hash, pathname: "/", search: "" },
     chans: new Map(),
+    shared: new Map(), // (this origin's localStorage: shared by the tabs of a test that share it)
   };
   w.history = { replaceState: (_s, _t, url) => { w.log.push("replaceState"); w.replaced.push(url); w.location.hash = ""; } };
   const answer = (path) => {
@@ -74,7 +75,8 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   w.openWindow = (url) => { const win = { url, closed: false }; w.opened.push(win); return w.blockWindows ? null : win; };
   w.open = () => openSession({ hub: "https://cocalc.test", location: w.location, history: w.history,
     storage: { getItem: (k) => w.storage.get(k) ?? null, setItem: (k, v) => w.storage.set(k, v), removeItem: (k) => w.storage.delete(k) },
-    fetch: (...a) => w.fetch(...a), channel: w.channel, connect: (...a) => w.connect(...a), openWindow: w.openWindow, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer });
+    fetch: (...a) => w.fetch(...a), channel: w.channel, connect: (...a) => w.connect(...a), openWindow: w.openWindow, now: w.now, setTimer: w.setTimer, clearTimer: w.clearTimer,
+    shared: { getItem: (k) => w.shared.get(k) ?? null, setItem: (k, v) => w.shared.set(k, v) } });
   return w;
 }
 
@@ -144,6 +146,12 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const r2 = await w2.open();
   ok(r2.session.lapsed && await code(r2.files.read("a")) === "AUTH_LAPSED", "reload with a dead sid: the session opens lapsed, ready for Reconnect");
   ok(await code(world({ hash: "" }).open()) === "AUTH_LAPSED", "no fragment and nothing stored: AUTH_LAPSED");
+  // (an archived project: the refusal is the code ARCHIVED with no reason; the lapse is shown as ARCHIVED, so the trust
+  //  bar offers its own way out (#6236), not Reconnect)
+  const w3 = world({ hash: "", saved });
+  w3.answers["/api/sagebrush/renew"] = [{ status: 409, body: { code: "ARCHIVED" } }];
+  const r3 = await w3.open();
+  ok(r3.session.lapsed && r3.session.lapseReason === "ARCHIVED", "reload of an archived project: lapsed, its reason ARCHIVED", r3.session.lapseReason);
 }
 
 // ---- calls: one timeout, refusals as the contract's codes
@@ -592,6 +600,66 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   ok(await code(files.read("a")) === "AUTH_LAPSED" && await code(pending) === "AUTH_LAPSED", "signOut: calls and a pending re-auth refuse AUTH_LAPSED");
   const n = w.requests.length; await w.advance(3_600_000);
   ok(w.requests.length === n, "signOut: nothing renews after");
+}
+
+// #6318: a sign-out in one tab signs every tab of the project out: broadcast, and recorded for tabs that missed it
+{
+  const a = world(), b = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` });
+  b.chans = a.chans; b.channel = a.channel; b.shared = a.shared;
+  const A = await a.open(), B = await b.open();
+  const events = [];
+  B.session.on("signedOut", (e) => events.push(e));
+  const lapses = [];
+  B.session.on("authLapse", (e) => lapses.push(e));
+  await A.session.signOut(); await settle();
+  // (by the broadcast alone, before this tab calls anything)
+  const byBroadcast = B.session.lapsed && events.length === 1 && !b.storage.has("sb-cocalc-session");
+  const code = await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code);
+  ok(byBroadcast && B.session.lapsed && events.length === 1 && events[0].elsewhere === true && lapses.length === 0 && code === "AUTH_LAPSED" && !b.storage.has("sb-cocalc-session") && b.hosts.at(-1).closed, `another tab's sign-out: this one signed out too (signedOut, once), its token gone, its calls refused (${code})`);
+  ok(Number(a.shared.get(`sb-cocalc-signed-out:${PROJECT}`)) === a.now(), "…and the sign-out recorded in the origin's shared storage");
+  const n = b.requests.length; await b.advance(3_600_000);
+  ok(b.requests.length === n, "…and the signed-out tab renews nothing after");
+}
+{
+  // (a tab that missed the broadcast (its channel gone: asleep, discarded): signed out at its next call or renewal)
+  const a = world(), b = world({ hash: `#code=C2&project=${PROJECT}&path=hw%2Flab1.ipynb` });
+  b.shared = a.shared;
+  const A = await a.open(), B = await b.open();
+  let ev = 0;
+  B.session.on("signedOut", () => ev++);
+  await A.session.signOut(); await settle();
+  ok(!B.session.lapsed, "a tab that missed the broadcast: not yet signed out");
+  const code = await B.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code);
+  ok(code === "AUTH_LAPSED" && B.session.lapsed && ev === 1 && !b.storage.has("sb-cocalc-session"), `…its next call finds the recorded sign-out: refused, signed out, said once (${code})`);
+  const c = world({ hash: `#code=C3&project=${PROJECT}&path=hw%2Flab1.ipynb` }); c.shared = a.shared;
+  const C = await c.open(); let cev = 0; C.session.on("signedOut", () => cev++);
+  c.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(c.now() + 1));
+  const n = c.requests.length;
+  await c.advance(900_000);
+  ok(C.session.lapsed && cev === 1 && c.requests.length === n, "…and a scheduled renewal finds it too: nothing sent, signed out");
+}
+{
+  // (this tab reloaded with a session begun before the recorded sign-out: not opened, the stored session removed; a
+  //  session begun after it opens)
+  const a = world(); const A = await a.open();
+  const saved = a.storage.get("sb-cocalc-session");
+  const r = world({ hash: "", saved }); r.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(JSON.parse(saved).since + 5));
+  const e = await r.open().then(() => null, (x) => x);
+  ok(e?.code === "AUTH_LAPSED" && e.reason === "SIGNED_OUT" && !r.storage.has("sb-cocalc-session") && r.requests.length === 0, `a reload with a session begun before the sign-out: not opened, nothing sent, the stored session gone (${e?.code} ${e?.reason})`);
+  const r2 = world({ hash: "", saved }); r2.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(JSON.parse(saved).since - 5));
+  const S = await r2.open();
+  ok(!S.session.lapsed && S.session.since === JSON.parse(saved).since, "…a session begun after the sign-out reopens, its start kept through the renewal");
+  A.session.signOut();
+}
+{
+  // (a fresh landing after a sign-out opens; a reauth code on the channel never signs anyone out)
+  const a = world(); a.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(a.now() - 1000));
+  const A = await a.open();
+  let ev = 0; A.session.on("signedOut", () => ev++);
+  await a.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "X", project: PROJECT }); await settle();
+  await a.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "signed-out", project: "another" }); await settle();
+  const code = await A.files.read("hw/lab1.ipynb").then(() => "read", (e) => e.code);
+  ok(!A.session.lapsed && ev === 0 && code === "read" && A.session.since === a.now(), "a landing after an earlier sign-out opens; a reauth code or another project's sign-out on the channel changes nothing");
 }
 
 console.log(failures ? `FAIL: ${failures}` : "all passed");

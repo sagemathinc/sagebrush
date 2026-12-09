@@ -24,7 +24,13 @@ export const RENEW_RETRY_MS = [1000, 5000, 15_000, 60_000]; // (a renew that got
 export const REAUTH_QUEUE_MAX = 8; // (codes waiting in one attempt; more are dropped, so a flood can't grow it)
 export const REAUTH_WAIT_MS = 10 * 60_000; // (a re-auth with no code by then is given up; Reconnect starts a new one)
 const STORE_KEY = "sb-cocalc-session";
+// (this origin's record of the project's last sign-out, in its shared storage (localStorage): a tab that was asleep when
+//  the sign-out was broadcast finds it when it wakes, and a session that began before it is signed out too, #6318)
+const OUT_KEY = (projectId) => `sb-cocalc-signed-out:${projectId}`;
 
+// (the reason a lapse is shown with: the wire's reason, or ARCHIVED for an archived project, whose refusal is the code
+//  ARCHIVED with no reason of its own, so the trust bar offers its own way out, not Reconnect)
+const lapseReasonOf = (e) => e?.reason ?? (e?.code === "ARCHIVED" ? "ARCHIVED" : null);
 const fault = (code, message, extra = {}) => Object.assign(new Error(message ?? code), { code, ...extra });
 const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
@@ -80,13 +86,16 @@ export function makeVerifier(c = globalThis.crypto) {
 /**
  * Lands the page and opens its session. o: { hub (cocalc.ai's origin), location, history, storage (sessionStorage),
  * fetch, channel (name -> a BroadcastChannel), connect ({host, token: () => string, projectId}) -> the service's
- * methods and close(), openWindow (url -> a window or null), now (ms), setTimer/clearTimer, crypto }.
+ * methods and close(), openWindow (url -> a window or null), now (ms), setTimer/clearTimer, crypto, shared (this
+ * origin's storage shared by its tabs, localStorage: where a sign-out is recorded for tabs that missed it; optional) }.
  */
 export async function openSession(o) {
   const now = o.now ?? (() => Date.now());
   const setTimer = o.setTimer ?? ((f, ms) => setTimeout(f, ms));
   const clearTimer = o.clearTimer ?? ((t) => clearTimeout(t));
   const hub = o.hub ?? "https://cocalc.ai";
+  // (when the project was last signed out of in this origin, ms; 0: never, or no shared storage)
+  const outAt = (projectId) => { try { return Number(o.shared?.getItem(OUT_KEY(projectId))) || 0; } catch { return 0; } };
   // (the token goes to whatever host the hub names, so only an https host under the hub's own domain is accepted)
   const hubHost = new URL(hub).hostname;
   const hostOk = (h) => {
@@ -134,7 +143,9 @@ export async function openSession(o) {
     if (r.host !== undefined && !hostOk(r.host)) throw fault("OFFLINE", "a host outside the hub's domain", { reason: "HOST_REFUSED" });
     // (exp is ms since the epoch; a renew answers only token, exp and host, so the rest carries over)
     const next = { token: r.token, exp_ms: r.exp, sid: r.sid ?? cur?.sid, project: r.project ?? cur?.project,
-      account: r.account ?? cur?.account, host: r.host ?? cur?.host, path: first ? r.path ?? frag?.path ?? "" : cur?.path };
+      account: r.account ?? cur?.account, host: r.host ?? cur?.host, path: first ? r.path ?? frag?.path ?? "" : cur?.path,
+      // (when this session began: a sign-out recorded after it ends it, in whichever tab)
+      since: first ? now() : cur?.since ?? 0 };
     const hostMoved = cur && next.host?.id !== cur.host?.id;
     cur = next;
     o.storage.setItem(STORE_KEY, JSON.stringify(cur));
@@ -148,23 +159,47 @@ export async function openSession(o) {
     let saved = null;
     try { saved = JSON.parse(o.storage.getItem(STORE_KEY) ?? "null"); } catch { /* (unreadable: none) */ }
     if (!saved?.token) throw fault("AUTH_LAPSED", "no code and no session in this tab");
+    // (signed out in another tab since this session began, while this one slept or was closed: gone here too)
+    const out = outAt(saved.project?.id);
+    if (out > 0 && (saved.since ?? 0) <= out) {
+      o.storage.removeItem(STORE_KEY);
+      throw fault("AUTH_LAPSED", "signed out of Sagebrush in another tab", { reason: "SIGNED_OUT" });
+    }
     cur = saved;
     // (a dead sid: the session opens lapsed, so the page can offer Reconnect; anything else is thrown)
     try { adopt(await post("/api/sagebrush/renew", {}, cur.token), false); } catch (e) {
       if (e.code !== "AUTH_LAPSED" && e.code !== "ARCHIVED") throw e;
-      startLapsed = true; startReason = e.reason ?? null;
+      startLapsed = true; startReason = lapseReasonOf(e);
     }
   }
   const projectId = cur.project.id;
   const accountId = cur.account?.account_id;
 
-  const listeners = { authLapse: new Set(), reconnected: new Set(), placementChanged: new Set() };
+  const listeners = { authLapse: new Set(), reconnected: new Set(), placementChanged: new Set(), signedOut: new Set() };
   const emit = (ev, ...a) => { for (const cb of [...listeners[ev]]) { try { cb(...a); } catch { /* (a listener's own error) */ } } };
   let lapsed = startLapsed, signedOut = false, timer = null, retry = 0, gen = 0, pausedUntil = 0;
   let lapseReason = startLapsed ? startReason : null;
   let conn = null, connN = 0; // (connN: one more for each connection made)
   const connectNow = () => { conn?.close(); conn = o.connect({ host: cur.host, token: () => cur?.token, projectId }); connN++; };
   const live = (g) => g === gen && !signedOut;
+  // (signed out here: the session, its token and its connection gone; `elsewhere`: by another tab of the project,
+  //  said to the page ("signedOut"), which then takes the project's notebook away as its own sign-out does)
+  const endHere = (elsewhere) => {
+    if (signedOut) return;
+    signedOut = true; gen++;
+    if (timer) clearTimer(timer), (timer = null);
+    conn?.close(); conn = null;
+    cur = { ...cur, token: null }; // (the token gone from memory too; the rest names the project for the page)
+    o.storage.removeItem(STORE_KEY);
+    if (attemptNow) endAttempt(attemptNow, fault("AUTH_LAPSED", "signed out"));
+    try { peers.close(); } catch {}
+    if (elsewhere) emit("signedOut", { elsewhere: true });
+  };
+  // (a sign-out recorded by another tab since this session began, found on the way to the hub or the host)
+  const outElsewhere = () => !signedOut && outAt(projectId) >= (cur?.since ?? 0) && outAt(projectId) > 0 && (endHere(true), true);
+  // (the project's other tabs: a sign-out in one signs every one out, #6318; nothing else is taken from the channel)
+  const peers = o.channel(`sb-cocalc:${projectId}`);
+  peers.onmessage = (m) => { const d = m?.data; if (d?.kind === "signed-out" && d.project === projectId) endHere(true); };
 
   // (the person must act: a dead sid, no longer a collaborator, exam mode, archived; `reason` says which)
   const lapse = (reason) => {
@@ -201,11 +236,11 @@ export async function openSession(o) {
   })());
   async function renewNow() {
     timer = null;
-    if (signedOut || lapsed) return;
+    if (signedOut || lapsed || outElsewhere()) return;
     const g = gen;
     try { await refresh(); } catch (e) {
       if (e.superseded || !live(g) || lapsed) return;
-      if (needsPerson(e)) return lapse(e.reason);
+      if (needsPerson(e)) return lapse(lapseReasonOf(e));
       // (no answer, rate-limited, moving or switched off: try again later)
       const wait = e.retryMs ?? RENEW_RETRY_MS[Math.min(retry++, RENEW_RETRY_MS.length - 1)];
       timer = setTimer(renewNow, wait);
@@ -215,7 +250,7 @@ export async function openSession(o) {
 
   // (one attempt on the current connection, the refusal mapped)
   const attempt = async (name, args) => {
-    if (signedOut || lapsed) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
+    if (signedOut || lapsed || outElsewhere()) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
     try { return await conn[name](...args); } catch (e) { throw contractError(e); }
   };
   // (each call: one 30 s deadline over everything it does; an expired token or a stale placement renews (re-resolving
@@ -242,7 +277,7 @@ export async function openSession(o) {
         }
       }
     } catch (e) {
-      if (live(g) && needsPerson(e) && !e.superseded) lapse(e.reason);
+      if (live(g) && needsPerson(e) && !e.superseded) lapse(lapseReasonOf(e));
       // (a renew dropped because a re-auth or sign-out came first: signed out, AUTH_LAPSED; re-authenticated, the caller
       //  may simply call again)
       if (e.superseded) throw signedOut ? fault("AUTH_LAPSED", "signed out") : fault("OFFLINE", "the session was renewed meanwhile: call again");
@@ -345,14 +380,17 @@ export async function openSession(o) {
     cocalcUrl: (path = "") => `${hub}/projects/${projectId}/files/${path.split("/").map(encodeURIComponent).join("/")}`,
     reauth,
     async signOut() {
-      signedOut = true; gen++;
-      if (timer) clearTimer(timer), (timer = null);
-      conn?.close(); conn = null;
-      cur = { ...cur, token: null }; // (the token gone from memory too; the rest names the project for the page)
-      o.storage.removeItem(STORE_KEY);
-      if (attemptNow) endAttempt(attemptNow, fault("AUTH_LAPSED", "signed out"));
+      // (recorded for tabs that miss the broadcast (asleep, discarded, closed and restored), then broadcast to the
+      //  project's other tabs, then gone here: every tab of the project is signed out, #6318)
+      if (!signedOut) {
+        try { o.shared?.setItem(OUT_KEY(projectId), String(now())); } catch {}
+        try { peers.postMessage({ kind: "signed-out", project: projectId }); } catch {}
+      }
+      endHere(false);
     },
     get path() { return cur?.path ?? ""; },
+    /** When this session began (ms): drafts are kept only for a session begun after the last sign-out. */
+    get since() { return cur?.since ?? 0; },
     get lapsed() { return lapsed || signedOut; },
     get lapseReason() { return lapseReason; },
   };
