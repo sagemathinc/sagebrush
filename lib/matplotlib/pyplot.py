@@ -4328,16 +4328,29 @@ class _AxesArray:
         n = len(seq)
         bad = IndexError("only integers, slices (`:`), ellipsis (`...`), numpy.newaxis (`None`) and integer or "
                          "boolean arrays are valid indices")
+        import sys
+        np = sys.modules.get("numpy")  # (no numpy scalar can be in the list unless numpy was imported)
         kinds, vals = set(), []
         for j in i:
             if isinstance(j, (list, tuple)) or getattr(j, "ndim", 0):
                 raise TypeError("a nested list or array as an index of a subplots array is not supported")
-            dt = getattr(j, "dtype", None)
-            if isinstance(j, bool) or (dt is not None and dt.kind == "b"):
-                k, v = "b", int(bool(j))
-            elif dt is not None and dt.kind in "iu":
-                k, v = ("u64" if dt.kind == "u" and dt.itemsize == 8 else "i" if dt.kind == "i" else "u"), int(j)
-            elif dt is None and isinstance(j, int):
+            # (a numpy scalar's kind is its type's; a `dtype` attribute on anything else, an int subclass too, is
+            # not looked at, as numpy.asarray reads it)
+            if np is not None and isinstance(j, np.generic):
+                if isinstance(j, np.bool_):
+                    k = "b"
+                elif isinstance(j, np.uint64):
+                    k = "u64"
+                elif isinstance(j, np.unsignedinteger):
+                    k = "u"
+                elif isinstance(j, np.signedinteger):
+                    k = "i"
+                else:
+                    raise bad
+                v = int(j)
+            elif isinstance(j, bool):
+                k, v = "b", int(j)
+            elif isinstance(j, int):
                 v = int(j)
                 if -2**63 <= v < 2**63:
                     k = "i"
