@@ -5,7 +5,7 @@
 // anything is unsynced; a lapsed sign-in by reason, read at start and on the event; Reconnect calling reauth() at once
 // in its click.
 //   bun web/cocalc/test-trust-bar.mjs
-import { deleteLocalHistory, isCocalcEntry, lapseFor, LOCAL_HISTORY_DBS, trustBar, trustText } from "./trust-bar.js";
+import { deleteLocalHistory, isCocalcEntry, lapseFor, LOCAL_HISTORY_DBS, LOCAL_HISTORY_WAIT_MS, trustBar, trustText } from "./trust-bar.js";
 import { fakeSession } from "./fake-session.js";
 import { Drafts, DRAFT_EXPIRY_MS, draftKey, SESSION_MARKER } from "./drafts.js";
 import { readdirSync, readFileSync } from "node:fs";
@@ -240,6 +240,13 @@ const frameAudit = (files) => files.flatMap(([f, src]) => {
   await deleteLocalHistory(idb(false), LOCAL_HISTORY_DBS, 50);
   ok(asked.join(",") === "sagebrush-history,sagebrush-board-history", "deleteLocalHistory deletes the history databases, and only them");
   ok(await deleteLocalHistory(idb(true), LOCAL_HISTORY_DBS, 30).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_BUSY", "…and a database still held open past the wait is LOCAL_HISTORY_BUSY");
+  // (#6461: a tab the browser froze holds its connection and the browser never says "blocked": the wait still ends)
+  const silent = { deleteDatabase() { return {}; } };
+  const t0 = Date.now();
+  ok(await deleteLocalHistory(silent, LOCAL_HISTORY_DBS, 40).then(() => "ok", (e) => e.code) === "LOCAL_HISTORY_BUSY" && Date.now() - t0 < 1000, "…and a deletion the browser never answers (a frozen tab holding it, no \"blocked\"): LOCAL_HISTORY_BUSY after the wait, never a hang");
+  // (…and the wait itself, as shipped, not too short: a tab that lets go 1.5 s in, inside it, is not refused)
+  const late = { deleteDatabase() { const r = {}; setTimeout(() => r.onsuccess?.(), 1500); return r; } };
+  ok(LOCAL_HISTORY_WAIT_MS >= 5000 && await deleteLocalHistory(late).then(() => "ok", (e) => e.code) === "ok", `…and with the shipped wait (${LOCAL_HISTORY_WAIT_MS} ms), a deletion answered 1.5 s in is done, not refused early`);
 }
 {
   // (5) an archived project as the service names it; an unknown or inherited name is an ended sign-in

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { assertNodeSees } from "./node-env";
 
 // time (lib/_pytime.py over the _time builtin) and datetime (CPython 3.14's
 // datetime.py, and _pydatetime.py with the C module's messages and reprs),
@@ -118,6 +119,7 @@ for (const tz of [":America/New_York", "America/New_York", "EST5EDT,M3.2.0/2,M11
   "ABC0000000005", "ABC4294967301", "ABC65541", "ABC18446744073709551621", "ABC5:0000000003", "<ÉÉÉ>5", "<A_B>5", "<AB1>5"])
   test(`time_tz_forms_cases.py: CPython's output under TZ=${JSON.stringify(tz)}`, () => same("time_tz_forms_cases.py", tz));
 test("time_tz_forms_cases.py under a TZDIR of its own: CPython's output", () => {
+  assertNodeSees("TZDIR");
   const dir = mkdtempSync(tmpdir() + "/sagebrush-tzdir-");
   try {
     mkdirSync(dir + "/America");
