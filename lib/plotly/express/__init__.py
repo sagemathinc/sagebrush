@@ -429,7 +429,13 @@ class Figure:
 
     def _repr_mimebundle_(self, include=None, exclude=None):
         import json
-        out = {"application/vnd.plotly.v1+json": json.dumps(self._figure(), allow_nan=False), "text/plain": repr(self)}
+        figure = self._figure()
+        text = json.dumps(figure, allow_nan=False)
+        if len(text) > _JSON_LIMIT:
+            # Over the notebook's Plotly JSON limit, integer arrays take the smallest code their
+            # values fit (the same values, fewer bytes) rather than the input's wider dtype.
+            text = json.dumps(_narrowed(figure), allow_nan=False)
+        out = {"application/vnd.plotly.v1+json": text, "text/plain": repr(self)}
         return {k: v for k, v in out.items()
                 if (include is None or k in include) and (exclude is None or k not in exclude)}
 
@@ -542,6 +548,24 @@ def _values(v):
     return out
 
 
+_JSON_LIMIT = 8_000_000  # characters: web/plotly/figure.mjs refuses a longer figure
+
+
+def _narrowed(v):
+    """v with each integer typed array re-encoded in the smallest code its values fit"""
+    import base64
+    import struct
+    if isinstance(v, list):
+        return [_narrowed(a) for a in v]
+    if not isinstance(v, dict):
+        return v
+    fmt = {"i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}.get(v.get("dtype"))
+    if fmt is not None and set(v) == {"dtype", "bdata"}:
+        raw = base64.b64decode(v["bdata"])
+        return _json_column(list(struct.unpack("<%d%s" % (len(raw) // struct.calcsize(fmt), fmt), raw)), "")
+    return {k: _narrowed(a) for k, a in v.items()}
+
+
 def _json_column(values, dtype=None):
     """Plotly's public typed-array JSON representation, observed through to_dict().
 
@@ -561,7 +585,7 @@ def _json_column(values, dtype=None):
         return values
     fixed = {"float32": "f4", "float64": "f8", "int8": "i1", "int16": "i2", "int32": "i4",
              "uint8": "u1", "uint16": "u2", "uint32": "u4"}
-    if dtype in fixed:
+    if dtype in fixed and all(isinstance(v, (int, float)) for v in values):
         # A dtype Plotly's typed arrays support is kept, as plotly.py 7.1.0 does.
         code = fixed[dtype]
     elif all(isinstance(v, int) for v in values):
