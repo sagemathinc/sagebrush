@@ -1529,7 +1529,9 @@ const PAIR_PREFILL = (() => {
 // One of your fleet's hosts (Dec 12 GPU path): the hosts page's "Open notebook" opens this page with ?host=<host id>.
 // Only the id is read from the address (a fleet id's shape); the host's channel, its key and its way in come from the
 // fleet page's own verification (agents/fleet/host-session.ts, its own script, loaded on the choice), never from here.
-const HOST_OPEN = (() => { const h = new URLSearchParams(location.search).get("host"); return /^[a-z2-7]{25}[aeimquy4]$/.test(h ?? "") ? h : null; })();
+// (the id, or the fingerprint as the machine's card shows it, 5 groups of 4: the card's "Open notebook" link)
+const HOST_OPEN = (() => { const h = new URLSearchParams(location.search).get("host"); return /^[a-z2-7]{25}[aeimquy4]$/.test(h ?? "") || /^[A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){4}$/.test(h ?? "") ? h : null; })();
+let hostName = "your machine";
 const PAIRED_OFFERED = REMOTE_PREVIEW || PAIR_PREFILL !== null || HOST_OPEN !== null;
 const kernelPick = $("#kernelpick");
 let remoteMod = null, remoteLoad = null, remoteSw = null, pairedSw = null, pairedStart = null, remoteGen = 0, pairPrefill = PAIR_PREFILL;
@@ -1633,6 +1635,33 @@ async function useRemote() {
       hostLoad ??= import(new URL("/agents/fleet/host.js", location.href).href);
       const hostMod = await hostLoad;
       if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
+      // (the machine's name from its verified certificate, and whether this browser is allowed yet)
+      let info;
+      try { info = await hostMod.hostInfo(kernelPick.value.slice(5)); } catch (e) {
+        if (gen !== remoteGen) return;
+        throw new Error(e?.code === "no_host" ? "This machine isn't paired with your fleet (yet)." : e?.code === "no_fleet" ? "You have no fleet yet." : `couldn't read your fleet (${e?.code ?? e?.message ?? e})`);
+      }
+      if (gen !== remoteGen || current.id !== id || pickedKind() !== kind) return;
+      hostName = info.name || "your machine";
+      const opt = kernelPick.selectedOptions[0];
+      if (opt) { opt.textContent = hostName; opt.dataset.name = hostName; }
+      syncRunsIn();
+      if (!info.allowed) {
+        // (the first time: one of the person's devices allows this browser, on the keys page; the click opens it)
+        statusEl.textContent = `${hostName}: allow this browser to open your machines.`;
+        remoteActions([{ label: "Allow…", run() {
+          remoteActions([{ label: "Allow…", run() {}, disabled: true }]);
+          statusEl.textContent = `${hostName}: waiting for your keys page…`;
+          hostMod.allowThisBrowser(info.fleet).then((r) => {
+            if (gen !== remoteGen || pickedKind() !== "host") return;
+            remoteActions([]);
+            if (r === "allowed") return void useRemote();
+            statusEl.textContent = r === "not_seen" ? `${hostName}: your keys page said yes, but your fleet doesn't show it yet. Try again in a moment.` : `${hostName}: not allowed (${r}).`;
+            remoteActions([{ label: "Allow…", run: () => { remoteActions([]); void useRemote(); } }]);
+          }, () => { statusEl.textContent = `${hostName}: couldn't ask your keys page.`; remoteActions([]); });
+        } }]);
+        return;
+      }
       hostStart ??= mod.hostStarter({ openKernelSocket: (target) => hostMod.openHostKernelSocket(target.host) });
       hostSw ??= mod.remoteSwitch({
         currentId: () => current.id,
@@ -1645,9 +1674,9 @@ async function useRemote() {
         actions: remoteActions,
         switchLocal: () => { kernelPick.value = "local"; kernelPick.dispatchEvent(new Event("change")); },
       }, {
-        kind: "host", label: "Your machine", noLocal: true, start: hostStart,
+        kind: "host", label: { toString: () => hostName }, sep: " · ", noLocal: true, start: hostStart,
         // (no sheet: the address named the host; the channel verifies everything about it)
-        sheet: async () => (kernelPick.value.startsWith("host:") ? { host: kernelPick.value.slice(5), name: "your machine" } : null),
+        sheet: async () => (kernelPick.value.startsWith("host:") ? { host: kernelPick.value.slice(5), name: hostName } : null),
       });
       await hostSw.connect(id);
       return;
@@ -1699,7 +1728,11 @@ async function useRemote() {
   }
 }
 if (!REMOTE_PREVIEW) kernelPick.querySelector('option[value="gpu"]').remove();
-if (HOST_OPEN) kernelPick.append(Object.assign(document.createElement("option"), { value: `host:${HOST_OPEN}`, textContent: "Your machine (from your hosts page)" }));
+if (HOST_OPEN) {
+  const o = Object.assign(document.createElement("option"), { value: `host:${HOST_OPEN}`, textContent: "your machine" });
+  o.dataset.name = "your machine";
+  kernelPick.append(o);
+}
 if (PAIRED_OFFERED) {
   kernelPick.hidden = false;
   kernelPick.addEventListener("change", useRemote);
@@ -1733,10 +1766,10 @@ function syncRunsIn() {
   // (on a computer, just its name: the menu says "Remote: NAME"; a long name is cut with an ellipsis, so the toolbar
   // keeps its row, and the title says it whole)
   const name = o?.dataset.name ?? "your computer";
-  const text = v === "local" ? HERE : v.startsWith("relay:") ? name : v === "paired" ? "Paired" : "Preview";
+  const text = v === "local" ? HERE : v.startsWith("relay:") || v.startsWith("host:") ? name : v === "paired" ? "Paired" : "Preview";
   runsBtn.replaceChildren(Object.assign(document.createElement("span"), { className: "rtname", textContent: text }), caret());
   runsBtn.lastChild.setAttribute("aria-hidden", "true");
-  runsBtn.title = v.startsWith("relay:") ? `Runs on ${name}` : "Where this notebook's code runs";
+  runsBtn.title = v.startsWith("relay:") || v.startsWith("host:") ? `Runs on ${name}` : "Where this notebook's code runs";
   // (an aria-label replaces the visible text, so it names the target too, whole, for a screen reader)
   runsBtn.setAttribute("aria-label", `Where this notebook's code runs: ${text}`);
 }
@@ -6379,6 +6412,12 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
   // (opened from `sagebrush remote --loopback`'s link: the pairing sheet, prefilled; nothing connects until Connect)
   if (pairPrefill && current.id && kernelPick.value === "local") {
     kernelPick.value = "paired";
+    kernelPick.dispatchEvent(new Event("change"));
+  }
+  // (opened from a machine card's "Open notebook" (?host=): that click was the choice, so the notebook runs on that
+  //  machine; its channel is verified before anything connects, and the first time asks to Allow this browser)
+  else if (HOST_OPEN && current.id && kernelPick.value === "local") {
+    kernelPick.value = `host:${HOST_OPEN}`;
     kernelPick.dispatchEvent(new Event("change"));
   }
   // background loading (web/preload.ts): at the next idle moment, the library files the open notebook's first Run

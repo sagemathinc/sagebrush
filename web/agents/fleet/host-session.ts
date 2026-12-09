@@ -7,8 +7,8 @@
 // - host_gen: the generation of the grant the host acknowledged, from its signed acknowledgement (verifyGrantAck);
 // - the signer: this page's site key (fleet-site-key.ts), and its binding as the verified chain holds it (bindingFor).
 //   With no live binding the page asks the person to Allow this browser (the signer origin's #bind page) first.
-import { bindingFor, readChainPage, syncChain, PinMoved, verifiedWayIns, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx } from "../../workspace/fleet-verify";
-import { siteKey, siteSigner } from "../../workspace/fleet-site-key";
+import { bindingFor, hostFingerprintShown, readChainPage, syncChain, PinMoved, verifiedWayIns, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert } from "../../workspace/fleet-verify";
+import { requestBind, siteKey, siteSigner } from "../../workspace/fleet-site-key";
 import { serviceSource, type Source } from "./client";
 import type { HostChannel } from "../../workspace/fleet-channel";
 
@@ -33,14 +33,52 @@ export async function fleetAndBinding(src: Source = serviceSource(readChainPage)
   return { ctx, chain, binding };
 }
 
-/** The channel to host `id`, every field verified here (see the head of this file). */
-export async function hostChannelFor(id: string, src: Source = serviceSource(readChainPage)): Promise<HostChannel> {
+/** A host reference from an address: its id, or its fingerprint as the card shows it (5 groups of 4, any case). */
+export const isHostRef = (ref: string) => /^[a-z2-7]{25}[aeimquy4]$/.test(ref) || /^[A-Za-z0-9]{4}(?:-[A-Za-z0-9]{4}){4}$/.test(ref);
+const norm = (fp: string) => fp.toLowerCase();
+
+/** Host `ref` (an id, or the card's fingerprint) among the fleet's hosts whose certificate verifies: the newest such. */
+async function resolve(ref: string, src: Source, now: number) {
+  if (!isHostRef(ref)) throw new HostOpenError("no_host");
+  const fb = await fleetAndBinding(src, now);
+  let found: { row: Awaited<ReturnType<Source["hosts"]>>[number]; cert: HostCert; id: string; name: string } | null = null;
+  for (const row of await src.hosts()) {
+    if (row.host !== ref && ref.includes("-") === false) continue;
+    let cert: HostCert;
+    try { cert = await verifyHostCert(fb.ctx, fb.chain, row.cert); } catch { continue; }
+    const body = cert.body as { host: string; name: string; at_ms: number };
+    if (body.host !== row.host) continue;
+    if (ref.includes("-") && norm(await hostFingerprintShown(cert)) !== norm(ref)) continue;
+    if (!found || body.at_ms > (found.cert.body as { at_ms: number }).at_ms) found = { row, cert, id: row.host, name: String(body.name ?? "") };
+  }
+  if (!found) throw new HostOpenError("no_host");
+  return { ...fb, ...found };
+}
+
+/** What the notebook page shows before connecting: the machine's verified name, its fleet, and whether this browser is
+ *  allowed (a live binding in the verified chain). */
+export async function hostInfo(ref: string, src: Source = serviceSource(readChainPage)) {
+  const r = await resolve(ref, src, Date.now());
+  return { id: r.id, name: r.name, fleet: r.ctx.fleet, allowed: r.binding !== null };
+}
+
+/**
+ * Allow this browser (call it from the click itself: the keys page's popup opens before anything is awaited). Resolves
+ * "allowed" only once the fleet's chain, read again and verified, holds a binding of this browser's key made for this
+ * very request; else the refusal's code.
+ */
+export async function allowThisBrowser(fleet: string, src: Source = serviceSource(readChainPage)): Promise<string> {
+  const a = await requestBind(fleet);
+  if ("refused" in a) return a.refused;
+  const { ctx, chain } = await fleetAndBinding(src, Date.now());
+  if (ctx.fleet !== fleet) return "another_fleet";
+  return bindingFor(chain, await siteKey(fleet), Date.now(), a.request) ? "allowed" : "not_seen";
+}
+
+/** The channel to host `ref` (its id, or the card's fingerprint), every field verified here (see the head of this file). */
+export async function hostChannelFor(ref: string, src: Source = serviceSource(readChainPage)): Promise<HostChannel> {
   const now = Date.now();
-  const { ctx, chain, binding } = await fleetAndBinding(src, now);
-  const row = (await src.hosts()).find((h) => h.host === id);
-  if (!row) throw new HostOpenError("no_host");
-  const cert = await verifyHostCert(ctx, chain, row.cert);
-  if ((cert.body as { host: string }).host !== id) throw new HostOpenError("no_host");
+  const { ctx, chain, binding, row, cert, id } = await resolve(ref, src, now);
   if (row.revocation) { await verifyHostRevocation(ctx, chain, id, row.revocation); throw new HostOpenError("revoked"); }
   if (row.revoked) throw new HostOpenError("revoked");
   const list = await src.candidates(id);
