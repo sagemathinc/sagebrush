@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Builder, arr, print, scalar, tuple, tyKey, union, verify } from "../src/jit/ir";
-import { MAX_TUPLE_DEPTH, Refusal, infer, widen } from "../src/jit/infer";
+import { MAX_ROUNDS, MAX_TUPLE_DEPTH, Refusal, infer, widen } from "../src/jit/infer";
 import { NP_BOOL, NP_FLOAT, NP_INT, PYTHON, PY_BOOL, PY_FLOAT, PY_INT } from "../src/jit/contract-python";
 
 // The JIT's IR, its verifier and the shared inference with the Python contract (design/jit.md §2-§3.1).
@@ -382,4 +382,38 @@ test("pow: np.power of Python floats is np.float64, np.float64 ** np.int64 is np
   assert.equal(powOf(PY_INT, null, "py", 10n ** 20n), "int:py");
   // (np.power(2, -1) raises: Python ints under NumPy's flavour are np.int64, refused as np.int64 ** is)
   assert.throws(() => powOf(PY_INT, null, "np", 2), Refusal);
+});
+
+test("a loop rotating a type through more than MAX_ROUNDS slots settles; a contract that never settles is still refused (#6557)", () => {
+  // v = [np.float64(2)] + [1] * (n - 1); while c: v = v[1:] + v[:1]; return v[1]
+  const rotate = (n: number) => {
+    const b = new Builder("rot", "python", [{ name: "c", ty: PY_BOOL }]);
+    const [c] = b.fn.params;
+    const two = b.const(2, NP_FLOAT), one = b.const(1, PY_INT);
+    const head = b.newBlock(Array.from({ length: n }, (_, k) => `v${k}`)), body = b.newBlock(), exit = b.newBlock();
+    b.br(head, [two, ...Array(n - 1).fill(one)]);
+    b.at(head);
+    b.cbr(c, body, exit);
+    b.at(body);
+    b.br(head, [...head.params.slice(1), head.params[0]]);
+    b.at(exit);
+    b.ret(head.params[1]);
+    assert.deepEqual(verify(b.fn), []);
+    infer(b.fn, PYTHON);
+    return tyKey(b.fn.ret!);
+  };
+  assert.equal(rotate(10), "U<f64:np|int:py>");
+  assert.equal(rotate(MAX_ROUNDS + 2), "U<f64:np|int:py>");
+  // (a contract whose rules are not monotone: x flips between int and float forever)
+  const flip = { name: "flip", result: (_: unknown, [t]: any[]) => (tyKey(t) === tyKey(PY_INT) ? PY_FLOAT : PY_INT), join: (_: unknown, t: any) => t };
+  const b = new Builder("f", "python", [{ name: "c", ty: PY_BOOL }, { name: "x", ty: PY_INT }]);
+  const head = b.newBlock(["x"]), body = b.newBlock(), exit = b.newBlock();
+  b.br(head, [b.fn.params[1]]);
+  b.at(head);
+  b.cbr(b.fn.params[0], body, exit);
+  b.at(body);
+  b.br(head, [b.emit("neg", [head.params[0]])]);
+  b.at(exit);
+  b.ret(head.params[0]);
+  assert.throws(() => infer(b.fn, flip), /type inference did not settle/);
 });
