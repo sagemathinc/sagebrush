@@ -30,7 +30,7 @@ for (const file of ["time_cases.py", "datetime_cases.py", "datetime_c_cases.py",
 //  result line is covered by its date's crc. Regenerate with: TZ=UTC LC_ALL=C python3 test/strftime_cases.py | grep '^('
 //  on CPython 3.14 with glibc 2.39 or later, and check the change by hand)
 test("strftime_cases.py: CPython's recorded output under TZ=UTC", () => {
-  const want = readFileSync(TEST + "strftime_cases.golden", "utf8").split("\n").filter((l) => l !== "");
+  const want = readFileSync(TEST + "strftime_cases.golden", "utf8").split(/\r?\n/).filter((l) => l !== "");
   const got = sagebrush("strftime_cases.py", "UTC", { LC_ALL: "C" }).filter((l) => l.startsWith("("));
   assert.equal(got.length, want.length, "one crc line per date");
   for (let i = 0; i < want.length; i++) assert.equal(got[i], want[i], `strftime_cases.py, date ${i + 1}`);
