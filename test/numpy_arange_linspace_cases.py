@@ -70,6 +70,9 @@ for ax in (0, -1, 1, -2, 2):
     show("linspace axis %d" % ax, lambda: np.linspace(0, 1, 3, axis=ax))
 show("linspace retstep axis -1", lambda: np.linspace(0, 1, 3, retstep=True, axis=-1))
 show("linspace retstep axis 1", lambda: np.linspace(0, 1, 3, retstep=True, axis=1))
+# (the axis checked before the dtype: an out-of-bounds axis is the AxisError for any dtype, castable or not)
+for d in (">f4", "float16", "object", "str", "U4", "S4", "datetime64[D]", "timedelta64[D]"):
+    show("linspace axis 1 dtype %s" % d, lambda: np.linspace(0, 1, 3, dtype=d, axis=1))
 # (the samples' own axis, 0 or -1, with a cast: the result owns its data, as NumPy's, not a view)
 for ax in (0, -1):
     a = np.linspace(0, 1, 3, dtype=np.float32, axis=ax)
