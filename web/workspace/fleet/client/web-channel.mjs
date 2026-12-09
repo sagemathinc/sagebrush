@@ -78,8 +78,12 @@ export async function sessionRecord(o, appRaw, t) {
   // (exactly a plain object with exactly these own keys: no array, no extra or inherited field; times non-negative safe
   //  integers, as the schema's)
   const time = (x) => Number.isSafeInteger(x) && x >= 0;
+  // (every own key counted, a non-enumerable or symbol one too, and each a plain data property: no getter that could
+  //  answer one value here and another later)
+  const exact = (x) => { const ks = Reflect.ownKeys(x); return ks.length === 3 && ks.every((k) => typeof k === "string") && [...ks].sort().join() === "at_ms,id,not_after_ms"
+    && ks.every((k) => { const d = Object.getOwnPropertyDescriptor(x, k); return d !== undefined && "value" in d && d.enumerable; }); };
   if (b !== undefined && !(b !== null && typeof b === "object" && Object.getPrototypeOf(b) === Object.prototype
-    && Object.keys(b).sort().join() === "at_ms,id,not_after_ms" && isId(b.id) && time(b.at_ms) && time(b.not_after_ms))) fail("a binding is { id, at_ms, not_after_ms }", "bad_form");
+    && exact(b) && isId(b.id) && time(b.at_ms) && time(b.not_after_ms))) fail("a binding is { id, at_ms, not_after_ms }", "bad_form");
   const notBefore = b ? Math.max(t - 60_000, b.at_ms) : t - 60_000, notAfter = b ? Math.min(t + RECORD_MS, b.not_after_ms) : t + RECORD_MS;
   if (b && !(notBefore <= t && t < notAfter)) fail("the binding isn't live now", "bad_form");
   const signer = b ? { kind: "bound", id: b.id, alg: "ed25519", key: o.device.key.key } : { kind: "device", id: o.device.id, alg: "ed25519", key: o.device.key.key };
