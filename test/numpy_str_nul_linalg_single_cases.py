@@ -201,6 +201,11 @@ for ax in ((0, 1, 2**31), (0, 1, 3), (0, 1, 2), (), (0, 0, 0), (-9, 1, 2, 0)):
 # matrix_power's exponent through operator.index: a float, string or None is NumPy's TypeError, after the square check
 for n_ in (1.5, 2.0, np.float64(2), np.float32(-1), "2", None, True, False, np.int8(2), np.int64(-1), np.uint8(3)):
     show(f"matrix_power n={n_!r}", lambda: L.matrix_power(np.array([[1., 2.], [3., 4.]]), n_))
+# and the TypeError it chains from names a NumPy scalar type with its module, a Python one without
+class _NoIndex: pass
+for n_ in (np.float32(2), np.float64(2), np.str_("2"), np.complex64(2), np.bool_(True), 2.0, "2", _NoIndex()):
+    try: L.matrix_power(np.eye(2), n_)
+    except TypeError as e: print(f"matrix_power n={type(n_).__name__} cause | {type(e.__cause__).__name__} {e.__cause__}")
 show("matrix_power non-square n=1.5", lambda: L.matrix_power(np.ones((2, 3)), 1.5))
 # an array exponent: only a zero-dimensional integer one is an index (one element of rank 1 or 2 is not)
 for lab, n_ in (("array(2)", np.array(2)), ("array([2])", np.array([2])), ("array([[2]])", np.array([[2]])),

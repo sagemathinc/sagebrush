@@ -210,6 +210,10 @@ def matrix_power(a, n):
     try:
         n = _operator.index(n)
     except TypeError as e:
+        # (a NumPy scalar type with no __index__ named as NumPy's C type names it, with its module)
+        t = type(n)
+        if t.__module__ == "numpy" and not hasattr(t, "__index__"):
+            e = TypeError("'numpy.%s' object cannot be interpreted as an integer" % t.__name__)
         raise TypeError("exponent must be an integer") from e
     if n == 0:
         return _np.broadcast_to(_np.eye(a.shape[-1], dtype=a.dtype), a.shape).copy()
