@@ -1,5 +1,5 @@
-# Rill corpus: solve() with tol = 0 or less solves on engine/nd's solve alone, and chol2inv() inverts a factor
-# from 64 x 64 on engine/nd's triangular solve; the errors stay R's.
+# Rill corpus: solve() with tol = 0 or less solves on engine/nd's solve alone, its errors R's; chol2inv() at
+# sizes around 64, extreme magnitudes and cancellation (#6706).
 # Each case runs in a fresh R session; its recorded output is test_8.out.json (run.py --regen).
 #-- solve-tol-zero
 A <- matrix(((1:9 * 37) %% 11) / 7 + c(3, 0, 0, 0, 3, 0, 0, 0, 3), 3); b <- c(1, 2, 3)
@@ -44,3 +44,7 @@ for (s in c(1e150, 1e-150, 1e300, 1e-300)) {
 #-- chol2inv-engine-overflowing-inverse
 u <- as.vector(diag(64)); u[1] <- 1e-200; u[65] <- 1
 x <- as.vector(chol2inv(matrix(u, 64))); print(c(sum(!is.finite(x)), sum(is.nan(x)))); print(x[c(1, 2, 65, 66, 4096)])
+#-- chol2inv-cancellation
+n <- 64; u <- as.vector(diag(n)); a <- 2^54
+u[c(2, 3) + (1:2) * n] <- a; u[1 + (1:3) * n] <- c(a, -a, 1); u[2:4 + 4 * n] <- c(-a, -a, -1)
+x <- as.vector(chol2inv(matrix(u, n))); print(c(x[1 + 4 * n], x[1], sum(!is.finite(x))))

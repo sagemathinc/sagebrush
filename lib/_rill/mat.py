@@ -1037,11 +1037,6 @@ def chol(sess, call, args):
         return _make("double", out, n, n, rn, cn)
 
 
-# (the size from which chol2inv inverts its factor on engine/nd: the engine-bypass audit's trial, 0.79 ms vs
-# 18.5 at 64, 0.32 vs 0.82 at 16 but with the module's first-call cost there)
-_CHOL2INV_ENGINE_MIN = 64
-
-
 def chol2inv(sess, call, args):
     """chol2inv(x, size): the inverse of t(R) %*% R, R the leading size x size block of x's upper triangle (size
     ncol(x) by default; a vector is one column)."""
@@ -1079,27 +1074,15 @@ def chol2inv(sess, call, args):
         for i in range(k):
             if block[i * k + i] == 0:
                 raise RError("element (%d, %d) is zero, so the inverse cannot be computed" % (i + 1, i + 1), call)
-        w = None
-        if k >= _CHOL2INV_ENGINE_MIN:
-            # (engine/nd's triangular solve of R X = I: mldivide's structure pass sees the upper triangle; its
-            # diagonal has no zero, and no entry is NA, NaN or Inf, so it solves)
-            import _nplinalg
-            upper = _array([block[j * k + i] if i <= j else 0.0 for j in range(k) for i in range(k)], k, k)
-            w = _nplinalg.mldivide(upper, _numpy.eye(k))[0]
-            if not _numpy.all(_numpy.u_isfinite(w)):
-                # (its blocked updates can overflow where the column-by-column substitution below stays finite,
-                # R 4.5.3: a factor with entries near 1e308 has a finite inverse; then the substitution, as below 64)
-                w = None
-        if w is None:
-            u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
-            inv = [[0.0] * k for _ in range(k)]
-            for c in range(k):
-                for i in range(c, -1, -1):
-                    acc = 1.0 if i == c else 0.0
-                    for j in range(i + 1, c + 1):
-                        acc -= u[i][j] * inv[j][c]
-                    inv[i][c] = acc / u[i][i]
-            w = _array([inv[i][j] for j in range(k) for i in range(k)], k, k)
+        u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
+        inv = [[0.0] * k for _ in range(k)]
+        for c in range(k):
+            for i in range(c, -1, -1):
+                acc = 1.0 if i == c else 0.0
+                for j in range(i + 1, c + 1):
+                    acc -= u[i][j] * inv[j][c]
+                inv[i][c] = acc / u[i][i]
+        w = _array([inv[i][j] for j in range(k) for i in range(k)], k, k)
         # (the inverse of t(R) %*% R is inv(R) %*% t(inv(R)))
         out = _numpy.matmul(w, w.T).T.ravel().tolist()
         return _make("double", out, k, k)

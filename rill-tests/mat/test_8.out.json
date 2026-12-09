@@ -83,6 +83,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 0\n[1]     Inf -1e+200 -1e+200   1e+00   1e+00\n"
+  },
+  {
+   "id": "chol2inv-cancellation",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1  5  0\n"
   }
  ],
  "file": "rill-tests/mat/test_8.R",
