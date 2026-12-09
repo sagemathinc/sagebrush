@@ -94,3 +94,40 @@ for name, s, kw in cases:
     "",
   ].join("\n"));
 });
+
+// s's dtype as numpy's asarray reads it, and a NaN size (#6850 review round 2): numpy scalars keep their dtype (uint8
+// wraps when added to), an int subclass with a dtype attribute is an int, and a NaN size draws no marker; the dtypes
+// and values are what Matplotlib 3.11.1 (NumPy 2.5.1) returned in the review's run, and np.asarray's dtypes NumPy
+// 2.5.1's (black-box)
+test("scatter's s keeps numpy scalars' dtypes, reads int subclasses, and draws no NaN-sized marker", () => {
+  const prog = `import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, io, numpy as np
+a = plt.scatter([1, 2], [3, 4], s=[np.uint8(255), np.uint8(0)]).get_sizes()
+print(a.dtype, (a + 1).tolist())
+print(plt.scatter([1, 2], [3, 4], s=[np.float32(1.5), np.float32(2)]).get_sizes().dtype)
+print(plt.scatter([1, 2], [3, 4], s=[np.uint8(1), 2]).get_sizes().dtype)
+print(plt.scatter([1, 2], [3, 4], s=[np.float32(1), 2]).get_sizes().dtype)
+Area = type("Area", (int,), {"dtype": "units"})
+b = plt.scatter([1, 2], [3, 4], s=Area(5)).get_sizes()
+print(b.dtype, b.tolist())
+for kw in [dict(s=[float("nan")], c=[0, 1]), dict(s=float("nan")), dict(s=[float("nan"), 5])]:
+    fig, ax = plt.subplots()
+    ax.scatter([1, 2], [3, 4], **kw)
+    f = io.StringIO()
+    fig.savefig(f, format="svg")
+    print('r="nan"' in f.getvalue(), f.getvalue().count("<circle"))
+    plt.close(fig)
+`;
+  assert.equal(run(["-c", prog]), [
+    "uint8 [0, 1]",
+    "float32",
+    "int64",
+    "float64",
+    "int64 [5]",
+    "False 0",
+    "False 0",
+    "False 1",
+    "",
+  ].join("\n"));
+});

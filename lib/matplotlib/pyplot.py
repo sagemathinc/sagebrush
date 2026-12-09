@@ -1315,22 +1315,22 @@ def _scatter_s_read(s):
     leaves = []
 
     def walk(v):
-        """v's shape, its leaves (kind, value) appended; None when ragged"""
+        """v's shape, its leaves (kind, value, numpy's dtype or None) appended; None when ragged"""
         if isinstance(v, np.ndarray):
-            leaves.extend((v.dtype.kind, t) for t in v.ravel().tolist())
+            leaves.extend((v.dtype.kind, t, v.dtype) for t in v.ravel().tolist())
             return v.shape
         if isinstance(v, bytearray):
-            leaves.extend(("u", t) for t in v)
+            leaves.extend(("u", t, np.dtype("uint8")) for t in v)
             return (len(v),)
         fmt = getattr(v, "typecode", None) or (v.format if isinstance(v, memoryview) else None)
         if fmt in _BUFFER_KINDS and hasattr(v, "tolist"):
             items = v.tolist()
-            leaves.extend((_BUFFER_KINDS[fmt], t) for t in items)
+            leaves.extend((_BUFFER_KINDS[fmt], t, None) for t in items)
             return (len(items),)
         if isinstance(v, memoryview):
             v = v.tolist()
-        if hasattr(v, "dtype") and not hasattr(v, "__len__"):  # (a numpy scalar)
-            leaves.append((v.dtype.kind, v.item()))
+        if isinstance(v, np.generic):  # (a numpy scalar: its dtype kept, as numpy's asarray keeps it)
+            leaves.append((v.dtype.kind, v.item(), v.dtype))
             return ()
         if isinstance(v, (str, bytes, dict)) or not (hasattr(v, "__len__") and hasattr(v, "__getitem__")):
             kind = ("b" if isinstance(v, bool) else
@@ -1338,7 +1338,7 @@ def _scatter_s_read(s):
                     "u" if isinstance(v, int) and 0 <= v < 2**64 else
                     "f" if isinstance(v, float) else "c" if isinstance(v, complex) else
                     "U" if isinstance(v, str) else "S" if isinstance(v, bytes) else "O")
-            leaves.append((kind, v))
+            leaves.append((kind, v, None))
             return ()
         shapes = {walk(t) for t in v}
         if len(shapes) > 1 or None in shapes:
@@ -1348,8 +1348,8 @@ def _scatter_s_read(s):
     if walk(s) is None:
         np.asarray(s)  # (ragged: numpy's own error)
         return "object", "O", []
-    kinds = {k for k, _ in leaves}
-    values = [v for _, v in leaves]
+    kinds = {k for k, _, _ in leaves}
+    values = [v for _, v, _ in leaves]
     if "O" in kinds:
         return "object", "O", values
     if kinds == {"U"}:
@@ -1361,8 +1361,16 @@ def _scatter_s_read(s):
             return str(np.asarray(values).dtype), "U", values
         except Exception:
             return "object", "O", values
+    default = {"c": "complex128", "f": "float64", "i": "int64", "u": "uint64", "b": "bool"}
     kind = next((k for k in "cfiub" if k in kinds), "f")
-    return {"c": "complex128", "f": "float64", "i": "int64", "u": "uint64", "b": "bool"}[kind], kind, values
+    if any(d is not None for _, _, d in leaves):
+        # (numpy's dtypes among them, a uint8 or float32 kept: promoted with the others' as numpy's asarray does)
+        try:
+            dt = np.result_type(*[d if d is not None else default[k] for k, _, d in leaves])
+            return str(dt), dt.kind, values
+        except Exception:  # (a dtype numpy here doesn't hold yet)
+            pass
+    return default[kind], kind, values
 
 
 def _flat(v):
@@ -2314,8 +2322,13 @@ class Axes:
             # (flattened; a single size is every point's)
             s = flat_s[0] if len(flat_s) == 1 and n != 1 else flat_s
             if not hasattr(given_s, "dtype") and not hasattr(given_s, "itemsize"):
-                # (get_sizes the sizes as read: numpy here doesn't read every sequence (a deque, nested buffers) itself)
+                # (get_sizes the sizes as read, in the dtype read: numpy here doesn't read every sequence (a deque,
+                # nested buffers) itself)
                 given_s = list(flat_s)
+                try:
+                    given_s = np.array(given_s, dtype=name)
+                except Exception:  # (64-bit integers beyond 2**53: refused when read, as before)
+                    pass
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_alpha, value_array, mapped_by = list(zip(xs, ys)), alpha, None, None
         if marker is None:
