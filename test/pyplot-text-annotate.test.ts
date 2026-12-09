@@ -505,3 +505,16 @@ test("a bad connection style with bad coordinates: matplotlib 3.11.1's first err
     "X3 bad connectionstyle alone !! TypeError 'int' object is not callable",
   ]);
 });
+
+// (#4034: ax.text and plt.text return a Text whose getters read what was
+// given, and whose setters change what is drawn; matplotlib 3.11's values)
+test("ax.text and plt.text return a Text: get_text, get_position, get_fontsize, get_color (#4034)", () => {
+  const out = run("import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\nt = ax.text(0.5, 0.5, 'hi')\nprint(t.get_text(), t.get_position(), t.get_fontsize(), t.get_color())\nt.set_text('bye'); t.set_position((1, 2))\nprint(t.get_text(), t.get_position())\nfig.savefig('t.svg')\nsvg = open('t.svg').read()\nprint('>bye<' in svg, '>hi<' in svg)\nu = plt.text(3, 4, 'x', fontsize=14, color='red')\nprint(u.get_text(), u.get_position(), u.get_fontsize(), u.get_color())\nprint(ax.text(0, 0, 's', size=7.5).get_fontsize())\n");
+  assert.deepEqual(out.trim().split("\n"), [
+    "hi (0.5, 0.5) 10.0 black",
+    "bye (1, 2)",
+    "True False",
+    "x (3, 4) 14.0 red",
+    "7.5",
+  ]);
+});
