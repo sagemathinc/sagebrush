@@ -200,7 +200,7 @@ test("pypi-tests/run.py --fetch: the pinned files from the pinned archive, a mem
   pinArchive({ url: "https://example.invalid/demo.tar.gz", sha256: "0".repeat(64) });
 });
 
-// A package whose suite another per-PR runner gates (SOURCE.json's "gate", README.md "One exception": mpmath's
+// A package whose suite another per-PR runner gates (SOURCE.json's "gate", README.md "Two exceptions", mpmath's
 // is bench/mpmath): the default run checks its pinned files and skips its suite, and a tampered pinned file, a
 // wrong pinned sha or a malformed gate still fails the run (grader's G3 and G1 on #927); named, its suite runs.
 function setGate(gate: unknown) {
