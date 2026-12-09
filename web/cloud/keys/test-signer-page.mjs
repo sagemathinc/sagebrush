@@ -38,6 +38,9 @@ const AUD = "https://dev.sagebrush.space", ACCOUNT = "acct-test-1";
 const S = {
   reauthAge: 1000, fleet: null, chain: [], state: null, mode: "ok", approvals: [], requests: [],
   host: null, code: "abcd2345", expired: false, tamper: false,
+  // (the Codex review's round 1 cases: an identical genesis answered 409 as the running worker does; chain reads, the
+  //  session or an approval's answer failing; pairings the server already approved)
+  dup409: false, chainReadFail: 0, sessionFail: false, approveLost: false, paired: new Set(),
 };
 async function fakeHost() {
   const k = await core.keyFromSeed(core.random(32));
@@ -64,18 +67,21 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
   if (url.pathname === "/blank") return new Response("<!doctype html><title>blank</title>", { headers: { "content-type": "text/html" } });
   const expectOk = () => req.headers.get("x-fleet-expect-account") === ACCOUNT && /^\d+$/.test(req.headers.get("x-fleet-expect-reauth-ms") ?? "");
   switch (url.pathname) {
-    case "/api/fleet/v1/session": return json(200, session());
+    case "/api/fleet/v1/session": return S.sessionFail ? json(503, {}) : json(200, session());
     case "/api/fleet/v1/fleet": return S.fleet ? json(200, { fleet: S.fleet, aud: AUD }) : json(404, { error: "no_fleet" });
     case "/api/fleet/v1/chain": {
       if (req.method === "GET") {
+        if (S.chainReadFail > 0) { S.chainReadFail--; return json(503, {}); }
         const after = url.searchParams.has("after") ? Number(url.searchParams.get("after")) : -1;
         const rows = S.chain.map((bytes, seq) => ({ seq, bytes })).filter((r) => r.seq > after);
         return new Response(core.chainPageBody({ head: S.chain.length - 1, entries: rows }, after), { headers: { "content-type": "application/json" } });
       }
       if (!expectOk()) return json(409, { error: "session_changed" });
       if (S.mode === "fail" || (S.mode === "fail-once" && !S.failed)) { S.failed = true; return json(503, {}); }
+      // (the sign-in ran out between the page's check and the POST: refused, nothing applied)
+      if (S.mode === "stale-once" && !S.failed) { S.failed = true; return json(403, { error: "stale_auth" }); }
       // (an identical genesis again: the server's answer, applied)
-      if (S.chain.length && S.chain[0] === td.decode(body)) return json(200, { seq: 0 });
+      if (S.chain.length && S.chain[0] === td.decode(body)) return S.dup409 ? json(409, { error: "chain_fork" }) : json(200, { seq: 0 });
       const env = core.parseCanonical(body);
       const fleet = env?.body?.fleet;
       try {
@@ -105,12 +111,15 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
     case "/api/fleet/v1/pairings/approve": {
       if (!expectOk()) return json(409, { error: "session_changed" });
       const b = JSON.parse(td.decode(body)), h = S.host, now = Date.now();
+      if (S.paired.has(b.pairing)) return json(404, { error: "not_found" });
       const subject = { host: h.host, sign_key: h.sign_key, enc_key: h.enc_key, fingerprint: h.fingerprint, name: h.name };
       try {
         const a = await core.verifyApproval(core.enc(b.approval), { aud: AUD, fleet: S.fleet, chain: S.state, now, expect: { kind: "host-pair", subject, requester: { pairing: h.pairing } }, current: null, used: (id) => S.approvals.some((x) => x.approval === id) });
         const c = await core.verifyHostCert(core.enc(b.cert), { aud: AUD, fleet: S.fleet, chain: S.state, now });
         if (b.pairing !== h.pairing || c.body.host !== h.host) return json(403, { error: "approval_mismatch" });
-        S.approvals.push(a);
+        S.approvals.push(a); S.paired.add(b.pairing);
+        // (approved, but the answer lost on the way back)
+        if (S.approveLost) return json(503, {});
         return json(200, { host: h.host });
       } catch (e) { return json(403, { error: e?.code ?? "bad_signature" }); }
     }
@@ -162,7 +171,18 @@ const page = async () => {
   };
   return P;
 };
-const fresh = (mode = "ok") => Object.assign(S, { fleet: null, chain: [], state: null, mode, failed: false });
+/** What this browser keeps: the number of device keys and pins in its fleet store. */
+const kept = (Q) => Q.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-fleet-v1"); r.onsuccess = () => { const db = r.result;
+  if (!db.objectStoreNames.contains("keys")) { db.close(); return ok({ keys: 0, pins: 0 }); }
+  const tx = db.transaction(["keys", "pins"]); const a = tx.objectStore("keys").count(), b = tx.objectStore("pins").count();
+  tx.oncomplete = () => { db.close(); ok({ keys: a.result, pins: b.result }); }; }; })`);
+const fresh = (mode = "ok") => Object.assign(S, { fleet: null, chain: [], state: null, mode, failed: false, dup409: false, chainReadFail: 0, sessionFail: false });
+/** Set this browser's pin for its one fleet (as another tab's sync would leave it). */
+const setPin = (Q, seq, hash) => Q.ev(`(async () => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-fleet-v1"); r.onsuccess = () => ok(r.result); });
+  const tx = db.transaction("pins", "readwrite"); const s = tx.objectStore("pins"); const k = (await new Promise((ok) => { const r = s.getAllKeys(); r.onsuccess = () => ok(r.result); }))[0];
+  s.put({ seq: ${seq}, hash: ${JSON.stringify(hash)} }, k); await new Promise((ok) => (tx.oncomplete = ok)); db.close(); return true; })()`);
+/** Whether leaving the page now asks first (a cancelable beforeunload is prevented). */
+const asksToLeave = (Q) => Q.ev(`!window.dispatchEvent(new Event("beforeunload", { cancelable: true }))`);
 
 try {
   // ---- a stale sign-in: "Sign in again", no Create button
@@ -192,8 +212,13 @@ try {
   await P.click("I've saved it");
   await P.until(`[...document.querySelectorAll("#app h2")].some((h) => h.textContent === "Pair a machine")`, 15000);
   ok(!(await P.ev(`document.body.textContent.includes(${JSON.stringify(code)})`)), "P-5: after \"I've saved it\" the code is gone from the page, which shows Pair a machine");
-  // ---- approve: the code typed, the fingerprint shown, nothing signed before the click
+  // ---- approve: the code field is focused on load (the card copies the code and opens this page: paste, Enter)
   S.host = await fakeHost();
+  ok(await P.ev(`document.activeElement === document.querySelector("#app input") && document.querySelector("#app h2").textContent === "Pair a machine"`), "P-6a: Pair a machine opens with the code field focused, ready for a paste");
+  await P.ev(`(() => { const i = document.querySelector("#app input"); i.value = "ABCD-2345"; i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+  await P.until(`!!document.querySelector(".fingerprint")`);
+  ok(true, "P-6a: Enter in the code field finds the machine");
+  // ---- approve: the code typed, the fingerprint shown, nothing signed before the click
   const type = (c) => P.ev(`(() => { const i = document.querySelector("#app input"); i.value = ${JSON.stringify(c)}; return true; })()`);
   await type("ABCD-2345");
   await P.click("Find the machine");
@@ -219,16 +244,52 @@ try {
   await P.until(`/^Not approved/.test(document.getElementById("status").textContent)`, 15000);
   ok(/expired/.test(await P.status()) && S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length === before, "P-9: an expired code: Not approved, nothing sent", await P.status());
   S.expired = false;
+  const approveCount = () => S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length;
+  const showNew = async () => { await P.ev(`(document.getElementById("status").textContent = "", true)`); S.host = await fakeHost(); await type("abcd2345"); await P.click("Find the machine"); await P.until(`!!document.querySelector(".fingerprint")`, 15000); };
+  // ---- the Codex review's round 1, #4: a chain read shorter than this device's pin: nothing signed
+  {
+    const head = S.state.head;
+    await setPin(P, 1, "Q".repeat(42) + "A");
+    await showNew();
+    const n = approveCount();
+    await P.click("Approve this machine");
+    await P.until(`/^Not approved/.test(document.getElementById("status").textContent)`, 15000);
+    ok(/behind/.test(await P.status()) && approveCount() === n, "P-19/#4: a chain read shorter than this device's pin: Not approved, nothing sent", await P.status());
+    await setPin(P, 0, head);
+  }
+  // ---- #5: the sign-in aged while the page was open: Approve offers "Sign in again" and sends nothing
+  {
+    await showNew();
+    S.reauthAge = 10 * 60_000;
+    const n = approveCount();
+    await P.click("Approve this machine");
+    await P.until(`!!document.querySelector("#app a[href*='reauth=1']")`, 15000);
+    ok(approveCount() === n && !(await P.ev(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Approve this machine")`)), "P-20/#5: a sign-in that aged on the page: Approve offers Sign in again, nothing sent", await P.status());
+    S.reauthAge = 1000;
+  }
+  // ---- #7: the approval went through but its answer was lost: unconfirmed, then a retry's 404 is said as likely done
+  {
+    await showNew();
+    S.approveLost = true;
+    await P.click("Approve this machine");
+    await P.until(`/^Not confirmed/.test(document.getElementById("status").textContent)`, 15000);
+    const first = await P.status();
+    S.approveLost = false;
+    await P.click("Approve this machine");
+    await P.until(`/no longer waiting/.test(document.getElementById("status").textContent)`, 15000);
+    ok(/Look at the machine/.test(first) && !/^Not approved/.test(await P.status()), "P-21/#7: an approval whose answer was lost: Not confirmed, look at the machine; the retry's not found says it most likely went through", { first, then: await P.status() });
+  }
   // ---- the server's chain isn't this device's (another genesis under the fleet id): nothing approved
   const fleet = S.fleet;
   const mine = S.chain, mineState = S.state;
+  const before10 = approveCount();
   S.chain = [td.decode(await otherGenesis(fleet))]; S.state = (await core.applyChainEntry(null, core.enc(S.chain[0]), { aud: AUD, fleet })).state;
   S.host = await fakeHost();
   await type("abcd2345"); await P.click("Find the machine");
   await P.until(`!!document.querySelector(".fingerprint")`, 15000);
   await P.click("Approve this machine");
   await P.until(`/^Not approved/.test(document.getElementById("status").textContent)`, 15000);
-  ok(S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length === before, "P-10: a server chain that isn't this device's (a fork): Not approved, nothing sent", await P.status());
+  ok(approveCount() === before10, "P-10: a server chain that isn't this device's (a fork): Not approved, nothing sent", await P.status());
   S.chain = mine; S.state = mineState;
   // ---- the genesis's answer lost (409, the server has exactly it): taken as ours; another fleet under the id: refused
   for (const [mode, expect] of [["conflict-same", true], ["conflict-other", false]]) {
@@ -239,7 +300,55 @@ try {
     await Q.click("Create my fleet");
     await Q.until(`!!document.querySelector(".recovery") || /^Not created/.test(document.getElementById("status").textContent)`, 20000);
     const shown = await Q.ev(`!!document.querySelector(".recovery")`);
+    const k = await kept(Q);
+    ok(expect ? k.keys === 1 && k.pins === 1 : k.keys === 0 && k.pins === 0, expect ? "P-11/#6730: taken as ours: the key and the pin are kept (commit) by the time the code shows" : "P-11/#6730: another genesis: nothing kept in this browser", k);
     ok(shown === expect, expect ? "P-11/(1b): a conflict where the server holds this device's own genesis: taken as ours, the code shown" : "P-11/(1b): a conflict where the server holds another genesis: Not created, the code not shown", await Q.status());
+  }
+  // ---- #3: the identical genesis answered 409 (as the running worker does), and the chain read after it failing once:
+  // still retryable, then taken as ours
+  {
+    fresh("lost-once"); S.dup409 = true; S.chainReadFail = 1;
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
+    await Q.click("Try again");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again") || !!document.querySelector(".recovery") || /^Not created:/.test(document.getElementById("status").textContent)`);
+    const mid = { status: await Q.status(), again: (await Q.buttons()).includes("Try again") };
+    await Q.click("Try again");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const k = await kept(Q);
+    ok(/couldn't be read/.test(mid.status) && mid.again && k.keys === 1 && k.pins === 1 && S.chain.length === 1, "P-22/#3: a lost answer, a 409 for the same genesis, and a failed chain read: Try again stays, then the code shows and the key is kept", { mid, k });
+  }
+  // ---- #5: the sign-in aged while the create screen was open: "Sign in again", nothing sent or kept
+  {
+    fresh("ok");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    S.reauthAge = 10 * 60_000;
+    const n = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length;
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector("#app a[href*='reauth=1']")`);
+    const k = await kept(Q);
+    ok(S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length === n && k.keys === 0 && (await Q.buttons()).length === 0, "P-23/#5: Create with a sign-in that aged on the page: Sign in again, nothing sent or kept", { k, status: await Q.status() });
+    S.reauthAge = 1000;
+  }
+  // ---- #6: "I've saved it" while the session read fails: the code is gone at once
+  {
+    fresh("ok");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const code6 = await Q.ev(`document.querySelector(".recovery").textContent`);
+    S.sessionFail = true;
+    await Q.click("I've saved it");
+    await Q.until(`/couldn't reach/.test(document.getElementById("status").textContent)`);
+    ok(!(await Q.ev(`document.body.textContent.includes(${JSON.stringify(code6)})`)) && (await Q.buttons()).length === 0, "P-24/#6: I've saved it during an outage: the code and the button are gone", await Q.status());
+    S.sessionFail = false;
   }
   // ---- H1: a failed POST, then "Try again" with the same entry; a lost answer; a reload after a failed create
   for (const [mode, what] of [["fail-once", "a genesis POST that fails"], ["lost-once", "a genesis the server applied whose answer was lost"]]) {
@@ -249,10 +358,12 @@ try {
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
     await Q.click("Create my fleet");
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
-    const first = { code: await Q.ev(`!!document.querySelector(".recovery")`), status: await Q.status() };
+    const first = { code: await Q.ev(`!!document.querySelector(".recovery")`), status: await Q.status(), asks: await asksToLeave(Q) };
     const posts = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").slice(-1)[0]?.body;
     await Q.click("Try again");
     await Q.until(`!!document.querySelector(".recovery")`);
+    const asksAfter = await asksToLeave(Q);
+    ok(first.asks === true && asksAfter === false, `P-25/#2: ${what}: while the create is pending, leaving the page asks first; once the code shows, it doesn't`, { first: first.asks, after: asksAfter });
     const again = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").slice(-1)[0]?.body;
     ok(first.code === false && /^Not created yet/.test(first.status) && again === posts && S.chain.length === 1 && S.chain[0] === again, `P-13/H1: ${what}: no code shown, "Try again" sends the same entry, then the code`, first);
   }
@@ -263,15 +374,28 @@ try {
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
     await Q.click("Create my fleet");
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
+    const before = await kept(Q);
     await Q.reload();
-    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Reset this browser's unfinished fleet")`);
-    ok(JSON.stringify(await Q.buttons()) === JSON.stringify(["Reset this browser's unfinished fleet"]), "P-14/H1: a reload after a create the server never took: only the reset is offered", await Q.buttons());
-    await Q.click("Reset this browser's unfinished fleet");
-    const armed = await Q.buttons();
-    fresh("ok");
-    await Q.click("Click again to reset");
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
-    ok(JSON.stringify(armed) === JSON.stringify(["Click again to reset"]), "P-14/H1: the reset takes a second click, then the create screen is back", armed);
+    ok(before.keys === 0 && before.pins === 0 && JSON.stringify(await Q.buttons()) === JSON.stringify(["Create my fleet"]), "P-14/H1+#6730: a create the server never took keeps nothing: a reload offers Create my fleet again, no reset", { before, buttons: await Q.buttons() });
+  }
+  // ---- #6730 (the Codex review's final round): the sign-in ran out between the check and the POST (stale_auth):
+  // nothing kept, and a new create (after signing in again) goes ahead
+  {
+    fresh("stale-once");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`/^Not created/.test(document.getElementById("status").textContent)`);
+    const refused = { status: await Q.status(), kept: await kept(Q), code: await Q.ev(`!!document.querySelector(".recovery")`) };
+    await Q.reload();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const after = await kept(Q);
+    ok(/stale_auth/.test(refused.status) && refused.kept.keys === 0 && refused.kept.pins === 0 && refused.code === false, "P-18/#6730: a genesis refused for a stale sign-in: Not created, no code, nothing kept", refused);
+    ok(S.chain.length === 1 && after.keys === 1 && after.pins === 1, "P-18/#6730: a new create after that goes ahead: the code shown, the key and pin kept", after);
   }
   // (H1 (b), round 2: signed in with another account than the one whose fleet this browser holds)
   {
@@ -286,6 +410,21 @@ try {
     const keep = { fleet: S.fleet, chain: S.chain, state: S.state };
     S.fleet = null; // (another account: GET /fleet is 404)
     const at0 = await seq0Text();
+    {
+      // (the reset takes two clicks: the first only arms it; the key and pin are deleted only on the second)
+      await Q.click("Reset this browser's unfinished fleet");
+      const armed = { buttons: await Q.buttons(), kept: await kept(Q) };
+      await Q.click("Click again to reset");
+      await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+      const gone = await kept(Q);
+      ok(JSON.stringify(armed.buttons) === JSON.stringify(["Click again to reset"]) && armed.kept.keys === 1 && gone.keys === 0 && gone.pins === 0, "P-14/H1: the reset takes a second click, then the create screen is back and nothing is kept", { armed, gone });
+      // (the same fleet again, for P-17's pin past genesis)
+      Object.assign(S, keep); S.chain = []; S.state = null; S.fleet = null;
+      await Q.click("Create my fleet");
+      await Q.until(`!!document.querySelector(".recovery")`);
+      Object.assign(keep, { fleet: S.fleet, chain: S.chain, state: S.state });
+      S.fleet = null;
+    }
     ok(at0.h === "An unfinished fleet" && /either a create that never finished, or a fleet of another account/.test(at0.text) && /could then only be reopened with its recovery code/.test(at0.text) && at0.buttons.length === 1, "P-16/H1: a pin still at genesis: the reset is offered, saying it may be another account's fleet and what resetting costs", at0);
     // (the fleet moved past genesis, as an approve's sync leaves the pin: the pin set to seq 1 here directly)
     await Q.ev(`(async () => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-fleet-v1"); r.onsuccess = () => ok(r.result); });
@@ -294,6 +433,28 @@ try {
     S.fleet = null;
     const past = await seq0Text();
     ok(past.h === "A fleet of another account" && past.buttons.length === 0 && /Sign in with that account/.test(past.text), "P-17/H1: a pin past genesis (a fleet the server took, of another account): no reset, sign in with that account", past);
+    Object.assign(S, keep);
+  }
+  // ---- #1: a reset armed, then another tab signs in to the fleet's account and moves its chain: the confirming click
+  // checks again and deletes nothing
+  {
+    fresh("ok");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const keep = { fleet: S.fleet, chain: S.chain, state: S.state };
+    S.fleet = null;
+    await Q.reload();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Reset this browser's unfinished fleet")`);
+    await Q.click("Reset this browser's unfinished fleet");
+    S.fleet = keep.fleet;
+    await setPin(Q, 1, "Q".repeat(42) + "A");
+    await Q.click("Click again to reset");
+    await Q.until(`/^Not reset/.test(document.getElementById("status").textContent) || /^Reset/.test(document.getElementById("status").textContent)`);
+    const st = await Q.status(), k = await kept(Q);
+    ok(/^Not reset/.test(st) && k.keys === 1 && k.pins === 1, "P-26/#1: a reset confirmed after the fleet moved on in another tab: Not reset, the key and pin kept", { st, k });
     Object.assign(S, keep);
   }
   // ---- only the signer's own hosts create a fleet (the exact audience map): 127.0.0.1 isn't one

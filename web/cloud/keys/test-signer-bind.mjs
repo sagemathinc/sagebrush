@@ -38,7 +38,7 @@ execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramg
   "-subj", "/CN=keys-dev.sagebrush.space", "-addext", "subjectAltName=DNS:keys-dev.sagebrush.space,DNS:dev.sagebrush.space,DNS:evil.test"], { stdio: "ignore" });
 
 // ---- the signer's stand-in API, and the two other origins' pages
-const S = { fleet: null, chain: [], state: null, requests: [] };
+const S = { fleet: null, chain: [], state: null, requests: [], reauthAge: 1000 };
 const json = (status, v) => new Response(JSON.stringify(v), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 // (the site's hosts page, as a stand-in for fleet2's: opens the signer, keeps what it hears, sends what the test asks)
 const OPENER = `<!doctype html><script>
@@ -58,7 +58,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", tls: { cert: readFile
   if (page) return new Response(page[0], { headers: { "content-security-policy": PAGE_CSP, "x-frame-options": "DENY", "cache-control": "no-store", "content-type": page[1] } });
   if (url.pathname === "/blank") return new Response("<!doctype html>", { headers: { "content-type": "text/html" } });
   switch (url.pathname) {
-    case "/api/fleet/v1/session": return json(200, { account: ACCOUNT, reauth_ms: Date.now() - 1000, now_ms: Date.now(), fresh_ms: 5 * 60_000 });
+    case "/api/fleet/v1/session": return json(200, { account: ACCOUNT, reauth_ms: S.reauthAt ?? Date.now() - S.reauthAge, now_ms: Date.now(), fresh_ms: 5 * 60_000 });
     case "/api/fleet/v1/fleet": return S.fleet ? json(200, { fleet: S.fleet, aud: AUD }) : json(404, { error: "no_fleet" });
     case "/api/fleet/v1/chain": {
       if (req.method === "GET") {
@@ -198,6 +198,56 @@ try {
     await W.ev(`send(${JSON.stringify({ type: "sagebrush.bind.request", fleet, ...bad })})`);
     await W.until(`heard.some((m) => m.type === "sagebrush.bind.refused")`);
     ok(chainPosts() === before, `B-11/B8: ${what}: refused to the site, nothing sent`);
+  }
+  // (an Allow screen for a new key, opened by the site)
+  const openAllow = async () => {
+    await closePopups();
+    await W.ev(`(heard.length = 0, openSigner())`);
+    const Q = await popup();
+    await W.until(`heard.some((m) => m.type === "sagebrush.bind.ready")`);
+    await W.ev(`send(${JSON.stringify({ type: "sagebrush.bind.request", fleet, ...(await W.ev(`newKey()`)) })})`);
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Allow")`);
+    return Q;
+  };
+  const untilText = (Q) => Q.ev(`[...document.querySelectorAll("#app p")].find((p) => p.textContent.startsWith("Until: "))?.textContent`);
+  const doneMatchesShown = async (Q) => {
+    const d = (await W.ev(`heard`)).find((m) => m.type === "sagebrush.bind.done");
+    const e = core.parseCanonical(core.enc(S.chain[S.chain.length - 1])).body;
+    const end = Number(await Q.ev(`[...document.querySelectorAll("#app p")].find((p) => p.textContent.startsWith("Until: "))?.dataset.end`));
+    return !!d && d.not_after_ms === e.not_after_ms && d.not_after_ms === end && (await Q.ev(`"Until: " + new Date(${d.not_after_ms}).toLocaleString()`)) === (await untilText(Q));
+  };
+  // ---- the Codex review, #2 and #1: the sign-in runs out while the Allow screen is open: Allow signs nothing and
+  // offers a sign-in in a new tab (this window keeps the request); after it, the end is shown anew, then Allow binds
+  {
+    const Q = await openAllow();
+    const before = chainPosts();
+    S.reauthAge = 10 * 60_000;
+    await Q.click("Allow");
+    await Q.until(`/Sign in again first/.test(document.getElementById("status").textContent)`);
+    const link = await Q.ev(`(() => { const a = [...document.querySelectorAll("#app a")].find((x) => /Sign in again/.test(x.textContent)); return a && !a.closest("[hidden]") ? { href: a.getAttribute("href"), target: a.target, rel: a.rel } : null; })()`);
+    ok(chainPosts() === before && link?.href === "/auth/login?return=%2Ffleet%2F&reauth=1" && link.target === "_blank" && /noopener/.test(link.rel) && (await Q.ev(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Allow" && !b.disabled)`)), "B-14/#2,#1: a sign-in that ran out on the Allow screen: nothing signed or sent; Sign in again opens a new tab back to /fleet/; Allow stays", link);
+    await sleep(50); S.reauthAt = Date.now(); S.reauthAge = 1000; // (signed in again, in that tab, after the end was shown)
+    await Q.click("Allow");
+    await Q.until(`/end time was updated/.test(document.getElementById("status").textContent)`);
+    const mid = chainPosts();
+    await Q.click("Allow");
+    await W.until(`heard.some((m) => m.type === "sagebrush.bind.done")`);
+    S.reauthAt = undefined;
+    ok(mid === before && chainPosts() === before + 1 && (await doneMatchesShown(Q)), "B-14/#1: after signing in again, the end is shown anew first; the next Allow binds, ending exactly when shown");
+  }
+  // ---- #3: two minutes between the Allow screen and the click: the end is shown anew, nothing signed; then the binding
+  // ends exactly when shown
+  {
+    const Q = await openAllow();
+    const before = chainPosts(), first = await untilText(Q);
+    await Q.ev(`(() => { const d = Date.now.bind(Date); Date.now = () => d() + 120_000; return true; })()`);
+    await Q.click("Allow");
+    await Q.until(`/end time was updated/.test(document.getElementById("status").textContent)`);
+    const second = await untilText(Q);
+    ok(chainPosts() === before && second !== first, "B-15/#3: a click two minutes after the end was shown: the end is shown anew, nothing signed", { first, second });
+    await Q.click("Allow");
+    await W.until(`heard.some((m) => m.type === "sagebrush.bind.done")`);
+    ok(await doneMatchesShown(Q), "B-15/#3: the binding's not_after (signed and in 'done') is exactly the end shown");
   }
   // ---- "Don't allow": refused, nothing sent
   await closePopups();

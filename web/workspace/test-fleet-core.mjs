@@ -198,15 +198,19 @@ const coreUsers = (webDir) => {
     const inCore = p.startsWith(coreDir + "/") && p.endsWith(".mjs");
     const verifier = relative(webDir, p) === join("workspace", "fleet-verify.ts");
     const channel = relative(webDir, p) === join("workspace", "fleet-channel.ts");
+    // (this browser's device key and its fleet genesis, createFleet: through fleet/install.ts only, reviewed with it)
+    const device = relative(webDir, p) === join("workspace", "fleet-device.ts");
+    // (the signer origin's own page: create, approve and bind, on keys.sagebrush.space only, reviewed with it)
+    const signerPage = relative(webDir, p) === join("cloud", "keys", "page", "fleet.ts");
     // (the site's one recovery derivation, shared by both cores: pure, by named imports of the core's pure functions)
     const siteRecovery = relative(webDir, p) === join("workspace", "site-recovery.mjs");
-    if ((/fleet\/core/.test(t) && !((inCore && coreImportOk(t)) || (siteRecovery && coreImportOk(t, "\\./")))) || (/fleet\/install/.test(t) && !p.startsWith(e2eDir + "/") && !verifier && !channel)) out.push(relative(webDir, p));
+    if ((/fleet\/core/.test(t) && !((inCore && coreImportOk(t)) || (siteRecovery && coreImportOk(t, "\\./")))) || (/fleet\/install/.test(t) && !p.startsWith(e2eDir + "/") && !verifier && !channel && !device && !signerPage)) out.push(relative(webDir, p));
   } };
   scan(webDir);
   return out;
 };
 const users = coreUsers(web);
-ok(users.length === 0, "N-1: only e2e/, the verifier (fleet-verify.ts), the host channel (fleet-channel.ts) and the site recovery derivation (site-recovery.mjs) use the fleet core (trees under their own licence aside): page modules through fleet/install.ts, e2e/core/'s and site-recovery.mjs's pure modules by named imports of the core's pure functions, never an installer", users);
+ok(users.length === 0, "N-1: only e2e/, the verifier (fleet-verify.ts), the host channel (fleet-channel.ts), the device key's createFleet (fleet-device.ts) and the site recovery derivation (site-recovery.mjs) use the fleet core (trees under their own licence aside): page modules through fleet/install.ts, e2e/core/'s and site-recovery.mjs's pure modules by named imports of the core's pure functions, never an installer", users);
 // (and only the fleet pages reach the verifier: /agents/fleet/'s page.ts, read only, reviewed with it. Any other page
 //  module naming it is reported. The scan covers fleet/ too, its own installer included: only the byte-pinned mirror
 //  files, PINS, are left out)
