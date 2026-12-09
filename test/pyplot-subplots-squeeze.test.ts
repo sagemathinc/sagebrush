@@ -62,3 +62,22 @@ print(s[0] is x, a[0] is x, c[0] is x)`);
     "True 2 True\n" +
     "True True False\n");
 });
+
+test("assigning to a slice of a 1-D axes array sets the Axes in the array it views; a boolean index is a mask, as numpy's", () => {
+  const out = run(`
+import numpy as np
+import matplotlib.pyplot as plt
+_, a = plt.subplots(1, 4); s = a[:2]; x = a[2]; s[:] = [x, x]
+print(s[0] is x, s[1] is x, a[0] is x, a[1] is x)
+_, a = plt.subplots(1, 4); s = a[:2]; x = a[2]; s[False] = x
+print(s[0] is x, a[0] is x)
+_, a = plt.subplots(1, 4); s = a[::-2]; x = a[0]; s[np.bool_(False)] = x; s[1:] = (x,)
+print(a[3] is x, a[1] is x, s[1] is x)
+_, a = plt.subplots(1, 4); x = a[3]; a[True] = x
+print([v is x for v in a])`);
+  assert.equal(out,
+    "True True True True\n" +
+    "False False\n" +
+    "False True True\n" +
+    "[True, True, True, True]\n");
+});

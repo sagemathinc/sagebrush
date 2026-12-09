@@ -4363,9 +4363,23 @@ class _AxesArray:
         return (len(self._flat()),) if self._1d else (len(self._rows), self._ncols)
 
     def __setitem__(self, i, ax):
-        if not self._1d or isinstance(i, (tuple, slice)):
-            raise TypeError("only a single Axes of a 1-D axes array can be assigned")
-        r, c = self._places()[i]
+        if not self._1d or isinstance(i, tuple):
+            raise TypeError("only a single Axes or a slice of a 1-D axes array can be assigned")
+        places = self._places()
+        if type(i).__name__ in ("bool", "bool_"):
+            # (a boolean index is a mask, as numpy's: False selects nothing, True all; not the int 0 or 1)
+            for r, c in (places if i else ()):
+                self._rows[r][c] = ax
+            return
+        if isinstance(i, slice):
+            # (s[:] = [x, y]: one Axes per place, set in the rows the slice shares, as numpy's view)
+            places, axs = places[i], list(ax)
+            if len(axs) != len(places):
+                raise ValueError("could not broadcast input array from shape (%d,) into shape (%d,)" % (len(axs), len(places)))
+            for (r, c), a in zip(places, axs):
+                self._rows[r][c] = a
+            return
+        r, c = places[i]
         self._rows[r][c] = ax
 
     def copy(self):
