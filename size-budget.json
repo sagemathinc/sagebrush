@@ -70,6 +70,7 @@
     "engine/lib/pkg-pypi-sortedcontainers.src": 126368,
     "engine/lib/pkg-scipy-io.pre": 61127,
     "engine/lib/pkg-scipy-io.src": 12835,
+    "engine/lib/rill-dplyr.src": 66725,
     "engine/lib/rill-more.src": 671192,
     "engine/lib/rill.pre": 2193460,
     "engine/lib/rill.src": 585538,
