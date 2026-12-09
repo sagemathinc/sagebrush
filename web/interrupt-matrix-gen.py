@@ -87,6 +87,8 @@ FAMILY = [  # (name test, family, owner)
     (lambda n: n.startswith("series_") or n == "sigma_table", "E15 series", "series ops"),
     # (the Bernoulli table: its tangent-number recurrence polls for Stop at each row)
     (lambda n: n == "bernoulli", "E17 exact constants", "integer arithmetic"),
+    # (p(n) by Hardy-Ramanujan-Rademacher: Stop polled every 64 terms and inside the binary splittings)
+    (lambda n: n == "partitions_p", "E17 exact constants", "integer arithmetic"),
 ]
 entries = list(CASES)
 def add(transport, name):

@@ -736,7 +736,7 @@ pub fn peak_bytes(n: u64) -> Option<u64> {
 
 /// The peak's factor on the first term's bytes, and its fixed part.
 const PEAK_PER_BYTE: u64 = 48;
-const PEAK_SLACK: u64 = 4 << 20;
+const PEAK_SLACK: u64 = 256 << 10;
 
 /// p(n) for N_MIN <= n <= N_MAX, certified.  Polls Stop between terms.
 pub fn partitions_hrr(n: u64) -> Result<BigInt, HrrError> {
