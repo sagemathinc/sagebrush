@@ -769,7 +769,6 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
     The unused itask 2/3/5, istate 3 and banded paths are intentionally
     omitted. Callback exceptions propagate before snapshot/output copying.
     """
-    h0_short = False
     n = st.n
     # Block A: legality and early optional-input checks precede workspace
     # requirements. In particular ixpr=2 and mxhnil=-1 leave 0/0 lengths.
@@ -824,6 +823,7 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
         st.tn = t
         st.tsw = t
         st.maxord = st.mxordn
+        st.h0_short = False
         if itask == 4:
             if (tcrit - tout) * (tout - t) < 0.0:
                 return _mark_error(st, t)
@@ -831,11 +831,11 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
                 h0 = tcrit - t
                 # t + (tcrit - t) can round past tcrit (1 + (0.1 - 1) ==
                 # 0.09999999999999998); then shrink as the in-step clamps do,
-                # and take the first step's state at tcrit from its
-                # polynomial, not at the step's end just short of it.
+                # and take the first step's outputs up to tcrit from its
+                # polynomial, not from the step's end just short of tcrit.
                 if _crosses(t + h0 - tcrit, h0):
                     h0 *= 1.0 - 4.0 * _EPS
-                    h0_short = True
+                    st.h0_short = True
         st.jstart = 0
         st.nhnil = 0
         st.nst = 0
@@ -909,6 +909,9 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             if (st.tn - tout) * st.h < 0.0:
                 hmx = abs(st.tn) + abs(st.h)
                 if abs(st.tn - tcrit) <= 100.0 * _EPS * hmx:
+                    if st.h0_short and st.nst == 1:
+                        _nordsieck(st, tout, yh, y)
+                        return _finish(st, tout, 2)
                     for i in range(n):
                         y[i] = yh[i]
                     return _finish(st, tcrit, 2)
@@ -988,9 +991,10 @@ def _lsoda(st, f, y, t, tout, itask, istate, opt, tcrit, yh, ewt, savf, acor, wm
             return _finish(st, tout, 2)
         hmx = abs(st.tn) + abs(st.h)
         if abs(st.tn - tcrit) <= 100.0 * _EPS * hmx:
-            if h0_short and st.nst == 1:
-                _nordsieck(st, tcrit, yh, y)
-                return _finish(st, tcrit, 2)
+            if st.h0_short and st.nst == 1:
+                # tout lies in (tn, tcrit] here: it may be short of tcrit.
+                _nordsieck(st, tout, yh, y)
+                return _finish(st, tout, 2)
             for i in range(n):
                 y[i] = yh[i]
             return _finish(st, tcrit, 2)
@@ -1030,6 +1034,7 @@ class _State:
         self.hu = self.tn = self.tsw = self.tolsf = 0.0
         self.nst = self.nfe = self.nje = self.nqu = self.mused = 0
         self.imxer = 0
+        self.h0_short = False
         self.hmin = self.hmxi = 0.0
         self.el = [0.0] * 13
         self.snapshot = (0.0, 0.0, 0.0, 0, 0, 0, 0, 0)
