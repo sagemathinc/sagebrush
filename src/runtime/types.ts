@@ -4717,7 +4717,9 @@ export function subclassable(P: PyType, jsClass: any, fields: string[] = []) {
   // arguments, as complex(z) gives z itself, a copy of it, so the caller's object keeps its type and value)
   const adopt = (cls: any, o: any, args: any[]) => {
     if (cls === P) return o;
-    // (every own property, non-enumerable and Symbol-keyed ones too, so no hidden slot or cache is dropped)
+    // (every own property, non-enumerable and Symbol-keyed ones too, so no hidden slot or cache is dropped; the copy
+    // is a plain object, right for these bases: an Array-backed base, if one ever joins, needs Array.from plus its $
+    // fields instead)
     if (args.includes(o)) o = Object.create(Object.getPrototypeOf(o), Object.getOwnPropertyDescriptors(o));
     Object.setPrototypeOf(o, cls.$ctor!.prototype);
     return o;
