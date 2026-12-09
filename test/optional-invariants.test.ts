@@ -90,6 +90,27 @@ test("the contract lint flags reflection, private access and monkeypatching, and
   assert.ok(lintPackage(pkg({ "py/fixture.py": "" }, { private_prefix: used }), api).findings.some((f: any) => f.construct === "private_prefix"));
 });
 
+test("the contract lint flags a call that no recorded signature accepts (#6259)", async () => {
+  const { lintPackage, loadApi } = await esm("scripts/optional-packages.mjs");
+  const api = loadApi(repo);
+  const pkg = (src: string) => ({ dir: "fixture", id: "@sagebrush/fixture@0.1.0", manifest: { python: { root: "py", modules: ["fixture"] }, private_prefix: "_fx_" }, files: { "py/fixture.py": src }, declarations: [] });
+  const lint = (call: string) => lintPackage(pkg(`from sage_plot3d import jupyter_bundle\njupyter_bundle(${call})\n`), api);
+  // an unknown keyword (no **kwargs) fails at run time: TypeError
+  const kee = lint("'{}', '<svg/>', 'figure', False, kee='size=small'");
+  assert.deepEqual(kee.findings.map((f: any) => [f.construct, f.line, f.target, f.message]), [["call", 2, "sage_plot3d.jupyter_bundle", "sage_plot3d.jupyter_bundle has no parameter kee"]]);
+  // too many positional arguments (no *args)
+  assert.deepEqual(lint("'{}', '<svg/>', 'figure', False, 'k', 6").findings.map((f: any) => f.message), ["sage_plot3d.jupyter_bundle takes at most 5 positional arguments, not 6"]);
+  // the right name, positionally or by keyword, and ** unpacking, pass
+  const key = lint("'{}', '<svg/>', 'figure', False, key='size=small'");
+  assert.deepEqual(key.findings, []);
+  assert.ok(key.level >= 118);
+  assert.deepEqual(lint("'{}', '<svg/>', 'figure', False, 'k'").findings, []);
+  assert.deepEqual(lint("'{}', '<svg/>', **{'kee': 1}").findings, []);
+  // a function with **kwargs takes any keyword
+  const kw = Object.entries(api.modules).flatMap(([m, v]: [string, any]) => Object.entries(v.names ?? {}).filter(([n, e]: [string, any]) => !n.startsWith("_") && Array.isArray(e.params) && e.params.some((p: any) => p.kind === "varkw")).map(([n]) => [m, n]))[0];
+  assert.deepEqual(lintPackage(pkg(`from ${kw[0]} import ${kw[1]}\n${kw[1]}(not_a_parameter_name=1)\n`), api).findings, []);
+});
+
 test("a package uses the packages it requires, at their exact ids, never their private names; a reference finding waives only by its declared line", async () => {
   const { lintPackage, loadApi } = await esm("scripts/optional-packages.mjs");
   const api = loadApi(repo);

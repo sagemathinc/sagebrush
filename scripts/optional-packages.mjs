@@ -517,7 +517,11 @@ export function lintPackage(pkg, api, others = []) {
     if (l === null) {
       // (a reviewed declaration may waive it, as it may the other findings: one exact line and target)
       if (!u.target.startsWith("*.") && !u.declared && !referenceWaiver(u.file, u.line, u.target)) findings.push({ file: u.file, line: u.line, construct: "reference", target: u.target, message: `${u.target} is not in the Core API (core-api-surface.json)` });
-    } else level = Math.max(level, l);
+    } else {
+      level = Math.max(level, l);
+      // (a call no recorded signature accepts fails at run time, at any level)
+      if (!u.declared) for (const message of unboundArgs(api, u)) findings.push({ file: u.file, line: u.line, construct: "call", target: u.target, message });
+    }
   }
   return { findings, uses, level };
 }
@@ -548,6 +552,22 @@ function deepLevel(e) {
   for (const p of Array.isArray(e.params) ? e.params : []) l = Math.max(l, paramLevel(p));
   for (const m of Object.values(e.members ?? {})) l = Math.max(l, deepLevel(m));
   return l;
+}
+// the arguments of a call that its entry's recorded parameters can't take: a
+// keyword that names no parameter, with no **kwargs to take it, or positional
+// arguments past the last positional parameter, with no *args (a call through
+// * or ** unpacking, or on a receiver the lint can't type, isn't checked)
+export function unboundArgs(api, use) {
+  const b = use.bound;
+  if (!b || b === "any" || b.unpack || use.target.startsWith("*.")) return [];
+  const params = entryFor(api, use.target)?.params;
+  if (!Array.isArray(params)) return [];
+  const out = [];
+  const positional = params.filter((p) => p.kind === "posonly" || p.kind === "pos");
+  if (b.npos > positional.length && !params.some((p) => p.kind === "varargs")) out.push(`${use.target} takes at most ${positional.length} positional argument${positional.length === 1 ? "" : "s"}, not ${b.npos}`);
+  if (!params.some((p) => p.kind === "varkw"))
+    for (const kw of b.kw) if (!params.some((q) => q.name === kw && q.kind !== "posonly" && q.kind !== "varargs")) out.push(`${use.target} has no parameter ${kw}`);
+  return out;
 }
 // the level a use needs: the entry's since and its bound parameters' (§6.2);
 // bound null is a bare reference (an import, or the start of a longer one),
