@@ -5,13 +5,17 @@
 
 Prints the number of results, how many differ, the differences grouped by
 operation, precision and rounding mode, and the first few in full. Exit 1 if
-any result differs or the two runs don't cover the same cases.
+any result differs, either run is incomplete (no {"end": n} line matching its
+count, as corpus.py writes last) or the two runs don't cover the same cases.
 """
 import collections, json, sys
 
 
 def load(path):
-    return [json.loads(line) for line in open(path)]
+    rows = [json.loads(line) for line in open(path)]
+    if not rows or rows[-1].get("end") != len(rows) - 1 or len(rows) == 1:
+        sys.exit("%s: incomplete run (no results, or no matching end line)" % path)
+    return rows[:-1]
 
 
 def main():

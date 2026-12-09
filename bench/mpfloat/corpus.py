@@ -11,8 +11,9 @@ The same file runs in two Pythons and their outputs are compared line by line
 
 Every operand is a dyadic rational that the field holds exactly, so the two
 sides start from the same numbers. A result is written as Sage's
-sign_mantissa_exponent() (or nan / +inf / -inf / +0 / -0), so equal lines mean
-bit-identical results.
+sign_mantissa_exponent() with the mantissa made odd (or nan / +inf / -inf / +0
+/ -0), so equal lines mean bit-identical results. The last line, {"end": n},
+marks a complete run.
 """
 import json
 import random
@@ -29,6 +30,8 @@ PRECS = [53, 64, 113, 128, 256, 1000]
 MODES = ["RNDN", "RNDZ", "RNDU", "RNDD", "RNDA"]
 UNARY = ["sqrt", "exp", "log", "sin", "cos", "atan"]
 BINARY = ["add", "sub", "mul", "div", "pow"]
+ALL = BINARY + UNARY
+ARITH = ["add", "sub", "mul", "div", "sqrt"]
 
 
 def dyadic(m, e):
@@ -53,8 +56,12 @@ def operands(p, rng):
     # hard to round: products and quotients that land next to a midpoint, squares
     # one ulp off, and arguments where exp/log/sin/atan sit just past 1 or 0
     h = 2 ** (p // 2)
-    # (h + 1)^2 = 2^p + 2^(p/2 + 1) + 1 has p + 1 bits ending in 1: an exact tie
-    out.append(("mul-tie", dyadic(h + 1, 0), dyadic(h + 1, 0)))
+    # (2^k + 1)(2^(p-k) + 1) = 2^p + 2^(p-k) + 2^k + 1 and (2^k + 1)(2^(p-k) + 3)
+    # have p + 1 bits ending in 1: exact ties at every p, the first rounding to
+    # nearest down (its kept last bit is even), the second up
+    k = p // 2
+    out.append(("mul-tie-down", dyadic(2 ** k + 1, 0), dyadic(2 ** (p - k) + 1, 0)))
+    out.append(("mul-tie-up", dyadic(2 ** k + 1, 0), dyadic(2 ** (p - k) + 3, 0)))
     out.append(("div-near-one", dyadic(top - 1, -p), dyadic(top - 3, -p)))
     s = rng.randrange(h // 2, h)
     # a square of a p/2-bit integer, one off: its root is next to an integer
@@ -62,8 +69,23 @@ def operands(p, rng):
     out.append(("sqrt-square-minus", dyadic(s * s - 1, 0), dyadic(1, 0)))
     for k in (p // 2, p - 1, p + 3, 2 * p):
         out.append(("tiny-2^-%d" % k, dyadic(1, -k), dyadic(1, -k)))
-        out.append(("one-plus-2^-%d" % k, 1 + dyadic(1, -k) if k < p else QQ(1), dyadic(3, -k)))
-    return [(name, fit(x, p), fit(y, p)) for name, x, y in out]
+        # (at k >= p, 1 + 2^-k is not in the field: the number just above 1 instead)
+        out.append(("one-plus-2^-%d" % k, 1 + dyadic(1, -min(k, p - 1)), dyadic(3, -k)))
+    # signs: a negative base to an integer power, a positive one to a negative power
+    out.append(("pow-neg-base", -dyadic(top - 1, -p + 2), dyadic(3, 0)))
+    out.append(("pow-neg-exp", dyadic(top - 1, -p + 2), dyadic(-3, 0)))
+    out.append(("pow-small-ints", dyadic(-2, 0), dyadic(3, 0)))
+    out = [(name, fit(x, p), fit(y, p), ALL) for name, x, y in out]
+    # specials, built in the field: signed zeros, NaN, infinities
+    out.append(("signed-zero", "-0", "+0", ALL))
+    out.append(("zero-neg-one", "+0", -1, ALL))
+    out.append(("nan", "nan", 1, ALL))
+    out.append(("infinities", "+inf", "-inf", ALL))
+    # the ends of the exponent range (arithmetic only: argument reduction of
+    # 2^(2^62) is not a benchmark); written with the odd mantissa, see exact()
+    out.append(("near-emin", ("2^", -2 ** 62), 2, ARITH))
+    out.append(("near-emax", ("2^", 2 ** 62 - 2), 2, ARITH))
+    return out
 
 
 def fit(q, p):
@@ -79,7 +101,12 @@ def fit(q, p):
 
 
 def held(R, q):
-    """q as an element of R, exactly (every corpus operand is representable)."""
+    """q as an element of R, exactly (every corpus operand is representable).
+    A string is a special value; ("2^", e) is 2^e, built in the field."""
+    if isinstance(q, str):
+        return R(q)
+    if isinstance(q, tuple):
+        return R(2) ** Integer(q[1])
     x = R(q)
     assert x.exact_rational() == q, (q, R)
     return x
@@ -101,18 +128,18 @@ def exact(v):
         return "+inf" if v > 0 else "-inf"
     elif v == 0:
         return "-0" if str(v).startswith("-") else "+0"
-    if not hasattr(v, "sign_mantissa_exponent"):
-        # (Sagebrush's RealField(53) with RNDN holds a Python float: written
-        # the same way, from its exact value)
+    if hasattr(v, "sign_mantissa_exponent"):
+        s, m, e = v.sign_mantissa_exponent()
+    else:
+        # (a Python float, as older Sagebrush's RealField(53) with RNDN held)
         num, den = float(v).as_integer_ratio()
-        s, num = (1, num) if num > 0 else (-1, -num)
-        e = -(den.bit_length() - 1)
-        while num % 2 == 0:
-            num //= 2
-            e += 1
-        shift = 53 - num.bit_length()
-        return "%d:%x:%d" % (s, num << shift, e - shift)
-    s, m, e = v.sign_mantissa_exponent()
+        s, m, e = (1 if num > 0 else -1), abs(num), -(den.bit_length() - 1)
+    # the odd mantissa: the same number has one form (Sage pads to the
+    # precision, and near the exponent ends the two sides pad differently)
+    m = abs(m)
+    while m % 2 == 0:
+        m //= 2
+        e += 1
     return "%d:%x:%d" % (s, m, e)
 
 
@@ -127,9 +154,10 @@ def run(op, R, x, y):
         elif op == "div":
             v = x / y
         elif op == "pow":
-            v = abs(x) ** y
+            # (a negative base only to an integer power: else the result is complex)
+            v = x ** y if (x >= 0 or y.is_integer()) else abs(x) ** y
         elif op == "sqrt":
-            v = abs(x).sqrt()
+            v = x.sqrt() if x >= 0 else abs(x).sqrt()
         elif op == "log":
             v = abs(x).log()
         elif op == "atan":
@@ -148,12 +176,13 @@ def main():
         cases = operands(p, rng)
         for mode in MODES:
             R = RealField(p, rnd=mode)
-            for name, qx, qy in cases:
+            for name, qx, qy, ops in cases:
                 x, y = held(R, qx), held(R, qy)
-                for op in BINARY + UNARY:
+                for op in ops:
                     row = {"prec": p, "rnd": mode, "case": name, "op": op, "result": run(op, R, x, y)}
-                    print(json.dumps(row, sort_keys=True))
+                    print(json.dumps(row, sort_keys=True), flush=True)
                     n += 1
+    print(json.dumps({"end": n}))
     print("%s: %d results" % (SIDE, n), file=sys.stderr)
 
 

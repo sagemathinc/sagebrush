@@ -3,10 +3,12 @@
 
     python bench/mpfloat/profile_sage_real.py [--top N]
 
-Needs Sagebrush's Python package (pip install sagebrush) in the running Python.
+Needs Sagebrush's Python package in the running Python (the results are for
+pip install sagebrush==0.10.8).
 For each operation and precision, times a loop of the operation (median of 5
-runs, per operation in microseconds), then profiles one loop with cProfile and
-prints the functions that take the most own time.
+runs of 2000 operations, 10 at 10,000 bits; per operation in microseconds),
+then profiles one loop with cProfile and prints the functions that take the
+most own time.
 """
 import cProfile, pstats, statistics, sys, time
 
@@ -33,13 +35,14 @@ def ops(R):
     }
 
 
-def per_op_us(f):
+def per_op_us(f, p):
+    n = N if p <= 1000 else 10
     runs = []
     for _ in range(5):
         t = time.perf_counter()
-        for _ in range(N):
+        for _ in range(n):
             f()
-        runs.append((time.perf_counter() - t) / N * 1e6)
+        runs.append((time.perf_counter() - t) / n * 1e6)
     return statistics.median(runs)
 
 
@@ -50,7 +53,7 @@ def main():
     table = {}
     for p in PRECS:
         for name, f in ops(RealField(p)).items():
-            table.setdefault(name, []).append(per_op_us(f))
+            table.setdefault(name, []).append(per_op_us(f, p))
     for name, row in table.items():
         print("| %s | %s |" % (name, " | ".join("%.1f us" % v for v in row)))
     for p in (53, 256):
