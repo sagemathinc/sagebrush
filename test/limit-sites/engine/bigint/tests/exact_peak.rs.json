@@ -1,7 +1,0 @@
-{
- "engine/bigint/tests/exact_peak.rs :: bernoulli_table_within_its_bounds :: assert!(table_bytes(usize::MAX - 1).is_none() || table_bytes(usize::MAX - 1).unwrap() > 1 << 50); #0": {
-  "class": "none",
-  "owner": "bigint exact",
-  "reason": "test code: the bound at the largest n overflows to None or exceeds any ledger; refuses nothing itself"
- }
-}

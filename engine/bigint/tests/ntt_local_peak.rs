@@ -160,6 +160,72 @@ fn peak_within_64n_plus_8m() {
 /// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
 /// (Not on wasm, which has no threads to spawn.)
 #[cfg(not(target_family = "wasm"))]
+
+/// (peak above the start, live above the start after) for making the table to
+/// `n` in a fresh thread, after first making it to `first` (0: none).
+fn bernoulli_measure(first: usize, n: usize) -> (u64, u64, usize) {
+    use sagebrush_bigint::exact::{bernoulli_number, table_len, table_target};
+    std::thread::spawn(move || {
+        if first > 0 {
+            drop(bernoulli_number(first));
+        }
+        let base = live();
+        set_peak(base);
+        let target = table_target(n).expect("a table to make");
+        drop(bernoulli_number(n));
+        assert_eq!(table_len(), target + 1);
+        ((peak() - base) as u64, (live() - base) as u64, target)
+    })
+    .join()
+    .unwrap()
+}
+
+/// The Bernoulli table's bytes (exact.rs): making the table to n (a fresh
+/// thread for each n, so the table starts empty) peaks within
+/// `table_bytes(n) + make_extra_bytes(n)`, and what stays live afterwards (the
+/// table) within `table_bytes(n)`; growing an existing table (to
+/// max(n, 2 len)) peaks within the old table plus the new one's bound.  From
+/// n = 1,000 the bound is also within 3x of the peak.  Sizes between powers of
+/// two included.
+#[test]
+fn bernoulli_table_within_its_bounds() {
+    use sagebrush_bigint::exact::{bernoulli_number, make_extra_bytes, table_bytes, table_target};
+    for n in [2usize, 32, 40, 100, 254, 256, 258, 600, 1000, 1366, 2048, 2050, 3000] {
+        let (peak, kept, t) = bernoulli_measure(0, n);
+        let (table, extra) = (table_bytes(t).unwrap(), make_extra_bytes(t).unwrap());
+        println!("n {n}: peak {peak} bound {} kept {kept} table bound {table}", table + extra);
+        assert!(peak <= table + extra, "n {n}: peak {peak} > {} + {}", table, extra);
+        assert!(kept <= table, "n {n}: the table keeps {kept} > {table}");
+        if n >= 1000 {
+            assert!(table + extra <= 3 * peak, "n {n}: bound {} more than 3x the peak {peak}", table + extra);
+        }
+    }
+    // growing: the old table stays live while the new one is made (to max(n, 2 len))
+    for (first, n) in [(100usize, 120usize), (600, 700), (1000, 2500)] {
+        let (peak, _, t) = bernoulli_measure(first, n);
+        let bound = table_bytes(first).unwrap() + table_bytes(t).unwrap() + make_extra_bytes(t).unwrap();
+        assert!(peak <= bound, "{first} then {n}: peak {peak} > {bound}");
+    }
+    // a huge n: the bounds are O(1) past 2^20 terms (an m-step sum would make
+    // this test hang until its timeout) and far past any ledger; the largest
+    // k still answers or overflows to None, never panics
+    let (tb, mb) = (table_bytes(1_000_000_000).unwrap(), make_extra_bytes(1_000_000_000).unwrap());
+    assert!(tb > 1 << 50 && mb > 1 << 50, "{tb} {mb}");
+    assert!(table_bytes(usize::MAX - 1).is_none() || table_bytes(usize::MAX - 1).unwrap() > 1 << 50);
+    // past the exact sum's last term the bound only grows (m term(m) >= the sum)
+    let m = 1usize << 20;
+    assert!(table_bytes(2 * m + 2).unwrap() >= table_bytes(2 * m).unwrap());
+    // inside the table, nothing is made; odd past 1, nothing either
+    std::thread::spawn(|| {
+        drop(bernoulli_number(500));
+        assert_eq!(table_target(400), None);
+        assert_eq!(table_target(1001), None);
+        assert_eq!(table_target(1002), Some(1002));
+    })
+    .join()
+    .unwrap();
+}
+
 #[test]
 fn another_thread_allocating_does_not_reach_a_measurement() {
     use std::sync::atomic::{AtomicBool, Ordering};
