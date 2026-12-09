@@ -310,7 +310,9 @@ def linspace(start, end, steps, dtype, T):
         for v in (start, end):
             if not T._torch_fits(dtype, v):
                 T._torch_overflow(dtype)
-        start, end, work = math.trunc(start), math.trunc(end), np.dtype(np.float64)
+        # (each bound to the dtype as c10's cast does: truncated, then wrapped into it, so -3 in uint8 is 253)
+        start, end = (int(np.array(math.trunc(v), dtype=np.int64).astype(dtype._torch_np)) for v in (start, end))
+        work = np.dtype(np.float64)
     else:
         work = dtype._torch_np
     out = [0.0] * steps
