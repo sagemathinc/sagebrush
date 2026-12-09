@@ -2582,17 +2582,11 @@ def prime_pi(x):
     """
     n = int(x)
     # (from _PRIME_PI_ENGINE_MIN to 10^16: engine/primes prime_pi.rs, the
-    # Meissel-Lehmer-Lagarias-Miller-Odlyzko count, polling Stop, its sieve
-    # and tables admitted first; below, and past its range, the sieve)
-    if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX:
-        need = _prime_pi_engine_bytes(n)
-        cap = _prime_cells()
-        if need > cap:
-            import _capacity
-            e = MemoryError("prime_pi(%d) is not supported in Sagebrush: its tables need about %d bytes, more "
-                            "than the %d its heap allows" % (n, need, cap))
-            e.need_bytes, e.limit_bytes, e.capacity = need, cap, _capacity.capacity()
-            raise e
+    # Meissel-Lehmer-Lagarias-Miller-Odlyzko count, polling Stop, when its
+    # sieve and tables fit the prime sieve's share of the heap; otherwise,
+    # below, and past its range, the sieve, with its own admission: the
+    # route never refuses what the sieve answers)
+    if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX and _prime_pi_engine_bytes(n) <= _prime_cells():
         from _sagebrush_lib._engine import call
         return int(call("prime_pi", x=str(n)))
     return len(prime_range(n + 1))
