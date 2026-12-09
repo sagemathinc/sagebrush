@@ -430,12 +430,29 @@ def _list(v, keep_none=False):
     return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
 
 
+def _raveled(v):
+    """v, when it has rows (nested sequences or arrays, any depth), as numpy's ravel of it (a ragged one refused with
+    numpy's ValueError, as matplotlib's scatter refuses it); else v itself"""
+    if getattr(v, "ndim", 1) > 1 or (isinstance(v, (list, tuple)) and
+                                     any(isinstance(t, (list, tuple)) or getattr(t, "ndim", 0) > 0 for t in v)):
+        import numpy as np
+        return np.asarray(v).ravel()
+    return v
+
+
 def _flat(v):
     """v as a flat list of floats, its rows (any depth) in order, as numpy's ravel (scatter's x, y and s)"""
-    out = []
-    for t in _list(v):
-        out.extend(_flat(t) if isinstance(t, (list, tuple)) else [t])
-    return out
+    return _list(_raveled(v))
+
+
+def _scatter_s_check(s, n):
+    """matplotlib's check of scatter's s: numbers, one or one per point"""
+    if s is None or isinstance(s, (int, float)):
+        return
+    items = getattr(_raveled(s), "tolist", lambda: list(s))()
+    items = items if isinstance(items, list) else [items]
+    if len(items) not in (1, n) or any(isinstance(t, (str, bytes)) for t in items):
+        raise ValueError("s must be a scalar, or float array-like with the same size as x and y")
 
 
 def _given_values(v):
@@ -1402,7 +1419,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         else given(edgecolors)
     if mapped is not None:
         vals0 = np.asarray(values, dtype=float).ravel()
-        sz = None if s is None or not hasattr(s, "__len__") or len(s) != len(vals0) else list(s)
+        sz = None if s is None or isinstance(s, (int, float)) else _flat(s)
+        sz = sz if sz is not None and len(sz) == len(vals0) else None
         dropped = np.array([not plotnonfinite and not (math.isfinite(float(x)) and math.isfinite(float(y)))
                             for x, y in xy] +
                            [False] * max(0, len(vals0) - len(xy)), dtype=bool)[:len(vals0)]
@@ -2235,7 +2253,10 @@ class Axes:
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
         # (x and y flattened, any shape, as matplotlib's scatter ravels them)
         xs, ys = _flat(x), _flat(y)
+        if len(xs) != len(ys):
+            raise ValueError("x and y must be the same size")
         n = len(xs)
+        _scatter_s_check(s, n)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
         if marker is None:
@@ -2327,6 +2348,9 @@ class Axes:
         sizes = None
         if s is not None and not isinstance(s, (int, float)):
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _flat(s)]
+            if len(sizes) == 1:
+                # (one size for every point, as matplotlib's)
+                sizes = sizes * len(xs)
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
                    label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
