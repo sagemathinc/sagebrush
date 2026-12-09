@@ -168,10 +168,15 @@ export function syncAckRefusal(ack, changed) {
   return null;
 }
 
-export function decideDeploy({ main, n = null, history = null, ci, records, migrations, drift, syncChanged, enabled = false, event = "schedule", ack = null, ackDrift = null, ackSync = null, resume = false, mode = null, adoption = null }) {
+export function decideDeploy({ main, n = null, history = null, ci, records, migrations, drift, syncChanged, enabled = false, event = "schedule", ack = null, ackDrift = null, ackSync = null, resume = false, mode = null, adoption = null, ackVersion = null }) {
   if (!SHA.test(main ?? "")) return { action: "stop", reason: `master's head isn't a commit: ${JSON.stringify(main)}` };
   // (a person's dispatch deploys whatever the switch says; the schedule only with it on)
   const person = event === "workflow_dispatch";
+  // (ack_version: a person's dispatch in mode deploy only, one exact version id (a full lowercase uuid, never a prefix
+  // or a pattern), never with adopt_run; dev-state.mjs prior compares it with the live id and the baseline's n and stamp)
+  if (ackVersion !== null && !(person && mode === "deploy")) return { action: "stop", reason: `ack_version is only for a person's dispatch in mode deploy (event ${event}, mode ${mode ?? "none"})` };
+  if (ackVersion !== null && !UUID.test(ackVersion)) return { action: "stop", reason: `ack_version isn't a full version id (a lowercase uuid): ${JSON.stringify(ackVersion)}` };
+  if (ackVersion !== null && adoption !== null) return { action: "stop", reason: "ack_version and adopt_run together: one prior-state exception per run" };
   // (adopt_run: adoptionOf's answer, only on a person's dispatch in mode deploy with resume, which clears the halt the
   // failed rollback left; the schedule never adopts)
   if (adoption !== null && !(person && mode === "deploy" && resume === true)) return { action: "stop", reason: `adopt_run is only for a person's dispatch in mode deploy with resume (event ${event}, mode ${mode ?? "none"}, resume ${resume === true})` };

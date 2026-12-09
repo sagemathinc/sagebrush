@@ -31,7 +31,7 @@
   "owner": "file formats/raster",
   "row": "src-13"
  },
- "src/runtime/zlib.ts :: decompressCall :: export function decompressCall(d: PyDecompress, data: any, maxLength: any): PyBytes { #0": {
+ "src/runtime/zlib.ts :: decompressCall :: export function decompressCall(d: PyDecompress, data: any, maxLength: any, strict = false): PyBytes { #0": {
   "class": "1+2",
   "disposition": {
    "1": "shared",
@@ -93,6 +93,11 @@
   },
   "owner": "file formats/raster",
   "row": "src-13"
+ },
+ "src/runtime/zlib.ts :: fn :: Ty.method(D, \"_bounded\", (d: PyDecompress, data: any, maxLength: any) => decompressCall(d, data, maxLength, true), sig([\"self\", \"data\", \"max_length\"], { posonly: 3 })); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "_ZlibDecompressor's max_length bound (0 strict, as zlib's), as CPython's: not a Sagebrush limit"
  },
  "src/runtime/zlib.ts :: fn :: Ty.method(D, \"copy\", () => raise(T.NotImplementedError, \"zlib: Decompress.copy() is not in Sagebrush's zlib\")); #0": {
   "class": "coverage",

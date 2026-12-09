@@ -32,8 +32,25 @@ Copyright (c) 2001 Python Software Foundation. See
   marked "Copied unchanged from CPython 3.14" in its first line.
 - `lib/pyexpat.py`: CPython 3.14's `pyexpat` module, a C module there (`Modules/pyexpat.c`): its interface, messages,
   error object and character data buffering, ported to Python over the parser described under libexpat below.
+- `lib/_io_text.py`: CPython 3.14.10's `Lib/_pyio.py` `TextIOWrapper`, `BufferedReader`, `BufferedWriter` and
+  `IncrementalNewlineDecoder`, with `Lib/codecs.py`'s incremental codec base classes, changed (the PSF License's
+  clause 3 on derivative works): each change is marked "(Sagebrush)" (C's argument checks, messages and behaviour,
+  no thread locks, and codecs over `bytes.decode`).
 - `lib/_pydecimal.py`: CPython 3.14.10's `Lib/_pydecimal.py`, adapted for Sagebrush's single-threaded
   runtime and for compatibility with CPython's accelerated `decimal` module (PSF License clause 3).
+- `lib/annotationlib.py`: CPython 3.14's `Lib/annotationlib.py` (`Format`, `ForwardRef`, the stringifier,
+  `get_annotations`, `call_annotate_function` and their helpers), changed (the PSF License's clause 3 on derivative
+  works): a stringifier's expression is its source text rather than an `ast` node, and the run with fake globals
+  is the runtime's rather than a new function over the code object, each change marked.
+- `lib/dataclasses.py`: CPython 3.14's `Lib/dataclasses.py`, changed (the PSF License's clause 3 on derivative
+  works): with `slots=True`, a method's `__class__` cell comes from `sys._sagebrush_class_cell`, as Sagebrush's
+  functions list no `co_freevars` or `__closure__`.
+- `lib/typing.py`: CPython 3.14's `Lib/typing.py`, changed (the PSF License's clause 3 on derivative works): its six
+  PEP 695 lines (type parameters and a `type` alias), which Sagebrush's compiler doesn't take yet, are written with
+  ordinary `TypeVar`s and `TypeAliasType`, each marked.
+- `lib/_typing.py`: CPython 3.14's `Objects/typevarobject.c` (TypeVar, ParamSpec, TypeVarTuple, TypeAliasType,
+  Generic), written in Python; and `lib/annotationlib.py`'s `ForwardRef`, CPython 3.14's `Lib/annotationlib.py`
+  class without what needs the `ast` module.
 - `lib/contextlib.py`: CPython 3.14's `Lib/contextlib.py`, changed (the PSF License's clause 3
   on derivative works): `_collections_abc._check_methods` is copied into it, and
   `suppress()` handles exception groups only when the builtins have
@@ -51,7 +68,15 @@ Copyright (c) 2001 Python Software Foundation. See
   `_bootstrap._sanity_check` and `_bootstrap._resolve_name`, ported over
   Sagebrush's own import system; `lib/importlib/metadata/__init__.py`:
   CPython 3.14's `PackageNotFoundError`, `version()` and name normalization,
-  over Sagebrush's package registry.
+  over Sagebrush's package registry; `lib/importlib/util.py`: CPython 3.14's
+  `resolve_name`; `lib/importlib/resources/__init__.py`: CPython 3.14's
+  `files` and `as_file`, over a module's directory.
+- `lib/ast.py`: CPython 3.14.10's `Lib/ast.py` `literal_eval`, over node classes with the names, bases, `_fields`,
+  `_attributes` and repr of CPython's `_ast` (`Python/Python-ast.c`).
+- `lib/_queue.py`: CPython 3.14's `_queue` C module's `Empty` and `SimpleQueue`, with the logic of
+  `Lib/queue.py`'s `_PySimpleQueue`; `lib/_bz2.py`: the names of CPython's `_bz2` C module.
+- `lib/hashlib.py`'s `blake2b` and `blake2s`: the parameters, checks and messages of CPython 3.14's `_blake2` C
+  module (`Modules/blake2module.c`); the algorithm is RFC 7693's.
 - `lib/_pytime.py`: CPython 3.14's `time` module, a C module there
   (`Modules/timemodule.c` and the struct sequence of `Objects/structseq.c`:
   `struct_time`, `gmtime`, `localtime`, `mktime`, `asctime`, `ctime`,
@@ -565,6 +590,10 @@ commas, spaces, the escapes for literal characters, the ranges, and when a tuple
 `lib/sympy`'s `round` of an exact number follows SymPy 1.14.0's `Expr.round` (`sympy/core/expr.py`): the
 significant digits of its result and when it is a whole number's Float, as SymPy computes them.
 
+`lib/sympy`'s `//`, `%` and `divmod` of a Float below the normal range are ported from SymPy 1.14.0's `Float.__mod__`
+and `Number.__divmod__` (`sympy/core/numbers.py`) and mpmath's `mpf_mod` (mpmath 1.3.0, BSD 3-Clause, the
+remainder of the exact values rounded to 53 bits).
+
 ```
 Copyright (c) 2006-2023 SymPy Development Team
 
@@ -582,6 +611,42 @@ modification, are permitted provided that the following conditions are met:
      may be used to endorse or promote products derived from this software
      without specific prior written permission.
 
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+DAMAGE.
+```
+
+### mpmath's mpf_mod (BSD 3-Clause), in lib/sympy
+
+`lib/sympy`'s `%` of a Float below the normal range follows mpmath 1.3.0's `mpf_mod` (`mpmath/libmp/libmpf.py`), as
+SymPy uses it: the floor remainder of the exact values, rounded to 53 bits, and a positive dividend below 1/2 modulo an
+integer 0 left as it is.
+
+```
+Copyright (c) 2005-2021 Fredrik Johansson and mpmath contributors
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  a. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  b. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+  c. Neither the name of the copyright holder nor the names of its
+     contributors may be used to endorse or promote products derived
+     from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
 AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
@@ -1371,3 +1436,32 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+
+### PDF.js 6.5.438 (Apache-2.0)
+
+`web/vendor/pdfjs/pdf.min.mjs` and `web/vendor/pdfjs/pdf.worker.min.mjs` are
+the files `build/pdf.min.mjs` and `build/pdf.worker.min.mjs` of the npm
+package `pdfjs-dist` 6.5.438, unmodified: the Files panel's PDF preview
+(`sagebrush-pdf.js`, built from `web/pdf/view.ts`, and its worker,
+`sagebrush-pdf-worker.js`), loaded when a PDF is first previewed.
+`web/vendor/pdfjs/provenance.json` records the registry tarball's integrity
+and each file's SHA-256.
+
+The package's data files the preview uses are vendored too, unmodified:
+`cmaps/` (Adobe's predefined CMaps, packed into `sagebrush-pdf-cmaps.bin`,
+fetched for a CJK font's text), and from `wasm/`, `openjpeg.wasm` and
+`jbig2.wasm` (the JPEG 2000 and JBIG2 image decoders, shipped as
+`sagebrush-pdf-openjpeg.wasm` and `sagebrush-pdf-jbig2.wasm`), with their
+licenses: the CMaps' BSD-3-Clause license (`cmaps/LICENSE`, copyright Adobe
+Systems Incorporated); OpenJPEG's BSD-2-Clause license
+(`wasm/LICENSE_OPENJPEG`) and PDF.js's for its build (`wasm/LICENSE_PDFJS_OPENJPEG`,
+BSD-2-Clause, Mozilla Foundation); PDFium's JBIG2 decoder, BSD-3-Clause
+(`wasm/LICENSE_JBIG2`), and PDF.js's for its build (`wasm/LICENSE_PDFJS_JBIG2`,
+Apache-2.0, Mozilla Foundation). Their texts follow the Apache License below.
+The package's standard fonts, ICC profiles, color-management and scripting
+wasm and its non-wasm fallbacks aren't vendored.
+
+Source: https://github.com/mozilla/pdf.js
+
+Copyright 2024 Mozilla Foundation, under the Apache License 2.0
+(`web/vendor/pdfjs/LICENSE`, the package's own copy, below).

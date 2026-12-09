@@ -462,6 +462,38 @@
 /* (on a phone, the top bar's one line with room for its title: no Share button, since what it offers is File ▸ Download
    ▸ HTML, there too; the name a size down) */
 @media (max-width: 600px) { :where(.sbb, .sbb-layer) [data-sbb=sharebtn] { display: none; } [data-sbb=home] { font-size: 17px; } }
+/* (a narrow phone, below 400 px: the bar fits the window, the account at its right end whole. Sagebrush is its S, a
+   44-px target still; ⤢ is in ⋯, Show everything (0); the paused board's Run is ▶ Run, its name still the whole
+   "Run this board's code". Wider, none of this shows) */
+:where(.sbb, .sbb-layer) .menu .sbb-narrow, :where(.sbb, .sbb-layer) .menu .sbb-pagelist { display: none; }
+@media (max-width: 399.98px) {
+  [data-sbb=top] { gap: 3px; padding-right: 8px; }
+  .sbb-wide { display: none; }
+  [data-sbb=home] { display: inline-flex; align-items: center; justify-content: flex-start; min-width: 44px; min-height: 44px; margin: -6px 0; }
+  [data-sbb=fit] { display: none; }
+  [data-sbb=top] > [data-sbb=runpaused] { white-space: nowrap; padding-left: 5px; padding-right: 5px; }
+  :where(.sbb, .sbb-layer) .menu { max-width: calc(100vw - 16px); box-sizing: border-box; }
+  [data-sbb=top] [data-sbb=pages] { display: none; }
+  [data-sbb=top] [data-sbb=title] { margin-left: 0; }
+  [data-sbb=top]:has([data-sbb=runpaused]:not([hidden])) [data-sbb=title] { display: none; }
+  :where(.sbb, .sbb-layer) .menu .sbb-narrow[hidden], :where(.sbb, .sbb-layer) .menu .sbb-pagelist[hidden] { display: none; }
+  :where(.sbb, .sbb-layer) .menu [data-sbb=pageitem].sbb-narrow:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  [data-sbb=lang] { flex-wrap: wrap; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist:not([hidden]) { display: block; max-height: min(50vh, 320px); overflow-y: auto; overscroll-behavior: contain; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist button { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; width: 100%; box-sizing: border-box; text-align: left; white-space: normal; overflow-wrap: anywhere; padding-left: 22px; }
+  :where(.sbb, .sbb-layer) .menu .sbb-pagelist button[aria-current] { font-weight: 600; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button { padding-left: 7px; padding-right: 7px; }
+  [data-sbb=top] .sbacct-in { padding-left: 8px; padding-right: 8px; }
+  :where(.sbb, .sbb-layer) .menu .sbb-narrow { display: flex; align-items: center; gap: 16px; }
+  .menu .sbb-narrow kbd { margin-left: auto; font: inherit; font-size: 11px; opacity: .7; }
+}
+/* (below 340 px, the narrowest phones, the bar's buttons, Sign in and the gap between them a little closer still: the
+   bar paused and signed out, its widest, fits with some pixels to spare whatever the system's font measures) */
+@media (max-width: 339.98px) {
+  [data-sbb=top] { gap: 2px; }
+  [data-sbb=top] > button, [data-sbb=top] .menuwrap > button, [data-sbb=top] > [data-sbb=runpaused] { padding-left: 5px; padding-right: 5px; }
+  [data-sbb=top] .sbacct-in { padding-left: 6px; padding-right: 6px; }
+}
 /* The drawer (drawer.ts): a note's whole content beside the board, its card keeping its size; its left edge resizes
    it.  On a board under 600 px wide, a sheet at the bottom, its top edge resizing it.  The tour's caption and the Edit
    toolbar are centered in the board's clear part beside it, or above the sheet. */

@@ -23,11 +23,14 @@ test("a statement's ';' may be left off at the end of a line or of the input", (
 
 test("a parameter's type, x :: RngIntElt, is read and dropped, written as :: or as two :s (a Sagebrush extension)", () => {
   // (Magma 2.18-5 takes a parameter's type only in an intrinsic's signature; :: is one token, as Magma's lexer has it)
-  const plain = py("function f(x) return x; end function;");
-  assert.equal(py("function f(x :: RngIntElt) return x; end function;"), plain);
-  assert.equal(py("function f(x : : RngIntElt) return x; end function;"), plain);
-  assert.equal(py("f := func<x :: RngIntElt | x>;"), py("f := func<x | x>;"));
-  assert.equal(py("procedure p(~x :: SeqEnum, y :: RngIntElt) x := [y]; end procedure;"), py("procedure p(~x, y) x := [y]; end procedure;"));
+  // (the body's statements keep their own columns, _mpos, which the type's text shifts)
+  // (and a func< >'s body's start, _m._func's line and column)
+  const cols = (s: string) => s.replace(/_mpos = \(\d+, \d+\)/g, "_mpos = (L, C)").replace(/, \d+, \d+, "([^"]*)"\)/g, ', L, C, "$1")');
+  const plain = cols(py("function f(x) return x; end function;"));
+  assert.equal(cols(py("function f(x :: RngIntElt) return x; end function;")), plain);
+  assert.equal(cols(py("function f(x : : RngIntElt) return x; end function;")), plain);
+  assert.equal(cols(py("f := func<x :: RngIntElt | x>;")), cols(py("f := func<x | x>;")));
+  assert.equal(cols(py("procedure p(~x :: SeqEnum, y :: RngIntElt) x := [y]; end procedure;")), cols(py("procedure p(~x, y) x := [y]; end procedure;")));
 });
 
 test("syntax errors: a file runs up to the first one, a session drops the line and goes on", () => {
@@ -635,7 +638,7 @@ test("functions take the values of their free variables when they are defined", 
   assert.throws(() => magmaToPython("function f() t := 1; local x; return t; end function;"), MagmaSyntaxError);
   assert.throws(() => magmaToPython("local x;"), MagmaSyntaxError);
   // func< > likewise
-  assert.match(py("h := func< t | t + c >;\nc := 2;"), /\(lambda t, \*, c=_m\._capture\(lambda: c, "c", \(1, 20\)\): _m\._add\(t, \(c if c is not _mU else _m\._missing\("c", \(1, 20\)\)\), \(1, 18\)\)\)/);
+  assert.match(py("h := func< t | t + c >;\nc := 2;"), /_m\._func\(lambda t, \*, c=_m\._capture\(lambda: c, "c", \(1, 20\)\): _m\._add\(t, \(c if c is not _mU else _m\._missing\("c", \(1, 20\)\)\), \(1, 18\)\), "h", 1, "t", 1, 16, ""\)/);
   // assigned of a global is false; read first, then assigned: rejected
   assert.match(py("function f() return assigned a; end function;"), /return _m\._first\(False\)|return False/);
   assert.match(py("function f() x := a; a := 1; return x; end function;"), /^_m\._compile_error\(1, 22, "Imported environment value 'a' cannot be used as a local"\)$/m);
@@ -2853,7 +2856,7 @@ test("an intrinsic's errors are said at the \"(\" of a call through a parameter,
   assert.ok(r.stdout.trimEnd().endsWith("55"), r.stdout);
   // a function defined by name is the user's own: its calls are not wrapped
   assert.doesNotMatch(magmaToPython("function g(n) return n; end function;\ng(1);"), /_m\._call\(/);
-  assert.match(magmaToPython("f := ChangeRing;\nf(1, 2);"), /_m\._call(_bare)?\(\(2, 2\), f, 1, 2\)/);
+  assert.match(magmaToPython("f := ChangeRing;\nf(1, 2);"), /_m\._call(_bare)?\(2, 2, f, 1, 2\)/);
 });
 
 test("a call is located by the binding in scope at it: an optional parameter is, a named function is not, whatever other functions bind (astra's CORR-ALIAS105-1/2)", () => {
@@ -2895,7 +2898,7 @@ test("a call is located by the binding in scope at it: an optional parameter is,
   assert.deepEqual(call("function fib(n) return n le 1 select n else fib(n - 1) + fib(n - 2); end function;\nfib(10);\n"), ["    _m._show_values(fib(10))"]);
   assert.doesNotMatch(magmaToPython("function fib(n) return n le 1 select n else fib(n - 1) + fib(n - 2); end function;\nfib(10);\n"), /_m\._call\(/);
   // a variable assigned a named function's name later is a variable again
-  assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(\(3, 2\), g, 1, 2\)/);
+  assert.match(magmaToPython("function g(n) return n; end function;\ng := ChangeRing;\ng(1, 2);\n"), /_m\._call(_bare)?\(3, 2, g, 1, 2\)/);
 });
 
 test("Divisors of a factorization changed by := is admitted by its divisors' size: a refusal in words, never a heap abort, in a 96 MiB heap", () => {
@@ -2970,6 +2973,24 @@ const MAGMA_ROW_DIR = require("node:path").join(__dirname, "magma");
 const MAGMA_ROW_FILES: string[] = require("node:fs").readdirSync(MAGMA_ROW_DIR)
   .filter((f: string) => f.endsWith(".js") && !f.startsWith("_")).sort();
 for (const f of MAGMA_ROW_FILES) require(require("node:path").join(MAGMA_ROW_DIR, f));
+
+test("a tuple holding a maximal order is refused past the printing depth as any other value is: 101 levels refused, 100 printed (review of #6584)", () => {
+  const { spawnSync } = require("node:child_process");
+  const { join } = require("node:path");
+  const src = "Q<u> := PolynomialRing(Integers()); O := MaximalOrder(NumberField(u^3 - 2));\n" +
+    "t := <1>; for i in [1..98] do t := <t>; end for; print <<O, t>>;\n" +
+    "s := [1]; for i in [1..99] do s := [s]; end for; print <O, s>;\n" +
+    "t := <1>; for i in [1..97] do t := <t>; end for; print <<O, t>>;\nprint \"end\";\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.signal, null, r.stderr);
+  assert.equal(r.stdout.split("printing a value nested more than 100 deep is not supported yet").length - 1, 2, r.stdout);
+  // (the 100 levels: the order's layout, 100 "<" in all)
+  const last = r.stdout.slice(r.stdout.lastIndexOf("not supported yet"));
+  assert.equal((last.match(/</g) ?? []).length, 100, r.stdout);
+  assert.match(r.stdout, /<<Maximal Equation Order with defining polynomial x\^3 - 2 over its ground order,\n/);
+  assert.match(r.stdout, /\nend\n$/);
+  assert.doesNotMatch(r.stdout, /Traceback|RecursionError/);
+});
 
 test("every row file under test/magma/ is loaded, and every Magma test name is unique (the shards select by name)", () => {
   const { readFileSync, readdirSync } = require("node:fs");

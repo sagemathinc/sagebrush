@@ -30,7 +30,7 @@ test("importlib.metadata: a curated package's pinned version; the rest of its AP
     "    ('from-import of distribution', lambda: __import__('importlib.metadata', fromlist=['distribution']).distribution),",
     "    ('not an API', lambda: md.no_such_api),",
     "    ('reload', lambda: importlib.reload(json)),",
-    "    ('importlib.util', lambda: importlib.import_module('importlib.util')),",
+    "    ('importlib.machinery', lambda: importlib.import_module('importlib.machinery')),",
     "]:",
     "    try:",
     "        print(label, 'returned', f())",
@@ -45,7 +45,7 @@ test("importlib.metadata: a curated package's pinned version; the rest of its AP
     "from-import of distribution NotImplementedError importlib.metadata.distribution is not supported here: only version() and PackageNotFoundError, for the curated PyPI packages",
     "not an API AttributeError module 'importlib.metadata' has no attribute 'no_such_api'",
     "reload NotImplementedError importlib.reload(json): the module has no source file Sagebrush can read again (a builtin or library module, or one made in memory)",
-    "importlib.util ModuleNotFoundError No module named 'importlib.util'",
+    "importlib.machinery ModuleNotFoundError No module named 'importlib.machinery'",
   ]);
 });
 

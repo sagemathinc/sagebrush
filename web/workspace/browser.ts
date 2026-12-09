@@ -91,6 +91,9 @@ export type BrowserHost = {
   /** The Storage panel's "Export all current files (.zip)" (export plan E1 r2c): where the lazy export chunk's files
    * are, and this tab's open documents saved first; without exportUrl, not offered. */
   exportUrl?: (file: string) => string;
+  /** Where the page's lazy chunks are, for a file's preview (a PDF's, preview.ts PDF_CHUNK); without it, a PDF is only
+   * downloaded. */
+  assetUrl?: (file: string) => string;
   /** Share folder… on a folder's ⋯ (book links B2): the page's dialog; without it, not offered */
   shareFolder?: (e: Entry) => void;
   saveOpen?: () => Promise<void>;
@@ -773,7 +776,7 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     meterEl.textContent = est ? `${fmtBytes(est.usage)} of ${fmtBytes(est.quota)}` : "Storage";
   }
   // (a project's file: no preview here yet, its Download offered)
-  const preview = (e: Entry) => ws ? openPreview(ws, e, { say, fail }).then(() => meter()) : say(`"${nameOf(e.path)}" can't be shown here yet`, () => download(e), false, false, "Download");
+  const preview = (e: Entry) => ws ? openPreview(ws, e, { say, fail, assetUrl: host.assetUrl }).then(() => meter()) : say(`"${nameOf(e.path)}" can't be shown here yet`, () => download(e), false, false, "Download");
   // (Show in folder: refused (not on disk yet, or the file manager didn't start) said, never thrown)
   const reveal = (p: string) => void Promise.resolve(host.reveal?.(p)).catch(fail);
   const storage = (startExport = false) => ws && openStorage(ws, { say, fail, showTrash: () => { trashView = true; refresh(); }, emptyTrash: emptyAll, exportUrl: host.exportUrl, saveOpen: host.saveOpen, startExport, where: host.where?.(), reveal: host.reveal ? () => reveal("/") : undefined }).then(() => meter());

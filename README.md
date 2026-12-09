@@ -357,12 +357,32 @@ POSIX defaults.
 ## Build and test
 
 On a fresh Linux or macOS machine, with only git, make and a C compiler
-(`sudo apt-get install build-essential git curl` on Ubuntu,
+(`sudo apt-get install build-essential git curl unzip xz-utils` on Ubuntu,
 `xcode-select --install` on a Mac):
 
 ```sh
 git clone https://github.com/sagemathinc/sagebrush
 cd sagebrush
+make
+```
+
+`make` installs the toolchains a build needs (Node.js, pnpm, bun and Rust,
+at the versions in `ci/toolchain.env`, as you under
+`~/.cache/sagebrush/tools`; a Rust already on your system is left alone),
+then builds the CLI with the native engine and ends by saying how to run it:
+
+```sh
+build/bin/sagebrush                         # a prompt
+build/bin/sagebrush --sage                  # Sage mode
+build/bin/sagebrush -c "print(2**100)"
+```
+
+Where the native engine doesn't build, `build/bin/sagebrush` runs on
+WebAssembly and says so. `make all` builds everything else too (the desktop
+app, the Python wheel, the notebook page: `scripts/build-all.sh`), and
+`make help` lists the targets. Then run the tests:
+
+```sh
 make test
 ```
 
@@ -542,7 +562,7 @@ view. See [app/README.md](app/README.md).
 ### A Jupyter kernel
 
 ```sh
-npx sagebrush --install-jupyter-kernel              # "Sagebrush (Sage)"; --mode all adds Python, Magma and MATLAB
+npx sagebrush --install-jupyter-kernel              # "Sagebrush (Sage)"; --mode all adds Python, Magma, MATLAB and R
 ```
 
 The kernel is pyjs with the engines and SVG graphics. It speaks the

@@ -217,7 +217,8 @@ let happy;
   const nowS = Math.floor(NOW / 1000);
   const token = async (h, code, over = {}, { key = CK, kid = "k1" } = {}) => {
     const c = { v: 1, kind: "pair-attestation", jti: b64u(crypto.getRandomValues(new Uint8Array(16))), iat: nowS - 10, exp: nowS + 590, mch: "m_gpu7", inc: 2,
-      code: `${code.slice(0, 4)}-${code.slice(4)}`.toUpperCase(), hfp: core.showFingerprint(core.unb64(h.fingerprint, 32)), sub: SUB, ...over };
+      code: `${code.slice(0, 4)}-${code.slice(4)}`.toUpperCase(), hfp: core.showFingerprint(core.unb64(h.fingerprint, 32)), sub: SUB, aud: AUD, ...over };
+    if (over.aud === null) delete c.aud;
     const hd = b64u(enc(JSON.stringify({ alg: "EdDSA", kid }))), pl = b64u(enc(JSON.stringify(c)));
     return { c, t: `${hd}.${pl}.${b64u(new Uint8Array(await crypto.subtle.sign("Ed25519", key.privateKey, enc(`${hd}.${pl}`))))}` };
   };
@@ -264,6 +265,7 @@ let happy;
   await refused("an unpinned kid", async (h, code) => (await token(h, code, {}, { kid: "k9" })).t, {}, "unknown kid");
   await refused("nothing pinned", async (h, code) => (await token(h, code)).t, { keyPin: null }, "unknown kid");
   await refused("another environment's aud", async (h, code) => (await token(h, code, { aud: "https://sagebrush.space" })).t, {}, "aud");
+  await refused("no aud (required on DEV since control sends it)", async (h, code) => (await token(h, code, { aud: null })).t, {}, "aud");
   await refused("expired", async (h, code) => (await token(h, code, { iat: nowS - 700, exp: nowS - 100 })).t, {}, "expired");
   await refused("an attestation that isn't a string", async () => 42, {}, "bad_form");
   // AT-X: the attestation's life is checked again at the claim's fresh clock, as the approval's and the sign-in's are:
@@ -724,6 +726,31 @@ for (const order of ["B-first", "A-first"]) {
   }
   t = await tryWith(NOW - 1000, NOW - 1000);
   ok(t.r.status === 200 && t.certs === 1 && t.spent === 1, "RA-4: auth_time_ms exactly the session's reauth_ms: certified", t.r.json);
+}
+
+// ---- CS: an approval never names a chain ahead of the fleet's head (SEC, #6740), and a bound key never approves or
+// certifies (SEC B6: a bound signer counts only for sb.browser-session.v1 records)
+{
+  const f = await fleetOf(), g = await asked("cs");
+  const certs = async (h) => (await all("SELECT host FROM fleet_host_certs WHERE host = ?1", h.host)).length;
+  const subject = subjectOf(g.h);
+  const ahead = text(await core.seal("sb.approval.v1", f.sN, { fleet: f.fleet, aud: AUD, chain_seq: f.seq, approval: core.newId(), kind: "host-pair", requester: { pairing: g.pairing }, subject,
+    subject_hash: await core.sha256b64(enc(core.canonText(subject))), at_ms: NOW, not_after_ms: NOW + 600_000, auth_time_ms: NOW }, f.N));
+  const r1 = await approveAs(f, { pairing: g.pairing, approval: ahead, cert: await certOf(f, g.h) });
+  // (the core already refuses it, the signer having no state at a seq that doesn't exist yet: device_unknown; the route's own
+  //  chain_seq <= head is the second wall, for a core that ever answered otherwise)
+  ok(r1.status === 403 && ["device_unknown", "approval_stale"].includes(r1.json?.error) && (await certs(g.h)) === 0, "CS-1: an approval naming a chain_seq past the head: refused, nothing certified", r1.json);
+  const B = await key();
+  const sBound = { kind: "bound", id: core.newId(), alg: "ed25519", key: B.key };
+  // (core.seal refuses a bound signer for these types outright; the envelope is built by hand, as a hostile client would)
+  const forged = async (type, body) => text(enc(core.canonText({ v: 1, type, signer: sBound, body, sig: core.b64(await B.sign(core.signedBytes(type, sBound, body))) })));
+  const boundApproval = await forged("sb.approval.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, approval: core.newId(), kind: "host-pair", requester: { pairing: g.pairing }, subject,
+    subject_hash: await core.sha256b64(enc(core.canonText(subject))), at_ms: NOW, not_after_ms: NOW + 600_000, auth_time_ms: NOW });
+  const r2 = await approveAs(f, { pairing: g.pairing, approval: boundApproval, cert: await certOf(f, g.h) });
+  ok(r2.status >= 400 && r2.status < 500 && ["bad_signature", "device_unknown"].includes(r2.json?.error) && (await certs(g.h)) === 0, "CS-2 (B6): an approval signed by a bound key: refused (bad_signature), nothing certified", r2.json);
+  const boundCert = await forged("sb.host-cert.v1", { fleet: f.fleet, aud: AUD, chain_seq: f.seq - 1, host: g.h.host, sign_key: core.b64(g.h.K.raw), enc_key: core.b64(g.h.encRaw), fingerprint: g.h.fingerprint, name: g.h.name, at_ms: NOW });
+  const r3 = await approveAs(f, { pairing: g.pairing, approval: await approvalOf(f, g.h, g.pairing), cert: boundCert });
+  ok(r3.status >= 400 && r3.json?.error !== undefined && (await certs(g.h)) === 0, "CS-3 (B6): a host certificate signed by a bound key: refused, nothing certified", r3.json);
 }
 
 console.log(`${count - failures}/${count} passed`);

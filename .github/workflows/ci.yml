@@ -34,7 +34,8 @@ permissions:
 # run; cancelling in progress left no master commit with one: Nov 2, cloud #91's core
 # c26ead62).  The jobs that must stay newest-wins (wasm-publish, wasm-pins and the
 # Core API stamp, in shared job groups) skip in a run whose commit is no longer
-# master's head (the newest-* jobs).  The schedule and a dispatch are
+# master's head (the newest-* jobs; for wasm-pins, whose wasm source master's head
+# no longer has, Dec 9 2026).  The schedule and a dispatch are
 # groups of their own, so a merge never displaces them; a dispatch's group is
 # its commit's, so a dispatch on another commit (a release's, say) doesn't either.
 concurrency:
@@ -174,7 +175,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - name: "limits census: every census-vocabulary site registered, the baseline the seed's (test/limit_sites.py --check)"
         env:
           # (the base the baseline may only shrink against: a push's first commit's parent, else the merge's first parent)
@@ -216,7 +217,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11
@@ -339,6 +340,12 @@ jobs:
           show /proc/self/cgroup
           cg=$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)
           for f in memory.peak memory.max memory.events; do show "/sys/fs/cgroup${cg}/$f"; done
+          # (memory.peak counts page cache too: the build's and the tests' files. anon (the processes' own memory) and
+          # file (the cache, shmem included) are a snapshot as this step runs, not at the peak, so they show what the
+          # job holds at its end and don't say by themselves what made the peak; a test's own peak is its process's
+          # maxrss)
+          echo "== memory.stat anon, file (at this step, not at the peak; bytes)"
+          grep -E '^(anon|file) ' "/sys/fs/cgroup${cg}/memory.stat" 2>/dev/null || echo unavailable
           echo "== MemTotal"
           grep '^MemTotal:' /proc/meminfo || echo unavailable
           # (the CPU model: a shard's tests all run about 1.4x slower on some hosted runners than on others, 20+ min
@@ -374,7 +381,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install -r .github/requirements-ci.txt
@@ -426,7 +433,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
@@ -506,6 +513,10 @@ jobs:
           node scripts/packages.mjs --check
           node scripts/web-tests.mjs run checks.5
           node scripts/core-api-surface.mjs --check
+          # (only when the two files differ from the first parent: master's history, so --verify-stamp can tell a
+          #  master sync from a stamp; a depth-2 checkout has no merge base)
+          #  (--unshallow only on a shallow clone: on a complete one, a pretest worker's or a local full checkout, it is fatal)
+          git diff --quiet HEAD^1 HEAD -- core-api-surface.json src/pkgset.ts || git fetch -q --no-tags $([ "$(git rev-parse --is-shallow-repository)" = true ] && echo --unshallow) origin +refs/heads/master:refs/remotes/origin/master
           node scripts/core-api-surface.mjs --verify-stamp
           node dist/src/cli.js engine/py/test_matrix_checks.py
           node dist/src/cli.js engine/py/test_sage_colors.py
@@ -559,7 +570,7 @@ jobs:
       # kernel of the CLI built above, driven by nbclient; last in the job, so the Python it sets up is no other step's)
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - name: the notebook scorer (bench/notebooks/test_score.py)
         timeout-minutes: 5
         # (the browser level on the Chrome every web test in this job starts, google-chrome, not the runner image's
@@ -725,6 +736,12 @@ jobs:
       # so it can't tell a member), read from the API when the job runs (never the event's payload), and matched
       # against the head this run measures: the pull request's head, or in the queue the queued pull request's.  A new
       # push needs a new acceptance; the size-accepted label no longer counts.
+      # A push to master is measured from the push's before commit, and the merger merges directly, with no queue run:
+      # the push is excused by the same rule when it is exactly one commit (its parent is the push's before) and that
+      # commit is exactly one merged pull request's merge commit (commits/<sha>/pulls, its merge_commit_sha), whose
+      # label is track-pull or whose head a member accepted, the commit's tree being that head merged onto the parent.
+      # A lookup that fails, no such pull request or more than one: enforced (the coordinator, Dec 8 2026, after
+      # #6352's accepted growth turned master's push red at fdd9cd72).
       - name: a track pull?
         id: track
         env:
@@ -737,6 +754,8 @@ jobs:
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           QUEUE_TARGET: ${{ github.event.merge_group.base_ref }}
+          PUSH_REF: ${{ github.ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           pull=false
           track='(. // []) | any(.[]; . == "track-pull")'
@@ -793,6 +812,30 @@ jobs:
                     pull=true; echo "size accepted at $head"
                   fi
                 fi
+              fi
+            fi
+          elif [ "$EVENT" = push ] && [ "$PUSH_REF" = refs/heads/master ]; then
+            enforced() { echo "::warning::size-gate: a push to master: $1: enforced"; }
+            if ! [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ ]]; then enforced "its commit or its before isn't a sha"
+            elif ! parent=$(git rev-parse "$GITHUB_SHA^1" 2> /dev/null) || [ "$parent" != "$PUSH_BEFORE" ]; then enforced "more than one commit pushed"
+            elif ! command -v gh > /dev/null; then enforced "gh is missing"
+            elif ! prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\") | {n: .number, head: .head.sha, labels: [.labels[].name]}]"); then enforced "its pull request can't be read"
+            elif [ "$(printf '%s' "$prs" | jq 'length' 2> /dev/null)" != 1 ]; then enforced "not exactly one merged pull request has it as its merge commit"
+            else
+              n=$(printf '%s' "$prs" | jq -r '.[0].n'); head=$(printf '%s' "$prs" | jq -r '.[0].head')
+              if ! [[ "$n" =~ ^[0-9]+$ ]]; then enforced "its pull request's number isn't one"
+              elif printf '%s' "$prs" | jq -e ".[0].labels | $track" > /dev/null; then pull=true; echo "the merge of #$n, a track pull"
+              elif ! [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then enforced "#$n's head isn't a sha"
+              # (in a subshell: a comments or permission read that fails exits it, and that is no acceptance here, so a
+              # push is still measured and enforced, never stopped before measurement; Codex #6527 r1)
+              elif ! ( accepted "$n" "$head" ); then enforced "no member accepted #$n's head $head, or the acceptance can't be read"
+              else
+                # (bound to the accepted head by content, as in the queue: the pushed commit's tree is that head merged
+                # onto its parent)
+                if ! { git cat-file -e "$head^{commit}" 2> /dev/null || git fetch -q origin "$head"; }; then enforced "$head can't be fetched"
+                elif ! want=$(git merge-tree --write-tree "$PUSH_BEFORE" "$head"); then enforced "$head doesn't merge onto $PUSH_BEFORE here"
+                elif ! got=$(git rev-parse "$GITHUB_SHA^{tree}") || [ "$want" != "$got" ]; then enforced "the pushed commit isn't the accepted head $head merged onto $PUSH_BEFORE"
+                else pull=true; echo "the merge of #$n, size accepted at $head"; fi
               fi
             fi
           fi
@@ -886,7 +929,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       # (the share dialog's part-2 shard, in the long tier, on a run that doesn't change sharing: nothing to build or run,
       # ci-paths web_share)
       - if: matrix.shard != 'share-dialog-2' || needs.changes.outputs.web_share == 'true'
@@ -1023,7 +1066,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the export
         shell: bash
@@ -1069,7 +1112,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: runner, workspace and board frame
         run: |
@@ -1126,7 +1169,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the lookalike report
         run: |
@@ -1172,7 +1215,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the workspace's sync operations, outbox, pins and old-sync detector
         run: |
@@ -1221,7 +1264,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the documents' sync
         run: |
@@ -1273,7 +1316,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       # (the agents chat's notebook and LaTeX artifacts, web/agents (the artifacts plan r2 + r2.1): the agents page built
       # (SAGEBRUSH_AGENTS=1) as the site builds it, with the LaTeX editor (on by default), and tested. The test serves
@@ -1326,7 +1369,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: interrupt matrix (CI set)
         timeout-minutes: 16
@@ -1519,7 +1562,7 @@ jobs:
         if: contains(matrix.groups, 'board-unit')
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       # (the latex group: the LaTeX editor's build with its page also on loopback hosts, which its page tests open;
       # every other group the site's build)
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
@@ -1653,7 +1696,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
       - name: conformance, then the catalog examples and coverage, on node, deno and bun
         run: |
@@ -1699,7 +1742,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1 mpmath==1.3.0
@@ -1762,7 +1805,7 @@ jobs:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install mpmath==1.3.0
@@ -1885,6 +1928,26 @@ jobs:
           path: engine/target/tmp/smith-estimate-rows.txt
           if-no-files-found: ignore
           retention-days: 14
+      # (the medium big-integer bench, engine/arith/examples/medium_bench.rs (design/beat-sota-reuse.md): its table in
+      # the job summary, report-only, never the job's result. Under the test profile, whose libraries the tests above
+      # built, so it adds the example's own build and about half a minute of timing; this runner's times, the
+      # trend from run to run, not a comparison with any other library)
+      - name: the medium big-integer bench report
+        if: always()
+        continue-on-error: true
+        working-directory: engine
+        run: |
+          {
+            echo "### Medium big-integer bench: ns per operation (test profile, this runner; report only)"
+            if out=$(cargo run --profile test -q -p sagebrush-arith --example medium_bench -- --quick 2>&1); then
+              echo "$out"
+            else
+              echo "The bench failed (report only); its last lines:"
+              echo '```'
+              echo "$out" | tail -20
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # (numerics-core P2a, r4.2 §12: no microkernel ships that no CI host has executed. engine/nd's NEON kernel
   # runs only on aarch64; this job executes its oracle, thread-determinism and bit-family tests on Apple
@@ -2108,7 +2171,13 @@ jobs:
       - name: every pin of this commit is served (a cold client)
         run: node scripts/wasm-pins.mjs --verify-published
 
-  # (newest-wins before wasm-pins' shared group too (newest-publish, above))
+  # (newest-wins before wasm-pins' shared group too (newest-publish, above), on a weaker rule for the pin (Dec 9 2026):
+  # master's head has this commit's wasm source (scripts/master-newest.mjs same-source), not only this commit.  With
+  # merges every few minutes and master's CI taking one to two hours, no run was still the head when it finished, so no
+  # pin was pushed and every commit's pins stayed pending.  The same source is the same build; a merge that changes the
+  # source still supersedes this run (its build is stale; the newer run pins).  The head's commit is fetched by its sha
+  # when the checkout lacks it; one that can't be read is another source.  No loop: a pin commit changes only
+  # wasm/pins.json, outside the source, and its own run finds nothing to commit (scripts/wasm-pin-commit.mjs))
   newest-pins:
     needs: wasm-publish
     if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
@@ -2118,7 +2187,17 @@ jobs:
     outputs:
       newest: ${{ steps.head.outputs.newest }}
     steps:
-      - name: still master's head?
+      # (this run's commit, one deep; master's head is fetched by its sha below, from the public repository, with no
+      # credential kept in the checkout)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: master's head still this commit's wasm source?
         id: head
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2130,8 +2209,8 @@ jobs:
           # leased anyway, scripts/master-newest.mjs)
           now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha 2>/dev/null) || now=""
           if ! [[ "$now" =~ ^[0-9a-f]{40}$ ]]; then echo "newest=true" >> "$GITHUB_OUTPUT"; echo "::warning::master's head can't be read: going on as master did"
-          elif [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
-          else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
+          elif node scripts/master-newest.mjs same-source "$now" "$GITHUB_SHA"; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, whose wasm source isn't $GITHUB_SHA's: the newer push's run pins"; fi
 
   # Master's pin commit (design/wasm-artifacts.md section 13): a pull request never carries a pin, so after a push to
   # master whose pins are pending (they record another source), this job commits wasm/pins.json for this run's build,
@@ -2336,7 +2415,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
@@ -2391,7 +2470,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
@@ -2446,7 +2525,7 @@ jobs:
           allow-fresh: "true"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       # (the page, for the host-path rows: scripts/native-ci.sh builds it with bun)
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -2503,7 +2582,7 @@ jobs:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: python3 -m pip install maturin
       # (bun runs the page's own modules in test_pairing.py's remote tests: the page tunnel's end-to-end case in
       # test_remote_pair.py and test_remote_terminal_page.py; without it, both print SKIPPED and test nothing)
@@ -2538,7 +2617,9 @@ jobs:
           python3 engine/py/test_sage_names.py
           python3 engine/py/test_limits.py
           python3 engine/py/test_engine_errors.py
+          python3 engine/py/test_bernoulli.py
           python3 engine/py/test_series_ops.py
+          python3 engine/py/test_partitions.py
           python3 engine/py/test_poly_mul.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
@@ -2600,7 +2681,7 @@ jobs:
           shared-key: clippy
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - name: the clippy summarizer against its fixtures
         run: bash scripts/clippy/run-fixtures.sh scripts/clippy
       - name: "clippy, sagebrush-py, default and all features: correctness and suspicious denied; warnings reported, not gated"
@@ -2719,7 +2800,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the export at scale, its controls and the campaign check
         shell: bash
@@ -2766,7 +2847,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the lookalike report's controls
         run: |
