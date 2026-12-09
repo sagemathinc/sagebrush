@@ -3186,7 +3186,11 @@ class Panel:
             return ""
         mk = o.get("markup")
         title = o.get("legend_title")
-        th = 18 if title else 0  # (a title's line above the entries)
+        # (the title at its own size, legend(title_fontsize=...): 11 and its line 18 at 10 points, as the entries)
+        kt = float(o.get("legend_title_fontsize") or 10) / 10
+        if not math.isfinite(kt * 1e6):
+            title = None  # (a title size that isn't finite, or so large its geometry overflows: the entries without it)
+        th = 18 * kt if title else 0  # (a title's line above the entries)
         # (the entries scaled by their font size, legend(fontsize=...): their text, rows, swatches and gaps, as
         # matplotlib's legend measures them in its font size; the title at its own)
         k = float(o.get("legend_fontsize") or 10) / 10
@@ -3199,7 +3203,7 @@ class Panel:
             # else estimated at 0.6 of the size a character; the legend's box, and where 'best' finds room, by it)
             t = mk.plain(t) if mk else str(t)
             return meas(t, size)[0] if meas is not None else len(t) * 0.6 * size
-        w = max([(tw(s, 11) + 40) * k for _, s in items] + ([tw(str(title), 11) + 16] if title else []))
+        w = max([(tw(s, 11) + 40) * k for _, s in items] + ([tw(str(title), 11 * kt) + 16] if title else []))
         h = len(items) * 18 * k + 8 * k + th
         loc = o.get("legend_loc") or "upper right"
         if isinstance(loc, int):
@@ -3238,8 +3242,8 @@ class Panel:
         out = ['<g class="sb-legend"><rect x="%s" y="%s" width="%s" height="%s" rx="3" style="fill: var(--sb-legend-bg, #fff)" fill-opacity="0.85" stroke="currentColor" stroke-opacity="0.25"/>' % (
             _fmt(lx), _fmt(ly), _fmt(w), _fmt(h))]
         if title:
-            out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="11">%s</text>' % (
-                _fmt(lx + w / 2), _fmt(ly + 13), mk.svg(str(title), 11) if mk else _rich(str(title))))
+            out.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="middle" font-size="%s">%s</text>' % (
+                _fmt(lx + w / 2), _fmt(ly + 13 * kt), _fmt(11 * kt), mk.svg(str(title), 11 * kt) if mk else _rich(str(title))))
         for i, (p, s) in enumerate(items):
             cy = ly + 13 * k + th + i * 18 * k
             c = _esc(to_color(p.options.get("color"), "#1f77b4"))

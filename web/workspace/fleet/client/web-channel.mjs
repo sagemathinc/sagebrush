@@ -71,8 +71,24 @@ export function socketSink(ws) {
 export async function sessionRecord(o, appRaw, t) {
   const key = o.scope === "host" ? HOST_SCOPE_KEY : o.agent;
   const prologue = { fleet: o.fleet, aud: o.aud, session: newId(), host: o.host, agent: key, browser_gen: t, host_gen: o.host_gen, resume_n: 0 };
-  const record = await seal("sb.browser-session.v1", { kind: "device", id: o.device.id, alg: "ed25519", key: o.device.key.key }, {
-    fleet: o.fleet, aud: o.aud, at_ms: t, not_before_ms: t - 60_000, not_after_ms: t + RECORD_MS, session: prologue.session, host: o.host,
+  // (a bound key's record, o.binding = { id, at_ms, not_after_ms } as the pinned chain has the binding whose
+  //  channel-sign key o.device.key is: signer kind "bound", and its window clamped INSIDE the binding's, since the host's
+  //  openByBound refuses a record whose window isn't. Signing side only: nothing here widens what a host accepts)
+  const b = o.binding;
+  // (exactly a plain object with exactly these own keys: no array, no extra or inherited field; times non-negative safe
+  //  integers, as the schema's)
+  const time = (x) => Number.isSafeInteger(x) && x >= 0;
+  // (every own key counted, a non-enumerable or symbol one too, and each a plain data property: no getter that could
+  //  answer one value here and another later)
+  const exact = (x) => { const ks = Reflect.ownKeys(x); return ks.length === 3 && ks.every((k) => typeof k === "string") && [...ks].sort().join() === "at_ms,id,not_after_ms"
+    && ks.every((k) => { const d = Object.getOwnPropertyDescriptor(x, k); return d !== undefined && "value" in d && d.enumerable; }); };
+  if (b !== undefined && !(b !== null && typeof b === "object" && Object.getPrototypeOf(b) === Object.prototype
+    && exact(b) && isId(b.id) && time(b.at_ms) && time(b.not_after_ms))) fail("a binding is { id, at_ms, not_after_ms }", "bad_form");
+  const notBefore = b ? Math.max(t - 60_000, b.at_ms) : t - 60_000, notAfter = b ? Math.min(t + RECORD_MS, b.not_after_ms) : t + RECORD_MS;
+  if (b && !(notBefore <= t && t < notAfter)) fail("the binding isn't live now", "bad_form");
+  const signer = b ? { kind: "bound", id: b.id, alg: "ed25519", key: o.device.key.key } : { kind: "device", id: o.device.id, alg: "ed25519", key: o.device.key.key };
+  const record = await seal("sb.browser-session.v1", signer, {
+    fleet: o.fleet, aud: o.aud, at_ms: t, not_before_ms: notBefore, not_after_ms: notAfter, session: prologue.session, host: o.host,
     ...(o.scope === "agent" ? { agent: o.agent } : {}), mode: "streams", scope: o.scope,
     ...(o.suite === "aesgcm" ? { suite: "aesgcm" } : {}),
     browser_gen: t, host_gen: o.host_gen, chain_seq: o.chain_seq ?? 0, app_session_pub: b64(appRaw),
@@ -88,7 +104,8 @@ export async function sessionRecord(o, appRaw, t) {
  * WebSocket (default: new WebSocket(url)), aud, fleet, host, hostKey (the host's X25519 key, 32 bytes: the enc_key of
  * the host's certificate, verified against the person's pinned fleet chain; never from a way-in candidate, a URL or
  * anything the transport supplies, since it is what authenticates the host), host_gen,
- * chain_seq, device: { id, key (a core signing key) }, scope ("host" or "agent"), agent (an agent-scope session's),
+ * chain_seq, device: { id, key (a core signing key) }, binding (when device.key is a bound key: { id, at_ms,
+ * not_after_ms }, its binding as the pinned chain has it; the record is then signed as kind "bound"), scope ("host" or "agent"), agent (an agent-scope session's),
  * suite ("aesgcm", the default, or "chachapoly"), manifest, exceptions (base64url sha256s), now, handshakeMs }.
  * Resolves { session (streams.mjs's: open(type, meta)), said (message 2's payload, parsed), close() }; rejects with
  * code "unreachable" (no socket), "refused" (closed before message 2, or message 2 says refused), "timeout" (no

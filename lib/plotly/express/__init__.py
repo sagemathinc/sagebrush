@@ -566,6 +566,9 @@ def _narrowed(v):
     return {k: _narrowed(a) for k, a in v.items()}
 
 
+_TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16": "u2", "uint32": "u4"}
+
+
 def _json_column(values, dtype=None):
     """Plotly's public typed-array JSON representation, observed through to_dict().
 
@@ -583,11 +586,12 @@ def _json_column(values, dtype=None):
     values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
     if not values or any(v is None or isinstance(v, bool) for v in values):
         return values
-    fixed = {"float32": "f4", "float64": "f8", "int8": "i1", "int16": "i2", "int32": "i4",
-             "uint8": "u1", "uint16": "u2", "uint32": "u4"}
-    if dtype in fixed and all(isinstance(v, (int, float)) for v in values):
-        # A dtype Plotly's typed arrays support is kept, as plotly.py 7.1.0 does.
-        code = fixed[dtype]
+    if dtype in ("float32", "float64") and all(isinstance(v, (int, float)) for v in values):
+        code = "f4" if dtype == "float32" else "f8"
+    elif dtype in _TYPED_INT and all(isinstance(v, int) for v in values):
+        # Plotly keeps an integer array's own width when plotly.js has a typed
+        # array for it; only int64/uint64 and plain lists are narrowed by range.
+        code = _TYPED_INT[dtype]
     elif all(isinstance(v, int) for v in values):
         # int64 (and plain lists) are narrowed to the smallest code the values fit;
         # uint64 to the smallest unsigned one.
