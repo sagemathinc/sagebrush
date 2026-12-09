@@ -32,7 +32,7 @@ const { responder } = makeNoise(nobleCrypto);
 const seen = [];
 // (each files stream and each host socket is numbered as it opens, so a row checks its OWN stream's end and its OWN
 //  socket's close, never one left over from the row before)
-const term = { streams: 0, mode: null, controls: [], script: [], scriptWait: null, meta: null, ends: [], ctrl: [], data: [] };
+const term = { streams: 0, mode: null, controls: [], script: [], scriptWait: null, scriptClose: null, meta: null, ends: [], ctrl: [], data: [] };
 const prodKeys = new Map();
 const files = { tree: new Map(), rev: 0, seen: [], mode: null, ends: [], wire: [], streams: 0, sockets: 0, socketsClosed: new Set() };
 
@@ -117,7 +117,7 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
           if (term.mode === "script") {
             for (const [tag, text] of term.script) await st.send(Uint8Array.from([tag, ...core.enc(text)]));
             await new Promise((r) => setTimeout(r, term.scriptWait ?? 200));
-            try { st.close("done"); } catch {}
+            try { st.close(term.scriptClose ?? "done"); } catch {}
             return;
           }
           if (term.mode === "badtag") await st.send(Uint8Array.of(7, 1));
@@ -404,6 +404,16 @@ try {
       const r = await held(``, 31_500);
       ok(r.end?.reason === "error" && r.end.detail === "expired" && r.exit === null, "T-14: output held past the stream's expiry is reported as an error (\"expired\"), not as \"done\"", r);
       term.scriptWait = null;
+    }
+    {
+      // (TESTS on #6735: an exit followed by an error close is not reported: only a clean end carries the exit)
+      term.mode = "script";
+      // (the exit alone, read at once, before the host's error close)
+      term.script = [[1, exit0]];
+      term.scriptClose = "error";
+      const r = await held(``, 300);
+      ok(r.exit === null && r.end?.reason === "error", "T-15: an exit the host then follows with an error close is not reported as the shell's exit", r);
+      term.scriptClose = null;
     }
     term.mode = null;
     {
