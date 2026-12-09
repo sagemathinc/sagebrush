@@ -2615,6 +2615,7 @@ export function createNotebook(root, opts = {}) {
   // ---------------------------------------------------------- the document
   // A document is {mode, cells: [{id, type?, code, outputs?, n?, attachments?, metadata?}], ...meta}.
   // A cell's metadata (nbformat's: tags, ...) is kept as it is.
+  let attachSeq = 0;
   let loading = false, timer = null, lastJson = null, store = null, unsubscribe = null, saveChain = Promise.resolve(), savesPending = 0, guarded = false, typed = false;
   // The document shown, from when it is loaded until another is (or it is
   // detached): what is known of it, which its saves keep to, even one still
@@ -3480,7 +3481,11 @@ export function createNotebook(root, opts = {}) {
       unsubscribe = null;
       if (timer) flush();
       store = null;
+      // (an attach whose read is overtaken by a later attach or detach shows nothing and rejects: a slow read (a
+      //  project file read again on reconnect) never replaces the notebook opened meanwhile, #6278)
+      const my = ++attachSeq;
       const doc = await s.load();
+      if (my !== attachSeq) throw Object.assign(new Error("another notebook was opened here meanwhile"), { navWon: true });
       load(doc);
       store = s;
       guard();
@@ -3526,7 +3531,7 @@ export function createNotebook(root, opts = {}) {
     /** Saves of documents no longer shown that met a change made elsewhere and couldn't be kept: only in this page. */
     get unkeptCount() { return unkept.size; },
     onDetachedConflict(f) { const was = detachedConflict; detachedConflict = f; return was; },
-    detach() { if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard(); },
+    detach() { attachSeq++; if (timer) flush(); unsubscribe?.(); unsubscribe = null; if (store?.journaled) store.onremote = null; store = null; shown = { synced: null, remoteSeen: 0 }; leftChanged(); guard(); },
     get store() { return store; },
     /** Forget every unsaved document, shown or left, and what its failed saves sent (a confirmed discard: signing out
      *  of a CoCalc project): nothing of it is kept, sent again or asked about before leaving. */
