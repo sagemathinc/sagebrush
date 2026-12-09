@@ -756,6 +756,21 @@ try {
   let threw = false;
   try { C.mergeTree(bare, "master", head); } catch { threw = true; }
   ok(threw, "M is computed only from full shas");
+  // (Codex on #6431: with lanes the fetch, merge and plan run in a worker thread, the same functions, so this thread's
+  //  timers (another lane's deadlines and cleanup) keep running; the answers are the same as on this thread)
+  {
+    const conflictT = await C.prepareInThread({ bare, repo: origin, masterCheckout: join(dir, "no-checkout"), long: false, shards: null, pr: 8, expect: null });
+    ok(conflictT.m?.conflict === true && conflictT.shards === null && conflictT.got?.head === f8.head, `in the thread: a conflicting PR is a conflict, as on this thread (${JSON.stringify(conflictT.m)})`);
+    const movedT = await C.prepareInThread({ bare, repo: origin, masterCheckout: join(dir, "no-checkout"), long: false, shards: null, pr: 7, expect: "f".repeat(40) });
+    ok(movedT.moved === true && movedT.got?.head === head, "in the thread: a head that isn't the one chosen is reported moved");
+    let ticks = 0;
+    const iv = setInterval(() => { ticks++; }, 2);
+    const errT = await C.prepareInThread({ bare, repo: join(dir, "no-such-origin"), masterCheckout: join(dir, "no-checkout"), long: false, shards: null, pr: 7, expect: null });
+    clearInterval(iv);
+    ok(/fetch of PR 7 failed/.test(errT.error ?? "") && ticks >= 3, `in the thread: a failed fetch is an error, and this thread's timers ran meanwhile (${ticks} ticks)`);
+    const src = readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8");
+    ok(/if \(typeof a\.prep === "function"\) \{\s*const r = await prepareInThread\(/.test(src) && /new Worker\(PREP_THREAD, \{ eval: true/.test(src), "main() runs a lane's prep in the worker thread");
+  }
 
   // the warm clone a worker's image has, at an older master, with an untracked file in it; each fake VM gets its own
   // copy of it, and its own result.json (VMs share nothing), and runs worker-run here
