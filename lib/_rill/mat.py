@@ -470,6 +470,18 @@ def solve(sess, call, args):
         if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in b.data):
             raise NotSupported("solve() with NA, NaN or Inf in b")
     m = n if b is None else (dims(b) or (len(b.data), 1))[1]
+    if tol <= 0 and b is not None:
+        # (no reciprocal condition number is below a tol of 0 or less, so R checks only for an exactly singular
+        # system: engine/nd's solve alone, with no inverse; the result, a and b as arrays)
+        with mem.reserve(n * m, "double", (n * n, "double"), (n * m, "double")):
+            try:
+                out = _nplinalg.solve(_array(data, n, n), _array(b.data, n, m)).T.ravel().tolist()
+            except ValueError:
+                k = _first_zero_pivot(data, n)
+                raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
+            if dims(b) is None:
+                return RVector("double", out, {"names": cn} if cn is not None else None)
+            return _make("double", out, n, m, cn, dimnames(b)[1])
     # (the result; a as an array, its inverse, which the condition check needs even with b, and b as an array)
     with mem.reserve(n * m, "double", (n * n, "double"), (n * n, "double"), (n * m, "double")):
         try:
@@ -477,6 +489,8 @@ def solve(sess, call, args):
         except ValueError:
             k = _first_zero_pivot(data, n)
             raise _method_error("Lapack routine dgesv: system is exactly singular: U[%d,%d] = 0" % (k, k), call)
+        if tol <= 0:
+            return _make("double", inv, n, n, cn, rn)
         # (R refuses a system whose reciprocal condition number, in the 1-norm, is below tol: rill-tests/mat/)
         # (a matrix whose 1-norm is below the smallest normal double has reciprocal condition number 0, as
         # R 4.5.3's estimate gives it: solve(matrix(2.2e-308)) is singular, solve(matrix(2.3e-308)) is not)
