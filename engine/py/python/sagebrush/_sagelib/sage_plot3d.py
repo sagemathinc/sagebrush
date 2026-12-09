@@ -635,14 +635,16 @@ class Graphics3d:
                 # (the scene with "fill": true, the last key, as json.dumps writes it added)
                 return viewer_html(scene[:-1] + ',"fill":true}', picture(), title, standalone=True, full=True)
             # (the page's picture follows the figure's options (figsize, aspect_ratio, ...): they key its page too,
-            # with the primitives' options only the picture reads (a mesh's edge_color, a line kept out of it))
-            key = _page_key(self._options)
-            svg_only = [(i, p.options.get("edge_color")) if isinstance(p, Mesh) else (i, "svg", False)
-                        for i, p in enumerate(self._primitives)
-                        if isinstance(p, Mesh) and p.options.get("edge_color")
-                        or isinstance(p, Lines) and p.options.get("svg") is False]
-            if svg_only:
-                key += "|" + _page_key(svg_only)
+            # with what only the picture reads of each primitive: a mesh's edge color as the picture draws it (now,
+            # whatever object gives it), a line kept out of it. Every one, and always a part: a page named before
+            # this part, when these were ignored, is never reused)
+            svg_only = []
+            for i, p in enumerate(self._primitives):
+                if isinstance(p, Mesh) and p.options.get("edge_color"):
+                    svg_only.append("%d:%s" % (i, _edge_key(p.options["edge_color"])))
+                elif isinstance(p, Lines) and p.options.get("svg") is False:
+                    svg_only.append("%d:-" % i)
+            key = _page_key(self._options) + "|svg:" + ",".join(svg_only)
             out = jupyter_bundle(scene, picture, title, page, key)
             out["text/plain"] = repr(self)
             return out
@@ -736,6 +738,23 @@ def _in_jupyter():
 def _urlq(s):
     safe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~/"
     return "".join(c if c in safe else "".join("%%%02X" % b for b in c.encode("utf-8")) for c in s)
+
+
+def _edge_key(c):
+    """A mesh's edge color as the picture draws it, for its page's key; any
+    other color by _page_key (the picture's own error, if any, is the
+    picture's).
+
+    EXAMPLES::
+
+        sage: from sage_plot3d import _edge_key  # sagebrush only
+        sage: _edge_key("red") == _edge_key((1, 0, 0)), _edge_key("red") == _edge_key("blue")  # sagebrush only
+        (True, False)
+    """
+    try:
+        return _hex3(_rgb(c))
+    except Exception:
+        return _page_key(c)
 
 
 def _page_key(options):
