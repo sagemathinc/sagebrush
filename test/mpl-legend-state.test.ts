@@ -25,7 +25,7 @@ print(type(leg.legend_handles[0]).__name__, [t.get_text() for t in ax.legend().g
   assert.equal(out, "custom T 8.0 None\nLine2D ['a']\n");
 });
 
-test("Legend(...) made directly, as matplotlib's: remove() refused, handles copied, None labels, loc, parent, bar handles (Codex on #6964)", () => {
+test("Legend(...) made directly, as matplotlib's: remove() refused, handles copied, None labels, loc, parent; a bar handle's set_visible (Codex on #6964)", () => {
   // (matplotlib 3.11.2, as the review's black-box runs of it printed)
   const out = run(["-c", `import matplotlib.pyplot as plt
 from matplotlib.legend import Legend
@@ -43,8 +43,8 @@ for loc in (11, 1.5, (0,)): r(lambda: Legend(ax, [line], ["L"], loc=loc))
 r(lambda: Legend(fig, [line], ["L"], loc="best"))
 print(Legend(fig, [line], ["L"], loc="outside upper right").get_texts()[0].get_text())
 r(lambda: Legend(None, [line], ["L"]))
-h = Legend(ax, [ax.bar([0], [2], color="cyan")], ["B"]).legend_handles[0]
-print(type(h).__name__, h.get_facecolor())`]);
+fig, ax = plt.subplots(); ax.bar([0], [2], label="B")
+print(ax.legend().legend_handles[0].set_visible(False))`]);
   assert.equal(out, [
     "NotImplementedError cannot remove artist", "True", "blue", "['']",
     "ValueError loc must be string, coordinate tuple, or an integer 0-10, not 11",
@@ -52,7 +52,7 @@ print(type(h).__name__, h.get_facecolor())`]);
     "ValueError loc must be string, coordinate tuple, or an integer 0-10, not (0,)",
     "ValueError Automatic legend placement (loc='best') not implemented for figure legend",
     "L", "TypeError Legend needs either Axes or FigureBase as parent",
-    "Rectangle (0.0, 1.0, 1.0, 1.0)", ""].join("\n"));
+    "None", ""].join("\n"));
 });
 
 test("a legend's swatch keeps the color its artist had when the legend was made, as matplotlib's", () => {

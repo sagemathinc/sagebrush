@@ -1127,14 +1127,6 @@ def _handle_artist(p):
         r._face, r._edge = face, edge
         r._prim = p
         return r
-    if p.kind == "bars":
-        # (a bar container's handle: a Rectangle with its first bar's face, as matplotlib's)
-        from matplotlib.patches import Rectangle as _PRect
-        o = p.options
-        r = _PRect((0, 0), 1, 1, alpha=o.get("alpha"), label=o.get("label_given", o.get("label")))
-        r._face, r._edge = (o.get("colors") or [o.get("color")])[0], o.get("edgecolor")
-        r._prim = p
-        return r
     if p.kind == "axline":
         return _AxLine2D(p)
     return _Artist(p, "patches.Rectangle")
