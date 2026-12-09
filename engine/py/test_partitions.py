@@ -115,7 +115,31 @@ def refusals():
     print("refusals: ok")
 
 
+def uses_the_engine_result():
+    # the public function returns the engine's answer, not the loop's: with the
+    # division's quotient stubbed to a constant term of 42 (hex 2a), the engine
+    # route answers 42, where the loop would answer p(n)
+    n = C._ENGINE_PARTITIONS_MIN + 10
+
+    def stubbed(fn, **args):
+        if fn == "zpoly_divrem":
+            calls.append(fn)
+            return {"q": "2a,1,1", "r": ""}
+        return _counting(fn, **args)
+
+    _engine.call = stubbed
+    try:
+        del calls[:]
+        assert C.number_of_partitions(n) == 42, "the engine's result is what number_of_partitions returns"
+        assert calls == ["series_euler", "zpoly_divrem"], calls
+    finally:
+        _engine.call = _counting
+    assert C.number_of_partitions(n) == with_threshold(1 << 62, C.number_of_partitions, n)
+    print("uses the engine result: ok")
+
+
 if __name__ == "__main__":
     oracle()
     routes()
     refusals()
+    uses_the_engine_result()
