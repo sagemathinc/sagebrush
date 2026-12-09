@@ -44,6 +44,8 @@ digits-17 outputs are guarded by `dist-inexact/test_1.R`, so a mathematical impr
 drift from R's deterministic behavior. The baseline was measured with
 CPython 3.14.10, glibc 2.39 and mpmath 1.3.0, with reference rounding checked at 200 and 260 bits.
 
+**R's own options.** With the local oracle configured, `python3 rill-tests/check-option-names.py` checks that `R_OPTIONS` (the options Rill refuses unless it implements them) is exactly R 4.5.3's documented and vanilla option names.
+
 **First hour of R.** `first-hour/test_1.R` holds the first-hour list (design/rill.md §15), recorded like every other file but not in `SCOPE.json`. `python3 rill-tests/coverage.py rill-tests/first-hour/test_1.R` (from the repository root) prints its parses / runs / exact tiers.
 
 **Checklist for every Rill PR body.**

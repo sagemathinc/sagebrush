@@ -641,7 +641,12 @@ def unique(sess, call, args):
                      *_factor_extra(x)):
         _, dup = _dup_flags(sess, call, args, "unique")
         # (a factor stays one, with its levels: unique(factor(c("a", "b", "a"))) is a b with levels a b, R 4.5.3)
-        return _keep_factor(RVector(x.type, [e for e, d in zip(x.data, dup) if not d]), x, None, ("levels", "class"))
+        out = _keep_factor(RVector(x.type, [e for e, d in zip(x.data, dup) if not d]), x, None, ("levels", "class"))
+        if has_class(x, "Date") or has_class(x, "difftime"):
+            # (a Date stays one, without names: unique(as.Date(c(0, 0, 1))) is two Dates, R 4.5.3)
+            from .dates import restore
+            return restore(out, x)
+        return out
 
 
 # ---------------------------------------------------------------- any and all
@@ -789,6 +794,10 @@ def sort(sess, call, args):
         na_first = na_last.data[0] is False
     from .seqrep import _factor_extra, _keep_factor
     nm = _names(x)
+    if (date or has_class(x, "difftime")) and nm is None:
+        # (a Date of one extent sorts with its dimnames' labels, R 4.5.3)
+        from .dates import one_extent_names
+        nm = one_extent_names(x)
     n = len(x.data)
     # (the whole peak: the result and its names, the positions, the sort keys (one per element but NA, counted
     # without building anything), and a factor's levels and class.  The result's names are x's own strings in a new
@@ -809,8 +818,8 @@ def sort(sess, call, args):
         out = _with(x.type, [x.data[k] for k in itertools.chain(*seq_)],
                     [nm.data[k] for k in itertools.chain(*seq_)] if nm is not None else None)
         if date or has_class(x, "difftime"):
-            from .dates import restore
-            return restore(out, x)
+            from .dates import one_extent_kept, restore
+            return restore(one_extent_kept(out, x), x)
         # (a factor sorts by its codes and stays a factor: sort(factor("a")) is a with level a, R 4.5.3)
         return _keep_factor(out, x, out.attrs["names"] if out.attrs else None, ("levels", "class"))
 

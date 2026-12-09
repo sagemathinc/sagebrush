@@ -1,0 +1,7 @@
+{
+ "engine/arith/src/invdiv.rs :: recip :: let num = (((!d) as $W) << BITS) | (<$L>::MAX as $W); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (division)",
+  "reason": "the reciprocal's numerator b^2 - 1 - d b (the limb type's MAX as its low word): arithmetic, not a cap; refuses nothing"
+ }
+}

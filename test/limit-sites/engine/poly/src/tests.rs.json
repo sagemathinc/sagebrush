@@ -1,0 +1,255 @@
+{
+ "engine/poly/src/tests.rs :: a_huge_exponent_is_refused_by_its_reservation :: for k in [u64::MAX, u64::MAX / 2, u64::MAX / 4, 1 << 61] { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/tests.rs :: a_huge_exponent_is_refused_by_its_reservation :: let b = Budget::new(Limits::DEFAULT); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/tests.rs :: a_huge_exponent_is_refused_by_its_reservation :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/tests.rs :: calibrated_work :: assert!(Limits::CALIBRATED.work - b.work_left() < Limits::CALIBRATED.work / 100); #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: calibrated_work :: assert_eq!(Limits::CALIBRATED.work, 1 << 33); #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: calibrated_work :: let b = Budget::new(Limits::CALIBRATED); #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: check_factorization :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: ddf :: pub fn ddf(b: &Budget, f: &[u64], p: u64) -> FResult<Vec<(FPoly, usize)>> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: default_is_unlimited_except_memory :: assert!(crate::with_default_limits(tight, || try_factor(&xn(11, -1))).is_err()); #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: default_is_unlimited_except_memory :: assert_eq!((d.max_degree, d.max_coeff_bits, d.max_total_bits), (usize::MAX, u64::MAX, u64::MAX)); #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: default_is_unlimited_except_memory :: assert_eq!((d.work, d.subsets, d.divisions), (u64::MAX, u64::MAX, u64::MAX)); #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: default_is_unlimited_except_memory :: assert_eq!(Budget::default().limits().memory, 512 << 20); #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: default_is_unlimited_except_memory :: fn default_is_unlimited_except_memory() { #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: default_is_unlimited_except_memory :: let (c, fs) = try_factor_with(&f, &Budget::default()).unwrap(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: default_is_unlimited_except_memory :: let d = Limits::DEFAULT; #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: default_is_unlimited_except_memory :: let e = try_factor_with(&f, &Budget::new(Limits::CALIBRATED)).unwrap_err(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: default_is_unlimited_except_memory :: let tight = Limits { max_degree: 10, ..Limits::CALIBRATED }; #0": {
+  "class": "none",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/tests.rs :: edf :: pub fn edf(b: &Budget, g: &[u64], d: usize, p: u64, rng: &mut Rng, out: &mut Vec<FPoly>) -> FResult<()> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: factor_mod :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: fpowmod :: pub fn fpowmod(b: &Budget, base: &[u64], e: &BigUint, m: &[u64], p: u64) -> FResult<FPoly> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_ddf_routes_agree :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's route equivalence tests (distinct-degree and equal-degree routes give the same pieces and draws); refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_edf_is_bounded_by_its_work :: assert!(e.kind == Kind::Resource && e.what == \"work\", \"{e}\"); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_edf_is_bounded_by_its_work :: let b = Budget::new(Limits { work: tables + k, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_edf_is_bounded_by_its_work :: let split = u64::MAX - w.work_left() - tables; #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_edf_is_bounded_by_its_work :: let tables = u64::MAX - w.work_left(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_edf_is_bounded_by_its_work :: let w = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_edf_routes_agree :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's route equivalence tests (distinct-degree and equal-degree routes give the same pieces and draws); refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_every_operation_debits_before_it_allocates :: assert!(e.kind == Kind::Resource && e.what == \"work\", \"{name}: {e}\"); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's per-operation debit, exact-reservation boundary and Stop allocation tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_every_operation_debits_before_it_allocates :: let b = Budget::new(Limits { work: tables, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's per-operation debit, exact-reservation boundary and Stop allocation tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_every_operation_debits_before_it_allocates :: let tables = u64::MAX - w.work_left(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's per-operation debit, exact-reservation boundary and Stop allocation tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_every_operation_debits_before_it_allocates :: let w = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's per-operation debit, exact-reservation boundary and Stop allocation tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_every_operation_debits_before_it_allocates :: let w2 = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's per-operation debit, exact-reservation boundary and Stop allocation tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_matches_the_oracle :: let (got, got_rng) = factor_mod_draws(&Budget::unlimited(), &f, p, &mut sagebrush_arith::cost::Meter::accounting(u64::MAX)).unwrap(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_memory_at_its_exact_reservation :: assert!(e.kind == Kind::Resource && e.what == \"memory\", \"{e}\"); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's per-operation debit, exact-reservation boundary and Stop allocation tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_memory_at_its_exact_reservation :: let b = Budget::new(Limits { memory: need - 1, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's per-operation debit, exact-reservation boundary and Stop allocation tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_memory_at_its_exact_reservation :: let b = Budget::new(Limits { memory: need, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's per-operation debit, exact-reservation boundary and Stop allocation tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_memory_at_its_exact_reservation :: let w = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's per-operation debit, exact-reservation boundary and Stop allocation tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_memory_within_its_reservation :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_refuses_before_its_tables :: assert!(e.kind == Kind::Resource && e.what == \"memory\", \"{e}\"); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_refuses_before_its_tables :: let b = Budget::new(Limits { memory: need - 1, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_refuses_before_its_tables :: let b = Budget::new(Limits { memory: need, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_refuses_before_its_tables :: let b2 = Budget::new(Limits { memory: need, work: tables - 1, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_refuses_before_its_tables :: let tables = u64::MAX - w.work_left(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_refuses_before_its_tables :: let w = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_work_refusals :: assert!(e.kind == Kind::Resource && e.what == \"work\", \"{e}\"); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_work_refusals :: let b = Budget::new(Limits { work: k, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_work_refusals :: let b = Budget::new(Limits { work: used, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_work_refusals :: let used = u64::MAX - w.work_left(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_work_refusals :: let w = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: modp_zero_divisor_is_an_internal_error :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: a zero divisor or modulus is an internal error, before any debit or allocation; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: power_takes_a_u64_exponent :: assert_eq!(power(&Budget::unlimited(), 13, 40).unwrap().v, BigInt::from(13).pow(40)); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/tests.rs :: rand_powers :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: sqf_mod :: pub fn sqf_mod(b: &Budget, f: &[u64], p: u64) -> FResult<Vec<(FPoly, u32)>> { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "test code: the modular phase's oracle equivalence, memory, work-refusal and Stop tests; refuses nothing itself"
+ },
+ "engine/poly/src/tests.rs :: the_global_ledger_net_holds :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ }
+}

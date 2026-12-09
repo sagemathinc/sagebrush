@@ -99,6 +99,16 @@ if (passed && process.platform !== "win32" && existsSync(engine) && existsSync(j
   const used = /interpreter: the engine subprocess's/.test(res.err);
   if (!used) console.log("FAIL the app's log doesn't say the engine's interpreter ran the notebook");
   passed &&= used;
+  // (the engine's backend: native when the engine the app ships runs and it ships a native engine
+  // (app/engine/bundle.mjs --native-addon: in the .app's Resources; for an AppImage, built from this checkout's
+  // bundle), else wasm: an engine named by SAGEBRUSH_APP_ENGINE is never given one (engine.rs))
+  const shipsNative = env[0] === "the engine the app ships" && (/\.app\/Contents\/MacOS\/[^/]+$/.test(exe)
+    ? existsSync(join(exe, "..", "..", "Resources", "engine", "sagebrush-engine.node"))
+    : existsSync(join(bundled, "sagebrush-engine.node")));
+  const backend = /^.*engine backend: (.*)$/m.exec(res.err)?.[1].trim() ?? "(not said)";
+  const want = shipsNative ? "native" : "wasm";
+  console.log(`${backend === want ? "ok" : "FAIL"} the engine's backend: ${backend} (the app ${shipsNative ? "ships" : "doesn't ship"} a native engine)`);
+  passed &&= backend === want;
   console.log(passed ? "self-test with the engine passed" : `self-test with the engine failed (exit code ${res.code})`);
   if (passed && process.platform === "linux") {
     console.log("\nthe self-test again, with a Node that can't start (an older C library than it needs)");
@@ -200,12 +210,12 @@ function otherServer() {
     // before the main page's probe ends the launch, and its calls go nowhere)
     const answer = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("(no answer)")), ${name === "sforge" ? 1500 : 5000}))]);
     const call = (f, ok, no) => answer(Promise.resolve().then(f)).then((x) => say(ok(x)), (e) => say(no + String(e && e.message || e).slice(0, 80)));
-    call(() => window.__TAURI__.core.invoke("disk_where"), (w) => "REACHED disk_where " + String(w).length, "refused: ");
-    call(() => window.__TAURI__.fs.exists("/"), (x) => "REACHED fs.exists " + x, "fs refused: ");
+    call(() => window.__TAURI_INTERNALS__.invoke("disk_where"), (w) => "REACHED disk_where " + String(w).length, "refused: ");
+    call(() => window.__TAURI_INTERNALS__.invoke("plugin:fs|exists", { path: "/" }), (x) => "REACHED fs.exists " + x, "fs refused: ");
     // (the approvals window's signing command, N1: never another origin's page's, wherever it is loaded; /sforge's
     // page may not fetch (its CSP), so Tauri's script sends on the postMessage path, where a header is the caller's
     // to set: it claims the signer page's Origin)
-    call(() => window.__TAURI__.core.invoke("signer_probe_sign", { msg: "${name}" }${name === "sforge" ? `, { headers: { Origin: "tauri://localhost" } }` : ""}), (x) => "REACHED signer " + String(x).slice(0, 40), "signer refused: ");
+    call(() => window.__TAURI_INTERNALS__.invoke("signer_probe_sign", { msg: "${name}" }${name === "sforge" ? `, { headers: { Origin: "tauri://localhost" } }` : ""}), (x) => "REACHED signer " + String(x).slice(0, 40), "signer refused: ");
   <\/script>`;
   const server = httpCreateServer((req, res) => {
     const u = new URL(req.url, "http://x");

@@ -1,0 +1,72 @@
+{
+ "engine/wasmheap/src/lib.rs ::  :: pub limit_pages: AtomicU32, #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "wasm heap (shared by raster and the mp core)"
+ },
+ "engine/wasmheap/src/lib.rs ::  :: static LIMIT_PAGES: AtomicUsize = AtomicUsize::new(usize::MAX); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "wasm heap (shared by raster and the mp core)"
+ },
+ "engine/wasmheap/src/lib.rs ::  :: static REFUSAL: Refusal = Refusal { need_pages: AtomicU32::new(0), size_pages: AtomicU32::new(0), limit_pages: AtomicU32::new(0) }; #0": {
+  "class": "none",
+  "owner": "wasm heap (shared by raster and the mp core)"
+ },
+ "engine/wasmheap/src/lib.rs :: alloc :: if now.saturating_add(pages) > limit { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "wasm heap (shared by raster and the mp core)"
+ },
+ "engine/wasmheap/src/lib.rs :: alloc :: if prev == usize::MAX { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "wasm heap (shared by raster and the mp core)"
+ },
+ "engine/wasmheap/src/lib.rs :: alloc :: let limit = LIMIT_PAGES.load(Relaxed); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "wasm heap (shared by raster and the mp core)"
+ },
+ "engine/wasmheap/src/lib.rs :: alloc :: refuse(pages, now, limit); #0": {
+  "class": "none",
+  "owner": "wasm heap (shared by raster and the mp core)"
+ },
+ "engine/wasmheap/src/lib.rs :: begin :: LIMIT_PAGES.store(wasm32::memory_size(0).saturating_add(pages as usize), Relaxed); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "wasm heap (shared by raster and the mp core)"
+ },
+ "engine/wasmheap/src/lib.rs :: refuse :: REFUSAL.limit_pages.store(limit as u32, Relaxed); #0": {
+  "class": "none",
+  "owner": "wasm heap (shared by raster and the mp core)"
+ },
+ "engine/wasmheap/src/lib.rs :: refuse :: fn refuse(need: usize, size: usize, limit: usize) { #0": {
+  "class": "none",
+  "owner": "wasm heap (shared by raster and the mp core)"
+ }
+}

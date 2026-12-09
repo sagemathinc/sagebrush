@@ -42,11 +42,23 @@ export function scriptHashes(html: string): string[] {
 // (the runner's files-mode frame's one script: a frame's policy allows it, files-runner.js)
 const runnerScriptHash = `'sha256-${createHash("sha256").update(FILES_RUNNER_SCRIPT).digest("base64")}'`;
 
+// The packaged output shell's script (web/output-shell/build.mts): a srcdoc frame keeps its parent page's policy as
+// well as its own, so a page that shows outputs in it lists the shell's hash, or the shell never runs there. web/build.ts
+// passes it, and keeps it in web/dist-output-shell (never deployed) for a later `bun web/csp.ts`.
+export const SHELL_HASH_FILE = "shell-script-hash";
+function builtShellHashes(): string[] {
+  const p = join(here, "dist-output-shell", SHELL_HASH_FILE);
+  if (!existsSync(p)) throw new Error(`csp: no ${p}: build first (web/build.ts), so the pages' policies list the output shell's script`);
+  // (one hash a line: the shell's script, then the math assets' script, issue #3601)
+  return readFileSync(p, "utf8").trim().split("\n");
+}
+
 // The URLs a page is served at.
 const urls = (p: string) => (p === "index.html" ? ["/", "/index.html"] : p.endsWith("/index.html") ? ["/" + p.slice(0, -10), "/" + p] : ["/" + p, "/" + p.slice(0, -5)]);
 const matches = (pattern: string, url: string) => url === pattern || (pattern.endsWith("*") && url.startsWith(pattern.slice(0, -1)));
 
-export function headersFor(dir: string): string {
+// (shellHashes: listed in every policy but the runner's, whose pages show no outputs)
+export function headersFor(dir: string, shellHashes: string[] = []): string {
   const groups = new Map<string, { patterns: string[]; hashes: Set<string>; files: string[] }>();
   for (const p of pages(dir)) {
     const top = p.includes("/") ? p.slice(0, p.indexOf("/")) : p;
@@ -57,8 +69,11 @@ export function headersFor(dir: string): string {
     groups.set(top, g);
   }
   const rules: [string, string][] = [];
-  for (const g of [...groups.values()].sort((a, b) => a.patterns[0].localeCompare(b.patterns[0])))
-    for (const pattern of g.patterns) rules.push([pattern, (g.patterns[0] === "/runner/*" || g.patterns[0] === "/engine/*" ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? (h: string[]) => pagePolicy(h, "'none'") : g.patterns[0] === "/space/*" ? spacePolicy : pagePolicy)([...g.hashes].sort())]);
+  for (const g of [...groups.values()].sort((a, b) => a.patterns[0].localeCompare(b.patterns[0]))) {
+    const runner = g.patterns[0] === "/runner/*" || g.patterns[0] === "/engine/*";
+    const hashes = [...new Set([...g.hashes, ...(runner ? [] : shellHashes)])].sort();
+    for (const pattern of g.patterns) rules.push([pattern, (runner ? runnerPolicy : g.patterns[0] === "/frame/*" ? (h: string[]) => framePolicy(h, runnerScriptHash) : g.patterns[0] === "/agents/*" ? (h: string[]) => pagePolicy(h, "'none'") : g.patterns[0] === "/space/*" ? spacePolicy : pagePolicy)(hashes)]);
+  }
   // every page: exactly one policy, allowing each of its scripts
   for (const p of pages(dir)) {
     const need = scriptHashes(readFileSync(join(dir, p), "utf8"));
@@ -108,9 +123,10 @@ export function headersFor(dir: string): string {
   return text;
 }
 
-export function writeHeaders() {
+export function writeHeaders(shellHashes: string[] = builtShellHashes()) {
+  if (!shellHashes.length || shellHashes.some((h) => !/^'sha256-[A-Za-z0-9+/]{43}='$/.test(h))) throw new Error(`csp: not the output shell's script hash: ${shellHashes.join(" ")}`);
   // (web/site's only when it is here: web/site-dir.mts)
-  for (const dir of [...(hasSite ? [join(siteDir, "public")] : []), join(here, "dist")]) if (existsSync(dir)) writeFileSync(join(dir, "_headers"), headersFor(dir));
+  for (const dir of [...(hasSite ? [join(siteDir, "public")] : []), join(here, "dist")]) if (existsSync(dir)) writeFileSync(join(dir, "_headers"), headersFor(dir, shellHashes));
 }
 
 if (import.meta.main) writeHeaders();

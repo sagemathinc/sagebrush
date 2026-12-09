@@ -6,7 +6,7 @@
 //    a full run.
 // 2. ci.yml's own job conditions, evaluated on ci-paths' outputs (as GitHub does: a job whose `if` has no status
 //    function is skipped when a job it needs didn't succeed): a queue-tested push runs exactly the jobs a push alone
-//    needs; an untested push runs what it ran before; and everything an untested push runs, the merge_group run on
+//    needs, plus web-sync narrowed to the DEV deploy's seven required shards (deploy_gate); an untested push runs what it ran before; and everything an untested push runs, the merge_group run on
 //    the same commit runs too (bar wasm-publish, a push's own), with every output at least as wide, so the skipped
 //    push repeats nothing the queue didn't already run.
 import assert from "node:assert/strict";
@@ -102,6 +102,8 @@ function evaluate(cond, ctx) {
   const strings = [];
   e = e.replace(/'((?:[^']|'')*)'/g, (_, s) => `__S${strings.push(s.replace(/''/g, "'")) - 1}__`);
   e = e.replace(/needs\.changes\.outputs\.([a-z_]+)/g, (_, k) => `o(${JSON.stringify(k)})`)
+    // (the newest-* guards (#5763): this run's commit is master's head, as with one push at a time)
+    .replace(/needs\.newest-[a-z]+\.outputs\.newest/g, "'true'")
     .replace(/needs\.([a-z][a-z0-9-]*)\.result/g, (_, j) => `r(${JSON.stringify(j)})`)
     .replace(/github\.(event_name|ref|repository)/g, (_, k) => `g(${JSON.stringify(k)})`)
     .replace(/vars\.CI_RUNNER/g, '""')
@@ -144,8 +146,10 @@ function paths(event, files, env = {}) {
   return Object.fromEntries(r.stdout.trim().split("\n").map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 }
 const github = (event_name) => ({ event_name, ref: event_name === "merge_group" ? "refs/heads/gh-readonly-queue/master/pr-1-x" : "refs/heads/master", repository: REPO });
-const PUSH_ONLY = new Set(["wasm-publish"]);
-const LIGHT = ["changes", "ci", "size-gate", "wasm-modules", "wasm-publish"];
+const PUSH_ONLY = new Set(["wasm-publish", "newest-publish"]);
+// (web-sync: the deploy gate's seven shards only, the ones the DEV deploy requires of master's own run)
+const LIGHT = ["changes", "ci", "newest-publish", "size-gate", "wasm-modules", "wasm-publish", "web-sync"];
+const DEPLOY_GATE_SHARDS = ["hosted-sync", "hosted-site", "hosted-ui", "hosted-tiered", "hosted-portable", "lti", "lti-b"];
 // (sample pushes: the runtime, web, the engine, a mode suite, prose, the CPython package's Python, a mix)
 for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/src/lib.rs"], ["magma-tests/x.m"], ["design/x.md"],
   ["engine/py/python/sagebrush/cli.py"], ["src/a.ts", "web/board/b.ts", "engine/mp/src/c.rs", "examples/board/hello/main.board.json"]]) {
@@ -154,6 +158,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
   assert.equal(tested.queue_tested, "true", files.join());
   assert.equal(untested.queue_tested, "false", files.join());
   assert.deepEqual([...runSet(tested, github("push"))].sort(), LIGHT, `${files.join()}: a queue-tested push runs only what a push alone needs`);
+  assert.deepEqual([tested.deploy_gate, JSON.parse(tested.web_sync_shards)], ["true", DEPLOY_GATE_SHARDS], `${files.join()}: and web-sync only for the deploy gate's shards`);
   const full = runSet(untested, github("push"));
   assert.deepEqual([...full].sort(), [...runSet(before, github("push"))].sort(), `${files.join()}: an untested push runs what it ran before`);
   assert.ok(full.size > 30, `${files.join()}: an untested push runs the full set (${full.size})`);
@@ -168,22 +173,32 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
       for (const x of a) assert.ok(b.has(x), `${files.join()}: ${k} ${x} on a push, not in the merge_group run`);
     }
   }
-  n += 6;
+  n += 7;
 }
-// ---- PR CI light (CI_PR_LIGHT, the checked-in switch .github/pr-ci-light): a pull request runs only checks, the size gate
-// with its size-base, and the modules' build when it needs one; queue groups, pushes and a full-ci label are untouched
+// ---- PR CI light (CI_PR_LIGHT, the checked-in switch .github/pr-ci-light): a pull request runs checks, the size gate
+// with its size-base, the modules' build when it needs one, and its affected examples, web-browser and engine-cpython
+// jobs; queue groups, pushes and a full-ci label are untouched
 {
   const pr = (files, env = {}) => paths("pull_request", files, { GITHUB_REF: "refs/pull/1/merge", ...env });
   const PR = { event_name: "pull_request", ref: "refs/pull/1/merge", repository: REPO };
-  const LIGHT = ["changes", "checks", "ci", "size-base", "size-gate"];
+  // (records: source scans only, the generated records gate; every pull request has it, Dec 1 2026)
+  const LIGHT = ["changes", "checks", "ci", "records", "size-base", "size-gate"];
   for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["src/a.ts", "web/board/b.ts", "magma-tests/x.m"], ["engine/poly/src/lib.rs"], ["engine/mp/src/c.rs", "src/x.ts"]]) {
     const off = pr(files), on = pr(files, { CI_PR_LIGHT: "true" });
     assert.equal(on.pr_light, "true", files.join());
     // (checks and size-base where checks would have run anyway; a Rust-only change never ran them and still doesn't: its
     // engine suites are left to the merge_group run, like every other suite)
     const checks = [off.node, off.web, off.size_inputs].includes("true");
-    const want = [...(checks ? LIGHT : ["changes", "ci", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : [])].sort();
-    assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs only checks, the size gate and the modules' build`);
+    // (and node-tests, with the former engine-node: every pull request, light or not; William, Dec 2 2026; and the
+    // census job, in seconds with no build, the same way: @sagebrush, Dec 3 2026)
+    // (and, since batch merging, Dec 7 2026, with no merge_group run behind it: the examples and web-browser jobs the
+    // pull request selects without light, and engine-cpython on its own paths; never engine-clippy)
+    const offRun = runSet(off, PR);
+    const affected = [...["examples", "examples-census", "web-browser"].filter((j) => offRun.has(j)), ...(on.engine_cpython === "true" ? ["engine-cpython"] : [])];
+    const want = [...(checks ? LIGHT : ["changes", "ci", "records", "size-gate"]), ...(off.wasm_build === "true" ? ["wasm-modules"] : []),
+      "node-tests", "census", ...affected].sort();
+    assert.deepEqual([...runSet(on, PR)].sort(), want, `${files.join()}: light runs checks, the size gate, the modules' build, the node suites and the affected examples, web-browser and engine-cpython jobs`);
+    assert.ok(!runSet(on, PR).has("engine-clippy"), `${files.join()}: light never runs engine-clippy`);
     assert.ok(runSet(off, PR).size > want.length, `${files.join()}: off, the full PR set`);
     // (the switch off, unset or anything but "true": exactly the outputs of no switch)
     for (const v of ["false", "1", "TRUE", ""]) assert.deepEqual(pr(files, { CI_PR_LIGHT: v }), { ...off }, `${files.join()}: CI_PR_LIGHT=${JSON.stringify(v)}`);
@@ -201,7 +216,10 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     assert.ok(runSet(on, PR).has("web-artifacts"), `${files.join()}: light keeps web-artifacts`);
     assert.ok(runSet(off, PR).has("web-artifacts"), `${files.join()}: not light, the full tier runs it as before`);
     const base = pr(files.filter((f) => f === "src/compile.ts").length ? ["src/compile.ts"] : ["design/x.md"], { CI_PR_LIGHT: "true" });
-    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-base", "size-gate"].includes(j)), [], `${files.join()}: nothing else beyond the light set`);
+    // (beyond it, only the affected examples, web-browser and engine-cpython jobs light keeps since batch merging, the
+    // ones the change selects without light)
+    const kept = (j) => ["examples", "examples-census", "web-browser", "engine-cpython"].includes(j) && runSet(off, PR).has(j);
+    assert.deepEqual([...runSet(on, PR)].filter((j) => !runSet(base, PR).has(j) && j !== "web-artifacts" && j !== "wasm-modules" && !["checks", "size-base", "size-gate"].includes(j) && !kept(j)), [], `${files.join()}: nothing else beyond the light set`);
     n += 4;
   }
   // (and a change outside them doesn't: the light set as before)

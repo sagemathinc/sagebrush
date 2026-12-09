@@ -1,0 +1,391 @@
+{
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: -1.72184794563858e361*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: -7.52316384526264e-37 + 1.54395514325390e-325*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 0.0625000000000000 + 2.47032822920623e-324*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 0.0625000000000000 + 2.47032822920623e-324*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #1": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 1.06443396562763e434 + 1.65775768045351e434*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 1.06443396562763e434 + 1.65775768045351e434*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #1": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 1.43171197843571e-393 - 1.04966814180736e-140*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 1.72184794563858e361 + 2.00040432986396e241*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 1.72184794563858e361 in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 2.00000000000000 + 1.23516411460312e-324*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 2.47032822920623e-324 in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 3.59538626972463e308 + 4.00000000000000*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 3.96352219093270e-348 - 6.17282007699970e-348*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 5.07595889754946e-435 in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 5.80771375621750e-362 in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 5.80771375621750e-362 in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #1": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 5.80771375621750e-362 in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #2": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 6.52530446799852e-55 + 2.00875142464325e-343*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber :: NotImplementedError: 7.52316384526264e-37 + 1.54395514325390e-325*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber.__pow__ :: raise TypeError(\"unsupported operand type(s) for ** or pow(): 'ComplexNumber' and 'str'\") #0": {
+  "class": "none",
+  "owner": "real/complex arithmetic",
+  "reason": "a type refusal or a route choice, not a resource limit: a string exponent is a TypeError, as Sage; a number past the doubles against a 53-bit number is computed in CC's 53-bit field (_cc_wide) instead of refused"
+ },
+ "lib/_sage_matrix.py :: ComplexNumber.log :: NotImplementedError: 230.258509299405 + 1.00000000000000e-400*I in CC, past the double range, is not available in sagebrush yet (CC holds doubles) #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: Matrix :: NotImplementedError: non-integral exponents not supported #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "the Matrix class's documentation of Sage's refusals (shapes that don't agree, non-integral powers): examples, not limits"
+ },
+ "lib/_sage_matrix.py :: Matrix :: NotImplementedError: non-integral exponents not supported #1": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "the Matrix class's documentation of Sage's refusals (shapes that don't agree, non-integral powers): examples, not limits"
+ },
+ "lib/_sage_matrix.py :: Matrix :: NotImplementedError: the given exponent is not supported #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "the Matrix class's documentation of Sage's refusals (shapes that don't agree, non-integral powers): examples, not limits"
+ },
+ "lib/_sage_matrix.py :: Matrix :: TypeError: unsupported operand parent(s) for *: 'Full MatrixSpace of 2 by 2 dense matrices over Rational Field' and 'Vector space of dimension 3 over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "the Matrix class's documentation of Sage's refusals (shapes that don't agree, non-integral powers): examples, not limits"
+ },
+ "lib/_sage_matrix.py :: Matrix :: TypeError: unsupported operand parent(s) for *: 'Vector space of dimension 3 over Rational Field' and 'Full MatrixSpace of 2 by 2 dense matrices over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "the Matrix class's documentation of Sage's refusals (shapes that don't agree, non-integral powers): examples, not limits"
+ },
+ "lib/_sage_matrix.py :: Matrix :: TypeError: unsupported operand parent(s) for +: 'Full MatrixSpace of 2 by 2 dense matrices over Rational Field' and 'Full MatrixSpace of 3 by 3 dense matrices over Rational Field' #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "the Matrix class's documentation of Sage's refusals (shapes that don't agree, non-integral powers): examples, not limits"
+ },
+ "lib/_sage_matrix.py :: Matrix.LLL :: NotImplementedError, one outside (1/4, 1] a ValueError (it was #0": {
+  "class": "coverage",
+  "owner": "matrices",
+  "reason": "the docstring of matrix.LLL(): a delta above 99/100 is not implemented (an unsupported parameter, not a cap)"
+ },
+ "lib/_sage_matrix.py :: Matrix.__getitem__ :: A 100000 x 100000 matrix needs about 80 GB, but Sagebrush has a fixed limit of about 33 MB for one matrix. #0": {
+  "class": "none",
+  "owner": "memory guards' message (item D)"
+ },
+ "lib/_sage_matrix.py :: Matrix.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
+  "class": "none",
+  "owner": "pcimc quick wins 3 (@sagebrush-sage2)",
+  "reason": "Sage's TypeError messages for products of a GF(q) vector with a rational or a non-ZZ matrix: matched words, no limit"
+ },
+ "lib/_sage_matrix.py :: Matrix.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #1": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Matrix.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #2": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Matrix.__rpow__ :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a number to a matrix power: Sage's own NotImplementedError for a non-integral exponent; refuses nothing for size"
+ },
+ "lib/_sage_matrix.py :: Matrix.__rtruediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (_sa().parent(other), self.parent())) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_matrix.py :: Matrix._finite :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, self.parent(), other.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError for a matrix over a finite field (or Z/n) with one over QQ or another ring that does not coerce into it, or of incompatible shapes (Sage's parent wording); the other was taken as a scalar entry by entry, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Matrix._integral_exponent :: raise NotImplementedError(\"non-integral exponents not supported\") #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's NotImplementedError for a matrix power with a non-integral exponent (the same message); it was truncated to an integer, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Matrix._integral_exponent :: raise NotImplementedError(\"the given exponent is not supported\") #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's NotImplementedError for a matrix power with a non-integral exponent (the same message); it was truncated to an integer, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Matrix._same_shape :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, self.parent(), other.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Matrix.eigenmatrix_right :: NotImplementedError: generalized eigenvector decomposition is implemented for RDF and CDF, but not for Rational Field #0": {
+  "class": "none",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "a doctest's expected output (Sage's refusal), not code"
+ },
+ "lib/_sage_matrix.py :: Matrix.hermite_form :: raise NotImplementedError(\"hermite_form(transformation=True) is implemented over QQ only in sagebrush yet\") #0": {
+  "class": "coverage",
+  "owner": "Sage kernel (@sagebrush-sage2)",
+  "reason": "hermite_form(transformation=True) over ZZ: the integer Hermite form's transformation is not computed yet (an unsupported option, not a cap)"
+ },
+ "lib/_sage_matrix.py :: Vector.__mul__ :: raise TypeError(\"unsupported operand parent(s) for *: '%s' and '%s'\" % (self.parent(), other.parent())) #0": {
+  "class": "none",
+  "owner": "Sage-mode matrices (shape and exponent checks)",
+  "reason": "Sage's TypeError for a sum, difference or product of matrices and vectors of incompatible shapes (Sage's parent wording); it was zipped or truncated, a wrong answer; refuses nothing Sage computes"
+ },
+ "lib/_sage_matrix.py :: Vector.__rpow__ :: raise TypeError(\"unsupported operand parent(s) for ^: '%s' and '%s'\" % (_sa().parent(b), self.parent())) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_matrix.py :: Vector.__rtruediv__ :: raise TypeError(\"unsupported operand parent(s) for /: '%s' and '%s'\" % (_sa().parent(other), self.parent())) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
+ },
+ "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_matrix.py :: _allocation_allowance :: return _heap_limit() // _HEAP_SHARE #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: \"\"\"list(obj), reading at most limit + 1 items.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: allowance = _allocation_allowance() if limit is None else None #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: def _bounded_list(obj, limit=None, what=\"entries\", total=None): #0": {
+  "class": "2",
+  "owner": "matrices/runtime memory",
+  "row": "inv-8"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: if len(obj) > limit: #0": {
+  "class": "2",
+  "owner": "matrices/runtime memory",
+  "row": "inv-8"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: if len(out) > limit: #0": {
+  "class": "2",
+  "owner": "matrices/runtime memory",
+  "row": "inv-8"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: if limit is None: #0": {
+  "class": "2",
+  "owner": "matrices/runtime memory",
+  "row": "inv-8"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: limit = allowance // _SLOT_BYTES #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: out = list(itertools.islice(iter(obj), limit + 1)) #0": {
+  "class": "2",
+  "owner": "matrices/runtime memory",
+  "row": "inv-8"
+ },
+ "lib/_sage_matrix.py :: _bounded_list :: total = limit #0": {
+  "class": "2",
+  "owner": "matrices/runtime memory",
+  "row": "inv-8"
+ },
+ "lib/_sage_matrix.py :: _bounded_list.too_long :: _check_allocation(\"A list of %s\" % what, (limit + 1) * _SLOT_BYTES, #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_matrix.py :: _bounded_rows :: \"\"\"Read rows within the allocation budget, letting a scalar be a row.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _bounded_rows :: def _bounded_rows(rows, limit=None): #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _bounded_rows :: return _matrix_rows_read(rows, limit, True) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _cc_slow :: MP complex field: a ComplexNumber, or NotImplementedError past the #0": {
+  "class": "coverage",
+  "owner": "Sage kernel",
+  "reason": "a docstring's words or a doctest's expected output for that refusal of a CC value past the doubles, not a cap"
+ },
+ "lib/_sage_matrix.py :: _dimensions :: if max(m, n) > _sys.maxsize: #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_data :: entries = _bounded_list(chain((first,), items), limit) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_data :: limit = m if _is_matrix_row(first) else max(m * n, m) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: allowance = _allocation_allowance() if limit is None else None #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "matrices (constructor allocation)",
+  "reason": "matrix/vector construction admitted against the heap share, no fixed cap"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: def _matrix_rows_read(rows, limit, loose): #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: if limit is not None: #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: r = _bounded_list(r, limit - used, total=limit) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _matrix_rows_read :: rows = _bounded_list(rows, limit, \"rows\") #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _read_key :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "refuses nothing Sage accepts: a rational matrix index truncated past a C long, then a C int, raises the OverflowError Sage 10.10 raises there"
+ },
+ "lib/_sage_matrix.py :: _read_key :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "refuses nothing Sage accepts: a rational matrix index truncated past a C long, then a C int, raises the OverflowError Sage 10.10 raises there"
+ },
+ "lib/_sage_matrix.py :: _read_rows :: \"\"\"Read iterable rows within the allocation budget.\"\"\" #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ },
+ "lib/_sage_matrix.py :: _read_rows :: def _read_rows(rows, limit=None): #0": {
+  "class": "2",
+  "owner": "matrices/runtime memory",
+  "row": "inv-8"
+ },
+ "lib/_sage_matrix.py :: _read_rows :: return _matrix_rows_read(rows, limit, False) #0": {
+  "class": "none",
+  "owner": "matrices (constructor allocation)",
+  "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
+ }
+}

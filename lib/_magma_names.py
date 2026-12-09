@@ -996,3 +996,28 @@ pPowerTorsion pPrimaryComponent pPrimaryInvariants pQuotient pQuotientProcess pR
 pSelmerGroup pSignature pSubalgebra qCoverDescent qCoverPartialDescent qEigenform qExpansion
 qExpansionBasis qExpansionExpressions qExpansionsOfGenerators qIntegralBasis
 """
+
+
+# Intrinsics of Magma 2.18 that the Handbook's index lacks, found in its
+# worked examples: each checked as a black box (Type(X) is Intrinsic there).
+EXTRA = """
+Add BinomialToricEmbedding CGOPlus CharacterField DecomposeExteriorPower DecomposeTensorProduct
+DelPezzoSurface DimensionOfHighestWeightModule EllipticFactors Equation FundamentalVolume GHom
+HasIntegralPoint HirzebruchSurface IdentityMatrix IntersectionPoints IrreducibleComponents IsEqual
+IsInnerAutomorphism IsNonSingular IsPolytope IsRestrictedLieAlgebra IsToralSubalgebra MapToMatrix
+MinimalPrimeComponents MinimalTwist ModularSymbolsH ModuleMaps Monoid Mult
+NormalSubgroupRandomElement NumberOfK3Surfaces Numeration OrderedGenerators PicardGaloisModule
+PolytopeSmoothFanoDim3 PowerStructure PseudoMordellWeilGroup RandomConjugate RandomPlaneCurve
+RationalFunctions RationalScroll RecogniseSL2 ReeRecognition ReflectionTable
+SetDefaultRealFieldPrecision SingularPointsOverSplittingField Strings Subcomplex
+SuzukiPermutationRepresentation SuzukiRecognition SwapExtension Tensor UpperHalfPlaneWithCusps
+VerifyMinimumWeightLowerBound VertexFacetHeightMatrix VertexLabel Volume X0NQuotient
+"""
+
+# Magma 2.18's type names (categories) used in the Handbook's worked examples
+# that Sagebrush doesn't have (Type(X) is Cat there): a use is refused in
+# words, not as an undeclared identifier.
+TYPES = """
+CrvEll FldAb GrpElt GrpFP GrpFPCox GrpGPC GrpMat GrpPC GrpPermCox JacHyp Mod NFSProc Plane
+RngDiffElt SetCart
+"""

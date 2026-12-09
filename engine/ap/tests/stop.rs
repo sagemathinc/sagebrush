@@ -88,7 +88,7 @@ fn ap_kernels_stop_everywhere_and_change_nothing_otherwise() {
     assert_eq!(counts[1], 1270607, "one check per prime");
     // (wall time, generous for a loaded CI runner: without the checks the whole
     // call, about 0.2 s natively here, went unchecked)
-    assert!(gap < 50.0 && poll < 100.0, "gap {gap:.2} ms, poll gap {poll:.2} ms");
+    assert!(gap < 250.0 && poll < 250.0, "gap {gap:.2} ms, poll gap {poll:.2} ms");
 
     // 3. Stop in each phase of each entry point; the next call works.
     stops_in("ap.sieve", || aplist(&e, 20_000_000));
@@ -98,10 +98,12 @@ fn ap_kernels_stop_everywhere_and_change_nothing_otherwise() {
 
     // 4. moments(2e8): the sieve alone, traced (a 100 MB sieve), then a Stop
     // early in moments' sieve and one in its loop.
+    // (gaps of 3-9 ms on an idle machine; a loaded runner took 68 ms (run 47898726215): the bound is the other crates'
+    // 250 ms, and the check counts, exact, pin how often the kernels check)
     let (_, counts, gap, poll) = traced(&["ap.sieve"], || primes_up_to(200_000_000));
     eprintln!("primes_up_to(2e8): {} checks; longest gap {gap:.2} ms, poll gap {poll:.2} ms", counts[0]);
     assert_eq!(counts[0], 5763, "the sieve's checks for n = 2e8 (derived as for 2e7)");
-    assert!(gap < 50.0 && poll < 100.0, "sieve(2e8): gap {gap:.2} ms, poll gap {poll:.2} ms");
+    assert!(gap < 250.0 && poll < 250.0, "sieve(2e8): gap {gap:.2} ms, poll gap {poll:.2} ms");
     let (stopped, at) = stop_at(counts[0] as u64 / 2, || moments(&e, 200_000_000, 4));
     assert!(stopped && at == "ap.sieve", "moments(2e8) stopped in its sieve ({at})");
     stops_in("ap.moments", || moments(&e, 2_000_000, 4));

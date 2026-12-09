@@ -6,8 +6,8 @@
 // nothing.  Every name passes, in order: the chapter-name rule (D2, with its reason code), the extension (once),
 // normPath (D3), the folder's containment (D4), the entry's kind (D5); each refusal names which.
 import type { Workspace, Entry } from "./api";
-import { join, nameOf, parentOf } from "./paths";
-import { resolveIn } from "./book-names";
+import { join, nameOf } from "./paths";
+import { bookFolderOf, resolveIn } from "./book-names";
 import { isMystHead, HEAD_BYTES, TEXT } from "../notebook/myst-head.js";
 import { convertCopy, findCopy, sha256Hex } from "./upload";
 
@@ -52,11 +52,15 @@ export function bookAccess(host: BookHost) {
     const path = await w.pathOf("notebook", ref).catch(() => undefined);
     const b0 = { gen, ws: w, ref, root: "", self: "" };
     if (!path || !live(b0)) return null;
-    const root = parentOf(path);
-    const listed = await w.list(root).catch(() => [] as Entry[]);
-    if (!live(b0)) return null;
-    if (!listed.some((e) => e.path === join(root, "_toc.yml") && e.kind === "file")) return null;
-    return makeCap({ gen, ws: w, ref, root, self: nameOf(path) });
+    // (its folder's _toc.yml, else the nearest above it: a chapter may sit in a subfolder of its book)
+    const found = await bookFolderOf(path, async (root) => {
+      const listed = await w.list(root).catch(() => [] as Entry[]);
+      // (another document opened meanwhile: no more listings for this one)
+      if (!live(b0)) return null;
+      return listed.some((e) => e.path === join(root, "_toc.yml") && e.kind === "file");
+    });
+    if (!found || !live(b0)) return null;
+    return makeCap({ gen, ws: w, ref, root: found.root, self: found.self });
   }
 
   function makeCap(b: Binding) {

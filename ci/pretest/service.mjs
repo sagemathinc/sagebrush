@@ -1,0 +1,510 @@
+// The pretest service (own CI, step 1, row 3; the shadow): passes over the repository's open PRs, measuring each new
+// head with the controller and posting its neutral `pretest` check.
+//
+//   node ci/pretest/controller.mjs      (no arguments: the controller VM's unit, as installed) passes forever, one at a
+//       time, PASS_GAP_MS apart, in /var/lib/pretest-ctl ($PRETEST_CTL_STATE instead, for a trial run); it posts only
+//       when ci/pretest/app.json names the App
+//   node ci/pretest/service.mjs --bare DIR --master-checkout DIR --out runs.jsonl [--max N] [the controller's other
+//       arguments: --shards K, --post --app-id N, --ledger FILE, ...]      one pass, by hand
+//
+// A PR is measured only when it is open, not a draft, against master, and its head is in this repository: a fork's
+// head never reaches our VMs (GitHub serves fork commits by SHA through refs/pull, so this is checked here, from the
+// PR, never from the commit).  Each head is checked again just before its run, since an earlier PR's run can take an
+// hour, and the controller measures it only if the PR still points at it.
+//
+// Which heads are done comes from the controller's own lines (--out): a head with a green, red or conflict line is
+// done; one whose lines are all infra or error is run again, at most MAX_TRIES times in all.
+//
+// While a PR or a train request is measured, the state directory holds `busy` (the controller's pid): ctl-1's deploy
+// (the GCP setup script's pretest-deploy) restarts the controller onto a new master only when it isn't marked, or
+// once the run is past its own budget (controller.mjs RUN_BUDGET_MIN, from its start in `busy-since`), so master
+// moving every few minutes doesn't cut every run short.  And at each start, before
+// its first pass, the service deletes the worker VMs an earlier process left: pretest-w-* VMs labeled as a worker of a
+// run this process doesn't own, created before it started (reapOrphans).
+//
+// Each pass first measures the merge train's open requests, the train/* branches (ci/pretest/train.mjs), each only
+// while GitHub's rules restrict who can push it; a request that can't be run as asked (its trailers, its base, a job
+// name) is done with its one infra line.  The PR list is read
+// anonymously from the public API (the repository is public); nothing here holds a GitHub credential.
+import { spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import * as C from "./controller.mjs";
+import * as G from "./github.mjs";
+import * as T from "./train.mjs";
+import { NAME, RUN_ID, SHARD } from "./vm.mjs";
+
+export const SAME_REPO = "sagemathinc/sagebrush";
+export const API = `https://api.github.com/repos/${SAME_REPO}`;
+export const MAX_TRIES = 2;
+const SHA = /^[0-9a-f]{40}$/;
+const FINAL = ["green", "red", "conflict"];
+
+// A PR the service may measure, from the API's own fields
+export function eligible(p) {
+  return Boolean(p) && p.state === "open" && p.draft === false && Number.isInteger(p.number) && p.number > 0 &&
+    p.base?.ref === "master" && p.base?.repo?.full_name === SAME_REPO && p.head?.repo?.full_name === SAME_REPO &&
+    SHA.test(String(p.head?.sha ?? ""));
+}
+
+// "pr:head" (a train's: "train:id:head") -> { final, tries }, from the controller's lines
+export function measured(text) {
+  const m = new Map();
+  for (const l of text.split("\n")) {
+    let r;
+    try { r = JSON.parse(l); } catch { continue; }
+    if (!r || !SHA.test(String(r.head ?? ""))) continue;
+    const train = typeof r.train === "string" && T.ID.test(r.train);
+    if (!train && !Number.isInteger(r.pr)) continue;
+    const k = train ? `train:${r.train}:${r.head}` : `${r.pr}:${r.head}`;
+    const e = m.get(k) ?? { final: false, tries: 0 };
+    // (a train's request that can't be run as asked won't run on a second try either)
+    // (a train whose check run GitHub never took isn't done: it's measured again, to complete one)
+    if (train && r.posted === false) e.tries++;
+    else if (FINAL.includes(r.outcome) || (train && String(r.why ?? "").startsWith("request: "))) e.final = true;
+    else e.tries++;
+    m.set(k, e);
+  }
+  return m;
+}
+
+// This pass's PRs: eligible, with a head not yet done, the most recently updated first, at most max
+export function pick(pulls, done, max) {
+  return pulls.filter(eligible)
+    .filter((p) => { const e = done.get(`${p.number}:${p.head.sha}`); return !e || (!e.final && e.tries < MAX_TRIES); })
+    .sort((x, y) => String(y.updated_at ?? "").localeCompare(String(x.updated_at ?? "")))
+    .slice(0, max);
+}
+
+const readDone = (a) => measured(existsSync(a.out) ? readFileSync(a.out, "utf8") : "");
+
+// (a failure that should stop the service longest wins: a refusal of rights (RIGHTS_GAP_MS) over any other: Codex #6)
+const RIGHTS = /refused a right/;
+const worse = (had, e) => (had == null || (RIGHTS.test(String(e?.message ?? e)) && !RIGHTS.test(String(had?.message ?? had))) ? e : had);
+// (a lane beyond the first starts only while the day's budget left covers every run in flight and the new one at their
+//  worst (8 workers for the 120-minute budget, at the dearest spot price, with disk): more lanes never overrun DAY_USD by
+//  more than one lane does: Codex #7)
+export const RUN_RESERVE_USD = 1.25;
+export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, budget = null, log = console.log, now = Date.now }) {
+  // (a deploy waiting for the run before: no new run until it's gone, so it isn't put off run after run)
+  const waiting = () => { const w = deployWaiting(dirname(a.out), now); if (w) log("service: a deploy of master is waiting: no new run until it's done"); return w; };
+  if (waiting()) return 0;
+  const done = readDone(a);
+  // (lanes: up to a.lanes PRs measured at once (1, the default: one after another, as before); each lane's run keeps its
+  //  own budget and cleanup; a new one starts only in a free lane, and none once a deploy waits or a run failed)
+  const lanes = Number.isInteger(a.lanes) && a.lanes >= 1 ? a.lanes : 1;
+  const active = new Set();
+  let ran = 0, failed = null;
+  // (no new train either once a lane failed: Codex #1)
+  const stop = () => failed != null || deployWaiting(dirname(a.out), now);
+  // (a failure looking at the trains is logged, never the end of the PRs' pass)
+  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log, waiting: stop }); } catch (e) { if (RIGHTS.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
+  const room = async () => {
+    if (active.size >= lanes) return false;
+    if (active.size === 0 || !budget) return true;
+    let left = 0;
+    try { left = await budget(); } catch { left = 0; }
+    return left >= (active.size + 1) * RUN_RESERVE_USD;
+  };
+  // (a free lane, or none in flight: the budget is read while runs may end, so the set is looked at again after the read,
+  //  and an empty one never waits (Promise.race of nothing never settles: Codex's final round on #6430))
+  const slot = async () => {
+    while (!failed && active.size) {
+      if (await room()) return;
+      if (!active.size) return;
+      await Promise.race(active);
+    }
+  };
+  let todo = [];
+  try {
+    if (trains) await trainsLook(done);
+    todo = pick(await list(), done, a.max);
+    for (const [i, p] of todo.entries()) {
+      if (failed || (i > 0 && waiting())) break;
+      // (a free lane first; then, before each PR after the first, the trains again: a PR's run can take an hour, and a
+      //  train shouldn't wait it out. With one lane, as before: the run before has ended)
+      await slot();
+      if (failed || (i > 0 && waiting())) break;
+      if (trains && i > 0) await trainsLook(readDone(a));
+      if (failed || (i > 0 && waiting())) break;
+      let now = null;
+      try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
+      // (a lane that failed while the head was re-read: nothing new starts: Codex #1)
+      if (failed) break;
+      if (!eligible(now) || now.head.sha !== p.head.sha) {
+        log(`PR ${p.number}: changed since this pass listed it: skipped`);
+        continue;
+      }
+      // (and right before it starts: a deploy that began waiting during the head's refresh still goes first)
+      if (waiting()) break;
+      // (measured: the controller wrote a line for it; a head that moved again before its fetch is skipped there)
+      const job = Promise.resolve().then(() => measure(p.number, p.head.sha))
+        .then((r) => { if (r) ran++; }, (e) => { failed = worse(failed, e); })
+        .finally(() => active.delete(job));
+      active.add(job);
+    }
+  } catch (e) {
+    failed = worse(failed, e);
+  } finally {
+    // (every lane's run ends before the pass does, a train's failure included: a pass never leaves a run behind: Codex #2)
+    await Promise.allSettled([...active]);
+  }
+  if (failed) throw failed;
+  log(`pass: ${todo.length} chosen, ${ran} measured`);
+  return ran;
+}
+
+// The train requests not yet done, in their turn for the rules budget below (turn), then by id; each run only while its
+// branch is guarded
+// (a train found unguarded isn't asked about again for UNGUARDED_TTL_MS: the anonymous API's 60 calls an hour are
+//  shared with the PR list. A guarded one is always asked again, just before it runs)
+export const UNGUARDED_TTL_MS = 30 * 60_000;
+const unguarded = new Map();
+// (when each train branch was first seen: a train's turn for the budget is the time it was last asked about, or first
+//  seen if never, oldest first, so new branches never starve an older one and an older one never starves a new one)
+const firstSeen = new Map();
+// (and the rules API is asked at most RULES_PER_HOUR times in any hour, however many train branches there are: a
+//  train over the budget waits for a later look)
+export const RULES_PER_HOUR = 10;
+const asks = [];
+// (the unguarded cache and the budget, emptied: a test's own clock starts fresh)
+export function resetRulesState() { unguarded.clear(); firstSeen.clear(); asks.length = 0; }
+// (a branch never asked about is a moment ahead of one asked when it was first seen)
+const turn = (id) => unguarded.get(id) ?? (firstSeen.get(id) ?? 0) - 1;
+export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now, waiting = () => false }) {
+  const listed = await trains();
+  // (branches gone since are forgotten)
+  for (const id of firstSeen.keys()) if (!listed.some((t) => t.id === id)) firstSeen.delete(id);
+  const todo = listed.filter((t) => { const e = done.get(`train:${t.id}:${t.head}`); return !e || (!e.final && e.tries < MAX_TRIES); })
+    .map((t) => (firstSeen.has(t.id) || firstSeen.set(t.id, now()), t))
+    .sort((x, y) => turn(x.id) - turn(y.id) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  for (const t of todo) {
+    const seen = unguarded.get(t.id);
+    if (seen != null && now() - seen < UNGUARDED_TTL_MS) continue;
+    while (asks.length && now() - asks[0] >= 60 * 60_000) asks.shift();
+    if (asks.length >= RULES_PER_HOUR) {
+      log(`train ${t.id}: the rules API's hourly budget is spent: looked at later`);
+      continue;
+    }
+    asks.push(now());
+    let ok = false;
+    try { ok = (await guard(t.id)) === true; } catch { /* (unreadable: not guarded) */ }
+    if (!ok) {
+      unguarded.set(t.id, now());
+      log(`train ${t.id}: no active rule restricts who can create and update train/${t.id}: not run`);
+      continue;
+    }
+    unguarded.delete(t.id);
+    // (a deploy waiting: no train starts, as no PR does)
+    if (waiting()) { log("service: a deploy of master is waiting: no new train until it's done"); break; }
+    await measureTrain(t);
+  }
+}
+
+// ---- the public API, anonymously
+async function getJson(url, f = fetch) {
+  const r = await f(url, { headers: { accept: "application/vnd.github+json", "user-agent": "sagebrush-pretest" } });
+  if (!r.ok) throw new Error(`GitHub API ${r.status}`);
+  return r.json();
+}
+export async function listOpen(f = fetch, pages = 3) {
+  const out = [];
+  for (let page = 1; page <= pages; page++) {
+    // (most recently updated first, as a pass picks: past the last page, only the least recently updated are left out)
+    const got = await getJson(`${API}/pulls?state=open&base=master&sort=updated&direction=desc&per_page=100&page=${page}`, f);
+    if (!Array.isArray(got)) throw new Error("GitHub API: not a list");
+    out.push(...got);
+    if (got.length < 100) break;
+  }
+  // (a PR updated between two page reads can be on both: once)
+  const seen = new Set();
+  return out.filter((p) => !seen.has(p?.number) && seen.add(p?.number));
+}
+export const getPull = (n, f = fetch) => getJson(`${API}/pulls/${n}`, f);
+
+// ---- the unit's mode: the controller VM's fixed paths, the App's number from ci/pretest/app.json (non-secret, in the
+// repository; absent: measured and written, never posted) with, optionally, its installation's number (any other is
+// refused), the KMS key's version (1 when absent) and "shadow": true (neutral checks; absent: success or failure, to
+// gate), and a pass every PASS_GAP_MS after the last one ended
+export const STATE = "/var/lib/pretest-ctl";
+export const PASS_GAP_MS = 10 * 60_000;
+export const RIGHTS_GAP_MS = 60 * 60_000;
+export const APP_FILE = new URL("./app.json", import.meta.url);
+export const MAX_LANES = 4;
+export function readApp(path = APP_FILE) {
+  let text;
+  try { text = readFileSync(path, "utf8"); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
+  // (each number judged by its JSON text, not the value it parses to: an array, a string, 0, a sign, an exponent or a
+  //  fraction, even one that rounds to an integer such as 1.0000000000000001, is refused: Codex on #4381)
+  // (the sources by holder, so a nested object's field can't stand in for a top-level one)
+  const sources = new Map();
+  let j;
+  try {
+    j = JSON.parse(text, function (k, v, c) {
+      if (!sources.has(this)) sources.set(this, Object.create(null));
+      sources.get(this)[k] = c?.source;
+      return v;
+    });
+  } catch { throw new Error("ci/pretest/app.json isn't JSON"); }
+  if (j === null || typeof j !== "object" || Array.isArray(j)) throw new Error("ci/pretest/app.json isn't an object");
+  const src = sources.get(j) ?? Object.create(null);
+  const num = (k, max) => typeof src[k] === "string" && /^[1-9][0-9]*$/.test(src[k]) && Number(src[k]) <= max;
+  if (!num("app_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: app_id isn't the App's number");
+  if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
+  if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
+  if (j.shadow !== undefined && typeof j.shadow !== "boolean") throw new Error("ci/pretest/app.json: shadow isn't true or false");
+  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of vm.mjs's 32 workers)
+  if (j.lanes !== undefined && !(num("lanes", MAX_LANES))) throw new Error(`ci/pretest/app.json: lanes isn't 1 to ${MAX_LANES}`);
+  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version), shadow: j.shadow === true, lanes: j.lanes === undefined ? 1 : Number(src.lanes) };
+}
+export function unitArgs(app, state = STATE) {
+  return { ...unitArgsOnly(app, state), lanes: app?.lanes ?? 1 };
+}
+function unitArgsOnly(app, state) {
+  return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
+    "--ledger", join(state, "ledger.jsonl"),
+    ...(app ? ["--post", "--app-id", app.appId, "--kms-key-version", String(app.kmsKeyVersion ?? 1), ...(app.installationId ? ["--installation-id", app.installationId] : []), ...(app.shadow === true ? ["--shadow"] : [])] : [])]);
+}
+// (the bare repository and master's checkout, made empty the first time: the controller fetches into both)
+export function ensureRepos(a) {
+  for (const [dir, bare] of [[a.bare, true], [a.masterCheckout, false]]) {
+    if (existsSync(join(dir, bare ? "HEAD" : ".git"))) continue;
+    mkdirSync(dir, { recursive: true });
+    const r = spawnSync("git", ["init", "-q", ...(bare ? ["--bare"] : []), dir], { encoding: "utf8" });
+    if (r.status !== 0) throw new Error(`git init ${dir} failed`);
+  }
+}
+// Passes, one at a time: a failed pass is logged and the next one comes as usual, except after GCP refused the
+// controller a right (the project isn't as set up), when the next waits RIGHTS_GAP_MS for a person to look
+export async function serve(a, deps, { sleep, passes = Infinity, log = console.log }) {
+  for (let i = 0; i < passes; i++) {
+    let gap = PASS_GAP_MS;
+    try {
+      await pass(a, { ...deps, log });
+    } catch (e) {
+      // (500: a refusal of rights carries GCP's own words, clipped at 300 by the controller)
+      const why = String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 500);
+      log(`service: the pass failed: ${why}`);
+      if (/refused a right/.test(why)) gap = RIGHTS_GAP_MS;
+    }
+    if (i + 1 < passes) await gapWithTrains(a, deps, { sleep, gap, log });
+  }
+}
+// The gap between passes, with the train requests looked at every TRAIN_POLL_MS (git ls-remote; the API only for a
+// new request's rules), so a train waits minutes, not a pass
+export const TRAIN_POLL_MS = 2 * 60_000;
+export async function gapWithTrains(a, deps, { sleep, gap, log }) {
+  // (no trains in the rights cooldown: nothing starts until a person has looked)
+  if (!deps.trains || gap >= RIGHTS_GAP_MS) return sleep(gap);
+  for (let left = gap; left > 0; left -= TRAIN_POLL_MS) {
+    await sleep(Math.min(left, TRAIN_POLL_MS));
+    if (deployWaiting(dirname(a.out))) continue;
+    try {
+      await passTrains(readDone(a), { ...deps, log, waiting: () => deployWaiting(dirname(a.out)) });
+    } catch (e) {
+      log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
+      if (/refused a right/.test(String(e?.message ?? e))) return sleep(RIGHTS_GAP_MS);
+    }
+  }
+}
+
+// ---- a deploy waiting: pretest-deploy (the GCP setup script, part 9) leaves `deploy-pending` in the state directory
+// while it defers to a run, and removes it when it deploys.  While it's there, no new run starts (a PR's or a
+// train's), so the deploy goes in the gap after the run in flight (@sagebrush, Dec 8: a pending deploy waits for the
+// run to end; the deploys pending meanwhile are one, of master's newest commit).  Believed only as a regular file,
+// never a link, and only DEPLOY_PENDING_MS from its last change: a deploy that stopped looking can't stop the runs.
+export const DEPLOY_PENDING = "deploy-pending";
+export const DEPLOY_PENDING_MS = 15 * 60_000;
+export function deployWaiting(state, now = Date.now) {
+  try {
+    const st = lstatSync(join(state, DEPLOY_PENDING));
+    // (only one touched in the last DEPLOY_PENDING_MS, a minute of clock skew allowed: a marker dated in the future is
+    //  no marker, so it can't hold runs back indefinitely)
+    const age = now() - st.mtimeMs;
+    return st.isFile() && age < DEPLOY_PENDING_MS && age > -60_000;
+  } catch {
+    return false;
+  }
+}
+
+// ---- a run in flight, marked for the deploy: `busy` in the state directory holds this process's pid while f runs
+// (pretest-deploy believes it only while that pid is the controller unit's own, so a marker left by a dead process
+// defers nothing), and `busy-since` the run's start in Unix seconds: the deploy waits for a run only within the run's
+// own budget (controller.mjs RUN_BUDGET_MIN), counted from that start, never from the first deferral (@sagebrush,
+// Dec 8).  (busy stays the pid alone, so a deploy that reads only it works as before)
+export const BUSY = "busy";
+export const BUSY_SINCE = "busy-since";
+// (f also gets the start on the budget's clock (steady: C.steadyNow), read at the same moment, for the controller's
+//  deadline: Codex on #6305)
+// (with lanes, several runs at once: busy stays while any is in flight, and busy-since is the NEWEST run's start, so
+//  the deploy's wait (140 min from busy-since) covers every run's own 120-minute budget: a deploy never reaps a run
+//  within its budget (@sagebrush, Dec 8); gone when the last one ends)
+const inFlight = new Map();
+// (each marker written whole, through a temporary file and a rename, so a reader never sees it empty: Codex #4)
+const writeWhole = (f, text) => {
+  const t = `${f}.tmp-${process.pid}`;
+  writeFileSync(t, text, { mode: 0o644 });
+  // (a rename that fails leaves no temporary file behind: Codex's final round on #6430)
+  try { renameSync(t, f); } catch (e) { rmSync(t, { force: true }); throw e; }
+};
+export async function marked(state, f, { pid = process.pid, now = Date.now, steady = C.steadyNow } = {}) {
+  const p = join(state, BUSY), q = join(state, BUSY_SINCE);
+  const started = now(), budgetStart = steady();
+  const runs = inFlight.get(state) ?? new Map();
+  const me = Symbol("run");
+  const write = () => {
+    writeWhole(q, `${Math.floor(Math.max(...runs.values()) / 1000)}\n`);
+    writeWhole(p, `${pid}\n`);
+  };
+  const clear = () => {
+    runs.delete(me);
+    if (runs.size) { try { write(); } catch { /* (the runs in flight keep the markers they had) */ } return; }
+    inFlight.delete(state);
+    // (each removed on its own, busy-since first: one that can't be removed (busy made a directory) never keeps the other)
+    for (const f of [q, p]) { try { rmSync(f, { force: true }); } catch { /* (left: the deploy reads busy only with the unit's pid) */ } }
+  };
+  inFlight.set(state, runs);
+  runs.set(me, started);
+  // (a marker that couldn't be written: this run isn't tracked, and nothing of it stays behind: Codex #5)
+  try { write(); } catch (e) { clear(); throw e; }
+  try {
+    // (f gets the run's start, so the controller's budget counts from the same moment as the deploy's wait)
+    return await f(started, budgetStart);
+  } finally {
+    clear();
+  }
+}
+// (one at a time: the lanes' shared steps (the preflight, a PR's fetch, merge and plan, a whole train) run under it)
+export function lock() {
+  let tail = Promise.resolve();
+  return (fn) => {
+    const next = tail.then(() => fn());
+    tail = next.then(() => {}, () => {});
+    return next;
+  };
+}
+
+// ---- the workers an earlier process left: a restart (a deploy, a crash) drops the runs in flight, but their VMs run
+// on until GCP's lifetime limit.  Deleted here: only a VM vm.live() lists (named pretest-w-*), labeled purpose
+// pretest-worker with a run id whose name it carries (pretest-w-<run>-<shard>), of a run not in `own`, and created
+// before `started`; never one without a creation time.  Each is logged, and recorded with its reason (record: a line
+// for runs.jsonl, which the service's own reading skips, as it has no head); a failed delete is logged and left to the
+// lifetime limit.  -> the names deleted
+export const REAP_CONFIRM_TRIES = 6;
+export const REAP_CONFIRM_MS = 10_000;
+export async function reapOrphans(vm, { started, own = new Set(), log = console.log, record = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  if (!Number.isFinite(started)) throw new Error("reapOrphans needs the process's start time");
+  const gone = [], deleted = [];
+  for (const v of await vm.live()) {
+    const run = String(v.labels?.run ?? "");
+    const shard = v.name.startsWith(`pretest-w-${run}-`) ? v.name.slice(`pretest-w-${run}-`.length) : "";
+    if (!NAME.test(v.name) || v.labels?.purpose !== "pretest-worker" || !RUN_ID.test(run) || !SHARD.test(shard)) continue;
+    if (own.has(run) || !Number.isFinite(v.created) || v.created >= started) continue;
+    try {
+      await vm.destroy(v.name);
+      deleted.push({ name: v.name, run, created: v.created });
+    } catch (e) {
+      log(`reap: ${v.name} (run ${run}): the delete failed, left to its lifetime limit: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`);
+    }
+  }
+  // (a delete is believed only once the VM is gone from the listing: an operation that ended in an error, or a VM still
+  //  there, isn't a reap, and gets no record)
+  // (a delete may still be running (a PENDING operation): the listing is read again, REAP_CONFIRM_MS apart, until
+  //  every deleted VM is gone or REAP_CONFIRM_TRIES readings are done; only a reading that answered counts)
+  let still = null;
+  for (let i = 0; deleted.length && i < REAP_CONFIRM_TRIES; i++) {
+    if (i) await sleep(REAP_CONFIRM_MS);
+    try { still = new Set((await vm.live()).map((v) => v.name)); } catch { continue; }
+    if (deleted.every((d) => !still.has(d.name))) break;
+  }
+  for (const d of deleted) {
+    if (still == null || still.has(d.name)) {
+      log(`reap: ${d.name} (run ${d.run}): the delete returned, but ${still == null ? "the listing couldn't be read to confirm it" : "it's still listed"}: left to its lifetime limit`);
+      continue;
+    }
+    gone.push(d.name);
+    log(`reap: ${d.name} (run ${d.run}, created ${new Date(d.created).toISOString()}, before this process): deleted`);
+    try { record({ v: 1, event: "reap", vm: d.name, run: d.run, created: new Date(d.created).toISOString(), at: new Date(now()).toISOString(), why: "left by an earlier process" }); } catch { /* (a record never costs the reap) */ }
+  }
+  return gone;
+}
+
+// The live dependencies: the API, and the controller measuring one PR at the head chosen; each measurement marked busy
+export async function deps(a, { started = Date.now() } = {}) {
+  const { vm, post, check } = await C.wire(a);
+  const state = dirname(a.out);
+  // (run ids, the run's start and busy-since on the wall clock; only the budget runs on the steady clock (controller.mjs
+  //  steadyNow), so a wall-clock step can't stretch a run and the deploy's wall-clock reading of busy-since stays exact)
+  // (lanes: the preflight and each PR's fetch, merge and plan one at a time (they share the bare repository, master's
+  //  checkout and the preflight VM's name), and a train whole, under the one lock; the shards run side by side)
+  const prep = lock();
+  const measure = (pr, head) => marked(state, async (started, budgetStart) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
+  return {
+    list: () => listOpen(), get: (n) => getPull(n), measure,
+    // (the day's budget left, for a lane beyond the first)
+    budget: async () => (await vm.capacity()).dayUsdLeft,
+    trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
+    measureTrain: (t) => prep(() => marked(state, (started, budgetStart) => T.measureTrain({ ...a, runStarted: started, budgetNow: C.steadyNow, budgetStart }, vm, t, { check, text: G.trainCheck }))),
+    // (at the unit's start no run is this process's own yet)
+    reap: (log) => reapOrphans(vm, { started, log, record: (o) => appendFileSync(a.out, JSON.stringify(o) + "\n") }),
+  };
+}
+
+// The installed unit's start (controller.mjs with no arguments): its arguments, its repositories, then passes forever.
+// (state: $PRETEST_CTL_STATE for a trial run, made absolute; the parts are arguments so a test can drive it)
+export async function unit({ state = process.env.PRETEST_CTL_STATE || STATE, app = readApp, makeDeps = deps, run = serve, sleep, log = console.log, now = Date.now } = {}) {
+  const started = now();
+  const a = unitArgs(app(), resolve(state));
+  log(`controller: the service, ${a.post ? `posting as App ${a.appId}${a.shadow ? " (shadow: neutral)" : " (gating: success or failure)"}` : "not posting (no ci/pretest/app.json)"}`);
+  ensureRepos(a);
+  // (a marker an earlier process left: nothing of this one is in flight yet)
+  rmSync(join(dirname(a.out), BUSY), { force: true });
+  rmSync(join(dirname(a.out), BUSY_SINCE), { force: true });
+  const d = await makeDeps(a, { started });
+  // (the earlier process's workers, before this one starts any; a failed look is logged, never the end of the service)
+  if (d.reap) {
+    try { await d.reap(log); } catch (e) { log(`reap: the look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
+  }
+  await run(a, d, { sleep, log });
+}
+
+export function parseArgs(argv) {
+  let max = 4;
+  const rest = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--max" && i + 1 < argv.length) max = Number(argv[++i]);
+    else if (argv[i] === "--prs") throw new Error("--prs is the service's to choose");
+    else rest.push(argv[i]);
+  }
+  if (!Number.isInteger(max) || max < 1 || max > 50) throw new Error("--max is 1 to 50");
+  const a = C.parseArgs([...rest, "--prs", "1"]);
+  delete a.prs;
+  return { ...a, max };
+}
+
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
+};
+if (isMain()) {
+  let a;
+  try {
+    a = parseArgs(process.argv.slice(2));
+  } catch (e) {
+    console.error(`service: ${e.message}`);
+    process.exit(2);
+  }
+  try {
+    ensureRepos(a);
+    await pass(a, await deps(a));
+  } catch (e) {
+    console.error(`service: ${e.message}`);
+    process.exit(1);
+  }
+}

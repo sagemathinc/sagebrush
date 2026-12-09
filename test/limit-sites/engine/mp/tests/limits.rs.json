@@ -1,0 +1,62 @@
+{
+ "engine/mp/tests/limits.rs ::  :: use sagebrush_mp::nat::{set_max_limbs, Nat}; #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: a_precision_no_limit_admits_is_refused_promptly :: assert!(got >= 0 || got == code::LIMIT, \"op {}: {}\", o, got); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: a_precision_no_limit_admits_is_refused_promptly :: fn a_precision_no_limit_admits_is_refused_promptly() { #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: a_precision_no_limit_admits_is_refused_promptly :: set_max_limbs(1 << 16); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: a_precision_no_limit_admits_is_refused_promptly :: set_max_limbs(1 << 22); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: refused_part_way_every_operation_ends_cleanly :: assert!(got >= 0 || got == code::LIMIT, \"op {} at {} limbs: {}\", o, limit, got); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: refused_part_way_every_operation_ends_cleanly :: assert!(t.elapsed().as_secs() < 5, \"op {} at {} limbs: {:?}\", o, limit, t.elapsed()); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: refused_part_way_every_operation_ends_cleanly :: eprintln!(\"op {} limit {}\", o, limit); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: refused_part_way_every_operation_ends_cleanly :: for limit in [0usize, 1, 2, 3, 5, 8, 13, 21, 40, 80] { #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: refused_part_way_every_operation_ends_cleanly :: set_max_limbs(1 << 22); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: refused_part_way_every_operation_ends_cleanly :: set_max_limbs(1 << 22); #1": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ },
+ "engine/mp/tests/limits.rs :: refused_part_way_every_operation_ends_cleanly :: set_max_limbs(limit); #0": {
+  "class": "none",
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "a test, a cache's size bound or a saturation: refuses nothing"
+ }
+}

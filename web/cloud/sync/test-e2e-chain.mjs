@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
-import { createHash, createHmac } from "node:crypto";
+import { createHash } from "node:crypto";
 import { dispatch } from "../../miniflare-dispatch.mjs";
 import { migrate } from "./test-harness.mjs";
 import { useCrypto, webCrypto } from "../../workspace/fleet/core/index.mjs";
@@ -44,10 +44,9 @@ async function section(name, fn, ms = 120_000) {
 const hashOf = (id) => createHash("sha256").update("sagebrush-account\n" + id).digest("hex");
 const e2eIdOf = (id) => idOfBytes(Uint8Array.from(Buffer.from(hashOf(id).slice(0, 32), "hex")));
 const text = (b) => new TextDecoder().decode(b);
-const PURGE_KEY = "purge-key";
 const A = "e2e2e2e2-0001-4e2e-8e2e-e2e2e2e2e201"; // the main account
 const B = "e2e2e2e2-0002-4e2e-8e2e-e2e2e2e2e202"; // another account
-const P = "e2e2e2e2-0003-4e2e-8e2e-e2e2e2e2e203"; // a sync-data purge, then a CoCalc purge
+const P = "e2e2e2e2-0003-4e2e-8e2e-e2e2e2e2e203"; // a sync-data purge, then an account purge (kind admin, as CoCalc's removed signed purge made it)
 const M = "e2e2e2e2-0004-4e2e-8e2e-e2e2e2e2e204"; // the mailbox
 const R = "e2e2e2e2-0005-4e2e-8e2e-e2e2e2e2e205"; // read-only
 const C = "e2e2e2e2-0006-4e2e-8e2e-e2e2e2e2e206"; // the length bound
@@ -66,21 +65,23 @@ const G = "e2e2e2e2-0012-4e2e-8e2e-e2e2e2e2e212"; // a provisioned GPU machine (
 const SITE = "https://sagebrush.test";
 const script = execFileSync("bun", ["build", join(here, "test-entry.ts"), "--format", "esm", "--target", "browser", "--external", "cloudflare:workers"], { encoding: "utf8" });
 const base = { modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"] };
-const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", COCALC_ORIGIN: "https://cocalc.test", COCALC_CLIENT_SECRET: "client-secret", PURGE_KEY, LIMITS_KEY: "limits-key" };
+const shareBindings = { SESSION_KEY: "session-key", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" };
+// (every account's plan, from the test entry's plan seam: the test_plans table, written below)
 const plan = { storage_bytes: 1 << 30, max_file_bytes: 1 << 20, sync: { enabled: true, version_bytes: 1 << 20, read_bytes_per_day: 1 << 30 } };
-const cocalc = async () => Response.json(plan);
 const objects = { SYNC_ACCOUNT: { className: "SyncAccount", useSQLite: true }, SYNC_DOC: { className: "SyncDoc", useSQLite: true } };
-const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ADMIN_LIMIT: { namespace_id: "7" + id, simple: { limit: 1_000_000, period: 60 } } });
+const ratelimits = (id) => ({ SYNC_PREAUTH: { namespace_id: id, simple: { limit: 1_000_000, period: 60 } }, SYNC_INGRESS_IP: { namespace_id: "8" + id, simple: { limit: 1_000_000, period: 60 } }, SYNC_ACCOUNT_INGRESS: { namespace_id: "9" + id, simple: { limit: 1_000_000, period: 60 } } });
 const listed = [A, B, P, M, R, C, U, X, Y, Z, V, K1, K2, K3, O, Q, K4, G].join(",");
 const mf = new Miniflare(convertV4MiniflareOptions({
   workers: [
-    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], outboundService: cocalc, ratelimits: ratelimits("4101") },
-    { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], outboundService: cocalc, ratelimits: ratelimits("4102") },
+    { ...base, name: "on", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_E2E: "1", SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["sagebrush.test/*"], ratelimits: ratelimits("4101") },
+    { ...base, name: "off", bindings: { ...shareBindings, SYNC_ACCOUNTS: listed, SYNC_TEST_PIN_MS: "1000" }, durableObjects: objects, routes: ["off.test/*"], ratelimits: ratelimits("4102") },
   ],
 }));
 const db = await mf.getD1Database("SHARE_DB", "on");
 // (this repository's copy: sharing's migrations as every suite here applies them, both directories, test-harness.mjs)
 await migrate(db);
+await db.prepare("CREATE TABLE test_plans (account_id TEXT PRIMARY KEY, plan TEXT, held INTEGER NOT NULL DEFAULT 0)").run();
+for (const a of listed.split(",")) await db.prepare("INSERT INTO test_plans (account_id, plan) VALUES (?1, ?2)").bind(a, JSON.stringify(plan)).run();
 const at = (origin, path, init = {}) => dispatch(mf, origin + path, { redirect: "manual", ...init });
 async function signIn(id, origin = SITE) {
   const r = await at(origin, "/auth/dev", { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify({ token: "dev-token", account_id: id }) });
@@ -110,11 +111,6 @@ async function until(f, ms = 15_000) {
   }
   return false;
 }
-const signedPost = (key, path, body, ts = Math.floor(Date.now() / 1000)) => at(SITE, path, {
-  method: "POST",
-  headers: { "content-type": "application/json", "content-length": String(Buffer.byteLength(body)), "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": "sha256=" + createHmac("sha256", key).update(`${ts}\nPOST\n${path}\n${body}`).digest("hex") },
-  body,
-});
 
 // ---- a device's side, with the E2E core
 const AUD = "https://dev.sagebrush.space";
@@ -146,7 +142,7 @@ function account(id) {
   };
   W.genesis = async () => {
     const d = await W.device("laptop");
-    const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const ep = await W.epoch(null);
     const entry = await E.sealEntry(d.signer, E.nextBody(null, ctx, "genesis", { device: d.rec, recovery: { sign: b64(rk.sign.raw), kem: b64(rk.kem.publicRaw) }, epoch: ep.epoch }), d.sign, { recovery: rk.sign });
     const p = await W.pack(null, entry, d, [{ kind: "device", id: d.id }, { kind: "recovery", id: ctx.account }], ep.S, 0);
@@ -176,7 +172,7 @@ function account(id) {
   };
   W.recover = async (state) => {
     const nd = await W.device("new laptop");
-    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const ep = await W.epoch(state);
     const body = E.nextBody(state, ctx, "recover", { device: nd.rec, recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, epoch: ep.epoch });
     const entry = await E.sealEntry(E.recoverySigner(ctx.account, W.rk.sign), body, W.rk.sign, { device: nd.sign, recovery: rk2.sign });
@@ -190,7 +186,7 @@ function account(id) {
    * epoch; wrappers to the new device and the new recovery key, made by the new device. */
   W.reset = async (state, opts = {}) => {
     const nd = await W.device("recovered");
-    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account);
+    const rk2 = await E.recoveryKeys(E.newRecoverySeed(), ctx.account, ctx.aud);
     const generation = newId();
     W.nextGeneration = generation;
     const ep = await W.epoch(state);
@@ -320,7 +316,7 @@ await section("concurrency and restart", async () => {
   const k2 = await answer(await get(sA, A, "/api/sync/v1/e2e/keyring/2"));
   ok(k1again.status === 200 && k2.prev_ring === createHash("sha256").update(Buffer.from(k1again.keyring, "base64url")).digest("base64url"), "the earlier epoch's keyring is served, and the next one names its hash");
   // (replacing the recovery code: its new wrapper replaces the old key's, for the same recipient)
-  const rk2 = await E.recoveryKeys(E.newRecoverySeed(), WA.ctx.account);
+  const rk2 = await E.recoveryKeys(E.newRecoverySeed(), WA.ctx.account, WA.ctx.aud);
   const draft = E.nextBody(stA, WA.ctx, "replace-recovery", { recovery: { sign: b64(rk2.sign.raw), kem: b64(rk2.kem.publicRaw) }, pop: null });
   const pre = await E.preEntryHash(draft);
   const chg = await E.challenge(hpke, rk2.kem.publicRaw, pre);
@@ -457,7 +453,7 @@ await section("a reset: recovery at the hard bound, compacting the chain", async
   const same = async () => JSON.stringify(await seam(X, {})) === JSON.stringify(before);
   const byDevice = await W.reset(st, { signWith: bad.nd.sign, signer: bad.nd.signer });
   ok((await post(s, X, "/api/sync/v1/e2e/chain", byDevice.body)).status === 400 && (await same()), "a reset signed by a device is refused, nothing stored");
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const byOld = await W.reset(st, { signWith: oldRk.sign });
   ok((await post(s, X, "/api/sync/v1/e2e/chain", byOld.body)).status === 400 && (await same()), "a reset under another recovery key is refused, nothing stored");
   const offBase = await W.reset(st, { body: { prev: g.next.head } });
@@ -508,7 +504,7 @@ await section("a reset never draws on the appends' bucket, and only verified res
   for (let i = 0; i < 31; i++) await post(s, V, "/api/sync/v1/e2e/chain", { ...junk.body, wrappers: [] });
   ok((await post(s, V, "/api/sync/v1/e2e/chain", junk.body)).status === 429, "(the appends' bucket is drained)");
   // (five invalid resets: refused, and they spend nothing of the reset bucket, which holds four)
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const byOld = await W.reset(g.next, { signWith: oldRk.sign });
   for (let i = 0; i < 5; i++) ok((await post(s, V, "/api/sync/v1/e2e/chain", byOld.body)).status === 400, `(an invalid reset, refused ${i + 1})`);
   const good = await W.reset(g.next);
@@ -598,7 +594,7 @@ await section("a claimed reset's preflight: one signature check before any packa
   await until(async () => (await get(s, O, "/api/sync/v1/e2e/chain")).status === 200);
   const c0 = await seamAll(O, {});
   // (a) a claimed reset under another key: refused at the preflight, with no transition (package) check at all
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const forged = await W.reset(g.next, { signWith: oldRk.sign });
   for (let i = 0; i < 40; i++) ok((await post(s, O, "/api/sync/v1/e2e/chain", forged.body)).status === 400, `(a claimed reset under another key, refused ${i + 1})`);
   const c1 = await seamAll(O, {});
@@ -627,7 +623,7 @@ await section("many invalid resets don't stop the next valid one", async () => {
   ok((await get(s, Q, "/api/sync/v1/e2e/chain")).status === 200, "(the store is made)");
   const g = await W.genesis();
   ok((await post(s, Q, "/api/sync/v1/e2e/chain", g.body)).status === 201, "(genesis)");
-  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account);
+  const oldRk = await E.recoveryKeys(E.newRecoverySeed(), W.ctx.account, W.ctx.aud);
   const forged = await W.reset(g.next, { signWith: oldRk.sign });
   for (let i = 0; i < 60; i++) await post(s, Q, "/api/sync/v1/e2e/chain", forged.body);
   const good = await W.reset(g.next);
@@ -660,11 +656,12 @@ await section("read-only accounts still change their chain", async () => {
   const W = account(R);
   const g = await W.genesis();
   ok((await post(s, R, "/api/sync/v1/e2e/chain", g.body)).status === 201, "(genesis)");
-  // (the plan lapses: CoCalc's signed notice of a plan without sync makes the account read-only)
-  const body = JSON.stringify({ request_id: crypto.randomUUID(), account_id: R, issued: Math.floor(Date.now() / 1000), limits: { ...plan, sync: { ...plan.sync, enabled: false } } });
-  const n = await signedPost("limits-key", "/api/admin/limits", body);
+  // (the plan lapses: its plan, now without sync, asked again at once (the account object's testReplan), makes the
+  // account read-only)
+  await db.prepare("UPDATE test_plans SET plan = ?2 WHERE account_id = ?1").bind(R, JSON.stringify({ ...plan, sync: { ...plan.sync, enabled: false } })).run();
+  const n = await (await objectOf(R)).testReplan();
   const st = await answer(await at(SITE, "/api/sync/v1/status", { headers: { cookie: s, origin: SITE } }));
-  ok(n.status < 300 && st.state === "readonly", "the account is read-only now: " + n.status + " " + st.state);
+  ok(n?.sync?.enabled === false && st.state === "readonly", "the account is read-only now: " + JSON.stringify(n?.sync) + " " + st.state);
   const ad = await W.add(g.next, g.d);
   ok((await post(s, R, "/api/sync/v1/e2e/chain", ad.body)).status === 201, "and a key-chain change still goes through (a safety action)");
   ok((await post(s, R, `/api/sync/v1/e2e/enroll/${newId()}/1`, { msg: "m" })).status === 201, "and so does the enrollment mailbox");
@@ -760,9 +757,9 @@ await section("deleting the synced data keeps the chain; deleting the account do
   const ch = await answer(await get(s2, P, "/api/sync/v1/e2e/chain"));
   ok(ch.head?.seq === 1 && ch.head.hash === ad.next.head, "sync on again (a new generation): the same chain and head, so every device's pin still holds");
   ok((await get(s2, P, "/api/sync/v1/e2e/wrapper?kind=recovery")).status === 200, "and recovery's wrapper is still there");
-  // CoCalc deletes the account: every E2E row goes
-  const rid = crypto.randomUUID();
-  ok((await signedPost(PURGE_KEY, "/api/admin/purge", JSON.stringify({ account_id: P, request_id: rid }))).status === 202, "(CoCalc deletes the account)");
+  // the account is deleted (an admin purge: CoCalc's signed /api/admin/purge made one and is removed; an account object
+  // already in that state still finishes it): every E2E row goes
+  ok((await acct.purge({ request_id: crypto.randomUUID(), kind: "admin" }))?.state === "deleting", "(the account is deleted)");
   ok(await until(async () => { await acct.wakeNow().catch(() => {}); return (await acct.lifecycle())?.state === null && (await acct.lifecycle())?.deleted === true; }, 30_000), "the account's deletion finishes");
   const gone = await seam(P, {});
   ok(Object.values(gone).every((n) => n === -1), "no E2E table is left: " + JSON.stringify(gone));

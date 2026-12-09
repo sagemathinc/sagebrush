@@ -6,11 +6,19 @@
 use sagebrush_bigint::{for_each_u64_limb, from_limbs, BigInt};
 use num_traits::Signed;
 
-/// Row entries, w little-endian limbs each, two's complement.
+/// Row entries, w little-endian limbs each, two's complement, with the
+/// largest entry's `entry_bits` kept as the entries change (the L^2 row
+/// operations ask it several times a row operation, where scanning the row
+/// cost about as much as the operation). The limbs are written only through
+/// these methods; the kept size records the width it was computed at, so a
+/// width written from outside (which reinterprets the limbs) makes
+/// `max_bits` scan again rather than answer a stale size.
 #[derive(Clone, Debug)]
 pub struct WRow {
     pub w: usize,
-    pub v: Vec<u64>,
+    v: Vec<u64>,
+    bits: u64,
+    bits_w: usize,
 }
 
 /// Negate a two's complement number in place.
@@ -21,6 +29,37 @@ fn negate(c: &mut [u64]) {
         *x = r;
         carry = o;
     }
+}
+
+/// a b + c as (low, high) 64-bit words. On wasm32 from four 32 x 32 -> 64
+/// products, which the target has: its u128 product is a call to a library
+/// routine for every limb, and the row operations are mostly these products.
+#[inline(always)]
+fn mul_add_wide(a: u64, b: u64, c: u64) -> (u64, u64) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        mul_add_split(a, b, c)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let p = a as u128 * b as u128 + c as u128;
+        (p as u64, (p >> 64) as u64)
+    }
+}
+
+/// `mul_add_wide`'s wasm32 arithmetic, compiled on every target so that the
+/// host's tests check the very code wasm32 runs.
+#[inline(always)]
+#[cfg_attr(not(any(test, target_arch = "wasm32")), allow(dead_code))]
+fn mul_add_split(a: u64, b: u64, c: u64) -> (u64, u64) {
+    let (a0, a1, b0, b1) = (a & 0xffff_ffff, a >> 32, b & 0xffff_ffff, b >> 32);
+    let (p00, p01, p10, p11) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
+    // the middle column: each term below 2^64, their sum below 3 * 2^32 * 2^32
+    let mid = (p00 >> 32) + (p01 & 0xffff_ffff) + (p10 & 0xffff_ffff);
+    let lo = (p00 & 0xffff_ffff) | (mid << 32);
+    let hi = p11 + (p01 >> 32) + (p10 >> 32) + (mid >> 32);
+    let (lo, carry) = lo.overflowing_add(c);
+    (lo, hi + carry as u64)
 }
 
 /// An upper bound of the bits of |c| (exact for c >= 0, one more for c < 0).
@@ -45,6 +84,11 @@ impl WRow {
         self.v.len() / self.w
     }
 
+    /// The limbs an entry takes.
+    pub fn width(&self) -> usize {
+        self.w
+    }
+
     pub fn is_empty(&self) -> bool {
         self.v.is_empty()
     }
@@ -64,7 +108,8 @@ impl WRow {
                 negate(c);
             }
         }
-        WRow { w, v }
+        let bits = v.chunks_exact(w).map(entry_bits).max().unwrap_or(0);
+        WRow { w, v, bits, bits_w: w }
     }
 
     pub fn from_i64(a: &[i64], w: usize) -> WRow {
@@ -76,7 +121,8 @@ impl WRow {
                 *l = ext;
             }
         }
-        WRow { w, v }
+        let bits = v.chunks_exact(w).map(entry_bits).max().unwrap_or(0);
+        WRow { w, v, bits, bits_w: w }
     }
 
     /// The same entries in w2 >= w limbs (sign-extended).
@@ -84,6 +130,9 @@ impl WRow {
         if w2 <= self.w {
             return;
         }
+        // (sign extension keeps every entry, so its size too: taken before
+        // the limbs move, read anew if the width was written from outside)
+        let bits = self.max_bits();
         let n = self.len();
         let mut v = vec![0u64; w2 * n];
         for e in 0..n {
@@ -96,6 +145,8 @@ impl WRow {
         }
         self.w = w2;
         self.v = v;
+        self.bits = bits;
+        self.bits_w = w2;
     }
 
     /// The number of nonzero entries.
@@ -113,13 +164,21 @@ impl WRow {
         for e in 0..n {
             v[e * w2..(e + 1) * w2].copy_from_slice(&self.v[e * self.w..e * self.w + w2]);
         }
+        // (the truncated limbs read anew: rare, and right even past the fit)
+        self.bits = v.chunks_exact(w2).map(entry_bits).max().unwrap_or(0);
         self.w = w2;
         self.v = v;
+        self.bits_w = w2;
     }
 
     /// An upper bound of the bits of the largest |entry|.
     pub fn max_bits(&self) -> u64 {
-        self.v.chunks_exact(self.w).map(entry_bits).max().unwrap_or(0)
+        if self.bits_w == self.w {
+            self.bits
+        } else {
+            // (the width written from outside since: the limbs read anew)
+            self.v.chunks_exact(self.w).map(entry_bits).max().unwrap_or(0)
+        }
     }
 
     pub fn to_big(&self) -> Vec<BigInt> {
@@ -173,13 +232,13 @@ impl WRow {
     pub fn sub_mul(&mut self, o: Src<'_>, x: i64) {
         let w = self.w;
         let (xa, sub) = (x.unsigned_abs(), x >= 0);
+        let mut bits = 0;
         for (e, u) in self.v.chunks_exact_mut(w).enumerate() {
             let (mut mc, mut bc) = (0u64, false);
             for (i, ui) in u.iter_mut().enumerate() {
                 let vi = o.limb(e, i);
-                let p = vi as u128 * xa as u128 + mc as u128;
-                let lo = p as u64;
-                mc = (p >> 64) as u64;
+                let (lo, hi) = mul_add_wide(vi, xa, mc);
+                mc = hi;
                 if sub {
                     let (r1, b1) = ui.overflowing_sub(lo);
                     let (r2, b2) = r1.overflowing_sub(bc as u64);
@@ -192,7 +251,11 @@ impl WRow {
                     bc = b1 || b2;
                 }
             }
+            // (the entry's new size, while its limbs are at hand)
+            bits = bits.max(entry_bits(u));
         }
+        self.bits = bits;
+        self.bits_w = w;
     }
 }
 
@@ -320,6 +383,63 @@ mod tests {
 
     /// sub_mul, widen, shifted and the conversions agree with big integers
     /// on random rows of mixed signs, widths and multipliers.
+    /// `mul_add_split`, the arithmetic wasm32's `mul_add_wide` runs, checked
+    /// here on the host against u128 arithmetic: the edge words and random
+    /// ones (u64::MAX * 1 + 1 carries into the high word), and `mul_add_wide`
+    /// itself on this target.
+    #[test]
+    fn mul_add_split_agrees_with_u128() {
+        let edge = [0u64, 1, 2, 0xffff_ffff, 1 << 32, u64::MAX - 1, u64::MAX, 1 << 63, (1 << 63) - 1];
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut words: Vec<u64> = edge.to_vec();
+        for _ in 0..200 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            words.push(seed);
+        }
+        assert_eq!(mul_add_split(u64::MAX, 1, 1), (0, 1));
+        for &a in &words {
+            for &b in &words[..40] {
+                for &c in &edge {
+                    let p = a as u128 * b as u128 + c as u128;
+                    let want = (p as u64, (p >> 64) as u64);
+                    assert_eq!(mul_add_split(a, b, c), want, "{a} {b} {c}");
+                    assert_eq!(mul_add_wide(a, b, c), want);
+                }
+            }
+        }
+    }
+
+    /// A width written from outside reinterprets the limbs; the kept size
+    /// does not go stale (the review's case: 1 in one limb of all-zero
+    /// padding, read in two limbs as 2^64).
+    #[test]
+    fn a_width_written_from_outside_is_read_anew() {
+        let mut r = WRow::from_i64(&[0, 1], 1);
+        assert_eq!(r.max_bits(), 1);
+        r.w = 2;
+        assert_eq!(r.to_big(), vec![BigInt::from(1u8) << 64usize]);
+        assert_eq!(r.max_bits(), 65);
+        assert_eq!(r.max_bits(), scan(&r));
+        // then widened: the size is the entries', not the one kept at width 1
+        r.widen(3);
+        assert_eq!(r.to_big(), vec![BigInt::from(1u8) << 64usize]);
+        assert_eq!(r.max_bits(), 65);
+        assert_eq!(r.max_bits(), scan(&r));
+        // and narrowed after another outside write: the limbs left, read anew
+        let mut r = WRow::from_i64(&[0, 1, 0, 0], 1);
+        r.w = 4;
+        r.narrow(2);
+        assert_eq!(r.max_bits(), 65);
+        assert_eq!(r.max_bits(), scan(&r));
+    }
+
+    /// The largest entry's bits by scanning, against which the kept value is checked.
+    fn scan(r: &WRow) -> u64 {
+        r.v.chunks_exact(r.w).map(entry_bits).max().unwrap_or(0)
+    }
+
     #[test]
     fn limb_rows_agree_with_big_integers() {
         let mut seed = 0x2545_f491_4f6c_dd1du64;
@@ -355,14 +475,17 @@ mod tests {
             let want: Vec<BigInt> = a.iter().zip(&b).map(|(u, v)| u - v * BigInt::from(x)).collect();
             assert_eq!(wa.to_big(), want, "case {case}");
             assert!(want.iter().all(|y| y.bits() <= wa.max_bits()));
+            assert_eq!(wa.max_bits(), scan(&wa), "case {case}: the kept bits after sub_mul");
             // machine-integer source
             let s: Vec<i64> = (0..n).map(|_| rnd() as i64 >> (rnd() % 64)).collect();
             wa.sub_mul(Src::S(&s), x);
             let want: Vec<BigInt> = want.iter().zip(&s).map(|(u, &v)| u - BigInt::from(v) * BigInt::from(x)).collect();
             assert_eq!(wa.to_big(), want, "case {case} S");
+            assert_eq!(wa.max_bits(), scan(&wa), "case {case}: the kept bits after sub_mul (S)");
             let mb = wa.max_bits();
             wa.narrow(WRow::width_for(mb));
             assert_eq!(wa.to_big(), want, "case {case} narrowed");
+            assert_eq!(wa.max_bits(), scan(&wa), "case {case}: the kept bits after narrow");
             // shifted: floor(y / 2^sh) for sh leaving 63 bits
             let sh = wa.max_bits().saturating_sub(63);
             let sh2 = wa.max_bits().saturating_sub(120);

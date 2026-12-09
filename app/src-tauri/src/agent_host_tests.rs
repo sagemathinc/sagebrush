@@ -666,4 +666,32 @@ fn the_bundle_bundle_mjs_built_passes() {
     fs::write(&f, &orig).unwrap();
     assert_eq!(r.unwrap_err(), BundleError::Hash);
     assert!(verify_bundle(dir, &nodes[0], sha, NodeCheck::Bytes).is_ok(), "restored");
+
+    // Connect's pin (connect.rs PIN_PATH), here so that one test alone reads and changes this shared tree (tests run
+    // in parallel): it is one of the files the manifest lists, so the bytes connect reads after verify_bundle are
+    // covered by the build's manifest hash, and they parse as the supported set. The agent ships it from 0.8.17 on;
+    // a bundle of an older one has none, so connect reports unavailable (pin_unreadable): closed, never a guess.
+    use crate::connect::{supported_from_pin, PIN_PATH};
+    let m: serde_json::Value = serde_json::from_slice(&fs::read(dir.join("agent/MANIFEST.json")).unwrap()).unwrap();
+    let listed = PIN_PATH.strip_prefix("agent/").unwrap();
+    let in_manifest = m["files"].as_array().unwrap().iter().any(|f| f["path"] == listed);
+    let ver: Vec<u64> = v.agent.split('.').map(|p| p.parse().unwrap()).collect();
+    if ver < vec![0, 8, 17] {
+        assert!(!in_manifest && !dir.join(PIN_PATH).exists(), "agent {}: no pin", v.agent);
+        return;
+    }
+    assert!(in_manifest, "{listed} is in the manifest");
+    let pin = dir.join(PIN_PATH);
+    let orig = fs::read(&pin).unwrap();
+    assert!(supported_from_pin(&orig).is_some(), "the bundled pin is the supported set");
+    // (one digit of it changed: the bundle is refused, so no pin is read)
+    let mut b = orig.clone();
+    let at = b.iter().position(|c| c.is_ascii_digit()).unwrap();
+    b[at] = if b[at] == b'9' { b'8' } else { b[at] + 1 };
+    fs::set_permissions(&pin, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::write(&pin, &b).unwrap();
+    let r = verify_bundle(dir, &nodes[0], sha, NodeCheck::Bytes);
+    fs::write(&pin, &orig).unwrap();
+    assert_eq!(r.unwrap_err(), BundleError::Hash);
+    assert!(verify_bundle(dir, &nodes[0], sha, NodeCheck::Bytes).is_ok(), "restored");
 }

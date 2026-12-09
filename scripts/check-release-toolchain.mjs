@@ -85,16 +85,25 @@ export const REVIEWED = {
   "scripts/wasm-artifact.mjs": "checks and copies an artifact this run built",
   "scripts/wasm-fetch.mjs": "downloads the pinned modules and checks each sha256 against wasm/pins.json",
   "scripts/release-versions.mjs": "reads package and project files",
+  "scripts/nightly-red.mjs": "reads the nightly run's failed jobs and their logs, and opens or comments on one issue, through gh; runs and fetches no code",
   "scripts/build-cli.mjs": "bundles with the lockfile's tools; deno compile with the pinned deno (its runtimes are that deno's version)",
   "web/build.ts": "bundles with the lockfile's tools and the bundle just built",
   "web/test-cli-assets.mjs": "runs the bundle just built",
   "cdn/build.mjs": "bundles with the lockfile's tools",
   "cdn/smoke.mjs": "loads the bundle just built",
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
+  "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads retry records, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (records and logs are parsed as text)",
+  "scripts/native-packages.mjs": "stages the native platform packages from addons this run built (native-addons' artifact), writes the pins and optional dependencies, and with --publish runs npm view and npm publish --provenance on them",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
 export const STEP_REVIEWED = {
+  "2df60f46b5bfe9f408b8249cc6521b0f56cc1222dce55440ddd815f1ebd3f7db":
+    "cloud-dev-tick.yml tick (#5685): a shell function looping over five run statuses, gh api (GET cloud-dev.yml's run count per status) into $( ), [[ =~ ]], $(( )) and [ on the counts, twice, echo, then gh workflow run of cloud-dev.yml on master with mode deploy and tick true; no checkout, nothing fetched is run",
+  "8d84e0a90dbeb98d55c241a62e98d9ef0a3fce788ab7a31976a83bb2e111c769":
+    "pypi.yml dev-asset, attach the wheel to wheel-dev-<sha12>: bash arrays and [[ =~ ]] over the downloaded artifact's file names, sha256sum and cut to check the wheel against the build's own recorded sha256, then gh release view, gh api (read a tag ref) and gh release create of that one checked file; nothing downloaded is run",
+  "1ffc5d5e5fa28eea5ba6597826c6a3f0a1720881784feca04531470be4005cb4":
+    "queue-sweep.yml sweep: gh api (list merge_group runs and the gh-readonly-queue refs, read a run's status, POST its cancel or force-cancel), mktemp, sort, sed, grep, wc, sleep, echo; no checkout, nothing fetched is run",
   "ef0f1bf0cdebcdde1bb92469e1483c5485024719b02aef470ad6b848793f8612":
     "package.json build, tsc -p .: the lockfile's TypeScript compiler, writing the project's own outDir",
   "ceb4003e3c11d63da483c19aa262990603b5ecff2ace08b5ed115818df867d0a":
@@ -116,7 +125,65 @@ export const STEP_REVIEWED = {
   "5275a349991251bed35079076593250005df1bd1a44bd0314d1fdf3d3b2007ff":
     "windows-signing-check.yml check, build the throwaway executable (Windows PowerShell): New-Item, Add-Type compiling one line of C# here, Get-AuthenticodeSignature",
   "b357a2671b57e7049d442b4e756b1ea5ccf7e55baf2ed830ba973c4bd1fc7b31":
-    "windows-signing-check.yml check, check the signature (pwsh): the runner's own signtool verify, Get-AuthenticodeSignature, Get-FileHash, Out-File",
+    "windows-signing-check.yml check, check the signature (pwsh): the runner's own signtool verify, Get-AuthenticodeSignature, Get-FileHash, Out-File",  // (cloud-dev.yml deploy and record-stop, cloud-prod.yml deploy: the hosted service's deploys, Environment dev or prod
+  // (deployments and issues: write).  Each node file is a repo script of the hosted service's deploy and sync dirs
+  // (CODEOWNERS: William) that runs no downloaded code (its network use is reads to check, and Cloudflare's and
+  // GitHub's APIs); the only package fetch is npm ci from a lockfile, --ignore-scripts, and npx runs the cf it
+  // installed; the shell's own writes are under $RUNNER_TEMP and the Worker's .cloudflare output dir)
+  "7c6684d10bb743368f8f702683add5ae2a631571dbef39fa1a7ff95520d3e2f1":
+    "the cloud-dev.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node deploy/check-artifact.mjs with the plan's commits and the run id",
+  "893e7f4322bedaf45d191f2e181c26da3096de13cc922793383976239ed1bdcb":
+    "the cloud-dev.yml deploy, the compat gate: echo to $RUNNER_TEMP/step, node deploy/gates.mjs compat (reads DEV's public floors)",
+  "598f73034605a8c4f188f73cfa1020d70a979414d4a8aea10cee63f6b1e83717":
+    "the cloud-dev.yml deploy, the engine is published: echo to $RUNNER_TEMP/step, jq in $( ), node deploy/engine-check.mjs --present (reads only)",
+  "67935462cbeea88aae240bf1230009828e9334e54397e1494183844ac4f1c342":
+    "the cloud-dev.yml deploy, the cf CLI: echo to $RUNNER_TEMP/step, npm ci --ignore-scripts in the site Worker's dir (its lockfile)",
+  "9af895c938e12107835b565ad819cbf004dc8136e8ed9e55731678222210a8a5":
+    "the cloud-dev.yml deploy, DEV's prior state: echo to $RUNNER_TEMP/step, node deploy/dev-state.mjs prior (Cloudflare's API, read only), writing $RUNNER_TEMP/prior.json",
+  "5e53fe618ebd221a103561dc294cab0f6bff47cdbe2fc7af0f1b472b5aa332bb":
+    "the cloud-dev.yml deploy, the attempt record: echo to $RUNNER_TEMP/step, node deploy/attempt.mjs start (a deployment record), writing $RUNNER_TEMP/attempt.json",
+  "b1c079b0b40b38535c4e09f7ba1b5ade693cdcacd97518fa9c73d063aff6833c":
+    "the cloud-dev.yml deploy, DEV's D1 migrations: set -o pipefail, echo to $RUNNER_TEMP/step, printf | tr in $( ) and [ ] to exit 0 on an empty MIGRATIONS before any node call, [ -f ] of d1-migrate.mjs (an error naming $COMMIT when files are named and it's missing), node deploy/d1-migrate.mjs plan --mode dev (writes the full and the named-only flat migration dirs under $RUNNER_TEMP/d1) and check, for loops (every database's before, then the applies, then every after), if/[ ], cat in $( ), npx cf d1 migrations list (the full dir) and apply (the named-only dir) (the lockfile's cf, in ( ), stdin /dev/null) with stdout and stderr logged apart under $RUNNER_TEMP/d1, node deploy/scan-log.mjs on both, tail",
+  "f65f099793b10070f67eb411d4c87e0c4f45ac055269d5f27deab97b67a77853":
+    "the cloud-dev.yml deploy, cf deploy: umask, mktemp/trap/rm of a private secrets dir under $RUNNER_TEMP, node deploy/write-secrets.mjs, rm/mkdir/cp of the artifact's output into the site Worker's dir/.cloudflare, echo to $RUNNER_TEMP, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
+  "184326d4e785d00378c33019ae839d32822f329fea6d957209cebf33bbc977f3":
+    "the cloud-dev.yml deploy, DEV's state after: [ -f ], node deploy/dev-state.mjs after (Cloudflare's API, read only), writing $RUNNER_TEMP/after.json",
+  "4a6c379fb7bd9facb75a7014628fc197903e24c1d47b406a28ebc18b11656167":
+    "the cloud-dev.yml deploy, the post-deploy checks: echo to $RUNNER_TEMP/step, sleep, jq in $( ), node deploy/engine-check.mjs, bash deploy/smoke-dev.sh (curl GETs of DEV), node deploy/token-check.mjs --files-only (two GETs of a URL it signs, for an object that doesn't exist, from DEV's files Worker), node deploy/dev-state.mjs verify",
+  "30d1e3d9f1ded9befe36c85faaa3b8185fba4e8736d010d389ad6891576ce44c":
+    "the cloud-dev.yml deploy, the size probe and purge canary: echo to $RUNNER_TEMP/step, jq in $( ), mkdir under $RUNNER_TEMP, node sync/dev-dbsize-probe.mjs and dev-purge-canary.mjs (against DEV), writing $RUNNER_TEMP/probe",
+  "7a80c942d8407128f7bde9850b4c22f2027e7fc5276ee247fb096552d9b0941d":
+    "the cloud-dev.yml deploy, the success record: echo to $RUNNER_TEMP/step, node deploy/payload.mjs to $RUNNER_TEMP/payload.json, record.mjs success and attempt.mjs finish (deployment records)",
+  "7534005b0caac0992de23bd2f6a1c47d324de7f77f0607975e31bcb7a04016ad":
+    "the cloud-dev.yml deploy, recover and record the failure: cat in $( ), if/[ ], printf to $RUNNER_TEMP/outcome.json, node deploy/dev-state.mjs recover (rolls back only this run's version), payload.mjs to $RUNNER_TEMP/payload.json, record.mjs failure, attempt.mjs finish, issue.mjs",
+  "44585a72f28021da6eb8a58937e08896f5c977cf0dc52afffbff70b7c0c2b716":
+    "the cloud-dev.yml record-stop: jq in $( ), node deploy/payload.mjs to $RUNNER_TEMP/payload.json, record.mjs failure, issue.mjs",
+  // (cloud-dev.yml keys-dev: the keys Worker's DEV deploy, after the site's, every step continue-on-error; it writes no
+  // record and rolls nothing back; issues: write only for a line on the open auto-dev issue)
+  "5fe341ef22afdd580b09963678c8ad8bf2023ef867bd777da28b95bd2becba69":
+    "the cloud-dev.yml keys-dev, the check: mkdir under $RUNNER_TEMP, node deploy/keys-dev.mjs check (verifies the artifact and the keys Worker's control data, reads only) writing $RUNNER_TEMP/keys/check.json, jq in $( ), echo to $GITHUB_OUTPUT",
+  "edfe3db788dedcbe7e9238823819981c7d972679d8679062e606185d200f8afc":
+    "the cloud-dev.yml keys-dev, cf deploy of the keys Worker: mktemp under $RUNNER_TEMP, mkdir/cp of the artifact's keys-dev output into its .cloudflare, the site Worker's lockfile cf (node_modules/.bin/cf) deploy --prebuilt with no secrets file, logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
+  "3ef80f36fd0330ab72243ca6b8e013b5208ccbdb02916a17f475e3fe9fb37228":
+    "the cloud-dev.yml keys-dev, the read-back: node deploy/keys-dev.mjs readback (Cloudflare's API, GETs of the keys Worker's deployments only), writing $RUNNER_TEMP/keys/readback.json",
+  "911011d72693c61f780ba83f42bd1a14f18b9c778969dec880986164355a2428":
+    "the cloud-dev.yml keys-dev, the health check: node deploy/keys-dev.mjs health (GETs of the keys Worker's /healthz, no credential), writing $RUNNER_TEMP/keys/health.json",
+  "1c8b860a5894c73c920c1b1ce39f2958982fbf3098be88f6477213dcf0a14e30":
+    "the cloud-dev.yml keys-dev, the report: mkdir under $RUNNER_TEMP, node deploy/keys-dev.mjs report (the summary to $GITHUB_STEP_SUMMARY; on a failure, a comment on the open auto-dev issue, never a new one)",
+  "0b74c48bad13141c9dc9f85d0b1705bde1c5e6d65ac1ff8d33356834f161738c":
+    "the cloud-prod.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node deploy/check-artifact.mjs",
+  "86730545901bccfc706c762ae05df1224b55f614fb4d59b519d04000b258938d":
+    "the cloud-prod.yml deploy, the cf CLI: echo to $RUNNER_TEMP/step, npm ci --ignore-scripts in the site and files Workers' dirs (their lockfiles), each in ( )",
+  "ccb92b7baffe2f4f31433ae3268aa3969016e7a99128e5f1b4c242449054688d":
+    "the cloud-prod.yml deploy, PROD's D1 migrations: the same script as cloud-dev.yml's in mode prod: set -o pipefail, echo to $RUNNER_TEMP/step, printf | tr in $( ) and [ ] to exit 0 on an empty MIGRATIONS before any node call, [ -f ] of d1-migrate.mjs (an error naming $COMMIT when files are named and it's missing), node deploy/d1-migrate.mjs plan --mode prod (writes the full and the named-only flat migration dirs under $RUNNER_TEMP/d1) and check, for loops (every database's before, then the applies, then every after), if/[ ], cat in $( ), npx cf d1 migrations list (the full dir) and apply (the named-only dir) (the lockfile's cf, in ( ), stdin /dev/null) with stdout and stderr logged apart under $RUNNER_TEMP/d1, node deploy/scan-log.mjs on both, tail",
+  "153ada80d9731f6ed246ff4f04e8521df1a927bb7ecbbdd6dfcaa17a1e892e26":
+    "the cloud-prod.yml deploy, cf deploy of the site and files Workers: set -o pipefail, a for loop, echo to $RUNNER_TEMP/step, rm/mkdir/cp of the artifact's output into each Worker's .cloudflare, npx cf deploy --prebuilt (the lockfile's cf) logged to $RUNNER_TEMP, node deploy/scan-log.mjs, tail",
+  "f538f1cac39a5e68560427ded42ff0e5ad56c3d57e03312d82d482466ab77282":
+    "the cloud-prod.yml deploy, verify: echo to $RUNNER_TEMP/step, sleep, node deploy/prod.mjs verify (GETs of PROD)",
+  "459bfa399124290ef14f32dd87f8a416d7214a1af458d3f6ba101467f358c34d":
+    "the cloud-prod.yml deploy, the success record: echo to $RUNNER_TEMP/step, node deploy/prod.mjs payload to $RUNNER_TEMP/payload.json, record.mjs success",
+  "8e02c5c0a8a02883c6555b2c6666a9f3ac6fc449429b2587735927edcd508e19":
+    "the cloud-prod.yml deploy, the failure record: cat in $( ), node deploy/prod.mjs failure to $RUNNER_TEMP/payload.json, record.mjs failure, issue.mjs",
 };
 // commands that neither run another program nor fetch or write anything, nor change the shell's own state or the
 // clock, nor hand off to a pager or helper (date, which can set the clock, and diff, whose --paginate runs pr, are
@@ -134,6 +201,7 @@ export const PLAIN = new Set(["cd", "echo", "ls", "cat", "true", "false", "grep"
 // ${{ }} value); any other name fails, since which variables a tool reads its configuration or code from (BASH_ENV,
 // NODE_OPTIONS, LD_PRELOAD, npm_config_*, PYTHONPATH, PERL5OPT, GIT_*, ...) is the tool's to say.
 export const ENV_REVIEWED = {
+  SHA: "pypi.yml dev-asset: the commit (github.sha), checked as 40 lowercase hex by the step itself before it names the tag and gh release create's --target",
   GH_TOKEN: "gh's token (release.yml: the CI-green check and the GitHub release)",
   AWS_ACCESS_KEY_ID: "the aws CLI's R2 credentials (release.yml, upload to R2)",
   AWS_SECRET_ACCESS_KEY: "the aws CLI's R2 credentials (release.yml, upload to R2)",
@@ -148,6 +216,33 @@ export const ENV_REVIEWED = {
   PROFILE: "read by the Windows signing check's own pwsh script",
   ALLOW_FRESH: "read by the wasm-modules action's own install step",
   RELEASE: "read by the wasm-modules action's own fetch step (its release input: add --release)",
+  SAGEBRUSH_CPUS_OVERRIDE: "ci.yml's workflow env: read by scripts/ci-cpus.sh, which ci.yml's nightly-red job doesn't run",
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: "ci.yml's workflow env: the Actions cache toolkit's download timeout; a job that can write restores no cache",
+  // (cloud-dev.yml and cloud-prod.yml, the hosted service's deploys: read by their own steps and the hosted service's deploy scripts)
+  GITHUB_TOKEN: "the deploy scripts' token for deployment records and the failure issue (attempt.mjs, record.mjs, issue.mjs)",
+  REPO: "the repository those records are in (the same scripts)",
+  RUN_URL: "the run's own URL, written into a record (record.mjs, attempt.mjs, issue.mjs)",
+  RECORD_ENV: "the deployment environment record.mjs writes to (prod-site in cloud-prod.yml)",
+  COMMIT: "the cloud-prod.yml: the commit promoted, read by its own steps; the D1 migrations steps (both workflows): the commit deployed, named in the refusal when d1-migrate.mjs is missing",
+  DEV_RUN: "the cloud-prod.yml: DEV's deploy run that built the artifact, read by its own steps",
+  CLOUDFLARE_API_TOKEN: "the cf CLI's and dev-state.mjs's Cloudflare credential (the Environment's Worker token; PROD's D1 token in cloud-prod.yml's D1 migrations step)",
+  CLOUDFLARE_ACCOUNT_ID: "the cf CLI's and dev-state.mjs's Cloudflare account",
+  DEV_AUTH_TOKEN: "a DEV Worker secret: write-secrets.mjs puts it in cf's --secrets-file; the DEV size probe and purge canary sign in with it",
+  SESSION_KEY: "a DEV Worker secret, read by write-secrets.mjs",
+  SYNC_ACCOUNTS: "a DEV Worker secret, read by write-secrets.mjs",
+  SYNC_URL_KEY: "a DEV Worker secret, read by write-secrets.mjs; token-check.mjs --files-only signs one URL with it, for the files Worker's check",
+  MIGRATIONS: "the D1 migrations steps (cloud-dev.yml's migrations_applied, cloud-prod.yml's migrations): the files named, read by d1-migrate.mjs plan",
+  SCAN_NAMES: "scan-log.mjs: the variables whose values must not appear in cf's log",
+  NO_COLOR: "the cf CLI's output without color",
+  CF_SEND_TELEMETRY: "the cf CLI's telemetry, off",
+  AUTO_DEV_MESSAGE: "the cloud-dev.yml: this run's message on its Worker version (cf deploy --message), read back by dev-state.mjs and attempt.mjs",
+  PROD_MESSAGE: "the cloud-prod.yml: this run's message on its Worker versions (cf deploy --message)",
+  CLOUD_SHA: "the DEV size probe and purge canary: the commit deployed, in their records",
+  CORE_SHA: "the DEV size probe: the core commit deployed, in its record",
+  KEYS_NPM: "the cloud-dev.yml keys-dev: the cf CLI install step's outcome, read by keys-dev.mjs report",
+  APP_SLUG: "flake-quarantine.yml: the pins App's slug, the list commit's author (scripts/flake-quarantine.mjs)",
+  HOURS: "flake-quarantine.yml: how far back the detector reads merge-group runs, checked to be 1 to 72 by scripts/flake-quarantine.mjs",
+  KEYS_DEPLOY: "the cloud-dev.yml keys-dev: the keys Worker's cf deploy step's outcome, read by keys-dev.mjs report",
 };
 // where a redirection may write: nowhere a later command reads code from ($GITHUB_ENV and $GITHUB_PATH, which set a
 // later step's environment and PATH, are not here)

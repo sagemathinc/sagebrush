@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 
-// The packaged documentation indexes are one entry per line, so that git merges
-// pull requests that change different docstrings (scripts/docs-index-lines.mjs;
-// written by scripts/sync-python-package.sh, whose --check compares bytes).
+// The packaged documentation indexes are one entry per line (scripts/docs-index-lines.mjs;
+// written by scripts/sync-python-package.sh). They are build outputs, not in git, so
+// the indexes checked here are made by this build's CLI, as the script makes them,
+// never read from the tree, where an older build may have left them.
 const root = join(__dirname, "..", "..");
 const lines = (text: string) => {
   const r = spawnSync(process.execPath, [join(root, "scripts", "docs-index-lines.mjs")], { input: text, encoding: "utf8", maxBuffer: 64 << 20 });
@@ -14,12 +14,16 @@ const lines = (text: string) => {
   return r.stdout;
 };
 
-test("the packaged indexes are one entry per line, as the formatter writes them", () => {
-  for (const f of ["docs-index.json", "docs-index-python.json"]) {
-    const text = readFileSync(join(root, "engine", "py", "python", "sagebrush", "_sagelib", f), "utf8");
+test("the indexes the CLI makes are one entry per line once formatted, as the script writes them", () => {
+  for (const mod of ["_pyjs_docsearch", "_python_docsearch"]) {
+    const made = execFileSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-m", mod, "--index"],
+      { encoding: "utf8", env: { ...process.env, SAGEBRUSH_SOURCE_REF: "" }, maxBuffer: 64 << 20 });
+    const text = lines(made);
     const entries = JSON.parse(text);
-    assert.equal(text.split("\n").length, entries.length + 3, f + ": not one entry per line");
-    assert.equal(lines(text), text, f + ": not the formatter's output");
+    assert.deepEqual(entries, JSON.parse(made), mod + ": the formatter changed an entry");
+    assert.ok(entries.length > 100, mod + ": " + entries.length + " entries");
+    assert.equal(text.split("\n").length, entries.length + 3, mod + ": not one entry per line");
+    assert.equal(lines(text), text, mod + ": the formatter is not idempotent");
   }
 });
 

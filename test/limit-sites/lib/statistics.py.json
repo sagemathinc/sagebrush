@@ -1,0 +1,37 @@
+{
+ "lib/statistics.py :: NormalDist.mode :: function (pdf) takes its maximum value. #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython 3.14's Lib/statistics.py as it is: the matched word is its own docstring or comment, a max() call, or its TypeError for a non-numeric input; nothing here caps a computation"
+ },
+ "lib/statistics.py :: _sqrtprod :: scale = 2.0 ** -512 # sqrt(1 / sys.float_info.max) #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython 3.14's Lib/statistics.py as it is: the matched word is its own docstring or comment, a max() call, or its TypeError for a non-numeric input; nothing here caps a computation"
+ },
+ "lib/statistics.py :: harmonic_mean :: raise TypeError('unsupported type') #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython 3.14's Lib/statistics.py as it is: the matched word is its own docstring or comment, a max() call, or its TypeError for a non-numeric input; nothing here caps a computation"
+ },
+ "lib/statistics.py :: median_grouped :: L = x - interval / 2.0 # Lower limit of the median interval #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython 3.14's Lib/statistics.py as it is: the matched word is its own docstring or comment, a max() call, or its TypeError for a non-numeric input; nothing here caps a computation"
+ },
+ "lib/statistics.py :: multimode :: maxcount = max(counts.values()) #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython 3.14's Lib/statistics.py as it is: the matched word is its own docstring or comment, a max() call, or its TypeError for a non-numeric input; nothing here caps a computation"
+ },
+ "lib/statistics.py :: multimode :: return [value for value, count in counts.items() if count == maxcount] #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython 3.14's Lib/statistics.py as it is: the matched word is its own docstring or comment, a max() call, or its TypeError for a non-numeric input; nothing here caps a computation"
+ },
+ "lib/statistics.py :: quantiles :: maximum value is treated as the 100th percentile. #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython 3.14's Lib/statistics.py as it is: the matched word is its own docstring or comment, a max() call, or its TypeError for a non-numeric input; nothing here caps a computation"
+ }
+}

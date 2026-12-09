@@ -224,13 +224,16 @@ class RawIOBase(IOBase):
         return bytes(b[:n])
 
     def readall(self):
+        # (CPython's: None when a non-blocking stream has nothing yet and nothing was read)
         res = bytearray()
         while True:
             data = self.read(DEFAULT_BUFFER_SIZE)
             if not data:
                 break
             res += data
-        return bytes(res)
+        if res:
+            return bytes(res)
+        return data
 
 
 class BufferedIOBase(IOBase):
@@ -550,9 +553,9 @@ import builtins as _builtins
 open = _builtins.open
 
 
-# (TextIOWrapper, BufferedWriter and IncrementalNewlineDecoder: CPython's pure-Python ones, in _io_text, which
-# loads on first use, so a program that never wraps a binary stream never reads it)
-_LAZY_NAMES = ("TextIOWrapper", "BufferedWriter", "IncrementalNewlineDecoder")
+# (TextIOWrapper, BufferedReader, BufferedWriter and IncrementalNewlineDecoder: CPython's pure-Python ones, in
+# _io_text, which loads on first use, so a program that never wraps a binary stream never reads it)
+_LAZY_NAMES = ("TextIOWrapper", "BufferedReader", "BufferedWriter", "IncrementalNewlineDecoder")
 
 
 def __getattr__(name):

@@ -4,8 +4,10 @@
 //   GET  /api/fleet/v1/fleet                         { fleet, aud }, or 404 no_fleet
 //   GET  /api/fleet/v1/chain[?after=<seq>]           the host route's page, from the core's one encoder
 //   POST /api/fleet/v1/chain                         append one device-chain entry; a genesis binds the fleet
-//   GET  /api/fleet/v1/hosts                         { hosts: [{ host, cert, revocation, grant_gen, ack }] }
+//   GET  /api/fleet/v1/hosts                         { hosts: [{ host, cert, revocation, grant_gen, ack, revoked, self_revocation, expired_ms }] }
 //   GET  /api/fleet/v1/hosts/<id>/grants[?before=<gen> | ?after=<gen>]   { grants, head }: the accepted lineage
+//   GET  /api/fleet/v1/hosts/<id>/candidates         { list }: the host's newest signed candidate list (sb.host-candidates.v1)
+//                                                    as stored, or 404 not_found (none, run out, or not this fleet's host)
 //   GET  /api/fleet/v1/session                       { account, reauth_ms, now_ms, fresh_ms }: the session's last
 //                                                    re-authentication (null for none), the clock, and how long it counts
 //
@@ -13,26 +15,50 @@
 // the account's is not_found, never told apart from one that doesn't exist. The session is resolved by the mounting
 // Worker's own code (the site's session read of SHARE_DB's primary), passed in as `session`: this file never sees a
 // cookie or a token. Every answer is read by ONE SQL statement. Nothing is cached (no-store).
+//
+// The write gate (signer-session-gate-d1.md §3): the chain append is the signer origin's alone. It runs only under the
+// deps shareSession makes for the site's SignerGate (a 'signer' session; PersonDeps.signedWrites); on the public path it is 403 signer_required
+// before the session, the rate or the body is read. Reads stay on both origins.
 import { appendChainEntry, AUTH_MS, type WriterCore } from "./writers.ts";
-import { bucket, chainPage, type D1 } from "./store.ts";
+import { bucket, candidatesRow, chainEntries, chainPage, hostCertBytes, type D1 } from "./store.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
+import { isSignerContext, signerOf, type SignerContext } from "../share/signer.ts";
 
 /** `reauthMs`: when this session's person last re-authenticated (sessions.reauth_ms, D1 ms), or null for never. */
-export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null } | { kind: "none" } | { kind: "unavailable" };
-/** What the mounting Worker supplies: the request's account session, read now from the primary (never a cache). */
-export interface PersonDeps { session(req: Request): Promise<PersonSession> }
+/**
+ * The request's session. `identity`, when given, reads the sign-in this session was made from: the issuer and subject of
+ * its identity row (share migration 0012), the person's WorkOS user id under this environment's issuer, or null (a
+ * session with no identity, or an identity no longer the account's). Read only when asked (pairing.ts's attested approve).
+ */
+export type PersonSession = { kind: "ok"; account: string; reauthMs: number | null; identity?: () => Promise<{ issuer: string; subject: string } | null> } | { kind: "none" } | { kind: "unavailable" };
+/**
+ * What the mounting Worker supplies: the request's account session, read now from the primary (never a cache), and
+ * `signedWrites`, true only for the deps shareSession makes under SignerGate's context (its session() then reads only a
+ * 'signer' session): the signed writes (the chain append, pairing.ts's approve) run only then.
+ */
+export interface PersonDeps { session(req: Request): Promise<PersonSession>; readonly signedWrites?: boolean }
 
 /**
  * The site's own session (the reads scope r4 §2): share/server.ts's `sessionResult`, the cookie and then a read of the
  * SHARE_DB primary, exactly as sharing, sync and remote authenticate. Without the SHARE_DB binding the session can't be
- * checked: "unavailable" (503), never "none". A read that throws is handlePerson's 503.
+ * checked: "unavailable" (503), never "none". A read that throws is handlePerson's 503. With `signer` (SignerGate's
+ * context, which only SignerGate makes), the signer session (the __Host-sb_signer cookie, a 'signer' row) and nothing
+ * else, and the signed writes are open (PersonDeps.signedWrites); every check of the public path still applies.
  */
-export function shareSession(env: ShareEnv, ctx?: Ctx): PersonDeps {
+export function shareSession(env: ShareEnv, ctx?: Ctx, given?: SignerContext): PersonDeps {
+  // (a signer context only if SignerGate minted it: anything else, however it looks, is the public path)
+  const signer = signerOf(given);
   return {
+    signedWrites: isSignerContext(signer),
     async session(req) {
       if (!env.SHARE_DB) return { kind: "unavailable" };
-      const r = await sessionResult(req, env, ctx);
-      return r.kind === "ok" ? { kind: "ok", account: r.id, reauthMs: r.reauthMs } : r.kind === "unavailable" ? { kind: "unavailable" } : { kind: "none" };
+      const r = await sessionResult(req, env, ctx, signer);
+      if (r.kind !== "ok") return r.kind === "unavailable" ? { kind: "unavailable" } : { kind: "none" };
+      const db = env.SHARE_DB, hash = r.session, account = r.id;
+      // (this session's own sign-in: its row's identity, still the account's; never another identity of the account)
+      const identity = () => db.prepare("SELECT i.issuer AS issuer, i.subject AS subject FROM sessions s JOIN identities i ON i.identity_id = s.identity_id" +
+        " WHERE s.token_hash = ?1 AND s.account_id = ?2 AND i.account_id = ?2").bind(hash, account).first<{ issuer: string; subject: string }>();
+      return { kind: "ok", account, reauthMs: r.reauthMs, identity };
     },
   };
 }
@@ -69,10 +95,11 @@ const APPEND_READ_MS = 10_000;
 
 const FLEET = "/api/fleet/v1/fleet", CHAIN = "/api/fleet/v1/chain", HOSTS = "/api/fleet/v1/hosts", SESSION = "/api/fleet/v1/session";
 const GRANTS = /^\/api\/fleet\/v1\/hosts\/([^/]+)\/grants$/;
+const CANDIDATES = /^\/api\/fleet\/v1\/hosts\/([^/]+)\/candidates$/;
 const ACCOUNT = /^[A-Za-z0-9_-]{1,64}$/;
 const COUNT = /^(0|[1-9][0-9]{0,15})$/;
 const STATUS: Readonly<Record<string, number>> = Object.freeze({
-  bad_form: 400, bad_audience: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, not_granted: 403, device_unknown: 403,
+  bad_form: 400, bad_audience: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, not_granted: 403, signer_required: 403, device_unknown: 403,
   device_removed: 403, device_tier: 403, recovery_key_mismatch: 403, not_found: 404, no_fleet: 404, chain_fork: 409, session_changed: 409, limit: 413, rate: 429,
 });
 const HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
@@ -85,9 +112,13 @@ const utf8 = (s: string) => new TextEncoder().encode(s).length;
 export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCore: () => PersonCore, deps?: PersonDeps): Promise<Response | null> {
   const path = url.pathname;
   const grants = GRANTS.exec(path);
-  if (path !== FLEET && path !== CHAIN && path !== HOSTS && path !== SESSION && !grants) return null;
+  const cands = CANDIDATES.exec(path);
+  if (path !== FLEET && path !== CHAIN && path !== HOSTS && path !== SESSION && !grants && !cands) return null;
   const write = path === CHAIN && req.method === "POST";
   if (req.method !== "GET" && !write) return bare(405);
+  // (the write gate, d1 §3: not under the signer's deps, the append is refused here, before the session, the rate or the
+  //  body is read, so nothing is read or written)
+  if (write && deps?.signedWrites !== true) return refusal("signer_required");
   const db = env.FLEET_DB;
   if (!deps || !db || !env.FLEET_AUD) return bare(503);
   // the session, then the account's rate, before any fleet data is read
@@ -112,6 +143,7 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   try {
     if (path === CHAIN) return await chain(core, db, fleet, url);
     if (path === HOSTS) return await hosts(db, fleet);
+    if (cands) return await candidates(core, db, env.FLEET_AUD, fleet, decodeURIComponentSafe(cands[1]), url);
     return await lineage(core, db, fleet, decodeURIComponentSafe(grants![1]), url);
   } catch (e) {
     const code = (e as { code?: unknown })?.code;
@@ -170,17 +202,46 @@ export function reauthCovers(reauthMs: number | null, authTimeMs: number, now: n
   return authTimeMs === reauthMs;
 }
 
-/** GET /hosts: every host of the fleet, its certificate and own first revocation as exact text, its current gen. */
+/**
+ * GET /hosts: every host of the fleet, its certificate and own first revocation as exact text, its current gen. Also the
+ * service's own view, unsigned: `revoked` (the pairing is revoked, by whatever path: the person's signed revocation,
+ * the host's own stop) and `self_revocation`, the receipt of the host's own stop (migration 0018: { gen, at_ms }) or null,
+ * and `expired_ms`, when the gpu-course liveness expiry revoked it (migration 0019), or null.
+ */
 async function hosts(db: D1, fleet: string): Promise<Response> {
-  const rows = (await db.prepare("SELECT h.host AS host, c.bytes AS cert," +
+  const rows = (await db.prepare("SELECT h.host AS host, c.bytes AS cert, h.revoked AS revoked," +
     " (SELECT r.bytes FROM fleet_revocations r WHERE r.fleet = h.fleet AND r.kind = 'host' AND r.id = h.host) AS revocation," +
-    " (SELECT MAX(g.gen) FROM fleet_grants g WHERE g.fleet = h.fleet AND g.host = h.host) AS grant_gen" +
-    " FROM fleet_hosts h LEFT JOIN fleet_host_certs c ON c.fleet = h.fleet AND c.host = h.host WHERE h.fleet = ?1 ORDER BY h.host")
-    .bind(fleet).all<{ host: string; cert: string | null; revocation: string | null; grant_gen: number | null }>()).results;
-  const out = JSON.stringify({ hosts: rows.map((r) => ({ host: r.host, cert: r.cert, revocation: r.revocation, grant_gen: r.grant_gen, ack: null })) });
+    " (SELECT MAX(g.gen) FROM fleet_grants g WHERE g.fleet = h.fleet AND g.host = h.host) AS grant_gen," +
+    " s.gen AS self_gen, s.at_ms AS self_at_ms, l.expired_ms AS expired_ms" +
+    " FROM fleet_hosts h LEFT JOIN fleet_host_certs c ON c.fleet = h.fleet AND c.host = h.host" +
+    " LEFT JOIN fleet_host_self_revocations s ON s.fleet = h.fleet AND s.host = h.host" +
+    " LEFT JOIN fleet_host_liveness l ON l.fleet = h.fleet AND l.host = h.host WHERE h.fleet = ?1 ORDER BY h.host")
+    .bind(fleet).all<{ host: string; cert: string | null; revoked: number; revocation: string | null; grant_gen: number | null; self_gen: number | null; self_at_ms: number | null; expired_ms: number | null }>()).results;
+  const out = JSON.stringify({ hosts: rows.map((r) => ({ host: r.host, cert: r.cert, revocation: r.revocation, grant_gen: r.grant_gen, ack: null,
+    revoked: r.revoked === 1, self_revocation: r.self_gen === null ? null : { gen: r.self_gen, at_ms: r.self_at_ms }, expired_ms: r.expired_ms ?? null })) });
   // (measured on the built body, before anything is sent: over the cap is a store fault)
   if (utf8(out) > FLEET_HOSTS_BYTES) return bare(500);
   return new Response(out, { status: 200, headers: HEADERS });
+}
+
+/**
+ * GET /hosts/<id>/candidates: the host's newest list, exactly as stored, for the page to verify from its own chain. A
+ * host of another fleet, a revoked host, one with no list, one whose list has run out, and one whose list isn't under its current
+ * certificate as that verifies against the chain now (an earlier pairing's, or its issuing device removed) are all
+ * not_found, as on the host route.
+ */
+async function candidates(core: PersonCore, db: D1, aud: string, fleet: string, host: string, url: URL): Promise<Response> {
+  if (url.search !== "") return refusal("bad_form");
+  if (!core.isId(host)) return refusal("not_found");
+  const [r, certText, entries] = await Promise.all([candidatesRow(db, fleet, host), hostCertBytes(db, fleet, host), chainEntries(db, fleet)]);
+  if (!r || !(Date.now() < r.not_after_ms) || certText === null || entries.length === 0) return refusal("not_found");
+  let hash: string;
+  try {
+    const chain = await core.replayChain(entries.map((e) => core.enc(e)), { aud, fleet });
+    hash = (await core.verifyHostCert(core.enc(certText), { aud, fleet, chain })).hash;
+  } catch { return refusal("not_found"); }
+  if (r.cert !== hash) return refusal("not_found");
+  return json(200, { list: r.bytes });
 }
 
 /**

@@ -40,7 +40,7 @@
    "owner": "phase-2",
    "role": "agent-text"
   },
-  "web/notebook/notebook.js :: done :: (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted }); #0": {
+  "web/notebook/notebook.js :: done :: (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote }); #0": {
    "owner": "phase-2",
    "role": "host"
   },
@@ -285,7 +285,27 @@
    "kind": "renderer",
    "owner": "renderer"
   },
-  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(outputShell.srcdoc) } }); #0": {
+  "web/build.ts :: build0 :: const r = await build0({ ...o, plugins: [...(o.plugins ?? []), examplesWelcomePlugin], define: { ...(o.define ?? {}), __SB_RUNNER_FETCH__: JSON.stringify(list), __SB_OUTPUT_SHELL__: JSON.stringify(packShell(outputShell.srcdoc)), __SB_OUTPUT_MATH__: JSON.stringify(mathDefine) } }); #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/notebook/notebook.js :: outputFrames :: return (hostFrames ??= followTheme(createOutputFrames({ srcdoc: PACKAGED_SHELL }))); #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/notebook/notebook.js :: mathFrames :: const mathFrames = () => (mathFramesP ??= mathSrcdoc(PACKAGED_SHELL).then((srcdoc) => { #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/notebook/notebook.js :: mathFrames :: if (!srcdoc) { mathFramesP = null; return null; } #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/notebook/notebook.js :: mathFrames :: return followTheme(createOutputFrames({ srcdoc, cap: MATH_FRAME_CAP })); #0": {
+   "kind": "renderer",
+   "owner": "renderer"
+  },
+  "web/output-shell/build.mts :: packShell :: export const packShell = (srcdoc: string): string => srcdoc.replace(/<(\\/?script)/gi, \"\\u0000$1\"); #0": {
    "kind": "renderer",
    "owner": "renderer"
   },
@@ -323,12 +343,12 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/latex/build.ts :: install :: for (const it of items) { const w = ws[it.g]; if (!w) continue; const p = document.createElement(\"div\"); p.className = \"pc\"; p.innerHTML = it.h; w.appendChild(p); } #0": {
+  "web/latex/build.ts :: install :: for (const it of items) { const w = ws[it.g]; if (!w) continue; const p = document.createElement(\"div\"); p.className = \"pc\"; p.innerHTML = safePreviewHtml(it.h); w.appendChild(p); } #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
   },
-  "web/latex/editor.ts :: yieldNow :: const piece = document.createElement(\"div\"); piece.className = \"pc\"; piece.innerHTML = h; w.appendChild(piece); #0": {
+  "web/latex/editor.ts :: yieldNow :: const piece = document.createElement(\"div\"); piece.className = \"pc\"; piece.innerHTML = safePreviewHtml(h); w.appendChild(piece); #0": {
    "kind": "rich",
    "owner": "phase-5",
    "readers": []
@@ -403,11 +423,15 @@
     "web/board/code.ts :: text"
    ]
   },
-  "web/notebook/notebook.js :: paint :: cell.hl.innerHTML = cell.type === \"code\" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? esc(cell.ta.value) + \"\\n\" : highlight(cell.ta.value, isSage())) : cell.type === \"markdown\" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + \"\\n\"; #0": {
+  "web/notebook/notebook.js :: paint :: cell.hl.innerHTML = cell.type === \"code\" ? (isMatlab() ? highlightMatlab(cell.ta.value) : isMagma() ? highlightMagma(cell.ta.value) : isR() ? highlightR(cell.ta.value) : highlight(cell.ta.value, isSage())) : cell.type === \"markdown\" ? highlightMarkdown(cell.ta.value, isSage()) : esc(cell.ta.value) + \"\\n\"; #0": {
    "kind": "host",
    "owner": "host"
   },
-  "web/notebook/notebook.js :: renderMd :: cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), myst: mystFor(cell) }) : '<p class=\"hc\">Empty Markdown cell: double-click to edit.</p>'; #0": {
+  "web/notebook/notebook.js :: paintFence :: code.innerHTML = html; #0": {
+   "kind": "host",
+   "owner": "host"
+  },
+  "web/notebook/notebook.js :: renderMd :: cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystFor(cell) }) : '<p class=\"hc\">Empty Markdown cell: double-click to edit.</p>'; #0": {
    "kind": "rich",
    "owner": "phase-2",
    "readers": [
@@ -415,10 +439,6 @@
     "web/myst/index.ts :: reveal",
     "web/notebook/notebook.js :: renderMd"
    ]
-  },
-  "web/notebook/notebook.js :: showCompleter :: completer.innerHTML = matches.slice(0, 500).map((m, i) => `<li role=\"option\" id=\"sbnb-comp${i}\" aria-selected=\"${i === sel}\">${esc(m.slice(dot))}</li>`).join(\"\"); #0": {
-   "kind": "host",
-   "owner": "host"
   },
   "web/notebook/notebook.js :: tabComplete :: completer.innerHTML = `<li class=\"sbnb-comp-wait\" aria-disabled=\"true\">loading ${esc(LANG_NAME[mode] ?? mode)}…</li>`; #0": {
    "kind": "host",
@@ -445,7 +465,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/output-shell/build.mts :: buildOutputShell :: export async function buildOutputShell(build: (o: any) => Promise<any>, entry: string): Promise<{ hosted: string; srcdoc: string; scriptHash: string; styleHash: string }> { #0": {
+  "web/output-shell/build.mts :: buildOutputShell :: export async function buildOutputShell(build: (o: any) => Promise<any>, entry: string, math: { scriptHash: string; styleHash: string } | null = null): Promise<{ hosted: string; srcdoc: string; scriptHash: string; styleHash: string; scriptHashes: string[]; styleHashes: string[] }> { #0": {
    "kind": "renderer",
    "owner": "renderer"
   },
@@ -464,11 +484,6 @@
   "web/questions/index.html :: drawFigure :: el.innerHTML = `<div class=\"wait\">The figure couldn't be drawn${err ? `: ${esc(err.trim().split(\"\\n\").at(-1).slice(0, 200))}` : \"\"}.</div>`; #0": {
    "kind": "host",
    "owner": "host"
-  },
-  "web/questions/index.html :: feedback :: function feedback(el, kind, html) { el.className = `fb ${kind}`; el.innerHTML = mathHtml(html); typeset(el); } #0": {
-   "kind": "rich",
-   "owner": "phase-5",
-   "readers": []
   },
   "web/questions/index.html :: proofEditor :: root.innerHTML = `<div class=\"proof-fallback${opts.readOnly ? \" ro\" : \"\"}\">${opts.readOnly ? \"\" : `<textarea spellcheck=\"false\" aria-label=\"Your proof (LaTeX)\"></textarea>`}<div class=\"proof-prev\"></div></div>`; #0": {
    "kind": "host",
@@ -537,11 +552,6 @@
   "web/questions/index.html :: renderItem :: box.innerHTML = `<h2>Question ${n}<span class=\"pts\"></span></h2><div class=\"prompt\"></div><div class=\"fig\"></div><div class=\"ans\"></div><div class=\"fb\"></div><div class=\"fbfig\"></div><div class=\"attempts\"></div>`; #0": {
    "kind": "host",
    "owner": "host"
-  },
-  "web/questions/index.html :: setMath :: function setMath(el, s) { el.innerHTML = mathHtml(s); typeset(el); } #0": {
-   "kind": "rich",
-   "owner": "phase-5",
-   "readers": []
   },
   "web/questions/index.html :: showTotal :: document.getElementById(\"scoreparts\").innerHTML = parts.join(\" · \"); #0": {
    "kind": "host",
@@ -636,7 +646,7 @@
    "kind": "host",
    "owner": "host"
   },
-  "web/workspace/persist-probe.ts :: on :: f.srcdoc = `<script>(async () => { let r; try { r = \"REACHED \" + await window.__TAURI_INTERNALS__.invoke(\"signer_probe_sign\", { msg: \"frame\" }); } catch (e) { r = \"refused: \" + String(e && e.message || e).slice(0, 80); } parent.postMessage({ sbSignerProbe: r }, \"*\"); })();<\\/script>`; #0": {
+  "web/workspace/persist-probe.ts :: on :: f.srcdoc = `<script src=\"${location.origin}/sagebrush-ipc-probe.js\"><\\/script>`; #0": {
    "kind": "host",
    "owner": "host"
   },

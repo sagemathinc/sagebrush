@@ -6,9 +6,11 @@ lane's fake backend. The initial hosted target is `https://latex.sagebrush.cloud
 
 ## First preview and review gates
 
-The manager deploys `web/preview/cloudflare.config.ts` only after security review by astra3
-and astra5 and limits review by daybreak2. It has one native bucket binding,
-`PREVIEWS` -> `sagebrush-preview`, no secret bindings, and no origin server. Its
+The manager deploys `web/preview/cloudflare.config.ts` only after security review by the
+two security reviewers and a limits review. It has two native bucket bindings, each
+with the platform's full read and write capability: `PREVIEWS` -> `sagebrush-preview`,
+and `RELEASES` -> `sagebrush-releases`, which the code only reads, on the agents host's
+release paths (below). It has no secret bindings and no origin server. Its
 route is `*.sagebrush.cloud/*`; the apex is not an app. The previously configured
 14-day R2 object lifecycle also expires policy sidecars.
 
@@ -104,12 +106,25 @@ preview's static files.
 
 The only remote API is R2's S3 endpoint, constructed from the account ID. Requests
 are SigV4 signed for region `auto`, bucket `sagebrush-preview`, never redirected,
-and never automatically retried. The full previous prefix listing (at most 6,000 objects) is validated
+and never automatically retried. The full previous prefix listing (at most 6,000 objects, plus kept release tarballs) is validated
 before writes. All PUT/DELETE keys are revalidated under `<name>/`, including keys
 returned by R2: dot segments, backslashes and control characters cannot normalize
 an operation into another preview. Assets and CSP sidecars upload before HTML;
 stale objects are deleted only after every PUT succeeds. Nothing outside the
 exact name plus slash prefix is listed for deletion. The final line is the URL.
+
+A sagebrush-agent release tarball (`agents/sagebrush-agent-X.Y.Z.tgz`) is never in
+the stale deletion: once on a host it stays, so a release something pins (the
+desktop app's) can't vanish because a later publish's tree lacked it. Publishing
+`agents` also checks, after the build and before any write, that every reviewed
+release (`web/agents/release-sha256.json`) is either in the build
+with its reviewed SHA-256 or already on the host with it (its signed
+`preview-sha256`), and that every tarball in the build is a reviewed release with
+its reviewed bytes; otherwise it names them all and writes nothing. Kept release
+tarballs count apart from the 6,000-object listing limit (at most 1,000 of them),
+so they never take the room an interrupted publish's leftovers need. Releases that
+can't be published again are listed, with a reason, in
+`scripts/preview/releases.mjs` RETIRED_RELEASES.
 
 Remote work uses one pool of at most eight requests in flight. Assets and policies
 finish before HTML starts; every upload/skip finishes before stale deletion.
@@ -156,7 +171,11 @@ live lock. A normal completion or thrown failure removes the locks it acquired.
 
 ## Runtime behavior
 
-The Worker validates the hostname and each path component before R2 access. It
+The Worker validates the hostname and each path component before R2 access. On the agents host only, a
+sagebrush-agent release tarball (`/agents/sagebrush-agent-X.Y.Z.tgz`) is read first from
+the `RELEASES` binding (`sagebrush-releases`, key `agent/sagebrush-agent-X.Y.Z.tgz`, kept
+with no expiry by `scripts/agent-releases.mjs`), and from the preview bucket only when the
+release isn't there; no other host or path reads `RELEASES`. It
 serves exact files and directory `index.html` files; missing APIs do not become an
 SPA fallback. Only GET and HEAD are admitted. Dotfiles, `.preview` policy sidecars,
 `_headers` and `_redirects` are not public routes. There is no authentication; every
@@ -252,7 +271,7 @@ the lane's existing interface; the shared switch does not invent a new protocol.
 | Source read/tree | One no-follow bounded read per source, at most 16 MiB (HTML 8 MiB), depth 32; concurrent growth refused |
 | Build headers | Regular file, 64 KiB, 200 rules including non-CSP slash records; exactly one CSP match per HTML/shell bootstrap; at most 600,000 rule visits |
 | Credential file | Owned regular mode-600 file, 16 KiB; fixed schema |
-| Previous listing | At most 6,000 objects / 6 pages of 1,000 keys, 8 MiB/page; all keys checked before uploads |
+| Previous listing | At most 6,000 objects plus 1,000 kept release tarballs / 7 pages of 1,000 keys, 8 MiB/page; all keys checked before uploads |
 | Remote phase and requests | 20 minutes overall; each S3 request also 30 seconds including body consumption; no retries |
 | Upload/deletion | At most 8 requests in flight; at most 3,000 HEADs + 3,000 PUTs + 6,000 DELETEs, plus at most 6 listing GETs; exact frozen manifest buffers, no source rereads or multipart uploads |
 | Publisher memory planning envelope | 1 GiB/process: 200 MiB manifest + 128 MiB active transport input (8 x 16 MiB) + 256 MiB allowance for transport copies/buffers + 128 MiB listing/decoded-key transients + 312 MiB Node/TLS/preparation overhead. HTML transport input is at most 64 MiB. This is a conservative operational budget, not an enforced RSS limit or a claim about fetch's implementation; platform/runtime overhead is not proved by a mocked test. |

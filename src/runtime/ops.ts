@@ -5,10 +5,10 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
-import { consumeCtrlC } from "./interrupt";
+import { takeCtrlC } from "./interrupt";
 
 const isInt = Number.isInteger;
 const isSafe = Number.isSafeInteger;
@@ -50,6 +50,31 @@ const inplaceSets = (a: any, b: any): boolean => a instanceof PySet && a.$cls ==
 export const normBig = (r: bigint): number | bigint => (r >= MINB && r <= MAXB ? Number(r) : r);
 export const mkfloat = (r: number): any => (isInt(r) ? new FloatBox(r) : r);
 export const fbox = (v: number) => new FloatBox(v);
+
+const FLOAT_SIGN = 1n << 63n;
+const FLOAT_INFINITY = 0x7ff0000000000000n;
+const floatBitsView = new DataView(new ArrayBuffer(8));
+
+// A JS number can lose a NaN's sign or quiet its payload. Keep the bits
+// alongside the numeric value when the value came from a bitwise operation.
+export function floatFromBits(bits: bigint): any {
+  floatBitsView.setBigUint64(0, bits);
+  const value = floatBitsView.getFloat64(0);
+  return (bits & (FLOAT_SIGN - 1n)) > FLOAT_INFINITY ? new FloatBox(value, bits) : mkfloat(value);
+}
+
+export function floatNanBits(value: any): bigint | undefined {
+  value = unbox(value);
+  return value instanceof FloatBox ? value.nanBits : undefined;
+}
+
+export function floatBits(value: any, x: number): bigint {
+  const bits = floatNanBits(value);
+  if (bits !== undefined) return bits;
+  floatBitsView.setFloat64(0, x);
+  return floatBitsView.getBigUint64(0);
+}
+
 const big = (x: any): bigint => (typeof x === "bigint" ? x : BigInt(x));
 
 export function isPyInt(x: any): boolean {
@@ -75,6 +100,53 @@ export function fv(x: any): number | undefined {
 // or floats: a huge int only overflows when it meets a float, not when the
 // other operand is an object whose reflected method should run.
 const isNumLike = (x: any) => typeof x === "number" || typeof x === "bigint" || typeof x === "boolean" || x instanceof FloatBox;
+// np.float64's arithmetic and comparisons with a float64, a Python float or a Python int of at most 2**53 in
+// magnitude: an IEEE double operation, the same bits as lib/numpy's own fast methods give (#4191), without the
+// dunder dispatch. A non-finite result (an overflow, inf - inf, a NaN operand) takes the ufunc's path, as before. lib/numpy registers the class, its np.True_ and np.False_, once its methods are final; the
+// path stays off if the class is changed afterwards (its version) or for a subclass (another constructor).
+let f64Cls: any = null;
+let f64Ctor: any = null;
+let f64Ver = -1;
+let f64True: any = null;
+let f64False: any = null;
+export function registerFloat64Fast(cls: any, t: any, f: any): void {
+  f64Cls = cls;
+  f64Ctor = cls.$ctor;
+  f64Ver = cls.$ver;
+  f64True = t;
+  f64False = f;
+}
+// x's double if it is an operand of the fast path, else undefined
+function f64Arg(x: any, self: boolean): number | undefined {
+  if (typeof x === "number") return isInt(x) && !self && (x > 9007199254740992 || x < -9007199254740992) ? undefined : x;
+  if (x instanceof FloatBox) return x.nanBits === undefined ? x.v : undefined;
+  if (x !== null && typeof x === "object" && x.constructor === f64Ctor && f64Ctor !== undefined) {
+    const v = x.$v;
+    return typeof v === "number" ? v : v instanceof FloatBox && v.nanBits === undefined ? v.v : undefined;
+  }
+  return undefined;
+}
+// The two doubles when a or b is an np.float64 (the other one too, or a Python float or small int), else undefined
+function f64Pair(a: any, b: any): [number, number] | undefined {
+  if (f64Cls === null || f64Cls.$ver !== f64Ver) return undefined;
+  const aSelf = a !== null && typeof a === "object" && a.constructor === f64Ctor;
+  const bSelf = b !== null && typeof b === "object" && b.constructor === f64Ctor;
+  if (!aSelf && !bSelf) return undefined;
+  const x = f64Arg(a, aSelf), y = f64Arg(b, bSelf);
+  return x === undefined || y === undefined ? undefined : [x, y];
+}
+// x's double if it is an exact np.float64 (the registered class, unchanged) or a Python float, else undefined
+export function f64Scalar(x: any): number | undefined {
+  if (typeof x === "number") return isInt(x) ? undefined : x;
+  if (f64Cls === null || f64Cls.$ver !== f64Ver) return undefined;
+  if (x instanceof FloatBox) return x.nanBits === undefined ? x.v : undefined;
+  return x !== null && typeof x === "object" && x.constructor === f64Ctor ? f64Arg(x, true) : undefined;
+}
+export function f64Make(r: number): any {
+  const o = new f64Ctor();
+  o.$v = mkfloat(r);
+  return o;
+}
 function fv2(a: any, b: any): [number | undefined, number | undefined] {
   if (!isNumLike(a) || !isNumLike(b)) return [undefined, undefined];
   return [fv(a), fv(b)];
@@ -399,10 +471,16 @@ function binaryNumeric(a: any, b: any, op: string): any {
   const seqMul = op === "mul";
   const left = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, name));
   const right = (x: any) => (seqMul && seqRepeats(x) ? undefined : special(x, rname));
+  // (NumPy's scalar types subclass int here, and np.float32 float, where NumPy's do not, only np.float64 being a
+  // float: a builtin bool, float or complex on the left took such a scalar as one of its own, True - np.uint8(3)
+  // the int -2, where NumPy's declines it and the scalar's reflected method answers, np.uint8(254); so that
+  // method goes first, as there. A builtin int on the left already gives way, to its subclass)
+  // (np.float64 and np.complex128 are real float and complex subclasses in NumPy too, and opt out)
+  const npFirst = (ta === T.bool || ta === T.float || ta === T.complex) && tb !== ta && lookupType(tb, "_pyjs_numpy_scalar") === true;
   // As CPython's slot: the override test first (it may run user code that
   // replaces a method), then each method fetched when it is called.
-  if (ta !== tb && tb.$mro.includes(ta) && (lookupType(tb, rname) !== undefined || lookupType(tb, name) !== undefined)
-      && overloaded(ta, tb, rname)) {
+  if (npFirst || (ta !== tb && tb.$mro.includes(ta) && (lookupType(tb, rname) !== undefined || lookupType(tb, name) !== undefined)
+      && overloaded(ta, tb, rname))) {
     // A subclass's reflected method gets priority.
     const fb = right(b);
     if (fb !== undefined) {
@@ -431,7 +509,16 @@ function binaryNumeric(a: any, b: any, op: string): any {
   return NotImplemented;
 }
 
+// Is x a builtin int, bool or float held as a JS primitive (a bigint past
+// 2^53 among them)? Their types have no in-place methods and no subclass
+// to give way to, so between two of them an in-place operator is the binary
+// one, its fast path included (#3445)
+function numPrim(x: any): boolean {
+  const t = typeof x;
+  return t === "number" || t === "bigint" || t === "boolean";
+}
 function inplace(a: any, b: any, op: string, iname: string): any {
+  if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
   const f = special(a, iname);
   if (f !== undefined) {
     const r = f(a, b);
@@ -459,6 +546,11 @@ function overrides(x: any, name: string): boolean {
   return lookupType(typeOf(x), name) !== lookupType(base, name);
 }
 function addSlow(a: any, b: any): any {
+  const p = f64Pair(a, b);
+  if (p !== undefined) {
+    const r = p[0] + p[1];
+    if (Number.isFinite(r)) return f64Make(r);
+  }
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) + big(b));
   const [x, y] = fv2(a, b);
   if (x !== undefined && y !== undefined) return mkfloat(x + y);
@@ -489,6 +581,11 @@ export function sub(a: any, b: any): any {
   return subSlow(a, b);
 }
 function subSlow(a: any, b: any): any {
+  const p = f64Pair(a, b);
+  if (p !== undefined) {
+    const r = p[0] - p[1];
+    if (Number.isFinite(r)) return f64Make(r);
+  }
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) - big(b));
   const [x, y] = fv2(a, b);
   if (x !== undefined && y !== undefined) return mkfloat(x - y);
@@ -521,6 +618,11 @@ function repeatCount(n: any): Count | undefined {
   return exactCount(typeof n === "boolean" ? +n : n);
 }
 function mulSlow(a: any, b: any): any {
+  const p = f64Pair(a, b);
+  if (p !== undefined) {
+    const r = p[0] * p[1];
+    if (Number.isFinite(r)) return f64Make(r);
+  }
   if (isPyInt(a) && isPyInt(b)) return normBig(big(a) * big(b));
   const [x, y] = fv2(a, b);
   if (x !== undefined && y !== undefined) return mkfloat(x * y);
@@ -571,6 +673,11 @@ export function truediv(a: any, b: any): any {
   return truedivSlow(a, b);
 }
 function truedivSlow(a: any, b: any): any {
+  const p = f64Pair(a, b);
+  if (p !== undefined && p[1] !== 0) {
+    const r = p[0] / p[1];
+    if (Number.isFinite(r)) return f64Make(r);
+  }
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) === 0n) raise(T.ZeroDivisionError, "division by zero");
     return mkfloat(intTrueDiv(big(a), big(b)));
@@ -806,6 +913,16 @@ export function pow(a: any, b: any, m?: any): any {
   return powSlow(a, b);
 }
 function powSlow(a: any, b: any): any {
+  const p = f64Pair(a, b);
+  if (p !== undefined) {
+    // (glibc's pow, as NumPy's scalar power calls it; a zero base to a negative power, a non-finite or subnormal
+    // result, the ufunc's)
+    const [x, y] = p;
+    // (only where the result can't be a NaN, whose sign glibc's pow may leave to the JIT: no NaN operand, no negative
+    // base to a non-integer power)
+    const r = Number.isNaN(x) || Number.isNaN(y) || (x < 0 && !Number.isInteger(y)) ? NaN : glibcPow(x, y);
+    if (Number.isFinite(r) && !(x === 0 && y < 0) && (r === 0 ? x === 0 || y === 0 : Math.abs(r) >= 2 ** -1022)) return f64Make(r);
+  }
   if (isPyInt(a) && isPyInt(b)) {
     if (big(b) >= 0n) return normBig(big(a) ** big(b));
     if (big(a) === 0n) raise(T.ZeroDivisionError, "0.0 cannot be raised to a negative power");
@@ -1056,6 +1173,12 @@ export function bytearrayInplaceRepeat(b: PyByteArray, n: any, direct = false): 
 // the left operand, else of the right one
 export function imul(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return mul(a, b);
+  return imulSlow(a, b);
+}
+function imulSlow(a: any, b: any): any {
+  // (a big int, a bool, or one with a float: the binary multiply, not
+  // int's __mul__ through dispatch)
+  if (numPrim(a) && numPrim(b)) return mul(a, b);
   // (an exact list by an int: no method can intervene)
   if (Array.isArray(a) && (a as any).$cls === undefined && (a as any).$t !== true && typeof b === "number") return listInplaceRepeat(a, b);
   if (!nativeSeqMethod(a, "__imul__")) {
@@ -1094,11 +1217,15 @@ export const ior = (a: any, b: any) => {
 export function neg(a: any): any {
   if (typeof a === "number") {
     if (isInt(a)) return a === 0 ? 0 : -a;
-    return -a;
+    return Number.isNaN(a) ? floatFromBits(floatBits(a, a) ^ FLOAT_SIGN) : -a;
   }
   if (typeof a === "bigint") return normBig(-a);
   if (typeof a === "boolean") return a ? -1 : 0;
-  if (a instanceof FloatBox) return mkfloat(-a.v);
+  if (a instanceof FloatBox) return a.nanBits === undefined ? mkfloat(-a.v) : floatFromBits(a.nanBits ^ FLOAT_SIGN);
+  if (f64Cls !== null && a !== null && typeof a === "object" && a.constructor === f64Ctor && f64Cls.$ver === f64Ver) {
+    const v = f64Arg(a, true);
+    if (v !== undefined && !Number.isNaN(v)) return f64Make(-v);
+  }
   return unaryDunder(a, "__neg__", "-");
 }
 export function pos(a: any): any {
@@ -1123,7 +1250,7 @@ export function abs(a: any): any {
   if (typeof a === "number") return isInt(a) ? Math.abs(a) : Math.abs(a);
   if (typeof a === "bigint") return a < 0n ? -a : a;
   if (typeof a === "boolean") return +a;
-  if (a instanceof FloatBox) return new FloatBox(Math.abs(a.v));
+  if (a instanceof FloatBox) return a.nanBits === undefined ? new FloatBox(Math.abs(a.v)) : floatFromBits(a.nanBits & (FLOAT_SIGN - 1n));
   return unaryDunder(a, "__abs__", "abs()");
 }
 
@@ -1246,16 +1373,28 @@ export function dictEquals(a: PyDict, b: PyDict): boolean {
 }
 
 export function lt(a: any, b: any): any {
-  return typeof a === "number" && typeof b === "number" ? a < b : richCompare(a, b, "__lt__");
+  if (typeof a === "number" && typeof b === "number") return a < b;
+  const p = f64Pair(a, b);
+  if (p !== undefined) return p[0] < p[1] ? f64True : f64False;
+  return richCompare(a, b, "__lt__");
 }
 export function le(a: any, b: any): any {
-  return typeof a === "number" && typeof b === "number" ? a <= b : richCompare(a, b, "__le__");
+  if (typeof a === "number" && typeof b === "number") return a <= b;
+  const p = f64Pair(a, b);
+  if (p !== undefined) return p[0] <= p[1] ? f64True : f64False;
+  return richCompare(a, b, "__le__");
 }
 export function gt(a: any, b: any): any {
-  return typeof a === "number" && typeof b === "number" ? a > b : richCompare(a, b, "__gt__");
+  if (typeof a === "number" && typeof b === "number") return a > b;
+  const p = f64Pair(a, b);
+  if (p !== undefined) return p[0] > p[1] ? f64True : f64False;
+  return richCompare(a, b, "__gt__");
 }
 export function ge(a: any, b: any): any {
-  return typeof a === "number" && typeof b === "number" ? a >= b : richCompare(a, b, "__ge__");
+  if (typeof a === "number" && typeof b === "number") return a >= b;
+  const p = f64Pair(a, b);
+  if (p !== undefined) return p[0] >= p[1] ? f64True : f64False;
+  return richCompare(a, b, "__ge__");
 }
 export function eq(a: any, b: any): any {
   if (typeof a === "number" && typeof b === "number") return a === b;
@@ -2215,7 +2354,7 @@ export function forEach(x: any, f: (v: any) => void) {
 }
 
 export function pollInterrupt() {
-  if (consumeCtrlC()) raise(T.KeyboardInterrupt);
+  if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
 export function toArray(x: any): any[] {
@@ -2403,9 +2542,10 @@ export function index(x: any): number | bigint {
   // (an int subclass is its own value, its __index__ not called, as
   // CPython's PyNumber_Index; numpy's shims, no int subclasses there, are not)
   if (x instanceof PrimBox && typeOf(x).$mro.includes(T.int) && shimName(x, "int") === null) return x.$v;
-  const f = special(x, "__index__");
+  const notIndex = lookupType(typeOf(x), "_pyjs_not_an_index");
+  const f = typeof notIndex === "string" ? undefined : special(x, "__index__");
   if (f !== undefined) return intResult("__index__", f(x));
-  raise(T.TypeError, `'${typeName(x)}' object cannot be interpreted as an integer`);
+  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : typeName(x)}' object cannot be interpreted as an integer`);
 }
 
 // A conversion hook's result, as CPython checks it: an int (for __index__
@@ -2435,7 +2575,9 @@ export function shimName(r: any, base: string): string | null {
 }
 const resultTypeName = (r: any) => (typeOf(r).$module === "numpy" ? `numpy.${typeName(r)}` : typeName(r));
 export function deprecationWarning(msg: string): void {
-  callObj(getattr(hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 2]);
+  // (stacklevel 1, as CPython's builtins' PyErr_WarnEx(..., 1): a builtin has no frame of its own, so the
+  // warning belongs to the Python code that called it)
+  callObj(getattr(hooks.importModule("warnings"), "warn"), [msg, T.DeprecationWarning, 1]);
 }
 export function deprecatedSubclass(what: string, r: any, base: string): void {
   deprecationWarning(`${what} returned non-${base} (type ${resultTypeName(r)}).  The ability to return an instance of a strict subclass of ${base} is deprecated, and may be removed in a future version of Python.`);
@@ -2717,7 +2859,7 @@ function bytearraySetSlice(o: PyByteArray, k: PySlice, v: any) {
 export function arrSet(o: any[], k: any, v: any): void {
   if (typeof k === "number" && k >= 0 && k < o.length && isInt(k)) o[k] = v;
   else if (k instanceof PySlice) setSlice(o, k, v);
-  else o[seqIndex(k, o.length, "list")] = v;
+  else o[seqIndexIn(seqIndexRaw(k, "list"), o.length, "list assignment")] = v;
 }
 
 export function setitem(o: any, k: any, v: any): void {
@@ -2737,7 +2879,7 @@ export function setitem(o: any, k: any, v: any): void {
       return;
     }
     if (k instanceof PySlice) return setSlice(o, k, v);
-    o[seqIndex(k, o.length, "list")] = v;
+    o[seqIndexIn(seqIndexRaw(k, "list"), o.length, "list assignment")] = v;
     return;
   }
   if (o instanceof PyDict && o.$cls === T.dict) {
@@ -2844,7 +2986,7 @@ export function arrDel(o: any[], k: any): void {
       }
       return;
     }
-    o.splice(seqIndex(k, o.length, "list"), 1);
+    o.splice(seqIndexIn(seqIndexRaw(k, "list"), o.length, "list assignment"), 1);
     return;
   }
 }

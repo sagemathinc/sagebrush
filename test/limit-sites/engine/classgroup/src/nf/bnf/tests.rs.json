@@ -1,0 +1,27 @@
+{
+ "engine/classgroup/src/nf/bnf/tests.rs :: certificate_rejects_index_two_and_twice_h :: assert_eq!(discriminant, Order::equation_order(&f).unwrap().disc().unwrap(), \"{:?}: the equation order is maximal\", f); #0": {
+  "class": "none",
+  "owner": "class group/number fields",
+  "reason": "the number-field order's memory bounds (bit sizes of the table's operands, measured with max_bits, and the bound's terms) and the tests' new call forms: matched text that refuses nothing"
+ },
+ "engine/classgroup/src/nf/bnf/tests.rs :: certificate_rejects_index_two_and_twice_h :: let (order, _) = maximal_order(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "class groups (@sagebrush-sage2)",
+  "reason": "a test: unwrap and an assertion on fixed small fields, refuses nothing"
+ },
+ "engine/classgroup/src/nf/bnf/tests.rs :: generator_bound_certified_with_a_norm_above_2_63 :: assert!(norms.iter().any(|&q| q > i64::MAX as u64), \"the field must keep a norm above 2^63\"); #0": {
+  "class": "none",
+  "owner": "class groups (@sagebrush-sage2)",
+  "reason": "a test: unwrap and an assertion on a fixed field, refuses nothing"
+ },
+ "engine/classgroup/src/nf/bnf/tests.rs :: generator_bound_certified_with_a_norm_above_2_63 :: let (order, _) = maximal_order(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "class groups (@sagebrush-sage2)",
+  "reason": "a test: unwrap and an assertion on a fixed field, refuses nothing"
+ },
+ "engine/classgroup/src/nf/bnf/tests.rs :: log_embedding_guard_keeps_bounds :: let (order, _) = maximal_order(&f).unwrap(); #0": {
+  "class": "none",
+  "owner": "class groups (@sagebrush-sage2)",
+  "reason": "a test: unwrap and an assertion on fixed small fields, refuses nothing"
+ }
+}

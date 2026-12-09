@@ -1,6 +1,6 @@
 # Connecting Claude Code and Codex in the desktop app (r3)
 
-*Status: r3, a design note; nothing is built. r3 answers SEC's r2 hold: the pins' schema is exact and closed, the macOS Team ID travels in it, the download is published without replacement, and every helper command is bounded and isolated. r2 took in the agent side's review: no self-update, a closed schema for the pins, Codex's two modes kept apart, the mode set before the rename, and both halves' tests. Owner: the app lane (choosing and downloading in the app). The agent's side (`--claude-path`) is the agent's CLI-mode lane. Lanes: SEC, TESTS. It follows the decision that the app never bundles Claude Code, Codex or similar tools: an installed copy the person already has is used when it is compatible; otherwise the app downloads one from the vendor.*
+*Status: r3, a design note. Built so far: the agent's `--claude-path` and reason list (§8 step 1, without `--claude-versions` yet), and the app's part A of step 2. r3 answers SEC's r2 hold: the pins' schema is exact and closed, the macOS Team ID travels in it, the download is published without replacement, and every helper command is bounded and isolated. r2 took in the agent side's review: no self-update, a closed schema for the pins, Codex's two modes kept apart, the mode set before the rename, and both halves' tests. Owner: the app lane (choosing and downloading in the app). The agent's side (`--claude-path`) is the agent's CLI-mode lane. Lanes: SEC, TESTS. It follows the decision that the app never bundles Claude Code, Codex or similar tools: an installed copy the person already has is used when it is compatible; otherwise the app downloads one from the vendor.*
 
 ## 1. What the person sees
 
@@ -108,9 +108,9 @@ The list is a closed constant in the agent; the app mirrors it, with a test that
 - the person's Claude Code and Codex, for `--version` and Codex's version check (the probes);
 - the bundled agent's control commands: `--claude-versions` and `--fetch-codex`.
 
-Each runs with no shell, an explicit minimal environment (below), a fixed working folder (the app's private `tools/` folder), stdin closed, and stdout and stderr each capped.
+Each runs with no shell, an explicit minimal environment (below), a fixed working folder (the app's private `tools/` folder), stdin closed, and stdout and stderr each capped. `--claude-versions` is capped at 64 KiB; the version checks at 4 KiB; `--fetch-codex` reports progress lines of at most 256 bytes and 64 KiB in all. Each has a deadline: 5 s for version checks and `--claude-versions`, 10 min for `--fetch-codex`. It is started in its own process group, killed as a group at the deadline or when the app quits, and reaped.
 
-The agent's sessions are different. Claude Code runs with `--input-format stream-json`, and `codex app-server` speaks JSON-RPC, each over the agent's own pipe to its stdin and stdout. Those keep that pipe open, owned by the agent. They get the same no shell, minimal environment, own process group and kill when the app quits. Their output goes to the agent's protocol reader, not under the probes' caps. `--claude-versions` is capped at 64 KiB; the version checks at 4 KiB; `--fetch-codex` reports progress lines of at most 256 bytes and 64 KiB in all. Each has a deadline: 5 s for version checks and `--claude-versions`, 10 min for `--fetch-codex`. It is started in its own process group, killed as a group at the deadline or when the app quits, and reaped.
+The agent's sessions are different. Claude Code runs with `--input-format stream-json`, and `codex app-server` speaks JSON-RPC, each over the agent's own pipe to its stdin and stdout. Those keep that pipe open, owned by the agent. They get the same no shell, minimal environment, own process group and kill when the app quits. Their output goes to the agent's protocol reader, not under the probes' caps.
 
 `--fetch-codex` is given its cache root explicitly, as `--codex-cache <the app's private folder>/codex`, a 0700 folder the app made and checked.
 
@@ -177,5 +177,7 @@ SEC rules on it then.
 
 1. The agent: `--claude-path` and the reason list; `--claude-versions` with the pins.
 2. The app: Choose installed (§2), its settings, and the hand-off.
+   - Part A (`app/src-tauri/src/connect.rs`): the app's own picker, §2's checks, the confirmation, the kept choice (`tools.json` in the app's data folder) and its status for the page. Until `--claude-versions` carries the pins (with step 3), the supported set is the verified agent bundle's own `lib/claude-pin.json`, read only after `verify_bundle` passes.
+   - Then the agents page shows it (design/app-agent-host.md §4 step 1), and the launcher hands it over as `--claude-path` (step 4 there).
 3. The app: Download from Anthropic (§3), and the Codex fetch command.
 4. Windows, with its host.

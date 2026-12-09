@@ -1,5 +1,8 @@
 # sagebrush
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](https://github.com/sagemathinc/sagebrush/blob/master/SECURITY.md).
+
 Python 3.14 on a JavaScript runtime, aimed at research mathematics.
 
 ```
@@ -29,7 +32,7 @@ with a Node version that supports that option. Bounds checks can be slower.
 
 ```
 npx sagebrush --install-jupyter-kernel                 # "Sagebrush (Sage)"
-npx sagebrush --install-jupyter-kernel --mode all      # + "Sagebrush (Python)", "Sagebrush (Magma)", "Sagebrush (MATLAB)"
+npx sagebrush --install-jupyter-kernel --mode all      # + "Sagebrush (Python)", "Sagebrush (Magma)", "Sagebrush (MATLAB)", "Sagebrush (R)"
 ```
 
 It works in JupyterLab, Notebook, VS Code and any other Jupyter client, and

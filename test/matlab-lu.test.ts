@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { loadLimitRegistry } from "./limit-registry";
 
 // MATLAB mode's sparse LU without fixed caps (plan-matlab-nocliffs r6, PR 1):
 // lib/_matlab_colamd.py's ordering, lib/_matlab_lu.py's factorization and
@@ -33,7 +34,7 @@ test("the LU's own chunk: the interim imports no _matlab_lu, a measured solve do
 });
 
 test("the browser interim (ruling d): master's LU caps are registered to D0, and only master's lines are", () => {
-  const reg = JSON.parse(readFileSync(TEST + "limit-sites.json", "utf8"));
+  const reg = loadLimitRegistry(TEST + "..");
   const caps = Object.entries(reg).filter(([k]) => k.startsWith("lib/_matlab_sparse.py") && /MAX_LU_(FILL|WORK)/.test(k));
   assert.equal(caps.length, 4, JSON.stringify(caps.map(([k]) => k)));
   for (const [k, v] of caps) assert.match((v as any).owner, /^D0 browser interim/, k);

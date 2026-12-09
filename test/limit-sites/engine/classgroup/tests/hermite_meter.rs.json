@@ -1,0 +1,7 @@
+{
+ "engine/classgroup/tests/hermite_meter.rs :: hermite_units_and_stop_checks :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "class groups and matrix.LLL (engine/classgroup api)",
+  "reason": "test code: the metering test's accounting meter with no upper bound; refuses nothing"
+ }
+}

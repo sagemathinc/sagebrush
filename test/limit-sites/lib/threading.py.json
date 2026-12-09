@@ -1,0 +1,12 @@
+{
+ "lib/threading.py ::  :: 'enumerate', 'main_thread', 'TIMEOUT_MAX', #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ },
+ "lib/threading.py ::  :: TIMEOUT_MAX = _thread.TIMEOUT_MAX #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython 3.14's inspect and Sagebrush's threading: display widths (Signature.format's max_width), sentinels (sys.maxsize), CPython's own errors and checks (unsupported callable, unwrap's recursion limit), and TIMEOUT_MAX; nothing that refuses a computation"
+ }
+}

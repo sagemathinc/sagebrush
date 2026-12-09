@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { appendFileSync, cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -306,6 +306,68 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
     assert.equal(r.status, 1, opt);
     assert.equal(r.stdout, "", opt);
     assert.match(r.stderr, new RegExp(`doesn't support all\\.equal\\(\\) with this ${what} yet`), opt);
+  }
+});
+
+// (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and
+// slices; Rill refuses it rather than print every value
+test("an array of three and more extents past max.print is refused, not printed whole", () => {
+  for (const src of ["options(max.print = 3); print(array(1:8, c(2, 2, 2)))",
+                     "options(max.print = 3); array(1:4, c(2, 1, 2))",
+                     "options(max.print = 5); array(1:12, c(2, 3, 2))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support printing an array longer than max\.print yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at 211f8b52) a complex Date, from arithmetic with a complex value, was a host
+// error when formatted; refused
+test("formatting a complex Date is refused", () => {
+  for (const src of ["as.Date(0) + 1i", "x <- 1; names(x) <- as.Date(0) + 1i; names(x)",
+                     "d <- as.Date(0) + array(1:2, 2L); as.character(d + c(1i, 2i))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support formatting a complex Date yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at 0e75aac8, and the second review at fb33895a) a classed value and a complex array give a
+// complex Date, which the Date functions don't take: a host error before; refused
+test("an operator on a classed value and a complex array is refused", () => {
+  for (const src of ["d <- as.Date(0) + array(c(1i, 2i), 2); as.character(d)",
+                     'd <- as.Date(0) + table(c("a", "b", "b")); x <- d + array(c(1i, 2i), 2); as.character(x)']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support \+\(\) of a classed value and an array yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at c73b4d8b) a function or a formula among a Date's max() values was a host
+// error; refused as on track/r
+test("max() or min() of a Date and a function or formula is refused, not a host error", () => {
+  for (const src of ["max(as.Date(integer(0)), mean)", "max(as.Date(integer(0)), ~x)", "min(as.Date(0), mean)"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support (max|min)\(\) of this kind of value yet/, src);
+  }
+});
+
+// (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
+// aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
+// value, which is refused, never the global function's value
+test("aggregate() with FUN = \"array\" shadowed globally is refused, not the global function's value", () => {
+  for (const call of ['aggregate(1:2, list(g = 1:2), FUN = "array")',
+                      'aggregate(y ~ g, data.frame(y = 1:2, g = 1:2), FUN = "array")']) {
+    const src = "`array` <- sum; " + call;
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support aggregate\(\) whose FUN returns other than one value yet/, src);
   }
 });
 
@@ -1034,6 +1096,10 @@ cases = {
   # of them is built (a number of breaks, and breaks given)
   "cut(z, 4)": 50 * 32 + 50 * 64 + 5 * 64 + 4 * 136,
   "cut(z, c(0, 10, 20, 60))": 50 * 32 + 50 * 64 + 4 * 64 + 3 * 136,
+  # (#3580's review) array: its whole peak in one reservation: each extent (an integer and its conversion, a
+  # double), the values, and the dimnames' strings made from numbers (here 50 of them)
+  "array(x, 50, list(x))": (32 + 64) + 50 * 32 + 50 * 136,
+  "array(x, c(5, 10))": 2 * (32 + 64) + 50 * 32,
   # (#3572's review) pretty: its 7 values only (0 to 60), x's range found in one pass in constant space;
   # .pretty: l, u and n; with bounds = FALSE ns, nu, unit and n; nclass.Sturges: its count
   "pretty(z)": 7 * 64,
@@ -2141,6 +2207,237 @@ print(json.dumps(r))
   });
 });
 
+// packages.py's registry (design/rill.md §5.8), on two synthetic packages: library() imports a package's module only
+// then, attaches its depends first (announced as R announces them), puts its names ahead of base (a global still
+// comes first), writes its startup text (a string or a callable) unless quietly, and registers its S3 methods when it
+// loads; the package's preflight refuses before an argument runs; another session sees none of it
+// (rill-tests/pkgs/test_1.R: the default packages, a missing one and search() against R)
+test("packages: one registry; attach is lazy, ordered, masks base, per session", () => {
+  const got = py(`
+import json, types
+from _rill.eval import Session, RError, NotSupported
+from _rill.parse import parse
+from _rill.values import RVector
+from _rill import library, packages
+imported = []
+def module(name, entries, **more):
+    m = types.ModuleType(name)
+    m.ENTRIES = entries
+    for k, v in more.items():
+        setattr(m, k, v)
+    return m
+def loader(m):
+    def load():
+        imported.append(m.__name__)
+        return m
+    return load
+def nchar_(sess, call, args):
+    return RVector("character", ["masked"])
+def twice(sess, call, args):
+    return RVector("double", [2 * args[0][1].data[0]])
+def gate(call, plan):
+    if any(n == "gate" for n, _ in call.args):
+        raise NotSupported("twice(gate)")
+dep = module("_rill._t_dep", {"depfun": nchar_})
+pkg = module("_rill._t_pkg", {"nchar": nchar_, "twice": twice}, OBJECTS={"answer": RVector("double", [42.0])},
+             CHECKS={"twice": gate}, METHODS={"print.tpkg": twice})
+packages.register("tdep", loader(dep), startup="tdep says hello\\n")
+packages.register("tpkg", loader(pkg), depends=("tdep",),
+                  startup=lambda sess: "tpkg sees %s\\n" % ",".join(sess.attached))
+r = {}
+out, err = [], []
+s = Session(out.append, err.append)
+def run(src):
+    out.clear(); err.clear()
+    try:
+        v = None
+        for e in parse(src):
+            v = s.evaluate(e)
+        res = v.data if isinstance(v, RVector) else None
+    except (RError, NotSupported) as e:
+        res = "%s: %s" % (type(e).__name__, getattr(e, "message", str(e)))
+    return ["".join(out), "".join(err), res]
+r["before"] = [imported[:], run('exists("twice")'), run("nchar('abc')")]
+r["library"] = run("library(tpkg)")
+r["imported"] = imported[:]
+r["again"] = run("library(tpkg)")
+r["masked"] = run("nchar('abc')")
+r["value"] = run("answer")
+r["call"] = run("twice(4)")
+r["preflight"] = run("twice(gate = (z <- 1))")
+r["z"] = "z" in s.globals
+r["global-first"] = run("nchar <- function(x) 'mine'; nchar('abc')")
+r["search"] = run("search()")[2][:4]
+r["value-of-library"] = run("x <- library(tdep); x")[2][:3]
+r["exists"] = run('exists("twice")')
+r["method"] = library.s3_method(s, "print", ["other", "tpkg"]) is twice
+r["no-method"] = library.s3_method(s, "format", ["tpkg"])
+s2 = Session(out.append, err.append)
+r["other-session"] = [s2.attached, "twice" in s2.builtins, library.s3_method(s2, "print", ["tpkg"])]
+# (a newer package's function masks an older package's value of the same name, as a value too; and a masking
+# function without formals or a preflight of its own never inherits the masked one's)
+from _rill.args import Closure
+def ninety_nine(sess, call, args):
+    return RVector("double", [99.0])
+def print_y(sess, call, args):
+    return RVector("character", ["print_y " + ",".join(n or "" for n, _ in args)])
+packages.register("tval", loader(module("_rill._t_val", {}, OBJECTS={"foo": RVector("double", [42.0])})))
+packages.register("tfun", loader(module("_rill._t_fun", {"foo": ninety_nine, "print": print_y},
+                                        FORMALS={"print": Closure("y")})))
+s = Session(out.append, err.append)
+run("library(tval)")
+r["value-before"] = run("foo")
+run("library(tfun)")
+r["masking"] = [run("is.function(foo)")[2], run("foo(1)")[2], run("f <- foo; f(1)")[2]]
+r["masking-print"] = run("print(y = 1)")
+# (a function saved before a package masks its name keeps its identity; a package masks base's special forms and
+# values too; with no preflight of its own a masking function runs as given)
+def cat_(sess, call, args):
+    return RVector("character", ["cat " + ",".join(n or "" for n, _ in args)])
+def ifelse_(sess, call, args):
+    return RVector("character", ["masked ifelse"])
+packages.register("tmask", loader(module("_rill._t_mask", {"nchar": nchar_, "cat": cat_, "ifelse": ifelse_,
+                                                           "LETTERS": nchar_})))
+s = Session(out.append, err.append)
+run("old <- nchar")
+r["mask-load"] = run("library(tmask)")[:2]
+r["mask-identity"] = [run('old("abc")')[2], run('nchar("abc")')[2], run('sapply("abc", old)')[2]]
+r["mask-special"] = [run('ifelse(TRUE, "yes", "no")')[2], run("is.function(LETTERS)")[2], run('cat(file = "x")')[2]]
+# (what attaching writes: depends' lines (not quietly), startup text (always), the conflict report (not with
+# warn.conflicts = FALSE); suppressPackageStartupMessages() drops all of it)
+packages.register("tquiet", loader(module("_rill._t_quiet", {})), depends=("tdep",), startup="startup\\n",
+                  conflicts=lambda sess: "conflicts\\n")
+said = {}
+for src in ("library(tquiet)", "library(tquiet, quietly = TRUE)", "library(tquiet, warn.conflicts = FALSE)",
+            "suppressPackageStartupMessages(library(tquiet))", "suppressPackageStartupMessages(require(tquiet))"):
+    s = Session(out.append, err.append)
+    said[src] = run(src)[1]
+r["said"] = said
+# (a dependency R wouldn't find is R's error, and require()'s FALSE; a package whose startup fails isn't attached)
+packages.register("torphan", loader(module("_rill._t_orphan", {})), depends=("tnowhere",))
+def broken(sess):
+    raise RError("startup failed")
+packages.register("tbroken", loader(module("_rill._t_broken", {}, OBJECTS={"answer": RVector("double", [1.0])})),
+                  startup=broken)
+s = Session(out.append, err.append)
+r["orphan"] = [run("library(torphan)"), run("require(torphan)"), run("require(torphan, quietly = TRUE)")]
+r["broken"] = [run("library(tbroken)")[2], run('exists("answer")')[2], s.attached, run("require(tbroken)")]
+# (an argument is forced at most once: require() reads quietly before attaching and again while attaching)
+packages.register("tonce", loader(module("_rill._t_once", {})))
+s = Session(out.append, err.append)
+r["force-once"] = [run("n <- 0L; x <- require(tonce, quietly = {n <- n + 1L; TRUE}); n")[2],
+                   run("n <- 0L; library(tonce, quietly = {n <- n + 1L; TRUE}); n")[2]]
+s = Session(out.append, err.append)
+r["require"] = run("require(tpkg)")
+s = Session(out.append, err.append)
+r["quietly"] = run("require(tpkg, quietly = TRUE)")
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    before: [[], ["", "", [false]], ["", "", [3]]],
+    library: ["", "Loading required package: tdep\ntdep says hello\ntpkg sees tpkg,tdep\n",
+              ["tpkg", "tdep", "stats", "graphics", "grDevices", "utils", "datasets", "methods", "base"]],
+    imported: ["_rill._t_dep", "_rill._t_pkg"],
+    again: ["", "", ["tpkg", "tdep", "stats", "graphics", "grDevices", "utils", "datasets", "methods", "base"]],
+    masked: ["", "", ["masked"]],
+    value: ["", "", [42]],
+    call: ["", "", [8]],
+    preflight: ["", "", "NotSupported: twice(gate)"],
+    z: false,
+    "global-first": ["", "", ["mine"]],
+    search: [".GlobalEnv", "package:tpkg", "package:tdep", "package:stats"],
+    "value-of-library": ["tpkg", "tdep", "stats"],
+    exists: ["", "", [true]],
+    method: true,
+    "no-method": null,
+    "other-session": [[], false, null],
+    "value-before": ["", "", [42]],
+    masking: [[true], [99], [99]],
+    "masking-print": ["", "", ["print_y y"]],
+    "mask-load": ["", ""],
+    "mask-identity": [[3], ["masked"], [3]],
+    "mask-special": [["masked ifelse"], [true], ["cat file"]],
+    said: {
+      "library(tquiet)": "Loading required package: tdep\ntdep says hello\nstartup\nconflicts\n",
+      "library(tquiet, quietly = TRUE)": "tdep says hello\nstartup\nconflicts\n",
+      "library(tquiet, warn.conflicts = FALSE)": "Loading required package: tdep\ntdep says hello\nstartup\n",
+      "suppressPackageStartupMessages(library(tquiet))": "",
+      "suppressPackageStartupMessages(require(tquiet))": "",
+    },
+    orphan: [["", "", "RError: package ‘tnowhere’ required by ‘torphan’ could not be found"],
+             ["", "Loading required package: torphan\nFailed with error:  ‘package ‘tnowhere’ required by ‘torphan’ could not be found’\n", [false]],
+             ["", "", [false]]],
+    broken: ["RError: startup failed", [false], [], ["", "Loading required package: tbroken\nFailed with error:  ‘startup failed’\n", [false]]],
+    "force-once": [[1], [0]],
+    require: ["", "Loading required package: tpkg\nLoading required package: tdep\ntdep says hello\ntpkg sees tpkg,tdep\n", [true]],
+    // (quietly drops only the dependencies' lines: startup text is R's packageStartupMessage, R 4.5.3)
+    quietly: ["", "tdep says hello\ntpkg sees tpkg,tdep\n", [true]],
+  });
+});
+
+// options() stores a name R doesn't use itself (rill-tests/access/test_4.R); an R option Rill doesn't implement, or
+// a front end's display option, stays refused before any argument runs, never stored and ignored
+test("options: other names are stored and removed; R's own and display options Rill lacks are refused first", () => {
+  const got = py(`
+import json
+from _rill.eval import Session, RError, NotSupported
+from _rill.parse import parse
+out = []
+s = Session(out.append, out.append)
+r = {}
+for src in ('options(my.flag = (a <- TRUE))', 'options(z = 1); options(z = NULL)', 'options(never.set = NULL)',
+            'options(warn = (b <- 1))', 'options(stay = 1, na.action = (c <- 1))', 'options(repr.plot.width = (d <- 4))',
+            'options(jupyter.rich_display = (e <- FALSE))', 'options(jupyter.pager_classes = "x")',
+            'options(keep = 1, jupyter.pager_classes = c("numeric", "matrix"))', 'options(jupyter.pager_classes = character(0))',
+            'options(jupyter.display_mimetypes = (j <- "text/markdown"))', 'options(jupyter.log_level = (k <- 3))',
+            'options(keep = 1, save.defaults = (f <- 1))', 'options(save.image.defaults = (g <- 1))',
+            'options(SweaveHooks = (h <- 1))', 'options(keep = 1, SweaveSyntax = (i <- 1))'):
+    out.clear()
+    try:
+        for e in parse(src):
+            s.evaluate(e)
+        r[src] = ["ok", "".join(out), s.visible]
+    except RError as e:
+        r[src] = ["error", "".join(out), e.message]
+    except NotSupported as e:
+        r[src] = ["refused", "".join(out), str(e)]
+r["assigned"] = sorted(k for k in "abcdefghijk" if k in s.globals)
+r["stored"] = sorted(k for k in s.options if k in ("my.flag", "z", "never.set", "warn", "stay", "na.action",
+                                                 "repr.plot.width", "jupyter.rich_display", "jupyter.pager_classes",
+                                                 "keep", "save.defaults", "save.image.defaults", "SweaveHooks",
+                                                 "SweaveSyntax", "jupyter.display_mimetypes", "jupyter.log_level"))
+from _rill.access import R_OPTIONS
+r["r-options"] = len(R_OPTIONS)
+r["flag"] = s.options["my.flag"].data
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, {
+    "options(my.flag = (a <- TRUE))": ["ok", "", false],
+    "options(z = 1); options(z = NULL)": ["ok", "", false],
+    "options(never.set = NULL)": ["ok", "", false],
+    "options(warn = (b <- 1))": ["refused", "", "options(warn =)"],
+    "options(stay = 1, na.action = (c <- 1))": ["refused", "", "options(na.action =)"],
+    "options(repr.plot.width = (d <- 4))": ["refused", "", "options(repr.plot.width =)"],
+    "options(jupyter.rich_display = (e <- FALSE))": ["refused", "", "options(jupyter.rich_display =)"],
+    // (the kernel's pager would take values of a class named; with none named every value shows inline, as here)
+    'options(jupyter.pager_classes = "x")': ["refused", "", "options(jupyter.pager_classes =) naming a class"],
+    'options(keep = 1, jupyter.pager_classes = c("numeric", "matrix"))': ["refused", "", "options(jupyter.pager_classes =) naming a class"],
+    "options(jupyter.pager_classes = character(0))": ["ok", "", false],
+    'options(jupyter.display_mimetypes = (j <- "text/markdown"))': ["refused", "", "options(jupyter.display_mimetypes =)"],
+    "options(jupyter.log_level = (k <- 3))": ["refused", "", "options(jupyter.log_level =)"],
+    // (an item of ?options may name two options: these four were missed once, and stored)
+    "options(keep = 1, save.defaults = (f <- 1))": ["refused", "", "options(save.defaults =)"],
+    "options(save.image.defaults = (g <- 1))": ["refused", "", "options(save.image.defaults =)"],
+    "options(SweaveHooks = (h <- 1))": ["refused", "", "options(SweaveHooks =)"],
+    "options(keep = 1, SweaveSyntax = (i <- 1))": ["refused", "", "options(SweaveSyntax =)"],
+    assigned: ["a"],
+    stored: ["jupyter.pager_classes", "my.flag"],
+    // (rill-tests/check-option-names.py: R 4.5.3's documented and vanilla option names)
+    "r-options": 106,
+    flag: [true],
+  });
+});
+
 // (an engine review of #999) an infinite subscript, scipen, power or colon end reached Python's int(inf), and its
 // OverflowError escaped as a host traceback.  Through the CLI each is R's own answer (rill-tests/access/, the
 // index-inf, options-scipen, power- and colon- rows), and no Python error reaches stderr
@@ -3005,6 +3302,102 @@ print(json.dumps({"quiet": [quiet, "".join(out), before], "cell": [cell, after_c
   assert.equal(got.text, 'Plot: "Fuel Efficiency vs Vehicle Weight"; 32 points, line through 2 points; x (Weight (1000 lbs)) from 1.357 to 5.58, y (Miles per Gallon) from 9.46 to 34.84');
   assert.deepEqual(got.ticks, [true, true, true, true]);
   assert.equal(got.red, true);
+});
+
+// #3840: a program run by the command line shows its figures as the other modes' are, each page as R shows each
+// (a page when the next plot() replaces it, the last at the program's end, also after an error), where Rscript writes
+// them all to Rplots.pdf; the run before host_shows_figures, as above, shows none
+test("A5: a program's run shows each page it draws, the last at its end, an error's end too, once the host shows figures", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj.text), True)[1]
+_rill.host_shows_figures()
+out = []
+two = _rill.run('plot(1:3, 4:6)\\ncat("between\\\\n")\\nplot(1:5)\\nabline(1, 1)\\n', out.append, out.append)
+n_two = len(shown)
+err = _rill.run('plot(1:3)\\nstop("boom")\\n', out.append, out.append)
+none = _rill.run('cat(1)\\n', out.append, out.append)
+print(json.dumps({"two": [two, n_two], "err": err, "after_err": len(shown), "none": len(shown), "shown": shown}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.two, [0, 2]);
+  assert.equal(got.err, 1);
+  assert.equal(got.after_err, 3, "the page drawn before the error, shown at the program's end");
+  assert.equal(got.none, 3, "a program that draws nothing shows nothing");
+  assert.match(got.shown[0], /^Plot: 3 points; x \(1:3\)/);
+  assert.match(got.shown[1], /^Plot: 5 points, line through 2 points/);
+});
+
+// (#5308 review) a console keeps its page from one input to the next, as R's does: a later input's points() draws on
+// it and shows it again; and a plot() whose type or style check fails has already started its page, as R's (R 4.5.3:
+// tryCatch(plot(1:5, type = "q"), ...) then points() draws on page 2), a bare one: no axes, box or labels drawn
+test("A5: a console keeps its page between inputs; a plot() failing in plot.xy leaves its new, bare page current", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures(console=True)
+a = _rill.run_cell("plot(1:3)")
+b = _rill.run_cell('points(1, 2, col = "red")')
+c = _rill.run_cell("lines(1:3)")
+d = _rill.run_cell("x <- 1")
+console = [a, b, c, d, [f.text for f in shown]]
+shown.clear()
+out, err = [], []
+st = _rill.run('plot(1:3); tryCatch(plot(1:5, type = "q"), error = function(e) points(1, 2, col = "red"))', out.append, err.append)
+svg2 = shown[1]._repr_mimebundle_()["image/svg+xml"] if len(shown) > 1 else ""
+recover = [st, "".join(err), [f.text for f in shown], ">1<" in svg2 or ">2<" in svg2]
+print(json.dumps({"console": console, "recover": recover}))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const [a, b, c, d, texts] = got.console;
+  assert.deepEqual([a, b, c, d], [0, 0, 0, 0], "overlays at later inputs draw on the kept page");
+  assert.equal(texts.length, 3, "shown after each input that changed the page, not after one that didn't");
+  assert.match(texts[1], /^Plot: 3 points, 1 point;/);
+  assert.match(texts[2], /^Plot: 3 points, 1 point, line through 3 points;/);
+  const [st, err, rtexts, ticks2] = got.recover;
+  assert.equal(st, 0, err);
+  assert.equal(rtexts.length, 2, "two pages, as R's two PDF pages");
+  assert.match(rtexts[0], /^Plot: 3 points;/);
+  assert.match(rtexts[1], /^Plot: 1 point;/, "the red point on page 2");
+  assert.equal(ticks2, false, "page 2 is bare: plot.xy failed before its axes were drawn");
+});
+
+test("#3840: sagebrush --figures DIR keeps an R program's figures as SVG files, as Python's (-c, a .R file, stdin)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-figures-"));
+  try {
+    const run = (args: string[], input = "") => spawnSync(process.execPath, [CLI, ...args], { cwd: dir, encoding: "utf8", input, timeout: 120000 });
+    writeFileSync(join(dir, "two.R"), 'plot(1:3, 4:6)\nplot(1:5)\ncat("done\\n")\n');
+    for (const [name, args, input] of [
+      ["file", ["--figures", "f1", "two.R"], ""],
+      ["-c", ["--figures", "f2", "--rill", "-c", "plot(1:3, 4:6); plot(1:5)"], ""],
+      ["stdin", ["--figures", "f3", "--rill", "-"], "plot(1:3, 4:6)\nplot(1:5)\n"],
+    ] as const) {
+      mkdirSync(join(dir, args[1]));
+      const r = run([...args], input);
+      assert.equal(r.status, 0, `${name}: ${r.stderr}`);
+      assert.deepEqual(readdirSync(join(dir, args[1])).sort(), ["figure-1.svg", "figure-2.svg"], name);
+      assert.match(readFileSync(join(dir, args[1], "figure-1.svg"), "utf8"), /^<svg [^>]*aria-label="Plot: 3 points/, name);
+      assert.match(r.stdout, new RegExp(`Saved ${args[1]}/figure-1\\.svg \\(Plot: 3 points`), name);
+    }
+    // (without --figures: a directory of the run's own, said so, and removed at exit, as Python's)
+    const r = run(["two.R"]);
+    assert.equal(r.status, 0, r.stderr);
+    const saved = /Saved (\S+figure-1\.svg)/.exec(r.stdout);
+    assert.ok(saved && r.stdout.includes("(figures are removed when sagebrush exits; sagebrush --figures DIR keeps them)"), r.stdout);
+    assert.equal(existsSync(saved![1]), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // A5: what a figure draws that Rscript's output doesn't show: R's colours (col2rgb's values, not CSS's), titles and
