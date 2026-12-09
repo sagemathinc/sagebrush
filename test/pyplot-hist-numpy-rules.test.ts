@@ -123,3 +123,21 @@ test("hist with weights over a bin count of float32 data (float32 edges and inde
     "10 [0.00031834968922384656, 0.0, 0.9662285630496958, 0.0] 7.255360289709246\n" +
     "11 [0.5067348392817874, 0.0, 5.457162212381501e-09, 8.576194223961664e-07] 11.22909990463658\n");
 });
+
+test("hist's density divisions report a zero total or width under np.errstate as NumPy's (raise: FloatingPointError; warn: one RuntimeWarning per division, divide by zero before invalid value), stacked too (#4024)", () => {
+  // (the unstacked rows are NumPy 2.5.1's np.histogram(..., density=True) under the same state, which matplotlib's
+  // hist calls; the stacked row is matplotlib's (tops / widths) / total over the whole array)
+  const out = run("import warnings\nimport matplotlib.pyplot as plt, numpy as np\ndef t(n, f):\n    for mode in ('raise', 'warn'):\n        with np.errstate(divide=mode, invalid=mode), warnings.catch_warnings(record=True) as w:\n            warnings.simplefilter('always')\n            try: r = f(); print(n, mode, [float(v) for v in np.asarray(r[0]).ravel()], [str(x.message) for x in w])\n            except Exception as e: print(n, mode, type(e).__name__, repr(str(e)))\n        plt.close('all')\nt('empty', lambda: plt.hist([], bins=[0,1,2], density=True))\nt('zw', lambda: plt.hist([1.0, 1.0], bins=[1,1,1], density=True))\nt('zw0', lambda: plt.hist([1.0], bins=[0,0,2], density=True))\nt('two', lambda: plt.hist([[], []], bins=[0,1,2], density=True))\nt('stacked', lambda: plt.hist([[], []], bins=[0,1,2], density=True, stacked=True))\nwith np.errstate(invalid='raise'):\n    print('ok', [float(v) for v in plt.hist([0.5], bins=[0,1,2], density=True)[0]])");
+  assert.equal(out,
+    "empty raise FloatingPointError 'invalid value encountered in divide'\n" +
+    "empty warn [nan, nan] ['invalid value encountered in divide']\n" +
+    "zw raise FloatingPointError 'divide by zero encountered in divide'\n" +
+    "zw warn [nan, inf] ['divide by zero encountered in divide', 'invalid value encountered in divide']\n" +
+    "zw0 raise FloatingPointError 'invalid value encountered in divide'\n" +
+    "zw0 warn [nan, 0.5] ['invalid value encountered in divide']\n" +
+    "two raise FloatingPointError 'invalid value encountered in divide'\n" +
+    "two warn [nan, nan, nan, nan] ['invalid value encountered in divide', 'invalid value encountered in divide']\n" +
+    "stacked raise FloatingPointError 'invalid value encountered in divide'\n" +
+    "stacked warn [nan, nan, nan, nan] ['invalid value encountered in divide']\n" +
+    "ok [1.0, 0.0]\n");
+});

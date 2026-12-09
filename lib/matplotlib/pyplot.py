@@ -2563,7 +2563,10 @@ class Axes:
                 tops[k] = [a + b for a, b in zip(tops[k - 1], tops[k])]
             if density:
                 total = _pairwise_sum(tops[-1], float)
-                tops = [[(c / widths[i]) / total for i, c in enumerate(row)] for row in tops]
+                # (matplotlib's (tops / widths) / total: two divisions over the whole 2-D array)
+                flat = _hist_divide([c for row in tops for c in row], widths * nx)
+                flat = _hist_divide(flat, [total] * len(flat))
+                tops = [flat[k * nb:(k + 1) * nb] for k in builtin_range(nx)]
         if cumulative:
             back = isinstance(cumulative, numbers.Number) and cumulative < 0
             order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
@@ -2683,11 +2686,7 @@ class Axes:
                     counts[k] += 1.0
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
-            # total is IEEE's inf or nan, not an error)
-            def fdiv(a, b):
-                if b:
-                    return a / b
-                return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
+            # total is IEEE's inf or nan, reported under np.seterr as NumPy's two array divisions report it)
             # (the total as NumPy's sum of its counts: exact for integers, else its pairwise sum, in float32 for
             # float32 weights; the widths are float32 differences for float32 edges, divided by in double)
             if wkind == "i":
@@ -2696,7 +2695,8 @@ class Axes:
                 total = _pairwise_sum(counts, _f32 if wkind == "f4" else float)
             w32 = f32 and isinstance(bins, int) or edges32 or str(getattr(bins, "dtype", "")) == "float32"
             width = (lambda i: _f32(edges[i + 1] - edges[i])) if w32 else (lambda i: edges[i + 1] - edges[i])
-            counts = [fdiv(fdiv(float(c), width(i)), float(total)) for i, c in enumerate(counts)]
+            counts = _hist_divide([float(c) for c in counts], [width(i) for i in builtin_range(nb)])
+            counts = _hist_divide(counts, [float(total)] * nb)
         counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
         if cumulative:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
@@ -5236,6 +5236,37 @@ def _quiver_single(du, dv):
         return d.kind == "b" or (d.kind in "iu" and d.itemsize <= ints) or (d.kind == "f" and d.itemsize <= 4) or \
             (d.kind == "c" and d.itemsize <= 8)
     return fits(dv, 0) and fits(du, 2) and dv.kind != "b"
+
+
+def _hist_divide(nums, dens):
+    """nums[i] / dens[i] as one NumPy float divide over an array: a zero divisor gives IEEE's inf or nan, and the
+    division's "divide by zero" (a finite nonzero over 0), then its "invalid value" (0 over 0), are each reported
+    once under np.geterr(), as NumPy's ufunc reports them"""
+    out, div, inv = [], False, False
+    for a, b in zip(nums, dens):
+        if b:
+            out.append(a / b)
+        elif a != a or math.isinf(a):
+            out.append(a * math.copysign(1.0, b))
+        elif a == 0:
+            out.append(math.nan)
+            inv = True
+        else:
+            out.append(math.copysign(math.inf, a) * math.copysign(1.0, b))
+            div = True
+    for kind, flag, what in (("divide", div, "divide by zero"), ("invalid", inv, "invalid value")):
+        if flag:
+            import numpy as np
+            mode, msg = np.geterr()[kind], what + " encountered in divide"
+            if mode == "raise":
+                raise FloatingPointError(msg)
+            if mode == "warn":
+                import warnings
+                warnings.warn(msg, RuntimeWarning, stacklevel=4)
+            elif mode == "print":
+                import sys
+                print("Warning: " + msg, file=sys.stderr)
+    return out
 
 
 def _pairwise_sum(vals, rnd):
