@@ -33,3 +33,7 @@ for L in (0, -1, -3, -4, -5, 1, 5):
         except ValueError as e:
             b = "ValueError " + str(e)
         print(L, b, r.random())
+# a float length is truncated, as NumPy's C npy_intp takes it
+for L in (2.5, 4.0, True, np.int64(3)):
+    for r in (np.random.RandomState(1), np.random.default_rng(1)):
+        print(repr(L), r.bytes(L).hex(), r.random())
