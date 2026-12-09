@@ -58,6 +58,10 @@ fn bernoulli_answers_admits_and_holds_its_table() {
     // and inside the table, still answered under that total
     assert!(b(len2 as u64 - 2).get("ok").is_some());
     total(1 << 40);
+    // an odd n past 1 is 0 at once, however large, under any total
+    total(16 << 20);
+    assert_eq!(b(1_000_000_001)["ok"], json!({"num": "0", "den": "1"}));
+    total(1 << 40);
     // a bad n is an error, not a memory reply
     let e = call(r#"{"fn": "bernoulli", "n": -2}"#);
     assert!(e.get("error").is_some() && e.get("memory").is_none(), "{}", e);

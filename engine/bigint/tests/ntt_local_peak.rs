@@ -157,12 +157,10 @@ fn peak_within_64n_plus_8m() {
     assert_eq!(mul_words_local_peak(usize::MAX / 2 + 1, usize::MAX / 2), None);
 }
 
-/// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
-/// (Not on wasm, which has no threads to spawn.)
-#[cfg(not(target_family = "wasm"))]
 
 /// (peak above the start, live above the start after) for making the table to
 /// `n` in a fresh thread, after first making it to `first` (0: none).
+#[cfg(not(target_family = "wasm"))]
 fn bernoulli_measure(first: usize, n: usize) -> (u64, u64, usize) {
     use sagebrush_bigint::exact::{bernoulli_number, table_len, table_target};
     std::thread::spawn(move || {
@@ -187,6 +185,8 @@ fn bernoulli_measure(first: usize, n: usize) -> (u64, u64, usize) {
 /// max(n, 2 len)) peaks within the old table plus the new one's bound.  From
 /// n = 1,000 the bound is also within 3x of the peak.  Sizes between powers of
 /// two included.
+/// (Not on wasm, which has no threads to spawn.)
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn bernoulli_table_within_its_bounds() {
     use sagebrush_bigint::exact::{bernoulli_number, make_extra_bytes, table_bytes, table_target};
@@ -226,6 +226,9 @@ fn bernoulli_table_within_its_bounds() {
     .unwrap();
 }
 
+/// The control: a measurement on this thread is exact while another thread allocates and frees throughout.
+/// (Not on wasm, which has no threads to spawn.)
+#[cfg(not(target_family = "wasm"))]
 #[test]
 fn another_thread_allocating_does_not_reach_a_measurement() {
     use std::sync::atomic::{AtomicBool, Ordering};

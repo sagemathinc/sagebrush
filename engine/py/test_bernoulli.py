@@ -5,8 +5,9 @@ the CPython package:
 - the same values as Sage 10.10 (engine/py/fixtures/bernoulli_sage.json, a
   black-box run of native Sage: exact strings, or the SHA-256, length and
   denominator of long ones) by both routes: the pure-Python
-  Akiyama-Tanigawa loop and the engine; B_1 = -1/2, B_odd = 0 past it as an
-  Integer, a negative n refused as Sage refuses it;
+  Akiyama-Tanigawa loop and the engine; B_1 = -1/2; B_odd = 0 past it and a
+  negative n answered as master already answers them (Integer 0, ValueError;
+  Sage gives Rational 0 and OverflowError);
 - the routes: from the threshold the engine is asked (counted), one below it
   isn't; an odd n never reaches it;
 - under a 32 MiB memory total for the engine (a stand-in total, as in
@@ -66,7 +67,9 @@ def oracle():
         for route, t in (("python", 1 << 62), ("engine", 0)):
             v = with_threshold(t, S.bernoulli, n)
             assert matches(n, v), (route, n, str(v)[:80])
-    # (B_1 and the odd zeros: an Integer 0, as Sage's)
+    # (B_1, and the odd zeros and negative n as master already answers them:
+    # an Integer 0 and a ValueError; Sage 10.10 gives a Rational 0 and raises
+    # OverflowError, differences this PR leaves as they were)
     assert str(S.bernoulli(1)) == "-1/2" and type(S.bernoulli(3)).__name__ == type(S.Integer(0)).__name__
     for t in (1 << 62, 0):
         try:
@@ -79,6 +82,10 @@ def oracle():
 
 def routes():
     edge = S._ENGINE_BERNOULLI_MIN
+    assert edge == 32, edge                 # (the measured crossover: n = 32 goes to the engine)
+    del calls[:]
+    S.bernoulli(32)
+    assert calls == ["bernoulli"], calls
     for n, engine in [(edge - 2 if edge % 2 == 0 else edge - 1, False), (edge if edge % 2 == 0 else edge + 1, True),
                       (edge + 1 if edge % 2 == 0 else edge, False)]:
         del calls[:]

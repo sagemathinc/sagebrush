@@ -1268,6 +1268,11 @@ thread_local! {
 /// The reply (B_n as a value, then twice as text) is reserved in either case.
 fn bernoulli_op(v: &Value) -> Result<Value, String> {
     let n = v.get("n").and_then(Value::as_u64).ok_or("bernoulli: 'n' must be a nonnegative integer")?;
+    // (B_n = 0 for every odd n > 1: answered at once, with no table and no
+    // reservation, however large n is)
+    if n > 1 && n % 2 == 1 {
+        return Ok(json!({ "num": "0", "den": "1" }));
+    }
     let n = usize::try_from(n).map_err(|_| "bernoulli: 'n' too large".to_string())?;
     let too_large = || "bernoulli: n too large to bound".to_string();
     // (B_n: one entry's bound, O(1) for any n; B_0 and B_1 are a few words)
