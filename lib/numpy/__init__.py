@@ -4775,21 +4775,73 @@ def einsum(subscripts, *operands, optimize=False):
         letters = "".join(ins.split(","))
         out = "".join(sorted(c for c in set(letters) if letters.count(c) == 1))
     ins = ins.split(",")
+    # (NumPy's checks, in its order and words: the operand count (its two messages as NumPy has them), then each
+    # operand's subscripts against its dimensions)
+    if len(ops) < len(ins):
+        raise ValueError("more operands provided to einstein sum function than specified in the subscripts string")
+    if len(ops) > len(ins):
+        raise ValueError("fewer operands provided to einstein sum function than specified in the subscripts string")
+    for k, (spec, op) in enumerate(zip(ins, ops)):
+        if len(spec) > op.ndim:
+            raise ValueError("einstein sum subscripts string contains too many subscripts for operand %d" % k)
+        if len(spec) < op.ndim:
+            raise ValueError("operand has more dimensions than subscripts given in einstein sum, but no '...' "
+                             "ellipsis provided to broadcast the extra dimensions.")
+    # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, its axis last, as
+    # NumPy's.  The lengths are checked first, axis by axis, each repeat against the index's first axis, with NumPy's
+    # message: the optimizing path's wording, or the plain one's, which names a lone operand that is only viewed)
+    lone_view = len(ops) == 1 and set(out) == set(ins[0])
+    for k, spec in enumerate(ins):
+        op = ops[k]
+        for j, c in enumerate(spec):
+            i = spec.index(c)
+            if i < j and op.shape[i] != op.shape[j]:
+                if optimize:
+                    raise ValueError("Size of label '%s' for operand %d (%d) does not match previous terms (%d)."
+                                     % (c, k, op.shape[i], op.shape[j]))
+                raise ValueError("dimensions in %s for collapsing index '%s' don't match (%d != %d)"
+                                 % ("single operand" if lone_view else "operand %d" % k, c, op.shape[i], op.shape[j]))
+        while len(set(spec)) != len(spec):
+            c = next(c for c in spec if spec.count(c) > 1)
+            i = spec.index(c)
+            j = spec.index(c, i + 1)
+            shape = op.shape[:i] + op.shape[i + 1:j] + op.shape[j + 1:] + (op.shape[i],)
+            # (an empty operand's diagonal is empty: made, not gathered)
+            op = empty(shape, op.dtype) if op.size == 0 else diagonal(op, 0, i, j).copy()
+            spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
+        ins[k], ops[k] = spec, op
+    # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)
     dims = {}
     for spec, op in zip(ins, ops):
-        if len(set(spec)) != len(spec):
-            # a repeated index in one operand: take the diagonal
-            raise NotImplementedError("einsum with a repeated index in one operand")
         for c, n in zip(spec, op.shape):
-            dims[c] = n
+            if dims.get(c, 1) == 1:
+                dims[c] = n
+            elif n != 1 and n != dims[c]:
+                shapes = " ".join("%s->%s" % (t, t) for t in (
+                    "(" + ",".join(str(m) for m in o.shape) + ("," if o.ndim == 1 else "") + ")" for o in ops))
+                raise ValueError("operands could not be broadcast together with remapped shapes "
+                                 "[original->remapped]: %s " % shapes)
     letters = sorted(dims)
+    # (the products and sums in the operands' common dtype, as NumPy's: a bool or narrow integer is not widened; an
+    # operand already of it is used as it is, so a lone operand's result stays a view of it; strings are not numbers)
+    numeric = _builtins.all(op.dtype.kind in "biufc" for op in ops)
+    common = result_type(*ops) if numeric else None
+    # (an operand with no elements: the result is empty, or zeros where the empty letters are summed, made at its
+    # size; nothing is cast or multiplied)
+    if numeric and _builtins.any(op.size == 0 for op in ops):
+        r = zeros(tuple(dims[c] for c in out), dtype=common)
+        return r if r.ndim else r[()]
     acc = None
     for spec, op in zip(ins, ops):
+        if numeric and op.dtype != common:
+            op = op.astype(common)
         o = transpose(op, [spec.index(c) for c in letters if c in spec])
-        o = o.reshape([dims[c] if c in spec else 1 for c in letters])
+        o = o.reshape([o.shape[[c for c in letters if c in spec].index(c)] if c in spec else 1 for c in letters])
         acc = o if acc is None else acc * o
     summed = tuple(i for i, c in enumerate(letters) if c not in out)
-    r = asarray(sum(acc, axis=summed) if summed else acc)
+    if summed:
+        acc = broadcast_to(acc, tuple(dims[c] for c in letters))
+    r = asarray((sum(acc, axis=summed, dtype=common) if common is not None else sum(acc, axis=summed)) if summed else acc)
     remaining = [c for c in letters if c in out]
     if remaining:
         r = transpose(r, [remaining.index(c) for c in out])

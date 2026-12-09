@@ -31,6 +31,13 @@ test("MATLAB page-order scoping: a redefinition and its reads (src/rename-matlab
   assert.equal(ren("m = [1\n x];\nx = 2;\nk = x", "x", { from: "definition" }), `m = [1\n x];\nx${S}2 = 2;\nk = x${S}2`);
   // (a reader: every occurrence, but fields, strings, comments and command words)
   assert.equal(ren("s.x = x; disp('x') % x\nhold on\nplot(x(end))", "x"), `s.x = x${S}2; disp('x') % x\nhold on\nplot(x${S}2(end))`);
+  // (a name-value argument's name is a label, not the variable: struct(x=3) keeps its field x (audit B1303); its
+  // value, and a comparison x == 3, are reads)
+  assert.equal(ren("disp(isfield(struct(x=3), 'x')); disp(x)", "x"), `disp(isfield(struct(x=3), 'x')); disp(x${S}2)`);
+  assert.equal(ren("y = f(a, x=3, b=x);", "x"), `y = f(a, x=3, b=x${S}2);`);
+  assert.equal(ren("y = f(x == 3);", "x"), `y = f(x${S}2 == 3);`);
+  // (but a parfor (x = 1:n, m) loop's variable is the variable)
+  assert.equal(ren("parfor (x = 1:2, 0)\n  disp(x)\nend", "x", { from: "definition" }), `if exist('x', 'var'), x${S}2 = x; end; parfor (x${S}2 = 1:2, 0)\n  disp(x${S}2)\nend`);
   // (the cell's functions have their own workspace)
   assert.equal(ren("y = x;\nfunction z = g(x)\n  z = x;\nend", "x"), `y = x${S}2;\nfunction z = g(x)\n  z = x;\nend`);
 });
@@ -85,5 +92,27 @@ test("MATLAB page-order scoping: William's notebook, its Mandelbrot cell split, 
     // (the loop read the Mandelbrot cell's 30 x 20 grid from -2.1, not the Julia cell's 8 x 6 from -1.5; M is shown
     // under its written name; M(10, 1) escapes at once, M(10, 25), c near 0.24 + 0.06i, never)
     assert.equal(out.get("c3"), "    20    30    50     1    50\n\nx1 =\n\n   -2.1000\n\n\nans =\n\n     1     1     1\n\n");
+  } finally { await interp.close(); }
+});
+
+test("MATLAB page-order scoping: a name-value label is not a spelling of the name, a parfor loop variable is (audit B1303)", async () => {
+  const interp = await startInterpreter({ mode: "matlab" });
+  try {
+    const run = async (cells: string[]) => {
+      const out = new Map<string, string>(), err = new Map<string, string>();
+      const r = await runCells(interp, cells.map((code, i) => ({ key: "c" + i, code })), {
+        mode: "matlab", seedOf: () => "0".repeat(64), timeoutMs: 60_000,
+        onMessage: (k, m) => { if (m.stream === "stdout") out.set(k, (out.get(k) ?? "") + String(m.text ?? "")); if (m.stream === "stderr") err.set(k, (err.get(k) ?? "") + String(m.text ?? "")); },
+      });
+      assert.deepEqual([[...r.failed], [...r.cancelled]], [[], []], [...err.values()].join("\n"));
+      assert.deepEqual(r.errors, new Map());
+      return out;
+    };
+    // (x is never read: no rename is kept, and the workspace has x and s, as a plain run of the cells has)
+    // (and after a continuation, or a ) in a string or a comment, as the MATLAB lexer reads them (Codex round 2))
+    for (const second of ["x=2; s=struct(x=3);", "x=2; s=struct( ...\n  x=3);", "x=2; s=struct(y=')', x=3);", "x=2; % )\ns=struct(x=3);"])
+      assert.equal((await run(["x=1;", second, "fprintf('%d %d\\n', s.x, numel(who()));"])).get("c2"), "3 2\n", second);
+    const out = await run(["x=5;", "parfor (x=1:2, 0)\n  y = x;\nend", "disp(x)"]);
+    assert.equal(out.get("c2"), "     2\n");
   } finally { await interp.close(); }
 });

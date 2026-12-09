@@ -569,6 +569,145 @@ pub const fn mul_words_local_peak(la: usize, lb: usize) -> Option<u64> {
 
 /// The three residue vectors combined (Garner) into `words` little-endian
 /// words, with the carry; polled every 2^12 positions.
+/// Signed sums of products of nonnegative integers (little-endian 64-bit
+/// words), exactly: output k is the sum over its terms (i, j, neg) of
+/// ops[i] ops[j], negated where `neg`, as (negative, magnitude words).  Each
+/// operand is transformed once per prime, however many products it is in,
+/// and each output is formed in the transform domain and inverse-transformed
+/// once: a 2x2 matrix product takes 8 forward transforms and 4 inverse per
+/// prime instead of 16 and 8.  At most 4 terms per output.  Only operands in
+/// two or more terms are kept transformed (for one prime at a time); the
+/// rest are transformed where used, so the live transforms are the kept
+/// ones, one accumulator and two others.
+///
+/// Exact: with N = 2^log points (log <= MAX_LOG = 50) and every coefficient
+/// of a product below min(la, lb) 2^128 <= 2^178, an output's coefficients
+/// lie in (-2^180, 2^180), well inside (-P/2, P/2), P = p0 p1 p2 > 2^185:
+/// the centered remainder modulo P is the coefficient itself.
+#[cfg_attr(target_pointer_width = "32", allow(dead_code))]
+pub fn sums_of_products(ops: &[&[u64]], outs: &[&[(usize, usize, bool)]]) -> Vec<(bool, Vec<u64>)> {
+    let _phase = sagebrush_interrupt::enter("ntt");
+    // (a product with an empty, zero, operand is zero)
+    let terms: Vec<Vec<(usize, usize, bool)>> = outs
+        .iter()
+        .map(|o| o.iter().copied().filter(|&(i, j, _)| !ops[i].is_empty() && !ops[j].is_empty()).collect())
+        .collect();
+    assert!(terms.iter().all(|o| o.len() <= 4));
+    // each output's coefficients: its longest product's
+    let lens: Vec<usize> = terms.iter().map(|o| o.iter().map(|&(i, j, _)| ops[i].len() + ops[j].len() - 1).max().unwrap_or(0)).collect();
+    let longest = lens.iter().copied().max().unwrap_or(0);
+    if longest == 0 {
+        return vec![(false, vec![]); outs.len()];
+    }
+    let log = log2_len(longest);
+    assert!(log <= MAX_LOG);
+    // an operand in two or more terms is transformed once per prime and kept
+    // for that prime; the others are transformed where they're used and
+    // dropped (the live transforms: the kept ones, one accumulator and at
+    // most two of the others)
+    let mut uses = vec![0usize; ops.len()];
+    for o in &terms {
+        for &(i, j, _) in o {
+            uses[i] += 1;
+            uses[j] += 1;
+        }
+    }
+    let mut res: Vec<Vec<Vec<u64>>> = vec![Vec::with_capacity(3); outs.len()];
+    for idx in 0..3 {
+        let t = table(idx, log);
+        let kept: Vec<Option<Vec<u64>>> = ops.iter().zip(&uses).map(|(x, &u)| (u >= 2).then(|| crate::ntt_core::forward(x, &t, log))).collect();
+        for (k, o) in terms.iter().enumerate() {
+            if o.is_empty() {
+                continue;
+            }
+            let mut acc = crate::ntt_core::accumulator::<u64>(log);
+            for &(i, j, neg) in o {
+                let fi = kept[i].as_deref().map(std::borrow::Cow::Borrowed).unwrap_or_else(|| std::borrow::Cow::Owned(crate::ntt_core::forward(ops[i], &t, log)));
+                let fj = if i == j { None } else { Some(kept[j].as_deref().map(std::borrow::Cow::Borrowed).unwrap_or_else(|| std::borrow::Cow::Owned(crate::ntt_core::forward(ops[j], &t, log)))) };
+                crate::ntt_core::accumulate(&mut acc, &fi, fj.as_deref().unwrap_or(&fi), neg, &t);
+            }
+            res[k].push(crate::ntt_core::finish(acc, &t, lens[k]));
+        }
+    }
+    res.iter()
+        .zip(&lens)
+        .map(|(r, &len)| if len == 0 { (false, vec![]) } else { garner_signed(&r[0], &r[1], &r[2], len) })
+        .collect()
+}
+
+/// P = p0 p1 p2 as (low 128 bits, high 64), and P / 2 (floor).
+#[cfg_attr(target_pointer_width = "32", allow(dead_code))]
+fn p012() -> ((u128, u64), (u128, u64)) {
+    let c = crt();
+    let p2 = PRIMES[2].0;
+    let (lo, hi) = mul_u128_u64(c.p01, p2);
+    let half = ((lo >> 1) | ((hi as u128 & 1) << 127), hi >> 1);
+    ((lo, hi), half)
+}
+
+/// x y for x < 2^128, y < 2^64, as (low 128 bits, high 64).
+#[cfg_attr(target_pointer_width = "32", allow(dead_code))]
+fn mul_u128_u64(x: u128, y: u64) -> (u128, u64) {
+    let a = (x as u64) as u128 * y as u128;
+    let b = (x >> 64) * y as u128;
+    let (lo, c) = a.overflowing_add(b << 64);
+    (lo, (b >> 64) as u64 + c as u64)
+}
+
+/// The integer whose coefficients (radix 2^64) are the centered values
+/// modulo P of the residues (r0, r1, r2), each in (-P/2, P/2): as
+/// (negative, magnitude words).
+#[cfg_attr(target_pointer_width = "32", allow(dead_code))]
+fn garner_signed(r0: &[u64], r1: &[u64], r2: &[u64], len: usize) -> (bool, Vec<u64>) {
+    let c = crt();
+    let ((plo, phi), (hlo, hhi)) = p012();
+    let mut out = Vec::with_capacity(len + 3);
+    // the carry, signed: |carry| < 2^123
+    let mut carry: i128 = 0;
+    for i in 0..len {
+        if i & 0xfff == 0 {
+            sagebrush_interrupt::check_coarse();
+        }
+        let (v, t2) = c.garner(r0[i], r1[i], r2[i]);
+        // x = v + p0 p1 t2 in [0, P), as (lo, hi)
+        let (lo, hi) = mul_u128_u64(c.p01, t2);
+        let (lo, o) = lo.overflowing_add(v);
+        let hi = hi + o as u64;
+        // centered: x - P when x > P / 2, a 192-bit two's complement (hi
+        // read as signed)
+        let (lo, hi) = if (hi, lo) > (hhi, hlo) {
+            let (l, b) = lo.overflowing_sub(plo);
+            (l, hi.wrapping_sub(phi).wrapping_sub(b as u64))
+        } else {
+            (lo, hi)
+        };
+        let (w, o) = (lo as u64).overflowing_add(carry as u64);
+        out.push(w);
+        carry = (carry >> 64) + (lo >> 64) as i128 + ((hi as i64 as i128) << 64) + o as i128;
+    }
+    while carry != 0 && carry != -1 {
+        out.push(carry as u64);
+        carry >>= 64;
+    }
+    let negative = carry == -1;
+    if negative {
+        // the magnitude: 2^(64 len) - the words, the two's complement
+        let mut c = true;
+        for w in out.iter_mut() {
+            let (x, o) = (!*w).overflowing_add(c as u64);
+            *w = x;
+            c = o;
+        }
+        if c {
+            out.push(1);
+        }
+    }
+    while out.last() == Some(&0) {
+        out.pop();
+    }
+    (negative && !out.is_empty(), out)
+}
+
 fn garner_words(r0: &[u64], r1: &[u64], r2: &[u64], words: usize) -> Vec<u64> {
     let mut out = vec![0u64; words];
     let c = crt();
@@ -597,6 +736,83 @@ fn garner_words(r0: &[u64], r1: &[u64], r2: &[u64], words: usize) -> Vec<u64> {
 
 #[cfg(test)]
 mod tests {
+
+    /// `sums_of_products` against the products summed exactly: random
+    /// lengths (empty, one word, odd, up to thousands), all-ones words (the
+    /// largest coefficients), one to four terms of either sign per output,
+    /// operands shared between outputs, results that cancel to zero, are
+    /// negative, or are exactly minus a power of 2^64.
+    #[test]
+    fn sums_of_products_are_the_signed_sums_exactly() {
+        use dashu_int::{IBig, UBig};
+        let mut seed = 0x5375_6d5f_6f66_5f70u64;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        // (from bytes: dashu's words are u32 on 32-bit targets)
+        let val = |w: &[u64]| IBig::from(UBig::from_le_bytes(&w.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>()));
+        let check = |ops: &[Vec<u64>], outs: &[Vec<(usize, usize, bool)>], what: &str| {
+            let refs: Vec<&[u64]> = ops.iter().map(|v| v.as_slice()).collect();
+            let orefs: Vec<&[(usize, usize, bool)]> = outs.iter().map(|o| o.as_slice()).collect();
+            let got = sums_of_products(&refs, &orefs);
+            for (k, o) in outs.iter().enumerate() {
+                let want = o.iter().fold(IBig::ZERO, |acc, &(i, j, neg)| {
+                    let p = val(&ops[i]) * val(&ops[j]);
+                    if neg { acc - p } else { acc + p }
+                });
+                let (neg, w) = &got[k];
+                let g = if *neg { -val(w) } else { val(w) };
+                assert_eq!(g, want, "{what}: output {k}");
+                assert!(w.last() != Some(&0) && !(*neg && w.is_empty()), "{what}: normalized");
+            }
+        };
+        for case in 0..80 {
+            let nops = 2 + case % 7;
+            let ops: Vec<Vec<u64>> = (0..nops)
+                .map(|i| {
+                    let len = match (case + i) % 5 {
+                        0 => 0,
+                        1 => 1,
+                        2 => 1 + (next() % 40) as usize,
+                        _ => 1 + (next() % 3000) as usize,
+                    };
+                    if case % 9 == 0 { vec![u64::MAX; len] } else { (0..len).map(|_| next()).collect() }
+                })
+                .collect();
+            let outs: Vec<Vec<(usize, usize, bool)>> = (0..1 + case % 4)
+                .map(|_| (0..1 + next() % 4).map(|_| ((next() % nops as u64) as usize, (next() % nops as u64) as usize, next() % 2 == 1)).collect())
+                .collect();
+            check(&ops, &outs, &format!("case {case}"));
+        }
+        let x: Vec<u64> = (0..700).map(|i| i * 0x9e37_79b9 + 1).collect();
+        let y: Vec<u64> = (0..500).map(|i| !(i * 7)).collect();
+        // a b - a b = 0; - a b; b a - a b with the operands' roles swapped
+        check(&[x.clone(), y.clone()], &[vec![(0, 1, false), (0, 1, true)], vec![(0, 1, true)], vec![(1, 0, false), (0, 1, true)]], "cancelling");
+        // -2^128 = -(2^128 * 1): its words all zero below the top
+        check(&[vec![0, 0, 1], vec![1]], &[vec![(0, 1, true)], vec![(1, 1, true), (0, 1, false)]], "minus a power of 2^64");
+        // four all-ones products of the longest length, one sign
+        let big = vec![u64::MAX; 3000];
+        check(&[big.clone(), big.clone()], &[vec![(0, 1, false); 4], vec![(0, 1, true); 4]], "largest coefficients");
+        // nothing to multiply
+        check(&[vec![], vec![5]], &[vec![(0, 1, false)], vec![]], "empty");
+    }
+
+    /// `sums_of_products` counts its work as the products do: per prime, each
+    /// transformed operand's load and the accumulator's zero fill (here two
+    /// one-point loads and one accumulator, 3 words), its reductions and
+    /// transforms.
+    #[test]
+    fn sums_of_products_count_their_zero_fills() {
+        let u0 = units();
+        let r = sums_of_products(&[&[2], &[3]], &[&[(0, 1, false)]]);
+        let u1 = units();
+        assert_eq!(r, vec![(false, vec![6])]);
+        assert_eq!(u1[2].wrapping_sub(u0[2]), 9, "zero-filled words: 3 primes x (2 loads + 1 accumulator)");
+        assert!(u1[0].wrapping_sub(u0[0]) >= 3 && u1[1].wrapping_sub(u0[1]) >= 3);
+    }
 
     /// The per-thread work counter (units) against the butterflies the
     /// transforms count where they happen: for products modulo m of many

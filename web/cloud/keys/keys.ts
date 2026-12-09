@@ -1,5 +1,6 @@
 // The keys Worker's request handling (browser-first fleet security d3 §1; signer-session-gate-d1.md §1, §7 G5). It
-// answers GET /healthz itself, so a deploy and its domain can be checked without credentials, and forwards the signer
+// answers GET /healthz itself, so a deploy and its domain can be checked without credentials, serves the signer page
+// (/fleet/: its HTML, script and stylesheet, built into page.gen.ts from ./page/, under a CSP of its own), and forwards the signer
 // routes (./allow.ts, the one table the site's SignerGate also enforces) to the site through its SITE service binding;
 // everything else is 404. Every answer, its own or a forwarded one, carries the signer origin's headers: no framing, no
 // referrer, no sniffing, no caching, and a CSP that allows nothing to load. A request for a host other than
@@ -8,6 +9,7 @@
 // It stays dumb: it holds no secret and no state, reads no session, and never adds or rewrites Origin, Cookie or any
 // session header. The site's SignerGate decides everything (sessions, the Origin check, the write gate).
 import { SIGNER_BODY_MAX, signerRoute } from "./allow.ts";
+import { PAGE_CSS, PAGE_HTML, PAGE_JS } from "./page.gen.ts";
 
 /** The site's SignerGate entrypoint, as the service binding gives it. */
 export interface SiteGate { fetch(request: Request): Promise<Response> }
@@ -41,6 +43,22 @@ export const HEADERS: Readonly<Record<string, string>> = Object.freeze({
   "cache-control": "no-store",
 });
 
+/**
+ * The signer page's CSP (the Dec 12 path, piece 7): its own script, stylesheet and fetches, from this origin only, and
+ * nothing else: no inline script or style, no eval, no frames, no images, no form posts, no plugin, no other origin.
+ * Trusted Types are required with no policy allowed, so no HTML string can reach a DOM sink even by mistake. Every
+ * other header is HEADERS'.
+ */
+export const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; " +
+  "frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'";
+
+/** The page's three files, by exact path (no query): its HTML at /fleet/, its script and its stylesheet. */
+const PAGE: Readonly<Record<string, { type: string; body: string }>> = Object.freeze({
+  "/fleet/": { type: "text/html; charset=utf-8", body: PAGE_HTML },
+  "/fleet/fleet.js": { type: "text/javascript; charset=utf-8", body: PAGE_JS },
+  "/fleet/fleet.css": { type: "text/css; charset=utf-8", body: PAGE_CSS },
+});
+
 /** The body GET /healthz answers, so a probe can tell this Worker from any other at the same name. */
 export const HEALTH = "sagebrush-keys ok\n";
 
@@ -61,6 +79,15 @@ export async function handleKeys(request: Request, env: KeysEnv): Promise<Respon
   if (url.pathname === "/healthz" && url.search === "") {
     if (request.method === "GET" || request.method === "HEAD") return answer(200, request.method === "HEAD" ? null : HEALTH);
     return answer(405, null);
+  }
+  // (exactly the path, with no query at all: a bare "?" is no query to URL, so the raw request URL is asked)
+  const page = url.search === "" && !request.url.includes("?") ? PAGE[url.pathname] : undefined;
+  if (page) {
+    if (request.method !== "GET" && request.method !== "HEAD") return answer(405, null);
+    // (the page's own CSP, and no COOP isolation: the site's hosts page opens /fleet/ and the page answers it through
+    //  window.opener (the browser-key binding, its messages checked by exact origin and source), which COOP same-origin
+    //  would sever. It still can't be framed: frame-ancestors 'none' and X-Frame-Options DENY stay)
+    return new Response(request.method === "HEAD" ? null : page.body, { status: 200, headers: { ...HEADERS, "content-security-policy": PAGE_CSP, "cross-origin-opener-policy": "unsafe-none", "content-type": page.type } });
   }
   if (!signerRoute(request.method, url)) return answer(404, null);
   if (!env.SITE) return answer(503, null);
