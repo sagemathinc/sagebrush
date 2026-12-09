@@ -30,6 +30,7 @@ from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, 
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
 from matplotlib import style
+from matplotlib.patches import Rectangle as _patches_Rectangle
 try:
     from matplotlib import _names
 except ImportError:  # (this file under CPython, loaded by path: matplotlib's own package, without _names)
@@ -1439,6 +1440,64 @@ class ErrorbarContainer(tuple):
         return "<ErrorbarContainer object of %d artists>" % len(self)
 
 
+class _BarContainer(tuple):
+    """What bar, barh and hist return, as matplotlib's: a tuple of one Rectangle a bar (also .patches), each read
+    from the bars drawn; a Rectangle's set_xy, set_width or set_height moves its bar."""
+
+    def __new__(cls, prim, geom=None, orientation="vertical"):
+        rects = [_BarRectangle(prim, i, r) for i, r in enumerate(prim.rects if geom is None else geom)]
+        self = tuple.__new__(cls, rects)
+        self._prim, self._kind = prim, "container.BarContainer"
+        self.patches, self.errorbar, self.orientation = rects, None, orientation
+        return self
+
+    def set_visible(self, b):
+        self._prim.options["hidden"] = not b
+
+    def __repr__(self):
+        return "<BarContainer object of %d artists>" % len(self)
+
+
+_BarContainer.__module__ = "matplotlib.container"
+_BarContainer.__qualname__ = _BarContainer.__name__ = "BarContainer"
+
+
+def _bar_container(prim):
+    """a histogram's result: its bars' BarContainer (a step outline still the shape drawn)"""
+    return _BarContainer(prim) if isinstance(prim, Rects) else _Artist(prim, "container.BarContainer")
+
+
+class _BarRectangle(_patches_Rectangle):
+    """one bar of a BarContainer: its geometry as given (a negative height kept, as matplotlib's), written back to
+    the bars drawn when changed"""
+
+    def __init__(self, prim, i, r):
+        colors, o = prim.options.get("colors"), prim.options
+        super().__init__((r[0], r[1]), r[2], r[3], alpha=o.get("alpha"))
+        # (the colors as drawn, a drawn 'rgba(...)' read back as RGBA, as _handle_artist reads them)
+        self._face = _css_rgba(colors[i % len(colors)] if colors else o.get("color"))
+        self._edge = _css_rgba(o.get("edgecolor"))
+        self._bars, self._i = prim, i
+
+    def _moved(self):
+        x, y, w, h = self._x, self._y, self._width, self._height
+        x, w = (x + w, -w) if w < 0 else (x, w)
+        y, h = (y + h, -h) if h < 0 else (y, h)
+        self._bars.rects[self._i] = (x, y, w, h)
+
+    def set_xy(self, xy):
+        super().set_xy(xy)
+        self._moved()
+
+    def set_width(self, w):
+        super().set_width(w)
+        self._moved()
+
+    def set_height(self, h):
+        super().set_height(h)
+        self._moved()
+
+
 def _axes_style():
     """The rc settings an Axes takes when it is made, as matplotlib's do
     (so a style in a with-block stays with the plots made in it): its
@@ -2377,10 +2436,11 @@ class Axes:
         if cats is not None:
             # (a bar at its category's position)
             xs = [cats.index(v) for v in xs]
-        rects = []
+        rects, geom = [], []
         for xi, h, b in zip(xs, hs, bs):
             x0 = float(xi) - width / 2 if align == "center" else float(xi)
             rects.append((x0, b, width, h) if h >= 0 else (x0, b + h, width, -h))
+            geom.append((x0, b, width, h))
         colors = [to_color(c) for c in color] if isinstance(color, (list, tuple)) and color and not isinstance(color[0], (int, float)) else None
         col = colors[0] if colors else self._color(color, True)
         if alpha is not None:
@@ -2405,7 +2465,7 @@ class Axes:
         self._opts.setdefault("_bars", True)
         # (each bar's base a sticky y value, as matplotlib's bar sets sticky_edges.y)
         self._opts.setdefault("_ysticky", []).extend(float(b) for b in bs)
-        return _Artist(self._add(p), "container.BarContainer")
+        return _BarContainer(self._add(p), geom)
 
     def barh(self, y, width, height=0.8, left=None, color=None, label=None, edgecolor=None, alpha=None, **kw):
         kw, lw_iter = _lw_once(kw)
@@ -2431,7 +2491,8 @@ class Axes:
                   **_bar_edges(edgecolor, kw, alpha))
         self._opts.setdefault("_barsh", True)
         self._opts.setdefault("_xsticky", []).extend(float(v) for v in ls_)
-        return _Artist(self._add(p), "container.BarContainer")
+        return _BarContainer(self._add(p), [(l, float(yi) - height / 2, w, height) for yi, w, l in zip(ys, ws, ls_)]
+                            if rects else [], "horizontal")
 
     def hist(self, x, bins=10, range=None, density=False, color=None, alpha=None, label=None,
              edgecolor=None, histtype="bar", cumulative=False, weights=None, **kw):
@@ -2470,7 +2531,7 @@ class Axes:
         np = sys.modules.get("numpy")
         if np is not None:  # as matplotlib: arrays (without making numpy a dependency)
             counts, edges = np.array(counts), np.array(edges)
-        return counts, edges, _Artist(self._prims[-1], "container.BarContainer")
+        return counts, edges, _bar_container(self._prims[-1])
 
     def _hist_draw(self, counts, edges, col, alpha, label, edgecolor, histtype, rects=None, base=None, kw=None):
         """a histogram's bars (rects as (x, y, width, height), the full bins unless given), its step outline, or
@@ -2605,7 +2666,7 @@ class Axes:
                 prims.append(self._prims[-1])
         import numpy as np
         return np.array(tops, dtype=float), np.array(edges, dtype=float), [
-            _Artist(q, "container.BarContainer") for q in prims]
+            _bar_container(q) for q in prims]
 
     def _hist_counts(self, x, bins, range, density, cumulative, weights, edges32=False, ends32=None):
         """one dataset's counts and its bins, as NumPy's histogram makes them under matplotlib; edges32: the
