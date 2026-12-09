@@ -284,6 +284,11 @@
   "owner": "p-adics",
   "reason": "the sys module's local name, _sys_limit: finds the loaded p-adic module, no limit"
  },
+ "lib/sage_all.py :: _pocklington :: except NotImplementedError: #0": {
+  "class": "coverage",
+  "owner": "sage layer (is_prime proofs)",
+  "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
+ },
  "lib/sage_all.py :: _rational_from_str :: raise OverflowError(\"Python int too large to convert to C unsigned long\") #0": {
   "class": "1",
   "disposition": {
@@ -309,5 +314,15 @@
   "class": "3",
   "owner": "real/rational arithmetic",
   "row": "inv-15"
+ },
+ "lib/sage_all.py :: is_prime :: NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here for Pocklington's criterion (call is_prime with proof=False) #0": {
+  "class": "coverage",
+  "owner": "sage layer (is_prime proofs)",
+  "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
+ },
+ "lib/sage_all.py :: is_prime :: raise NotImplementedError(\"a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does \" #0": {
+  "class": "coverage",
+  "owner": "sage layer (is_prime proofs)",
+  "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
  }
 }

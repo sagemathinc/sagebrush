@@ -2272,7 +2272,59 @@ def is_prime(n, proof=None):
     if not (_sprp(n, 2) and _lucas_prp(n)):
         return False
     if proof:
-        raise NotImplementedError("a primality proof above 3.3e24 is not implemented: n passes BPSW, which is not a proof (call is_prime with proof=False)")
+        r = _pocklington(n)
+        if r is None:
+            raise NotImplementedError("a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does "
+                                      "not factor far enough here for Pocklington's criterion (call is_prime with proof=False)")
+        return r
+    return True
+
+
+# (the cofactor of n - 1, past the primes below 2^16, that _pocklington factors in full: 192 bits take about a second)
+_POCKLINGTON_FACTOR_BITS = 192
+
+
+def _pocklington(n):
+    """A primality proof of n (above 3.3e24, passing BPSW) by Pocklington's
+    criterion (H. C. Pocklington, 1914; Brillhart, Lehmer
+    and Selfridge, Math. Comp. 29 (1975) 620-647, Theorem 4): if F divides
+    n - 1, F^2 > n, and for each prime q dividing F some a has a^(n-1) = 1 and
+    gcd(a^((n-1)/q) - 1, n) = 1 (mod n), then n is prime.  F is n - 1's part
+    over the primes below 2^16, times its cofactor's prime factors when the
+    cofactor has at most _POCKLINGTON_FACTOR_BITS bits (or is a probable
+    prime), each of them proved in turn.  True: proved prime; False: a witness
+    a^(n-1) != 1 shows n composite; None: n - 1 did not factor far enough."""
+    m = n - 1
+    F, R, qs = 1, m, []
+    for p in prime_range(1 << 16):
+        if R % p == 0:
+            qs.append(p)
+            while R % p == 0:
+                R //= p
+                F *= p
+    if R > 1 and F * F <= n:
+        if R.bit_length() <= _POCKLINGTON_FACTOR_BITS:
+            parts = [(int(q), int(e)) for q, e in factor(R, proof=False)]
+        else:
+            parts = [(R, 1)] if is_prime(R, proof=False) else []
+        for q, e in parts:
+            try:
+                proved = is_prime(q, proof=True)
+            except NotImplementedError:
+                proved = False
+            if proved:
+                qs.append(q)
+                F *= q ** e
+    if F * F <= n:
+        return None
+    for q in qs:
+        for a in _SMALL:
+            if pow(a, m, n) != 1:
+                return False
+            if _math.gcd(pow(a, m // q, n) - 1, n) == 1:
+                break
+        else:
+            return None
     return True
 
 
