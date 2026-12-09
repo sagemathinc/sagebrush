@@ -12,7 +12,8 @@
 type Key = { ok: (v: string) => boolean };
 /** A query schema: the key sets it accepts (each set exactly: every `required` key, any subset of `optional`). */
 type Shape = { required: Record<string, Key>; optional: Record<string, Key> }[];
-/** A route of the table. `signedWrite`: a signed fleet write, which the public site refuses (publicSignedWrite). */
+/** A route of the table. `signedWrite`: a signed fleet write, which the public site refuses (publicSignedWrite). A path
+ * may hold one "{host}" segment: on the signer origin it matches exactly a fleet id (HOST_ID), nothing else. */
 export type SignerRoute = { readonly method: "GET" | "POST"; readonly path: string; readonly query: "none" | "chain" | Shape; readonly signedWrite?: true };
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
@@ -42,6 +43,8 @@ const ROUTES: SignerRoute[] = [
   { method: "POST", path: "/api/fleet/v1/chain", query: "none", signedWrite: true },
   { method: "POST", path: "/api/fleet/v1/pairings/lookup", query: "none" },
   { method: "POST", path: "/api/fleet/v1/pairings/approve", query: "none", signedWrite: true },
+  // (a host's grant, signed on the keys page right after Approve: the Dec 11 path; web/cloud/fleet/person.ts postGrant)
+  { method: "POST", path: "/api/fleet/v1/hosts/{host}/grants", query: "none", signedWrite: true },
 ];
 export const SIGNER_ROUTES: readonly SignerRoute[] = Object.freeze(ROUTES.map((r) => Object.freeze(r)));
 
@@ -88,9 +91,18 @@ function queryOk(q: SignerRoute["query"], search: string): boolean {
   });
 }
 
+/** A fleet id (core ID: 26 base32 characters), the only thing a "{host}" segment matches on the signer origin. */
+const HOST_ID = "[a-z2-7]{25}[aeimquy4]";
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Whether `pathname` is route path `p`: exactly, or with its "{host}" segment as `segment` (a regular expression). */
+function pathIs(p: string, pathname: string, segment: string): boolean {
+  if (!p.includes("{host}")) return p === pathname;
+  return new RegExp("^" + p.split("{host}").map(escapeRe).join(segment) + "$").test(pathname);
+}
+
 /** The route a request is, method, path and query matched exactly, or null (404). */
 export function signerRoute(method: string, url: URL): SignerRoute | null {
-  for (const r of SIGNER_ROUTES) if (r.method === method && r.path === url.pathname && queryOk(r.query, url.search)) return r;
+  for (const r of SIGNER_ROUTES) if (r.method === method && pathIs(r.path, url.pathname, HOST_ID) && queryOk(r.query, url.search)) return r;
   return null;
 }
 
@@ -107,8 +119,8 @@ function loosePath(pathname: string): string {
 }
 
 /**
- * Whether a request is one of the table's signed writes (signedWrite: POST /api/fleet/v1/chain and POST
- * /api/fleet/v1/pairings/approve), as the PUBLIC site's fetch must refuse it before anything else
+ * Whether a request is one of the table's signed writes (signedWrite: POST /api/fleet/v1/chain, POST
+ * /api/fleet/v1/pairings/approve and POST /api/fleet/v1/hosts/<id>/grants), as the PUBLIC site's fetch must refuse it before anything else
  * (web/cloud/share/signer.ts publicSignedWriteRefusal, called first in web/cloud/site/src/index.ts). Unlike
  * signerRoute, it errs wide: any query, and any spelling of the path a router could take for it (repeated or trailing
  * slashes, escapes, case), so no spelling reaches the fleet's handlers on the public path.
@@ -116,5 +128,6 @@ function loosePath(pathname: string): string {
 export function publicSignedWrite(method: string, url: URL): boolean {
   if (method.toUpperCase() !== "POST") return false;
   const p = loosePath(url.pathname);
-  return SIGNER_ROUTES.some((r) => r.signedWrite === true && r.method === "POST" && loosePath(r.path) === p);
+  // (a "{host}" segment errs wide too: any segment at all)
+  return SIGNER_ROUTES.some((r) => r.signedWrite === true && r.method === "POST" && pathIs(loosePath(r.path), p, "[^/]+"));
 }
