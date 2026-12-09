@@ -765,12 +765,18 @@ def arange(start, stop=None, step=None, dtype=None, *, like=None):
 
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
     a = _np.linspace(start, stop, num, endpoint, dtype)
-    # (as NumPy's: an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move
-    # that leaves the layout as it was, the samples' own axis by another name, keeps the array its own, not a view)
+    # (as NumPy's: its samples are a view of the buffer it computes in, result_type(start, stop, float(num)), when
+    # there is a step (num - 1 with the endpoint, else num, above 0) or the axis is moved; a dtype other than that one
+    # is a cast, and the result its own)
+    view = ((num - 1 if endpoint else num) > 0 or axis != 0) and (dtype is None or _dtype_of(dtype) == result_type(start, stop, float(num)))
+    # (an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move that leaves the
+    # layout as it was, the samples' own axis by another name, keeps an array that is not a view its own)
     if axis != 0:
         moved = moveaxis(a, 0, axis)
-        if moved.shape != a.shape or moved.strides != a.strides:
+        if view or moved.shape != a.shape or moved.strides != a.strides:
             a = moved
+    elif view:
+        a = a.view()
     if retstep:
         div = (num - 1) if endpoint else num
         return a, ((stop - start) / div if div > 0 else nan)

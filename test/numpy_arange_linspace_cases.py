@@ -75,6 +75,20 @@ for ax in (0, -1):
     a = np.linspace(0, 1, 3, dtype=np.float32, axis=ax)
     print("linspace axis %d float32 owns its data" % ax, a.flags.owndata, a.base is None)
 
+# (#3970: samples with a step between them (two or more, or one without the endpoint), in the dtype NumPy computes in,
+# are a view of that buffer, as NumPy's; otherwise, or cast to another dtype, its own; a moved axis a view of any)
+for n in (0, 1, 2, 3):
+    for ax in (0, -1):
+        for dt in (None, float, np.float64, int, np.float32, complex):
+            for ep in (True, False):
+                a = np.linspace(0, 1, n, endpoint=ep, dtype=dt, axis=ax)
+                print("linspace num %d axis %d dtype %s endpoint %s owndata" % (n, ax, dt, ep), a.flags.owndata, a.base is None, a.dtype)
+a = np.linspace(np.float32(0), np.float32(1), 3, dtype=np.float64)
+print("linspace float32 endpoints dtype float64 owndata", a.flags.owndata, a.base is None)
+a = np.linspace(0, 1, 3, retstep=True)[0]
+a[0] = 7
+print("linspace retstep view written", a.flags.owndata, a.flags.writeable, a.tolist())
+
 
 class _LastAxis:
     def __index__(self):
