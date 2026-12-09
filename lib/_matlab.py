@@ -1043,7 +1043,12 @@ def _rcond_estimate(A):
             est = max(est, t)
     if not np.isfinite(est) or est == 0:
         return 0.0
-    return (1.0 / est) / anorm
+    with np.errstate(all="ignore"):
+        rc = 1.0 / est
+        # (for ||A||_1 near realmax, est is near 1/realmax and 1/est overflows: est*anorm doesn't then)
+        rc = 1.0 / (est * anorm) if np.isinf(rc) else rc / anorm
+    # (an estimate of ||A^-1||_1 never exceeds it, so rounding alone can take 1/(||A||_1 est) past 1)
+    return min(float(rc), 1.0)
 
 
 def _rcond_warn(rc):

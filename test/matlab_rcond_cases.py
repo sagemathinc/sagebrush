@@ -112,3 +112,15 @@ finally:
     _nplinalg.lu_tri = tri
 assert r == 0.25 and asked == [{"divide": True, "stop": True}] and kinds == {0, 1, 2, 3}, (r, asked, kinds)
 print("ok rcond's route: the engine's factors (division, stop, never blocked) and all four triangular solves")
+
+# a scaled identity near realmax (#6712): est is near 1/realmax and 1/est overflowed to Inf; rcond is exactly 1
+# (NumPy 2.5.1's 1/cond(A, 1) is 1.0000000000000002), never above 1, on both paths
+for n in (2, 20):
+    for s in (1.7976931348623157e308, 1e308, 1.0, 1e-300):
+        for engine in (True, False):
+            r = rc(np.eye(n) * s, engine)
+            assert r == 1.0, (n, s, engine, r)
+    D = np.diag(np.concatenate([np.full(n - 1, 1.7976931348623157e308), [1.7976931348623157e308 / 4]]))
+    a, b = rc(D, True), rc(D, False)
+    assert bits(a) == bits(b) and abs(a - 0.25) < 1e-15, (n, a, b)
+print("ok rcond of a scaled identity near realmax is 1, not Inf")
