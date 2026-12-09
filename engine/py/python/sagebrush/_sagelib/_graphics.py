@@ -952,6 +952,14 @@ def pixel_size(u):
     return old
 
 
+def _swatch_marker(p, m, x, y, r):
+    """a legend swatch's marker for p: its face the marker face color a Line2D was given (else the line's color),
+    its edge the marker edge color given, of its width"""
+    o = p.options
+    face = o.get("marker_face") or to_color(o.get("color"), "#1f77b4")
+    return _marker(m, x, y, r, face, o.get("marker_edge"), o.get("marker_edge_width", 0.8))
+
+
 def _marker(m, x, y, r, color, edge=None, ew=0.8):
     c = _esc(color)
     if m == ",":
@@ -3253,9 +3261,9 @@ class Panel:
                                                         if p.options.get("dash_offset") else "")) if dash else "",
                     ' stroke-opacity="%s"' % _fmt(p.options["alpha"]) if p.options.get("alpha") is not None else ""))
                 if p.kind == "line" and p.options.get("marker"):  # (a line with markers: one, in the middle, as matplotlib's)
-                    out.append(_marker(p.options["marker"], lx + 18 * k, cy, p.options.get("markersize", 3.5), to_color(p.options.get("color"), "#1f77b4")))
+                    out.append(_swatch_marker(p, p.options["marker"], lx + 18 * k, cy, p.options.get("markersize", 3.5)))
             elif p.kind == "points":
-                out.append(_marker(p.options.get("marker", "o"), lx + 18 * k, cy, 3.5, to_color(p.options.get("color"), "#1f77b4")))
+                out.append(_swatch_marker(p, p.options.get("marker", "o"), lx + 18 * k, cy, 3.5))
             else:
                 # (a swatch's outline, if its entry asks for one or the patch has an edge; a patch not filled, none)
                 ec = to_color(p.options.get("legend_edge") or (p.options.get("edgecolor") if p.kind == "polygon" else None))
