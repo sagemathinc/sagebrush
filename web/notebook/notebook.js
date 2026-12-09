@@ -468,12 +468,12 @@ export function createNotebook(root, opts = {}) {
   // HTML output (IPython.display.HTML, tables): the restricted HTML of
   // web/safe-html.ts (formatting only, nothing that runs), no images from
   // other sites
-  function appendHtml(box, b) {
+  function appendHtml(box, b, safe = null) {
     // (sanitized here as a string, never put in this DOM, with this document's pixels; the shell sanitizes it again)
-    if (drawingHost) return appendHostOutput(box, b, "html", safeHtml(b["text/html"], { remote: false, pixels }));
+    if (drawingHost) return appendHostOutput(box, b, "html", safe ?? safeHtml(b["text/html"], { remote: false, pixels }));
     const el = h("div", "html-out");
     el.sbBundle = { ...b };
-    el.innerHTML = safeHtml(b["text/html"], { remote: false, pixels });
+    el.innerHTML = safe ?? safeHtml(b["text/html"], { remote: false, pixels });
     box.appendChild(el);
   }
   // A picture past the document's pixels: says why, and shows it when asked.
@@ -565,9 +565,22 @@ export function createNotebook(root, opts = {}) {
       if (result) el.sbResult = true;
     }
   }
+  function showsSomething(html) {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    return !!t.content.textContent.trim() || !!t.content.querySelector("img, svg, video, audio, canvas, picture");
+  }
   function drawDisplay(box, b, md) {
     if (b["text/latex"] && b["application/vnd.sagebrush.typeset"]) return appendLatex(box, b);
-    if (typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) return appendMarkdown(box, b);
+    // (HTML before Markdown, as Jupyter orders them: a table whose Markdown can't hold a cell's text, a | in it say,
+    //  shows from its HTML; an empty one, R's 0 x 0 frame's say, isn't drawn: its text is)
+    if (b["text/markdown"] && typeof b["text/markdown"] === "string" && !b["image/svg+xml"] && !b["image/png"] && !b["image/jpeg"] && !b["image/webp"]) {
+      // (the HTML only when, made safe, it still shows something: MathML, say, which the safe subset drops, leaves
+      //  the Markdown to be shown)
+      const safe = typeof b["text/html"] === "string" && b["text/html"] ? safeHtml(b["text/html"], { remote: false, pixels }) : "";
+      if (safe && showsSomething(safe)) return appendHtml(box, b, safe);
+      return appendMarkdown(box, b);
+    }
     const fig = h("figure", "plot");
     if (b[PLOTLY] !== undefined) {
       const figure = figureJSON(b[PLOTLY]);
@@ -649,7 +662,7 @@ export function createNotebook(root, opts = {}) {
         fig.appendChild(bigPicture(why, show, `data:${raster[0]};base64,${raster[1]}`));
       }
     }
-    else if (typeof b["text/html"] === "string" && !b["application/json"]) return appendHtml(box, b);
+    else if (b["text/html"] && typeof b["text/html"] === "string" && !b["application/json"]) return appendHtml(box, b);
     else {
       // nothing to draw: shown as text (JSON pretty-printed), and the whole
       // bundle kept for saving (an application/json result was saved as its
