@@ -782,22 +782,33 @@ function topBinds(st: Node): Set<string> {
 
 // The names a Sage cell's top-level `var("x y")`, `var("x", "y")`, `var(["x", "y"])` or `function("f")` statements
 // bind in the notebook's namespace, with the index of the first statement that binds each: the call alone, or its
-// value assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`); not a var or
+// value assigned (`a = var("u")`, `a: T = var("u")`, and f(t) = ...'s preparsed `__tmp__ = var("t")`), or the call
+// inside such a statement's larger expression (`a = 1 + var("u")`); not a var or
 // function the cell has bound itself in an earlier statement.
 function sageInjected(tree: Node): Map<string, number> {
   const out = new Map<string, number>();
   // (a var or function the cell binds itself, from that statement on: its own, binding nothing)
   const shadowed = new Set<string>();
   tree.body.forEach((st: Node, i: number) => {
-    const call = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
+    const value = st._type === "Expr" || st._type === "Assign" || st._type === "AnnAssign" ? st.value : null;
     const was = new Set(shadowed);
     for (const n of topBinds(st)) if (n === "var" || n === "function") shadowed.add(n);
-    if (call?._type !== "Call" || call.func._type !== "Name" || !["var", "function"].includes(call.func.id) || was.has(call.func.id)) return;
-    const strs = call.args.flatMap((a: Node) => (a._type === "List" || a._type === "Tuple" ? a.elts : [a]));
-    for (const a of strs) {
-      if (a._type !== "Constant" || typeof a.value !== "string") continue;
-      for (const n of a.value.split(/[\s,]+/)) if (IDENT.test(n) && !out.has(n)) out.set(n, i);
-    }
+    // (the call anywhere in the statement's value, `a = 1 + var("u")` or `print(var("u"))` too, #5465; not in a
+    // lambda or comprehension, which has its own scope and may never run)
+    const visit = (e: any): void => {
+      if (Array.isArray(e)) return e.forEach(visit);
+      if (!e || typeof e !== "object" || typeof e._type !== "string" || NO_INJECT_SCOPES.has(e._type)) return;
+      if (e._type === "Call" && e.func._type === "Name" && (e.func.id === "var" || e.func.id === "function") && !was.has(e.func.id)) {
+        const strs = e.args.flatMap((a: Node) => (a._type === "List" || a._type === "Tuple" ? a.elts : [a]));
+        for (const a of strs) {
+          if (a._type !== "Constant" || typeof a.value !== "string") continue;
+          for (const n of a.value.split(/[\s,]+/)) if (IDENT.test(n) && !out.has(n)) out.set(n, i);
+        }
+      }
+      for (const k in e) if (k !== "_type") visit(e[k]);
+    };
+    visit(value);
   });
   return out;
 }
+const NO_INJECT_SCOPES = new Set(["Lambda", "ListComp", "SetComp", "DictComp", "GeneratorExp"]);

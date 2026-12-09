@@ -257,6 +257,23 @@ test("Sage var(): a shadowed var binds nothing; annotated assignments and lists 
   assert.deepEqual(defs("a = var(['u', 'v'])"), ["a", "u", "v"]);
 });
 
+test("Sage var(): a var() or function() call inside a larger expression binds its names too, not in a lambda or comprehension (#5465)", () => {
+  const sage = (code: string) => analyzeCell(code, "c", { mode: "sage" });
+  assert.deepEqual([...sage("a = 1 + var('u')").defs].sort(), ["a", "u"]);
+  assert.deepEqual([...(sage("a = 1 + var('u')").injects ?? [])], ["u"]);
+  assert.deepEqual([...sage("print(var('u'))").defs], ["u"]);
+  assert.deepEqual([...sage("a = (var('u'), function('f'))").defs].sort(), ["a", "f", "u"]);
+  assert.deepEqual([...sage("a: object = 2 * var('u v')").defs].sort(), ["a", "u", "v"]);
+  // (shadowed var binds nothing; a lambda's or comprehension's call may never run)
+  assert.ok(!sage("var = str.upper\na = 1 + var('u')").defs.has("u"));
+  assert.ok(!sage("a = 1 + (lambda: var('u'))()").defs.has("u"));
+  assert.ok(!sage("a = [var('u') for i in range(2)]").defs.has("u"));
+  // (the reader in another cell runs after it)
+  const g = new NotebookGraph(["a = 1 + var('u')", "print(u)"].map((code, i) => ({ id: `c${i}`, code })), { analyze: (code, id) => analyzeCell(code, id, { mode: "sage" }) });
+  assert.deepEqual([...g.errors.keys()], []);
+  assert.ok(g.parents("c1").has("c0"));
+});
+
 test("Sage var(): an assigned private var() binds the cell's own name too (Codex #5436 8)", () => {
   const tree: any = parse("a = var('_u')", "exec");
   mangleLocals(tree, "abc", { sage: true });
