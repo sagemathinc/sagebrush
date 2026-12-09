@@ -24,7 +24,7 @@ import math
 from . import mem
 from .access import _positions
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RVector
+from .values import MISSING, NULL, RList, RVector
 
 ORDER = ("logical", "integer", "double", "complex", "character")
 
@@ -240,6 +240,19 @@ def subassign2(sess, call, args):
     return subassign(sess, call, [args[0], (None, i), ("value", value)])
 
 
+def _as_text(value):
+    """value as as.character() reads it for names<-: a factor's labels and a Date's text, R 4.5.3 (names(x) <-
+    factor(c("a", "b")) names x a and b, not 1 and 2); another class reads as its values, as before."""
+    from .factors import is_factor, labels_of
+    from .values import has_class
+    if is_factor(value):
+        return RVector("character", labels_of(value))
+    if has_class(value, "Date"):
+        from .dates import text_of
+        return RVector("character", text_of(value))
+    return value
+
+
 def names_assign(sess, call, args):
     """`names<-`(x, value)."""
     x, value = args[0][1], args[1][1]
@@ -247,8 +260,14 @@ def names_assign(sess, call, args):
         raise NotSupported("names<- of this kind of value")
     n = len(x.data)
     attrs = dict(x.attrs) if x.attrs else {}
+    # (an array of one extent keeps its names as its dimnames, R 4.5.3: names(x) <- c("u", "v") replaces the
+    # dimnames with list(c("u", "v")), and names(x) <- NULL removes them)
+    one_extent = "dim" in attrs and len(attrs["dim"].data) == 1
     if value is NULL:
         attrs.pop("names", None)
+        if one_extent and n:
+            # (an array of no elements keeps its list(NULL) dimnames, R 4.5.3)
+            attrs.pop("dimnames", None)
         return RVector(x.type, x.data, attrs or None)
     if not isinstance(value, RVector):
         raise NotSupported("names<- with this kind of value")
@@ -256,7 +275,12 @@ def names_assign(sess, call, args):
         raise RError("'names' attribute [%d] must be the same length as the vector [%d]" % (len(value.data), n), call)
     # (the names, built in place from the value coerced)
     with mem.reserve(n, "character"):
-        names = list(value.data) if value.type == "character" else _coerce(value, "character")
+        names = list(value.data) if value.type == "character" else _coerce(_as_text(value), "character")
         names.extend(itertools.repeat(None, n - len(value.data)))
-        attrs["names"] = RVector("character", names)
+        if one_extent:
+            attrs.pop("names", None)
+            # (an array of no elements keeps list(NULL) as its dimnames, R 4.5.3: names(a) is still NULL)
+            attrs["dimnames"] = RList([RVector("character", names) if n else NULL])
+        else:
+            attrs["names"] = RVector("character", names)
         return RVector(x.type, x.data, attrs)

@@ -33,6 +33,62 @@ struct Mat {
     neg: bool,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many `dots` calls took the shared-transform path.
+    static DOTS_SHARED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Sums of signed products: output k is the sum over its terms (i, j, neg)
+/// of ops[i] ops[j], negated where `neg`.  When every operand is at the NTT's
+/// size (crate::dashu_impl::NTT_MUL_WORDS words, as `mul_ibig` would
+/// multiply each product by the NTT), the transforms are shared: each
+/// operand transformed once, each output inverse-transformed once
+/// (crate::ntt::sums_of_products); otherwise `mul_ibig`'s products, summed.
+// (out of line: inlined into its four callers it moved code on paths that
+// never reach it, xgcd's common-factor answers among them, measured)
+#[inline(never)]
+fn dots<const K: usize>(ops: &[&IBig], outs: [&[(usize, usize, bool)]; K]) -> [IBig; K] {
+    #[cfg(target_pointer_width = "64")]
+    if ops.iter().all(|x| x.bit_len() > (crate::dashu_impl::NTT_MUL_WORDS - 1) * 64) {
+        #[cfg(test)]
+        DOTS_SHARED.with(|c| c.set(c.get() + 1));
+        let words: Vec<(bool, &[u64])> = ops
+            .iter()
+            .map(|x| {
+                let (sign, w) = x.as_sign_words();
+                // (dashu's Word is u64 on 64-bit targets)
+                let w: &[u64] = w;
+                (sign == dashu_base::Sign::Negative, w)
+            })
+            .collect();
+        let mags: Vec<&[u64]> = words.iter().map(|&(_, w)| w).collect();
+        // the operands' signs folded into each term's
+        let signed: Vec<Vec<(usize, usize, bool)>> =
+            outs.iter().map(|o| o.iter().map(|&(i, j, neg)| (i, j, neg ^ words[i].0 ^ words[j].0)).collect()).collect();
+        let refs: Vec<&[(usize, usize, bool)]> = signed.iter().map(|o| o.as_slice()).collect();
+        let mut r = crate::ntt::sums_of_products(&mags, &refs).into_iter().map(|(neg, w)| {
+            let m = IBig::from(UBig::from_words(&w));
+            if neg { -m } else { m }
+        });
+        return std::array::from_fn(|_| r.next().unwrap());
+    }
+    // (below the NTT's size: mul_ibig's products, summed, as before)
+    let mm = crate::dashu_impl::mul_ibig;
+    let term = |&(i, j, neg): &(usize, usize, bool)| {
+        let p = mm(ops[i], ops[j]);
+        if neg { -p } else { p }
+    };
+    outs.map(|o| match o {
+        [] => IBig::ZERO,
+        [t] => term(t),
+        [t, rest @ ..] => rest.iter().fold(term(t), |acc, &(i, j, neg)| {
+            let p = mm(ops[i], ops[j]);
+            if neg { acc - p } else { acc + p }
+        }),
+    })
+}
+
 impl Mat {
     fn identity() -> Mat {
         Mat { m: [IBig::ONE, IBig::ZERO, IBig::ZERO, IBig::ONE], neg: false }
@@ -41,8 +97,12 @@ impl Mat {
     fn mul(&self, o: &Mat) -> Mat {
         let [a, b, c, d] = &self.m;
         let [e, f, g, h] = &o.m;
-        let mm = crate::dashu_impl::mul_ibig;
-        Mat { m: [mm(a, e) + mm(b, g), mm(a, f) + mm(b, h), mm(c, e) + mm(d, g), mm(c, f) + mm(d, h)], neg: self.neg ^ o.neg }
+        // [[a, b], [c, d]] [[e, f], [g, h]], operands 0..8 = a, b, c, d, e, f, g, h
+        let [m11, m12, m21, m22] = dots(
+            &[a, b, c, d, e, f, g, h],
+            [&[(0, 4, false), (1, 6, false)], &[(0, 5, false), (1, 7, false)], &[(2, 4, false), (3, 6, false)], &[(2, 5, false), (3, 7, false)]],
+        );
+        Mat { m: [m11, m12, m21, m22], neg: self.neg ^ o.neg }
     }
 
     /// self [[q, 1], [1, 0]]: two products, not the general product's eight.
@@ -60,9 +120,8 @@ impl Mat {
     fn apply_inv(&self, a: &UBig, b: &UBig) -> (IBig, IBig) {
         let (a, b) = (IBig::from(a.clone()), IBig::from(b.clone()));
         let [m11, m12, m21, m22] = &self.m;
-        let mm = crate::dashu_impl::mul_ibig;
-        let x = mm(m22, &a) - mm(m12, &b);
-        let y = mm(m11, &b) - mm(m21, &a);
+        // x = m22 a - m12 b, y = m11 b - m21 a; operands m11, m12, m21, m22, a, b
+        let [x, y] = dots(&[m11, m12, m21, m22, &a, &b], [&[(3, 4, false), (1, 5, true)], &[(0, 5, false), (2, 4, true)]]);
         if self.det_is_one() {
             (x, y)
         } else {
@@ -321,7 +380,7 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
     let (g, u, v) = (&x).gcd_ext(&y);
     let [m11, m12, m21, m22] = &m.m;
     let mm = crate::dashu_impl::mul_ibig;
-    let (mut cx, mut cy) = (mm(&u, m22) - mm(&v, m21), mm(&v, m11) - mm(&u, m12));
+    let [mut cx, mut cy] = dots(&[m11, m12, m21, m22, &u, &v], [&[(4, 3, false), (5, 2, true)], &[(5, 0, false), (4, 1, true)]]);
     if m.neg {
         (cx, cy) = (-cx, -cy);
     }
@@ -331,7 +390,7 @@ fn xgcd_from(a: &UBig, b: &UBig, threshold: usize) -> (UBig, IBig, IBig) {
     let gi = IBig::from(g.clone());
     // (ended at (g, 0), a collapse: x / g = 1 with no division at full size)
     let (xg, yg) = if y.is_zero() { (IBig::ONE, IBig::ZERO) } else { (IBig::from(x) / &gi, IBig::from(y) / &gi) };
-    let (ag, bg) = (mm(m11, &xg) + mm(m12, &yg), mm(m21, &xg) + mm(m22, &yg));
+    let [ag, bg] = dots(&[m11, m12, m21, m22, &xg, &yg], [&[(0, 4, false), (1, 5, false)], &[(2, 4, false), (3, 5, false)]]);
     debug_assert!(mm(&ag, &gi) == IBig::from(a.clone()) && mm(&bg, &gi) == IBig::from(b.clone()));
     let (cx, cy) = euclid_form(cx, cy, &ag, &bg);
     (g, cx, cy)
@@ -501,6 +560,93 @@ fn euclid_form(x: IBig, y: IBig, ag: &IBig, bg: &IBig) -> (IBig, IBig) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `dots` with shared transforms (every operand at the NTT's size)
+    /// against `mul_ibig`'s products summed: signed operands, both orders
+    /// of a product, an output with one term and with four, and an operand
+    /// one word short of the size, which takes the products' path.
+    #[test]
+    fn dots_share_transforms_exactly() {
+        const SHARED: usize = cfg!(target_pointer_width = "64") as usize;
+        let mut seed = 0x646f_7473u64;
+        let w = crate::dashu_impl::NTT_MUL_WORDS;
+        let mm = crate::dashu_impl::mul_ibig;
+        for round in 0..6 {
+            let ops: Vec<IBig> = (0..6)
+                .map(|i| {
+                    let x = IBig::from(rand_ubig(64 * (w + (round * 397 + i * 131) % 900) - (i % 3), &mut seed) | (UBig::ONE << (64 * w)));
+                    if (round + i) % 3 == 0 { -x } else { x }
+                })
+                .collect();
+            let refs: Vec<&IBig> = ops.iter().collect();
+            let outs: [&[(usize, usize, bool)]; 3] = [&[(3, 4, false), (1, 5, true)], &[(5, 0, false)], &[(0, 1, false), (2, 3, true), (4, 4, false), (5, 2, true)]];
+            let before = DOTS_SHARED.with(|c| c.get());
+            let got = dots(&refs, outs);
+            // (shared on 64-bit targets; 32-bit ones keep the products)
+            assert_eq!(DOTS_SHARED.with(|c| c.get()), before + SHARED, "round {round}: shared");
+            for (k, o) in outs.iter().enumerate() {
+                let want = o.iter().fold(IBig::ZERO, |acc, &(i, j, neg)| if neg { acc - mm(&ops[i], &ops[j]) } else { acc + mm(&ops[i], &ops[j]) });
+                assert_eq!(got[k], want, "round {round} output {k}");
+            }
+        }
+        // one operand a word short: the products' path, the same sums
+        let small = IBig::from(rand_ubig(64 * (w - 1), &mut seed));
+        let big = IBig::from(rand_ubig(64 * w + 5, &mut seed));
+        let before = DOTS_SHARED.with(|c| c.get());
+        let got = dots(&[&small, &big], [&[(0, 1, true), (1, 1, false)]]);
+        assert_eq!(DOTS_SHARED.with(|c| c.get()), before, "below the size: not shared");
+        assert_eq!(got[0], mm(&big, &big) - mm(&small, &big));
+        // the cutoff exactly: every operand of NTT_MUL_WORDS words shares; one of a word fewer doesn't
+        let at = IBig::from((UBig::ONE << (64 * w - 1)) | rand_ubig(64 * w - 1, &mut seed));
+        let at2 = IBig::from((UBig::ONE << (64 * w - 1)) | rand_ubig(64 * w - 2, &mut seed));
+        let under = IBig::from((UBig::ONE << (64 * (w - 1) - 1)) | rand_ubig(64 * (w - 1) - 1, &mut seed));
+        let before = DOTS_SHARED.with(|c| c.get());
+        let got = dots(&[&at, &at2], [&[(0, 1, false)]]);
+        assert_eq!(DOTS_SHARED.with(|c| c.get()), before + SHARED, "exactly NTT_MUL_WORDS words: shared");
+        assert_eq!(got[0], mm(&at, &at2));
+        let before = DOTS_SHARED.with(|c| c.get());
+        let got = dots(&[&at, &under], [&[(0, 1, true)]]);
+        assert_eq!(DOTS_SHARED.with(|c| c.get()), before, "one operand a word under: not shared");
+        assert_eq!(got[0], -mm(&at, &under));
+    }
+
+    /// The half-gcd and the extended gcd at sizes whose matrices take the
+    /// shared transforms (entries of 2^18 bits and more): the matrix of
+    /// `half` maps the reduced pair back to the input exactly, with
+    /// determinant +-1; gcd and xgcd agree with dashu's, xgcd's cofactors
+    /// Euclid's (dashu's).
+    #[test]
+    fn shared_transforms_keep_the_half_gcd_exact() {
+        use dashu_base::{ExtendedGcd, Gcd};
+        let mut seed = 0x7368_6172_6564u64;
+        let n = (1usize << 21) + 77;
+        let (a, b) = (rand_ubig(n, &mut seed) | (UBig::ONE << (n - 1)), rand_ubig(n - 3, &mut seed));
+        let before = DOTS_SHARED.with(|c| c.get());
+        let mut m = half(&a, &b);
+        let (x, y) = m.apply_inv(&a, &b);
+        let (x, y) = m.normalize(x, y);
+        let shared = cfg!(target_pointer_width = "64");
+        assert!(!shared || DOTS_SHARED.with(|c| c.get()) > before, "the shared path ran");
+        assert!(bits(&x) < n - n / 4 && x >= y);
+        let mm = crate::dashu_impl::mul_ibig;
+        let [m11, m12, m21, m22] = &m.m;
+        let (xi, yi) = (IBig::from(x), IBig::from(y));
+        assert_eq!(mm(m11, &xi) + mm(m12, &yi), IBig::from(a.clone()));
+        assert_eq!(mm(m21, &xi) + mm(m22, &yi), IBig::from(b.clone()));
+        let det = mm(m11, m22) - mm(m12, m21);
+        assert_eq!(det, if m.neg { -IBig::ONE } else { IBig::ONE });
+        // gcd and xgcd at 2^20 bits, a common factor of 2^17 bits too
+        let g = rand_ubig(1 << 17, &mut seed) | UBig::ONE;
+        for (a, b) in [
+            (rand_ubig(1 << 20, &mut seed) | (UBig::ONE << ((1 << 20) - 1)), rand_ubig(1 << 20, &mut seed)),
+            (&g * rand_ubig((1 << 20) - (1 << 17), &mut seed), &g * rand_ubig((1 << 20) - (1 << 17) - 9, &mut seed)),
+        ] {
+            let before = DOTS_SHARED.with(|c| c.get());
+            assert_eq!(gcd_from(&a, &b, 1 << 18), (&a).gcd(&b));
+            assert_eq!(xgcd_from(&a, &b, 1 << 18), (&a).gcd_ext(&b));
+            assert!(!shared || DOTS_SHARED.with(|c| c.get()) > before, "the shared path ran");
+        }
+    }
 
     fn rand_ubig(bits: usize, seed: &mut u64) -> UBig {
         let words = bits.div_ceil(64);

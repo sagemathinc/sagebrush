@@ -543,6 +543,44 @@ test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() 
   assert.deepEqual(run(["u = 7", "a = var('u')", "try:\n    int('1')\nexcept ValueError as u:\n    pass", "print(u)"]), ["", "", "", "u"]);
 });
 
+// Whether renaming a cell built of k statements scales about linearly: the best of two runs at 4k against at k, under 8
+// times (quadratic is 16), with a floor for timer noise.
+function scales(cell: (k: number) => string): boolean {
+  const time = (k: number) => {
+    const cells = [{ id: "c0", code: "x=1", defines: true, reads: false }, { id: "c1", code: cell(k), defines: true, reads: false }, { id: "c2", code: "print(x)", defines: false, reads: true }];
+    let best = Infinity;
+    for (let r = 0; r < 2; r++) {
+      const t = performance.now();
+      renameRedefinitions(cells, "x", new Set(["x", "var", "print", "latex_name"]), "sage", "ʹ");
+      best = Math.min(best, performance.now() - t);
+    }
+    return best;
+  };
+  const small = time(2000), large = time(8000);
+  return large < 8 * Math.max(small, 25);
+}
+
+test("Sage var() statements in one cell are bound in linear time (#5629 4)", () => {
+  const n = 8000;
+  const code = Array.from({ length: n }, () => 'var("x")').join("\n");
+  const cells = [{ id: "c0", code: "x=1", defines: true, reads: false }, { id: "c1", code, defines: true, reads: false }, { id: "c2", code: "print(x)", defines: false, reads: true }];
+  const m = renameRedefinitions(cells, "x", new Set(["x", "var", "print"]), "sage", "ʹ");
+  assert.equal(m?.get("c1"), Array.from({ length: n }, () => 'xʹ2 = SR.var("x")').join("\n"));
+  // (linear: four times the statements take about four times as long, not sixteen as when quadratic; a ratio, as CI's
+  // runners are slower than any fixed bound)
+  assert.ok(scales((k) => Array.from({ length: k }, () => 'var("x")').join("\n")), "superlinear");
+});
+
+test("Sage var() statements with more string arguments are bound in linear time too: the preparser's string prefixes (Codex review of #6405)", () => {
+  const n = 8000;
+  const code = 'x = var("x")\n' + Array.from({ length: n }, () => 'var("x", latex_name="x1")').join("\n");
+  const cells = [{ id: "c0", code: "x=1", defines: true, reads: false }, { id: "c1", code, defines: true, reads: false }, { id: "c2", code: "print(x)", defines: false, reads: true }];
+  const m = renameRedefinitions(cells, "x", new Set(["x", "var", "print", "latex_name"]), "sage", "ʹ");
+  assert.equal(m?.get("c1"), 'xʹ2 = SR.var("x")\n' + Array.from({ length: n }, () => 'xʹ2 = SR.var("x", latex_name="x1")').join("\n"));
+  // (8000 statements took about 7.5 s with the preparser's quadratic prefix check: a ratio, as above)
+  assert.ok(scales((k) => 'x = var("x")\n' + Array.from({ length: k }, () => 'var("x", latex_name="x1")').join("\n")), "superlinear");
+});
+
 test("Sage var() with a string the text scan cannot read (raw, escaped, triple-quoted, concatenated) refuses where renaming reaches (#5629 1)", () => {
   const cellsOf = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "sage" }); return { id: "c" + i, code, defines: a.defs.has("x"), soft: !!a.injects?.has("x"), reads: a.refs.has("x") }; });
   const taken = new Set(["x", "type", "var", "print"]);

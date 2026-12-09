@@ -1137,3 +1137,55 @@ test("output names: a cell edited to show a value is waited for again by a reade
   assert.deepEqual(log, ["c2", "c0", "c1"]);
   assert.ok(!nb.r.stale.has("c1"), JSON.stringify([...nb.r.stale]));
 });
+
+test("the renamer's flags for a cell: one rule for the scheduler and the page (#5629 3)", async () => {
+  const renameFlags = (await import("../src/notebook-reactive") as any).renameFlags as (a: any, n: string) => { defines: boolean; soft: boolean; reads: boolean };
+  const sage = (code: string) => analyzeCell(code, "c", { mode: "sage" });
+  // (var() alone: a soft definition, as the scheduler has had it since #5608)
+  assert.deepEqual(renameFlags(sage("a = var('u')"), "u"), { defines: true, soft: true, reads: false });
+  // (an `except ... as u` alone defines u: it unbinds it, B1301 #6)
+  assert.deepEqual(renameFlags(sage("try:\n    int('1')\nexcept ValueError as u:\n    pass"), "u"), { defines: true, soft: false, reads: false });
+  assert.deepEqual(renameFlags(sage("print(u)"), "u"), { defines: false, soft: false, reads: true });
+  // (the page uses the same function)
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync(__dirname + "/../../web/notebook/notebook.js", "utf8"), /renameFlags\(a, name\)/);
+});
+
+test("the names a fix of a name must not make: every name the cells write, one rule for the scheduler and the page (#6394 review)", async () => {
+  const mod = await import("../src/notebook-reactive") as any;
+  const renameTaken = mod.renameTaken as (cells: { code: string; analysis?: any }[]) => Set<string>;
+  // (an except alias and a parameter named as the renamer would name a new x: taken, so the fix picks another)
+  const codes = ["x = 7", "try:\n    pass\nexcept ValueError as x:\n    pass", "try:\n    raise ValueError('ran')\nexcept ValueError as x_2:\n    pass", "def f(x_3): return x\nprint(x, f(1))"];
+  const taken = renameTaken(codes.map((code) => ({ code, analysis: analyzeCell(code) })));
+  assert.ok(taken.has("x_2") && taken.has("x_3"), JSON.stringify([...taken]));
+  const cells = codes.map((code, i) => ({ id: "c" + i, code, ...mod.renameFlags(analyzeCell(code), "x") }));
+  const r = renameRedefinitions(cells, "x", taken, "python", "_");
+  assert.ok(r, "renamed");
+  assert.equal(r!.get("c3"), "def f(x_3): return x_4\nprint(x_4, f(1))");
+  assert.equal(r!.has("c2"), false);
+  // (the page uses it)
+  const { readFileSync } = await import("node:fs");
+  assert.match(readFileSync(__dirname + "/../../web/notebook/notebook.js", "utf8"), /renameTaken\(/);
+});
+
+test("the names a fix of a name must not make include each written name as Python reads it (NFKC): a fullwidth parameter is taken (Codex round 2 of #6394)", async () => {
+  const mod = await import("../src/notebook-reactive") as any;
+  const codes = ["x = 7", "x = 8", "def first(x_2): return x_2\ndef second(ｘ_3): return x\nprint(second(99))"];
+  const taken = mod.renameTaken(codes.map((code: string) => ({ code, analysis: analyzeCell(code) })));
+  assert.ok(taken.has("x_3"), JSON.stringify([...taken]));
+  const cells = codes.map((code, i) => ({ id: "c" + i, code, ...mod.renameFlags(analyzeCell(code), "x") }));
+  const r = renameRedefinitions(cells, "x", taken, "python", "_");
+  assert.ok(r, "renamed");
+  assert.match(r!.get("c2")!, /return x_4\n/);
+});
+
+test("the names a fix of a name must not make: a name with any connector punctuation (a fullwidth low line) is scanned whole (coordinator check of #6394)", async () => {
+  const mod = await import("../src/notebook-reactive") as any;
+  const taken = mod.renameTaken([{ code: "def f(\uff58\uff3f\uff13): return 1\ndef g(x\u203f3): return 2" }]);
+  // (Python reads \uff58\uff3f\uff13 as x_3; x\u203f3 is a name of its own)
+  assert.ok(taken.has("x_3") && taken.has("x\u203f3"), JSON.stringify([...taken]));
+  const codes = ["x = 7", "x = 8", "def first(x_2): return x_2\ndef second(\uff58\uff3f\uff13): return x\nprint(second(99))"];
+  const cells = codes.map((code, i) => ({ id: "c" + i, code, ...mod.renameFlags(analyzeCell(code), "x") }));
+  const r = renameRedefinitions(cells, "x", mod.renameTaken(codes.map((code) => ({ code, analysis: analyzeCell(code) }))), "python", "_");
+  assert.match(r!.get("c2")!, /return x_4\n/);
+});

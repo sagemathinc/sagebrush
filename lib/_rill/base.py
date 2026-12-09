@@ -12,10 +12,11 @@ Each builtin is called as f(session, call, args) with args a list of
 import math
 
 from . import collate, factors, fmt, frames, lists, mem
+from .packages import preflight_library, search
 from .factors import as_vector, cut, droplevels, factor, is_factor_, is_ordered, levels, nlevels, ordered
 from .frames import data_frame, dim_, dollar_assign, head, ncol, nrow, tail
 from .lists import double_bracket, is_list, list_, unlist_
-from .access import (SETTABLE_OPTIONS, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
+from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
                      names_, options, refuse_raw)
@@ -1137,6 +1138,18 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if atomic and len(v.data) > limit + 1:
         _print_prefix(sess, v, opts, limit)
         return
+    if isinstance(v, RVector) and v.attrs and "dim" in v.attrs and len(v.attrs["dim"].data) != 2:
+        # (an array of one extent past max.print prints as its vector does, names from its dimnames, R 4.5.3; one of
+        # three and more extents is cut by rows and slices, which isn't printed yet)
+        if len(v.attrs["dim"].data) == 1 and len(v.data) > limit + 1:
+            dn = v.attrs.get("dimnames")
+            if dn is not None and dn.attrs and "names" in dn.attrs:
+                raise NotSupported("printing an array with named dimnames past max.print")
+            names = NULL if dn is None else dn.data[0]
+            _print_prefix(sess, RVector(v.type, v.data, None if names is NULL else {"names": names}), opts, limit)
+            return
+        if len(v.attrs["dim"].data) > 2 and len(v.data) > limit:
+            raise NotSupported("printing an array longer than max.print")
     with _print_reservation(v):
         if fmt.print_value(v, sess.write_out, opts) is None:
             raise NotSupported("printing this value")
@@ -1344,6 +1357,9 @@ def _print_need(v):
         from .mat import dims, print_need
         if dims(v) is not None:
             return print_need(v)
+        if set(v.attrs) <= {"dim", "dimnames"}:
+            from . import arrays
+            return arrays.print_need(v)
     n = len(v.data)
     # (the widest element and the total, as running scalars: nothing proportional to the vector exists before
     # the reservation is admitted; astra's R2)
@@ -1506,7 +1522,7 @@ def _preflight_options(call, plan):
     for name, _ in call.args:
         if name is None:
             raise NotSupported("options() with an unnamed argument")
-        if name not in SETTABLE_OPTIONS:
+        if option_refused(name):
             raise NotSupported("options(%s =)" % name)
 
 
@@ -1556,6 +1572,8 @@ def _lazy(module, name):
     def run(sess, call, args):
         if module == "mat":
             from .mat import ENTRIES
+        elif module == "arrays":
+            from .arrays import ENTRIES
         elif module == "aggregate":
             from .aggregate import ENTRIES
         elif module == "dates":
@@ -1594,6 +1612,8 @@ def _lazy(module, name):
             from .workspace import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
+        elif module == "library":
+            from .library import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1620,6 +1640,10 @@ read_csv_ = _lazy("readcsv", "read.csv")
 aggregate_ = _lazy("aggregate", "aggregate")
 # (first-hour fh-053: withdata.py, loaded at the first call)
 with_ = _lazy("withdata", "with")
+# (arrays.py, loaded at the first call: arrays of one dimension or of three and more)
+array_ = _lazy("arrays", "array")
+dim_assign_ = _lazy("arrays", "dim<-")
+is_array_ = _lazy("arrays", "is.array")
 # (pretty.py, loaded at the first call; the graphics' breakpoints, pretty.pretty_values)
 pretty_ = _lazy("pretty", "pretty")
 dot_pretty_ = _lazy("pretty", ".pretty")
@@ -1820,6 +1844,8 @@ FORMALS = {
                    required=("x",)),
     "list": Closure(DOTS),
     "is.list": Primitive("x"),
+    "is.array": Primitive("x"),
+    "array": Closure("data", "dim", "dimnames"),
     "unlist": Closure("x", "recursive", "use.names", required=("x",)),
     "data.frame": Closure(DOTS, "row.names", "check.rows", "check.names", "fix.empty.names", "stringsAsFactors"),
     "nrow": Closure("x"),
@@ -1967,6 +1993,21 @@ BUILTINS["all.equal"] = all_equal_
 BUILTINS["ls"] = ls_
 BUILTINS["rm"] = rm_
 BUILTINS["exists"] = exists_
+# (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
+library_ = _lazy("library", "library")
+require_ = _lazy("library", "require")
+suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
+BUILTINS["library"] = library_
+BUILTINS["require"] = require_
+BUILTINS["search"] = search
+BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
+FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.only", "logical.return", "warn.conflicts",
+                             "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")
+FORMALS["require"] = Closure("package", "lib.loc", "quietly", "warn.conflicts", "character.only")
+FORMALS["search"] = Closure()
+FORMALS["suppressPackageStartupMessages"] = Closure("expr")
+PREFLIGHT["library"] = preflight_library
+PREFLIGHT["require"] = preflight_library
 BUILTINS["Im"] = Im_
 BUILTINS["is.null"] = is_null
 BUILTINS["is.na"] = is_na
@@ -2186,6 +2227,9 @@ BUILTINS["[<-"] = subassign
 BUILTINS["[[<-"] = subassign2
 BUILTINS["$<-"] = dollar_assign
 BUILTINS["names<-"] = names_assign
+BUILTINS["array"] = array_
+BUILTINS["dim<-"] = dim_assign_
+BUILTINS["is.array"] = is_array_
 # vector operations (vecops.py)
 BUILTINS["which"] = which
 BUILTINS["which.max"] = which_max
@@ -2222,6 +2266,15 @@ TABLE_BUILTINS = frozenset((
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
+
+# (the builtins an array of one dimension or of three and more may reach, each checked on one against R 4.5.3:
+# rill-tests/arr/; eval._array_checked refuses the rest)
+ARRAY_BUILTINS = frozenset((
+    "+", "-", "*", "/", "^", "dim", "dim<-", "is.array", "length", "typeof", "class", "print", "sum", "prod",
+    "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
+    "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
+    "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
+    "toupper", "order", "median", "names<-", "rev", "as.vector"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
