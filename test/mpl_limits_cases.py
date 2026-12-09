@@ -277,3 +277,20 @@ def shared_empty_log(a, b):
     return t(a.get_xlim()), t(b.get_xlim())
 runw("shared empty autoscaled, then log", shared_empty_log, 2, sharex=True)
 runw("NaN-only bar, auto True view, log", lambda ax: (ax.bar([3], [float("nan")]), ax.set_xlim(2, 4, auto=True), ax.set_xscale("log"), t(ax.get_xlim()))[3])
+# a sibling's data autoscaling a shared axis gives its new limits to an Axes whose limits set_xlim(emit=False) set apart,
+# at the next read of the autoscaling Axes' limits, that Axes' own autoscale flag kept (#4134)
+def emit_false_then_sibling(lo=1, hi=2):
+    def f(a, b):
+        a.plot([0, 2], [0, 12]); b.plot([1, 5], [1, 5]); a.set_xlim(lo, hi, emit=False); b.plot([1, 10], [1, 5])
+        return t(b.get_xlim()), t(a.get_xlim()), a.get_autoscalex_on(), b.get_autoscalex_on()
+    return f
+runw("emit False, sibling autoscales, read b", lambda a, b: print(*emit_false_then_sibling()(a, b)), 2, sharex=True)
+runw("emit False inverted, sibling autoscales", lambda a, b: print(*emit_false_then_sibling(2, 1)(a, b), a.xaxis_inverted()), 2, sharex=True)
+def emit_false_three(a, b, c):
+    a.plot([0, 2], [0, 12]); b.plot([1, 5], [1, 5]); a.set_xlim(1, 2, emit=False); c.plot([1, 10], [1, 5])
+    print(t(c.get_xlim()), t(b.get_xlim()), t(a.get_xlim()))
+runw("emit False, third Axes autoscales", emit_false_three, 3, sharex=True)
+def emit_false_then_own_plot(a, b):
+    a.plot([0, 2], [0, 12]); b.plot([1, 5], [1, 5]); a.set_ylim(1, 2, emit=False); b.plot([1, 5], [1, 10])
+    print(t(b.get_ylim()), t(a.get_ylim())); a.plot([0, 1], [0, 30]); print(t(b.get_ylim()), t(a.get_ylim()))
+runw("emit False ylim, sibling then own plot", emit_false_then_own_plot, 2, sharey=True)

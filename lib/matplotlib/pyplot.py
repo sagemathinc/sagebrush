@@ -1726,6 +1726,9 @@ class Axes:
             finite = b is not None and b[i] is not None
             if not finite and not data:
                 continue
+            if finite:
+                # (the view to autoscale again, at the next read of the limits: _settle)
+                self.__dict__["_stale_" + a] = True
             for ax in self._group(a):
                 ax.__dict__["_mfrom_" + a] = self
                 if finite:
@@ -1751,6 +1754,24 @@ class Axes:
         if self._has_data(a) or initial or self._opts.get("_" + a + "view_auto"):
             self._opts.pop("_" + a + "view", None)
             self._opts.pop("_" + a + "view_auto", None)
+
+    def _settle(self, a):
+        # (a read of the limits after new data, as matplotlib's lazy autoscaling: when an Axes sharing the a axis has
+        # data not yet autoscaled, and this one autoscales, its new limits are set with emit=True, so an Axes whose
+        # limits set_xlim(emit=False) set apart takes them too (its own autoscale flag kept); when this one doesn't
+        # autoscale, nothing changes, the data counted as autoscaled all the same)
+        group = self._group(a)
+        stale = [ax for ax in group if ax.__dict__.pop("_stale_" + a, False)]
+        if not stale or len(group) < 2 or not self._autoscale_on(a) \
+                or self._opts.get(a + "min") is not None or self._opts.get(a + "max") is not None:
+            return
+        for ax in group:
+            if ax is not self and (ax._opts.get(a + "min") is not None or ax._opts.get(a + "max") is not None):
+                for k in (a + "min", a + "max", a + "invert", "_" + a + "view", "_" + a + "view_auto"):
+                    if k in self._opts:
+                        ax._opts[k] = self._opts[k]
+                    else:
+                        ax._opts.pop(k, None)
 
     def _has_data(self, a):
         """whether any artist of the Axes sharing the a axis has a finite value on it"""
@@ -3612,6 +3633,7 @@ class Axes:
         return tuple(np.float64(v) for v in self._ylim())
 
     def _xlim(self):
+        self._settle("x")
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
@@ -3620,6 +3642,7 @@ class Axes:
         return (r[0], r[1])
 
     def _ylim(self):
+        self._settle("y")
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
