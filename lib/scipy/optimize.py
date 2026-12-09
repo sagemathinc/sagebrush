@@ -17,6 +17,7 @@ import functools
 import warnings
 from warnings import warn
 from math import sqrt, fsum, nextafter, copysign
+from itertools import chain as _lb_chain
 from collections import namedtuple
 import numpy as np
 from numpy import asarray
@@ -2468,6 +2469,18 @@ def _lb_two_prod(a, b):
     return p, ((ah * bh - p) + ah * bl + al * bh) + al * bl
 
 
+def _lb_square_terms(x, nn):
+    # (each x[i]^2 as the exact pair p + e, Dekker's split)
+    for i in range(nn):
+        a = x[i]
+        p = a * a
+        c = 134217729.0 * a
+        h = c - (c - a)
+        t = a - h
+        yield p
+        yield ((h * h - p) + 2.0 * h * t) + t * t
+
+
 def _lb_dnrm2(nn, x):
     # (the correctly rounded square root of the exact sum of squares, as OpenBLAS's x87 dnrm2 has it on x86-64: the
     # squares split exactly (Dekker) and summed by fsum, then the root's last bit decided against the exact sum)
@@ -2486,18 +2499,9 @@ def _lb_dnrm2(nn, x):
             q = x[i] / big
             s = s + q * q
         return big * sqrt(s)
-    terms = []
-    for i in range(nn):
-        a = x[i]
-        p = a * a
-        c = 134217729.0 * a
-        h = c - (c - a)
-        t = a - h
-        terms.append(p)
-        terms.append(((h * h - p) + 2.0 * h * t) + t * t)
-    s = fsum(terms)
-    terms.append(-s)
-    s_lo = fsum(terms)
+    # (the terms generated twice rather than kept in a list: no scratch beside L-BFGS-B's admitted state)
+    s = fsum(_lb_square_terms(x, nn))
+    s_lo = fsum(_lb_chain(_lb_square_terms(x, nn), (-s,)))
     r = sqrt(s)
     p, e = _lb_two_prod(r, r)
     rn = nextafter(r, _lb_inf) if fsum([s, s_lo, -p, -e]) > 0.0 else nextafter(r, 0.0)
@@ -3707,9 +3711,15 @@ def _minimize_lbfgsb(fun, x0, args=(), jac=None, bounds=None, maxcor=10, ftol=2.
     if m < 0:
         # (SciPy's own work array is then misshapen; m = 0 is its "ERROR: M <= 0", below)
         _unsupported("L-BFGS-B with a negative maxcor")
-    # (the work arrays, wa's 2mn + 5n + 11m^2 + 8m doubles and iwa's 3n, as lists: 32 bytes an element, a float and
-    # its list slot; admitted before the first evaluation)
-    _admit(32 * (2 * m * n + 5 * n + 11 * m * m + 8 * m + 3 * n), "L-BFGS-B's work arrays")
+    # (everything the whole operation keeps at once, admitted before its first array is made, as one amount: the
+    # work arrays, wa's 2mn + 5n + 11m^2 + 8m doubles and iwa's 3n, as lists at 32 bytes an element (a float and its
+    # list slot), with a third m x n for the steps' temporaries; the result's s, y and rho (8 (3mn + m), with
+    # einsum's product); and 1024 bytes for each variable beside them: the lists made from x, g and the bounds each
+    # evaluation, ScalarFunction's copies, a finite-difference gradient's own scratch (approx_derivative's 264 n,
+    # admitted again on its own) and an elementwise function's temporaries (the function's own arrays beyond that
+    # are admitted as it makes them); plus 16 KiB of fixed objects.
+    # scipy-tests/test_optimize_lbfgsb_memory.py traces the true peak against it)
+    _admit(32 * (3 * m * n + 11 * m * m + 8 * m) + 8 * (3 * m * n + m) + 1024 * n + 16384, "L-BFGS-B's working memory")
     if bounds is None:
         pass
     elif len(bounds) != n:

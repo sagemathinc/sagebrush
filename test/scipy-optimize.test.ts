@@ -127,8 +127,9 @@ test("scipy.optimize: each step's working memory is admitted at once, refused on
     ["3-point one-sided 128 x 1", 8 * 128 * 1 + 16 * (16 * 128 + 8 * 1), "approx_derivative"],
     ["BFGS", 8 * 8 * 16 * 16, "BFGS's inverse Hessian"],
     ["Nelder-Mead", 8 * 5 * 17 * 16, "Nelder-Mead's simplex"],
-    // (L-BFGS-B's work arrays as lists of floats, 32 bytes an element: wa's 2mn + 5n + 11m^2 + 8m, iwa's 3n; m = 10)
-    ["L-BFGS-B", 32 * (2 * 10 * 16 + 5 * 16 + 11 * 10 * 10 + 8 * 10 + 3 * 16), "L-BFGS-B's work arrays"],
+    // (L-BFGS-B's whole working memory, n = 16 and m = 10: the work lists and steps' temporaries at 32 bytes an
+    // element, the result's s, y and rho, 1024 bytes a variable and 16 KiB fixed; traced by test_optimize_lbfgsb_memory.py)
+    ["L-BFGS-B", 32 * (3 * 10 * 16 + 11 * 10 * 10 + 8 * 10) + 8 * (3 * 10 * 16 + 10) + 1024 * 16 + 16384, "L-BFGS-B's working memory"],
     ["rosen_hess", 8 * 4 * 16 * 16, "rosen_hess"],
   ];
   const saved = { ...np.ARRAY_LIMITS };
