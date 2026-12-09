@@ -274,15 +274,11 @@ test("reactive notebook: a MATLAB cell's definitions and references (src/dataflo
   assert.deepEqual(names("h = @f; y = h(1);"), [["h", "y"], []]);
   assert.deepEqual(names("function y = g(x)\n  y = f(x);\nend"), [["g"], []]);
   assert.deepEqual(names("function setg()\n  global g; g = 5;\nend"), [["setg"], []]);
-  // (clear names variables it deletes, as character vectors or strings, unless the cell assigns them after; its
-  // keyword arguments name no one variable; in a function, it clears the function's)
+  // (clear deletes no name here, as before: a guarded read or an untaken clear made wrong orders (Codex round 2 on
+  // #5367); backlog #5472)
   const del = (src: string) => [...analyzeCell(src, "c", { mode: "matlab" }).deleted].sort();
-  assert.deepEqual(del("x = 1; clear x;"), ["x"]);
-  assert.deepEqual(del("clear x y"), ["x", "y"]);
-  assert.deepEqual(del('clear("x"); clear(\'y\');'), ["x", "y"]);
-  assert.deepEqual(del("x = 1; clear x; x = 2;"), []);
-  assert.deepEqual(del("clear all"), []);
-  assert.deepEqual(del("function f()\n  x = 1; clear x;\nend"), []);
+  assert.deepEqual(del('x = 7; if false, clear("x"); end;'), []);
+  assert.deepEqual(del("clear x y"), []);
   assert.throws(() => analyzeCell("x = [1 2", "c", { mode: "matlab" }), MatlabSyntaxError);
   // (page-order scoping: test/matlab-page-order.test.ts)
   assert.equal(renameInCell("x = 1", "x", "x_2", { mode: "matlab" }), "x_2 = 1");

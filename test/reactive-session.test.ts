@@ -262,3 +262,16 @@ test("a forgotten MATLAB variable named like a Python keyword is deleted as its 
     assert.equal(out, "     0     0\n");
   } finally { await interp.close(); }
 });
+
+test("a Python cell's forgotten name is not a MATLAB variable's _k_ spelling in a shared session (Codex round 2 on #5367)", async () => {
+  const interp = await startInterpreter({ mode: "python" });
+  try {
+    let out = "";
+    const on = (m: any) => { if (m.stream === "stdout" && typeof m.text === "string") out += m.text; };
+    await interp.send({ cell: "p", code: "type = 7" }, on);
+    await interp.send({ cell: "m", code: "type = 42;", opts: { matlab: true } }, on);
+    await interp.send({ cell: "forget", code: "", opts: { forget: ["type"] } }, on);
+    await interp.send({ cell: "m2", code: "disp([exist('type', 'var'), type])", opts: { matlab: true } }, on);
+    assert.equal(out, "     1    42\n");
+  } finally { await interp.close(); }
+});

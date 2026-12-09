@@ -613,9 +613,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
     if (Array.isArray(m.forget) && m.forget.length) {
       // (names of any script: α, and page-order scoping's xʹ2)
-      // (and a MATLAB variable named like a Python keyword, lambda, as its translation spells it, _k_lambda (audit B1299))
+      // (and, for a MATLAB cell's names, a variable named like a Python keyword, lambda, as its translation spells it,
+      // _k_lambda (audit B1299); a Python cell's type is not MATLAB's _k_type)
       const names = m.forget.filter((n: unknown) => typeof n === "string" && /^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*$/u.test(n))
-        .flatMap((n: string) => (pyName(n) === n ? [n] : [n, pyName(n)]));
+        .flatMap((n: string) => (m.matlab && pyName(n) !== n ? [n, pyName(n)] : [n]));
       // (comprehensions: no name is left bound, even when there is nothing to delete)
       run(`import __main__ as _m\n[_m.__dict__.pop(_k, None) for _k in ${JSON.stringify(names)}]\ndel _m\n`, host, "exec", "<forget>");
     }
