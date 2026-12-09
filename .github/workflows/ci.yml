@@ -2509,6 +2509,13 @@ jobs:
           fi
           true
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - name: "SHADOW capacity probe (before the tests)"
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          ulimit -a; cat /proc/self/cgroup; cg=$(sed -n 's/^0:://p' /proc/self/cgroup); for d in /sys/fs/cgroup$cg /sys/fs/cgroup; do echo $d; cat $d/memory.max $d/memory.current 2>&1; grep -E '^(anon|file|active_file|inactive_file|shmem|slab_reclaimable|kernel) ' $d/memory.stat 2>&1; done; grep -E 'MemTotal|MemAvailable' /proc/meminfo; node dist/src/cli.js -c "import _capacity, json; print(json.dumps(_capacity.capacity(), default=str))"
+          true
       - name: the corpora, conformance and the doctests on the native engine
         env:
           SAGEBRUSH_TIME_SCALE: "3"
