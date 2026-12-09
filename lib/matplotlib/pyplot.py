@@ -2554,7 +2554,13 @@ class Axes:
         else:
             _, edges = self._hist_counts(sets[0], bins, range, False, False, None)
         e32 = f32 and isinstance(bins, int) or str(getattr(bins, "dtype", "")) == "float32"
-        tops = [self._hist_counts(xi, edges, None, density and not stacked, False, wi, edges32=e32)[0]
+        # (integer edges given: each dataset counted over them as integers, as NumPy's bin edges keep them)
+        given = edges
+        if not isinstance(bins, (int, str)):
+            raw = bins.tolist() if hasattr(bins, "tolist") else list(bins)
+            if raw and _hist_int64(raw):
+                given = raw
+        tops = [self._hist_counts(xi, given, None, density and not stacked, False, wi, edges32=e32)[0]
                 for xi, wi in zip(sets, wsets)]
         nb = len(edges) - 1
         widths = [edges[i + 1] - edges[i] for i in builtin_range(nb)]
@@ -2563,7 +2569,10 @@ class Axes:
                 tops[k] = [a + b for a, b in zip(tops[k - 1], tops[k])]
             if density:
                 total = _pairwise_sum(tops[-1], float)
-                tops = [[_hist_fdiv(_hist_fdiv(c, widths[i]), total) for i, c in enumerate(row)] for row in tops]
+                # (matplotlib's (tops / widths) / total: two divisions over the whole 2-D array)
+                flat = _hist_divide([c for row in tops for c in row], widths * nx)
+                flat = _hist_divide(flat, [total] * len(flat))
+                tops = [flat[k * nb:(k + 1) * nb] for k in builtin_range(nx)]
         if cumulative:
             back = isinstance(cumulative, numbers.Number) and cumulative < 0
             order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
@@ -2660,6 +2669,9 @@ class Axes:
                 raise ValueError("`bins` must increase monotonically, when an array")
             edges = [float(b) for b in raw]
             first, last = (edges[0], edges[-1]) if edges else (0.0, 0.0)
+            # (integer edges NumPy holds as int64: a density's widths are their int64 differences, so edges 2**53
+            # and 2**53 + 1, equal as doubles, still make a bin 1 wide; edges past int64 are NumPy's float64 array)
+            iedges = raw if cmp is raw and _hist_int64(raw) else None
         nb = max(len(edges) - 1, 0)
 
         def place(v):
@@ -2683,8 +2695,7 @@ class Axes:
                     counts[k] += 1.0
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
-            # total is IEEE's inf or nan, not an error)
-            fdiv = _hist_fdiv
+            # total is IEEE's inf or nan, reported under np.seterr as NumPy's two array divisions report it)
             # (the total as NumPy's sum of its counts: exact for integers, else its pairwise sum, in float32 for
             # float32 weights; the widths are float32 differences for float32 edges, divided by in double)
             if wkind == "i":
@@ -2693,7 +2704,10 @@ class Axes:
                 total = _pairwise_sum(counts, _f32 if wkind == "f4" else float)
             w32 = f32 and isinstance(bins, int) or edges32 or str(getattr(bins, "dtype", "")) == "float32"
             width = (lambda i: _f32(edges[i + 1] - edges[i])) if w32 else (lambda i: edges[i + 1] - edges[i])
-            counts = [fdiv(fdiv(float(c), width(i)), float(total)) for i, c in enumerate(counts)]
+            if not isinstance(bins, int) and iedges is not None:
+                width = lambda i: float((iedges[i + 1] - iedges[i] + 2**63) % 2**64 - 2**63)  # (int64's, wrapping)
+            counts = _hist_divide([float(c) for c in counts], [width(i) for i in builtin_range(nb)], numpy=True)
+            counts = _hist_divide(counts, [float(total)] * nb, numpy=True)
         counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
         if cumulative:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
@@ -5257,11 +5271,52 @@ def _quiver_single(du, dv):
     return fits(dv, 0) and fits(du, 2) and dv.kind != "b"
 
 
-def _hist_fdiv(a, b):
-    """a / b as IEEE's: a zero b gives nan (0 / 0, nan / 0) or a signed inf, not an error, as NumPy's divide."""
-    if b:
-        return a / b
-    return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
+def _hist_int64(raw):
+    """integer edges NumPy's array of them holds as int64 (else float64)"""
+    return all(isinstance(b, int) and -2**63 <= b < 2**63 for b in raw)
+
+
+_hist_warned = {}  # (the registry of the warnings issued as np.histogram's)
+
+
+def _hist_divide(nums, dens, numpy=False):
+    """nums[i] / dens[i] as one NumPy float divide over an array: a zero divisor gives IEEE's inf or nan, and the
+    division's "divide by zero" (a finite nonzero over 0), then its "invalid value" (0 over 0), are each reported
+    once under np.geterr(), as NumPy's ufunc reports them; numpy: the division is np.histogram's, so its warning
+    comes from NumPy's module, else from matplotlib's own frame (its stacked density)"""
+    out, div, inv = [], False, False
+    for a, b in zip(nums, dens):
+        if b:
+            q = a / b
+            out.append(q)
+            if q != q and a == a and b == b:  # (inf over inf)
+                inv = True
+        elif a != a or math.isinf(a):
+            out.append(a * math.copysign(1.0, b))
+        elif a == 0:
+            out.append(math.nan)
+            inv = True
+        else:
+            out.append(math.copysign(math.inf, a) * math.copysign(1.0, b))
+            div = True
+    for kind, flag, what in (("divide", div, "divide by zero"), ("invalid", inv, "invalid value")):
+        if flag:
+            import numpy as np
+            mode, msg = np.geterr()[kind], what + " encountered in divide"
+            if mode == "raise":
+                raise FloatingPointError(msg)
+            if mode == "warn":
+                import warnings
+                code = getattr(np.histogram, "__code__", None)
+                if numpy and code is not None:
+                    warnings.warn_explicit(msg, RuntimeWarning, code.co_filename, code.co_firstlineno,
+                                           module=np.histogram.__module__, registry=_hist_warned)
+                else:
+                    warnings.warn(msg, RuntimeWarning, stacklevel=2)  # (_hist_many's line in matplotlib)
+            elif mode == "print":
+                import sys
+                print("Warning: " + msg, file=sys.stderr)
+    return out
 
 
 def _pairwise_sum(vals, rnd):
