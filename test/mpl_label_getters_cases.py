@@ -123,3 +123,8 @@ def rc_str_subclass(ax):
 
 
 case("rc str subclass", rc_str_subclass)
+
+
+# the text by its documented keyword: set_title(label=), set_xlabel(xlabel=), set_ylabel(ylabel=)
+case("keyword text", lambda ax: (ax.set_xlabel(xlabel="X"), ax.set_ylabel(ylabel="Y"), ax.set_title(label="T"),
+                                 labels(ax))[-1])
