@@ -173,7 +173,23 @@ fn progress_is_published_during_the_call() {
     let progress = Progress::new();
     let seen = Arc::new(Mutex::new(Vec::new()));
     let (saw, done) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-    let watcher = {
+    // (stops and joins the watcher when the test ends, a failed assertion's
+    // unwinding included: no thread is left polling into the next test)
+    struct Stopped(Arc<AtomicBool>, Option<std::thread::JoinHandle<()>>);
+    impl Drop for Stopped {
+        fn drop(&mut self) {
+            self.0.store(true, Relaxed);
+            if let Some(h) = self.1.take() {
+                // (a watcher's own panic fails the test, unless it is already failing)
+                let r = h.join();
+                if !std::thread::panicking() {
+                    r.unwrap();
+                }
+            }
+        }
+    }
+    let mut watcher = Stopped(done.clone(), None);
+    watcher.1 = Some({
         let (p, seen, saw, done) = (progress.clone(), seen.clone(), saw.clone(), done.clone());
         std::thread::spawn(move || {
             // (its first value above 0 only: read while the region waits for it, so before the end's publish)
@@ -187,7 +203,7 @@ fn progress_is_published_during_the_call() {
                 std::thread::yield_now();
             }
         })
-    };
+    });
     let mut meter = acct();
     metered_with(&mut meter, Some(progress.clone()), || {
         // a long schoolbook-dominated Euclid gcd (below GCD_CUTOFF): its
@@ -200,8 +216,7 @@ fn progress_is_published_during_the_call() {
             std::thread::yield_now();
         }
     });
-    done.store(true, Relaxed);
-    watcher.join().unwrap();
+    drop(watcher);
     let total = meter.used();
     assert_eq!(progress.units().total(), Some(total), "the final publish equals the charge");
     let seen = seen.lock().unwrap();
