@@ -1269,9 +1269,31 @@ function getattrMiss(o: any, name: string, S: any): any {
   return getattr(o, name);
 }
 
+// (a __slots__ member's store: the instance's own runtime key, by plain assignment, so that instances made alike keep
+// one shape; a `$` key, which no attribute listing includes)
+export function storeSlot(o: any, key: string, v: any): void {
+  o[key] = v;
+}
+
 function setattrMiss(o: any, name: string, v: any, S: any): void {
   if (o !== null && typeof o === "object" && o.$cls !== undefined) {
     const cls: PyType = o.$cls;
+    // (a __slots__ member's store, cached for the site as its reads are (getattrMiss): for an object with its
+    // class's own layout and no __setattr__ of its own, while the class's version holds; else the slow path)
+    if ((cls as any).$slotted === true && cls === S.mc && cls.$ver === S.mv && Object.getPrototypeOf(o) === instanceProto(cls)) {
+      storeSlot(o, S.mk, v);
+      return;
+    }
+    if ((cls as any).$slotted === true && !cls.$customSet && !reservedName(name)) {
+      const d = lookupType(cls, name);
+      if (d !== null && typeof d === "object" && d[SLOT_MEMBER] === true && Object.getPrototypeOf(d) === slotMemberProto && cls.$mro.includes(d.owner) && Object.getPrototypeOf(o) === instanceProto(cls)) {
+        S.mc = cls;
+        S.mv = cls.$ver;
+        S.mk = d.key;
+        storeSlot(o, d.key, v);
+        return;
+      }
+    }
     // (never a runtime slot or a layout's own implementation field: not cached, so the fast path never writes one)
     if (!cls.$customSet && cls.$ctor !== null && (cls as any).$noDict !== true && !reservedName(name) && !(cls.$impl !== undefined && cls.$impl.has(name))) {
       const d = lookupType(cls, name);
@@ -1409,7 +1431,8 @@ export function siteGet(name: string): (o: any) => any {
 }
 
 export function siteSet(name: string): (o: any, v: any) => void {
-  const S = { c: null, v: -1 };
+  // (mc, mv, mk: a __slots__ member's cache, which setattrMiss reads first, present from the start as siteGet's)
+  const S = { c: null, v: -1, mc: null as any, mv: -1, mk: "" };
   const p = JSON.stringify(name);
   // A store to `__proto__` or `length` always takes the slow path (see putAttr).
   const fast = name === "__proto__" || name === "length" ? "" : `if (o != null && o.$cls === S.c && S.c.$ver === S.v) { o[${p}] = v; return; }`;
