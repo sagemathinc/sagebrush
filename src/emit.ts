@@ -709,7 +709,13 @@ export class Emitter {
   // namespaces, which only the compiler knows.
   introspectionCall(e: Extract<A.Expr, { k: "Call" }>): string | null {
     const f = e.func;
-    if (f.k !== "Name" || e.keywords.length !== 0 || e.args.some((a) => a.k === "Starred")) return null;
+    // (eval's and exec's globals and locals may be given by name, as CPython 3.13's; any other keyword, or one
+    // given twice, is the builtin's to refuse)
+    const byName = f.k === "Name" && (f.id === "eval" || f.id === "exec") && e.keywords.every((k) => k.arg === "globals" || k.arg === "locals" || (k.arg === "closure" && f.id === "exec"));
+    // (eval or exec called with * or ** arguments: its arguments as a call's, then parsed by the builtin's rules, with
+    // the caller's locals)
+    const unpacked = f.k === "Name" && (f.id === "eval" || f.id === "exec") && (e.args.some((a) => a.k === "Starred") || e.keywords.some((k) => k.arg === null));
+    if (f.k !== "Name" || (!unpacked && ((e.keywords.length !== 0 && !byName) || e.args.some((a) => a.k === "Starred")))) return null;
     const names = ["globals", "locals", "vars", "dir", "eval", "exec"];
     const r = resolve(this.fn.scope, f.id);
     const isGlobal = r.kind === "global" || (r.kind === "class" && r.outer.kind === "global" && !this.fn.scope.bound.has(f.id));
@@ -730,17 +736,52 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
+      // (then the free variables it reads, as CPython's frame locals; a name it has already, its own)
+      for (const x of scope.before.keys())
+        if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") {
+          ls.push(x);
+          vs.push(js(x));
+        }
       return `R.localsDict(${JSON.stringify(ls)}, [${vs.join(", ")}])`;
     };
     if (f.id === "locals" || f.id === "vars") return n === 0 ? localsExpr() : null;
     // (at a module's top level, with a lazy namespace's names not loaded yet, Sage mode's session's: R.dirModule)
     if (f.id === "dir") return scope.kind === "module" ? "R.dirModule($g)" : `sortedKeys(${localsExpr()})`;
+    if (unpacked) {
+      const names: string[] = [], values: string[] = [], maps: string[] = [];
+      const pos = this.items(e.args);
+      for (const k of e.keywords) {
+        if (k.arg === null) maps.push(this.ex(k.value));
+        else {
+          names.push(q(k.arg));
+          values.push(this.ex(k.value));
+        }
+      }
+      const callerLocals = scope.kind === "module" ? "null" : `() => ${localsExpr()}`;
+      return `R.introCall(${q(f.id)}, ${pos}, [${names.join(", ")}], [${values.join(", ")}], [${maps.join(", ")}], ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B)`;
+    }
     if (n < 1 || n > 3) return null;
-    const args = e.args.map((a) => this.ex(a));
-    const callerLocals = n === 1 && scope.kind !== "module" ? localsExpr() : "null";
+    const slots: (A.Expr | undefined)[] = [...e.args];
+    for (const k of e.keywords) {
+      const at = k.arg === "globals" ? 1 : k.arg === "locals" ? 2 : 3;
+      if (slots[at] !== undefined) return null;
+      slots[at] = k.value;
+    }
+    if (e.args.length > 3 || slots.length > 4) return null;
+    // (evaluated in the order written, the positional ones then the keywords, each into a temporary when keywords
+    // put them out of the call's order)
+    const written = [...e.args, ...e.keywords.map((k) => k.value)].map((a) => [a, this.ex(a), e.keywords.length ? this.temp() : ""] as const);
+    const pre = e.keywords.length ? written.map(([, code, t]) => `${t} = ${code}`).join(", ") + ", " : "";
+    const args = slots.map((a) => {
+      if (a === undefined) return undefined;
+      const w = written.find(([x]) => x === a)!;
+      return e.keywords.length ? w[2] : w[1];
+    });
+    // (the caller's locals, made only if the globals and locals given are None: a function the runtime calls)
+    const callerLocals = scope.kind === "module" ? "null" : slots[1] === undefined && slots[2] === undefined ? localsExpr() : `() => ${localsExpr()}`;
     const fn = f.id === "eval" ? "R.evalIn" : "R.execIn";
     // (a function's exec and eval run in its globals, $G)
-    return `${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B)`;
+    return `(${pre}${fn}(${args[0]}, ${args[1] ?? "undefined"}, ${args[2] ?? "undefined"}, ${scope.kind === "module" ? "$g" : "$G"}, ${callerLocals}, $B${args[3] !== undefined ? `, ${args[3]}` : ""}))`;
   }
 
   // `tuple(x for ...)`, `sum(...)`, `any(...)` etc. on the builtin: run the

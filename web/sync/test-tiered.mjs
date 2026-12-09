@@ -418,8 +418,15 @@ await section("the verify slot is owned by one attempt", async () => {
   // the Worker stops at its slot's end: a stream held past it is not recorded
   await acct.testFiles({ verifyMs: 600 });
   await gate("verify-stream", true);
+  const prior = (await acct.testFiles({ sha256: f.sha256 })).slot?.attempt ?? null;
   const held = verify(sa, f.sha256);
-  await new Promise((r) => setTimeout(r, 900));
+  // (released by the server's own state, not a fixed wait: once this call holds the slot and its end has passed. On a
+  // loaded machine a fixed 900 ms could end before the call took the slot, which then finished inside it: 200, run
+  // 47963710804)
+  for (const end = Date.now() + 20_000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+    const slot = (await acct.testFiles({ sha256: f.sha256 })).slot;
+    if (slot && slot.attempt !== prior && Date.now() > slot.until + 50) break;
+  }
   await gate("verify-stream", false);
   const hr = await held;
   t = await acct.testFiles({ sha256: f.sha256, verifyMs: 0 });

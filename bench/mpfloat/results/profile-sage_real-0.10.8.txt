@@ -1,0 +1,172 @@
+| op | 53 bits | 64 bits | 113 bits | 128 bits | 256 bits | 10000 bits |
+|---|---|---|---|---|---|---|
+| add | 0.9 us | 2.9 us | 2.3 us | 2.4 us | 2.6 us | 6.7 us |
+| mul | 0.9 us | 2.6 us | 2.6 us | 3.0 us | 3.0 us | 180.0 us |
+| div | 0.8 us | 2.6 us | 2.5 us | 4.3 us | 3.1 us | 248.0 us |
+| sqrt | 0.3 us | 2.2 us | 2.2 us | 2.5 us | 2.9 us | 185.6 us |
+| exp | 0.5 us | 37.7 us | 40.7 us | 55.2 us | 75.9 us | 45148.2 us |
+| log | 0.5 us | 56.3 us | 62.5 us | 62.3 us | 104.1 us | 105543.0 us |
+| sin | 0.6 us | 39.0 us | 49.9 us | 50.3 us | 86.8 us | 143723.2 us |
+| atan | 0.5 us | 34.5 us | 45.4 us | 48.1 us | 92.3 us | 305428.8 us |
+| pow | 1.7 us | 134.7 us | 150.3 us | 168.3 us | 223.3 us | 259075.7 us |
+| str | 1.2 us | 10.6 us | 11.6 us | 12.3 us | 14.8 us | 1579.2 us |
+
+add at 53 bits: own time, top 6
+   47.2%      2000 calls  _sage_lang.py:331 g
+   16.6%      4000 calls  ~:0 <built-in method builtins.isinstance>
+   14.6%      2000 calls  p.py:24 <lambda>
+    7.8%      2000 calls  <frozen abc>:117 __instancecheck__
+    7.1%      2000 calls  ~:0 <built-in method __new__ of type object at 0x141f5e0>
+    6.4%      2000 calls  ~:0 <built-in method _abc._abc_instancecheck>
+
+mul at 53 bits: own time, top 6
+   47.0%      2000 calls  _sage_lang.py:331 g
+   16.9%      4000 calls  ~:0 <built-in method builtins.isinstance>
+   13.9%      2000 calls  p.py:25 <lambda>
+    8.0%      2000 calls  <frozen abc>:117 __instancecheck__
+    7.2%      2000 calls  ~:0 <built-in method _abc._abc_instancecheck>
+    6.8%      2000 calls  ~:0 <built-in method __new__ of type object at 0x141f5e0>
+
+div at 53 bits: own time, top 6
+   47.4%      2000 calls  _sage_lang.py:331 g
+   16.9%      4000 calls  ~:0 <built-in method builtins.isinstance>
+   14.2%      2000 calls  p.py:26 <lambda>
+    7.8%      2000 calls  <frozen abc>:117 __instancecheck__
+    6.8%      2000 calls  ~:0 <built-in method _abc._abc_instancecheck>
+    6.7%      2000 calls  ~:0 <built-in method __new__ of type object at 0x141f5e0>
+
+sqrt at 53 bits: own time, top 6
+   40.2%      2000 calls  _sage_lang.py:477 sqrt
+   21.7%      2000 calls  _sage_lang.py:256 __new__
+   18.7%      2000 calls  p.py:27 <lambda>
+   11.1%      2000 calls  ~:0 <built-in method __new__ of type object at 0x141f5e0>
+    8.0%      2000 calls  ~:0 <built-in method math.sqrt>
+    0.3%         1 calls  ~:0 <method 'disable' of '_lsprof.Profiler' objects>
+
+exp at 53 bits: own time, top 6
+   43.7%      2000 calls  _sage_lang.py:1512 _rr_fn
+   13.0%      2000 calls  _sage_lang.py:256 __new__
+   12.3%      2000 calls  _sage_lang.py:542 exp
+   10.8%      2000 calls  p.py:28 <lambda>
+    6.6%      2000 calls  ~:0 <built-in method __new__ of type object at 0x141f5e0>
+    4.8%      2000 calls  ~:0 <built-in method math.exp>
+
+log at 53 bits: own time, top 6
+   53.2%      2000 calls  _sage_lang.py:552 log
+   17.2%      2000 calls  _sage_lang.py:256 __new__
+   14.2%      2000 calls  p.py:29 <lambda>
+    8.2%      2000 calls  ~:0 <built-in method __new__ of type object at 0x141f5e0>
+    7.1%      2000 calls  ~:0 <built-in method math.log>
+    0.2%         1 calls  ~:0 <method 'disable' of '_lsprof.Profiler' objects>
+
+sin at 53 bits: own time, top 6
+   43.5%      2000 calls  _sage_lang.py:1512 _rr_fn
+   13.1%      2000 calls  _sage_lang.py:256 __new__
+   11.8%      2000 calls  _sage_lang.py:655 g
+   11.3%      2000 calls  p.py:30 <lambda>
+    6.7%      2000 calls  ~:0 <built-in method __new__ of type object at 0x141f5e0>
+    4.8%      2000 calls  ~:0 <built-in method math.sin>
+
+atan at 53 bits: own time, top 6
+   42.9%      2000 calls  _sage_lang.py:1512 _rr_fn
+   13.5%      2000 calls  _sage_lang.py:256 __new__
+   11.7%      2000 calls  _sage_lang.py:655 g
+   11.0%      2000 calls  p.py:31 <lambda>
+    6.5%      2000 calls  ~:0 <built-in method __new__ of type object at 0x141f5e0>
+    5.1%      2000 calls  ~:0 <built-in method math.atan>
+
+pow at 53 bits: own time, top 6
+   42.7%      2000 calls  _sage_lang.py:331 g
+   20.6%     20000 calls  ~:0 <built-in method builtins.isinstance>
+   18.3%      2000 calls  _sage_lang.py:1342 _rr_pow_special
+    5.9%      2000 calls  p.py:32 <lambda>
+    3.5%      2000 calls  <frozen abc>:117 __instancecheck__
+    2.8%      2000 calls  ~:0 <built-in method _abc._abc_instancecheck>
+
+str at 53 bits: own time, top 6
+   67.0%      2000 calls  _sage_lang.py:298 __repr__
+   14.9%      2000 calls  p.py:33 <lambda>
+    7.5%      2000 calls  ~:0 <method 'split' of 'str' objects>
+    6.8%      2000 calls  ~:0 <method 'replace' of 'str' objects>
+    3.5%      2000 calls  ~:0 <built-in method builtins.abs>
+    0.3%         1 calls  ~:0 <method 'disable' of '_lsprof.Profiler' objects>
+
+add at 256 bits: own time, top 6
+   22.5%      2000 calls  _sage_real.py:3477 _arith
+   12.5%      2000 calls  _sage_real.py:51 _round_q
+    8.0%      2000 calls  _sage_ff.py:98 is_exact_algebraic
+    7.8%      2000 calls  _sage_real.py:1899 _other
+    7.2%     14000 calls  ~:0 <method 'bit_length' of 'int' objects>
+    7.1%      2000 calls  _sage_real.py:1920 _binop
+
+mul at 256 bits: own time, top 6
+   15.4%      2000 calls  _sage_real.py:51 _round_q
+   14.0%      2000 calls  _sage_real.py:3477 _arith
+    9.2%      2000 calls  _sage_ff.py:98 is_exact_algebraic
+    9.1%      2000 calls  _sage_real.py:1899 _other
+    8.2%      2000 calls  _sage_real.py:1920 _binop
+    7.1%     12000 calls  ~:0 <built-in method builtins.isinstance>
+
+div at 256 bits: own time, top 6
+   15.6%      2000 calls  _sage_real.py:51 _round_q
+   13.0%      2000 calls  _sage_real.py:3477 _arith
+    9.5%      2000 calls  _sage_ff.py:98 is_exact_algebraic
+    9.2%      2000 calls  _sage_real.py:1899 _other
+    8.0%      2000 calls  _sage_real.py:1920 _binop
+    7.2%     12000 calls  ~:0 <built-in method builtins.isinstance>
+
+sqrt at 256 bits: own time, top 6
+   27.7%      2000 calls  _sage_real.py:2411 sqrt
+   20.6%      2000 calls  _sage_real.py:51 _round_q
+   16.8%      2000 calls  ~:0 <built-in method math.isqrt>
+    7.2%      8000 calls  ~:0 <method 'bit_length' of 'int' objects>
+    7.2%      2000 calls  _sage_real.py:1606 __init__
+    6.4%      2000 calls  _sage_real.py:153 _range
+
+exp at 256 bits: own time, top 6
+   38.0%      4000 calls  _sage_real.py:1001 _exp_fx
+    9.1%    124000 calls  _sage_real.py:933 _dv
+    8.2%    128000 calls  _sage_real.py:928 _sh
+    7.4%     12000 calls  _sage_real.py:51 _round_q
+    4.1%      2000 calls  _sage_real.py:6179 checked
+    3.6%      4000 calls  _sage_real.py:2491 exp
+
+log at 256 bits: own time, top 6
+   24.3%      4000 calls  _sage_real.py:1022 _log_fx
+   21.0%     44000 calls  ~:0 <built-in method math.isqrt>
+    5.9%     12000 calls  _sage_real.py:51 _round_q
+    5.4%     78000 calls  _sage_real.py:933 _dv
+    4.3%     78000 calls  _sage_real.py:928 _sh
+    3.9%      4000 calls  _sage_real.py:2521 log
+
+sin at 256 bits: own time, top 6
+   48.0%      4000 calls  _sage_real.py:1046 _sincos_fx
+   10.9%    214000 calls  _sage_real.py:928 _sh
+    8.5%    138000 calls  _sage_real.py:933 _dv
+    6.1%     12000 calls  _sage_real.py:51 _round_q
+    3.4%      2000 calls  _sage_real.py:6179 checked
+    2.6%      4000 calls  _sage_real.py:1379 _ziv
+
+atan at 256 bits: own time, top 6
+   47.0%      4000 calls  _sage_real.py:1082 _atan_fx
+   11.0%     16000 calls  ~:0 <built-in method math.isqrt>
+    8.0%     12000 calls  _sage_real.py:51 _round_q
+    4.5%      2000 calls  _sage_real.py:6179 checked
+    3.3%      4000 calls  _sage_real.py:1379 _ziv
+    3.3%      4000 calls  _sage_real.py:2726 arctan
+
+pow at 256 bits: own time, top 6
+   14.2%      4000 calls  _sage_real.py:1001 _exp_fx
+   11.6%      4000 calls  _sage_real.py:1022 _log_fx
+   10.0%     48000 calls  ~:0 <built-in method math.isqrt>
+    6.6%     32000 calls  _sage_real.py:51 _round_q
+    6.1%    222000 calls  _sage_real.py:933 _dv
+    4.9%    226000 calls  _sage_real.py:928 _sh
+
+str at 256 bits: own time, top 6
+   20.3%      2000 calls  _sage_real.py:3773 _format
+   11.0%     14000 calls  fractions.py:206 __new__
+    7.3%      8000 calls  fractions.py:1021 _richcmp
+    6.5%     22000 calls  ~:0 <built-in method builtins.isinstance>
+    6.0%     12000 calls  ~:0 <built-in method math.gcd>
+    4.9%      6000 calls  fractions.py:885 __pow__
