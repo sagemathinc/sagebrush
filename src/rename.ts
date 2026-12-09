@@ -1572,6 +1572,76 @@ function renameVar(source: string, name: string, to: string, before: string): st
   return [...(i ? [head] : []), `${to} = SR.var(${JSON.stringify(name)})`, ...(i + 1 < lines.length ? [tail] : [])].join("\n");
 }
 
+// Whether a parsed tree has a `var(...)` call (Sage's: not under a function whose own var it is) that may bind the
+// name where the text scan (varCalls) would not see it so: each argument read as Python reads it (a string, a list or
+// tuple of strings, a `name=` keyword), any other argument (an f-string, an expression, a variable, `*args`) taken as
+// naming it; a call that names it, or that the scan reads as naming it, other than as one plain quoted string the scan
+// reads exactly (TESTS review and Codex round 1 of #6380). `text` is the parsed source (for each call's own text).
+function varCallsHidden(tree: any, name: string, text: string, scanned: number): boolean {
+  const lines = text.split("\n");
+  const source = (x: any) => x.lineno === x.end_lineno ? byteSlice(lines[x.lineno - 1] ?? "", x.col_offset, x.end_col_offset)
+    : [byteSlice(lines[x.lineno - 1] ?? "", x.col_offset), ...lines.slice(x.lineno, x.end_lineno - 1), byteSlice(lines[x.end_lineno - 1] ?? "", 0, x.end_col_offset)].join("\n");
+  const strings = (a: any): string[] | null =>
+    a?._type === "Constant" && typeof a.value === "string" ? [a.value]
+    : (a?._type === "List" || a?._type === "Tuple") ? (a.elts.every((e: any) => e?._type === "Constant" && typeof e.value === "string") ? a.elts.map((e: any) => e.value) : null)
+    : null;
+  // (a function's own var: a parameter, or bound in its body and not declared global)
+  const ownVar = (fn: any): boolean => {
+    const a = fn.args;
+    if (a && [...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].some((p: any) => p?.arg === "var")) return true;
+    let bound = false, glob = false;
+    const scan = (x: any): void => {
+      if (!x || typeof x !== "object") return;
+      if (Array.isArray(x)) return x.forEach(scan);
+      if ((x._type === "Global" || x._type === "Nonlocal") && x.names.includes("var")) glob = true;
+      if (x._type === "Name" && x.id === "var" && x.ctx?._type !== "Load") bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef"].includes(x._type) && x.name === "var") bound = true;
+      if (x._type === "alias" && (x.asname ?? x.name) === "var") bound = true;
+      // (a match capture and an except alias bind it too; Codex round 2 on #6380)
+      if (((x._type === "MatchAs" || x._type === "MatchStar") && x.name === "var") || (x._type === "MatchMapping" && x.rest === "var")) bound = true;
+      if (x._type === "ExceptHandler" && x.name === "var") bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(x._type)) return;
+      // (a comprehension's variables are its own: only a `:=` in it binds the function's)
+      if (["ListComp", "SetComp", "DictComp", "GeneratorExp"].includes(x._type)) return walrus(x);
+      for (const k of Object.keys(x)) if (k !== "_type") scan(x[k]);
+    };
+    const walrus = (x: any): void => {
+      if (!x || typeof x !== "object") return;
+      if (Array.isArray(x)) return x.forEach(walrus);
+      if (x._type === "NamedExpr" && x.target?.id === "var") bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(x._type)) return;
+      for (const k of Object.keys(x)) if (k !== "_type") walrus(x[k]);
+    };
+    scan(fn._type === "Lambda" ? [fn.body] : fn.body);
+    return bound && !glob;
+  };
+  let hidden = false, plainNaming = 0;
+  const visit = (x: any): void => {
+    if (hidden || !x || typeof x !== "object") return;
+    if (Array.isArray(x)) return x.forEach(visit);
+    if (["FunctionDef", "AsyncFunctionDef", "Lambda"].includes(x._type) && ownVar(x)) {
+      // (its decorators, defaults and annotations are the enclosing scope's)
+      for (const k of Object.keys(x)) if (k !== "_type" && k !== "body") visit(x[k]);
+      return;
+    }
+    if (x._type === "Call" && x.func?._type === "Name" && x.func.id === "var") {
+      const args = [...(x.args ?? []), ...(x.keywords ?? []).filter((k: any) => k.arg === "name" || k.arg == null).map((k: any) => (k.arg == null ? { _type: "Starred" } : k.value))];
+      const read = args.map(strings);
+      const names = read.some((r) => r === null) || read.some((r) => r!.some((v) => v.split(/[\s,]+/).includes(name)));
+      // (plain: the call as written is `var('...'` with that one string, as the scan reads it: not `var(('x'))`,
+      // `(var)('x')`; Codex round 2 on #6380)
+      const plain = x.args?.length === 1 && read.every((r) => r !== null) && !(x.keywords ?? []).some((k: any) => k.arg === "name" || k.arg == null) && /^var\s*\(\s*(['"])[^'"\\\n]*\1\s*[,)]/.test(source(x));
+      if (!plain && (names || varCalls(source(x), name).length > 0)) { hidden = true; return; }
+      if (plain && names) plainNaming++;
+    }
+    for (const k of Object.keys(x)) if (k !== "_type") visit(x[k]);
+  };
+  visit(tree.body);
+  // (and the plain calls naming it are the ones the scan finds: not one inside an f-string, which the scan reads as a
+  // string, Codex round 2 on #6380)
+  return hidden || plainNaming !== scanned;
+}
+
 // The positions of Sage code's `var('... name ...')` calls (outside strings and comments).
 function varCalls(code: string, name: string): number[] {
   // (the whole cell at once: a triple-quoted string may span lines)
@@ -1629,24 +1699,63 @@ function bindsVar(code: string): boolean {
 // (`var('x')` as `xʹ2 = var('x')`, Codex round 1 item 3); else (or a call's string has an escape, which may name it
 // unseen) null.
 function varCallsBound(code: string, name: string, to: string): string | null {
+  // (each line start's depth, in one pass: the calls are taken last first, so the text before each is as it was;
+  // not a pyDepth from the cell's start per call, which was quadratic, #5629 4)
+  const depths = lineDepths(code);
+  const inserts: [number, string][] = [];
   for (const i of varCalls(code, name).reverse()) {
     const start = code.lastIndexOf("\n", i - 1) + 1;
     // (a statement's start: no bracket open and no string going on there, and not after a `\` line)
-    if (pyDepth(code, start) !== 0 || /\\\r?\n$/.test(code.slice(0, start))) return null;
+    const after = code.slice(Math.max(0, start - 3), start);
+    if (depths.get(start) !== 0 || /\\\r?\n$/.test(after)) return null;
     const open = code.indexOf("(", i), end = pyDepth(code, code.length, open);
-    const call = /^\s*\(\s*(['"])([^'"\\]*)\1/.exec(code.slice(open));
+    // (read in place, sticky: not a copy of the rest of the cell per call, #5629 4)
+    const callRe = /\s*\(\s*(['"])([^'"\\]*)\1/y;
+    callRe.lastIndex = open;
+    const call = callRe.exec(code);
     if (end < 0 || !call) return null;
     const names = call[2].split(/[\s,]+/).filter(Boolean), as = names.map((v) => (v === name ? to : v));
     const lhs = /^([\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*(?:\s*,\s*[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*)*)\s*=\s*((?:\(\s*)*)$/u.exec(code.slice(start, i));
     const closes = lhs ? (lhs[2].match(/\(/g)?.length ?? 0) : 0;
-    if (!new RegExp(`^(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\n|$)`).test(code.slice(end))) return null;
+    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\n|$)`, "y");
+    tail.lastIndex = end;
+    if (!tail.test(code)) return null;
     if (lhs) {
       const targets = lhs[1].split(/\s*,\s*/);
       if (targets.length !== as.length || as.some((v, k) => targets[k] !== v)) return null;
-    } else if (start === i) code = code.slice(0, i) + as.join(", ") + " = " + code.slice(i);
+    } else if (start === i) inserts.push([i, as.join(", ") + " = "]);
     else return null;
   }
-  return code;
+  // (the targets given, in one pass: last first above, so each position is the cell's as written)
+  let out = "", at = 0;
+  for (const [k, text] of inserts.reverse()) { out += code.slice(at, k) + text; at = k; }
+  return out + code.slice(at);
+}
+
+// Python text's bracket depth at each line start (by its index; -1 inside a string), in one pass.
+function lineDepths(code: string): Map<number, number> {
+  const out = new Map<number, number>([[0, 0]]);
+  let depth = 0;
+  for (let j = 0; j < code.length; j++) {
+    const c = code[j];
+    if (c === "\n") out.set(j + 1, depth);
+    else if (c === "#") {
+      const e = code.indexOf("\n", j);
+      if (e < 0) break;
+      j = e - 1;
+    } else if (c === "'" || c === '"') {
+      const q = code.startsWith(c.repeat(3), j) ? c.repeat(3) : c;
+      let k = j + q.length;
+      while (k < code.length && !code.startsWith(q, k) && !(q.length === 1 && code[k] === "\n")) {
+        if (code[k] === "\n") out.set(k + 1, -1);
+        k += code[k] === "\\" ? (code[k + 1] === "\n" ? (out.set(k + 2, -1), 2) : 2) : 1;
+      }
+      // (a one-quote string the line ends unclosed: the newline is the next line's start, as pyDepth counts it)
+      j = q.length === 1 && code[k] === "\n" ? k - 1 : k + q.length - 1;
+    } else if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) depth--;
+  }
+  return out;
 }
 
 // Python text's bracket depth at `at` (-1 inside a string or a comment); or, from an open bracket at `open`, the index
@@ -1674,8 +1783,10 @@ function pyDepth(code: string, at: number, open = -1): number {
 // In Sage code, `var('... name ...')` calls (outside strings and comments) as
 // SR.var(...), which binds without setting the global.
 function srVar(code: string, name: string): string {
-  for (const i of varCalls(code, name).reverse()) code = code.slice(0, i) + "SR." + code.slice(i);
-  return code;
+  // (in one pass, not a copy of the cell per call, #5629 4)
+  let out = "", at = 0;
+  for (const i of varCalls(code, name)) { out += code.slice(at, i) + "SR."; at = i; }
+  return out + code.slice(at);
 }
 
 const STATEMENTS = new Set(["Expr", "Assign", "AugAssign", "AnnAssign", "Return", "Delete", "Raise", "Assert", "If", "While", "For",
@@ -1693,8 +1804,19 @@ const isStmt = (n: any) => STATEMENTS.has(n._type);
 function renameUnsafe(code: string, name: string, mode: Mode, reached = true, taken: Set<string> = new Set()): boolean {
   if (mode !== "python" && mode !== "sage") return false;
   let tree: any;
+  // (line magics masked, as the rewrite masks them: a cell with one is read too, Codex round 1 on #6380; only when the
+  // cell does not parse as written: a `%` line inside a string is the string's, Codex round 2)
+  const pre = (c: string) => (mode === "sage" ? preparse(c) : c);
+  let parsed = pre(code);
   try {
-    tree = parse(mode === "sage" ? preparse(code) : code, "exec");
+    try {
+      tree = parse(parsed, "exec");
+    } catch (e) {
+      const masked = maskMagics(code, null);
+      if (masked === null || masked === code) throw e;
+      parsed = pre(masked);
+      tree = parse(parsed, "exec");
+    }
   } catch {
     return false;
   }
@@ -1794,6 +1916,10 @@ function renameUnsafe(code: string, name: string, mode: Mode, reached = true, ta
   if (spelled || (reached && (unsafe || (callsGlobals && namedAnywhere)))) return true;
   if (mode === "sage" && reached) {
     for (const m of preparse(code).matchAll(/(?:^|;)[ \t]*__tmp__\s*=\s*var\(\s*"([^"]*)"\s*\)/gm)) if (m[1].split(/[\s,]+/).includes(name)) return true;
+    // (a var() call naming it in a string the text scan cannot read (r'x', '\170', '''x''', '' 'x'): its string read
+    // from the tree, as Python reads it; more such calls than the scan found are calls it would leave to bind the
+    // name itself, #5629 1)
+    if (varCallsHidden(tree, name, parsed, varCalls(code, name).length)) return true;
   }
   return false;
 }

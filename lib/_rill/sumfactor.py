@@ -1,9 +1,10 @@
 """Summary.factor's and Summary.ordered's errors from sum, prod, min, max and range, their calls written as R 4.5.3
-writes them (summary.factor_summaries imports this at the first factor, so Rill's start doesn't carry it)."""
+writes them, Summary.ordered's extremes, and Math.factor's error (summary.factor_summaries, summary.factor_summary
+and vecops._cumulative import this at the first factor, so Rill's start doesn't carry it)."""
 
 from . import mem
 from .eval import NotSupported, RError
-from .summary import CALL_CODE_BYTES
+from .summary import _is_factor, _na_rm
 from .values import NULL, RVector
 
 def _shown(n):
@@ -119,3 +120,109 @@ def _factor_error(args, fn, others, dots, f):
     err = RError(msg, Lang(sym(method), head))
     err.frames = [method]
     raise err
+
+
+# a factor's codes in an error's call: R writes the whole vector, of which the error's one line shows the start, so
+# a long one is built only this far (at least a character a code, more than the line holds)
+_CALL_CODES = 100
+# (each code in the call: its vector of one, an object, a list and an integer, and its slot in the call's arguments;
+# measured under CPython's tracemalloc at about 130 bytes, pinned in test/rill.test.ts)
+CALL_CODE_BYTES = 256
+
+
+def _well_formed(v):
+    """A factor whose codes are integers among its levels' positions (or NA)."""
+    levels = v.attrs.get("levels")
+    k = len(levels.data) if isinstance(levels, RVector) else -1
+    return v.type == "integer" and all(c is None or 1 <= c <= k for c in v.data)
+
+
+def _codes_dput(codes):
+    """A factor's codes as dput writes them in R's error call: 5L, 1:3, c(2L, NA) or integer(0) (only the start
+    of a long one: see _CALL_CODES)."""
+    from .values import Lang, sym
+    n = len(codes)
+    if not n:
+        return Lang(sym("integer"), [(None, RVector("double", [0.0]))])
+    if n == 1:
+        return RVector("integer", [codes[0]])
+    step = codes[1] - codes[0] if codes[0] is not None and codes[1] is not None else 0
+    if step in (1, -1) and all(codes[i] is not None and codes[i + 1] is not None and codes[i + 1] - codes[i] == step
+                               for i in range(n - 1)):
+        return Lang(sym(":"), [(None, RVector("double", [float(codes[0])])),
+                               (None, RVector("double", [float(codes[-1])]))])
+    return Lang(sym("c"), [(None, RVector("integer", [e]) if e is not None else RVector("logical", [None]))
+                           for e in codes[:_CALL_CODES]])
+
+
+def _summary_call(method, vals, na_rm):
+    """Summary.factor(...)'s call as R writes it: each argument as its tag and value, a factor as its codes, then
+    na.rm (a few hundred bytes: a long factor's codes only as far as the error's line shows)."""
+    from .values import Lang, sym
+    args = []
+    with mem.reserve(0, "list", extra_bytes=len(vals) * _CALL_CODES * CALL_CODE_BYTES):
+        for n, v in vals:
+            if v is NULL:
+                args.append((n, NULL))
+            elif _is_factor(v):
+                args.append((n, _codes_dput(v.data)))
+            elif isinstance(v, RVector) and (not v.attrs or set(v.attrs) == {"names"}) and len(v.data) <= _CALL_CODES:
+                args.append((n, RVector(v.type, v.data)))
+            else:
+                raise NotSupported("Summary.factor's error with an argument of this kind")
+        return Lang(sym(method), args + [("na.rm", RVector("logical", [na_rm]))])
+
+
+def summary(sess, call, args, name, vals):
+    """R's Summary.factor and Summary.ordered, the first of vals (the arguments but na.rm, NULL among them) a factor,
+    as R dispatches: an error for a factor ("'sum' not meaningful for factors"), and for an ordered one but from
+    max, min and range, which give the level at the extreme code as an ordered factor, NA where a code is NA and
+    na.rm isn't TRUE, every argument an ordered factor of the same levels."""
+    for _, v in vals:
+        if _is_factor(v) and not _well_formed(v):
+            # (codes that aren't the levels' positions, as arithmetic on a factor leaves them: R's methods compute
+            # on whatever they hold; refused, never a level picked from them)
+            raise NotSupported("%s() of a factor whose codes aren't its levels' positions" % name)
+    na_rm = _na_rm(args, call)
+    x = vals[0][1]
+    ordered = "ordered" in x.attrs["class"].data
+    method = "Summary.ordered" if ordered else "Summary.factor"
+    if not ordered:
+        raise RError("\u2018%s\u2019 not meaningful for factors" % name, _summary_call(method, vals, na_rm))
+    if name not in ("max", "min", "range"):
+        raise RError("'%s' not defined for ordered factors" % name, _summary_call(method, vals, na_rm))
+    levels = x.attrs["levels"].data
+    for _, v in vals[1:]:
+        if not (_is_factor(v) and "ordered" in v.attrs["class"].data and v.attrs["levels"].data == levels):
+            raise RError("'%s' is only meaningful for ordered factors if all arguments have the same level sets"
+                         % name, _summary_call(method, vals, na_rm))
+    # (the extremes, streamed over the codes)
+    lo = hi = None
+    missing = False
+    for _, v in vals:
+        for c in v.data:
+            if c is None:
+                missing = True
+            elif lo is None:
+                lo = hi = c
+            elif c < lo:
+                lo = c
+            elif c > hi:
+                hi = c
+    if missing and not na_rm:
+        lo = hi = None
+    elif lo is None:
+        raise NotSupported("%s() of an ordered factor with no values" % name)
+    # (the result shares x's levels and class)
+    with mem.reserve(2, "integer"):
+        out = {"min": [lo], "max": [hi], "range": [lo, hi]}[name]
+        return RVector("integer", out, {"levels": x.attrs["levels"], "class": x.attrs["class"]})
+
+
+def math_error(op, call):
+    """R's Math.factor: an error whose call is the argument as written ("'cumsum' not meaningful for factors"),
+    raised from Math.factor's frame, R 4.5.3."""
+    from .values import Lang, sym
+    err = RError("\u2018%s\u2019 not meaningful for factors" % op, Lang(sym("Math.factor"), call.args))
+    err.frames = ["Math.factor"]
+    return err

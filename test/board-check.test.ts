@@ -366,3 +366,12 @@ test("board check: math in a round note typeset as board render typesets it, its
   assert.deepEqual(plain.map((p: any) => p.path), ["nodes[0]"]);
   assert.deepEqual(escaped, plain);
 });
+
+test("a stadium cut only by its detail: a warning (the detail counted, as the board shows it close up)", () => {
+  const detail = "Before anything new is approved, the coordinator checks the board for work that already exists, and routes it.";
+  const doc = { format: "sagebrush-board", version: 1, nodes: [
+    { id: "s", shape: "stadium", w: 220, h: 70, text: "Short", detail },
+    { id: "t", shape: "stadium", w: 220, h: 70, text: "Short" },
+  ] };
+  assert.deepEqual(lines(JSON.stringify(doc)).map((l) => l.split(":")[0]), ["warning nodes[0]"]);
+});

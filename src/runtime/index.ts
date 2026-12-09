@@ -1713,10 +1713,40 @@ function interrupted(): void {
 
 export const R: any = {
   $i: B.intrinsics,
-  // a compiled __annotate__'s format check, as CPython's (`format > 2`:
-  // only VALUE and VALUE_WITH_FAKE_GLOBALS; a non-number a TypeError)
-  annotateFormat: (f: any) => {
-    if (O.truth(O.gt(f, 2))) raise(T.NotImplementedError);
+  // a compiled __annotate__'s format: 1 for VALUE and VALUE_WITH_FAKE_GLOBALS, as CPython's (`format > 2`, a TypeError
+  // for a format that isn't a number; any other NotImplementedError); ours, 3 for annotationlib's fake-globals run of it
+  // (sys._sagebrush_fake_annotate, given VALUE_WITH_FAKE_GLOBALS: src/emit.ts annotateFn)
+  annotateFormat: (f: any, self: any): number => {
+    if (O.truth(O.gt(f, 2))) return raise(T.NotImplementedError);
+    const fake = Ty.annotateState.fake;
+    return fake !== null && fake.fn === self && O.truth(O.eq(f, 2)) ? ((fake.compiled = true), 3) : 1;
+  },
+  // (the fake-globals run's: whether it evaluates no name, CPython's second run, every name a stringifier)
+  fwdAll: (): boolean => Ty.annotateState.fake !== null && !Ty.annotateState.fake.evaluate,
+  // (the fake-globals run's, in a compiled __annotate__'s own code: a global name its globals and builtins don't have,
+  // its dict's __missing__'s stringifier)
+  fwdMiss: (load: () => any, name: string): any => {
+    try {
+      return load();
+    } catch (e: any) {
+      if (Ty.annotateState.fake === null || !Obj.isinstance(Obj.toPyExc(e), T.NameError)) throw e;
+      return Obj.callObj(Obj.getattr(Ty.annotateState.fake.dict, "__missing__"), [name]);
+    }
+  },
+  // (the fake-globals run's stringifier for a name: a global's from its dict's __missing__, a closure's with its cell)
+  fwdName: (name: string, cell: any): any => {
+    const d = Ty.annotateState.fake!.dict;
+    return cell == null ? Obj.callObj(Obj.getattr(d, "__missing__"), [name]) : Obj.callObj(Obj.getattr(d, "_sagebrush_cell_name"), [name, cell]);
+  },
+  // (the fake-globals run's dict of the function's closure cells, _build_closure's cell_dict: none, None)
+  fwdCells: (cells: () => any): void => {
+    const c = cells();
+    if (Ty.annotateState.fake !== null) {
+      if (c === null) return void (Ty.annotateState.fake.cells = null);
+      const d = Obj.newDict();
+      for (const k of Object.keys(c)) Obj.dictSet(d, k, c[k]);
+      Ty.annotateState.fake.cells = d;
+    }
   },
   annotateSig: Obj.sig(["format"], { posonly: 1 }),
   // whether a module's annotated statement i has run
@@ -1769,6 +1799,8 @@ export const R: any = {
   superNoArgs: Ty.superNoArgs,
   superAttr: Ty.superAttr,
   newCell: Ty.newCell,
+  varCell: Ty.varCell,
+  withClassCell: Ty.withClassCell,
   classCellGet: Ty.classCellGet,
   makeRange: Ty.makeRange,
   PyRange: Ty.PyRange,

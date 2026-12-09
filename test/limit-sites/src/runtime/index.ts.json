@@ -4,6 +4,11 @@
   "owner": "the display formatters (agents UI)",
   "reason": "IPython's catch_format_error: a formatter's NotImplementedError says it has no such format, so it is left out quietly; refuses nothing of Sagebrush's"
  },
+ "src/runtime/index.ts :: interrupted :: if (O.truth(O.gt(f, 2))) return raise(T.NotImplementedError); #0": {
+  "class": "none",
+  "owner": "Python standard library",
+  "reason": "Python's annotate protocol (PEP 649/749): a compiled __annotate__ refuses a format other than VALUE and VALUE_WITH_FAKE_GLOBALS (NotImplementedError), as CPython's; annotationlib then runs it with fake globals. Refuses nothing of Sagebrush's"
+ },
  "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",

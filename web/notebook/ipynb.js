@@ -61,24 +61,45 @@ export function fromFile(name, text, mode = "python") {
   if (/\.py$/i.test(name) && isMarimo(text)) return fromMarimo(name, text, cellId);
   // "# %%" starts a cell, "# %% [markdown]" a Markdown cell whose lines are comments (jupytext);
   // in Magma (.mag, or .m with := or "// %%"), "// %%" and "//" comments; in MATLAB (.m),
-  // MATLAB's own sections: "%%" (its title, if any, a comment heading the cell), "%" comments
-  const lang = /\.sage$/i.test(name) ? "sage" : /\.mag$/i.test(name) ? "magma"
+  // MATLAB's own sections: "%%" (its title, if any, a comment heading the cell), "%" comments.
+  // Windows line ends read as "\n"; a jupytext header ("# ---" to "# ---", comments naming "jupyter:") is metadata,
+  // not a cell; a cell a marker starts is kept even if empty, as jupytext keeps it
+  text = text.replace(/\r\n?/g, "\n");
+  const lang = /\.sage$/i.test(name) ? "sage" : /\.mag$/i.test(name) ? "magma" : /\.r$/i.test(name) ? "r"
     : /\.m$/i.test(name) ? (/^\/\/ ?%%/m.test(text) || looksLikeMagma(text) ? "magma" : "matlab") : mode;
-  const marker = lang === "matlab" ? /^%%(.*)$/ : /^(?:#|\/\/) ?%%(.*)$/;
-  const comment = lang === "matlab" ? /^% ?/ : /^(?:#|\/\/) ?/;
+  const marker = lang === "matlab" ? /^%%(.*)$/ : lang === "magma" ? /^(?:#|\/\/) ?%%(.*)$/ : /^# ?%%(.*)$/;
+  const comment = lang === "matlab" ? /^% ?/ : lang === "magma" ? /^(?:#|\/\/) ?/ : /^# ?/;
+  let lines = text.split("\n");
+  if (lang !== "matlab" && lang !== "magma" && /^# ---\s*$/.test(lines[0])) {
+    const end = lines.findIndex((l, i) => i > 0 && /^# ---\s*$/.test(l));
+    // (jupytext's: its YAML names "jupyter:"; any other "# ---" block (a licence banner) is the script's own)
+    if (end > 0 && lines.slice(1, end).every((l) => /^#/.test(l)) && lines.slice(1, end).some((l) => /^# ?jupyter:\s*$/.test(l))) lines = lines.slice(end + 1);
+  }
   const cells = [];
   let cur = { code: "" };
-  for (const line of text.split("\n")) {
+  for (const line of lines) {
     const m = marker.exec(line);
     if (m) {
-      if (cur.code.trim() || cells.length) cells.push(cur);
+      if (cur.code.trim() || cur.marked || cells.length) cells.push(cur);
       cur = /\[markdown\]|\[md\]/.test(m[1]) ? { type: "markdown", code: "" } : /\[raw\]/.test(m[1]) ? { type: "raw", code: "" } : { code: "" };
+      cur.marked = true;
       if (lang === "matlab" && !cur.type && m[1].trim()) cur.code = "% " + m[1].trim() + "\n";
     } else cur.code += (cur.type ? line.replace(comment, "") : line) + "\n";
   }
   cells.push(cur);
   for (const c of cells) { c.code = c.code.replace(/\n+$/, "").replace(/^\n+/, ""); c.id = cellId(); }
-  return { name: base, mode: lang, cells: cells.filter((c, i) => c.code || i === 0) };
+  const kept = cells.filter((c, i) => c.code || c.marked || i === 0);
+  for (const c of kept) delete c.marked;
+  return { name: base, mode: lang, cells: kept };
+}
+
+/** A script's file for a notebook of `mode`: its extension and type (the extension fromFile reads back as that
+ * mode: .sage Sage, .m MATLAB or Magma, .R R, .py Python). */
+export function scriptFile(mode) {
+  if (mode === "sage") return { ext: ".sage", type: "text/x-python" };
+  if (mode === "magma" || mode === "matlab") return { ext: ".m", type: "text/plain" };
+  if (mode === "r") return { ext: ".R", type: "text/plain" };
+  return { ext: ".py", type: "text/x-python" };
 }
 
 /** The cells as a script: "# %%" cells, Markdown and raw cells as comments (jupytext's percent

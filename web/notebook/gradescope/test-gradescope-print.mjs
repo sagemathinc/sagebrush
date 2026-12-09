@@ -99,6 +99,13 @@ const resume = () => ev(`(async () => { window.__gsResume?.(); await new Promise
 try {
   await send("Page.navigate", { url });
   ok(await until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000), "the notebook page is ready");
+  // (PDF for Gradescope… works offline the first time: its chunk is among what the service worker keeps as it installs,
+  // so it is in the worker's cache once the worker controls the page, before the page has ever loaded it)
+  {
+    const controlled = await until("navigator.serviceWorker?.controller != null", 30000) || (await send("Page.reload"), await until("document.querySelector('#status')?.textContent.startsWith('ready')", 60000), await until("navigator.serviceWorker?.controller != null", 30000));
+    const kept = await ev(`(async () => { for (const k of await caches.keys()) if (await (await caches.open(k)).match("sagebrush-gradescope.js")) return true; return false; })()`);
+    ok(controlled && kept, `PDF for Gradescope…'s chunk is kept for offline use as the service worker installs (controlled ${controlled}, kept ${kept})`);
+  }
 
   // the File menu: Gradescope template… under Download on any notebook; PDF for Gradescope… only on a notebook with a
   // template in its metadata
