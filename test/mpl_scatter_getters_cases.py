@@ -252,3 +252,16 @@ for kw in (dict(c=["red", "blue"], alpha=[0.4]), dict(c=["red", "blue"], alpha=[
         print("alpha count", rows(ax.scatter([1, 2], [3, 4], **kw).get_facecolors()))
     except ValueError as e:
         print("alpha count", type(e).__name__, e)
+# the alpha itself checked before its count (a Fraction is a number; an iterator, an empty list, one out of range, a
+# string or a 0-d array refused as set_alpha refuses them); 'none' is no color; a string array's gray levels one by one
+from fractions import Fraction
+for x, kw in (([0], dict(c=["red"], alpha=Fraction(1, 2))), ([0, 1], dict(c=np.array(["0.25", "0.75"]), alpha=[0.2, 0.8])),
+              ([0, 1, 2], dict(c=np.array(["0.25", "0.5", "0.75"]), alpha=[0.25])),
+              ([0, 1], dict(c=["red", "blue"], alpha=iter([0.25, 0.75]))), ([0, 1], dict(c="none", alpha=[0.25, 0.75])),
+              ([0, 1], dict(c=["red", "blue"], alpha=[])), ([0, 1], dict(c=["red", "blue"], alpha=[1.5])),
+              ([0, 1], dict(c=["red", "blue"], alpha="0.5")), ([0, 1], dict(c=["red", "blue"], alpha=np.array(0.4)))):
+    try:
+        print("alpha checked", rows(ax.scatter(x, x, **kw).get_facecolors()))
+    except (TypeError, ValueError) as e:
+        # (an iterator's refusal by its type alone)
+        print("alpha checked", type(e).__name__, "" if type(kw["alpha"]) is type(iter([])) else str(e)[:24])

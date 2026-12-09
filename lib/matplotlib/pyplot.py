@@ -900,6 +900,9 @@ def _scatter_c(c, n):
 def _rgba_list(c):
     """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple) or a sequence of them, as RGBA tuples"""
     import numpy as np
+    if getattr(c, "dtype", None) is not None and c.dtype.kind in "US":
+        # (an array of strings: names or gray levels one by one, never numbers)
+        c = c.tolist()
     if isinstance(c, str):
         return [_to_rgba(c)]
     try:
@@ -1616,6 +1619,13 @@ def _alpha_checked(alpha):
             raise ValueError("alpha (%s) is outside 0-1 range" % (alpha,))
         return alpha
     A = np.asarray(alpha)
+    if A.dtype == object:
+        # (not numbers, an iterator or None among them: Python's own comparison refuses them, as numpy's min does)
+        vals = A.ravel().tolist() if A.ndim else [A.item()]
+        lo, hi = min(vals), max(vals)
+        if not (0 <= lo and hi <= 1):
+            raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s" % (lo, hi))
+        return A
     if not (0 <= A.min() and A.max() <= 1):
         raise ValueError("alpha must be between 0 and 1, inclusive, but min is %s, max is %s" % (A.min(), A.max()))
     return A
@@ -2305,9 +2315,12 @@ class Axes:
                 colors = ["none" if isinstance(v, str) and v.lower() == "none" else _css_own_alpha(v) for v in carr]
                 # (an alpha per point: as many as the colors, or one color for them all, as matplotlib's to_rgba_array
                 # checks it on the colors as given, before one is repeated for every point)
-                if alpha is not None and not isinstance(alpha, (int, float)):
-                    k = len(_rgba_list(c))
-                    a_n = np.asarray(alpha.tolist() if isinstance(alpha, memoryview) else list(alpha)).size
+                # (the alpha checked first, as matplotlib's set_alpha: a number, else values in [0, 1]; then its count
+                # against the colors: 'none' is none of them, a string array its names or gray levels one by one)
+                from numbers import Real
+                if alpha is not None and not isinstance(alpha, Real):
+                    a_n = np.asarray(_alpha_checked(alpha.tolist() if isinstance(alpha, memoryview) else alpha)).size
+                    k = 0 if isinstance(c, str) and c.lower() == "none" else len(_rgba_list(c))
                     if k != 1 and a_n != k:
                         raise ValueError("The number of colors must match the number of alpha values if there are more "
                                          "than one of each.")
