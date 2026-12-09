@@ -57,3 +57,24 @@ class bool_:
 print(a[bool(1)].shape, a[bool(1), 0] is a[1][0], a[bool_()].shape, a[bool_(), 0] is a[1][0])`);
   assert.equal(out, "(2,) True (2,) True\n");
 });
+
+test("an __index__ key whose class has no __module__ is still an index, as matplotlib's (bools are found by identity)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+import numpy as np
+class PrivateType(type):
+    @property
+    def __module__(cls):
+        raise AttributeError("__module__")
+class Index(metaclass=PrivateType):
+    def __index__(self): return 1
+_, a = plt.subplots(3, 2, squeeze=False)
+k = Index()
+print(a[k].shape, a[k, 0] is a[1][0])
+for key in [np.True_, (np.False_, 0)]:
+    try:
+        print(a[key])
+    except IndexError:
+        print("IndexError")`);
+  assert.equal(out, "(2,) True\nIndexError\nIndexError\n");
+});
