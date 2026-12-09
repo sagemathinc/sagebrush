@@ -31,3 +31,27 @@ for g in [(1, 1), (3, 2), (1, 3)]:
     "(3, 2) (0, 2) (0, 2) (2, 2) (3, 2) (0, 2) (1, 2) 0 []\n" +
     "(1, 3) (0, 3) (0, 3) (1, 3) (1, 3) (0, 3) (0, 3) 0 []\n");
 });
+
+// (matplotlib 3.11's documentation of subplots: several Axes are a numpy.ndarray of Axes objects, squeezed to 1-D for a
+// single row or column unless squeeze=False)
+test("subplots' grid of several Axes is a NumPy object array: ndim, size, T, reshape, flatten and isinstance (#4035)", () => {
+  const out = run(`
+import numpy as np
+import matplotlib.pyplot as plt
+for g in [(2, 2), (1, 3), (3, 1)]:
+    for sq in (True, False):
+        _, a = plt.subplots(*g, squeeze=sq)
+        f = a.flatten()
+        print(g, sq, isinstance(a, np.ndarray), a.dtype, a.ndim, a.shape, a.size, a.T.shape, a.reshape(-1).shape,
+              type(f).__name__, f.shape, all(type(x).__name__ == "Axes" for x in a.flat), f[-1] is a.flat[-1])
+_, a = plt.subplots(2, 3)
+print(type(a[0]).__name__, a[0].shape, a[:, 1].shape, a[1, 2] is a.T[2, 1], [r.shape for r in a])`);
+  assert.equal(out,
+    "(2, 2) True True object 2 (2, 2) 4 (2, 2) (4,) ndarray (4,) True True\n" +
+    "(2, 2) False True object 2 (2, 2) 4 (2, 2) (4,) ndarray (4,) True True\n" +
+    "(1, 3) True True object 1 (3,) 3 (3,) (3,) ndarray (3,) True True\n" +
+    "(1, 3) False True object 2 (1, 3) 3 (3, 1) (3,) ndarray (3,) True True\n" +
+    "(3, 1) True True object 1 (3,) 3 (3,) (3,) ndarray (3,) True True\n" +
+    "(3, 1) False True object 2 (3, 1) 3 (1, 3) (3,) ndarray (3,) True True\n" +
+    "ndarray (3,) (2,) True [(3,), (3,)]\n");
+});
