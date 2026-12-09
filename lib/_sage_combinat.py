@@ -227,10 +227,10 @@ def _partitions_engine(n):
 # engine's partitions_p, certified: every term's error proven, the integer
 # the only one within 1/2 of the sum) for these n: from the crossover with
 # the Euler-product route above (measured through the JSON calls: 0.64 ms
-# against 0.78 ms at n = 300, 1.01 against 0.44 at 400), to the engine's
+# against 0.78 ms at n = 300, 0.82 against 0.70 at 350), to the engine's
 # largest (partitions_hrr::N_MAX).  Decided from n alone: an engine error is
 # raised, never sent to another route.
-_ENGINE_HRR_MIN = 400
+_ENGINE_HRR_MIN = 350
 _ENGINE_HRR_MAX = 50000000000
 
 
@@ -249,7 +249,7 @@ def number_of_partitions(n):
         (42, 190569292)
 
     From n = 256 on, the engine's (the reciprocal of Euler's product), and
-    from n = 400 the Hardy-Ramanujan-Rademacher formula, certified::
+    from n = 350 the Hardy-Ramanujan-Rademacher formula, certified::
 
         sage: number_of_partitions(256), number_of_partitions(1000) % 10^9
         (365749566870782, 149727991)

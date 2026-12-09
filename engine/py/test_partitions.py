@@ -13,9 +13,9 @@ reversed, is the reciprocal), its constant term p(n):
 - an engine cap refusal (a ValueError: a size past the ops' fixed caps) falls
   back to the loop with the same value; a memory refusal is raised, not
   retried (SagebrushMemoryError, a MemoryError);
-- from n = 400 the Hardy-Ramanujan-Rademacher route (partitions_p): its edges
-  (399 the Euler route, 400 partitions_p, past the engine's largest n not
-  asked); the same values as the Euler route for 400 <= n < 1200; p(10^5) and
+- from n = 350 the Hardy-Ramanujan-Rademacher route (partitions_p): its edges
+  (349 the Euler route, 350 partitions_p, past the engine's largest n not
+  asked); the same values as the Euler route for 350 <= n < 1200; p(10^5) and
   p(10^6) by their SHA-256 from FLINT (python-flint 0.9.0, a black box); the
   Ramanujan congruences mod 5, 7 and 11 near 10^7; the engine's own result
   returned; its errors raised, never sent to another route.
@@ -157,7 +157,7 @@ FLINT = {
 
 def hrr_routes():
     lo, hi = C._ENGINE_HRR_MIN, C._ENGINE_HRR_MAX
-    assert (lo, hi) == (400, 50000000000)
+    assert (lo, hi) == (350, 50000000000)
     del calls[:]
     C.number_of_partitions(lo - 1)
     assert calls == ["series_euler", "zpoly_divrem"], calls
@@ -176,7 +176,7 @@ def hrr_routes():
 
 
 def hrr_values():
-    for n in range(400, 1200, 7):
+    for n in range(350, 1200, 7):
         assert C.number_of_partitions(n) == C._partitions_engine(n), n
     for n, (h, ln) in FLINT.items():
         s = str(C.number_of_partitions(n))
