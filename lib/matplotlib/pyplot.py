@@ -2563,7 +2563,7 @@ class Axes:
                 tops[k] = [a + b for a, b in zip(tops[k - 1], tops[k])]
             if density:
                 total = _pairwise_sum(tops[-1], float)
-                tops = [[(c / widths[i]) / total for i, c in enumerate(row)] for row in tops]
+                tops = [[_hist_fdiv(_hist_fdiv(c, widths[i]), total) for i, c in enumerate(row)] for row in tops]
         if cumulative:
             back = isinstance(cumulative, numbers.Number) and cumulative < 0
             order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
@@ -2684,10 +2684,7 @@ class Axes:
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
             # total is IEEE's inf or nan, not an error)
-            def fdiv(a, b):
-                if b:
-                    return a / b
-                return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
+            fdiv = _hist_fdiv
             # (the total as NumPy's sum of its counts: exact for integers, else its pairwise sum, in float32 for
             # float32 weights; the widths are float32 differences for float32 edges, divided by in double)
             if wkind == "i":
@@ -5236,6 +5233,13 @@ def _quiver_single(du, dv):
         return d.kind == "b" or (d.kind in "iu" and d.itemsize <= ints) or (d.kind == "f" and d.itemsize <= 4) or \
             (d.kind == "c" and d.itemsize <= 8)
     return fits(dv, 0) and fits(du, 2) and dv.kind != "b"
+
+
+def _hist_fdiv(a, b):
+    """a / b as IEEE's: a zero b gives nan (0 / 0, nan / 0) or a signed inf, not an error, as NumPy's divide."""
+    if b:
+        return a / b
+    return math.nan if a == 0 or a != a else math.copysign(math.inf, a) * math.copysign(1.0, b)
 
 
 def _pairwise_sum(vals, rnd):
