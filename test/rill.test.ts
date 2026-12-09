@@ -2207,6 +2207,91 @@ print(json.dumps(r))
   });
 });
 
+// packed.py: a packed vector's data reads exactly as the list it replaces (None for NA, bools for a logical, NaN
+// and -0.0 kept apart from NA), has no list operators, and indexing, a data frame's rows and arithmetic keep a packed
+// operand's result packed and printed as the list's would be (the corpus parity run forces every numeric vector
+// packed: none of its outcomes changes)
+test("packed: reads as its list; no list operators; indexing, rows and arithmetic stay packed", () => {
+  const got = py(`
+import json, math
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+from _rill import packed
+lists = {"integer": [3, None, -2147483647, 0], "logical": [True, None, False, True],
+         "double": [1.5, None, math.nan, -0.0, math.inf, -math.inf], "character": ["a", None, "b", "a", ""]}
+r = {}
+def norm(e):
+    return "NaN" if isinstance(e, float) and e != e else ("-0" if e == 0 and math.copysign(1, e) < 0 else e)
+for t, data in lists.items():
+    p = packed.from_list(t, data)
+    r[t] = {
+        "iter": [norm(e) for e in p] == [norm(e) for e in data],
+        "items": [norm(p[i]) for i in range(-len(data), len(data))] == [norm(data[i]) for i in range(-len(data), len(data))],
+        "slice": type(p[1:3]).__name__ + ":" + str([norm(e) for e in p[1:3]] == [norm(e) for e in data[1:3]]),
+        "reversed": [norm(e) for e in reversed(p)] == [norm(e) for e in reversed(data)],
+        "count-none": p.count(None), "has-none": None in p, "index-none": p.index(None), "len": len(p),
+        "bools": [type(e).__name__ for e in p] if t == "logical" else None,
+        "eq-list": p == list(data), "ops": [],
+    }
+    for op in (lambda: p + [1], lambda: p * 2):
+        try:
+            op(); r[t]["ops"].append("ok")
+        except TypeError:
+            r[t]["ops"].append("TypeError")
+tk = packed.from_list("double", [1.0, None, 3.0]).take([2, None, 0, 7, 1])
+r["take"] = [type(tk).__name__, list(tk)]
+ps = packed.from_list("character", ["x", "y", None, "x"])
+tks = ps.take([3, 2, None, 1])
+r["take-s"] = [type(tks).__name__, list(tks), tks.pool is ps.pool, ps.pool]
+out = []
+s = Session(out.append, out.append)
+def run(src):
+    out.clear()
+    v = None
+    for e in parse(src):
+        v = s.evaluate(e)
+    return v
+s.globals["px"] = packed.pack(RVector("double", [1.5, None, 3.0, 4.0]))
+s.globals["lx"] = RVector("double", [1.5, None, 3.0, 4.0])
+s.globals["pd"] = run("data.frame(a = c(1L, 2L, NA, 4L), b = c(0.5, NA, 2.5, 3.5), c = c('u', NA, 'w', 'u'))")
+pd = s.globals["pd"]
+s.globals["pd"] = type(pd)([packed.pack(c) for c in pd.data], pd.attrs)
+cases = {"index": "px[c(3, 1, 9)]", "arith": "px * 2 - 1", "compare": "px > 2", "rows": "pd[c(TRUE, FALSE, TRUE, TRUE), ]"}
+for name, src in cases.items():
+    v = run(src)
+    printed = (run("print(" + src + ")"), "".join(out))[1]
+    plain = (run("print(" + src.replace("px", "lx") + ")"), "".join(out))[1] if "px" in src else printed
+    kinds = [type(c.data).__name__ for c in v.data] if name == "rows" else type(v.data).__name__
+    r[name] = [kinds, printed == plain, printed]
+s.globals["pd2"] = run("pd[, c('a', 'b')]")
+r["shared"] = s.globals["pd2"].data[0].data is s.globals["pd"].data[0].data
+r["bytes-1e6"] = packed.from_list("double", [None] + [0.5] * 999999).nbytes
+bv, bm = packed.from_list("double", [1.5, None, 2.0]).buffers()
+iv, im = packed.from_list("integer", [7, None]).buffers()
+r["buffers"] = [bv.format, bv.readonly, list(bm), bv[0], bv[2], iv.format, iv.tolist(), im]
+print(json.dumps(r))
+`);
+  const common = { iter: true, items: true, slice: "Packed:True", reversed: true, "count-none": 1, "has-none": true,
+                   "index-none": 1, "eq-list": false, ops: ["TypeError", "TypeError"] };
+  assert.deepEqual(got.integer, { ...common, len: 4, bools: null });
+  assert.deepEqual(got.logical, { ...common, len: 4, bools: ["bool", "NoneType", "bool", "bool"] });
+  assert.deepEqual(got.double, { ...common, len: 6, bools: null });
+  assert.deepEqual(got.character, { ...common, len: 5, bools: null });
+  assert.deepEqual(got["take-s"], ["Packed", ["x", null, null, "y"], true, ["x", "y"]]);
+  assert.deepEqual(got.take, ["Packed", [3, null, 1, null, null]]);
+  assert.deepEqual(got.index, ["Packed", true, "[1] 3.0 1.5  NA\n"]);
+  assert.deepEqual(got.arith, ["Packed", true, "[1]  2 NA  5  7\n"]);
+  assert.deepEqual(got.compare, ["Packed", true, "[1] FALSE    NA  TRUE  TRUE\n"]);
+  assert.deepEqual(got.rows[0], ["Packed", "Packed", "Packed"]);
+  assert.equal(got.rows[1], true);
+  assert.equal(got.shared, true);
+  // (8 bytes a double and 1 a mask byte: a million NA-bearing doubles hold 9 MB, not ~64 MB of list and objects)
+  assert.equal(got["bytes-1e6"], 9000000);
+  // (kernels read packed data through read-only views: the NA mask for doubles, INT_NA in an integer's values)
+  assert.deepEqual(got.buffers, ["d", true, [0, 1, 0], 1.5, 2, "i", [7, -2147483648], null]);
+});
+
 // packages.py's registry (design/rill.md §5.8), on two synthetic packages: library() imports a package's module only
 // then, attaches its depends first (announced as R announces them), puts its names ahead of base (a global still
 // comes first), writes its startup text (a string or a callable) unless quietly, and registers its S3 methods when it

@@ -492,7 +492,7 @@ def _as_int1(sess, v, call):
 
 def _incomparables(v, what):
     """The incomparables argument: None for none (FALSE or NULL), else its vector."""
-    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "logical" and v.data == [False]):
+    if v is None or v is NULL or (isinstance(v, RVector) and v.type == "logical" and list(v.data) == [False]):
         return None
     if not isinstance(v, RVector):
         raise NotSupported("%s(incomparables =) of this kind" % what)

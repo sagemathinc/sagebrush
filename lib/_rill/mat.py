@@ -1176,13 +1176,13 @@ def outer(sess, call, args):
             extra.append((name, v))
     if fun is None or fun is MISSING:
         fun = RVector("character", ["*"])
-    if isinstance(fun, RVector) and fun.type == "character" and fun.data == [None]:
+    if isinstance(fun, RVector) and fun.type == "character" and list(fun.data) == [None]:
         # (R's own test of FUN, if (is.character(FUN) && FUN == "*") { ... }, meets the NA)
         test = Lang(sym("&&"), [(None, Lang(sym("is.character"), [(None, sym("FUN"))])),
                                 (None, Lang(sym("=="), [(None, sym("FUN")), (None, RVector("character", ["*"]))]))])
         raise _in_outer(RError("missing value where TRUE/FALSE needed",
                                Lang(sym("if"), [(None, test), (None, Lang(sym("{"), [(None, sym("..."))]))])))
-    star = isinstance(fun, RVector) and fun.type == "character" and fun.data == ["*"]
+    star = isinstance(fun, RVector) and fun.type == "character" and list(fun.data) == ["*"]
     if star and extra:
         raise RError('using ... with FUN = "*" is an error', call)
     for v in (x, y):

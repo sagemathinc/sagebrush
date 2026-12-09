@@ -193,7 +193,7 @@ def summary(sess, call, args, name, vals):
         raise RError("'%s' not defined for ordered factors" % name, _summary_call(method, vals, na_rm))
     levels = x.attrs["levels"].data
     for _, v in vals[1:]:
-        if not (_is_factor(v) and "ordered" in v.attrs["class"].data and v.attrs["levels"].data == levels):
+        if not (_is_factor(v) and "ordered" in v.attrs["class"].data and list(v.attrs["levels"].data) == list(levels)):
             raise RError("'%s' is only meaningful for ordered factors if all arguments have the same level sets"
                          % name, _summary_call(method, vals, na_rm))
     # (the extremes, streamed over the codes)
