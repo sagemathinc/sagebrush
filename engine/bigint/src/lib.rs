@@ -26,6 +26,15 @@ mod ntt_core;
 #[cfg(any(test, target_pointer_width = "32"))]
 pub(crate) mod ntt32;
 
+/// Empty both transform-table caches, the 64-bit path's and the 32-bit
+/// path's (tests: to measure an operation with its tables built inside it).
+#[doc(hidden)]
+pub fn clear_transform_caches() {
+    ntt::cache_clear();
+    #[cfg(any(test, target_pointer_width = "32"))]
+    ntt32::cache_clear();
+}
+
 #[cfg(not(feature = "num-backend"))]
 mod dashu_impl;
 #[cfg(not(feature = "num-backend"))]

@@ -69,6 +69,114 @@ export async function openHostKernel(h: HostChannel, lang: string): Promise<{ so
   return { socket: streamSocket(st), close: () => ch.close() };
 }
 
+/** How a host terminal ended: the shell's exit (code, or the signal that ended it), then the stream's end. */
+export interface HostTerminalExit { code: number | null; signal: string | null }
+export interface HostTerminalEnd { reason: string; detail?: string }
+
+export interface HostTerminal {
+  /**
+   * Starts reading (once): output in order, each chunk read from the host only after the promise `output` returns has
+   * settled, so a page that draws slowly holds the host back (the stream's credit); then, if the shell ended, `exit`;
+   * then `end`, always last, once.
+   */
+  listen(on: { output: (bytes: Uint8Array) => void | Promise<void>; exit?: (e: HostTerminalExit) => void; end?: (e: HostTerminalEnd) => void }): void;
+  /** Keys or a paste (a string is sent as UTF-8), in order, in data messages of at most TERMINAL_IN_MAX bytes. */
+  input(data: string | Uint8Array): void;
+  /** The terminal's size: whole numbers, each held to 1..1000. */
+  resize(cols: number, rows: number): void;
+  /** Ends the terminal (the host ends the shell and what it started) and the session. */
+  close(): void;
+}
+
+/** sagebrush-agent terminal-provider.mjs's IN_MAX: a page's data message carries at most this many bytes. */
+const TERMINAL_IN_MAX = 64 * 1024;
+// (what may wait here unsent, input the host hasn't taken yet: past it the terminal ends "error", detail "backlog")
+const TERMINAL_HELD_MAX = 1024 * 1024;
+const T_DATA = 0, T_CTRL = 1;
+
+/**
+ * A shell on the host: one host-scope `terminal` stream (sagebrush-agent lib/fleet/host/terminal-provider.mjs). Every
+ * message is a tag byte and a body: 0x00 raw bytes (input to the host, output from it), 0x01 UTF-8 JSON control (to the
+ * host {"t":"resize","cols","rows"}; from it, last, {"t":"exit","code","signal"}). The bytes are the terminal's own and
+ * are never decoded here, so a character split across two messages stays whole. A message from the host with another
+ * tag, or a control that isn't an exit, ends the stream ("error", detail "protocol"). The stream's end closes the
+ * session. Rejects as openWebChannel does, and "limit" when the host already runs its terminals for this session.
+ */
+export async function openHostTerminal(h: HostChannel): Promise<HostTerminal> {
+  const ch = await openSession(h);
+  let st;
+  try { st = await ch.session.open("terminal", {}); } catch (e) { ch.close(); throw e; }
+  const dec = new TextDecoder("utf-8", { fatal: true }), enc = new TextEncoder();
+  // (closed: the page's close(); faulted: what this page found wrong, the end it reports whatever the host's close
+  //  says after; sendDead: a send was refused, which happens only once the stream has ended, and the read side then
+  //  reports that end with everything before it)
+  let closed = false, faulted: string | null = null, sendDead = false, listening = false, held = 0;
+  let chain: Promise<unknown> = Promise.resolve();
+  const fault = (detail: string) => {
+    if (faulted || closed) return;
+    faulted = detail;
+    try { st.close("error", detail); } catch { /* (already ended) */ }
+  };
+  // (sends go one after another, in order; what can't be sent any more is dropped, never an end of its own)
+  const send = (tag: number, body: Uint8Array) => {
+    if (closed || faulted || sendDead) return;
+    const m = new Uint8Array(1 + body.length);
+    m[0] = tag;
+    m.set(body, 1);
+    if (held + m.length > TERMINAL_HELD_MAX) return fault("backlog");
+    held += m.length;
+    chain = chain.then(() => (closed || faulted || sendDead ? undefined : st.send(m))).then(() => { held -= m.length; }, () => { sendDead = true; });
+  };
+  return {
+    listen(on) {
+      if (listening) throw new Error("listen once");
+      listening = true;
+      (async () => {
+        let exit: HostTerminalExit | null = null, readError: any = null;
+        try {
+          for await (const m of st as AsyncIterable<Uint8Array>) {
+            if (closed || faulted) break;
+            // (the exit control is the host's last message: anything after it is a fault, never output)
+            if (exit) { fault("protocol"); break; }
+            if (m.length >= 1 && m[0] === T_DATA) { if (m.length > 1) await on.output(m.subarray(1)); continue; }
+            let c: any = null;
+            if (m.length >= 1 && m[0] === T_CTRL) { try { c = JSON.parse(dec.decode(m.subarray(1))); } catch { /* (below) */ } }
+            const shaped = c && typeof c === "object" && c.t === "exit"
+              && (c.code === null || Number.isInteger(c.code)) && (c.signal === null || (typeof c.signal === "string" && c.signal.length <= 32));
+            if (!shaped) { fault("protocol"); break; }
+            exit = { code: c.code, signal: c.signal };
+          }
+        } catch (e) { readError = e; }
+        const fromHost: HostTerminalEnd = await st.closed.then((c: any) => ({ reason: String(c?.reason ?? "closed"), ...(c?.detail != null ? { detail: String(c.detail) } : {}) }), () => ({ reason: "closed" }));
+        // (a fault found here wins; so does a read that failed under a "done" close, e.g. output this page held past
+        //  the stream's expiry: what was lost is never reported as a clean end)
+        const end: HostTerminalEnd = faulted ? { reason: "error", detail: faulted }
+          : !closed && readError && fromHost.reason === "done" ? { reason: "error", detail: String(readError?.code === "limit" ? readError?.message || "limit" : readError?.code ?? "error").slice(0, 40) }
+          : fromHost;
+        const lost = end.reason === "error";
+        closed = true;
+        ch.close();
+        // (an exit is reported only when the stream then ended cleanly)
+        if (exit && !lost) try { on.exit?.(exit); } catch { /* (the page's own fault) */ }
+        try { on.end?.(end); } catch { /* (the page's own fault) */ }
+      })();
+    },
+    input(data) {
+      const bytes = typeof data === "string" ? enc.encode(data) : data;
+      for (let i = 0; i < bytes.length; i += TERMINAL_IN_MAX) send(T_DATA, bytes.subarray(i, i + TERMINAL_IN_MAX));
+    },
+    resize(cols, rows) {
+      const n = (x: number) => Math.min(1000, Math.max(1, Math.round(Number.isFinite(x) ? x : 1)));
+      send(T_CTRL, enc.encode(JSON.stringify({ t: "resize", cols: n(cols), rows: n(rows) })));
+    },
+    close() {
+      if (!closed && !faulted) { try { st.close("cancel"); } catch { /* (already ended) */ } }
+      closed = true;
+      ch.close();
+    },
+  };
+}
+
 /** A files verb's refusal: its code (bad_form, not_found, exists, conflict, not_folder, is_folder, symlink, too_large,
  *  io; or closed, protocol here) and the host's detail (conflict's current entry, say). */
 export class HostFilesError extends Error {
