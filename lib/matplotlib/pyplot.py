@@ -1412,6 +1412,11 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
             # value for a colormap's own)
             own = type(cmap_obj).__call__ is not _Colormap.__call__
             bad = invalid if own else invalid | dropped
+            if own:
+                # (a finite value the norm masks, LogNorm's non-positive one, reaches matplotlib's colormap call as
+                # 1.0 under the mask, as a black-box run of Matplotlib 3.11.1 shows; NaN stays for non-finite input)
+                t = np.where(np.isfinite(vals) & np.isnan(t), 1.0, t)
+                bad = ~np.isfinite(vals)
             return np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha_now()), dtype=float).reshape(-1, 4)
         return face_now().copy()
 

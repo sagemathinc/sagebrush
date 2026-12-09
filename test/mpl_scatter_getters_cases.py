@@ -243,3 +243,19 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# a colormap's own call on a value the norm masks (LogNorm's non-positive one): finite data (1.0), not NaN
+from matplotlib.colors import LogNorm
+
+
+class ValueGray(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        a = np.asarray(X, dtype=float).ravel()
+        return np.array([[1.0, 0.0, 0.0, 1.0] if np.isnan(v) else [v, v, v, 1.0] for v in a])
+
+
+fig, ax = plt.subplots()
+ln1 = ax.scatter([1, float("nan"), 3], [1, 2, 3], c=[1, -1, 10], norm=LogNorm(), cmap=NanRed(["k"]))
+ln2 = ax.scatter([1, 2, 3, 4], [1, 2, 3, 4], c=[1, 0, 10, -2], norm=LogNorm(vmin=1, vmax=100),
+                 cmap=ValueGray(["k"]))
+fig.canvas.draw()
+print("colormap own call log masked", rows(ln1.get_facecolors()), rows(ln2.get_facecolors()))
