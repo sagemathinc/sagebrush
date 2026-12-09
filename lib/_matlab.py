@@ -7852,8 +7852,22 @@ def det_(x):
         return 1.0
     if M.dtype.kind == "c":
         return complex(np.linalg.det(M))
+    # (the engine's factors, this elimination's own: P's sign, then U's diagonal multiplied in order, as below; 0 at
+    # the first zero pivot, where the elimination stops)
+    f = _lu_engine(M, np.float64, stop=True, diag_only=True)
+    if f is not None:
+        diag, _perm, sign, info = f
+        if info:
+            return 0.0
+        d = 1.0 if sign > 0 else -1.0
+        for k in range(diag.shape[0]):
+            d = d * diag[k]
+        return float(d)
     # (LU with partial pivoting, the multipliers by the pivot's reciprocal,
-    # as LAPACK computes them: det(magic(3)) is -360 exactly)
+    # as LAPACK computes them: det(magic(3)) is -360 exactly; and, as dgetf2,
+    # by division for a pivot below the smallest normal number, sfmin, whose
+    # reciprocal overflows: det of a triangular A with a 1e-309 pivot is
+    # 1e-309, not 0 * Inf = NaN)
     U = M.astype(np.float64).copy()
     n = U.shape[0]
     d = 1.0
@@ -7865,7 +7879,10 @@ def det_(x):
             U[[k, p], :] = U[[p, k], :]
             d = -d
         if k + 1 < n:
-            l = U[k + 1:, k] * (1.0 / U[k, k])
+            if abs(U[k, k]) >= 2.2250738585072014e-308:
+                l = U[k + 1:, k] * (1.0 / U[k, k])
+            else:
+                l = U[k + 1:, k] / U[k, k]
             U[k + 1:, k + 1:] = U[k + 1:, k + 1:] - l.reshape((-1, 1)) * U[k, k + 1:].reshape((1, -1))
     for k in range(n):
         d = d * U[k, k]
@@ -8088,6 +8105,24 @@ def svd_(nargout, x, *args):
     return [_unmat(U), _unmat(S), _unmat(np.conj(Vh.T))]
 
 
+def _lu_engine(A, dt, divide=False, blocked=False, stop=False, diag_only=False):
+    """the engine's dense LU of a real double A (src/runtime/numpy_linalg.ts lu_factors) as (LU, perm, sign,
+    info), each caller's own elimination bit for bit: lu_'s (dgetf2's reciprocal rule), with `divide` every
+    multiplier by division (rcond's _lu_factors, eigs' _dense_lu), with `stop` done at the first zero pivot
+    (det, rcond, eigs).  With `blocked` (lu_ only), a square A from 256 rows on engine/nd's blocked dgetrf
+    (@sagebrush's ruling, Dec 8); with `diag_only`, LU is only U's diagonal (det).  None where the caller's
+    own Python runs: single, complex, an Inf or NaN, or fewer than 16 rows or columns (the engine audit's
+    crossover, Dec 8)"""
+    if dt is not np.float64 or min(A.shape) < 16:
+        return None
+    import _nplinalg
+    # (info -1: an Inf or NaN in A, seen as the engine copies it)
+    LU, perm, sign, info, _blocked = _nplinalg.lu_factors(A, divide, blocked, stop, diag_only)
+    if info < 0:
+        return None
+    return LU, perm.astype(np.intp), int(sign), int(info)
+
+
 @_bi("lu")
 def lu_(nargout, x, *args):
     """lu as documented for an m-by-n matrix, real or complex: Gaussian
@@ -8116,24 +8151,38 @@ def lu_(nargout, x, *args):
     sfmin = 1.1754943508222875e-38 if single else 2.2250738585072014e-308
     m, n = A.shape
     k = min(m, n)
-    U = np.array(A, dtype=dt)
-    L = np.zeros((m, k), dtype=dt)
-    perm = list(range(m))
-    for j in range(k):
-        p = int(np.argmax(np.abs(U[j:, j]))) + j
-        if p != j:
-            U[[j, p], :] = U[[p, j], :]
-            L[[j, p], :j] = L[[p, j], :j]
-            perm[j], perm[p] = perm[p], perm[j]
-        L[j, j] = 1.0
-        if U[j, j] != 0:
-            recip = abs(U[j, j]) >= sfmin
-            r = (np.ones(1, dtype=dt) / U[j, j])[0] if recip else None
-            for i in range(j + 1, m):
-                L[i, j] = U[i, j] * r if recip else U[i, j] / U[j, j]
-                U[i, j + 1:] = U[i, j + 1:] - L[i, j] * U[j, j + 1:]
-                U[i, j] = 0.0
-    U = U[:k, :]
+    f = _lu_engine(A, dt, blocked=True)
+    if f is not None:
+        # (the packed factors split as the elimination below leaves them: below an exactly zero pivot, U keeps
+        # its column's zeros, signed as they were, and L has +0)
+        LU, perm_a, _sign, _info = f
+        U = np.triu(LU[:k, :])
+        L = np.tril(LU[:, :k], -1)
+        for j in range(k):
+            if LU[j, j] == 0:
+                U[j + 1:, j] = LU[j + 1:k, j]
+                L[j + 1:, j] = 0.0
+        L[np.arange(k), np.arange(k)] = 1.0
+        perm = [int(i) for i in perm_a]
+    else:
+        U = np.array(A, dtype=dt)
+        L = np.zeros((m, k), dtype=dt)
+        perm = list(range(m))
+        for j in range(k):
+            p = int(np.argmax(np.abs(U[j:, j]))) + j
+            if p != j:
+                U[[j, p], :] = U[[p, j], :]
+                L[[j, p], :j] = L[[p, j], :j]
+                perm[j], perm[p] = perm[p], perm[j]
+            L[j, j] = 1.0
+            if U[j, j] != 0:
+                recip = abs(U[j, j]) >= sfmin
+                r = (np.ones(1, dtype=dt) / U[j, j])[0] if recip else None
+                for i in range(j + 1, m):
+                    L[i, j] = U[i, j] * r if recip else U[i, j] / U[j, j]
+                    U[i, j + 1:] = U[i, j + 1:] - L[i, j] * U[j, j + 1:]
+                    U[i, j] = 0.0
+        U = U[:k, :]
     if nargout <= 1:
         Y = np.zeros((m, n), dtype=dt)
         Y[:k, :] = U

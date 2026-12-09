@@ -4,6 +4,7 @@ import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
   isinstance, getattr, getattrOpt, NO_ATTR, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
+  raiseNameError,
 } from "./object";
 import * as O from "./ops";
 import { takeCtrlC } from "./interrupt";
@@ -907,11 +908,11 @@ define("input", () => raise(T.EOFError, "EOF when reading a line"));
 export function gname(name: string): any {
   const v = builtins[name];
   if (v !== undefined && Object.prototype.hasOwnProperty.call(builtins, name)) return v;
-  raise(T.NameError, `name '${name}' is not defined`);
+  raiseNameError(name, `name '${name}' is not defined`);
 }
 export function unboundLocal(name: string): never {
   raise(T.UnboundLocalError, `cannot access local variable '${name}' where it is not associated with a value`);
 }
 export function unboundFree(name: string): never {
-  raise(T.NameError, `cannot access free variable '${name}' where it is not associated with a value in enclosing scope`);
+  raiseNameError(name, `cannot access free variable '${name}' where it is not associated with a value in enclosing scope`);
 }

@@ -314,6 +314,39 @@ export function ndLu(A: Float64Array, n: number, B: Float64Array | null, r: numb
   return { diag, sign, x, singular: code === 2 };
 }
 
+/** engine/nd's blocked LU of the n x n A (row-major), as LAPACK's dgetrf: the packed factors (row-major: L's
+ *  multipliers below the diagonal, U on and above), the row order (perm[i]: A's row now at row i) and the
+ *  permutation's sign; null where A has an Inf or NaN. Only when useNd(). */
+export function ndLuFactors(A: Float64Array, n: number): { lu: Float64Array; perm: number[]; sign: number; singular: boolean } | null {
+  // (as ndLu, with no right-hand side: the factors are read back from A's place in the arena)
+  live();
+  const SCRATCH = ex!.nd_info(0);
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const desc = base, lo = desc + 64;
+  const wl = n * n + SCRATCH;
+  const a = lo, b = up(a + 8 * n * n), ipiv = up(b + 8), work = up(ipiv + 4 * n), report = up(work + 8 * wl), hi = report + 32;
+  reserve(hi);
+  const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = 0; j < n; j++) f64[p + i + j * n] = A[i * n + j];
+  u32.set([a, b, ipiv, work, report, n, 0, Math.max(n, 1), Math.max(n, 1), wl, lo, hi, 1], desc / 4);
+  if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused a solve layout");
+  const code = u32[report / 4];
+  if (code === 3) return null;
+  const lu = new Float64Array(n * n);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = 0; j < n; j++) lu[i * n + j] = f64[p + i + j * n];
+  // (the pivots are 0-based: row k was interchanged with row ipiv[k])
+  const perm = Array.from({ length: n }, (_, i) => i);
+  let sign = 1;
+  for (let k = 0; k < n; k++) {
+    const q = u32[ipiv / 4 + k];
+    if (q !== k) {
+      [perm[k], perm[q]] = [perm[q], perm[k]];
+      sign = -sign;
+    }
+  }
+  return { lu, perm, sign, singular: code === 2 };
+}
+
 /** X = A \ B as MATLAB's mldivide, by nd_solve's MATLAB mode (engine/nd/src/solve.rs, numerics P2b-2): the
  *  structure pass (diagonal, triangular, symmetric with a positive diagonal and n >= 17: Cholesky, as MATLAB
  *  chooses, else LU), then rcond from the factors (dgecon, dtrcon, dpocon). A is n x n and B n x r, row-major. `code`: 1 solved, 2 singular (an
