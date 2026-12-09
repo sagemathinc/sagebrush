@@ -72,6 +72,11 @@ case("labels-strings", lambda: pd.qcut(data, 3, labels=["a", "b", "c"]))
 case("labels-ints", lambda: pd.qcut(data, 2, labels=[20, 10]))
 case("labels-floats", lambda: pd.qcut(data, 2, labels=[0.5, 1.5]).categories)
 case("labels-array", lambda: parts(pd.qcut(data, 2, labels=np.array([7, 8]))))
+# (an object array's items are looked up in the categories inferred from them: 2**53 + 1 isn't found)
+case("labels-object-rounded", lambda: parts(pd.qcut([0, 1, 2, 3], 2, labels=np.array([2**53 + 1, 1.5], dtype=object))))
+case("labels-object-rounded-last", lambda: parts(pd.qcut([0, 1, 2, 3], 2, labels=np.array([1.5, 2**53 + 1], dtype=object))))
+case("labels-object-mixed", lambda: parts(pd.qcut([0, 1, 2, 3], 2, labels=np.array([1, 2.5], dtype=object))))
+case("labels-object-bool", lambda: parts(pd.qcut([0, 1, 2, 3], 2, labels=np.array([True, 2], dtype=object))))
 case("labels-index", lambda: parts(pd.qcut(data, 2, labels=pd.Index(["x", "y"]))))
 case("labels-tuple", lambda: parts(pd.qcut(data, 2, labels=("x", "y"))))
 case("labels-retbins", lambda: pd.qcut(data, 2, labels=["x", "y"], retbins=True))
@@ -129,9 +134,33 @@ case("bad-labels-true", lambda: pd.qcut(data, 2, labels=True))
 case("bad-labels-str", lambda: pd.qcut(data, 2, labels="ab"))
 case("bad-labels-count", lambda: pd.qcut(data, 3, labels=["a", "b"]))
 case("bad-labels-dup", lambda: pd.qcut(data, 2, labels=["a", "a"]))
+case("bad-labels-0d", lambda: pd.qcut(data, 2, labels=np.array(3)))
+# (one NaN object twice is a duplicate label; Sagebrush's floats have no identity, so two float("nan") are too)
+case("bad-labels-nan", lambda: pd.qcut(data, 2, labels=[np.nan, np.nan]))
+case("bad-labels-nan-count", lambda: pd.qcut(data, 3, labels=[np.nan, np.nan]))
+case("bad-labels-nan-object", lambda: pd.qcut(data, 2, labels=np.array([np.nan, np.nan], dtype=object)))
+case("bad-labels-nan-object-count", lambda: pd.qcut(data, 3, labels=np.array([np.nan, np.nan], dtype=object)))
+case("bad-labels-nan-array", lambda: pd.qcut(data, 2, labels=np.array([np.nan, np.nan])))
+case("bad-labels-none", lambda: pd.qcut(data, 2, labels=[None, "a"]))
+case("bad-labels-2d", lambda: pd.qcut(data, 2, labels=np.array([[0, 1], [2, 3]])))
+case("bad-labels-2d-empty", lambda: pd.qcut(data, 2, labels=np.zeros((0, 2))))
+
+
+class NeFloat(float):
+    __ne__ = lambda self, other: True
+
+
+class UnhashableFloat(float):
+    __hash__ = None
+
+
+case("bad-labels-dup-ne", lambda: pd.qcut(data, 2, labels=[NeFloat(1.0), 1.0]))
+case("bad-labels-unhashable", lambda: pd.qcut(data, 2, labels=[UnhashableFloat("nan"), 1.0]))
+case("bad-labels-nested", lambda: pd.qcut(data, 2, labels=[[0, 1], [2, 3]]))
 case("bad-q-zero", lambda: pd.qcut(data, 0))
 case("bad-q-float", lambda: pd.qcut(data, 2.0))
 case("bad-q-str", lambda: pd.qcut(data, "4"))
+case("bad-q-0d", lambda: pd.qcut(data, np.array(2)))
 case("bad-q-bool", lambda: pd.qcut(data, True))
 case("bad-quantile-range", lambda: pd.qcut(data, [-0.1, 0.5, 1]))
 case("bad-quantile-nan", lambda: pd.qcut(data, [0, np.nan, 1]))
