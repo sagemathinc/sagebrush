@@ -58,3 +58,13 @@ case("df.mean-axis1-no-rows", lambda: pd.DataFrame({"a": []}, dtype="int64").mea
 case("df.mean-axis1-pairwise", lambda: pd.DataFrame({"c%d" % k: [1e16 if k == 0 else -1e16 if k == 11 else 1.0]
                                                      for k in range(12)}).mean(axis=1))
 case("df.mean-axis1-named-index", lambda: pd.DataFrame({"a": [1.0, 3.0]}, index=pd.Index([5, 6], name="k")).mean(axis=1))
+# (each dtype's columns summed together, in the order of the dtype's first column; several rows left to right)
+case("df.mean-axis1-cancel-2rows", lambda: pd.DataFrame([[1e16] + [1.0] * 10 + [-1e16]] * 2).mean(axis=1))
+case("df.mean-axis1-float32-bool", lambda: pd.DataFrame({"a": np.array([3e38], dtype="float32"),
+                                                         "b": np.array([3e38], dtype="float32"), "c": [True]}).mean(axis=1))
+case("df.mean-axis1-int-bool", lambda: pd.DataFrame({"a": [2 ** 53], "b": [True], "c": [-2 ** 53]}).mean(axis=1))
+case("df.mean-axis1-float-int-float", lambda: pd.DataFrame({"x": [float(2 ** 53)] * 2, "a": [1] * 2,
+                                                            "c": [-float(2 ** 53)] * 2}).mean(axis=1))
+case("df.mean-axis1-no-rows-float32", lambda: pd.DataFrame({"a": np.array([], dtype="float32")}).mean(axis=1))
+case("df.mean-axis1-skipna-None", lambda: pd.DataFrame([[np.nan, 3.0]]).mean(axis=1, skipna=None))
+case("df.mean-axis-ndarray", lambda: pd.DataFrame([[1, 3]]).mean(axis=np.array([1])))

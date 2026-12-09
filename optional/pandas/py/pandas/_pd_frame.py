@@ -539,32 +539,56 @@ class DataFrame(object):
     # --- reductions --------------------------------------------------------
 
     def _pd_mean_rows(self, skipna, numeric_only):
-        """mean(axis=1) of int, float and bool columns, as pandas 3.1.0 (measured on the oracle): each row's values
-        in the frame's common dtype (float32 when that is float32, else float64), missing ones skipped unless
-        skipna=False, summed along the row with NumPy's (pairwise) sum, as pandas' nanops; a row with no values NaN."""
+        """mean(axis=1) of int, float and bool columns, as pandas 3.1.0 (measured on the oracle, black box): the
+        result is float32 when NumPy's result_type of the columns' dtypes is float32, else float64 (and float64
+        with no rows); the columns are summed in that dtype group by group, one group per dtype in the order of
+        its first column: within a group, a single row by NumPy's pairwise sum, several rows left to right; then
+        the groups' sums left to right. Missing values count as 0 and are not counted unless skipna=False; a
+        row with no values is NaN."""
+        if not isinstance(skipna, (bool, np.bool_)):
+            raise ValueError('For argument "skipna" expected type bool, received type %s.' % type(skipna).__name__)
         keep = [c for c in self._pd_cols
                 if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
         if any(not (c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool") for c in keep):
             raise _unsupported("DataFrame.mean(axis=1) of a non-numeric column")
-        d = "float32" if keep and _common_dtype(keep) == "float32" else "float64"
         n = len(self)
+        d = "float32" if n and keep and str(np.result_type(*[c.dtype for c in keep])) == "float32" else "float64"
         if not keep:
-            out = np.full(n, float("nan"), dtype=d)
-        else:
-            a = np.ascontiguousarray(np.stack([c._pd_values.astype(d) for c in keep], axis=1))
-            miss = a != a
-            if skipna:
-                a[miss] = 0.0
-                cnt = (~miss).sum(axis=1).astype(d)
+            return Series._pd_new(Column(d, np.full(n, float("nan"), dtype=d)), self._pd_index.copy())
+        groups = {}
+        for c in keep:
+            groups.setdefault(c.dtype, []).append(c._pd_values.astype(d))
+        total = None
+        cnt = np.zeros(n, dtype=d)
+        for vals in groups.values():
+            for v in vals:
+                miss = v != v
+                if skipna:
+                    v[miss] = 0.0
+                cnt = cnt + (~miss).astype(d)
+            if n == 1:
+                part = np.array([np.array([v[0] for v in vals], dtype=d).sum()], dtype=d)
             else:
-                cnt = np.full(n, float(len(keep)), dtype=d)
-            none = cnt == 0
-            cnt[none] = 1.0
-            out = (a.sum(axis=1) / cnt).astype(d)
-            out[none] = float("nan")
+                part = vals[0]
+                for v in vals[1:]:
+                    part = part + v
+            total = part if total is None else total + part
+        if not skipna:
+            cnt = np.full(n, float(len(keep)), dtype=d)
+        none = cnt == 0
+        cnt[none] = 1.0
+        out = (total / cnt).astype(d)
+        out[none] = float("nan")
         return Series._pd_new(Column(d, out), self._pd_index.copy())
 
     def _pd_reduce(self, op, axis, skipna, numeric_only, kwargs, min_count=0):
+        try:
+            hash(axis)
+        except TypeError:
+            # (pandas looks the axis up in a dict: CPython's message)
+            t = type(axis)
+            t = t.__name__ if t.__module__ == "builtins" else "%s.%s" % (t.__module__, t.__name__)
+            raise TypeError("cannot use '%s' as a dict key (unhashable type: '%s')" % (t, t)) from None
         if op == "mean" and axis in (1, "columns") and not kwargs:
             return self._pd_mean_rows(skipna, numeric_only)
         R.check_args("DataFrame.%s" % op, axis, kwargs, min_count)

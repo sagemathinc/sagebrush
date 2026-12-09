@@ -310,3 +310,28 @@ k
 5    1.0
 6    3.0
 dtype: float64
+== df.mean-axis1-cancel-2rows
+
+0    0.0
+1    0.0
+dtype: float64
+== df.mean-axis1-float32-bool
+
+0    inf
+dtype: float32
+== df.mean-axis1-int-bool
+
+0    0.333333
+dtype: float64
+== df.mean-axis1-float-int-float
+
+0    0.333333
+1    0.333333
+dtype: float64
+== df.mean-axis1-no-rows-float32
+
+Series([], dtype: float64)
+== df.mean-axis1-skipna-None
+!! ValueError: For argument "skipna" expected type bool, received type NoneType.
+== df.mean-axis-ndarray
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
