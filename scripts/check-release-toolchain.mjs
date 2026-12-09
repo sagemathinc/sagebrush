@@ -94,7 +94,6 @@ export const REVIEWED = {
   "packages/sagebrush-board/build.mjs": "bundles with the lockfile's tsc",
   "scripts/flake-quarantine.mjs": "flake-quarantine.yml: reads retry records, job logs and issues through gh api, and writes issues and test/quarantine.json's branch and pull request; runs nothing it reads (records and logs are parsed as text)",
   "scripts/native-packages.mjs": "stages the native platform packages from addons this run built (native-addons' artifact), writes the pins and optional dependencies, and with --publish runs npm view and npm publish --provenance on them",
-  "web/cloud/deploy/dev-rollback.mjs": "cloud-dev-rollback.yml record (report): GETs of DEV's /api/version or the keys Worker's /healthz, the job summary, and one comment on the open auto-dev issue (issue.mjs note, never a new issue); its roll subcommand runs only in the rollback job, which can't write to the repository; runs and fetches no code",
 };
 // steps and repo shell scripts outside the grammar, reviewed, by reviewKey (the shell line, the working directory and
 // the exact text): what each runs
@@ -171,6 +170,9 @@ export const STEP_REVIEWED = {
     "the cloud-dev.yml keys-dev, the health check: node deploy/keys-dev.mjs health (GETs of the keys Worker's /healthz, no credential), writing $RUNNER_TEMP/keys/health.json",
   "1c8b860a5894c73c920c1b1ce39f2958982fbf3098be88f6477213dcf0a14e30":
     "the cloud-dev.yml keys-dev, the report: mkdir under $RUNNER_TEMP, node deploy/keys-dev.mjs report (the summary to $GITHUB_STEP_SUMMARY; on a failure, a comment on the open auto-dev issue, never a new one)",
+  // (cloud-dev-rollback.yml record: no environment and no secret; issues: write only for one comment)
+  "9d88ee029ec2a3cbc606e48e32f3f7a496af4b3edaf608e6775c554d9cd6c2e1":
+    "the cloud-dev-rollback.yml record: node deploy/dev-rollback.mjs report (GETs of DEV's /api/version or the keys Worker's /healthz, the summary to $GITHUB_STEP_SUMMARY, one comment on the open auto-dev issue, never a new one; runs and fetches no code)",
   "0b74c48bad13141c9dc9f85d0b1705bde1c5e6d65ac1ff8d33356834f161738c":
     "the cloud-prod.yml deploy, the artifact: echo to $RUNNER_TEMP/step, node deploy/check-artifact.mjs",
   "86730545901bccfc706c762ae05df1224b55f614fb4d59b519d04000b258938d":
