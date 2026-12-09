@@ -86,10 +86,11 @@ class Text:
         self._visible = bool(visible)
 
     @classmethod
-    def _bound(cls, get, set_):
-        # (a text another artist owns: get() and set_(s) its string there, as a legend's entry)
+    def _bound(cls, get, set_, own=()):
+        # (a text another artist owns: get() and set_(s) its string there, as a legend's entry; own, the properties
+        # it keeps itself, which the owner draws it with: a legend title's fontsize)
         t = cls()
-        t._get, t._set = get, set_
+        t._get, t._set, t._owns = get, set_, frozenset(own)
         return t
 
     def get_text(self):
@@ -105,7 +106,7 @@ class Text:
             self._text = s
 
     def _own(self, what):
-        if self._get is not None:
+        if self._get is not None and what not in self.__dict__.get("_owns", ()):
             raise NotImplementedError("set_%s of a legend's, a title's or an axis label's text is not in Sagebrush yet"
                                       % what)
 
