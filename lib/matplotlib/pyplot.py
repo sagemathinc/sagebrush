@@ -907,15 +907,16 @@ def _color_alpha_pair(c):
 
 def _pair_rgba(c):
     """a (color, alpha) pair as matplotlib's to_rgba_array reads it: the color's RGBA with that alpha, None for 'none'
-    (no color); the color itself a pair (its alpha replaced) when the outer alpha is a real number, as matplotlib's"""
+    (no color); the color itself a pair (its alpha replaced) when the outer alpha is a real number, as matplotlib's (a
+    'none' in it then transparent black, a color)"""
     from numbers import Real
     color, a = c
+    if isinstance(color, str) and color.lower() == "none":
+        return None
     if _color_alpha_pair(color):
         if not isinstance(a, Real) or _color_alpha_pair(color[0]):
             raise ValueError("Invalid RGBA argument: %r" % (c,))
         color = color[0]
-    if isinstance(color, str) and color.lower() == "none":
-        return None
     return _to_rgba(color, float(a))
 
 
@@ -1384,13 +1385,15 @@ def _unfilled(marker):
     return False
 
 
-def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker, plotnonfinite=False):
+def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker, plotnonfinite=False,
+                     edge_masked=False):
     """matplotlib's PathCollection getters on what scatter returns (as matplotlib reports them once drawn): the
     offsets as given (float, n x 2), the sizes as given (36.0 by default), the mapped values (None when colors were
     given), and the face and edge colors as RGBA rows (one for a single color, none for 'none'). Colors given are read
     when the points are made (a list changed later, or a 'C0' under another cycle, doesn't change them); mapped values
     through the norm and colormap as they are when read, a point left out (a value, position or size not finite) the
-    transparent "bad" color"""
+    transparent "bad" color; edge_masked: the edge colors one per point, a point left out (its position or size not
+    finite, or its mapped value unless plotnonfinite) transparent black there"""
     import copy
     import math
     import numpy as np
@@ -1455,6 +1458,30 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
             bad = invalid if own else invalid | dropped
             return np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha_now()), dtype=float).reshape(-1, 4)
         return face_now().copy()
+
+    if edge_now is not None and edge_masked:
+        def finite(v):
+            try:
+                return math.isfinite(float(v))
+            except (TypeError, ValueError):
+                return True
+        left_out = [not (finite(x) and finite(y)) for x, y in xy]
+        if s is not None and hasattr(s, "__len__") and len(s) == len(xy):
+            left_out = [d or not finite(v) for d, v in zip(left_out, list(s))]
+        if values is not None and not plotnonfinite:
+            vals_e = np.asarray(values, dtype=float).ravel()
+            if vals_e.size == len(xy):
+                left_out = [d or not math.isfinite(v) for d, v in zip(left_out, vals_e.tolist())]
+        edge_given = edge_now
+
+        def edge_now():
+            rows = edge_given()
+            if len(rows) == len(left_out) and any(left_out):
+                rows = rows.copy()
+                rows[np.array(left_out, dtype=bool), :3] = 0.0
+                if alpha_now() is None:
+                    rows[np.array(left_out, dtype=bool), 3] = 0.0
+            return rows
 
     def edge():
         if edge_now is None:
@@ -2289,9 +2316,13 @@ class Axes:
         colors = clim = None
         # (the edges the getters report: color= when no edgecolors= is given, as matplotlib's; a (color, alpha) pair
         # for two points read as two colors there)
+        # (an unfilled marker's edges are its face color: the pair one color there, as matplotlib's)
         edge_spec = _pair_edges(edgecolors, n)
-        if edgecolors is None and c is None and n == 2 and _color_alpha_pair(color):
+        if edgecolors is None and c is None and n == 2 and _color_alpha_pair(color) and not _unfilled(marker):
             edge_spec = _pair_edges(color, n)
+        # (those two colors are masked as the points are, as matplotlib's _combine_masks: a point left out
+        # transparent black)
+        edge_masked = edge_spec is not edgecolors and edge_spec is not color
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
@@ -2384,7 +2415,7 @@ class Axes:
             specs = self._style.get("_cycle_specs")
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
         _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edge_spec, marker,
-                         bool(kw.get("plotnonfinite", False)))
+                         bool(kw.get("plotnonfinite", False)), edge_masked)
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
