@@ -70,6 +70,16 @@ try {
   ok(byName.good?.ok === true && byName.bad?.ok === false && rep.jobs.length === 2, "each job run is in the report with its own result");
   ok(rep?.jobs.every((j) => typeof j.seconds === "number" && j.seconds >= 0 && j.combo === null && j.index === 0), "each job run has its seconds, and no combination without a matrix (its number is 0)");
   ok(!existsSync(out + ".tmp"), "the report is written whole and renamed: no temporary file is left");
+  // (with job markers, a failed run names its failing step inside its own markers, the passing run nothing extra; the
+  //  failing step here is the first, and a later step's passing output follows it)
+  const mk = scratch("name: t\non: push\njobs:\n  good:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo fine\n  bad:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: the failing one\n        run: exit 3\n      - name: after\n        if: always()\n        run: echo all passed\n");
+  const m = run(mk, join(mk, "scripts", "ci-local.py"), ["--keep-going"], { CI_LOCAL_JOB_MARKERS: "1" });
+  const sect = (j) => { const t = m.stdout; const a = t.indexOf(`::ci-local-job:: start ${j} 0`), b = t.indexOf(`::ci-local-job:: end ${j} 0`); return a >= 0 && b > a ? t.slice(a, b) : ""; };
+  const lastOf = (j) => sect(j).trim().split("\n").pop();
+  ok(m.status === 1 && /^ci-local: bad: FAILED \(3\): the failing one$/.test(lastOf("bad") ?? ""), `a failed run's last line inside its markers names its failing step (${JSON.stringify(lastOf("bad"))})`);
+  ok(sect("good") && !/ci-local: good:/.test(sect("good")), "a passing run gets no such line");
+  const plain = run(mk, join(mk, "scripts", "ci-local.py"), ["--keep-going"]);
+  ok(!/ci-local: bad: FAILED/.test(plain.stdout), "without markers the output is as before");
   // (an include that is a literal list, and an exclude, are still refused, not guessed at)
   const lit = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        include: [{a: 1}]\n    steps:\n      - run: echo ${{ matrix.a }}\n");
   const l = run(lit, join(lit, "scripts", "ci-local.py"), ["--list"]);

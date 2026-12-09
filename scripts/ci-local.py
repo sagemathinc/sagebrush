@@ -1117,6 +1117,12 @@ def main():
                     print(f"::ci-local-job:: start {n} {index}", flush=True)
                 ok, secs, notes = run_job(n, jobs[n], combo, args, state, index, len(combos))
                 if markers:
+                    # (a failed run names its failing step inside its own markers, so a scheduler keeping the run's last
+                    #  lines has it even when that step's output ended long before (ci/pretest's tails: web-runner on
+                    #  run 2626-mxgnwlw9 showed only a passing step); the report after the last job is never kept)
+                    step = next((x for x in reversed(notes) if str(x).startswith("FAILED")), None) if not ok else None
+                    if step:
+                        print(f"ci-local: {n}: {step}", flush=True)
                     print(f"::ci-local-job:: end {n} {index} {'ok' if ok else 'fail'}", flush=True)
                 report.append((n, combo, ok, secs, notes, index))
                 if not ok:
