@@ -155,7 +155,8 @@ const bound = async (fleet) => (await all("SELECT account FROM fleet_accounts WH
   const s = await signerRow(shareDb, {});
   ok((await gate("/api/fleet/v1/session", { headers: { cookie: `${s.cookie}; ${s.cookie}` } })).status === 401, "S2: two signer cookies: 401 on the fleet's routes too");
   for (const path of [`/api/fleet/v1/hosts/${core.newId()}/grants`, "/api/fleet/v1/host/lease", "/api/fleet/v1/host/chain", "/api/fleet/v1/host/pair", "/api/fleet/v1/host/pair/result", "/api/fleet/v1/host/grant"]) {
-    for (const method of ["GET", "POST"]) {
+    // (a host's grants: GET is outside the table; POST is in it, the keys page's grant, served by postGrant)
+    for (const method of path.endsWith("/grants") ? ["GET"] : ["GET", "POST"]) {
       const r = await gate(path, { method, headers: { cookie: s.cookie, ...SIGNER_POST }, ...(method === "POST" ? { body: "{}" } : {}) });
       ok(r.status === 404 && (await jsonOf(r))?.error === "not found", `G2: SignerGate ${method} ${path}: 404`, r.status);
     }
@@ -197,8 +198,10 @@ await site.dispose();
 // router could take; and with the fleet's own gate cut out (a mutant), it still does
 {
   const allow = await allowTable();
-  const writes = allow.SIGNER_ROUTES.filter((r) => r.signedWrite === true);
-  ok(JSON.stringify(writes.map((r) => `${r.method} ${r.path}`)) === JSON.stringify(["POST /api/fleet/v1/chain", "POST /api/fleet/v1/pairings/approve"]), "I0: the table marks exactly the two signed writes");
+  const writes0 = allow.SIGNER_ROUTES.filter((r) => r.signedWrite === true);
+  ok(JSON.stringify(writes0.map((r) => `${r.method} ${r.path}`)) === JSON.stringify(["POST /api/fleet/v1/chain", "POST /api/fleet/v1/pairings/approve", "POST /api/fleet/v1/hosts/{host}/grants"]), "I0: the table marks exactly the three signed writes");
+  // (a "{host}" segment, sent as a fleet id; the public refusal errs wide, so any segment there is refused too: I1b)
+  const writes = writes0.map((r) => ({ ...r, path: r.path.replace("{host}", core.newId()) }));
   const spellings = (path) => [path, `${path}?x`, `${path}?x=1&y`, `${path}/`, `${path}//`, path.replace("/v1/", "/v1/./"), path.replace("/fleet/", "/fleet/x/../"), path.replace("/api/", "/api//"),
     path.replace(/\/([a-z])([a-z]*)$/, (_, a, b) => `/%${a.charCodeAt(0).toString(16)}${b}`), path.toUpperCase()];
   for (const [what, script] of [["index.ts", siteBundle(SITE_INDEX)], ["index.ts with the fleet's own gate cut out", siteBundle(SITE_INDEX, { openGate: true })]]) {
@@ -215,6 +218,10 @@ await site.dispose();
       for (const r of writes) for (const path of spellings(r.path)) {
         const res = await real.pub(path, { method: "POST", body: "x".repeat(200_000), headers: { cookie: `${APP_COOKIE}=${app.token}`, origin: APP_ORIGIN, "x-fleet-expect-account": app.account, "x-fleet-expect-reauth-ms": "1" } });
         ok(res.status === 403 && (await jsonOf(res))?.error === "signer_required", `I1 (${what}): public POST ${path}: 403 signer_required`, res.status);
+      }
+      for (const seg of ["x", "X/../y", "%41", "a%2Fb", "a%2F%2Fb"]) {
+        const res = await real.pub(`/api/fleet/v1/hosts/${seg}/grants`, { method: "POST", body: "{}", headers: { cookie: `${APP_COOKIE}=${app.token}`, origin: APP_ORIGIN } });
+        ok(res.status === 403 && (await jsonOf(res))?.error === "signer_required", `I1b (${what}): public POST /api/fleet/v1/hosts/${seg}/grants (not an id): 403 signer_required`, res.status);
       }
       const chainOk = await real.pub("/api/fleet/v1/chain", { method: "POST", body: g.bytes, headers: { cookie: `${APP_COOKIE}=${app.token}`, origin: APP_ORIGIN } });
       ok(chainOk.status === 403 && (await jsonOf(chainOk))?.error === "signer_required", `I1 (${what}): a valid genesis, public: signer_required`);
@@ -233,6 +240,8 @@ await site.dispose();
       const viaGate = await real.gate("/api/fleet/v1/chain", { method: "POST", body: sgen.bytes, headers: { cookie: sg.cookie, ...SIGNER_POST, "x-fleet-expect-account": sg.account, "x-fleet-expect-reauth-ms": String(reauthMs) } });
       ok(viaGate.status === 200, `I2 (${what}): the entry's SignerGate appends a fresh signer session's genesis`, viaGate.status);
       ok((await jsonOf(await real.gate("/api/fleet/v1/pairings/approve", { method: "POST", body: "{}", headers: { cookie: sg.cookie, ...SIGNER_POST } })))?.error === "bad_form", `I2 (${what}): and its approve reaches the handler (bad_form)`);
+      const gr = await jsonOf(await real.gate(`/api/fleet/v1/hosts/${core.newId()}/grants`, { method: "POST", body: "{}", headers: { cookie: sg.cookie, ...SIGNER_POST, "x-fleet-expect-account": sg.account, "x-fleet-expect-reauth-ms": String(reauthMs) } }));
+      ok(gr?.error === "bad_form", `I2 (${what}): and a host's grant reaches its handler (bad_form)`, gr);
     } finally { await real.dispose(); }
   }
   // I4: the deployed entries, prod.ts and dev.ts, refuse first too, before sync's and their other handlers: shown with
