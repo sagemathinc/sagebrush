@@ -190,6 +190,25 @@ def _trunc(e):
     return e if math.isinf(e) else _signed(float(math.trunc(e)), e)
 
 
+# (a vector this long runs exp and log on the runtime's kernels, kernels.py: the same values)
+KERNEL_MIN = 256
+
+
+def _kernels_on():
+    from .kernels import ON
+    return ON
+
+
+def _kernel_scratch(n):
+    from .kernels import scratch
+    return scratch(n)
+
+
+def _kernel_unary(op, xs):
+    from .kernels import unary
+    return unary(op, xs)
+
+
 def _map(f, e):
     if e is None:
         return None
@@ -212,10 +231,11 @@ def _one(name):
             # (trunc() with no argument: R 4.5.3 says the missing value is not numeric)
             raise RError(NONNUM, call)
         x = _values(args[0][1], call, name)
-        with mem.reserve(len(x.data), "double", *_copy(x)):
+        fast = name == "exp" and len(x.data) >= KERNEL_MIN and _kernels_on()
+        with mem.reserve(len(x.data), "double", *_copy(x), *(_kernel_scratch(len(x.data)) if fast else ())):
             xs = _floats(x)
-            out = [_map(f, e) for e in xs]
-            if _nan_produced(out, xs):
+            out, made = _kernel_unary("exp", xs) if fast else ([_map(f, e) for e in xs], None)
+            if made if made is not None else _nan_produced(out, xs):
                 sess.warn("NaNs produced", call if own_call else None)
             return RVector("double", out, dict(x.attrs) if x.attrs else None)
     return run
@@ -239,10 +259,11 @@ def log(sess, call, args):
     base = _arg(args, "base")
     x = _values(x, call, "log")
     if base is None:
-        with mem.reserve(len(x.data), "double", *_copy(x)):
+        fast = len(x.data) >= KERNEL_MIN and _kernels_on()
+        with mem.reserve(len(x.data), "double", *_copy(x), *(_kernel_scratch(len(x.data)) if fast else ())):
             xs = _floats(x)
-            out = [_map(_lg, e) for e in xs]
-            if _nan_produced(out, xs):
+            out, made = _kernel_unary("log", xs) if fast else ([_map(_lg, e) for e in xs], None)
+            if made if made is not None else _nan_produced(out, xs):
                 sess.warn("NaNs produced", call)
             return RVector("double", out, dict(x.attrs) if x.attrs else None)
     base = _values(base, call, "log")

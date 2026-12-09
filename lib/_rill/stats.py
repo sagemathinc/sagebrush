@@ -317,7 +317,7 @@ def _quantiles(sess, x, probs, na_rm, t, call, what="quantile"):
         raise RError("missing values and NaN's not allowed if 'na.rm' is FALSE", call)
     if not x:
         return [None if p is None else (None if p == p else p) for p in probs]
-    xs = sorted(x)
+    xs = _sorted_numbers(x)
     return [_quantile1(xs, p, t) for p in probs]
 
 
@@ -353,7 +353,8 @@ def quantile(sess, call, args):
     if x.type == "complex":
         raise NotSupported("quantile() of complex numbers")
     rtype = "character" if x.type == "character" else "double"
-    with mem.reserve(len(probs), rtype, (len(x.data), rtype), *([(len(probs), "character")] if names else [])):
+    with mem.reserve(len(probs), rtype, (len(x.data), rtype), *([(len(probs), "character")] if names else []),
+                     *(_kernel_scratch(len(x.data)) if rtype == "double" else [])):
         attrs = {"names": RVector("character", [pct_name(p, int(digits)) for p in probs])} if names and probs else None
         if x.type == "character":
             from .collate import key
@@ -365,12 +366,35 @@ def quantile(sess, call, args):
 
 # ---------------------------------------------------------------- median
 
+# (this many numbers sort on the runtime's stable argsort, kernels.py: the same order as sorted())
+KERNEL_MIN = 256
+
+
+def _kernels_on():
+    from .kernels import ON
+    return ON
+
+
+def _sorted_numbers(vals):
+    if len(vals) < KERNEL_MIN or not _kernels_on():
+        return sorted(vals)
+    from .kernels import stable_sorted
+    return stable_sorted(vals)
+
+
+def _kernel_scratch(n):
+    if n < KERNEL_MIN or not _kernels_on():
+        return []
+    from .kernels import scratch
+    return scratch(n)
+
+
 def _median_values(vals, typ):
     """The median of non-missing values (floats or the type's own elements) as (type, element)."""
     n = len(vals)
     if n == 0:
         return typ, None
-    xs = sorted(vals)
+    xs = _sorted_numbers(vals)
     half = (n + 1) // 2
     if n % 2:
         return typ, xs[half - 1]
@@ -395,7 +419,7 @@ def median(sess, call, args):
         return _median_other(sess, x, na_rm)
     if x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}:
         raise NotSupported("median() of a value with attributes")
-    with mem.reserve(1, "double", (len(x.data), "double")):
+    with mem.reserve(1, "double", (len(x.data), "double"), *_kernel_scratch(len(x.data))):
         data = x.data
         if na_rm:
             data = [e for e in data if not _missing(e)]

@@ -770,8 +770,32 @@ def _order_of(x, decreasing, skey):
     key = _sort_key(x.type, skey)
     good = [k for k, e in enumerate(x.data) if not _is_na(e)]
     bad = [k for k, e in enumerate(x.data) if _is_na(e)]
+    if len(good) >= KERNEL_MIN and x.type in ("double", "integer", "logical") and _kernels_on():
+        # (numbers, many: the runtime's stable argsort, the same order, kernels.py)
+        from .kernels import stable_order
+        if not bad:
+            return stable_order(x.data, decreasing), bad
+        good = [good[k] for k in stable_order([x.data[k] for k in good], decreasing)]
+        return good, bad
     good.sort(key=lambda k: key(x.data[k]), reverse=decreasing)
     return good, bad
+
+
+# (a sort of this many numbers runs on the runtime's argsort, kernels.py; its scratch, _kernel_scratch, reserved)
+KERNEL_MIN = 256
+
+
+def _kernels_on():
+    from .kernels import ON
+    return ON
+
+
+def _kernel_scratch(x, n):
+    """The kernel's scratch for sorting x's n elements: none unless it will run (n at KERNEL_MIN or more numbers)."""
+    if n < KERNEL_MIN or x.type not in ("double", "integer", "logical") or not _kernels_on():
+        return []
+    from .kernels import scratch
+    return scratch(n)
 
 
 def sort(sess, call, args):
@@ -803,7 +827,7 @@ def sort(sess, call, args):
     # without building anything), and a factor's levels and class.  The result's names are x's own strings in a new
     # order, a slot each: sort(rep(c(v = NA), 1400000)) holds 40 bytes an element, measured with tracemalloc)
     keyed = _keyed(x)
-    with _sorting(lambda extra: mem.reserve(n, x.type, (n, "integer"), *_keys_peak(n, keyed, x.type, 1),
+    with _sorting(lambda extra: mem.reserve(n, x.type, (n, "integer"), *_keys_peak(n, keyed, x.type, 1), *_kernel_scratch(x, keyed),
                                             *([(n, "list")] if nm is not None else []), *_factor_extra(x),
                                             extra_bytes=extra), _strings(x)) as skey:
         # (complex numbers without names by R's Shellsort; with names R sorts by order(), which is stable)
@@ -891,6 +915,7 @@ def order(sess, call, args):
         # na.last = NA) holds 40 bytes an element)
         kept = keyed if na_where == "drop" else n
         with _sorting(lambda extra: mem.reserve(kept, "integer", (n, "integer"), *_keys_peak(n, keyed, vs[0].type, 2),
+                                                       *_kernel_scratch(vs[0], keyed),
                                                        extra_bytes=extra), _strings(vs[0])) as skey:
             good, bad = _order_of(vs[0], decreasing, skey)
             parts = {"last": (good, bad), "first": (bad, good), "drop": (good,)}[na_where]
