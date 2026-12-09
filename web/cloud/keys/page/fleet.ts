@@ -10,7 +10,7 @@
 // x-fleet-expect-* headers, and offers a fresh sign-in when it has run out.
 //   - Everything shown is set as text (textContent); the CSP requires Trusted Types, so an HTML sink would throw.
 //   - It reads nothing from its URL, and talks only to its own origin (connect-src 'self').
-import { advancePinOnChain, approveHostPair, createFleet, deviceKey, fleetsHere, pin, resetDevice, type PairLookup } from "../../../workspace/fleet-device.ts";
+import { advancePinOnChain, approveHostPair, createFleet, deviceKey, fleetsHere, pin, resetDevice, type NewFleet, type PairLookup } from "../../../workspace/fleet-device.ts";
 import { fleetCore } from "../../../workspace/fleet/install.ts";
 
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
@@ -113,7 +113,7 @@ function createScreen(s: Session, aud: string | null) {
       say("Creating your fleet…");
       const made = await createFleet(fleet, { aud, authTimeMs: s.reauth_ms as number, name: name.value });
       label.remove(); go.remove();
-      await finishCreate(s, { fleet, aud }, made.entry, made.recoveryCode);
+      await finishCreate(s, { fleet, aud }, made);
     } catch (e) {
       say(`Not created: ${msg(e)}`);
       go.disabled = false;
@@ -121,34 +121,41 @@ function createScreen(s: Session, aud: string | null) {
   };
 }
 
-/** Send the genesis until the server has it (the security review's H1): the entry and the recovery code stay in this
- * function's hands, never stored, so a failed POST (network, 5xx, a lost answer) offers "Try again" with the SAME entry
- * (the server takes an identical genesis as applied), and the code is shown only once the server has the fleet. */
-async function finishCreate(s: Session, f: Fleet, entry: Uint8Array, code: string) {
-  const outcome = await sendGenesis(s, f, entry);
-  if (outcome === "ok") return showRecovery(code);
+/** Send the genesis until the server has it (the security review's H1): the entry, the key and the recovery code stay
+ * in this function's hands, so a failed POST (network, 5xx, a lost answer) offers "Try again" with the SAME entry (the
+ * server takes an identical genesis as applied). Nothing is kept in this browser until the server has the fleet: then
+ * commit() runs at once, before anything else is awaited or shown (the security review's note on #6730), and only then
+ * is the code shown. A refused POST (a sign-in that ran out, stale_auth) leaves nothing here. */
+async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
+  const outcome = await sendGenesis(s, f, made.entry);
+  if (outcome === "ok") {
+    try { await made.commit(); } catch (e) { say(`Not created: ${msg(e)}`); return; }
+    return showRecovery(made.recoveryCode);
+  }
   if (outcome === "refused") return;
   const again = el("button", "Try again");
   app.append(again);
-  again.onclick = async () => { again.remove(); say("Sending your fleet again…"); await finishCreate(s, f, entry, code); };
+  again.onclick = async () => { again.remove(); say("Sending your fleet again…"); await finishCreate(s, f, made); };
 }
 
 /** POST the genesis: "ok" once the server has it; "refused" when it never will (it holds another fleet under the id,
  * or refuses the entry); "retry" when it may yet (no answer, a server error, the session changed). On a conflict, the
- * server's chain is verified from genesis against this device's pin (the security review's (1b)): only this device's
- * own genesis is taken as ours, and nothing is reset automatically. */
+ * server's genesis is read and taken as ours only when it is byte for byte the entry this page made (the security
+ * review's (1b)): nothing is kept here yet, so it is compared with the entry itself, and nothing is reset. */
 async function sendGenesis(s: Session, f: Fleet, entry: Uint8Array): Promise<"ok" | "refused" | "retry"> {
   let r: { status: number; error: string | null };
   try { r = await post("/api/fleet/v1/chain", s, new Uint8Array(entry)); } catch (e) { say(`Not created yet: Sagebrush didn't answer (${msg(e)}).`); return "retry"; }
   if (r.status === 200) return "ok";
   if (r.status === 409 && r.error !== "session_changed") {
+    let theirs: Uint8Array | undefined;
     try {
-      await syncChain(f);
-      return "ok";
-    } catch {
-      say("Not created: the server holds another fleet under this id. Reset this browser's unfinished fleet, then try again.");
-      return "refused";
-    }
+      const g = await fetch("/api/fleet/v1/chain", { credentials: "same-origin", cache: "no-store" });
+      if (!g.ok) throw new Error(String(g.status));
+      theirs = (fleetCore().parseChainPage(new Uint8Array(await g.arrayBuffer()), -1) as { entries: Uint8Array[] }).entries[0];
+    } catch (e) { say(`Not created yet: the fleet's chain couldn't be read (${msg(e)}).`); return "retry"; }
+    if (theirs && theirs.length === entry.length && theirs.every((b, i) => b === entry[i])) return "ok";
+    say("Not created: the server holds another fleet under this id. Reset this browser's unfinished fleet, then try again.");
+    return "refused";
   }
   if (r.status >= 500 || r.status === 408 || r.status === 429 || r.error === "session_changed") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}.`); return "retry"; }
   say(`Not created: the server refused the fleet (${r.error ?? r.status}).`);

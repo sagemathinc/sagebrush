@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import * as T from "./test.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -443,6 +443,16 @@ try {
   ok(c.status === 1 && /to install into .*: node bun deno uv python rust pnpm pydeps chrome/.test(c.stdout), `--check on an empty tools dir: everything to install, nothing installed (${c.stdout.trim()})`);
   ok(bs(["--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "999999" }).stderr.includes("GB free"), "too little disk is said before anything is installed");
   ok(bs(["--frob"]).status === 2, "a bad argument is refused");
+  // (`make`'s bootstrap: only what a build of the CLI needs, and rustup's check of another Rust on PATH skipped)
+  const b2 = bs(["--build", "--check"], { SAGEBRUSH_TOOLS: empty, SAGEBRUSH_NEED_GB: "0" });
+  ok(/to install into .*: node bun rust pnpm$/m.test(b2.stdout), `--build installs only node, bun, rust and pnpm (${b2.stdout.trim()} ${b2.stderr.trim().split("\n").pop()})`);
+  const bsSrc = readFileSync(join(ROOT, "scripts/bootstrap.sh"), "utf8");
+  ok(/&& \(\(BUILD == 0\)\); then/.test(bsSrc) && /env\.sh\.tmp\.\$\$/.test(bsSrc), "a build's bootstrap skips the browser's library check; env.sh is written through a temporary file of its own (make -j)");
+  ok(bsSrc.includes('RUSTUP_INIT_SKIP_PATH_CHECK=yes RUSTUP_HOME="$T/rustup"') && bsSrc.includes("> rustup-init.log 2>&1; then"), "rustup-init runs with its PATH check skipped and its output in a log (no warning wall over a system Rust, no cc-rs echo)");
+  // (`make` is the build: its launcher's native engine is loaded only with the sha256 of the addon just built)
+  const mk = readFileSync(join(ROOT, "Makefile"), "utf8"), bld = readFileSync(join(ROOT, "scripts/build.sh"), "utf8");
+  ok(/^\.DEFAULT_GOAL := build$/m.test(mk) && /^build: bootstrap-build$/m.test(mk) && /^all: bootstrap\n\t@\$\(ENV\) && scripts\/build-all\.sh && scripts\/build\.sh$/m.test(mk) && /^help:$/m.test(mk), "make's default target is the build; make all and make help exist");
+  ok(/SAGEBRUSH_ADDON=%q SAGEBRUSH_ADDON_SHA256=%s/.test(bld) && /createHash\("sha256"\)/.test(bld) && /running on WebAssembly/.test(bld), "the launcher sets the addon's path and sha256, or says it runs on WebAssembly");
   // (CI's CPython build by the host's glibc: Debian 12's 2.36 takes 22.04's, which needs 2.35; 2.39 and newer 24.04's)
   const pick = (g) => bs(["--python-build", g]).stdout.trim();
   ok(pick("2.36") === "22.04" && pick("2.35") === "22.04" && pick("2.39") === "24.04" && pick("2.43") === "24.04" && pick("2.34") === "" && pick("x") === "", "CI's CPython build is chosen by the host's glibc; too old a glibc falls back to uv's");
@@ -492,6 +502,36 @@ try {
 } finally {
   rmSync(empty, { recursive: true, force: true });
 }
+
+// ---- make's build (scripts/build.sh), run for real on a stubbed tree: with the native addon it builds a launcher on the
+// native engine; when the addon fails to build, it still builds a launcher, on WebAssembly with its notice, and passes
+// its own check run (the build's tools are stubs: pnpm, the engine and the CLI builds, the addon, the CLI bundle)
+const buildRun = (addonOk) => {
+  // (a checkout path with a non-ASCII letter, built in the C locale: the launcher must still find its files)
+  const t = mkdtempSync(join(tmpdir(), "make-build-café-"));
+  try {
+    for (const d of ["scripts", "packages/sagebrush/bin", "engine/node", "stub"]) mkdirSync(join(t, d), { recursive: true });
+    writeFileSync(join(t, "scripts/build.sh"), readFileSync(join(ROOT, "scripts/build.sh")), { mode: 0o755 });
+    for (const f of ["scripts/build-engine.mjs", "packages/sagebrush/bin/native-choice.cjs"]) writeFileSync(join(t, f), "");
+    writeFileSync(join(t, "scripts/build-cli.mjs"), 'import { mkdirSync } from "node:fs"; mkdirSync("build/cli", { recursive: true });\n');
+    writeFileSync(join(t, "packages/sagebrush/bin/sagebrush.cjs"), `const a = process.argv.slice(2).join(" ");
+if (a.includes("print(2**100)")) console.log("1267650600228229401496703205376");
+else if (a.includes("engine_info")) console.log(process.env.SAGEBRUSH_ADDON ? "native" : "WebAssembly: none");\n`);
+    writeFileSync(join(t, "engine/node/build.sh"), addonOk ? "#!/bin/sh\nprintf addon > \"$(dirname \"$0\")/sagebrush.node\"\n" : "#!/bin/sh\necho 'cc: error: the compiler failed' >&2\nexit 7\n", { mode: 0o755 });
+    writeFileSync(join(t, "stub/pnpm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    const r = spawnSync("bash", [join(t, "scripts/build.sh")], { encoding: "utf8", env: { ...process.env, LC_ALL: "C", PATH: `${join(t, "stub")}:${dirname(process.execPath)}:/usr/bin:/bin` } });
+    const run = spawnSync(join(t, "build/bin/sagebrush"), ["-c", "print(2**100)"], { encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+    return { status: r.status, out: r.stdout, err: r.stderr, launcher: existsSync(join(t, "build/bin/sagebrush")) ? readFileSync(join(t, "build/bin/sagebrush"), "utf8") : "", run };
+  } finally {
+    rmSync(t, { recursive: true, force: true });
+  }
+};
+const nat = buildRun(true), wasm = buildRun(false);
+ok(nat.status === 0 && /SAGEBRUSH_ADDON_SHA256=[0-9a-f]{64}/.test(nat.launcher) && /engine: native/.test(nat.out) && /Run it: build\/bin\/sagebrush/.test(nat.out) && nat.run.stdout.trim() === "1267650600228229401496703205376",
+  `make's build with the native addon: a launcher on it, with its sha256, and how to run it (${nat.status} ${nat.err.trim().split("\n").pop()})`);
+ok(wasm.status === 0 && !/SAGEBRUSH_ADDON/.test(wasm.launcher.replace(/SAGEBRUSH_NATIVE_WHY/, "")) && /native engine.*failed/.test(wasm.out) && /the CLI will run on WebAssembly/.test(wasm.out) && /compiler failed/.test(wasm.err)
+  && /Run it: build\/bin\/sagebrush/.test(wasm.out) && wasm.run.stdout.trim() === "1267650600228229401496703205376" && /running on WebAssembly/.test(wasm.run.stderr),
+  `make's build when the addon fails: still a launcher, on WebAssembly with its notice, its failure's log shown, the build passing (${wasm.status} ${wasm.err.trim().split("\n").pop()})`);
 
 console.log(failed ? `${failed} failed` : "all passed");
 process.exit(failed ? 1 : 0);

@@ -74,6 +74,8 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
       }
       if (!expectOk()) return json(409, { error: "session_changed" });
       if (S.mode === "fail" || (S.mode === "fail-once" && !S.failed)) { S.failed = true; return json(503, {}); }
+      // (the sign-in ran out between the page's check and the POST: refused, nothing applied)
+      if (S.mode === "stale-once" && !S.failed) { S.failed = true; return json(403, { error: "stale_auth" }); }
       // (an identical genesis again: the server's answer, applied)
       if (S.chain.length && S.chain[0] === td.decode(body)) return json(200, { seq: 0 });
       const env = core.parseCanonical(body);
@@ -162,6 +164,11 @@ const page = async () => {
   };
   return P;
 };
+/** What this browser keeps: the number of device keys and pins in its fleet store. */
+const kept = (Q) => Q.ev(`new Promise((ok) => { const r = indexedDB.open("sagebrush-fleet-v1"); r.onsuccess = () => { const db = r.result;
+  if (!db.objectStoreNames.contains("keys")) { db.close(); return ok({ keys: 0, pins: 0 }); }
+  const tx = db.transaction(["keys", "pins"]); const a = tx.objectStore("keys").count(), b = tx.objectStore("pins").count();
+  tx.oncomplete = () => { db.close(); ok({ keys: a.result, pins: b.result }); }; }; })`);
 const fresh = (mode = "ok") => Object.assign(S, { fleet: null, chain: [], state: null, mode, failed: false });
 
 try {
@@ -244,6 +251,8 @@ try {
     await Q.click("Create my fleet");
     await Q.until(`!!document.querySelector(".recovery") || /^Not created/.test(document.getElementById("status").textContent)`, 20000);
     const shown = await Q.ev(`!!document.querySelector(".recovery")`);
+    const k = await kept(Q);
+    ok(expect ? k.keys === 1 && k.pins === 1 : k.keys === 0 && k.pins === 0, expect ? "P-11/#6730: taken as ours: the key and the pin are kept (commit) by the time the code shows" : "P-11/#6730: another genesis: nothing kept in this browser", k);
     ok(shown === expect, expect ? "P-11/(1b): a conflict where the server holds this device's own genesis: taken as ours, the code shown" : "P-11/(1b): a conflict where the server holds another genesis: Not created, the code not shown", await Q.status());
   }
   // ---- H1: a failed POST, then "Try again" with the same entry; a lost answer; a reload after a failed create
@@ -268,15 +277,28 @@ try {
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
     await Q.click("Create my fleet");
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
+    const before = await kept(Q);
     await Q.reload();
-    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Reset this browser's unfinished fleet")`);
-    ok(JSON.stringify(await Q.buttons()) === JSON.stringify(["Reset this browser's unfinished fleet"]), "P-14/H1: a reload after a create the server never took: only the reset is offered", await Q.buttons());
-    await Q.click("Reset this browser's unfinished fleet");
-    const armed = await Q.buttons();
-    fresh("ok");
-    await Q.click("Click again to reset");
     await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
-    ok(JSON.stringify(armed) === JSON.stringify(["Click again to reset"]), "P-14/H1: the reset takes a second click, then the create screen is back", armed);
+    ok(before.keys === 0 && before.pins === 0 && JSON.stringify(await Q.buttons()) === JSON.stringify(["Create my fleet"]), "P-14/H1+#6730: a create the server never took keeps nothing: a reload offers Create my fleet again, no reset", { before, buttons: await Q.buttons() });
+  }
+  // ---- #6730 (the Codex review's final round): the sign-in ran out between the check and the POST (stale_auth):
+  // nothing kept, and a new create (after signing in again) goes ahead
+  {
+    fresh("stale-once");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`/^Not created/.test(document.getElementById("status").textContent)`);
+    const refused = { status: await Q.status(), kept: await kept(Q), code: await Q.ev(`!!document.querySelector(".recovery")`) };
+    await Q.reload();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const after = await kept(Q);
+    ok(/stale_auth/.test(refused.status) && refused.kept.keys === 0 && refused.kept.pins === 0 && refused.code === false, "P-18/#6730: a genesis refused for a stale sign-in: Not created, no code, nothing kept", refused);
+    ok(S.chain.length === 1 && after.keys === 1 && after.pins === 1, "P-18/#6730: a new create after that goes ahead: the code shown, the key and pin kept", after);
   }
   // (H1 (b), round 2: signed in with another account than the one whose fleet this browser holds)
   {
@@ -291,6 +313,21 @@ try {
     const keep = { fleet: S.fleet, chain: S.chain, state: S.state };
     S.fleet = null; // (another account: GET /fleet is 404)
     const at0 = await seq0Text();
+    {
+      // (the reset takes two clicks: the first only arms it; the key and pin are deleted only on the second)
+      await Q.click("Reset this browser's unfinished fleet");
+      const armed = { buttons: await Q.buttons(), kept: await kept(Q) };
+      await Q.click("Click again to reset");
+      await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+      const gone = await kept(Q);
+      ok(JSON.stringify(armed.buttons) === JSON.stringify(["Click again to reset"]) && armed.kept.keys === 1 && gone.keys === 0 && gone.pins === 0, "P-14/H1: the reset takes a second click, then the create screen is back and nothing is kept", { armed, gone });
+      // (the same fleet again, for P-17's pin past genesis)
+      Object.assign(S, keep); S.chain = []; S.state = null; S.fleet = null;
+      await Q.click("Create my fleet");
+      await Q.until(`!!document.querySelector(".recovery")`);
+      Object.assign(keep, { fleet: S.fleet, chain: S.chain, state: S.state });
+      S.fleet = null;
+    }
     ok(at0.h === "An unfinished fleet" && /either a create that never finished, or a fleet of another account/.test(at0.text) && /could then only be reopened with its recovery code/.test(at0.text) && at0.buttons.length === 1, "P-16/H1: a pin still at genesis: the reset is offered, saying it may be another account's fleet and what resetting costs", at0);
     // (the fleet moved past genesis, as an approve's sync leaves the pin: the pin set to seq 1 here directly)
     await Q.ev(`(async () => { const db = await new Promise((ok) => { const r = indexedDB.open("sagebrush-fleet-v1"); r.onsuccess = () => ok(r.result); });
