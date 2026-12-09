@@ -78,7 +78,7 @@ export class CocalcProjectStore {
     // (whether the next unchanged check asks the drafts when a matching copy can next be confirmed: after the open read,
     //  copies kept by an earlier opening, and after a confirming read, the next one of several; kept until a scan
     //  completes, so one interrupted (a lapse, reconnect or storage error) is tried again: #5651)
-    this.dueScan = false;
+    this.dueScan = false; this.scanning = false;
     // (the page's answers so far (Overwrite, Reload): a write whose outcome arrives after one decides nothing)
     this.answers = 0;
     // (writes of ours landed so far: a read during which one landed is older than what we know, even if the text is
@@ -539,12 +539,7 @@ export class CocalcProjectStore {
       //  made on, so a different file there asks first)
       if (this.state === "missing") { this.restoreState(); this.pump(); }
       this.settleMove(false); // (a pending move's new revision is seen here too, with no read)
-      if (this.dueScan && this.drafts) {
-        let due;
-        try { due = await this.drafts.confirmDue(this.diskSha); } catch { due = undefined; }
-        if (this.stale(epoch)) return;
-        if (due !== undefined) { this.dueScan = false; if (due !== null && (this.confirmAt === null || due < this.confirmAt)) this.confirmAt = due; }
-      }
+      if (this.dueScan && this.drafts && !this.scanning) this.scanDue(epoch);
       if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.pendingMoves === 0 && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
       return;
@@ -582,6 +577,19 @@ export class CocalcProjectStore {
     //  of the same text, from another tab, is looked for by the next check)
     if (this.stale(epoch) && this.confirmAt === null) this.confirmAt = due;
     else this.dueScan = true;
+  }
+
+  // (when a copy matching the file can next be confirmed, asked of the drafts beside the checks, never awaited by one: a
+  //  slow storage never holds up the polling (a Codex review); one at a time, and done only when it completes in its
+  //  epoch, so one interrupted is asked again by a later check)
+  async scanDue(epoch) {
+    this.scanning = true;
+    let due;
+    try { due = await this.drafts.confirmDue(this.diskSha); } catch { due = undefined; }
+    this.scanning = false;
+    if (this.stale(epoch) || due === undefined) return;
+    this.dueScan = false;
+    if (due !== null && (this.confirmAt === null || due < this.confirmAt)) this.confirmAt = due;
   }
 
   /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */

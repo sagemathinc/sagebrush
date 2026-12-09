@@ -1188,6 +1188,33 @@ for (const how of ["storage", "reconnect"]) {
   ok(!armed && t.p.count("read") === reads + 1 && !(await kv.get(r.drafts.recoveryKey)) && (await clears(r.store)) === null, `scan interrupted (${how}): tried again, one read after 24 h confirms the copy`);
   r.store.close();
 }
+// a Codex review: a slow scan for the copy's time never holds up the polling: an outside edit is still loaded at once
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.store.close();
+  t.c.now += H;
+  const r = await reopen(t);
+  const g = gated();
+  let held = false;
+  kv.onKeys = async () => { if (!held) { held = true; await g.gate; } };
+  await t.c.advance(CHECK_VISIBLE_MS);                      // (the scan starts, and waits)
+  const versions = t.p.count("versions");
+  t.p.edit(nb("theirs")); await t.c.advance(CHECK_VISIBLE_MS * 2);
+  ok(held && t.p.count("versions") > versions && r.store.diskText === nb("theirs"), "scan held: polling goes on, the outside edit loaded");
+  g.release(); await t.c.settle();
+  r.store.close();
+}
+// a Codex review: a draft kept under a tab id with ":" is still this path's, offered on reopen
+{
+  const kv = memKv();
+  const dead = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "tab:previous", now: () => 0 });
+  await dead.writeDraft(docOf("unsaved"), "x", 2);
+  const t = await openWithDrafts(kv, "me");
+  ok(t.offers.length === 1 && t.offers[0].drafts.length === 1 && t.offers[0].drafts[0].entry.doc.cells[0].code === "unsaved", "a tab id with \":\": its draft offered on reopen");
+  t.store.close();
+}
 // a move after 24 h: the confirming read waits for it to settle, then confirms on the new revision
 {
   const kv = memKv();
