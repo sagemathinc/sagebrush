@@ -35,6 +35,7 @@
   "test_name_errors.py",
   "test_options.py",
   "test_qcut.py",
+  "test_qcut_shared.py",
   "test_read_csv.py",
   "test_read_csv_edges.py",
   "test_read_csv_errors.py",

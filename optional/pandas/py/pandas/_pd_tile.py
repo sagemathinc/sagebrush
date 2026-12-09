@@ -60,6 +60,9 @@ def _check_ragged(items):
     or range is a dimension of its length, an array its shape, an empty
     sequence or anything else ends the nesting; the dimensions are the
     deepest all elements agree on."""
+    from ._pd_index import Index
+    from ._pd_series import Series
+    from ._pd_category import Categorical
     shape = []
     state = {"max": 64, "ends": False, "ragged": False}
 
@@ -85,15 +88,29 @@ def _check_ragged(items):
             state["ragged"] = True
         return ragged
 
+    seen = set()
+
     def walk(v, depth):
+        if isinstance(v, (list, tuple, range)):
+            try:
+                n = len(v)
+            except OverflowError:
+                # (numpy takes a range too long for a length as a scalar)
+                n = None
         if isinstance(v, np.ndarray):
             update(depth, tuple(int(d) for d in v.shape), False)
-        elif isinstance(v, (list, tuple, range)):
-            if update(depth, (len(v),), True):
+        elif isinstance(v, (Series, Index, Categorical)):
+            update(depth, (len(v),), False)
+        elif isinstance(v, (list, tuple, range)) and n is not None:
+            if not n:
+                # (an empty sequence is the last dimension, as an empty array)
+                update(depth, (0,), False)
                 return
-            if not len(v):
-                # (an empty sequence is the last dimension)
-                state["ends"] = True
+            if (id(v), depth) in seen:
+                # (the same sequence at the same depth finds nothing new: a list holding itself, or shared twice, ends)
+                return
+            seen.add((id(v), depth))
+            if update(depth, (n,), True):
                 return
             for e in v:
                 walk(e, depth + 1)

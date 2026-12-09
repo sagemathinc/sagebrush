@@ -325,6 +325,22 @@ array([0, 0, 0, 2, 2, 2, 2, 2, 2])
 !! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
 == bad-nested-empty
 !! ValueError: Input array must be 1 dimensional
+== bad-nested-empty-array
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-series
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-index
+!! ValueError: Input array must be 1 dimensional
+== bad-nested-categorical
+!! ValueError: Input array must be 1 dimensional
+== bad-ragged-series
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-deep-series
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 1) + inhomogeneous part.
+== bad-ragged-huge-range
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.
+== bad-ragged-empty-2d
+!! ValueError: setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 0) + inhomogeneous part.
 == bad-strings-empty-q-empty
 !! ValueError: StringArray requires a sequence of strings or pandas.NA. Got 'float64' dtype instead.
 == bad-strings-none-q-empty
