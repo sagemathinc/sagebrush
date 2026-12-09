@@ -233,6 +233,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "Rows: 7\nColumns: 1\n$ x <chr> \"\\b\", \"\\f\", \"\\v\", \"\\a\", \"\\001\", \"\\177\", \"\\t\\r\\n\"\n"
+  },
+  {
+   "id": "empty-groups-check-sizes-and-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ℹ In argument: `a = 1:2`.\nCaused by error:\n! `a` must be size 0 or 1, not 2. \nCan't recycle `a` (size 2) to size 0. \nℹ In argument: `missing_column > 0`.\nCaused by error:\n! object 'missing_column' not found \n# A tibble: 0 × 2\n# Groups:   g [0]\n# ℹ 2 variables: g <int>, a <dbl>\n# A tibble: 0 × 2\n# ℹ 2 variables: g <int>, a <int>\n# A tibble: 0 × 1\n# Groups:   g [0]\n# ℹ 1 variable: g <int>\nCan't convert `default` <integer[,1]> to match type of `x` <integer>.\nCan't decrease dimensionality from 2 to 1. \n"
   }
  ],
  "file": "rill-tests/dplyr/test_3.R",

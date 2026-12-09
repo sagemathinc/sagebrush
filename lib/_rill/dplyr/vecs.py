@@ -207,6 +207,13 @@ def _cast_default(d, x, call, fn):
     # no cast; a bare logical NA becomes x's missing value)
     if isinstance(d, RList):
         raise NotSupported("%s(default =) with a list" % fn)
+    dim = (d.attrs or {}).get("dim")
+    if dim is not None:
+        # (a matrix default isn't flattened: vctrs refuses the change of dimension)
+        if len(dim.data) == 2 and d.type == x.type and not (x.attrs and "dim" in x.attrs):
+            raise RlangError("Can't convert `default` <%s[,%d]> to match type of `x` <%s>.\nCan't decrease "
+                             "dimensionality from 2 to 1." % (d.type, dim.data[1], x.type), call, fn)
+        raise NotSupported("%s(default =) with dimensions" % fn)
     xa = {a: v for a, v in (x.attrs or {}).items() if a != "names"}
     da = {a: v for a, v in (d.attrs or {}).items() if a != "names"}
     if "class" in xa or "class" in da:

@@ -196,6 +196,15 @@ def grouped_filter(sess, call, data, dots):
     names = group_vars_of(data)
     cols = columns(data)
     keep = []
+    if not groups_of(data):
+        # (no groups, no rows: each condition still runs once, on no rows, so an unknown column is an error)
+        empty = Mask([(k, take(c, [])) for k, c in cols], 0)
+        for name, e in dots:
+            if name is not None:
+                raise NotSupported("a named argument to filter()")
+            v = evaluate(sess, empty, e, "filter", call)
+            if not (isinstance(v, RVector) and v.type == "logical" and not (v.attrs and "dim" in v.attrs)):
+                raise NotSupported("a filter() condition that isn't a logical vector")
     for label, rows in groups_of(data):
         mask = Mask([(k, take(c, rows)) for k, c in cols], len(rows))
         ok = [True] * len(rows)
@@ -234,7 +243,11 @@ def grouped_mutate(sess, call, data, dots):
             if v is NULL:
                 parts = None
             else:
-                full[col] = _empty_of(_plain(v, "mutate()"))
+                v = _plain(v, "mutate()")
+                if len(v.data) > 1:
+                    raise RlangError("ℹ In argument: `%s`.\nCaused by error:\n! `%s` must be size 0 or 1, not %d."
+                                     % (_argument(name, e), col, len(v.data)), call, "mutate")
+                full[col] = _empty_of(v)
                 if col not in order:
                     order.append(col)
                 continue
@@ -489,6 +502,8 @@ def summarise_steps(sess, call, args):
         parts = []
         if not groups:
             v = _plain(evaluate(sess, empty, e, "summarise", call, name), "summarise()")
+            if len(v.data) > 1:
+                raise RlangError("Can't recycle `%s` (size %d) to size 0." % (col, len(v.data)), call, "summarise")
             empty.set(col, v)
             out = _put(out, col, _empty_of(v))
             continue

@@ -221,3 +221,11 @@ print(last(tibble(f = factor(c("u", "v")), d = as.Date("2024-01-01") + 0:1)))
 #-- glimpse-escapes
 library(dplyr, warn.conflicts = FALSE)
 glimpse(tibble(x = c("\b", "\f", "\v", "\a", "\x01", "\x7f", "\t\r\n")))
+#-- empty-groups-check-sizes-and-columns
+library(dplyr, warn.conflicts = FALSE)
+x <- group_by(tibble(g = integer()), g)
+tryCatch(mutate(x, a = 1:2), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(summarise(x, a = 1:2), error = function(e) cat(conditionMessage(e), "\n"))
+tryCatch(filter(x, missing_column > 0), error = function(e) cat(conditionMessage(e), "\n"))
+print(mutate(x, a = 1)); print(summarise(x, a = integer())); print(filter(x, g > 0))
+tryCatch(first(integer(), default = matrix(9L, nrow = 1)), error = function(e) cat(conditionMessage(e), "\n"))
