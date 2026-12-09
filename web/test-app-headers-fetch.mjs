@@ -47,10 +47,25 @@ const serve = (page) => new Promise((resolve) => {
       const { sock, path } = queue.shift();
       const body = path === "/" ? page : path === "/mod.js" ? Buffer.from("export const loaded = true;") : Buffer.alloc(0);
       const type = path === "/mod.js" ? "text/javascript" : "text/html";
+      // (the page's fetch of itself, every "/" after the navigation, answered with a 4 GB body written as the socket
+      //  drains: no browser takes that in whole, so an unread body holds this server whatever the browser's buffering
+      //  or the machine's loopback buffers (a 64 MB one didn't, on Chrome 158 on a pretest worker), and a cancelled
+      //  one closes the connection at once (@sagebrush-macapp's suggestion on #6652). The navigation keeps its 64 MB
+      //  page, so the block's fetch is still loading when the import begins)
+      const big = path === "/" && seen.some((s) => s.path === "/");
       await new Promise((done) => {
         if (sock.destroyed) return done();
         sock.once("close", done);
-        sock.write(Buffer.concat([Buffer.from(`HTTP/1.1 200 OK\r\nContent-Type: ${type}\r\nContent-Length: ${body.length}\r\nCache-Control: no-cache\r\n\r\n`), body]), () => { sock.off("close", done); done(); });
+        if (!big)
+          return sock.write(Buffer.concat([Buffer.from(`HTTP/1.1 200 OK\r\nContent-Type: ${type}\r\nContent-Length: ${body.length}\r\nCache-Control: no-cache\r\n\r\n`), body]), () => { sock.off("close", done); done(); });
+        const CH = Buffer.alloc(1 << 20, 0x2e), N = 4096;
+        let i = 0;
+        sock.write(`HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${N * CH.length}\r\nCache-Control: no-cache\r\n\r\n`);
+        const more = () => {
+          while (i < N && !sock.destroyed) { i++; if (!sock.write(CH)) return sock.once("drain", more); }
+          if (i >= N) { sock.off("close", done); done(); }
+        };
+        more();
       });
       seen.push({ path, at: Date.now() });
     }
@@ -119,27 +134,16 @@ const run = async (b) => {
 const fixed = await run(block);
 ok(fixed.paths.includes("/result?loaded"), "the module the page imports after the block loads: " + JSON.stringify(fixed.paths.slice(0, 6)));
 const held = await run(control);
-// (whether the control holds the server depends on the browser and the machine, not on the app: a browser that takes
-//  in more of an unread body (Chrome's network buffering varies by version), or larger loopback buffers, drains the
-//  page and lets the import through. What the test is for is the block: its import must load, and its diagnosis must
-//  be right, everywhere. The control only shows the test can see the hang, so where it isn't reproduced its checks
-//  are skipped and said so, never failed (William, Dec 8: a test must not depend on the exact browser))
-const reproduced = held.paths[0] === "/" && !held.paths.includes("/mod.js");
-let skipped = 0;
-const ifHeld = (c, what) => (reproduced ? ok(c, what) : (skipped++, console.log("SKIP " + what + " (the control's hang is not reproduced with this browser and machine)")));
-if (!reproduced) skipped++;
-console.log(reproduced ? "ok   the control (the body left unread) holds the server, the import's request with it: " + JSON.stringify(held.paths.slice(0, 6))
-  : "SKIP the control did not hold the server here (this browser or machine took in the unread body): " + JSON.stringify(held.paths.slice(0, 6)));
+ok(held.paths[0] === "/" && !held.paths.includes("/mod.js"), "the control (the body left unread) holds the server, the import's request with it: " + JSON.stringify(held.paths.slice(0, 6)));
 // (the diagnosis: the page's own fetch, answered, its body never read in the control and cancelled in the block)
 const page = (h, u) => (h ?? []).find((l) => l.startsWith(`fetch ${u}: began `)) ?? "";
-ifHeld(/^the import began at \d+ ms$/.test(held.held?.[0] ?? "") && / answered \d+ ms \(200\), body never read$/.test(page(held.held, held.url)),
+ok(/^the import began at \d+ ms$/.test(held.held?.[0] ?? "") && / answered \d+ ms \(200\), body never read$/.test(page(held.held, held.url)),
   "the control's diagnosis names the page's fetch, answered and its body never read: " + JSON.stringify(held.held));
 ok(/ answered \d+ ms \(200\), body read or cancelled$/.test(page(fixed.held, fixed.url)), "the block's diagnosis has that fetch's body cancelled: " + JSON.stringify(fixed.held));
 // (the resources that were loading when the import began and have ended since: the block's page fetch is one; the
 // control's, never ended, is not, as a timing entry appears only once a resource has ended)
 const res = (h, u) => (h ?? []).some((l) => new RegExp(`^resource ${u.replace(/[.]/g, "\\.")}: began \\d+ ms, first byte \\d+ ms, ended \\d+ ms, \\d+ B$`).test(l));
-ok(res(fixed.held, fixed.url), "a resource loading when the import began is listed once it has ended");
-ifHeld(!res(held.held, held.url), "…and not before (the control's page fetch, never ended, isn't listed)");
+ok(res(fixed.held, fixed.url) && !res(held.held, held.url), "a resource loading when the import began is listed once it has ended, and not before");
 ok(![...(fixed.held ?? []), ...(held.held ?? [])].some((l) => l.startsWith(`resource ${REPORT}early`)), "a resource that ended before the import began is not listed");
 // (the module's own request: begun after the import began, so listed once its timing entry exists, and its line
 // says whether a matching completed entry exists: in the block one does; in the control the held server never
@@ -148,7 +152,7 @@ ok([fixed, held].every((x) => res(x.held, REPORT + "late")), "a resource begun a
 const mod = (h) => (h ?? []).find((l) => l.startsWith("module mod.js: ")) ?? "";
 ok(res(fixed.held, fixed.url + "mod.js") && /^module mod\.js: its request ended at \d+ ms$/.test(mod(fixed.held)),
   "the block's diagnosis lists the module's request, begun after the import, and says it has ended: " + JSON.stringify(mod(fixed.held)));
-ifHeld(!res(held.held, held.url + "mod.js") && mod(held.held) === "module mod.js: no timing entry: its request never ended, or was never made",
+ok(!res(held.held, held.url + "mod.js") && mod(held.held) === "module mod.js: no timing entry: its request never ended, or was never made",
   "the control's says the module's request has no timing entry: " + JSON.stringify(mod(held.held)));
 // (selftest() says the diagnosis only when the import has timed out: on success, nothing more is logged; any other
 // failure goes on without it, and without the retry)
@@ -159,6 +163,5 @@ ok(html.split("__sbSelftestHeld").length === 3, "the diagnosis is defined once a
 ok(fixed.refused === "rejected TypeError" && page(fixed.held, CLOSED).endsWith(", not answered"),
   `a fetch to a closed port still rejects through the wrapper and is listed as not answered: ${fixed.refused}; ${JSON.stringify(page(fixed.held, CLOSED))}`);
 reports.close();
-// (the skips counted in the last line, so a control that runs nowhere is noticed)
-console.log((failures ? `${failures} FAILED` : "all passed") + (skipped ? `, ${skipped} control checks SKIPPED (the hang not reproduced here)` : ""));
+console.log(failures ? `${failures} FAILED` : "all passed");
 process.exit(failures ? 1 : 0);
