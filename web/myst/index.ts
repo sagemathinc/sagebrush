@@ -404,14 +404,20 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
         // (one pass, each placeholder replaced by a function: a caption's own "$&" or "{number}" stays as it is; %% is %)
         return w.replace(/%%|%s|\{number\}|\{name\}/g, (p) => (p === "%%" ? "%" : p === "{name}" ? x.display : x.number!));
       };
+      // ({numref} to a table or figure with no number, a figure without a caption: Sphinx can't number it and leaves
+      // it unlinked; its label said so)
+      const unnumbered = (x: { kind: string; number?: string }) =>
+        name === "numref" && has(NUMREF, x.kind) && !x.number ? `<span class="myst-ref-missing">${esc(lab)} (no number: ${x.kind === "figure" ? "a figure" : "a table"} without a caption)</span>` : "";
       // (not in this notebook: another chapter's, P2 links it; its own text as text, else its label said so, no dead link)
       if (!e) {
         // (another chapter's, in this notebook's book (P2): a link that reads as that chapter numbers it, followed by
         // the page's book capability; a label two chapters define: the first's, said)
         const be = book?.labels.get(lab) ?? book?.labels.get(fold(lab));
+        if (be && unnumbered(be)) return unnumbered(be);
         if (be) return `<a href="#" class="myst-ref myst-ref-book" data-myst-ref="${esc(lab)}">${esc(numbered(be) || shown || be.display)}</a>` + (book!.dups.has(book!.labels.has(lab) ? lab : fold(lab)) ? `<span class="myst-note"> (label in two chapters)</span>` : "");
         return shown ? `<span class="myst-ref-other">${esc(shown)}</span>` : `<span class="myst-ref-missing">${esc(lab)} (in another chapter)</span>`;
       }
+      if (unnumbered(e)) return unnumbered(e);
       return `<a href="#" class="myst-ref" data-myst-ref="${esc(lab)}">${esc(numbered(e) || shown || e!.display)}</a>`;
     }
     return `<code>${esc(text)}</code>`;

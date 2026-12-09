@@ -414,6 +414,14 @@ test("B1307 last round (#5473) 4, 5, 6: a trailing comma, a 140000-item block li
   assert.equal(ind.cells[0].code, "x = 1");
 });
 
+test("B1307 #5507: {numref} to a captionless figure, which has no number, is not a link", () => {
+  const { html } = one("```{figure} x.png\n:name: no-caption\n```\n\n{numref}`no-caption` and {numref}`Fig %s <no-caption>`.\n", 4);
+  assert.doesNotMatch(html, /myst-ref"/);
+  assert.equal([...html.matchAll(/<span class="myst-ref-missing">no-caption \(no number: a figure without a caption\)<\/span>/g)].length, 2);
+  // ({ref} to it still links, by its label)
+  assert.match(one("```{figure} x.png\n:name: no-caption\n```\n\n{ref}`no-caption`.\n").html, /data-myst-ref="no-caption">no-caption<\/a>/);
+});
+
 test("B1307 last round (#5473) 8: a comment after a key, and block scalars", async () => {
   const { fromMyst } = await load();
   const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags: # render options\n- hide-input\ndescription: >\n  first line\n  second line\nliteral: |-\n  a\n  b\n---\nx\n```\n", newId);
