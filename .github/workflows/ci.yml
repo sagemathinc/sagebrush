@@ -53,8 +53,7 @@ concurrency:
 # our own pull requests may use the pool, a fork's never; the coordinator's approval, Dec 3 2026), the same jobs of a pull
 # request whose head is this repository's run there; a fork's (or a deleted fork's) head isn't, so it stays on GitHub's
 # runners.  The schedule and a dispatch stay on GitHub's runners, as do the jobs not named (wasm-publish, which holds a
-# secret; macOS and Windows) and wasm-modules on master's push, whose modules wasm-publish publishes; records and
-# engine-native go there on master's push alone (William, Dec 9 2026), never a merge group's or a pull request's.  Unset, nothing
+# secret; macOS and Windows) and wasm-modules on master's push, whose modules wasm-publish publishes.  Unset, nothing
 # changes.  The runners' own admission hook checks the same list from the image's configuration;
 # scripts/test-ci-runners.mjs pins every job's rule.
 jobs:
@@ -207,12 +206,7 @@ jobs:
     needs: changes
     # (not on a master push the merge queue already tested: its group ran this job on the same tree)
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.queue_tested != 'true'
-    # (the runners on this repository's master push only, where its base is the push's before and it reads no comment
-    #  (agreement with GitHub's runners: 21 clean heads, 0 disagreements; William, Dec 9 2026).  A pull request's and a
-    #  merge group's run, which read the pull request's comments for the acceptance, stay on GitHub's runners, as do the
-    #  schedule, a dispatch, a track push and a fork's every event.  The runners' hook admits it only from an image
-    #  whose copy of scripts/ci-runner-jobs.json names it, so that image ships before this does)
-    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -2496,12 +2490,7 @@ jobs:
   engine-native:
     needs: [changes, engine-wasm, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
-    # (the runners on this repository's master push only (agreement with GitHub's runners: 3 clean heads, 0
-    #  disagreements; William, Dec 9 2026).  A pull request's and a merge group's run stay on GitHub's runners until it
-    #  has passed a canary on the one-job spot VMs, as do the schedule, a dispatch, a track push and a fork's every event.
-    #  The runners' hook admits it only from an image whose copy of scripts/ci-runner-jobs.json names it, so that image
-    #  ships before this does)
-    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && github.event_name == 'push' && github.ref == 'refs/heads/master' && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
