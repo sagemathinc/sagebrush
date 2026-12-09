@@ -208,12 +208,21 @@ al1[0] = 0.5
 al2 = np.array([0.25, 0.75])
 la2 = ax.scatter([1, 2], [3, 4], color="red", alpha=al2)
 al2[0] = 0.5
+# and an array.array or a memoryview whose buffer changes before the drawing
+al3 = array.array("d", [0.25, 0.75])
+la3 = ax.scatter([1, 2], [3, 4], color="red", alpha=al3)
+al3[0] = 0.5
+al4 = array.array("d", [0.25, 0.75])
+la4 = ax.scatter([1, 2], [3, 4], c=[0, 1], cmap="gray", alpha=memoryview(al4))
+al4[0] = 0.5
 fig.canvas.draw()
 print("plotnonfinite scaling", rows(pn2.get_facecolors()), rows(pn2.get_edgecolors()))
 print("colormap own call data", rows(nr.get_facecolors()), rows(nr.get_edgecolors()))
 print("mapped alpha memoryview", rows(mva.get_facecolors()), rows(mva.get_edgecolors()))
 print("alpha array changed", rows(la1.get_facecolors()), rows(la1.get_edgecolors()), rows(la2.get_facecolors()),
       rows(la2.get_edgecolors()))
+print("alpha buffer changed", rows(la3.get_facecolors()), rows(la3.get_edgecolors()), rows(la4.get_facecolors()),
+      rows(la4.get_edgecolors()))
 # alpha per point as a column array or a nested list; a memoryview whose buffer changes before the drawing
 
 

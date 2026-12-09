@@ -1350,13 +1350,15 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     when the points are made (a list changed later, or a 'C0' under another cycle, doesn't change them); mapped values
     through the norm and colormap as they are when read, a point left out (a value, position or size not finite) the
     transparent "bad" color"""
+    import array
     import copy
     import math
     import numpy as np
     from matplotlib.colors import Colormap as _Colormap
     art._offsets = np.array([tuple(p)[:2] for p in xy], dtype=float).reshape(-1, 2)
-    # (an alpha array is matplotlib's own: read when the colors are, so a change before the drawing changes them,
-    # its float type kept; any other sequence read now; one value per point, flattened)
+    # (an alpha array or buffer (array.array, memoryview) is matplotlib's own: read when the colors are, so a change
+    # before the drawing changes them, a float array's type kept; any other sequence read now; one value per point,
+    # flattened)
     alpha_given = alpha
 
     def flat(a):
@@ -1373,7 +1375,7 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         alpha = flat(alpha)
 
     def alpha_now():
-        return flat(alpha_given) if isinstance(alpha_given, np.ndarray) else alpha
+        return flat(alpha_given) if isinstance(alpha_given, (np.ndarray, array.array, memoryview)) else alpha
     sizes = _scatter_sizes_given(s)
     unfilled = _unfilled(marker)
 
