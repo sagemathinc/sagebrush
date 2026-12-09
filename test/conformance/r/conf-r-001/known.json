@@ -2353,7 +2353,8 @@
             "6bae08a62ddfbeef05d104e5cecd0a7d1350f144",
             "0439dd14aaf2755c0fd39acf68a68cc313ad0181",
             "b1b2a6de1953d64b54db6bb2d320dde96cdf04ba",
-            "11355851afa5a98614bb18ff4f514267d5e50556"
+            "f16297073688d2ca15be164d4b8a2ed135ee1381",
+            "1aea4347ff1b9f5b2089e53c75259768f702f01a"
           ],
           "outcome": {
             "stdout": "[1] \"integer\"\n     [,1] [,2]\n[1,]    2    4\n[2,]    3    5\nNULL\n[1] 2 2\n",
@@ -2399,7 +2400,8 @@
             "6bae08a62ddfbeef05d104e5cecd0a7d1350f144",
             "0439dd14aaf2755c0fd39acf68a68cc313ad0181",
             "b1b2a6de1953d64b54db6bb2d320dde96cdf04ba",
-            "11355851afa5a98614bb18ff4f514267d5e50556"
+            "f16297073688d2ca15be164d4b8a2ed135ee1381",
+            "1aea4347ff1b9f5b2089e53c75259768f702f01a"
           ],
           "outcome": {
             "stdout": "[1] \"integer\"\n     [,1] [,2]\n[1,]    2    4\n[2,]    3    5\nNULL\n[1] 2 2\n",
@@ -2445,7 +2447,8 @@
             "6bae08a62ddfbeef05d104e5cecd0a7d1350f144",
             "0439dd14aaf2755c0fd39acf68a68cc313ad0181",
             "b1b2a6de1953d64b54db6bb2d320dde96cdf04ba",
-            "11355851afa5a98614bb18ff4f514267d5e50556"
+            "f16297073688d2ca15be164d4b8a2ed135ee1381",
+            "1aea4347ff1b9f5b2089e53c75259768f702f01a"
           ],
           "outcome": {
             "stdout": "[1] \"logical\"\n      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,]  TRUE FALSE\nNULL\n[1] 2 2\n",
@@ -2491,7 +2494,8 @@
             "6bae08a62ddfbeef05d104e5cecd0a7d1350f144",
             "0439dd14aaf2755c0fd39acf68a68cc313ad0181",
             "b1b2a6de1953d64b54db6bb2d320dde96cdf04ba",
-            "11355851afa5a98614bb18ff4f514267d5e50556"
+            "f16297073688d2ca15be164d4b8a2ed135ee1381",
+            "1aea4347ff1b9f5b2089e53c75259768f702f01a"
           ],
           "outcome": {
             "stdout": "[1] \"logical\"\n      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,] FALSE FALSE\nNULL\n[1] 2 2\n",
@@ -2537,7 +2541,8 @@
             "6bae08a62ddfbeef05d104e5cecd0a7d1350f144",
             "0439dd14aaf2755c0fd39acf68a68cc313ad0181",
             "b1b2a6de1953d64b54db6bb2d320dde96cdf04ba",
-            "11355851afa5a98614bb18ff4f514267d5e50556"
+            "f16297073688d2ca15be164d4b8a2ed135ee1381",
+            "1aea4347ff1b9f5b2089e53c75259768f702f01a"
           ],
           "outcome": {
             "stdout": "[1] \"integer\"\n     [,1] [,2] [,3]\nNULL\n[1] 0 3\n",
@@ -2583,7 +2588,8 @@
             "6bae08a62ddfbeef05d104e5cecd0a7d1350f144",
             "0439dd14aaf2755c0fd39acf68a68cc313ad0181",
             "b1b2a6de1953d64b54db6bb2d320dde96cdf04ba",
-            "11355851afa5a98614bb18ff4f514267d5e50556"
+            "f16297073688d2ca15be164d4b8a2ed135ee1381",
+            "1aea4347ff1b9f5b2089e53c75259768f702f01a"
           ],
           "outcome": {
             "stdout": "[1] \"integer\"\n     [,1] [,2] [,3]\n[1,]    2    4    6\n[2,]    4    6    8\nNULL\n[1] 2 3\n",
