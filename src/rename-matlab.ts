@@ -129,8 +129,11 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
     if (t.t !== "id" || t.v !== name || fnBlock >= 0) continue;
     // (a field, s.x; a function handle, @x, names a function)
     if (isOp(prev, ".") || isOp(prev, "@")) continue;
-    const inBlock = blocks.length > 0;
+    // (a name-value argument's name, f(x=3) or f(a, x=3): a label, not the variable (audit B1303))
     const forVar = (prev?.t === "kw" && (prev.v === "for" || prev.v === "parfor")) || (isOp(prev, "(") && toks[k - 2]?.t === "kw" && (toks[k - 2].v === "for" || toks[k - 2].v === "parfor"));
+    // (but parfor (x = 1:n, m)'s loop variable is the variable)
+    if (depth > 0 && !forVar && isOp(toks[k + 1], "=") && (isOp(prev, "(") || isOp(prev, ","))) continue;
+    const inBlock = blocks.length > 0;
     const catchVar = prev?.t === "kw" && prev.v === "catch";
     if (forVar || catchVar) { out.push({ tok: k, store: true, partial: true, stmt }); continue; }
     if (startsStmt && isOp(toks[k + 1], "=")) { out.push({ tok: k, store: true, partial: inBlock, stmt }); continue; }
@@ -202,4 +205,33 @@ export function renameMatlabCell(source: string, name: string, to: string, opts:
     return null;
   }
   return result;
+}
+
+/**
+ * How many spellings of `name` (x, xʹ2, xʹ3, ...) a MATLAB cell has as names, in its tokens: not a field (s.x), a
+ * function handle (@x), a string or a comment, nor a name-value argument's label, struct(x=3) or f(a, x=3), which
+ * renaming keeps (audit B1303); a parfor (x = 1:n, m) loop's variable is one. null if the cell does not lex.
+ */
+export function matlabSpellings(source: string, name: string): number | null {
+  let toks: Tok[];
+  try {
+    toks = lex(source);
+  } catch {
+    return null;
+  }
+  const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
+  const re = new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\u02b9\\d+)?$`);
+  const seen = new Set<string>();
+  let depth = 0;
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k], prev = toks[k - 1];
+    if (t.t === "op" && "([{".includes(t.v)) depth++;
+    else if (t.t === "op" && ")]}".includes(t.v)) depth--;
+    if (t.t !== "id" || !re.test(t.v)) continue;
+    if (isOp(prev, ".") || isOp(prev, "@")) continue;
+    const forVar = isOp(prev, "(") && toks[k - 2]?.t === "kw" && (toks[k - 2].v === "for" || toks[k - 2].v === "parfor");
+    if (depth > 0 && !forVar && isOp(toks[k + 1], "=") && (isOp(prev, "(") || isOp(prev, ","))) continue;
+    seen.add(t.v);
+  }
+  return seen.size;
 }
