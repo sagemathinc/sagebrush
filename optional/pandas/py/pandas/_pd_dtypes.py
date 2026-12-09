@@ -112,7 +112,8 @@ def is_missing(v):
     if isinstance(v, (np.floating, np.complexfloating)):
         return bool(v != v)
     if isinstance(v, decimal.Decimal):
-        return v.is_nan()
+        # (v != v, not is_nan(): a signaling NaN raises InvalidOperation in the default context, as in pandas)
+        return v != v
     return False
 
 

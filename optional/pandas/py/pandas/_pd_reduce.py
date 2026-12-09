@@ -15,6 +15,7 @@ numpy returns a 0-d array where NumPy returns a scalar (a known bug), so
 each result is taken with [()].
 """
 
+import decimal
 import functools
 import operator
 
@@ -133,7 +134,9 @@ def reduce_column(col, op, skipna):
         raise TypeError("Cannot perform reduction 'mean' with string dtype")
     if skipna:
         vals = [x for x in vals if not is_missing(x)]
-    elif any(is_missing(x) for x in vals):
+    elif any(is_missing(x) and (op != "sum" or not isinstance(x, (complex, np.complexfloating, decimal.Decimal)))
+             for x in vals):
+        # (pandas sums complex and Decimal NaNs with the rest: (nan+1j) + 1j is (nan+2j), not a float NaN)
         return float("nan")
     if d is STR:
         if op == "mean":

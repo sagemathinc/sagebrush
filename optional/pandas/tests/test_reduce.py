@@ -86,3 +86,9 @@ case("past-2-53.sum", lambda: typed(pd.Series([2 ** 53, 1, -2 ** 53]).sum()))
 nan_objs = pd.DataFrame({"x": pd.Series([complex(float("nan"), 0), 1j], dtype="object"),
                          "y": pd.Series([Decimal("NaN"), 2], dtype="object")})
 case("rows.count-object-nan", lambda: (nan_objs.count(axis=1), nan_objs.count(), nan_objs["y"].isna()))
+# (review 2 of #6838) with skipna=False a complex or Decimal NaN is summed with
+# the rest, not a float NaN; a signaling Decimal NaN raises, as pandas.
+case("object.sum-noskip-complex-nan", lambda: typed(pd.Series([complex(float("nan"), 1), 1j], dtype="object").sum(skipna=False)))
+case("object.sum-noskip-decimal-nan", lambda: typed(pd.Series([Decimal("NaN"), Decimal(1)], dtype="object").sum(skipna=False)))
+case("object.sum-snan", lambda: pd.Series([Decimal("sNaN"), Decimal(1)], dtype="object").sum())
+case("rows.count-snan", lambda: pd.DataFrame({"x": pd.Series([Decimal("sNaN"), Decimal(1)], dtype="object")}).count(axis=1))

@@ -587,3 +587,11 @@ y    1
 dtype: int64, 0     True
 1    False
 Name: y, dtype: bool)
+== object.sum-noskip-complex-nan
+('complex', '(nan+2j)')
+== object.sum-noskip-decimal-nan
+('Decimal', "Decimal('NaN')")
+== object.sum-snan
+!! InvalidOperation: [<class 'decimal.InvalidOperation'>]
+== rows.count-snan
+!! InvalidOperation: [<class 'decimal.InvalidOperation'>]
