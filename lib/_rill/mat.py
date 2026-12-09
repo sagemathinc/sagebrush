@@ -1085,8 +1085,9 @@ def chol2inv(sess, call, args):
                 inv[i][c] = acc / u[i][i]
         w = _array([inv[i][j] for j in range(k) for i in range(k)], k, k)
         # (the inverse of t(R) %*% R is inv(R) %*% t(inv(R)))
-        out = _numpy.matmul(w, w.T).T.ravel().tolist()
-        if k <= 64 and any(e != e or e in (float("inf"), float("-inf")) for e in out):
+        p = _numpy.matmul(w, w.T).T
+        out = p.ravel().tolist()
+        if k <= 64 and not bool(_numpy.all(_numpy.u_isfinite(p))):
             # (it overflowed: R's values are LAPACK's, whose order of operations decides where an Inf meets a zero
             # and makes a NaN; that order, unblocked as R runs it up to 64 columns, LAPACK's block size.  Past it R's
             # blocked order isn't fitted, and the product's values stand, as before)
