@@ -251,11 +251,15 @@ export async function openTemplate(host: Host): Promise<void> {
   });
 
   if (found.error) status.textContent = `${found.error[0].toUpperCase()}${found.error.slice(1)}: it is shown as found from the headings.`;
+  // (an outline this code can't read: said from the start, and Remove outline shown only for one it can, so an
+  // unreadable one isn't removed before the user has seen why)
+  const unread = found.error ? `The saved outline couldn't be read (${found.error}); Save outline replaces it.` : null;
   // (while the exercises are first measured: Saving… and the buttons held if a write is under way, and Save outline held
   // until there is an outline to save)
   saveBtn.disabled = true;
+  removeBtn.hidden = !saved;
   removeBtn.disabled = busy;
-  note.textContent = busy ? "Saving…" : "";
+  note.textContent = busy ? "Saving…" : unread ?? "";
   // (a write under way as the dialog opens followed as soon as it settles, the exercises measured or not: Saved or
   // why not then, not once they are)
   let measured = false;
@@ -265,10 +269,10 @@ export async function openTemplate(host: Host): Promise<void> {
       saved = savedNow();
       problem = failedHere();
       if (measured) draw();
-      else { drawNote(); removeBtn.hidden = !saved; removeBtn.disabled = false; }
+      else { drawNote(); if (unread && !problem) note.textContent = unread; removeBtn.hidden = !saved; removeBtn.disabled = false; }
     });
   }
   await redraw();
   measured = true;
-  if (found.error) note.textContent = `The saved outline couldn't be read (${found.error}); Save outline replaces it.`;
+  if (unread) note.textContent = unread;
 }

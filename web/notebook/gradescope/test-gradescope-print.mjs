@@ -441,6 +441,26 @@ try {
     await ev(`${tpl}?.remove()`);
   }
 
+  // an outline this code can't read, the exercises still being measured (an image not yet decoded): the warning shown
+  // from the start, and no Remove outline to delete it before then
+  {
+    const pic = notebook({ gradescope: { v: 2 } });
+    pic.cells[1] = md("e1", "## Exercise 1. Sums\n\n![a dot](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==)");
+    await load(pic);
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const remove = `[...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Remove outline")`;
+    await ev(`(() => { window.__gsDecode = HTMLImageElement.prototype.decode; window.__gsImgs = []; HTMLImageElement.prototype.decode = function () { return new Promise((r) => window.__gsImgs.push(r)); }; return 1; })()`);
+    await openT();
+    const during = await until(`/Measuring/.test(${tpl}.innerText) && window.__gsImgs.length > 0`, 10000) && (await ev(`({ hidden: ${remove}.hidden, note: /couldn't be read \\(.*unknown version\\)/.test(${tpl}.innerText) })`));
+    await ev(`(() => { const b = ${remove}; if (!b.hidden && !b.disabled) b.click(); return 1; })()`);
+    await sleep(200);
+    const kept = await saved();
+    ok(during?.hidden && during.note && kept === JSON.stringify({ v: 2 }), `an unreadable outline, while the exercises are measured: the warning shown, Remove outline hidden, the outline kept (${JSON.stringify(during)}, ${kept})`);
+    await ev(`(() => { HTMLImageElement.prototype.decode = window.__gsDecode; window.__gsImgs.forEach((r) => r()); return 1; })()`);
+    ok(await until(`!/Measuring/.test(${tpl}.innerText)`, 20000) && /couldn't be read/.test(await ev(`${tpl}.innerText`)) && (await ev(`${remove}.hidden`)), "...and still once they are measured");
+    await ev(`${tpl}?.remove()`);
+  }
+
   // a failed save is its notebook's own: another notebook then shown in this page, with its own store, has its own status
   {
     await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; const a = { readOnly: false }; Object.defineProperty(nb, "store", { get: () => a, configurable: true }); nb.saved = () => Promise.reject(new Error("the write timed out")); return 1; })()`);
