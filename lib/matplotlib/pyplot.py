@@ -1353,7 +1353,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
     import copy
     import math
     import numpy as np
-    from matplotlib.colors import Colormap as _Colormap
+    from matplotlib import colors as _colors
+    from matplotlib.colors import Colormap as _Colormap, LogNorm as _LogNorm
     art._offsets = np.array([tuple(p)[:2] for p in xy], dtype=float).reshape(-1, 2)
     # (an alpha array is matplotlib's own: read when the colors are, so a change before the drawing changes them,
     # its float type kept; any other sequence read now; one value per point, flattened)
@@ -1412,6 +1413,18 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
             # value for a colormap's own)
             own = type(cmap_obj).__call__ is not _Colormap.__call__
             bad = invalid if own else invalid | dropped
+            # (a finite value LogNorm's own call masks, a non-positive one, reaches a colormap's own call as 1.0 under
+            # the mask, as a black-box run of Matplotlib 3.11.1 shows; a NaN any other norm, or a LogNorm subclass's
+            # own call, returns stays NaN, unmasked. A call that reaches matplotlib's Colormap call, the mask kept
+            # by X, X[:], X.copy() or arithmetic, gets the "bad" color there: called again with NaN, as before, since
+            # Sagebrush has no masked arrays)
+            masked = (np.isfinite(vals) & (vals <= 0) & np.isnan(t) & (type(nrm).__call__ is _LogNorm.__call__)) \
+                if own else None
+            if own and masked.any():
+                with _colors._watch_forward() as seen:
+                    out = cmap_obj(np.where(bad & ~masked, np.nan, np.where(masked, 1.0, t)), alpha=alpha_now())
+                if not seen.hit:
+                    return np.array(out, dtype=float).reshape(-1, 4)
             return np.array(cmap_obj(np.where(bad, np.nan, t), alpha=alpha_now()), dtype=float).reshape(-1, 4)
         return face_now().copy()
 
