@@ -611,6 +611,9 @@ for bad in ("", "a\x1fb", "\ud800"):
         Symbol(bad)
     except NotImplementedError as e:
         print("NotImplementedError", str(e).split(" is not part")[0])
+for n in ("a\u200db", "a\u200cb", "\u0915\u094d\u200d\u0937"):
+    z = Symbol(n)
+    print(z.name == n, diff(z**2, z) == 2*z, (z + 1).subs(z, 4))
 `);
   assert.equal(out, [
     "x:3 x:3 x,y a b (x:3, y) for",
@@ -618,9 +621,12 @@ for bad in ("", "a\x1fb", "\ud800"):
     "TypeError name should be a string, not <class 'int'>",
     "u + v False 2 False False True",
     "- name + A -u - 2*v - 1",
-    "NotImplementedError Symbol(''): an empty name, or one with a nonprintable character,",
-    "NotImplementedError Symbol('a\\x1fb'): an empty name, or one with a nonprintable character,",
-    "NotImplementedError Symbol('\\ud800'): an empty name, or one with a nonprintable character,",
+    "NotImplementedError Symbol(''): an empty name, or one with a control character or a lone surrogate,",
+    "NotImplementedError Symbol('a\\x1fb'): an empty name, or one with a control character or a lone surrogate,",
+    "NotImplementedError Symbol('\\ud800'): an empty name, or one with a control character or a lone surrogate,",
+    "True True 5",
+    "True True 5",
+    "True True 5",
     "",
   ].join("\n"));
 });

@@ -1375,11 +1375,13 @@ class Symbol(Expr):
         # str, not only a Python identifier as Sage's var does: symbols(r"x\:3") is the symbol x:3 (#5167)
         if not isinstance(name, str):
             raise TypeError("name should be a string, not %s" % repr(type(name)))
-        if not name or not name.isprintable():
-            # (the engine's symbols need a nonempty name of printable characters: "" lost its variable, a
-            # control character made a malformed expression and a lone surrogate couldn't be encoded)
-            raise NotImplementedError("Symbol(%r): an empty name, or one with a nonprintable character, is not "
-                                      "part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
+        import unicodedata
+        if not name or any(unicodedata.category(c) in ("Cc", "Cs") for c in name):
+            # (the engine's symbols need a nonempty name without control characters or lone surrogates: "" lost
+            # its variable, a control character made a malformed expression and a surrogate couldn't be encoded;
+            # a format character such as the joiner U+200D is fine, as on master)
+            raise NotImplementedError("Symbol(%r): an empty name, or one with a control character or a lone "
+                                      "surrogate, is not part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
         Expr.__init__(self, _E.Expression(_E._sym_s(name)))
         self.name = name
 
