@@ -68,3 +68,23 @@ case("df.mean-axis1-float-int-float", lambda: pd.DataFrame({"x": [float(2 ** 53)
 case("df.mean-axis1-no-rows-float32", lambda: pd.DataFrame({"a": np.array([], dtype="float32")}).mean(axis=1))
 case("df.mean-axis1-skipna-None", lambda: pd.DataFrame([[np.nan, 3.0]]).mean(axis=1, skipna=None))
 case("df.mean-axis-ndarray", lambda: pd.DataFrame([[1, 3]]).mean(axis=np.array([1])))
+# (pandas' blocks: a transposed frame is one block whose rows are contiguous, summed pairwise; a column set by
+# df[label] = value is a block of its own, after the others; the sum starts at +0.0)
+_v = [1e16] + [1.0] * 10 + [-1e16]
+case("df.mean-axis1-transposed", lambda: pd.DataFrame([[x, x] for x in _v]).T.mean(axis=1))
+case("df.mean-axis1-transposed-copy", lambda: pd.DataFrame([[x, x] for x in _v]).T.copy().head(2).mean(axis=1))
+
+
+def _set_columns():
+    f = pd.DataFrame({"a": [1e16, 1e16]})
+    f["b"] = [1, 1]
+    f["c"] = [-1e16, -1e16]
+    return f
+
+
+case("df.mean-axis1-set-columns", lambda: _set_columns().mean(axis=1))
+case("df.mean-axis1-set-columns-select", lambda: _set_columns()[["c", "a", "b"]].mean(axis=1))
+case("df.mean-axis1-set-columns-copy", lambda: _set_columns().copy().mean(axis=1))
+case("df.mean-axis1-negative-zero", lambda: [bool(np.signbit(x)) for x in pd.DataFrame({"a": [-0.0, -0.0]}).mean(axis=1)])
+case("df.mean-axis1-negative-zero-noskip", lambda: [bool(np.signbit(x)) for x in
+                                                    pd.DataFrame({"a": [-0.0], "b": [-0.0]}).mean(axis=1, skipna=False)])
