@@ -56,6 +56,11 @@ test("magic syntax: %line, %%cell and !shell lines at a statement's start become
   // not at a statement's start: modulo, strings, brackets, backslashes, comments
   for (const src of ["x = 5 %3", "s = '''\n%time x\n'''", "f(1,\n  %2)", "y = 1 + \\\n%2", "a != b", "x = 1  # %time", "s = '%d' % 3"]) assert.equal(magicSyntax(src), src);
   assert.equal(magicSyntax("s = '%d' % 3\n%time s"), "s = '%d' % 3\n__pyjs_magic__(\"time\", \"s\")");
+  // assigned from a line magic or a shell command, as IPython's MagicAssign and SystemAssign (#6457)
+  assert.equal(magicSyntax("x = %time 1+1"), 'x = __pyjs_magic__("time", "1+1")');
+  assert.equal(magicSyntax("  a.b, *c[0] =%pwd"), '  a.b, *c[0] = __pyjs_magic__("pwd", "")');
+  assert.equal(magicSyntax("r = !ls -l"), 'r = __pyjs_magic__("system", "ls -l")');
+  for (const src of ["x == %y", "x != 3", "print('x = %d' % 3)", "x = 5 % 3", "f(a,\n  b = %c)", "s = '''\nx = %time 1\n'''"]) assert.equal(magicSyntax(src), src);
 });
 
 test("magic syntax never changes valid Python: 400 generated cells with %, %% and ! lines in strings, f-string fields and brackets", async () => {
@@ -98,6 +103,9 @@ test("the reactive notebook's analysis: %time's code is the cell's, %timeit's is
   assert.deepEqual([...analyzeCell("answer = 1\n%time (answer := 9)").defs], ["answer"]);
   // the fresh names of %timeit's function are no definitions
   assert.deepEqual([...analyzeCell("%timeit -n 1 -r 1 -q 1").defs], []);
+  // assigned from %time or %timeit: the target is the cell's (#6457)
+  assert.deepEqual([...analyzeCell("t = %timeit -o -n 1 -r 1 1").defs], ["t"]);
+  assert.deepEqual([...analyzeCell("v = %time f(x)").defs].sort(), ["v"]);
 });
 
 test("notebook session: %time and %timeit run in the cell: renamed names, a function's locals, Sage", async () => {
@@ -182,10 +190,21 @@ test("notebook session: the supported magics run; every other is an error", asyn
   // (under load a run may be much slower than another: the warning, then the line)
   assert.match((await s.run("%timeit -n 3 -r 2 sum(range(10))")).out, /^T per loop \(mean ± std\. dev\. of 2 runs, 3 loops each\)\n$/);
   assert.equal((await s.run("res = get_ipython().run_line_magic('timeit', '-q -o -n 2 -r 3 pass')\nprint(res.loops, res.repeat, len(res.all_runs))")).out, "2 3 3\n");
-  assert.equal((await s.run("r = %timeit -o pass")).failed, true);   // (not a magic line: a syntax error)
+  // assigned from a line magic (#6457): %time binds its expression's value (None for statements), %timeit -o its
+  // result; a shell command's error is the same
+  assert.equal((await s.run("r = %timeit -q -o -n 2 -r 3 pass\nprint(type(r).__name__, r.loops, r.repeat)")).out, "TimeitResult 2 3\n");
+  assert.equal((await s.run("r = %timeit -q -n 1 -r 1 pass\nprint(r)")).out, "None\n");
+  assert.equal((await s.run("x = %time 1+1\nprint(x)")).out, "WALL\n2\n");
+  assert.equal((await s.run("a, b = %time (3, 4)\nz = %time q = 5\nprint(a, b, z, q)")).out, "WALL\nWALL\n3 4 None 5\n");
+  assert.equal((await s.run("def g():\n    v = %time 2*3\n    return v\nprint(g())")).out, "WALL\n6\n");
+  assert.equal((await s.run("x = %who")).failed, true);
+  // (code that does not parse is the timed code's error, as the bare %time's: #6456 tracks its message)
+  assert.match((await s.run("x = %time def f():")).err, /File "<timed eval>", line 1\n/);
   for (const [code, msg] of [
     ["%pwd", /UsageError: shell commands are not available in Sagebrush/],
     ["!ls", /UsageError: shell commands are not available in Sagebrush/],
+    ["x = %pwd", /UsageError: shell commands are not available in Sagebrush/],
+    ["files = !ls", /UsageError: shell commands are not available in Sagebrush/],
     ["%%bash\necho hi", /UsageError: shell commands are not available in Sagebrush/],
     ["%pip list", /UsageError: packages cannot be installed in Sagebrush/],
     ["%pip uninstall numpy", /UsageError: Sagebrush can't uninstall packages/],
