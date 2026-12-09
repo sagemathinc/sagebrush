@@ -4317,9 +4317,33 @@ class _AxesArray:
     def _flat(self):
         return [a for r in self._rows for a in r]
 
+    @staticmethod
+    def _take(seq, i):
+        # (a list of indices picks those items in that order, negative ones from the end; a list of bools as long as
+        # seq picks where it is True, as numpy's integer and boolean array indexing; an index out of range is
+        # numpy's IndexError)
+        from operator import index
+        n = len(seq)
+        if i and all(isinstance(j, bool) for j in i):
+            if len(i) != n:
+                raise IndexError("boolean index did not match indexed array along axis 0; size of axis is %d but size "
+                                 "of corresponding boolean axis is %d" % (n, len(i)))
+            return [x for x, b in zip(seq, i) if b]
+        out = []
+        for j in i:
+            j = index(j)
+            if not -n <= j < n:
+                raise IndexError("index %d is out of bounds for axis 0 with size %d" % (j, n))
+            out.append(seq[j])
+        return out
+
     def __getitem__(self, i):
         if isinstance(i, tuple):
             return self._rows[i[0]][i[1]]
+        if isinstance(i, list):
+            if self._1d:
+                return _AxesArray([self._take(self._flat(), i)], True)
+            return _AxesArray(self._take(self._rows, i), False, self._ncols)
         if self._1d:
             return self._flat()[i]
         # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
