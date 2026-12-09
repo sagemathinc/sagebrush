@@ -56,6 +56,34 @@ for m in ("set_bad", "set_under", "set_over"):
     "ValueError", "ValueError", "ValueError", ""].join("\n"));
 });
 
+test("colormap extremes: a shallow copy's own table, and set_gamma remaking the table at once (#6852 review round 2)", () => {
+  // (the expected values are what matplotlib 3.11.1 gave the review of #6852 for each input)
+  const out = run(["-c", `import numpy as np
+from copy import copy
+import matplotlib.pyplot as plt
+from matplotlib.colors import ListedColormap, LinearSegmentedColormap
+def s(v):
+    print(np.round(np.asarray(v, dtype=float), 6).tolist())
+nan = float("nan")
+for c in (ListedColormap(["red"], bad="magenta"), LinearSegmentedColormap.from_list("m", ["red", "blue"], bad="magenta"),
+          plt.get_cmap("viridis").with_extremes(bad="magenta")):
+    c(nan)
+    d = copy(c)
+    d.set_bad("blue")
+    s([c(nan), d(nan)])
+channels = dict.fromkeys(("red", "green", "blue"), lambda x: x)
+c = LinearSegmentedColormap("empty", channels, N=0, bad="red")
+c(0)
+c.set_gamma(2)
+c.set_bad("magenta")
+s([c.get_over(), c(0)])`]);
+  assert.equal(out, [
+    "[[1.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0]]",
+    "[[1.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0]]",
+    "[[1.0, 0.0, 1.0, 1.0], [0.0, 0.0, 1.0, 1.0]]",
+    "[[1.0, 0.0, 0.0, 1.0], [1.0, 0.0, 0.0, 1.0]]", ""].join("\n"));
+});
+
 test("points drawn with a custom colormap of named colors take its table's colors", () => {
   const out = run(["-c", `import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap, LinearSegmentedColormap

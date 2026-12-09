@@ -123,13 +123,18 @@ class Colormap:
         new._set_extremes(bad, under, over)
         return new
 
-    def copy(self):
-        import copy
-        new = copy.copy(self)
-        # (its own table, as matplotlib's copy: one set on the copy leaves this one as it was)
+    def __copy__(self):
+        # (as matplotlib's __copy__, which copy.copy and copy() both use: the attributes shared, the table with its
+        # extremes the copy's own, so one set on the copy leaves this one as it was)
+        cls = self.__class__
+        new = cls.__new__(cls)
+        new.__dict__.update(self.__dict__)
         if self._xlut is not None:
             new._xlut = (self._xlut[0], self._xlut[1].copy())
         return new
+
+    def copy(self):
+        return self.__copy__()
 
     def _table(self):
         """a custom colormap's table of N colors, RGBA (None: none)"""
@@ -446,8 +451,11 @@ class LinearSegmentedColormap(Colormap):
         return (1.0, 1.0, 1.0, 1.0)
 
     def set_gamma(self, gamma):
+        # (as matplotlib's set_gamma, which runs _init at once: the table and its extremes made again now, an empty
+        # one's over entry its bad entry as it is now, not as it is when the map is next used)
         self._gamma = gamma
         self._lut = None
+        self._ext_lut()
 
     def resampled(self, lutsize):
         # (matplotlib's: the same segments at lutsize entries, its gamma not carried)
