@@ -2221,8 +2221,9 @@ def is_prime(n, proof=None):
     """Whether n is prime: proven below 3.3e24 (Miller-Rabin to the first 13
     prime bases is deterministic there), by BPSW above (no counterexample is
     known, but it is not a proof).  "Composite" is always proven.  With
-    proof=True, a prime above 3.3e24 is NotImplementedError: no primality
-    proof (ECPP, APR-CL) is implemented yet.
+    proof=True, a prime above 3.3e24 is proved by Pocklington's criterion
+    when n - 1 factors far enough (_pocklington); otherwise it is
+    NotImplementedError (no ECPP or APR-CL yet).
 
     EXAMPLES::
 
@@ -2236,15 +2237,29 @@ def is_prime(n, proof=None):
         (True, True)
         sage: factor(QQ(2^127 - 1)/2, proof=True)
         2^-1 * 170141183460469231731687303715884105727
-        sage: is_prime(2722258935367507707706996859454145693607, proof=True)  # 2 q + 1, q a 130-bit prime proved in turn
+        sage: ZZ(2722258935367507707706996859454145693607).is_prime(proof=True)  # 2 q + 1, q a 131-bit prime proved in turn
         True
+        sage: ZZ(46111359278910368495062042946635121401).is_prime(proof=True)  # no witness needed for 2: (n - 1)/8 is enough
+        True
+        sage: import sage_all  # sagebrush only
+        sage: n = 1296005097246682578520326409  # a Carmichael number (6k+1)(12k+1)(18k+1), k = 100000131
+        sage: sage_all._pocklington(n) is None  # sagebrush only: its n - 1 factors in full, no a passes the gcd condition
+        True
+        sage: from decimal import Decimal
+        sage: is_prime(Decimal("618970019642690137449562111.5"))
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
         sage: n = 174 * next_prime(2^100) * next_prime(2^101) + 1; is_prime(n)
         True
         sage: is_prime(n, proof=True)  # sagebrush only
         Traceback (most recent call last):
         ...
-        NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here for Pocklington's criterion (call is_prime with proof=False)
+        NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)
     """
+    if type(n).__name__ == "Decimal" and type(n).__module__ in ("decimal", "_decimal", "_pydecimal"):
+        # (Sage's: a Decimal is no integer, integral or not; int() would truncate one)
+        raise TypeError("unable to coerce <class 'decimal.Decimal'> to an integer")
     if isinstance(n, _Fraction):
         import warnings
         warnings.warn("Testing primality in Rational Field, which is a field, hence the result will always be False. To test whether n is a prime integer, use is_prime(ZZ(n)) or ZZ(n).is_prime(). Using n.is_prime() instead will silence this warning.", UserWarning)
@@ -2275,7 +2290,7 @@ def is_prime(n, proof=None):
         r = _pocklington(n)
         if r is None:
             raise NotImplementedError("a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does "
-                                      "not factor far enough here for Pocklington's criterion (call is_prime with proof=False)")
+                                      "not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)")
         return r
     return True
 
@@ -2292,40 +2307,55 @@ def _pocklington(n):
     gcd(a^((n-1)/q) - 1, n) = 1 (mod n), then n is prime.  F is n - 1's part
     over the primes below 2^16, times its cofactor's prime factors when the
     cofactor has at most _POCKLINGTON_FACTOR_BITS bits (or is a probable
-    prime), each of them proved in turn.  True: proved prime; False: a witness
-    a^(n-1) != 1 shows n composite; None: n - 1 did not factor far enough."""
+    prime), each of them proved in turn; the criterion is applied to the part
+    of F whose primes have a witness among the primes below 100, largest
+    first.  True: proved prime; False: a witness a^(n-1) != 1 shows n
+    composite; None: n - 1 did not factor far enough, or no witnesses were
+    found for enough of it."""
     m = n - 1
-    F, R, qs = 1, m, []
+    # (F's primes, each with its exponent in F)
+    F, R, qs = 1, m, {}
     for p in prime_range(1 << 16):
         if R % p == 0:
-            qs.append(p)
+            e = 0
             while R % p == 0:
                 R //= p
-                F *= p
+                e += 1
+            qs[p] = e
+            F *= p ** e
     if R > 1 and F * F <= n:
         if R.bit_length() <= _POCKLINGTON_FACTOR_BITS:
-            parts = [(int(q), int(e)) for q, e in factor(R, proof=False)]
+            parts = [int(q) for q, _ in factor(R, proof=False)]
         else:
-            parts = [(R, 1)] if is_prime(R, proof=False) else []
-        for q, e in parts:
+            parts = [R] if is_prime(R, proof=False) else []
+        for q in parts:
             try:
                 proved = is_prime(q, proof=True)
             except NotImplementedError:
                 proved = False
             if proved:
-                qs.append(q)
+                # (the exponent by division, not as the factorization reports it)
+                e = 0
+                while R % q == 0:
+                    R //= q
+                    e += 1
+                qs[q] = e
                 F *= q ** e
     if F * F <= n:
         return None
-    for q in qs:
+    # (a witness for each prime of F, largest first; only the primes whose
+    # witnesses were found count, and enough of them for G^2 > n prove n)
+    G = 1
+    for q in sorted(qs, reverse=True):
         for a in _SMALL:
             if pow(a, m, n) != 1:
                 return False
             if _math.gcd(pow(a, m // q, n) - 1, n) == 1:
+                G *= q ** qs[q]
                 break
-        else:
-            return None
-    return True
+        if G * G > n:
+            return True
+    return None
 
 
 def next_prime(n, proof=None):

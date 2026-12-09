@@ -315,7 +315,12 @@
   "owner": "real/rational arithmetic",
   "row": "inv-15"
  },
- "lib/sage_all.py :: is_prime :: NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here for Pocklington's criterion (call is_prime with proof=False) #0": {
+ "lib/sage_all.py :: is_prime :: NotImplementedError (no ECPP or APR-CL yet). #0": {
+  "class": "coverage",
+  "owner": "sage layer (is_prime proofs)",
+  "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
+ },
+ "lib/sage_all.py :: is_prime :: NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False) #0": {
   "class": "coverage",
   "owner": "sage layer (is_prime proofs)",
   "reason": "a primality proof not yet implemented for this n (Pocklington needs n - 1 factored past sqrt n; ECPP or an N+1 test would cover more): the probable answer stays available with proof=False; never a probable answer passed off as proved"
