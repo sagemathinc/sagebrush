@@ -2554,7 +2554,9 @@ class Axes:
         else:
             _, edges = self._hist_counts(sets[0], bins, range, False, False, None)
         e32 = f32 and isinstance(bins, int) or str(getattr(bins, "dtype", "")) == "float32"
-        tops = [self._hist_counts(xi, edges, None, density and not stacked, False, wi, edges32=e32)[0]
+        # (each dataset over the bins as given, as matplotlib passes them to NumPy: integer edges' exact widths)
+        tops = [self._hist_counts(xi, edges if isinstance(bins, int) else bins, None, density and not stacked, False, wi,
+                                  edges32=e32)[0]
                 for xi, wi in zip(sets, wsets)]
         nb = len(edges) - 1
         widths = [edges[i + 1] - edges[i] for i in builtin_range(nb)]
@@ -2625,6 +2627,7 @@ class Axes:
         ekind = "f32data" if ends32 or f32 and range is None else "f32range" if f32 else None
         kind = ("f32data" if range is None or ends32 else "f32range") if f32 else "f32ends" if ends32 else None
         lo = hi = None
+        iwidths = None
         for v in data:
             if v == v:
                 lo = v if lo is None or v < lo else lo
@@ -2660,6 +2663,23 @@ class Axes:
                 raise ValueError("`bins` must increase monotonically, when an array")
             edges = [float(b) for b in raw]
             first, last = (edges[0], edges[-1]) if edges else (0.0, 0.0)
+            # (integer edges' widths as NumPy's diff of their integer array: exact, wrapped to its type, so adjacent
+            # integers past 2**53 are 1 apart. Python ints (and bools) are NumPy's: int64's, else uint64's when all
+            # are past int64, floats for a mix of the two, objects (exact) when one fits neither)
+            dt = getattr(bins, "dtype", None)
+            if cmp is raw and raw:
+                if dt is not None:
+                    ibits = (8 * dt.itemsize, dt.kind == "i") if dt.kind in "iu" else (0, False) if dt.kind in "bO" else None
+                else:
+                    kinds = {"i" if -2 ** 63 <= b < 2 ** 63 else "u" if 0 <= b < 2 ** 64 else "O" for b in raw}
+                    ibits = (0, False) if "O" in kinds else (64, True) if kinds == {"i"} else (64, False) if kinds == {"u"} else None
+                if ibits is not None:
+                    iw = [raw[i + 1] - raw[i] for i in builtin_range(len(raw) - 1)]
+                    if ibits[0]:
+                        m = 1 << ibits[0]
+                        iw = [d % m for d in iw]
+                        iw = [d - m if ibits[1] and d >= m >> 1 else d for d in iw]
+                    iwidths = [float(d) for d in iw]
         nb = max(len(edges) - 1, 0)
 
         def place(v):
@@ -2683,8 +2703,46 @@ class Axes:
                     counts[k] += 1.0
         if density:
             # (as NumPy's: count / width / total, in that order, so no product under- or overflows; a zero width or
-            # total is IEEE's inf or nan, not an error)
-            fdiv = _hist_fdiv
+            # total is IEEE's inf or nan, with NumPy's RuntimeWarning for each kind once per division, under np.seterr)
+            def fdiv(a, b, flags):
+                if b:
+                    r = a / b
+                    if r != r and a == a and b == b:
+                        flags.add("invalid")
+                    elif math.isinf(r) and math.isfinite(a) and math.isfinite(b):
+                        flags.add("over")
+                    return r
+                if a == 0:
+                    flags.add("invalid")
+                elif math.isfinite(a):
+                    flags.add("divide")  # (an infinite or NaN a over zero raises no flag, as IEEE's)
+                return _hist_fdiv(a, b)
+
+            def fwarn(flags):
+                # (as NumPy's ufunc error handling, its warning from NumPy's histogram's own module, so a filter on
+                # the module matches as it does there; print to the process' stderr; call and log with no handler)
+                import numpy as np
+                modes = np.geterr()
+                for k, what in (("divide", "divide by zero"), ("over", "overflow"), ("invalid", "invalid value")):
+                    mode = modes[k]
+                    if k not in flags or mode == "ignore":
+                        continue
+                    msg = what + " encountered in divide"
+                    if mode == "raise":
+                        raise FloatingPointError(msg)
+                    if mode == "call":
+                        raise NameError("python callback specified for %s (in  divide) but no function found." % what)
+                    if mode == "log":
+                        raise NameError("log specified for %s (in divide) but no object with write method found." % what)
+                    if mode == "print":
+                        import sys
+                        sys.__stderr__.write("Warning: %s\n" % msg)
+                        continue
+                    import os
+                    import warnings
+                    warnings.warn_explicit(msg, RuntimeWarning,
+                                           os.path.join(os.path.dirname(np.__file__), "lib", "_histograms_impl.py"),
+                                           897, module="numpy.lib._histograms_impl", registry=_hist_warned)
             # (the total as NumPy's sum of its counts: exact for integers, else its pairwise sum, in float32 for
             # float32 weights; the widths are float32 differences for float32 edges, divided by in double)
             if wkind == "i":
@@ -2693,12 +2751,19 @@ class Axes:
                 total = _pairwise_sum(counts, _f32 if wkind == "f4" else float)
             w32 = f32 and isinstance(bins, int) or edges32 or str(getattr(bins, "dtype", "")) == "float32"
             width = (lambda i: _f32(edges[i + 1] - edges[i])) if w32 else (lambda i: edges[i + 1] - edges[i])
-            counts = [fdiv(fdiv(float(c), width(i)), float(total)) for i, c in enumerate(counts)]
+            if iwidths is not None:
+                width = iwidths.__getitem__
+            f1, f2 = set(), set()
+            counts = [fdiv(float(c), width(i), f1) for i, c in enumerate(counts)]
+            fwarn(f1)
+            counts = [fdiv(c, float(total), f2) for c in counts]
+            fwarn(f2)
         counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
         if cumulative:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
             # from the right, anything else true from the left)
             import numbers
+            # (the widths of matplotlib's returned edges, which are floats: integer edges' too)
             shares = [c * (edges[i + 1] - edges[i]) for i, c in enumerate(counts)] if density else counts
             back = isinstance(cumulative, numbers.Number) and cumulative < 0
             order = builtin_range(nb - 1, -1, -1) if back else builtin_range(nb)
@@ -5255,6 +5320,9 @@ def _quiver_single(du, dv):
         return d.kind == "b" or (d.kind in "iu" and d.itemsize <= ints) or (d.kind == "f" and d.itemsize <= 4) or \
             (d.kind == "c" and d.itemsize <= 8)
     return fits(dv, 0) and fits(du, 2) and dv.kind != "b"
+
+
+_hist_warned = {}  # (the registry of hist's density warnings, as NumPy's module's: "default" filters warn once)
 
 
 def _hist_fdiv(a, b):
