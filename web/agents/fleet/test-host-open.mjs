@@ -46,7 +46,6 @@ ok((await refusal(verifiedWayIns(await listOf(a, { cert: b.cert.hash }), ctx, a.
 ok((await refusal(verifiedWayIns(await listOf(a, { at_ms: Date.now() - 7_200_000, not_after_ms: Date.now() - 3_600_000 }), ctx, a.cert, false, now()))) === "grant_expired", "H-6: an expired list: refused (grant_expired)");
 ok((await refusal(verifiedWayIns(await listOf(a), { aud: "https://sagebrush.space", fleet }, a.cert, false, now()))) === "bad_audience", "H-7: a list read under another audience (PROD for a DEV fleet): refused (bad_audience)");
 
-console.log(failures ? `${failures} FAILED` : `${count - failures}/${count} passed`);
 // ---- this page's site key's binding, read only from the verified chain (fleet-verify.ts bindingFor)
 {
   const T = 1_800_000_000_000, DAY = 86_400_000;
@@ -72,4 +71,5 @@ console.log(failures ? `${failures} FAILED` : `${count - failures}/${count} pass
   try { c = (await core.applyChainEntry(c, e, { aud: AUD, fleet })).state; ok(bindingFor(c, S.raw, T) === null, "B-7: unbound: null"); }
   catch (err) { ok(false, "B-7: an unbind entry applies", err?.message); }
 }
+console.log(failures ? `${failures} FAILED` : `${count - failures}/${count} passed`);
 process.exit(failures ? 1 : 0);
