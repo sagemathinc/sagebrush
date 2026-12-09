@@ -7,7 +7,7 @@ frames and factors are refused.
 import math
 
 from ..eval import NotSupported, RError
-from ..values import RVector, lgl
+from ..values import NULL, RList, RVector, lgl
 from .rlang import RlangError
 
 
@@ -114,4 +114,91 @@ def lag_(sess, call, args):
     return RVector(x.type, [None] * k + x.data[:len(x.data) - k])
 
 
-ENTRIES = {"union": union_, "intersect": intersect_, "setdiff": setdiff_, "setequal": setequal_, "lag": lag_}
+# ---------------------------------------------------------------- first(), last(), nth()
+# (dplyr 1.2.1, observed: an element of x keeping x's class and levels but not its names; out of range, `default`,
+# else an NA of x's type; a list gives the element itself; n is a whole number, negative counting from the end)
+
+def _element(x, i, default, call, fn):
+    n = len(x.data)
+    if i is not None and -n <= i < n:
+        k = i % n
+        if isinstance(x, RList):
+            return x.data[k]
+        attrs = {a: v for a, v in (x.attrs or {}).items() if a != "names"} or None
+        return RVector(x.type, [x.data[k]], attrs)
+    if default is not None:
+        return default
+    if isinstance(x, RList):
+        return NULL
+    attrs = {a: v for a, v in (x.attrs or {}).items() if a != "names"} or None
+    return RVector(x.type, [None], attrs)
+
+
+def _nth_args(args, call, fn, takes_n):
+    names = ["x", "n"] if takes_n else ["x"]
+    vals = {}
+    pos = [v for k, v in args if k is None]
+    for k, v in args:
+        if k is None:
+            continue
+        if k not in ("x", "n", "default", "na_rm", "order_by") or (k == "n" and not takes_n):
+            raise NotSupported("%s(%s =)" % (fn, k))
+        vals[k] = v
+    for k in names:
+        if k not in vals and pos:
+            vals[k] = pos.pop(0)
+    if pos:
+        raise NotSupported("%s() with these arguments" % fn)
+    if "order_by" in vals and vals["order_by"] is not NULL:
+        raise NotSupported("%s(order_by =)" % fn)
+    if "x" not in vals:
+        raise RError('argument "x" is missing, with no default', call)
+    x = vals["x"]
+    if not isinstance(x, (RVector, RList)) or (getattr(x, "attrs", None) or {}).get("dim") is not None:
+        raise NotSupported("%s() of something other than a vector" % fn)
+    na_rm = vals.get("na_rm")
+    if na_rm is not None:
+        if not (isinstance(na_rm, RVector) and na_rm.type == "logical" and len(na_rm.data) == 1
+                and na_rm.data[0] is not None):
+            raise NotSupported("%s(na_rm =) other than TRUE or FALSE" % fn)
+        if na_rm.data[0]:
+            if isinstance(x, RList):
+                raise NotSupported("%s(na_rm = TRUE) of a list" % fn)
+            keep = [v for v in x.data if v is not None and not (isinstance(v, float) and v != v)]
+            x = RVector(x.type, keep, {a: v for a, v in (x.attrs or {}).items() if a != "names"} or None)
+    default = vals.get("default")
+    default = None if default is NULL else default
+    # (default's size is checked whether or not it is used)
+    if default is not None and (not isinstance(default, (RVector, RList)) or len(default.data) != 1):
+        size = len(default.data) if isinstance(default, (RVector, RList)) else 0
+        raise RlangError("`default` must have size 1, not size %d." % size, call, fn)
+    return x, vals.get("n"), default
+
+
+def first_(sess, call, args):
+    x, _, default = _nth_args(args, call, "first", False)
+    return _element(x, 0, default, call, "first")
+
+
+def last_(sess, call, args):
+    x, _, default = _nth_args(args, call, "last", False)
+    return _element(x, -1, default, call, "last")
+
+
+def nth_(sess, call, args):
+    x, n, default = _nth_args(args, call, "nth", True)
+    if n is None:
+        raise RError('argument "n" is missing, with no default', call)
+    if not (isinstance(n, RVector) and n.type in ("double", "integer") and len(n.data) == 1 and n.data[0] is not None):
+        raise NotSupported("nth(n =) other than one number")
+    k = n.data[0]
+    if not math.isfinite(k) or k != math.trunc(k):
+        if math.isfinite(k):
+            raise RlangError("Can't convert from `n` <double> to <integer> due to loss of precision.\n\u2022 Locations: 1",
+                             call, "nth")
+        raise NotSupported("nth(n =) other than a whole number")
+    k = int(k)
+    return _element(x, k - 1 if k > 0 else (k if k < 0 else None), default, call, "nth")
+
+
+ENTRIES = {"first": first_, "last": last_, "nth": nth_, "union": union_, "intersect": intersect_, "setdiff": setdiff_, "setequal": setequal_, "lag": lag_}

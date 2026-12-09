@@ -107,6 +107,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "Rows: 32\nColumns: 11\n$ mpg  <dbl> 21.0, 21.0, 22.8, 21.4, 18.7, 18.1, 14.3, 24.4, 22.8, 19.2, 17.8,…\n$ cyl  <dbl> 6, 6, 4, 6, 8, 6, 8, 4, 4, 6, 6, 8, 8, 8, 8, 8, 8, 4, 4, 4, 4, 8,…\n$ disp <dbl> 160.0, 160.0, 108.0, 258.0, 360.0, 225.0, 360.0, 146.7, 140.8, 16…\n$ hp   <dbl> 110, 110, 93, 110, 175, 105, 245, 62, 95, 123, 123, 180, 180, 180…\n$ drat <dbl> 3.90, 3.90, 3.85, 3.08, 3.15, 2.76, 3.21, 3.69, 3.92, 3.92, 3.92,…\n$ wt   <dbl> 2.620, 2.875, 2.320, 3.215, 3.440, 3.460, 3.570, 3.190, 3.150, 3.…\n$ qsec <dbl> 16.46, 17.02, 18.61, 19.44, 17.02, 20.22, 15.84, 20.00, 22.90, 18…\n$ vs   <dbl> 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0,…\n$ am   <dbl> 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0,…\n$ gear <dbl> 4, 4, 4, 3, 3, 3, 3, 4, 4, 4, 4, 3, 3, 3, 3, 3, 3, 4, 4, 4, 3, 3,…\n$ carb <dbl> 4, 4, 1, 1, 2, 1, 4, 2, 2, 4, 4, 3, 3, 3, 4, 4, 4, 1, 2, 1, 1, 2,…\n# A tibble: 8 × 3\n    cyl  gear   mpg\n  <dbl> <dbl> <dbl>\n1     4     3  21.5\n2     4     4  26.9\n3     4     5  28.2\n4     6     3  19.8\n5     6     4  19.8\n6     6     5  19.7\n7     8     3  15.0\n8     8     5  15.4\n"
+  },
+  {
+   "id": "summarise-common-statistics",
+   "status": 0,
+   "stderr": "",
+   "stdout": "# A tibble: 2 × 10\n  g         n  mean   sum   min   max    sd   med     f     l\n  <chr> <int> <dbl> <int> <dbl> <dbl> <dbl> <dbl> <dbl> <int>\n1 a         3     4     5     3     5     1     4     3     2\n2 b         2     1    15     1     1     0     1     1     8\n"
+  },
+  {
+   "id": "first-last-nth",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int NA\n chr NA\n num NA\n num 2\n num 9\n int 5\n int NA\n Factor w/ 2 levels \"x\",\"y\": 2\n[1] \"2024-01-02\"\n num 1\nCan't convert from `n` <double> to <integer> due to loss of precision.\n• Locations: 1 \n`default` must have size 1, not size 2. \n[1] 1\n"
   }
  ],
  "file": "rill-tests/dplyr/test_3.R",
