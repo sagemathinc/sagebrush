@@ -2228,8 +2228,15 @@ class Axes:
         xs, ys = _list(x), _list(y)
         n = len(xs)
         from matplotlib.colors import _iterable
-        if alpha is not None and not _iterable(alpha):
-            alpha = _alpha_checked(alpha)  # (a single alpha, checked as matplotlib's set_alpha: within [0, 1])
+
+        def check_alpha(a):
+            # (a single alpha, checked as matplotlib's set_alpha: within [0, 1]; a numpy float reported as a Python
+            # float, as matplotlib reports it. Checked where matplotlib makes the collection: after c is parsed, the
+            # marker's warnings and the cycle's color taken)
+            if a is None or _iterable(a):
+                return a
+            import numpy as np
+            return _alpha_checked(float(a) if isinstance(a, np.floating) else a)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
         if marker is None:
@@ -2264,6 +2271,7 @@ class Axes:
                 xs = [v for v, k in zip(xs, keep) if k]
                 ys = [v for v, k in zip(ys, keep) if k]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
+                alpha = check_alpha(alpha)  # (before the norm, as matplotlib's collection is made before it is scaled)
                 # (an alpha per point: each color's own, kept in the colors, as matplotlib's alpha array; checked before the
                 # norm or anything else changes)
                 per_point = alpha is not None and not isinstance(alpha, (int, float))
@@ -2316,6 +2324,7 @@ class Axes:
             col = colors[0] if colors and colors[0] is not None else self._cycle()[0]
         else:
             col = self._color(color if color is not None else (c if isinstance(c, (str, tuple)) else None), True)
+        alpha = check_alpha(alpha)
         if alpha is not None:
             col, colors = _opaque(col), colors and [None if v is None else _opaque(v) for v in colors]
         sizes = None

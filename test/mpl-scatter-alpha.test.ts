@@ -32,3 +32,46 @@ except ValueError as e:
     "",
   ].join("\n"));
 });
+
+// (review round 1 of #6843: the alpha is checked where Matplotlib 3.11.1 makes the collection, after c is parsed, the
+// marker's warnings and the cycle's color; a NumPy float reported as a Python float)
+test("scatter's alpha check comes after the color cycle, c's error and the marker warnings", () => {
+  const out = py(`
+import warnings
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.colors import to_hex
+fig, ax = plt.subplots()
+try:
+    ax.scatter([1], [2], alpha=-.25)
+except ValueError as e:
+    print("ValueError", e)
+print(to_hex(ax.scatter([3], [4]).get_facecolor()[0]))
+try:
+    plt.scatter([1, 2], [3, 4], c="bogus", alpha=-.25)
+except ValueError as e:
+    print("ValueError", e)
+warnings.simplefilter("error", UserWarning)
+for kw in ({"marker": ","}, {"marker": "x", "edgecolors": "red"}):
+    try:
+        plt.scatter([1], [2], alpha=-.25, **kw)
+    except (UserWarning, ValueError) as e:
+        print(type(e).__name__, str(e).split(";")[0].split(".")[0])
+warnings.resetwarnings()
+for kw in ({"color": "red"}, {"c": [1]}):
+    try:
+        plt.scatter([1], [2], alpha=np.float32(1.3), **kw)
+    except ValueError as e:
+        print("ValueError", e)
+`);
+  assert.equal(out, [
+    "ValueError alpha (-0.25) is outside 0-1 range",
+    "#ff7f0e",
+    "ValueError 'c' argument must be a color, a sequence of colors, or a sequence of numbers, not 'bogus'",
+    "UserWarning The pixel maker ',' is not supported on scatter()",
+    "UserWarning You passed an edgecolor/edgecolors ('red') for an unfilled marker ('x')",
+    "ValueError alpha (1.2999999523162842) is outside 0-1 range",
+    "ValueError alpha (1.2999999523162842) is outside 0-1 range",
+    "",
+  ].join("\n"));
+});
