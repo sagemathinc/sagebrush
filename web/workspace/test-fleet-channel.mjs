@@ -32,7 +32,7 @@ const { responder } = makeNoise(nobleCrypto);
 const seen = [];
 // (each files stream and each host socket is numbered as it opens, so a row checks its OWN stream's end and its OWN
 //  socket's close, never one left over from the row before)
-const term = { streams: 0, mode: null, controls: [], meta: null, ends: [], ctrl: [], data: [] };
+const term = { streams: 0, mode: null, controls: [], script: [], scriptWait: null, meta: null, ends: [], ctrl: [], data: [] };
 const prodKeys = new Map();
 const files = { tree: new Map(), rev: 0, seen: [], mode: null, ends: [], wire: [], streams: 0, sockets: 0, socketsClosed: new Set() };
 
@@ -113,6 +113,13 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
           const ctrl = (o) => st.send(Uint8Array.from([1, ...core.enc(typeof o === "string" ? o : JSON.stringify(o))]));
           // ("noread": the host takes nothing the page sends, so the page's sends wait on credit)
           if (term.mode === "noread") return void (await st.closed);
+          // ("script": term.script's messages ([tag, text]) in order, reading nothing the page sends, then "done")
+          if (term.mode === "script") {
+            for (const [tag, text] of term.script) await st.send(Uint8Array.from([tag, ...core.enc(text)]));
+            await new Promise((r) => setTimeout(r, term.scriptWait ?? 200));
+            try { st.close("done"); } catch {}
+            return;
+          }
           if (term.mode === "badtag") await st.send(Uint8Array.of(7, 1));
           // ("controls": these controls, in order, as the host's first messages,
           //  then "done", as the provider ends after its exit)
@@ -306,7 +313,7 @@ try {
       const r = await tx(``);
       const end = await endOf(before), wire = await wireOf(sid);
       for (const t = Date.now(); !files.socketsClosed.has(sid) && Date.now() - t < 5000; ) await new Promise((r) => setTimeout(r, 50));
-      ok(r.out === "" && r.exit === null && r.end?.reason === "error" && end?.reason === "error" && wire?.reason === "error" && wire.detail === "protocol" && files.socketsClosed.has(sid),
+      ok(r.out === "" && r.exit === null && r.end?.reason === "error" && r.end.detail === "protocol" && end?.reason === "error" && wire?.reason === "error" && wire.detail === "protocol" && files.socketsClosed.has(sid),
         "T-3: a message from the host with a tag no host sends ends the terminal: closed { \"error\", \"protocol\" } on the wire, no output after it, the end reported, and the session closed", { r, end, wire, closed: files.socketsClosed.has(sid) });
       term.mode = null;
     }
@@ -334,7 +341,7 @@ try {
       const sid = files.sockets + 1;
       const r = await tx(`for (let i = 0; i < 40; i++) t.input(new Uint8Array(65536).fill(99));`);
       const wire = await wireOf(sid);
-      ok(r.end?.reason === "error" && wire?.reason === "error" && wire.detail === "backlog", "T-6: more than 1 MiB of input the host hasn't taken ends the terminal: closed { \"error\", \"backlog\" } on the wire", { end: r.end, wire });
+      ok(r.end?.reason === "error" && r.end.detail === "backlog" && wire?.reason === "error" && wire.detail === "backlog", "T-6: more than 1 MiB of input the host hasn't taken ends the terminal: closed { \"error\", \"backlog\" } on the wire", { end: r.end, wire });
     }
     {
       // (credit: the next message from the host reaches output only once the last output's promise has settled)
@@ -354,6 +361,51 @@ try {
       })()`);
       ok(JSON.stringify(r) === JSON.stringify({ held: ["a"], all: ["a", "b", "c"] }), "T-7: output is read from the host one message at a time: the next only once the page's promise for the last has settled", r);
     }
+    // (Codex round 2 on #6735: the host's last output and its exit are never lost, and a fault is never reported as a
+    //  clean end)
+    const held = (body, holdMs) => P.ev(`(async () => {
+      const { openHostTerminal } = await import("/fleet-channel.js");
+      const t = await openHostTerminal(await withSigner(${JSON.stringify(channel)}));
+      const seen = []; let release, exit = null;
+      const gate = new Promise((r) => { release = r; });
+      const ended = new Promise((r) => t.listen({ output: (b) => { seen.push(new TextDecoder().decode(b)); if (seen.length === 1) return gate; }, exit: (e) => { exit = e; }, end: r }));
+      ${body}
+      await new Promise((r) => setTimeout(r, ${holdMs}));
+      release();
+      const end = await Promise.race([ended, new Promise((r) => setTimeout(() => r("no end"), 8000))]);
+      return { seen, exit, end };
+    })()`, {}, holdMs + 20_000);
+    const exit0 = JSON.stringify({ t: "exit", code: 0, signal: null });
+    {
+      // (384 KiB of input waiting on a host that reads none, while the first output is held: the host then sends its
+      //  last output, its exit and "done"; all of it arrives, in order)
+      term.mode = "script";
+      term.script = [[0, "first"], [0, "last"], [1, exit0]];
+      const r = await held(`t.input(new Uint8Array(384 * 1024).fill(97));`, 600);
+      ok(JSON.stringify(r) === JSON.stringify({ seen: ["first", "last"], exit: { code: 0, signal: null }, end: { reason: "done" } }),
+        "T-12: input waiting to be sent never costs the shell's last output or its exit: first, last, the exit, then \"done\"", r);
+    }
+    {
+      // (a malformed control queued behind held output, then "done": the end is the fault, not "done")
+      term.mode = "script";
+      term.script = [[0, "first"], [1, "{"]];
+      const r = await held(``, 600);
+      ok(r.end?.reason === "error" && r.end.detail === "protocol" && r.exit === null, "T-13: a malformed control is a protocol error even when the host then closes \"done\"", r);
+      // (data after the exit: a protocol error, and the data never reaches output)
+      term.script = [[0, "first"], [1, exit0], [0, "late"]];
+      const r2 = await held(``, 600);
+      ok(r2.end?.reason === "error" && r2.end.detail === "protocol" && JSON.stringify(r2.seen) === '["first"]', "T-13: data after the exit is a protocol error, never output", r2);
+    }
+    {
+      // (output this page holds past the stream's expiry (30 s): the end is "error", "expired", never a clean "done")
+      term.mode = "script";
+      term.script = [[0, "first"], [0, "last"], [1, exit0]];
+      term.scriptWait = 200;
+      const r = await held(``, 31_500);
+      ok(r.end?.reason === "error" && r.end.detail === "expired" && r.exit === null, "T-14: output held past the stream's expiry is reported as an error (\"expired\"), not as \"done\"", r);
+      term.scriptWait = null;
+    }
+    term.mode = null;
     {
       // (after the page's close(), nothing more reaches output, even messages the host had already sent)
       term.mode = "burst";

@@ -143,6 +143,9 @@ const HOST_ERRORS: Record<string, string> = {
   timeout: "timed out reaching the host.",
   limit: "wasn't opened: the host already runs as many terminals for this page as it allows. Close one.",
   forbidden: "was refused by the host.",
+  protocol: "ended: the host sent something unexpected.",
+  backlog: "ended: too much typed input was waiting to be sent.",
+  expired: "ended: this page fell too far behind the shell's output.",
 };
 
 /**
@@ -166,12 +169,22 @@ export function mountHostTerminal(el: HTMLElement, getTerminal: () => Promise<Ho
   const say = (t: string) => { status.textContent = t; };
 
   let closed = false, src: HostTerminalSource | null = null, gen = 0;
-  const { term, observer } = attachXterm(body, {
-    onTitle: (t) => { title.textContent = t; },
-    input: (data) => src?.input(data),
-    onResize: (rows, cols) => src?.resize(cols, rows),
-  });
-  term.focus();
+  let term!: Terminal, observer: ResizeObserver | null = null;
+  // (each shell gets a fresh xterm: nothing of the last one's parser carries over, no half-sent escape sequence, no
+  //  partial character, no title)
+  const fresh = () => {
+    observer?.disconnect();
+    term?.dispose();
+    body.replaceChildren();
+    title.textContent = "";
+    ({ term, observer } = attachXterm(body, {
+      onTitle: (t) => { title.textContent = t; },
+      input: (data) => src?.input(data),
+      onResize: (rows, cols) => src?.resize(cols, rows),
+    }));
+    term.focus();
+  };
+  fresh();
 
   function open(): void {
     if (closed) return;
@@ -180,13 +193,15 @@ export function mountHostTerminal(el: HTMLElement, getTerminal: () => Promise<Ho
     src = null;
     again.hidden = true;
     say("Connecting…");
-    getTerminal().then((t) => {
+    // (a getTerminal that throws is a refused open, as one that rejects)
+    new Promise<HostTerminalSource>((r) => r(getTerminal())).then((t) => {
       if (closed || mine !== gen) return t.close();
       src = t;
       say("");
       t.listen({
-        // (drawn, then the next: the host waits on the page's credit)
-        output: (bytes) => new Promise<void>((r) => term.write(bytes, r)),
+        // (written into xterm (its parser has taken it), then the next: the host waits on the page's credit; a stale
+        //  shell's output is dropped, never drawn into the new one)
+        output: (bytes) => (mine === gen ? new Promise<void>((r) => term.write(bytes, r)) : undefined),
         exit: (e) => { if (mine === gen) say(`The shell ended${e.code != null ? ` (exit code ${e.code})` : e.signal ? ` (${e.signal})` : ""}.`); },
         end: (e) => {
           if (closed || mine !== gen) return;
@@ -206,7 +221,7 @@ export function mountHostTerminal(el: HTMLElement, getTerminal: () => Promise<Ho
       say(`The terminal ${HOST_ERRORS[code] ?? `couldn't open: ${String(err?.message ?? err).slice(0, 200)}`}`);
     });
   }
-  again.addEventListener("click", () => { term.reset(); open(); });
+  again.addEventListener("click", () => { fresh(); open(); });
   open();
 
   return {
@@ -218,7 +233,7 @@ export function mountHostTerminal(el: HTMLElement, getTerminal: () => Promise<Ho
       gen++;
       src?.close();
       src = null;
-      observer.disconnect();
+      observer?.disconnect();
       term.dispose();
       el.replaceChildren();
       el.classList.remove("hterm");

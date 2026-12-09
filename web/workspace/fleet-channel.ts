@@ -104,44 +104,57 @@ export async function openHostTerminal(h: HostChannel): Promise<HostTerminal> {
   let st;
   try { st = await ch.session.open("terminal", {}); } catch (e) { ch.close(); throw e; }
   const dec = new TextDecoder("utf-8", { fatal: true }), enc = new TextEncoder();
-  let ended = false, listening = false, held = 0, chain: Promise<unknown> = Promise.resolve();
+  // (closed: the page's close(); faulted: what this page found wrong, the end it reports whatever the host's close
+  //  says after; sendDead: a send was refused, which happens only once the stream has ended, and the read side then
+  //  reports that end with everything before it)
+  let closed = false, faulted: string | null = null, sendDead = false, listening = false, held = 0;
+  let chain: Promise<unknown> = Promise.resolve();
   const fault = (detail: string) => {
-    if (ended) return;
-    ended = true;
+    if (faulted || closed) return;
+    faulted = detail;
     try { st.close("error", detail); } catch { /* (already ended) */ }
   };
-  // (sends go one after another, in order; a refused one ends the terminal)
+  // (sends go one after another, in order; what can't be sent any more is dropped, never an end of its own)
   const send = (tag: number, body: Uint8Array) => {
-    if (ended) return;
+    if (closed || faulted || sendDead) return;
     const m = new Uint8Array(1 + body.length);
     m[0] = tag;
     m.set(body, 1);
     if (held + m.length > TERMINAL_HELD_MAX) return fault("backlog");
     held += m.length;
-    chain = chain.then(() => (ended ? undefined : st.send(m))).then(() => { held -= m.length; }, () => fault("closed"));
+    chain = chain.then(() => (closed || faulted || sendDead ? undefined : st.send(m))).then(() => { held -= m.length; }, () => { sendDead = true; });
   };
   return {
     listen(on) {
       if (listening) throw new Error("listen once");
       listening = true;
       (async () => {
-        let exit: HostTerminalExit | null = null;
+        let exit: HostTerminalExit | null = null, readError: any = null;
         try {
           for await (const m of st as AsyncIterable<Uint8Array>) {
-            if (ended) break;
+            if (closed || faulted) break;
+            // (the exit control is the host's last message: anything after it is a fault, never output)
+            if (exit) { fault("protocol"); break; }
             if (m.length >= 1 && m[0] === T_DATA) { if (m.length > 1) await on.output(m.subarray(1)); continue; }
             let c: any = null;
             if (m.length >= 1 && m[0] === T_CTRL) { try { c = JSON.parse(dec.decode(m.subarray(1))); } catch { /* (below) */ } }
-            const shaped = c && typeof c === "object" && c.t === "exit" && !exit
+            const shaped = c && typeof c === "object" && c.t === "exit"
               && (c.code === null || Number.isInteger(c.code)) && (c.signal === null || (typeof c.signal === "string" && c.signal.length <= 32));
             if (!shaped) { fault("protocol"); break; }
             exit = { code: c.code, signal: c.signal };
           }
-        } catch { /* (the end, below) */ }
-        const end: HostTerminalEnd = await st.closed.then((c: any) => ({ reason: String(c?.reason ?? "closed"), ...(c?.detail != null ? { detail: String(c.detail) } : {}) }), () => ({ reason: "closed" }));
-        ended = true;
+        } catch (e) { readError = e; }
+        const fromHost: HostTerminalEnd = await st.closed.then((c: any) => ({ reason: String(c?.reason ?? "closed"), ...(c?.detail != null ? { detail: String(c.detail) } : {}) }), () => ({ reason: "closed" }));
+        // (a fault found here wins; so does a read that failed under a "done" close, e.g. output this page held past
+        //  the stream's expiry: what was lost is never reported as a clean end)
+        const end: HostTerminalEnd = faulted ? { reason: "error", detail: faulted }
+          : !closed && readError && fromHost.reason === "done" ? { reason: "error", detail: String(readError?.code === "limit" ? readError?.message || "limit" : readError?.code ?? "error").slice(0, 40) }
+          : fromHost;
+        const lost = end.reason === "error";
+        closed = true;
         ch.close();
-        if (exit) try { on.exit?.(exit); } catch { /* (the page's own fault) */ }
+        // (an exit is reported only when the stream then ended cleanly)
+        if (exit && !lost) try { on.exit?.(exit); } catch { /* (the page's own fault) */ }
         try { on.end?.(end); } catch { /* (the page's own fault) */ }
       })();
     },
@@ -154,7 +167,8 @@ export async function openHostTerminal(h: HostChannel): Promise<HostTerminal> {
       send(T_CTRL, enc.encode(JSON.stringify({ t: "resize", cols: n(cols), rows: n(rows) })));
     },
     close() {
-      if (!ended) { ended = true; try { st.close("cancel"); } catch { /* (already ended) */ } }
+      if (!closed && !faulted) { try { st.close("cancel"); } catch { /* (already ended) */ } }
+      closed = true;
       ch.close();
     },
   };

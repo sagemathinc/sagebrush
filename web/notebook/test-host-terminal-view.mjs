@@ -34,6 +34,7 @@ const FAKE = `(async () => {
   const h = window.__h = { terms: [], opens: 0, next: null };
   h.get = () => {
     h.opens++;
+    if (h.throwNext) { h.throwNext = false; throw new Error("channel unavailable"); }
     if (h.next) { const code = h.next; h.next = null; return Promise.reject(Object.assign(new Error(code), { code })); }
     // (h.hold: this open answers only when the test calls h.release())
     if (h.hold) { h.hold = false; return new Promise((r) => { h.release = () => r(h.make()); }); }
@@ -83,11 +84,11 @@ try {
   await P.ev(`${again}.click(), true`);
   await P.until(`__h.terms.length === 2 && !!__h.terms[1].on`);
   const e2 = await P.ev(`({ status: ${status}, again: ${again}.hidden, sizes: __h.terms[1].sizes.length })`);
-  ok(e2.status === "" && e2.again === true && e2.sizes === 1, "V-6: New terminal opens another and sends its size", e2);
+  ok(e2.status === "" && e2.again === true && e2.sizes >= 1, "V-6: New terminal opens another and sends its size", e2);
 
   await P.ev(`__h.terms[1].on.end({ reason: "error", detail: "protocol" }), true`);
   const e3 = await P.ev(`({ status: ${status}, again: ${again}.hidden })`);
-  ok(e3.status === "The terminal ended: protocol." && e3.again === false, "V-7: an error end is said with its detail", e3);
+  ok(e3.status === "The terminal ended: the host sent something unexpected." && e3.again === false, "V-7: an error end is said in words for its detail", e3);
   await P.ev(`__h.next = "limit", ${again}.click(), true`);
   await P.until(`${status}.startsWith('The terminal wasn')`);
   const e4 = await P.ev(`({ status: ${status}, again: ${again}.hidden, opens: __h.opens })`);
@@ -134,6 +135,24 @@ try {
   await sleep(100);
   const stale = await P.ev(`({ closed: __h.terms[5].closed, listened: !!__h.terms[5].on, current: __h.terms[4].closed })`);
   ok(stale.closed === 1 && stale.listened === false && stale.current === 0, "V-14: an open answered after a newer one began is closed at once, never listened to; the newer one stays", stale);
+  // (Codex r2 on #6735: New terminal starts from a fresh xterm: an old shell's half-sent title or partial character
+  //  doesn't carry over)
+  await P.ev(`__h.terms[4].out("\\x1b]0;oldtitle")`);
+  await P.ev(`(async () => { await __h.terms[4].on.output(Uint8Array.of(0xe2)); return true; })()`);
+  await P.ev(`__h.terms[4].on.exit({ code: 0, signal: null }), __h.terms[4].on.end({ reason: "done" }), true`);
+  await P.ev(`${again}.click(), true`);
+  await P.until(`__h.terms.length === 7 && !!__h.terms[6].on`);
+  await P.ev(`(async () => { await __h.terms[6].on.output(Uint8Array.of(0x9c, 0x93)); return true; })()`);
+  await P.ev(`__h.terms[6].out("fresh$ ")`);
+  await P.until(`${text}.includes('fresh$')`);
+  const f = await P.ev(`({ text: ${text}, title: document.querySelector('#t .httitle').textContent })`);
+  ok(!f.text.includes("✓") && f.title === "", "V-15: New terminal starts with a fresh xterm: no title or partial character from the last shell", f);
+  // (Codex r2 on #6735: a getTerminal that throws at once is a refused open, with New terminal to try again)
+  await P.ev(`__h.terms[6].on.exit({ code: 0, signal: null }), __h.terms[6].on.end({ reason: "done" }), true`);
+  await P.ev(`__h.throwNext = true, ${again}.click(), true`);
+  await P.until(`${status}.startsWith("The terminal couldn't open")`, 5000);
+  const th = await P.ev(`({ status: ${status}, again: ${again}.hidden })`);
+  ok(th.status === "The terminal couldn't open: channel unavailable" && th.again === false, "V-16: a getTerminal that throws is said, and New terminal is offered", th);
   await P.ev(`__h.view.close(), true`);
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
