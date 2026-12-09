@@ -1041,7 +1041,7 @@ class Polygon(Primitive):
             edge = _without_alpha(edge)
         return '<path d="%s" fill="%s"%s%s%s%s/>' % (
             d, _esc(fill), ' fill-opacity="%s"' % _fmt(a) if a is not None else "",
-            ' stroke="%s" stroke-width="%s"' % (_esc(edge), _fmt(o.get("thickness", 1))) if edge else "",
+            ' stroke="%s" stroke-width="%s"' % (_esc(edge), _fmt_width(o.get("thickness", 1))) if edge else "",
             ' stroke-opacity="%s"' % _fmt(ea) if edge and ea is not None else "",
             ' stroke-dasharray="%s"' % dash if dash else "")
 
@@ -1359,6 +1359,13 @@ class Quiver(Primitive):
 
     def describe(self):
         return "%d arrows%s" % (len(self.xs), _label(self))
+
+
+def _fmt_width(w):
+    """A stroke width in the SVG: _fmt's, but a nonzero one too thin for two decimals keeps its digits (written
+    '0' it was no edge at all; matplotlib draws it at its width)."""
+    s = _fmt(w)
+    return "%g" % w if s == "0" and w != 0 else s
 
 
 def _fmt_alpha(a):
@@ -3270,7 +3277,7 @@ class Panel:
                     ec, fc = _without_alpha(ec), _without_alpha(fc)
                 out.append('<rect x="%s" y="%s" width="%s" height="%s" fill="%s"%s%s/>' % (
                     _fmt(lx + 7 * k), _fmt(cy - 5 * k), _fmt(22 * k), _fmt(10 * k), fc, ' fill-opacity="%s"' % _fmt(al) if al is not None else "",
-                    (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt(p.options.get("thickness", 1)))
+                    (' stroke="%s" stroke-width="%s"' % (_esc(ec), _fmt_width(p.options.get("thickness", 1)))
                      + (' stroke-opacity="%s"' % _fmt(al) if al is not None else "")) if ec else ""))
             out.append('<text x="%s" y="%s" dominant-baseline="middle" font-size="%s">%s</text>' % (
                 _fmt(lx + 35 * k), _fmt(cy), _fmt(11 * k), mk.svg(s, 11 * k) if mk else _rich(s)))
