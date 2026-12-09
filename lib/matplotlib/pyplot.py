@@ -2558,7 +2558,7 @@ class Axes:
         given = edges
         if not isinstance(bins, (int, str)):
             raw = bins.tolist() if hasattr(bins, "tolist") else list(bins)
-            if raw and all(isinstance(b, int) for b in raw):
+            if raw and _hist_int64(raw):
                 given = raw
         tops = [self._hist_counts(xi, given, None, density and not stacked, False, wi, edges32=e32)[0]
                 for xi, wi in zip(sets, wsets)]
@@ -2669,9 +2669,9 @@ class Axes:
                 raise ValueError("`bins` must increase monotonically, when an array")
             edges = [float(b) for b in raw]
             first, last = (edges[0], edges[-1]) if edges else (0.0, 0.0)
-            # (integer edges: a density's widths are NumPy's integer differences, so edges 2**53 and 2**53 + 1,
-            # equal as doubles, still make a bin 1 wide)
-            iedges = raw if cmp is raw else None
+            # (integer edges NumPy holds as int64: a density's widths are their int64 differences, so edges 2**53
+            # and 2**53 + 1, equal as doubles, still make a bin 1 wide; edges past int64 are NumPy's float64 array)
+            iedges = raw if cmp is raw and _hist_int64(raw) else None
         nb = max(len(edges) - 1, 0)
 
         def place(v):
@@ -2705,9 +2705,9 @@ class Axes:
             w32 = f32 and isinstance(bins, int) or edges32 or str(getattr(bins, "dtype", "")) == "float32"
             width = (lambda i: _f32(edges[i + 1] - edges[i])) if w32 else (lambda i: edges[i + 1] - edges[i])
             if not isinstance(bins, int) and iedges is not None:
-                width = lambda i: float(iedges[i + 1] - iedges[i])
-            counts = _hist_divide([float(c) for c in counts], [width(i) for i in builtin_range(nb)])
-            counts = _hist_divide(counts, [float(total)] * nb)
+                width = lambda i: float((iedges[i + 1] - iedges[i] + 2**63) % 2**64 - 2**63)  # (int64's, wrapping)
+            counts = _hist_divide([float(c) for c in counts], [width(i) for i in builtin_range(nb)], numpy=True)
+            counts = _hist_divide(counts, [float(total)] * nb, numpy=True)
         counts = [float(c) for c in counts]  # (floats, as matplotlib's: integer weights' counts too)
         if cumulative:
             # (as matplotlib: a density is accumulated as each bin's share, so the last is 1; a number below 0 sums
@@ -5249,10 +5249,19 @@ def _quiver_single(du, dv):
     return fits(dv, 0) and fits(du, 2) and dv.kind != "b"
 
 
-def _hist_divide(nums, dens):
+def _hist_int64(raw):
+    """integer edges NumPy's array of them holds as int64 (else float64)"""
+    return all(isinstance(b, int) and -2**63 <= b < 2**63 for b in raw)
+
+
+_hist_warned = {}  # (the registry of the warnings issued as np.histogram's)
+
+
+def _hist_divide(nums, dens, numpy=False):
     """nums[i] / dens[i] as one NumPy float divide over an array: a zero divisor gives IEEE's inf or nan, and the
     division's "divide by zero" (a finite nonzero over 0), then its "invalid value" (0 over 0), are each reported
-    once under np.geterr(), as NumPy's ufunc reports them"""
+    once under np.geterr(), as NumPy's ufunc reports them; numpy: the division is np.histogram's, so its warning
+    comes from NumPy's module, else from matplotlib's own frame (its stacked density)"""
     out, div, inv = [], False, False
     for a, b in zip(nums, dens):
         if b:
@@ -5276,7 +5285,12 @@ def _hist_divide(nums, dens):
                 raise FloatingPointError(msg)
             if mode == "warn":
                 import warnings
-                warnings.warn(msg, RuntimeWarning, stacklevel=2)  # (from matplotlib, not its caller, as NumPy's)
+                code = getattr(np.histogram, "__code__", None)
+                if numpy and code is not None:
+                    warnings.warn_explicit(msg, RuntimeWarning, code.co_filename, code.co_firstlineno,
+                                           module=np.histogram.__module__, registry=_hist_warned)
+                else:
+                    warnings.warn(msg, RuntimeWarning, stacklevel=2)  # (_hist_many's line in matplotlib)
             elif mode == "print":
                 import sys
                 print("Warning: " + msg, file=sys.stderr)

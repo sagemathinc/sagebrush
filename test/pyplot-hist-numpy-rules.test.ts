@@ -159,3 +159,15 @@ test("hist's density under np.errstate, review round 1 (#4024): integer edges' w
     "Warning: divide by zero encountered in divide\n" +
     "4 [0.5, inf]\n");
 });
+
+test("hist's density under np.errstate, review round 2 (#4024): integer edges past int64 are NumPy's float64 array (float widths), int64 widths wrap, and an unstacked density's warning comes from NumPy's module, so a filter on matplotlib's misses it and one on numpy's catches it", () => {
+  // (the widths are NumPy 2.5.1's np.histogram(..., density=True) for the same edges; the warning's module is NumPy's,
+  // as matplotlib 3.11.1 calls np.histogram for an unstacked density)
+  const out = run("import warnings\nimport numpy as np, matplotlib.pyplot as plt\na = 2**63\nwith np.errstate(all='raise'):\n    print(1, plt.hist([a], bins=[-1, a, a+4097], density=True, histtype='step')[0].tolist())\n    print(1, plt.hist([[a], [a]], bins=[-1, a, a+4097], density=True, histtype='step')[0].tolist())\nwith np.errstate(all='ignore'):\n    print(1, plt.hist([0], bins=[-2**63, 2**63-1], density=True, histtype='step')[0].tolist())\nplt.close('all')\nfig, ax = plt.subplots()\nwith np.errstate(invalid='warn'), warnings.catch_warnings(record=True) as w:\n    warnings.simplefilter('always')\n    warnings.filterwarnings('error', category=RuntimeWarning, module=r'^matplotlib(?:\\.|$)')\n    print(2, ax.hist([], bins=[0, 1, 2], density=True, histtype='step')[0].tolist(), [str(x.message) for x in w])\nwith np.errstate(invalid='warn'), warnings.catch_warnings():\n    warnings.filterwarnings('error', category=RuntimeWarning, module=r'^numpy')\n    try: ax.hist([], bins=[0, 1, 2], density=True); print(2, 'no error')\n    except RuntimeWarning as e: print(2, 'numpy:', e)");
+  assert.equal(out,
+    "1 [0.0, 0.000244140625]\n" +
+    "1 [[0.0, 0.000244140625], [0.0, 0.000244140625]]\n" +
+    "1 [-1.0]\n" +
+    "2 [nan, nan] ['invalid value encountered in divide']\n" +
+    "2 numpy: invalid value encountered in divide\n");
+});
