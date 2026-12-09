@@ -33,6 +33,8 @@ step "the CLI (build/cli/pyjs.cjs)" cli node scripts/build-cli.mjs
 addon=
 if step "the native engine (engine/node/sagebrush.node)" addon engine/node/build.sh 2> /dev/null; then
   addon=$ROOT/engine/node/sagebrush.node
+  # (the loader takes only an addon no one else can write: a umask of 002, Ubuntu's, leaves the copy group-writable)
+  chmod go-w "$addon"
 fi
 
 # The launcher: the npm package's own (Ctrl-C reaches a program run in a worker; limits), beside the bundle it loads,
@@ -57,7 +59,7 @@ mv build/bin/sagebrush.tmp build/bin/sagebrush
 # (a run, so a broken build says so here, not at the user's first command)
 got=$(build/bin/sagebrush -c "print(2**100)" 2>&1) || { echo "build: build/bin/sagebrush failed to run: $got" >&2; exit 1; }
 [ "$got" = 1267650600228229401496703205376 ] || { echo "build: build/bin/sagebrush printed: $got" >&2; exit 1; }
-engine=$(build/bin/sagebrush -c "import sagebrush; print(sagebrush.engine_info()['backend'])" 2>/dev/null || echo wasm)
+engine=$(build/bin/sagebrush -c "import sagebrush; i = sagebrush.engine_info(); print(i['backend'] if i['backend'] == 'native' else 'WebAssembly: ' + i['why'])" 2>/dev/null || echo "WebAssembly")
 
 echo
 echo "Built the Sagebrush CLI (engine: $engine): build/bin/sagebrush"
