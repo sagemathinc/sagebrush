@@ -4037,6 +4037,13 @@ class Axes:
             raise TypeError("axis() got an unexpected keyword argument %r" % next(iter(kw)))
         return tuple(self._xlim()) + tuple(self._ylim())
 
+    def get_label(self):
+        return self.__dict__.get("_artist_label", "")
+
+    def set_label(self, s):
+        # (the Axes' own label, an Artist's: '' none, str() of anything else, as matplotlib's)
+        self._artist_label = None if s is None else str(s)
+
     def set(self, **kw):
         for k, v in kw.items():
             f = getattr(self, "set_" + k, None)
@@ -4391,6 +4398,8 @@ class Figure:
         self.axes.append(ax)
         if cls is not Axes:
             _options3d(ax, kw)
+        else:
+            _options2d(ax, kw)
         return ax
 
     def add_gridspec(self, nrows=1, ncols=1, **kw):
@@ -4416,6 +4425,8 @@ class Figure:
             if kw.get("sharez") is not None:
                 ax.sharez(kw["sharez"])
             _options3d(ax, kw)
+        else:
+            _options2d(ax, kw)
         return ax
 
     def _add_subplot(self, nrows, ncols, index, cls=None, reuse=False):
@@ -5403,6 +5414,14 @@ def _options3d(ax, kw):
         ax._view0 = tuple(d if v is None else v for v, d in zip(view, ax._view0))
         ax.view_init()
     rest = {k: v for k, v in kw.items() if k not in ("elev", "azim", "roll", "sharex", "sharey", "sharez", "label")}
+    if rest:
+        ax.set(**rest)
+
+
+def _options2d(ax, kw):
+    """A rectilinear Axes' constructor options (add_subplot, add_axes, plt.subplot), as matplotlib's: Axes
+    properties set through Axes.set (title=, xlabel=, xlim=, label=, ...), an unknown one its AttributeError."""
+    rest = {k: v for k, v in kw.items() if k not in ("sharex", "sharey")}
     if rest:
         ax.set(**rest)
 

@@ -24,3 +24,25 @@ with warnings.catch_warnings(record=True) as w:
 print(any("axes.titlelocation" in str(x.message) for x in w), ax.get_title("right"))`]);
   assert.equal(out, "True OnlyTitle\n");
 });
+
+test("Axes constructors set the Axes properties given them, as Matplotlib's (#4042)", () => {
+  // (add_subplot, plt.subplot, add_axes and subplots' subplot_kw: the keywords left are Axes properties, set through
+  // Axes.set, so an unknown one raises its AttributeError)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+g = lambda a: (a.get_title(), a.get_xlabel(), a.get_ylabel(), a.get_label(), tuple(float(v) for v in a.get_xlim()))
+kw = dict(title="T", xlabel="X", ylabel="Y", label="L", xlim=(0, 5))
+fig = plt.figure()
+print("add_subplot", g(fig.add_subplot(121, **kw)))
+print("add_axes", g(fig.add_axes([0.1, 0.1, 0.8, 0.8], **kw)))
+plt.figure()
+print("plt.subplot", g(plt.subplot(111, **kw)))
+print("subplot_kw", g(plt.subplots(subplot_kw=kw)[1]))
+print("none given", g(plt.figure().add_subplot()))
+for f in (lambda: plt.figure().add_subplot(111, bogus=1), lambda: plt.figure().add_axes([0, 0, 1, 1], bogus=1)):
+    try:
+        f()
+    except AttributeError as e:
+        print("bogus AttributeError", "bogus" in str(e))`]);
+  const t = "('T', 'X', 'Y', 'L', (0.0, 5.0))";
+  assert.equal(out, `add_subplot ${t}\nadd_axes ${t}\nplt.subplot ${t}\nsubplot_kw ${t}\nnone given ('', '', '', '', (0.0, 1.0))\nbogus AttributeError True\nbogus AttributeError True\n`);
+});
