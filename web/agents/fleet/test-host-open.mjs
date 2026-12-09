@@ -1,10 +1,10 @@
 // ci: web-runner order=603 runner=bun
-// Where the fleet pages dial a paired host (host-open.ts, Dec 12 GPU path): the host's signed candidates list verified
+// Where the fleet pages dial a paired host (fleet-verify.ts verifiedWayIns, Dec 12 GPU path): the host's signed candidates list verified
 // against its certificate as the page verified it from its own chain, and only its browser ways in used, each with the
 // host listener's browser path. A list that doesn't verify is never partly used.
 //   bun web/agents/fleet/test-host-open.mjs
 import { fleetCore } from "../../workspace/fleet/install.ts";
-import { BROWSER_PATH, verifiedWayIns } from "./host-open.ts";
+import { BROWSER_PATH, verifiedWayIns } from "../../workspace/fleet-verify.ts";
 
 const core = fleetCore();
 let failures = 0, count = 0;
@@ -40,11 +40,11 @@ const urls = await verifiedWayIns(await listOf(a, { browser: [pod, tunnel] }), c
 ok(JSON.stringify(urls) === JSON.stringify(["wss://abc123-7780.proxy.runpod.net/fleet/v1/channel", "wss://h1.agents.sagebrush.dev/fleet/v1/channel"]), "H-1: a host's verified list gives its browser ways in, in order, each with the listener's path (the RunPod proxy URL first)", urls);
 ok(JSON.stringify(await verifiedWayIns(await listOf(a), ctx, a.cert, true, now())) === "[]", "H-2: a revoked host: no way in, whatever its list says");
 ok(JSON.stringify(await verifiedWayIns(await listOf(a, { browser: [] }), ctx, a.cert, false, now())) === "[]", "H-3: a list with no browser way in: none (the page says the host can't be reached from a browser)");
-ok((await refusal(verifiedWayIns(await listOf(a, { signer: b.signer, k: b.H }), ctx, a.cert, false, now()))) !== "no refusal", "H-4: a list for this host signed by another host's key: refused, nothing used");
-ok((await refusal(verifiedWayIns(await listOf(b), ctx, a.cert, false, now()))) !== "no refusal", "H-4: another host's own list given for this host: refused");
-ok((await refusal(verifiedWayIns(await listOf(a, { cert: b.cert.hash }), ctx, a.cert, false, now()))) !== "no refusal", "H-5: a list naming a certificate other than this host's current one: refused");
-ok((await refusal(verifiedWayIns(await listOf(a, { at_ms: Date.now() - 7_200_000, not_after_ms: Date.now() - 3_600_000 }), ctx, a.cert, false, now()))) !== "no refusal", "H-6: an expired list: refused");
-ok((await refusal(verifiedWayIns(await listOf(a), { aud: "https://sagebrush.space", fleet }, a.cert, false, now()))) !== "no refusal", "H-7: a list read under another audience (PROD for a DEV fleet): refused");
+ok((await refusal(verifiedWayIns(await listOf(a, { signer: b.signer, k: b.H }), ctx, a.cert, false, now()))) === "bad_signature", "H-4: a list for this host signed by another host's key: refused, nothing used (bad_signature)");
+ok((await refusal(verifiedWayIns(await listOf(b), ctx, a.cert, false, now()))) === "bad_signature", "H-4: another host's own list given for this host: refused (bad_signature)");
+ok((await refusal(verifiedWayIns(await listOf(a, { cert: b.cert.hash }), ctx, a.cert, false, now()))) === "not_granted", "H-5: a list naming a certificate other than this host's current one: refused (not_granted)");
+ok((await refusal(verifiedWayIns(await listOf(a, { at_ms: Date.now() - 7_200_000, not_after_ms: Date.now() - 3_600_000 }), ctx, a.cert, false, now()))) === "grant_expired", "H-6: an expired list: refused (grant_expired)");
+ok((await refusal(verifiedWayIns(await listOf(a), { aud: "https://sagebrush.space", fleet }, a.cert, false, now()))) === "bad_audience", "H-7: a list read under another audience (PROD for a DEV fleet): refused (bad_audience)");
 
 console.log(failures ? `${failures} FAILED` : `${count - failures}/${count} passed`);
 process.exit(failures ? 1 : 0);
