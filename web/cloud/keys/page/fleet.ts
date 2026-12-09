@@ -293,6 +293,11 @@ function showRecovery(code: string) {
 
 /** Pairings this page approved without hearing back: a later "not found" for one most likely means it went through. */
 const unconfirmed = new Set<string>();
+/** The codes of those pairings (as typed, normalized: case, spaces and dashes ignored), so only a lookup of the same
+ * code that finds nothing waiting is said to have most likely gone through; any other code's "not found" is just that
+ * (#6851). */
+const unconfirmedCodes = new Set<string>();
+const normCode = (code: string) => code.toLowerCase().replace(/[\s-]/g, "");
 const UNCONFIRMED = "Not confirmed: Sagebrush didn't answer. Look at the machine: if it says it's paired, you're done. Otherwise, approve again.";
 const PROBABLY_DONE = "That pairing is no longer waiting: the approval you sent most likely went through. Look at the machine: it says whether it's paired.";
 
@@ -319,9 +324,9 @@ function approveScreen(s: Session, f: Fleet) {
     try {
       // (the code in the POST body only, never in a URL)
       const r = await fetch("/api/fleet/v1/pairings/lookup", { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: input.value }) });
-      if (r.status === 404) { say(unconfirmed.size ? PROBABLY_DONE : "No machine is waiting for that code. Check it, or start the pairing again on the machine."); return; }
+      if (r.status === 404) { say(unconfirmedCodes.has(normCode(input.value)) ? PROBABLY_DONE : "No machine is waiting for that code. Check it, or start the pairing again on the machine."); return; }
       if (!r.ok) { say(`The lookup failed (${r.status}).`); return; }
-      await showHost(s, f, (await r.json()) as PairLookup, found);
+      await showHost(s, f, (await r.json()) as PairLookup, found, normCode(input.value));
     } catch (e) {
       say(`The lookup failed: ${msg(e)}`);
     } finally { find.disabled = false; }
@@ -330,7 +335,7 @@ function approveScreen(s: Session, f: Fleet) {
 
 /** The waiting host: its name and its fingerprint recomputed from its keys, beside "compare with the GPU card", then
  * the Approve button. Nothing is signed before the click; approveHostPair checks the lookup again itself. */
-async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElement) {
+async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElement, code: string) {
   const c = fleetCore();
   let full: Uint8Array;
   try { full = await c.hostFingerprint(lookup.host, c.unb64(lookup.sign_key, 32), c.unb64(lookup.enc_key, 32)); } catch { say("That machine's keys aren't valid: not approved."); return; }
@@ -355,9 +360,9 @@ async function showHost(s: Session, f: Fleet, lookup: PairLookup, into: HTMLElem
       const td = new TextDecoder();
       let r: { status: number; error: string | null };
       try { r = await post("/api/fleet/v1/pairings/approve", s, JSON.stringify({ pairing: lookup.pairing, approval: td.decode(a.approval), cert: td.decode(a.cert) })); } catch { r = { status: 0, error: null }; }
-      if (r.status === 200) { unconfirmed.delete(lookup.pairing); say(`Approved: ${a.name} is now one of your machines.`); return; }
+      if (r.status === 200) { unconfirmed.delete(lookup.pairing); unconfirmedCodes.delete(code); say(`Approved: ${a.name} is now one of your machines.`); return; }
       // (no answer: the server may have paired it (the Codex review, #7); the machine's own screen says)
-      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); say(UNCONFIRMED); ok.disabled = false; return; }
+      if (r.status === 0 || r.status >= 500 || r.status === 408) { unconfirmed.add(lookup.pairing); unconfirmedCodes.add(code); say(UNCONFIRMED); ok.disabled = false; return; }
       if (unconfirmed.has(lookup.pairing) && (r.status === 404 || r.error === "approval_used" || r.error === "replay")) { say(PROBABLY_DONE); return; }
       say(`Not approved: the server refused (${r.error ?? r.status}).`); ok.disabled = false;
     } catch (e) {

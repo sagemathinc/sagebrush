@@ -117,7 +117,7 @@ const server = Bun.serve({ port: 0, hostname: "127.0.0.1", async fetch(req) {
     }
     case "/api/fleet/v1/pairings/lookup": {
       const code = String(JSON.parse(td.decode(body)).code ?? "").toLowerCase().replace(/[\s-]/g, "");
-      if (code !== S.code || !S.host) return json(404, { error: "not_found" });
+      if (code !== S.code || !S.host || S.paired.has(S.host.pairing)) return json(404, { error: "not_found" });
       const h = S.host;
       return json(200, { pairing: h.pairing, host: h.host, sign_key: h.sign_key, enc_key: h.enc_key, fingerprint: S.tamper ? core.b64(core.random(32)) : h.fingerprint, name: h.name, expires_at_ms: S.expired ? Date.now() - 1000 : Date.now() + 15 * 60_000 });
     }
@@ -244,7 +244,7 @@ try {
   ok(S.approvals.length === 1 && /^Approved: /.test(await P.status()), "P-7: Approve: the server's core verifies the approval and the certificate; the page says Approved", await P.status());
   // ---- a tampered lookup (its fingerprint isn't its keys'): nothing approved
   const before = S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length;
-  S.tamper = true;
+  S.tamper = true; S.host = await fakeHost(); // (a waiting machine: the one approved above is paired, its code used up)
   await type("abcd2345"); await P.click("Find the machine");
   await P.until(`/fingerprint doesn't match/.test(document.getElementById("status").textContent)`, 15000);
   ok(!(await P.ev(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Approve this machine")`)) && S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length === before, "P-8/R2: a lookup whose fingerprint isn't its keys': refused, no Approve button, nothing sent");
@@ -280,6 +280,16 @@ try {
     ok(approveCount() === n && !(await P.ev(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Approve this machine")`)), "P-20/#5: a sign-in that aged on the page: Approve offers Sign in again, nothing sent", await P.status());
     S.reauthAge = 1000;
   }
+  // ---- #6802: signed in with another account between the machine shown and the click: Approve sends nothing
+  {
+    await showNew();
+    S.account = "acct-test-2";
+    const n = approveCount();
+    await P.click("Approve this machine");
+    await P.until(`/no longer signed in/.test(document.getElementById("status").textContent)`, 15000);
+    ok(approveCount() === n, "P-33/#6802: another account at the Approve click: nothing signed or sent", await P.status());
+    S.account = undefined;
+  }
   // ---- #7: the approval went through but its answer was lost: unconfirmed, then a retry's 404 is said as likely done
   {
     await showNew();
@@ -291,6 +301,16 @@ try {
     await P.click("Approve this machine");
     await P.until(`/no longer waiting/.test(document.getElementById("status").textContent)`, 15000);
     ok(/Look at the machine/.test(first) && !/^Not approved/.test(await P.status()), "P-21/#7: an approval whose answer was lost: Not confirmed, look at the machine; the retry's not found says it most likely went through", { first, then: await P.status() });
+    // (#6851: a lookup of another code that finds nothing is just "no machine waiting"; the same code, most likely done)
+    await P.ev(`(document.getElementById("status").textContent = "", true)`);
+    await type("zzzz-9999"); await P.click("Find the machine");
+    await P.until(`document.getElementById("status").textContent !== ""`);
+    const other = await P.status();
+    await P.ev(`(document.getElementById("status").textContent = "", true)`);
+    await type("ABCD 2345"); await P.click("Find the machine");
+    await P.until(`document.getElementById("status").textContent !== ""`);
+    const same = await P.status();
+    ok(/No machine is waiting/.test(other) && /most likely went through/.test(same), "P-21/#6851: after an unconfirmed approval, a lookup of another code says no machine is waiting; the same code (any case, spacing) says it most likely went through", { other, same });
   }
   // ---- the server's chain isn't this device's (another genesis under the fleet id): nothing approved
   const fleet = S.fleet;
@@ -317,8 +337,9 @@ try {
     ok(expect ? k.keys === 1 && k.pins === 1 : k.keys === 0 && k.pins === 0, expect ? "P-11/#6730: taken as ours: the key and the pin are kept (commit) by the time the code shows" : "P-11/#6730: another genesis: nothing kept in this browser", k);
     ok(shown === expect, expect ? "P-11/(1b): a conflict where the server holds this device's own genesis: taken as ours, the code shown" : "P-11/(1b): a conflict where the server holds another genesis: Not created, the code not shown", await Q.status());
   }
-  // ---- #3: the identical genesis answered 409 (as the running worker does), and the chain reads failing twice:
-  // still retryable, then taken as ours
+  // ---- #3: an identical genesis answered with an INJECTED 409 (a conflict the page must also survive; the service itself
+  // answers 200 for an identical genesis under the same session, P-31), and the chain reads failing twice: still
+  // retryable, then taken as ours
   {
     fresh("lost-once"); S.dup409 = true; S.chainReadFail = 2;
     const Q = await page();
@@ -333,6 +354,36 @@ try {
     await Q.until(`!!document.querySelector(".recovery")`);
     const k = await kept(Q);
     ok(/couldn't be read/.test(mid.status) && mid.again && k.keys === 1 && k.pins === 1 && S.chain.length === 1, "P-22/#3: a lost answer, a 409 for the same genesis, and a failed chain read: Try again stays, then the code shows and the key is kept", { mid, k });
+  }
+  // ---- #6851: the service's own answer to an identical genesis (same session, same sign-in) is 200: the answer to the
+  // first send lost and the chain unreadable, "Try again" resends the same entry, and the 200 alone is taken as created
+  {
+    fresh("lost-once"); S.strictAuth = true; S.chainReadFail = 1;
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    await Q.click("Create my fleet");
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")`);
+    const posts = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain");
+    await Q.click("Try again");
+    await Q.until(`!!document.querySelector(".recovery")`);
+    const after = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain");
+    const k = await kept(Q);
+    ok(after.length === posts.length + 1 && after[after.length - 1].body === posts[posts.length - 1].body && S.chain.length === 1 && k.keys === 1, "P-31/#6851: an identical genesis resent under the same sign-in: the service's 200, the code shown, the key kept", { k });
+  }
+  // ---- #6802: signed in with another account between the screen and the click: Create sends and keeps nothing
+  {
+    fresh("ok");
+    const Q = await page();
+    await Q.go(`${site}/fleet/`); await Q.wipe();
+    await Q.until(`[...document.querySelectorAll("button")].some((b) => b.textContent === "Create my fleet")`);
+    S.account = "acct-test-2";
+    const n = S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length;
+    await Q.click("Create my fleet");
+    await Q.until(`/no longer signed in/.test(document.getElementById("status").textContent)`);
+    const k = await kept(Q);
+    ok(S.requests.filter((r) => r.method === "POST" && r.url === "/api/fleet/v1/chain").length === n && k.keys === 0, "P-32/#6802: another account at the Create click: nothing sent, nothing kept", { k, status: await Q.status() });
+    S.account = undefined;
   }
   // ---- #5: the sign-in aged while the create screen was open: "Sign in again", nothing sent or kept
   {
