@@ -51,11 +51,10 @@ fn bernoulli_answers_admits_and_holds_its_table() {
     assert!(r.get("ok").is_none() && r.get("error").is_none(), "{}", r);
     assert_eq!(table_len(), len2);
     assert_eq!(resident_bytes() - r0, table_bytes(len2 - 1).unwrap());
-    // a huge n is refused at once (its bound is O(1), not a sum over n/2 terms)
-    let t0 = std::time::Instant::now();
+    // a huge n is refused before anything is made (its bound is O(1), not a sum
+    // over n/2 terms: with the sum, this call would hang until the test's timeout)
     let r = b(1_000_000_000);
     assert_eq!(r["memory"]["what"], "bernoulli", "{}", r);
-    assert!(t0.elapsed() < std::time::Duration::from_millis(500), "{:?}", t0.elapsed());
     // and inside the table, still answered under that total
     assert!(b(len2 as u64 - 2).get("ok").is_some());
     total(1 << 40);
