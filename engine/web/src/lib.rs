@@ -1318,7 +1318,8 @@ fn partitions_p_op(v: &Value) -> Result<Value, String> {
     // pi from this thread's cache when it has enough bits (any enclosure of
     // pi gives the same certified p(n)); a larger one computed here replaces it
     let need = hrr::pi_precision(n).ok_or("partitions_p: n outside the range")?;
-    let cached = PARTITIONS_PI.with(|c| c.borrow().as_ref().filter(|(p, _, _)| *p >= need).map(|(p, b, _)| (*p, b.clone())));
+    // (rounded to this call's precision before it is copied out of the cache)
+    let cached = PARTITIONS_PI.with(|c| c.borrow().as_ref().filter(|(p, _, _)| *p >= need).map(|(_, b, _)| (need, b.rounded(need))));
     let r = hrr::partitions_hrr_pi(n, cached.as_ref().map(|(p, b)| (*p, b)));
     if let (Ok((_, (p, b))), None) = (&r, &cached) {
         // the kept pi's bytes on the ledger as a resident, as the Bernoulli

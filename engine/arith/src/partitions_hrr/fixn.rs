@@ -86,9 +86,13 @@ fn mul_wide(a: u128, b: u128) -> (u128, u128) {
     ((p11 + (p01 >> 64) + (p10 >> 64) + (mid >> 64)), (p00 & u64::MAX as u128) | (mid << 64))
 }
 
-/// ceil(e x / 2^shift) for shift <= 255, saturating.
+/// ceil(e x / 2^shift), saturating (any shift).
 fn scale_err(e: u128, x: u128, shift: u32) -> u128 {
     let (hi, lo) = mul_wide(e, x);
+    if shift >= 256 {
+        // e x < 2^256 <= 2^shift: the ceiling is 1 unless the product is 0
+        return ((hi | lo) != 0) as u128;
+    }
     if shift >= 128 {
         let k = shift - 128;
         let q = if k == 0 { hi } else { hi >> k };
