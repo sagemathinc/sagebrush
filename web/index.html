@@ -6267,6 +6267,8 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a
       //  rejection is something not saved, and sign-out offers Download and discard)
       flushEdits: () => nb.saved(),
+      // (a reconnect reads the file again over the editor only while it shows that file: #6279)
+      shown: (store) => nb.store === store,
       // (the editor locked while sign-out runs; refused, it is as it was)
       lockEdits: (on) => { if (on) { editsWereReadOnly = $("#cells").classList.contains("readonly"); nb.setReadOnly(true); } else if (!entryGone) nb.setReadOnly(editsWereReadOnly); },
       // (the trust bar's Download: the notebook as shown, edits not saved to CoCalc included, as an .ipynb file)

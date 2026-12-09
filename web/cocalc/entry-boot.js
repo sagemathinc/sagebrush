@@ -91,10 +91,11 @@ export function startCocalcEntry({ doc = globalThis.document, win = globalThis.w
  * Step 2: the session's file opened, and the trust bar shown.
  * @param entry what startCocalcEntry returned; o.open(store, path) the page's own open of a store in its notebook;
  * o.root the trust bar's element; o.doc the document; o.status(text) the page's status line; o.onDownload, o.flushEdits, o.lockEdits,
- * o.onSignedOut the trust bar's (web/cocalc/trust-bar.js); o.createStore(opts) the store (tests)
+ * o.onSignedOut the trust bar's (web/cocalc/trust-bar.js); o.shown(store) whether the page's notebook shows the store
+ * (default yes); o.createStore(opts) the store (tests)
  * @returns {{files, session, store, bar} | {handedOff: true} | {failed: Error}}
  */
-export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, createStore = (o) => new CocalcProjectStore(o) }) {
+export async function finishCocalcEntry(entry, { open, root, doc = globalThis.document, status = () => {}, onDownload = null, flushEdits = null, lockEdits = undefined, onSignedOut = () => {}, shown = () => true, createStore = (o) => new CocalcProjectStore(o) }) {
   let r;
   try {
     r = await entry.ready;
@@ -114,18 +115,36 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
       // (signed out while the file was read: the store, closed, discarded what it read; nothing opened, nothing to say)
       try { await open(store, path); } catch (e) { if (!store.closed) throw e; return { files, session, store, bar }; }
       // (a file that couldn't be read because the sign-in had lapsed is read again once it is back; never once signed out,
-      //  and never over edits made here meanwhile (#6279): the editor's edits are flushed first (a refused save keeps its
-      //  document in the store), and while anything is unsaved the page keeps what it shows and says why)
+      //  and never over edits made here meanwhile (#6279). Shown here: the editor locked from the flush of its edits
+      //  (a refused save keeps its document in the store) to the read's end, so nothing typed meanwhile is replaced;
+      //  an edit held (an undone one isn't) keeps what is shown, and the page says why. Another notebook shown: the
+      //  edits went with it when it was left (kept as a copy, the page said so): nothing read over them, nothing said)
+      let retrying = false;
+      const lock = (on) => { try { lockEdits?.(on); } catch {} };
       session.on("reconnected", async () => {
-        if (store.state !== "refused" || store.closed) return;
-        if (flushEdits) {
-          let timer;
-          await Promise.race([Promise.resolve().then(flushEdits).catch(() => {}), new Promise((r) => { timer = setTimeout(r, RECONNECT_FLUSH_MS); })]);
-          clearTimeout(timer);
+        if (store.state !== "refused" || store.closed || retrying) return;
+        retrying = true;
+        let here = true;
+        try { here = shown(store) !== false; } catch {}
+        let locked = false;
+        try {
+          if (here) { lock(true); locked = true; }
+          if (here && flushEdits) {
+            let timer;
+            await Promise.race([Promise.resolve().then(flushEdits).catch(() => {}), new Promise((r) => { timer = setTimeout(r, RECONNECT_FLUSH_MS); })]);
+            clearTimeout(timer);
+          }
           if (store.state !== "refused" || store.closed) return;
-        }
-        if (store.unsynced()) { status("Reconnected, but this notebook wasn't read again from CoCalc: it has changes made here that would be replaced. Download it to keep them, then open the notebook from CoCalc again."); return; }
-        Promise.resolve(open(store, path)).catch(() => {});
+          if (store.refusedEdited()) {
+            if (here) status("Reconnected, but this notebook wasn't read again from CoCalc: it has changes made here that would be replaced. Download it to keep them, then open the notebook from CoCalc again.");
+            return;
+          }
+          // (nothing held: the editor shows the refusal as it was read; what its flush refused is that again)
+          store.discardUnsaved();
+          // (a successful open shows the file with the editor's state set for it: unlocked by the page, not here)
+          await open(store, path);
+          locked = false;
+        } catch {} finally { if (locked) lock(false); retrying = false; }
       });
     } else status("Open a notebook from CoCalc to see it here.");
     return { files, session, store, bar };
