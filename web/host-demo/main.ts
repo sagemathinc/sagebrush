@@ -51,6 +51,8 @@ async function pair(code: string, port: number): Promise<Paired> {
 }
 
 let view: { close(): void } | null = null;
+const demoStats = { outputBytes: 0 };
+(globalThis as any).sagebrushHostDemo = demoStats;
 async function open(p: Paired) {
   status("Connecting…");
   // (the host's current facts each time: its grant generation is part of the session record)
@@ -63,7 +65,14 @@ async function open(p: Paired) {
   $("where").textContent = `on ${s.host_name} (127.0.0.1:${p.port})`;
   const el = $("term"); el.style.display = "block";
   view?.close();
-  view = mountHostTerminal(el, async () => { const t = await openHostTerminal(h); status("Connected"); return t; });
+  view = mountHostTerminal(el, async () => {
+    const terminal = await openHostTerminal(h);
+    // (every output byte this page receives, counted, so a test can check nothing was dropped: window.sagebrushHostDemo)
+    const listen = terminal.listen.bind(terminal);
+    terminal.listen = (on) => listen({ ...on, output: (bytes) => { demoStats.outputBytes += bytes.length; return on.output(bytes); } });
+    status("Connected");
+    return terminal;
+  });
 }
 
 function showPair(msg = "", err = false) {
