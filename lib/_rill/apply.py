@@ -66,6 +66,9 @@ def _target(sess, value, call):
             if owner is None:
                 break
             frame = owner.parent
+        target = sess.attached_function(name)
+        if target is not None:
+            return target
         if name != "ifelse":
             sess.function(name, Lang(sym("match.fun"), [(None, sym("FUN"))]))
         return RBuiltin(name)

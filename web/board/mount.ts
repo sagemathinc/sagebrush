@@ -53,6 +53,7 @@ import { Toolbar, defaultTools } from "./toolbar";
 import { PenRow } from "./pen";
 import { effect } from "@preact/signals-core";
 import { Editor, menuKey, tidy } from "./edit";
+import { deployedText, lastDeploy } from "../deploys";
 import { findIndex, findIn, textRanges, type FindEntry } from "./find";
 import { printSheets, type Sheet, type PrintOptions } from "./print";
 import { boardFromText, toMermaid, toMermaidMarkdown } from "./mermaid";
@@ -240,7 +241,12 @@ function addStyle() {
 // (the toolbar's Code: a note with code in the board's language)
 const LANGUAGE_NAMES: Record<string, string> = { python: "Python", sage: "Sage", magma: "Magma", matlab: "MATLAB" };
 const codeTitle = (mode: string) => `Add a note with ${LANGUAGE_NAMES[mode] ?? "Python"} code (any note can have code: + Code in its editor)`;
-const CHROME = `<div data-sbb="top"><a data-sbb="home" href="/">Sagebrush</a><span data-sbb="title"></span><span data-sbag-slot="1" data-sbag-inline style="display:flex;min-width:0;flex:0 1 auto"></span><button data-sbb="runpaused" hidden title="This board came from a file you brought in: its code hasn't run yet">▶ Run this board's code</button><span data-sbb="pages" hidden><button data-sbb="pgprev" title="Previous page (PageUp)" aria-label="Previous page">‹</button><select data-sbb="pgsel" title="Page"></select><button data-sbb="pgnext" title="Next page (PageDown)" aria-label="Next page">›</button></span><button data-sbb="submitbtn" hidden title="Send your answers to whoever made this board" aria-haspopup="dialog">Submit</button><button data-sbb="help" title="Help: what the keys and gestures do (?)" aria-label="Help">?</button><button data-sbb="edit" aria-pressed="false" aria-label="Edit" title="Move, write, add and connect notes">✎<span class="lbl"> Edit</span></button><button data-sbb="fit" title="Show everything (0)" aria-label="Show everything">⤢</button><span class="menuwrap"><button data-sbb="filebtn" title="New, open, download" aria-haspopup="menu">File<span class="caret sb-caret" aria-hidden="true"></span></button><div data-sbb="filemenu" class="menu" role="menu" aria-label="File" hidden></div></span><span class="menuwrap"><button data-sbb="menubtn" title="Pages, layout, language, Present, TimeTravel" aria-label="More" aria-haspopup="menu">⋯</button><div data-sbb="menu" class="menu" hidden><button data-sbb="addpage">Add a page</button><button data-sbb="pageprops">Page…</button><button data-sbb="rmpage" hidden>Delete this page</button><button data-sbb="tidy">Tidy (automatic layout)</button><button data-sbb="mermaid">Import Mermaid…</button><button data-sbb="revert" hidden>Revert to the original</button><div data-sbb="lang" role="group" aria-label="The language of this board's code">Code: <button data-mode="python" aria-pressed="true">Python</button><button data-mode="sage" aria-pressed="false">Sage</button><button data-mode="magma" aria-pressed="false">Magma</button><button data-mode="matlab" aria-pressed="false">MATLAB</button></div><hr><button data-sbb="present">Present (a slideshow)</button><button data-sbb="timetravel">TimeTravel…</button><button data-sbb="forgetrun" hidden title="This board's code runs here only with your approval: forget it, so that it waits for Run again">Forget the approval of this code</button><button data-sbb="term" hidden title="A bash shell on your workspace's files">Terminal</button><button data-sbb="termend" hidden title="Stop the shell and clear its output and command history">End terminal session…</button><button data-sbb="agent" hidden title="Connect an agent on this computer (Claude Code, Codex, …) to files you choose">Connect an agent…</button><button data-sbb="review" hidden title="Review what an agent changed in its branches">Review changes…</button><hr><button data-sbb="helpitem">Help: keys and gestures…</button></div></span><button data-sbb="sharebtn" title="Share this board" aria-haspopup="dialog" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.2M4.9 5.1 8 2l3.1 3.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 8.5v4.3c0 .4.3.7.7.7h8.6c.4 0 .7-.3.7-.7V8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Share</button><span data-sbb="acct"></span><input data-sbb="openfile" type="file" accept=".json,.html,.htm,.canvas,.mmd,.mermaid,.md,.board,.slides,application/json,text/html,text/markdown,text/plain" hidden></div>
+/** Whether the focus `t` is in an open menu or on its button (a File, ⋯ or account menu's own wrapper holding an open one). */
+function inOpenMenu(t: EventTarget | null): boolean {
+  const w = t instanceof Element ? t.closest(".menuwrap, [data-sbb=acct]") : null;
+  return !!w?.querySelector(".menu:not([hidden]), [role=menu]:not([hidden])");
+}
+const CHROME = `<div data-sbb="top"><a data-sbb="home" href="/" aria-label="Sagebrush"><span>S</span><span class="sbb-wide">agebrush</span></a><span data-sbb="title"></span><span data-sbag-slot="1" data-sbag-inline style="display:flex;min-width:0;flex:0 1 auto"></span><button data-sbb="runpaused" hidden title="This board came from a file you brought in: its code hasn't run yet" aria-label="Run this board's code">▶ Run<span class="sbb-wide"> this board's code</span></button><span data-sbb="pages" hidden><button data-sbb="pgprev" title="Previous page (PageUp)" aria-label="Previous page">‹</button><select data-sbb="pgsel" title="Page"></select><button data-sbb="pgnext" title="Next page (PageDown)" aria-label="Next page">›</button></span><button data-sbb="submitbtn" hidden title="Send your answers to whoever made this board" aria-haspopup="dialog">Submit</button><button data-sbb="help" title="Help: what the keys and gestures do (?)" aria-label="Help">?</button><button data-sbb="edit" aria-pressed="false" aria-label="Edit" title="Move, write, add and connect notes">✎<span class="lbl"> Edit</span></button><button data-sbb="fit" title="Show everything (0)" aria-label="Show everything">⤢</button><span class="menuwrap"><button data-sbb="filebtn" title="New, open, download" aria-haspopup="menu">File<span class="caret sb-caret" aria-hidden="true"></span></button><div data-sbb="filemenu" class="menu" role="menu" aria-label="File" hidden></div></span><span class="menuwrap"><button data-sbb="menubtn" title="Pages, layout, language, Present, TimeTravel" aria-label="More" aria-haspopup="menu">⋯</button><div data-sbb="menu" class="menu" hidden><button data-sbb="pageitem" class="sbb-narrow" aria-expanded="false" hidden>Page: <span data-sbb="pagecur"></span> ▸</button><div data-sbb="pagelist" class="sbb-pagelist" role="group" aria-label="Pages" hidden></div><button data-sbb="fititem" class="sbb-narrow">Show everything<kbd>0</kbd></button><button data-sbb="addpage">Add a page</button><button data-sbb="pageprops">Page…</button><button data-sbb="rmpage" hidden>Delete this page</button><button data-sbb="tidy">Tidy (automatic layout)</button><button data-sbb="mermaid">Import Mermaid…</button><button data-sbb="revert" hidden>Revert to the original</button><div data-sbb="lang" role="group" aria-label="The language of this board's code">Code: <button data-mode="python" aria-pressed="true">Python</button><button data-mode="sage" aria-pressed="false">Sage</button><button data-mode="magma" aria-pressed="false">Magma</button><button data-mode="matlab" aria-pressed="false">MATLAB</button></div><hr><button data-sbb="present">Present (a slideshow)</button><button data-sbb="timetravel">TimeTravel…</button><button data-sbb="forgetrun" hidden title="This board's code runs here only with your approval: forget it, so that it waits for Run again">Forget the approval of this code</button><button data-sbb="term" hidden title="A bash shell on your workspace's files">Terminal</button><button data-sbb="termend" hidden title="Stop the shell and clear its output and command history">End terminal session…</button><button data-sbb="agent" hidden title="Connect an agent on this computer (Claude Code, Codex, …) to files you choose">Connect an agent…</button><button data-sbb="review" hidden title="Review what an agent changed in its branches">Review changes…</button><hr><button data-sbb="helpitem">Help: keys and gestures…</button></div></span><button data-sbb="sharebtn" title="Share this board" aria-haspopup="dialog" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.5V2.2M4.9 5.1 8 2l3.1 3.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 8.5v4.3c0 .4.3.7.7.7h8.6c.4 0 .7-.3.7-.7V8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Share</button><span data-sbb="acct"></span><input data-sbb="openfile" type="file" accept=".json,.html,.htm,.canvas,.mmd,.mermaid,.md,.board,.slides,application/json,text/html,text/markdown,text/plain" hidden></div>
 <div data-sbb="pr-mask" hidden></div><div data-sbb="pr-say" hidden></div><div data-sbb="pr-bar" hidden><button data-sbb="pr-prev" title="Back (←)" aria-label="Back">‹</button><span data-sbb="pr-where"></span><button data-sbb="pr-next" title="Next (→, Space)" aria-label="Next">›</button><button data-sbb="pr-exit" title="Stop (Esc)" aria-label="Stop presenting">✕</button></div>
 <div data-sbb="tour" hidden><div data-sbb="say"></div><div data-sbb="nav"><div><button data-sbb="prev" title="Back (←)" aria-label="Back" disabled>←</button><button data-sbb="next" title="Next (→)" aria-label="Next">→</button></div><span data-sbb="where"></span></div></div>
 <div data-sbb="find" hidden role="search" aria-label="Find in this board"><input data-sbb="findq" type="text" placeholder="Find in this board" aria-label="Find in this board" spellcheck="false" autocomplete="off"><span data-sbb="findn" aria-live="polite"></span><button data-sbb="findprev" title="Previous (Shift+Enter)" aria-label="Previous match">↑</button><button data-sbb="findnext" title="Next (Enter)" aria-label="Next match">↓</button><button data-sbb="findx" title="Close (Esc)" aria-label="Close Find">✕</button></div>
@@ -1243,8 +1249,23 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   function pageBar() {
     const d = doc!, n = pageCount(d), sel = $("pgsel") as HTMLSelectElement;
     $("pages").hidden = n < 2;
-    sel.replaceChildren(...Array.from({ length: n }, (_, i) => new Option(`${i + 1}. ${pageOf(d, i).title || "Page " + (i + 1)}${d.pages?.length && pageOf(d, i).template ? " (template)" : ""}`, String(i))));
+    const name = (i: number) => `${i + 1}. ${pageOf(d, i).title || "Page " + (i + 1)}${d.pages?.length && pageOf(d, i).template ? " (template)" : ""}`;
+    sel.replaceChildren(...Array.from({ length: n }, (_, i) => new Option(name(i), String(i))));
     sel.value = String(pageIx);
+    // (on a narrow phone the page picker is ⋯'s Page item, its whole name, and its list of the pages, this one marked)
+    $("pageitem").hidden = n < 2;
+    $("pagecur").textContent = n < 2 ? "" : name(pageIx);
+    // (its whole name, where two lines cut it, in its title)
+    $("pageitem").title = n < 2 ? "" : name(pageIx);
+    $("pagelist").replaceChildren(...Array.from({ length: n < 2 ? 0 : n }, (_, i) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = name(i);
+      b.title = name(i);
+      if (i === pageIx) b.setAttribute("aria-current", "page");
+      b.onclick = () => go(() => page(i));
+      return b;
+    }));
     ($("pgprev") as HTMLButtonElement).disabled = pageIx <= 0;
     ($("pgnext") as HTMLButtonElement).disabled = pageIx >= n - 1;
     $("rmpage").hidden = n < 2;
@@ -1383,6 +1404,15 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   $("prev").onclick = () => go(back);
   $("next").onclick = () => go(onward);
   $("fit").onclick = () => board.focus();
+  // (on a narrow phone, ⋯'s Page item opens its list of the pages, ⋯ staying open)
+  $("pageitem").onclick = (e) => {
+    e.stopPropagation();
+    const l = $("pagelist"), open = l.hidden;
+    l.hidden = !open;
+    $("pageitem").setAttribute("aria-expanded", String(open));
+  };
+  // (on a narrow phone, ⤢ is in ⋯ instead, with its key, 0)
+  $("fititem").onclick = () => board.focus();
   // (reading, a click on a group's title band shows its whole title, or hides it; a click elsewhere, none: UI-0CC-2)
   board.onTitleClick = (id) => { if (!editor.on) board.reveal(id && id !== board.revealedId ? id : null); else if (board.revealedId) board.reveal(null); };
   on(window, "keydown", (e: KeyboardEvent) => {
@@ -1390,6 +1420,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
     // (the drawer's keys are its own: drawer.ts stops them; and with the focus in it, never the tour's, say; nor a
     //  menu's: PageDown or an arrow in the account's menu doesn't turn the page or step the tour)
     if (inDrawer() || menuKey(e)) return;
+    // (Space on a focused button or the like presses it, as a browser's own does: not the next step; a link isn't
+    //  pressed by Space, so there Space still turns the page)
+    if (e.key === " " && e.target instanceof Element && e.target.closest('button, select, summary, [role="button"], [role="menuitem"]')) return;
     // (items selected in Edit: the arrow keys move them; in Edit, Space held pans)
     if (editor.hasSelection && e.key.startsWith("Arrow")) return;
     if (editor.on && e.key === " ") return;
@@ -1644,7 +1677,7 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   on(window, "keydown", (e: KeyboardEvent) => {
     if (e.key !== "Escape" || !dr.isOpen || !mine() || e.defaultPrevented || editor.writing) return;
     // (an edge's panel, the toolbar's, an open menu or Find: theirs first)
-    if (document.querySelector(".board-editor, .board-toolbar-panel:not([hidden])") || root.querySelector(".menu:not([hidden]), [data-sbb=find]:not([hidden])")) return;
+    if (document.querySelector(".board-editor, .board-toolbar-panel:not([hidden])") || root.querySelector(".menu:not([hidden]), [role=menu]:not([hidden]), [data-sbb=find]:not([hidden])")) return;
     const t = e.target;
     if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && (t.isContentEditable || t.closest(".board-editing, .ip-bar")))) return;
     e.preventDefault();
@@ -1672,19 +1705,62 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       const open = m.hidden;
       for (const [, x] of menus) x.hidden = true;
       m.hidden = !open;
+      // (on a narrow phone, a menu as wide as its items is kept in the window: moved right, or left, as far as it
+      //  would have crossed the window's edge; where it crosses neither, it stays where it is)
+      m.style.right = "";
+      if (m === $("menu")) { $("pagelist").hidden = true; $("pageitem").setAttribute("aria-expanded", "false"); }
+      if (open) {
+        const r = m.getBoundingClientRect(), right = parseFloat(getComputedStyle(m).right);
+        if (r.left < 8) m.style.right = `${right - (8 - r.left)}px`;
+        else if (r.right > innerWidth - 8) m.style.right = `${right + (r.right - (innerWidth - 8))}px`;
+      }
     };
   }
   // (at the Help dialog's foot (⋯, Help), out of the way, as William asked: which Sagebrush runs this board's code, as text,
   // asked each time: the engine that runs it may be chosen, or change, after
   // the first time, CORR-20A-1; round 0's 17, to compare with `sagebrush --version`)
   const versionOf = () => (host.version ? host.version().catch(() => null) : Promise.resolve(null));
+  let deployAsked = 0;
   function showVersion() {
+    // (each Help numbered as it opens: only the latest one's answers are applied, whichever arrives first, and an
+    //  earlier one failing never undoes a later one)
+    const mine = ++deployAsked;
     versionOf().then((v) => {
+      if (mine !== deployAsked) return;
       const el = $("ver"), parts = v ? [v.version && `Sagebrush ${v.version}`, v.build && `build ${v.build}`, v.engine && `engine ${v.engine.slice(0, 12)}`].filter(Boolean) : [];
       el.textContent = parts.join(" · ");
       el.title = v ? "Which Sagebrush runs this board's code (compare `sagebrush --version`)" + (v.engine ? `: engine ${v.engine}` : "") : "";
       el.hidden = !parts.length;
+      // (and when this site was last deployed, in the reader's time, linked to what changed in each deploy (/changes,
+      //  web/changes.ts), once the site's /deploys.json says; without it, the line stays as it is)
+      if (parts.length) void lastDeploy().then((d) => {
+        if (!d || mine !== deployAsked || el.textContent !== parts.join(" · ")) return;
+        const a = document.createElement("a");
+        a.href = "/changes";
+        a.textContent = `${parts.join(" · ")} · ${deployedText(d.at)}`;
+        a.title = `deployed ${d.at}: what changed in each deploy`;
+        el.replaceChildren(a);
+      });
     });
+  }
+  // (their keys, with the focus in an open one or on its button, as the account's menu has them: Escape closes it,
+  //  the focus back on its button; the arrows, Home and End move among its items shown; none reaches the board)
+  for (const [b, m] of menus) {
+    const keys = (e: KeyboardEvent) => {
+      if (m.hidden || e.altKey || e.ctrlKey || e.metaKey) return;
+      const items = [...m.querySelectorAll<HTMLButtonElement>("button")].filter((x) => x.getClientRects().length && !x.disabled);
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === "Escape") { m.hidden = true; b.focus(); }
+      else {
+        const to = e.key === "ArrowDown" ? (at + 1) % items.length : e.key === "ArrowUp" ? (at <= 0 ? items.length - 1 : at - 1) : e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 : -1;
+        if (to < 0 || !items.length) return;
+        items[to].focus();
+      }
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    b.addEventListener("keydown", keys);
+    m.addEventListener("keydown", keys);
   }
   on(window, "click", () => { for (const [, m] of menus) m.hidden = true; });
   // (foo.board.json: the board's file, canonical JSON)
@@ -2108,10 +2184,17 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
   };
   // (Rename…: the title, renamed where it is, in Edit)
   $("rename").onclick = () => { if (!editor.on) editBtn.click(); $("title").click(); };
-  // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys, as on the notebook page)
+  // (Ctrl+Alt+N a new notebook, Ctrl+O Open…: the File menu's keys, as on the notebook page; idle while a dialog
+  //  or a panel is open over the board (Help, Account, Open…, Sync and storage…), whose menu the File menu isn't:
+  //  the browser's own Open not run either, blocked as the key comes in, before the dialog's own keys see it)
+  //  (a key typed into a field is the field's: AltGr, Ctrl+Alt to the browser, types letters, ń among them, and a
+  //  field takes Ctrl+O as it would anywhere)
+  const overBoard = () => !!document.querySelector("dialog[open], .sbfopen, .sbfprev");
+  const typed = (e: KeyboardEvent) => e.getModifierState?.("AltGraph") || (e.target instanceof Element && !!e.target.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])"));
+  on(window, "keydown", (e: KeyboardEvent) => { if (fileMenuKey(e) && overBoard() && !typed(e)) e.preventDefault(); }, true);
   on(window, "keydown", (e: KeyboardEvent) => {
     const it = fileMenuKey(e);
-    if (!it) return;
+    if (!it || overBoard()) return;
     const b = $("filemenu").querySelector<HTMLButtonElement>(`[data-item="${it}"]`);
     if (!b || b.disabled) return;
     e.preventDefault();
@@ -2430,7 +2513,9 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       e.preventDefault();
       e.stopImmediatePropagation();
       openFind();
-    } else if (e.key === "Escape" && !findBar.hidden && mine() && (e.target === findQ || !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) && !board.editing && !root.querySelector("dialog[open]")) {
+    // (an open menu's Escape, with the focus in it or on its button, is the menu's: it closes first, Find stays; with
+    //  the focus in Find, Escape closes Find, and a menu left open stays so)
+    } else if (e.key === "Escape" && !findBar.hidden && mine() && (e.target === findQ || !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) && !board.editing && !root.querySelector("dialog[open]") && !inOpenMenu(e.target)) {
       e.preventDefault();
       e.stopImmediatePropagation();
       closeFind();

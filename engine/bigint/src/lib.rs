@@ -230,6 +230,20 @@ pub fn sub_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
     *x -= a * b;
 }
 
+/// x^2 by the squaring kernel (no comparison of the operands, as `&x * &x` also gets).
+#[cfg(not(feature = "num-backend"))]
+#[inline]
+pub fn square(x: &BigInt) -> BigInt {
+    BigInt(dashu_impl::sqr_ibig(&x.0))
+}
+
+/// x^2.
+#[cfg(feature = "num-backend")]
+#[inline]
+pub fn square(x: &BigInt) -> BigInt {
+    x * x
+}
+
 /// x / d where d divides x exactly (a fraction-free elimination's division): dashu's exact division, the quotient
 /// written into x's own buffer; d is borrowed (cloned for dashu, which takes it by value).  A d that doesn't divide x
 /// is a caller's error, as is a zero d (zero over zero included): it panics, saying so.
