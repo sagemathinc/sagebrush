@@ -2227,6 +2227,9 @@ class Axes:
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
         xs, ys = _list(x), _list(y)
         n = len(xs)
+        from matplotlib.colors import _iterable
+        if alpha is not None and not _iterable(alpha):
+            alpha = _alpha_checked(alpha)  # (a single alpha, checked as matplotlib's set_alpha: within [0, 1])
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
         if marker is None:
