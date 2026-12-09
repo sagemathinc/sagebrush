@@ -893,14 +893,21 @@ def _scatter_c(c, n):
     if len(cols) not in (0, 1, n):
         raise ValueError("'c' argument has %d elements, which is inconsistent with 'x' and 'y' with size %d." % (len(cols), n))
     # (the colors as given, names kept ('none' an unfilled marker), checked as RGBA above)
-    specs = [c] if isinstance(c, str) else list(c) if strings else cols
+    specs = [c] if isinstance(c, str) or _color_alpha_pair(c) else list(c) if strings else cols
     return False, specs * n if len(specs) == 1 else specs
 
 
+def _color_alpha_pair(c):
+    """a (color, alpha) tuple, as matplotlib's to_rgba_array takes it: one color with that alpha"""
+    from numbers import Real
+    return isinstance(c, tuple) and len(c) == 2 and isinstance(c[1], Real)
+
+
 def _rgba_list(c):
-    """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple) or a sequence of them, as RGBA tuples"""
+    """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple, a (color, alpha) pair) or a sequence of them,
+    as RGBA tuples"""
     import numpy as np
-    if isinstance(c, str):
+    if isinstance(c, str) or _color_alpha_pair(c):
         return [_to_rgba(c)]
     try:
         # (a sequence with a string in it is colors one by one: "0.5" a gray level, not a number)
