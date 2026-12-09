@@ -8,7 +8,7 @@
 // - the signer: this page's site key (fleet-site-key.ts), and its binding as the verified chain holds it (bindingFor).
 //   With no live binding the page asks the person to Allow this browser (the signer origin's #bind page) first.
 import { bindingFor, hostFingerprintShown, readChainPage, syncChain, PinMoved, verifiedWayIns, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert } from "../../workspace/fleet-verify";
-import { requestBind, siteKey, siteSigner } from "../../workspace/fleet-site-key";
+import { siteKey, siteSigner } from "../../workspace/fleet-site-key";
 import { serviceSource, type Source } from "./client";
 import type { HostChannel } from "../../workspace/fleet-channel";
 import { mountHostFiles, type HostFilesView } from "./host-files";
@@ -62,19 +62,6 @@ async function resolve(ref: string, src: Source, now: number, keyOf?: (fleet: st
 export async function hostInfo(ref: string, src: Source = serviceSource(readChainPage)) {
   const r = await resolve(ref, src, Date.now());
   return { id: r.id, name: r.name, fleet: r.ctx.fleet, allowed: r.binding !== null };
-}
-
-/**
- * Allow this browser (call it from the click itself: the keys page's popup opens before anything is awaited). Resolves
- * "allowed" only once the fleet's chain, read again and verified, holds a binding of this browser's key made for this
- * very request; else the refusal's code.
- */
-export async function allowThisBrowser(fleet: string, src: Source = serviceSource(readChainPage)): Promise<string> {
-  const a = await requestBind(fleet);
-  if ("refused" in a) return a.refused;
-  const { ctx, chain } = await fleetAndBinding(src, Date.now());
-  if (ctx.fleet !== fleet) return "another_fleet";
-  return bindingFor(chain, await siteKey(fleet), Date.now(), a.request) ? "allowed" : "not_seen";
 }
 
 /** The channel to host `ref` (its id, or the card's fingerprint), every field verified here (see the head of this file). */

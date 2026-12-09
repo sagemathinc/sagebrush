@@ -12,7 +12,7 @@
 //   host-session.ts builds and verifies), for a host neither revoked nor gone, once this browser is allowed.
 import { bindingFor, NotSubmittable, PinMoved, StorageFailed, checkEntry, fleetFingerprintShown, hostFingerprintShown, readChainPage, readLine, syncChain, verifyGrant, verifyGrantAck, verifyHostCert, verifyHostRevocation, type Chain, type FleetCtx, type HostCert, type Submittable } from "../../workspace/fleet-verify";
 import { deviceKey, resetDevice } from "../../workspace/fleet-device";
-import { requestBind, siteKey } from "../../workspace/fleet-site-key";
+import { BIND_CHANNEL, requestBind, siteKey } from "../../workspace/fleet-site-key";
 import { ServiceError, fixtureSource, isLoopback, serviceSource, sourceKind, type HostRow, type OpRow, type Session, type Source } from "./client";
 import * as V from "./view";
 
@@ -500,7 +500,11 @@ async function allowCard(l: Extract<Loaded, { kind: "ok" }>) {
     loaded = null;
     const again = await load();
     loaded = Promise.resolve(again);
-    if (again.kind === "ok" && bindingFor(again.chain, await siteKey(again.ctx.fleet), Date.now(), a.request)) return void route();
+    if (again.kind === "ok" && bindingFor(again.chain, await siteKey(again.ctx.fleet), Date.now(), a.request)) {
+      // (a notebook waiting on this browser's Allow hears it, and checks the chain itself: the message is only a nudge)
+      try { const bc = new BroadcastChannel(BIND_CHANNEL); bc.postMessage({ fleet: again.ctx.fleet }); bc.close(); } catch { /* (none) */ }
+      return void route();
+    }
     msg.textContent = T.allowNotSeen; btn.disabled = false;
   };
   return el("div", { className: "card", id: "allow" }, el("h2", { textContent: T.allowTitle }), note(T.allowLine), btn, msg);
@@ -598,9 +602,14 @@ async function route() {
   // (leaving a terminal ends it)
   terminalView?.close(); terminalView = null;
   if (hash.startsWith("terminal/")) {
-    const ref = decodeURIComponent(hash.slice(9));
+    // (a malformed escape is an unknown host, never a blank page)
+    let ref = "";
+    try { ref = decodeURIComponent(hash.slice(9)); } catch { /* (stays "", which no host matches) */ }
     return void terminalPage(ref, fresh.take({ account: "", fleet: "", host: ref }));
   }
+  // (#allow: opened by a notebook running on one of your machines, to allow this browser: the hosts view with its Allow
+  //  card, whose popup this page (COOP same-origin-allow-popups) can hold and the notebook page can't)
+  if (hash === "allow") { location.replace("#hosts"); return; }
   const id = hash.startsWith("host/") ? hash.slice(5) : null;
   const ticket = fresh.take({ account: "", fleet: "", host: id ?? hash });
   draw(note(T.loading));

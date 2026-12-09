@@ -1651,17 +1651,14 @@ async function useRemote() {
       if (!info.allowed) {
         // (the first time: one of the person's devices allows this browser, on the keys page; the click opens it)
         statusEl.textContent = `${hostName}: allow this browser to open your machines.`;
-        remoteActions([{ label: "Allow…", run() {
-          remoteActions([{ label: "Allow…", run() {}, disabled: true }]);
-          statusEl.textContent = `${hostName}: waiting for your keys page…`;
-          hostMod.allowThisBrowser(info.fleet).then((r) => {
-            if (gen !== remoteGen || pickedKind() !== "host") return;
-            remoteActions([]);
-            if (r === "allowed") return void useRemote();
-            statusEl.textContent = r === "not_seen" ? `${hostName}: your keys page said yes, but your fleet doesn't show it yet. Try again in a moment.` : `${hostName}: not allowed (${r}).`;
-            remoteActions([{ label: "Allow…", run: () => { remoteActions([]); void useRemote(); } }]);
-          }, () => { statusEl.textContent = `${hostName}: couldn't ask your keys page.`; remoteActions([]); });
-        } }]);
+        // (the notebook page is cross-origin isolated, so it can't hold the keys page's popup: the fleet page (same
+        //  origin) does the Allow, and says so on a same-origin channel; then this re-checks the verified chain itself)
+        const again = () => { if (gen === remoteGen && pickedKind() === "host") { remoteActions([]); void useRemote(); } };
+        try { const bc = new BroadcastChannel("sagebrush-site-bind"); bc.onmessage = (ev) => { if (ev.data?.fleet === info.fleet) { bc.close(); again(); } }; } catch { /* (Retry below) */ }
+        remoteActions([
+          { label: "Allow…", run() { window.open("/agents/fleet/#allow", "_blank"); statusEl.textContent = `${hostName}: allow this browser in the tab that opened, then come back here.`; } },
+          { label: "Retry", run: again },
+        ]);
         return;
       }
       hostStart ??= mod.hostStarter({ openKernelSocket: (target) => hostMod.openHostKernelSocket(target.host) });

@@ -111,28 +111,41 @@ const BIND_MS = 10 * 60_000;
  * message is read only from exactly the signer origin and exactly the popup's window, with exactly its keys. The answer
  * is NOT proof: the caller reads its chain again and uses only what bindingFor finds there.
  */
-export async function requestBind(fleet: string, opts: { win?: Window; timeoutMs?: number } = {}): Promise<BindAnswer> {
-  fleetOk(fleet);
-  const w = opts.win ?? window, signer = SIGNER_ORIGIN[w.location.origin];
-  if (!signer) return { refused: "no_signer" };
+/** The same-origin channel the fleet page announces a new binding on (the notebook page, cross-origin isolated, can't
+ *  hold the keys page's popup itself: it opens the fleet page, which does, and listens here). Carries the fleet id only. */
+export const BIND_CHANNEL = "sagebrush-site-bind";
+const loopback = (h: string) => h === "localhost" || h === "127.0.0.1";
+
+export function requestBind(fleet: string, opts: { win?: Window; timeoutMs?: number; signerOrigin?: string } = {}): Promise<BindAnswer> {
+  try { fleetOk(fleet); } catch (e) { return Promise.reject(e); }
+  const w = opts.win ?? window;
+  // (a test's stand-in signer: honoured only when this page itself is on loopback, never on the site)
+  const signer = opts.signerOrigin !== undefined && loopback(w.location.hostname) ? opts.signerOrigin : SIGNER_ORIGIN[w.location.origin];
+  if (!signer) return Promise.resolve({ refused: "no_signer" });
   // (opened first, synchronously in the click, before any await: a popup blocker allows only that)
-  const pop = w.open(`${signer}/fleet/#bind`, "sagebrush-bind", "popup,width=560,height=720");
-  if (!pop) return { refused: "popup_blocked" };
-  const key = b64u(await siteKey(fleet)), request = await newRequest(fleet);
+  // (a window of its own per attempt: a name reused would only change the hash of a page that already answered)
+  const pop = w.open(`${signer}/fleet/#bind`, `sagebrush-bind-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, "popup,width=560,height=720");
+  if (!pop) return Promise.resolve({ refused: "popup_blocked" });
+  // (the listener is on before anything is awaited: a keys page quick to say 'ready' is never missed. The request goes
+  //  once both its 'ready' and this browser's key and fresh request are in hand)
   return new Promise<BindAnswer>((resolve) => {
-    let sent = false;
-    const finish = (a: BindAnswer) => { w.removeEventListener("message", on); clearInterval(poll); clearTimeout(timer); resolve(a); };
+    let ready = false, sent = false, done = false, mine: { key: string; request: string } | null = null;
+    const send = () => {
+      if (sent || !ready || !mine || done) return;
+      sent = true;
+      pop.postMessage({ type: "sagebrush.bind.request", fleet, key: mine.key, request: mine.request }, signer);
+    };
+    // (once it has answered, the keys page's window is closed from here: it holds nothing more for this attempt)
+    const finish = (a: BindAnswer) => { if (done) return; done = true; w.removeEventListener("message", on); clearInterval(poll); clearTimeout(timer); try { pop.close(); } catch { /* (gone) */ } resolve(a); };
     const on = (ev: MessageEvent) => {
       if (ev.origin !== signer || ev.source !== pop) return;
       const d = ev.data as Record<string, unknown> | null;
       if (!d || typeof d !== "object") return;
       const keys = Object.keys(d).sort().join();
-      if (d.type === "sagebrush.bind.ready" && keys === "type" && !sent) {
-        sent = true;
-        pop.postMessage({ type: "sagebrush.bind.request", fleet, key, request }, signer);
-      } else if (d.type === "sagebrush.bind.done" && keys === "binding,fleet,not_after_ms,type" && sent) {
+      if (d.type === "sagebrush.bind.ready" && keys === "type") { ready = true; send(); }
+      else if (d.type === "sagebrush.bind.done" && keys === "binding,fleet,not_after_ms,type" && sent && mine) {
         if (d.fleet !== fleet || typeof d.binding !== "string" || !Number.isSafeInteger(d.not_after_ms)) return;
-        finish({ done: { binding: d.binding, notAfterMs: d.not_after_ms as number }, request });
+        finish({ done: { binding: d.binding, notAfterMs: d.not_after_ms as number }, request: mine.request });
       } else if (d.type === "sagebrush.bind.refused" && keys === "reason,type" && sent) {
         finish({ refused: typeof d.reason === "string" && /^[a-z_]{1,40}$/.test(d.reason) ? d.reason : "refused" });
       }
@@ -140,5 +153,7 @@ export async function requestBind(fleet: string, opts: { win?: Window; timeoutMs
     w.addEventListener("message", on);
     const poll = setInterval(() => { if (pop.closed) finish({ refused: "closed" }); }, 500);
     const timer = setTimeout(() => { try { pop.close(); } catch { /* (gone) */ } finish({ refused: "timeout" }); }, opts.timeoutMs ?? BIND_MS);
+    (async () => ({ key: b64u(await siteKey(fleet)), request: await newRequest(fleet) }))()
+      .then((m) => { mine = m; send(); }, () => { try { pop.close(); } catch { /* (gone) */ } finish({ refused: "storage" }); });
   });
 }
