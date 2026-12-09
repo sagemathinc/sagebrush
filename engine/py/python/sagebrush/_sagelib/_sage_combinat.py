@@ -146,6 +146,19 @@ def _arrangements(counts, k):
 # the engine's JSON calls against the quadratic loops below (TIMING in the PR).
 _ENGINE_CHOICES_MIN = 100
 _ENGINE_ARRANGEMENTS_MIN = 28
+# the series ops' fixed limits (engine/web/src/series_ops.rs SERIES_MAX_REQUEST
+# bytes of request; engine/arith/src/zseries.rs SERIES_N_MAX terms, B_MAX bits
+# of an input coefficient or denominator): a request past them is not built;
+# that input goes to the loop, decided from the input alone
+_SERIES_REQUEST_MAX = 1 << 24
+_SERIES_N_MAX = 1 << 17
+_SERIES_COEFF_BITS = 1 << 12
+_SERIES_REQUEST_SLACK = 256
+
+
+def _hex_chars(xs):
+    # an upper bound on len(",".join(format(x, "x") for x in xs))
+    return sum(abs(x).bit_length() // 4 + 2 for x in xs)
 
 
 def _series_raw(fn, **args):
@@ -159,10 +172,14 @@ def _series_raw(fn, **args):
 def _counts_engine(counts, k, arrangements):
     """The coefficient of x^k in prod_c (1 + x + ... + x^c), or k! times that of
     prod_c (sum_{j <= c} x^j / j!) (arrangements), by the engine's series ops
-    over the distinct multiplicities; None when an op refuses past its fixed
-    caps (a ValueError: the loop answers instead).  A memory refusal
+    over the distinct multiplicities; None when a request would pass the ops'
+    fixed limits (checked from bounds before it is built) or an op refuses
+    past its caps (a ValueError): the loop answers instead.  A memory refusal
     (SagebrushMemoryError) is raised, not retried."""
     from math import factorial
+    room = _SERIES_REQUEST_MAX - _SERIES_REQUEST_SLACK
+    if k + 1 > _SERIES_N_MAX:
+        return None
     groups = {}
     for c in counts:
         if c:
@@ -173,6 +190,13 @@ def _counts_engine(counts, k, arrangements):
         for c in sorted(groups):
             top = min(c, k)
             if arrangements:
+                # the denominator top! (the largest value) within B_MAX bits,
+                # stopping at the first factor past it
+                f = 1
+                for i in range(2, top + 1):
+                    f *= i
+                    if f.bit_length() > _SERIES_COEFF_BITS:
+                        return None
                 f = factorial(top)
                 a, da = [f // factorial(j) for j in range(top + 1)], f
             else:
@@ -184,6 +208,11 @@ def _counts_engine(counts, k, arrangements):
             if acc is None:
                 acc = p
             else:
+                vals = acc[0] + p[0] + [acc[1], p[1]]
+                if max(abs(x).bit_length() for x in vals) > _SERIES_COEFF_BITS:
+                    return None
+                if _hex_chars(vals) > room:
+                    return None
                 args = dict(a=hexl(acc[0]), b=hexl(p[0]), n=n)
                 if acc[1] != 1:
                     args["da"] = format(acc[1], "x")
