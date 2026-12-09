@@ -536,6 +536,90 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   ok(W.tailBounds("node-tests.1000+").lines === 200 && W.tailBounds("node-tests.10000").lines === 40, "four-digit node-tests units are wide too; five digits aren't (Codex's backlog)");
 }
 
+// ---- check_rules: which checks failed is recorded (check-rules.sh's fixed names only), and the worker's first boot
+// runs the full check before it publishes its host key (sec2's terms: ordering first, never a softer check)
+{
+  const { CHECK_ITEMS, checkItems } = await import("../ci/pretest/vm.mjs");
+  ok(JSON.stringify(checkItems("check-rules: v4 reject missing\ncheck-rules: a link's DNS is the metadata address\nsomething else\ncheck-rules: v4 reject missing\ncheck-rules: rm -rf /")) === JSON.stringify(["v4 reject missing", "a link's DNS is the metadata address"]),
+    "the check's failed items: only check-rules.sh's own names, once each; anything else is dropped");
+  const rules = readFileSync(join(root, "ci", "pretest", "image", "check-rules.sh"), "utf8");
+  const said = [...rules.matchAll(/\bno "([^"]+)"/g)].map((m) => m[1]).sort();
+  const entry = readFileSync(join(root, "ci", "pretest", "image", "ssh-entry.py"), "utf8");
+  const block = entry.slice(entry.indexOf("CHECK_ITEMS = {"), entry.indexOf(")}", entry.indexOf("CHECK_ITEMS = {")));
+  const relay = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((x) => x !== "check-rules: ").sort();
+  ok(JSON.stringify(said) === JSON.stringify([...CHECK_ITEMS].sort()) && JSON.stringify(relay) === JSON.stringify([...CHECK_ITEMS].sort()), `check-rules.sh's names, ssh-entry.py's relay set and vm.mjs's CHECK_ITEMS are the same (${said.length}, ${relay.length}, ${CHECK_ITEMS.length})`);
+  // (sec2: the real vm.check answers the PRIMITIVE false on a failure (an object would be truthy), the names to onItems)
+  {
+    const dK = mkdtempSync(join(tmpdir(), "pretest-check-"));
+    try {
+      const sshFake = (cmd, args) => { const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); c.kill = () => {};
+        setImmediate(() => { c.stdout.end("check-rules: v4 reject missing\nnot an item\n"); c.emit("close", 1); }); return c; };
+      const vmC = pretestVm({ api: async () => ({ status: 404, json: {} }), spawn: sshFake, sleep: async () => {}, tmp: join(dK, "k"), ledger: join(dK, "l.jsonl") });
+      let got = null;
+      const r = await vmC.check("pretest-w-9-c-0", { onItems: (x) => { got = x; } });
+      ok(r === false && typeof r === "boolean", `vm.check with no such VM is the primitive false (${typeof r})`);
+      ok(/return false;\n  \}/.test(readFileSync(join(root, "ci", "pretest", "vm.mjs"), "utf8").slice(readFileSync(join(root, "ci", "pretest", "vm.mjs"), "utf8").indexOf("async function check(name"))) && !/new Boolean/.test(readFileSync(join(root, "ci", "pretest", "vm.mjs"), "utf8")),
+        "vm.check returns only the primitives true and false (no Boolean object anywhere in vm.mjs)");
+    } finally { rmSync(dK, { recursive: true, force: true }); }
+  }
+  // (ssh-entry.py itself, its sudo call replaced: on a failed check it relays exactly the allowlisted names, nothing else)
+  {
+    const wrap = `import subprocess, runpy, sys
+class R: returncode = int(sys.argv[2]); stderr = sys.argv[3].encode()
+subprocess.run = lambda *a, **k: R()
+sys.argv = ["ssh-entry.py"]
+runpy.run_path(sys.argv_path if False else ${JSON.stringify(join(root, "ci", "pretest", "image", "ssh-entry.py"))}, run_name="__main__")`;
+    const go = (rc, err) => spawnSync("python3", ["-I", "-c", wrap, "x", String(rc), err], { encoding: "utf8", env: { SSH_ORIGINAL_COMMAND: "check" } });
+    const bad = go(1, "check-rules: v4 reject missing\nPWNED token=abc\ncheck-rules: a link's DNS is the metadata address\ncheck-rules: not a real item");
+    const good = go(0, "check-rules: v4 reject missing");
+    ok(bad.status === 1 && bad.stdout === "check-rules: v4 reject missing\ncheck-rules: a link's DNS is the metadata address\n" && good.status === 0 && good.stdout === "",
+      `ssh-entry.py relays only check-rules.sh's own names, and only on a failed check (${JSON.stringify(bad.stdout)}, ${bad.status}/${good.status})`);
+  }
+  const vmK = fakeVm({ check: () => false });
+  const realCheck = vmK.check;
+  vmK.check = async (name, o) => { o?.onItems?.(["a link's DNS is the metadata address"]); return realCheck.call(vmK, name, o); };
+  const rK = await C.runShard(vmK, { run: "7-k", index: 0, shard: { jobs: ["a"], runs: { a: 1 }, minutes: 5 }, repo: C.REPO, master: M, head: H, tree: T, long: false, deadline: Date.now() + 3_600_000 }, Date.now, () => new Promise(() => {}));
+  ok(rK.attempts.every((a) => a.why === "check_rules" && a.detail === "a link's DNS is the metadata address") && rK.final.outcome === "infra" && !vmK.calls.some((c) => c[0] === "exec"),
+    `a failed check records which checks failed, runs nothing, and is infra as before (${JSON.stringify(rK.attempts)})`);
+  // (Codex on #6509: boot.sh's gate, run for real with a stub check: a pass after the deadline, or a check that stalls
+  //  past it, is a refusal; a prompt pass is a pass)
+  {
+    const bootSrc = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
+    const gate = bootSrc.slice(bootSrc.indexOf("first=\"\" t0="), bootSrc.indexOf("\n", bootSrc.indexOf('echo "pretest-boot: check-rules passed after')) + 1);
+    const dG = mkdtempSync(join(tmpdir(), "pretest-gate-"));
+    try {
+      const go = (stub, secs) => {
+        const sh = join(dG, "check.sh");
+        writeFileSync(sh, `#!/bin/sh\n${stub}\n`, { mode: 0o755 });
+        const script = `set -euo pipefail\ndeadline=$(( $(date +%s) + ${secs} ))\n` + gate.replaceAll("/opt/pretest/check-rules.sh", sh).replaceAll("/run/pretest-check.out", join(dG, "out"));
+        const t0 = Date.now();
+        const r = spawnSync("bash", ["-c", script], { encoding: "utf8", timeout: 20_000 });
+        return { status: r.status, ms: Date.now() - t0, err: r.stderr };
+      };
+      const quick = go("exit 0", 3), late = go("sleep 4; exit 0", 2), never = go("echo 'check-rules: v4 reject missing' >&2; exit 1", 2);
+      ok(quick.status === 0, `boot gate: a check that passes at once passes (${quick.status})`);
+      ok(late.status === 1 && late.ms < 3500 && /didn't pass in 90 s/.test(late.err), `boot gate: a check still running at the deadline is cut off there and refused, no host key (${late.status}, ${late.ms} ms)`);
+      ok(never.status === 1 && /v4 reject missing/.test(never.err), `boot gate: a check that keeps failing is refused, naming what failed first (${never.status})`);
+    } finally { rmSync(dG, { recursive: true, force: true }); }
+  }
+  // (Codex on #6509: the failed checks' names reach the saved record, per attempt)
+  {
+    const vmR = fakeVm({ check: () => false, fetch: () => greenResult });
+    const real = vmR.check;
+    let k = 0;
+    vmR.check = async (name, o) => { o?.onItems?.([k++ === 0 ? "v4 reject missing" : "v6 reject missing"]); return real.call(vmR, name, o); };
+    const line = await C.measurePr(vmR, { pr: 7, master: M, head: H, tree: T, shards: [{ jobs: ["a"], runs: { a: 1 }, minutes: 5, weight: 5 }], repo: C.REPO, long: false, run: "7-q" }, Date.now, () => new Promise(() => {}));
+    const saved = JSON.parse(JSON.stringify(C.recorded(line)));
+    ok(JSON.stringify(saved.shards[0].attempts.map((a) => a.checks_failed)) === JSON.stringify([["v4 reject missing"], ["v6 reject missing"]]), `the saved record names each attempt's failed checks (${JSON.stringify(saved.shards[0].attempts)})`);
+  }
+  // (check-rules.sh: a resolver query that fails is itself a failure, named (Codex's backlog on #6509))
+  ok(/if dns=\$\(resolvectl dns 2>\/dev\/null\); then[\s\S]*else\n  no "resolver query failed"\nfi/.test(readFileSync(join(root, "ci", "pretest", "image", "check-rules.sh"), "utf8")), "check-rules.sh: a resolver that can't be queried fails the check");
+  const boot = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
+  const gateAt = boot.indexOf('timeout -k 2 "$left" /opt/pretest/check-rules.sh'), keyAt = boot.indexOf("guest-attributes/pretest/hostkey");
+  ok(gateAt > 0 && keyAt > gateAt && /\[ "\$passed" = 1 \] \|\| \{.*no host key" >&2; exit 1; \}/.test(boot) && /&& \[ "\$\(date \+%s\)" -lt "\$deadline" \]; then passed=1/.test(boot),
+    "boot.sh runs the full rule check before it publishes the host key, within the 90 s, and publishes nothing when it doesn't pass");
+}
+
 // ---- the preflight as an awaited child (#6430): ok, a failure, a missing file, and one past its bound killed
 {
   const dF = mkdtempSync(join(tmpdir(), "pretest-pf-"));

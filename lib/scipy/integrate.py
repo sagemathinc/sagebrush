@@ -1385,6 +1385,11 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
         ya = [float(v) for v in y0]
         n = len(ya)
     else:
+        # An ndarray is cast to float64 under the 'safe' rule, as SciPy does; other inputs (lists of numeric
+        # text, str scalars, array-likes) are converted to float64 directly.
+        if isinstance(y0, np.ndarray) and y0.dtype.kind in ("O", "U", "S"):
+            raise TypeError(f"Cannot cast {'scalar' if y0.ndim == 0 else 'array data'} from {y0.dtype!r} "
+                            "to dtype('float64') according to the rule 'safe'")
         ya = np.asarray(y0)
         if ya.dtype.kind == "c":
             raise TypeError("odeint: y0 is complex; odeint integrates real systems (use solve_ivp for complex ones)")
@@ -1397,6 +1402,8 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
         if value is None or type(value) in (float,int):
             tolerances.append([1.49012e-8 if value is None else float(value)]*n)
             continue
+        if isinstance(value, np.ndarray) and value.dtype.kind in ("O", "U", "S"):
+            raise _lsoda.error(f"Error converting {'relative' if flag == 2 else 'absolute'} tolerance.")
         a = np.asarray(1.49012e-8 if value is None else value, dtype=float)
         if a.ndim > 1 or (a.ndim == 1 and a.size != n):
             raise _lsoda.error("Tolerances must be an array of the same length as the\n     number of equations or a scalar.")
@@ -1405,6 +1412,8 @@ def odeint(func, y0, t, args=(), Dfun=None, col_deriv=0, full_output=0, ml=None,
         else:
             tolerances.append([float(v) for v in a.tolist()])
             itol += flag
+    if isinstance(tcrit, np.ndarray) and tcrit.dtype.kind in ("O", "U", "S"):
+        raise _lsoda.error("Error constructing critical times.")
     crit = None if tcrit is None else np.asarray(tcrit, dtype=float)
     if crit is not None:
         if crit.ndim > 1:
