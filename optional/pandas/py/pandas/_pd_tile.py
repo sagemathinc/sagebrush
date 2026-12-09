@@ -222,10 +222,12 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
             if isinstance(labels, np.ndarray) and labels.ndim > 1 and len(labels):
                 # (pandas puts the rows, ndarrays, in a set)
                 raise TypeError("cannot use 'numpy.ndarray' as a set element (unhashable type: 'numpy.ndarray')")
-            items = labels.tolist() if isinstance(labels, (np.ndarray, Index, Series, Categorical)) else list(labels)
-            # (NaN labels count as distinct, as distinct float objects do in CPython's set, so that
-            # they reach the categories' null check below)
-            keyed = [v for v in items if not (isinstance(v, (float, np.floating)) and v != v)]
+            boxed = isinstance(labels, (np.ndarray, Index, Series, Categorical))
+            items = labels.tolist() if boxed else list(labels)
+            # (pandas puts the labels in a set: an array's NaNs are new float objects each, so distinct,
+            # and reach the categories' null check below; a list's items are hashed as they are, so
+            # [np.nan, np.nan], one object twice, is a duplicate)
+            keyed = [v for v in items if not (type(v) is float and math.isnan(v))] if boxed else items
             if len(set(keyed)) != len(keyed):
                 raise ValueError("labels must be unique if ordered=True; pass ordered=False for duplicate labels")
             if len(items) != len(bins) - 1:
@@ -236,7 +238,7 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
                 source_codes = labels.codes.astype(np.int64)
                 dtype = labels.dtype
             else:
-                cats = labels.copy() if isinstance(labels, Index) else Index(labels.copy() if isinstance(labels, np.ndarray) else items)
+                cats = labels.copy() if isinstance(labels, Index) else Index(labels.copy() if isinstance(labels, np.ndarray) and labels.dtype != object else items)
                 source_codes = None
         if source_codes is None:
             dtype = CategoricalDtype(cats, ordered=True)

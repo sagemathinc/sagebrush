@@ -117,11 +117,26 @@ case("bad-labels-str", lambda: pd.qcut(data, 2, labels="ab"))
 case("bad-labels-count", lambda: pd.qcut(data, 3, labels=["a", "b"]))
 case("bad-labels-dup", lambda: pd.qcut(data, 2, labels=["a", "a"]))
 case("bad-labels-0d", lambda: pd.qcut(data, 2, labels=np.array(3)))
-case("bad-labels-nan", lambda: pd.qcut(data, 2, labels=[float("nan"), float("nan")]))
+# (one NaN object twice is a duplicate label; Sagebrush's floats have no identity, so two float("nan") are too)
+case("bad-labels-nan", lambda: pd.qcut(data, 2, labels=[np.nan, np.nan]))
+case("bad-labels-nan-count", lambda: pd.qcut(data, 3, labels=[np.nan, np.nan]))
+case("bad-labels-nan-object", lambda: pd.qcut(data, 2, labels=np.array([float("nan"), float("nan")], dtype=object)))
 case("bad-labels-nan-array", lambda: pd.qcut(data, 2, labels=np.array([np.nan, np.nan])))
 case("bad-labels-none", lambda: pd.qcut(data, 2, labels=[None, "a"]))
 case("bad-labels-2d", lambda: pd.qcut(data, 2, labels=np.array([[0, 1], [2, 3]])))
 case("bad-labels-2d-empty", lambda: pd.qcut(data, 2, labels=np.zeros((0, 2))))
+
+
+class NeFloat(float):
+    __ne__ = lambda self, other: True
+
+
+class UnhashableFloat(float):
+    __hash__ = None
+
+
+case("bad-labels-dup-ne", lambda: pd.qcut(data, 2, labels=[NeFloat(1.0), 1.0]))
+case("bad-labels-unhashable", lambda: pd.qcut(data, 2, labels=[UnhashableFloat("nan"), 1.0]))
 case("bad-labels-nested", lambda: pd.qcut(data, 2, labels=[[0, 1], [2, 3]]))
 case("bad-q-zero", lambda: pd.qcut(data, 0))
 case("bad-q-float", lambda: pd.qcut(data, 2.0))

@@ -284,6 +284,10 @@ You can drop duplicate edges by setting the 'duplicates' kwarg
 == bad-labels-0d
 !! ValueError: Bin labels must either be False, None or passed in as a list-like argument
 == bad-labels-nan
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-labels-nan-count
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-labels-nan-object
 !! ValueError: Categorical categories cannot be null
 == bad-labels-nan-array
 !! ValueError: Categorical categories cannot be null
@@ -293,6 +297,10 @@ You can drop duplicate edges by setting the 'duplicates' kwarg
 !! TypeError: cannot use 'numpy.ndarray' as a set element (unhashable type: 'numpy.ndarray')
 == bad-labels-2d-empty
 !! ValueError: Bin labels must be one fewer than the number of bin edges
+== bad-labels-dup-ne
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-labels-unhashable
+!! TypeError: cannot use 'UnhashableFloat' as a set element (unhashable type: 'UnhashableFloat')
 == bad-labels-nested
 !! TypeError: cannot use 'list' as a set element (unhashable type: 'list')
 == bad-q-zero
