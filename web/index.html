@@ -1332,7 +1332,9 @@ function makeKernel(owner) {
       return true;
     },
   });
-  k.on("status", (text) => { if (k === kernel) statusEl.textContent = text; });
+  // (This browser's interpreter speaks on the status line only while it is where code runs: with a machine of the fleet
+  //  chosen, the machine's state is said there, and a "ready" from this interpreter would say the opposite)
+  k.on("status", (text) => { if (k === kernel && !kernelPick.value.startsWith("host:")) statusEl.textContent = text; });
   // (a Stop, by any route (WorkerKernel.interrupt): this document's open prompt closes unanswered: PROMPT934-3)
   k.on("interrupt", () => { if (owner !== null && fbReq?.doc === owner) filesBar(false); });
   // (… and a project file request it stopped changes nothing in the project; a cell's start sees the project as it is)
@@ -1586,6 +1588,19 @@ function leaveRemote() {
 // connected kernel replaces it, and a choice that ends in This browser puts that interpreter back (restoreLocal), with
 // the button and the status line saying so.  Never a silent fallback.
 let pendingGen = 1_000_000;
+/** A kernel for a chosen machine that isn't connected: every Run is told so and sent nowhere (never This browser). */
+function notConnectedKernel(where) {
+  const note = `\nNot run: ${where} isn't connected. Retry, or choose This browser.\n`;
+  return {
+    generation: ++pendingGen,
+    pending: where,
+    execute(_code, _opts, sink) { sink.skipped ? sink.skipped({ notRun: "skip", note }) : sink.stopped(note); },
+    ask: async (_msg, _mode, fallback) => fallback,
+    interrupt() {},
+    restart() {},
+    on: () => () => {},
+  };
+}
 function pendingKernel(where) {
   const note = `\nNot run: connecting to ${where}. Run it again once it's ready.\n`;
   return {
@@ -1722,6 +1737,15 @@ async function useRemote() {
   } catch (e) {
     remoteLoad = null; // (a failed load is tried again next time)
     if (gen !== remoteGen) return;
+    if (kind === "host") {
+      // (a machine of the fleet stays the choice when it can't be reached: never a silent switch. Every Run is told it
+      //  isn't connected; Retry tries again, and This browser is the person's own choice in the menu)
+      const name = hostName;
+      nb.setKernel(notConnectedKernel(name));
+      statusEl.textContent = `${name}: not connected (${e?.message ?? e}).`;
+      remoteActions([{ label: "Retry", run() { remoteActions([]); void useRemote(); } }]);
+      return;
+    }
     kernelPick.value = "local";
     syncRunsIn();
     restoreLocal();
@@ -2710,7 +2734,12 @@ async function open(store, id, kind = "browser", guard = null, intent = null) {
   perms.provenance(id, how);
   filesBar(false);
   filesShown();
+  // (a machine of the person's fleet chosen to run this page's notebooks stays chosen when another document is shown,
+  //  the same one reopened or synced included: where code runs changes only by the person's choice. The new notebook
+  //  connects to it at once; nothing runs in This browser meanwhile, useRemote's pending kernel holds every Run)
+  const keepHost = kernelPick.value.startsWith("host:") && kernelPick.querySelector(`option[value="${CSS.escape(kernelPick.value)}"]`) ? kernelPick.value : null;
   useKernel(id); // (before the document: the outputs its interpreter computed are not stale)
+  if (keepHost) { kernelPick.value = keepHost; syncRunsIn(); void useRemote(); }
   await shareTest.beforeAttach?.();
   const attachP = nb.attach(store);
   attaching = { id, done: attachP.then(() => {}, () => {}) };
