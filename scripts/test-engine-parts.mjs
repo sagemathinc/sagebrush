@@ -77,6 +77,7 @@ const expectedPython = {
     "python3 engine/py/test_limits.py",
     "python3 engine/py/test_engine_errors.py",
     "python3 engine/py/test_series_ops.py",
+    "python3 engine/py/test_partitions.py",
     "python3 engine/py/test_poly_mul.py",
     "python3 engine/py/test_modular_forms.py",
     "python3 engine/py/test_cusp_hecke.py",
