@@ -81,3 +81,48 @@ for label, f in [("list", lambda ax: ax.axis([1, 10, "2", "20"])),
   const kept = "NotImplementedError (-0.1, 2.1, -0.2, 4.2) True True (-0.1, 2.1) True";
   assert.equal(out, ["list " + kept, "keywords " + kept, "pyplot " + kept, ""].join("\n"));
 });
+
+// axis() calls set_xlim and set_ylim themselves, so a subclass's own may convert text limits; a refusal after x was
+// set (a text pair given as ymin, alone in a list or from a generator) puts both axes and an Axes sharing x back as
+// they were (review round 2 of #7077).
+test("axis() keeps a subclass's set_ylim and puts the limits back when set_ylim refuses", () => {
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+r = lambda v: tuple(round(float(x), 6) for x in v)
+
+
+class Named(plt.Axes):
+    def set_ylim(self, bottom=None, top=None, **kw):
+        names = {"low": 2, "high": 20}
+        return super().set_ylim(names.get(bottom, bottom), names.get(top, top), **kw)
+
+
+fig, ax = plt.subplots()
+ax.__class__ = Named
+ax.plot([0, 2], [0, 4])
+print("subclass", r(ax.axis([1, 10, "low", "high"])))
+for label, f in [("ymin pair", lambda ax: ax.axis(xmin=1, xmax=10, ymin=("2", "20"))),
+                 ("ymin generator", lambda ax: ax.axis(xmin=1, xmax=10, ymin=(v for v in ("2", "20")))),
+                 ("nan x, text y", lambda ax: ax.axis([float("nan"), 10, "2", "20"]))]:
+    fig, (ax, other) = plt.subplots(2, sharex=True)
+    ax.plot([0, 2], [0, 4])
+    other.plot([0, 2], [0, 4])
+    try:
+        out = f(ax)
+    except Exception as e:
+        out = type(e).__name__
+    print(label, out, r(ax.get_xlim() + ax.get_ylim()), ax.get_autoscalex_on(), ax.get_autoscaley_on(),
+          r(other.get_xlim()), other.get_autoscalex_on())
+    plt.close(fig)
+`], { encoding: "utf8" });
+  const kept = "(-0.1, 2.1, -0.2, 4.2) True True (-0.1, 2.1) True";
+  assert.equal(out, [
+    "subclass (1.0, 10.0, 2.0, 20.0)",
+    "ymin pair NotImplementedError " + kept,
+    "ymin generator NotImplementedError " + kept,
+    "nan x, text y ValueError " + kept,
+    "",
+  ].join("\n"));
+});
