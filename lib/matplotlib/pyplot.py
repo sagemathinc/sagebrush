@@ -4320,7 +4320,9 @@ class _AxesArray:
     def __getitem__(self, i):
         # (a bool key is not the index 0 or 1: numpy's a[True] adds an axis, shape (1, 3, 2) for a 3x2 grid, which
         # this grid can't be, so refused rather than read as a row)
-        if any(type(k).__name__ in ("bool", "bool_") for k in (i if isinstance(i, tuple) else (i,))):
+        # (only Python's bool and numpy's: a class of the user's that is only named bool is an index as any other)
+        if any(type(k) is bool or (type(k).__module__ == "numpy" and type(k).__name__ in ("bool", "bool_"))
+               for k in (i if isinstance(i, tuple) else (i,))):
             raise IndexError("boolean indexing of the Axes array is not supported; use an integer or a slice")
         if isinstance(i, tuple):
             return self._rows[i[0]][i[1]]

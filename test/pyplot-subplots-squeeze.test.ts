@@ -46,3 +46,14 @@ for g, k in [(a, True), (a, False), (a, (True, 0)), (a, (0, False)), (b, True), 
 print(a[1].shape, a[1, 0] is a[1][0], b[2] is b[-1], a[0:2].shape)`);
   assert.equal(out, "IndexError\n".repeat(6) + "(2,) True True (2, 2)\n");
 });
+
+test("an int subclass or __index__ object named bool or bool_ is still an index, as matplotlib's (only real bools are refused)", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+class bool(int): pass
+class bool_:
+    def __index__(self): return 1
+print(a[bool(1)].shape, a[bool(1), 0] is a[1][0], a[bool_()].shape, a[bool_(), 0] is a[1][0])`);
+  assert.equal(out, "(2,) True (2,) True\n");
+});
