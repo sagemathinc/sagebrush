@@ -1920,6 +1920,10 @@ class Axes:
                                              scaley=scaley, **kw))
                 continue
             xs = _list(x, keep_none=True) if x is not None else list(range(len(ys)))
+            for v in xs + ys:
+                if isinstance(v, int):
+                    # (an int too large for a float refused now, before any line is made, as matplotlib's plot)
+                    float(v)
             fc, fm, fl = _parse_fmt(fmt)
             ci = self._ci
             color = given = self._color(kw.get("color", kw.get("c", fc)))
