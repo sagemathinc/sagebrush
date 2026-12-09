@@ -9,8 +9,9 @@
 // the pages call the gate without an origins argument, and only the switch's own block turns DOC_SYNC on.  Then the
 // switch's turning on (enableDocSync) with every failure injected, and a board page's following (followDocSync).
 //   bun web/workspace/test-doc-sync-switch.mjs
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasSite, SITE_GENERATED_ROOTS } from "../site-dir.mts";
 import { DOC_SYNC_ORIGINS, SYNC_CONFIRM_DOCS, SYNC_CONFIRM_FILES_ONLY, SYNC_CONFIRM_MAYBE, syncConfirmDocs, selfHostedAnswer, DOC_SYNC_RELOAD, docSyncOrigin, docSyncAvailable, docSyncSelfHosted, docSyncAllowed, untilAllowed, enableDocSync, followDocSync, docSyncChannel } from "./doc-sync-switch.ts";
@@ -188,6 +189,14 @@ const skipped = [], skippedServer = [];
     else if (/\.(ts|js|mjs|html)$/.test(n) && !/^test-|\.page\.js$|-cases\.js$/.test(n)) files.push(p);
   }
 })(web);
+// (core's sources are the tracked files: a build's output left in the tree (web/dist-cocalc/, web/dist-output-shell/,
+//  web/app.tmp.js, all gitignored) copies the page's calls and isn't a second caller. A runner that reuses one checkout
+//  for several jobs, as the pretest worker does, has them; GitHub's fresh runner doesn't. Outside git, every file counts; a
+//  new file is counted once it is added)
+let tracked = null;
+try { tracked = new Set(execFileSync("git", ["ls-files", "-z", "--full-name", "--", "."], { cwd: web, encoding: "utf8" }).split("\0").filter(Boolean)); } catch {}
+const top = tracked && execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: web, encoding: "utf8" }).trim();
+if (tracked) files.splice(0, files.length, ...files.filter((p) => tracked.has(relative(top, p).split(sep).join("/"))));
 const src = (p) => readFileSync(p, "utf8");
 check(skipped.every((r) => GENERATED.includes(r)) && skippedServer.every((r) => SERVER.includes(r)), "the census of core's sources skips only the generated roots it names (" + GENERATED.join(", ") + ") and the server directories under web/ (" + SERVER.join(", ") + "), by name: skipped " + J([...skipped, ...skippedServer]));
 const using = (re) => files.filter((p) => re.test(src(p))).map((p) => relative(web, p)).sort();
