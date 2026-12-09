@@ -287,6 +287,15 @@ try {
     // (N1: the name as it's signed: control and format characters refused, NFC kept)
     for (const [what, nm] of [["a bidi override", "evil\u202Egnp.exe"], ["a zero-width space", "Lap\u200Btop"], ["a newline", "two\nlines"], ["a line separator", "a\u2028b"], ["a NUL", "a\u0000b"]])
       ok(/control or formatting/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: 1, name: ${JSON.stringify(nm)} })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null, `C-5/N1: a name with ${what}: refused, nothing kept`);
+    // (Codex r1: forbidden characters at an edge, which a trim would have hidden; a stale sign-in)
+    for (const [what, nm] of [["a leading tab", "\tLaptop"], ["a trailing newline", "Laptop\n"], ["a leading BOM", "\uFEFFLaptop"], ["a trailing paragraph separator", "Laptop\u2029"]])
+      ok(/control or formatting/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now(), name: ${JSON.stringify(nm)} })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null, `C-5/N1: a name with ${what}: refused, nothing kept`);
+    ok(/too old/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 6 * 60_000, name: "x" })`))) && (await P.ev(`fd.deviceKey(${JSON.stringify(C6)})`)) === null && (await P.ev(`fd.pin(${JSON.stringify(C6)})`)) === null, "C-5: a sign-in six minutes old: refused before any key is made (the server would refuse the entry)");
+    // (the length in characters, as the schema counts them: 64 rockets are one name, 65 aren't)
+    const C8 = "c".repeat(25) + "4";
+    const rockets = await P.ev(mk(C8).replace('name: "Test browser"', `name: ${JSON.stringify("🚀".repeat(64))}`));
+    ok((await verifyGenesis(rockets.entry, C8, AUD)).name === "🚀".repeat(64), "C-5: a name of 64 characters outside the BMP is accepted (code points, not UTF-16 units)");
+    ok(/1 to 64/.test(String(await err(P, `fd.createFleet(${JSON.stringify(C6)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now(), name: ${JSON.stringify("🚀".repeat(65))} })`))), "C-5: 65 characters: refused");
     const C7 = "c".repeat(25) + "y";
     const nfc = await P.ev(mk(C7).replace('name: "Test browser"', 'name: "  Cafe\u0301 laptop "'));
     const nv = await verifyGenesis(nfc.entry, C7, AUD);
@@ -302,7 +311,7 @@ try {
       return { chainType: await tryT("sb.device-chain.v1"), chain };
     })()`);
     ok(/no device signer/.test(g5.chainType) && /envelopes only/.test(g5.chain), "C-6/G5: no sb.device-chain.v1 signer is given out, and the session signer refuses a genesis's signed bytes", g5);
-    await P.ev(`Promise.all(${JSON.stringify([C1, C2, C3, C4, C5, "c".repeat(25) + "y"])}.map((f) => fd.resetDevice(f))).then(() => true)`);
+    await P.ev(`Promise.all(${JSON.stringify([C1, C2, C3, C4, C5, "c".repeat(25) + "y", "c".repeat(25) + "4"])}.map((f) => fd.resetDevice(f))).then(() => true)`);
   }
   {
     const P = await page();

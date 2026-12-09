@@ -196,9 +196,16 @@ export async function createFleet(fleet: string, opts: { aud: string; authTimeMs
   if (!Number.isSafeInteger(opts.authTimeMs) || opts.authTimeMs < 0) throw new Error("not a sign-in time");
   // (the name is signed into the chain and shown on the fleet's other devices and hosts: NFC, no control or format
   //  character (bidi overrides, zero-width characters), no line or paragraph separator; the security review's N1)
-  const name = String(opts.name ?? "").normalize("NFC").trim();
-  if (name.length < 1 || name.length > 64) throw new Error("a device's name is 1 to 64 characters");
-  if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(name)) throw new Error("a device's name can't have control or formatting characters");
+  // (checked before any trimming, so nothing forbidden hides at an edge; then only spaces are trimmed; the length in
+  //  characters (code points), as the schema counts it, not UTF-16 units)
+  const raw = String(opts.name ?? "").normalize("NFC");
+  if (/[\p{Cc}\p{Cf}\u2028\u2029]/u.test(raw)) throw new Error("a device's name can't have control or formatting characters");
+  const name = raw.trim();
+  if ([...name].length < 1 || [...name].length > 64) throw new Error("a device's name is 1 to 64 characters");
+  // (the sign-in the genesis names must still be fresh, as the server will check: else no key is made for an entry
+  //  it would refuse (core chain.mjs, 5 minutes))
+  const now = opts.now ?? Date.now();
+  if (now - opts.authTimeMs > 5 * 60_000 || opts.authTimeMs > now + 5 * 60_000) throw new Error("the sign-in is too old to create a fleet: sign in again");
   if (await deviceKey(fleet)) throw new Error("this install already has a device key for the fleet");
   if (await pin(fleet)) throw new Error("this install already follows that fleet");
   let keys: CryptoKeyPair;
@@ -210,7 +217,7 @@ export async function createFleet(fleet: string, opts: { aud: string; authTimeMs
   const recovery = await c.recoveryKey(code, fleet);
   const device = c.newId();
   const body = {
-    fleet, aud: opts.aud, seq: 0, prev: "", at_ms: opts.now ?? Date.now(), auth_time_ms: opts.authTimeMs, op: "genesis",
+    fleet, aud: opts.aud, seq: 0, prev: "", at_ms: now, auth_time_ms: opts.authTimeMs, op: "genesis",
     device: { id: device, alg: "ed25519", key: c.b64(publicRaw), name, tier: "browser" },
     recovery_key: { alg: "ed25519", key: c.b64(recovery.raw) },
   };
