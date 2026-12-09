@@ -1348,31 +1348,48 @@ def _unfilled(marker):
     return False
 
 
-def _scatter_watch(p, art):
+def _scatter_watch(p, art, drawn=None, sizes_drawn=False):
     """scatter's points drawn from the arrays its collection's get_offsets and get_sizes return (matplotlib's own,
-    not copies): a write through either, p.get_offsets()[0, 0] = 9, reaches the figure, as matplotlib's. Read before
-    the points are measured or drawn; each changed only when its array has, the points as they were made otherwise"""
+    not copies): a write through either, p.get_offsets()[0, 0] = 9, reaches the figure, as matplotlib's. drawn: the
+    rows drawn (those not left out of a mapped scatter), None for all; sizes_drawn: the sizes are one per row, the drawn
+    rows' drawn. Read before the points are drawn, into their markers only: the data limits stay those of the points as
+    made, as matplotlib's; a marker whose size isn't a finite area of 0 or more not painted"""
     def sizes_now():
         try:
             return art.get_sizes().tolist()
         except Exception:  # (sizes numpy refuses: their error when read, as before)
             return None
 
-    seen = [art._offsets.tolist(), sizes_now()]
+    def radius(v):
+        v = float(v)
+        return math.sqrt(v) * PT / 2 if 0 <= v < math.inf else None
+
+    made, listed = art._offsets, p.options.get("sizes") is not None
+    seen = [made.tolist(), sizes_now()]
 
     def refresh():
-        xy = art._offsets.tolist()
-        if xy != seen[0]:
-            seen[0] = xy
-            p.xs, p.ys = [_finite(q[0]) for q in xy], [_finite(q[1]) for q in xy]
-        sz = sizes_now()
-        if sz is not None and sz != seen[1]:
-            seen[1] = sz
-            r = [math.sqrt(float(v)) * PT / 2 if float(v) >= 0 else float("nan") for v in sz]
-            if p.options.get("sizes") is None and len(r) == 1:
-                p.options["size"] = r[0]
-            else:
-                p.options["sizes"] = r
+        xy, sz = art._offsets.tolist(), sizes_now()
+        if xy == seen[0] and sz == seen[1]:
+            return
+        seen[0], seen[1] = xy, sz
+        # (offsets set anew, set_offsets: every row drawn, as set_offsets draws them)
+        rows = drawn if drawn is not None and art._offsets is made else range(len(xy))
+        mx, my = [_finite(xy[k][0]) for k in rows], [_finite(xy[k][1]) for k in rows]
+        if sz is not None:
+            if listed:
+                vals = [sz[k] for k in rows] if sizes_drawn and art._offsets is made and len(sz) == len(xy) else sz
+                r = [radius(v) for v in vals]
+                for j, v in enumerate(r[:len(mx)]):
+                    if v is None:
+                        mx[j] = my[j] = None
+                p.options["sizes"] = [0.0 if v is None else v for v in r]
+            elif sz:
+                r = radius(sz[0])
+                if r is None:
+                    mx = my = [None] * len(mx)
+                else:
+                    p.options["size"] = r
+        p.marker_xs, p.marker_ys = mx, my
 
     p._refresh = refresh
 
@@ -2279,7 +2296,8 @@ class Axes:
                           "not necessarily 1 pixel in size. Use the square marker 's' instead to suppress this warning.",
                           UserWarning, stacklevel=2)
             marker = "s"
-        colors = clim = None
+        colors = clim = drawn = None
+        sizes_drawn = False
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
@@ -2292,6 +2310,8 @@ class Axes:
                 if s is not None and not isinstance(s, (int, float)) and len(_list(s)) == n:
                     keep = [k and math.isfinite(float(v)) for k, v in zip(keep, _list(s))]
                     s = [v for v, k in zip(_list(s), keep) if k]
+                    sizes_drawn = True
+                drawn = [i for i, k in enumerate(keep) if k]
                 xs = [v for v, k in zip(xs, keep) if k]
                 ys = [v for v, k in zip(ys, keep) if k]
                 vals = np.array([v for v, k in zip(carr.tolist(), keep) if k], dtype=float)
@@ -2370,7 +2390,7 @@ class Axes:
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
         _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
                          bool(kw.get("plotnonfinite", False)))
-        _scatter_watch(p, art)
+        _scatter_watch(p, art, drawn, sizes_drawn)
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self

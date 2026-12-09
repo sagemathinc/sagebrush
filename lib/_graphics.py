@@ -779,8 +779,8 @@ class Line(Primitive):
 
 class Points(Primitive):
     kind = "points"
-    # (a callable run before the points are measured or drawn, or None: matplotlib's scatter, to read back the arrays
-    # its getters return)
+    # (a callable run before the points are drawn, or None: matplotlib's scatter, to read back the arrays its getters
+    # return)
     _refresh = None
 
     def __init__(self, xs, ys, **options):
@@ -802,8 +802,6 @@ class Points(Primitive):
         return self._ydata
 
     def bbox(self):
-        if self._refresh is not None:
-            self._refresh()
         return _bbox(self.xs, self.ys)
 
     def svg(self, P):
