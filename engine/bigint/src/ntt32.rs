@@ -80,6 +80,13 @@ impl NttWord for u32 {
 
 static CACHE: Mutex<Vec<Arc<Table<u32>>>> = Mutex::new(Vec::new());
 
+/// Empty the 32-bit path's table cache (tests: to measure a product, or a
+/// gcd, with its tables built inside it).
+#[doc(hidden)]
+pub fn cache_clear() {
+    CACHE.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
 fn table(prime: usize, log: u32) -> Arc<Table<u32>> {
     let (p, g, max_log) = PRIMES[prime];
     ntt_core::table_cached(&CACHE, p, g, max_log, log.max(8), usize::MAX)

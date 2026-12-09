@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync as wfs } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cfApi, siteState, prior, after, verify, recover, parseStamp, sameStamp, artifactStamp, reportedVersion, DEV_SECRETS, SITE, WORKER } from "./dev-state.mjs";
+import { cfApi, siteState, prior, after, verify, VERIFY_WAIT_MS, VERIFY_POLL_MS, recover, parseStamp, sameStamp, artifactStamp, reportedVersion, DEV_SECRETS, SITE, WORKER } from "./dev-state.mjs";
 import { engineProblems } from "./engine-check.mjs";
 import { note, noteText, LABEL } from "./issue.mjs";
 import { attemptPayload, start as startAttempt, finish as finishAttempt } from "./attempt.mjs";
@@ -271,22 +271,99 @@ test("verify (T1): the live version is ours; the artifact's n; exactly its stamp
   const fetchImpl = fakeSite(SITES, w.state);
   const release = { n: 38, core: CORE1 };
   const A = { ours: V1 };
-  assert.equal((await verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl })).served, 38);
-  await assert.rejects(verify({ decision: decision(), release: { n: 39, core: CORE1 }, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl }), /not the artifact's n39/);
+  assert.equal((await verify({ decision: decision(), release, stamp: STAMP1, waitMs: 0, afterState: A, cf: w.cf, fetchImpl })).served, 38);
+  await assert.rejects(verify({ decision: decision(), release: { n: 39, core: CORE1 }, stamp: STAMP1, waitMs: 0, afterState: A, cf: w.cf, fetchImpl }), /not the artifact's n39/);
   for (const [served, why] of [[{ ...SITES, [V1]: { ...SITES[V1], built: T0 } }, "wrong built"], [{ ...SITES, [V1]: { ...SITES[V1], body: { core: CORE1, n: 99, built: T1 } } }, "wrong stamp n"], [{ ...SITES, [V1]: { ...SITES[V1], body: { core: CORE1, n: 38 } } }, "built missing"], [{ ...SITES, [V1]: { ...SITES[V1], body: { core: CORE1, n: 38, built: null } } }, "built null"]]) {
-    await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: fakeSite(served, w.state) }), /stamp|\{core, n, built\}/, why);
+    await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, waitMs: 0, afterState: A, cf: w.cf, fetchImpl: fakeSite(served, w.state) }), /stamp|\{core, n, built\}/, why);
   }
-  await assert.rejects(verify({ decision: decision(), release, stamp: null, afterState: A, cf: w.cf, fetchImpl }), /the stamp is/, "no expected stamp with the route on");
-  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: { ours: V2 }, cf: w.cf, fetchImpl }), /isn't this run's own/);
-  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: { ours: null }, cf: w.cf, fetchImpl }), /isn't this run's own/);
+  await assert.rejects(verify({ decision: decision(), release, stamp: null, waitMs: 0, afterState: A, cf: w.cf, fetchImpl }), /the stamp is/, "no expected stamp with the route on");
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, waitMs: 0, afterState: { ours: V2 }, cf: w.cf, fetchImpl }), /isn't this run's own/);
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, waitMs: 0, afterState: { ours: null }, cf: w.cf, fetchImpl }), /isn't this run's own/);
   const noStamp = fakeSite({ ...SITES, [V1]: { ...SITES[V1], stamp: false } }, w.state);
-  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: noStamp }), /doesn't answer a stamp/);
-  assert.equal((await verify({ decision: decision({}, { versionRoute: false }), release, stamp: null, afterState: A, cf: w.cf, fetchImpl: noStamp })).stamp, null);
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, waitMs: 0, afterState: A, cf: w.cf, fetchImpl: noStamp }), /doesn't answer a stamp/);
+  assert.equal((await verify({ decision: decision({}, { versionRoute: false }), release, stamp: null, waitMs: 0, afterState: A, cf: w.cf, fetchImpl: noStamp })).stamp, null);
   for (const names of [DEV_SECRETS.slice(1), [...DEV_SECRETS, "UNREVIEWED_SECRET"]]) {
     const v = fakeCf({ names });
     v.deploy(V1, MSG);
-    await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: v.cf, fetchImpl: fakeSite(SITES, v.state) }), /secret names aren't exactly the \d+ declared/);
+    await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, waitMs: 0, afterState: A, cf: v.cf, fetchImpl: fakeSite(SITES, v.state) }), /secret names aren't exactly the \d+ declared/);
   }
+});
+
+test("verify: the site is read again until it serves the artifact (a new version takes a while to answer everywhere, run 48107371145), up to waitMs; Cloudflare's own answers are never waited on", async () => {
+  const w = fakeCf();
+  w.deploy(V1, MSG);
+  const release = { n: 38, core: CORE1 };
+  const A = { ours: V1 };
+  // (the edge answers with the old version's site for its first k reads, then the new one's)
+  const lagging = (k) => {
+    // (one site read is a /api/client-floor request, then /api/version: the first k reads see the old version's site)
+    let reads = 0;
+    const old = fakeSite({ [V1]: SITES[V0] }, w.state), now = fakeSite(SITES, w.state);
+    return async (url) => {
+      if (new URL(String(url)).pathname === "/api/client-floor") reads++;
+      return (reads <= k ? old : now)(url);
+    };
+  };
+  const clock = () => {
+    let t = 0;
+    return { now: () => t, sleep: async (ms) => { t += ms; }, slept: () => t };
+  };
+  // (old for two reads, then right: passes after two sleeps of pollMs)
+  const c1 = clock();
+  const ok = await verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: lagging(2), waitMs: 90000, pollMs: 5000, now: c1.now, sleep: c1.sleep });
+  assert.deepEqual([ok.served, ok.stamp, c1.slept()], [38, STAMP1, 10000]);
+  // (old for longer than waitMs: refused, saying how long it waited)
+  const c2 = clock();
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: lagging(1000), waitMs: 90000, pollMs: 5000, now: c2.now, sleep: c2.sleep }), /the stamp is .*not the artifact's.*still so after 90 s/);
+  assert.equal(c2.slept(), 90000);
+  // (the live version isn't ours: refused at once, no waiting on the site)
+  const c3 = clock();
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: { ours: V2 }, cf: w.cf, fetchImpl: lagging(1000), waitMs: 90000, pollMs: 5000, now: c3.now, sleep: c3.sleep }), /isn't this run's own/);
+  assert.equal(c3.slept(), 0);
+  // (... and makes no site or secret request at all)
+  let calls = 0;
+  const counting = { activeVersion: () => w.cf.activeVersion(), secretNames: () => { calls++; return w.cf.secretNames(); } };
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: { ours: V2 }, cf: counting, fetchImpl: async () => { calls++; throw new Error("read"); }, now: clock().now, sleep: clock().sleep }), /isn't this run's own/);
+  assert.equal(calls, 0);
+  // (another version goes live while the site is read, serving the same artifact: refused, the live version is read again)
+  const w2 = fakeCf();
+  w2.deploy(V1, MSG);
+  let n2 = 0;
+  const site2 = fakeSite({ [V1]: SITES[V0], [V2]: SITES[V1] }, w2.state);
+  const swap = async (url) => { if (new URL(String(url)).pathname === "/api/client-floor" && ++n2 === 2) w2.deploy(V2); return site2(url); };
+  const c4 = clock();
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w2.cf, fetchImpl: swap, now: c4.now, sleep: c4.sleep }), /live version 2{8}-.*isn't this run's own.*changed while the site and secrets were read/);
+  // (another version goes live while the secret names are read, after the site matched: refused, ownership is read last)
+  const w3 = fakeCf();
+  w3.deploy(V1, MSG);
+  const late = { activeVersion: () => w3.cf.activeVersion(), secretNames: async () => { const n = await w3.cf.secretNames(); w3.deploy(V2); return n; } };
+  const c6 = clock();
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: late, fetchImpl: fakeSite({ [V1]: SITES[V1], [V2]: SITES[V1] }, w3.state), now: c6.now, sleep: c6.sleep }), /changed while the site and secrets were read/);
+  // (the ownership recheck failing once, then answering: verified, not refused; failing 3 times: refused, saying so)
+  const flaky = (fails) => { let calls = 0; return { activeVersion: async () => { if (++calls > 1 && calls <= 1 + fails) throw new Error("HTTP 503"); return w.cf.activeVersion(); }, secretNames: () => w.cf.secretNames() }; };
+  const c7 = clock();
+  assert.equal((await verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: flaky(1), fetchImpl: fakeSite(SITES, w.state), now: c7.now, sleep: c7.sleep })).served, 38);
+  const c8 = clock();
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: flaky(3), fetchImpl: fakeSite(SITES, w.state), now: c8.now, sleep: c8.sleep }), /can't be read again \(3 tries\): HTTP 503/);
+  // (each site read takes 1 s: no read starts past waitMs, so the refusal comes by 90 s)
+  const slow = (() => { let t = 0; return { now: () => t, sleep: async (ms) => { t += ms; }, tick: () => t }; })();
+  const lag = lagging(1000);
+  const slowSite = async (url) => { if (new URL(String(url)).pathname === "/api/client-floor") slow.sleep(1000); return lag(url); };
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: slowSite, now: slow.now, sleep: slow.sleep }), /still so after \d+ s/);
+  assert.ok(slow.tick() <= 90000, `refused at ${slow.tick()} ms`);
+  // (a clock stepping backward never extends the wait: at most waitMs/pollMs further reads)
+  let back = 0, rd = 0;
+  const lag2 = lagging(1000);
+  const counted = async (url) => { if (new URL(String(url)).pathname === "/api/client-floor") rd++; return lag2(url); };
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: w.cf, fetchImpl: counted, now: () => back, sleep: async (ms) => { back += ms; if (back === 30000) back = -30000; } }), /still so after/);
+  assert.equal(rd, 19);
+  // (the site failing and the secret-name lookup failing: both reported)
+  const failing = { activeVersion: () => w.cf.activeVersion(), secretNames: async () => { throw new Error("secrets timed out"); } };
+  const down = async () => new Response("busy", { status: 503 });
+  const c5 = clock();
+  await assert.rejects(verify({ decision: decision(), release, stamp: STAMP1, afterState: A, cf: failing, fetchImpl: down, now: c5.now, sleep: c5.sleep }), (e) => /503/.test(e.message) && /still so after 90 s/.test(e.message) && /secret names can't be read: secrets timed out/.test(e.message));
+  // (the default wait and poll, as the job runs it)
+  assert.deepEqual([VERIFY_WAIT_MS, VERIFY_POLL_MS], [90000, 5000]);
 });
 
 test("artifactStamp: STAMP.json listed in the MANIFEST, exactly a stamp, equal to RELEASE.json", () => {

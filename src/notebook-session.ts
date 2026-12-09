@@ -64,7 +64,7 @@ import { needsMore, completeIn, ipythonSyntax } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
 import { magmaToPython, MagmaSyntaxError } from "./magma";
 import { installMagmaCompile } from "./magma-builtin";
-import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
+import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete, pyName } from "./matlab";
 import { mangleLocals, localPrefix } from "./dataflow";
 import { restoreDefNames, RENAME_HELPER, takeInitLines } from "./rename";
 import { unbox } from "./runtime/object";
@@ -613,7 +613,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
     if (Array.isArray(m.forget) && m.forget.length) {
       // (names of any script: α, and page-order scoping's xʹ2)
-      const names = m.forget.filter((n: unknown) => typeof n === "string" && /^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*$/u.test(n));
+      // (and, for a MATLAB cell's names, a variable named like a Python keyword, lambda, as its translation spells it,
+      // _k_lambda (audit B1299); a Python cell's type is not MATLAB's _k_type)
+      const names = m.forget.filter((n: unknown) => typeof n === "string" && /^[\p{L}\p{Nl}_][\p{L}\p{Nl}\p{Mn}\p{Mc}\p{Nd}\p{Pc}]*$/u.test(n))
+        .flatMap((n: string) => (m.matlab && pyName(n) !== n ? [n, pyName(n)] : [n]));
       // (comprehensions: no name is left bound, even when there is nothing to delete)
       run(`import __main__ as _m\n[_m.__dict__.pop(_k, None) for _k in ${JSON.stringify(names)}]\ndel _m\n`, host, "exec", "<forget>");
     }
