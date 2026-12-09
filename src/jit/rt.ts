@@ -11,7 +11,7 @@
 import { R } from "../runtime/index";
 import * as Obj from "../runtime/object";
 import * as O from "../runtime/ops";
-import { NDArray, empty, copy as ndCopy, jitSupport } from "../runtime/numpy";
+import { NDArray, admitWork, empty, copy as ndCopy, jitSupport } from "../runtime/numpy";
 import { glibcPow } from "../runtime/libm";
 import { INTR } from "../runtime/interrupt";
 import { type ScalarTy, type Ty, tyKey } from "./ir";
@@ -43,12 +43,14 @@ export interface Ctx {
   snaps: Map<any, any> | null;
   /** Each random generator drawn from, with its state before the first draw. */
   gens: Map<Gen, { key: Uint32Array; pos: number; hasGauss: boolean; gauss: number }> | null;
+  /** The bytes of the snapshots taken, admitted as working memory (admitWork). */
+  snapBytes: number;
   /** Set while the interrupt is raised, so that it passes on, not rolled back. */
   intr: boolean;
   /** The tag (a type key) of a union-typed return value. */
   rk: string;
 }
-export const newCtx = (): Ctx => ({ log: null, snaps: null, gens: null, intr: false, rk: "" });
+export const newCtx = (): Ctx => ({ log: null, snaps: null, snapBytes: 0, gens: null, intr: false, rk: "" });
 
 export function rollback(c: Ctx): void {
   if (c.snaps !== null) for (const [d, copy] of c.snaps) d.set(copy);
@@ -63,6 +65,7 @@ export function rollback(c: Ctx): void {
     }
   }
   c.log = c.snaps = c.gens = null;
+  c.snapBytes = 0;
 }
 
 /** The log's bound, in entries; past it each logged array is copied whole (`snaps`). */
@@ -131,7 +134,7 @@ export function unbox(k: string, x: any): any {
       return bail("an np.float64 NaN with a payload");
     }
     case "i64:np":
-      return typeof x.$v === "number" ? x.$v : bail("an np.int64 past 2**53");
+      return typeof x.$v === "number" && x.$v <= SAFE && x.$v >= -SAFE ? x.$v : bail("an np.int64 past 2**53");
     case "bool:py":
       return x;
     case "bool:np":
@@ -300,7 +303,7 @@ export const H = {
   st(c: Ctx, d: any, k: number, v: number): void {
     const snaps = c.snaps;
     if (snaps !== null) {
-      if (!snaps.has(d)) snaps.set(d, d.slice());
+      if (!snaps.has(d)) H.snap(c, d);
       d[k] = v;
       return;
     }
@@ -311,8 +314,15 @@ export const H = {
     //  the log's older values)
     if (log.length >= 3 * LOG_LIMIT) {
       c.snaps = new Map();
-      for (let i = 0; i < log.length; i += 3) if (!c.snaps.has(log[i])) c.snaps.set(log[i], log[i].slice());
+      for (let i = 0; i < log.length; i += 3) if (!c.snaps.has(log[i])) H.snap(c, log[i]);
     }
+  },
+  /** An array's data copied for rollback, the copies admitted as working memory first (numpy.ts admitWork: past
+   *  the limit a MemoryError, so the call rolls back and the interpreter answers, as its own admission would). */
+  snap(c: Ctx, d: any): void {
+    c.snapBytes += d.byteLength;
+    admitWork(c.snapBytes, "the JIT's rollback snapshots");
+    c.snaps!.set(d, d.slice());
   },
   /** A random generator about to be drawn from: its state kept the first time in this call. */
   gen(c: Ctx, g: Gen): Gen {
@@ -348,12 +358,13 @@ export const H = {
     const n = a.size;
     return n === 0 ? bail("mean of an empty array") : H.sumF(a) / n;
   },
-  /** np.sum of an int64 or bool array, exact within ±(2^53-1). */
-  sumI(a: NDArray): number {
+  /** np.sum of an int64 or bool array, exact within ±(2^53-1); Stop polled every 2^16 elements. */
+  sumI(c: Ctx, a: NDArray): number {
     if (!a.isC()) bail("a strided sum");
     const d = a.data, o = a.offset, n = a.size;
     let r = 0;
     for (let k = 0; k < n; k++) {
+      if ((k & 0xffff) === 0 && INTR[0] & 17) H.intr(c);
       r += d[o + k];
       if (r > SAFE || r < -SAFE) bail("int64 sum past 2**53");
     }

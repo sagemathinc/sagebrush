@@ -85,6 +85,10 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
   // (a scalar operand as a number: a bool coerced, as Python's bools are ints)
   const num = (v: Value) => (members(v).some((m) => m.rep === "bool") ? `(+${name(v)})` : name(v));
   const tag = (v: Value) => (isU(v) ? tagName(v) : JSON.stringify(keyOf(v)));
+  // (a tuple holds its elements' values without their tags: a tuple type with a union in it is refused)
+  const unionInTuple = (t: Ty, inTuple: boolean): boolean =>
+    t.k === "tuple" ? t.els.some((e) => unionInTuple(e, true)) : t.k === "union" && inTuple;
+  for (const b of order) for (const v of [...b.params, ...b.insts]) if (v.ty && unionInTuple(v.ty, false)) refuse("a tuple holding a union (phase C)");
   // (the arrays this call made: stores into them need no log)
   const fresh = new Set<number>();
   for (const b of order) for (const i of b.insts) if (i.op === "alloc" || i.op === "copy") fresh.add(i.id);
@@ -143,6 +147,8 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
       }
       case "inv":
         if (isU(a[0])) refuse("~ of a union (phase C)");
+        // (~True is -2 with a DeprecationWarning: the interpreter's)
+        if (members(a[0]).some((m) => m.rep === "bool")) refuse("~ of a bool (it warns)");
         return [`${v} = H.inv(${num(a[0])});`];
       case "not":
         // (Python's truth: a number is false only at zero, so not NaN is False)
@@ -167,6 +173,8 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
         const fnm = String(i.imm), [x] = a;
         if (a.some(isU)) refuse(`${fnm} of a union (phase C)`);
         const rk = keyOf(i), np = i.flavor === "np";
+        // (NumPy's functions of a bool give float16, which is not modelled: the interpreter's)
+        if (np && a.some((x) => members(x).some((m) => m.rep === "bool"))) refuse(`np.${fnm} of a bool`);
         const e = (() => {
           switch (fnm) {
             case "isnan": return `(${num(x)} !== ${num(x)})`;
@@ -187,13 +195,16 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
         // (the contract has checked the dimension: a constant within the rank)
         const d = (a[1] as Inst).imm;
         if (!(typeof d === "number" && Number.isInteger(d) && d >= 0)) return refuse("len with a dimension that is not a constant");
-        return [`${v} = ${name(a[0])}.shape[${d}];`];
+        // (a dimension past 2^53, an empty array's, deopts)
+        return [`${v} = H.safe(${name(a[0])}.shape[${d}]);`];
       }
       case "load": {
         const arr = tyOf(a[0]);
         if (arr.k !== "arr") return refuse("a load from a non-array");
         const p = place(a[0], a.slice(1));
-        return [`${v} = ${arr.el.rep === "bool" ? `${name(a[0])}.data[${p}] !== 0` : `${name(a[0])}.data[${p}]`};`];
+        // (an int64 element past 2^53, inexact in its Float64Array storage, deopts)
+        const e = `${name(a[0])}.data[${p}]`;
+        return [`${v} = ${arr.el.rep === "bool" ? `${e} !== 0` : arr.el.rep === "i64" ? `H.safe(${e})` : e};`];
       }
       case "store": {
         const arr = tyOf(a[0]), val = a[a.length - 1];
@@ -216,8 +227,10 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
       case "reduce": {
         const arr = tyOf(a[0]), how = String(i.imm);
         if (arr.k !== "arr") return refuse("a reduction of a non-array");
-        if (how === "sum") return [`${v} = ${arr.el.rep === "f64" ? "H.sumF" : "H.sumI"}(${name(a[0])});`];
-        if (how === "mean" && arr.el.rep === "f64") return [`${v} = H.meanF(${name(a[0])});`];
+        // (Stop polled before a reduction, as the interpreter's own loops are; an int64 sum also inside)
+        const poll = "if (INTR[0] & 17) H.intr(c);";
+        if (how === "sum") return [poll, `${v} = ${arr.el.rep === "f64" ? `H.sumF(${name(a[0])})` : `H.sumI(c, ${name(a[0])})`};`];
+        if (how === "mean" && arr.el.rep === "f64") return [poll, `${v} = H.meanF(${name(a[0])});`];
         return refuse(`np.${how} of an array of ${arr.el.rep} (phase C)`);
       }
       case "tuple":
@@ -227,7 +240,7 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
         return [`${v} = ${name(a[0])}[${Number(i.imm)}];`];
       case "shape": {
         const t = tyOf(a[0]);
-        return [`${v} = ${t.k === "arr" ? `${name(a[0])}.shape.slice()` : "[]"};`];
+        return [`${v} = ${t.k === "arr" ? `${name(a[0])}.shape.map(H.safe)` : "[]"};`];
       }
       case "bshape": {
         const sh = (x: Value) => (tyOf(x).k === "arr" ? `${name(x)}.shape` : "[]");

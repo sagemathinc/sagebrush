@@ -106,7 +106,8 @@ export const PYTHON: Contract = {
       case "inv":
         return lift1(args[0], "~", (a) => (a.rep === "int" || (a.rep === "bool" && !isNp(a)) ? PY_INT : refuse(`~ of ${name(a)}`)));
       case "not": return PY_BOOL;
-      case "cmp": return lift2(args[0], args[1], "comparison", (a, b) => (isNp(a) || isNp(b) ? NP_BOOL : PY_BOOL));
+      // (a NumPy comparison (np.less(1, 2)) is np.bool_ whatever its operands)
+      case "cmp": return lift2(args[0], args[1], "comparison", (a, b) => (inst.flavor === "np" || isNp(a) || isNp(b) ? NP_BOOL : PY_BOOL));
       case "math": {
         const fn = String(inst.imm), np = inst.flavor === "np";
         if (!Object.hasOwn(MATH, fn)) return refuse(`the intrinsic ${fn}`);
