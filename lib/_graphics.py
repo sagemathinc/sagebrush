@@ -2228,7 +2228,8 @@ def _pow10_label(v):
 class Panel:
     """One set of axes: primitives plus options.
 
-    Options: title, title_weight, subtitle ((text, weight), a line under the title),
+    Options: title, titles ([(text, loc)]: titles at 'left', 'center' or 'right', drawn instead of title),
+    title_weight, subtitle ((text, weight), a line under the title),
     markup (an object whose svg(text, size) and plain(text) render the text
     given (titles, labels, legends, tick labels, texts) instead of $...$ math),
     xlabel, ylabel, xmin, xmax, ymin, ymax, xscale/yscale
@@ -2927,10 +2928,14 @@ class Panel:
                     _fmt(cx), _fmt(cy), _fmt(ls), rot, _fmt(cx), _fmt(cy), _fill(o.get("label_color")), rich(ylabel, ls)))
         if title:
             ty = P.top - max(8, tts * 0.6 + 4)
-            out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s%s>%s</text>' % (
-                _fmt(P.left + pw / 2), _fmt(ty - sub_h), _fmt(tts),
-                ' font-weight="%s"' % _esc(o.get("title_weight", "600")) if o.get("title_weight", "600") != "normal" else "",
-                _fill(o.get("title_color")), rich(title, tts)))
+            # (titles: [(text, loc)], a title at each of 'left', 'center' and 'right' of the plot area; else title,
+            # centered)
+            for t, loc in o.get("titles") or [(title, "center")]:
+                anchor, tx = {"left": ("start", P.left), "right": ("end", P.left + pw)}.get(loc, ("middle", P.left + pw / 2))
+                out.append('<text x="%s" y="%s" text-anchor="%s" font-size="%s"%s%s>%s</text>' % (
+                    _fmt(tx), _fmt(ty - sub_h), anchor, _fmt(tts),
+                    ' font-weight="%s"' % _esc(o.get("title_weight", "600")) if o.get("title_weight", "600") != "normal" else "",
+                    _fill(o.get("title_color")), rich(t, tts)))
             if sub:
                 out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s>%s</text>' % (
                     _fmt(P.left + pw / 2), _fmt(ty), _fmt(tts), ' font-weight="bold"' if sub[1] == "bold" else "", rich(sub[0], tts)))

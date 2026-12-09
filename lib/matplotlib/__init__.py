@@ -378,8 +378,7 @@ _VALIDATE = {
 
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
-# (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
-_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
+_DRAWN = frozenset(_VALIDATE) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
 }

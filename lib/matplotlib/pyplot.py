@@ -3322,8 +3322,10 @@ class Axes:
         loc = _check_title_loc(loc)
         s = "" if s is None else str(s)
         # (in the options, so clearing the Axes clears them)
-        self._opts.setdefault("_titles", {})[loc] = s
-        self._opts["title"] = s
+        titles = self._opts.setdefault("_titles", {})
+        titles[loc] = s
+        # (each location's title is drawn, as matplotlib's; "title" is the one the Axes is described by)
+        self._opts["title"] = titles.get("center") or titles.get("left") or titles.get("right") or ""
         size = kw.get("size", (fontsize or {}).get("fontsize") if isinstance(fontsize, dict) else fontsize)
         self._opts["title_size"] = _size_px(size, 12) if size is not None else _rc_size("axes.titlesize", "large")
         # (the title's distance from the Axes, in points, as matplotlib's pad=; tight_layout measures it)
@@ -4190,6 +4192,8 @@ class Axes:
         for k, v in self._style["_sizes"].items():
             o.setdefault(k, v)
         o.setdefault("title_weight", "normal")
+        # (the titles at the left, center and right of the Axes, each drawn where it was set, as matplotlib's)
+        o["titles"] = [(t, loc) for loc in ("left", "center", "right") if (t := self._opts.get("_titles", {}).get(loc))]
         o.setdefault("tick_format", "matplotlib")
         o.setdefault("frame", True)
         o.setdefault("margins", 0.05)
