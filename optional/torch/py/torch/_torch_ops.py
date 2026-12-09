@@ -2,7 +2,9 @@
 one or more dimensions decide the dtype, then 0-d tensors, then Python numbers, each only where it is of a higher
 category: bool < integer < floating < complex), its broadcasting error, its integer division, power and bool errors,
 and arange and linspace as PyTorch's CPU kernels compute them.  The values are numpy arrays; the dtypes torch's."""
+import itertools
 import math
+import struct
 from fractions import Fraction
 
 import numpy as np
@@ -121,10 +123,15 @@ def binary(op, x, y, T, alpha=NO_ALPHA):
     with np.errstate(all="ignore"):
         if alpha is not NO_ALPHA and op in ("add", "sub"):
             sign = 1 if op == "add" else -1
-            if e._torch_kind in "fc":
-                # (a + alpha * b as one fused step, as PyTorch's kernel: in double, rounded once to the dtype)
-                w = np.dtype(np.complex128 if e.is_complex else np.float64)
-                r = xa.astype(w) + sign * (alpha * ya.astype(w))
+            if e._torch_kind == "f":
+                # (alpha cast to the dtype first, then a + alpha * b one fused multiply-add in the dtype, as
+                # PyTorch's kernel: float16/bfloat16 computed in float32)
+                w = np.float64 if e._torch_np == np.float64 else np.float32
+                al = float(np.asarray(sign * alpha).astype(e._torch_np if w == np.float64 else np.float32))
+                r = _torch_fma_add(xa, al, ya, w)
+            elif e._torch_kind == "c":
+                w = np.dtype(e._torch_np)
+                r = xa.astype(w) + (np.asarray(sign * alpha).astype(w) * ya.astype(w))
             else:
                 r = xa + sign * (np.asarray(alpha).astype(np.int64) * ya.astype(np.int64)).astype(e._torch_np)
         elif op == "pow" and e._torch_kind in "iu" and np.any(ya < 0):
@@ -158,20 +165,95 @@ def unary_float(f, x, T):
 
 
 def fma(a, b, c):
-    """a * b + c rounded once, as the vectorized kernels' fused multiply-add (exactly, through fractions)."""
+    """a * b + c rounded once to a double, as the vectorized kernels' fused multiply-add (exactly, through fractions;
+    a zero sum signed as IEEE's: -0 only when the product and c are both zeros of that sign)."""
     if not (math.isfinite(a) and math.isfinite(b) and math.isfinite(c)):
         return a * b + c
-    return float(Fraction(a) * Fraction(b) + Fraction(c))
+    r = Fraction(a) * Fraction(b) + Fraction(c)
+    if r == 0:
+        p = math.copysign(0.0, a) * math.copysign(0.0, b) if a == 0 or b == 0 else None
+        if p is not None and c == 0:
+            return p + c
+        return 0.0
+    try:
+        return float(r)
+    except OverflowError:
+        return math.inf if r > 0 else -math.inf
+
+
+def _torch_fma32(a, b, c):
+    """a * b + c rounded once to float32 (exactly, through fractions: the float32 nearest the exact value, ties to
+    even), returned as a double."""
+    if not (math.isfinite(a) and math.isfinite(b) and math.isfinite(c)):
+        return float(np.float32(a * b + c))
+    x = Fraction(a) * Fraction(b) + Fraction(c)
+    if x == 0:
+        return fma(a, b, c)
+    g = np.float32(fma(a, b, c))
+    if not np.isfinite(g):
+        return float(g)
+    best = None
+    for cand in (np.nextafter(g, np.float32(-np.inf)), g, np.nextafter(g, np.float32(np.inf))):
+        if not np.isfinite(cand):
+            continue
+        d = abs(Fraction(float(cand)) - x)
+        if best is None or d < best[0] or (d == best[0] and struct.unpack('<I', struct.pack('<f', float(cand)))[0] % 2 == 0):
+            best = (d, cand)
+    return float(best[1])
+
+
+def _torch_fma_add(xa, alpha, ya, w):
+    """xa + alpha * ya, each element one fused multiply-add rounded once to w (float64 or float32), as PyTorch's
+    add/sub kernel (vec::fmadd): exactly where the product is exact in double, through fractions where it is not."""
+    xa = np.asarray(xa, dtype=np.float64)
+    ya = np.asarray(ya, dtype=np.float64)
+    xa, ya = np.broadcast_arrays(xa, ya)
+    p = alpha * ya
+    # (the product exact in double: float32 operands always (24 + 24 bits); float64 ones when Dekker's error is 0)
+    if w == np.float32:
+        exact = np.isfinite(p)
+    else:
+        def split(v):
+            c = 134217729.0 * v
+            h = c - (c - v)
+            return h, v - h
+        with np.errstate(all="ignore"):
+            ah, al = split(np.float64(alpha))
+            yh, yl = split(ya)
+            err = ((ah * yh - p) + ah * yl + al * yh) + al * yl
+            exact = np.isfinite(p) & (err == 0) & (np.abs(ya) < 1e300) & (abs(alpha) < 1e300)
+    s = xa + p
+    if w == np.float32:
+        # (s rounded once to double, then to float32: a second rounding only matters when s is a float32 midpoint
+        # and the exact sum lies past it; TwoSum's error tells which side)
+        bb = s - xa
+        e = (xa - (s - bb)) + (p - bb)
+        r = s.astype(np.float32)
+        toward = np.nextafter(s, np.where(e > 0, np.inf, -np.inf))
+        r2 = toward.astype(np.float32)
+        mid = (r.astype(np.float64) + r2.astype(np.float64)) / 2 == s
+        fix = exact & (e != 0) & (r != r2) & mid
+        r = np.where(fix, r2, r)
+    else:
+        r = s.copy()
+    out = np.array(r, dtype=w)
+    if not exact.all():
+        for i in itertools.product(*(range(k) for k in out.shape)):
+            if not exact[i]:
+                out[i] = fma(float(alpha), float(ya[i]), float(xa[i]))
+    return out
 
 
 def _torch_num(v):
     return repr(v) if isinstance(v, float) and not math.isfinite(v) else str(v)
 
 
-def _torch_count(start, end, step):
-    if isinstance(start, float) or isinstance(end, float) or isinstance(step, float):
-        return math.ceil((end - start) / step)
-    return -((start - end) // step)
+def _torch_count(start, end, step, dtype, T):
+    # (PyTorch's arange size: exactly in integers for int64 with integer bounds and step; otherwise
+    # ceil((end - start) / step) in double, the bounds first converted to doubles)
+    if dtype is T.int64 and not any(isinstance(v, float) for v in (start, end, step)):
+        return -((start - end) // step)
+    return math.ceil((float(end) - float(start)) / float(step))
 
 
 def arange(start, end, step, dtype, T):
@@ -189,14 +271,30 @@ def arange(start, end, step, dtype, T):
         raise RuntimeError("step must be nonzero")
     if (step > 0 and end < start) or (step < 0 and end > start):
         raise RuntimeError("upper bound and lower bound inconsistent with step sign")
-    n = _torch_count(start, end, step)
+    n = _torch_count(start, end, step, dtype, T)
     if dtype._torch_kind in "iu":
         # (the length from the bounds; the elements from the start and step cast to integers, exactly, wrapping)
         s, k = int(start), int(step)
         return np.array([s + i * k for i in range(n)], dtype=np.int64).astype(dtype._torch_np), dtype
-    # (each start + i * step fused, in double, then the dtype)
+    # (PyTorch's CPU kernel, in double: blocks of two vectors (4 doubles or 8 floats each, AVX2's widths), each
+    # vector's base fma(step, idx, start), rounded to the dtype, and its lanes fma(j, step, base); the elements
+    # after the last whole pair of vectors fma(step, i, start); every value then rounded to the dtype)
     s, k = float(start), float(step)
-    return np.array([fma(k, float(i), s) for i in range(n)], dtype=np.float64).astype(dtype._torch_np), dtype
+    f32 = dtype._torch_np != np.float64
+    V = 8 if f32 else 4
+    out = [0.0] * n
+    i = 0
+    while i + 2 * V <= n:
+        for _ in range(2):
+            b = fma(k, float(i), s)
+            if f32:
+                b = float(np.float32(b))
+            for j in range(V):
+                out[i + j] = fma(float(j), k, b)
+            i += V
+    for q in range(i, n):
+        out[q] = fma(k, float(q), s)
+    return np.array(out, dtype=np.float64).astype(dtype._torch_np), dtype
 
 
 def linspace(start, end, steps, dtype, T):
@@ -208,11 +306,11 @@ def linspace(start, end, steps, dtype, T):
     if steps < 0:
         raise RuntimeError("number of steps must be non-negative")
     if dtype._torch_kind in "iu":
-        # (the bounds cast to the dtype first, checked as c10's cast, then the float32 kernel, truncated)
+        # (the bounds cast to the dtype first, checked as c10's cast, then the double kernel, truncated)
         for v in (start, end):
             if not T._torch_fits(dtype, v):
                 T._torch_overflow(dtype)
-        start, end, work = math.trunc(start), math.trunc(end), np.dtype(np.float32)
+        start, end, work = math.trunc(start), math.trunc(end), np.dtype(np.float64)
     else:
         work = dtype._torch_np
     out = [0.0] * steps
@@ -226,7 +324,16 @@ def linspace(start, end, steps, dtype, T):
         half = steps // 2
         for k in range(steps):
             if work.kind == "c":
-                out[k] = complex(s) + complex(step) * k if k < half else complex(e) - complex(step) * (steps - k - 1)
+                # (componentwise in the complex dtype's real type: the step (end - start) / (steps - 1), then start + step * k
+                # or end - step * (steps - 1 - k), each a fused multiply-add rounded once to that type, as the kernel's)
+                r = np.float32 if work == np.complex64 else np.float64
+                f = _torch_fma32 if r is np.float32 else fma
+                st = [float((r(e.real) - r(s.real)) / r(steps - 1)), float((r(e.imag) - r(s.imag)) / r(steps - 1))]
+                if k < half:
+                    out[k] = complex(f(st[0], float(k), float(r(s.real))), f(st[1], float(k), float(r(s.imag))))
+                else:
+                    j = float(steps - k - 1)
+                    out[k] = complex(f(-st[0], j, float(r(e.real))), f(-st[1], j, float(r(e.imag))))
             elif k < half:
                 out[k] = fma(float(step), float(k), float(s))
             else:

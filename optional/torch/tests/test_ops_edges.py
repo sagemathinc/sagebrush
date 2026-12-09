@@ -43,3 +43,26 @@ for g in (lambda: a16.add(b8, alpha=2), lambda: a16.sub(b8, alpha=2), lambda: a1
           lambda: torch.arange(1.0, -0.9, -0.3, dtype=torch.float64).tolist(), lambda: torch.linspace(0, 1, 7, dtype=torch.float64).tolist(),
           lambda: torch.arange(0, 1, 0.1, dtype=torch.float64).tolist(), lambda: torch.linspace(-3.3, 7.1, 9).tolist()):
     s(g)
+
+# final-round rows: alpha cast to the dtype then one fused multiply-add; arange's length in double unless int64
+# with integer bounds, and its vectorized kernel's fused steps; linspace's integer kernel in double, complex
+# componentwise and fused, and its signed zeros
+def h(t):
+    return [v.hex() if isinstance(v, float) else (v.real.hex(), v.imag.hex()) if isinstance(v, complex) else v
+            for v in t.tolist()]
+
+
+print(h(torch.tensor([0.]).add(torch.tensor([1e38]), alpha=1e-50)))
+a = torch.tensor([-1e308], dtype=torch.float64)
+print(h(a.add(torch.tensor([1e308], dtype=torch.float64), alpha=2)))
+a.add_(torch.tensor([1e308], dtype=torch.float64), alpha=2)
+print(h(a), h(torch.tensor([1.0, 2.0]).sub(torch.tensor([3.0, 4.0]), alpha=0.1)))
+print(h(torch.tensor([1e-30, 3.0], dtype=torch.float64).add(torch.tensor([0.1, 1e300], dtype=torch.float64), alpha=1e10)))
+for d in (torch.float64, torch.int32, torch.int64):
+    print(h(torch.arange(0, 2 ** 53 + 1, 2 ** 53, dtype=d)))
+print(h(torch.arange(0.1, 9, 0.3, dtype=torch.float64)), h(torch.arange(-3.7, 5, 0.45)))
+print(h(torch.linspace(16777217, 16777219, 3, dtype=torch.int32)), h(torch.linspace(-7.9, 3.9, 5, dtype=torch.int64)))
+print(h(torch.linspace(-0.0, -0.0, 4, dtype=torch.float64)), h(torch.linspace(-0.0, -0.0, 5)))
+print(h(torch.linspace(0.1 + 0.2j, 1.7 - 0.9j, 7, dtype=torch.complex64)))
+print(h(torch.linspace(0.1 + 0.2j, 1.7 - 0.9j, 6, dtype=torch.complex128)))
+print(h(torch.linspace(-300.25, 271.5, 23, dtype=torch.float64)))
