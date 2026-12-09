@@ -377,6 +377,27 @@ export function ndMatlabSolve(A: Float64Array, n: number, B: Float64Array, r: nu
   return { x, code, col: u32[report / 4 + 1], structure: u32[report / 4 + 4], rcond: rc };
 }
 
+/** X = U^-1 for the upper triangle of the n x n U (row-major), by nd_solve's upper-inverse mode (engine/nd/src/
+ *  trinv.rs): unblocked back substitution in one fixed order, X's strictly lower part 0, row-major. Only U's upper
+ *  triangle is read. null where that triangle has an Inf or NaN or its diagonal a zero (nothing computed). Only
+ *  when useNd(). A RangeError if the module's memory can't hold the operands. */
+export function ndUpperInverse(U: Float64Array, n: number): Float64Array | null {
+  // (the layout as ndMatlabSolve's, with no work: B, n x n, receives X; only A's upper triangle is written)
+  live();
+  const up = (x: number) => Math.ceil(x / 64) * 64;
+  const desc = base, lo = desc + 64;
+  const a = lo, b = up(a + 8 * n * n), ipiv = up(b + 8 * n * n), work = up(ipiv + 4 * n), report = up(work + 8), hi = report + 32;
+  reserve(hi);
+  const f64 = new Float64Array(mem!.buffer), u32 = new Uint32Array(mem!.buffer);
+  for (let i = 0, p = a / 8; i < n; i++) for (let j = i; j < n; j++) f64[p + i + j * n] = U[i * n + j];
+  u32.set([a, b, ipiv, work, report, n, n, Math.max(n, 1), Math.max(n, 1), 0, lo, hi, 3], desc / 4);
+  if (ex!.nd_solve(desc) !== 1) throw new Error("the numerics module refused an upper-inverse layout");
+  if (u32[report / 4] !== 1) return null;
+  const x = new Float64Array(n * n);
+  for (let i = 0, p = b / 8; i < n; i++) for (let j = 0; j < n; j++) x[i * n + j] = f64[p + i + j * n];
+  return x;
+}
+
 // The thread pool (threads r2, PR (1)): large matrix products (ndMatmul) run on engine/nd's GEMM, its columns
 // dealt out to the calling thread and up to min(cores - 1, 8) helper threads, with the same bits as on one thread
 // (numerics-core r4.2 §7: every element summed in the same order whatever the thread count). So whether a product

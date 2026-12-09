@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 // The committed numerics-core module's solve entry, nd_solve (engine/nd; numerics-core P2b-2): X = A \ B on one
-// thread, exactly as shipped, in its two modes (descriptor word 12): 1 gesv, LU whatever A is and no estimate
+// thread, exactly as shipped, in its three modes (descriptor word 12): 1 gesv, LU whatever A is and no estimate
 // (NumPy's solve); 2 MATLAB, the structure pass, then the diagonal, triangular, Cholesky or LU path, and rcond
-// from the factors (mldivide); any other mode is refused. Its bits are the native scalar kernel family's (engine/nd/src/lu.rs SOLVE_FNV for LU,
+// from the factors (mldivide); 3 the inverse of A's upper triangle (engine/nd/src/trinv.rs, Rill's chol2inv), the
+// substitution's bits; any other mode is refused. Its bits are the native scalar kernel family's (engine/nd/src/lu.rs SOLVE_FNV for LU,
 // solve.rs PATHS_FNV for the triangular and Cholesky paths, X and rcond); its status and structure codes; and
 // every boundary refusal (each pair of the five regions overlapping, alignment, the work's length, the
 // descriptor and the caller's stack placement), each leaving memory untouched.
@@ -32,8 +33,9 @@ const SCRATCH_LEN = instance(256).ex.nd_info(0);
 // engine/nd/src/solve.rs solve_work_len(mode, n, r): gesv (1) lu::solve_work_len = max(n * n, n * r) + scratch_len;
 // MATLAB (2) n * n + max(getrf n * n, getrs n * r, potrf n * n, potrs n * n + 2 n r, 2 n) (+ scratch_len)
 // = 2 n^2 + 2 n r + scratch_len
-const GESV = 1, MATLAB = 2;
-const workLen = (n: number, r: number, mode = MATLAB) => (mode === GESV ? Math.max(n * n, n * r) : 2 * n * n + 2 * n * r) + SCRATCH_LEN;
+const GESV = 1, MATLAB = 2, UPPER_INVERSE = 3;
+// (upper inverse (3): no work)
+const workLen = (n: number, r: number, mode = MATLAB) => (mode === UPPER_INVERSE ? 0 : (mode === GESV ? Math.max(n * n, n * r) : 2 * n * n + 2 * n * r) + SCRATCH_LEN);
 const rcondAt = (u32: Uint32Array, report: number) => new Float64Array(new Uint32Array([u32[report / 4 + 5], u32[report / 4 + 6]]).buffer)[0];
 
 function seeded(count: number, state: { s: number }): Float64Array {
@@ -281,7 +283,7 @@ test("nd_solve refuses every bad layout before writing anything: each region pai
   refused("a region below the floor", with_(4, 64));
   // (the mode word: only 1 and 2; MATLAB mode with gesv's smaller work)
   refused("mode 0", with_(12, 0));
-  refused("mode 3", with_(12, 3));
+  refused("mode 4", with_(12, 4));
   refused("mode 0xffffffff", with_(12, 0xffffffff));
   refused("MATLAB mode with gesv's work", with_(9, workLen(n, r, GESV)));
   // (the arena, the descriptor, the caller's stack)
@@ -373,4 +375,54 @@ test("nd_solve (gesv): the signed-zero system factors to A's own bits, its -0s i
   assert.ok(negZeros > 1000);
   const differ = [...lu.keys()].filter((i) => !Object.is(lu[i], A[i]));
   assert.deepEqual(differ.slice(0, 5), [], `${differ.length} factor elements differ from A's bits (first at ${differ[0]}: ${lu[differ[0]]} vs ${A[differ[0]]})`);
+});
+
+// The substitution's loops (lib/_rill/mat.py chol2inv's, engine/nd/src/trinv.rs's): U^-1, column-major, n x n.
+function upperInverse(U: Float64Array, n: number): Float64Array {
+  const X = new Float64Array(n * n);
+  for (let c = 0; c < n; c++) for (let i = c; i >= 0; i--) {
+    let acc = i === c ? 1 : 0;
+    for (let j = i + 1; j <= c; j++) acc -= U[i + j * n] * X[j + c * n];
+    X[i + c * n] = acc / U[i + i * n];
+  }
+  return X;
+}
+
+test("nd_solve (mode 3): the upper triangle's inverse, the substitution's bits; NaN below the diagonal never read; B not n x n refused; Inf, NaN or a zero diagonal computes nothing", () => {
+  for (const n of [1, 2, 63, 64, 65, 130]) {
+    const L = layout(n, n, n, n, 0, UPPER_INVERSE);
+    const { memory, ex } = instance(Math.ceil(L.hi / PAGE) + 1);
+    const f64 = new Float64Array(memory.buffer), u32 = new Uint32Array(memory.buffer);
+    const S = seeded(n * n, { s: 4100 + n });
+    const U = new Float64Array(n * n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) U[i + j * n] = i < j ? S[i + j * n] : i === j ? 2 + Math.abs(S[i + j * n]) : NaN;
+    f64.set(U, L.a / 8);
+    f64.fill(NaN, L.b / 8, L.b / 8 + n * n);
+    u32.set(L.words, BASE / 4);
+    assert.equal(ex.nd_solve(BASE), 1);
+    assert.equal(u32[L.report / 4], 1, "status: solved");
+    assert.equal(u32[L.report / 4 + 4], 2, "structure: upper");
+    assert.ok(Number.isNaN(rcondAt(u32, L.report)), "no estimate");
+    const want = upperInverse(U, n);
+    const got = f64.slice(L.b / 8, L.b / 8 + n * n);
+    for (let e = 0; e < n * n; e++) assert.ok(Object.is(got[e], want[e]), `n=${n} element ${e}: ${got[e]} != ${want[e]}`);
+    for (const [at, v, status] of [[0, Infinity, 3], [(n - 1) * n, NaN, 3], [(n - 1) * (n + 1), 0, 2]] as const) {
+      const U2 = U.slice();
+      U2[at] = v;
+      f64.set(U2, L.a / 8);
+      f64.fill(7, L.b / 8, L.b / 8 + n * n);
+      assert.equal(ex.nd_solve(BASE), 1);
+      assert.equal(u32[L.report / 4], status, `n=${n}: U[${at}] = ${v}`);
+      assert.ok(f64.subarray(L.b / 8, L.b / 8 + n * n).every((x) => x === 7), "nothing written");
+    }
+  }
+  // (B with n - 1 columns: refused, nothing written)
+  const n = 8, L = layout(n, n - 1, n, n, 0, UPPER_INVERSE);
+  const { memory, ex } = instance(Math.ceil(L.hi / PAGE) + 1);
+  const f64 = new Float64Array(memory.buffer), u32 = new Uint32Array(memory.buffer);
+  for (let i = 0; i < n; i++) f64[L.a / 8 + i * (n + 1)] = 2;
+  f64.fill(7, L.b / 8, L.b / 8 + n * (n - 1));
+  u32.set(L.words, BASE / 4);
+  assert.equal(ex.nd_solve(BASE), 0);
+  assert.ok(f64.subarray(L.b / 8, L.b / 8 + n * (n - 1)).every((x) => x === 7), "a refused call wrote");
 });

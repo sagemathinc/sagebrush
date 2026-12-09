@@ -25,6 +25,11 @@ pub enum Mode {
     Gesv,
     /// MATLAB's mldivide: the structure pass, the dispatch and rcond from the factors
     Matlab,
+    /// X = U^-1 for the upper triangle of A ([`crate::trinv`]: unblocked back substitution in one fixed order, R's
+    /// chol2inv() in Rill): B is n x n and receives X, its strictly lower part +0. Only A's upper triangle is read:
+    /// an Inf or NaN in it is NonFinite and a zero on its diagonal Singular (the first), with nothing computed. No
+    /// work, no pivots; rcond NaN (not estimated); structure Upper
+    UpperInverse,
 }
 
 /// The structure [`solve`] found and solved by.
@@ -152,6 +157,9 @@ pub fn solve_work_len(mode: Mode, n: usize, r: usize) -> Option<usize> {
     if mode == Mode::Gesv {
         return crate::lu::solve_work_len(n, r);
     }
+    if mode == Mode::UpperInverse {
+        return Some(0);
+    }
     let inner = [getrf_work_len(n, n)?, getrs_work_len(n, r)?, potrf_work_len(n)?, potrs_work_len(n, r)?, cond_work_len(n)?];
     n.checked_mul(n)?.checked_add(inner.into_iter().max()?)
 }
@@ -191,6 +199,23 @@ fn zero_diagonal(a: &[f64], n: usize, lda: usize) -> Option<usize> {
     (0..n).find(|&i| a[i + i * lda] == 0.0)
 }
 
+/// [`Mode::UpperInverse`]: B := U^-1 (B n x n), after the layout, finiteness of the triangle and its diagonal.
+fn upper_inverse(a: &[f64], n: usize, lda: usize, b: &mut [f64], r: usize, ldb: usize) -> Result<Report, Refused> {
+    match (span(n, n, lda), span(n, r, ldb)) {
+        (Some(na), Some(nb)) if r == n && a.len() >= na && b.len() >= nb => {}
+        _ => return Err(Refused::Layout),
+    }
+    let nothing = |status| Ok(Report { status, rcond: f64::NAN, structure: Structure::Upper });
+    if (0..n).map(|j| nonfinite(&a[j * lda..j * lda + j + 1])).sum::<f64>() != 0.0 {
+        return nothing(Status::NonFinite);
+    }
+    if let Some(k) = zero_diagonal(a, n, lda) {
+        return nothing(Status::Singular(k));
+    }
+    crate::trinv::upper_inverse(a, n, lda, b, ldb);
+    nothing(Status::Solved)
+}
+
 /// X = A \ B for the n x n A (leading dimension `lda`) and the n x r B (overwritten by X), in `mode`, as the
 /// module describes. A is overwritten by its LU factors on the LU paths and left as it was on the others;
 /// `ipiv` holds n pivots on the LU paths; `work` holds [`solve_work_len`] elements for the mode.
@@ -203,6 +228,9 @@ pub fn solve(kern: Kernel, mode: Mode, a: &mut [f64], n: usize, lda: usize, b: &
             crate::lu::Status::NonFinite => Status::NonFinite,
         };
         return Ok(Report { status, rcond: f64::NAN, structure: Structure::General });
+    }
+    if mode == Mode::UpperInverse {
+        return upper_inverse(a, n, lda, b, r, ldb);
     }
     match (span(n, n, lda), span(n, r, ldb)) {
         (Some(na), Some(nb)) if a.len() >= na && b.len() >= nb => {}
@@ -1015,5 +1043,40 @@ mod tests {
                 Some(f) => assert_eq!(&bits, f, "{}: the same values on every kernel", k.name()),
             }
         }
+    }
+
+    /// The upper-inverse mode: B n x n only; only A's upper triangle read (NaN below it ignored); an Inf or NaN
+    /// in the triangle or a zero on its diagonal computes nothing; otherwise trinv's bits, the same on every kernel.
+    #[test]
+    fn upper_inverse_mode() {
+        let n = 5;
+        let mut a = vec![f64::NAN; n * n];
+        for j in 0..n {
+            for i in 0..=j {
+                a[i + j * n] = if i == j { 2.0 + i as f64 } else { (i * 7 + j) as f64 / 13.0 - 0.5 };
+            }
+        }
+        let mut want = vec![f64::NAN; n * n];
+        crate::trinv::upper_inverse(&a, n, n, &mut want, n);
+        for k in kernels() {
+            let mut b = vec![f64::NAN; n * n];
+            let rep = solve(k, Mode::UpperInverse, &mut a.clone(), n, n, &mut b, n, n, &mut [], &mut []).unwrap();
+            assert_eq!(rep.status, Status::Solved);
+            assert_eq!(rep.structure, Structure::Upper);
+            assert!(rep.rcond.is_nan());
+            assert_eq!(b.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), want.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+            // (B not n x n: refused)
+            assert_eq!(solve(k, Mode::UpperInverse, &mut a.clone(), n, n, &mut b, n - 1, n, &mut [], &mut []), Err(Refused::Layout));
+            assert_eq!(solve(k, Mode::UpperInverse, &mut a.clone(), n, n, &mut b[..n * n - 1], n, n, &mut [], &mut []), Err(Refused::Layout));
+            for (at, v, status) in [(2 + 3 * n, f64::INFINITY, Status::NonFinite), (3 + 3 * n, f64::NAN, Status::NonFinite), (2 + 2 * n, 0.0, Status::Singular(2))] {
+                let mut a2 = a.clone();
+                a2[at] = v;
+                let mut b2 = vec![7.0; n * n];
+                let rep = solve(k, Mode::UpperInverse, &mut a2, n, n, &mut b2, n, n, &mut [], &mut []).unwrap();
+                assert_eq!(rep.status, status);
+                assert!(b2.iter().all(|&v| v == 7.0), "nothing written");
+            }
+        }
+        assert_eq!(solve_work_len(Mode::UpperInverse, 1 << 40, 1 << 40), Some(0));
     }
 }

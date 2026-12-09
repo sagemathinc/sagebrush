@@ -12,7 +12,7 @@ import { NDArray, empty, toDtype, ascontig, copy as npcopy, admitWork } from "./
 import { glibcLog, glibcExp } from "./libm";
 import { gemmBuffers, wasmFusedFMA, wasmKernels, wasmLU, wasmLuSolve, wasmQR, wasmQRQtb, wasmSymEig, wasmGenEig, wasmSVD } from "./kernels";
 import * as FD from "./fdlibm";
-import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
+import { useNd, ndCholesky, ndLu, ndMatlabSolve, ndUpperInverse, ndMemoryMax, ndPath, ndProducts, ndRequestWarm, ndScratch, ndThreads, ndWarmState } from "./nd";
 import { pollInterrupt } from "./ops";
 import { ndLuFactors } from "./nd";
 
@@ -2295,6 +2295,37 @@ newBuiltinModule("_nplinalg", (m) => {
     if (L.singular) linalgError("Singular matrix");
     const X = luSolve(L, n, B, bc);
     return out(X, vec ? [n] : [n, bc]);
+  });
+  fn("upper_inverse", (a: NDArray) => {
+    // U^-1 for the upper triangle of the real square U (Rill's chol2inv, lib/_rill/mat.py): column by column, rows
+    // c down to 0, x[i][c] = (0 - u[i][i+1] x[i+1][c] - ... - u[i][c] x[c][c]) / u[i][i] (x[c][c] = 1 / u[c][c]),
+    // each product subtracted in that order, never fused; X's strictly lower part 0. engine/nd's trinv on engine/nd,
+    // these loops elsewhere: the same IEEE operations in the same order, so the same bits. Only the upper triangle is
+    // read; None if it has an Inf or NaN or its diagonal a zero (nothing computed). (Memory: U's view or copy and X;
+    // on engine/nd its operands, 2 n^2)
+    const [n, c0] = dims(a);
+    if (a.ndim !== 2 || n !== c0) raise(T.ValueError, "upper_inverse: U must be square");
+    const nd = useNd();
+    work(2 * n * n + (nd ? 2 * n * n : 0), "upper_inverse");
+    const U = view(a);
+    if (nd) {
+      // (past the module's memory's maximum, or a grow refused: a MemoryError, never the loops below)
+      const X = ndUpperInverse(U, n);
+      return X ? out(X, [n, n]) : null;
+    }
+    for (let i = 0; i < n; i++) {
+      if (U[i * n + i] === 0) return null;
+      for (let j = i; j < n; j++) if (!isFinite(U[i * n + j])) return null;
+    }
+    const X = new Float64Array(n * n);
+    for (let c = 0; c < n; c++) {
+      for (let i = c; i >= 0; i--) {
+        let acc = i === c ? 1 : 0;
+        for (let j = i + 1; j <= c; j++) acc -= U[i * n + j] * X[j * n + c];
+        X[i * n + c] = acc / U[i * n + i];
+      }
+    }
+    return out(X, [n, n]);
   });
   fn("mldivide", (a: NDArray, b: NDArray) => {
     // MATLAB's A \ B for the real square A and the 2-D B (lib/_matlab.py _solve): (X, code, column, structure,
