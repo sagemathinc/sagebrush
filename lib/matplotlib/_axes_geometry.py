@@ -441,6 +441,9 @@ class FigureCanvas:
         self.figure = figure
 
     def draw(self):
+        # (each Axes' view read in figure order, as matplotlib's draw: Axes._settle)
+        for ax in self.figure.axes:
+            ax._settle()
         for ax in self.figure.axes:
             ax._apply_aspect()
             for p in ax._prims:
@@ -497,7 +500,13 @@ def autoscale(ax, enable, axis, tight=None):
     # (the views as they are before tight changes the margins: a view autoscaled with them is still the view; which
     # of them only autoscaling made and nothing has read, before reading them)
     auto_made = {a: ax._opts.get("_" + a + "view_auto") for a in ("x", "y")}
-    views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+    # (reads matplotlib's autoscale doesn't make: an autoscaling asked for is left to the next read, Axes._settle)
+    from matplotlib.pyplot import _SETTLE_OFF
+    _SETTLE_OFF[0] += 1
+    try:
+        views = {a: (ax._xlim() if a == "x" else ax._ylim()) for a in ("x", "y")}
+    finally:
+        _SETTLE_OFF[0] -= 1
     for a in ("x", "y"):
         # (enable None: both axes, whatever axis says, as matplotlib's)
         if axis not in ("both", a) and enable is not None:
@@ -538,7 +547,11 @@ def autoscale(ax, enable, axis, tight=None):
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
             # left to turn them again)
-            lo, hi = ax._xlim() if a == "x" else ax._ylim()
+            _SETTLE_OFF[0] += 1
+            try:
+                lo, hi = ax._xlim() if a == "x" else ax._ylim()
+            finally:
+                _SETTLE_OFF[0] -= 1
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)

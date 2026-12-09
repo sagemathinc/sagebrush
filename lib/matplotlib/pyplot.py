@@ -1016,6 +1016,10 @@ class _GroupWarned:
         self._set(k).add(k)
 
 
+# (nonzero: reads of the view that matplotlib doesn't make (autoscale's own) leave autoscaling requests for later)
+_SETTLE_OFF = [0]
+
+
 def _unwarn(ax, axes):
     """the log warnings of those axes (of the Axes sharing them too) to be given again: data or a scale changed, or
     autoscaling asked for"""
@@ -1707,7 +1711,7 @@ class Axes:
         self._ci += 1
         return cyc[(self._ci - 1) % len(cyc)]
 
-    def _add(self, p, scalex=True, scaley=True):
+    def _add(self, p, scalex=True, scaley=True, request=True):
         self._prims.append(p)
         if p.kind in ("text", "arrow"):
             # (text and annotations aren't data: no autoscaling asked for, as matplotlib's)
@@ -1726,8 +1730,9 @@ class Axes:
             finite = b is not None and b[i] is not None
             if not finite and not data:
                 continue
-            if finite:
-                # (the view to autoscale again, at the next read of the limits: _settle)
+            if request and p.options.get("autoscale_request", True):
+                # (the view to autoscale again, at the next read of the limits: _settle; data without a finite value
+                # asks too, as matplotlib's; add_patch and a reference line inside the view ask nothing)
                 self.__dict__["_stale_" + a] = True
             for ax in self._group(a):
                 ax.__dict__["_mfrom_" + a] = self
@@ -1755,23 +1760,36 @@ class Axes:
             self._opts.pop("_" + a + "view", None)
             self._opts.pop("_" + a + "view_auto", None)
 
-    def _settle(self, a):
-        # (a read of the limits after new data, as matplotlib's lazy autoscaling: when an Axes sharing the a axis has
-        # data not yet autoscaled, and this one autoscales, its new limits are set with emit=True, so an Axes whose
-        # limits set_xlim(emit=False) set apart takes them too (its own autoscale flag kept); when this one doesn't
-        # autoscale, nothing changes, the data counted as autoscaled all the same)
-        group = self._group(a)
-        stale = [ax for ax in group if ax.__dict__.pop("_stale_" + a, False)]
-        if not stale or len(group) < 2 or not self._autoscale_on(a) \
-                or self._opts.get(a + "min") is not None or self._opts.get(a + "max") is not None:
+    def _settle(self, a=None):
+        # (a read of the view (the limits, a draw), as matplotlib's lazy autoscaling, of both axes when a is None: when
+        # an Axes sharing the a axis has data not yet autoscaled, the request is used up by this read; if this one
+        # autoscales, its new limits are set with emit=True, so an Axes whose limits set_xlim(emit=False) set apart, or
+        # the other way round, takes them too (its own autoscale flag kept); if it doesn't, nothing changes)
+        if _SETTLE_OFF[0]:
             return
-        for ax in group:
-            if ax is not self and (ax._opts.get(a + "min") is not None or ax._opts.get(a + "max") is not None):
-                for k in (a + "min", a + "max", a + "invert", "_" + a + "view", "_" + a + "view_auto"):
-                    if k in self._opts:
-                        ax._opts[k] = self._opts[k]
-                    else:
-                        ax._opts.pop(k, None)
+        for a in (("x", "y") if a is None else (a,)):
+            group = self._group(a)
+            stale = [ax for ax in group if ax.__dict__.pop("_stale_" + a, False)]
+            if not stale or len(group) < 2 or not self._autoscale_on(a) \
+                    or self._opts.get(a + "min") is not None or self._opts.get(a + "max") is not None:
+                continue
+            inv = bool(self._opts.get(a + "invert"))
+            apart = [ax for ax in group if ax is not self and (ax._opts.get(a + "min") is not None
+                     or ax._opts.get(a + "max") is not None or bool(ax._opts.get(a + "invert")) != inv)]
+            if not apart:
+                continue
+            r = self._panel().ranges(500, 400)
+            lo, hi = (r[0], r[1]) if a == "x" else (r[2], r[3])
+            for ax in apart:
+                for k in (a + "invert", "_" + a + "view", "_" + a + "view_auto"):
+                    ax._opts.pop(k, None)
+                if ax._opts.get(a + "min") is None and ax._opts.get(a + "max") is None:
+                    # (one that autoscales, only its direction apart: autoscaled with this one, its direction now)
+                    if inv:
+                        ax._opts[a + "invert"] = True
+                else:
+                    # (limits of its own: this one's now, the view set, so it doesn't move with later data)
+                    ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
 
     def _has_data(self, a):
         """whether any artist of the Axes sharing the a axis has a finite value on it"""
@@ -2766,7 +2784,8 @@ class Axes:
             Circle(xy=(1, 1), radius=0.5)
         """
         p._face_default = self._cycle()[0]
-        p._prim = self._add(_patch_prim(p, p._face_default))
+        # (no autoscaling asked for, as matplotlib's add_patch: the limits take the shape at the next request)
+        p._prim = self._add(_patch_prim(p, p._face_default), request=False)
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         p.axes = self
         if hasattr(p, "_live"):
@@ -3633,7 +3652,7 @@ class Axes:
         return tuple(np.float64(v) for v in self._ylim())
 
     def _xlim(self):
-        self._settle("x")
+        self._settle()
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
@@ -3642,7 +3661,7 @@ class Axes:
         return (r[0], r[1])
 
     def _ylim(self):
-        self._settle("y")
+        self._settle()
         # (views only autoscaling made are computed by this read, both axes', as matplotlib's lazy ones: set from now on)
         self._opts.pop("_xview_auto", None)
         self._opts.pop("_yview_auto", None)
@@ -4155,6 +4174,8 @@ class Axes:
         import numpy as np
         if self._opts.get(axis + "ticks") is not None:
             return np.array(self._opts[axis + "ticks"], dtype=float)
+        # (the locator, shared by the Axes sharing the axis, reads the view of the first of them, as matplotlib's)
+        self._group(axis)[0]._settle()
         p = self._panel()
         if p.options.get(axis + "scale") == "log":
             # (matplotlib's LogLocator, base 10, major ticks: its tick_values, ported from matplotlib (NOTICE.md), with
@@ -4596,6 +4617,9 @@ class Figure:
         self.set_size_inches(self.get_figwidth(), val, forward=forward)
 
     def _panels(self):
+        # (a draw reads each Axes' view in figure order, as matplotlib's: _settle)
+        for ax in self.axes:
+            ax._settle()
         for ax in self.axes:
             ax._apply_aspect()
         panels = [self._placed(ax) for ax in self.axes]

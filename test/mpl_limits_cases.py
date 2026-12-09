@@ -294,3 +294,41 @@ def emit_false_then_own_plot(a, b):
     a.plot([0, 2], [0, 12]); b.plot([1, 5], [1, 5]); a.set_ylim(1, 2, emit=False); b.plot([1, 5], [1, 10])
     print(t(b.get_ylim()), t(a.get_ylim())); a.plot([0, 1], [0, 30]); print(t(b.get_ylim()), t(a.get_ylim()))
 runw("emit False ylim, sibling then own plot", emit_false_then_own_plot, 2, sharey=True)
+# (the review of #4134's fix: only a read of the view that autoscales uses the request up and sets the limits apart;
+# a read that doesn't autoscale (the detached Axes', a tick read through the first Axes', the first Axes' in a draw,
+# one whose autoscaling was turned off) uses it up and leaves them; add_patch and an axvline inside the view ask
+# nothing; an empty or all-NaN line asks; a direction set apart is the autoscaled one's again.  Only the values
+# Sagebrush has as matplotlib's printed: the plotting Axes' own view after a request used up elsewhere isn't)
+def apart(label, f, first_b=False):
+    from matplotlib.patches import Rectangle
+    fig, axs = plt.subplots(2, sharex=True)
+    a, b = axs[::-1] if first_b else axs
+    a.plot([0, 2], [0, 2]); b.plot([1, 5], [1, 5]); a.set_xlim(1, 2, emit=False)
+    try:
+        print(label, *f(a, b, Rectangle))
+    except Exception as e:
+        print(label, type(e).__name__, e)
+    plt.close(fig)
+apart("apart, axvline inside", lambda a, b, R: (b.get_xlim(), a.axvline(1.5), t(b.get_xlim()), t(a.get_xlim()))[2:])
+apart("apart, add_patch", lambda a, b, R: (b.get_xlim(), b.add_patch(R((3, 0), 1, 1)), t(b.get_xlim()), t(a.get_xlim()))[2:])
+apart("apart, other axis read", lambda a, b, R: (b.plot([1, 10], [1, 5]), a.get_ylim(), t(a.get_xlim()))[2:])
+apart("apart, tick read", lambda a, b, R: (b.plot([1, 10], [1, 5]), b.get_xticks(), t(a.get_xlim()))[2:])
+apart("apart, sibling's other axis read", lambda a, b, R: (b.plot([1, 10], [1, 5]), b.get_ylim(), t(a.get_xlim()), t(b.get_xlim()))[2:])
+apart("apart, draw", lambda a, b, R: (b.plot([1, 10], [1, 5]), a.figure.canvas.draw(), t(a.get_xlim()))[2:])
+def apart_svg(a, b, R):
+    import io
+    b.plot([1, 10], [1, 5]); a.figure.savefig(io.StringIO(), format="svg")
+    return (t(a.get_xlim()),)
+apart("apart, savefig", apart_svg)
+apart("apart, draw, autoscaling Axes first", lambda a, b, R: (b.plot([1, 10], [1, 5]), a.figure.canvas.draw(), t(a.get_xlim()), t(b.get_xlim()))[2:], True)
+apart("apart, autoscale off", lambda a, b, R: (b.plot([1, 10], [1, 5]), b.autoscale(False, axis="x"), t(a.get_xlim()))[2:])
+def apart_twice(a, b, R):
+    b.plot([1, 10], [1, 5]); b.get_xlim(); b.plot([1, 20], [1, 5])
+    return t(a.get_xlim()), a.get_autoscalex_on()
+apart("apart, given limits then read first", apart_twice)
+apart("apart, empty line", lambda a, b, R: (b.get_xlim(), b.plot([], []), t(b.get_xlim()), t(a.get_xlim()))[2:])
+apart("apart, NaN line", lambda a, b, R: (b.get_xlim(), b.plot([nan], [nan]), t(b.get_xlim()), t(a.get_xlim()))[2:])
+def apart_reversed(a, b, R):
+    b.get_xlim(); a.set_xlim(2, 1, emit=False, auto=True); b.plot([1, 10], [1, 5])
+    return t(b.get_xlim()), t(a.get_xlim()), a.xaxis_inverted()
+apart("apart, reversed autoscaling view", apart_reversed)
