@@ -52,11 +52,17 @@ RACY_NS = 2 * 10**9         # a key with a timestamp this close to its hash isn'
 
 
 
+def _probe_name():
+    """The clock probe's name: a temp name as move.sweep_temps takes one (TMP_PREFIX, a tag, a decimal number), so a
+    probe a crash left is swept by the next run."""
+    return "%sclock-%d" % (TMP_PREFIX, int.from_bytes(os.urandom(6), "big"))
+
+
 def fs_now(dfd):
     """The time (ns) on the clock of the filesystem holding the folder `dfd`, as a lower bound: the earlier of the
     timestamps of a probe file created in it (named TMP_PREFIX..., so ignored, and swept if left) and removed at once.
     None if it can't be made (a read-only folder, no space)."""
-    name = "%sclock-%s" % (TMP_PREFIX, os.urandom(6).hex())
+    name = _probe_name()
     try:
         fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW | getattr(os, "O_CLOEXEC", 0), 0o600,
                      dir_fd=dfd)

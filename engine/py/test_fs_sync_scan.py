@@ -869,6 +869,8 @@ def test_the_clock_is_the_filesystems():
         after = os.stat(os.path.join(root, "b.txt"))
         assert before.st_mtime_ns <= t <= max(after.st_mtime_ns, after.st_ctime_ns), (before, t, after)
         assert sorted(os.listdir(root)) == ["a.txt", "b.txt"]          # (the probe removed)
+        from sagebrush.fs_sync import move as M
+        assert all(M._TMP.fullmatch(S._probe_name()) for _ in range(100))  # (and one a crash left is swept)
         real = time.time_ns
         time.time_ns = lambda: real() + 3600 * 10**9                    # (this computer an hour ahead)
         try:
