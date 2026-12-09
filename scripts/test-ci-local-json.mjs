@@ -11,6 +11,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as W from "../ci/pretest/worker-run.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 let failures = 0;
@@ -76,10 +77,34 @@ try {
   const m = run(mk, join(mk, "scripts", "ci-local.py"), ["--keep-going"], { CI_LOCAL_JOB_MARKERS: "1" });
   const sect = (j) => { const t = m.stdout; const a = t.indexOf(`::ci-local-job:: start ${j} 0`), b = t.indexOf(`::ci-local-job:: end ${j} 0`); return a >= 0 && b > a ? t.slice(a, b) : ""; };
   const lastOf = (j) => sect(j).trim().split("\n").pop();
-  ok(m.status === 1 && /^ci-local: bad: FAILED \(3\): the failing one$/.test(lastOf("bad") ?? ""), `a failed run's last line inside its markers names its failing step (${JSON.stringify(lastOf("bad"))})`);
+  ok(m.status === 1 && /^ci-local: job bad FAILED \(3\): the failing one$/.test(lastOf("bad") ?? ""), `a failed run's last line inside its markers names its failing step (${JSON.stringify(lastOf("bad"))})`);
   ok(sect("good") && !/ci-local: good:/.test(sect("good")), "a passing run gets no such line");
   const plain = run(mk, join(mk, "scripts", "ci-local.py"), ["--keep-going"]);
-  ok(!/ci-local: bad: FAILED/.test(plain.stdout), "without markers the output is as before");
+  ok(!/ci-local: job bad FAILED/.test(plain.stdout), "without markers the output is as before");
+  // (end to end through pretest's tailer and its tail bounds, as the worker keeps them (Codex on #7925): output with no
+  //  newline of its own keeps its text and the line stays whole; a job named like a key (cache-key) isn't redacted; a
+  //  block label of 42 lines still leaves the line last; marker text in a label doesn't cut it)
+  {
+    const yml = "name: t\non: push\njobs:\n" +
+      "  art:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: compile\n        run: |\n          printf 'artifact: results-browser-suite-shard-0001'; exit 3\n" +
+      "  long:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: compile\n        run: for i in $(seq 1 400); do printf 'trace line '; done; exit 3\n" +
+      "  cache-key:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: compile\n        run: exit 3\n" +
+      "  block:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: |\n          Compile C sources\n" + "          line break\n".repeat(41) + "        run: exit 3\n" +
+      "  mark:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: \"Check ::ci-local-job:: boundary handling\"\n        run: exit 3\n";
+    const tw = scratch(yml);
+    const tails = join(tw, "tails.json");
+    spawnSync("python3", ["-I", "-c", W.TAILER, tails, String(W.TAILER_KEEP), String(W.TAIL_JOBS), "python3", join(tw, "scripts", "ci-local.py"), "--keep-going"],
+      { cwd: tw, encoding: "utf8", env: { ...process.env, CI_LOCAL_JOB_MARKERS: "1" }, timeout: 120_000 });
+    let kept = [];
+    try { kept = JSON.parse(readFileSync(tails, "utf8")); } catch { /* checked below */ }
+    const tail = (j) => W.boundTail((kept.find((k) => k.name === j)?.lines ?? []).map(String), j);
+    const last = (j) => tail(j).at(-1) ?? "";
+    ok(tail("art").includes("artifact: results-browser-suite-shard-0001") && last("art") === "ci-local: job art FAILED (3): compile", `output with no newline keeps its text, and the line is whole (${JSON.stringify(tail("art").slice(-2))})`);
+    ok(last("long") === "ci-local: job long FAILED (3): compile", `after a long unterminated line too (${JSON.stringify(last("long"))})`);
+    ok(last("cache-key") === "ci-local: job cache-key FAILED (3): compile", `a job named like a key keeps its code and step (${JSON.stringify(last("cache-key"))})`);
+    ok(last("block") === "ci-local: job block FAILED (3): Compile C sources", `a block label: its first line, and the line last (${JSON.stringify(last("block"))})`);
+    ok(last("mark") === "ci-local: job mark FAILED (3): Check ci-local-job boundary handling", `marker text in a label doesn't cut the line (${JSON.stringify(last("mark"))})`);
+  }
   // (an include that is a literal list, and an exclude, are still refused, not guessed at)
   const lit = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        include: [{a: 1}]\n    steps:\n      - run: echo ${{ matrix.a }}\n");
   const l = run(lit, join(lit, "scripts", "ci-local.py"), ["--list"]);

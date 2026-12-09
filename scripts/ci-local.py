@@ -1120,9 +1120,14 @@ def main():
                     # (a failed run names its failing step inside its own markers, so a scheduler keeping the run's last
                     #  lines has it even when that step's output ended long before (ci/pretest's tails: web-runner on
                     #  run 2626-mxgnwlw9 showed only a passing step); the report after the last job is never kept)
+                    # (on a line of its own, even after output with no newline; its first line only, so a block label
+                    #  can't push it out of the tail; marker text in a label defused, so the tail's reader doesn't cut
+                    #  the line there; and no "<job>:" before it, which a job named like a key (cache-key) would have
+                    #  redacted: Codex on #7925)
                     step = next((x for x in reversed(notes) if str(x).startswith("FAILED")), None) if not ok else None
                     if step:
-                        print(f"ci-local: {n}: {step}", flush=True)
+                        first = (str(step).splitlines() or [""])[0].replace("::ci-local-job::", "ci-local-job")[:300]
+                        print(f"\nci-local: job {n} {first}", flush=True)
                     print(f"::ci-local-job:: end {n} {index} {'ok' if ok else 'fail'}", flush=True)
                 report.append((n, combo, ok, secs, notes, index))
                 if not ok:
