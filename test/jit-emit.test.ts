@@ -5,8 +5,8 @@ import * as Obj from "../src/runtime/object";
 import { repr } from "../src/runtime/format";
 import { INTR } from "../src/runtime/interrupt";
 import { Builder, type Fn, type Ty, arr } from "../src/jit/ir";
-import { infer } from "../src/jit/infer";
-import { NP_FLOAT, PYTHON, PY_INT } from "../src/jit/contract-python";
+import { Refusal, infer } from "../src/jit/infer";
+import { NP_BOOL, NP_FLOAT, PYTHON, PY_INT } from "../src/jit/contract-python";
 import { emitJs, invoke } from "../src/jit/emit-js";
 import { typeOf } from "../src/jit/rt";
 
@@ -242,4 +242,109 @@ test("len's dimension is a constant within the array's rank, or the function is 
   const ok = mk((b) => b.const(0, PY_INT));
   infer(ok, PYTHON);
   assert.ok(emitJs(ok, PYTHON).src.includes(".shape[0]"));
+});
+
+// ---- Codex review of #6651 (rounds 1 and 2)
+
+const NP_I64 = { k: "scalar", rep: "i64", box: "np" } as const;
+const PY_F = { k: "scalar", rep: "f64", box: "py" } as const;
+const PY_B = { k: "scalar", rep: "bool", box: "py" } as const;
+
+test("an int64 element or a dimension past 2**53 deopts at the load (wide negation, abs and shifts were wrong)", async () => {
+  const g = await py("import numpy as np\nW = np.array([-2**63, 2**62], dtype=np.int64)\nE = np.empty((2**60, 0), dtype=bool)\n");
+  for (const op of ["neg", "abs"] as const) {
+    const b = new Builder("f", "python", [{ name: "a", ty: arr(NP_I64, 1) }]);
+    b.ret(b.emit(op, [b.emit("load", [b.fn.params[0], b.const(0, PY_INT)])]));
+    assert.equal(run(b.fn, [g("W")]).ok, false, op);
+  }
+  {
+    const b = new Builder("f", "python", [{ name: "a", ty: arr(NP_I64, 1) }]);
+    const x = b.emit("cast", [b.emit("load", [b.fn.params[0], b.const(1, PY_INT)])], { ty: PY_INT });
+    b.ret(b.emit("shr", [x, b.const(54, PY_INT)], { flavor: "py" }));
+    assert.equal(run(b.fn, [g("W")]).ok, false, "int(a[1]) >> 54");
+  }
+  {
+    const b = new Builder("f", "python", [{ name: "a", ty: arr(NP_BOOL, 2) }]);
+    b.ret(b.emit("shr", [b.emit("len", [b.fn.params[0], b.const(0, PY_INT)]), b.const(54, PY_INT)], { flavor: "py" }));
+    assert.equal(run(b.fn, [g("E")]).ok, false, "len(a) >> 54");
+  }
+});
+
+test("a tuple holding a union (a join of (1,) and (2.5,)) is refused: its elements' tags would be lost", () => {
+  const b = new Builder("f", "python", [{ name: "flag", ty: PY_B }]);
+  const t1 = b.newBlock(), t2 = b.newBlock(), j = b.newBlock(["t"]);
+  b.cbr(b.fn.params[0], t1, t2);
+  b.at(t1); b.br(j, [b.emit("tuple", [b.const(1, PY_INT)])]);
+  b.at(t2); b.br(j, [b.emit("tuple", [b.const(2.5, PY_F)])]);
+  b.at(j);
+  b.ret(b.emit("add", [b.emit("item", [j.params[0]], { imm: 0 }), b.const(1, PY_INT)], { flavor: "py" }));
+  infer(b.fn, PYTHON);
+  assert.throws(() => emitJs(b.fn, PYTHON), Refusal);
+});
+
+test("~ of a bool (a DeprecationWarning) and NumPy intrinsics of bools (float16) are refused", () => {
+  const inv = new Builder("f", "python", [{ name: "x", ty: PY_B }]);
+  inv.ret(inv.emit("inv", [inv.fn.params[0]]));
+  infer(inv.fn, PYTHON);
+  assert.throws(() => emitJs(inv.fn, PYTHON), Refusal);
+  for (const [fn, t] of [["sqrt", PY_B], ["fabs", NP_BOOL]] as const) {
+    const b = new Builder("f", "python", [{ name: "x", ty: t }]);
+    b.ret(b.emit("math", [b.fn.params[0]], { flavor: "np", imm: fn, deopt: "warns" }));
+    assert.throws(() => { infer(b.fn, PYTHON); emitJs(b.fn, PYTHON); }, Refusal, fn);
+  }
+});
+
+test("a NumPy-flavoured comparison of Python ints is np.bool_, as np.less(1, 2)", async () => {
+  const g = await py("import numpy as np\nR = np.less(1, 2)\n");
+  const b = new Builder("f", "python", [{ name: "a", ty: PY_INT }, { name: "b", ty: PY_INT }]);
+  b.ret(b.emit("cmp", b.fn.params, { imm: "lt", flavor: "np" }));
+  const out = run(b.fn, [1, 2]);
+  assert.ok(out.ok);
+  assert.equal(show((out as any).value), show(g("R")));
+});
+
+test("a pending Stop raises KeyboardInterrupt from an int64 or bool sum", async () => {
+  const g = await py("import numpy as np\nI = np.arange(1024, dtype=np.int64)\nB = np.ones(1024, dtype=bool)\n");
+  for (const [name, el] of [["I", NP_I64], ["B", NP_BOOL]] as const) {
+    const b = new Builder("s", "python", [{ name: "a", ty: arr(el as any, 1) }]);
+    b.ret(b.emit("reduce", [b.fn.params[0]], { imm: "sum" }));
+    infer(b.fn, PYTHON);
+    const comp = emitJs(b.fn, PYTHON);
+    INTR[0] |= 1;
+    try {
+      assert.throws(() => invoke(comp, [g(name)]), (e: any) => Obj.isinstance(e, Obj.T.KeyboardInterrupt), name);
+    } finally {
+      INTR[0] = 0;
+    }
+  }
+});
+
+test("rollback snapshots are admitted against the work limit: past it the call deopts", async () => {
+  const g = await py("import numpy as np\nA = np.zeros(64)\nB = np.zeros(64)\n");
+  // (65 536 stores alternating between two 512-byte arrays: the log's bound, then a snapshot of each)
+  const b = new Builder("st", "python", [{ name: "a", ty: arr(NP_FLOAT, 1) }, { name: "c", ty: arr(NP_FLOAT, 1) }]);
+  const [a, c] = b.fn.params;
+  const zero = b.const(0, PY_INT), one = b.const(1, PY_INT), lim = b.const(70000, PY_INT), v = b.const(1.5, PY_F);
+  const head = b.newBlock(["i"], true), body = b.newBlock(), exit = b.newBlock(), ovf = b.newBlock();
+  b.br(head, [zero]);
+  b.at(head);
+  b.cbr(b.emit("cmp", [head.params[0], lim], { imm: "lt" }), body, exit);
+  b.at(body);
+  b.emit("store", [a, zero, v]);
+  b.emit("store", [c, zero, v]);
+  b.br(head, [b.emit("addc", [head.params[0], one], { overflow: ovf })]);
+  b.at(exit); b.ret(null);
+  b.at(ovf); b.deopt("overflow");
+  infer(b.fn, PYTHON);
+  const comp = emitJs(b.fn, PYTHON);
+  const { ARRAY_LIMITS } = await import("../src/runtime/numpy");
+  const was = ARRAY_LIMITS.bytes;
+  ARRAY_LIMITS.bytes = 768;
+  try {
+    assert.equal(invoke(comp, [g("A"), g("B")]).ok, false);
+  } finally {
+    ARRAY_LIMITS.bytes = was;
+  }
+  assert.ok(!repr(g("A")).includes("1.5") && !repr(g("B")).includes("1.5"), "rolled back");
+  assert.ok(invoke(comp, [g("A"), g("B")]).ok, "within the limit it compiles and runs");
 });
