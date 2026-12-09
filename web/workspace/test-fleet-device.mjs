@@ -178,6 +178,41 @@ try {
     await P.ev(`Promise.all([fd.resetDevice(${JSON.stringify(D)}), fd.resetDevice(${JSON.stringify(E2)}), fd.resetDevice(${JSON.stringify(F5)})]).then(() => true)`);
   }
   {
+    // ---- the signer takes any realm's bytes (an iframe's, a view at an offset), and drops a signature a fork overtook
+    const P = await page();
+    const G = "g".repeat(25) + "a";
+    const r = await P.ev(`(async () => {
+      await fd.makeDeviceKey(${JSON.stringify(G)});
+      const s = await fd.deviceSigner(${JSON.stringify(G)}, "sb.browser-session.v1");
+      const pk = await crypto.subtle.importKey("raw", s.publicRaw, { name: "Ed25519" }, true, ["verify"]);
+      const rec = 'sagebrush.sig.v1\\nsb.browser-session.v1\\n{"kind":"device"}\\n{}';
+      const f = document.createElement("iframe"); document.body.append(f);
+      const foreign = new f.contentWindow.Uint8Array(new TextEncoder().encode(rec));
+      let iframe; try { const sig = await s.sign(foreign); iframe = await crypto.subtle.verify("Ed25519", pk, sig, new TextEncoder().encode(rec)) ? "signed" : "bad"; } catch (e) { iframe = String(e.message); }
+      f.remove();
+      const big = new Uint8Array(8 + rec.length); big.set(new TextEncoder().encode(rec), 8);
+      const view = big.subarray(8);
+      const vsig = await s.sign(view);
+      const offset = await crypto.subtle.verify("Ed25519", pk, vsig, new TextEncoder().encode(rec));
+      let dv; try { await s.sign(new DataView(new TextEncoder().encode(rec).buffer)); dv = "signed"; } catch (e) { dv = String(e.message); }
+      // (a fork committed by "another tab" while WebCrypto signs: the signature is dropped)
+      const orig = crypto.subtle.sign;
+      crypto.subtle.sign = async function (...a) {
+        const out = await orig.apply(this, a);
+        await fd.advancePin(${JSON.stringify(G)}, { seq: 4, hash: ${JSON.stringify(H("A"))} });
+        try { await fd.advancePin(${JSON.stringify(G)}, { seq: 4, hash: ${JSON.stringify(H("B"))} }); } catch {}
+        return out;
+      };
+      let overtaken; try { await s.sign(new TextEncoder().encode(rec)); overtaken = "signed"; } catch (e) { overtaken = String(e.message); } finally { crypto.subtle.sign = orig; }
+      await fd.resetDevice(${JSON.stringify(G)});
+      return { iframe, offset, dv, overtaken };
+    })()`);
+    ok(r.iframe === "signed", "D-6: a session record in a same-origin iframe's Uint8Array is signed (WebCrypto takes any realm's view)", r);
+    ok(r.offset === true, "D-6: a view at an offset is signed over exactly its own bytes", r);
+    ok(/envelopes only/.test(r.dv), "D-6: a DataView isn't bytes: refused", r);
+    ok(/forked/.test(r.overtaken), "D-7: a fork committed while the signature was being made: the signature is dropped, refused as forked", r);
+  }
+  {
     const P = await page();
     const names = await P.ev(`Object.keys(fd).sort().join()`);
     ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,deviceKey,deviceSigner,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage and narrow signers (deviceSigner, SIGNER_TYPES): no verify and no private-key accessor", names);

@@ -32,6 +32,7 @@ const { responder } = makeNoise(nobleCrypto);
 const seen = [];
 // (each files stream and each host socket is numbered as it opens, so a row checks its OWN stream's end and its OWN
 //  socket's close, never one left over from the row before)
+const prodKeys = new Map();
 const files = { tree: new Map(), rev: 0, seen: [], mode: null, ends: [], wire: [], streams: 0, sockets: 0, socketsClosed: new Set() };
 
 // ---- the host: one session per socket, after checking the open as the listener would
@@ -56,7 +57,8 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
       const { R, prologue, suite } = ws.data;
       try {
         const { payload } = R.readMessage1(u);
-        const rec = await core.open(payload, { aud: AUD, fleet, resolveKey: () => deviceKey.raw });
+        // (a device the page made with the production signer resolves to its own key; any other is the fixture's)
+        const rec = await core.open(payload, { aud: AUD, fleet, resolveKey: (signer) => prodKeys.get(signer?.id) ?? deviceKey.raw });
         const same = ["fleet", "aud", "session", "host", "browser_gen", "host_gen"].every((k) => rec.body[k] === prologue[k]);
         seen.push({ suite, origin: ws.data.origin, prologue, body: rec.body, signer: rec.signer.id, same });
         if (!same || (rec.body.suite ?? "chachapoly") !== suite) return ws.close(1008);
@@ -112,6 +114,9 @@ const hostServer = Bun.serve({ port: 0, hostname: "127.0.0.1",
 const channel = { url: `ws://127.0.0.1:${hostServer.port}/fleet/v1/channel`, aud: AUD, fleet, host, hostKey: core.b64(hostKey.raw), host_gen: 3, device };
 
 // ---- fleet-channel.ts, built alone (a page's dynamic import of it is this chunk)
+const builtDevice = await Bun.build({ entrypoints: [join(here, "fleet-device.ts")], target: "browser", format: "esm" });
+if (!builtDevice.success) throw new Error("fleet-device.ts didn't build: " + builtDevice.logs.join("\n"));
+const deviceJs = await builtDevice.outputs[0].text();
 const built = await Bun.build({ entrypoints: [join(here, "fleet-channel.ts")], target: "browser", format: "esm", minify: true });
 if (!built.success) throw new Error("fleet-channel.ts didn't build: " + built.logs.join("\n"));
 const js = await built.outputs[0].text();
@@ -134,6 +139,7 @@ window.ready = true;</script>`;
 const site = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (r) => {
   const p = new URL(r.url).pathname;
   if (p === "/fleet-channel.js") return new Response(js, { headers: { "content-type": "text/javascript" } });
+  if (p === "/fleet-device.js") return new Response(deviceJs, { headers: { "content-type": "text/javascript" } });
   return new Response(html, { headers: { "content-type": "text/html" } });
 } });
 const origin = `http://127.0.0.1:${site.port}`;
@@ -173,8 +179,26 @@ try {
     ok(otherLang.error === "bad_form" && seen.length === before3, "E-3: a language no host runs is refused here, before any socket", otherLang);
     const declined = await P.ev(run(channel, "magma", ["x"]));
     ok(declined.error === "forbidden", "E-3: a kernel the host's accept hook declines is refused with its reason", declined);
+    // (the production path: a key fleet-device.ts made and keeps in IndexedDB, and its deviceSigner, end to end)
+    const prodId = core.newId();
+    const prodPub = await P.ev(`(async () => { const fd = await import("/fleet-device.js"); const pub = await fd.makeDeviceKey(${JSON.stringify(fleet)}); return [...pub]; })()`);
+    prodKeys.set(prodId, Uint8Array.from(prodPub));
+    const seenBefore = seen.length;
+    const prod = await P.ev(`(async () => {
+      const fd = await import("/fleet-device.js"), { openHostKernel } = await import("/fleet-channel.js");
+      const signer = await fd.deviceSigner(${JSON.stringify(fleet)}, "sb.browser-session.v1");
+      const cfg = { ...${JSON.stringify({ ...channel, device: undefined })}, device: { id: ${JSON.stringify(prodId)}, signer } };
+      let k; try { k = await openHostKernel(cfg, "python"); } catch (e) { return { error: e.code ?? String(e.message ?? e) }; }
+      const answer = new Promise((r) => { k.socket.onmessage = (ev) => r(ev.data); });
+      k.socket.send("hi"); const got = await answer; k.close();
+      await fd.resetDevice(${JSON.stringify(fleet)});
+      return { got };
+    })()`);
+    const prodSeen = seen.slice(seenBefore).find((x) => x.signer === prodId);
+    ok(prod.got === "python: hi" && prodSeen?.same === true, "E-5: the production signer (deviceSigner over the key fleet-device.ts keeps): the host verifies its session record under that device's key, and the kernel answers", { prod, prodSeen: prodSeen ? { signer: prodSeen.signer, same: prodSeen.same } : null });
+    const socketsBefore = files.sockets;
     const wrongSigner = await P.ev(run({ ...channel, device: { ...channel.device, type: "sb.device-chain.v1" } }, "python", ["x"]));
-    ok(wrongSigner.error === "bad_form", "E-3: a device signer that isn't a session-record signer is bad_form before any socket", wrongSigner);
+    ok(wrongSigner.error === "bad_form" && files.sockets === socketsBefore, "E-3: a device signer that isn't a session-record signer is bad_form, and no socket is opened", { wrongSigner, opened: files.sockets - socketsBefore });
     const badUrl = await P.ev(run({ ...channel, url: channel.url + "?x=1" }, "python", ["x"]));
     ok(badUrl.error === "bad_form", "E-3: a channel URL with a query of its own is bad_form before any socket", badUrl);
     // (the module's whole surface: one function, so nothing a page loads it for can hold a device key or a session)

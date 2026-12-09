@@ -83,8 +83,8 @@ export type SignerType = (typeof SIGNER_TYPES)[number];
  * raw bytes and sign(bytes) -> 64 bytes, plus its type). It signs only bytes that are that type's envelope (envelope.mjs
  * signedBytes: they begin "sagebrush.sig.v1\n<type>\n"), so a caller can't get any other kind of statement signed. The
  * signature is WebCrypto's, over the non-extractable private key; the key itself is never handed out. Refused when there's
- * no key, when the fleet is forked here, or when the key was reset, both now and at each sign (another tab may fork or
- * reset meanwhile): a forked device signs nothing. */
+ * no key, when the fleet is forked here, or when the key was reset: now, and before and after each signature (another tab
+ * may fork or reset meanwhile; a signature made across a fork or reset is dropped): a forked device signs nothing. */
 export async function deviceSigner(fleet: string, type: SignerType): Promise<{ type: SignerType; publicRaw: Uint8Array; sign(msg: Uint8Array): Promise<Uint8Array> }> {
   fleetOk(fleet);
   if (!(SIGNER_TYPES as readonly string[]).includes(type)) throw new Error("no device signer for that kind of statement");
@@ -104,12 +104,16 @@ export async function deviceSigner(fleet: string, type: SignerType): Promise<{ t
     type,
     publicRaw: new Uint8Array(publicRaw),
     sign: async (msg: Uint8Array) => {
-      if (!(msg instanceof Uint8Array)) throw new Error(`this signer signs ${type} envelopes only`);
+      // (any realm's byte view, as WebCrypto takes: an iframe's Uint8Array isn't this realm's instanceof)
+      if (!ArrayBuffer.isView(msg) || (msg as ArrayBufferView & { BYTES_PER_ELEMENT?: number }).BYTES_PER_ELEMENT !== 1 || Object.prototype.toString.call(msg) === "[object DataView]") throw new Error(`this signer signs ${type} envelopes only`);
       // (a copy, checked and signed: the caller's array can't change between the check and the signature)
-      const m = msg.slice();
+      const m = new Uint8Array(msg.buffer, msg.byteOffset, msg.byteLength).slice();
       if (m.length <= prefix.length || prefix.some((b, i) => m[i] !== b)) throw new Error(`this signer signs ${type} envelopes only`);
       await check();
-      return new Uint8Array(await crypto.subtle.sign("Ed25519", priv, m));
+      const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", priv, m));
+      // (and again after: a fork or reset another tab committed while this one signed means the signature is dropped)
+      await check();
+      return sig;
     },
   });
 }
