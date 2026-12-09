@@ -143,6 +143,9 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
   ok(deep.some((p) => p.number === 1) && big.join() === "1,2,3,4", `with 301 open PRs the 301st (the oldest) is listed (pages ${big})`);
   const capped = []; await S.listOpen(async (url) => { capped.push(1); return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(5000 + capped.length * 100 + i)) }; });
   ok(capped.length === S.LIST_PAGES, `never more than LIST_PAGES reads (${capped.length})`);
+  // (Codex's final round on #7873 #2: a later page's failure keeps the pages read; the first page's still ends the pass)
+  const four = await S.listOpen(async (url) => { const page = Number(new URL(url).searchParams.get("page")); if (page === 4) return { ok: false, status: 503, json: async () => ({}) }; return { ok: true, json: async () => Array.from({ length: 100 }, (_, i) => pr(page * 1000 + i)) }; });
+  ok(four.length === 300, `a 503 on page 4 keeps pages 1-3 (${four.length})`);
 }
 
 // ---- Codex on #7873 #1: heads skipped at their launch re-check don't use the pass's runs
@@ -159,6 +162,37 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
       measure: async (n) => { started.push(n); return true; }, log: () => {},
     });
     ok(started.join() === "30,31,32,33", `four stuck older heads don't take the four runs from healthy newer ones (${started})`);
+    // (Codex's final round on #7873: twelve (and nine) stuck older heads still leave the four healthy ones the runs, in
+    //  the first pass, within --max + SKIP_SLACK re-checks)
+    for (const nOld of [12, 9]) {
+      S.resetSkips();
+      const olds = Array.from({ length: nOld }, (_, k) => pr(k + 1, { updated_at: `2026-12-01T00:${String(k).padStart(2, "0")}:00Z` }));
+      const goods = [101, 102, 103, 104].map((n, k) => pr(n, { updated_at: `2026-12-09T00:0${k}:00Z` }));
+      const st = []; let gets = 0; const logs = [];
+      await S.pass({ out: join(dK, `s${nOld}.jsonl`), max: 4 }, {
+        list: async () => [...goods, ...olds], get: async (n) => { gets++; if (n < 100) throw new Error("GitHub API 503"); return goods.find((p) => p.number === n); },
+        measure: async (n) => { st.push(n); return true; }, log: (l) => logs.push(l),
+      });
+      ok(st.length === 4 && st.every((n) => n > 100) && gets <= 4 + S.SKIP_SLACK, `${nOld} stuck older heads: the 4 healthy start in the first pass, ${gets} re-checks (at most ${4 + S.SKIP_SLACK}) (${st})`);
+    }
+    // (and a skipped head waits behind the others for the next passes)
+    {
+      S.resetSkips();
+      const a1 = pr(1, { updated_at: "2026-12-01T00:00:00Z" }), b2 = pr(2, { updated_at: "2026-12-02T00:00:00Z" });
+      await S.pass({ out: join(dK, "cool.jsonl"), max: 1 }, { list: async () => [a1, b2], get: async (n) => { if (n === 1) throw new Error("503"); return b2; }, measure: async () => false, log: () => {} });
+      ok(S.pick([a1, b2], new Map(), 2).map((p) => p.number).join() === "2,1", "a head skipped at its re-check goes after the others for a while");
+      S.resetSkips();
+      ok(S.pick([a1, b2], new Map(), 2).map((p) => p.number).join() === "1,2", "...and back in order afterwards");
+    }
+    // (the launch limit pinned: 12 healthy heads at --max 4: 4 start, 4 re-checks, and the log says so)
+    {
+      S.resetSkips();
+      const twelve = Array.from({ length: 12 }, (_, k) => pr(200 + k, { updated_at: `2026-12-09T01:${String(k).padStart(2, "0")}:00Z` }));
+      const st = []; let gets = 0; const logs = [];
+      await S.pass({ out: join(dK, "lim.jsonl"), max: 4 }, { list: async () => twelve, get: async (n) => { gets++; return twelve.find((p) => p.number === n); }, measure: async (n) => { st.push(n); return true; }, log: (l) => logs.push(l) });
+      ok(st.join() === "200,201,202,203" && gets === 4 && logs.some((l) => /pass: 4 re-checked of 12 waiting, 4 started, 4 measured/.test(l)), `--max 4 starts 4 of 12, after 4 re-checks (${st}; ${gets}; ${logs.find((l) => l.startsWith("pass:"))})`);
+    }
+    S.resetSkips();
   } finally { rmSync(dK, { recursive: true, force: true }); }
 }
 
