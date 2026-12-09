@@ -4321,6 +4321,9 @@ class _AxesArray:
         if isinstance(i, tuple):
             return self._rows[i[0]][i[1]]
         if self._1d:
+            # (a slice of a 1-D array is still a 1-D array, as numpy's: shape (1,) for one Axes, (0,) for none)
+            if isinstance(i, slice):
+                return _AxesArray([self._flat()[i]], True)
             return self._flat()[i]
         # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
         # has shape (1,); a slice of rows is a grid)

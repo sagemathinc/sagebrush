@@ -31,3 +31,15 @@ for g in [(1, 1), (3, 2), (1, 3)]:
     "(3, 2) (0, 2) (0, 2) (2, 2) (3, 2) (0, 2) (1, 2) 0 []\n" +
     "(1, 3) (0, 3) (0, 3) (1, 3) (1, 3) (0, 3) (0, 3) 0 []\n");
 });
+
+test("a slice of a 1-D axes array (a grid's row, or a squeezed subplots result) is still one, with a shape, as matplotlib's", () => {
+  const out = run(`
+import matplotlib.pyplot as plt
+_, a = plt.subplots(3, 2, squeeze=False)
+print(a[0][:1].shape, a[0][1:].shape, a[0][:0].shape, a[0][::-1].shape, len(a[0][:1]), [type(x).__name__ for x in a[0][:1]], a[0][:1][0] is a[0, 0])
+_, b = plt.subplots(1, 3)
+print(b[:2].shape, b[::2].shape, b[5:].shape, b[1:][0] is b[1], b[:2][:1].shape, list(b[5:]))`);
+  assert.equal(out,
+    "(1,) (1,) (0,) (2,) 1 ['Axes'] True\n" +
+    "(2,) (2,) (0,) True (1,) []\n");
+});
