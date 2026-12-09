@@ -6,6 +6,8 @@ copyright, BSD license and ODEPACK attribution. The floating-point order is
 pinned by design/odeint-lsoda.md. Banded Jacobians are not implemented.
 """
 import math
+import sys
+import warnings
 from bisect import bisect_right
 import numpy as np
 
@@ -1013,6 +1015,66 @@ class _State:
         self.snapshot = (0.0, 0.0, 0.0, 0, 0, 0, 0, 0)
 
 
+def _complex_warning():
+    # (attributed to odeint's frame in scipy.integrate, as SciPy's cast warns
+    # from its odeint wrapper: one location, whatever the RHS's container)
+    level, fr = 2, sys._getframe(1)
+    while fr is not None and fr.f_globals.get("__name__") != "scipy.integrate":
+        level, fr = level + 1, fr.f_back
+    warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
+                  stacklevel=level if fr is not None else 2)
+
+
+def _array_float(r):
+    # (an object's __array__ asked for float64, as NumPy's conversion asks)
+    a = type(r).__array__(r, np.dtype(float), copy=None)
+    return a if isinstance(a, np.ndarray) else np.asarray(a)
+
+
+def _discover(v):
+    # NumPy's discovery, before any conversion: a list or tuple as it is,
+    # another sequence by iterating it (as PySequence_Fast), an array-like
+    # as an array; returns the materialized nesting and whether a NumPy
+    # complex scalar is in it.
+    if isinstance(v, np.complexfloating):
+        return v, True
+    if not isinstance(v, np.ndarray) and hasattr(type(v), "__array__"):
+        return np.asarray(v), False
+    if _is_seq(v):
+        items = [_discover(x) for x in (v if type(v) in (list, tuple) else list(v))]
+        return [x for x, _ in items], any(c for _, c in items)
+    return v, False
+
+
+def _shape_probe(v):
+    if isinstance(v, list):
+        return [_shape_probe(x) for x in v]
+    return np.zeros(v.shape) if isinstance(v, np.ndarray) else 0.0
+
+
+def _is_seq(v):
+    # (a sequence as NumPy discovers one; str and bytes are scalars)
+    t = type(v)
+    return (not isinstance(v, (str, bytes, bytearray, dict, np.ndarray, np.generic))
+            and hasattr(t, "__len__") and hasattr(t, "__getitem__"))
+
+
+def _real_values(v):
+    # Each element in order, as NumPy's float64 conversion: a NumPy complex
+    # scalar by its real part (complex's own, not an overridden .real or
+    # __float__) with ComplexWarning, a Python complex by float() (its
+    # subclass's __float__), anything else by NumPy's conversion, so an
+    # earlier bad element raises before a later warning.
+    if isinstance(v, np.complexfloating):
+        _complex_warning()
+        return complex.real.__get__(v)
+    if isinstance(v, list):
+        return [_real_values(x) for x in v]
+    if isinstance(v, complex):
+        return float(v)
+    return v if isinstance(v, np.ndarray) else np.asarray(v, dtype=float).item()
+
+
 # Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepackmodule.c,
 # ode_function_thunk. A fresh array deliberately isolates solver state.
 def _rhs_thunk(func, args, n, tfirst):
@@ -1024,7 +1086,9 @@ def _rhs_thunk(func, args, n, tfirst):
         # The common small-RHS list and scalar cases need no temporary
         # ndarray. Convert each original result after checking its container;
         # the general path retains shape and safe-scalar error behavior.
-        if type(r) is list and len(r) == n:
+        # (not a NumPy complex element: its subclass's __float__ is not its
+        # value)
+        if type(r) is list and len(r) == n and not any(isinstance(v, np.complexfloating) for v in r):
             try:
                 values = [float(v) for v in r]
             except (TypeError, ValueError):
@@ -1036,6 +1100,23 @@ def _rhs_thunk(func, args, n, tfirst):
         if n == 1 and isinstance(r, (float, int)):
             out[0] = float(r)
             return
+        # As SciPy's conversion (NumPy's, without forced casting): an array,
+        # or an object's __array__, is cast safely, so a complex or object
+        # one is refused; NumPy complex scalars, alone or in any sequence,
+        # give their real parts with ComplexWarning (a Python complex stays
+        # refused).
+        # Discovery (shape included) precedes any conversion or warning.
+        if not isinstance(r, np.ndarray) and hasattr(type(r), "__array__"):
+            r = _array_float(r)
+        if isinstance(r, np.ndarray):
+            if r.dtype.kind not in "biuf":
+                raise TypeError("Cannot cast %s from %r to dtype('float64') according to the rule 'safe'"
+                                % ("scalar" if r.ndim == 0 else "array data", r.dtype))
+        else:
+            found, complex_found = _discover(r)
+            if complex_found:
+                np.asarray(_shape_probe(found), dtype=float)
+                r = _real_values(found)
         a = np.asarray(r, dtype=float)
         if a.ndim > 1:
             raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % a.ndim)

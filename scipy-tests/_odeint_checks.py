@@ -151,7 +151,106 @@ def wrapper_checks():
             print('wrapper rejects',kw,type(exc).__name__,str(exc))
         else:
             raise RuntimeError('Invalid wrapper input accepted: '+str(kw))
-
+    # A complex RHS: an array (or an __array__ result) is refused, NumPy
+    # complex scalars in any container are cast with ComplexWarning by their
+    # own value, a Python complex is refused, even one np.complex128 has
+    # converted, and an earlier bad element raises before a later warning.
+    class R(np.complex128):
+        real = property(lambda self: 5.0)
+    class F(np.complex128):
+        def __float__(self):
+            return 3.0
+    class L(list):
+        pass
+    class T(tuple):
+        pass
+    class S:
+        def __init__(self, v):
+            self.v = v
+        def __len__(self):
+            return len(self.v)
+        def __getitem__(self, i):
+            return self.v[i]
+    class A:
+        def __init__(self, a):
+            self.a = a
+        def __array__(self, dtype=None, copy=None):
+            return self.a
+    c, z = np.complex128(1+2j), 1+2j
+    np.complex128(z)
+    for name,f in (('ndarray',lambda y,t:np.array([1+2j])),('np list',lambda y,t:[c]),
+                   ('np scalar',lambda y,t:c),('py list',lambda y,t:[1+2j]),
+                   ('converted alias',lambda y,t:z),('converted alias list',lambda y,t:[z]),
+                   ('converted alias tuple',lambda y,t:(z,)),('real override',lambda y,t:R(1+2j)),
+                   ('real override list',lambda y,t:[R(1+2j)]),('float override list',lambda y,t:[F(1+2j)]),
+                   ('list subclass',lambda y,t:L([c])),('tuple subclass',lambda y,t:T((c,))),
+                   ('sequence',lambda y,t:S([c])),('nested list',lambda y,t:[[c]]),('nested tuple',lambda y,t:((c,),)),
+                   ('__array__ complex',lambda y,t:A(np.array([1+2j]))),
+                   ('__array__ object',lambda y,t:A(np.array([1.],dtype=object)))):
+        with warnings.catch_warnings(record=True) as ws:
+            warnings.simplefilter('always')
+            try:
+                sol=odeint(f,[1.],[0.,1.])
+            except (TypeError,ValueError,RuntimeError) as exc:
+                print('complex RHS',name,type(exc).__name__,str(exc) if 'Cannot cast' in str(exc) else '',
+                      sorted({w.category.__name__ for w in ws}))
+            else:
+                print('complex RHS',name,sol.tolist(),sorted({w.category.__name__ for w in ws}))
+    # NumPy's discovery: __array__ is asked for float64, a list or tuple
+    # subclass or another sequence is iterated, a shape mismatch is refused
+    # before any warning, and a complex subclass's own __float__ is used.
+    class AD:
+        def __array__(self, dtype=None, copy=None):
+            return np.array([2.] if dtype is None else [3.], dtype=dtype)
+    class AV:
+        def __array__(self, dtype=None, copy=None):
+            return np.array([2.], dtype=dtype)
+    class PC(complex):
+        def __float__(self):
+            return 3.0
+    class LI(list):
+        def __iter__(self):
+            return (2*x for x in super().__iter__())
+    class TI(tuple):
+        def __iter__(self):
+            return (2*x for x in super().__iter__())
+    class SI(S):
+        def __iter__(self):
+            return (2*x for x in self.v)
+    for name,f,y0 in (('__array__ dtype',lambda y,t:AD(),[1.]),('complex subclass list',lambda y,t:[PC(1+2j)],[1.]),
+                      ('iterated list subclass',lambda y,t:LI([c]),[1.]),('iterated tuple subclass',lambda y,t:TI((c,)),[1.]),
+                      ('iterated sequence',lambda y,t:SI([c]),[1.]),('vector element',lambda y,t:(c,AV()),[1.,1.])):
+        with warnings.catch_warnings(record=True) as ws:
+            warnings.simplefilter('always')
+            try:
+                sol=odeint(f,y0,[0.,1.])
+            except (TypeError,ValueError,RuntimeError) as exc:
+                print('complex RHS',name,type(exc).__name__,sorted({w.category.__name__ for w in ws}))
+            else:
+                print('complex RHS',name,sol.tolist(),sorted({w.category.__name__ for w in ws}))
+    for first in (1+2j,'bad'):
+        with warnings.catch_warnings():
+            warnings.simplefilter('error',np.exceptions.ComplexWarning)
+            try:
+                odeint(lambda y,t:(first,np.complex128(3+4j)),[1.,1.],[0.,1.])
+            except Exception as exc:
+                print('complex RHS earlier',repr(first),type(exc).__name__)
+    # One warning location, whatever the container, within scipy.integrate.
+    calls=[0]
+    def alternate(y,t):
+        calls[0] += 1
+        return c if calls[0] % 2 else [c]
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter('default')
+        print('complex RHS alternate',odeint(alternate,[1.],[0.,1.]).tolist(),[w.category.__name__ for w in ws])
+    with warnings.catch_warnings():
+        warnings.filterwarnings('error',module=r'^scipy\.integrate($|\.)')
+        try:
+            odeint(lambda y,t:[c],[1.],[0.,1.])
+        except Exception as exc:
+            print('complex RHS scoped filter',type(exc).__name__)
+        else:
+            print('complex RHS scoped filter','no error')
 
 def analytic_checks():
     # Frozen analytic convergence contract: each error is at most ten times
