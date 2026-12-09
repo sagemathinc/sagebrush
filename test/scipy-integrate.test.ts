@@ -250,3 +250,30 @@ for m in ("RK45", "RK23"):
     "",
   ].join("\n"));
 });
+
+test("solve_ivp: RK dense output near the float range: complex states, an overflowing magnitude product, no OverflowError (#4993)", () => {
+  assert.equal(py(`
+from scipy.integrate import solve_ivp
+M = float.fromhex("0x1.fffffffffffffp+1023")
+kw = dict(rtol=.125, atol=M/2)
+for m in ("RK45", "RK23"):
+    s = solve_ivp(lambda t, y: [0j], (0, 1), [complex(2.**1001, 1.)], method=m, first_step=1, dense_output=True, **kw)
+    v = s.sol(.5)[0]
+    s = solve_ivp(lambda t, y: [0j], (0, 1), [complex(2.**1001, 1.)], method=m, first_step=1, t_eval=[.5], **kw)
+    print(m, v == complex(2.**1001, 1.), s.y[0][0] == complex(2.**1001, 1.))
+s = solve_ivp(lambda t, y: [2.**1023 * (1-t)], (0, 2), [0.], method="RK23", first_step=2, dense_output=True, **kw)
+print(s.status, float(s.sol(1)[0]).hex())
+d = 11 * 2.**1017
+s = solve_ivp(lambda t, y: [d], (0, 1), [M-d], method="RK45", first_step=1, dense_output=True, **kw)
+print(float(s.y[0][-1]).hex(), float(s.sol(1)[0]) in (M, float("inf")))
+s = solve_ivp(lambda t, y: [2.**1022], (0, 1), [0.], method="RK23", first_step=1, dense_output=True, **kw)
+print(float(s.sol(8)[0]))
+`), [
+    "RK45 True True",
+    "RK23 True True",
+    "0 0x1.0000000000000p+1022",
+    "0x1.fffffffffffffp+1023 True",
+    "inf",
+    "",
+  ].join("\n"));
+});
