@@ -556,6 +556,12 @@ test("the unsafe boundary's routes: every build input the scanner reads selects 
     assert.equal(classify([f]).unsafe_sweep, "true", f);
   for (const f of ["scripts/build-cli.mjs", "web/run-tests.sh", ".github/workflows/pypi.yml", "app/src-tauri/Cargo.toml", "newdir/unknown.xyz", "design/plan.md"])
     assert.equal(classify([f]).unsafe_sweep, "false", f);
+  // the vendored dashu crates' own suite: only a change under engine/dashu/, never another engine path, a workflow
+  // edit or the unknown-path fallback
+  for (const f of ["engine/dashu/integer/src/mul/simple.rs", "engine/dashu/base/Cargo.toml", "engine/dashu/VENDORED.md"])
+    assert.equal(classify([f]).dashu, "true", f);
+  for (const f of ["engine/bigint/src/hgcd.rs", "engine/Cargo.toml", "engine/Cargo.lock", ".github/workflows/ci.yml", "newdir/unknown.xyz", "engine/dashux/a.rs"])
+    assert.equal(classify([f]).dashu, "false", f);
 });
 
 test("the full tier on a pull request: the full-ci label, or a sync, sharing, security or data-loss path (CI speed plan option 2)", () => {

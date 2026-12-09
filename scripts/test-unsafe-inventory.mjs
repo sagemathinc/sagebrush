@@ -228,6 +228,62 @@ ok(errs("macro_rules! m { () => { #[allow(unsafe_code)] fn g() { unsafe { h() } 
 }
 
 // and the real tree
+// ---- the vendored premise (engine/dashu, phase 1): excluded path dependencies outside the boundary, held by a
+// sha256 over the directory; everything else stays refused
+{
+  const { createHash } = await import("node:crypto");
+  const ws = '[workspace]\nmembers = ["a"]\nexclude = ["v"]\n\n[workspace.lints.rust]\nunsafe_code = "deny"\n';
+  const member = '[package]\nname = "a"\n\n[lints]\nworkspace = true\n\n[dependencies]\nvi = { path = "../v/integer" }\n';
+  const vfiles = ["engine/v/base/Cargo.toml", "engine/v/integer/Cargo.toml", "engine/v/integer/build.rs", "engine/v/integer/src/lib.rs"];
+  const vtext = { "engine/v/base/Cargo.toml": '[package]\nname = "vb"\n', "engine/v/integer/Cargo.toml": '[package]\nname = "vi"\n[dependencies]\nvb = { path = "../base" }\n', "engine/v/integer/build.rs": "fn main() {}\n", "engine/v/integer/src/lib.rs": "pub fn f(p: *const u8) -> u8 { unsafe { *p } }\n" };
+  const files = ["engine/Cargo.toml", "engine/a/Cargo.toml", "engine/a/src/lib.rs", ...vfiles];
+  const base = { "engine/Cargo.toml": ws, "engine/a/Cargo.toml": member, ...vtext };
+  const hashOf = (o, fl = vfiles) => { const h = createHash("sha256"); for (const f of [...fl].sort()) { h.update(f + "\0"); h.update(Buffer.isBuffer(o[f]) ? o[f] : Buffer.from(o[f] ?? "")); h.update("\0"); } return h.digest("hex"); };
+  const prem = (o = base, extra = {}) => ({ vendored: { "engine/v": { sha256: hashOf(o), crates: { vb: { dir: "engine/v/base", version: "0.1.0" }, vi: { dir: "engine/v/integer", version: "0.2.0" } }, ...extra } } });
+  // (the pin reads raw bytes: the tests give each file's text as its bytes, or a Buffer for a binary file)
+  const bytesOf = (o) => (f) => Buffer.isBuffer(o[f]) ? o[f] : Buffer.from(o[f] ?? "");
+  const scanV = (fl, o, p) => scan(fl, tree(o), p, bytesOf(o));
+  const errs = (over = {}, p = prem(), fl = files) => scanV(fl, { ...base, ...over }, p).errors;
+  ok(errs().length === 0, "vendored: the pinned, excluded copy passes (its unsafe code and build script are outside the scan)");
+  ok(scanV(files, base, {}).errors.length > 0, "vendored refused: the same tree without the premise (exclude, nested manifests, the unsafe line)");
+  const edited = { ...base, "engine/v/integer/src/lib.rs": "pub fn f(p: *const u8) -> u8 { unsafe { *p.add(1) } }\n" };
+  ok(scanV(files, edited, prem()).errors.some((e) => /vendored crates changed/.test(e)), "vendored refused: any edit under the directory, until the pin moves");
+  ok(scanV(files, edited, prem(edited)).errors.length === 0, "vendored: the edit passes with the pin updated in the same change");
+  // a binary file: two invalid UTF-8 bytes decode to the same text, but the pin reads bytes
+  const binFiles = [...files, "engine/v/integer/fixture.bin"];
+  const bin80 = { ...base, "engine/v/integer/fixture.bin": Buffer.from([0x80]) }, bin81 = { ...base, "engine/v/integer/fixture.bin": Buffer.from([0x81]) };
+  const binPrem = (o) => ({ vendored: { "engine/v": { ...prem().vendored["engine/v"], sha256: hashOf(o, [...vfiles, "engine/v/integer/fixture.bin"]) } } });
+  ok(scanV(binFiles, bin80, binPrem(bin80)).errors.length === 0, "vendored: a pinned binary file passes");
+  ok(scanV(binFiles, bin81, binPrem(bin80)).errors.some((e) => /vendored crates changed/.test(e)), "vendored refused: a one-byte edit of a binary file (0x80 -> 0x81, the same text when decoded)");
+  ok(errs({}, prem(), [...files, "engine/v/integer/new.rs"]).some((e) => /vendored crates changed/.test(e)), "vendored refused: a file added under the directory");
+  ok(errs({ "engine/Cargo.toml": ws.replace('["v"]', '["v", "w"]') }).some((e) => /workspace\.exclude/.test(e)), "vendored refused: an exclude beyond the vendored directories");
+  ok(errs({ "engine/Cargo.toml": ws.replace('exclude = ["v"]\n', "") }).some((e) => /workspace\.exclude/.test(e)), "vendored refused: the vendored directory not excluded");
+  const extraManifest = { ...base, "engine/v/extra/Cargo.toml": '[package]\nname = "x"\n' };
+  ok(scanV([...files, "engine/v/extra/Cargo.toml"], extraManifest, prem(extraManifest)).errors.some((e) => /doesn't name/.test(e)), "vendored refused: a manifest in the directory that the premise doesn't name");
+  ok(errs({ "engine/a/Cargo.toml": member.replace("vi = {", "other = {") }).some((e) => /is the vendored vi, not other/.test(e)), "vendored refused: a path dependency on a vendored crate under another name");
+  ok(errs({}, { vendored: { "engine/v/integer": prem().vendored["engine/v"] } }).some((e) => /not a directory directly under engine/.test(e)), "vendored refused: a premise directory nested deeper than engine/<name>");
+  // the compiler sweep: the vendored package's own reports are outside; a vendored macro landing in our code is not
+  const found = [{ file: "engine/x/src/lib.rs", item: "fn f", hash: "h", from: 10, to: 20, bFrom: 1000, bTo: 1200 }];
+  const msg = (pkg, file, line) => JSON.stringify({ reason: "compiler-message", package_id: pkg, message: { code: { code: "unsafe_code" }, message: "usage of an `unsafe` block", spans: [{ is_primary: true, file_name: file, line_start: line, byte_start: 5000, byte_end: 5010 }] } });
+  const V = "path+file:///repo/engine/v/integer#vi@0.2.0";
+  ok(compilerSites([msg(V, "/repo/engine/v/integer/src/lib.rs", 1)], found, "/repo/", prem().vendored).errors.length === 0, "vendored: the vendored crate compiling its own code is outside the sweep");
+  ok(compilerSites([msg(V, "/repo/engine/v/integer/src/lib.rs", 1)], found, "/repo/", {}).errors.length > 0, "vendored refused: the same report without the premise");
+  // a checkout path with a space: cargo's package id percent-encodes it
+  ok(compilerSites([msg("path+file:///my%20repo/engine/v/integer#vi@0.2.0", "/my repo/engine/v/integer/src/lib.rs", 1)], found, "/my repo/", prem().vendored).errors.length === 0, "vendored: a checkout path with a space (percent-encoded in the package id)");
+  ok(compilerSites([msg("path+file:///my%20repo/engine/vx#vx@0.1.0", "/my repo/engine/vx/src/lib.rs", 1)], found, "/my repo/", prem().vendored).errors.length > 0, "vendored refused: another package under a path with a space");
+  ok(compilerSites([msg("path+file:///repo/engine/vx#vx@0.1.0", "/repo/engine/vx/src/lib.rs", 1)], found, "/repo/", prem().vendored).errors.length > 0, "vendored refused: another local path package");
+  ok(compilerSites([msg("path+file:///repo/engine/x#sagebrush-x@0.1.0", "x/src/lib.rs", 30)], found, "/repo/", prem().vendored).errors.length > 0, "vendored refused: our crate's site outside its items, the premise present");
+  // cargo metadata: the vendored packages, exactly by name, version and manifest path
+  const wsA = { id: "a ws", name: "a", version: "0.1.0", source: null, manifest_path: "/r/engine/a/Cargo.toml", targets: [{ kind: ["lib"], src_path: "/r/engine/a/src/lib.rs" }], dependencies: [{ name: "vi", path: "/r/engine/v/integer", kind: null }] };
+  const vp = (name, version, dir) => ({ id: `${name} p`, name, version, source: null, manifest_path: `/r/${dir}/Cargo.toml`, targets: [{ kind: ["lib"], src_path: `/r/${dir}/src/lib.rs` }], dependencies: [] });
+  const mt = (pk) => JSON.stringify({ workspace_members: ["a ws"], packages: [wsA, ...pk], resolve: { nodes: [wsA, ...pk].map((p) => ({ id: p.id, deps: [] })) } });
+  const good = [vp("vb", "0.1.0", "engine/v/base"), vp("vi", "0.2.0", "engine/v/integer")];
+  ok(metadataErrors(mt(good), { members: ["a"] }, prem(), [], "/r/").length === 0, "vendored: cargo metadata's vendored path packages pass");
+  ok(metadataErrors(mt(good), { members: ["a"] }, {}, [], "/r/").some((e) => /outside the workspace/.test(e)), "vendored refused: the same metadata without the premise");
+  ok(metadataErrors(mt([vp("vb", "0.1.0", "engine/v/base"), vp("vi", "0.2.1", "engine/v/integer")]), { members: ["a"] }, prem(), [], "/r/").some((e) => /outside the workspace/.test(e)), "vendored refused: a vendored package at another version");
+  ok(metadataErrors(mt([...good, vp("vb", "0.1.0", "engine/w/base")]), { members: ["a"] }, prem(), [], "/r/").some((e) => /outside the workspace/.test(e)), "vendored refused: a same-name package from another path");
+}
+
 const real = scan(undefined, undefined, JSON.parse(readFileSync(new URL("../test/unsafe-allow-inventory.json", import.meta.url), "utf8")).premises);
 ok(real.errors.length === 0, `the tree scans clean (${real.found.length} allowed items)`);
 

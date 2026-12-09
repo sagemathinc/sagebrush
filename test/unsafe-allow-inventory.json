@@ -1,18 +1,7 @@
 {
  "comment": "The engine's allowed unsafe items (no-cliffs C-2c-ii scope r4 section 1.3): scripts/unsafe-inventory.mjs --check compares them with the tree. hash: sha256 of the item's tokens (its outer attributes included; comments and layout excluded). audit: the answer to the boundary question for that item; a new or changed item needs a fresh review and audit.",
  "premises": {
-  "external_git_sources": {
-   "dashu-base": {
-    "version": "0.6.1",
-    "git": "https://github.com/sagemathinc/dashu",
-    "rev": "36ff7ad5b9225198bf6a322a70f0947e9376cece"
-   },
-   "dashu-int": {
-    "version": "0.6.2",
-    "git": "https://github.com/sagemathinc/dashu",
-    "rev": "36ff7ad5b9225198bf6a322a70f0947e9376cece"
-   }
-  },
+  "external_git_sources": {},
   "no_ledger_dep": [
    "arith",
    "flint",
@@ -78,7 +67,24 @@
   "compile_time_closure_audit": "The trusted external-macro boundary (scope r4): code that generates or shapes our crates' code at build time, i.e. the external proc-macro crates, the members' build dependencies, and everything they depend on, pinned by name, version, source (crates.io only) and Cargo.lock checksum. Their expansions into our crates (pyo3/napi glue) are excluded from item enumeration only inside this pinned set; a new crate, a version, source or checksum change fails until reviewed.",
   "verified_toolchain": "1.99.1",
   "verified_toolchain_audit": "The compiler sweep's coverage (force-warn reports local macro_rules, local proc-macro and include! expansions, but not external proc-macro glue) was verified on this compiler (VM1 controls K0-K4). A toolchain bump fails this check until those controls are re-run on the new compiler.",
-  "compile_views": "host --workspace --all-targets (minus the test-only FLINT crates); --all-features for ledger, interrupt, poly, py; wasm32 web, raster, wasmheap, growth-probe; x86_64-pc-windows-msvc interrupt. A declared set: a new cfg or target with unsafe-relevant code must be added to scripts/unsafe-sweep.sh."
+  "compile_views": "host --workspace --all-targets (minus the test-only FLINT crates); --all-features for ledger, interrupt, poly, py; wasm32 web, raster, wasmheap, growth-probe; x86_64-pc-windows-msvc interrupt. A declared set: a new cfg or target with unsafe-relevant code must be added to scripts/unsafe-sweep.sh.",
+  "vendored": {
+   "engine/dashu": {
+    "sha256": "14834a1b48eae19963b68c5bb2ce26c1c5fbf0a597073c8519287e813c4869b3",
+    "crates": {
+     "dashu-base": {
+      "dir": "engine/dashu/base",
+      "version": "0.6.1"
+     },
+     "dashu-int": {
+      "dir": "engine/dashu/integer",
+      "version": "0.6.2"
+     }
+    },
+    "source": "sagemathinc/dashu f88f30c1d530c325499aa3f7de3de8b122c5209f (base/, integer/, byte-identical; git tree hashes e8499ab3, 39b8b3b0)",
+    "audit": "Phase 1 of vendoring dashu (engine/dashu/VENDORED.md): the copy replaces the git dependency pinned at 36ff7ad5 of the same fork (f88f30c1 differs from it only in CI files, benchmark files and rustfmt of integer/src/mul/simple.rs). Coverage is unchanged: dashu was outside the boundary as a git dependency and stays outside as an excluded path dependency; nothing else is relaxed. Any edit under engine/dashu moves this pin; that change updates it and lists every unsafe line it adds or changes for SEC review. Phase 2 (dashu-int a member with inventoried items) is tracked by the issue linked from engine/dashu/VENDORED.md."
+   }
+  }
  },
  "items": [
   {

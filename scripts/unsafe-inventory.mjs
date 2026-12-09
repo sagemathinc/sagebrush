@@ -11,6 +11,12 @@
 //   lint not "deny"; `unsafe_code` or `--cap-lints` named anywhere else in the tracked files.
 // The compiler proves the other half (every unsafe site is inside an allowed item); this proves that
 // the allowed set is exactly the reviewed one.
+// One exception, recorded as the premise `vendored`: crates copied byte-identically from a reviewed commit
+// (engine/dashu, the dashu fork's base and integer: engine/dashu/VENDORED.md) are path dependencies excluded
+// from the workspace and lie outside the boundary, exactly as the git dependency they replaced did.  The
+// relaxation covers only the crates the premise names, and only while every tracked file under the directory
+// hashes to the pinned sha256: any edit there fails until the same change updates the pin (and lists every
+// unsafe line it adds or changes for review).  Bringing dashu-int inside the boundary is its phase 2.
 //   node scripts/unsafe-inventory.mjs --check      (CI)
 //   node scripts/unsafe-inventory.mjs --write      (refresh hashes; new items get audit "UNAUDITED")
 import { createHash } from "node:crypto";
@@ -191,6 +197,29 @@ function tracked() {
 // model can't account for is an error, never skipped.  (`--metadata` cross-checks it against cargo's.)
 // The test-only crates linking LGPL FLINT, kept out of every shipped graph (and of the compiler sweep)
 export const TEST_ONLY = ["flint", "oracle"];
+// ---- the vendored crates (see the header): { dir: { sha256, crates: { name: { dir, version } } } }
+const vendoredOf = (premises) => premises?.vendored ?? {};
+export const vendoredFile = (f, vendored) => Object.keys(vendored ?? {}).some((d) => f.startsWith(d + "/"));
+const vendoredCrates = (vendored) => Object.values(vendored ?? {}).flatMap((v) => Object.entries(v.crates ?? {}).map(([name, c]) => ({ name, ...c })));
+export function vendoredErrors(files, readBytes, vendored) {
+  const errors = [];
+  for (const [dir, pin] of Object.entries(vendored ?? {})) {
+    if (!/^engine\/[A-Za-z0-9_-]+$/.test(dir)) { errors.push(`premise vendored: "${dir}" is not a directory directly under engine/`); continue; }
+    const own = files.filter((f) => f.startsWith(dir + "/")).sort();
+    if (!own.length) { errors.push(`${dir}: a pinned vendored directory not found`); continue; }
+    const h = createHash("sha256");
+    // (raw bytes: a binary file's edit moves the pin, which text decoding could hide)
+    for (const f of own) { h.update(f + "\0"); h.update(readBytes(f)); h.update("\0"); }
+    const d = h.digest("hex");
+    if (d !== pin.sha256) errors.push(`${dir}: the vendored crates changed (sha256 ${d}): update the premise's pin in the same change and list every unsafe line it adds or changes for review`);
+    const crates = Object.entries(pin.crates ?? {});
+    if (!crates.length) errors.push(`premise vendored: "${dir}" names no crates`);
+    for (const [name, c] of crates) {
+      if (typeof c.dir !== "string" || !c.dir.startsWith(dir + "/") || !own.includes(`${c.dir}/Cargo.toml`)) errors.push(`premise vendored: ${name} at ${c.dir}: no tracked manifest inside ${dir}`);
+    }
+  }
+  return errors;
+}
 // TOML through a real parser (Python's tomllib, scripts/toml-json.py), never regular expressions (#234 r3 U2-TOML)
 export function parseToml(texts) {
   if (!Object.keys(texts).length) return {};
@@ -199,7 +228,7 @@ export function parseToml(texts) {
 }
 
 const isConfig = (f) => /(^|\/)\.cargo\/config(\.toml)?$/.test(f);
-export function workspaceModel(files, read, verifiedToolchain, externalGitSources = {}) {
+export function workspaceModel(files, read, verifiedToolchain, externalGitSources = {}, vendored = {}) {
   const errors = [];
   const manifests = files.filter((f) => f.startsWith("engine/") && /(^|\/)Cargo\.toml$/.test(f));
   const configs = files.filter(isConfig);
@@ -212,12 +241,23 @@ export function workspaceModel(files, read, verifiedToolchain, externalGitSource
   if (!ws || !Array.isArray(ws.members)) return { errors: [...errors, "engine/Cargo.toml: no [workspace] members array"], members: [], deps: {}, toml: t };
   const members = ws.members;
   for (const m of members) if (typeof m !== "string" || !/^[A-Za-z0-9_-]+$/.test(m)) errors.push(`engine/Cargo.toml: member ${JSON.stringify(m)} is a glob, a nested path or not a plain name (not modelled)`);
-  for (const k of Object.keys(ws)) if (!["members", "resolver", "lints", "package", "dependencies"].includes(k)) errors.push(`engine/Cargo.toml: workspace.${k} is not modelled (review it, then extend the model)`);
+  for (const k of Object.keys(ws)) if (!["members", "resolver", "lints", "package", "dependencies", "exclude"].includes(k)) errors.push(`engine/Cargo.toml: workspace.${k} is not modelled (review it, then extend the model)`);
+  // workspace.exclude: exactly the vendored directories, nothing else
+  const vNames = Object.keys(vendored ?? {}).map((d) => d.replace(/^engine\//, "")).sort();
+  if (ws.exclude !== undefined || vNames.length) {
+    const ex = Array.isArray(ws.exclude) ? [...ws.exclude].map(String).sort() : null;
+    if (!ex || JSON.stringify(ex) !== JSON.stringify(vNames)) errors.push(`engine/Cargo.toml: workspace.exclude ${JSON.stringify(ws.exclude ?? null)} must be exactly the vendored directories ${JSON.stringify(vNames)}`);
+  }
+  const vCrates = vendoredCrates(vendored);
   for (const k of ["patch", "replace"]) if (root[k] !== undefined) errors.push(`engine/Cargo.toml: [${k}] is not modelled`);
   // the lints: exactly the workspace deny of unsafe_code
   if (JSON.stringify(ws.lints) !== JSON.stringify({ rust: { unsafe_code: "deny" } })) errors.push(`engine/Cargo.toml: [workspace.lints] must be exactly rust.unsafe_code = "deny"`);
   for (const f of manifests) {
     if (f === "engine/Cargo.toml") continue;
+    if (vendoredFile(f, vendored)) {
+      if (!vCrates.some((c) => `${c.dir}/Cargo.toml` === f)) errors.push(`${f}: a manifest in a vendored directory that the premise doesn't name`);
+      continue;
+    }
     const m = /^engine\/([^/]+)\/Cargo\.toml$/.exec(f);
     if (!m || !members.includes(m[1])) errors.push(`${f}: a manifest under engine/ that isn't a listed workspace member (implicit, nested or another workspace)`);
   }
@@ -258,7 +298,9 @@ export function workspaceModel(files, read, verifiedToolchain, externalGitSource
         if (spec.path !== undefined) {
           const target = resolvePath(spec.fromWorkspace ? "engine" : `engine/${m}`, spec.path);
           const tm = /^engine\/([^/]+)$/.exec(target);
-          if (!tm || !members.includes(tm[1])) errors.push(`${f}: ${where}.${key} path "${spec.path}" -> ${target} is not a listed workspace member`);
+          const vc = vCrates.find((c) => c.dir === target);
+          if (vc) { if (vc.name !== name) errors.push(`${f}: ${where}.${key} path "${spec.path}" -> ${target} is the vendored ${vc.name}, not ${name}`); }
+          else if (!tm || !members.includes(tm[1])) errors.push(`${f}: ${where}.${key} path "${spec.path}" -> ${target} is not a listed workspace member`);
         }
       }
     }
@@ -325,9 +367,10 @@ function reexportErrors(rel, toks) {
   return errors;
 }
 
-export function scan(files = tracked(), read = (f) => readFileSync(join(ROOT, f), "utf8"), premises = null) {
+export function scan(files = tracked(), read = (f) => readFileSync(join(ROOT, f), "utf8"), premises = null, readBytes = (f) => readFileSync(join(ROOT, f))) {
   const errors = [], found = [];
-  for (const f of files.filter((f) => f.startsWith("engine/") && f.endsWith(".rs"))) {
+  const vendored = vendoredOf(premises);
+  for (const f of files.filter((f) => f.startsWith("engine/") && f.endsWith(".rs") && !vendoredFile(f, vendored))) {
     let r, src;
     try { src = read(f); r = scanFile(f, src); } catch (e) { errors.push(`${f}: ${e.message}`); continue; }
     errors.push(...r.errors);
@@ -335,12 +378,14 @@ export function scan(files = tracked(), read = (f) => readFileSync(join(ROOT, f)
     for (const it of r.items) found.push({ file: f, item: it.item, hash: it.hash, from: it.from, to: it.to, bFrom: it.bFrom, bTo: it.bTo });
   }
   if (!files.includes("engine/Cargo.toml")) return { errors: [...errors, "engine/Cargo.toml missing"], found };
-  const model = workspaceModel(files, read, premises?.verified_toolchain, premises?.external_git_sources);
+  const model = workspaceModel(files, read, premises?.verified_toolchain, premises?.external_git_sources, vendored);
   errors.push(...model.errors);
+  errors.push(...vendoredErrors(files, readBytes, vendored));
   errors.push(...overrideErrors(files, read));
   // build scripts: exactly the pinned ones, byte for byte (a build script can generate code: #234 r2 U1)
   const pinnedBuild = premises?.build_scripts ?? {};
-  const buildFiles = files.filter((f) => /^engine\/.*(^|\/)build\.rs$/.test(f));
+  // (a vendored crate's build script is held by the directory's pin)
+  const buildFiles = files.filter((f) => /^engine\/.*(^|\/)build\.rs$/.test(f) && !vendoredFile(f, vendored));
   for (const m of model.members) if (/\nbuild\s*=/.test(read(`engine/${m}/Cargo.toml`))) errors.push(`engine/${m}/Cargo.toml: a custom build = key is not modelled`);
   for (const f of buildFiles) {
     const h = createHash("sha256").update(read(f)).digest("hex");
@@ -389,7 +434,7 @@ export function check(inv, found) {
 // unsafe_code site whatever allows it, generated and expanded code included.  Each site in the repo or in a
 // build script's OUT_DIR must lie inside a pinned allowed item; registry and toolchain sources are outside
 // the boundary.  Returns { sites, errors }.
-export function compilerSites(jsonTexts, found, root = ROOT) {
+export function compilerSites(jsonTexts, found, root = ROOT, vendored = {}) {
   const errors = [], sites = [];
   const byFile = new Map();
   for (const x of found) (byFile.get(x.file) ?? byFile.set(x.file, []).get(x.file)).push(x);
@@ -403,7 +448,11 @@ export function compilerSites(jsonTexts, found, root = ROOT) {
       // a dependency compiling its own code (cargo's package_id: registry+… or git+…) is outside the boundary;
       // any report emitted while compiling a LOCAL package is ours, wherever its span points (an absolute
       // registry path there would be an external macro's expansion landing in our code: never ignored)
-      const dep = /^(registry|git|sparse)\+/.test(m.package_id ?? "");
+      const base = root.replace(/\/$/, "");
+      // (a vendored crate compiling its own code: outside the boundary, as the git dependency it replaced)
+      // (cargo's package id is a URL: a path with a space or another reserved character arrives percent-encoded)
+      const pid = (() => { try { return decodeURIComponent(m.package_id ?? ""); } catch { return m.package_id ?? ""; } })();
+      const dep = /^(registry|git|sparse)\+/.test(m.package_id ?? "") || vendoredCrates(vendored).some((c) => pid.startsWith(`path+file://${base}/${c.dir}#`));
       const sp = m.message.spans.find((s) => s.is_primary) ?? m.message.spans[0];
       if (dep) continue;
       if (!sp || !sp.file_name || !(sp.line_start > 0)) { errors.push(`an unsafe_code report in ${m.package_id ?? "a local package"} with no usable location (${m.message.message})`); continue; }
@@ -470,7 +519,10 @@ export function metadataErrors(metaText, model, premises, lockPackages, root = R
   if (a !== b) errors.push(`cargo metadata's workspace members (${a}) differ from the model's (${b})`);
   const kinds = (p) => p.targets.flatMap((t) => t.kind);
   const gitPins = new Set(Object.entries(premises?.external_git_sources ?? {}).map(([name, p]) => `${name} ${p.version} git+${p.git}?rev=${p.rev}#${p.rev}`));
-  for (const p of meta.packages) if (!ws.has(p.id) && p.source !== CRATES_IO && !gitPins.has(`${p.name} ${p.version} ${p.source}`)) errors.push(`${p.name} ${p.version}: a package from ${p.source ?? "a local path"} outside the workspace (path, git, other-registry, patch or replace: not pinned)`);
+  const base = root.replace(/\/$/, "");
+  const vCrates = vendoredCrates(premises?.vendored);
+  const vendoredPkg = (p) => !p.source && vCrates.some((c) => c.name === p.name && c.version === p.version && p.manifest_path === `${base}/${c.dir}/Cargo.toml`);
+  for (const p of meta.packages) if (!ws.has(p.id) && p.source !== CRATES_IO && !gitPins.has(`${p.name} ${p.version} ${p.source}`) && !vendoredPkg(p)) errors.push(`${p.name} ${p.version}: a package from ${p.source ?? "a local path"} outside the workspace (path, git, other-registry, patch or replace: not pinned)`);
   const pinnedPm = premises?.local_proc_macros ?? {};
   for (const p of meta.packages) if (ws.has(p.id) && kinds(p).includes("proc-macro") && !pinnedPm[`engine/${rel(p.manifest_path)}`]) errors.push(`engine/${rel(p.manifest_path)}: a local proc-macro crate not pinned (its expansions are invisible to the compiler sweep)`);
   const ext = meta.packages.filter((p) => !ws.has(p.id) && kinds(p).includes("proc-macro")).map((p) => `${p.name} ${p.version}`).sort();
@@ -486,7 +538,7 @@ export function metadataErrors(metaText, model, premises, lockPackages, root = R
   for (const p of meta.packages.filter((p) => ws.has(p.id))) {
     const me = rel(p.manifest_path);
     for (const d of p.dependencies ?? []) {
-      if (d.path !== undefined && !model.members.includes(rel(d.path + "/Cargo.toml"))) errors.push(`engine/${me}: path dependency ${d.name} at ${d.path} is not a workspace member`);
+      if (d.path !== undefined && !model.members.includes(rel(d.path + "/Cargo.toml")) && !vCrates.some((c) => c.name === d.name && d.path === `${base}/${c.dir}`)) errors.push(`engine/${me}: path dependency ${d.name} at ${d.path} is not a workspace member`);
       if ((premises?.no_ledger_dep ?? []).includes(me) && d.name === "sagebrush-ledger") errors.push(`engine/${me}: cargo resolves a sagebrush-ledger dependency (${d.kind ?? "normal"}${d.rename ? ", as " + d.rename : ""}), against the audits' premise`);
     }
   }
@@ -516,7 +568,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   };
   const compiler = arg("--compiler");
   if (compiler.length) {
-    const r = compilerSites(compiler.map((f) => readFileSync(f, "utf8")), found, ROOT);
+    const r = compilerSites(compiler.map((f) => readFileSync(f, "utf8")), found, ROOT, inv.premises?.vendored);
     all.push(...r.errors);
     if (r.sites.length === 0) all.push("the compiler sweep reported no unsafe_code site at all (a misconfigured sweep, not a clean tree)");
     console.log(`compiler sweep: ${r.sites.length} distinct sites, each checked against the pinned items`);

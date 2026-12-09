@@ -9,7 +9,7 @@
   - a half-gcd for huge gcds;
   - word-size modular arithmetic.
   
-  Our fork of dashu, `sagemathinc/dashu`, has the benchmarks against GMP (`benchmark/vs-gmp/`, `benchmark/phase0/`), and Sagebrush builds dashu from it, pinned to a reviewed commit (section 9).
+  Our fork of dashu, `sagemathinc/dashu`, has the benchmarks against GMP (`benchmark/vs-gmp/`, `benchmark/phase0/`). Since December 8, 2026, Sagebrush builds dashu from its own copy, `engine/dashu` (`engine/dashu/VENDORED.md`), taken from the fork; the fork keeps the history and the benchmarks (section 9).
 - **What we know (section 4).**
   - Natively, dashu-int is at most 4 times slower than GMP built with assembly on every operation we measured (4.0 for division at $10^6$ digits), and faster at parsing 1,000-digit decimals.
   - With our NTT, `sagebrush-bigint` reaches 4.4 times for division and 4.3 times for square root at $10^6$ digits. Our half-gcd at 8M bits is 4.9 times GMP's.
@@ -37,7 +37,7 @@ There are three integer implementations, and two boundaries between them.
    - gcds of operands of at least $2^{20}$ bits go to our half-gcd (hgcd.rs);
    - `nmod.rs` does word-size modular arithmetic: Möller-Granlund reciprocals and Shoup multiplication.
 
-   dashu comes from the fork's `sagebrush-0.6.2` branch (upstream's 0.6.2 release plus Sagebrush's reviewed changes), pinned to one full commit as a git dependency of each engine crate that uses it (`engine/bigint`, `engine/arith` and `engine/mp`). Before that it came from crates.io (dashu-int 0.6.2, dashu-base 0.6.1).
+   dashu is Sagebrush's own copy in `engine/dashu` (`engine/dashu/VENDORED.md`): the fork's `base/` and `integer/` from its `sagebrush-0.6.2` branch (upstream's 0.6.2 release plus Sagebrush's reviewed changes), copied byte for byte from commit `f88f30c1` and then ours to change, a path dependency of each engine crate that uses it (`engine/bigint`, `engine/arith` and `engine/mp`). Before December 8, 2026 it was a git dependency pinned to one fork commit, and before that it came from crates.io (dashu-int 0.6.2, dashu-base 0.6.1).
 3. **The multiprecision core** (`engine/mp`, mpmath's numbers) uses the same `sagebrush-bigint` for its mantissas.
 
 The boundaries:
@@ -367,6 +367,8 @@ Each phase is a series of small PRs that each land on their own, with tests, siz
 - in the mp core at high precision (mpmath at $10^5$ digits and beyond).
 
 ## 9. Upstream, and the cost of the fork
+
+*Superseded in part (William, December 8, 2026): dashu is vendored into `engine/dashu` and is ours to diverge from upstream; syncing is not a goal, and a monthly upstream watch ports useful changes by hand (`engine/dashu/VENDORED.md`). The rest of this section records the earlier plan.*
 
 - **Upstream** is dashu (its crates are MIT OR Apache-2.0), maintained and active: its last commits are from Oct 18 2026, and its last release is 0.6.2. Sagebrush builds from that release plus its own reviewed changes (the benchmarks, the fused multiply-add and the wasm32 multiplication tuning), on the fork's `sagebrush-0.6.2` branch. **The fork comes first** (section 11): we can't know whether upstream will merge our changes. Each change is kept upstream-shaped, so general improvements (W1's NTT, W4, W5, W6, the basecase work) can be offered upstream as PRs later, which keeps the fork's diff small.
 - **What stays in the fork:**
