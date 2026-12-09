@@ -16,7 +16,12 @@ export function isLazyLib(p) {
 // Rill start only Rill's. A family is listed here only once it has files (rill-more, rill-ggplot2, rill-dplyr and
 // rill-data join as their first files land); its files are exactly those its entries name.  Sprig's (design/sprig-mvp.md
 // §6.3) holds its start's files; sprig-more and sprig-plot join as their first files land.
-export const LAZY_FAMILIES = { "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py"], rill: ["_rill/"], sprig: ["_sprig/"] };
+export const LAZY_FAMILIES = {
+  "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py"],
+  "rill-dplyr": ["_rill/dplyr/", "_rill/tibble.py"],
+  rill: ["_rill/"],
+  sprig: ["_sprig/"],
+};
 
 /** The keyed family of library path `p`, or null (pathlib's blob, isLazyLib, is the unkeyed one). */
 export function familyOf(p) {
