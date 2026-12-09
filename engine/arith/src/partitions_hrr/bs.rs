@@ -84,9 +84,9 @@ fn exp_chunk(u: &BigInt, v: u64, s: u64, wp: u64) -> Ball {
             break rest;
         }
     };
-    let (_, q, t) = split(1, j, &|i| (u.clone(), BigInt::from(i) << v, BigInt::one()));
+    let (_, q, t) = super::timed("exp split", || split(1, j, &|i| (u.clone(), BigInt::from(i) << v, BigInt::one())));
     // 1 + T/Q
-    quotient(&(&q + &t), &q, wp).add_error(tail)
+    super::timed("exp quotient", || quotient(&(&q + &t), &q, wp)).add_error(tail)
 }
 
 /// The bit-burst chunks of an exact 0 <= f < 1 given as F / 2^w: the
@@ -125,7 +125,8 @@ pub fn exp(x: &Ball, prec: u64) -> Ball {
     let ip = ip.to_i64().expect("|x| < 2^40");
     let mut r = Ball::one();
     for (u, l, s) in chunks(&frac, w) {
-        r = r.mul(&exp_chunk(&u, l, s, wp), wp);
+        let c = super::timed(if l <= 64 { "exp chunk <=64" } else if l <= 4096 { "exp chunk <=4096" } else { "exp chunk big" }, || exp_chunk(&u, l, s, wp));
+        r = super::timed("exp chunk mul", || r.mul(&c, wp));
     }
     if !exact_cut {
         // the dropped bits of x below 2^-w: |dx| <= 2^-w, |e^(x) - e^(x - dx)| <= e^x 2^-w (1 + 2^-w)
@@ -134,8 +135,8 @@ pub fn exp(x: &Ball, prec: u64) -> Ball {
     // e^m
     if ip != 0 {
         let gw = wp + 64 - (ip.unsigned_abs()).leading_zeros() as u64;
-        let e1 = exp_chunk(&BigInt::one(), 0, 0, gw);
-        let em = e1.pow_i64(ip, gw).expect("e^m finite");
+        let e1 = super::timed("exp e", || exp_chunk(&BigInt::one(), 0, 0, gw));
+        let em = super::timed("exp e^m", || e1.pow_i64(ip, gw).expect("e^m finite"));
         r = r.mul(&em, wp);
     }
     if !rad.is_zero() {
