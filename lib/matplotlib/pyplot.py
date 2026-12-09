@@ -1394,7 +1394,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         else given(edgecolors)
     if mapped is not None:
         vals0 = np.asarray(values, dtype=float).ravel()
-        sz = None if s is None or not hasattr(s, "__len__") or len(s) != len(vals0) else list(s)
+        sz = None if s is None or not hasattr(s, "__len__") or getattr(s, "ndim", 1) == 0 or len(s) != len(vals0) \
+            else list(s)
         dropped = np.array([not plotnonfinite and not (math.isfinite(float(x)) and math.isfinite(float(y)))
                             for x, y in xy] +
                            [False] * max(0, len(vals0) - len(xy)), dtype=bool)[:len(vals0)]
@@ -2229,6 +2230,15 @@ class Axes:
         n = len(xs)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
+        if s is not None and not isinstance(s, (int, float)):
+            # (the sizes as matplotlib checks them, before anything is drawn: numbers, one per point or a single one (a
+            # one-item list, a 0-d array), which is every point's)
+            raw = s.tolist() if hasattr(s, "tolist") else s
+            raw = list(raw) if isinstance(raw, (list, tuple, range)) else [raw]
+            if len(raw) not in (1, n) or any(isinstance(v, (str, bytes)) for v in raw):
+                raise ValueError("s must be a scalar, or float array-like with the same size as x and y")
+            if len(raw) == 1 and not isinstance(raw[0], (list, tuple)):
+                s = float(raw[0])
         if marker is None:
             marker = rcParams["scatter.marker"]
         if edgecolors is not None and _unfilled(marker):

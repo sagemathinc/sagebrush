@@ -21,3 +21,31 @@ test("scatter with a negative size: made, the negative point not drawn, as matpl
   assert.equal((svg.match(/<circle [^>]*fill="#0000ff"/g) ?? []).length, 0);
   assert.doesNotMatch(svg, /="nan"/);
 });
+
+test("scatter's sizes checked as matplotlib's: one size for all, a count or strings refused, a 0-d size with mapped colors", () => {
+  // (Matplotlib 3.11.1, black-box: s=[-1] or a 0-d negative array is every point's, nothing drawn, both exports work;
+  // two sizes for three points, three for two, or numeric strings: ValueError at the call, the axes left unchanged)
+  const out = run(["-c", `import matplotlib.pyplot as plt, numpy as np, io
+def circles(fig):
+    b = io.StringIO(); fig.savefig(b, format="svg"); fig.savefig(io.BytesIO(), format="png")
+    return b.getvalue().count("<circle")
+for name, s, c in (("one negative", [-1], ["r", "b"]), ("one negative array", np.array([-1]), ["r", "b"]),
+                   ("one positive", [64], ["r", "b"]), ("0-d negative mapped", np.array(-1), [1, 2]),
+                   ("0-d mapped", np.array(9), [1, 2])):
+    fig, ax = plt.subplots()
+    p = ax.scatter([1, 10], [4, 8], s=s, c=c)
+    print(name, p.get_sizes().tolist(), circles(fig))
+for name, x, s in (("two for three", [1, 2, 3], [64, -1]), ("three for two", [1, 2], [64, -1, -2]),
+                   ("two for three positive", [1, 2, 3], [64, 9]), ("strings", [1, 2], ["64", "-1"])):
+    fig, ax = plt.subplots()
+    try:
+        ax.scatter(x, [4, 5, 6][:len(x)], s=s)
+        print(name, "made")
+    except ValueError as e:
+        print(name, e, ax.get_xlim() == (0.0, 1.0), circles(fig))
+`]);
+  assert.equal(out, "one negative [-1] 0\none negative array [-1] 0\none positive [64] 2\n0-d negative mapped [-1] 0\n"
+    + "0-d mapped [9] 2\n"
+    + ["two for three", "three for two", "two for three positive", "strings"].map((n) =>
+      `${n} s must be a scalar, or float array-like with the same size as x and y True 0\n`).join(""));
+});
