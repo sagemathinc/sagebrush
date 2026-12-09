@@ -266,6 +266,29 @@ pub fn sincos_fixed1(t: u128, et: u128, want_sin: bool) -> (u128, u128) {
     (acc as u128, eacc.saturating_add(1))
 }
 
+/// U(x) = cosh x - sinh(x)/x = sum_(j>=1) 2j x^(2j) / (2j+1)! for a
+/// fixed-point 0 <= x < 2 with error ex: (value, error) in units of 2^-126
+/// (the value is below 2).  Positive terms (no cancellation), t_1 = x^2/3,
+/// t_(j+1) = t_j x^2 / (2j (2j + 3)); after 22 terms the rest is below
+/// 2 t_23 < 2 * 4^23 * 46 / 47! < 2^-150: one unit.
+pub fn u_small(x: u128, ex: u128) -> (u128, u128) {
+    debug_assert!(x < 2 * ONE);
+    let (x2, ex2) = fmul(x, ex, x, ex);
+    let (t, et) = fmul(x2, ex2, INV[3], 1);
+    let (mut term, mut eterm) = (t, et);
+    let (mut sum, mut esum) = (t, et);
+    for j in 1..=21usize {
+        let (a, ea) = fmul(term, eterm, x2, ex2);
+        let (a, ea) = fmul(a, ea, INV[2 * j], 1);
+        let (a, ea) = fmul(a, ea, INV[2 * j + 3], 1);
+        term = a;
+        eterm = ea;
+        sum += term;
+        esum = esum.saturating_add(eterm);
+    }
+    (sum, esum.saturating_add(1))
+}
+
 /// (cos t, sin t) (both; for the tests).
 #[cfg(test)]
 pub fn sincos_fixed(t: u128, et: u128) -> ((u128, u128), (u128, u128)) {
@@ -346,6 +369,14 @@ mod tests {
                 assert!(ec < 128 && es < 128, "loose: {ec} {es}");
             }
             assert!(ev < 256, "loose: {ev}");
+            if p < 2 * q {
+                let (u, eu) = u_small(r, er);
+                let e = x.exp(300).unwrap();
+                let ei = e.recip(300).unwrap();
+                let want = e.add(&ei, 300).mul_2exp(-1).sub(&e.sub(&ei, 300).mul_2exp(-1).div(&x, 300).unwrap(), 300);
+                let w = want.to_fixed(FB as i64).unwrap().0.to_u128().unwrap();
+                assert!(u.abs_diff(w) <= eu + 1 && eu < 256, "U {p}/{q}: {} > {eu}", u.abs_diff(w));
+            }
         }
     }
 }

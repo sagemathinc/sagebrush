@@ -583,12 +583,22 @@ impl Fast {
             _ => return None,
         };
         let x = self.c.div_u64(k);
+        let xf = x.m as f64 * 2f64.powi(x.e as i32);
+        if xf < 1.9 {
+            // small x (small n, large k): U by its positive series
+            let (xv, xe) = x.to_fixed(f128::FIXED_BITS as i64)?;
+            let (uv, ue) = f128::u_small(xv, xe);
+            let mut t = f128::from_fixed(uv, ue)?.mul(self.sq[idx]).mul(self.inv_24n);
+            for &(p, q) in &f.cos {
+                t = t.mul(self.cos(p, q)?);
+            }
+            return t.mul_2exp(f.twos as i64 + 2).to_fixed(gf);
+        }
         let e = self.exp(x, false)?;
         let y = self.inv_c.mul(F::from_u64(k));
         let a = e.mul(self.one.sub(y)?);
         // U = (e^x (1 - y) + e^-x (1 + y)) / 2; for x >= 45 the second part is
         // below e^(-2x) (1 + y)/(1 - y) < 1.3 e^-90 < 2^-128 of the first: one unit
-        let xf = x.m as f64 * 2f64.powi(x.e as i32);
         let u = if xf >= 45.5 {
             F { err: a.err.saturating_add(1), ..a }
         } else {
