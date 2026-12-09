@@ -2573,8 +2573,52 @@ def prime_pi(x):
 
         sage: prime_pi(100), prime_pi(10^6)
         (25, 78498)
+        sage: prime_pi(10^12)
+        37607912018
+        sage: [prime_pi(n) for n in (0, 1, 2, 999, 1000, 1001, 7919, 7920, 1000.5)]
+        [0, 0, 1, 168, 168, 168, 1000, 1000, 168]
+        sage: prime_pi(10^14)  # long time
+        3204941750802
     """
-    return len(prime_range(int(x) + 1))
+    n = int(x)
+    # (from _PRIME_PI_ENGINE_MIN to 10^16: engine/primes prime_pi.rs, the
+    # Meissel-Lehmer-Lagarias-Miller-Odlyzko count, polling Stop, its sieve
+    # and tables admitted first; below, and past its range, the sieve)
+    if _PRIME_PI_ENGINE_MIN <= n <= _PRIME_PI_ENGINE_MAX:
+        need = _prime_pi_engine_bytes(n)
+        cap = _prime_cells()
+        if need > cap:
+            import _capacity
+            e = MemoryError("prime_pi(%d) is not supported in Sagebrush: its tables need about %d bytes, more "
+                            "than the %d its heap allows" % (n, need, cap))
+            e.need_bytes, e.limit_bytes, e.capacity = need, cap, _capacity.capacity()
+            raise e
+        from _sagebrush_lib._engine import call
+        return int(call("prime_pi", x=str(n)))
+    return len(prime_range(n + 1))
+
+
+# (prime_pi's engine range: from 1000, where the engine is already 2.5x the
+# sieve (audit engine-bypass-A #3), to the engine's 10^16)
+_PRIME_PI_ENGINE_MIN, _PRIME_PI_ENGINE_MAX = 1000, 10**16
+
+
+def _prime_pi_engine_bytes(n):
+    """An upper bound for the memory engine/primes prime_pi(n) holds: the
+    sieve (a bit per odd number) and the u32 primes up to m = max(sqrt n, y)
+    (at most 1.26 m / log m of them, Rosser and Schoenfeld), the Moebius and
+    least-prime-factor tables up to y (5 bytes each), and a segment, with
+    y = alpha n^(1/3) as prime_pi.rs chooses it."""
+    r = _math.isqrt(n)
+    c = round(n ** (1 / 3))
+    while c ** 3 > n:
+        c -= 1
+    while (c + 1) ** 3 <= n:
+        c += 1
+    alpha = max(_math.log10(n) ** 2 / 24, 1.0)
+    y = min(max(int(alpha * c), c), r)
+    m = max(r, y)
+    return m // 16 + 4 * (int(1.26 * m / _math.log(m)) + 1) + 5 * (y + 1) + (1 << 21)
 
 
 # (Sage's prime_pi.plot, from a lazy module)
