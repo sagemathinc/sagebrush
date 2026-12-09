@@ -119,6 +119,51 @@ def summary(o):
     return s if enc(s) <= GATEWAY_LIMITS["summary"] else frame_text({"status": str(o["status"])[:32]})
 
 
+EVALUE_MAX = 4096  # (sagebrush.remote.child's: an error's evalue as a stream event carries it)
+KIND_KEYS = ("exception", "result", "mark")  # (an event's kind: what _output_kind adds to its base fields)
+# (a run's retained kind bytes are at most its retained charged bytes plus this: one error's ename and evalue at
+#  their largest encoding (6 bytes a code point, a JSON escape), whose chunk may precede the text that holds them, and
+#  1 KiB; so at most runEventBytes + KIND_SLACK a run, whatever its kernel sends)
+KIND_SLACK = 6 * (EVALUE_MAX + 64) + 1024
+# (a display's metadata (jupyter_child.py: at most its METADATA_MAX each) is charged to no retention either, so the
+# same output is evicted at the same point as without it; a run keeps at most this much of it, an event past it
+# going on without its metadata)
+META_KEY = "metadata"
+RUN_METADATA_MAX = 256 * 1024
+
+
+def _charge(e):
+    """An event's (charged, kind, metadata) encoded bytes: retention charges its base fields only, as before kinds and
+    metadata were said, so the same output is evicted at the same point; its kind's bytes and its metadata's are
+    bounded apart (Gateway._emit)."""
+    m = 0
+    if META_KEY in e:
+        rest = {k: v for k, v in e.items() if k != META_KEY}
+        m = enc(e) - enc(rest)
+        e = rest
+    if not any(k in e for k in KIND_KEYS):
+        return enc(e), 0, m
+    n = enc({k: v for k, v in e.items() if k not in KIND_KEYS})
+    return n, enc(e) - n, m
+
+
+def _output_kind(m):
+    """A child's chunk's kind, for its stream event: the run's error ({exception: {ename, evalue}, mark}) or its value
+    ({result: true, mark}), as src/local-gateway.ts passes them on; anything malformed is dropped (the text stays)."""
+    mark = m.get("mark")
+    mark = mark if isinstance(mark, int) and not isinstance(mark, bool) and 0 < mark < 2 ** 53 else None
+    x = m.get("exception")
+    if isinstance(x, dict) and isinstance(x.get("ename"), str) and isinstance(x.get("evalue"), str):
+        k = {"exception": {"ename": x["ename"][:64], "evalue": x["evalue"][:EVALUE_MAX]}}
+    elif m.get("result") is True:
+        k = {"result": True}
+    else:
+        return {}
+    if mark is not None:
+        k["mark"] = mark
+    return k
+
+
 # ---- the kernel, behind a port (tests inject a scripted one that speaks the same messages)
 
 class ChildPort:
@@ -346,6 +391,9 @@ class Run:
         self.request, self.digest = request, digest
         self.wave, self.payload = wave, payload
         self.events, self.event_bytes = [], 0
+        self.kind_bytes = 0  # (the retained events' uncharged kind bytes: at most event_bytes + KIND_SLACK)
+        self.meta_bytes = 0  # (the retained events' uncharged metadata bytes: at most RUN_METADATA_MAX)
+        self.error_marks = set()  # (marks whose error has said its evalue: later chunks of one say "")
         self.first_seq, self.next_seq = 1, 1
         self.outcome = None
         self.tomb = False
@@ -841,9 +889,12 @@ class Gateway:
             if m.get("start"):
                 return on_event({"type": "start"})
             if isinstance(m.get("stream"), str):
-                return on_event({"type": "stream", "name": "stderr" if m["stream"] == "stderr" else "stdout", "text": str(m.get("out", ""))})
+                return on_event({"type": "stream", "name": "stderr" if m["stream"] == "stderr" else "stdout", "text": str(m.get("out", "")),
+                                 **_output_kind(m)})
             if "display" in m:
-                return on_event({"type": "display", "data": m["display"]})
+                return on_event({"type": "display", "data": m["display"],
+                                 **({"metadata": m["metadata"]} if isinstance(m.get("metadata"), dict) and m["metadata"] else {}),
+                                 **({"result": True} if m.get("result") is True else {})})
             if m.get("done"):
                 self.worker_runs.pop(wid, None)  # (resolved just below: not dropped)
                 ms = m.get("ms") if isinstance(m.get("ms"), (int, float)) and not isinstance(m.get("ms"), bool) else 0
@@ -955,9 +1006,23 @@ class Gateway:
     def _emit(self, b, run, ev):
         e = {"seq": run.next_seq, **ev}
         run.next_seq += 1
-        n = enc(e)
+        x = e.get("exception")
+        if x is not None and "mark" in e:  # (one evalue per error, whatever the child sends: its first chunk's)
+            if e["mark"] in run.error_marks:
+                e["exception"] = {**x, "evalue": ""}
+            elif len(run.error_marks) < GATEWAY_LIMITS["eventsPerRun"]:
+                run.error_marks.add(e["mark"])
+        n, kb, mb = _charge(e)
+        if kb and run.kind_bytes + kb > run.event_bytes + n + KIND_SLACK:
+            # (a kind bigger than the run's charged output allows: the event goes on without it, its text kept)
+            e, kb = {k: v for k, v in e.items() if k not in KIND_KEYS}, 0
+        if mb and run.meta_bytes + mb > RUN_METADATA_MAX:
+            # (past the run's metadata: the display goes on without its metadata, its bundle kept)
+            e, mb = {k: v for k, v in e.items() if k != META_KEY}, 0
         run.events.append(e)
         run.event_bytes += n
+        run.kind_bytes += kb
+        run.meta_bytes += mb
         b.event_bytes += n
         while len(run.events) > GATEWAY_LIMITS["eventsPerRun"] or run.event_bytes > GATEWAY_LIMITS["runEventBytes"]:
             self._drop_oldest(b, run)
@@ -973,10 +1038,21 @@ class Gateway:
 
     def _drop_oldest(self, b, run):
         e = run.events.pop(0)
-        n = enc(e)
+        n, kb, mb = _charge(e)
         run.event_bytes -= n
+        run.kind_bytes -= kb
+        run.meta_bytes -= mb
         b.event_bytes -= n
         run.first_seq = e["seq"] + 1
+        # (the kind bound kept as charged bytes go: the oldest retained kinds dropped first, their text kept)
+        i = 0
+        while run.kind_bytes > run.event_bytes + KIND_SLACK and i < len(run.events):
+            x = run.events[i]
+            n2, k2, _ = _charge(x)
+            if k2:
+                run.events[i] = {k: v for k, v in x.items() if k not in KIND_KEYS}
+                run.kind_bytes -= k2
+            i += 1
 
     def _subscribe(self, req, run, after):
         c = req.conn
@@ -1071,6 +1147,9 @@ class Gateway:
         b.event_bytes -= r.event_bytes
         r.events = []
         r.event_bytes = 0
+        r.kind_bytes = 0
+        r.meta_bytes = 0
+        r.error_marks = set()
         r.first_seq = r.next_seq
         before = r.record_bytes
         r.record_bytes = self._record_size(r)

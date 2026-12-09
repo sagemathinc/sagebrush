@@ -29,6 +29,9 @@
 //   - Output names (setShown): a cell reading `_`, `__` or `___` runs after
 //     the 1st, 2nd or 3rd nearest cell above it (page order) that showed a
 //     value in its last run: the value the name has in a reactive notebook.
+//     And, in order() only (no edge: nothing cancelled or brought in by it),
+//     after the cells above it in the same run not run yet (markRan) that may
+//     show one (their analysis's mayShow): the first run of a notebook.
 //   - A cycle error goes to every cell in a strongly connected component:
 //     every cell on a cycle.  marimo records, for each edge added, one path
 //     closing a cycle, and so misses some cells (in 70 of the oracle's 3,198
@@ -145,6 +148,8 @@ export interface AnalysisView {
   readonly imports?: MapView<string, string>;
   readonly unbinds?: SetView<string>;
   readonly outputs?: SetView<string>;
+  readonly mayShow?: boolean;
+  readonly injects?: SetView<string>;
 }
 const analysisViews = new WeakSet<object>();
 /** A private, read-only copy of an analysis (one already made is itself). */
@@ -158,6 +163,8 @@ export function analysisView(a: CellAnalysis | AnalysisView): AnalysisView {
     ...(a.imports ? { imports: new MapView<string, string>(a.imports) } : {}),
     ...(a.unbinds ? { unbinds: new SetView(a.unbinds) } : {}),
     ...(a.outputs ? { outputs: new SetView(a.outputs) } : {}),
+    ...(a.mayShow !== undefined ? { mayShow: a.mayShow } : {}),
+    ...(a.injects ? { injects: new SetView(a.injects) } : {}),
   });
   analysisViews.add(v);
   return v;
@@ -198,6 +205,8 @@ export class NotebookGraph {
   private files = new Map<string, { reads: string[]; writes: string[] }>();
   /** the cells that showed a value in their last run (setShown) */
   private shown: ReadonlySet<string> = new Set<string>();
+  // (the cells that have run: order())
+  private ranCells = new Set<string>();
   // each reader of an output name: the cells its names come from ("_=c0 ___=c2", one empty when there's none)
   private providers: ReadonlyMap<string, string> = new Map<string, string>();
   // (from the last build(): the cells in page order, and the places of those reading an output name)
@@ -317,8 +326,30 @@ export class NotebookGraph {
       childrenOf.get(p)!.add(c);
       parentsOf.get(c)!.add(p);
     };
+    // (ours: a name only Sage's var() or function() binds in a cell (its analysis's injects) is a soft definition:
+    // with at most one ordinary definition beside it, nothing conflicts, and each reader takes the name from the
+    // nearest definer above it on the page, as running the cells in page order rebinds it each time (none above:
+    // from the ordinary one, else from all); beside two ordinary ones, it yields to them)
+    const soft = (d: string, name: string) => !!this.nodes.get(d)!.analysis?.injects?.has(name);
+    const page = new Map(ids.map((id, i) => [id, i]));
+    const nearest = new Set<string>();
+    if (!this.strict) for (const [name, ds] of definers) {
+      if (!ds.some((d) => soft(d, name))) continue;
+      const hard = ds.filter((d) => !soft(d, name));
+      if (hard.length > 1) definers.set(name, hard);
+      else nearest.add(name);
+    }
     for (const [name, ds] of definers) {
       const rs = readers.get(name);
+      if (nearest.has(name)) {
+        for (const r of rs ?? []) {
+          let best: string | undefined;
+          for (const d of ds) if (d !== r && page.get(d)! < page.get(r)! && (best === undefined || page.get(d)! > page.get(best)!)) best = d;
+          const hard = ds.filter((d) => !soft(d, name) && d !== r);
+          for (const d of best !== undefined ? [best] : hard.length ? hard : ds) edge(d, r);
+        }
+        continue;
+      }
       // (ours: the same import in several cells defines the same thing)
       const what = ds.map((d) => this.nodes.get(d)!.analysis?.imports?.get(name));
       const sameImport = !this.strict && what[0] !== undefined && what.every((w) => w === what[0]);
@@ -507,6 +538,25 @@ export class NotebookGraph {
     const page = new Map(this.ids.map((id, i) => [id, i]));
     const degree = new Map<string, number>();
     for (const id of set) degree.set(id, [...this.parents(id)].filter((p) => set.has(p)).length);
+    // (an output names' reader waits, in this order only, for the cells above it here not run yet that may show a
+    //  value, except its own descendants: holds counts them, holding lists the readers each holds)
+    const holds = new Map<string, number>(), holding = new Map<string, string[]>();
+    // (none when strict: marimo has no output names)
+    const may = this.strict ? [] : [...set].filter((id) => !this.ranCells.has(id) && this.nodes.get(id)?.analysis?.mayShow).sort((a, b) => page.get(a)! - page.get(b)!);
+    if (may.length) {
+      for (const r of set) {
+        if (!this.nodes.get(r)?.analysis?.outputs?.size) continue;
+        let below: Set<string> | null = null;
+        for (const h of may) {
+          if (page.get(h)! >= page.get(r)!) break;
+          below ??= this.closure([r]);
+          if (below.has(h)) continue;
+          holds.set(r, (holds.get(r) ?? 0) + 1);
+          (holding.get(h) ?? holding.set(h, []).get(h)!).push(r);
+        }
+      }
+    }
+    const ready = (id: string) => degree.get(id) === 0 && !holds.get(id);
     // a binary heap on page position
     const heap: string[] = [];
     const less = (a: string, b: string) => page.get(a)! < page.get(b)!;
@@ -537,19 +587,41 @@ export class NotebookGraph {
       }
       return top;
     };
-    for (const id of set) if (degree.get(id) === 0) pushHeap(id);
-    const out: string[] = [];
-    while (heap.length) {
-      const id = popHeap();
-      out.push(id);
-      for (const c of this.children(id)) {
-        if (!set.has(c)) continue;
-        const d = degree.get(c)! - 1;
-        degree.set(c, d);
-        if (d === 0) pushHeap(c);
+    for (const id of set) if (ready(id)) pushHeap(id);
+    const out: string[] = [], placed = new Set<string>();
+    for (;;) {
+      while (heap.length) {
+        const id = popHeap();
+        out.push(id);
+        placed.add(id);
+        for (const c of this.children(id)) {
+          if (!set.has(c)) continue;
+          degree.set(c, degree.get(c)! - 1);
+          if (ready(c)) pushHeap(c);
+        }
+        for (const r of holding.get(id) ?? []) {
+          holds.set(r, holds.get(r)! - 1);
+          if (ready(r)) pushHeap(r);
+        }
       }
+      // (holds that, with the edges, close a circle: the first such reader on the page goes)
+      let next: string | undefined;
+      for (const id of set) if (!placed.has(id) && degree.get(id) === 0 && (next === undefined || page.get(id)! < page.get(next)!)) next = id;
+      if (next === undefined) break;
+      holds.set(next, 0);
+      pushHeap(next);
     }
     return out;
+  }
+
+  /** That a cell has run (its showing a value is known now: order()'s holds no longer wait for it). */
+  markRan(id: string): void {
+    this.ranCells.add(id);
+  }
+
+  /** That a cell's code changed: whether it shows a value is unknown again, as before it first ran. */
+  forgetRan(id: string): void {
+    this.ranCells.delete(id);
   }
 }
 

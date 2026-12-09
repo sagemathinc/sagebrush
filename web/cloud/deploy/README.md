@@ -29,9 +29,11 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
 ## The rules (dev-auto-deploy r3)
 
 - **One switch.** `web/cloud/deploy/auto-dev.config.json` at master's head: `{"enabled": true}` turns on the scheduled
-  deploy.  Anything else is off.  The workflow's schedule is on exactly when the switch is (`check-workflow.mjs`
-  holds the two together): turning it on is one reviewed change of both.  Off, a person's dispatch (mode `deploy`)
-  still deploys.
+  deploy.  Anything else is off.  The schedule is `cloud-dev-tick.yml`'s, on exactly when the switch is
+  (`check-workflow.mjs` holds the two together): turning it on is one reviewed change of both.  Every 15 minutes the
+  tick dispatches `cloud-dev.yml` (mode `deploy`, `tick` true, decided as a schedule event) only when no run of it is
+  queued or running, so a tick never cancels a person's dispatch waiting for the lock.  Off, a person's dispatch
+  (mode `deploy`) still deploys.
 - **The candidate.** Master's head M, once its push run of `ci` is green on its first attempt, with the hosted
   jobs and the lti jobs among them (`plan.mjs`, read from the API, never from an event's payload), and its wasm pins
   its own build.
@@ -46,12 +48,45 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
 - **The outcome is read back, never assumed.** On any failure or cancellation after `cf deploy`, `dev-state.mjs
   recover` rolls back only this run's own version, verifies the restore, and halts the automation until a person
   clears it (dispatch mode `deploy` with `resume`, after reading the open issue labelled `auto-dev`).
+- **Adopting a failed rollback.** When this workflow's own deploy landed and its rollback failed, DEV serves that run's
+  version and every later prior-state check stops.  After reading the issue, a person dispatches mode `deploy` with
+  `resume` and `adopt_run` set to that run's id.  This changes only the prior-state identity check.  Every gate (the
+  candidate, drift, sync with its probe and canary, D1, history, the order) is still measured from the real baseline.
+  One addition: D1's inventory is the baseline's plus the files the adopted run acknowledged as applied, since DEV's
+  D1 has them.  They are the migration files at the adopted run's commit: its deploy passed the D1 gate against the
+  same baseline with exactly those.  That commit is pinned first to the one DEV serves.  The run's attempt and failure
+  records must name the same commit, as both cloud and core.  It must be on master's first-parent line, where each n
+  names one commit, and be the run's own commit or a first-parent ancestor of it.  A migration file of that inventory
+  removed or changed since is `gone` and stops.  One still there needs no acknowledgment again, and the success
+  record's `migrations_applied` holds it.  The deploy also never goes
+  below the adopted run's n, which DEV serves.  The adopted run is identified only from the workflow bot's own records
+  (`gates.mjs`, `adoptionOf`).  Its attempt must be the newest after the baseline.  A failure record of the run after
+  that attempt must say deployed true, outcome `rollback failed` or `restore check failed`.  Its n is derived from its
+  commit.  The version it deployed always comes from the run itself (`plan.mjs`, `runVersion`).  The run must be this
+  repository's `cloud-dev.yml` on master: a dispatch or the schedule, at a commit on master's first-parent line.  A
+  ref named `master` alone isn't enough, since a tag can have that name.  The run must have exactly one deploy job.
+  That job's log must hold exactly one `after: ... deployed true` line, and cf's one Current Version ID must be the
+  same version.  The record's `deployed_version`,
+  when present, must also be that version.  The record alone is never enough, since every workflow here writes
+  records as the same bot.  `dev-state.mjs prior` then requires the live version to be exactly that version, serving
+  that n and a stamp with that core.  A deployment carrying the run's message must be the same version.  Otherwise it
+  refuses, as always.  The deploy's success record notes `adopted_run` (read by nothing) and is the next baseline as
+  any other.  The schedule never adopts.  Known limits, each a person's call: a retry after a newer attempt that
+  failed before uploading (the adopted run is then not the newest attempt, and is refused), and an upload that is
+  visible only during recovery (no `after:` line names it, so it isn't identified).
 - **The files Worker's key, every deploy.** After the smoke checks, `token-check.mjs --files-only` signs a URL for a
   random object with DEV's `SYNC_URL_KEY`. The files Worker must answer "not found" (the signature was accepted) and
   must refuse the same URL with a broken signature. The `token-check` dispatch runs the same check.
-- **D1 stays manual.** A new migration file stops the cycle.  Apply it to DEV by hand, then dispatch mode `deploy`
-  with `migrations_applied` set to exactly those files: `[{"name": "<full path>", "sha256": "<hex>"}]`.  A changed
-  or removed file is never acknowledged.
+- **D1, a person's OK per file.** A new migration file stops the cycle.  Dispatch mode `deploy` with
+  `migrations_applied` set to exactly those files: `[{"name": "<full path>", "sha256": "<hex>"}]`.  The deploy job
+  then applies them (`d1-migrate.mjs --mode dev`, after the attempt record and before cf deploy, with the DEV Worker
+  token): each sha256 must be the file's own at M; every file DEV's pending list holds must be named (one applied by
+  hand already isn't pending), or the step stops before applying anything; apply runs on a dir holding only the
+  named files (cf can't apply anything else); after the apply the pending list must be `[]`.  With nothing named (a scheduled deploy, or `migrations_applied` empty or `[]`) the step does nothing: no cf
+  call and no token use, since plan's D1 gate already stops a deploy when new migration files arrived unnamed.  The
+  databases come from `web/cloud/site/cloudflare.config.ts`: the share database (web/share's and web/cloud/share's
+  migrations, merged into one flat dir) and the fleet database once its id is set.  A changed or removed file is
+  never acknowledged.
 - **Drift.** A change since the baseline to what shapes a deploy stops the cycle for a person: the deploy machinery,
   the workflows, CODEOWNERS, any cloudflare.config.ts, migrations or lockfile, the keys Worker (`web/cloud/keys`) and
   the site side of the signer (`web/cloud/site/src/{index,prod,dev}.ts`, `web/cloud/share/signer.ts`) (`gates.mjs`,
@@ -69,6 +104,20 @@ baseline.  A stop is recorded as a failure and never becomes a baseline.  `prod-
   engine already published for PROD.  It deploys in Environment `prod` (William the required reviewer) and checks that
   PROD serves the artifact's n and stamp.  There is no automatic rollback: a failure is recorded and noted, and
   William decides.
+- **PROD's D1.** Before the Workers, the deploy job applies PROD's D1 migrations (`d1-migrate.mjs --mode prod`, the
+  same script DEV's deploy runs), with its own secret `CF_PROD_D1_TOKEN`: D1 edit (account-scoped: Cloudflare can't
+  narrow D1 tokens per database); used only by this step, for PROD's ids read from cloudflare.config.ts, and scanned
+  for in cf's stdout and stderr before either is printed.  The dispatch input `migrations` names the
+  files: `[{"name": "<full path>", "sha256": "<hex>"}]`; William's approval of the run is his OK of each.  Empty (`""`
+  or `[]`): the step does nothing, no cf call and no use of the token, and PROD's D1 isn't checked at all (decided in
+  the shell before any node call, so a commit from before `d1-migrate.mjs` still promotes; with files named such a
+  commit is refused).  Every database's pending list is checked before any is applied.  Whenever
+  files are named the pending-set check runs and fails closed: each sha256 must be the file's own at the commit;
+  PROD's pending list must be exactly the named files, or nothing is applied and nothing deployed; apply runs on a
+  dir holding only the named files of that database (cf can't apply anything else), and not at all on a database
+  with none named; after the apply the list must be `[]`.  The list is read from cf's stdout only, and only when
+  exactly one JSON list is in it (cf's `d1 migrations list` has no JSON output flag).  The fleet database is migrated once `FLEET_DB_ID.prod` is set; until then a named fleet file is
+  refused.
 
 ## The keys Worker
 

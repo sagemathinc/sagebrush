@@ -15,6 +15,11 @@ import itertools as _itertools
 import _numpy as _np
 from _numpy import ndarray, dtype
 from _pyjs_types import stands_for_c as _stands_for_c
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
 from numpy import exceptions  # noqa: E402
 from numpy.exceptions import AxisError as _AxisError
 _dtype_of = dtype  # (the class, where a parameter is named dtype)
@@ -238,6 +243,111 @@ class float64(float, floating):
         return float.is_integer(self)
 
 
+# (float64's arithmetic and comparisons with a float64, a Python float or a Python int of at most 2**53 in magnitude,
+# the operands of a course right-hand side: the builtin float operation is NumPy's there (IEEE double, the same
+# result bit for bit; an int that size converts exactly), without the ufunc machinery, #4191. Division only by a
+# nonzero, and a non-finite result takes the ufunc too (NumPy's inf or nan and its warning come from it); //, %, **
+# and the rest keep the ufunc.)
+_F = float
+_FMAX = 1.7976931348623157e308
+_f64new = float.__new__
+_fabs, _fle = _F.__abs__, _F.__le__
+
+
+def _fin(v, _fle=_fle, _fabs=_fabs, _FMAX=_FMAX):
+    # (finite, tested without making a NaN or an infinity: none is computed on this path, as a NaN made here can
+    # change the bits a later NaN result gets)
+    return _fle(_fabs(v), _FMAX)
+
+
+def _f64_fast(op, rop, _cls=float64, _F=_F, _f64new=_f64new, _fin=_fin, _FMAX=_FMAX):
+    fwd = getattr(_F, op)
+    slow, rslow = float64.__dict__[op], float64.__dict__[rop]
+
+    def f(self, other):
+        t = type(other)
+        if (t is _cls or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                type(self) is _cls and _fin(self) and (t is int or _fin(other)):
+            v = fwd(self, other)
+            if -_FMAX <= v <= _FMAX:
+                return _f64new(_cls, v)
+        return slow(self, other)
+
+    def r(self, other):
+        t = type(other)
+        if type(self) is _cls and (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                _fin(self) and (t is int or _fin(other)):
+            v = fwd(_F(other), self)
+            if -_FMAX <= v <= _FMAX:
+                return _f64new(_cls, v)
+        return rslow(self, other)
+    f.__name__, r.__name__ = op, rop
+    return f, r
+
+
+for _op in ("add", "sub", "mul"):
+    _fw, _rv = _f64_fast("__%s__" % _op, "__r%s__" % _op)
+    setattr(float64, "__%s__" % _op, _fw)
+    setattr(float64, "__r%s__" % _op, _rv)
+
+
+def _f64_truediv_fast(_cls=float64, _F=_F, _f64new=_f64new, _fin=_fin, _FMAX=_FMAX):
+    slow, rslow = float64.__dict__["__truediv__"], float64.__dict__["__rtruediv__"]
+    div = _F.__truediv__
+
+    def f(self, other):
+        t = type(other)
+        if (t is _cls or t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                (other != 0 if t is int else _F.__ne__(other, 0.0) and _fin(other)) and type(self) is _cls and \
+                _fin(self):
+            v = div(self, other)
+            if -_FMAX <= v <= _FMAX:
+                return _f64new(_cls, v)
+        return slow(self, other)
+
+    def r(self, other):
+        t = type(other)
+        if type(self) is _cls and (t is _F or (t is int and -9007199254740992 <= other <= 9007199254740992)) and \
+                _F.__ne__(self, 0.0) and _fin(self) and (t is int or _fin(other)):
+            v = div(_F(other), self)
+            if -_FMAX <= v <= _FMAX:
+                return _f64new(_cls, v)
+        return rslow(self, other)
+    f.__name__, r.__name__ = "__truediv__", "__rtruediv__"
+    return f, r
+
+
+float64.__truediv__, float64.__rtruediv__ = _f64_truediv_fast()
+
+
+def _f64_cmp_fast(op, _t, _f, _cls=float64, _F=_F):
+    fwd = getattr(_F, op)
+    slow = float64.__dict__[op]
+
+    def f(self, other):
+        t = type(other)
+        if type(self) is _cls and (t is _cls or t is _F or
+                                      (t is int and -9007199254740992 <= other <= 9007199254740992)):
+            return _t if fwd(self, other) else _f
+        return slow(self, other)
+    f.__name__ = op
+    return f
+
+
+
+
+def _f64_unop(fast, slow, _cls=float64, _F=_F, _f64new=_f64new):
+    def f(self):
+        # (a NaN keeps the ufunc's path: its sign bit as NumPy sets it)
+        return _f64new(_cls, fast(self)) if type(self) is _cls and _F.__eq__(self, self) else slow(self)
+    f.__name__ = slow.__name__
+    return f
+
+
+float64.__neg__ = _f64_unop(_F.__neg__, float64.__dict__["__neg__"])
+float64.__abs__ = _f64_unop(_F.__abs__, float64.__dict__["__abs__"])
+
+
 def _f32(v):
     return _np.array([float(v)], "float32").item()
 
@@ -250,6 +360,10 @@ class float32(float, floating):
     def __new__(cls, v=0.0):
         if isinstance(v, (list, tuple, ndarray)):
             return asarray(v, float32)
+        if cls is float32 and isinstance(v, float32) and float.__ne__(v, v):
+            # (a NaN keeps its bits, as NumPy's: through an array, which holds them; float's own comparison, not one
+            # a subclass defines, and a subclass of float32 made as before)
+            return asarray(v, float32)[()]
         return float.__new__(cls, _f32(v))
 
     def __repr__(self):
@@ -503,9 +617,16 @@ class iinfo:
         return "iinfo(min=%d, max=%d, dtype=%s)" % (self.min, self.max, self.dtype)
 
 
+_SUBDTYPE_KINDS = []
+
+
 def issubdtype(arg1, arg2):
-    kinds = {number: "biufc", integer: "iu", signedinteger: "i", unsignedinteger: "u", inexact: "fc",
-             floating: "f", complexfloating: "c", generic: "biufcU", bool_: "b", flexible: "U", character: "U", str_: "U"}
+    # (the table made once, at the first call, when every name in it is bound)
+    if not _SUBDTYPE_KINDS:
+        _SUBDTYPE_KINDS.append({number: "biufc", integer: "iu", signedinteger: "i", unsignedinteger: "u",
+                                inexact: "fc", floating: "f", complexfloating: "c", generic: "biufcU", bool_: "b",
+                                flexible: "U", character: "U", str_: "U"})
+    kinds = _SUBDTYPE_KINDS[0]
     k = dtype(arg1).kind
     if arg2 in kinds:
         return k in kinds[arg2]
@@ -644,6 +765,12 @@ def arange(start, stop=None, step=None, dtype=None, *, like=None):
 
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
     a = _np.linspace(start, stop, num, endpoint, dtype)
+    # (as NumPy's: an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move
+    # that leaves the layout as it was, the samples' own axis by another name, keeps the array its own, not a view)
+    if axis != 0:
+        moved = moveaxis(a, 0, axis)
+        if moved.shape != a.shape or moved.strides != a.strides:
+            a = moved
     if retstep:
         div = (num - 1) if endpoint else num
         return a, ((stop - start) / div if div > 0 else nan)
@@ -1089,11 +1216,19 @@ class ufunc:
         self.nout = 1
         self._op = op or name
         self.identity = identity
+        # (a call with only its operands goes straight to the loop: what __call__ does first then is a no-op for it,
+        # but for the ops _bool_loop changes, #4191)
+        self._plain = self._op not in ("square", "conjugate", "positive", "sign", "left_shift", "right_shift",
+                                       "floor_divide", "remainder")
 
     def __repr__(self):
         return "<ufunc '%s'>" % self.__name__
 
     def __call__(self, *args, out=None, dtype=None, where=True, casting="same_kind", **kw):
+        if (out is None and dtype is None and where is True and type(casting) is str and str.__eq__(casting, "same_kind")
+                and not kw and self._plain
+                and len(args) == self.nin):
+            return self._apply(args)
         if len(args) != self.nin:
             if len(args) == self.nin + 1 and out is None:
                 out = args[-1]
@@ -2041,6 +2176,8 @@ def _axes(a, axis):
     # (an axis named twice is left for the reduction itself to refuse, with NumPy's message)
     if axis is None:
         return tuple(range(a.ndim))
+    if type(axis) is int and -a.ndim <= axis < a.ndim:
+        return (axis % a.ndim,)  # (the common case: one int axis in bounds)
     if isinstance(axis, list):
         _refuse_list_axis(axis)
     from _operator import index
@@ -2138,6 +2275,8 @@ def _where_once(where):
 
 
 def _count(a, axis):
+    if axis is None:
+        return a.size
     n = 1
     for ax in _axes(a, axis):
         n *= a.shape[ax]
@@ -2385,6 +2524,10 @@ def _divided(r, n):
     if isinstance(r, ndarray):
         r[...] = r / n
         return r
+    if type(r) is float64 and type(n) is int and n:
+        # (a float64 sum by a nonzero int count: the double quotient itself, as NumPy's loop gives it; any other
+        # divisor (an array of counts, a ddof-derived number) takes the general path)
+        return float64(float.__truediv__(r, n))
     # (converted as an array cast converts: a NaN quotient (an empty slice's) into an integer dtype is NumPy's value)
     return asarray(r / n).astype(r.dtype)[()]
 
@@ -2903,6 +3046,11 @@ def nanargmin(a, axis=None):
 def median(a, axis=None, out=None, overwrite_input=False, keepdims=False):
     # (as NumPy's _median: the mean of the middle element, or of the two middle ones, so an integer array gives
     # float64 and a float array keeps its type; a NaN in a slice makes its median NaN)
+    # (a whole float64 or integer ndarray: one runtime call, the same value; None where the general path answers)
+    if axis is None and out is None and not keepdims and type(a) is ndarray:
+        r = _np.median_flat(a)
+        if r is not None:
+            return r
     a = asarray(a)
     if axis is not None:
         # (read once, as NumPy's _ureduce reads it: an iterator is used up by the reading)
@@ -3456,6 +3604,140 @@ def concatenate(arrays, axis=0, out=None, dtype=None):
 concat = concatenate
 
 
+def _r_linspace(start, stop, num):
+    """np.r_'s num points from start to stop inclusive, computed as NumPy 2.5.1's linspace computes them, in the
+    endpoints' own float dtype (result_type(start, stop, float)): delta = stop - start, the points
+    arange(num) * (delta / (num - 1)) + start, the last one stop (float32 endpoints: float32 arithmetic throughout,
+    so the points and an overflow, [nan, inf, stop], are NumPy's).  Ported from NumPy 2.5.1
+    (numpy/_core/function_base.py, linspace), BSD 3-Clause."""
+    dt = result_type(start, stop, float(num))
+    s = asarray(start, dtype=dt)
+    e = asarray(stop, dtype=dt)
+    with errstate(over="ignore", invalid="ignore"):
+        delta = e - s
+        y = arange(0, num, dtype=dt)
+        div = num - 1
+        if div > 0:
+            step = delta / div
+            if step == 0:
+                y = y / div
+                y = y * delta
+            else:
+                y = y * step
+        else:
+            y = y * delta
+        y = y + s
+    if num > 1:
+        y[-1] = e
+    return y
+
+
+class _AxisConcatenator:
+    """Translates slice objects to concatenation along an axis: the class of
+    np.r_ and np.c_.  Ported from NumPy 2.5.1's lib/_index_tricks_impl.py
+    (AxisConcatenator), BSD-3-Clause; NOTICE.md.  The 'r' and 'c' directives
+    and a string expression make an np.matrix, which Sagebrush does not have:
+    they raise NotImplementedError."""
+    __slots__ = ("axis", "matrix", "ndmin", "trans1d")
+
+    def __init__(self, axis=0, matrix=False, ndmin=1, trans1d=-1):
+        self.axis, self.matrix, self.trans1d, self.ndmin = axis, matrix, trans1d, ndmin
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            raise NotImplementedError("np.r_ of a string expression makes an np.matrix, which is not in Sagebrush")
+        if not isinstance(key, tuple):
+            key = (key,)
+        trans1d, ndmin, axis = self.trans1d, self.ndmin, self.axis
+        objs, result_type_objs = [], []
+        for k, item in enumerate(key):
+            scalar = False
+            if isinstance(item, slice):
+                start = 0 if item.start is None else item.start
+                step = 1 if item.step is None else item.step
+                if isinstance(step, (complexfloating, complex)):
+                    # (a complex step: that many points from start to stop, inclusive, in NumPy's linspace dtype,
+                    # result_type(start, stop, float): float32 endpoints give float32 points)
+                    for end in (start, item.stop):
+                        # (a 0-d complex array counts as complex: np.array(5j, dtype=complex64))
+                        if isinstance(end, (complexfloating, complex)) or ndim(end) != 0 or \
+                                getattr(getattr(end, "dtype", None), "kind", "") == "c":
+                            raise NotImplementedError("np.r_/np.c_ slice with complex or array endpoints is not in Sagebrush yet")
+                    num = int(abs(step))
+                    newobj = _r_linspace(start, item.stop, num)
+                else:
+                    for end in (start, item.stop):
+                        if isinstance(end, (complexfloating, complex)) or getattr(getattr(end, "dtype", None), "kind", "") == "c":
+                            raise NotImplementedError("np.r_/np.c_ slice with complex endpoints is not in Sagebrush yet")
+                    newobj = arange(start, item.stop, step)
+                if ndmin > 1:
+                    newobj = array(newobj, copy=None, ndmin=ndmin)
+                    if trans1d != -1:
+                        newobj = swapaxes(newobj, -1, trans1d)
+            elif isinstance(item, str):
+                if k != 0:
+                    raise ValueError("special directives must be the first entry.")
+                if item in ("r", "c"):
+                    raise NotImplementedError("np.r_[%r, ...] makes an np.matrix, which is not in Sagebrush" % item)
+                if "," in item:
+                    vec = item.split(",")
+                    try:
+                        axis, ndmin = [int(x) for x in vec[:2]]
+                        if len(vec) == 3:
+                            trans1d = int(vec[2])
+                        continue
+                    except Exception as e:
+                        raise ValueError("unknown special directive %r" % (item,)) from e
+                try:
+                    axis = int(item)
+                    continue
+                except (ValueError, TypeError) as e:
+                    raise ValueError("unknown special directive") from e
+            elif type(item) in (int, float, complex, bool, bytes, memoryview) or isinstance(item, generic):
+                scalar = True
+                newobj = item
+            else:
+                item_ndim = ndim(item)
+                newobj = array(item, copy=None, subok=True, ndmin=ndmin)
+                if trans1d != -1 and item_ndim < ndmin:
+                    # (a lower-dimensional item's own axes moved to trans1d, the new ones around them)
+                    k2 = ndmin - item_ndim
+                    k1 = trans1d
+                    if k1 < 0:
+                        k1 += k2 + 1
+                    defaxes = list(range(ndmin))
+                    newobj = transpose(newobj, defaxes[:k1] + defaxes[k2:] + defaxes[k1:k2])
+            objs.append(newobj)
+            result_type_objs.append(item if scalar else newobj.dtype)
+        if result_type_objs:
+            final_dtype = result_type(*result_type_objs)
+            objs = [array(obj, copy=None, subok=True, ndmin=ndmin, dtype=final_dtype) for obj in objs]
+        return concatenate(tuple(objs), axis=axis)
+
+    def __len__(self):
+        return 0
+
+
+class _RClass(_AxisConcatenator):
+    """np.r_: concatenation along the first axis (slices are ranges)."""
+    __slots__ = ()
+
+    def __init__(self):
+        _AxisConcatenator.__init__(self, 0)
+
+
+class _CClass(_AxisConcatenator):
+    """np.c_: 1-D items stacked as columns, concatenated along the last axis."""
+    __slots__ = ()
+
+    def __init__(self):
+        _AxisConcatenator.__init__(self, -1, ndmin=2, trans1d=0)
+
+
+r_ = _RClass()
+c_ = _CClass()
+
+
 def stack(arrays, axis=0, out=None):
     arrs = [asarray(a) for a in arrays]
     if not arrs:
@@ -3537,15 +3819,118 @@ def take(a, indices, axis=None):
     return a[tuple(idx)]
 
 
+def _make_along_axis_idx(arr_shape, indices, axis):
+    # (as NumPy's: the indices at the axis, and along every other axis an arange shaped to broadcast against them)
+    if not issubdtype(indices.dtype, integer):
+        raise IndexError("`indices` must be an integer array")
+    if len(arr_shape) != indices.ndim:
+        raise ValueError("`indices` and `arr` must have the same number of dimensions")
+    ones = (1,) * indices.ndim
+    idx = []
+    for dim, n in enumerate(arr_shape):
+        idx.append(indices if dim == axis else arange(n).reshape(ones[:dim] + (-1,) + ones[dim + 1:]))
+    return tuple(idx)
+
+
+def take_along_axis(arr, indices, axis=-1):
+    """Values of arr at indices along an axis: indices has arr's number of dimensions, and broadcasts against it
+    on every other axis (as argsort's or argmax(keepdims=True)'s result does); axis None takes from arr flattened."""
+    if axis is None:
+        if indices.ndim != 1:
+            raise ValueError("when axis=None, `indices` must have a single dimension.")
+        arr = array(arr.flat)
+        axis = 0
+    else:
+        axis = _normalize_axis_index(axis, arr.ndim)
+    return arr[_make_along_axis_idx(arr.shape, indices, axis)]
+
+
+_REPEAT_DEPTH = ("setting an array element with a sequence. The requested array would exceed the maximum number of "
+                 "dimension of 1.")
+
+
+def _repeat_seq(v):
+    # (a sequence where NumPy's array discovery finds one: not a string or bytes, nor a 0-d array)
+    if isinstance(v, ndarray):
+        return v.ndim > 0
+    if isinstance(v, (str, bytes)):
+        return False
+    return hasattr(v, "__len__") and hasattr(v, "__getitem__")
+
+
+def _repeat_count(v, alone=False):
+    # (one count, as NumPy reads repeats: a NumPy complex scalar's real part, with ComplexWarning (a Python complex
+    # refused); repeats that is itself one NumPy scalar cast as C casts it (an unsigned one wraps; a float out of
+    # range, NaN or infinite is the cast's invalid value, with its warning); any other count read as int() reads it,
+    # one past intp refused)
+    import warnings
+
+    if isinstance(v, ndarray):
+        v = v[()]
+    if isinstance(v, complexfloating):
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning, stacklevel=4)
+        v = float64(v.real)
+    if alone and isinstance(v, floating):
+        f = float(v)
+        if not -9223372036854775808.0 <= f < 9223372036854775808.0:
+            warnings.warn("invalid value encountered in cast", RuntimeWarning, stacklevel=4)
+            return -(1 << 63)
+        return int(f)
+    r = int(v)
+    if alone and isinstance(v, unsignedinteger) and r >= (1 << 63):
+        return r - (1 << 64)
+    if not -(1 << 63) <= r < (1 << 63):
+        raise OverflowError("Python int too large to convert to C long")
+    return r
+
+
+def _repeat_counts(repeats):
+    # (as NumPy's PyArray_Repeat: repeats read as an array of counts of at most one dimension, an array cast to intp
+    # under the safe rule, any other sequence's elements each as one count)
+    if isinstance(repeats, ndarray):
+        if repeats.ndim > 1:
+            raise ValueError("object too deep for desired array")
+        dt = repeats.dtype
+        # (int64 under the safe rule: bool, a signed integer, or an unsigned one narrower than 64 bits)
+        if not (dt.kind in "bi" or (dt.kind == "u" and dt.itemsize < 8)):
+            raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
+                            % ("scalar" if repeats.ndim == 0 else "array data", dt))
+        return [int(v) for v in repeats.ravel().tolist()]
+    if not _repeat_seq(repeats):
+        return [_repeat_count(repeats, True)]
+    items = list(repeats)
+    if _builtins.any(_repeat_seq(v) for v in items):
+        raise ValueError(_REPEAT_DEPTH)
+    return [_repeat_count(v) for v in items]
+
+
+def _repeat_fit(counts, n):
+    # (one count broadcasts along the axis, any other length must be the axis's; a negative count is refused for
+    # each element it would repeat, so none on an empty axis)
+    if len(counts) == 1:
+        if n > 0 and counts[0] < 0:
+            raise ValueError("negative dimensions are not allowed")
+        return counts * n
+    if len(counts) != n:
+        raise ValueError("operands could not be broadcast together with shape (%d,) (%d,)" % (n, len(counts)))
+    if _builtins.any(r < 0 for r in counts):
+        raise ValueError("repeats may not contain negative values.")
+    return counts
+
+
 def repeat(a, repeats, axis=None):
     a = asarray(a)
+    counts = _repeat_counts(repeats)
     if axis is None:
         a, axis = a.ravel(), 0
-    n = a.shape[axis]
-    reps = [repeats] * n if isinstance(repeats, int) else list(repeats)
+    else:
+        # (as NumPy's PyArray_CheckAxis: a 0-d array is taken as one element)
+        if a.ndim == 0:
+            a = a.reshape(1)
+        axis = _normalize_axis_index(_axis_arg(axis), a.ndim)
     idx = []
-    for i, r in enumerate(reps):
-        idx.extend([i] * int(r))
+    for i, r in enumerate(_repeat_fit(counts, a.shape[axis])):
+        idx.extend([i] * r)
     return take(a, array(idx, dtype=int64), axis=axis)
 
 
@@ -4127,10 +4512,39 @@ def _interp_part(v, x0, x1, y0, y1, part=False):
     return r
 
 
+def _interp_end_native(v):
+    """Whether interp's left or right is one the native kernel takes: None, or a real number that float64 holds as
+    the loop below's array(res, float64) does (an int within 2**53), so never an error the loop would raise only
+    where the value is used"""
+    if v is None or type(v) is float:
+        return True
+    # (exactly an int or a NumPy integer type, within 2**53, or exactly a NumPy float type: a double holds it, so no
+    # conversion error the loop would raise, and no method of a subclass's is called; anything else goes to the loop)
+    if type(v) is int or type(v) in (int8, int16, int32, int64, uint8, uint16, uint32, uint64):
+        return -2 ** 53 <= int(v) <= 2 ** 53
+    return type(v) in (float16, float32, float64)
+
+
 def interp(x, xp, fp, left=None, right=None, period=None):
+    # (one float on float64 arrays, the common call: one runtime call, None where the checks below would not take
+    # the native kernel exactly so)
+    if type(x) is float and left is None and right is None and period is None:
+        r = _np.interp_float(x, xp, fp)
+        if r is not None:
+            return r
     import bisect
-    xp_l = _floats(xp).tolist()
+    xp_a = _floats(xp)
     fp_a = asarray(fp)
+    # (real values without a period, the common case: the native kernel, which reads xp and fp in place, a call
+    # O(log n) per value rather than O(n) for the lists below; its values bit for bit the loop's)
+    # (float fp only: an integer fp's values are Python ints in the loop, whose differences are exact where doubles'
+    # may round, and a bool buffer may hold bytes other than 0 and 1; xp of 2**31 values or more, which the loop's
+    # lists refuse with a MemoryError, stays on the loop too)
+    if (period is None and xp_a.ndim == 1 and fp_a.ndim == 1 and fp_a.dtype.kind == "f"
+            and 0 < len(xp_a) == len(fp_a) < 2 ** 31 and _interp_end_native(left) and _interp_end_native(right)):
+        r = _np.interp_f64(_floats(x), xp_a, fp_a, left, right)
+        return r if r.ndim else r[()]
+    xp_l = xp_a.tolist()
     cplx = fp_a.dtype.kind == "c"
     fp_l = fp_a.tolist()
     xs = _floats(x)
@@ -5957,19 +6371,24 @@ class poly1d:
 
 
 def __getattr__(name):
-    # (numpy.polynomial imported when it is first used, as NumPy imports it)
+    # (numpy.polynomial and numpy.dtypes imported when first used: np.dtypes.Float64DType after only `import numpy`,
+    # as NumPy 2.5.1's)
     if name == "polynomial":
         import numpy.polynomial
         return numpy.polynomial
-    raise AttributeError(f"module 'numpy' has no attribute {name!r}")
+    if name == "dtypes":
+        import numpy.dtypes
+        return numpy.dtypes
+    msg = f"module 'numpy' has no attribute {name!r}"
+    raise _missing(msg, name, __name__)
 
 
 def __dir__():
-    return list(set(globals()) | {"polynomial"})
+    return list(set(globals()) | {"polynomial", "dtypes"})
 
 
-# (so that `from numpy import *` gives polynomial too, as NumPy's does: the public names, and the lazy one)
-__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial"]
+# (so that `from numpy import *` gives polynomial and dtypes too, as NumPy's does: the public names, and the lazy ones)
+__all__ = [_n for _n in globals() if not _n.startswith("_")] + ["polynomial", "dtypes"]
 
 
 # (C functions in NumPy, written here in Python: the scalar types' methods, ndarray's (_m_*, marked as installed above),
@@ -5993,3 +6412,17 @@ del _v, _f, _n
 import warnings as _warnings  # noqa: E402
 _warnings.simplefilter("always", exceptions.RankWarning)
 del _warnings
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass
+
+# (last: the runtime's operator fast path for np.float64 (ops.ts), now that float64's methods are final; a later
+# change to the class turns it off, #4191)
+# (the comparisons' fast methods, bound to np.True_ and np.False_ as made here, not to the module's names)
+for _op in ("__lt__", "__le__", "__gt__", "__ge__", "__eq__", "__ne__"):
+    setattr(float64, _op, _f64_cmp_fast(_op, True_, False_))
+float64.__hash__ = float.__hash__
+_np.register_float64_fast(float64, True_, False_)

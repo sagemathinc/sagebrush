@@ -172,13 +172,27 @@ try {
   const lanes = posts.filter((p) => p[0] !== null && p[1].status === undefined).map((p) => p[1].output.title);
   ok(JSON.stringify(lanes) === JSON.stringify(["train 1: running, 1 of 2 lanes done", "train 1: running, 2 of 2 lanes done"]), "it's updated as each lane finishes, in order");
   const last = posts[posts.length - 1];
-  ok(last[0] === 901 && last[1].status === "completed" && last[1].conclusion === "neutral" && JSON.parse(last[1].output.text).outcome === "red" && JSON.parse(last[1].output.text).train === "1",
-    "then completed, neutral, with the line as JSON in text, on the same check run");
+  ok(last[0] === 901 && last[1].status === "completed" && last[1].conclusion === "failure" && JSON.parse(last[1].output.text).outcome === "red" && JSON.parse(last[1].output.text).train === "1",
+    "then completed, a red train a failure, with the line as JSON in text, on the same check run");
 
+  {
+    // (Codex on #6334 #7: a red train's failing job's tail goes to runs.jsonl as worker_diag, never into its check)
+    const vmT = { ...vm, async fetch(name) { const b = JSON.parse((await vm.fetch(name)).toString()); if (b.jobs.some((j) => j.name === "third")) b.job_tails = { third: ["TAIL_MARKER"] }; return Buffer.from(JSON.stringify(b)); } };
+    const before = posts.length;
+    const lT = await T.measureTrain(a, vmT, { id: "1", head: t1 }, opts);
+    const rec = JSON.parse(readFileSync(out, "utf8").trim().split("\n").at(-1));
+    ok(lT.outcome === "red" && JSON.stringify(rec.worker_diag ?? []).includes("TAIL_MARKER") && !JSON.stringify(posts.slice(before)).includes("TAIL_MARKER") && !JSON.stringify(lT).includes("TAIL_MARKER"),
+      "a train's failing job's tail is kept in runs.jsonl (worker_diag), never in its check run or its line");
+  }
   execs.length = 0; posts.length = 0;
   const l2 = await T.measureTrain(a, vm, { id: "2", head: t2 }, opts);
   ok(l2.outcome === "green" && JSON.stringify(Object.keys(l2.jobs)) === '["other"]' && execs.length === 1, "Train-Jobs: only its jobs run");
   const last2 = posts[posts.length - 1][1];
+  for (const [partial, outcome, want] of [[false, "green", "success"], [false, "red", "failure"], [true, "green", "failure"], [undefined, "green", "failure"], ["false", "green", "failure"]]) {
+    ok(T.trainConclusion({ partial, outcome }, false) === want && T.trainConclusion({ partial, outcome }, true) === "neutral",
+      `a train with partial ${JSON.stringify(partial)}, ${outcome}: ${want} (neutral in shadow mode)`);
+  }
+  ok(l2.outcome === "green" && last2.conclusion === "failure" && !/neutral/.test(last2.output.summary), "a green Train-Jobs (partial) train is never a success: it covers only the jobs it named (F3b)");
   ok(l2.partial === true && JSON.stringify(l2.requested) === '["other"]' && l1.partial === false && !("requested" in l1) && JSON.parse(last2.output.text).partial === true && /partial/.test(last2.output.title),
     "a Train-Jobs run is partial, its jobs named, in the line, the JSON and the title; a whole-plan run isn't");
 

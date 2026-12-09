@@ -90,7 +90,7 @@ test("R-1: every other TOC refused whole, before any chapter is read", async () 
     ["format: jb-book\nchapters:\n- file: a\n  title: A\n", /only/],
     ["format: jb-book\nchapters:\n- url: https://x\n", /file/],
     ["format: jb-book\nparts:\n- caption: A\n  numbered: 2\n", /true or false/],
-    ["format: jb-book\nparts:\n- caption: A\nchapters:\n- file: a\n", /isn't read here/],
+    ["format: jb-book\nparts:\n- caption: A\nchapters:\n- file: a\n", /a part has chapters/],
     ["format: jb-book\nchapters:\n- file: ../x\n", /dot-segment/],
     ["format: jb-book\nchapters:\n- file: /elsewhere/secret\n", /absolute/],
     ["format: jb-book\nchapters:\n- file: https://x/y\n", /scheme/],
@@ -124,12 +124,13 @@ test("D1, D2's rule at its own interface: each name refused with its reason; ext
   for (const [n, want] of codes) assert.equal(badChapterName(n), want, JSON.stringify(n.slice(0, 40)));
   assert.equal(chapterFile("07-Computing_DL"), "07-Computing_DL.md");
   assert.equal(chapterFile("x/a.MD"), "x/a.MD");
-  assert.equal(chapterFile("notes.txt"), null);
+  assert.equal(chapterFile("notes.txt"), "notes.txt.md");
   assert.equal(chapterFile("ch.ipynb"), null);
   // resolveIn: the rule, the extension, normPath, the folder; D4 alone, on a resolved path
   assert.deepEqual(resolveIn("/b", "07-Computing_DL", true), { path: "/b/07-Computing_DL.md" });
   assert.deepEqual(resolveIn("/b", "_toc.yml", false), { path: "/b/_toc.yml" });
-  assert.deepEqual(resolveIn("/b", "notes.txt", true), { refused: "extension" });
+  assert.deepEqual(resolveIn("/b", "notes.txt", true), { path: "/b/notes.txt.md" });
+  assert.deepEqual(resolveIn("/b", "ch.ipynb", true), { refused: "extension" });
   assert.deepEqual(resolveIn("/b", "x.bin", false), { refused: "extension" });
   assert.deepEqual(resolveIn("/b", "/elsewhere/secret", true), { refused: "absolute" });
   assert.deepEqual(resolveIn("/b", "../x.md", false), { refused: "dot-segment" });

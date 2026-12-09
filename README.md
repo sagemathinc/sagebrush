@@ -542,7 +542,7 @@ view. See [app/README.md](app/README.md).
 ### A Jupyter kernel
 
 ```sh
-npx sagebrush --install-jupyter-kernel              # "Sagebrush (Sage)"; --mode all adds Python, Magma and MATLAB
+npx sagebrush --install-jupyter-kernel              # "Sagebrush (Sage)"; --mode all adds Python, Magma, MATLAB and R
 ```
 
 The kernel is pyjs with the engines and SVG graphics. It speaks the

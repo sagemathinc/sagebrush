@@ -44,7 +44,8 @@ except AttributeError as e:
     "NotImplementedError scipy.interpolate",
     "NotImplementedError scipy.interpolate",
     "NotImplementedError scipy.interpolate",
-    "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name'",
+    // (and that it is not in Sagebrush yet: the _not_yet module, src/runtime/modules.ts)
+    "AttributeError module 'scipy.interpolate' has no attribute 'no_such_name': scipy.interpolate.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)",
     "",
   ].join("\n"));
 });
@@ -59,4 +60,267 @@ print(abs(float(f(1.5)) - 15) < 1e-12, abs(float(CubicSpline([0, 1, 2, 3], [0, 1
 print(float(CubicSpline([0, 1, 2, 3], [0, 1, 8, 27])(1.5)))
 `);
   assert.equal(out, "scipy.interpolate\nTrue True\n3.375000000000001\n"); // (as SciPy prints it)
+});
+
+test("scipy.interpolate.interp1d: a few float points (the fast path) as the general evaluation, on a grid", () => {
+  // (interp1d.__call__ takes a float, a float64 scalar or 0-d array, or up to 16 float points point by point;
+  // each answer here is compared with _Interpolator1D.__call__'s, the general path, in type, dtype, shape,
+  // strides, values (float.hex) and error; and an ascending x skips the sort with the sorted gathers' copies)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+from scipy.interpolate import _Interpolator1D
+nan, inf = float('nan'), float('inf')
+def key(f, xn):
+    try:
+        r = f(xn)
+    except Exception as e:
+        return ('E', type(e).__name__, str(e))
+    vals = [complex(v) for v in np.asarray(r, dtype=complex).ravel().tolist()]
+    return (type(r).__name__, str(r.dtype), r.shape, r.strides,
+            [(v.real.hex() if v.real == v.real else 'nan', v.imag.hex() if v.imag == v.imag else 'nan') for v in vals])
+x = np.array([-1.0, 0.0, 0.5, 0.5, 2.0, 3.5])
+ys = [(np.array([1.0, -2.0, 0.25, 4.0, 1e300, -0.0]), -1),
+      (np.array([[1.0, 2.0], [0.0, -1.0], [3.0, 3.0], [5.0, 1.0], [2.0, 2.0], [7.0, -7.0]]), 0),
+      (np.array([[1.0, 0.0, 3.0, 5.0, 2.0, 7.0], [2.0, -1.0, 3.0, 1.0, 2.0, -7.0]]), -1),
+      (np.array([1, 2, 3, 4, 5, 6]), 0),
+      (np.array([1 + 1j, 2, 3j, 4, 5, 6]), 0)]
+fills = [dict(), dict(bounds_error=False), dict(bounds_error=False, fill_value=0.5),
+         dict(fill_value='extrapolate'), dict(bounds_error=False, fill_value=(-1.0, 1.0)),
+         dict(bounds_error=False, fill_value=1j)]
+pts = [-2.0, -1.0, 0.0, 0.25, 0.5, 1.0, 3.5, 4.0, nan, inf, -inf]
+xns = pts + [np.float64(0.75), np.array(1.25), [0.0, 0.3, 5.0], np.array([0.5, -3.0]), [0.1] * 16]
+n = bad = 0
+for kind in ['linear', 'nearest', 'nearest-up', 'previous', 'next']:
+    for y, axis in ys:
+        for fk in fills:
+            f = interp1d(x, y, kind=kind, axis=axis, **fk)
+            for xn in xns:
+                n += 1
+                if key(f, xn) != key(lambda v: _Interpolator1D.__call__(f, v), xn):
+                    bad += 1
+                    print('differs', kind, y.dtype, axis, fk, xn)
+fast = sum(interp1d(x, ys[0][0], kind=k, bounds_error=False)._evaluate_points([0.25, 9.0], (2,))[0] is not None
+           for k in ['linear', 'nearest', 'nearest-up', 'previous', 'next'])
+print(n, bad, fast)
+xs = np.array([0.0, 1.0, 1.0, 2.0]); yv = np.array([[1.0, 2.0, 3.0, 4.0]])
+for copy in (True, False):
+    g = interp1d(xs, yv, copy=copy)
+    print(g.x is xs, g.y is yv, g.x.tolist() == xs.tolist(), g.y.flags['C_CONTIGUOUS'], g.y.tolist() == yv.tolist())
+`);
+  assert.equal(out, "2400 0 5\nFalse False True True True\nFalse False True True True\n");
+});
+
+test("interp1d's fast paths leave to the general path: a read-only provider's array, complex data, a non-bool bounds_error, a wide row", () => {
+  // (each as master gives it: the constructor's arrays writable copies; a complex fill's NaN bytes kept; a
+  // bounds_error array's ambiguous truth raised; a wide 2-D y evaluated by the array kernels)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+class Frozen:
+    def __array__(self, dtype=None, copy=None):
+        a = np.array([2., 3.], dtype=dtype)
+        a.flags.writeable = False
+        return a
+f = interp1d([0., 1.], Frozen())
+f.y[0] = 9.
+print(float(f(0.0)))
+fill = np.frombuffer(bytes.fromhex("0000000000000040785600000000f07f"), dtype=np.complex128)
+print(interp1d([0., 1.], [1.+3j, 2.+4j], kind="nearest", bounds_error=False, fill_value=fill)(2.0).tobytes().hex())
+try:
+    interp1d([0., 1.], [2., 3.], bounds_error=np.array([True, False]))(0.5)
+except ValueError:
+    print("ValueError")
+class LazyLinear(interp1d):
+    def __init__(self, x, y):
+        self.pending = (x, y)
+    def _prepare_x(self, x):
+        if self.pending is not None:
+            super().__init__(*self.pending)
+            self.pending = None
+        return super()._prepare_x(x)
+print(float(LazyLinear([0., 1.], [10., 20.])(0.5)))
+y = np.arange(65536.).reshape(8, 8192)
+print(interp1d(np.linspace(0., 1., 8), y, axis=0, bounds_error=False)([0.37, 0.58]).shape)
+`);
+  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)", ""].join("\n"));
+});
+
+test("interp1d's linear points on 1-d data in one runtime call: the general path's result, view, bytes and errors", () => {
+  // (a delay solver's history lookup and its neighbours, each compared with _Interpolator1D.__call__: type, dtype,
+  // shape, strides, flags and raw bytes (NaN payloads kept), or the error; the runtime call refuses what the loop did
+  // not take (a fill of None or of two values, a non-bool bounds_error), strided or reversed data are still exact,
+  // and an interpolator turned to extrapolate keeps np.interp's ends; a scalar's result is master's 0-d view of its
+  // one-column rows)
+  const out = py(`
+import numpy as np, struct
+from scipy.interpolate import interp1d, _Interpolator1D
+def key(f, xn):
+    try:
+        r = f(xn)
+    except Exception as e:
+        return ('E', type(e).__name__, str(e))
+    return (type(r).__name__, str(r.dtype), r.shape, r.strides, r.flags.owndata, r.flags.writeable, r.tobytes().hex())
+pay = struct.unpack('>d', bytes.fromhex('fff8000000000042'))[0]
+x = np.array([0.0, 0.5, 0.5, 1.0, 2.0, 4.0])
+y = np.array([1.0, -0.0, 3.0, pay, 1e308, -1e308])
+def make(m):
+    f = interp1d(x, y, bounds_error=False, fill_value=np.array([y[-1]]))
+    if m == 1: f._fill_value_below = None
+    elif m == 2: f.bounds_error = 0
+    elif m == 3:
+        xx = np.zeros(12); xx[::2] = x; f.x = xx[::2]
+        yy = np.zeros(18); yy[::3] = y; f.y = yy[::3]
+    elif m == 4: f.y = y[::-1]
+    elif m == 5: f._fill_value_above = np.array([1.0, 2.0])
+    elif m == 6: f.fill_value = 'extrapolate'
+    elif m == 7: f.bounds_error = True
+    return f
+pts = [-1.0, 0.0, 0.25, 0.5, 0.75, 1.5, 3.0, 4.0, 9.0, float('nan'), pay, -0.0, 5e-324, float('inf')]
+xns = pts + [np.float64(0.3), np.array(2.5), np.array([0.1, 3.0, 7.0]), [0.6, -2.0], [0.2] * 16]
+n = bad = 0
+for m in range(8):
+    f = make(m)
+    for xn in xns:
+        n += 1
+        if key(f, xn) != key(lambda v: _Interpolator1D.__call__(f, v), xn):
+            bad += 1
+            print('differs', m, xn)
+h = interp1d(x, y, bounds_error=False, fill_value=y[-1])
+r = h(1.5)
+print(n, bad, r.shape, r.base.shape, r.flags.owndata, r.tobytes().hex())
+# (an infinite slope: the right knot's value where the left one's is NaN, and equal infinite ends their value)
+inf = float('inf')
+k = interp1d([0.0, 1.0, 2.0, 3.0], [-inf, 5.0, inf, inf])
+print([float(k(v)) for v in (0.5, 1.5, 2.5)], [float(v) for v in k([0.5, 2.5])])
+# (an instance's own _finish_y is called once, as for any other call, whatever it returns; a signaling NaN fill
+# comes back with its bits, as SciPy's (master's Python rows gave those once warmed, a quieted NaN when cold))
+c = interp1d([0.0, 1.0], [0.0, 1.0], bounds_error=False)
+calls = []
+c._finish_y = lambda y, shape: calls.append(shape) or ("custom" if len(calls) > 1 else None)
+snan = np.frombuffer(bytes.fromhex("560000000000f07f"), dtype="<f8").copy()
+print(c(0.5), calls, interp1d([0.0, 1.0], [0.0, 1.0], bounds_error=False, fill_value=snan)(-1.0).tobytes().hex())
+# (the runtime call refuses a shape that is not non-negative ints of the points' count)
+import _numpy
+xa = np.array([0.0, 1.0])
+print([_numpy.interp1d_linear_points([0.5] * 4, xa, xa, True, None, None, None, s) for s in ((-2, -2), (2.5, 1.6), (3,))])
+`);
+  assert.equal(out, [
+    "152 0 () (1, 1) False 420000000000f8ff",
+    "[-inf, inf, inf] [-inf, inf]",
+    "None [()] 560000000000f07f",
+    "[None, None, None]",
+    "",
+  ].join("\n"));
+});
+
+test("interp1d's ascending check refuses what x[1:] >= x[:-1] refused, before any scan", () => {
+  // (a broadcast view of 2**36 points: the comparison's 64 GiB of bools refused, promptly, with its MemoryError;
+  // a small zero-stride view and a strided one checked as before)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+n = 2**36
+x = np.broadcast_to(np.array([1.]), (n,)); y = np.broadcast_to(np.array([2.]), (n,))
+try:
+    interp1d(x, y, copy=False)
+except MemoryError as e:
+    print("MemoryError", e)
+f = interp1d(np.broadcast_to(np.array([1.]), (3,)), np.array([1., 2., 3.]), copy=False)
+g = interp1d(np.array([0., 9., 1., 9., 2.])[::2], np.array([1., 2., 3.]))
+print(f.x.tolist(), f.y.tolist(), g(1.5).tolist())
+`);
+  assert.equal(out, [
+    "MemoryError Unable to allocate 64.0 GiB for an array with shape (68719476735,) and data type bool",
+    "[1.0, 1.0, 1.0] [1.0, 2.0, 3.0] 2.5",
+    "",
+  ].join("\n"));
+});
+
+test("interp1d's linear points on 2-d data in one runtime call: the general path's values and errors, bit for bit", () => {
+  // (a subclass takes the general path, the array kernels: each result's bytes, or its error, the same)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+class General(interp1d):
+    pass
+x = np.array([-2.0, -0.5, 0.0, 0.0, 1.5, 4.0])
+y = np.array([[1.0, -0.0, 3.0], [2.5, 1e300, -1.0], [0.0, 2.0, 7.0], [5.0, -4.0, 1.0], [-3.0, 0.5, 0.25], [8.0, 6.0, -2.0]])
+yi = y.copy(); yi[1, 1] = np.inf; yi[4, 2] = -np.inf; yi[5, 0] = np.nan  # (0 * inf at a knot: a NaN, sign bit and all)
+pts = [-2.0, -1.25, -0.5, 1.5, 3.0, 4.0, -0.0, 5.0, -3.0, float("inf"), float("-inf"), float("nan"), 0.75, 2.0]
+same, n = 0, 0
+for data, axis in [(y, 0), (y.T.copy(), -1), (np.asfortranarray(y.T), 1), (yi, 0), (yi.T.copy(), -1)]:
+    for be, fill in [(False, np.nan), (None, "extrapolate"), (False, np.array([9.0, -9.0, 0.5])), (False, -1.0), (True, np.nan)]:
+        a, b = interp1d(x, data, axis=axis, bounds_error=be, fill_value=fill), General(x, data, axis=axis, bounds_error=be, fill_value=fill)
+        for p in pts + [pts[:3], np.array(pts[3:6])]:
+            r = []
+            for f in (a, b):
+                try:
+                    v = f(p)
+                    r.append((v.shape, v.dtype.str, v.tobytes()))
+                except Exception as e:
+                    r.append((type(e).__name__, str(e)))
+            n += 1
+            same += r[0] == r[1]
+print(same, n)
+`);
+  assert.equal(out, "400 400\n");
+});
+
+test("interp1d's point-by-point lookups on a 2**32-point broadcast view: the general path's answer, promptly", () => {
+  // (the bisection's midpoint exact past 2**31: a 32-bit one stopped advancing and never returned)
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import numpy as np
+from scipy.interpolate import interp1d
+n = 2**32
+f = interp1d(np.broadcast_to(np.array([0.0]), (n,)), np.broadcast_to(np.array([[1.0, 2.0]]), (n, 2)), axis=0,
+             assume_sorted=True, copy=False, bounds_error=False, fill_value=-1.0)
+g = interp1d(np.broadcast_to(np.array([0.0]), (n,)), np.broadcast_to(np.array([1.0]), (n,)), assume_sorted=True,
+             copy=False, bounds_error=False, fill_value=-1.0)
+for h in (f, g):
+    try:
+        print(h(1.0).tolist())
+    except MemoryError:
+        print("MemoryError")
+# (an exact knot: the one-dimensional bisection itself, past 2**31)
+print(g(0.0).tolist())
+`], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(out, "MemoryError\n-1.0\n1.0\n");
+});
+
+test("interp1d on a broadcast view of more knots than a double counts exactly: the general path's MemoryError, promptly", () => {
+  // (past 2**53 the bisection's midpoint can't advance in doubles: such a view never takes the kernels)
+  const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import numpy as np
+from scipy.interpolate import interp1d
+n = 2**53 + 2
+f = interp1d(np.broadcast_to(np.array([0.0]), (n,)), np.broadcast_to(np.array([[1.0, 2.0]]), (n, 2)), axis=0,
+             assume_sorted=True, copy=False, bounds_error=False, fill_value=-1.0)
+g = interp1d(np.broadcast_to(np.array([0.0]), (n,)), np.broadcast_to(np.array([1.0]), (n,)), assume_sorted=True,
+             copy=False, bounds_error=False, fill_value=-1.0)
+for h in (f, g):
+    try:
+        print(h(1.0).tolist())
+    except MemoryError:
+        print("MemoryError")
+`], { encoding: "utf8", timeout: 60_000 });
+  assert.equal(out, "MemoryError\nMemoryError\n");
+});
+
+test("interp1d on 2-d data along its last axis: the result, its shape and its strides are the transpose of the first axis's", () => {
+  // (_reshape_yi takes yi.T there, not np.moveaxis: the same view)
+  const out = py(`
+import numpy as np
+from scipy.interpolate import interp1d
+x = np.linspace(0.0, 1.0, 7)
+y = np.vstack([x * x, 1.0 - 3.0 * x, x ** 3 / 7.0])
+xi = np.array([[0.05, 0.5], [1.2, -0.1]])
+for ax in (-1, 1):
+    a = interp1d(x, y, axis=ax, fill_value="extrapolate")(xi)
+    b = np.moveaxis(interp1d(x, y.T, axis=0, fill_value="extrapolate")(xi), -1, 0)
+    print(a.shape, a.tolist() == b.tolist(), a.flags.c_contiguous == b.flags.c_contiguous)
+    s = interp1d(x, y, axis=ax)(0.3)
+    print(s.shape, s.tolist() == interp1d(x, y.T, axis=0)(0.3).tolist())
+`);
+  assert.equal(out, "(3, 2, 2) True True\n(3,) True\n(3, 2, 2) True True\n(3,) True\n");
 });

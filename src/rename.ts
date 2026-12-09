@@ -140,6 +140,19 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
     const start = bytesLen(text.slice(0, m.index + m[0].length - name.length));
     return [start, start + bytesLen(name)];
   };
+  // whether a function body declares `global name` (not in the scopes inside it)
+  const declaresGlobalHere = (body: any[]): boolean => {
+    let found = false;
+    const scan = (n: any): void => {
+      if (found || !n || typeof n !== "object") return;
+      if (Array.isArray(n)) return n.forEach(scan);
+      if (n._type === "Global" && n.names.includes(name)) { found = true; return; }
+      if (SCOPES.has(n._type)) return;
+      for (const k of Object.keys(n)) if (k !== "_type") scan(n[k]);
+    };
+    scan(body);
+    return found;
+  };
   // whether a class body declares `global name` (for the whole body)
   const declaresGlobal = (body: any[]): boolean => {
     let found = false;
@@ -170,13 +183,25 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
       if (d) out.push({ line: n.lineno, col: d[0], end: d[1], store: true, stmt, path, def: n });
     }
     if (declaresGlobal(n.body)) return walk(n.body, false, stmt, p("body"), outer);
+    // (a name the body binds anywhere, `x: int` included, is the class's: read before it is bound, it is the module's,
+    // never an enclosing function's, as CPython's class scope; only a name it does not bind is the function's, B1303-3)
+    // (not for a class with keywords or bases: its namespace may come from a metaclass, its own or a base's, which may
+    // hold the name, as before, Codex round 1 item 1)
+    const own = !n.keywords?.length && !n.bases?.length && localsOf(n.body, [], true, true).has(name);
+    // (a class with keywords, as `metaclass=M`, may get its namespace from M.__prepare__, which can hold the name: a
+    // read of it evaluated in the body (its statements, the defaults, decorators and bases of what it defines) that
+    // would be renamed cannot be, B1303-4; stores are the class's attributes, never renamed)
+    const before = out.length;
     type State = boolean | "maybe";
     const join = (a: State, b: State): State => (a === b ? a : "maybe");
     let bound: State = false;
     // (the states anywhere in try bodies being walked, for their handlers)
     const tries: { s: State }[] = [];
     const note = () => { for (const t of tries) t.s = join(t.s, bound); };
-    const now = (): Shadow => (outer || bound === true ? true : bound ? "maybe" : "store");
+    // (inside a function: the class's own name, surely unbound so far, is the module's; maybe bound, it keeps its
+    // name, as before)
+    // (and maybe bound: the module's or the class's, depending on the run: not renamable, B1303 review 5)
+    const now = (): Shadow => (bound === true ? true : outer ? (own && bound === false ? "store" : own && bound === "maybe" ? "maybe" : true) : bound ? "maybe" : "store");
     // (an expression's loads see the state before it; with a `:=` binding the
     // name, loads on both sides of it, which may read either; after it, bound
     // if the `:=` surely ran)
@@ -314,6 +339,16 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
       note();
     };
     block(n.body, p("body"));
+    // (a class with keywords, as `metaclass=M`, may get its namespace from M.__prepare__, which can hold the name: a
+    // read the class body itself evaluates (its statements, the defaults, decorators and bases of what it defines; not
+    // the bodies of its functions, classes and comprehensions) that is renamed cannot be, B1303-4, Codex round 1 item 6)
+    if (n.keywords?.length) {
+      for (const o of out.slice(before)) {
+        if (o.store || o.global) continue;
+        const inner = o.path.slice(path.length + 1).some(([q, k]) => ((q._type === "FunctionDef" || q._type === "AsyncFunctionDef" || q._type === "Lambda" || q._type === "ClassDef") && k === "body") || k === "elt" || k === "generators");
+        if (!inner) o.alias = null;
+      }
+    }
   };
   // `shadowed`: what the name is here; `fn`: what it is in the scopes nested
   // here (functions, lambdas, comprehensions and class bodies), which do not
@@ -354,7 +389,8 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
           if (p) out.push({ line: n.lineno, col: p[0], end: p[1], store: true, stmt, path, def: n });
         }
         const body = n._type === "Lambda" ? [n.body] : n.body;
-        const inner = fn || localsOf(body, params(n.args), true, n._type !== "Lambda").has(name);
+        // (`global x` in it: the module's x there, even inside a function with its own x, B1303-2)
+        const inner = n._type !== "Lambda" && declaresGlobalHere(body) ? false : fn || localsOf(body, params(n.args), true, n._type !== "Lambda").has(name);
         walk(body, inner, stmt, under("body"), inner);
         return;
       }
@@ -375,7 +411,12 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
       case "alias": {
         // `import x`, `import m as x`, `from m import x`
         const bound = (n.asname ?? n.name.split(".")[0]);
-        if (bound === name && !shadowed && n.lineno !== undefined) {
+        if (bound === name && !shadowed && n.lineno !== undefined && n.asname && (n.end_lineno ?? n.lineno) !== n.lineno) {
+          // (`... as \` then the name on the next line: the alias ends with it, B1303-13)
+          const ln = n.end_lineno, text = lines[ln - 1] ?? "", s0 = n.end_col_offset - bytesLen(name);
+          if (byteSlice(text, s0, n.end_col_offset) === name) out.push({ line: ln, col: s0, end: n.end_col_offset, store: true, stmt, path });
+          else out.push({ line: n.lineno, col: 0, end: 0, store: true, stmt, path, alias: null });
+        } else if (bound === name && !shadowed && n.lineno !== undefined) {
           const text = lines[n.lineno - 1] ?? "";
           const seg = byteSlice(text, n.col_offset, n.end_col_offset);
           const k = n.asname ? seg.lastIndexOf(name) : seg.indexOf(name);
@@ -387,11 +428,13 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
         // (in a function: `global x` names the module's x)
         if (n.names.includes(name) && !shadowed) {
           // (names of any script; the statement may go on over `\` lines)
-          const text = lines.slice(n.lineno - 1, n.end_lineno ?? n.lineno).join("\n");
-          const m = new RegExp(`(?<![\\p{L}\\p{N}_])global(?![\\p{L}\\p{N}_])[^#]*?(?<![\\p{L}\\p{N}_\u02b9])(${name})(?![\\p{L}\\p{N}\\p{Mn}\\p{Mc}_\u02b9])`, "u").exec(text);
+          // (from the statement's own column: not a `global x` in a string before it on the line, B1303-6)
+          const head = lines[n.lineno - 1] ?? "", lead = byteSlice(head, 0, n.col_offset);
+          const text = [head.slice(lead.length), ...lines.slice(n.lineno, n.end_lineno ?? n.lineno)].join("\n");
+          const m = new RegExp(`^global(?![\\p{L}\\p{N}_])[^#]*?(?<![\\p{L}\\p{N}\\p{Mn}\\p{Mc}\\p{Pc}_\u02b9])(${name})(?![\\p{L}\\p{N}\\p{Mn}\\p{Mc}\\p{Pc}_\u02b9])`, "u").exec(text);
           if (m) {
             const at = m.index + m[0].length - name.length;
-            const before = text.slice(0, at), ln = n.lineno + (before.match(/\n/g)?.length ?? 0);
+            const before = lead + text.slice(0, at), ln = n.lineno + (before.match(/\n/g)?.length ?? 0);
             const start = bytesLen(before.slice(before.lastIndexOf("\n") + 1));
             out.push({ line: ln, col: start, end: start + bytesLen(name), store: false, stmt, path, global: true });
           } else out.push({ line: n.lineno, col: 0, end: 0, store: false, stmt, path, global: true, alias: null });
@@ -412,6 +455,24 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
           } else out.push({ line: n.lineno, col: 0, end: 0, store: true, stmt, path, alias: null });
         }
         break;
+      case "MatchAs": case "MatchStar": case "MatchMapping": {
+        // (a capture binds the name, B1303-1: `case x`, `case p as x` and `*x` end with it, a mapping's `**x` just
+        // before its brace; renamed there, else not renamable)
+        walk(n._type === "MatchMapping" ? [n.keys, n.patterns] : n.pattern, shadowed, stmt, under("pattern"), fn);
+        const bound = n._type === "MatchMapping" ? n.rest : n.name;
+        if (bound === name && !shadowed) {
+          const ln = n.end_lineno ?? n.lineno, text = lines[ln - 1] ?? "";
+          let e = n.end_col_offset;
+          if (n._type === "MatchMapping") {
+            const m = new RegExp(`(${name})\\s*,?\\s*\\}$`, "u").exec(byteSlice(text, 0, e));
+            e = m ? bytesLen(byteSlice(text, 0, e).slice(0, m.index + name.length)) : -1;
+          }
+          const s0 = e - bytesLen(name);
+          if (e >= 0 && byteSlice(text, s0, e) === name) out.push({ line: ln, col: s0, end: e, store: true, stmt, path });
+          else out.push({ line: n.lineno, col: 0, end: 0, store: true, stmt, path, alias: null });
+        }
+        return;
+      }
       case "Attribute": walk(n.value, shadowed, stmt, under("value"), fn); return; // (not the attribute's name)
       case "keyword": walk(n.value, shadowed, stmt, under("value"), fn); return; // (not the argument's name)
       case "AnnAssign": {
@@ -1430,7 +1491,7 @@ function wordSpans(line: string, name: string): [number, number][] {
  * `name`; `taken`: names in use.  Returns the new sources (by id) or null.
  */
 export function renameRedefinitions(
-  cells: { id: string; code: string; defines: boolean; reads: boolean }[],
+  cells: { id: string; code: string; defines: boolean; soft?: boolean; reads: boolean }[],
   name: string,
   taken: Set<string>,
   mode: Mode = "python",
@@ -1439,6 +1500,18 @@ export function renameRedefinitions(
   // (a quoted annotation naming it, in any cell, resolves to the global as
   // written: refused, REACT-9848-1)
   if (cells.some((c) => forwardRefers(c.code, name, mode))) return null;
+  // (renaming starts at the second definition: a cell before it keeps the name and is not touched, so what refuses only a
+  // renamed cell (a symbolic function's argument, a var() call rebinding it) does not count there, B1303 re-land)
+  // (from the second hard definition: a soft one, a name only Sage's var() or function() binds (`f(x) = ...`, #5436),
+  // yields to the ordinary ones; it reads the name above that, and is a definition from there on, #5608 with #5436)
+  const defs = cells.map((c, i) => (c.defines && !c.soft ? i : -1)).filter((i) => i >= 0);
+  const renamedFrom = defs.length > 1 ? defs[1] : cells.length;
+  cells = cells.map((c, i) => (c.soft && c.defines && i < renamedFrom ? { ...c, defines: false } : c));
+  if (cells.some((c, i) => renameUnsafe(c.code, name, mode, i >= renamedFrom, taken))) return null;
+  // (Sage: a notebook that binds its own var (a def, an assignment, an import, read in its tree): its calls are not
+  // Sage's, and cannot be told apart, B1303-12; a cell that only reads the name but calls var('x') rebinds it, B1303
+  // review 6)
+  if (mode === "sage" && cells.some((c, i) => bindsVar(c.code) || (i >= renamedFrom && !c.defines && varCalls(c.code, name).length > 0))) return null;
   const out = new Map<string, string>();
   let current = name, k = 1, seen = false;
   const fresh = () => {
@@ -1457,7 +1530,12 @@ export function renameRedefinitions(
       if (code === null) return null;
       if (code === c.code && mode === "sage") code = renameVar(c.code, name, to, current);
       if (code === null || code === c.code) return null;
-      // (Sage: var('x') also sets the global x, the first definition's: SR.var does not)
+      // (Sage: var('x') also sets the global x, the first definition's: SR.var does not. Only a call that is the whole
+      // value of a top-level assignment (`xʹ2 = var('x')`), or a whole top-level statement (given its targets), is the
+      // definition's: any other, under an if, in an expression, or a shadowed `var`, binds x itself or is not Sage's:
+      // not renamable, B1303-9, 10, Codex round 1 item 3)
+      if (mode === "sage") code = varCallsBound(code, name, to);
+      if (code === null) return null;
       if (mode === "sage") code = srVar(code, name);
       out.set(c.id, code);
       current = to;
@@ -1494,9 +1572,78 @@ function renameVar(source: string, name: string, to: string, before: string): st
   return [...(i ? [head] : []), `${to} = SR.var(${JSON.stringify(name)})`, ...(i + 1 < lines.length ? [tail] : [])].join("\n");
 }
 
-// In Sage code, `var('... name ...')` calls (outside strings and comments) as
-// SR.var(...), which binds without setting the global.
-function srVar(code: string, name: string): string {
+// Whether a parsed tree has a `var(...)` call (Sage's: not under a function whose own var it is) that may bind the
+// name where the text scan (varCalls) would not see it so: each argument read as Python reads it (a string, a list or
+// tuple of strings, a `name=` keyword), any other argument (an f-string, an expression, a variable, `*args`) taken as
+// naming it; a call that names it, or that the scan reads as naming it, other than as one plain quoted string the scan
+// reads exactly (TESTS review and Codex round 1 of #6380). `text` is the parsed source (for each call's own text).
+function varCallsHidden(tree: any, name: string, text: string, scanned: number): boolean {
+  const lines = text.split("\n");
+  const source = (x: any) => x.lineno === x.end_lineno ? byteSlice(lines[x.lineno - 1] ?? "", x.col_offset, x.end_col_offset)
+    : [byteSlice(lines[x.lineno - 1] ?? "", x.col_offset), ...lines.slice(x.lineno, x.end_lineno - 1), byteSlice(lines[x.end_lineno - 1] ?? "", 0, x.end_col_offset)].join("\n");
+  const strings = (a: any): string[] | null =>
+    a?._type === "Constant" && typeof a.value === "string" ? [a.value]
+    : (a?._type === "List" || a?._type === "Tuple") ? (a.elts.every((e: any) => e?._type === "Constant" && typeof e.value === "string") ? a.elts.map((e: any) => e.value) : null)
+    : null;
+  // (a function's own var: a parameter, or bound in its body and not declared global)
+  const ownVar = (fn: any): boolean => {
+    const a = fn.args;
+    if (a && [...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].some((p: any) => p?.arg === "var")) return true;
+    let bound = false, glob = false;
+    const scan = (x: any): void => {
+      if (!x || typeof x !== "object") return;
+      if (Array.isArray(x)) return x.forEach(scan);
+      if ((x._type === "Global" || x._type === "Nonlocal") && x.names.includes("var")) glob = true;
+      if (x._type === "Name" && x.id === "var" && x.ctx?._type !== "Load") bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef"].includes(x._type) && x.name === "var") bound = true;
+      if (x._type === "alias" && (x.asname ?? x.name) === "var") bound = true;
+      // (a match capture and an except alias bind it too; Codex round 2 on #6380)
+      if (((x._type === "MatchAs" || x._type === "MatchStar") && x.name === "var") || (x._type === "MatchMapping" && x.rest === "var")) bound = true;
+      if (x._type === "ExceptHandler" && x.name === "var") bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(x._type)) return;
+      // (a comprehension's variables are its own: only a `:=` in it binds the function's)
+      if (["ListComp", "SetComp", "DictComp", "GeneratorExp"].includes(x._type)) return walrus(x);
+      for (const k of Object.keys(x)) if (k !== "_type") scan(x[k]);
+    };
+    const walrus = (x: any): void => {
+      if (!x || typeof x !== "object") return;
+      if (Array.isArray(x)) return x.forEach(walrus);
+      if (x._type === "NamedExpr" && x.target?.id === "var") bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(x._type)) return;
+      for (const k of Object.keys(x)) if (k !== "_type") walrus(x[k]);
+    };
+    scan(fn._type === "Lambda" ? [fn.body] : fn.body);
+    return bound && !glob;
+  };
+  let hidden = false, plainNaming = 0;
+  const visit = (x: any): void => {
+    if (hidden || !x || typeof x !== "object") return;
+    if (Array.isArray(x)) return x.forEach(visit);
+    if (["FunctionDef", "AsyncFunctionDef", "Lambda"].includes(x._type) && ownVar(x)) {
+      // (its decorators, defaults and annotations are the enclosing scope's)
+      for (const k of Object.keys(x)) if (k !== "_type" && k !== "body") visit(x[k]);
+      return;
+    }
+    if (x._type === "Call" && x.func?._type === "Name" && x.func.id === "var") {
+      const args = [...(x.args ?? []), ...(x.keywords ?? []).filter((k: any) => k.arg === "name" || k.arg == null).map((k: any) => (k.arg == null ? { _type: "Starred" } : k.value))];
+      const read = args.map(strings);
+      const names = read.some((r) => r === null) || read.some((r) => r!.some((v) => v.split(/[\s,]+/).includes(name)));
+      // (plain: the call as written is `var('...'` with that one string, as the scan reads it: not `var(('x'))`,
+      // `(var)('x')`; Codex round 2 on #6380)
+      const plain = x.args?.length === 1 && read.every((r) => r !== null) && !(x.keywords ?? []).some((k: any) => k.arg === "name" || k.arg == null) && /^var\s*\(\s*(['"])[^'"\\\n]*\1\s*[,)]/.test(source(x));
+      if (!plain && (names || varCalls(source(x), name).length > 0)) { hidden = true; return; }
+      if (plain && names) plainNaming++;
+    }
+    for (const k of Object.keys(x)) if (k !== "_type") visit(x[k]);
+  };
+  visit(tree.body);
+  // (and the plain calls naming it are the ones the scan finds: not one inside an f-string, which the scan reads as a
+  // string, Codex round 2 on #6380)
+  return hidden || plainNaming !== scanned;
+}
+
+// The positions of Sage code's `var('... name ...')` calls (outside strings and comments).
+function varCalls(code: string, name: string): number[] {
   // (the whole cell at once: a triple-quoted string may span lines)
   const re = /(#[^\n]*)|((?:\b[rRbBuUfF]{1,2})?(?:"""(?:\\[\s\S]|(?!""")[^\\])*(?:"""|$)|'''(?:\\[\s\S]|(?!''')[^\\])*(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?))|([\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*)/gu;
   const at: number[] = [];
@@ -1504,10 +1651,277 @@ function srVar(code: string, name: string): string {
   while ((m = re.exec(code))) {
     if (m[3] !== "var" || code[m.index - 1] === ".") continue;
     const call = /^\s*\(\s*(['"])([^'"]*)\1/.exec(code.slice(m.index + 3));
-    if (call && call[2].split(/[\s,]+/).includes(name)) at.push(m.index);
+    // (the string's escapes decoded, as Python reads it; a \N{...} name may be anything: counted as naming it)
+    if (call && (/\\N\{/.test(call[2]) || unescapePy(call[2]).split(/[\s,]+/).includes(name))) at.push(m.index);
   }
-  for (const i of at.reverse()) code = code.slice(0, i) + "SR." + code.slice(i);
-  return code;
+  return at;
+}
+
+// A Python string literal's body with its \x, \u, \U and simple escapes decoded.
+function unescapePy(s: string): string {
+  return s.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/g, (_, e: string) =>
+    // (an escape past U+10FFFF is Python's syntax error: it names nothing, Codex round 1 item 2)
+    e.length > 1 ? (parseInt(e.slice(1), 16) > 0x10ffff ? "\ufffd" : String.fromCodePoint(parseInt(e.slice(1), 16))) : ({ n: "\n", t: "\t", r: "\r", "0": "\0" } as Record<string, string>)[e] ?? e);
+}
+
+// Whether Sage code binds the name var itself (a def, a class, an assignment of any kind, an import), in its tree: at
+// module level, or in a function that declares it global (a function's or a class's own var is not the notebook's,
+// Codex round 1 item 4).
+function bindsVar(code: string): boolean {
+  let tree: any;
+  try {
+    tree = parse(preparse(code), "exec");
+  } catch {
+    return false;
+  }
+  let found = false;
+  const scan = (n: any): void => {
+    if (found || !n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach(scan);
+    if ((n._type === "Name" && n.id === "var" && n.ctx?._type !== "Load") || (["FunctionDef", "AsyncFunctionDef", "ClassDef"].includes(n._type) && n.name === "var") || (n._type === "alias" && (n.asname ?? n.name) === "var")) { found = true; return; }
+    // (a body's own bindings are its own; its `global var` is found by the scan below)
+    for (const k of Object.keys(n)) if (k !== "_type" && !(k === "body" && ["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(n._type))) scan(n[k]);
+  };
+  const globals = (n: any): void => {
+    if (found || !n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach(globals);
+    if (n._type === "Global" && n.names.includes("var")) { found = true; return; }
+    for (const k of Object.keys(n)) if (k !== "_type") globals(n[k]);
+  };
+  globals(tree.body);
+  scan(tree.body);
+  return found;
+}
+
+// Each `var('... name ...')` call bound as the renamed definition: the whole value (in parentheses or not, with keywords
+// or not, over lines or not) of a top-level assignment whose targets are the names it makes, the renamed one as `to`
+// (`xʹ2 = var('x')`, `xʹ2 = (var('x', domain='real'))`), or a whole top-level statement, which is given those targets
+// (`var('x')` as `xʹ2 = var('x')`, Codex round 1 item 3); else (or a call's string has an escape, which may name it
+// unseen) null.
+function varCallsBound(code: string, name: string, to: string): string | null {
+  // (each line start's depth, in one pass: the calls are taken last first, so the text before each is as it was;
+  // not a pyDepth from the cell's start per call, which was quadratic, #5629 4)
+  const depths = lineDepths(code);
+  const inserts: [number, string][] = [];
+  for (const i of varCalls(code, name).reverse()) {
+    const start = code.lastIndexOf("\n", i - 1) + 1;
+    // (a statement's start: no bracket open and no string going on there, and not after a `\` line)
+    const after = code.slice(Math.max(0, start - 3), start);
+    if (depths.get(start) !== 0 || /\\\r?\n$/.test(after)) return null;
+    const open = code.indexOf("(", i), end = pyDepth(code, code.length, open);
+    // (read in place, sticky: not a copy of the rest of the cell per call, #5629 4)
+    const callRe = /\s*\(\s*(['"])([^'"\\]*)\1/y;
+    callRe.lastIndex = open;
+    const call = callRe.exec(code);
+    if (end < 0 || !call) return null;
+    const names = call[2].split(/[\s,]+/).filter(Boolean), as = names.map((v) => (v === name ? to : v));
+    const lhs = /^([\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*(?:\s*,\s*[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*)*)\s*=\s*((?:\(\s*)*)$/u.exec(code.slice(start, i));
+    const closes = lhs ? (lhs[2].match(/\(/g)?.length ?? 0) : 0;
+    const tail = new RegExp(`(?:[ \\t]*\\)){${closes}}[ \\t]*(?:#[^\\n]*)?(?:\\n|$)`, "y");
+    tail.lastIndex = end;
+    if (!tail.test(code)) return null;
+    if (lhs) {
+      const targets = lhs[1].split(/\s*,\s*/);
+      if (targets.length !== as.length || as.some((v, k) => targets[k] !== v)) return null;
+    } else if (start === i) inserts.push([i, as.join(", ") + " = "]);
+    else return null;
+  }
+  // (the targets given, in one pass: last first above, so each position is the cell's as written)
+  let out = "", at = 0;
+  for (const [k, text] of inserts.reverse()) { out += code.slice(at, k) + text; at = k; }
+  return out + code.slice(at);
+}
+
+// Python text's bracket depth at each line start (by its index; -1 inside a string), in one pass.
+function lineDepths(code: string): Map<number, number> {
+  const out = new Map<number, number>([[0, 0]]);
+  let depth = 0;
+  for (let j = 0; j < code.length; j++) {
+    const c = code[j];
+    if (c === "\n") out.set(j + 1, depth);
+    else if (c === "#") {
+      const e = code.indexOf("\n", j);
+      if (e < 0) break;
+      j = e - 1;
+    } else if (c === "'" || c === '"') {
+      const q = code.startsWith(c.repeat(3), j) ? c.repeat(3) : c;
+      let k = j + q.length;
+      while (k < code.length && !code.startsWith(q, k) && !(q.length === 1 && code[k] === "\n")) {
+        if (code[k] === "\n") out.set(k + 1, -1);
+        k += code[k] === "\\" ? (code[k + 1] === "\n" ? (out.set(k + 2, -1), 2) : 2) : 1;
+      }
+      // (a one-quote string the line ends unclosed: the newline is the next line's start, as pyDepth counts it)
+      j = q.length === 1 && code[k] === "\n" ? k - 1 : k + q.length - 1;
+    } else if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) depth--;
+  }
+  return out;
+}
+
+// Python text's bracket depth at `at` (-1 inside a string or a comment); or, from an open bracket at `open`, the index
+// just after the bracket closing it (-1 if none before `at`).
+function pyDepth(code: string, at: number, open = -1): number {
+  let depth = 0;
+  for (let j = open < 0 ? 0 : open; j < at; j++) {
+    const c = code[j];
+    if (c === "#") {
+      const e = code.indexOf("\n", j);
+      if (e < 0 || e >= at) return -1;
+      j = e;
+    } else if (c === "'" || c === '"') {
+      const q = code.startsWith(c.repeat(3), j) ? c.repeat(3) : c;
+      let k = j + q.length;
+      while (k < code.length && !code.startsWith(q, k) && !(q.length === 1 && code[k] === "\n")) k += code[k] === "\\" ? 2 : 1;
+      if (k + q.length > at) return -1;
+      j = k + q.length - 1;
+    } else if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c) && --depth === 0 && open >= 0) return j + 1;
+  }
+  return open < 0 ? depth : -1;
+}
+
+// In Sage code, `var('... name ...')` calls (outside strings and comments) as
+// SR.var(...), which binds without setting the global.
+function srVar(code: string, name: string): string {
+  // (in one pass, not a copy of the cell per call, #5629 4)
+  let out = "", at = 0;
+  for (const i of varCalls(code, name)) { out += code.slice(at, i) + "SR."; at = i; }
+  return out + code.slice(at);
+}
+
+const STATEMENTS = new Set(["Expr", "Assign", "AugAssign", "AnnAssign", "Return", "Delete", "Raise", "Assert", "If", "While", "For",
+  "AsyncFor", "With", "AsyncWith", "Try", "TryStar", "Match", "Import", "ImportFrom", "Global", "Nonlocal", "Pass", "TypeAlias"]);
+const isStmt = (n: any) => STATEMENTS.has(n._type);
+// (an except handler's and a match case's bodies are statements too)
+
+// Whether a cell does what renaming `name` cannot follow (B1303), read in its tree (so not in comments, and strings
+// by their values, escapes decoded, raw strings as written):
+// - a string or identifier spells a new name, `xʹ2` (after NFKC: `ｘʹ2` is the same name) (5, 7, 18);
+// - it reaches globals where the name is not a local (`globals()`, `vars()`, `locals()`, `eval`, `exec`, a
+//   `__dict__` or `__globals__`, `__main__`, `sys.modules`) and has a string naming it (8);
+// - Sage: a symbolic function's definition `f(x) = ...` binds x itself, by var (11).
+// Python and Sage only: MATLAB's renamer is its own.
+function renameUnsafe(code: string, name: string, mode: Mode, reached = true, taken: Set<string> = new Set()): boolean {
+  if (mode !== "python" && mode !== "sage") return false;
+  let tree: any;
+  // (line magics masked, as the rewrite masks them: a cell with one is read too, Codex round 1 on #6380; only when the
+  // cell does not parse as written: a `%` line inside a string is the string's, Codex round 2)
+  const pre = (c: string) => (mode === "sage" ? preparse(c) : c);
+  let parsed = pre(code);
+  try {
+    try {
+      tree = parse(parsed, "exec");
+    } catch (e) {
+      const masked = maskMagics(code, null);
+      if (masked === null || masked === code) throw e;
+      parsed = pre(masked);
+      tree = parse(parsed, "exec");
+    }
+  } catch {
+    return false;
+  }
+  const esc = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const spells = new RegExp(`(?<![\\p{L}\\p{N}\\p{Mn}\\p{Mc}_])${esc}\u02b9`, "u");
+  const word = new RegExp(`(?<![\\p{L}\\p{N}\\p{Mn}\\p{Mc}_])${esc}(?![\\p{L}\\p{N}\\p{Mn}\\p{Mc}_\u02b9])`, "u");
+  // (an identifier that spells a name the renamer may make (xʹ2): a refusal only when NFKC makes it so, its text
+  // written otherwise (ｘʹ2); one written as it is (xʹ20) is among the notebook's names, `taken`, which the
+  // renamer never makes, B1303 re-land)
+  // (whole tokens, as the scheduler's `taken` reads them: a longer token holding the name (ax\u02b92) is not it; and the
+  // names `taken` has from the other cells, which the renamer never makes either, Codex round 2, 12)
+  const tokens = new Set([...code.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)].map((m) => m[0]));
+  const spellsNew = (id: string): boolean => { const n = id.normalize("NFKC"); return spells.test(n) && !tokens.has(n) && !taken.has(n); };
+  const REFLECT = new Set(["globals", "vars", "locals", "eval", "exec"]);
+  // (spelled: anywhere; reflects and named: within one statement, its own expressions)
+  let spelled = false, reflects = false, named = false, unsafe = false, callsGlobals = false, namedAnywhere = false;
+  const STMTS = new Set(["body", "orelse", "finalbody", "handlers", "cases"]);
+  // (whether the name is a local of a function: a parameter, or bound in its body and not declared global)
+  const local = (fn: any): boolean => {
+    const a = fn.args;
+    if (a && [...a.posonlyargs, ...a.args, ...a.kwonlyargs, a.vararg, a.kwarg].some((x: any) => x?.arg === name)) return true;
+    let bound = false, glob = false;
+    const scan = (n: any): void => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) return n.forEach(scan);
+      if (n._type === "Global" || n._type === "Nonlocal") { if (n.names.includes(name)) glob = true; return; }
+      if (n._type === "Name" && n.id === name && n.ctx?._type !== "Load") bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef"].includes(n._type) && n.name === name) bound = true;
+      if (n._type === "alias" && (n.asname ?? n.name.split(".")[0]) === name) bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(n._type)) return;
+      // (a comprehension's variables are its own; only a `:=` in it binds the function's, Codex round 1 item 9)
+      if (["ListComp", "SetComp", "DictComp", "GeneratorExp"].includes(n._type)) return walrus(n);
+      for (const k of Object.keys(n)) if (k !== "_type") scan(n[k]);
+    };
+    const walrus = (n: any): void => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) return n.forEach(walrus);
+      if (n._type === "NamedExpr" && n.target?.id === name) bound = true;
+      if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(n._type)) return;
+      for (const k of Object.keys(n)) if (k !== "_type") walrus(n[k]);
+    };
+    scan(fn._type === "Lambda" ? [fn.body] : fn.body);
+    return bound && !glob;
+  };
+  const walk = (n: any, isLocal: boolean): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach((x) => walk(x, isLocal));
+    // (any name a node binds or declares: a capture, a class, an import's, an except's, a `global` list's, Codex
+    // round 1 item 7)
+    for (const id of [n.name, n.asname, n.rest, ...(n._type === "Global" || n._type === "Nonlocal" ? n.names : [])]) if (typeof id === "string" && spellsNew(id)) spelled = true;
+    switch (n._type) {
+      case "Constant":
+        // (bytes too: eval and exec take them, Codex round 1 item 9)
+        if (typeof n.value === "string" || n.value instanceof Uint8Array) {
+          const v = (typeof n.value === "string" ? n.value : Array.from(n.value as Uint8Array, (b) => String.fromCharCode(b)).join("")).normalize("NFKC");
+          if (spells.test(v)) spelled = true;
+          if (word.test(v)) named = namedAnywhere = true;
+        }
+        return;
+      case "Name":
+        if (spellsNew(String(n.id))) spelled = true;
+        if (!isLocal && n.id === "__main__") reflects = true;
+        return;
+      case "Call":
+        // (a call of globals(): the module's names wherever it is, and its result may be kept: cell-wide; locals(),
+        // vars(), eval and exec: the module's only where the name is no local)
+        if (n.func?._type === "Name" && (n.func.id === "globals" || (REFLECT.has(n.func.id) && !isLocal))) callsGlobals = true;
+        break;
+      case "arg":
+        if (spellsNew(String(n.arg))) spelled = true;
+        break;
+      case "Attribute":
+        if (!isLocal && (n.attr === "__dict__" || n.attr === "__globals__" || (n.attr === "modules" && n.value?._type === "Name" && n.value.id === "sys"))) reflects = true;
+        break;
+      case "FunctionDef": case "AsyncFunctionDef": case "Lambda": {
+        if (n.name && spellsNew(String(n.name))) spelled = true;
+        for (const k of Object.keys(n)) if (k !== "_type" && k !== "body") walk(n[k], isLocal);
+        walk(n._type === "Lambda" ? [n.body] : n.body, local(n));
+        return;
+      }
+    }
+    // (a statement: its own expressions as one, then the statements in it)
+    if (typeof n.lineno === "number" && /^(?:[A-Z][a-zA-Z]*)$/.test(n._type) && isStmt(n)) {
+      const [r0, n0] = [reflects, named];
+      reflects = named = false;
+      for (const k of Object.keys(n)) if (k !== "_type" && !STMTS.has(k)) walk(n[k], isLocal);
+      if (reflects && named) unsafe = true;
+      [reflects, named] = [r0, n0];
+      for (const k of Object.keys(n)) if (STMTS.has(k)) walk(n[k], isLocal);
+      return;
+    }
+    for (const k of Object.keys(n)) if (k !== "_type") walk(n[k], isLocal);
+  };
+  walk(tree.body, false);
+  // (a cell above the second definition keeps the name: what it reaches by a string is the first definition's, Codex
+  // round 1 item 5)
+  if (spelled || (reached && (unsafe || (callsGlobals && namedAnywhere)))) return true;
+  if (mode === "sage" && reached) {
+    for (const m of preparse(code).matchAll(/(?:^|;)[ \t]*__tmp__\s*=\s*var\(\s*"([^"]*)"\s*\)/gm)) if (m[1].split(/[\s,]+/).includes(name)) return true;
+    // (a var() call naming it in a string the text scan cannot read (r'x', '\170', '''x''', '' 'x'): its string read
+    // from the tree, as Python reads it; more such calls than the scan found are calls it would leave to bind the
+    // name itself, #5629 1)
+    if (varCallsHidden(tree, name, parsed, varCalls(code, name).length)) return true;
+  }
+  return false;
 }
 
 /**

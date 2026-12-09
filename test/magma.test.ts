@@ -23,11 +23,14 @@ test("a statement's ';' may be left off at the end of a line or of the input", (
 
 test("a parameter's type, x :: RngIntElt, is read and dropped, written as :: or as two :s (a Sagebrush extension)", () => {
   // (Magma 2.18-5 takes a parameter's type only in an intrinsic's signature; :: is one token, as Magma's lexer has it)
-  const plain = py("function f(x) return x; end function;");
-  assert.equal(py("function f(x :: RngIntElt) return x; end function;"), plain);
-  assert.equal(py("function f(x : : RngIntElt) return x; end function;"), plain);
-  assert.equal(py("f := func<x :: RngIntElt | x>;"), py("f := func<x | x>;"));
-  assert.equal(py("procedure p(~x :: SeqEnum, y :: RngIntElt) x := [y]; end procedure;"), py("procedure p(~x, y) x := [y]; end procedure;"));
+  // (the body's statements keep their own columns, _mpos, which the type's text shifts)
+  // (and a func< >'s body's start, _m._func's line and column)
+  const cols = (s: string) => s.replace(/_mpos = \(\d+, \d+\)/g, "_mpos = (L, C)").replace(/, \d+, \d+, "([^"]*)"\)/g, ', L, C, "$1")');
+  const plain = cols(py("function f(x) return x; end function;"));
+  assert.equal(cols(py("function f(x :: RngIntElt) return x; end function;")), plain);
+  assert.equal(cols(py("function f(x : : RngIntElt) return x; end function;")), plain);
+  assert.equal(cols(py("f := func<x :: RngIntElt | x>;")), cols(py("f := func<x | x>;")));
+  assert.equal(cols(py("procedure p(~x :: SeqEnum, y :: RngIntElt) x := [y]; end procedure;")), cols(py("procedure p(~x, y) x := [y]; end procedure;")));
 });
 
 test("syntax errors: a file runs up to the first one, a session drops the line and goes on", () => {
@@ -260,7 +263,6 @@ test("Magma syntax Sagebrush doesn't have is named, not called bad syntax (cover
   const cli = join(__dirname, "..", "src", "cli.js");
   const cases: [string, string][] = [
     ["x := 5; x; $1;", "$1 (the values printed last)"],
-    ["f := func< n | n le 2 select 1 else $$(n-1) + $$(n-2) >;", "$$ in func< >"],
     ["P<[X]> := PolynomialRing(Rationals(), 2);", "P<[...]> (generator names in a sequence)"],
     ["for x, y in [1, 2] do x; end for;", "for x, y in S (several loop variables)"],
     ["M := {* 1^^4, 2^^5 *};", "a^^n (a multiplicity in a multiset)"],
@@ -636,7 +638,7 @@ test("functions take the values of their free variables when they are defined", 
   assert.throws(() => magmaToPython("function f() t := 1; local x; return t; end function;"), MagmaSyntaxError);
   assert.throws(() => magmaToPython("local x;"), MagmaSyntaxError);
   // func< > likewise
-  assert.match(py("h := func< t | t + c >;\nc := 2;"), /\(lambda t, \*, c=_m\._capture\(lambda: c, "c", \(1, 20\)\): _m\._add\(t, \(c if c is not _mU else _m\._missing\("c", \(1, 20\)\)\), \(1, 18\)\)\)/);
+  assert.match(py("h := func< t | t + c >;\nc := 2;"), /_m\._func\(lambda t, \*, c=_m\._capture\(lambda: c, "c", \(1, 20\)\): _m\._add\(t, \(c if c is not _mU else _m\._missing\("c", \(1, 20\)\)\), \(1, 18\)\), "h", 1, "t", 1, 16, ""\)/);
   // assigned of a global is false; read first, then assigned: rejected
   assert.match(py("function f() return assigned a; end function;"), /return _m\._first\(False\)|return False/);
   assert.match(py("function f() x := a; a := 1; return x; end function;"), /^_m\._compile_error\(1, 22, "Imported environment value 'a' cannot be used as a local"\)$/m);

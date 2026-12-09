@@ -14,8 +14,12 @@ os._exit, a crash) is started again at the next run, which says so.
 What it maps (Jupyter's iopub, for the run's own request only):
     stream                                  -> {out, stream, id}   (in pieces of at most 64 KiB, as child.py's)
     display_data, update_display_data,
-    execute_result                          -> {id, display: bundle}   (each at most child.DISPLAY_MAX)
-    error                                   -> its traceback on stderr, then {id, done, error, ename}
+    execute_result                          -> {id, display: bundle, metadata?, result: true}   (the bundle at most
+                                               child.DISPLAY_MAX; its metadata, if small, METADATA_MAX)
+    error                                   -> its traceback on stderr, each piece with {exception: {ename,
+                                               evalue}, mark} (child.py's tag: the ename and evalue in the first
+                                               piece, "" in the rest; the pieces as untagged ones), then
+                                               {id, done, error, ename}
     the reply's status                      -> {id, done, ms, error?, ename?}
     complete_reply                          -> {id, matches, prefix}
 Sage mode: a kernel whose language is Sage (sagemath's) is sent the cell as written; any other is sent it
@@ -44,6 +48,7 @@ from sagebrush.remote.child import DISPLAY_MAX, _CELL, _NAME, _SEED
 
 READY_S = 120  # (a kernel's start: a sagemath kernel's first start can take a minute)
 OUT_PIECE = 64 * 1024  # (a stream's text in pieces of at most this many characters: one protocol line each)
+EVALUE_MAX = 4096  # (child.py's: an error's evalue, clipped, in its first piece only)
 IPC_PATH_MAX = 100  # (an ipc socket's path, under AF_UNIX's 104-108 bytes with the port's digits)
 _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
@@ -60,18 +65,46 @@ def _out(proto, lock):
     return send
 
 
-def _cap(bundle):
-    """A display's bundle as the page takes it: strings and JSON values, at most DISPLAY_MAX as JSON."""
-    b = {k: v for k, v in bundle.items() if isinstance(k, str)}
+# (a display's metadata, as the relay carries it (encoded twice, the event's JSON inside the frame's), at most this:
+# what Jupyter's outputs carry there is a few dozen bytes (an image's size, "isolated"); more is left out, so metadata
+# never takes an output or a run's replay past what it was without it)
+METADATA_MAX = 2048
+# (and the display with its metadata, as the gateway's frame finally carries it (its event's JSON as the answer's
+# body, that body again as a string in the frame), at most this: DISPLAY_MAX less the frame's own fields, a frame the
+# size of the largest bundle sent alone; past it the metadata is left out, never the bundle)
+DISPLAY_WIRE_MAX = DISPLAY_MAX - 4096
+
+
+def _wire(obj):
+    """obj's bytes as the gateway's frame finally carries them: its compact JSON (the gateway's frame_text), that
+    text again as a JSON string, in UTF-8."""
+    text = json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+    return len(json.dumps(text, ensure_ascii=False).encode("utf-8", "surrogatepass"))
+
+
+def _cap(bundle, metadata=None):
+    """A display's bundle and its metadata as the page takes them: (bundle, metadata or None).  The bundle as before:
+    strings and JSON values, at most DISPLAY_MAX as JSON, else its note.  The metadata only when it is a JSON object
+    of at most METADATA_MAX as the relay carries it and the display event with it stays within DISPLAY_WIRE_MAX as
+    the frame finally carries it; else left out, the bundle kept whole."""
+    b = {k: v for k, v in bundle.items() if isinstance(k, str)} if isinstance(bundle, dict) else {}
     try:
         text = json.dumps(b)
     except (TypeError, ValueError):
-        return {"text/plain": str(b.get("text/plain", "(an output that could not be sent)"))}
+        return {"text/plain": str(b.get("text/plain", "(an output that could not be sent)"))}, None
     if len(text) > DISPLAY_MAX:
         plain = b.get("text/plain")
         note = "(an output of %d bytes, over this remote's limit of %d for one output)" % (len(text), DISPLAY_MAX)
-        return {"text/plain": (plain[:4096] + "\n" if isinstance(plain, str) else "") + note}
-    return b
+        return {"text/plain": (plain[:4096] + "\n" if isinstance(plain, str) else "") + note}, None
+    md = {k: v for k, v in metadata.items() if isinstance(k, str)} if isinstance(metadata, dict) and metadata else None
+    if md is not None:
+        try:
+            ok = _wire(md) <= METADATA_MAX and _wire({"type": "display", "data": b, "metadata": md, "result": True}) <= DISPLAY_WIRE_MAX
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            md = None
+    return b, md
 
 
 class JupyterKernel:
@@ -92,6 +125,7 @@ class JupyterKernel:
         self.language = (self.spec.language or "").lower()
         self.proc = self.kc = self.log = self.dir = self.pgid = None
         self.stopped = False
+        self.marks = 0  # (one number per error said, as child.py's: two errors are two outputs)
         self.start()
 
     def start(self):
@@ -271,9 +305,12 @@ class JupyterKernel:
             msg["ename"] = (ename or "Exception")[:64]
         self.send(msg)
 
-    def _out(self, text, stream, rid):
+    def _out(self, text, stream, rid, tag=None, rest=None):
+        # (tagged or not, the same pieces, so what a gateway retains of them is the same; a tag rides on top of each
+        #  line, the first piece's with the ename and evalue, the rest's with rest, a few bytes)
         for i in range(0, len(text), OUT_PIECE):
-            self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid})
+            t = (tag if i == 0 else (rest or tag)) or {}
+            self.send({"out": text[i:i + OUT_PIECE], "stream": stream, "id": rid, **t})
 
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""
@@ -298,10 +335,20 @@ class JupyterKernel:
             if t == "stream":
                 self._out(c.get("text", ""), "stderr" if c.get("name") == "stderr" else "stdout", rid)
             elif t in ("display_data", "update_display_data", "execute_result"):
-                self.send({"id": rid, "display": _cap(c.get("data", {}))})
+                # (with its metadata, as Jupyter's own outputs keep it: {"text/html": {"isolated": true}}, an image's size)
+                bundle, md = _cap(c.get("data", {}), c.get("metadata"))
+                msg = {"id": rid, "display": bundle}
+                if md:
+                    msg["metadata"] = md
+                if t == "execute_result":
+                    msg["result"] = True
+                self.send(msg)
             elif t == "error":
                 tb = "\n".join(c.get("traceback") or ["%s: %s" % (ename, c.get("evalue", ""))])
-                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid)
+                self.marks += 1
+                en = str(c.get("ename") or "Exception")[:64]
+                tag = {"exception": {"ename": en, "evalue": str(c.get("evalue", ""))[:EVALUE_MAX]}, "mark": self.marks}
+                self._out(_ANSI.sub("", tb) + "\n", "stderr", rid, tag, {"exception": {"ename": "", "evalue": ""}, "mark": self.marks})
         try:
             reply = self.kc.get_shell_msg(timeout=5)
             while reply.get("parent_header", {}).get("msg_id") != mid:

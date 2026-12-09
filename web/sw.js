@@ -35,7 +35,24 @@ const READ_STALL_MS = STALL_LIMIT_MS / 2;
 self.addEventListener("install", (ev) => {
   ev.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(SHELL);
+    // (each as the HTTP cache has it; one whose bytes aren't this build's (a name kept across builds, held there with
+    // the last build's) asked of the server again, kept as it was if the server doesn't answer)
+    try {
+      await Promise.all(SHELL.map(async (p) => {
+        const r = await fetch(p);
+        if (!r.ok) throw new TypeError(`${p}: HTTP ${r.status}`);
+        const want = wanted.get(new URL(p, scope).pathname)?.sha256;
+        let keep = r;
+        if (want && hex(await crypto.subtle.digest("SHA-256", await r.clone().arrayBuffer())) !== want) {
+          const again = await fetch(new Request(p, { cache: "no-cache" })).catch(() => null);
+          if (again?.ok) keep = again;
+        }
+        await cache.put(p, keep);
+      }));
+    } catch (e) {
+      await caches.delete(CACHE);
+      throw e;
+    }
     await self.skipWaiting();
   })());
 });
@@ -525,7 +542,7 @@ const inventory = () => (invP ??= invGet().then((r) => r.json()).then((inv) => {
 function itemPaths(it) {
   const b = scope.pathname;
   const gs = new Set(it.groups ?? []);
-  return lazyPaths.filter((p) => it.rule === "engine" ? p === b + "sagebrush-engine.wasm" : it.rule === "myst" ? p === b + "sagebrush-myst.js" : it.rule === "docs" ? /^docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p.slice(b.length)) : it.rule === "tzdata" ? p.startsWith(b + "lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
+  return lazyPaths.filter((p) => it.rule === "engine" ? p === b + "sagebrush-engine.wasm" : it.rule === "plotly" ? p === b + "sagebrush-plotly.js" : it.rule === "pdf" ? p.startsWith(b + "sagebrush-pdf.") || p.startsWith(b + "sagebrush-pdf-") : it.rule === "myst" ? p === b + "sagebrush-myst.js" : it.rule === "docs" ? /^docs-(index(-[a-z]+)?|upstream-[a-z]+)\.json$/.test(p.slice(b.length)) : it.rule === "tzdata" ? p.startsWith(b + "lib/tzdata/") : gs.has(/\/lib\/([a-z0-9-]+)\.(?:src|pre)\.[0-9a-f]{16}\.json$/.exec(p)?.[1]));
 }
 const itemsDone = async (ids) => (await inventory()).items.filter((it) => ids.includes(it.id) && itemPaths(it).every((p) => offlineVerified.has(p))).map((it) => it.id);
 

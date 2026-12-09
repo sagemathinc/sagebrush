@@ -22,6 +22,11 @@
   "owner": "plotting (graphics extent and range keywords)",
   "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
  },
+ "lib/_graphics.py :: Line.svg :: \"\".join(parts), _esc(color), _fmt(o.get(\"thickness\", 1.5)), o.get(\"cap\", \"round\"), #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "the line cap style (butt or round) of a drawn line, not a cap"
+ },
  "lib/_graphics.py :: Panel.ranges :: if o.get(\"xmin\") is None or o.get(\"xmax\") is None: #0": {
   "class": "none",
   "owner": "matplotlib",
@@ -209,5 +214,10 @@
   "class": "none",
   "owner": "Sage graphics",
   "reason": "matplotlib's Normalize refusal of vmin above vmax (the colormap's range), input validation, not a cap"
+ },
+ "lib/_graphics.py :: mpl_ticks :: def mpl_ticks(vmin, vmax, nbins, three_d=False): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "the axis view interval vmin/vmax that MaxNLocator ticks (and a 3-D Axes' flag), not a resource cap"
  }
 }

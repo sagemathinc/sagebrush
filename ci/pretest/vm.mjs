@@ -23,8 +23,10 @@ export const DEFAULTS = Object.freeze({
   project: "sagebrush-pretest",
   region: "us-central1",
   zones: Object.freeze(["us-central1-a", "us-central1-b", "us-central1-c", "us-central1-f"]),
-  // (4-vCPU spot shapes, in order of preference; CI's own runners are these sizes, so per-job timings compare)
-  types: Object.freeze(["n2d-standard-4", "c3d-standard-4", "c2d-standard-4"]),
+  // (4-vCPU spot shapes, in order of preference; CI's own runners are these sizes, so per-job timings compare. c2d first:
+  //  the first Chrome-image run (6477-mxf2h0ju) had n2d-standard-4 at least ~23% slower than GitHub (engine-modes ended at
+  //  its 18-min limit against a 14.6-min median), with timing-class failures; c2d's cores are faster at the same 4 vCPU)
+  types: Object.freeze(["c2d-standard-4", "n2d-standard-4", "c3d-standard-4"]),
   network: "pretest-net",
   subnet: "pretest-workers",
   imageFamily: "pretest-img",
@@ -47,6 +49,46 @@ export const FETCH_NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const HOSTKEY = /^ssh-ed25519 [A-Za-z0-9+/]{68}$/;
 const SSH_USER = "pretest";
 const GONE = new Set(["STOPPING", "STOPPED", "TERMINATED", "SUSPENDING", "SUSPENDED"]);
+
+// Text for a log line made of the controller's own words (a VmError's message: fixed text, names and gcpWhy's output):
+// printable characters only, clipped to `max`
+export function clean(text, max = 200) {
+  let m;
+  try { m = String(text ?? ""); } catch { return ""; }
+  m = m.replace(/[\t\n\r\f\v]/g, " ").replace(/[^\x20-\x7e]/g, "").trim();
+  if (m.length <= max) return m;
+  return max > 3 ? m.slice(0, max - 3) + "..." : m.slice(0, Math.max(0, max));
+}
+
+// GCP's refusal, by ALLOWLIST, never its free text (which can't be shown free of credentials by any set of patterns:
+// Codex on #4644): its status code and reasons (words), the permission names its message names (compute.images.list),
+// and the resource paths it names (projects/<id>/global|zones/<zone>/<kind>/<name>); anything else in the message is
+// "[rest omitted]".  The words and paths are what say why a call was refused; nothing in them is a credential.
+const WORD = /^[A-Za-z_]{1,40}$/;
+const PERMISSION = /^[a-z]+(?:\.[a-zA-Z]+)+$/;
+const RESOURCE = /^projects\/[a-z][a-z0-9-]{4,28}[a-z0-9]\/(?:global|zones\/[a-z]+-[a-z]+[0-9]+-[a-z])\/[a-zA-Z]+\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const safeWord = (w) => (typeof w === "string" && WORD.test(w) ? w : w ? "[omitted]" : "");
+export function gcpWhy(r) {
+  const e = r?.json?.error;
+  if (e === null || typeof e !== "object") return "";
+  const head = [];
+  if (typeof e.status === "string" && /^[A-Z_]{1,40}$/.test(e.status)) head.push(e.status);
+  for (const x of Array.isArray(e.errors) ? e.errors.slice(0, 5) : []) if (typeof x?.reason === "string" && WORD.test(x.reason) && !head.includes(x.reason)) head.push(x.reason);
+  const msg = typeof e.message === "string" ? e.message : "";
+  const words = msg.split(/[\s'"`,;()[\]{}<>]+/).map((w) => w.replace(/[.:]+$/, "")).filter(Boolean);
+  const perms = [...new Set(words.filter((w) => PERMISSION.test(w)))].slice(0, 5);
+  const paths = [...new Set(words.map((w) => (w.includes("projects/") ? w.slice(w.indexOf("projects/")) : w)).filter((w) => RESOURCE.test(w)))].slice(0, 3);
+  const parts = [head.join(" "), perms.join(" "), paths.join(" ")].filter(Boolean);
+  if (msg.trim()) parts.push("[rest omitted]");
+  return parts.join("; ");
+}
+
+// (a worker's boot image, checked before any insert (sec2, Dec 6; defence in depth behind the org policy
+//  compute.trustedImageProjects): only one of this project's own pretest-img-* images, by the relative path the insert
+//  uses, which the API resolves in the controller's project; a family, another project's image or anything else is refused)
+//  (Compute's own image-name rule, length included: [a-z]([-a-z0-9]{0,61}[a-z0-9])?, so pretest-img--x is one)
+const OWN_IMAGE = /^global\/images\/([a-z](?:[-a-z0-9]{0,61}[a-z0-9])?)$/;
+export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.exec(sourceImage)?.[1].startsWith("pretest-img-") === true;
 
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
@@ -74,16 +116,23 @@ export async function metadataToken() {
 }
 
 /** The Compute API over fetch: (method, path, body?) -> { status, json }. */
-export function computeApi({ project, token = metadataToken } = {}) {
+// (before: the caller's last check, run after the token is fresh and before the request is sent (an insert's deadline:
+//  a refresh due at the call itself, after warm(), can't send it late: Codex on #6305); a throw sends nothing)
+export function computeApi({ project, token = metadataToken, now = Date.now } = {}) {
   const base = `https://compute.googleapis.com/compute/v1/projects/${project}`;
   let cached = null, at = 0;
-  return async (method, path, body) => {
-    if (!cached || Date.now() - at > 30 * 60_000) { cached = await token(); at = Date.now(); }
+  const refresh = async () => { if (!cached || now() - at > 30 * 60_000) { cached = await token(); at = now(); } };
+  const call = async (method, path, body, { before = null } = {}) => {
+    await refresh();
+    before?.();
     const r = await fetch(base + path, { method, headers: { Authorization: `Bearer ${cached}`, "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(60_000) });
     let json = null;
     try { json = await r.json(); } catch { json = null; }
     return { status: r.status, json };
   };
+  // (warm: the token fetched now if it's due, so a caller can check its deadline after it, before a request)
+  call.warm = refresh;
+  return call;
 }
 
 /**
@@ -96,11 +145,15 @@ export function pretestVm(opts = {}) {
   // (every API call bounded, whatever the transport does: a call that hangs is an "api" error, never a stuck controller)
   const rawApi = o.api ?? computeApi({ project: o.project });
   const apiMs = o.apiMs ?? 90_000;
-  const api = (method, path, body) => {
+  const bounded = (what, p) => {
     let t;
-    const late = new Promise((_, rej) => { t = setTimeout(() => rej(new VmError("api", `${method} timed out`)), apiMs); });
-    return Promise.race([rawApi(method, path, body), late]).finally(() => clearTimeout(t));
+    const late = new Promise((_, rej) => { t = setTimeout(() => rej(new VmError("api", `${what} timed out`)), apiMs); });
+    return Promise.race([p, late]).finally(() => clearTimeout(t));
   };
+  const api = (method, path, body, opts) => bounded(method, Promise.resolve().then(() => rawApi(method, path, body, opts)));
+  // (the token's warming under the same watchdog: a refresh that never settles is an "api" error, never a stuck
+  //  controller: Codex on #6305)
+  const warm = () => (typeof rawApi.warm === "function" ? bounded("token refresh", Promise.resolve().then(() => rawApi.warm())) : Promise.resolve());
   const spawn = o.spawn ?? nodeSpawn;
   const now = o.now ?? Date.now;
   const sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -122,14 +175,24 @@ export function pretestVm(opts = {}) {
   };
   const record = (line) => fs.appendFileSync(o.ledger, JSON.stringify(line) + "\n", { mode: 0o600 });
 
-  /** Every live pretest-w-* instance, from the API (never from memory): [{ name, zone, status }]. */
+  /** Every live pretest-w-* instance, from the API (never from memory): [{ name, zone, status, labels, created }]
+   *  (created: GCP's creationTimestamp in ms, NaN when it has none). */
   async function live() {
     const out = [];
     let tok = "";
     do {
       const r = await api("GET", `/aggregated/instances?filter=${encodeURIComponent('name eq "pretest-w-.*"')}${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
-      if (r.status !== 200) throw new VmError("api", `list ${r.status}`);
-      for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status });
+      if (r.status !== 200) throw new VmError("api", `list ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+      // (a 200 whose body couldn't be read lists nothing: it's an error, never "no VMs", so a reap can't be confirmed by it)
+      if (r.json == null || typeof r.json !== "object" || Array.isArray(r.json)) throw new VmError("api", "list 200 with an unreadable body");
+      // (a listing with zones it couldn't reach, or items that aren't a map of zones, lists a part: an error, never proof
+      //  that a VM is gone)
+      if (Array.isArray(r.json.unreachables) && r.json.unreachables.length) throw new VmError("api", "list 200 with unreachable zones");
+      if (r.json.items != null && (typeof r.json.items !== "object" || Array.isArray(r.json.items))) throw new VmError("api", "list 200 with items that aren't a map of zones");
+      // (a zone's own UNREACHABLE warning, with no top-level unreachables, is a part too: Compute's aggregated listing
+      //  reports a zone it couldn't reach that way: Codex on #6305)
+      for (const v of Object.values(r.json.items ?? {})) if (v?.warning?.code === "UNREACHABLE") throw new VmError("api", "list 200 with an unreachable zone");
+      for (const [z, v] of Object.entries(r.json?.items ?? {})) for (const i of v.instances ?? []) if (NAME.test(i.name)) out.push({ name: i.name, zone: z.split("/").pop(), status: i.status, labels: { ...(i.labels ?? {}) }, created: Date.parse(i.creationTimestamp ?? "") });
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
     return out;
@@ -169,7 +232,7 @@ export function pretestVm(opts = {}) {
     let tok = "";
     do {
       const r = await api("GET", `/global/images?filter=${encodeURIComponent(`family = "${o.imageFamily}"`)}&maxResults=500${tok ? `&pageToken=${encodeURIComponent(tok)}` : ""}`);
-      if (r.status !== 200) throw new VmError("image", `list images: ${r.status}`);
+      if (r.status !== 200) throw new VmError("image", `list images: ${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
       items.push(...(r.json?.items ?? []));
       tok = r.json?.nextPageToken ?? "";
     } while (tok);
@@ -228,7 +291,9 @@ export function pretestVm(opts = {}) {
     return next;
   }
 
-  async function createOne({ run: runId, shard = 0 }) {
+  // (expired: the caller's "is the run's budget spent?", on the caller's own clock; asked before every insert, another
+  //  zone's or type's included, after the API's credentials are fresh, so no insert is sent past the budget)
+  async function createOne({ run: runId, shard = 0, expired = () => false }) {
     if (!RUN_ID.test(String(runId ?? "")) || runId.endsWith("-") || !SHARD.test(String(shard))) throw new VmError("bad_form", "run is [a-z0-9][a-z0-9-]{0,30}, shard 0-999 with an optional r");
     const name = `pretest-w-${runId}-${shard}`;
     const cap = await capacity();
@@ -237,8 +302,12 @@ export function pretestVm(opts = {}) {
     const image = await newestImage();
     const { dir, pub } = await keyPair(name);
     try {
+      let lastRefusal = "";
       for (const type of o.types) {
         for (const zone of o.zones) {
+          const budgetOver = () => { if (expired()) throw new VmError("run_budget", `${name}: the run's budget ended before an insert`); };
+          await warm();
+          budgetOver();
           const want = { name, type, pub, zone };
           const body = {
             name, machineType: `zones/${zone}/machineTypes/${type}`, canIpForward: false,
@@ -250,19 +319,22 @@ export function pretestVm(opts = {}) {
             labels: { owner: "sagebrush", purpose: "pretest-worker", run: runId },
             shieldedInstanceConfig: { enableSecureBoot: true, enableVtpm: true, enableIntegrityMonitoring: true },
           };
+          if (!ownImage(body.disks[0].initializeParams.sourceImage)) throw new VmError("image", "the boot image isn't one of this project's pretest-img-* images");
           // (an insert whose answer is lost, or a poll that fails, may still leave a VM: deleted by name, best effort,
           //  before the error goes up; the name is the run's own, so nothing else can be hit)
           const drop = async () => { try { await rawApi("DELETE", `/zones/${zone}/instances/${name}`); } catch { /* (the delete's own failure: maxRunDuration ends it) */ } };
           let r;
-          try { r = await api("POST", `/zones/${zone}/instances`, body); } catch (e) { await drop(); throw e; }
-          if (r.status === 409) throw new VmError("exists", `${name} already exists`);
+          // (asked again inside the call, after its own token check, so a refresh there can't send the insert late)
+          try { r = await api("POST", `/zones/${zone}/instances`, body, { before: budgetOver }); } catch (e) { if (e?.code !== "run_budget") await drop(); throw e; }
+          if (r.status === 409) throw new VmError("exists", `${name} already exists${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
           if (r.status !== 200) {
             // (quota and spot capacity are back-off-and-retry for the controller, never a PR's failure; a refusal of
             //  rights is neither, and stops here: it means the project isn't as the setup script left it)
             const reason = String(r.json?.error?.errors?.[0]?.reason ?? r.json?.error?.status ?? "");
-            if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403 ${reason.slice(0, 60)}`);
-            if (r.status === 400) throw new VmError("request", `insert ${name}: 400 ${reason.slice(0, 60)}`);
-            log({ vm: "insert_refused", name, zone, type, status: r.status, reason: reason.slice(0, 60) });
+            if (r.status === 403 && !/quota|rateLimit/i.test(reason)) throw new VmError("rights", `insert ${name}: 403${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+            if (r.status === 400) throw new VmError("request", `insert ${name}: 400${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`);
+            log({ vm: "insert_refused", name, zone, type, status: r.status, reason: safeWord(reason), ...(gcpWhy(r) ? { message: gcpWhy(r) } : {}) });
+            lastRefusal = `${r.status}${gcpWhy(r) ? `: ${gcpWhy(r)}` : ""}`;
             continue;
           }
           // (no operations right: the instance itself says whether the insert took)
@@ -286,10 +358,10 @@ export function pretestVm(opts = {}) {
             try { await destroy(name); } catch (d) { log({ vm: "destroy_failed", name, why: String(d?.message ?? d).slice(0, 120) }); }
             throw e;
           }
-          return { name, ready: ready(name) };
+          return { name, type, zone, ready: ready(name) };
         }
       }
-      throw new VmError("capacity", "no zone had spot capacity for any type");
+      throw new VmError("capacity", `no zone had spot capacity for any type${lastRefusal ? ` (last: ${lastRefusal})` : ""}`);
     } catch (e) {
       if (!vms.has(name)) fs.rmSync(dir, { recursive: true, force: true });
       throw e;

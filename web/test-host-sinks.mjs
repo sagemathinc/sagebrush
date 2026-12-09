@@ -61,6 +61,8 @@ const ALLOWED = {
     "if ((srcdoc === null) === (url === null)) throw new Error(\"output frames: exactly one of srcdoc and url\");",
     "f.style.cssText = `border:0;width:100%;display:block;height:${a.height ?? INITIAL_PX}px`;",
     "if (srcdoc !== null) f.srcdoc = srcdoc; else f.src = url;",
+    // (mathSrcdoc, issue #3601: this site's own two math files, by their fixed names, with their pinned integrity)
+    "const r = await fetcher(new URL(\"/\" + f, base), { integrity, credentials: \"same-origin\" });",
   ],
 };
 for (const [file, allowed] of Object.entries(ALLOWED)) {
@@ -115,6 +117,7 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     "completer.innerHTML = `<li class=\"sbnb-comp-wait\" aria-disabled=\"true\">loading ${esc(LANG_NAME[mode] ?? mode)}…</li>`;", // (a language's name)
     "el.innerHTML = `<div class=\"gutter\" draggable=\"true\" title=\"Drag to move the cell\">", // (a constant)
     "cell.md.innerHTML = cell.ta.value.trim() ? renderMarkdown(cell.ta.value", // (the person's own Markdown cell)
+    "code.innerHTML = html;", // (a rendered Markdown cell's own fence text, highlighted again: escaped)
   ];
   const html = src.split("\n").map((l) => l.trim()).filter((l) => code(l) && /innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(l));
   const extra = html.filter((l) => !MARKUP.some((m) => l.startsWith(m))), gone = MARKUP.filter((m) => !html.some((l) => l.startsWith(m)));
@@ -148,6 +151,42 @@ for (const [file, allowed] of Object.entries(ALLOWED)) {
     const runner = rules.find(([p]) => p === "/runner/*");
     ok(pages.length === 5 && pages.every(([, csp]) => csp.includes(SHELL)) && runner && runner[1] && !runner[1].includes(SHELL), "S-4: every page's policy lists the output shell's script hash; the runner's doesn't", { pages: pages.map(([p, c]) => [p, c.includes(SHELL)]), runner: runner?.[1]?.includes(SHELL) });
   } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+// S-5: math in the frame (issue #3601; auth's ruling, conditions 1, 4 and 5). Its two hashes are exactly where the
+// shell's are: the math script's wherever the shell's script is listed (the shell's meta and hosted policies, every
+// site page and every app page, never the runner's or "*"), the math stylesheet's wherever the shell's style is (the
+// shell's own policies; a page's style-src admits inline styles already). And the code that renders and loads it
+{
+  const { buildMathAssets, buildOutputShell, hostedShellFiles } = await import(join(here, "output-shell", "build.mts"));
+  const { headersFor } = await import(join(here, "csp.ts"));
+  const { pagePolicies } = await import(join(here, "..", "app", "page-csp.ts"));
+  const m = buildMathAssets(join(here, "..", "node_modules", "katex", "dist"));
+  const shell = await buildOutputShell(Bun.build.bind(Bun), join(here, "output-shell", "shell.js"), m);
+  const dir = mkdtempSync(join(tmpdir(), "sb-host-sinks-math-"));
+  try {
+    for (const p of ["index.html", "notebook/index.html", "agents/index.html", "board/index.html", "runner/index.html"]) {
+      mkdirSync(join(dir, dirname(p)), { recursive: true });
+      writeFileSync(join(dir, p), "<!doctype html><title>t</title>");
+    }
+    const all = [];
+    all.push(["shell meta", /content="([^"]*)"/.exec(shell.srcdoc)[1].replace(/&quot;/g, '"')]);
+    for (const env of ["dev", "prod"]) all.push([`shell hosted ${env}`, /Content-Security-Policy: ([^\n]*)/.exec(hostedShellFiles(shell, ["https://example.org"])["_headers"])[1]]);
+    for (const l of headersFor(dir, shell.scriptHashes).split("\n")) if (/Content-Security-Policy:/.test(l)) all.push(["site " + all.length, l]);
+    for (const [k, v] of Object.entries(pagePolicies(dir, shell.scriptHashes))) all.push(["app " + k, v]);
+    const has = (h) => all.filter(([, csp]) => csp.includes(h)).map(([k]) => k);
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    ok(has(shell.scriptHash).length >= 6 && same(has(m.scriptHash), has(shell.scriptHash)) && same(has(m.styleHash), has(shell.styleHash)) && has(shell.styleHash).length === 3,
+      "S-5: the math script's hash is in exactly the policies that list the shell's script, the math stylesheet's in exactly those that list the shell's style", { script: has(shell.scriptHash), math: has(m.scriptHash), style: has(shell.styleHash), mathStyle: has(m.styleHash) });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const shellSrc = readFileSync(join(here, "output-shell", "shell.js"), "utf8"), nb = readFileSync(join(here, "notebook", "notebook.js"), "utf8");
+  ok(/self\.katex\.render\(tex, el, \{ \.\.\.MATH_OPTIONS \}\)/.test(shellSrc) && !/renderToString|__renderToHTMLTree/.test(shellSrc)
+    && /MATH_OPTIONS = Object\.freeze\(\{ displayMode: true, trust: false, throwOnError: false, strict: "ignore", maxExpand: 1000, maxSize: 50 \}\)/.test(shellSrc),
+    "S-5 shell.js: math is katex.render into a node (never an HTML string), with the pinned options (trust false, maxExpand 1000, maxSize 50)");
+  ok(/if \(drawingHost && PACKAGED_SHELL && OUTPUT_MATH && tex\.length <= FRAME_PROTOCOL\.mathChars\) return appendHostOutput\(box, b, "math", tex\);/.test(nb)
+    && /export const MATH_FRAME_CAP = 8;/.test(nb) && /createOutputFrames\(\{ srcdoc, cap: MATH_FRAME_CAP \}\)/.test(nb)
+    && /if \(!srcdoc\) \{ mathFramesP = null; return null; \}/.test(nb),
+    "S-5 notebook.js: a host's math goes to a math frame (within the TeX cap, 65,536 UTF-16 code units), math frames are their own set of at most 8 live, and a failed asset load is tried again by the next math output");
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");

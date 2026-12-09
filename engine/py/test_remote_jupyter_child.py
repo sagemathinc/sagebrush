@@ -118,6 +118,89 @@ def test_ready_output_values_errors():
     assert "ZeroDivisionError" in err and "\x1b[" not in err, err  # (the traceback, its colours taken out)
 
 
+def test_error_and_value_marked():
+    # (as child.py's (#2577): the kernel's error said apart, each traceback chunk with exception {ename, evalue} and
+    #  one mark; its execute_result a display with result; display_data and print without)
+    k = kernel()
+
+    def msgs(rid):
+        with k.cv:
+            return [m for m in k.msgs if m.get("id") == rid and ("stream" in m or "display" in m)]
+
+    k.run("from IPython.display import display\ndisplay(7)\nprint('p')\n40 + 2")
+    ms = msgs("r%d" % k.n)
+    assert [m.get("result") for m in ms if "display" in m] == [None, True], ms
+    assert all("result" not in m and "exception" not in m for m in ms if "stream" in m), ms
+    k.run("1/0")
+    ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
+    assert ms and all(m["exception"]["ename"] == "ZeroDivisionError" and "division by zero" in m["exception"]["evalue"] for m in ms), ms
+    assert len({m["mark"] for m in ms}) == 1, ms
+    first = ms[0]["mark"]
+    k.run("1/0")
+    ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
+    assert ms and ms[0]["mark"] > first, ms  # (two errors: two outputs)
+    # (a tagged traceback cut as an untagged one is, OUT_PIECE characters a piece; the evalue in the first piece only)
+    k.run("raise ValueError('\\U0001F600' * 70000)")
+    ms = [m for m in msgs("r%d" % k.n) if m.get("stream") == "stderr"]
+    text = "".join(m["out"] for m in ms)
+    assert [len(m["out"]) for m in ms] == [len(text[i:i + 64 * 1024]) for i in range(0, len(text), 64 * 1024)], [len(m["out"]) for m in ms]
+    assert len(ms) > 1 and ms[0]["exception"]["evalue"] == "\U0001F600" * 4096
+    assert ms[0]["exception"]["evalue"] == "\U0001F600" * 4096 and all(m["exception"] == {"ename": "", "evalue": ""} for m in ms[1:]), len(ms)
+    assert len({m["mark"] for m in ms}) == 1
+
+
+def test_display_metadata_kept():
+    # (a display's metadata as Jupyter's own outputs keep it: {"text/html": {"isolated": True}}; none when it has none;
+    #  a bundle over the limit, its metadata with it, replaced by its note)
+    k = kernel()
+
+    def displays(rid):
+        with k.cv:
+            return [m for m in k.msgs if m.get("id") == rid and "display" in m]
+
+    k.run("class R:\n    def _repr_mimebundle_(self, **kw):\n        return ({'text/plain': 'rich', 'text/html': '<b>rich</b>'}, {'text/html': {'isolated': True}})\nR()")
+    ms = displays("r%d" % k.n)
+    assert ms and ms[-1]["display"] == {"text/plain": "rich", "text/html": "<b>rich</b>"} and ms[-1]["metadata"] == {"text/html": {"isolated": True}} and ms[-1].get("result") is True, ms
+    k.run("40 + 2")
+    ms = displays("r%d" % k.n)
+    assert ms and "metadata" not in ms[-1], ms
+    from sagebrush.remote import jupyter_child as J
+    # (metadata never costs a bundle anything: a bundle that fits is sent whole, its metadata left out when the two
+    #  together wouldn't fit, or when the metadata is more than METADATA_MAX as the relay carries it)
+    html = {"text/plain": "tiny", "text/html": "<pre>" + "x" * 786370 + "</pre>"}
+    b, md = J._cap(html, {"text/html": {"isolated": True}})
+    assert b == html and md is None, (len(b.get("text/html", "")), md)
+    big = {"text/plain": "x" * (J.DISPLAY_MAX - 100)}
+    b, md = J._cap(big, {"text/plain": {"note": "y" * 200}})
+    assert b == big and md is None, (len(b["text/plain"]), md)
+    b, md = J._cap({"text/plain": "tiny"}, {"note": '"' * 300000})
+    assert b == {"text/plain": "tiny"} and md is None, md and len(md["note"])
+    # (quotes count as the relay carries them, escaped twice: 2048 bytes of that at most)
+    b, md = J._cap({"text/plain": "tiny"}, {"note": '"' * 600})
+    assert md is None, len(json.dumps(json.dumps({"note": '"' * 600})))
+    b, md = J._cap({"text/plain": "tiny"}, {"note": '"' * 200})
+    assert md == {"note": '"' * 200}, md
+    # (the frame as the gateway finally carries it: a bundle that fits once encoded, but whose quotes double again in
+    #  the frame, takes no metadata past DISPLAY_WIRE_MAX; a plain bundle of the same size keeps its small metadata)
+    quoted = {"text/plain": '"' * 200000}
+    b, md = J._cap(quoted, {"text/plain": {"isolated": True}})
+    assert b == quoted and md is None and J._wire({"type": "display", "data": quoted}) > J.DISPLAY_WIRE_MAX, md
+    plain = {"text/plain": "x" * 700000}
+    b, md = J._cap(plain, {"text/plain": {"isolated": True}})
+    assert b == plain and md == {"text/plain": {"isolated": True}}, md
+    assert J._wire({"type": "display", "data": plain, "metadata": md, "result": True}) <= J.DISPLAY_WIRE_MAX
+    assert J._cap({"text/plain": "a"}, ["not", "a", "dict"]) == ({"text/plain": "a"}, None)
+    assert J._cap({"text/plain": "a"}, {"k": object()}) == ({"text/plain": "a"}, None)
+    # (a run of displays with big metadata: every display and the print arrive, none with that metadata)
+    k.run("from IPython.display import display\nfor i in range(6):\n    display({'text/plain': str(i)}, raw=True, metadata={'note': 'a' * 700000})\nprint('finished')")
+    rid = "r%d" % k.n
+    ms = displays(rid)
+    assert [m["display"] for m in ms] == [{"text/plain": str(i)} for i in range(6)] and all("metadata" not in m for m in ms), ms
+    with k.cv:
+        out = "".join(m["out"] for m in k.msgs if m.get("id") == rid and m.get("stream") == "stdout")
+    assert out == "finished\n", out
+
+
 def test_ipython_syntax():
     k = kernel()
     out, err, _, done = k.run("x = %time 6 * 7\n!echo from-the-shell\nprint(x)")

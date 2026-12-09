@@ -4,9 +4,93 @@ import { execFileSync } from "node:child_process";
 
 // lib/scipy/integrate.py where it is not SciPy (scipy-tests/ compares the
 // rest with SciPy itself): what it does not implement raises an error, never
-// a plausible answer, and odeint's failures are errors, not LSODA's warnings
-// with garbage rows.
+// a plausible answer. LSODA failures preserve defined partial results and
+// fill undefined rows and optional slots deterministically.
 const py = (code: string) => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", code], { encoding: "utf8" });
+
+test("odeint: an empty diagnostic grid raises before any callback", () => {
+  assert.equal(py(`
+from scipy.integrate import odeint
+calls=[]
+def rhs(y,t):
+    calls.append(t)
+    return [-.75*y[0]]
+print(odeint(rhs,1.25,[]).shape,len(calls))
+try:
+    odeint(rhs,1.25,[],full_output=True)
+except ValueError as exc:
+    print(type(exc).__name__,str(exc),len(calls))
+else:
+    raise RuntimeError("empty diagnostic grid was accepted")
+print(odeint(rhs,1.25,[0.],full_output=True)[0].tolist(),len(calls))
+`), "(0, 1) 0\nValueError negative dimensions are not allowed 0\n[[1.25]] 0\n");
+});
+
+test("odeint: a single NaN time preserves the initial row without callbacks", () => {
+  assert.equal(py(`
+from scipy.integrate import odeint
+calls=[]
+def rhs(y,t):
+    calls.append(t)
+    return -y
+for full in (False,True):
+    value=odeint(rhs,[1.25,-0.0],[float('nan')],full_output=full)
+    out,info=value if full else (value,None)
+    print(out.shape,str(out.dtype),[[float(v).hex() for v in row] for row in out.tolist()],len(calls))
+    if full:
+        print(info['message'],len(info['nst']))
+`), "(1, 2) float64 [['0x1.4000000000000p+0', '-0x0.0p+0']] 0\n(1, 2) float64 [['0x1.4000000000000p+0', '-0x0.0p+0']] 0\nNothing was done; the integration time was 0. 0\n");
+});
+
+test("scipy.integrate: IEEE division preserves signed infinities and NaNs", () => {
+  assert.equal(py(`
+import math
+from scipy._lsoda import _div, _fnorm, _intdy, _prja, _getrs, _State
+pairs=[(1.,0.),(-1.,0.),(1.,-0.),(-1.,-0.),(0.,0.),(0.,-0.),(float('nan'),0.),(float('inf'),0.),(float('-inf'),-0.),(3.,2.),(-0.,2.),(1.,float('inf')),(float('inf'),float('inf'))]
+print([float(_div(a,b)).hex() for a,b in pairs])
+print(_fnorm(1,[1.],[0.]),_fnorm(1,[0.],[0.]))
+st=_State(1,[1e-8],[1e-8],1,2,None,36,21)
+st.h=0.;st.hu=0.;st.nyh=1;st.nq=1;st.l=2
+out=[0.]
+print(_intdy(st,0.,[1.,0.],out),math.isnan(out[0]))
+st.el0=1.;st.miter=2
+_prja(st,lambda t,y,out: out.__setitem__(0,-y[0]),[1.],[1.],[0.],[0.],[-1.],[0.,0.,0.],[0])
+print(math.isnan(st.pdnorm),st.nje,st.nfe)
+x=[1.]
+_getrs([0.],[0],x,1)
+print(float(x[0]).hex())
+`), "['inf', '-inf', '-inf', 'inf', 'nan', 'nan', 'nan', 'inf', 'inf', '0x1.8000000000000p+0', '-0x0.0p+0', '0x0.0p+0', 'nan']\n0.0 0.0\n0 True\nTrue 1 1\ninf\n");
+});
+
+test("odeint: extreme initial steps preserve finite constant rows", () => {
+  assert.equal(py(`
+import warnings
+import numpy as np
+from scipy.integrate import odeint
+cases=[('decay',[0.,1e-160],{}),('decay',[0.,1e-170,2e-170],{}),('zero',[0.,1e160],{}),('zero',[0.,1e-160],{}),('decay',[0.,-1e-170,-2e-170],{}),('decay',[0.,1e-160],{'hmax':1e-161})]
+for kind,times,options in cases:
+    rhs=(lambda y,t:-y) if kind=='decay' else (lambda y,t:0.*y)
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter('always')
+        out,info=odeint(rhs,[1.],times,full_output=True,**options)
+    print(out.shape,str(out.dtype),bool(np.all(np.isfinite(out))),bool(np.all(out==1.)),info['message'],len(seen))
+`), "(2, 1) float64 True True Integration successful. 0\n(3, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n(3, 1) float64 True True Integration successful. 0\n(2, 1) float64 True True Integration successful. 0\n");
+});
+
+test("odeint: each critical time is reached before the next output", () => {
+  assert.equal(py(`
+import numpy as np
+from scipy.integrate import odeint
+for times,h0,critical,expected in [([0.,1.],1.,[.5,1.],.02),([1.,0.],-1.,[.5,0.],-.02)]:
+    calls=[]
+    def pulse(y,t):
+        calls.append(t)
+        return [1. if .49<=t<=.51 else 0.]
+    out,info=odeint(pulse,[0.],times,h0=h0,tcrit=critical,full_output=True)
+    # Section 3.1's scalar analytic ceiling; a missed pulse is 0.02 away.
+    print(out.shape,str(out.dtype),bool(np.all(np.isfinite(out))),abs(float(out[-1,0])-expected)<=3e-7,.5 in calls,info['message'])
+`), "(2, 1) float64 True True True Integration successful.\n(2, 1) float64 True True True Integration successful.\n");
+});
 
 test("scipy.integrate: unimplemented options raise NotImplementedError", () => {
   const out = py(`
@@ -14,12 +98,7 @@ import numpy as np
 from scipy.integrate import odeint, solve_ivp, quad
 f = lambda y, t: [-y[0]]
 cases = [
-    lambda: odeint(f, [1.0], [0, 1], Dfun=lambda y, t: [[-1.0]]),
     lambda: odeint(f, [1.0], [0, 1], ml=1, mu=1),
-    lambda: odeint(f, [1.0], [0, 1], mxordn=4),
-    lambda: odeint(f, [1.0], [0, 1], mxords=3),
-    lambda: odeint(f, [1.0], [0, 1], ixpr=1),
-    lambda: odeint(f, [1.0], [0, 1], mxhnil=1),
     lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="Radau"),
     lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="BDF"),
     lambda: solve_ivp(lambda t, y: -y, [0, 1], [1.0], method="LSODA"),
@@ -34,12 +113,7 @@ for c in cases:
         print("NotImplementedError", str(e).split(" is not")[0])
 `);
   assert.equal(out, [
-    "NotImplementedError odeint: Dfun (a Jacobian for the stiff method)",
     "NotImplementedError odeint: ml and mu (a banded Jacobian for the stiff method)",
-    "NotImplementedError odeint: mxordn and mxords (the orders of LSODA's methods)",
-    "NotImplementedError odeint: mxordn and mxords (the orders of LSODA's methods)",
-    "NotImplementedError odeint: ixpr (printing LSODA's switches between its methods)",
-    "NotImplementedError odeint: mxhnil (the number of LSODA's step-size warnings)",
     "NotImplementedError solve_ivp: method='Radau' (an implicit method for stiff problems)",
     "NotImplementedError solve_ivp: method='BDF' (an implicit method for stiff problems)",
     "NotImplementedError solve_ivp: method='LSODA' (an implicit method for stiff problems)",
@@ -49,44 +123,99 @@ for c in cases:
   ].join("\n"));
 });
 
-test("odeint: failures are errors; full_output's infodict has only honest keys", () => {
+test("odeint: LSODA warnings, defined partial output and deterministic undefined slots", () => {
+  const out = py(`
+import warnings, math
+import numpy as np
+from scipy.integrate import odeint, ODEintWarning
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    sol, info = odeint(lambda y,t: [-y[0]], [1.], [0.,1.,2.,3.], mxstep=1, full_output=True)
+print([(x.category.__name__,str(x.message)) for x in w])
+print(info["message"],info["lenrw"],info["leniw"],info["imxer"])
+print(abs(sol[1,0]-math.exp(-info["tcur"][0])) < 1e-6,
+      bool(np.all(np.isnan(sol[2:]))),int(info["nfe"][0]),info["nfe"][1:].tolist())
+print([str(info[k].dtype) for k in ("hu","tcur","tolsf","tsw","nst","nfe","nje","nqu","mused")])
+for f, y0 in ((lambda y,t: [-y[0],1.],[1.]),(lambda y,t: [-y[0]],[1.+1j])):
+    try:
+        odeint(f,y0,[0.,1.])
+    except (RuntimeError,TypeError) as e:
+        print(type(e).__name__,str(e))
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    odeint(lambda y,t: [-y[0]],[1.],[0.,1.],printmessg=True)
+print([(x.category.__name__,str(x.message)) for x in w])
+`);
+  assert.equal(out, [
+    "[('ODEintWarning', 'Excess work done on this call (perhaps wrong Dfun type). Run with full_output = 1 to get quantitative information.')]",
+    "Excess work done on this call (perhaps wrong Dfun type). 36 21 -1",
+    "True True 3 [0, 0]",
+    "['float64', 'float64', 'float64', 'float64', 'int32', 'int32', 'int32', 'int32', 'int32']",
+    "RuntimeError The size of the array returned by func (2) does not match the size of y0 (1).",
+    "TypeError odeint: y0 is complex; odeint integrates real systems (use solve_ivp for complex ones)",
+    "[('ODEintWarning', 'Integration successful.')]", "",
+  ].join("\n"));
+});
+
+test("odeint: early validation precedes workspace assignment; illegal input keeps stale snapshots", () => {
+  const out = py(`
+import warnings
+from scipy.integrate import odeint
+for kw in ({"ixpr":2},{"mxhnil":-1},{"hmax":-1.},{"rtol":1e-20,"atol":1e-20}):
+    calls=[0]
+    def f(y,t):
+        calls[0]+=1
+        return [-y[0]]
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        sol, info = odeint(f,[1.],[0.,1.],full_output=True,**kw)
+    print(sol.tolist(),info["lenrw"],info["leniw"],int(info["nfe"][0]),calls[0],len(w),w[0].category.__name__)
+import math
+calls=[]
+def decay(y,t):
+    calls.append(t)
+    return [-y[0]]
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    sol,info=odeint(decay,[1.],[0.,1.,2.],tcrit=[1.5,1.7],full_output=True)
+# item 10: SciPy 1.18.1 reports illegal input and repeats row 1 here; master and this port integrate on to t=2
+print(sol.shape,str(sol.dtype),len(w),info["message"],all(abs(float(sol[i,0])-math.exp(-t))<=3e-7 for i,t in enumerate([0.,1.,2.])),sol[1].tolist()!=sol[2].tolist(),info["tcur"][1]>info["tcur"][0],1.5 in calls and 1.7 in calls,info["nfe"].tolist())
+`);
+  assert.equal(out, [
+    "[[1.0], [1.0]] 0 0 0 0 1 ODEintWarning",
+    "[[1.0], [1.0]] 0 0 0 0 1 ODEintWarning",
+    "[[1.0], [1.0]] 0 0 0 0 1 ODEintWarning",
+    "[[1.0], [1.0]] 36 21 0 1 1 ODEintWarning",
+    "(3, 1) float64 0 Integration successful. True True True True [53, 93]", "",
+  ].join("\n"));
+});
+
+test("odeint: Dfun, col_deriv, tolerance vectors, workspace and accepted inert options", () => {
   const out = py(`
 import warnings
 import numpy as np
-from scipy.integrate import odeint, ODEintWarning
-# a stiff problem: an explicit method needs more than mxstep steps
-try:
-    odeint(lambda y, t: [-1e6 * (y[0] - np.cos(t))], [0.0], [0.0, 10.0], mxstep=200)
-except RuntimeError as e:
-    print("RuntimeError", str(e).split(" between")[0], "stiff" in str(e))
-try:
-    odeint(lambda y, t: [-y[0], 1.0], [1.0], [0.0, 1.0])
-except RuntimeError as e:
-    print("RuntimeError", e)
-try:
-    odeint(lambda y, t: [-y[0]], [1.0 + 1j], [0.0, 1.0])
-except TypeError as e:
-    print("TypeError", e)
-# a solution that blows up: the step size collapses, which is an error
-try:
-    odeint(lambda y, t: [y[0] ** 2], [1.0], [0.0, 2.0])
-except RuntimeError as e:
-    print("RuntimeError", str(e)[:44])
+from scipy.integrate import odeint
+f=lambda y,t: [-1000*y[0]+2*y[1],-y[1]]
+base=odeint(f,[1.,1.],[0.,.1,1.])
+for col in (0,1):
+    calls=[0]
+    def jac(y,t):
+        calls[0]+=1
+        return [[-1000.,0.],[2.,-1.]] if col else [[-1000.,2.],[0.,-1.]]
+    sol,info=odeint(f,[1.,1.],[0.,.1,1.],Dfun=jac,col_deriv=col,full_output=True)
+    print(col,bool(np.max(np.abs(sol-base)) < 1e-7),calls[0] > 0,int(info["nje"][-1])==calls[0],info["lenrw"],info["leniw"])
+for kw in ({"hmin":100.},{"ixpr":1},{"mxhnil":1}):
+    sol=odeint(lambda y,t: [-y[0]],[1.],[0.,1.],**kw)
+    print(bool(np.array_equal(sol,odeint(lambda y,t: [-y[0]],[1.],[0.,1.]))))
 with warnings.catch_warnings(record=True) as w:
     warnings.simplefilter("always")
-    odeint(lambda y, t: [-y[0]], [1.0], [0.0, 1.0], printmessg=True)
-print([(x.category.__name__, str(x.message)) for x in w])
-sol, info = odeint(lambda y, t: [-y[0]], [1.0], np.linspace(0, 1, 4), full_output=True)
-print(sorted(info), info["nqu"], info["nje"], info["message"])
+    sol,info=odeint(lambda y,t: [-10.**i*y[i] for i in range(12)],[1.]*12,[0.,1.],mxords=0,full_output=True)
+print(info["message"],info["lenrw"],info["leniw"],len(w))
 `);
   assert.equal(out, [
-    "RuntimeError odeint: excess work done: more than mxstep=200 steps True",
-    "RuntimeError The size of the array returned by func (2) does not match the size of y0 (1).", // (SciPy's)
-    "TypeError odeint: y0 is complex; odeint integrates real systems (use solve_ivp for complex ones)",
-    "RuntimeError odeint: the step size became too small at t=",
-    "[('ODEintWarning', 'Integration successful.')]",
-    "['hu', 'message', 'nfe', 'nje', 'nqu', 'nst', 'tcur'] [5 5 5] [0 0 0] Integration successful.",
-    "",
+    "0 True True True 52 22", "1 True True True 52 22",
+    "True", "True", "True",
+    "Internal workspace insufficient to finish (internal error). 274 32 1", "",
   ].join("\n"));
 });
 

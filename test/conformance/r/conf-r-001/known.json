@@ -1,0 +1,2753 @@
+{
+  "schema": 1,
+  "cases": {
+    "conf-r-001/promotion-logical-int-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-logical-int-sub": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-logical-int-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-logical-int-div": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-int-double-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-int-double-sub": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-int-double-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-int-double-div": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-int-overflow-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Warning message:\nIn (c(2147483647L, 2L)) + (c(1L, -3L)) : NAs produced by integer overflow\nError in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-int-overflow-sub": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-int-overflow-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-int-overflow-div": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-logical-double-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-logical-double-sub": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-logical-double-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-logical-double-div": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-integer-min-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Warning message:\nIn (c(-2147483647L, 0L)) + (c(-1L, 0L)) : NAs produced by integer overflow\nError in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-integer-min-sub": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-integer-min-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/promotion-integer-min-div": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-1-by-3-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-1-by-3-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-2-by-3-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Warning message:\nIn c(1L, 2L) + c(-1, 1, 3) :\n  longer object length is not a multiple of shorter object length\nError in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-2-by-3-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Warning message:\nIn c(1L, 2L) * c(-1, 1, 3) :\n  longer object length is not a multiple of shorter object length\nError in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-3-by-2-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Warning message:\nIn c(1L, 2L, 3L) + c(-1, 1) :\n  longer object length is not a multiple of shorter object length\nError in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-3-by-2-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Warning message:\nIn c(1L, 2L, 3L) * c(-1, 1) :\n  longer object length is not a multiple of shorter object length\nError in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-2-by-5-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Warning message:\nIn c(1L, 2L) + c(-1, 1, 3, 5, 7) :\n  longer object length is not a multiple of shorter object length\nError in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-2-by-5-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Warning message:\nIn c(1L, 2L) * c(-1, 1, 3, 5, 7) :\n  longer object length is not a multiple of shorter object length\nError in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-4-by-2-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-4-by-2-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-5-by-3-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Warning message:\nIn c(1L, 2L, 3L, 4L, 5L) + c(-1, 1, 3) :\n  longer object length is not a multiple of shorter object length\nError in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-5-by-3-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Warning message:\nIn c(1L, 2L, 3L, 4L, 5L) * c(-1, 1, 3) :\n  longer object length is not a multiple of shorter object length\nError in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-0-by-3-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-0-by-3-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-3-by-0-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/recycle-3-by-0-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-logical-int-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-logical-int-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-int-double-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-int-double-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-double-logical-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-double-logical-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-null-int-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-null-int-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-int-character-add": {
+      "class": "intentional-cli-wrapper",
+      "reason": "Rill intentionally omits the Rscript Execution halted footer (existing corpus design section 7.2); retain the complete real-R expected transcript here.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5",
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in integer(0) + \"x\" : non-numeric argument to binary operator\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-int-character-mul": {
+      "class": "intentional-cli-wrapper",
+      "reason": "Rill intentionally omits the Rscript Execution halted footer (existing corpus design section 7.2); retain the complete real-R expected transcript here.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5",
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in integer(0) * \"x\" : non-numeric argument to binary operator\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-null-null-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/empty-null-null-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-na-na-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-na-na-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-na-nan-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-na-nan-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-na-zero-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-na-zero-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-nan-na-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-nan-na-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-nan-nan-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-nan-nan-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-nan-zero-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-nan-zero-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-inf-na-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-inf-na-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-inf-nan-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-inf-nan-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-inf-zero-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-inf-zero-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-neg-inf-na-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-neg-inf-na-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-neg-inf-nan-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-neg-inf-nan-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-neg-inf-zero-add": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/missing-neg-inf-zero-mul": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-plus-zero": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-minus-zero": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-multiply": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-divide": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-negative": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-sort": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sort(c(-0, 0, -0)) : could not find function \"sort\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-subset": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-sum": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sum(c(-0, -0)) : could not find function \"sum\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-prod": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in prod(c(-0, 2)) : could not find function \"prod\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-min": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in min(c(-0, 0)) : could not find function \"min\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-max": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in max(c(-0, 0)) : could not find function \"max\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/zero-abs": {
+      "class": "missing-function",
+      "reason": "abs is explicitly unavailable on the selected track/r implementation. Master may stop earlier at a missing function.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in abs(c(-0, 0)) : could not find function \"abs\"\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in abs(c(-0, 0)) : \n  could not find function \"abs\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-sum-empty-int": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sum(integer(0)) : could not find function \"sum\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-sum-empty-logical": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sum(logical(0)) : could not find function \"sum\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-sum-missing-na-first": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sum(c(NA_real_, NaN, 2)) : could not find function \"sum\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-sum-missing-nan-first": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sum(c(NaN, NA_real_, 2)) : could not find function \"sum\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-sum-remove-all": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sum(c(NA_real_, NaN), na.rm = TRUE) : \n  could not find function \"sum\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-sum-mixed-infinity": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sum(c(-Inf, Inf, 0)) : could not find function \"sum\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-sum-int-range": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sum(c(2147483647L, 1L, -1L)) : could not find function \"sum\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-sum-logical": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sum(c(TRUE, FALSE, TRUE)) : could not find function \"sum\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-prod-empty-int": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in prod(integer(0)) : could not find function \"prod\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-prod-empty-logical": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in prod(logical(0)) : could not find function \"prod\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-prod-missing-na-first": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in prod(c(NA_real_, NaN, 2)) : could not find function \"prod\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-prod-missing-nan-first": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in prod(c(NaN, NA_real_, 2)) : could not find function \"prod\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-prod-remove-all": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in prod(c(NA_real_, NaN), na.rm = TRUE) : \n  could not find function \"prod\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-prod-mixed-infinity": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in prod(c(-Inf, Inf, 0)) : could not find function \"prod\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-prod-int-range": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in prod(c(2147483647L, 1L, -1L)) : could not find function \"prod\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-prod-logical": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in prod(c(TRUE, FALSE, TRUE)) : could not find function \"prod\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-min-empty-int": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in min(integer(0)) : could not find function \"min\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-min-empty-logical": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in min(logical(0)) : could not find function \"min\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-min-missing-na-first": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in min(c(NA_real_, NaN, 2)) : could not find function \"min\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-min-missing-nan-first": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in min(c(NaN, NA_real_, 2)) : could not find function \"min\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-min-remove-all": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in min(c(NA_real_, NaN), na.rm = TRUE) : \n  could not find function \"min\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-min-mixed-infinity": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in min(c(-Inf, Inf, 0)) : could not find function \"min\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-min-int-range": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in min(c(2147483647L, 1L, -1L)) : could not find function \"min\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-min-logical": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in min(c(TRUE, FALSE, TRUE)) : could not find function \"min\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-max-empty-int": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in max(integer(0)) : could not find function \"max\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-max-empty-logical": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in max(logical(0)) : could not find function \"max\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-max-missing-na-first": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in max(c(NA_real_, NaN, 2)) : could not find function \"max\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-max-missing-nan-first": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in max(c(NaN, NA_real_, 2)) : could not find function \"max\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-max-remove-all": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in max(c(NA_real_, NaN), na.rm = TRUE) : \n  could not find function \"max\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-max-mixed-infinity": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in max(c(-Inf, Inf, 0)) : could not find function \"max\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-max-int-range": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in max(c(2147483647L, 1L, -1L)) : could not find function \"max\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/reduce-max-logical": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in max(c(TRUE, FALSE, TRUE)) : could not find function \"max\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-zero": {
+      "class": "wrong-shape",
+      "reason": "Named empty indexing retains the empty vector names, but is.na/is.nan lose the empty names attribute (B84r predicate propagation family). Master may stop earlier at a missing function.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\nnamed integer(0)\ncharacter(0)\nlogical(0)\nlogical(0)\n",
+            "stderr": "",
+            "status": 0
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-zeros": {
+      "class": "wrong-shape",
+      "reason": "Named empty indexing retains the empty vector names, but is.na/is.nan lose the empty names attribute (B84r predicate propagation family). Master may stop earlier at a missing function.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\nnamed integer(0)\ncharacter(0)\nlogical(0)\nlogical(0)\n",
+            "stderr": "",
+            "status": 0
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-negative": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-neg-duplicate": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-neg-far": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-zero-negative": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-missing": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-missing-positive": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-far-positive": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-mixed-sign": {
+      "class": "intentional-cli-wrapper",
+      "reason": "Rill intentionally omits the Rscript Execution halted footer (existing corpus design section 7.2); retain the complete real-R expected transcript here.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5",
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in c(a = 11L, b = 22L, c = 33L, d = 44L)[c(-1L, 2L)] : \n  only 0's may be mixed with negative subscripts\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-negative-missing": {
+      "class": "intentional-cli-wrapper",
+      "reason": "Rill intentionally omits the Rscript Execution halted footer (existing corpus design section 7.2); retain the complete real-R expected transcript here.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5",
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in c(a = 11L, b = 22L, c = 33L, d = 44L)[c(-1L, NA_integer_)] : \n  only 0's may be mixed with negative subscripts\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-fractional": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-nan": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-inf": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-logical-short": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-logical-long": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-character": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/index-empty": {
+      "class": "wrong-shape",
+      "reason": "Named empty indexing retains the empty vector names, but is.na/is.nan lose the empty names attribute (B84r predicate propagation family). Master may stop earlier at a missing function.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\nnamed integer(0)\ncharacter(0)\nlogical(0)\nlogical(0)\n",
+            "stderr": "",
+            "status": 0
+          }
+        }
+      ]
+    },
+    "conf-r-001/names-left": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/names-right": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/names-equal": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/names-long-right": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/names-zero": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/names-reduce": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in sum(c(a = 1L, b = 2L)) : could not find function \"sum\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/names-subset-repeat": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/names-coerce": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/dimension-add-left": {
+      "class": "refusal",
+      "reason": "dimnames() not implemented; all prior output matches R",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in matrix(c(1L, 2L, 3L, 4L), 2) : could not find function \"matrix\"\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error: Sagebrush's R doesn't support operands with attributes other than names yet\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5",
+            "33d9fe5a1cfe8196cba27976db3706acb41fddcc",
+            "3d84d755b7c9c693c51e40a83fbe57efcf35b87c",
+            "cffdc3cf22f90a19458b954c04a5ae2365fc86d6",
+            "6cdfe43b46a848510186c2ab0c9d2af8181b7e2f"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\n     [,1] [,2]\n[1,]    2    4\n[2,]    3    5\nNULL\n[1] 2 2\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/dimension-add-right": {
+      "class": "refusal",
+      "reason": "dimnames() not implemented; all prior output matches R",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in matrix(c(1L, 2L, 3L, 4L), 2) : could not find function \"matrix\"\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error: Sagebrush's R doesn't support operands with attributes other than names yet\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5",
+            "33d9fe5a1cfe8196cba27976db3706acb41fddcc",
+            "3d84d755b7c9c693c51e40a83fbe57efcf35b87c",
+            "cffdc3cf22f90a19458b954c04a5ae2365fc86d6",
+            "6cdfe43b46a848510186c2ab0c9d2af8181b7e2f"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\n     [,1] [,2]\n[1,]    2    4\n[2,]    3    5\nNULL\n[1] 2 2\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/dimension-logical": {
+      "class": "refusal",
+      "reason": "dimnames() not implemented; all prior output matches R",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in matrix(c(1, NA, NaN, Inf), 2) : could not find function \"matrix\"\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "[1] \"logical\"\n[1] FALSE  TRUE  TRUE FALSE\nNULL\n",
+            "stderr": "Error in dim(x) : \n  could not find function \"dim\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5",
+            "33d9fe5a1cfe8196cba27976db3706acb41fddcc",
+            "3d84d755b7c9c693c51e40a83fbe57efcf35b87c",
+            "cffdc3cf22f90a19458b954c04a5ae2365fc86d6",
+            "6cdfe43b46a848510186c2ab0c9d2af8181b7e2f"
+          ],
+          "outcome": {
+            "stdout": "[1] \"logical\"\n      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,]  TRUE FALSE\nNULL\n[1] 2 2\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/dimension-nan": {
+      "class": "refusal",
+      "reason": "dimnames() not implemented; all prior output matches R",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in matrix(c(1, NA, NaN, Inf), 2) : could not find function \"matrix\"\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "[1] \"logical\"\n[1] FALSE FALSE  TRUE FALSE\nNULL\n",
+            "stderr": "Error in dim(x) : \n  could not find function \"dim\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5",
+            "33d9fe5a1cfe8196cba27976db3706acb41fddcc",
+            "3d84d755b7c9c693c51e40a83fbe57efcf35b87c",
+            "cffdc3cf22f90a19458b954c04a5ae2365fc86d6",
+            "6cdfe43b46a848510186c2ab0c9d2af8181b7e2f"
+          ],
+          "outcome": {
+            "stdout": "[1] \"logical\"\n      [,1]  [,2]\n[1,] FALSE  TRUE\n[2,] FALSE FALSE\nNULL\n[1] 2 2\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/dimension-empty": {
+      "class": "refusal",
+      "reason": "dimnames() not implemented; all prior output matches R",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in matrix(integer(0), 0, 3) : could not find function \"matrix\"\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error: Sagebrush's R doesn't support operands with attributes other than names yet\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5",
+            "33d9fe5a1cfe8196cba27976db3706acb41fddcc",
+            "3d84d755b7c9c693c51e40a83fbe57efcf35b87c",
+            "cffdc3cf22f90a19458b954c04a5ae2365fc86d6",
+            "6cdfe43b46a848510186c2ab0c9d2af8181b7e2f"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\n     [,1] [,2] [,3]\nNULL\n[1] 0 3\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/dimension-vector-recycle": {
+      "class": "refusal",
+      "reason": "dimnames() not implemented; all prior output matches R",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in matrix(1:6, 2) : could not find function \"matrix\"\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "0784b1aaf153d2d5b6b05078d05898a33940ffc9"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error: Sagebrush's R doesn't support operands with attributes other than names yet\n",
+            "status": 1
+          }
+        },
+        {
+          "revisions": [
+            "9e9b0afbf66db4291f8555bac5d618fff93631c5",
+            "33d9fe5a1cfe8196cba27976db3706acb41fddcc",
+            "3d84d755b7c9c693c51e40a83fbe57efcf35b87c",
+            "cffdc3cf22f90a19458b954c04a5ae2365fc86d6",
+            "6cdfe43b46a848510186c2ab0c9d2af8181b7e2f"
+          ],
+          "outcome": {
+            "stdout": "[1] \"integer\"\n     [,1] [,2] [,3]\n[1,]    2    4    6\n[2,]    4    6    8\nNULL\n[1] 2 3\n",
+            "stderr": "Error in dimnames(x) : \n  could not find function \"dimnames\" (R has it: not implemented in Sagebrush yet)\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-00": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-01": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-02": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-03": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-04": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-05": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-06": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-07": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-08": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-09": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-10": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    },
+    "conf-r-001/seeded-11": {
+      "class": "missing-function",
+      "reason": "The master Rill layer does not implement a called observer or operation; preserve its exact error and any prior warning.",
+      "observations": [
+        {
+          "revisions": [
+            "8c07f541aa8b84c8af6895994a8dc95cd68d3fc5"
+          ],
+          "outcome": {
+            "stdout": "",
+            "stderr": "Error in typeof(x) : could not find function \"typeof\"\n",
+            "status": 1
+          }
+        }
+      ]
+    }
+  }
+}

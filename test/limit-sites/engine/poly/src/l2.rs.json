@@ -1,4 +1,104 @@
 {
+ "engine/poly/src/l2.rs :: a_step_wider_than_the_column_skips_feeding :: for k in [1u64 << 63, u64::MAX - 1, 129] { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_step_wider_than_the_column_skips_feeding :: let mut mt = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: true }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: Err(L2Err::Fallback(s)) => panic!(\"limit {limit}: fallback {s:?}\"), #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(!rep.feed.is_empty(), \"no limit: fed\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(budgeted(hi - 1).is_none(), \"one unit below the threshold {hi} refuses\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(budgeted(hi).is_some()); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(rep.feed.is_empty(), \"limit {limit}: fed\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert!(unfed(hi - 1).is_none(), \"the unfed reduction's threshold is the same, {hi}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert_eq!(b.live(), 0, \"limit {limit}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert_eq!(budgeted(hi), unfed(hi), \"at the threshold {hi}: the unfed reduction's rows\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: assert_eq!(e.what, \"l2 work\", \"limit {limit}: {e}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: fn a_work_limit_takes_the_direct_reduction() { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: if budgeted(mid).is_some() { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let b = Budget::new(Limits { work: limit, ..Limits::UNLIMITED }); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let budgeted = |limit: u64| -> Option<Vec<Vec<BigInt>>> { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let cap = 256 + 64; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let mut mt = Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None, feed: false }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let out = l2_budgeted_with(&Budget::unlimited(), m.clone(), cap, ProofPath::Default, &mut rep).map_err(|_| ()).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: let r = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Default, &mut rep); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: a_work_limit_takes_the_direct_reduction :: use crate::budget::{Budget, Limits}; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
  "engine/poly/src/l2.rs :: approx_row_ :: let mb = w.max_bits(); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
@@ -108,6 +208,216 @@
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_bytes :: let (_, stage, gc) = l2_parts(d, n, cap)?; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: exact_check_bytes :: pub(crate) fn exact_check_bytes(d: usize, n: usize, cap: u64, bits: u64) -> Option<u64> { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: exact_check_refusal_debits_the_stages_that_ran :: assert!(exact_check_bytes(d, n, cap, bits).unwrap() > 0, \"the exact check must need more than the admission\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_refusal_debits_the_stages_that_ran :: b.set_memory_limit(l); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_refusal_debits_the_stages_that_ran :: if let Some(l) = limit { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_refusal_debits_the_stages_that_ran :: let admitted = l2_bytes(d, n, cap).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_refusal_debits_the_stages_that_ran :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_refusal_debits_the_stages_that_ran :: let cap = m.iter().flatten().map(|x| x.bits()).max().unwrap() + 64; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_refusal_debits_the_stages_that_ran :: let r = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Exact, &mut Report::default()); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_refusal_debits_the_stages_that_ran :: let run = |limit: Option<u64>| { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_refusal_debits_the_stages_that_ran :: use crate::budget::Budget; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: assert_eq!(b.live(), 0, \"limit {limit}: something stayed reserved\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: assert_eq!(r.map(|v| v.len()).map_err(|_| ()), Ok(d), \"limit {limit}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: b.set_memory_limit(limit); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: for (limit, admits) in [(need, true), (need - 1, false)] { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: let admitted = l2_bytes(d, n, cap).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: let b = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: let cap = m.iter().flatten().map(|x| x.bits()).max().unwrap() + 64; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: let extra = exact_check_bytes(d, n, cap, bits).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: let r = l2_budgeted_with(&b, m.clone(), cap, ProofPath::Exact, &mut Report::default()); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: other => panic!(\"limit {limit}: expected a memory refusal, got {:?}\", other.map(|v| v.len())), #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_reservation_admits_exactly_and_refuses_without_fallback :: use crate::budget::Budget; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_sizes_fail_closed_and_grow :: assert!(adm + exact_check_bytes(d, n, cap, bits).unwrap() <= peak, \"{d} {n} {cap} {bits}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_sizes_fail_closed_and_grow :: assert_eq!(adm + exact_check_bytes(d, n, cap, cap).unwrap(), peak, \"{d} {n} {cap}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_sizes_fail_closed_and_grow :: assert_eq!(exact_check_bytes(1, 1, u64::MAX, 1), None); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_sizes_fail_closed_and_grow :: assert_eq!(exact_stage_bytes(1, 1, u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_sizes_fail_closed_and_grow :: assert_eq!(exact_stage_bytes(usize::MAX, 1, 1), None); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_sizes_fail_closed_and_grow :: assert_eq!(l2_peak_bytes(1, 1, u64::MAX), None); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_sizes_fail_closed_and_grow :: for (d, n, cap) in [(3usize, 6usize, 191u64), (16, 17, 184), (40, 41, 256), (101, 102, 8471)] { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_sizes_fail_closed_and_grow :: for bits in [1, cap / 3, cap / 2, cap] { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_check_sizes_fail_closed_and_grow :: let (adm, peak) = (l2_bytes(d, n, cap).unwrap(), l2_peak_bytes(d, n, cap).unwrap()); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: exact_stage_bytes :: use crate::budget::big_bytes; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: exact_stage_bytes_bounds_the_exact_check_and_needs_its_integral_term :: use crate::budget::big_bytes; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: feed_with :: if k == u64::MAX || amin <= feed_min_bits(d).max(k.saturating_mul(2)) { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "whether gradual feeding runs (a speed choice from the input's shape and fixed constants); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: feed_with :: let la = at.iter().map(|x| crate::budget::limbs(x.bits())).max().unwrap_or(0); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the limb counts of feeding's products, for the work they debit; refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: feeding_debits_the_products_and_checks_the_cap_before_a_stage :: Err((Stop::Bits { bits: 32 }, rows)) if why == \"cap\" => assert!(rows.is_empty()), #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: feeding_debits_the_products_and_checks_the_cap_before_a_stage :: assert!(ran > 0, \"{why}, left {left}, cap {cap}: no stage ran\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: feeding_debits_the_products_and_checks_the_cap_before_a_stage :: assert_eq!(ran, 0, \"{why}, left {left}, cap {cap}: a stage ran\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: feeding_debits_the_products_and_checks_the_cap_before_a_stage :: for (left, cap, stop_before, why) in [(first - 1, u64::MAX, true, \"work\"), (first, u64::MAX, false, \"work\"), (u64::MAX, 31, true, \"cap\"), (u64::MAX, 32, false, \"cap\")] { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: feeding_debits_the_products_and_checks_the_cap_before_a_stage :: let la = crate::budget::limbs(32); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: feeding_debits_the_products_and_checks_the_cap_before_a_stage :: let meter = |left: u64, cap: u64| Meter { left, bits_cap: cap, path: ProofPath::Default, budget: None, refused: None, feed: true }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: feeding_debits_the_products_and_checks_the_cap_before_a_stage :: let mut mt = meter(left, cap); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
  "engine/poly/src/l2.rs :: l2_budgeted :: Refused(crate::budget::FactorLimit), #0": {
   "class": "2+3",
@@ -223,28 +533,10 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "l2_budgeted's entry cap (it keeps the caller's l2_bytes reservation a bound; a stop past it falls back to the exact LLL from the caller's rows) and its work limit (the caller's Budget's)"
  },
- "engine/poly/src/l2.rs :: l2_budgeted_with :: let mut m = Meter { left, bits_cap: cap, path }; #0": {
-  "class": "2+3",
-  "disposition": {
-   "2": {
-    "route": "engine-budget-memory"
-   },
-   "3": {
-    "host": "engine-budget-work"
-   }
-  },
-  "owner": "lattice reduction (engine/poly l2)",
-  "reason": "l2_budgeted's entry cap (it keeps the caller's l2_bytes reservation a bound; a stop past it falls back to the exact LLL from the caller's rows) and its work limit (the caller's Budget's)"
- },
- "engine/poly/src/l2.rs :: l2_bytes :: let max = |a: u64, b: u64| a.max(b); #0": {
+ "engine/poly/src/l2.rs :: l2_budgeted_with :: let mut m = Meter { left, bits_cap: cap, path, budget: Some(b), refused: None, feed: b.work_unlimited() }; #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
-  "reason": "the memory bound's arithmetic (l2_bytes): sizes a reservation; refuses nothing"
- },
- "engine/poly/src/l2.rs :: l2_bytes :: use crate::budget::{big_bytes, limbs}; #0": {
-  "class": "none",
-  "owner": "lattice reduction (engine/poly l2)",
-  "reason": "the memory bound's arithmetic (l2_bytes): sizes a reservation; refuses nothing"
+  "reason": "a byte count or the call's budget carried to the exact check (exact_check_bytes, the meter's budget and refusal fields, the census's allowed names); refuses nothing"
  },
  "engine/poly/src/l2.rs :: l2_bytes_fails_closed :: assert!(l2_bytes(1, usize::MAX, 1).is_some()); #0": {
   "class": "none",
@@ -291,12 +583,12 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code (and the tests-only entry that forces a proof path): exercises the budget, the cap and l2_bytes; refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: l2_memory_stays_within_l2_bytes :: let b = Budget::unlimited(); #0": {
+ "engine/poly/src/l2.rs :: l2_memory_stays_within_l2_bytes :: let admitted = l2_bytes(d, n, cap).unwrap(); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: l2_memory_stays_within_l2_bytes :: let bound = l2_bytes(d, n, cap).unwrap() as i64; #0": {
+ "engine/poly/src/l2.rs :: l2_memory_stays_within_l2_bytes :: let b = Budget::unlimited(); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
@@ -311,10 +603,65 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: l2_run :: l2_run_metered(basis, wide, rep, &mut Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default }) #0": {
+ "engine/poly/src/l2.rs :: l2_parts :: let max = |a: u64, b: u64| a.max(b); #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
-  "reason": "l2_run: the unmetered entry of l2, l2_proof and l2_report, compiled only in tests or with the bench feature (no build that ships has it)"
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: l2_parts :: use crate::budget::{big_bytes, limbs}; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: l2_peak_bytes :: let (state, stage, gc) = l2_parts(d, n, cap)?; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: l2_peak_bytes :: pub fn l2_peak_bytes(d: usize, n: usize, cap: u64) -> Option<u64> { #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: l2_peak_bytes :: state.checked_add(stage.max(gc.checked_add(exact_stage_bytes(d, n, cap)?)?)) #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: l2_peak_bytes_is_the_whole_peak_figure_the_routes_had :: assert_eq!(l2_peak_bytes(d, n, cap), Some(want), \"{d} x {n}, cap {cap}\"); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: l2_peak_bytes_is_the_whole_peak_figure_the_routes_had :: for (d, n, cap, want) in [ #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: l2_run :: l2_run_metered(basis, wide, rep, &mut Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: true }) #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (exact_check_bytes, the meter's budget and refusal fields, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: l2_with :: budget: Option<&'a crate::budget::Budget>, #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (exact_check_bytes, the meter's budget and refusal fields, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: l2_with :: refused: Option<crate::budget::FactorLimit>, #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (exact_check_bytes, the meter's budget and refusal fields, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: lift_cost :: let lx = |x: &BigInt| crate::budget::limbs(x.bits()); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the limb counts of feeding's products, for the work they debit; refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: lift_cost_bounds_the_products_and_their_sums :: use crate::budget::limbs; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: feeding's work debit, cap check and work limit; refuses nothing itself"
  },
  "engine/poly/src/l2.rs :: limbs :: pub work_limit: u64, #0": {
   "class": "3",
@@ -346,6 +693,21 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
  },
+ "engine/poly/src/l2.rs :: proved_by :: let mut m = Meter { left: u64::MAX, bits_cap: u64::MAX, path: ProofPath::Default, budget: None, refused: None, feed: true }; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "a byte count or the call's budget carried to the exact check (exact_check_bytes, the meter's budget and refusal fields, the census's allowed names); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: proved_by_with :: let _held = match m.budget { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the exact check's own reservation, exact_check_bytes for the reduced rows, through the engine Budget's memory before lll_cert::reduced allocates; a refusal is Stop::Memory, terminal (never a fallback)"
+ },
  "engine/poly/src/l2.rs :: refusal :: L2Err::Fallback(Stop::Bits { bits }) => b.refuse(\"l2 bits\", bits, cap), #0": {
   "class": "2+3",
   "disposition": {
@@ -372,6 +734,16 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "l2_budgeted's entry cap (it keeps the caller's l2_bytes reservation a bound; a stop past it falls back to the exact LLL from the caller's rows) and its work limit (the caller's Budget's)"
  },
+ "engine/poly/src/l2.rs :: relation_lattice_admission_is_a_small_multiple_of_the_basis :: let admitted = l2_bytes(d, d + 1, cap).unwrap(); #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
+ "engine/poly/src/l2.rs :: relation_lattice_admission_is_a_small_multiple_of_the_basis :: let cap = e + d as u64 + 64; #0": {
+  "class": "none",
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "test code: exercises the budget and its refusals (or reads entry sizes); refuses nothing itself"
+ },
  "engine/poly/src/l2.rs :: row_bits :: Row::W(w) => w.max_bits(), #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
@@ -382,10 +754,10 @@
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
  },
- "engine/poly/src/l2.rs :: rs_files :: let allowed = [\"l2_budgeted_typed\", \"L2Err\", \"l2_bytes\", \"Fe\"]; #0": {
+ "engine/poly/src/l2.rs :: rs_files :: let allowed = [\"l2_budgeted_typed\", \"L2Err\", \"l2_bytes\", \"l2_peak_bytes\", \"Fe\"]; #0": {
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
-  "reason": "test code: exercises the routes, the cut, the budget and the census; refuses nothing itself"
+  "reason": "a byte count or the call's budget carried to the exact check (l2_parts, l2_peak_bytes, exact_check_bytes, exact_stage_bytes, the routes' figure, the census's allowed names); refuses nothing"
  },
  "engine/poly/src/l2.rs :: rung_step :: s.work_limit = m.left; #0": {
   "class": "3",
@@ -431,6 +803,16 @@
   "class": "none",
   "owner": "lattice reduction (engine/poly l2)",
   "reason": "an entry's size or an all-ones limb (max_bits, u64::MAX, a maximum of |mu|); refuses nothing"
+ },
+ "engine/poly/src/l2.rs :: stage_run :: st.work_limit = m.left; #0": {
+  "class": "3",
+  "disposition": {
+   "3": {
+    "host": "engine-budget-work"
+   }
+  },
+  "owner": "lattice reduction (engine/poly l2)",
+  "reason": "the work limit of a feeding stage in l2_budgeted's run: the caller's Budget's work left (unlimited by default; finite only by an explicit Limits)"
  },
  "engine/poly/src/l2.rs :: sub_row :: let need = a.max_bits().max(src.max_bits() + 64 - xi.unsigned_abs().leading_zeros() as u64) + 2; #0": {
   "class": "none",

@@ -12,6 +12,9 @@
 const STOPPED = "\nStopped: it did not stop when interrupted, so the interpreter was restarted; variables are gone.\n";
 // the flush request's bit in the interrupt word (src/runtime/interrupt.ts INTR_FLUSH), and how often it is set
 const INTR_FLUSH = 16, FLUSH_MS = 200;
+// (the longest a hold keeps this worker's messages back: a hold waits for a save, and a save that never settles must not
+// keep a run's done, and every message after it, from arriving: a cell that never finished, #4894)
+const HOLD_MS = 10000;
 
 // A fast 53-bit hash of a run's output messages (cyrb53, fed incrementally),
 // for TimeTravel replay to check that a replayed run printed the same.
@@ -175,11 +178,13 @@ function writeLive(buffer, a) {
   Atomics.store(ctl, 0, 1);
   Atomics.notify(ctl, 0);
 }
-// (no admission given, as until the key broker exists: every request is unavailable, nothing fetched)
+// (no admission given, and no page default (WorkerKernel.defaultLive): every request is unavailable, nothing fetched)
 const NO_LIVE_DATA = { admit: (m, w, gen, active, send) => active() && send({ error: "unavailable" }), abort() {} };
 
 export class WorkerKernel {
   static count = 0;
+  // (live data's admission for a kernel given none: set by web/notebook/kernel-live.js, which the pages import)
+  static defaultLive = null;
   /**
    * @param {object} o
    * @param {() => Worker} o.createWorker a new worker (or anything with postMessage/onmessage/terminate)
@@ -192,7 +197,8 @@ export class WorkerKernel {
    *   anything else supplied (an object, a number...) is passed on as it is, for the worker to refuse:
    *   settings given wrongly are never the defaults (astra CORR-FF93-1)
    * @param {{admit: Function, abort: Function}} [o.live] live data's admission (web/notebook/live-data.js's
-   *   LiveCalls, with the adapter that holds the reader's key); none: every live-data request is unavailable
+   *   LiveCalls, with the adapter that holds the reader's key); none: WorkerKernel.defaultLive's, if the page set one
+   *   (web/notebook/kernel-live.js), else every live-data request is unavailable
    */
   constructor({ createWorker, onStart, onMessage, limits = null, live = null }) {
     this.uid = ++WorkerKernel.count; // (one of several: a page may run one per notebook)
@@ -235,14 +241,27 @@ export class WorkerKernel {
     this.askKeys = new Set();
     this.stoppedThrough = 0;
     // live data's admission (web/notebook/live-data.js): one for every worker this kernel starts
-    this.live = live ?? NO_LIVE_DATA;
+    // (none given, as until the key broker exists: the page's default, web/notebook/kernel-live.js's LiveCalls
+    // with no adapter: FRED unavailable, seaborn's example datasets fetched by the page)
+    this.live = live ?? WorkerKernel.defaultLive?.() ?? NO_LIVE_DATA;
     // where output addressed to an @interact goes (set by the notebook)
     this.targetSink = () => null;
   }
 
-  /** Hold the current worker's later messages until `p` settles (whatever it settles to), then deliver them in order. */
+  /** Hold the current worker's later messages until `p` settles (whatever it settles to), or HOLD_MS passes, then deliver
+   * them in order; a hold given up at its bound is said (the console, and a "holdStalled" event), never waited on further. */
   holdMessages(p) {
-    const h = (this.held = (this.held ?? Promise.resolve()).then(() => p).then(() => {}, () => {}));
+    const ms = globalThis.__sbHoldMs ?? HOLD_MS;
+    let timer;
+    const bounded = new Promise((settle) => {
+      timer = setTimeout(() => {
+        console.warn(`sagebrush: the interpreter's messages were held ${ms / 1000} s for a save that hasn't finished; delivering them now`);
+        this.emit("holdStalled", ms);
+        settle();
+      }, ms);
+      Promise.resolve(p).then(settle, settle);
+    }).finally(() => clearTimeout(timer));
+    const h = (this.held = (this.held ?? Promise.resolve()).then(() => bounded).then(() => {}, () => {}));
     h.then(() => { if (this.held === h) this.held = null; });
   }
 

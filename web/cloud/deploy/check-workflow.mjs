@@ -1,9 +1,9 @@
 // The DEV deploy workflow's credential rules (.github/workflows/cloud-dev.yml; plan-auto-dev-deploy r2 §2, a reviewer's
 // AD-S2), checked on its text:
 //   - top-level permissions: {}; every job states its own; one concurrency group cloud-dev, never cancelling;
-//   - no pull_request_target or workflow_run trigger; the schedule on exactly when the one switch is
-//     (web/cloud/deploy/auto-dev.config.json at this commit, flag.mjs's reading): one source of truth for "the
-//     automation is on";
+//   - no pull_request_target or workflow_run trigger, and no schedule: the schedule is cloud-dev-tick.yml's (checkTick),
+//     on exactly when the one switch is (web/cloud/deploy/auto-dev.config.json at this commit, flag.mjs's reading): one
+//     source of truth for "the automation is on"; the input tick only as plan's EVENT (schedule);
 //   - every action pinned by a full commit sha; every checkout with persist-credentials: false; no cache;
 //   - each secret only in its job (the deploy's in deploy, the DEV token in token-check and keys-dev) and only in a
 //     STEP's env, never a job's or the workflow's, never in a run: line; only deploy, token-check and keys-dev have an
@@ -21,14 +21,24 @@
 //   - no R2 credential and no engine publisher anywhere (the deploy publishes nothing); deploy checks the engine's
 //     presence and DEV's prior state before cf deploy, and recovers on failure() || cancelled();
 //   - plan doesn't run in token-check mode;
+//   - the input ack_version, declared once (type string, default ""), reaches only plan's decision step, as ACK_VERSION
+//     (gates.mjs and dev-state.mjs prior check it);
+//   - the input adopt_run reaches only plan's decision step, as ADOPT_RUN, with MODE beside it (gates.mjs refuses it unless
+//     a person's dispatch in mode deploy with resume);
 //   - the keys Worker (keys-dev) is fail-safe (checkKeysJob): a job of its own, only after the site's deploy job
 //     succeeded, which nothing needs; it and every step continue on error; it never records, recovers, rolls back or
 //     halts, holds only the DEV Worker token, deploys with no secrets file, and no other job names the keys Worker;
 //     keys-dev.mjs never rolls back, writes a record or opens an issue (checkKeysScript);
+//   - DEV's D1 migrations step (checkD1Step, mode dev): in deploy, after the prior state and the attempt record, before
+//     cf deploy, never skipped, the DEV Worker token only as CLOUDFLARE_API_TOKEN beside SCAN_NAMES, exactly the reviewed
+//     script (each cf output scanned before it's printed; nothing named, no cf call; the pending check fails closed
+//     whenever files are named); migrations_applied reaches
+//     only plan's decision (ACK) and that step (MIGRATIONS);
 //   - the runner policy (runnerPolicy, for this workflow and cloud-selfhost.yml): only the jobs listed in
 //     RUNNER_ALLOWED may leave a fixed GitHub-hosted image (runs-on: ubuntu-<version>), and each of them holds nothing:
 //     no environment, no secret, every permission read or none (comments stripped; any other form refused), and no
 //     sudo, docker, service or container.
+// The PROD workflow, cloud-prod.yml, is checked by checkProd (below) on every run of the CLI.
 //   node web/cloud/deploy/check-workflow.mjs [workflow.yml]
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
@@ -53,9 +63,11 @@ export function check(text, { enabled = false } = {}) {
   if (!/\npermissions: \{\}\n/.test(text)) fail("the workflow's permissions aren't {}");
   if (!/\nconcurrency:\n {2}group: cloud-dev\n {2}cancel-in-progress: false\n/.test(text)) fail("concurrency isn't group cloud-dev without cancelling");
   if (/^\s*(pull_request_target|workflow_run)\s*:/m.test(text)) fail("a pull_request_target or workflow_run trigger");
-  const scheduled = /^ {2}schedule:/m.test(text);
-  if (scheduled && enabled !== true) fail("the schedule is on, but the switch is off (web/cloud/deploy/auto-dev.config.json)");
-  if (!scheduled && enabled === true) fail("the switch is on (web/cloud/deploy/auto-dev.config.json), but the schedule is off");
+  // (the schedule is cloud-dev-tick.yml's (checkTick): a schedule event here could cancel a person's queued dispatch)
+  if (/^ {2}schedule:/m.test(text)) fail("cloud-dev.yml has a schedule: the schedule is cloud-dev-tick.yml's, which dispatches only when no run is queued or running");
+  // (the tick input reaches only plan's EVENT, as schedule: a tick run decides as a schedule event)
+  const ticks = text.split("inputs.tick").length - 1;
+  if (ticks !== 1 || !text.includes("          EVENT: ${{ inputs.tick && 'schedule' || github.event_name }}\n")) fail(`the input tick isn't used exactly once, as plan's EVENT: \${{ inputs.tick && 'schedule' || github.event_name }} (${ticks} uses)`);
   if (/actions\/cache|^\s+cache:/m.test(text)) fail("a cache");
   // (plan and build derive the release n from master's first-parent line: their checkout is the full history)
   // jobs, by their two-space names under jobs:
@@ -143,10 +155,201 @@ export function check(text, { enabled = false } = {}) {
     const step = dj.slice(s, e).join("\n");
     if (/^ {8}if:/m.test(step) || /continue-on-error/.test(step)) fail("the compat gate's step can be skipped (if: or continue-on-error)");
   }
+  // (adopt_run: one env entry of plan's decision step (the step named "the cycle's decision"), and the mode its gate
+  // checks beside it; neither anywhere else)
+  const ADOPT = "          ADOPT_RUN: ${{ inputs.adopt_run }}", MODE = "          MODE: ${{ inputs.mode }}";
+  const pj = (jobs.plan ?? []).map(([, l]) => l), ds = pj.findIndex((l) => l === "      - name: the cycle's decision");
+  let de = ds + 1; while (ds >= 0 && de < pj.length && !/^ {6}- /.test(pj[de]) && !/^ {4}\S/.test(pj[de])) de++;
+  const decisionStep = ds < 0 ? [] : pj.slice(ds, de);
+  if (lines.filter((l) => /inputs\.adopt_run\b|\bADOPT_RUN\b/.test(l)).length !== 1 || lines.filter((l) => /^\s+MODE:/.test(l)).length !== 1 || !decisionStep.includes(ADOPT) || !decisionStep.includes(MODE)) fail("adopt_run doesn't reach exactly plan's decision step (ADOPT_RUN, with MODE beside it, nowhere else)");
+  // (ack_version: likewise one env entry of plan's decision step only; the decision carries it to dev-state.mjs prior)
+  if (lines.filter((l) => /inputs\.ack_version\b|\bACK_VERSION\b/.test(l)).length !== 1 || !decisionStep.includes("          ACK_VERSION: ${{ inputs.ack_version }}")) fail("ack_version doesn't reach exactly plan's decision step (ACK_VERSION, nowhere else)");
+  // (and its declaration: a dispatch input of type string whose default is empty, so a blank dispatch acknowledges nothing)
+  const av = lines.flatMap((l, i) => (/^ {6}ack_version:$/.test(l) ? [i] : []));
+  let ae = av[0] + 1; while (av.length === 1 && ae < lines.length && /^ {8}/.test(lines[ae])) ae++;
+  const decl = av.length === 1 ? lines.slice(av[0] + 1, ae).filter((l) => !/^ {8}description: /.test(l)) : null;
+  if (!decl || decl.join("\n") !== '        type: string\n        default: ""') fail('ack_version isn\'t declared once as a dispatch input, type string, default ""');
   if (!/^ {4}needs: \[plan, build\]$/m.test(dj.join("\n"))) fail("deploy doesn't need build (whose build-release.sh writes the release it gates)");
+  // (DEV's D1 migrations: after the prior state and the write-ahead attempt, before cf deploy; migrations_applied
+  // reaches only plan's decision (ACK) and this step (MIGRATIONS))
+  for (const x of checkD1Step(dj, { mode: "dev", token: "CF_DEV_WORKER_TOKEN", input: "migrations_applied", after: ["npm ci --ignore-scripts", "dev-state.mjs prior", "attempt.mjs start"] })) fail(x);
+  if (lines.filter((l) => /inputs\.migrations_applied\b/.test(l)).length !== 2 || !pj.includes("          ACK: ${{ inputs.migrations_applied }}")) fail("migrations_applied doesn't reach exactly plan's decision (ACK) and deploy's D1 migrations step (MIGRATIONS)");
   for (const x of checkKeysJob(jobs)) fail(x);
   for (const x of runnerPolicy(text, RUNNER_ALLOWED["cloud-dev.yml"])) fail(x);
   if (deployModes !== paired) fail(`${deployModes - paired} of ${deployModes} inputs.mode == 'deploy' tests don't also take a schedule event (github.event_name == 'schedule' || ...)`);
+  return problems;
+}
+
+// A deploy job's D1 migrations step (d1-migrate.mjs, DEV's in cloud-dev.yml, PROD's in cloud-prod.yml): one step, after
+// every step in `after` (npm ci's, ...) and before cf deploy, with no if: and no continue-on-error; the job's token only
+// as CLOUDFLARE_API_TOKEN, with SCAN_NAMES: CLOUDFLARE_API_TOKEN; the input only as MIGRATIONS; and exactly the
+// reviewed script (d1StepLines): set -o pipefail, echo d1-migrate to the step file, the plan in its mode, then for each
+// phase (before, apply, after) every database in turn, so no database is changed unless all of them passed before;
+// an empty input exits before any node call (an older commit, without d1-migrate.mjs, still promotes), and a commit
+// without the script is refused when files are named; the lists against the full flat dir, apply against <db>-apply (only that
+// database's named files, so cf can't apply an unnamed one) and not at all when the plan wrote no such dir; cf's stdout
+// and stderr logged apart (only stdout is parsed), both scanned by scan-log.mjs before tail prints either; cf's failure
+// an exit; then d1-migrate.mjs check of that phase on the stdout log, alone on its line, so nothing (|| true, ;) can
+// swallow it: the pending check fails closed.  Nothing named, the plan has no database and the loop's
+// `[ -f "$D/$db.id" ] || continue` skips every one: no cf call, no token use.  lines: the job's lines.
+export const d1StepLines = (mode) => [
+  "          set -o pipefail",
+  '          echo d1-migrate > "$RUNNER_TEMP/step"',
+  "          M=$(printf '%s' \"${MIGRATIONS:-}\" | tr -d '[:space:]')",
+  '          if [ -z "$M" ] || [ "$M" = "[]" ]; then echo "no migrations named: D1 untouched"; exit 0; fi',
+  '          [ -f web/cloud/deploy/d1-migrate.mjs ] || { echo "::error::d1-migrate.mjs is not in ${COMMIT:-the commit deployed}: promote a commit that has it"; exit 1; }',
+  '          D="$RUNNER_TEMP/d1"',
+  `          node web/cloud/deploy/d1-migrate.mjs plan --mode ${mode} "$D"`,
+  "          for phase in before apply after; do",
+  "            for db in share fleet; do",
+  '              [ -f "$D/$db.id" ] || continue',
+  '              id=$(cat "$D/$db.id")',
+  '              verb=list; dir="$D/$db"',
+  '              if [ "$phase" = apply ]; then',
+  '                [ -d "$D/$db-apply" ] || continue',
+  '                verb=apply; dir="$D/$db-apply"',
+  "              fi",
+  '              OUT="$D/$db-$phase.out"; ERR="$D/$db-$phase.err"',
+  '              rc=0; (cd web/cloud/site && npx cf d1 migrations "$verb" "$id" --dir "$dir" < /dev/null) > "$OUT" 2> "$ERR" || rc=$?',
+  '              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"',
+  '              tail -n 40 "$OUT" "$ERR"',
+  '              [ "$rc" = 0 ] || exit "$rc"',
+  '              node web/cloud/deploy/d1-migrate.mjs check "$D" "$db" "$phase" "$OUT"',
+  "            done",
+  "          done",
+];
+// The schedule's workflow, cloud-dev-tick.yml (#5685): its schedule on exactly when the switch is; no other trigger;
+// permissions {} at the top and one job, tick, on a fixed GitHub-hosted image, whose only permission is actions: write;
+// no action (no uses:), no checkout, no secret, no environment; and its one step reads cloud-dev.yml's runs and makes
+// exactly one dispatch: cloud-dev.yml on master, mode deploy, tick true, nothing else.
+export const TICK_DISPATCH = 'gh workflow run cloud-dev.yml --repo "$GITHUB_REPOSITORY" --ref master -f mode=deploy -f tick=true';
+export function checkTick(text, { enabled = false } = {}) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  if (text === null) return enabled === true ? ["the switch is on, but there's no cloud-dev-tick.yml"] : [];
+  const code = text.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
+  const on = /\non:\n((?: {2}.*\n|\s*\n)+)/.exec(code)?.[1] ?? "";
+  const triggers = [...on.matchAll(/^ {2}([a-z_]+):/gm)].map((m) => m[1]);
+  const scheduled = triggers.includes("schedule");
+  if (scheduled && enabled !== true) fail("the schedule is on, but the switch is off (web/cloud/deploy/auto-dev.config.json)");
+  if (!scheduled && enabled === true) fail("the switch is on (web/cloud/deploy/auto-dev.config.json), but the schedule is off");
+  if (triggers.some((t) => t !== "schedule")) fail(`a trigger besides the schedule: ${triggers.join(", ")}`);
+  if (!/\npermissions: \{\}\n/.test(code)) fail("the workflow's permissions aren't {}");
+  const jobs = code.split("\njobs:\n")[1] ?? "";
+  const names = [...jobs.matchAll(/^ {2}([a-z][a-z0-9-]*):\n/gm)].map((m) => m[1]);
+  if (names.join() !== "tick") fail(`its jobs aren't exactly tick: ${names.join(", ") || "none"}`);
+  if (!/\n {4}runs-on: ubuntu-\d\d\.\d\d\n/.test("\n" + jobs)) fail("tick doesn't run on a fixed GitHub-hosted image (runs-on: ubuntu-<version>)");
+  const perms = /\n {4}permissions:\n((?: {6}.*\n)+)/.exec("\n" + jobs)?.[1] ?? "";
+  if (perms !== "      actions: write\n") fail(`tick's permissions aren't exactly actions: write: ${JSON.stringify(perms)}`);
+  if (/^\s+(?:- )?uses:/m.test(code)) fail("an action (uses:): the tick runs gh only");
+  if (/secrets\./.test(code)) fail("a secret");
+  if (/^\s+environment:/m.test(code)) fail("an environment");
+  if (/\$\{\{\s*(?:github\.event|inputs)/.test(code)) fail("an event or input expression");
+  // (the whole line: nothing appended, nothing before it)
+  const dispatches = code.split("\n").filter((l) => /gh workflow run/.test(l));
+  if (dispatches.length !== 1 || dispatches[0].trim() !== TICK_DISPATCH) fail(`the dispatch isn't exactly once, as the whole line: ${TICK_DISPATCH} (${JSON.stringify(dispatches.map((l) => l.trim()))})`);
+  if ((code.match(/gh workflow run/g) ?? []).length !== 1 || /gh api [^\n]*(?:-X|--method)\b/.test(code) || /\bgh (?:run|pr|issue|release|secret|variable|repo)\b/.test(code)) fail("a gh call besides reading cloud-dev.yml's runs and the one dispatch");
+  if (!code.includes('gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?status=$s&per_page=1" --jq .total_count') || !/for s in queued in_progress waiting requested pending; do/.test(code)) fail("tick doesn't read cloud-dev.yml's runs in every active status (queued in_progress waiting requested pending) before it dispatches");
+  return problems;
+}
+
+export function checkD1Step(lines, { mode, token, input, after }) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  const steps = [];
+  for (const l of lines) {
+    if (/^ {6}- /.test(l)) steps.push([l]);
+    else if (steps.length && !/^ {0,4}\S/.test(l)) steps.at(-1).push(l);
+  }
+  const stepOf = (needle) => steps.findIndex((st) => st.some((l) => l.includes(needle)));
+  const d1 = stepOf(`d1-migrate.mjs plan --mode ${mode} `);
+  if (d1 < 0) return [`the deploy job has no D1 migrations step (d1-migrate.mjs plan --mode ${mode})`];
+  if (steps.filter((st) => st.some((l) => /d1-migrate\.mjs|cf d1 /.test(l))).length !== 1) fail("d1-migrate.mjs or cf d1 runs outside the one D1 migrations step");
+  for (const a of after) { const i = stepOf(a); if (!(i >= 0 && i < d1)) fail(`the D1 migrations step doesn't run after ${a}`); }
+  if (!(stepOf("npx cf deploy") > d1)) fail("the D1 migrations step doesn't run before cf deploy");
+  const st = steps[d1];
+  if (st.some((l) => /^ {8}if:/.test(l) || /continue-on-error/.test(l))) fail("the D1 migrations step can be skipped (if: or continue-on-error)");
+  if (!st.includes(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${token} }}`)) fail(`the D1 migrations step doesn't hold ${token} as CLOUDFLARE_API_TOKEN`);
+  const secrets = st.filter((l) => /secrets\./.test(l));
+  if (secrets.length !== 1) fail(`the D1 migrations step holds ${secrets.length} secrets, not only ${token}`);
+  if (!st.includes("          SCAN_NAMES: CLOUDFLARE_API_TOKEN")) fail("the D1 migrations step has no SCAN_NAMES: CLOUDFLARE_API_TOKEN");
+  if (!st.includes(`          MIGRATIONS: \${{ inputs.${input} }}`)) fail(`the D1 migrations step doesn't take the input ${input} as MIGRATIONS`);
+  const ri = st.indexOf("        run: |");
+  const script = ri < 0 ? [] : st.slice(ri + 1);
+  while (script.length && !script.at(-1).trim()) script.pop();
+  const want = d1StepLines(mode);
+  if (JSON.stringify(script) !== JSON.stringify(want)) {
+    fail("the D1 migrations step's script isn't exactly the reviewed one (d1StepLines: every cf output scanned before it is printed, and the pending check failing closed)");
+    const at = (needle) => script.findIndex((l) => l.includes(needle));
+    const scan = script.indexOf('              node web/cloud/deploy/scan-log.mjs "$OUT" "$ERR"');
+    if (scan < 0 || !(scan < at("tail -n 40"))) fail("the D1 migrations step prints cf's logs before scan-log.mjs scans both (stdout and stderr)");
+    const cf = script.filter((l) => l.includes("npx cf d1 migrations"));
+    if (cf.length !== 1 || cf[0] !== want.find((l) => l.includes("npx cf d1 migrations"))) fail("the D1 migrations step's cf call isn't the reviewed one: stdout and stderr logged apart (no 2>&1), --dir \"$dir\"");
+    if (!script.includes('                verb=apply; dir="$D/$db-apply"') || !script.includes('                [ -d "$D/$db-apply" ] || continue') || script.filter((l) => /verb=apply/.test(l)).length !== 1) fail("the D1 migrations step's apply doesn't use only <db>-apply (the named files), skipped when the plan wrote none");
+    const guard = script.indexOf('              [ -f "$D/$db.id" ] || continue');
+    if (guard < 0 || !(guard < at("npx cf d1 migrations"))) fail("the D1 migrations step doesn't skip each database the plan didn't write before any cf call (nothing named: no cf call, no token use)");
+    // (an empty input: done before any node call, so an older commit without d1-migrate.mjs still promotes; files named
+    // and the script missing: a clear refusal before it is called)
+    const skip = script.indexOf(want[3]), firstNode = script.findIndex((l) => /(^|[\s;(&|])node /.test(l));
+    if (skip < 0 || script.indexOf(want[2]) < 0 || !(script.indexOf(want[2]) < skip) || !(skip < firstNode)) fail("the D1 migrations step's empty-input skip doesn't come before any node call (an older commit has no d1-migrate.mjs)");
+    const present = script.indexOf(want[4]);
+    if (present < 0 || !(present < at("d1-migrate.mjs plan"))) fail("the D1 migrations step doesn't refuse a commit without d1-migrate.mjs before calling it");
+    // (every database's before check, then the applies, then every after: the phase loop outside the database loop)
+    if (!(at("for phase in before apply after; do") >= 0 && at("for phase in before apply after; do") < at("for db in share fleet; do"))) fail("the D1 migrations step doesn't preflight every database before any apply (for phase outside for db)");
+    const chk = script.filter((l) => l.includes("d1-migrate.mjs check"));
+    if (chk.length !== 1 || chk[0] !== want.at(-3)) fail("the D1 migrations step's pending check doesn't fail closed (d1-migrate.mjs check, alone on its line)");
+  }
+  if (st.some((l) => /\$\{?CLOUDFLARE_API_TOKEN\b/.test(l))) fail("the D1 migrations step's script names $CLOUDFLARE_API_TOKEN");
+  return problems;
+}
+
+// The PROD deploy workflow's credential rules (.github/workflows/cloud-prod.yml), checked on its text:
+//   - permissions: {}; concurrency group cloud-prod, never cancelling; workflow_dispatch its only trigger; only the
+//     deploy job has an environment, and it's prod;
+//   - each secret (PROD_SECRETS) exactly once in the workflow, as CLOUDFLARE_API_TOKEN in the env of its own step of the
+//     deploy job: CF_PROD_WORKER_TOKEN in cf deploy's, CF_PROD_D1_TOKEN in the D1 migrations step's; no other secret;
+//   - the input migrations (a string, default "") reaches only the D1 migrations step, as MIGRATIONS;
+//   - the D1 migrations step (checkD1Step, mode prod): after the artifact's check and the cf CLI's npm ci, before cf
+//     deploy, never skipped, SCAN_NAMES beside the token, exactly the reviewed script (nothing named: no cf call, no
+//     token use, PROD's D1 unchecked; files named: the pending check runs and fails closed).
+export const PROD_SECRETS = { CF_PROD_WORKER_TOKEN: "npx cf deploy --prebuilt", CF_PROD_D1_TOKEN: "d1-migrate.mjs plan --mode prod" };
+export function checkProd(text) {
+  const problems = [];
+  const fail = (m) => problems.push(m);
+  const lines = text.split("\n");
+  if (!/\npermissions: \{\}\n/.test(text)) fail("the workflow's permissions aren't {}");
+  if (!/\nconcurrency:\n {2}group: cloud-prod\n {2}cancel-in-progress: false\n/.test(text)) fail("concurrency isn't group cloud-prod without cancelling");
+  if (/^ {2}(?!workflow_dispatch:)[a-z_]+:\s*$/m.test(text.slice(0, text.indexOf("\npermissions:")))) fail("a trigger other than workflow_dispatch");
+  if (/^\s*(pull_request_target|workflow_run)\s*:/m.test(text)) fail("a pull_request_target or workflow_run trigger");
+  if (!/\n {6}migrations:\n {8}description: "[^"\n]+"\n {8}type: string\n {8}default: ""\n/.test(text)) fail('no input migrations (a string, default "")');
+  const start = lines.indexOf("jobs:");
+  if (start < 0) return [...problems, "no jobs:"];
+  const jobs = {};
+  let cur = null;
+  for (let i = start + 1; i < lines.length; i++) {
+    const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(lines[i]);
+    if (m) { cur = m[1]; jobs[cur] = []; continue; }
+    if (cur) jobs[cur].push(lines[i]);
+  }
+  for (const [name, body] of Object.entries(jobs)) {
+    const env = body.map((l) => /^ {4}environment: (.*)$/.exec(l)?.[1]).find((x) => x !== undefined);
+    if (name === "deploy" ? env !== "prod" : env !== undefined) fail(`job ${name}'s environment is ${env}`);
+  }
+  const dj = jobs.deploy ?? [];
+  if (!dj.length) return [...problems, "no deploy job"];
+  const steps = [];
+  for (const l of dj) {
+    if (/^ {6}- /.test(l)) steps.push([l]);
+    else if (steps.length && !/^ {0,4}\S/.test(l)) steps.at(-1).push(l);
+  }
+  for (const [i, l] of lines.entries()) for (const m of l.matchAll(/secrets\s*[.[]\s*['"]?([A-Za-z0-9_]+)/g)) if (!(m[1] in PROD_SECRETS)) fail(`line ${i + 1}: secret ${m[1]}, not one of ${Object.keys(PROD_SECRETS).join(", ")}`);
+  for (const [s, marker] of Object.entries(PROD_SECRETS)) {
+    const n = lines.filter((l) => new RegExp(`secrets\\s*[.[]\\s*['"]?${s}\\b`).test(l)).length;
+    const at = steps.findIndex((st) => st.some((l) => l.includes(marker)));
+    if (n !== 1 || at < 0 || !steps[at].includes(`          CLOUDFLARE_API_TOKEN: \${{ secrets.${s} }}`)) fail(`secret ${s} isn't exactly once in the workflow, as CLOUDFLARE_API_TOKEN in the env of the deploy job's step that runs ${marker}`);
+  }
+  if (lines.filter((l) => /inputs\.migrations\b/.test(l)).length !== 1) fail("the input migrations doesn't reach exactly the D1 migrations step, as MIGRATIONS");
+  for (const x of checkD1Step(dj, { mode: "prod", token: "CF_PROD_D1_TOKEN", input: "migrations", after: ["check-artifact.mjs", "npm ci --ignore-scripts"] })) fail(x);
   return problems;
 }
 
@@ -320,7 +523,7 @@ export function secretClosure(text, read, owned) {
 // deploy environments or name a deploy secret, since an environment hands its secrets to any job on master that names
 // it, whatever workflow it is in.  An environment given by an expression is refused there too.
 export const DEPLOY_ENVIRONMENTS = ["dev", "prod"];
-export const DEPLOY_SECRETS = ["CF_DEV_WORKER_TOKEN", "CF_PROD_WORKER_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "DOCKERHUB"];
+export const DEPLOY_SECRETS = ["CF_DEV_WORKER_TOKEN", "CF_PROD_WORKER_TOKEN", "CF_PROD_D1_TOKEN", "DEV_AUTH_TOKEN", "SESSION_KEY", "SYNC_ACCOUNTS", "SYNC_URL_KEY", "DOCKERHUB"];
 export function guardEnvironments(files) {
   const problems = [];
   for (const [name, text] of Object.entries(files)) {
@@ -341,6 +544,23 @@ export function guardEnvironments(files) {
   return problems;
 }
 
+// Every check the CLI runs (cloud-guard.yml runs exactly this), as one list of problems.  read(path) -> the text of a
+// repository path, or null; dev: cloud-dev.yml's text (the CLI's argument, else the repository's).  A file the checks
+// need that isn't there is a problem, never a pass.
+export function cliProblems(read, dev = read(".github/workflows/cloud-dev.yml")) {
+  const need = (f) => { const t = read(f); if (t === null) throw new Error(`${f} isn't in the repository`); return t; };
+  const wf = (n) => need(`.github/workflows/${n}`);
+  const enabled = enabledFrom(need("web/cloud/deploy/auto-dev.config.json"));
+  if (dev === null) throw new Error(".github/workflows/cloud-dev.yml isn't in the repository");
+  const p = [...check(dev, { enabled }), ...checkTokenScript(need("web/cloud/deploy/token-check.mjs")), ...checkKeysScript(need("web/cloud/deploy/keys-dev.mjs"))];
+  p.push(...checkTick(read(".github/workflows/cloud-dev-tick.yml"), { enabled }).map((x) => `cloud-dev-tick.yml: ${x}`));
+  p.push(...runnerPolicy(wf("cloud-selfhost.yml"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
+  p.push(...checkProd(wf("cloud-prod.yml")).map((x) => `cloud-prod.yml: ${x}`));
+  const owned = ownedBy(need(".github/CODEOWNERS"));
+  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml", "cloud-dev-d1-inspect.yml", "cloud-prod-d1.yml"]) p.push(...secretClosure(wf(n), read, owned).map((x) => `${n}: ${x}`));
+  return p;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -354,11 +574,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(p.length ? 1 : 0);
   }
   const file = args.find((a) => !a.startsWith("--")) ?? wf("cloud-dev.yml");
-  const enabled = enabledFrom(readFileSync(fileURLToPath(new URL("./auto-dev.config.json", import.meta.url)), "utf8"));
-  const p = [...check(readFileSync(file, "utf8"), { enabled }), ...checkTokenScript(readFileSync(fileURLToPath(new URL("./token-check.mjs", import.meta.url)), "utf8")), ...checkKeysScript(readFileSync(fileURLToPath(new URL("./keys-dev.mjs", import.meta.url)), "utf8"))];
-  p.push(...runnerPolicy(readFileSync(wf("cloud-selfhost.yml"), "utf8"), RUNNER_ALLOWED["cloud-selfhost.yml"]).map((x) => `cloud-selfhost.yml: ${x}`));
-  const owned = ownedBy(readFileSync(`${root}.github/CODEOWNERS`, "utf8"));
-  for (const n of ["cloud-dev.yml", "cloud-prod.yml", "cloud-selfhost.yml"]) p.push(...secretClosure(readFileSync(wf(n), "utf8"), read, owned).map((x) => `${n}: ${x}`));
+  let p;
+  try { p = cliProblems(read, readFileSync(file, "utf8")); } catch (e) { p = [e.message]; }
   for (const x of p) console.log("FAIL", x);
   console.log(p.length ? `${p.length} problems in ${file}` : `ok: ${file}`);
   process.exit(p.length ? 1 : 0);

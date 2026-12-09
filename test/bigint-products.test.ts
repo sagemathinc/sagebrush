@@ -52,7 +52,9 @@ test("comb and perm bound n's size without making its digits", () => {
     "        r.append('computed')",
     "    except MemoryError:",
     "        r.append('refused')",
-    "print(r, time.perf_counter() - t < 2)",
+    // (refused at once: about 0.4 s on an idle runner, a loaded one took over 2 s (run 47893520362), so the bound is
+    //  generous; the bit scan stepping one bit at a time instead of 1/64 of the bits takes about 64 s)
+    "print(r, time.perf_counter() - t < 20)",
   ].join("\n");
   const out = execFileSync(process.execPath, [...guard, __dirname + "/../src/cli.js", "-c", src], { encoding: "utf8", timeout: 120000 });
   assert.equal(out.trim(), "[1, True, 1, True, 1, True, True, True, True, True, 'refused', 'refused', 'refused', 'refused'] True");

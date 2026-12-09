@@ -4,12 +4,16 @@
 //
 //   sudo -n -u pr -- /usr/bin/node /opt/pretest/worker-run.mjs --repo URL --master SHA --head SHA --tree TREE
 //       --jobs a,b,c [--jobs d,e] --out /var/lib/pretest/result.json [--dir /var/lib/pretest/repo] [--long]
-//       [--ci-local FILE] [--tmp DIR] [--wasm-dir DIR]
+//       [--ci-local FILE] [--tmp DIR] [--wasm-dir DIR] [--engine-build]
 //
 // (--ci-local lays a trusted ci-local.py over M's, for merges whose own one predates --list-json and --report-json.
 // --tmp is the TMPDIR of every step: an argument, since glibc drops TMPDIR from the environment of a node with file
 // capabilities.
 // --wasm-dir: the modules the run built once from M's engine (oneshot.mjs), laid into wasm/ instead of the pinned ones.
+// --engine-build: this shard builds M's modules itself, before its jobs (the controller's split engine group: each shard
+// holding an ENGINE_USERS job), and the result carries the build's digest, which the controller holds equal across the
+// run's shards.  A failed build runs none of the shard's ENGINE_USERS jobs, so they're missing (red).
+// A job may be a unit, name.i or name.i+: ci-local's name#i (that matrix combination) or name#i+ (it and every one after).
 // --jobs may repeat: each argv word is at most 200 characters.  sudo resets the environment, so the toolchains'
 // variables come from the image's /opt/pretest/env.json, and are given to git and to ci-local.py's steps.)
 //
@@ -22,16 +26,188 @@
 //    M removed isn't run, so the controller sees it missing);
 // 4. writes the result, strict JSON of at most 1 MB, through a temporary file and a rename, so a half-written file
 //    is never read:
-//      {v: 1, tree, commit, failed, interrupted, unresolved, error, absent, jobs: [{name, ok, seconds}], started_ms, finished_ms}
+//      {v: 1, tree, commit, failed, interrupted, unresolved, error, absent, jobs: [{name, ok, seconds}], engine, started_ms, finished_ms}
+//    (engine, with --engine-build: {ok, digest, seconds}; digest the sha256 of "name sha256" lines of the built modules.
+//     beyond: the units past M's own combinations of a job, the PR having shrunk its matrix: nothing of them to run)
 //    `error` is null, or one of ERRORS: a run that didn't get as far as its jobs.  Nothing here is trusted by the
 //    controller beyond its own run: it takes job names only from its own list, and the SHAs only from itself.
-import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpus } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const ERRORS = ["bad_args", "env", "fetch", "conflict", "tree_mismatch", "checkout", "wasm_fetch", "no_plan", "no_report"];
+export const ERRORS = ["bad_args", "env", "fetch", "merge", "conflict", "tree_mismatch", "checkout", "wasm_fetch", "no_plan", "no_report"];
 export const MAX_RESULT = 1024 * 1024;
+// (a failed run's `detail`: the last line of its failing step's message, PR-controlled text (file and ref names come
+//  from the PR), so redacted and bounded here and again by the controller, kept in result.json and runs.jsonl only,
+//  never posted: sec2's D2, Dec 7)
+export const DETAIL_MAX = 2048;
+// (one line, redacted: terminal escapes and controls out, then credentials in URLs, key=value secrets, auth headers and
+//  long opaque runs; the one rule set for a detail's last line and for every line of a failing job's tail: sec2's T1)
+// (the unquoted key: value rule; a key follows any character that can't be part of one ([api_key: x], "password: x"),
+//  and runs to its colon through any header-token character (X-Api-Key+V2: x); a quoted key with an unquoted value too
+//  ("password": x).  Its keyword ends a word (api_key, apiKey, monkey, passwords), so keyboard: or tokenizer: is no key
+//  (Codex on #6379); an exception's identifier (KeyError, no hyphen) keeps its message, the rule applied to it; key://
+//  is a URL only when the key is a valid scheme (db_password://x is not one))
+const KV = /(^|[^A-Za-z0-9_.-])([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|credential)[^\s:="']*)(["']?)\s*:\s*(?!["'\s])(.+)$/gi;
+// (an exception's name: an identifier, no hyphen (KeyError, TokenExpiredError; X-Api-KeyError is a header))
+const EXCEPTION = /^[A-Za-z_][A-Za-z0-9_.]*(?:Error|Exception|Warning)$/;
+// (whether a key's keyword ends a word: at its end, before a non-letter, or before a capital after a small letter
+//  (apiKeyValue); a plural s allowed)
+function keywordEnds(k) {
+  const re = /token|key|secret|passw(?:or)?d|credential/gi;
+  for (let m = re.exec(k); m; m = re.exec(k)) {
+    let e = m.index + m[0].length;
+    if (k[e] === "s" || k[e] === "S") e++;
+    const next = k[e];
+    if (next === undefined || !/[A-Za-z]/.test(next) || (/[a-z]/.test(k[e - 1]) && /[A-Z]/.test(next))) return true;
+  }
+  return false;
+}
+const kvValue = (m, pre, k, q, rest, at, line) => {
+  const head = m.slice(0, m.length - rest.length);
+  // (a URL's path segment and port (https://h/keys:443/path) is no key: only a segment right after a "/", in a line
+  //  with "://" before it, and the colon followed by digits and "/"; anything else, password:1234/x included, is a
+  //  value: Codex's final round, the coordinator's check on #6379)
+  if (pre === "/" && !q && line.slice(0, at).includes("://") && /^:\d{1,5}\//.test(m.slice(pre.length + k.length))) return head + rest.replace(KV, kvValue);
+  // (a URL's scheme isn't a key, but what follows it is still read: token://x password: y)
+  if (/^[A-Za-z][A-Za-z0-9+.-]*$/.test(k) && rest.startsWith("//")) return head + rest.replace(KV, kvValue);
+  if (EXCEPTION.test(k) || !keywordEnds(k)) return head + rest.replace(KV, kvValue);
+  return `${pre}${k}${q}: [redacted]`;
+};
+// (quoted keys as in JSON ("api_key": "...", 'secret': '...'): the value redacted.  After an exception's name the scan
+//  goes on from its message, so KeyError: 'monkey' stays and KeyError: "password": "x" is still redacted (TESTS on
+//  #6379); a loop, not recursion, so no line's length reaches the stack)
+// (the key's start anchored and its two runs bounded: unanchored, a long run of "token" backtracked cubically, 17.8 s for
+//  4 KB: TESTS on #6379)
+const QUOTED = /(["']?)((?<![A-Za-z0-9_.-])[A-Za-z0-9_.-]{0,64}?(?:token|key|secret|passw(?:or)?d|authorization|credential)[A-Za-z0-9_.-]{0,64})\1\s*:\s*("(?:[^"\\]|\\.)*(?:"|$)|'(?:[^'\\]|\\.)*(?:'|$))/gi;
+function quoted(s) {
+  let out = "", last = 0;
+  QUOTED.lastIndex = 0;
+  for (let m = QUOTED.exec(s); m; m = QUOTED.exec(s)) {
+    const [all, q, k, v] = m;
+    if (!q && EXCEPTION.test(k)) { QUOTED.lastIndex = m.index + all.length - v.length; continue; }
+    out += s.slice(last, m.index) + `${q}${k}${q}: "[redacted]"`;
+    last = m.index + all.length;
+  }
+  return out + s.slice(last);
+}
+export function redactLine(text) {
+  // (the input clipped first: the key: value rule recurses once per key, and the output is at most 2 KB anyway, so a
+  //  long line of keys can't overflow the stack: sec2 on #6379)
+  let s = typeof text === "string" ? text.trim().slice(0, 4096) : "";
+  s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
+  // (an Authorization header's whole value, whatever its scheme (Basic, Bearer, Digest's comma-separated fields), and
+  //  quoted keys as in JSON ("api_key": "...", "authorization": "..."), as well as key=value: Codex on #6334)
+  return quoted(s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@"))
+    .replace(/([A-Za-z0-9_.-]*(?:token|key|secret|passw(?:or)?d|authorization|credential))\s*=\s*\S*/gi, "$1=[redacted]")
+    .replace(/\b(Proxy-Authorization|Authorization)\s*:\s*.*$/gi, "$1: [redacted]")
+    // (unquoted key: value, as YAML and headers have it (password: x, X-Api-Key: x): the rest of the line; an exception's
+    //  name keeps its message, which the same rule is applied to (KeyError: password: x): #6356, sec2)
+    .replace(KV, kvValue)
+    // (a private key named bare, PEM armour or not: everything after it: #6356)
+    .replace(/\bPRIVATE KEY\b.*$/gi, "PRIVATE KEY [redacted]")
+    .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
+}
+const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s; };
+export function redact(text, max = DETAIL_MAX) {
+  const last = (typeof text === "string" ? text : "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
+  return clip(redactLine(last), max);
+}
+// ---- a failing job's tail (sec2's D2 terms, T1-T3): the last TAIL_LINES lines of its own ci-local output, every line
+// redacted, at most TAIL_JOB_MAX bytes per job (oldest lines dropped first), TAIL_JOBS jobs and TAIL_ALL_MAX bytes in all;
+// kept in result.json for runs.jsonl only, never posted
+export const TAIL_LINES = 40, TAIL_JOB_MAX = 2048, TAIL_JOBS = 8, TAIL_ALL_MAX = 16384;
+export function boundTail(lines) {
+  let out = lines.slice(-TAIL_LINES).map(redactLine).filter(Boolean).map((l) => clip(l, TAIL_JOB_MAX));
+  while (out.length && Buffer.byteLength(out.join("\n")) > TAIL_JOB_MAX) out = out.slice(1);
+  return out;
+}
+// The failing job runs' kept lines (TAILER's file: [{name, index, lines}], in the order they failed) into acc (unit ->
+// lines), each under its own unit (unitOf: the job whole, or its combination's), within the job and total bounds
+export function addTails(acc, kept, units) {
+  for (const k of Array.isArray(kept) ? kept : []) {
+    if (Object.keys(acc).length >= TAIL_JOBS) break;
+    const unit = unitOf(units, String(k?.name), Number.isInteger(k?.index) ? k.index : null);
+    if (unit == null || Object.hasOwn(acc, unit) || !Array.isArray(k.lines)) continue;
+    const t = boundTail(k.lines.map(String));
+    const used = Object.values(acc).reduce((n, l) => n + Buffer.byteLength(l.join("\n")), 0);
+    if (t.length && used + Buffer.byteLength(t.join("\n")) <= TAIL_ALL_MAX) acc[unit] = t;
+  }
+  return acc;
+}
+// Runs a command with its output passed straight through, and keeps, by ci-local's job markers, each failing job run's
+// last lines (at most `keep` lines each, `jobs` job runs), written as JSON to path when the command ends; its exit code
+// is the command's.  Nothing but the marked runs' own lines is kept: the summary after the last job isn't
+export const TAILER = `import collections, json, os, signal, subprocess, sys
+path, keep, jobs = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+p = subprocess.Popen(sys.argv[4:], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+for s in (signal.SIGTERM, signal.SIGHUP):
+    signal.signal(s, lambda n, f: p.send_signal(n))
+out, cur, buf = [], None, collections.deque(maxlen=keep)
+# (read in pieces of at most 64 KB, so one huge line never has to fit in memory: each piece passes through and is
+#  kept, if at all, cut to 4 KB)
+for raw in iter(lambda: p.stdout.readline(65536), b""):
+    sys.stdout.buffer.write(raw)
+    sys.stdout.buffer.flush()
+    line = raw.decode("utf-8", "replace").rstrip("\\n")
+    # (a marker after output with no newline of its own: the output part is the job's, the rest is the marker)
+    at = line.find("::ci-local-job:: ")
+    if at > 0:
+        if cur is not None:
+            buf.append(line[:at][:4096])
+        line = line[at:]
+    if line.startswith("::ci-local-job:: "):
+        w = line.split()
+        if len(w) == 4 and w[1] == "start" and w[3].isdigit():
+            cur, buf = (w[2], int(w[3])), collections.deque(maxlen=keep)
+        elif len(w) == 5 and w[1] == "end" and cur == (w[2], int(w[3]) if w[3].isdigit() else None):
+            if w[4] == "fail" and len(out) < jobs:
+                out.append({"name": cur[0], "index": cur[1], "lines": list(buf)})
+            cur = None
+        continue
+    if cur is not None:
+        buf.append(line[:4096])
+code = p.wait()
+# (0600, and removed by worker-run as soon as it's read: the lines in it aren't redacted yet)
+fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as f:
+    json.dump(out, f)
+os.replace(path + ".tmp", path)
+sys.exit(code if code >= 0 else 128 - code)`;
+// ---- the heartbeat (sec2's closed form): a detached sampler writes heartbeat.json beside the result every HEARTBEAT_MS,
+// integers only (unix seconds, MemAvailable and MemTotal kB, load x100, uptime s), the last HEARTBEAT_KEEP samples and the
+// lowest MemAvailable seen; it stops when worker-run is gone.  The controller fetches it when an exec dies.
+export const HEARTBEAT_MS = 60_000, HEARTBEAT_KEEP = 10;
+export const HEARTBEAT_SAMPLER = `const fs = require("fs");
+const [path, ppid, every, keep] = process.argv.slice(1);
+let samples = [], minAvail = null;
+const n = (v) => (Number.isFinite(v) ? Math.round(v) : 0);
+function tick() {
+  try { process.kill(Number(ppid), 0); } catch { process.exit(0); }
+  try {
+    const mem = fs.readFileSync("/proc/meminfo", "utf8");
+    const kb = (re) => n(Number((re.exec(mem) || [])[1]));
+    const s = { t: n(Date.now() / 1000), avail_kb: kb(/^MemAvailable:\\s+(\\d+)/m), total_kb: kb(/^MemTotal:\\s+(\\d+)/m), load100: n(Number(fs.readFileSync("/proc/loadavg", "utf8").split(" ")[0]) * 100), up_s: n(Number(fs.readFileSync("/proc/uptime", "utf8").split(" ")[0])) };
+    minAvail = minAvail == null ? s.avail_kb : Math.min(minAvail, s.avail_kb);
+    samples = [...samples, s].slice(-Number(keep));
+    fs.writeFileSync(path + ".tmp", JSON.stringify({ v: 1, min_avail_kb: minAvail, samples }), { mode: 0o644 });
+    fs.renameSync(path + ".tmp", path);
+  } catch {}
+}
+tick();
+setInterval(tick, Number(every));`;
+export function startHeartbeat(path, { every = HEARTBEAT_MS, keep = HEARTBEAT_KEEP, spawn: sp = spawn } = {}) {
+  try {
+    const c = sp(process.execPath, ["-e", HEARTBEAT_SAMPLER, path, String(process.pid), String(every), String(keep)], { detached: true, stdio: "ignore" });
+    c.unref?.();
+    return { stop: () => { try { c.kill("SIGTERM"); } catch { /* (gone) */ } } };
+  } catch {
+    return { stop: () => {} };
+  }
+}
 export const ENV_FILE = "/opt/pretest/env.json";
 
 // The image's toolchain environment: an object of strings (PATH, RUSTUP_HOME, CARGO_HOME, ...), or none
@@ -44,7 +220,110 @@ export function imageEnv(file) {
   return e;
 }
 const SHA = /^[0-9a-f]{40}$/;
-const JOB = /^[a-z0-9][a-z0-9-]*$/;
+// (a job, or a unit of one: name.i or name.i+, one matrix combination, or it and every one after)
+const JOB = /^[a-z0-9][a-z0-9-]*(\.[0-9]{1,4}\+?)?$/;
+export const unitJob = (u) => String(u).split(".")[0];
+// (the jobs that test the engine engine-wasm builds: the controller's planShards gives a shard holding any of them
+//  --engine-build)
+export const ENGINE_USERS = ["node-tests", "language-node", "engine-modes", "engine-cpython"];
+// (M's modules, built in the checkout as CI's engine-wasm job builds them, then held to their sources; within
+//  engine-wasm's own bound)
+export const BUILD_STEPS = [["scripts/build-engine.mjs"], ["scripts/check-fresh-wasm.mjs"]];
+export const BUILD_MINUTES = 60;
+// (PRETEST_BUILD_MS: a test's shorter bound; sudo resets the environment, so on a worker it's always BUILD_MINUTES)
+const buildMs = () => Number(process.env.PRETEST_BUILD_MS) > 0 ? Number(process.env.PRETEST_BUILD_MS) : BUILD_MINUTES * 60_000;
+// The units' ci-local --only items (name.i -> name#i)
+export const onlyItems = (units) => units.map((u) => u.replace(".", "#"));
+// A report entry's unit: the job named whole, else the unit whose combination it is (i, or the last i+ at or below it)
+export function unitOf(units, name, index) {
+  if (units.includes(name)) return name;
+  let best = null;
+  for (const u of units) {
+    if (unitJob(u) !== name || !u.includes(".")) continue;
+    const t = u.split(".")[1], i = Number(t.replace("+", ""));
+    if (index === i || (t.endsWith("+") && Number.isInteger(index) && index >= i && (best == null || i > best.i))) {
+      if (index === i) return u;
+      best = { u, i };
+    }
+  }
+  return best?.u ?? null;
+}
+// The build's steps, one after another, under a Python that is the subreaper of everything they start (as
+// oneshot.mjs's, and ci-local.py is for a job's steps): at the end, or on SIGTERM (spawnSync's bound), every process
+// left under it, by ancestry, is killed and reaped, so nothing of the build outlives it
+export const STEPS_RUNNER = `import ctypes, json, os, signal, subprocess, sys, time
+if ctypes.CDLL(None, use_errno=True).prctl(36, 1, 0, 0, 0) != 0:
+    sys.exit("can't become the subreaper of the build's processes")
+def descendants():
+    kids = {}
+    for p in os.listdir("/proc"):
+        if p.isdigit():
+            try:
+                with open(f"/proc/{p}/stat") as f:
+                    ppid = int(f.read().rsplit(")", 1)[1].split()[1])
+            except (OSError, ValueError, IndexError):
+                continue
+            kids.setdefault(ppid, []).append(int(p))
+    out, todo = [], [os.getpid()]
+    while todo:
+        for c in kids.get(todo.pop(), []):
+            out.append(c)
+            todo.append(c)
+    return out
+def sweep():
+    for _ in range(20):
+        left = descendants()
+        if not left:
+            return
+        for p in left:
+            try:
+                os.kill(p, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        while True:
+            try:
+                if os.waitpid(-1, os.WNOHANG) == (0, 0):
+                    break
+            except ChildProcessError:
+                break
+        time.sleep(0.05)
+def term(*_):
+    sweep()
+    os._exit(124)
+signal.signal(signal.SIGTERM, term)
+code = 0
+for step in json.loads(sys.argv[1]):
+    p = subprocess.Popen(step)
+    while True:
+        pid, status = os.waitpid(-1, 0)
+        if pid == p.pid:
+            code = os.waitstatus_to_exitcode(status)
+            break
+    if code != 0:
+        code = code if code > 0 else 128 - code
+        break
+sweep()
+sys.exit(code)`;
+// A directory's own regular files (its top level only), name -> {bytes, mode}, and putting them back as they were: a
+// file the build added there is removed, one it changed or removed is written back with its mode.  Its directories
+// (a tracked fixture's, an ignored cache's) and anything in them are never touched (none: dir absent, null)
+export function snapshotDir(dir) {
+  if (!existsSync(dir)) return null;
+  return new Map(readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => [e.name, { bytes: readFileSync(join(dir, e.name)), mode: statSync(join(dir, e.name)).mode & 0o7777 }]));
+}
+export function restoreDir(dir, snap) {
+  if (!existsSync(dir)) { if (snap == null) return; mkdirSync(dir, { recursive: true }); }
+  const keep = snap ?? new Map();
+  for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isFile() && !keep.has(e.name)) rmSync(join(dir, e.name), { force: true });
+  for (const [n, { bytes, mode }] of keep) { rmSync(join(dir, n), { force: true }); writeFileSync(join(dir, n), bytes, { mode }); chmodSync(join(dir, n), mode); }
+}
+// The digest of the modules in dir: sha256 over their "name sha256" lines, by name
+export function modulesDigest(dir) {
+  const names = readdirSync(dir).filter((n) => MODULE.test(n)).sort();
+  if (!names.length) throw new Error(`no modules in ${dir}`);
+  const lines = names.map((n) => `${n} ${createHash("sha256").update(readFileSync(join(dir, n))).digest("hex")}\n`).join("");
+  return createHash("sha256").update(lines).digest("hex");
+}
 const GIT_ENV = { GIT_TERMINAL_PROMPT: "0", GIT_ASKPASS: "/bin/false", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
 
 export function parseArgs(argv) {
@@ -56,6 +335,7 @@ export function parseArgs(argv) {
     else if (k === "--ci-local" && i + 1 < argv.length) a.ciLocal = argv[++i];
     else if (k === "--tmp" && i + 1 < argv.length) a.tmp = argv[++i];
     else if (k === "--wasm-dir" && i + 1 < argv.length) a.wasmDir = argv[++i];
+    else if (k === "--engine-build") a.engineBuild = true;
     else if (["--repo", "--master", "--head", "--tree", "--out", "--dir", "--env"].includes(k) && i + 1 < argv.length) a[k.slice(2)] = argv[++i];
     else throw new Error(`unknown argument ${JSON.stringify(k)}`);
   }
@@ -94,70 +374,134 @@ export function writeResult(out, result) {
 }
 
 export function run(a, log = (s) => process.stderr.write(s + "\n")) {
-  const result = { v: 1, tree: null, commit: null, failed: true, interrupted: null, unresolved: null, error: null, jobs: [], started_ms: Date.now(), finished_ms: null };
+  const result = { v: 1, tree: null, commit: null, failed: true, interrupted: null, unresolved: null, error: null, detail: null, jobs: [], started_ms: Date.now(), finished_ms: null };
   const done = (error) => ((result.error = error), (result.finished_ms = Date.now()), result);
+  // (a step that failed: its message logged, and its last line, redacted, kept as the result's detail)
+  const fail = (error, message) => (log(message), (result.detail = redact(message) || null), done(error));
   try {
     ENV = { ...process.env, ...imageEnv(a.env), ...(a.tmp ? { TMPDIR: a.tmp } : {}) };
   } catch (e) {
-    return log(e.message), done("env");
+    return fail("env", e.message);
   }
   // 1. both commits, anonymously (the head by its sha: the controller chose it)
   const f = git(a.dir, ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", a.repo, a.master, a.head]);
-  if (f.status !== 0) return log(`fetch failed: ${f.stderr.trim()}`), done("fetch");
+  if (f.status !== 0) return fail("fetch", `fetch failed: ${f.stderr.trim()}`);
   // 2. M's tree, as the controller computed it
   const m = git(a.dir, ["merge-tree", "--write-tree", "--no-messages", a.master, a.head]);
   if (m.status === 1) return done("conflict");
   const tree = m.stdout.split("\n")[0].trim();
-  if (m.status !== 0 || !SHA.test(tree)) return log(`merge-tree failed: ${m.stderr.trim()}`), done("fetch");
+  if (m.status !== 0 || !SHA.test(tree)) return fail("merge", `merge-tree failed: ${m.stderr.trim()}`);
   result.tree = tree;
-  if (tree !== a.tree) return log(`M's tree is ${tree}, the controller's is ${a.tree}`), done("tree_mismatch");
+  if (tree !== a.tree) return fail("tree_mismatch", `M's tree is ${tree}, the controller's is ${a.tree}`);
   // 3. M as a commit (its parents master and head, as a merge group's), checked out over the warm clone: ignored
   // caches (node_modules, target, wasm) stay, anything else untracked goes
   const c = git(a.dir, ["-c", "user.name=pretest", "-c", "user.email=pretest@invalid", "commit-tree", tree, "-p", a.master, "-p", a.head, "-m", "pretest"], {
     env: { ...ENV, ...GIT_ENV, GIT_AUTHOR_DATE: "@0 +0000", GIT_COMMITTER_DATE: "@0 +0000" },
   });
   const commit = c.stdout.trim();
-  if (c.status !== 0 || !SHA.test(commit)) return log(`commit-tree failed: ${c.stderr.trim()}`), done("checkout");
+  if (c.status !== 0 || !SHA.test(commit)) return fail("checkout", `commit-tree failed: ${c.stderr.trim()}`);
   result.commit = commit;
   const co = git(a.dir, ["checkout", "--quiet", "--force", "--detach", commit]);
   const cl = co.status === 0 ? git(a.dir, ["clean", "-ffdq"]) : co;
-  if (cl.status !== 0) return log(`checkout failed: ${cl.stderr.trim()}`), done("checkout");
+  if (cl.status !== 0) return fail("checkout", `checkout failed: ${cl.stderr.trim()}`);
   if (a.ciLocal) {
-    try { copyFileSync(a.ciLocal, join(a.dir, "scripts", "ci-local.py")); } catch { return log(`no ${a.ciLocal}`), done("checkout"); }
+    try { copyFileSync(a.ciLocal, join(a.dir, "scripts", "ci-local.py")); } catch { return fail("checkout", `no ${a.ciLocal}`); }
   }
   // 4. M's own pins and plan, then M's own ci-local.py over this shard's jobs (a PR that changes ci.yml or
   // ci-local.py is tested with its own)
   // (--wasm-dir: the modules the run built once from M's own engine source, laid in instead of the pinned ones, so
   //  every job tests M's engine, as CI's do when its wasm-modules job builds them)
   if (a.wasmDir) {
-    try { layModules(a.wasmDir, join(a.dir, "wasm")); } catch (e) { return log(`the built modules: ${e.message}`), done("wasm_fetch"); }
+    try { layModules(a.wasmDir, join(a.dir, "wasm")); } catch (e) { return fail("wasm_fetch", `the built modules: ${e.message}`); }
   } else {
     const wf = spawnSync("node", ["scripts/wasm-fetch.mjs", "--force"], { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });
-    if (wf.status !== 0) return log(`wasm-fetch exited ${wf.status ?? wf.signal}`), done("wasm_fetch");
+    if (wf.status !== 0) return fail("wasm_fetch", `wasm-fetch exited ${wf.status ?? wf.signal}`);
+  }
+  // (--engine-build: M's modules built over the pinned ones just fetched, and their digest.  The build runs under
+  //  STEPS_RUNNER, which kills everything it started when a step ends or its bound passes, so nothing of it runs on into
+  //  the jobs.  wasm/ is kept as it was before the build and put back exactly if the build fails, so a partial build is
+  //  never what the shard's other jobs see; then none of its engine jobs runs (missing: red).  After a good build,
+  //  ci-local is told (CI_LOCAL_ENGINE_BUILT) that its engine jobs test a fresh engine, as when its own engine-wasm ran:
+  //  ENGINE_FULL and the time scale 3, as CI's engine pass)
+  let skipUsers = false, builtSnap = null;
+  if (a.engineBuild) {
+    const t0 = Date.now();
+    const wasm = join(a.dir, "wasm");
+    const before = snapshotDir(wasm);
+    const b = spawnSync("python3", ["-I", "-c", STEPS_RUNNER, JSON.stringify(BUILD_STEPS.map((st) => ["node", ...st]))], {
+      cwd: a.dir, env: { ...ENV, SAGEBRUSH_CPUS: String(cpus().length) }, stdio: ["ignore", "inherit", "inherit"], timeout: buildMs(), killSignal: "SIGTERM",
+    });
+    let ok = b.status === 0;
+    if (!ok) log(`engine build: exited ${b.status ?? b.signal}${b.error?.code === "ETIMEDOUT" ? `, past its bound (${Math.round(buildMs() / 60_000)} min)` : ""}`);
+    let digest = null;
+    if (ok) { try { digest = modulesDigest(wasm); } catch (e) { ok = false; log(`engine build: ${e.message}`); } }
+    // (the built modules kept aside, and the pinned ones put back: the shard's other jobs test what GitHub's do, the
+    //  pins; only its engine jobs get M's build)
+    builtSnap = ok ? snapshotDir(wasm) : null;
+    restoreDir(wasm, before);
+    result.engine = { ok, digest, seconds: Math.round((Date.now() - t0) / 1000) };
+    skipUsers = !ok;
   }
   const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(a.long ? ["--long"] : [])], { cwd: a.dir, env: ENV, encoding: "utf8" });
   let have;
-  try { have = new Set(JSON.parse(pl.stdout).jobs.map((j) => j.name)); } catch { return log(`ci-local.py --list-json failed: ${String(pl.stderr).trim().split("\n").pop()}`), done("no_plan"); }
-  const jobs = a.jobs.filter((j) => have.has(j));
-  result.absent = a.jobs.filter((j) => !have.has(j));
+  try { have = new Map(JSON.parse(pl.stdout).jobs.map((j) => [j.name, Number(j.runs)])); } catch { return fail("no_plan", `ci-local.py --list-json failed: ${String(pl.stderr).trim().split("\n").pop()}`); }
+  // (a unit past M's own combinations, name.i or name.i+ with i at least M's count, of a job M still has: the PR shrank
+  //  the matrix, so there's nothing of it to run (beyond); the job's other units ran its combinations)
+  const past = (u) => u.includes(".") && have.get(unitJob(u)) >= 1 && Number(u.split(".")[1].replace("+", "")) >= have.get(unitJob(u));
+  result.beyond = a.jobs.filter((j) => have.has(unitJob(j)) && past(j));
+  const jobs = a.jobs.filter((j) => have.has(unitJob(j)) && !past(j) && !(skipUsers && ENGINE_USERS.includes(unitJob(j))));
+  result.absent = a.jobs.filter((j) => !have.has(unitJob(j)));
   if (!jobs.length) return (result.failed = false), done(null);
-  // (beside the clone, named for it: several runs, each with its own clone, may share one parent directory)
-  const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
-  rmSync(report, { force: true });
-  const args = ["scripts/ci-local.py", "--only", jobs.join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
-  const r = spawnSync("python3", args, { cwd: a.dir, env: ENV, stdio: ["ignore", "inherit", "inherit"] });
-  log(`ci-local.py exited ${r.status ?? r.signal}`);
-  let rep;
-  try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { return done("no_report"); }
-  if (rep?.v !== 1 || !Array.isArray(rep.jobs)) return done("no_report");
-  result.failed = rep.failed !== false || r.status !== 0;
-  result.interrupted = typeof rep.interrupted === "string" ? rep.interrupted : null;
-  result.unresolved = rep.unresolved == null ? null : String(rep.unresolved);
-  result.jobs = rep.jobs.map((j) => ({ name: String(j.name), ok: j.ok === true, seconds: Number(j.seconds) || 0 }));
+  // (with a build: first the shard's other jobs on the pinned engine, then M's built modules laid in and its engine
+  //  jobs on them, ci-local told the engine is fresh (CI_LOCAL_ENGINE_BUILT: ENGINE_FULL and the time scale 3, as CI's
+  //  engine pass); without one, all of them in one run, as before)
+  const engineJobs = builtSnap ? jobs.filter((j) => ENGINE_USERS.includes(unitJob(j))) : [];
+  const groups = [[jobs.filter((j) => !engineJobs.includes(j)), {}], [engineJobs, { CI_LOCAL_ENGINE_BUILT: "1" }]].filter(([g]) => g.length);
+  result.failed = false;
+  result.jobs = [];
+  for (const [group, extra] of groups) {
+    if (Object.keys(extra).length) restoreDir(join(a.dir, "wasm"), builtSnap);
+    // (beside the clone, named for it: several runs, each with its own clone, may share one parent directory)
+    const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
+    rmSync(report, { force: true });
+    const args = ["scripts/ci-local.py", "--only", onlyItems(group).join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
+    // (run under TAILER: ci-local's output passes straight through, as before, and only the failing jobs' last lines are
+    //  kept, in memory, by its job markers; no log file)
+    const tailsPath = join(a.dir, "..", `${basename(a.dir)}.ci-local-tails.json`);
+    rmSync(tailsPath, { force: true });
+    const r = spawnSync("python3", ["-I", "-c", TAILER, tailsPath, String(TAIL_LINES), String(TAIL_JOBS), "python3", ...args], { cwd: a.dir, env: { ...ENV, ...extra, CI_LOCAL_JOB_MARKERS: "1" }, stdio: ["ignore", "inherit", "inherit"] });
+    log(`ci-local.py exited ${r.status ?? r.signal}`);
+    let rep;
+    try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { return done("no_report"); }
+    if (rep?.v !== 1 || !Array.isArray(rep.jobs)) return done("no_report");
+    result.failed = result.failed || rep.failed !== false || r.status !== 0;
+    if (typeof rep.interrupted === "string") result.interrupted = rep.interrupted;
+    if (rep.unresolved != null) result.unresolved = String(rep.unresolved);
+    // (each report entry under its unit: the job named whole, or its combination's unit; one no unit asked for is dropped)
+    const entries = rep.jobs.map((j) => ({ unit: unitOf(group, String(j.name), Number.isInteger(j.index) ? j.index : null), ok: j.ok === true, seconds: Number(j.seconds) || 0 }));
+    result.jobs.push(...entries.filter((e) => e.unit != null).map((e) => ({ name: e.unit, ok: e.ok, seconds: e.seconds })));
+    if (entries.some((e) => !e.ok)) {
+      try { result.job_tails = addTails(result.job_tails ?? {}, JSON.parse(readFileSync(tailsPath, "utf8")), group); } catch { /* (none kept: no tails) */ }
+    }
+    // (the tailer's file holds lines not yet redacted: gone at once, so nothing can fetch it)
+    rmSync(tailsPath, { force: true });
+    // (a run that ended with a process it couldn't reap, or interrupted, stops the shard there, as one ci-local run
+    //  does: the engine jobs' run isn't started on a machine in that state; its jobs are missing)
+    if (result.unresolved != null || result.interrupted != null || r.status == null) break;
+  }
   return done(null);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+// (whether node was started with this file: node's own import.meta.main where it has one (24.2+); ctl-1 runs ci/pretest
+//  through /opt/pretest-ctl/current, a link that a deploy may swap while it starts)
+const isMain = () => {
+  if (typeof import.meta.main === "boolean") return import.meta.main;
+  // (an older node: its entry's URL is argv[1] as given under --preserve-symlinks-main, else argv[1]'s real path; only
+  //  that one is compared, so the entry and a copy of it imported by its other path are never both main)
+  const keep = [...process.execArgv, ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)].includes("--preserve-symlinks-main");
+  try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }
+};
+if (isMain()) {
   let a;
   try {
     a = parseArgs(process.argv.slice(2));
@@ -170,7 +514,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(2);
   }
   rmSync(a.out, { force: true });
+  const hb = startHeartbeat(join(dirname(a.out), "heartbeat.json"));
   const result = run(a);
+  hb.stop();
   writeResult(a.out, result);
   process.exit(result.error || result.failed ? 1 : 0);
 }

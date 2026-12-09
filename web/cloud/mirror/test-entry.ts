@@ -16,13 +16,17 @@
 // stream); /__read (a read with a counting writer); /__forge (a segment sealed from any plaintext, past the
 // body checks: S6's schema row); /__purge, /__gone (purgeMirror, mirrorGone); /__bindpurge and /__scheduled (sharing's
 // own purge, to its end); /__logs (every console line, for S5's scan).
-import { handleShare, bindPurge, scheduled, type ShareEnv } from "../share/server.ts";
+import { handleShare, bindPurge, scheduled, setPlanSeam, type ShareEnv } from "../share/server.ts";
+import { testPlansTable } from "../share/test-plans.ts";
 // (core's share server too, MIT, as the production site runs it: x-test-core sends a request there)
 import * as core from "../../share/server.ts";
 import { handleMirror, purgeMirror, mirrorGone, type MirrorSiteEnv, type Writer } from "./server.ts";
 import { MirrorAccount, type MirrorEnv } from "./account.ts";
 import { ALG, ENVELOPE, hex, nonceOf, openDek, seal, sha256Hex, unb64url } from "./crypto.ts";
 import { MIRROR_SCHEMA } from "../../workspace/agent-chat/mirror-format.ts";
+
+// (tests only: per-account plans from the test's own test_plans table, share/test-plans.ts)
+setPlanSeam(testPlansTable);
 export { MirrorAccount };
 
 const logs: string[] = [];

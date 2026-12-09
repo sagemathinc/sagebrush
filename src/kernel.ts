@@ -4,7 +4,7 @@
 // on a pure-JavaScript ZeroMQ transport (./zmtp), so installing it needs
 // neither Python nor a native library:
 //
-//   sagebrush --install-jupyter-kernel [--user | --sys-prefix | --prefix P] [--mode sage|python|magma|matlab|all]
+//   sagebrush --install-jupyter-kernel [--user | --sys-prefix | --prefix P] [--mode sage|python|magma|matlab|r|all]
 //   sagebrush --uninstall-jupyter-kernel [...the same options]
 //   sagebrush --jupyter-kernel CONNECTION_FILE [--mode sage] [--pkgset ID|FILE]   (what kernel.json runs)
 //
@@ -36,6 +36,7 @@ import { exitStatus } from "./notebook-session";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, outputHistory } from "./magic-syntax";
 import { KERNEL_MODES, KERNEL_SPECS, isModeName, type KernelMode } from "./modes";
 import { rillCellSource, rillIsIncomplete } from "./rill";
+import { hostLiveData } from "./live-data-node";
 
 export type Mode = KernelMode;
 
@@ -439,31 +440,40 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
 // ------------------------------------------------------------------ the worker thread
 
 // The note before an @interact's run at its defaults (lib/_interact.py's spec:
-// {name, controls: [{kind, name, label, value, labels?, options?, ints?}]}), its
-// values as Python writes them; ipywidgets' own controls (widgets_changed) keep their values.
+// {name, controls: [{kind, name, label, value, labels?, options?, ints?, exact?}]}), its
+// values as Python writes them (an integer past a float's 53 bits by its exact digits); ipywidgets' own controls
+// (widgets_changed) keep their values.
 export function interactNote(spec: any): string {
   const q = (s: string) => "'" + s.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/\n/g, "\\n") + "'";
-  const num = (x: any, ints: boolean) => (ints ? String(Math.round(+x)) : String(+(+x).toPrecision(6)));
+  // (an integer's digits all written, as Python writes a float's integer value: String(2**60) is 1152921504606847000)
+  const int = (x: number) => (Number.isFinite(x) && Math.abs(x) >= 2 ** 53 ? BigInt(x).toString() : String(x));
+  const num = (x: any, ints: boolean) => (ints ? int(Math.round(+x)) : String(+(+x).toPrecision(6)));
+  // (a value shown in at most 60 characters; a range's two ends each, so a long first end never hides the second)
+  const cut = (t: string) => (t.length > 60 ? t.slice(0, 59) + "…" : t);
   const text = (c: any): string | null => {
     const v = c.value;
     if (c.kind === "slider" && Array.isArray(c.labels)) return String(c.labels[v] ?? v);
     if (c.kind === "selector" && Array.isArray(c.options)) return q(String(c.options[v] ?? v));
+    const digits = (x: any) => typeof x === "string" && /^-?\d{1,4300}$/.test(x);
+    if (c.kind === "slider" && digits(c.exact)) return c.exact;
     if (c.kind === "slider") return num(v, !!c.ints);
-    if (c.kind === "range" && Array.isArray(v)) return `(${num(v[0], !!c.ints)}, ${num(v[1], !!c.ints)})`;
+    if (c.kind === "range" && Array.isArray(c.exact) && c.exact.length === 2 && c.exact.every(digits)) return `(${cut(c.exact[0])}, ${cut(c.exact[1])})`;
+    if (c.kind === "range" && Array.isArray(v)) return `(${cut(num(v[0], !!c.ints))}, ${cut(num(v[1], !!c.ints))})`;
     if (c.kind === "button" || c.kind === "text") return null;
     if (typeof v === "boolean") return v ? "True" : "False";
     if (typeof v === "number") return num(v, Number.isInteger(v));
     return q(String(v ?? ""));
   };
   const controls: any[] = Array.isArray(spec?.controls) ? spec.controls : [];
-  // (at most 12 values, each named in at most 40 characters and shown in at most 60; the rest counted)
+  // (at most 12 values, each named in at most 40 characters and shown in at most 60, a range's ends each; the rest
+  // counted)
   const values: string[] = [];
   let more = 0;
   for (const c of controls) {
     if (values.length >= 12) { if (c?.kind !== "button" && c?.kind !== "text") more++; continue; }
     const t = text(c);
     if (t === null) continue;
-    const v = t.length > 60 ? t.slice(0, 59) + "…" : t;
+    const v = c.kind === "range" && t.startsWith("(") ? t : cut(t);
     // (a widget with no description: its value alone)
     const name = String(c.label || c.name || "").slice(0, 40);
     values.push(!c.label && /^_w\d+$/.test(c.name) ? v : `${name}=${v}`);
@@ -531,6 +541,8 @@ export function kernelWorker(mode: Mode) {
     figures: () => figureMode,
     // (MATLAB: a function file, name.m, found on the path, as Python)
     ...matlabHostOps(),
+    // (live data with this computer's network: seaborn's example datasets, src/live-data-node.ts)
+    live_data: (op: unknown, params: unknown) => hostLiveData(op, params),
     display(bundle: Record<string, string>) {
       if (current === null) return false;
       flush();

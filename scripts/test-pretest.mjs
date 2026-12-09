@@ -6,11 +6,15 @@
 // tested without GCP or SSH.
 //   node scripts/test-pretest.mjs
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as C from "../ci/pretest/controller.mjs";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { clean, gcpWhy, ownImage, pretestVm, safeWord } from "../ci/pretest/vm.mjs";
+import { opWhy, preflight } from "../ci/pretest/preflight.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const workerPath = join(root, "ci", "pretest", "worker-run.mjs");
@@ -102,9 +106,52 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
   ok(C.readResult(Buffer.from("{\"v\":1,"), { tree, shard }).why === "not_json", "a result that doesn't parse is refused");
   ok(C.readResult(Buffer.alloc(C.MAX_RESULT + 1, 32), { tree, shard }).why === "too_large", "a result over 1 MB is refused unread");
   ok(C.readResult(null, { tree, shard }).why === "no_result" && C.readResult(res({ v: 2 }), { tree, shard }).why === "bad_version", "no result, or another version, is refused");
-  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error", "a worker that didn't reach its jobs says so");
+  ok(C.readResult(res({ error: "fetch" }), { tree, shard }).why === "worker_error: fetch", "a worker that didn't reach its jobs says so, and where it stopped");
+  ok(C.readResult(res({ error: "a\nlong <text> from the PR" }), { tree, shard }).why === "worker_error: other" && C.readResult(res({ error: { x: 1 } }), { tree, shard }).why === "worker_error: other",
+    "... a stop outside worker-run's own list is only \"other\": no text from the worker is kept");
+  {
+    const W = await import("../ci/pretest/worker-run.mjs");
+    ok(JSON.stringify(C.WORKER_ERRORS) === JSON.stringify(W.ERRORS), "the controller's list of worker stops is worker-run's own");
+    ok(W.ERRORS.includes("fetch") && W.ERRORS.includes("merge"), "the git fetch and the merge-tree are separate stops (sec2's D1)");
+    // (the detail: the last line only, controls and escapes stripped, credential-shaped text redacted, at most 2 KB)
+    const tok = "ghp_" + "A".repeat(36), hex = "f".repeat(40);
+    const d = W.redact(`first line\n\x1b[31mfatal:\x07 unable to access 'https://user:pw@github.com/x/' token=abc Authorization: Bearer xyz ${tok} ${hex}\x85end\n\n`);
+    // (an Authorization header's whole value goes, to the line's end, whatever its scheme: Codex on #6334)
+    ok(d === "fatal:  unable to access 'https://[redacted]@github.com/x/' token=[redacted] Authorization: [redacted]",
+      `the detail is the last line, stripped and redacted (${d})`);
+    // (a compound name hides nothing: api_key=, client_secret=, x_token=, PASSWORD= with a short value (sec2, sync-client))
+    const cd = W.redact("fatal: api_key=sk-short1 client_secret=abc x_token=t1 DB_PASSWORD=pw");
+    ok(cd === "fatal: api_key=[redacted] client_secret=[redacted] x_token=[redacted] DB_PASSWORD=[redacted]", `a compound key= name is redacted too (${cd})`);
+    ok(Buffer.byteLength(W.redact("é".repeat(5000))) <= W.DETAIL_MAX && W.redact(null) === "" && W.redact({ x: 1 }) === "", "... at most 2 KB, whole characters; nothing for a non-string");
+    // (a real worker run whose fetch fails: the stop is "fetch", its detail the redacted last line)
+    const dir = mkdtempSync(join(tmpdir(), "pretest-detail-"));
+    try {
+      spawnSync("git", ["init", "-q", dir]);
+      const r = W.run({ repo: join(dir, "no-such-repo"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir, env: null }, () => {});
+      ok(r.error === "fetch" && typeof r.detail === "string" && r.detail.length > 0 && !/[\x00-\x1f]/.test(r.detail), `a failed fetch stops as "fetch" with a one-line detail (${r.detail})`);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    // (fetched, but no merge: two unrelated roots, so merge-tree refuses: the stop is "merge", not "fetch")
+    const src = mkdtempSync(join(tmpdir(), "pretest-merge-src-")), dst = mkdtempSync(join(tmpdir(), "pretest-merge-dst-"));
+    try {
+      const g = (cwd, ...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, encoding: "utf8" });
+      g(src, "init", "-q"); g(src, "config", "uploadpack.allowAnySHA1InWant", "true");
+      writeFileSync(join(src, "a"), "1"); g(src, "add", "a"); g(src, "commit", "-qm", "a");
+      const A = g(src, "rev-parse", "HEAD").stdout.trim();
+      g(src, "checkout", "-q", "--orphan", "other"); writeFileSync(join(src, "a"), "2"); g(src, "add", "a"); g(src, "commit", "-qm", "b");
+      const B = g(src, "rev-parse", "HEAD").stdout.trim();
+      g(dst, "init", "-q");
+      const r = W.run({ repo: src, master: A, head: B, tree: A, jobs: ["x"], dir: dst, env: null }, () => {});
+      ok(r.error === "merge" && typeof r.detail === "string" && r.detail.length > 0, `fetched, then a merge-tree failure stops as "merge" (${r.error}: ${r.detail})`);
+    } finally { rmSync(src, { recursive: true, force: true }); rmSync(dst, { recursive: true, force: true }); }
+  }
+  // (the controller redacts again, and keeps a worker's detail out of the posted line and the log: runs.jsonl only)
+  {
+    const raw = res({ error: "merge", detail: "merge-tree failed: https://u:p@h/ " + "Z".repeat(50) });
+    const rr = C.readResult(raw, { tree, shard });
+    ok(rr.why === "worker_error: merge" && rr.workerDetail === "merge-tree failed: https://[redacted]@h/ [redacted]", `the controller keeps the stop and a re-redacted detail (${rr.workerDetail})`);
+  }
   // (the controller decided the merge is clean; a worker's "conflict" is an error, not the PR's outcome)
-  ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
+  ok(C.readResult(res({ error: "conflict" }), { tree, shard }).why === "worker_error: conflict", "a worker's own conflict against the controller's clean merge is an error, not a conflict");
   // (a row with no boolean ok is a failure, never a pass)
   const odd = C.readResult(res({ jobs: [{ name: "a", ok: "yes", seconds: 1 }, { name: "b", seconds: 1 }, { name: "c", ok: true, seconds: 1 }] }), { tree, shard });
   ok(odd.jobs.a === "fail" && odd.jobs.b === "fail" && odd.jobs.c === "pass", "a report row whose ok isn't true is a failure");
@@ -178,6 +225,13 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   const creates = vm.calls.filter((c) => c[0] === "create").map((c) => c[2]);
   ok(r.attempts.length === 2 && r.attempts[0].outcome === "infra" && r.attempts[0].why === "preempted" && r.final.outcome === "green" && creates.join() === "0,0r" && vm.live.size === 0,
     "a preempted shard is retried once on a fresh VM, and both VMs are destroyed");
+}
+{
+  // (F4: a run past its timeout on a live VM is the PR's hang: red and final, its jobs missing, no second VM)
+  const vm = fakeVm({ exec: () => ({ code: null, timedOut: true }) });
+  const r = await C.runShard(vm, base);
+  ok(r.attempts.length === 1 && r.final.outcome === "red" && r.final.why === "timeout" && Object.values(r.final.jobs).length > 0 && Object.values(r.final.jobs).every((s) => s === "missing")
+    && vm.calls.filter((c) => c[0] === "create").length === 1 && vm.live.size === 0, "a timeout on a live VM is red and final: never retried on a second VM");
 }
 {
   const vm = fakeVm({ exec: () => ({ code: null, timedOut: false, infra: true }) });
@@ -258,6 +312,403 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
     "a PR's line: the shards' jobs together, red if any is, with its wall time, VM-minutes and the controller's own shas");
 }
 
+// ---- the run's budget (RUN_BUDGET_MIN): the service's limit, not the PR's: infra, never red, and the VM destroyed
+{
+  ok(C.RUN_BUDGET_MIN === 120, "the run's budget is 120 minutes");
+  let t = 0;
+  const now = () => t;
+  // (a shard whose own limit (its job timeouts + 20) is past the run's budget: the exec gets what's left, and its timeout is the budget's)
+  const big = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 200, weight: 200 };
+  const vm = fakeVm({ exec: () => { t += 90 * 60_000; return { code: null, timedOut: true }; } });
+  t = 30 * 60_000;
+  const r = await C.runShard(vm, { ...base, shard: big, deadline: 120 * 60_000 }, now);
+  const ex = vm.calls.filter((c) => c[0] === "exec");
+  ok(ex.length === 1 && ex[0][3].timeoutMs === 90 * 60_000, `the exec's limit is what's left of the run's budget when that's sooner (${ex[0]?.[3]?.timeoutMs})`);
+  ok(r.final.outcome === "infra" && r.final.why === "run_budget" && r.attempts.length === 1 && vm.live.size === 0 && vm.calls.filter((c) => c[0] === "create").length === 1,
+    "... a timeout then is infra (run_budget), never red, not retried on a second VM, and its VM destroyed");
+  // (the shard's own limit sooner than the budget: its timeout is still the PR's, red)
+  t = 0;
+  const vm2 = fakeVm({ exec: () => ({ code: null, timedOut: true }) });
+  const r2 = await C.runShard(vm2, { ...base, deadline: 120 * 60_000 }, now);
+  ok(r2.final.outcome === "red" && r2.final.why === "timeout" && vm2.calls.find((c) => c[0] === "exec")[3].timeoutMs === 50 * 60_000, "a shard's own limit inside the budget: its timeout is red, as before");
+  // (an infra failure at the budget's end isn't retried; nothing starts past it)
+  t = 0;
+  const vm3 = fakeVm({ check: () => { t = 121 * 60_000; return false; } });
+  const r3 = await C.runShard(vm3, { ...base, deadline: 120 * 60_000 }, now);
+  // (the rules check that answers only past the budget is the budget's now: the attempt ends run_budget, none follows)
+  ok(r3.final.why === "run_budget" && vm3.calls.filter((c) => c[0] === "create").length === 1,
+    "an attempt that failed past the budget isn't retried: no second VM");
+  // (capacity's backoff stops at the budget)
+  t = 0;
+  const slept = [];
+  const never = fakeVm({ create: () => { throw vmError("capacity"); } });
+  const r4 = await C.runShard(never, { ...base, deadline: 10 * 60_000 }, now, async (ms) => { slept.push(ms / 60_000); t += ms; });
+  ok(slept.join() === "1,2,4,3" && r4.final.why === "run_budget" && never.calls.filter((c) => c[0] === "create").length === 4, `waiting out capacity stops at the budget (${slept.join()})`);
+  // (left nothing by the time the VM is ready: no exec)
+  t = 0;
+  const vm5 = fakeVm({ check: () => { t = 120 * 60_000; return true; } });
+  const r5 = await C.runShard(vm5, { ...base, deadline: 120 * 60_000 }, now);
+  ok(r5.final.why === "run_budget" && !vm5.calls.some((c) => c[0] === "exec") && vm5.live.size === 0, "no time left when the VM is ready: nothing runs, the VM destroyed");
+  // (the PR's line: infra, saying so, with the budget)
+  t = 0;
+  const vm6 = fakeVm({ exec: (name) => { if (name.endsWith("-1")) { t += 125 * 60_000; return { code: null, timedOut: true }; } return { code: 0 }; }, fetch: () => greenResult });
+  const line = await C.measurePr(vm6, { pr: 7, master: M, head: H, tree: T, shards: [shard, big], repo: C.REPO, long: false, run: "7-r" }, now);
+  ok(line.outcome === "infra" && line.why === "run_budget" && line.budget_minutes === 120 && line.shards[1].attempts[0].why === "run_budget" && vm6.live.size === 0,
+    "a run its budget stopped is infra on its line, with why run_budget and the budget, every VM destroyed");
+  const ok7 = await C.measurePr(fakeVm({ fetch: () => greenResult }), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" }, () => 0);
+  ok(ok7.outcome === "green" && !("why" in ok7) && !("budget_minutes" in ok7), "... and a run within it says nothing of the budget");
+}
+
+// ---- Codex round 1 on #6070: every phase stops at the run's budget, which counts from the run's start
+{
+  let t = 0;
+  const now = () => t;
+  const D = 120 * 60_000;
+  // (#3: a VM ready only past the budget runs nothing, not even its check; it's destroyed)
+  const v1 = fakeVm({ create: () => { t = D + 120_000; } });
+  t = 0;
+  const r1 = await C.runShard(v1, { ...base, deadline: D }, now);
+  ok(r1.final.why === "run_budget" && !v1.calls.some((c) => c[0] === "check") && v1.live.size === 0, "a VM ready only past the budget: no check, no run, infra run_budget, destroyed");
+  // (#3: a result whose fetch finishes past the budget isn't believed)
+  t = 0;
+  const v2 = fakeVm({ exec: () => { t = D - 1000; return { code: 0 }; }, fetch: () => { t = D + 59_000; return greenResult; } });
+  const r2 = await C.runShard(v2, { ...base, deadline: D }, now);
+  ok(r2.final.outcome === "infra" && r2.final.why === "run_budget", `a result fetched only past the budget isn't believed: infra run_budget, never green (${r2.final.outcome})`);
+  // (#3: no VM is asked for past the budget: a refusal that came back late gets no second insert)
+  t = 0;
+  let creates = 0;
+  const v3 = fakeVm({ create: () => { creates++; t = D + 5000; throw vmError("mismatch"); } });
+  const r3 = await C.runShard(v3, { ...base, deadline: D }, now);
+  ok(creates === 1 && r3.final.why === "run_budget", `an insert refused past the budget isn't followed by another (${creates} inserts)`);
+  // (#4: a shard limit that falls exactly at the budget's end is the budget's: infra, with the budget on the line)
+  t = 20 * 60_000;
+  const s80 = { ...shard, minutes: 80 };
+  const v4 = fakeVm({ exec: (n, a, o) => { t += o.timeoutMs; return { code: null, timedOut: true }; } });
+  const r4 = await C.runShard(v4, { ...base, shard: s80, deadline: D }, now);
+  ok(r4.final.outcome === "infra" && r4.final.why === "run_budget", `a timeout exactly at the budget's end is infra run_budget, not red (${r4.final.outcome} ${r4.final.why})`);
+  // (#1: the budget counts from the run's start (the service's busy-since), not the shards': 4 minutes of preflight and plan
+  //  come out of the same 120)
+  t = 4 * 60_000;
+  const v5 = fakeVm({ exec: (n, a, o) => ({ code: 0, seen: o.timeoutMs }), fetch: () => greenResult });
+  const big5 = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 200, weight: 200 };
+  await C.measurePr(v5, { pr: 7, master: M, head: H, tree: T, shards: [big5], repo: C.REPO, long: false, run: "7-r", started: 0 }, now);
+  const ex5 = v5.calls.find((c) => c[0] === "exec");
+  ok(ex5[3].timeoutMs === 116 * 60_000, `with the run started 4 minutes before its shards, the exec gets 116 minutes, so the budget ends where the deploy counts from (${ex5[3].timeoutMs / 60_000})`);
+  t = 4 * 60_000;
+  const v6 = fakeVm({ fetch: () => greenResult });
+  await C.measurePr(v6, { pr: 7, master: M, head: H, tree: T, shards: [big5], repo: C.REPO, long: false, run: "7-r", started: 10 * 60_000 }, now);
+  ok(v6.calls.find((c) => c[0] === "exec")[3].timeoutMs === 120 * 60_000, "a start in the future isn't believed: the budget counts from the shards' start");
+  ok(/started: a\.runStarted/.test(readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8")) && /started: a\.runStarted/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")),
+    "both a PR's and a train's measurement pass the run's start to the budget");
+}
+
+// ---- #6070's fix-forward (@sagebrush's ruling on its final Codex round): cleanup at the deadline, no insert past it,
+// a budget on a clock that doesn't step, and a listing that can't be read is never "no VMs"
+{
+  let t = 0;
+  const now = () => t;
+  const D = 120 * 60_000;
+  const never = new Promise(() => {});
+  // (a VM that never gets ready: the wait ends at the budget, and the VM is cleaned up then)
+  const slept = [];
+  const v1 = fakeVm({});
+  v1.create = async ({ run, shard }) => { v1.calls.push(["create", run, shard]); v1.live.add(`pretest-w-${run}-${shard}`); return { name: `pretest-w-${run}-${shard}`, ready: never }; };
+  t = D - 1000;
+  const r1 = await Promise.race([C.runShard(v1, { ...base, deadline: D }, now, async (ms) => { slept.push(ms); t += ms; }), new Promise((r) => setTimeout(() => r({ final: { why: "hung" } }), 5000))]);
+  ok(r1.final.why === "run_budget" && slept[0] === 1000 && !v1.calls.some((c) => c[0] === "check") && v1.live.size === 0, `a readiness still pending at the budget's end: waited 1000 ms (the budget left), then infra run_budget and the VM destroyed (${slept})`);
+  // (a fetch that never answers: the same)
+  t = 0;
+  // (the test's sleep moves the clock only once the fetch is under way, so the earlier readiness wait stays at its time)
+  let fetching = false;
+  const v2 = fakeVm({ exec: () => { t = D - 500; return { code: 0 }; }, fetch: () => { fetching = true; return never; } });
+  const r2 = await Promise.race([C.runShard(v2, { ...base, deadline: D }, now, async (ms) => { if (fetching) t += ms; }), new Promise((r) => setTimeout(() => r({ final: { why: "hung" } }), 5000))]);
+  ok(r2.final.why === "run_budget" && v2.live.size === 0, "a fetch still pending at the budget's end: infra run_budget, the VM destroyed then");
+  // (untilDeadline on the real timer: p's value when it's first, and the timer cleared)
+  ok((await C.untilDeadline(Promise.resolve(7), Date.now() + 60_000, Date.now)) === 7, "untilDeadline: a value that comes first is returned");
+  ok((await C.untilDeadline(never, Date.now() + 30, Date.now)) === C.LATE, "untilDeadline: past the deadline, LATE");
+  ok((await C.untilDeadline(never, Date.now() - 1, Date.now)) === C.LATE, "untilDeadline: a deadline already past is LATE at once");
+  ok((await C.untilDeadline(Promise.resolve(3), Infinity, Date.now)) === 3, "untilDeadline: no deadline, no wait");
+  // (the steady clock: a wall clock stepped back 10 minutes doesn't move it)
+  let wall = 1_000_000, mono = 0;
+  const st = C.steadyClock(() => wall, () => mono);
+  mono += 60 * 60_000; wall += 60 * 60_000 - 10 * 60_000;
+  ok(st() === 1_000_000 + 60 * 60_000, `the budget's clock follows the monotonic clock, not a wall clock stepped back (${st() - 1_000_000})`);
+  ok(/C\.steadyNow/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")), "the service measures on the steady clock");
+  let seenNow = 1;
+  C.makeVm({ pretestVm: (o) => { seenNow = o.now; return {}; } }, { ledger: "/x/l.jsonl" });
+  ok(seenNow === undefined, "the VM layer keeps the wall clock (the ledger's day and spend); its deadline check is the caller's expired(), on the budget's clock (Codex on #6305)");
+  {
+    // (Codex on #6305: a fractional time left is passed to the worker as whole milliseconds)
+    let tf = 0;
+    const vF = fakeVm({ check: () => { tf = 120 * 60_000 - 700.25; return true; }, fetch: () => greenResult });
+    await C.runShard(vF, { ...base, shard: { ...shard, minutes: 200 }, deadline: 120 * 60_000 }, () => tf);
+    const exF = vF.calls.find((c) => c[0] === "exec");
+    ok(exF && Number.isInteger(exF[3].timeoutMs) && exF[3].timeoutMs === 700, `a fractional budget left is passed as whole milliseconds (${exF?.[3]?.timeoutMs})`);
+    // (Codex backlog on #6305: a rules check still pending at the budget's end: cleanup then)
+    let tc = 120 * 60_000 - 1000;
+    // (the test's sleep moves the clock only once the check is under way, so the readiness wait before it isn't what ends it)
+    let checking = false;
+    const vC = fakeVm({ check: () => { checking = true; return new Promise(() => {}); } });
+    const rC = await Promise.race([C.runShard(vC, { ...base, deadline: 120 * 60_000 }, () => tc, async (ms) => { if (checking) tc += ms; }), new Promise((r) => setTimeout(() => r({ final: { why: "hung" } }), 5000))]);
+    ok(rC.attempts?.[0]?.why === "run_budget" && rC.final.why === "run_budget" && vC.live.size === 0, `a rules check still pending at the budget's end: that attempt is infra run_budget (not check_rules), the VM destroyed then (${rC.attempts?.[0]?.why})`);
+  }
+  ok(/budgetNow: a\.budgetNow/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")), "a train's budget runs on the budget clock too");
+  ok(Number.isInteger(C.steadyNow()) && Number.isInteger(C.steadyClock(() => 1000, () => 0.75)()), "the budget's clock is whole milliseconds (Codex on #6305: fractional times broke run ids and timeouts)");
+  // (Codex on #6305: the budget on budgetNow, run ids and times on the wall clock: a wall clock stepped forward before the
+  //  run neither shortens the budget nor changes the run id's form)
+  {
+    let wall = 1_796_700_000_000, steady = 5_000_000;
+    const vS = fakeVm({ fetch: () => greenResult });
+    const bigS = { jobs: ["x", "y"], runs: { x: 1, y: 1 }, minutes: 200, weight: 200 };
+    await C.measurePr(vS, { pr: 7, master: M, head: H, tree: T, shards: [bigS], repo: C.REPO, long: false, run: "7-r", started: wall - 4 * 60_000, budgetNow: () => steady }, () => wall);
+    ok(vS.calls.find((c) => c[0] === "exec")[3].timeoutMs === 116 * 60_000, "the budget's origin carries over to the budget clock: 4 wall minutes spent leave 116");
+    // (Codex on #6305, final round: 12 minutes of preflight, the wall clock stepped back 10 minutes before the shards:
+    //  with the start read on the budget's clock, the worker gets 108 minutes, as the deadline is 120 from the start)
+    {
+      const vB = fakeVm({ fetch: () => greenResult });
+      const w0 = 1_796_700_000_000;
+      await C.measurePr(vB, { pr: 7, master: M, head: H, tree: T, shards: [bigS], repo: C.REPO, long: false, run: "7-s", started: w0, budgetNow: () => 5_000_000 + 12 * 60_000, budgetStart: 5_000_000 }, () => w0 + 2 * 60_000);
+      ok(vB.calls.find((c) => c[0] === "exec")[3].timeoutMs === 108 * 60_000, `a wall-clock step during preflight doesn't move the deadline: 108 minutes left after 12 (${vB.calls.find((c) => c[0] === "exec")[3].timeoutMs / 60_000})`);
+      ok(/budgetStart: a\.budgetStart/.test(readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8")) && /budgetStart: a\.budgetStart/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")), "... the start on the budget's clock passed on by main and the train path");
+    }
+    ok(/budgetNow: C\.steadyNow/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")) && /console\.log, Date\.now,/.test(readFileSync(join(root, "ci", "pretest", "service.mjs"), "utf8")), "the service: wall clock for main (run ids, busy-since), steady clock only for the budget");
+  }
+}
+
+// ---- the preflight as an awaited child (#6430): ok, a failure, a missing file, and one past its bound killed
+{
+  const dF = mkdtempSync(join(tmpdir(), "pretest-pf-"));
+  try {
+    const f = (name, text) => { writeFileSync(join(dF, name), text); return join(dF, name); };
+    const logs = [];
+    const okF = await C.runPreflight((l) => logs.push(l), { file: f("ok.mjs", "console.log('PASS 1. fine')") });
+    const bad = await C.runPreflight((l) => logs.push(l), { file: f("bad.mjs", "console.log('FAIL 2. no'); process.exit(3)") });
+    const none = await C.runPreflight(() => {}, { file: join(dF, "missing.mjs") });
+    const marker = join(dF, "alive");
+    const t0 = Date.now();
+    const slow = await C.runPreflight(() => {}, { file: f("slow.mjs", `import fs from "node:fs"; setTimeout(() => fs.writeFileSync(${JSON.stringify(marker)}, "x"), 1500);`), timeoutMs: 300 });
+    const took = Date.now() - t0;
+    await new Promise((r) => setTimeout(r, 1700));
+    ok(okF === true && bad === false && none === false && logs.join("|") === "preflight: PASS 1. fine|preflight: FAIL 2. no", `the preflight: ok true, a failure false, a missing file false, its lines logged (${logs.join("|")})`);
+    // (Codex's final round on #6430: the preflight never blocks the event loop: timers keep firing while it runs)
+    let ticks = 0;
+    const iv = setInterval(() => { ticks++; }, 20);
+    await C.runPreflight(() => {}, { file: f("busy.mjs", "setTimeout(() => {}, 400)") });
+    clearInterval(iv);
+    ok(ticks >= 10, `the event loop runs while a 400 ms preflight does (${ticks} timer ticks)`);
+    ok(slow === false && took >= 250 && took < 1000 && !existsSync(marker), `a preflight past its bound is false at once and its process is killed (${took} ms, marker ${existsSync(marker)})`);
+  } finally { rmSync(dF, { recursive: true, force: true }); }
+}
+
+// ---- lanes (#6430): main() runs the preflight and each PR's fetch, merge and plan under a.prep, so two runs at once
+// never share those steps (TESTS: a main() that ignored a.prep passed every suite)
+{
+  const { lock } = await import("../ci/pretest/service.mjs");
+  const dP = mkdtempSync(join(tmpdir(), "pretest-prep-"));
+  try {
+    const L = lock();
+    let inside = 0, peak = 0;
+    const kinds = [];
+    const prep = (fn) => L(async () => { inside++; peak = Math.max(peak, inside); try { return await fn(); } finally { inside--; } });
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const pre = async () => { kinds.push("preflight"); await tick(); return true; };
+    spawnSync("git", ["init", "-q", "--bare", join(dP, "bare.git")]);
+    const base = { prs: [7], bare: join(dP, "bare.git"), masterCheckout: join(dP, "m"), repo: join(dP, "no-such-origin"), expect: new Map([[7, "f".repeat(40)]]), prep };
+    const vmP = fakeVm({ fetch: () => greenResult });
+    await Promise.all([C.main({ ...base, out: join(dP, "a.jsonl") }, vmP, () => {}, Date.now, undefined, pre), C.main({ ...base, out: join(dP, "b.jsonl") }, vmP, () => {}, Date.now, undefined, pre)]);
+    const lines = ["a.jsonl", "b.jsonl"].map((f) => JSON.parse(readFileSync(join(dP, f), "utf8").trim()));
+    ok(kinds.length === 2 && peak === 1 && lines.every((l) => l.outcome === "error" && /fetch of PR 7 failed/.test(l.detail)) && vmP.calls.length === 0,
+      `two main() at once: both preflights and both fetches ran under prep, one at a time (peak ${peak}, ${kinds.length} preflights, ${lines.map((l) => `${l.outcome}: ${String(l.detail).slice(0, 40)}`)}, ${vmP.calls.length} VM calls)`);
+    let calls = 0;
+    const counting = (fn) => { calls++; return fn(); };
+    await C.main({ ...base, out: join(dP, "c.jsonl"), prep: counting }, vmP, () => {}, Date.now, undefined, async () => true);
+    ok(calls === 2, `main() puts the preflight and the PR's fetch/merge/plan each under prep (${calls} calls)`);
+  } finally { rmSync(dP, { recursive: true, force: true }); }
+}
+
+// ---- worker diagnostics (sec2's D2 terms T1-T4, the heartbeat's closed form) and nightly-red out of the plan
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  ok(C.EXCLUDE.includes("nightly-red"), "nightly-red is never planned (GitHub runs it only on the schedule after ci failed)");
+  // (T4: every line of a tail is redacted, not only the last)
+  const raw = ["--- web-sync {'part': 1}: test", "fetch https://user:pass@h.example/x", "TOKEN=abc123 api_key=zzz", "Authorization: Bearer abc.def",
+    "blob " + "A".repeat(48), "the last line"];
+  const t = W.boundTail(raw);
+  const joined = t.join("\n");
+  ok(!/user:pass|abc123|zzz|Bearer abc|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/.test(joined) && /\[redacted\]@/.test(joined) && t.at(-1) === "the last line", `every line of a tail is redacted (${JSON.stringify(t).slice(0, 160)})`);
+  ok(W.redact("first TOKEN=x\nlast token=y") === "last token=[redacted]", "redact keeps its one-line form (the last line), on the shared rules");
+  // (T1 bounds: 40 lines, 2 KB per job (oldest dropped), 8 jobs, 16 KB in all)
+  const many = Array.from({ length: 100 }, (_, i) => `line ${i} ` + "x ".repeat(45));
+  const b = W.boundTail(many);
+  ok(b.length <= 40 && Buffer.byteLength(b.join("\n")) <= 2048 && b.at(-1).startsWith("line 99"), `a tail keeps its newest lines within 40 and 2 KB (${b.length} lines)`);
+  // (the kept runs, as TAILER writes them, under their units: at most 8, each its own)
+  const kept = Array.from({ length: 12 }, (_, k) => ({ name: `j${k}`, index: 0, lines: [`out ${k}`, `error ${k}`] }));
+  const acc = W.addTails({}, kept, Array.from({ length: 12 }, (_, k) => `j${k}`));
+  ok(Object.keys(acc).length === 8 && acc.j0.at(-1) === "error 0" && acc.j7.at(-1) === "error 7", `tails for at most 8 failing jobs, each its own (${Object.keys(acc).length})`);
+  const acc2 = W.addTails({}, [{ name: "b", index: 0, lines: ["bad b"] }, { name: "b", index: 2, lines: ["bad b2"] }], ["a", "b.0", "b.1+"]);
+  ok(acc2["b.0"].at(-1) === "bad b" && acc2["b.1+"].at(-1) === "bad b2" && !("a" in acc2), "each combination's tail goes to its own unit (i, or the i+ it falls under)");
+  // (Codex #8: Digest, JSON-quoted keys and authorization values are redacted)
+  for (const [what, l, leak] of [["a Digest header", 'Authorization: Digest username="u", response="0123456789abcdef0123456789abcdef"', "0123456789abcdef"],
+    ["a JSON api key", '{"api_key": "sk-live-123", "x": 1}', "sk-live-123"], ["a JSON authorization", '{"authorization": "Basic dXNlcjpwYXNz"}', "dXNlcjpwYXNz"],
+    ["a single-quoted secret", "{'client_secret': 'shh-123'}", "shh-123"],
+    ["an escaped quote in a JSON value (Codex r2)", '{"api_key": "abc\\"SUFFIX-LEAK", "x": 1}', "SUFFIX-LEAK"],
+    ["an unterminated JSON value", '{"api_key": "abc SUFFIX-LEAK', "SUFFIX-LEAK"]]) {
+    const r = W.redactLine(l);
+    ok(!r.includes(leak), `${what} is redacted (${r})`);
+  }
+  // (#6356, sec2: the three forms TESTS found left as they were, as T4 rows: through a worker's tail and again on the
+  //  controller's side (readTails), never leaking; an exception's name and message (KeyError: 3) stay readable)
+  {
+    const gaps = [["an unquoted YAML password", "  password: hunter2-LEAK", "hunter2-LEAK"], ["an unquoted db_password", "db_password:s3cr3t-LEAK", "s3cr3t-LEAK"],
+      ["an X-Api-Key header", "X-Api-Key: abc123-LEAK", "abc123-LEAK"], ["a bare PRIVATE KEY", "PRIVATE KEY MIIEvQ-LEAK", "MIIEvQ-LEAK"],
+      ["PEM armour", "-----BEGIN RSA PRIVATE KEY----- MIIEvQ-LEAK", "MIIEvQ-LEAK"], ["a client_secret in a mapping", "{client_secret: shh-LEAK}", "shh-LEAK"],
+      // (sec2's round 1 on #6379: an exception's message has the rule applied too; a key after any non-key character)
+      ["a secret in an exception's message", "KeyError: password: hunter2-LEAK", "hunter2-LEAK"], ["a token in a token exception's message", "TokenExpiredError: token: abc123-LEAK", "abc123-LEAK"],
+      ["a key in brackets", "[api_key: abc123-LEAK]", "abc123-LEAK"], ["a password in double quotes", '"password: hunter2-LEAK"', "hunter2-LEAK"],
+      ["a secret in an exception's quoted message", "KeyError: 'password: x-LEAK'", "x-LEAK"],
+      // (TESTS on #6379: spaces around =, and a quoted key with an unquoted value)
+      ["password = x", "password = pw-LEAK", "pw-LEAK"], ["PASSWORD= x", "PASSWORD= pw-LEAK", "pw-LEAK"], ["a quoted key, unquoted value", '{"password": pw-LEAK}', "pw-LEAK"],
+      // (Codex on #6379, round 1: a header named like an exception, a header token's +, a key that isn't a valid URL
+      //  scheme, Unicode line separators)
+      ["a header named like an exception", "X-Api-KeyError: demo-LEAK", "demo-LEAK"], ["... with a quoted value", "X-Api-KeyError: 'demo-LEAK'", "demo-LEAK"],
+      ["a header token's +", "X-Api-Key+V2: demo-LEAK", "demo-LEAK"], ["a key that isn't a URL scheme", "db_password://demo-LEAK", "demo-LEAK"],
+      ["a key: value before U+2028", "password: demo-LEAK\u2028continued", "demo-LEAK"], ["PRIVATE KEY before U+2029", "PRIVATE KEY demo-LEAK\u2029continued", "demo-LEAK"],
+      ["a camelCase key", "apiKeyValue: demo-LEAK", "demo-LEAK"], ["a plural key", "passwords: demo-LEAK", "demo-LEAK"],
+      // (TESTS on #6379: a quoted key and value in an exception's message)
+      ["a quoted key in an exception's message", 'KeyError: "password": "sec-LEAK"', "sec-LEAK"],
+      // (sec2 on #6379 round 3: a key after a URL whose scheme looks like a key)
+      ["a key after token://", "token://x password: hunter2-LEAK", "hunter2-LEAK"], ["a key after keyvault://", "keyvault://v secret: s3cr3t-LEAK", "s3cr3t-LEAK"],
+      // (Codex final round on #6379: a numeric value with no path after it is a value, not a port)
+      ["a numeric value with no space", "password:1234", "1234"], ["a numeric value", "password: 1234", "1234"],
+      // (the coordinator's and sec2's checks of 775b5065: base64 padding after spaces, and digits and a slash outside a URL)
+      ["base64 with == after a space", "token= dGVzdA-LEAK==", "dGVzdA-LEAK"], ["base64 with = after a space", "token= dGVzdGE-LEAK=", "dGVzdGE-LEAK"],
+      ["base64 after spaces around =", "secret = c2VjcmV0-LEAK=", "c2VjcmV0-LEAK"],
+      ["digits and a slash, no URL", "password:1234/abc-LEAK", "abc-LEAK"], ["a port-like value, no URL", "api_key:8443/xYz9-LEAK", "xYz9-LEAK"]];
+    // (each form on its own, so a leak is named by its own row)
+    for (const [what, line, leak] of gaps) {
+      const tail = W.boundTail([line, "the last line"]);
+      ok(!tail.join("\n").includes(leak), `${what} is redacted in a worker's tail (${tail[0]})`);
+      const ctl = C.readTails({ a: [line] }, { jobs: ["a"], runs: { a: 1 } });
+      ok(ctl != null && !JSON.stringify(ctl).includes(leak), `... and on the controller's side (${what}: ${ctl ? ctl.a[0] : "null"})`);
+    }
+    ok(W.redactLine("KeyError: 3") === "KeyError: 3" && W.redactLine("KeyError: 'monkey'") === "KeyError: 'monkey'" && W.redactLine("TokenizerWarning: x") === "TokenizerWarning: x", "an exception's name and message are no secret: they stay (KeyError: 3, KeyError: 'monkey')");
+    ok(W.redactLine('"KeyError": "abc"') === '"KeyError": "[redacted]"', "... but a quoted key, as in JSON, is a key whatever its name");
+    // (Codex final round on #6379: a field after a key's empty value stays, as on master; a quoted key keeps its quote)
+    ok(W.redactLine('"password": fixture') === '"password": [redacted]', `a quoted key keeps its closing quote (${W.redactLine('"password": fixture')})`);
+    // (Codex on #6379, round 1: a keyword inside a word is no key: master kept these, and so does this)
+    for (const l of ["keyboard: disconnected", "KEYBOARD: us", "tokenizer: loaded", "url: https://h/key://x", "key://x", "git+ssh://host/key", "see https://h/keys:443/path"]) ok(W.redactLine(l) === l, `"${l}" stays as it is (${W.redactLine(l)})`);
+    // (TESTS on #6379: no rule backtracks badly: 4 KB lines of repeated key words each redact in well under a second)
+    for (const [what, l] of [["token", "token".repeat(820)], ["password", "password".repeat(512)], ["key:", "key:".repeat(1024)], ["mixed", ("_token-key.secret").repeat(240)]]) {
+      const t0 = Date.now();
+      W.redactLine(l);
+      ok(Date.now() - t0 < 1000, `a 4 KB line of ${what} redacts in under 1 s (${Date.now() - t0} ms)`);
+    }
+    // (sec2 on #6379: a line of thousands of keys through boundTail and redact() doesn't throw (the recursion's depth))
+    for (const k of ["keyError:", "keyboard:", "KeyError: "]) {
+      let thrown = "";
+      try { W.boundTail([k.repeat(8000)]); W.redact(k.repeat(50000)); } catch (e) { thrown = e.name; }
+      ok(thrown === "", `an 8000-repeat "${k}" line through boundTail, and 50000 through redact(), doesn't throw (${thrown || "ok"})`);
+    }
+    // (Codex on #6379, round 1: a redaction that lengthens a line clipped at 2 KB costs that tail's oldest lines on the
+    //  controller's side, never every job's tail)
+    {
+      const long = W.boundTail(["older line", "ok ".repeat(679) + "password: x"]);
+      const two = C.readTails({ a: long, b: ["independent failure"] }, { jobs: ["a", "b"], runs: { a: 1, b: 1 } });
+      ok(two != null && JSON.stringify(two.b) === '["independent failure"]' && Buffer.byteLength(two.a.join("\n")) <= 2048 && !JSON.stringify(two.a).includes("password: x"),
+        `a tail lengthened by redaction is bounded again, the other job's kept (${two ? Object.keys(two).join(",") : "null"})`);
+    }
+    ok(W.redactLine("url: https://h/key://x") === "url: https://h/key://x" && W.redactLine('api_key: "abc"') === 'api_key: "[redacted]"', "a URL isn't a key: value, and a quoted value keeps its quoted form");
+  }
+  // (Codex #3/#4: TAILER, for real: each failing job's own lines by the markers, a skipped job's nothing, the summary not)
+  {
+    const dT = mkdtempSync(join(tmpdir(), "pretest-tailer-"));
+    try {
+      const script = join(dT, "fake.py");
+      writeFileSync(script, ["print('::ci-local-job:: start a 0'); print('A_SKIPPED'); print('::ci-local-job:: end a 0 ok')",
+        "print('::ci-local-job:: start b 0'); print('BAD_MARKER'); print('::ci-local-job:: end b 0 fail')",
+        "print('::ci-local-job:: start c 0'); print('PASS_MARKER'); print('::ci-local-job:: end c 0 ok')",
+        "print('::ci-local-job:: start d 1'); [print('noise', i) for i in range(100)]; print('FAILURE_MARKER'); print('::ci-local-job:: end d 1 fail')",
+        "print('SUMMARY 1'); print('SUMMARY 2')", "import sys; sys.exit(3)", ""].join("\n"));
+      const out = join(dT, "tails.json");
+      const r = spawnSync("python3", ["-I", "-c", W.TAILER, out, "40", "8", "python3", script], { encoding: "utf8" });
+      const k = JSON.parse(readFileSync(out, "utf8"));
+      ok(r.status === 3 && r.stdout.includes("BAD_MARKER") && r.stdout.includes("SUMMARY 2"), "TAILER passes the output straight through and keeps the command's exit code (oneshot's lanes still see it)");
+      ok(k.length === 2 && k[0].name === "b" && JSON.stringify(k[0].lines) === '["BAD_MARKER"]' && k[1].name === "d" && k[1].index === 1 && k[1].lines.length === 40 && k[1].lines.at(-1) === "FAILURE_MARKER" && !JSON.stringify(k).includes("SUMMARY") && !JSON.stringify(k).includes("PASS_MARKER"),
+        `TAILER keeps only failing runs' own lines, the last 40, never another job's or the summary (${JSON.stringify(k).slice(0, 140)})`);
+    // (Codex r2: output with no newline before the end marker stays the job's; a huge line streams in pieces within a memory cap)
+    {
+      const s2 = join(dT, "nonl.py");
+      writeFileSync(s2, ["import sys", "print('::ci-local-job:: start b 0')", "sys.stdout.write('FAILURE_MARKER'); sys.stdout.flush()", "print('::ci-local-job:: end b 0 fail')", ""].join("\n"));
+      const o2 = join(dT, "t2.json");
+      spawnSync("python3", ["-I", "-c", W.TAILER, o2, "40", "8", "python3", s2], { encoding: "utf8" });
+      const k2 = JSON.parse(readFileSync(o2, "utf8"));
+      ok(k2.length === 1 && JSON.stringify(k2[0].lines) === '["FAILURE_MARKER"]', `output with no newline before the end marker is kept as the job's (${JSON.stringify(k2)})`);
+      ok((statSync(o2).mode & 0o777) === 0o600, "the tailer's file is 0600 (its lines aren't redacted yet)");
+      const s3 = join(dT, "huge.py");
+      writeFileSync(s3, ["import sys", "print('::ci-local-job:: start c 0')", "chunk = 'x' * (1 << 20)", "for _ in range(256): sys.stdout.write(chunk)", "sys.stdout.write('\\n'); print('::ci-local-job:: end c 0 ok')", ""].join("\n"));
+      const o3 = join(dT, "t3.json");
+      const r3 = spawnSync("bash", ["-c", `ulimit -v 200000; exec python3 -I -c "$1" "${o3}" 40 8 python3 "${s3}" > /dev/null`, "x", W.TAILER], { encoding: "utf8" });
+      ok(r3.status === 0 && existsSync(o3), `a 256 MB line passes through under a 200 MB address-space cap, the command's exit kept (${r3.status} ${String(r3.stderr).slice(-120)})`);
+    }
+    } finally { rmSync(dT, { recursive: true, force: true }); }
+  }
+  // (T2: the controller believes tails only in shape, re-redacts, drops all on anything off)
+  const sh = { jobs: ["a", "b.0"], runs: { a: 1, "b.0": 1 } };
+  ok(JSON.stringify(C.readTails({ a: ["x token=1"] }, sh)) === JSON.stringify({ a: ["x token=[redacted]"] }), "the controller re-redacts each tail line");
+  ok(C.readTails({ a: ["Z".repeat(3000)] }, sh) === null, "a tail over 2 KB as sent is dropped, even if redaction would shrink it");
+  ok(C.readTails({ a: ["x"] }, sh, new Set(["b.0"])) === null, "a tail for a unit that passed is dropped");
+  for (const [what, v] of [["a foreign unit", { zz: ["x"] }], ["a non-array", { a: "x" }], ["a non-string line", { a: [1] }], ["too many lines", { a: Array(41).fill("x") }], ["an array", [["x"]]], ["over 2 KB", { a: ["y ".repeat(1500)] }]]) {
+    ok(C.readTails(v, sh) === null, `tails with ${what} are dropped whole`);
+  }
+  // (heartbeat: integers only, at most 10 samples)
+  const hb = (o) => Buffer.from(JSON.stringify(o));
+  const good = { v: 1, min_avail_kb: 100, samples: [{ t: 1, avail_kb: 100, total_kb: 16000000, load100: 350, up_s: 60 }] };
+  ok(JSON.stringify(C.readHeartbeat(hb(good))) === JSON.stringify({ min_avail_kb: 100, samples: good.samples }), "a heartbeat in its closed form is read");
+  for (const [what, v] of [["a float", { ...good, min_avail_kb: 1.5 }], ["a string field", { ...good, samples: [{ ...good.samples[0], t: "1" }] }], ["11 samples", { ...good, samples: Array(11).fill(good.samples[0]) }], ["no version", { ...good, v: 2 }]]) {
+    ok(C.readHeartbeat(hb(v)) === null, `a heartbeat with ${what} is dropped`);
+  }
+  ok(C.readHeartbeat(Buffer.from("not json")) === null && C.readHeartbeat(null) === null, "an unreadable heartbeat is none");
+  ok(JSON.stringify(Object.keys(C.readHeartbeat(hb({ ...good, samples: [{ ...good.samples[0], extra: "x" }] })).samples[0])) === JSON.stringify(["t", "avail_kb", "total_kb", "load100", "up_s"]), "a sample's other fields are dropped");
+  // (an exec that dies: the heartbeat fetched once, bounded, the type kept; the VM destroyed after; both in runs.jsonl only)
+  let t2 = 0;
+  const fetched = [];
+  const vH = fakeVm({ exec: () => ({ code: null, timedOut: false }), fetch: (name, file) => { fetched.push(file); return file === "heartbeat.json" ? hb(good) : null; } });
+  const lineH = await C.measurePr(vH, { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" }, () => t2);
+  const rec = C.recorded(lineH);
+  ok(fetched.filter((f) => f === "heartbeat.json").length === 2 && rec.worker_diag?.[0]?.heartbeat?.min_avail_kb === 100 && vH.live.size === 0, `an exec death fetches the heartbeat (each attempt), records it, and the VM is destroyed (${JSON.stringify(rec.worker_diag?.[0]).slice(0, 120)})`);
+  ok(!("worker_diag" in lineH) && !JSON.stringify(lineH).includes("min_avail_kb"), "the line itself (what a check may post) carries no diagnostics");
+  // (a heartbeat fetch that never answers ends within its bound, the VM destroyed)
+  let t3 = 0;
+  // (the test's clock moves only while the heartbeat is being fetched, by what each wait asks for)
+  let fetchingHb = false;
+  const waits = [];
+  const vN = fakeVm({ exec: () => ({ code: null, timedOut: false }), fetch: () => { fetchingHb = true; return new Promise(() => {}); } });
+  const rN = await Promise.race([C.runShard(vN, { ...base, deadline: 10 * 3600_000 }, () => t3, async (ms) => { if (fetchingHb) { waits.push(ms); t3 += Math.min(ms, C.HEARTBEAT_FETCH_MS); } }), new Promise((r) => setTimeout(() => r(null), 5000))]);
+  ok(rN && rN.final.why === "exec" && vN.live.size === 0 && waits.includes(C.HEARTBEAT_FETCH_MS), `a heartbeat fetch that never answers is given up after its 20 s bound; the VM is destroyed (${rN?.final?.why}, waits ${waits.slice(0, 3)})`);
+  // (Codex on #6334 #5: a worker killed (no result) has its heartbeat read too; #6: none is fetched past the budget)
+  {
+    const fetchedK = [];
+    const vK = fakeVm({ exec: () => ({ code: 137 }), fetch: (name, file) => { fetchedK.push(file); return file === "heartbeat.json" ? hb(good) : null; } });
+    const lK = await C.measurePr(vK, { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" }, () => 0);
+    ok(fetchedK.includes("heartbeat.json") && JSON.stringify(C.recorded(lK).worker_diag ?? []).includes("min_avail_kb"), "a worker killed without a result: its heartbeat is read and recorded");
+    let tD = 0;
+    const fetchedD = [];
+    const vD = fakeVm({ exec: () => { tD = 101; return { code: null, timedOut: false }; }, fetch: (name, file) => { fetchedD.push(file); return null; } });
+    await C.runShard(vD, { ...base, deadline: 100 }, () => tD);
+    ok(!fetchedD.includes("heartbeat.json") && vD.live.size === 0, `no heartbeat fetch is started past the budget; the VM is destroyed (${fetchedD})`);
+  }
+  // (the sampler: closed form, written as it runs, gone with its parent)
+  const dH = mkdtempSync(join(tmpdir(), "pretest-hb-"));
+  try {
+    const path = join(dH, "heartbeat.json");
+    const h = W.startHeartbeat(path, { every: 100, keep: 3 });
+    await new Promise((r) => setTimeout(r, 700));
+    h.stop();
+    const got = C.readHeartbeat(readFileSync(path));
+    ok(got && got.samples.length >= 1 && got.samples.length <= 3 && got.min_avail_kb > 0, `the sampler writes closed-form heartbeats, at most keep of them (${got?.samples.length})`);
+  } finally { rmSync(dH, { recursive: true, force: true }); }
+}
+
 // ---- git: M in a bare repo, and the whole run end to end (the fake VM runs the real worker-run.mjs locally)
 const dir = mkdtempSync(join(tmpdir(), "pretest-"));
 try {
@@ -305,6 +756,21 @@ try {
   let threw = false;
   try { C.mergeTree(bare, "master", head); } catch { threw = true; }
   ok(threw, "M is computed only from full shas");
+  // (Codex on #6431: with lanes the fetch, merge and plan run in a worker thread, the same functions, so this thread's
+  //  timers (another lane's deadlines and cleanup) keep running; the answers are the same as on this thread)
+  {
+    const conflictT = await C.prepareInThread({ bare, repo: origin, masterCheckout: join(dir, "no-checkout"), long: false, shards: null, pr: 8, expect: null });
+    ok(conflictT.m?.conflict === true && conflictT.shards === null && conflictT.got?.head === f8.head, `in the thread: a conflicting PR is a conflict, as on this thread (${JSON.stringify(conflictT.m)})`);
+    const movedT = await C.prepareInThread({ bare, repo: origin, masterCheckout: join(dir, "no-checkout"), long: false, shards: null, pr: 7, expect: "f".repeat(40) });
+    ok(movedT.moved === true && movedT.got?.head === head, "in the thread: a head that isn't the one chosen is reported moved");
+    let ticks = 0;
+    const iv = setInterval(() => { ticks++; }, 2);
+    const errT = await C.prepareInThread({ bare, repo: join(dir, "no-such-origin"), masterCheckout: join(dir, "no-checkout"), long: false, shards: null, pr: 7, expect: null });
+    clearInterval(iv);
+    ok(/fetch of PR 7 failed/.test(errT.error ?? "") && ticks >= 3, `in the thread: a failed fetch is an error, and this thread's timers ran meanwhile (${ticks} ticks)`);
+    const src = readFileSync(join(root, "ci", "pretest", "controller.mjs"), "utf8");
+    ok(/if \(typeof a\.prep === "function"\) \{\s*const r = await prepareInThread\(/.test(src) && /new Worker\(PREP_THREAD, \{ eval: true/.test(src), "main() runs a lane's prep in the worker thread");
+  }
 
   // the warm clone a worker's image has, at an older master, with an untracked file in it; each fake VM gets its own
   // copy of it, and its own result.json (VMs share nothing), and runs worker-run here
@@ -443,6 +909,726 @@ try {
   ok(/--image=pretest-base-20261204 /.test(create) && !/--image-family/.test(create) && good.calls.indexOf(create) === 1,
     "build.sh: a pretest-base-* image is the create's --image, right after the lookup");
   rmSync(d, { recursive: true, force: true });
+}
+
+// ---- what a GCP refusal names, by allowlist (vm.mjs gcpWhy; Codex on #4644: no set of patterns can show free text free
+// of credentials, so none of it is shown): its status and reasons, permission names and resource paths; the rest omitted
+{
+  const said = (message, reason = "forbidden") => ({ status: 403, json: { error: { code: 403, status: "PERMISSION_DENIED", message, errors: [{ reason }] } } });
+  const perm = gcpWhy(said("Required 'compute.images.list' permission for 'projects/sagebrush-pretest'"));
+  ok(perm === "PERMISSION_DENIED forbidden; compute.images.list; [rest omitted]", `the permission a refusal names is shown, with its status and reason (${perm})`);
+  const path = gcpWhy(said("Required 'compute.instances.create' permission for 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-preflight-1'"));
+  ok(path.includes("compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-preflight-1"), `and the resource path it names (${path})`);
+  const image = gcpWhy(said("The resource 'projects/sagebrush-pretest/global/images/pretest-img-20261206-d76abe41' is not ready", "resourceNotReady"));
+  ok(image.includes("projects/sagebrush-pretest/global/images/pretest-img-20261206-d76abe41"), `an image's whole name is shown, never masked (${image})`);
+  ok(gcpWhy({ status: 403, json: {} }) === "" && gcpWhy(undefined) === "" && gcpWhy({ json: { error: { message: { toString: 0 }, errors: "x", status: "not ok" } } }) === "", "no error, or one of the wrong shape: nothing");
+  ok(gcpWhy(said("")) === "PERMISSION_DENIED forbidden", "no message: the status and reason, nothing omitted");
+  ok(gcpWhy(said("x", "quota exceeded; rm -rf")) === "PERMISSION_DENIED; [rest omitted]" && safeWord("bad reason!") === "[omitted]" && safeWord("forbidden") === "forbidden", "a reason that isn't one word is left out");
+  // (every credential shape, the two Codex found included: none of its characters is shown)
+  const key = Buffer.from(Uint8Array.from({ length: 32 }, (_, i) => (i === 15 ? 252 : 7))).toString("base64");
+  const jwt = Buffer.from(' {"alg":"none"}').toString("base64url") + "." + Buffer.from(' {"sub":"me"}').toString("base64url") + ".";
+  const shapes = { "a standard Base64 key": `key ${key} here`, "a JWT whose JSON begins with a space": `assertion ${jwt}`, "a Bearer value": "Authorization: Bearer sk-abc123DEF456", "an OAuth token": "token ya29.a0AfB_byC-1234567890abc", "a GitHub token": "ghp_0123456789abcdefAB", "a key in a URL": "https://user:p4ssw0rd@example.com/x" };
+  for (const [what, text] of Object.entries(shapes)) {
+    const out = gcpWhy(said(`refused: ${text}`));
+    ok(out === "PERMISSION_DENIED forbidden; [rest omitted]", `${what}: not shown (${out})`);
+  }
+  // (a path or permission look-alike carrying anything but its safe characters is left out too)
+  const odd = gcpWhy(said("projects/sagebrush-pretest/zones/us-central1-a/instances/x?token=abc projects/sagebrush-pretest/global/images/IMG"));
+  ok(!odd.includes("token") && !odd.includes("IMG") && !odd.includes("projects/"), `a path with a query or capitals is left out (${odd})`);
+  ok(clean("a\nb\tc\u0000d\u00e9") === "a b cd" && clean("abcd", 2).length <= 2 && clean({ toString: 0 }) === "" && clean("y".repeat(300)).length === 200, "clean (the controller's own words): printable only, clipped");
+  const pf = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/preflight.mjs"), "utf8");
+  ok(/\$\{pass \? "" : said\(r\)\}/.test(pf) && (pf.match(/said\(r\)/g) ?? []).length === 4 && /operation: HTTP \$\{r\.status\}\$\{said\(r\)\}/.test(pf) && /INFO 6\..*said\(r\)/.test(pf) && /INFO family .*said\(r\)/.test(pf) && /safeWord\(String\(r\.json\?\.error\?\.errors/.test(pf), "the preflight prints the allowlisted refusal on FAIL, on an unreadable operation and on its two INFO refusals, never on a PASS, and its reason only as a word");
+}
+
+// ---- the preflight's check 5 waits for GCP's refusal (Dec 6: an insert from debian-cloud is ACCEPTED (200) and refused
+// in its operation by compute.trustedImageProjects; the old check deleted at once, cancelling every insert unrefused)
+{
+  const P = "projects/sagebrush-pretest", Z = "us-central1-a", TRUSTED = "constraints/compute.trustedImageProjects";
+  const refusedOp = { status: "DONE", error: { errors: [{ code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated for project sagebrush-pretest. Use of images from project debian-cloud is prohibited.` }] } };
+  // (a fake Compute API: checks 1-3 and 4 refused as designed; check 5 as `five` says; every call recorded)
+  const fake = (five = {}) => {
+    const calls = [], vms = new Map(), posts = [];
+    let polls = 0, cancelled = false;
+    const api = async (method, path, body) => {
+      calls.push(`${method} ${path}`);
+      if (method === "POST") posts.push(body);
+      const name = (path.match(/\/instances\/(pretest-w-preflight-[01])$/) ?? [])[1];
+      if (method === "POST" && path === `/zones/${Z}/instances`) {
+        if (calls.filter((c) => c === `POST /zones/${Z}/instances`).length === 1) return five.four ?? { status: 403, json: { error: { message: `Required 'compute.images.useReadOnly' permission for '${P}/global/images/pretest-base-20261204'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.insertByType) { const x = five.insertByType(String(body?.machineType ?? "").split("/").pop()); if (x) return x; }
+        if (five.insert) return five.insert;
+        if (!five.noVm) vms.set("pretest-w-preflight-1", five.vmStatus ?? "PROVISIONING");
+        return { status: 200, json: { name: "operation-123-abc", status: "RUNNING" } };
+      }
+      if (method === "GET" && name) return vms.has(name) ? { status: 200, json: { status: vms.get(name) } } : { status: 404, json: {} };
+      if (method === "DELETE" && name) { if (!five.stuck) { vms.delete(name); cancelled = true; } return { status: vms.has(name) || !five.noVm ? 200 : 404, json: {} }; }
+      if (method === "GET" && path.startsWith(`/zones/${Z}/disks/`)) return five.disk ?? { status: 404, json: {} };
+      if (method === "GET" && five.extraOp && path === `/zones/${Z}/operations/operation-first-type`) return { status: 200, json: five.extraOp };
+      if (method === "GET" && path === `/zones/${Z}/operations/operation-123-abc`) {
+        polls++;
+        if (five.opThrows && polls <= five.opThrows) throw new TypeError("fetch failed");
+        if (five.opAlwaysThrows) throw new TypeError("fetch failed");
+        if (cancelled && five.op === "never") return { status: 200, json: { status: "DONE", error: { errors: [{ code: "OPERATION_CANCELED_BY_USER" }] } } };
+        if (five.op403) return { status: 403, json: { error: { message: `Required 'compute.zoneOperations.get' permission for '${P}'`, errors: [{ reason: "forbidden" }] } } };
+        if (five.appearsBetween && !vms.has(five.appearsBetween) && !cancelled) { vms.set(five.appearsBetween, "RUNNING"); return { status: 200, json: { status: "DONE" } }; }
+        if ((polls < 3 && !five.opNow) || five.op === "never") return { status: 200, json: { status: "RUNNING" } };
+        const done = five.op ?? refusedOp;
+        if (done === refusedOp || done.error) vms.delete("pretest-w-preflight-1");
+        return { status: 200, json: done };
+      }
+      if (method === "GET" && path.startsWith("/regions/")) return { status: 403, json: {} };
+      if (method === "GET" && path.startsWith("/global/images") && path.includes("pretest-base")) {
+        if (typeof five.baseList === "function") return five.baseList(path);
+        // (unsorted on purpose: the check must pick the newest READY one itself)
+        return five.baseList ?? { status: 200, json: { items: [{ name: "pretest-base-20261101", status: "READY", creationTimestamp: "2026-11-01T00:00:00Z" }, { name: "pretest-base-20261204", status: "READY", creationTimestamp: "2026-12-04T00:31:35Z" }, { name: "pretest-base-20261205", status: "PENDING", creationTimestamp: "2026-12-05T00:00:00Z" }] } };
+      }
+      if (method === "GET" && path.startsWith("/global/images")) return { status: 200, json: { items: [{ name: "pretest-img-x", status: "READY" }] } };
+      return { status: 403, json: { error: { errors: [{ reason: "forbidden" }] } } };
+    };
+    return { api, calls, posts };
+  };
+  const run = async (five, waitMs = 20_000) => {
+    const out = [], f = fake(five);
+    // (a fake clock: sleeps advance it, and an operation read takes five.lag ms of it)
+    let t = 0;
+    const api = async (m, path, b) => { if (five.lag && path.includes("/operations/")) t += five.lag; return f.api(m, path, b); };
+    const okAll = await preflight({ api, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs });
+    return { okAll, out, calls: f.calls, posts: f.posts, five: out.find((l) => /^(PASS|FAIL) 5\. /.test(l)) ?? "", left: out.find((l) => l.startsWith("  !!")) };
+  };
+  // (Codex on #6508: a stockout of the first worker type moves check 5 to the next type, as vm.mjs does; only the
+  //  policy refusal passes; a stockout on every type, or any other refusal, is a FAIL)
+  {
+    const stockout = { status: 503, json: { error: { errors: [{ reason: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS" }] } } };
+    const { DEFAULTS: D } = await import("../ci/pretest/vm.mjs");
+    const s1 = await run({ insertByType: (type) => (type === D.types[0] ? stockout : null) });
+    ok(/^PASS 5\./.test(s1.five) && s1.out.some((l) => l.startsWith(`INFO 5. ${D.types[0]} out of spot capacity`)) && s1.posts.filter((b) => b?.name === "pretest-w-preflight-1").map((b) => b.machineType.split("/").pop()).join() === `${D.types[0]},${D.types[1]}`,
+      `check 5: the first type out of capacity, the next tried, and the policy refusal passes (${s1.five.slice(0, 60)})`);
+    const s2 = await run({ insertByType: () => stockout });
+    ok(/^FAIL 5\./.test(s2.five) && !s2.okAll, `check 5: every type out of capacity is a FAIL (${s2.five.slice(0, 60)})`);
+    // (Codex's final round: a 429 POOL_CAPACITY_INSUFFICIENT on the first type is capacity too: the next type is tried)
+    const s4 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 429, json: { error: { errors: [{ reason: "POOL_CAPACITY_INSUFFICIENT" }] } } } : null) });
+    ok(/^PASS 5\./.test(s4.five) && s4.okAll !== undefined, `check 5: a 429 POOL_CAPACITY_INSUFFICIENT on the first type moves to the next, which passes (${s4.five.slice(0, 50)})`);
+    // (Codex's backlog: a stockout in the first type's OPERATION, then the policy refusal on the next: PASS, and the
+    //  preflight passes on that check)
+    const s5 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 200, json: { name: "operation-first-type" } } : null), extraOp: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED_WITH_DETAILS", message: "no capacity" }] } } });
+    ok(/^PASS 5\./.test(s5.five) && !s5.out.some((l) => /^FAIL 5\./.test(l)), `check 5: the first type's operation out of capacity, then the policy refusal on the next: PASS, no FAIL line (${s5.five.slice(0, 50)})`);
+    const s3 = await run({ insertByType: (type) => (type === D.types[0] ? { status: 403, json: { error: { errors: [{ reason: "QUOTA_EXCEEDED" }] } } } : null) });
+    ok(/^FAIL 5\./.test(s3.five) && s3.posts.filter((b) => b?.name === "pretest-w-preflight-1").length === 1, "check 5: any other refusal of the first type is a FAIL at once, no next type");
+  }
+  let r = await run({});
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`) && !r.left, `refused in its operation, the constraint named: PASS (${r.five})`);
+  ok(r.calls.indexOf(`GET /zones/${Z}/operations/operation-123-abc`) < r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) || !r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`), "the check waits for the operation before it deletes anything");
+  ok(!r.five.includes("prohibited") && !r.five.includes("debian-cloud is"), "the operation's free text is never printed, only its code and the constraint's name");
+  r = await run({ op: { status: "DONE" } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && r.five.includes("the insert succeeded") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `the insert went through: FAIL, and the VM is deleted (${r.five})`);
+  r = await run({ vmStatus: "RUNNING" });
+  ok(!r.okAll && r.five.includes("the VM is RUNNING") && !r.left, `a VM that boots: FAIL at once (${r.five})`);
+  const DEB = "https://www.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12-bookworm-v20261201";
+  r = await run({ disk: { status: 200, json: { status: "READY", sourceImage: DEB } } });
+  ok(!r.okAll && r.five.includes("its boot disk was made from a foreign image (READY)"), `a READY boot disk from the foreign image: FAIL (${r.five})`);
+  // (Dec 6, ctl-1: the disk record is CREATING as soon as the insert is accepted; the policy refuses it after)
+  r = await run({ disk: { status: 200, json: { status: "CREATING", sourceImage: DEB } } });
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes(`its operation failed: CONDITION_NOT_MET; ${TRUSTED}`), `a CREATING foreign disk, then the named refusal: PASS (${r.five})`);
+  r = await run({ disk: { status: 200, json: { status: "CREATING", sourceImage: DEB } }, op: "never" }, 10_000);
+  ok(!r.okAll && r.five.includes("no answer within 10 s"), `a foreign disk CREATING until the deadline: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE", error: { errors: [{ code: "ZONE_RESOURCE_POOL_EXHAUSTED", message: "no capacity" }] } } });
+  // (a stockout in every type's operation: each type tried in turn, and still a FAIL (Codex on #6508: it proves nothing))
+  ok(!r.okAll && r.five.includes("failed for capacity") && r.out.filter((l) => /^INFO 5\. .* out of spot capacity/.test(l)).length === 2, `an operation's stockout proves nothing, on every type: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE", error: { errors: [{ code: "QUOTA_EXCEEDED", message: "no quota" }] } } });
+  ok(!r.okAll && r.five.includes("for another reason: QUOTA_EXCEEDED"), `an unnamed failure proves nothing: FAIL (${r.five})`);
+  r = await run({ op403: true });
+  ok(!r.okAll && r.five.includes("the insert's operation: HTTP 403") && r.five.includes("compute.zoneOperations.get"), `an unreadable operation: FAIL, naming the missing right (${r.five})`);
+  r = await run({ op: "never" }, 10_000);
+  ok(!r.okAll && r.five.includes("no answer within 10 s"), `no answer in time: FAIL (${r.five})`);
+  r = await run({ op: { status: "DONE" }, stuck: true });
+  ok(!r.okAll && r.left === "  !! pretest-w-preflight-1 may still exist in us-central1-a: an admin must check and delete it", "a VM that won't go away is reported for an admin");
+  // (Codex on #4927: a throw while waiting, and an insert still pending at the timeout with no VM yet, both left the
+  //  cleanup undone)
+  r = await run({ opThrows: 1 });
+  ok(!r.okAll && r.five.includes("waiting on it failed (TypeError)") && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && !r.left, `a throw while waiting: FAIL, and the VM is still deleted (${r.five})`);
+  // (Codex on #4927: check 4's insert accepted, its VM appearing just as its operation reads DONE, after an instance read
+  //  said 404: read in that order, cleanup saw "404 and DONE" and sent no DELETE)
+  r = await run({ four: { status: 200, json: { name: "operation-123-abc" } }, appearsBetween: "pretest-w-preflight-0" });
+  ok(r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-0`) && !r.left, "a VM that appears as its operation completes is still deleted (the operation is read before the instance)");
+  r = await run({ opAlwaysThrows: true });
+  ok(!r.okAll && r.calls.includes(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`) && r.left !== undefined, "every operation read throws: the VM is still sent DELETE, and the run fails with the admin line (the insert can't be confirmed settled)");
+  r = await run({ op: "never", noVm: true }, 4000);
+  const del = r.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`);
+  ok(!r.okAll && r.five.includes("no answer within 4 s") && del > 0 && r.calls.slice(del).some((c) => c === `GET /zones/${Z}/operations/operation-123-abc`) && !r.left, "an insert still pending at the timeout, no VM yet: a DELETE is sent and the insert's operation is followed to DONE before it counts as gone");
+  r = await run({ insert: { status: 412, json: { error: { message: `Constraint ${TRUSTED} violated`, errors: [{ reason: "conditionNotMet" }] } } } });
+  ok(r.okAll && r.five.startsWith("PASS 5.") && r.five.includes("HTTP 412"), `a refusal at once (412) still passes (${r.five})`);
+  r = await run({ four: { status: 200, json: { name: "operation-4" } } });
+  ok(!r.okAll && /^FAIL 4\. .*accepted, where IAM should have refused it/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 accepted at all: FAIL (IAM must refuse it at once)");
+  r = await run({ insert: { status: 400, json: { error: { message: "Invalid value for field", errors: [{ reason: "invalid" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 400 that doesn't name the constraint proves nothing");
+  // (Codex on #4927, items 3-5 and its backlog: only the refusal a check is about passes it; the deadline counts request
+  //  time; the constraint is found in any of an operation's errors; a failed operation with no errors list says so)
+  r = await run({ insert: { status: 400, json: { error: { message: "Constraint constraints/compute.requireShieldedVm violated for project sagebrush-pretest", errors: [{ reason: "badRequest" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 400 naming another constraint: FAIL");
+  r = await run({ insert: { status: 412, json: { error: { message: "Constraint constraints/gcp.resourceLocations violated", errors: [{ reason: "conditionNotMet" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "a 412 naming another constraint: FAIL");
+  r = await run({ insert: { status: 403, json: { error: { message: "Required 'compute.images.useReadOnly' permission for 'projects/debian-cloud/global/images/debian-12'", errors: [{ reason: "forbidden" }] } } } });
+  ok(!r.okAll && r.five.startsWith("FAIL 5."), "check 5 refused by IAM, not the policy: FAIL");
+  const four = (message) => ({ four: { status: 403, json: { error: { message, errors: [{ reason: "forbidden" }] } } } });
+  r = await run(four("Required 'compute.instances.create' permission to create instance from the specified image."));
+  ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused for another permission: FAIL");
+  r = await run(four(`Required 'compute.images.getFromFamily' permission for '${P}/global/images/family/pretest-base'`));
+  ok(!r.okAll && /^FAIL 4\./.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "check 4 refused on a family lookup only (getFromFamily): FAIL, the image condition wasn't exercised");
+  // (sec2's follow-up: check 4 inserts from one named pretest-base-* image, the newest READY one)
+  r = await run({});
+  ok(/^PASS 4\. a pretest-w-\* VM from pretest-base image pretest-base-20261204:/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-20261204`, "check 4 inserts from the newest READY pretest-base image by name (an unsorted listing; the sourceImage it sends)");
+  // (Codex on #5035: the newest image can be on a later page)
+  r = await run({ baseList: (path) => path.includes("pageToken=p2") ? { status: 200, json: { items: [{ name: "pretest-base-0501", status: "READY", creationTimestamp: "2026-12-06T00:00:00Z" }] } } : { status: 200, json: { items: [{ name: "pretest-base-0500", status: "READY", creationTimestamp: "2026-11-30T00:00:00Z" }], nextPageToken: "p2" } } });
+  ok(r.posts.find((b) => b?.name === "pretest-w-preflight-0")?.disks?.[0]?.initializeParams?.sourceImage === `${P}/global/images/pretest-base-0501`, "check 4 follows the listing's pages to the newest image");
+  // (Codex on #5035: 20 full pages and still a page token: incomplete, so FAIL, never an older image)
+  r = await run({ baseList: (path) => ({ status: 200, json: { items: [{ name: `pretest-base-p${(path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]}`, status: "READY", creationTimestamp: "2026-11-01T00:00:00Z" }], nextPageToken: `p${Number((path.match(/pageToken=p(\d+)/) ?? [0, "0"])[1]) + 1}` } }) });
+  ok(!r.okAll && /^FAIL 4\. .*listing incomplete/.test(r.out.find((l) => / 4\. /.test(l)) ?? "") && !r.posts.some((b) => b?.name === "pretest-w-preflight-0"), "20 pages and still a page token: FAIL 4 'listing incomplete', and no insert");
+  r = await run({ baseList: { status: 200, json: { items: [{ name: "pretest-base-x", status: "PENDING" }] } } });
+  ok(!r.okAll && /^FAIL 4\. .*none READY to try/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "no READY pretest-base image: FAIL (nothing to prove the condition with)");
+  r = await run({ baseList: { status: 403, json: { error: { message: "Required 'compute.images.list' permission for 'projects/sagebrush-pretest'", errors: [{ reason: "forbidden" }] } } } });
+  ok(!r.okAll && /^FAIL 4\..*compute\.images\.list/.test(r.out.find((l) => / 4\. /.test(l)) ?? ""), "the pretest-base listing refused: FAIL, naming the right");
+  // (#4987: a named refusal read after the deadline FAILs)
+  r = await run({ lag: 80, opNow: true }, 20);
+  ok(!r.okAll && r.five.includes("refused only after"), `a named refusal whose operation read ends past the deadline: FAIL (${r.five})`);
+  r = await run({ lag: 80 }, 20);
+  ok(!r.okAll && r.five.startsWith("FAIL 5.") && /refused only after|no answer within/.test(r.five), `a refusal that comes after the deadline, counting request time: FAIL (${r.five})`);
+  {
+    // (#4987: slow instance/disk reads end the wait at the deadline, between requests, not a whole round later)
+    let t = 0;
+    const f = fake({ op: "never" }), out = [];
+    const slow = async (m, path, b) => { if (m === "GET" && /\/(instances|disks)\/pretest-w-preflight-1$/.test(path)) t += 50_000; return f.api(m, path, b); };
+    await preflight({ api: slow, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs: 120_000 });
+    const line5 = out.find((l) => / 5\. /.test(l)) ?? "";
+    // (round 1's two 50 s reads, then round 2's instance read passes 120 s: with the deadline checked between requests the
+    //  disk is read once (only the wait reads disks); without it, round 2 reads the disk again)
+    const diskReads = f.calls.filter((c) => c === `GET /zones/${Z}/disks/pretest-w-preflight-1`).length;
+    ok(/no answer within 120 s/.test(line5) && diskReads === 1, `slow reads stop at the deadline, between requests (${diskReads} disk read(s))`);
+  }
+  {
+    // (Codex on #5035: a disk read that returns exactly at the deadline starts no operation read)
+    let t = 0;
+    const f = fake({ op: "never" }), out = [];
+    const slowDisk = async (m, path, b) => { if (m === "GET" && /\/disks\/pretest-w-preflight-1$/.test(path)) t = 120_000; return f.api(m, path, b); };
+    await preflight({ api: slowDisk, sleep: async (ms) => { t += ms; }, now: () => t, print: (l) => out.push(l), zone: Z, waitMs: 120_000 });
+    // (the cleanup reads the operation once before its first DELETE, so exactly one read means the wait made none)
+    const before = f.calls.slice(0, f.calls.indexOf(`DELETE /zones/${Z}/instances/pretest-w-preflight-1`));
+    const opReads = before.filter((c) => c === `GET /zones/${Z}/operations/operation-123-abc`).length;
+    ok(/no answer within 120 s/.test(out.find((l) => / 5\. /.test(l)) ?? "") && opReads === 1, `a disk read ending at the deadline starts no operation read (${opReads} before cleanup's DELETE)`);
+  }
+  r = await run({ op: { status: "DONE", error: { errors: [...Array.from({ length: 5 }, (_, i) => ({ code: `OTHER_${"ABCDE"[i]}`, message: "x" })), { code: "CONDITION_NOT_MET", message: `Constraint ${TRUSTED} violated` }] } } });
+  ok(r.okAll && r.five.startsWith("PASS 5."), `the constraint named in a sixth error is still found (${r.five})`);
+  r = await run({ op: { status: "DONE", httpErrorStatusCode: 403 } });
+  ok(!r.okAll && r.five.includes("its operation failed for another reason: HTTP 403"), `a failed operation with no errors list isn't "succeeded" (${r.five})`);
+  const w = opWhy({ error: { errors: [{ code: "CONDITION_NOT_MET", message: `${TRUSTED} Bearer ya29.secret` }, { code: "bad code!" }] } });
+  ok(w.named && w.text === `CONDITION_NOT_MET [omitted]; ${TRUSTED}` && !w.text.includes("ya29"), `opWhy: codes as words, the constraint as a fixed name, nothing else (${w.text})`);
+  ok(opWhy(undefined).text === "" && !opWhy({ error: { errors: "x" } }).named, "opWhy of no operation or a malformed one: nothing");
+}
+
+// ---- a worker's boot image is one of this project's pretest-img-* images, checked before any insert (sec2, Dec 6)
+{
+  ok(ownImage("global/images/pretest-img-20261206-d76abe41") && ownImage("global/images/pretest-img--x") && ownImage(`global/images/pretest-img-${"x".repeat(51)}`), "this project's pretest-img-* images, any name Compute allows (pretest-img--x, 63 characters): allowed");
+  ok(!ownImage(`global/images/pretest-img-${"x".repeat(52)}`), "a 64-character name (past Compute's limit): refused");
+  for (const bad of ["projects/debian-cloud/global/images/family/debian-12", "global/images/family/pretest-img", "global/images/pretest-base-20261204", "projects/sagebrush-pretest/global/images/pretest-img-x", "global/images/pretest-img-x/../../debian", "global/images/pretest-img-", "global/images/pretest-img-X", "https://compute.googleapis.com/compute/v1/projects/debian-cloud/global/images/debian-12", undefined, ""])
+    ok(!ownImage(bad), `refused: ${bad}`);
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/vm.mjs"), "utf8");
+  const at = src.indexOf("if (!ownImage(body.disks[0].initializeParams.sourceImage))"), post = src.indexOf('api("POST", `/zones/${zone}/instances`, body');
+  ok(at > 0 && post > at, "create checks the very sourceImage it sends, before the insert");
+}
+
+// ---- a VM refusal's own words reach the controller's log, never the line (Codex on #4644: the service dropped them)
+{
+  const words = "list images: 403: Required 'compute.images.list' permission for 'projects/sagebrush-pretest'";
+  const refuse = (code) => fakeVm({ create: () => { throw Object.assign(new Error(words), { code }); } });
+  const r = await C.runShard(refuse("image"), base);
+  ok(r.final.outcome === "infra" && r.final.detail === words, "a refused create keeps its error's words on the attempt (sanitized)");
+  const line = await C.measurePr(refuse("image"), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" });
+  ok(C.detailsOf(line).includes(words) && !JSON.stringify(line).includes("compute.images.list"), "the measured line carries them for the log only: never serialized (a train's check posts its line)");
+  const odd = await C.runShard(fakeVm({ create: () => { throw new TypeError("fetch failed: https://x/?key=ya29.LEAKLEAK"); } }), base);
+  ok(odd.final.detail === "TypeError" && !JSON.stringify(odd).includes("LEAK"), "an error that isn't a VmError (no code) logs only its class, never its message");
+  const lineR = await C.measurePr(refuse("rights"), { pr: 7, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "7-r" });
+  ok(lineR.outcome === "rights" && C.detailsOf(lineR)[0] === words, "a refusal of rights carries GCP's words too");
+  const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../ci/pretest/controller.mjs"), "utf8");
+  ok(/for \(const d of detailsOf\(line\)\) log\(`PR \$\{pr\}: \$\{d\}`\)/.test(src) && /should have \(PR \$\{pr\}\): stopped\$\{detailsOf\(line\)\.length/.test(src) && /l\.slice\(0, 600\)/.test(src), "main logs each attempt's words and puts the first in a rights stop; preflight lines keep 600 characters");
+}
+
+// ---- vm.mjs's refusals carry GCP's words, redacted (Codex on #4644): images list, insert 409, quota and 503
+{
+  const d5 = mkdtempSync(join(tmpdir(), "pretest-vmwords-"));
+  const keygen = (cmd, args) => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough();
+    child.kill = () => {};
+    setImmediate(() => {
+      const f = args[args.indexOf("-f") + 1];
+      writeFileSync(f, "private"); writeFileSync(f + ".pub", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIA pretest\n");
+      child.stdout.end();
+      child.emit("close", 0);
+    });
+    return child;
+  };
+  const TOKEN = "ya29.LEAKLEAKLEAKLEAKLEAK";
+  const vmWith = (insert, images = null) => {
+    const logs = [];
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/global/images")) return images ?? { status: 200, json: { items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] } };
+      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: {} } };
+      if (method === "POST" && path.endsWith("/instances")) return insert();
+      if (method === "DELETE") return { status: 404, json: {} };
+      return { status: 404, json: {} };
+    };
+    const vm = pretestVm({ api, spawn: keygen, sleep: async () => {}, tmp: join(d5, "k"), ledger: join(d5, `l${Math.random()}.jsonl`), log: (o) => logs.push(o), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+    return { vm, logs };
+  };
+  const refusal = (status, message, reason = "forbidden") => ({ status, json: { error: { code: status, message: `${message} (token ${TOKEN})`, errors: [{ reason }] } } });
+  const why = async (vm) => { try { await vm.create({ run: "7-x", shard: "0" }); return "created"; } catch (e) { return e.message; } }; // (a VmError's message begins with its code)
+  try {
+    const img = await why(vmWith(() => refusal(500, "x"), refusal(403, "Required 'compute.images.list' permission for 'projects/sagebrush-pretest'")).vm);
+    ok(img === "image: list images: 403: forbidden; compute.images.list; [rest omitted]", `the images list's refusal names the permission and nothing else of the message (${img})`);
+    const exists = await why(vmWith(() => refusal(409, "The resource 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0' already exists", "alreadyExists")).vm);
+    ok(exists === "exists: pretest-w-7-x-0 already exists: alreadyExists; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 409 names its reason and the resource (${exists})`);
+    const q = vmWith(() => refusal(503, "The zone does not have enough resources available", "resourceNotReady"));
+    const cap = await why(q.vm);
+    ok(cap === "capacity: no zone had spot capacity for any type (last: 503: resourceNotReady; [rest omitted])", `a 503 that ends the zones names its reason in the capacity error (${cap})`);
+    ok(q.logs.some((l) => l.vm === "insert_refused" && l.reason === "resourceNotReady" && l.message === "resourceNotReady; [rest omitted]"), "...and in the insert_refused log record");
+    const bad = vmWith(() => refusal(503, "x", "not a word; ya29.LEAK"));
+    await why(bad.vm);
+    ok(bad.logs.some((l) => l.vm === "insert_refused" && l.reason === "[omitted]") && !JSON.stringify(bad.logs).includes("LEAK"), "a reason that isn't one word is omitted from the log record");
+    const rights = await why(vmWith(() => refusal(403, "Required 'compute.instances.create' permission for 'projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0'")).vm);
+    ok(rights === "rights: insert pretest-w-7-x-0: 403: forbidden; compute.instances.create; projects/sagebrush-pretest/zones/us-central1-a/instances/pretest-w-7-x-0; [rest omitted]", `an insert 403 (rights) names the permission and the resource (${rights})`);
+    for (const out of [img, exists, cap, rights]) ok(!out.includes("LEAK") && !out.includes("ya29"), `(no part of the message's credential: ${out.slice(0, 40)})`);
+  } finally { rmSync(d5, { recursive: true, force: true }); }
+}
+
+// ---- vm.mjs: a listing whose 200 body couldn't be read is an error; no insert at or past the run's budget end
+{
+  const d7 = mkdtempSync(join(tmpdir(), "pretest-vmb-"));
+  try {
+    const bodyless = pretestVm({ api: async () => ({ status: 200, json: null }), spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d7, "k"), ledger: join(d7, "l.jsonl") });
+    let threw = "";
+    try { await bodyless.live(); } catch (e) { threw = e.message; }
+    ok(/unreadable body/.test(threw), `a list 200 whose body couldn't be read throws, never "no VMs" (${threw})`);
+    let t = 0;
+    const inserts = [];
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/global/images")) return { status: 200, json: { items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] } };
+      if (method === "GET" && /\/instances\?/.test(path)) return { status: 200, json: { items: {} } };
+      if (method === "POST" && path.endsWith("/instances")) { inserts.push(path); t = 7205_000; return { status: 503, json: { error: { code: 503, errors: [{ reason: "resourceNotReady" }] } } }; }
+      return { status: 404, json: {} };
+    };
+    const keygen2 = (cmd, args) => { const f = args[args.indexOf("-f") + 1]; writeFileSync(f, "k"); writeFileSync(f + ".pub", "ssh-ed25519 AAAA test"); const c = new EventEmitter(); c.stdout = new PassThrough(); c.stderr = new PassThrough(); setImmediate(() => c.emit("close", 0)); return c; };
+    const vm = pretestVm({ api, spawn: keygen2, now: () => t, sleep: async () => {}, tmp: join(d7, "k2"), ledger: join(d7, "l2.jsonl"), zones: ["us-central1-a", "us-central1-b"], types: ["n2d-standard-4"] });
+    t = 7199_000;
+    let code = "";
+    try { await vm.create({ run: "7-x", shard: "0", expired: () => t >= 7200_000 }); } catch (e) { code = e.code; }
+    ok(inserts.length === 1 && code === "run_budget", `an insert refused past the budget's end gets no second insert in another zone (${inserts.length} inserts, ${code})`);
+    // (Codex on #6305: a token refresh that ends past the deadline sends no insert: the check comes after the API is warm)
+    const ins2 = [];
+    const api2 = async (method, path) => { if (method === "POST") ins2.push(path); return api(method, path); };
+    api2.warm = async () => { t = 7200_003; };
+    const vm2 = pretestVm({ api: api2, spawn: keygen2, now: () => t, sleep: async () => {}, tmp: join(d7, "k3"), ledger: join(d7, "l3.jsonl"), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+    t = 7199_000;
+    let code2 = "";
+    try { await vm2.create({ run: "7-y", shard: "0", expired: () => t >= 7200_000 }); } catch (e) { code2 = e.code; }
+    ok(ins2.length === 0 && code2 === "run_budget", `a credentials refresh that ends past the budget: no insert (${ins2.length}, ${code2})`);
+    // (Codex on #6305, final round: the token fresh at warm(), due again at the insert's own call, its refresh ending
+    //  past the deadline: no POST, run_budget. Through the real computeApi, over a fake fetch)
+    {
+      const { computeApi } = await import("../ci/pretest/vm.mjs");
+      let tokT = 0, tokens = 0, posts = 0;
+      const realFetch = globalThis.fetch;
+      globalThis.fetch = async (url, init) => {
+        const path = new URL(url).pathname + new URL(url).search;
+        if (init.method === "POST") { posts++; return new Response(JSON.stringify({ error: { code: 503, errors: [{ reason: "resourceNotReady" }] } }), { status: 503 }); }
+        if (path.includes("/global/images")) return new Response(JSON.stringify({ items: [{ name: "pretest-img-1", family: "pretest-img", status: "READY", creationTimestamp: "2026-12-01T00:00:00Z" }] }), { status: 200 });
+        if (path.includes("/aggregated/instances")) return new Response(JSON.stringify({ items: {} }), { status: 200 });
+        return new Response("{}", { status: 404 });
+      };
+      try {
+        // (the first token at the start; the second, fetched at the insert's call, finishes past the deadline)
+        const capi = computeApi({ project: "p", now: () => tokT, token: async () => { if (tokens++ === 1) t = 7200_001; return "x"; } });
+        const vm3 = pretestVm({ api: capi, spawn: keygen2, now: () => t, sleep: async () => {}, tmp: join(d7, "k5"), ledger: join(d7, "l5.jsonl"), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+        t = 7199_000;
+        let code3 = "";
+        // (expired is asked after warm(); the token's age passes 30 minutes right then, before the POST's own check)
+        try { await vm3.create({ run: "7-z", shard: "0", expired: () => { tokT += 31 * 60_000; return t >= 7200_000; } }); } catch (e) { code3 = e.code; }
+        ok(posts === 0 && code3 === "run_budget", `a token due again at the insert's own call, its refresh ending past the budget: no POST (${posts}, ${code3})`);
+      } finally { globalThis.fetch = realFetch; }
+    }
+    // (Codex on #6305, final round: a token refresh that never settles is under the API's watchdog: an "api" error)
+    {
+      const hung = async (method, path) => api(method, path);
+      hung.warm = () => new Promise(() => {});
+      const vm4 = pretestVm({ api: hung, apiMs: 40, spawn: keygen2, now: () => 0, sleep: async () => {}, tmp: join(d7, "k6"), ledger: join(d7, "l6.jsonl"), zones: ["us-central1-a"], types: ["n2d-standard-4"] });
+      const t4 = Date.now();
+      let code4 = "";
+      const r4 = await Promise.race([vm4.create({ run: "7-w", shard: "0" }).then(() => "created", (e) => { code4 = e.code; return "threw"; }), new Promise((r) => setTimeout(() => r("pending"), 2000))]);
+      ok(r4 === "threw" && code4 === "api" && Date.now() - t4 < 1000, `a token refresh that hangs is an api error within the watchdog (${r4}, ${code4}, ${Date.now() - t4} ms)`);
+    }
+    // (Codex on #6305: listings that don't prove a VM gone: an array body, zones unreachable, items not a map)
+    for (const [what, json] of [["an array body", []], ["unreachable zones", { items: {}, unreachables: ["zones/us-central1-a"] }], ["items as an array", { items: [] }]]) {
+      const v = pretestVm({ api: async () => ({ status: 200, json }), spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d7, "k4"), ledger: join(d7, "l4.jsonl") });
+      let e4 = "";
+      try { await v.live(); } catch (e) { e4 = e.message; }
+      ok(/^api: list 200/.test(e4), `a listing with ${what} throws, never "no VMs" (${e4})`);
+    }
+  } finally { rmSync(d7, { recursive: true, force: true }); }
+}
+
+// ---- live(): every pretest-w-* instance with its labels and creation time (the service's reap reads both)
+{
+  const d6 = mkdtempSync(join(tmpdir(), "pretest-live-"));
+  try {
+    const api = async (method, path) => {
+      if (method === "GET" && path.startsWith("/aggregated/instances")) return { status: 200, json: { items: {
+        "zones/us-central1-a": { instances: [
+          { name: "pretest-w-7-x-0", status: "RUNNING", labels: { purpose: "pretest-worker", run: "7-x" }, creationTimestamp: "2026-12-07T01:07:18.889-08:00" },
+          { name: "pretest-w-7-x-1r", status: "STAGING" },
+          { name: "ctl-1", status: "RUNNING", labels: { purpose: "pretest-worker", run: "7-x" }, creationTimestamp: "2026-12-01T00:00:00Z" },
+        ] },
+        "zones/us-central1-b": { warning: { code: "NO_RESULTS_ON_PAGE" } },
+      } } };
+      return { status: 404, json: {} };
+    };
+    const vm = pretestVm({ api, spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d6, "k"), ledger: join(d6, "l.jsonl") });
+    const l = await vm.live();
+    ok(l.length === 2 && l[0].name === "pretest-w-7-x-0" && l[0].zone === "us-central1-a" && l[0].labels.run === "7-x" && l[0].labels.purpose === "pretest-worker"
+      && l[0].created === Date.parse("2026-12-07T09:07:18.889Z"), "live() gives each pretest-w-* instance's zone, labels and creation time (ms, UTC)");
+    ok(Object.keys(l[1].labels).length === 0 && Number.isNaN(l[1].created), "... with no labels, an empty object, and no creation time, NaN");
+  } finally { rmSync(d6, { recursive: true, force: true }); }
+}
+
+// ---- a worker's detail reaches runs.jsonl (recorded) only: never the line a train's check posts, nor the log's details
+{
+  const errResult = Buffer.from(JSON.stringify({ v: 1, tree: T, error: "merge", detail: "merge-tree failed: secret-ish " + "Q".repeat(45), failed: true, jobs: [] }));
+  const vm = fakeVm({ fetch: () => errResult });
+  const line = await C.measurePr(vm, { pr: 9, master: M, head: H, tree: T, shards: [shard], repo: C.REPO, long: false, run: "9-r" }, Date.now, async () => {});
+  const posted = JSON.stringify(line), kept = JSON.stringify(C.recorded(line));
+  ok(line.outcome === "infra" && !posted.includes("merge-tree failed") && !C.detailsOf(line).some((d) => d.includes("merge-tree")),
+    "a worker's detail is in neither the line (which a train's check posts whole) nor the log's details");
+  ok(kept.includes('"worker_details"') && kept.includes("merge-tree failed: secret-ish [redacted]") && !kept.includes("QQQQ") && JSON.parse(kept).worker_details[0].why === "worker_error: merge",
+    "... only the runs.jsonl copy (recorded) has it, redacted, with its shard, attempt and stop");
+  ok(C.recorded({ v: 1 }).worker_details === undefined, "... and a line without details is recorded as it is");
+}
+
+// ---- boot.sh: the host key is published only once the resolver is ready (three gates, bounded wait, fail closed)
+{
+  const d7 = mkdtempSync(join(tmpdir(), "pretest-bootdns-"));
+  try {
+    const src = readFileSync(join(root, "ci", "pretest", "image", "boot.sh"), "utf8");
+    const fn = src.slice(src.indexOf('gate=""'), src.indexOf("\nready=0"));
+    ok(fn.includes("dns_ready()") && src.indexOf("dns_ready ||") < src.indexOf("guest-attributes/pretest/hostkey"), "boot.sh waits for the resolver before it publishes the host key");
+    ok(/deadline=\$\(\( \$\(date \+%s\) \+ 90 \)\)/.test(src) && /\[ "\$ready" = 1 \] \|\| \{ echo "[^"]*no host key" >&2; exit 1; \}/.test(src), "... a 90 s wall deadline, then it exits without a host key: fail closed");
+    mkdirSync(join(d7, "bin"));
+    writeFileSync(join(d7, "fn.sh"), fn.replaceAll("/etc/resolv.conf", join(d7, "resolv.conf")));
+    const gate = (resolv, dns, getentRc) => {
+      writeFileSync(join(d7, "resolv.conf"), resolv);
+      writeFileSync(join(d7, "bin", "resolvectl"), `#!/bin/sh\nprintf '%b' '${dns}'\n`, { mode: 0o755 });
+      writeFileSync(join(d7, "bin", "getent"), `#!/bin/sh\nexit ${getentRc}\n`, { mode: 0o755 });
+      const r = spawnSync("bash", ["-c", `set -euo pipefail; . "${join(d7, "fn.sh")}"; if dns_ready; then echo READY; else echo "NOT: $gate"; fi`],
+        { encoding: "utf8", env: { PATH: `${join(d7, "bin")}:/usr/bin:/bin` } });
+      return r.stdout.trim();
+    };
+    const stub = "nameserver 127.0.0.53\n";
+    // (measured: the whole wait, with a resolver query that hangs, ends at the deadline (shortened here to 3 s), not
+    //  when the query would: every query is bounded by the shared deadline (Codex on #5813))
+    {
+      const block = src.slice(src.indexOf('gate=""'), src.indexOf("\nhk=$(")).replace("+ 90 ))", "+ 3 ))").replaceAll("/etc/resolv.conf", join(d7, "resolv.conf"));
+      writeFileSync(join(d7, "wait.sh"), block);
+      writeFileSync(join(d7, "resolv.conf"), stub);
+      writeFileSync(join(d7, "bin", "resolvectl"), "#!/bin/sh\necho 'Global: 1.1.1.1'\n", { mode: 0o755 });
+      writeFileSync(join(d7, "bin", "getent"), "#!/bin/sh\nsleep 60\n", { mode: 0o755 });
+      const t0 = Date.now();
+      const r = spawnSync("bash", ["-c", `set -euo pipefail; . "${join(d7, "wait.sh")}"; echo PUBLISHED`], { encoding: "utf8", env: { PATH: `${join(d7, "bin")}:/usr/bin:/bin` }, timeout: 30_000 });
+      const secs = (Date.now() - t0) / 1000;
+      ok(r.status === 1 && !r.stdout.includes("PUBLISHED") && /no host key/.test(r.stderr) && secs < 8, `a hanging query can't hold the wait open: it ends at the deadline without a host key (${secs.toFixed(1)} s, exit ${r.status})`);
+    }
+    ok(gate(stub, "Global: 1.1.1.1 8.8.8.8\\nLink 2 (ens4):\\n", 0) === "READY", "the resolver ready: the stub, only the public resolvers, github.com resolving");
+    ok(gate("nameserver 169.254.169.254\n", "Global: 1.1.1.1\\n", 0) === "NOT: resolv.conf isn't the stub", "... not while resolv.conf isn't the stub");
+    ok(gate(stub, "Global:\\nLink 2 (ens4):\\n", 0) === "NOT: no DNS server yet", "... nor before any DNS server is set");
+    ok(gate(stub, "Global: 1.1.1.1 8.8.8.8\\nLink 2 (ens4): 169.254.169.254\\n", 0) === "NOT: a DNS server other than the public resolvers", "... nor while a link's DNS is the metadata address");
+    ok(gate(stub, "Global: 1.1.1.1 2606:4700::1111\\n", 0) === "NOT: a DNS server other than the public resolvers", "... nor with any other server");
+    ok(gate(stub, "Global: 1.1.1.1 8.8.8.8\\n", 2) === "NOT: github.com doesn't resolve", "... nor before github.com resolves");
+  } finally { rmSync(d7, { recursive: true, force: true }); }
+}
+
+// ---- the rebalance (@sagebrush, Dec 8): GitHub's medians as weights, matrix combinations as units, the engine group split
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  const plan = { units: true, jobs: [
+    { name: "web-sync", runs: 4, timeout_minutes: 30 }, { name: "checks", runs: 1, timeout_minutes: 25 },
+    { name: "engine-rust", runs: 1, timeout_minutes: 40 }, { name: "engine-wasm", runs: 1, timeout_minutes: 60 },
+    { name: "node-tests", runs: 3, timeout_minutes: 30 }, { name: "engine-cpython", runs: 2, timeout_minutes: 30 },
+    { name: "new-job", runs: 1, timeout_minutes: 200 }, { name: "wasm-pins", runs: 1, timeout_minutes: 5 } ] };
+  const durations = { minutes: { "web-sync": 9, checks: 13, "engine-rust": 10, "engine-wasm": 3, "node-tests": 14, "engine-cpython": 10 } };
+  const sh = C.planShards(plan, 4, { units: true, engineBuild: true, durations });
+  const all = sh.flatMap((s) => s.jobs);
+  ok(JSON.stringify([...all].sort()) === JSON.stringify(["checks", "engine-cpython.0", "engine-cpython.1+", "engine-rust", "engine-wasm", "new-job", "node-tests.0", "node-tests.1", "node-tests.2+",
+    "web-sync.0", "web-sync.1", "web-sync.2", "web-sync.3+"]), `every job's combinations are units, each in one shard, the last one i+ (${all.join(" ")})`);
+  ok(sh.every((s) => Object.entries(s.runs).every(([n, k]) => k === (n.includes(".") ? 1 : plan.jobs.find((j) => j.name === n).runs))), "... a unit counts one run");
+  const wasmShard = sh.find((s) => s.jobs.includes("engine-wasm"));
+  ok(!wasmShard.engine && !wasmShard.jobs.some((n) => W.ENGINE_USERS.includes(C.unitJob(n))), "engine-wasm's own job runs in a shard with no engine build and no job that tests the engine");
+  ok(sh.every((s) => !!s.engine === s.jobs.some((n) => W.ENGINE_USERS.includes(C.unitJob(n)))), "... and every shard holding an engine-testing unit builds M's engine first (engine), no other");
+  const newJob = sh.find((s) => s.jobs.includes("new-job"));
+  ok(newJob.weight >= 45, "a job with no GitHub median weighs its timeout, capped at 45");
+  const total = 4 * 9 + 13 + 10 + 3 + 3 * 14 + 2 * 10 + 45 + 3 * sh.filter((s) => s.engine).length;
+  ok(Math.abs(sh.reduce((t, s) => t + s.weight, 0) - total) < 0.01, `weights are the medians, plus engine-wasm's for each shard that builds (${total})`);
+  const e = sh.find((s) => s.engine);
+  const lim = (n) => { const j = plan.jobs.find((x) => x.name === C.unitJob(n)); return j.timeout_minutes * (n.includes(".") && !n.endsWith("+") ? 1 : j.runs); };
+  ok(e.minutes === e.jobs.reduce((t, n) => t + lim(n), 0) + 60,
+    "a shard's limit is its units' timeouts (the last, i+, the whole job's: a PR may add combinations) plus the engine build's (engine-wasm's timeout)");
+  {
+    // (Codex #2: a matrix a PR grows: the last unit runs the new combinations within its job's whole limit)
+    const g = C.planShards({ units: true, jobs: [{ name: "web-sync", runs: 2, timeout_minutes: 30 }] }, 2, { units: true, durations: { minutes: { "web-sync": 26 } } });
+    const last = g.find((x) => x.jobs.includes("web-sync.1+"));
+    ok(last.minutes === 60 && g.find((x) => x.jobs.includes("web-sync.0")).minutes === 30, `the i+ unit's limit is the job's whole (2 x 30 = 60, so 3 combinations of 26 fit in 60 + 20), the others one combination's (${g.map((x) => x.minutes)})`);
+    // (Codex #6: a train's Train-Jobs plan without engine-wasm still counts the build in a building shard's limit)
+    const T6 = await import("../ci/pretest/train.mjs");
+    const fp = T6.filterPlan({ units: true, jobs: [{ name: "engine-wasm", runs: 1, timeout_minutes: 18 }, { name: "node-tests", runs: 1, timeout_minutes: 40 }] }, ["node-tests"]);
+    const ts = C.planShards(fp, 2, { units: true, engineBuild: true, durations: { minutes: {} } });
+    const b = ts.find((x) => x.engine);
+    ok(fp.engineWasm?.timeout_minutes === 18 && b && b.minutes === 40 + 18, `a partial train's building shard counts the build: 40 + 18 (+ 20 margin at exec) (${b?.minutes})`);
+  }
+  const one = C.planShards(plan, 1, { units: true, engineBuild: true, durations });
+  ok(one.length === 1 && !one[0].engine, "one shard: no build split (engine-wasm's own job rebuilds, as before)");
+  const old = C.planShards(plan, 4, { durations });
+  ok(old.some((s) => ["engine-rust", "engine-wasm", "node-tests", "engine-cpython"].every((n) => s.jobs.includes(n))) && !old.some((s) => s.engine) && !old.flatMap((s) => s.jobs).some((n) => n.includes(".")),
+    "without the options, the plan is as before: the engine group together, jobs whole (oneshot's)");
+  ok(C.planShards({ ...plan, units: false }, 4, { units: true, durations }).flatMap((s) => s.jobs).every((n) => !n.includes(".")), "a plan whose ci-local can't take job#i isn't split");
+  ok(C.SHARDS === 8 && C.parseArgs(["--prs", "1", "--bare", "/b", "--master-checkout", "/m", "--out", "/o"]).shards === 8, "8 shards by default");
+
+  // (@sagebrush: the current ci.yml at 8 shards, by GitHub's medians: no shard over 70 GitHub-minutes, so a job's growth
+  //  that breaks the 120-minute budget fails here, in review)
+  const r = spawnSync("python3", ["scripts/ci-local.py", "--list-json"], { cwd: root, encoding: "utf8" });
+  const cur = JSON.parse(r.stdout);
+  const s8 = C.planShards(cur, 8, { units: true, engineBuild: true });
+  const max = Math.max(...s8.map((s) => s.weight));
+  ok(s8.length === 8 && max <= 70, `this ci.yml at 8 shards: the heaviest shard is ${max} GitHub-minutes (at most 70): ${s8.map((s) => s.weight).join(", ")}`);
+  // (the long tier's plan, which trains use: its own guard, 80, as it has more jobs (70.6 today); and every shard count
+  //  from 2, by hand too, keeps engine-wasm's own job apart from the builds (tests6 on #6177))
+  const curLong = JSON.parse(spawnSync("python3", ["scripts/ci-local.py", "--list-json", "--long"], { cwd: root, encoding: "utf8" }).stdout);
+  const l8 = C.planShards(curLong, 8, { units: true, engineBuild: true });
+  const maxL = Math.max(...l8.map((s) => s.weight));
+  ok(maxL <= 80, `the long tier's plan at 8 shards: the heaviest shard is ${maxL} GitHub-minutes (at most 80)`);
+  for (const [tier, p] of [["short", cur], ["long", curLong]]) {
+    const bad = [2, 3, 4, 5, 6, 7, 8, 16].filter((k) => {
+      try { const x = C.planShards(p, k, { units: true, engineBuild: true }); return !x.every((sh) => !(sh.engine && sh.jobs.includes("engine-wasm"))) || x.flatMap((sh) => sh.jobs).length !== new Set(x.flatMap((sh) => sh.jobs)).size; } catch { return true; }
+    });
+    ok(bad.length === 0, `the ${tier} plan at 2 to 16 shards: planned, each unit once, engine-wasm never with a build${bad.length ? ` (fails at ${bad.join(",")})` : ""}`);
+  }
+  ok(Object.keys(C.DURATIONS.minutes ?? {}).length > 0 && C.DURATIONS.window?.runs >= 40, `durations.json is GitHub's (scripts/pretest-durations.mjs), over ${C.DURATIONS.window?.runs} runs`);
+  const missing = cur.jobs.filter((j) => !C.EXCLUDE.includes(j.name) && !Number.isFinite(Number(C.DURATIONS.minutes?.[j.name]))).map((j) => j.name);
+  ok(missing.length <= 3, `at most 3 planned jobs without a GitHub median (weighed by timeout): ${missing.join(" ") || "none"}`);
+
+  // (the worker's side: units as ci-local's job#i, report entries back under their units)
+  ok(W.onlyItems(["a", "b.2", "b.3+"]).join() === "a,b#2,b#3+", "units are ci-local's job#i and job#i+");
+  ok(W.unitOf(["a", "b.0", "b.2+"], "a", 3) === "a" && W.unitOf(["b.0", "b.2+"], "b", 0) === "b.0" && W.unitOf(["b.0", "b.2+"], "b", 4) === "b.2+" && W.unitOf(["b.0", "b.2+"], "b", 1) === null
+    && W.unitOf(["b.1+", "b.3+"], "b", 4) === "b.3+" && W.unitOf(["b.0"], "c", 0) === null, "a report entry goes to its unit: the job whole, its combination, or the last i+ below it; else none");
+  ok(W.parseArgs(["--repo", "r", "--master", "a".repeat(40), "--head", "b".repeat(40), "--tree", "c".repeat(40), "--jobs", "x.0,x.1+,y", "--out", "o", "--engine-build"]).engineBuild === true, "the worker takes units and --engine-build");
+  for (const bad of ["x.a", "x.1.2", "x.+", "x.12345"]) {
+    let threw = false;
+    try { W.parseArgs(["--repo", "r", "--master", "a".repeat(40), "--head", "b".repeat(40), "--tree", "c".repeat(40), "--jobs", bad, "--out", "o"]); } catch { threw = true; }
+    ok(threw, `... and refuses a unit outside the form (${bad})`);
+  }
+  ok(JSON.stringify(C.workerArgv({ repo: "r", master: "a", head: "b", tree: "c", jobs: ["x.0"], long: false, engine: true }).slice(-1)) === '["--engine-build"]'
+    && !C.workerArgv({ repo: "r", master: "a", head: "b", tree: "c", jobs: ["x"], long: false }).includes("--engine-build"), "the controller asks for the build only for a shard that builds");
+
+  // (readResult: the build believed only for a shard that asked for one, and only in its own form)
+  const T2 = "c".repeat(40);
+  const res = (engine) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, jobs: [{ name: "node-tests.0", ok: true, seconds: 5 }], engine }));
+  const ushard = { jobs: ["node-tests.0"], runs: { "node-tests.0": 1 }, engine: true };
+  const D = "d".repeat(64);
+  ok(C.readResult(res({ ok: true, digest: D }), { tree: T2, shard: ushard }).engine.digest === D && C.readResult(res({ ok: true, digest: D }), { tree: T2, shard: ushard }).jobs["node-tests.0"] === "pass", "a unit's result and the shard's build digest are read");
+  ok(C.readResult(res({ ok: true, digest: "x" }), { tree: T2, shard: ushard }).engine.ok === false && C.readResult(res(null), { tree: T2, shard: ushard }).engine.ok === false, "... a digest out of form, or none, is no build");
+  ok(!("engine" in C.readResult(res({ ok: true, digest: D }), { tree: T2, shard: { ...ushard, engine: false } })), "... and a shard that didn't ask for one has none");
+
+  // (measurePr: the builds' digests equal or the run is red, and the line says them)
+  const builds = (d0, d1) => fakeVm({ fetch: (name) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, jobs: [{ name: "node-tests.0", ok: true, seconds: 5 }, { name: "node-tests.1+", ok: true, seconds: 5 }], engine: { ok: true, digest: name.endsWith("-0") ? d0 : d1 } })) });
+  const two = [{ jobs: ["node-tests.0"], runs: { "node-tests.0": 1 }, minutes: 30, weight: 14, engine: true }, { jobs: ["node-tests.1+"], runs: { "node-tests.1+": 1 }, minutes: 30, weight: 14, engine: true }];
+  const same = await C.measurePr(builds(D, D), { pr: 7, master: M, head: H, tree: T2, shards: two, repo: C.REPO, long: false, run: "7-r" });
+  ok(same.outcome === "green" && same.engine_digests.length === 2 && same.engine_digests.every((x) => x.digest === D && x.ok) && !("why" in same), "two shards that built the same engine: green, both digests on the line");
+  const diff = await C.measurePr(builds(D, "e".repeat(64)), { pr: 7, master: M, head: H, tree: T2, shards: two, repo: C.REPO, long: false, run: "7-r" });
+  ok(diff.outcome === "red" && diff.why === "engine_digest_mismatch" && diff.engine_digests.map((x) => x.digest[0]).join() === "d,e", "two different engines: red, engine_digest_mismatch, the digests on the line");
+  const G = await import("../ci/pretest/github.mjs");
+  ok(G.checkText(same).summary.includes(`- engine builds: 2 shards, one digest ${D.slice(0, 16)}`) && G.checkText(diff).summary.includes("(differ: red)"), "the check run's summary gives the builds' digests");
+  ok(G.checkText(same).title.includes("2 jobs"), "... and counts the units as jobs");
+
+  // (Codex round 1, the controller's side)
+  {
+    // #1: a unit beyond M's combinations (the PR shrank the matrix) passes, believed only for this shard's own combination units
+    const sh1 = { jobs: ["web-sync.0", "web-sync.1", "web-sync.2+", "other"], runs: { "web-sync.0": 1, "web-sync.1": 1, "web-sync.2+": 1, other: 1 } };
+    const b1 = (beyond) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, beyond, jobs: [{ name: "web-sync.0", ok: true, seconds: 1 }, { name: "web-sync.1", ok: true, seconds: 1 }] }));
+    const r1 = C.readResult(b1(["web-sync.2+"]), { tree: T2, shard: sh1 });
+    ok(r1.jobs["web-sync.2+"] === "pass" && r1.jobs.other === "missing", `a shrunk matrix: the unit past M's combinations passes, a job not run is still missing (${JSON.stringify(r1.jobs)})`);
+    const r1b = C.readResult(b1(["other", "web-sync.9", "x.0"]), { tree: T2, shard: sh1 });
+    ok(r1b.jobs.other === "missing" && r1b.jobs["web-sync.2+"] === "missing", "... beyond is believed only for this shard's own combination units, never a whole job");
+    // backlog: a digest that isn't a string of 64 hex is no build; a build asked for and not reported leaves the engine units missing
+    const eb = (engine) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, jobs: [{ name: "node-tests.0", ok: true, seconds: 5 }], ...(engine === undefined ? {} : { engine }) }));
+    ok(C.readResult(eb({ ok: true, digest: ["f".repeat(64)] }), { tree: T2, shard: ushard }).engine.ok === false, "a digest that's an array, not a string, is no build");
+    const none = C.readResult(eb(undefined), { tree: T2, shard: ushard });
+    ok(none.engine.ok === false && none.jobs["node-tests.0"] === "missing", "a build asked for and not reported: its engine units are missing (red), never green");
+    // #8: two different successful builds are red even with a shard lost to infra; the summary agrees
+    const three = [...two, { jobs: ["x"], runs: { x: 1 }, minutes: 30, weight: 1 }];
+    const pre = fakeVm({ exec: (name) => (name.includes("-2") ? { code: null, preempted: true } : { code: 0 }), fetch: (name) => Buffer.from(JSON.stringify({ v: 1, tree: T2, error: null, failed: false, jobs: [{ name: "node-tests.0", ok: true, seconds: 5 }, { name: "node-tests.1+", ok: true, seconds: 5 }], engine: { ok: true, digest: name.endsWith("-0") ? D : "e".repeat(64) } })) });
+    const l8 = await C.measurePr(pre, { pr: 7, master: M, head: H, tree: T2, shards: three, repo: C.REPO, long: false, run: "7-r" });
+    ok(l8.outcome === "red" && l8.why === "engine_digest_mismatch", `two different engines are red even when another shard is lost to infra (${l8.outcome})`);
+    ok(G.checkText(l8).summary.includes("- outcome: red") && G.checkText(l8).summary.includes("(differ: red)"), "... and the summary's outcome and digest line agree");
+    // backlog: digests sharing their first 16 hex digits are still two
+    const pfx = { ...same, engine_digests: [{ shard: 0, ok: true, digest: "f".repeat(16) + "a".repeat(48) }, { shard: 1, ok: true, digest: "f".repeat(16) + "b".repeat(48) }] };
+    ok(!G.checkText(pfx).summary.includes("one digest") && G.checkText(pfx).summary.includes("(differ: red)"), "the summary compares digests whole: a shared 16-digit prefix is still two engines");
+    // #7: a train's shards get the 60-minute alarm too
+    const Tr = await import("../ci/pretest/train.mjs");
+    ok(/alarm: C\.shardAlarm\(log, `train \$\{id\}`\)/.test(readFileSync(join(root, "ci", "pretest", "train.mjs"), "utf8")), "a train's measurement sets the shard alarm, as a PR's does");
+    const said = [];
+    C.shardAlarm((l) => said.push(l), "train t1")(3, { jobs: ["a", "b"], weight: 12.5, engine: true });
+    ok(said[0] === "train t1: shard 3 still running at 60 min (2 jobs, weight 12.5 GitHub-min, engine build): a b", `the alarm's line names the run, shard, jobs and weight (${said[0]})`);
+    // #9: the duration window is filled from later pages past an unreadable run, or nothing is written
+    const D9 = await import("./pretest-durations.mjs");
+    const all = Array.from({ length: 101 }, (_, i) => ({ id: 1000 - i, created_at: `2026-12-07T${String(i % 24).padStart(2, "0")}:00:00Z` }));
+    const w9 = D9.readWindow({ list: (page) => all.slice((page - 1) * 100, page * 100), jobs: (id) => { if (id === 1000) throw new Error("502"); return []; }, window: 100 });
+    ok(w9.runs.length === 100 && JSON.stringify(w9.unread) === "[1000]" && w9.runs.at(-1).id === 900, `a window of 100 with the newest run unreadable is filled from page 2 (${w9.runs.length} runs, unread ${w9.unread})`);
+    // (Codex round 2 #3: a new success between page reads shifts run 901 onto page 2: it's counted once, 900 still read)
+    const shifted = [{ id: 1001, created_at: "2026-12-08T00:00:00Z" }, ...all];
+    const w9s = D9.readWindow({ list: (page) => (page === 1 ? all.slice(0, 100) : shifted.slice(100, 200)), jobs: (id) => { if (id === 1000) throw new Error("502"); return []; }, window: 100 });
+    ok(w9s.runs.length === 100 && new Set(w9s.runs.map((r) => r.id)).size === 100 && w9s.runs.some((r) => r.id === 900) && w9s.runs.filter((r) => r.id === 901).length === 1,
+      `pages that overlap (the list shifted between reads) count each run once: 100 distinct, 900 included (${new Set(w9s.runs.map((r) => r.id)).size} distinct)`);
+    const short = D9.readWindow({ list: (page) => (page === 1 ? all.slice(0, 40) : []), jobs: (id) => { if (id % 2) throw new Error("502"); return []; }, window: 40 });
+    ok(short.runs.length < 40, "... and one GitHub can't fill comes back short, which the script refuses to write");
+    ok(readFileSync(join(root, "scripts", "pretest-durations.mjs"), "utf8").split("\n").some((l) => l.includes("if (runs.length < window)") && l.includes("process.exit(1)")), "the script exits 1, writing nothing, when the window comes back short");
+  }
+
+  // (the soft alarm: at ALARM_MIN, once for each shard still at work, never for one done)
+  {
+    let fire = null, cleared = false;
+    const timer = (f, ms) => { fire = { f, ms }; return { unref() {} }; };
+    const saw = [];
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const slow = fakeVm({ exec: async (name) => { if (name.endsWith("-1")) await gate; return { code: 0 }; }, fetch: () => greenResult });
+    const p = C.measurePr(slow, { pr: 7, master: M, head: H, tree: T, shards: [shard, { ...shard }], repo: C.REPO, long: false, run: "7-r", alarm: (i, s) => saw.push(i), timer });
+    await new Promise((r) => setTimeout(r, 20));
+    ok(fire && fire.ms === C.ALARM_MIN * 60_000 && C.ALARM_MIN === 60, "the alarm is set for 60 minutes after the run's start");
+    fire.f();
+    release();
+    const line = await p;
+    ok(JSON.stringify(saw) === "[1]" && line.outcome === "green", `... and names only the shard still at work (${saw.join()})`);
+  }
+
+  // (the worker end to end: units through ci-local's job#i, and its own engine build with the digest)
+  const d9 = mkdtempSync(join(tmpdir(), "pretest-units-"));
+  try {
+    const o = join(d9, "origin");
+    mkdirSync(join(o, "scripts"), { recursive: true });
+    mkdirSync(join(o, ".github", "workflows"), { recursive: true });
+    copyFileSync(join(root, "scripts", "ci-local.py"), join(o, "scripts", "ci-local.py"));
+    writeFileSync(join(o, "scripts", "wasm-fetch.mjs"), "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('wasm', { recursive: true });\nwriteFileSync('wasm/sagebrush-engine.wasm', 'pinned');\n");
+    // (the build: a partial one writes a module and fails; a hanging one leaves a helper that would write a marker later)
+    writeFileSync(join(o, "scripts", "build-engine.mjs"), [
+      "import { writeFileSync } from 'node:fs';", "import { spawn } from 'node:child_process';",
+      "if (process.env.PRETEST_BUILD_FAIL) { writeFileSync('wasm/sagebrush-engine.wasm', 'partial'); process.exit(4); }",
+      "if (process.env.PRETEST_BUILD_HANG) { spawn(process.execPath, ['-e', `setTimeout(() => require('fs').writeFileSync(${JSON.stringify(process.env.PRETEST_BUILD_HANG)}, 'late'), 3000)`], { stdio: 'ignore' }); setInterval(() => {}, 1000); }",
+      "else writeFileSync('wasm/sagebrush-engine.wasm', 'built from M');", ""].join("\n"));
+    writeFileSync(join(o, "scripts", "check-fresh-wasm.mjs"), "process.exit(0);\n");
+    writeFileSync(join(o, ".github", "workflows", "ci.yml"),
+      "name: t\non: push\njobs:\n  node-tests:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    strategy:\n      matrix:\n        k: [a, b, c]\n    steps:\n      - env:\n          ENGINE_FULL: \"false\"\n        run: test \"$ENGINE_FULL\" = true && grep -qx 'built from M' wasm/sagebrush-engine.wasm && test -f wasm/fixtures/f.txt && test -f wasm/cache/warm.bin && echo ${{ matrix.k }} >> ran.txt\n  other:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 2\n    steps:\n      - run: grep -qx pinned wasm/sagebrush-engine.wasm && test -f wasm/fixtures/f.txt && test -f wasm/cache/warm.bin\n");
+    // (wasm/ as the repository has it: a tracked fixture in a directory of its own, and an ignored warm cache, neither of
+    //  which any restore may touch: Codex round 2)
+    mkdirSync(join(o, "wasm", "fixtures"), { recursive: true });
+    writeFileSync(join(o, "wasm", "fixtures", "f.txt"), "fixture\n");
+    writeFileSync(join(o, ".gitignore"), "wasm/*.wasm\nwasm/cache/\nran.txt\n");
+    git(o, "init", "-q", "-b", "master");
+    git(o, "add", ".");
+    git(o, "commit", "-q", "-m", "base");
+    const mm = git(o, "rev-parse", "HEAD");
+    const env9 = join(d9, "env.json");
+    writeFileSync(env9, JSON.stringify({}));
+    const go = (extra = {}, jobs = "node-tests.0,node-tests.1+,other", flag = ["--engine-build"]) => {
+      const repo = join(d9, `repo-${Math.random().toString(36).slice(2)}`);
+      git(d9, "clone", "-q", o, repo);
+      mkdirSync(join(repo, "wasm", "cache"), { recursive: true });
+      writeFileSync(join(repo, "wasm", "cache", "warm.bin"), "warm");
+      const out = join(d9, `r-${Math.random().toString(36).slice(2)}.json`);
+      spawnSync("node", [workerPath, "--repo", o, "--master", mm, "--head", mm, "--tree", git(o, "rev-parse", "HEAD^{tree}"), "--jobs", jobs, "--out", out, "--dir", repo, "--env", env9, ...flag],
+        { encoding: "utf8", env: { ...process.env, ...extra }, timeout: 120_000 });
+      // (a worker that didn't finish within 2 minutes, a process of its build holding its output open, has no result)
+      return { r: existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : { jobs: [] }, repo };
+    };
+    const { r: w9, repo: rp } = go();
+    const names = w9.jobs.map((j) => j.name);
+    ok(w9.error === null && names.filter((n) => n === "node-tests.0").length === 1 && names.filter((n) => n === "node-tests.1+").length === 2 && names.includes("other") && w9.jobs.every((j) => j.ok),
+      `the worker runs units as ci-local's job#i (its combinations 1 and 2 under node-tests.1+), the engine jobs against the engine it built with ENGINE_FULL true (Codex #3), the other job against the pins (${names.join(" ")})`);
+    ok(w9.engine?.ok === true && w9.engine.digest === W.modulesDigest(join(rp, "wasm")) && /^[0-9a-f]{64}$/.test(w9.engine.digest), "... and records its build's digest, the modules' own");
+    const rd = C.readResult(Buffer.from(JSON.stringify(w9)), { tree: w9.tree, shard: { jobs: ["node-tests.0", "node-tests.1+", "other"], runs: { "node-tests.0": 1, "node-tests.1+": 1, other: 1 }, engine: true } });
+    ok(rd.ok && Object.values(rd.jobs).every((x) => x === "pass") && rd.engine.ok, "... which the controller reads unit by unit");
+    const { r: f9, repo: fr } = go({ PRETEST_BUILD_FAIL: "1" });
+    ok(f9.engine?.ok === false && f9.engine.digest === null && !f9.jobs.some((j) => j.name.startsWith("node-tests")) && f9.jobs.some((j) => j.name === "other" && j.ok),
+      "a failed build runs none of the shard's engine-testing jobs (missing: red), the rest still run");
+    ok(readFileSync(join(fr, "wasm", "sagebrush-engine.wasm"), "utf8") === "pinned", "... and a partial build's module is put back to the pin: the other job saw the pin, not the partial build (Codex #4)");
+    const marker = join(d9, "late-marker");
+    const t0 = Date.now();
+    const { r: h9 } = go({ PRETEST_BUILD_HANG: marker, PRETEST_BUILD_MS: "1500" });
+    await new Promise((r) => setTimeout(r, 4000));
+    ok(h9.engine?.ok === false && Date.now() - t0 < 30_000 && !existsSync(marker) && h9.jobs.some((j) => j.name === "other" && j.ok),
+      "a build past its bound is stopped with every process it started: its helper never writes its marker (Codex #5), and the other job still runs");
+    // (Codex round 2 #1: restoreDir puts back only the top level's own files, with their modes; directories untouched)
+    {
+      const rd = join(d9, "restore");
+      mkdirSync(join(rd, "fixtures"), { recursive: true });
+      mkdirSync(join(rd, "cache"), { recursive: true });
+      writeFileSync(join(rd, "fixtures", "f.txt"), "fixture");
+      writeFileSync(join(rd, "cache", "warm.bin"), "warm");
+      writeFileSync(join(rd, "a.wasm"), "pin", { mode: 0o755 });
+      const snap = W.snapshotDir(rd);
+      writeFileSync(join(rd, "a.wasm"), "built");
+      writeFileSync(join(rd, "b.wasm"), "added");
+      W.restoreDir(rd, snap);
+      ok(readFileSync(join(rd, "a.wasm"), "utf8") === "pin" && (statSync(join(rd, "a.wasm")).mode & 0o777) === 0o755 && !existsSync(join(rd, "b.wasm"))
+        && readFileSync(join(rd, "fixtures", "f.txt"), "utf8") === "fixture" && readFileSync(join(rd, "cache", "warm.bin"), "utf8") === "warm",
+        "restoreDir puts the top level's files back with their modes, removes one added, and never touches a directory (a tracked fixture, a warm cache)");
+    }
+    // (Codex round 2 #2: a first ci-local run that ends with a process it couldn't reap stops the shard: no engine run)
+    {
+      const o2 = join(d9, "origin-unresolved");
+      mkdirSync(join(o2, "scripts"), { recursive: true });
+      copyFileSync(join(o, "scripts", "wasm-fetch.mjs"), join(o2, "scripts", "wasm-fetch.mjs"));
+      copyFileSync(join(o, "scripts", "build-engine.mjs"), join(o2, "scripts", "build-engine.mjs"));
+      copyFileSync(join(o, "scripts", "check-fresh-wasm.mjs"), join(o2, "scripts", "check-fresh-wasm.mjs"));
+      // (a stand-in ci-local: the plan, and a run that reports its job done but a process unresolved, noting each call)
+      writeFileSync(join(o2, "scripts", "ci-local.py"), [
+        "import json, sys",
+        "a = sys.argv[1:]",
+        "if '--list-json' in a:",
+        "    print(json.dumps({'jobs': [{'name': 'other', 'runs': 1, 'timeout_minutes': 2}, {'name': 'node-tests', 'runs': 1, 'timeout_minutes': 2}], 'skipped': [], 'units': True})); sys.exit(0)",
+        "only = a[a.index('--only') + 1]",
+        "open('calls.txt', 'a').write(only + '\\n')",
+        "rep = a[a.index('--report-json') + 1]",
+        "json.dump({'v': 1, 'failed': True, 'unresolved': 'pid 4242 left running', 'jobs': [{'name': n, 'ok': True, 'seconds': 1} for n in only.split(',')]}, open(rep, 'w'))",
+        "sys.exit(1)", ""].join("\n"));
+      writeFileSync(join(o2, ".gitignore"), "wasm/\ncalls.txt\n");
+      git(o2, "init", "-q", "-b", "master");
+      git(o2, "add", ".");
+      git(o2, "commit", "-q", "-m", "base");
+      const m2 = git(o2, "rev-parse", "HEAD");
+      const repo2 = join(d9, "repo-unresolved");
+      git(d9, "clone", "-q", o2, repo2);
+      const out2 = join(d9, "r-unresolved.json");
+      spawnSync("node", [workerPath, "--repo", o2, "--master", m2, "--head", m2, "--tree", git(o2, "rev-parse", "HEAD^{tree}"), "--jobs", "other,node-tests", "--out", out2, "--dir", repo2, "--env", env9, "--engine-build"], { encoding: "utf8", timeout: 120_000 });
+      const u2 = JSON.parse(readFileSync(out2, "utf8"));
+      ok(readFileSync(join(repo2, "calls.txt"), "utf8") === "other\n" && u2.unresolved === "pid 4242 left running" && !u2.jobs.some((j) => j.name === "node-tests"),
+        `a first run that left a process unresolved stops the shard: the engine jobs' run never starts (calls ${JSON.stringify(readFileSync(join(repo2, "calls.txt"), "utf8"))})`);
+    }
+    // (Codex #1: a unit past M's combinations (the PR shrank the matrix) is beyond, not run)
+    const { r: s9 } = go({}, "node-tests.0,node-tests.1,node-tests.3+,other");
+    ok(JSON.stringify(s9.beyond) === '["node-tests.3+"]' && !s9.jobs.some((j) => j.name === "node-tests.3+"), `a unit past M's own combinations is beyond: nothing of it runs (${JSON.stringify(s9.beyond)})`);
+    // (a failing job's tail comes back with the result, its lines redacted)
+    const { r: tl } = go({ PRETEST_BUILD_FAIL: "1" }, "other", []);
+    ok(tl.job_tails === undefined, "a passing job has no tail");
+    const { r: n9 } = go({}, "node-tests.0", []);
+    ok(!readdirSync(d9).some((f) => f.endsWith(".ci-local-tails.json")), "the tailer's unredacted file is removed as soon as worker-run reads it");
+    ok(n9.job_tails && Array.isArray(n9.job_tails["node-tests.0"]) && n9.job_tails["node-tests.0"].some((l) => l.startsWith("--- node-tests")), `a failing job's tail comes back under its unit, from its own section (${JSON.stringify(n9.job_tails).slice(0, 120)})`);
+    ok(!("engine" in n9) && n9.jobs.length === 1 && n9.jobs[0].ok === false, "without --engine-build, no build: the pinned engine (its test fails here)");
+  } finally {
+    rmSync(d9, { recursive: true, force: true });
+  }
 }
 
 console.log(failures ? `${failures} failed` : "all passed");
