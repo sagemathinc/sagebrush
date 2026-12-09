@@ -139,17 +139,29 @@ async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
   // (until the server has the fleet and this browser keeps its key, leaving the page loses the entry and the code: the
   //  browser asks first (the Codex review, #2; the code is never stored, G4))
   pending = true;
-  const outcome = await sendGenesis(s, f, made.entry);
+  const { outcome, reauth } = await sendGenesis(s, made.entry);
   if (outcome === "ok") {
     try { await made.commit(); } catch (e) { pending = false; say(`Not created: ${msg(e)}`); return; }
     pending = false;
     return showRecovery(made.recoveryCode);
   }
-  if (outcome === "refused") { pending = false; return; }
+  if (outcome === "refused") { pending = false; if (reauth) app.append(reauthLink("")); return; }
   const again = el("button", "Try again");
   app.append(again);
+  // (a sign-in to renew while the server may hold this fleet: in a new tab, so this page keeps the entry and the code)
+  let renew: HTMLElement | null = null;
+  if (reauth) {
+    renew = el("p", "Your sign-in needs renewing. ");
+    const a = el("a", "Sign in again (in a new tab), then click Try again");
+    a.href = "/auth/login?return=%2Ffleet%2F&reauth=1";
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    renew.append(a);
+    app.append(renew);
+  }
   again.onclick = async () => {
     again.remove();
+    renew?.remove();
     say("Sending your fleet again…");
     // (the session as it is now: a renewed sign-in is named in the headers; another account's sends nothing)
     let now: Session | null = null;
@@ -159,28 +171,40 @@ async function finishCreate(s: Session, f: Fleet, made: NewFleet) {
   };
 }
 
-/** POST the genesis: "ok" once the server has it; "refused" when it never will (it holds another fleet under the id,
- * or refuses the entry); "retry" when it may yet (no answer, a server error, the session changed). On a conflict, the
- * server's genesis is read and taken as ours only when it is byte for byte the entry this page made (the security
- * review's (1b)): nothing is kept here yet, so it is compared with the entry itself, and nothing is reset. */
-async function sendGenesis(s: Session, f: Fleet, entry: Uint8Array): Promise<"ok" | "refused" | "retry"> {
+/** What the server's chain says of this page's genesis: "ours" (its first entry is byte for byte the entry), "other"
+ * (another genesis under the id), "none" (no chain for this account), or "unknown" (it couldn't be read). */
+async function serverGenesis(entry: Uint8Array): Promise<"ours" | "other" | "none" | "unknown"> {
+  try {
+    const g = await fetch("/api/fleet/v1/chain", { credentials: "same-origin", cache: "no-store" });
+    if (g.status === 404) return "none";
+    if (!g.ok) return "unknown";
+    const first = (fleetCore().parseChainPage(new Uint8Array(await g.arrayBuffer()), -1) as { entries: Uint8Array[] }).entries[0];
+    if (!first) return "none";
+    return first.length === entry.length && first.every((b, i) => b === entry[i]) ? "ours" : "other";
+  } catch { return "unknown"; }
+}
+
+/** POST the genesis: "ok" once the server has it; "refused" when it never will; "retry" when it may yet. Any answer
+ * but 200 is checked against the server's chain first: an earlier send may have been applied with its answer lost, and
+ * a later send of the same entry can then be refused for other reasons (a 409, or stale_auth once the sign-in it names
+ * has run out or been renewed: the service checks the sign-in before it compares the genesis). So the server's genesis
+ * byte for byte this page's entry is "ok", whatever the answer (the security review's (1b); the final review). Only a
+ * chain that is readably absent or another fleet's lets the answer stand; an unreadable one keeps "Try again", and the
+ * entry is never dropped while the server may hold it. `reauth`: the answer names a sign-in to renew. */
+async function sendGenesis(s: Session, entry: Uint8Array): Promise<{ outcome: "ok" | "refused" | "retry"; reauth: boolean }> {
   let r: { status: number; error: string | null };
-  try { r = await post("/api/fleet/v1/chain", s, new Uint8Array(entry)); } catch (e) { say(`Not created yet: Sagebrush didn't answer (${msg(e)}).`); return "retry"; }
-  if (r.status === 200) return "ok";
-  if (r.status === 409 && r.error !== "session_changed") {
-    let theirs: Uint8Array | undefined;
-    try {
-      const g = await fetch("/api/fleet/v1/chain", { credentials: "same-origin", cache: "no-store" });
-      if (!g.ok) throw new Error(String(g.status));
-      theirs = (fleetCore().parseChainPage(new Uint8Array(await g.arrayBuffer()), -1) as { entries: Uint8Array[] }).entries[0];
-    } catch (e) { say(`Not created yet: the fleet's chain couldn't be read (${msg(e)}).`); return "retry"; }
-    if (theirs && theirs.length === entry.length && theirs.every((b, i) => b === entry[i])) return "ok";
-    say("Not created: the server holds another fleet under this id. Reset this browser's unfinished fleet, then try again.");
-    return "refused";
-  }
-  if (r.status >= 500 || r.status === 408 || r.status === 429 || r.error === "session_changed") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}.`); return "retry"; }
+  try { r = await post("/api/fleet/v1/chain", s, new Uint8Array(entry)); } catch (e) { say(`Not created yet: Sagebrush didn't answer (${msg(e)}).`); return { outcome: "retry", reauth: false }; }
+  if (r.status === 200) return { outcome: "ok", reauth: false };
+  const reauth = r.error === "stale_auth" || r.error === "session_changed";
+  const held = await serverGenesis(entry);
+  if (held === "ours") return { outcome: "ok", reauth: false };
+  if (held === "other") { say("Not created: the server holds another fleet under this id. Nothing was kept in this browser: reload the page to create your fleet again."); return { outcome: "refused", reauth: false }; }
+  if (held === "unknown") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}, and your fleet's chain couldn't be read to check it.`); return { outcome: "retry", reauth }; }
+  // (the server holds no chain for this account: the answer stands, and nothing of this fleet is anywhere)
+  if (r.status >= 500 || r.status === 408 || r.status === 429 || r.status === 409 || r.error === "session_changed") { say(`Not created yet: Sagebrush answered ${r.error ?? r.status}.`); return { outcome: "retry", reauth }; }
+  if (r.error === "stale_auth") { say("Not created: the sign-in this fleet was made with has run out. Sign in again, then create your fleet."); return { outcome: "refused", reauth: true }; }
   say(`Not created: the server refused the fleet (${r.error ?? r.status}).`);
-  return "refused";
+  return { outcome: "refused", reauth: false };
 }
 
 /** This browser holds a key or a pin for a fleet this account doesn't have (GET /fleet is 404). The reset is offered
