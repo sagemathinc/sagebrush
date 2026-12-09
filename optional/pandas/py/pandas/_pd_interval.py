@@ -231,9 +231,10 @@ class IntervalIndex(Index):
     @property
     def is_overlapping(self):
         # (in order of (left, right), missing ones left out, an interval overlaps another only if it overlaps the
-        # next; ends that meet overlap when both are closed, so only for closed='both')
-        e = sorted((a, b) for a, b in self._pd_ends() if a == a)
+        # next; ends that meet overlap when both are closed, so only for closed='both'; unless closed='both', an
+        # interval with left == right is empty and overlaps nothing, so it is left out too)
         both = self._pd_closed == "both"
+        e = sorted((a, b) for a, b in self._pd_ends() if a == a and (both or a != b))
         return any(e[i + 1][0] <= e[i][1] if both else e[i + 1][0] < e[i][1] for i in range(len(e) - 1))
 
     @property

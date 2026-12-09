@@ -102,6 +102,10 @@ case("intervalindex-predicates-reversed", lambda: preds(pd.qcut(data, 4).categor
 case("intervalindex-predicates-step", lambda: preds(pd.qcut(data, 4).categories[3::-2]))
 case("intervalindex-predicates-one", lambda: preds(pd.qcut(data, 4).categories[:1]))
 case("intervalindex-predicates-empty", lambda: preds(pd.qcut(data, 4).categories[:0]))
+# (repeated intervals, by Series.take: overlapping, and neither non-overlapping nor monotonic once out of order)
+taken = lambda pos: pd.Series(range(4), index=pd.qcut(data, 4).categories).take(pos).index
+case("intervalindex-predicates-take-dup", lambda: (type(taken([0, 0])).__name__,) + preds(taken([0, 0])))
+case("intervalindex-predicates-take-mixed", lambda: preds(taken([1, 0, 1])))
 case("intervalindex-predicates-types", lambda: [type(v).__name__ for v in preds(pd.qcut(data, 4).categories)])
 case("intervaldtype", lambda: pd.qcut(data, 4).categories.dtype)
 case("intervaldtype-str", lambda: str(pd.qcut(data, 4).categories.dtype))
