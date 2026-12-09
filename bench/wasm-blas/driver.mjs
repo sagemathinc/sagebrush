@@ -48,6 +48,17 @@ function killNamingProfile(dir, skip = []) {
     } catch {}
   }
 }
+// The scan, repeated: every 50 ms for 300 ms (7 scans). One scan can miss a process: while a process execs, its
+// /proc/PID/cmdline reads empty (the new image's arguments aren't set up yet; on this kernel about 1 read in 4 of a
+// process re-execing in a loop). A crash handler that has already left G by setsid and is exec'ing at that moment
+// names no profile to a single scan and outlives it (Dec 9, CI on a 4-vCPU runner: the stand-in's crash handler
+// was still alive 8 s after a handled SIGINT). An exec takes milliseconds, so a later scan sees its arguments.
+function killNamingProfileRepeated(dir, skip = []) {
+  for (let i = 0; i < 7; i++) {
+    if (i) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    killNamingProfile(dir, skip);
+  }
+}
 //   node driver.mjs --kill-naming DIR SKIP_PID   (the watchdog's scan)
 //   node driver.mjs --classify DIR < CMDLINE      (the same test, pure: prints "names" or "spares", sends no signal)
 if (process.argv[2] === "--kill-naming" || process.argv[2] === "--classify") {
@@ -55,7 +66,7 @@ if (process.argv[2] === "--kill-naming" || process.argv[2] === "--classify") {
   // (only ever a profile dir this driver makes: an absolute .../sbwr-udd-XXXXXX path)
   if (!/^\/.*\/sbwr-udd-[^/]+$/.test(dir ?? "")) process.exit(2);
   if (process.argv[2] === "--classify") console.log(cmdlineNamesProfile(readFileSync(0, "utf8"), dir) ? "names" : "spares");
-  else killNamingProfile(dir, [Number(skip)]);
+  else killNamingProfileRepeated(dir, [Number(skip)]);
   process.exit(0);
 }
 
@@ -82,11 +93,10 @@ const cleanup = () => {
   cleaned = true;
   // (the watchdog is G's leader: -chrome.pid is all of G (watchdog, Chrome and every Chrome child); none before the spawn)
   if (chrome) try { process.kill(-chrome.pid, "SIGKILL"); } catch {}
-  killNamingProfile(udd);
-  // (synchronous, so signal handlers get it too: give the killed processes 300 ms to be gone, then remove the
-  // profile; once before as well, in case the wait is cut short)
+  // (synchronous, so signal handlers get it too: the profile removed once first, in case the scans are cut short;
+  // the scans, repeated over 300 ms, also give the killed processes time to be gone; then the profile again)
   try { rmSync(udd, { recursive: true, force: true }); } catch {}
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
+  killNamingProfileRepeated(udd);
   try { rmSync(udd, { recursive: true, force: true }); } catch {}
 };
 process.on("exit", cleanup);

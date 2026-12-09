@@ -10,14 +10,20 @@ import { join } from "node:path";
 // Nov 4, a Chrome tree outlived its killed driver on VM1). A stand-in Chrome records its own pid, a child's (the
 // "renderer") and that of a crash-handler stand-in that, like chrome_crashpad_handler, daemonizes into a session
 // of its own with the profile dir in its arguments; then it waits. With FAKE_PORT=1 it announces a DevTools port
-// that refuses connections, so the driver takes its error path at once.
+// that refuses connections, so the driver takes its error path at once. With FAKE_LATE=1 the crash handler, out of
+// the group already, names the profile only 50 ms later: a stand-in, stretched, for the moment an exec leaves
+// /proc/PID/cmdline empty (Dec 9 CI: a crash handler that outlived a handled SIGINT); one scan misses it.
 const ROOT = join(__dirname, "..", "..");
 const DRIVER = join(ROOT, "bench/wasm-blas/driver.mjs");
 const FAKE = `#!/bin/sh
 for a in "$@"; do case "$a" in --user-data-dir=*) U="\${a#--user-data-dir=}";; esac; done
 sleep 1000 &
 echo $! > "$FAKE_DIR/renderer.pid"
-setsid sh -c 'while :; do sleep 0.2; done' crashpad "--database=$U/Crash Reports" < /dev/null > /dev/null 2>&1 &
+if [ "$FAKE_LATE" = 1 ]; then
+  U="$U" setsid sh -c 'sleep 0.05; exec sh -c "while :; do sleep 0.2; done" crashpad "--database=$U/Crash Reports"' < /dev/null > /dev/null 2>&1 &
+else
+  setsid sh -c 'while :; do sleep 0.2; done' crashpad "--database=$U/Crash Reports" < /dev/null > /dev/null 2>&1 &
+fi
 echo $! > "$FAKE_DIR/crashpad.pid"
 printf '%s' "$U" > "$FAKE_DIR/profile.path"
 echo $$ > "$FAKE_DIR/chrome.pid"
@@ -82,6 +88,14 @@ test("wasm-blas driver: the error path leaves no Chrome and no profile", { skip:
 for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const) {
   test(`wasm-blas driver: ${sig} leaves no Chrome and no profile`, { skip: !supported }, async () => {
     assert.equal((await run(sig)).exit, code);
+  });
+}
+
+// (a crash handler that names the profile only after the driver's first scan, as one mid-exec does: the scans,
+// repeated over 300 ms, still find it; one scan, as before Dec 9, left it running, every time)
+for (const ending of ["SIGINT", "SIGKILL"] as const) {
+  test(`wasm-blas driver: ${ending}, a crash handler mid-exec (naming the profile only later) is still killed`, { skip: !supported }, async () => {
+    assert.equal((await run(ending, { FAKE_LATE: "1" })).exit, ending === "SIGINT" ? 130 : "SIGKILL");
   });
 }
 
