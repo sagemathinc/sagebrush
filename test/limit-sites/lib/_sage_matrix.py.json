@@ -363,6 +363,21 @@
   "owner": "matrices (constructor allocation)",
   "reason": "row-reading helpers' limit parameters, docstrings and a machine-size check, not caps"
  },
+ "lib/_sage_matrix.py :: _qq_engine_product :: def _qq_engine_product(M, rows, work, threshold, other_base): #0": {
+  "class": "none",
+  "owner": "sage layer (QQ product engine route)",
+  "reason": "the QQ product's engine route: below its multiply-add threshold, or past its size bound, the product is taken entry by entry as before; refuses nothing"
+ },
+ "lib/_sage_matrix.py :: _qq_engine_product :: if work < threshold or M._base not in (sa.QQ, sa.ZZ) or other_base not in (sa.QQ, sa.ZZ, None): #0": {
+  "class": "none",
+  "owner": "sage layer (QQ product engine route)",
+  "reason": "the QQ product's engine route: below its multiply-add threshold, or past its size bound, the product is taken entry by entry as before; refuses nothing"
+ },
+ "lib/_sage_matrix.py :: _qq_engine_product :: the product has at least `threshold` multiply-adds and its text fits a #0": {
+  "class": "none",
+  "owner": "sage layer (QQ product engine route)",
+  "reason": "the QQ product's engine route: below its multiply-add threshold, or past its size bound, the product is taken entry by entry as before; refuses nothing"
+ },
  "lib/_sage_matrix.py :: _read_key :: raise OverflowError(\"Python int too large to convert to C long\") #0": {
   "class": "none",
   "owner": "sage",
