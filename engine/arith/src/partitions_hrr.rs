@@ -734,8 +734,10 @@ pub fn peak_bytes(n: u64) -> Option<u64> {
     bits.checked_div(8)?.checked_mul(PEAK_PER_BYTE)?.checked_add(nn.checked_mul(4)?)?.checked_add(PEAK_SLACK)
 }
 
-/// The peak's factor on the first term's bytes, and its fixed part.
-const PEAK_PER_BYTE: u64 = 48;
+/// The peak's factor on the first term's bytes, and its fixed part: measured
+/// at most 36 below the NTT's sizes (n = 10^9) and 141 above (n = 2.5e10;
+/// its transforms' buffers), so 192.
+const PEAK_PER_BYTE: u64 = 192;
 const PEAK_SLACK: u64 = 256 << 10;
 
 /// p(n) for N_MIN <= n <= N_MAX, certified.  Polls Stop between terms.
