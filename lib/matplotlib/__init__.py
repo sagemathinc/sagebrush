@@ -281,11 +281,14 @@ def _v_titleloc(key, v):
     # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as that
     # location's own str, whatever the value's __str__ says; ported from Matplotlib 3.11.1's rcsetup
     # ValidateInStrings, matplotlib License; its dict lookup refuses an unhashable value, a list or an array, with
-    # TypeError before any comparison)
-    v in _TITLELOCS
-    for loc in _TITLELOCS:
-        if v == loc:
-            return loc
+    # TypeError before any comparison; a ValueError there, a writable memoryview's, is that key's, as any)
+    try:
+        v in _TITLELOCS
+        for loc in _TITLELOCS:
+            if v == loc:
+                return loc
+    except ValueError as e:
+        _bad(key, str(e))
     _bad(key, "%r is not a valid value for %s; supported values are ['left', 'center', 'right']" % (v, key))
 
 

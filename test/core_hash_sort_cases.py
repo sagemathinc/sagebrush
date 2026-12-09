@@ -755,3 +755,23 @@ class DescriptorNext:
 
 
 show("sorted(an iterator whose __next__ is a descriptor)", lambda: sorted(DescriptorNext()))
+
+
+# a slice's hash is its start, stop and step's (an unhashable one a TypeError); a read-only memoryview's hashes its
+# exporter first (a bytearray's view unhashable), a released one refused before a writable one
+def msg(f):
+    try:
+        return repr(f())
+    except BaseException as e:
+        return "!! %s: %s" % (type(e).__name__, e)
+
+
+rmv = memoryview(bytearray(b"r"))
+rmv.release()
+for label, v in (("slice(1, 2, 3)", slice(1, 2, 3)), ("slice(0, -1, 2.5)", slice(0, -1, 2.5)),
+                 ("slice([], 2)", slice([], 2)), ("slice(1, {})", slice(1, {})), ("slice(1, 2, [])", slice(1, 2, [])),
+                 ("read-only view of a bytearray", memoryview(bytearray(b"r")).toreadonly()),
+                 ("released writable view", rmv)):
+    print("hash(%s) | %s | in {} %s" % (label, msg(lambda: hash(v)), msg(lambda: v in {})))
+print("hash(slice(1, 'a')) == hash(slice(1, 'a')) |", hash(slice(1, "a")) == hash(slice(1, "a")))
+print("hash(read-only view of bytes) == hash(bytes) |", hash(memoryview(b"rr").toreadonly()) == hash(b"rr"))

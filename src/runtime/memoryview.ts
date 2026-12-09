@@ -166,7 +166,10 @@ M("__ne__", (m: PyMemoryView, o: any) => {
   return r === NotImplemented ? r : !r;
 });
 M("__hash__", (m: PyMemoryView) => {
+  if (m.released) raise(T.ValueError, "operation forbidden on released memoryview object");
   if (!m.readonly) raise(T.ValueError, "cannot hash writable memoryview object");
+  // (the exporter hashed first, as CPython's memory_hash: a read-only view of a bytearray is unhashable as it is)
+  if (m.obj !== null && m.obj !== undefined) O.hashAny(m.obj);
   return O.hashAny(new PyBytes(m.bytes()));
 });
 M("__repr__", (m: PyMemoryView) => `<${m.released ? "released " : ""}memory at 0x${O.id(m).toString(16)}>`);

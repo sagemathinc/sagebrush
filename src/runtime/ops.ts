@@ -1782,8 +1782,13 @@ function hashTuple(a: any[]): number {
 // An element's hash as a 64-bit lane, exactly as CPython's: what tuples and frozensets mix
 const hashLane = (v: any): bigint => BigInt.asUintN(64, BigInt(hashExact(v)));
 const M64 = (1n << 64n) - 1n;
+// A slice's hash, as CPython 3.14's slice_hash: its start, stop and step mixed as a tuple's items, without the
+// length term (an unhashable one, slice([], 2)'s list, a TypeError)
+export function hashSliceOf(s: PySlice): any {
+  return normBig(hashTupleExact([s.start, s.stop, s.step], false));
+}
 // CPython's tuplehash (xxHash-based) on 64-bit lanes.
-function hashTupleExact(a: any[]): bigint {
+function hashTupleExact(a: any[], withLen = true): bigint {
   const P1 = 11400714785074694791n, P2 = 14029467366897019727n, P5 = 2870177450012600261n;
   let acc = P5;
   for (const v of a) {
@@ -1791,7 +1796,7 @@ function hashTupleExact(a: any[]): bigint {
     acc = ((acc << 31n) | (acc >> 33n)) & M64;
     acc = (acc * P1) & M64;
   }
-  acc = (acc + (BigInt(a.length) ^ (P5 ^ 3527539n))) & M64;
+  if (withLen) acc = (acc + (BigInt(a.length) ^ (P5 ^ 3527539n))) & M64;
   if (acc === M64) return 1546275796n;
   return BigInt.asIntN(64, acc);
 }
