@@ -276,7 +276,8 @@ done
 cd "$ROOT"
 
 # ---- env.sh: what `make test` and your shell source ----------------------------------------------------------------
-chrome=$(find "$T/chrome" -maxdepth 5 \( -path '*/opt/google/chrome/chrome' -o -path '*/chrome-linux*/chrome' -o -path '*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' \) -type f 2> /dev/null | sort | tail -1)
+# (no browser under $T: `make`'s bootstrap installs none)
+chrome=$( { find "$T/chrome" -maxdepth 5 \( -path '*/opt/google/chrome/chrome' -o -path '*/chrome-linux*/chrome' -o -path '*/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing' \) -type f 2> /dev/null || true; } | sort | tail -1)
 # (every value shell-quoted with %q: a tools directory or a browser path may hold spaces, as macOS's does)
 {
   echo "# written by scripts/bootstrap.sh: the pinned toolchains first on PATH"
