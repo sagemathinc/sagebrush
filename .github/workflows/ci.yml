@@ -174,7 +174,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - name: "limits census: every census-vocabulary site registered, the baseline the seed's (test/limit_sites.py --check)"
         env:
           # (the base the baseline may only shrink against: a push's first commit's parent, else the merge's first parent)
@@ -216,7 +216,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
         with:
           version: 11
@@ -339,6 +339,12 @@ jobs:
           show /proc/self/cgroup
           cg=$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)
           for f in memory.peak memory.max memory.events; do show "/sys/fs/cgroup${cg}/$f"; done
+          # (memory.peak counts page cache too: the build's and the tests' files. anon (the processes' own memory) and
+          # file (the cache, shmem included) are a snapshot as this step runs, not at the peak, so they show what the
+          # job holds at its end and don't say by themselves what made the peak; a test's own peak is its process's
+          # maxrss)
+          echo "== memory.stat anon, file (at this step, not at the peak; bytes)"
+          grep -E '^(anon|file) ' "/sys/fs/cgroup${cg}/memory.stat" 2>/dev/null || echo unavailable
           echo "== MemTotal"
           grep '^MemTotal:' /proc/meminfo || echo unavailable
           # (the CPU model: a shard's tests all run about 1.4x slower on some hosted runners than on others, 20+ min
@@ -374,7 +380,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install -r .github/requirements-ci.txt
@@ -426,7 +432,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
@@ -563,7 +569,7 @@ jobs:
       # kernel of the CLI built above, driven by nbclient; last in the job, so the Python it sets up is no other step's)
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - name: the notebook scorer (bench/notebooks/test_score.py)
         timeout-minutes: 5
         # (the browser level on the Chrome every web test in this job starts, google-chrome, not the runner image's
@@ -922,7 +928,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       # (the share dialog's part-2 shard, in the long tier, on a run that doesn't change sharing: nothing to build or run,
       # ci-paths web_share)
       - if: matrix.shard != 'share-dialog-2' || needs.changes.outputs.web_share == 'true'
@@ -1059,7 +1065,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the export
         shell: bash
@@ -1105,7 +1111,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: runner, workspace and board frame
         run: |
@@ -1162,7 +1168,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the lookalike report
         run: |
@@ -1208,7 +1214,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the workspace's sync operations, outbox, pins and old-sync detector
         run: |
@@ -1257,7 +1263,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the documents' sync
         run: |
@@ -1309,7 +1315,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       # (the agents chat's notebook and LaTeX artifacts, web/agents (the artifacts plan r2 + r2.1): the agents page built
       # (SAGEBRUSH_AGENTS=1) as the site builds it, with the LaTeX editor (on by default), and tested. The test serves
@@ -1362,7 +1368,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: interrupt matrix (CI set)
         timeout-minutes: 16
@@ -1555,7 +1561,7 @@ jobs:
         if: contains(matrix.groups, 'board-unit')
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       # (the latex group: the LaTeX editor's build with its page also on loopback hosts, which its page tests open;
       # every other group the site's build)
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
@@ -1689,7 +1695,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
       - name: conformance, then the catalog examples and coverage, on node, deno and bun
         run: |
@@ -1735,7 +1741,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1 mpmath==1.3.0
@@ -1798,7 +1804,7 @@ jobs:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install mpmath==1.3.0
@@ -2392,7 +2398,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
@@ -2447,7 +2453,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
@@ -2502,7 +2508,7 @@ jobs:
           allow-fresh: "true"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       # (the page, for the host-path rows: scripts/native-ci.sh builds it with bun)
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -2559,7 +2565,7 @@ jobs:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: python3 -m pip install maturin
       # (bun runs the page's own modules in test_pairing.py's remote tests: the page tunnel's end-to-end case in
       # test_remote_pair.py and test_remote_terminal_page.py; without it, both print SKIPPED and test nothing)
@@ -2656,7 +2662,7 @@ jobs:
           shared-key: clippy
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - name: the clippy summarizer against its fixtures
         run: bash scripts/clippy/run-fixtures.sh scripts/clippy
       - name: "clippy, sagebrush-py, default and all features: correctness and suspicious denied; warnings reported, not gated"
@@ -2775,7 +2781,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the export at scale, its controls and the campaign check
         shell: bash
@@ -2822,7 +2828,7 @@ jobs:
           bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
       - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - name: the lookalike report's controls
         run: |

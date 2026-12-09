@@ -34,6 +34,21 @@
   "owner": "poly_mul",
   "reason": "poly_mul's derived bounds, a closed form's const assertion, a field mask, a benchmark's output or a test assertion: refuses nothing itself"
  },
+ "engine/bigint/src/ntt.rs :: sums_of_products :: assert!(log <= MAX_LOG); #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: sums_of_products_are_the_signed_sums_exactly :: if case % 9 == 0 { vec![u64::MAX; len] } else { (0..len).map(|_| next()).collect() } #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
+ "engine/bigint/src/ntt.rs :: sums_of_products_are_the_signed_sums_exactly :: let big = vec![u64::MAX; 3000]; #0": {
+  "class": "none",
+  "owner": "bigint",
+  "reason": "NTT implementation metadata, internal invariants, routing thresholds, and test stress values; these sites refuse no user computation"
+ },
  "engine/bigint/src/ntt.rs :: table_for :: let max_root_log = (p - 1).trailing_zeros(); #0": {
   "class": "none",
   "owner": "bigint",

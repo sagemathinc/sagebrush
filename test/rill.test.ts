@@ -4015,3 +4015,22 @@ print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
 });
+
+test("the dplyr family loads at the first library() of one of its packages, never at Rill's start", () => {
+  const got = py(`
+import json, sys, io
+import _rill
+from _rill.eval import Session
+from _rill.parse import parse
+fam = lambda: sorted(m for m in sys.modules if m.startswith("_rill.dplyr") or m == "_rill.tibble")
+out = io.StringIO()
+s = Session(out.write, out.write)
+s.evaluate(parse("x <- data.frame(a = 1:2); print(x)")[0])
+s.evaluate(parse("print(x)")[0])
+cold = fam()
+s.evaluate(parse("library(tibble)")[0])
+warm = fam()
+print(json.dumps([cold, "_rill.dplyr.attach" in warm, "_rill.tibble" in warm]))
+`);
+  assert.deepEqual(got, [[], true, true]);
+});
