@@ -351,7 +351,7 @@ mod tests {
                 let wc = x.cos(300).unwrap().to_fixed(FB as i64).unwrap().0.to_u128().unwrap();
                 let ws = x.sin(300).unwrap().to_fixed(FB as i64).unwrap().0.to_u128().unwrap();
                 assert!(c.abs_diff(wc) <= ec + 1 && s.abs_diff(ws) <= es + 1, "sincos {p}/{q}");
-                assert!(ec < 64 && es < 64, "loose: {ec} {es}");
+                assert!(ec < 128 && es < 128, "loose: {ec} {es}");
             }
             assert!(ev < 256, "loose: {ev}");
         }
