@@ -12,7 +12,7 @@ sagebrush-par = { path = "../par" }
 sagebrush-wire = { path = "../wire" }
 num-integer = "0.1"
 num-traits = "0.2"
-dashu-int = { git = "https://github.com/sagemathinc/dashu", rev = "96341580ba7b26cdebb7fa40328c1e7e73a56f3c" }
+dashu-int = { git = "https://github.com/sagemathinc/dashu", rev = "64e453aad193604d80e16cd20a812c31ba982735" }
 
 [features]
 # Tests and benchmarks only: the fast product's entries that bypass its
