@@ -438,19 +438,96 @@ def _shuffle_axis(axis, ndim):
     return _axis(a, ndim)
 
 
+def _lascl(cfrom, cto, xs):
+    # LAPACK's dlascl: xs times cto/cfrom, in steps that keep the factor from
+    # overflowing or underflowing (so its rounding is LAPACK's)
+    tiny, big = 2.0 ** -1022, 2.0 ** 1022
+    while True:
+        cfrom1 = cfrom * tiny
+        if cfrom1 == cfrom:
+            mul, done = cto / cfrom, True
+        else:
+            cto1 = cto / big
+            if cto1 == cto:
+                mul, done = cto, True
+            elif abs(cfrom1) > abs(cto) and cto != 0:
+                mul, done, cfrom = tiny, False, cfrom1
+            elif abs(cto1) > abs(cfrom):
+                mul, done, cto = big, False, cto1
+            else:
+                mul, done = cto / cfrom, True
+                if mul == 1:
+                    return xs
+        xs = [x * mul for x in xs]
+        if done:
+            return xs
+
+
 def _mvn_diagonal(cov, method):
-    # LAPACK's singular/eigenvector signs (and its order in tied eigenspaces)
-    # change the seeded output even when two factors have the same covariance.
+    # NumPy factors cov with LAPACK (eigh: dsyevd, svd: dgesdd), and its eigenvector
+    # order in tied eigenspaces and its singular-vector signs change the seeded output.
+    # For a diagonal cov those reduce to these steps of the reference LAPACK (BSD):
+    # no rotations, its scalings of extreme values, then its selection sorts, which are
+    # not stable, so ties are kept in the order LAPACK leaves them.  Checked against
+    # NumPy 2.5.1's output.
+    # Returns (diag, inverse, singular, sign): x[:, j] = z[:, inverse[j]] * sqrt(singular[j]) * sign[j].
     for i in range(len(cov)):
         if _np.any(cov[i, :i]) or method == "svd" and _np.any(cov[i, i + 1:]):
             raise NotImplementedError(f"multivariate_normal: method={method!r} requires a diagonal covariance")
     diag = _np.diag(cov).tolist()
-    keys = [-abs(s) for s in diag] if method == "svd" else diag
-    nonzero = [k for k in keys if k != 0]
-    if len(set(keys)) > 1 and len(set(nonzero)) < len(nonzero):
-        raise NotImplementedError(f"multivariate_normal: method={method!r} does not support tied nonzero covariance values")
-    order = sorted(range(len(diag)), key=keys.__getitem__)
-    return _np.asarray(diag), sorted(range(len(diag)), key=order.__getitem__)
+    n = len(diag)
+    order, sign = list(range(n)), [1.0] * n
+    s = [abs(x) for x in diag]
+
+    def swap(d, i, k):
+        d[i], d[k] = d[k], d[i]
+        order[i], order[k] = order[k], order[i]
+
+    def select(d, first):
+        # selection sort that swaps the first strict minimum (maximum) into place
+        for i in range(n - 1):
+            swap(d, i, d.index(first(d[i:]), i))
+
+    anrm = max(s)
+    if not all(_math.isfinite(x) for x in diag):
+        pass  # (refused by the caller when n > 1)
+    elif method == "eigh":
+        # dsyevd: a 1x1 as it is, else scaled into [2**-485, 2**485] and back
+        rmin, rmax = 2.0 ** -485, 2.0 ** 485
+        sigma = None if n == 1 else rmin / anrm if 0 < anrm < rmin else rmax / anrm if anrm > rmax else None
+        w = _lascl(1.0, sigma, diag) if sigma else diag
+        select(list(w), min)  # dsteqr / dstedc
+        if sigma:
+            unscale = 1.0 / sigma
+            s = [abs(x * unscale) for x in w]
+    else:
+        # dgesdd: scaled into [2**-459, 2**459] and back
+        small, large = 2.0 ** -459, 2.0 ** 459
+        scl = small if 0 < anrm < small else large if anrm > large else None
+        a = _lascl(anrm, scl, diag) if scl else diag
+        s = [abs(x) for x in a]
+        if n == 1:
+            sign[0] = -1.0 if a[0] < 0 else 1.0  # dbdsdc puts a 1x1's sign in U (a -0.0 gives +1)
+        elif n <= 25:
+            d = list(s)  # dbdsqr: each last minimum to the end, then an ascending selection sort
+            for e in range(n - 1, 0, -1):
+                swap(d, e - d[e::-1].index(min(d[:e + 1])), e)
+            select(d, min)
+            select([s[i] for i in order], max)  # dbdsdc: descending
+        elif max(s):
+            # dbdsdc's divide and conquer: scaled by the largest, values below its eps raised
+            # to it (with their sign), the last 1x1's sign in U, unscaled, sorted descending
+            top, eps = max(s), 0.9 * 2.0 ** -53
+            b = [_math.copysign(eps, x) if abs(x) < eps else x for x in _lascl(top, 1.0, a)]
+            sign[-1] = _math.copysign(1.0, b[-1])
+            s = _lascl(1.0, top, [abs(x) for x in b])
+            select([s[i] for i in order], max)
+        if scl:
+            s = _lascl(scl, anrm, s)
+    inverse = [0] * n
+    for c, r in enumerate(order):
+        inverse[r] = c
+    return _np.asarray(diag), inverse, _np.asarray(s), _np.asarray(sign)
 
 
 class Generator:
@@ -559,7 +636,7 @@ class Generator:
         _array_core._admit_work(3 * _math.prod(shape) * 8, "multivariate_normal")
         cov = _np.asarray(cov, float)
         if method != "cholesky":
-            diag, inverse = _mvn_diagonal(cov, method)
+            diag, inverse, singular, sign = _mvn_diagonal(cov, method)
             if n > 1 and not _np.all(_np.isfinite(diag)):
                 raise NotImplementedError(f"multivariate_normal: method={method!r} requires finite covariance values")
         z = (_np.empty(shape) if 0 in shape else self.standard_normal(shape)).reshape(-1, n)
@@ -568,7 +645,6 @@ class Generator:
         else:
             if method == "svd" and _np.isnan(diag[0]):
                 raise _np.linalg.LinAlgError("SVD did not converge")
-            singular = _np.abs(diag)
             if method == "svd" and _np.isinf(diag[0]):
                 singular = _np.array([_np.nan])
             if check_valid not in ("warn", "raise", "ignore"):
@@ -581,10 +657,7 @@ class Generator:
                     if check_valid == "raise":
                         raise ValueError(msg)
                     _warnings.warn(msg, RuntimeWarning, stacklevel=2)
-            scale = _np.sqrt(singular)
-            if method == "svd" and n == 1 and diag[0] < 0:
-                scale = -scale
-            x = z[:, inverse] * scale
+            x = z[:, inverse] * (_np.sqrt(singular) * sign)
         if mean.dtype.kind in "SU":
             raise _np._UFuncTypeError("ufunc 'add' did not contain a loop with signature matching types (%r, dtype('float64')) -> None"
                                       % (mean.dtype,))
