@@ -278,6 +278,11 @@
   "explained": true,
   "owner": "Magma compatibility/runtime memory"
  },
+ "lib/_magma.py :: _call :: keeps a plain call's brackets, src/magma.ts MAX_PY_NEST).  Only #0": {
+  "class": "none",
+  "owner": "Magma compatibility/runtime",
+  "reason": "a docstring naming the translator's nesting bound: refuses nothing"
+ },
  "lib/_magma.py :: _cat :: for s in (a, b)) > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
