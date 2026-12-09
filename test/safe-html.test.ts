@@ -131,6 +131,10 @@ test("safe HTML: what Jupyter notebooks use survives", () => {
   assert.equal(safeHtml('<img src="attachment:b.png">', { attachments: att }), "");
   assert.equal(safeHtml('<a href="https://x.example/p">x</a>'), '<a href="https://x.example/p" target="_blank" rel="noopener noreferrer">x</a>');
   assert.match(safeHtml("<table border=1><tr><th colspan=2>h</th></tr><tr><td>1</td><td>2</td></tr></table>"), /^<table border="1"><tr><th colspan="2">h<\/th>/);
+  // (list numbers: any signed 32-bit integer, as JupyterLab keeps them)
+  assert.equal(safeHtml('<ol start="2147483647"><li>x</li><li value="-2147483648">y</li></ol>'), '<ol start="2147483647"><li>x</li><li value="-2147483648">y</li></ol>');
+  assert.equal(safeHtml('<ol start="10000"><li>x</li></ol>'), '<ol start="10000"><li>x</li></ol>');
+  assert.equal(safeHtml('<ol start="2147483648"><li>x</li><li value="-2147483649">y</li></ol>'), "<ol><li>x</li><li>y</li></ol>");
   // (remote images: kept for what a person wrote, not for what code made)
   assert.equal(safeHtml('<img src="https://x.example/i.png">'), '<img src="https://x.example/i.png">');
   assert.equal(safeHtml('<img src="https://x.example/i.png">', { remote: false }), "");

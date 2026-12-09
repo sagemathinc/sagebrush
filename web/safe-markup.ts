@@ -73,7 +73,9 @@ export function attributeValue(tag: string, name: string, value: string): string
     case "style": { const s = safeStyle(value); return s || null; }
     case "href": return tag === "a" ? safeLink(value) : null;
     case "width": case "height": case "border": case "cellpadding": case "cellspacing": return SIZE.test(value.trim()) ? value.trim() : null;
-    case "colspan": case "rowspan": case "span": case "start": case "value": case "size": return /^-?\d{1,4}$/.test(value.trim()) ? value.trim() : null;
+    // (a list number, as a browser keeps it: any signed 32-bit integer)
+    case "start": case "value": { const v = value.trim(); return /^-?\d{1,10}$/.test(v) && Number(v) >= -2147483648 && Number(v) <= 2147483647 ? v : null; }
+    case "colspan": case "rowspan": case "span": case "size": return /^-?\d{1,4}$/.test(value.trim()) ? value.trim() : null;
     case "align": return /^(left|right|center|justify)$/i.test(value.trim()) ? value.trim() : null;
     case "valign": return /^(top|middle|bottom|baseline)$/i.test(value.trim()) ? value.trim() : null;
     case "dir": return /^(ltr|rtl|auto)$/i.test(value.trim()) ? value.trim() : null;
