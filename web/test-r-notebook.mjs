@@ -98,6 +98,45 @@ try {
   ok(await until(`sagebrush.notebook.cells()[2].out.textContent.includes("[1] 5")`), "Run all goes on past cells R warns about: " + J(await out(2)));
   ok((await out(0)).includes("NaNs produced") && (await out(1)).includes("NAs introduced by coercion"), "…which say R's warnings: " + J([await out(0), await out(1)]));
   ok(!(await failed(0)) && !(await failed(1)) && !(await failed(2)), "…and none of them is marked failed");
+  // (Run all queues every cell's run at once, as written when it was asked for, in the language it was asked in: a
+  // later Run all while the first runs adds nothing, and the cells after a failed one are skipped all the same)
+  const slow = "s <- sum(seq_len(2000000L))";
+  const notRun = (from) => ev(`sagebrush.notebook.cells().slice(${from}).map((c) => c.n.textContent + c.out.textContent).join("|")`);
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "o1", code: slow + '; stop("boom")' }, { id: "o2", code: "from_later <- 8" }, { id: "o3", code: 'exists("from_later")' }] })}), 1)`);
+  const first = ev("sagebrush.notebook.runAll().then(() => 1)", 120000);
+  await sleep(200);
+  await runAllR();
+  await first;
+  ok((await out(0)).includes("Error: boom") && (await failed(0)), "a second Run all while the first runs: the failed cell is marked: " + J(await out(0)));
+  ok((await notRun(1)) === "[ ]|[ ]", "…and the cells after it still didn't run: " + J(await notRun(1)));
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "e1", code: slow }, { id: "e2", code: "2" }] })}), 1)`);
+  const edited = ev("sagebrush.notebook.runAll().then(() => 1)", 120000);
+  await sleep(200);
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[1], "3"), 1)`);
+  await edited;
+  ok((await out(1)) === "[1] 2\n", "a cell edited while Run all waits runs as it was when Run all was asked for: " + J(await out(1)));
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "m1", code: slow }, { id: "m2", code: "print(42)" }] })}), 1)`);
+  const switched = ev("sagebrush.notebook.runAll().then(() => 1)", 120000);
+  await sleep(200);
+  await ev(`(sagebrush.notebook.setMode("python"), 1)`);
+  await switched;
+  ok((await out(1)) === "[1] 42\n", "…and in the language it was asked in, the page switched to Python meanwhile: " + J(await out(1)));
+  // (a Python run that raises isn't marked failed as an R one is, the page switched into R while it ran)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "p0", code: 'import time\ntime.sleep(3)\nraise ValueError("python only")' }] })}), 1)`);
+  await ev("sagebrush.notebook.setReactive(false); 1");
+  const py = ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000);
+  await sleep(1000);
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  await py;
+  ok((await out(0)).includes("ValueError: python only") && !(await failed(0)), "a Python error, the page switched into R while it ran, isn't marked as R's: " + J(await out(0)));
+  // (verify() recomputes every cell, past a failed one: x is no longer defined)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "v1", code: "x <- 7" }, { id: "v2", code: "x" }] })}), 1)`);
+  await runAllR();
+  ok(await until(`sagebrush.notebook.cells()[1].out.textContent === "[1] 7\n"`), "x is 7");
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[0], 'stop("boom")'), 1)`);
+  await run(0);
+  const v = await ev("sagebrush.notebook.verify().then((r) => r.changed.map((c) => [c.before.trim(), c.after.trim()]))", 120000);
+  ok(J(v) === J([["[1] 7", "Error: object 'x' not found"]]), "verify() recomputes the cell after the failed one, as R would: " + J(v));
   // (a reactive Python run in flight when the page switches into R: what it ran finishes, but its readers don't rerun,
   // in R or at all, since R runs only what a person runs: print(x + 1) keeps its 2)
   await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "p1", code: "x = 1" }, { id: "p2", code: "print(x + 1)" }] })}), 1)`);
@@ -166,6 +205,33 @@ try {
   const unmarked2 = await ev(`new Promise((res) => { const c = sagebrush.notebook.cells()[1]; let bad = false; const t = setInterval(() => { const cl = c.el.classList; const done = c.out.textContent.includes("[1] 3"); if (!done && !cl.contains("queued") && !cl.contains("running")) bad = true; if (done) { clearInterval(t); res(bad); } }, 5); })`, 120000);
   ok(unmarked2 === false, "after a reopen, the early-run reader still stays queued or running until its R run ends");
   ok((await out(1)) === "[1] 3\n", "…and it ran once: " + J(await out(1)));
+  // (Run all's runs stay with the notebook's interpreter when another notebook is opened while they wait, and an R
+  // error that ends while its notebook isn't shown is marked failed when the notebook is shown again)
+  await ev("sagebrush.notebook.setMode('r'); 1");
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('r'); 1");
+  const nbA = await cur();
+  await set(["total <- sum(seq_len(3000000L))", "from_first <- 42"]);
+  void ev("sagebrush.notebook.runAll().then(() => 1)", 120000).catch(() => {});
+  await sleep(300);
+  await fileNew();
+  await ev("sagebrush.notebook.setMode('r'); 1");
+  await set(['exists("from_first")']);
+  await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000);
+  ok((await out(0)) === "[1] FALSE\n", "another notebook's interpreter doesn't get Run all's waiting runs: " + J(await out(0)));
+  await ev(`sagebrush.open(${J(nbA)})`);
+  ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbA)} && sagebrush.notebook.cells()[1]?.n.textContent === "[2]"`, 30000), "…its own notebook ran them");
+  await set(["total <- sum(seq_len(3000000L))", 'exists("from_first")']);
+  await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[1]).then(() => 1)", 120000);
+  ok((await out(1)) === "[1] TRUE\n", "…in its interpreter: " + J(await out(1)));
+  await set(['s <- sum(seq_len(3000000L)); stop("boom")']);
+  void ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000).catch(() => {});
+  await sleep(300);
+  await fileNew();
+  await sleep(3000);
+  await ev(`sagebrush.open(${J(nbA)})`);
+  ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbA)} && sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 30000), "an R error that ended while its notebook was away shows when it's back");
+  ok(await failed(0), "…and its cell is marked failed");
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
