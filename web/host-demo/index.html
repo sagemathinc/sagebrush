@@ -17,7 +17,9 @@
   button { font-size: 14px; padding: 6px 12px; }
   #status { font-size: 14px; }
   #status.err { color: #d33; }
-  #term { flex: 1; min-height: 0; display: none; }
+  #term, #files { flex: 1; min-height: 0; display: none; overflow: auto; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button[aria-selected="true"] { font-weight: 600; border-bottom: 2px solid currentColor; }
   .hint { color: #888; font-size: 13px; }
 </style>
 </head>
@@ -26,6 +28,10 @@
   <h1>Sagebrush host</h1><span class="demo">DEMO</span>
   <span id="where" class="hint"></span>
   <span id="status" role="status"></span>
+  <span class="tabs" id="tabs" hidden role="tablist">
+    <button id="tab-term" role="tab" aria-selected="true">Terminal</button>
+    <button id="tab-files" role="tab" aria-selected="false">Files</button>
+  </span>
   <span style="flex:1"></span>
   <button id="forget" hidden>Forget this host</button>
 </header>
@@ -41,6 +47,7 @@
   this browser's connection over Sagebrush's encrypted host channel (Noise IK).</p>
 </section>
 <div id="term"></div>
+<div id="files"></div>
 <script type="module" src="./dist/main.js"></script>
 </body>
 </html>

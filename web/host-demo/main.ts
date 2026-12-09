@@ -3,8 +3,9 @@
 // non-extractable), the host's local demo authority enrolls it (this page countersigns the chain's add entry), and a
 // terminal opens on the host over the real browser channel (openHostTerminal, Noise IK). The real path pairs through
 // the Keys page and the fleet service instead; nothing here is that path.
-import { openHostTerminal, type HostChannel } from "../workspace/fleet-channel.ts";
+import { openHostFiles, openHostTerminal, type HostChannel } from "../workspace/fleet-channel.ts";
 import { mountHostTerminal } from "../notebook/remote-terminal-view.ts";
+import { mountHostFiles, type HostFilesView } from "../agents/fleet/host-files.ts";
 
 interface Paired {
   port: number;
@@ -85,6 +86,7 @@ async function pair(code: string, port: number): Promise<Paired> {
 }
 
 let view: { close(): void } | null = null;
+let filesView: HostFilesView | null = null;
 const demoStats = { outputBytes: 0 };
 (globalThis as any).sagebrushHostDemo = demoStats;
 
@@ -116,6 +118,19 @@ async function openTerminal(paired: Paired) {
   };
   element("pair").hidden = true;
   element("forget").hidden = false;
+  element("tabs").hidden = false;
+  filesView?.destroy();
+  filesView = null;
+  // (the host's files, over the same kind of channel: mounted the first time the Files tab is opened)
+  const showTab = (tab: "term" | "files") => {
+    element("term").style.display = tab === "term" ? "block" : "none";
+    element("files").style.display = tab === "files" ? "block" : "none";
+    element("tab-term").setAttribute("aria-selected", String(tab === "term"));
+    element("tab-files").setAttribute("aria-selected", String(tab === "files"));
+    if (tab === "files" && !filesView) filesView = mountHostFiles(element("files"), () => openHostFiles(channel));
+  };
+  element("tab-term").onclick = () => showTab("term");
+  element("tab-files").onclick = () => showTab("files");
   element("where").textContent = `on ${facts.host_name} (127.0.0.1:${paired.port})`;
   const terminalElement = element("term");
   terminalElement.style.display = "block";
@@ -140,6 +155,10 @@ async function openTerminal(paired: Paired) {
 function showPairing(message = "", isError = false) {
   view?.close();
   view = null;
+  filesView?.destroy();
+  filesView = null;
+  element("tabs").hidden = true;
+  element("files").style.display = "none";
   element("term").style.display = "none";
   element("pair").hidden = false;
   element("forget").hidden = true;
