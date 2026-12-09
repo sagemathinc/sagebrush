@@ -265,7 +265,10 @@ class Table:
 
     def __setitem__(self, position, cell):
         if not isinstance(cell, Cell):
-            raise TypeError("Table cells must be Cell instances, not %s" % type(cell).__name__)
+            # Matplotlib's wording: a builtin type by its name, any other by module and qualified name
+            tp = type(cell)
+            name = tp.__qualname__ if tp.__module__ == "builtins" else "%s.%s" % (tp.__module__, tp.__qualname__)
+            raise TypeError("'cell' must be an instance of matplotlib.table.Cell, not a %s" % name)
         row, col = position
         self._cells[row, col] = cell
 

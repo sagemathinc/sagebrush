@@ -264,3 +264,19 @@ fig.canvas.draw(); print(c.get_fontsize())
 `);
   assert.equal(out, ["9.0", ""].join("\n"));
 });
+
+test("review row: a non-Cell assigned to a table named as Matplotlib names it (#4397)", () => {
+  const out = py(pre + `
+from matplotlib.table import Table
+fig, ax = plt.subplots(); t = Table(ax)
+class D: pass
+for v in ('x', None, 1.5, D()):
+    def f(): t[4, 4] = v
+    print(tr(f))
+`);
+  assert.equal(out, [
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a str",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a NoneType",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a float",
+    "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a __main__.D", ""].join("\n"));
+});
