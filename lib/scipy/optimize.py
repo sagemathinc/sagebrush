@@ -16,7 +16,7 @@ differences) raises NotImplementedError, never a plausible answer.
 import functools
 import warnings
 from warnings import warn
-from math import sqrt, fsum, nextafter, copysign
+from math import sqrt, fsum, nextafter, copysign, frexp, ldexp
 from itertools import chain as _lb_chain
 from operator import index as _operator_index
 from collections import namedtuple
@@ -2470,10 +2470,10 @@ def _lb_two_prod(a, b):
     return p, ((ah * bh - p) + ah * bl + al * bh) + al * bl
 
 
-def _lb_square_terms(x, nn):
-    # (each x[i]^2 as the exact pair p + e, Dekker's split)
+def _lb_square_terms(x, nn, scale):
+    # (each (scale x[i])^2 as the exact pair p + e, Dekker's split; scale a power of two)
     for i in range(nn):
-        a = x[i]
+        a = x[i] * scale
         p = a * a
         c = 134217729.0 * a
         h = c - (c - a)
@@ -2494,15 +2494,18 @@ def _lb_dnrm2(nn, x):
             big = a
     if big == 0.0 or big == _lb_inf:
         return big
-    if big > 1e150 or big < 1e-140:
-        s = 0.0
-        for i in range(nn):
-            q = x[i] / big
-            s = s + q * q
-        return big * sqrt(s)
+    # (far from 1, the vector scaled by a power of two first, exactly but for entries below 2^-1074 of the largest,
+    # whose squares can't reach the result's last bit, and the root scaled back, so it stays correctly rounded)
+    k = frexp(big)[1] if big > 1e150 or big < 1e-140 else 0
+    if k:
+        return ldexp(_lb_nrm2_scaled(nn, x, ldexp(1.0, -k)), k)
+    return _lb_nrm2_scaled(nn, x, 1.0)
+
+
+def _lb_nrm2_scaled(nn, x, scale):
     # (the terms generated twice rather than kept in a list: no scratch beside L-BFGS-B's admitted state)
-    s = fsum(_lb_square_terms(x, nn))
-    s_lo = fsum(_lb_chain(_lb_square_terms(x, nn), (-s,)))
+    s = fsum(_lb_square_terms(x, nn, scale))
+    s_lo = fsum(_lb_chain(_lb_square_terms(x, nn, scale), (-s,)))
     r = sqrt(s)
     p, e = _lb_two_prod(r, r)
     rn = nextafter(r, _lb_inf) if fsum([s, s_lo, -p, -e]) > 0.0 else nextafter(r, 0.0)
@@ -3702,7 +3705,7 @@ def fmin_l_bfgs_b(func, x0, fprime=None, args=(), approx_grad=0, bounds=None, m=
 
 def _minimize_lbfgsb(fun, x0, args=(), jac=None, bounds=None, maxcor=10, ftol=2.2204460492503131e-09, gtol=1e-5,
                      eps=1e-8, maxfun=15000, maxiter=15000, callback=None, maxls=20, finite_diff_rel_step=None,
-                     workers=None, **unknown_options):
+                     workers=None, _n_whole=None, **unknown_options):
     _check_unknown_options(unknown_options)
     # (the scalars as setulb receives them, C ints and doubles: a NumPy integer maxcor is an int, and a float32 gtol
     # or ftol is compared as a double, not by NEP 50 at float32 with a projected-gradient norm rounded down to it)
@@ -3720,9 +3723,11 @@ def _minimize_lbfgsb(fun, x0, args=(), jac=None, bounds=None, maxcor=10, ftol=2.
     # einsum's product); and 1024 bytes for each variable beside them: the lists made from x, g and the bounds each
     # evaluation, ScalarFunction's copies, a finite-difference gradient's own scratch (approx_derivative's 264 n,
     # admitted again on its own) and an elementwise function's temporaries (the function's own arrays beyond that
-    # are admitted as it makes them); plus 16 KiB of fixed objects.
+    # are admitted as it makes them), counted over all of minimize's variables when it removed fixed ones (each
+    # evaluation rebuilds the whole x around the free ones); plus 16 KiB of fixed objects.
     # scipy-tests/test_optimize_lbfgsb_memory.py traces the true peak against it)
-    _admit(32 * (3 * m * n + 11 * m * m + 8 * m) + 8 * (3 * m * n + m) + 1024 * n + 16384, "L-BFGS-B's working memory")
+    _admit(32 * (3 * m * n + 11 * m * m + 8 * m) + 8 * (3 * m * n + m) + 1024 * max(n, _n_whole or 0) + 16384,
+           "L-BFGS-B's working memory")
     if bounds is None:
         pass
     elif len(bounds) != n:
@@ -4106,7 +4111,9 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
                       callback=callback, **options)
     constraints = standardize_constraints(constraints, x0, meth)
     remove_vars = False
-    if bounds is not None:
+    n_whole = None
+    # (only L-BFGS-B reads bounds here: BFGS and CG warn above and ignore them, as before, unread)
+    if bounds is not None and meth == 'l-bfgs-b':
         bounds = standardize_bounds(bounds, x0, 'new')
         bounds = _validate_bounds(bounds, x0, meth)
         if meth in {"tnc", "slsqp", "l-bfgs-b"}:
@@ -4120,6 +4127,7 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
                     fd_needed = True
             remove_vars = i_fixed.any() and (fd_needed or meth == "tnc")
             if remove_vars:
+                n_whole = x0.size
                 x_fixed = bounds.lb[i_fixed]
                 x0 = x0[~i_fixed]
                 bounds = _remove_from_bounds(bounds, i_fixed)
@@ -4148,7 +4156,7 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
     elif meth == 'bfgs':
         res = _minimize_bfgs(fun, x0, args, jac, callback, **options)
     else:
-        res = _minimize_lbfgsb(fun, x0, args, jac, bounds, callback=callback, **options)
+        res = _minimize_lbfgsb(fun, x0, args, jac, bounds, callback=callback, _n_whole=n_whole, **options)
     if remove_vars:
         res.x = _add_to_array(res.x, i_fixed, x_fixed)
         res.jac = _add_to_array(res.jac, i_fixed, np.nan)

@@ -52,6 +52,10 @@ for n in (2, 64, 1024):
     CASES.append(("2-point bounds n=%d" % n, q, np.zeros(n), dict(bounds=[(0.5, 2.0)] * n, options={"maxiter": 20})))
     CASES.append(("3-point bounds n=%d" % n, ros, np.full(n, 0.5),
                   dict(jac="3-point", bounds=[(0.6, 2.0)] * n, options={"maxiter": 10, "maxcor": 3})))
+# fixed variables removed (finite differences): each evaluation rebuilds the whole x around the free ones
+CASES.append(("fixed bounds 2-point n=2048", lambda x: (x[0] - 1.0) ** 2, np.zeros(2048),
+              dict(jac="2-point", bounds=opt.Bounds(np.zeros(2048), np.array([2.0] + [0.0] * 2047)),
+                   options={"maxcor": 1})))
 for name, f, x0, kw in CASES:
     charged[0] = 0
     if tracemalloc is not None:
