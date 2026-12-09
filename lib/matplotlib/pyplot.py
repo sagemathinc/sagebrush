@@ -897,6 +897,13 @@ def _scatter_c(c, n):
     return False, specs * n if len(specs) == 1 else specs
 
 
+def _one_color(c):
+    """whether a color argument is one color (a name, an RGB(A) tuple, a (color, alpha) pair), not a sequence of
+    them (a list, tuple or array of colors, or none at all)"""
+    v = c.tolist() if hasattr(c, "tolist") and getattr(c, "ndim", 0) >= 1 else c
+    return not (isinstance(v, (list, tuple)) and (not v or _color_list(v)))
+
+
 def _rgba_list(c):
     """matplotlib's to_rgba_array: one color (a name, an RGB(A) tuple) or a sequence of them, as RGBA tuples"""
     import numpy as np
@@ -2245,7 +2252,11 @@ class Axes:
                           "not necessarily 1 pixel in size. Use the square marker 's' instead to suppress this warning.",
                           UserWarning, stacklevel=2)
             marker = "s"
-        colors = clim = None
+        colors = clim = keep = None
+        if c is None and color is not None and not _one_color(color):
+            # (color= as a sequence of colors, one per point: the points' colors, as c= colors, as matplotlib's
+            # _parse_scatter_color_args takes it)
+            c, color = color, None
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
@@ -2319,8 +2330,18 @@ class Axes:
         if s is not None and not isinstance(s, (int, float)):
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
         r = math.sqrt(36 if s is None or sizes is not None else float(s)) * PT / 2
+        if edgecolors is None or (isinstance(edgecolors, str) and edgecolors in ("none", "face")):
+            edge = None
+        elif _one_color(edgecolors):
+            edge = to_color(edgecolors)
+        else:
+            # (an edge color for each point, cycled as matplotlib's; those of points left out dropped with them)
+            ec = edgecolors.tolist() if hasattr(edgecolors, "tolist") else list(edgecolors)
+            edge = [to_color(v if isinstance(v, str) else tuple(v)) for v in ec] or None
+            if edge and keep is not None and len(edge) == len(keep):
+                edge = [v for v, k in zip(edge, keep) if k]
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
+                   label=label, edgecolor=edge,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)
