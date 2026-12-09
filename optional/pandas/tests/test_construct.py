@@ -83,3 +83,53 @@ for i, (v, d) in enumerate([
         ([1, None], str), ([1.5, True], str)]):
     case("series.cast-%d-%s" % (i, d if isinstance(d, str) else d.__name__),
          lambda v=v, d=d: pd.Series(v, dtype=d).tolist())
+
+# (a smaller integer dtype from values: pandas' range check names the dtype; #3888)
+case("index.int32-iloc", lambda: pd.DataFrame({"u": [11, 22, 33]}, index=pd.Index([1, 2, 3], dtype="int32")).iloc[[2, 0]].index)
+case("index.int8-overflow", lambda: pd.Index([300], dtype="int8"))
+case("series.uint8", lambda: pd.Series([1, 2], dtype="uint8"))
+case("series.uint32-negative", lambda: pd.Series([-1], dtype="uint32"))
+case("series.int32-floats", lambda: pd.Series([1.0, 2.0], dtype="int32").tolist())
+case("series.int8-fractional", lambda: pd.Series([1.5], dtype="int8"))
+case("frame.int16", lambda: dtypes(pd.DataFrame({"a": [1, 2]}, dtype="int16")))
+
+# (a smaller integer dtype from a list: numpy converts each value in turn, so the first value None, NaN, infinity or
+# out of range raises; then pandas' lossless check: str values, a negative value into an unsigned dtype, a float)
+for i, (v, d) in enumerate([
+        ([1.5, 128], "int8"), ([128, None], "int8"), ([float("inf")], "int8"), ([128, None], "uint8"),
+        ([None, -1], "uint8"), ([-1, None], "uint8"), ([-0.5], "uint8"), ([-0.5, True], "uint16"), ([300.0], "int8"),
+        (["1", 2.0], "int8"), (["01"], "uint32"), (["1", 1], "int16"), ([b"1"], "int8"), ([np.int64(300)], "uint8"),
+        ([np.int32(-5)], "uint16"), ([np.float64(300.0)], "uint8"), ([np.uint8(200)], "int8"),
+        (["2", np.int64(300)], "uint8"), ([1.5, float("inf")], "int64"), ([1.5, 2 ** 63], "int64")]):
+    case("series.small-int-%d-%s" % (i, d), lambda v=v, d=d: pd.Series(v, dtype=d).tolist())
+case("index.small-int-none-first", lambda: pd.Index([None, 300], dtype="int8"))
+case("frame.dict-small-int-str", lambda: dtypes(pd.DataFrame({"a": ["1", 2]}, dtype="int8")))
+
+# (rows, records and a flat list: pandas infers each column's array first, then casts it, with other errors)
+for i, (rows, d) in enumerate([
+        ([[128]], "int8"), ([[128.0]], "int8"), ([[1], [None]], "int8"), ([[None], [None]], "int8"),
+        ([["1"], [2]], "int8"), ([["1"], [2]], "uint8"), ([[1], ["a"]], "int8"), ([[-1.0]], "uint8"),
+        ([[-0.5], [None]], "uint16"), ([[128]], "uint8"), ([[2 ** 63]], "uint16"), ([[2 ** 63]], "int32"),
+        ([[np.uint8(200)]], "int8"), ([[-129], [np.uint8(200)], [float("inf")]], "uint32"),
+        ([[np.float64(-2.5)], ["1"]], "uint32"), ([[2 ** 70]], "int8"), ([[True, 2]], "int8"), ([["1"]], "int64"),
+        ([[1], [None]], "int64")]):
+    case("frame.rows-small-int-%d-%s" % (i, d), lambda rows=rows, d=d: pd.DataFrame(rows, dtype=d).values.tolist())
+case("frame.records-small-int", lambda: pd.DataFrame([{"a": 300}], dtype="int16").values.tolist())
+case("frame.records-missing-key", lambda: pd.DataFrame([{"a": 1}, {"b": 2}], dtype="int8"))
+case("frame.flat-small-int", lambda: pd.DataFrame([1, None], dtype="uint8"))
+
+# (an ndarray: the array's own rules)
+for i, (a, d) in enumerate([
+        (np.array([256]), "uint8"), (np.array([-1]), "uint8"), (np.array([1.5]), "uint8"),
+        (np.array([float("nan")]), "uint8"), (np.array([300.0]), "int8"), (np.array([True, False]), "int8"),
+        (np.array([1.0, -2.0]), "int16"), (np.array([300], dtype="int16"), "uint8")]):
+    case("series.ndarray-small-int-%d-%s" % (i, d), lambda a=a, d=d: pd.Series(a, dtype=d).tolist())
+case("frame.ndarray-small-int", lambda: pd.DataFrame(np.array([[1.0, 2.5]]), dtype="int8"))
+
+# (str and bytes together: numpy's str array holds the bytes as their text, so they read back losslessly)
+for i, (v, d) in enumerate([
+        (["1", b"2"], "int64"), ([b"2", "1"], "int8"), (["1", b"2", 3], "uint8"), (["1", b"02"], "int32"),
+        (["1", b"300"], "int8"), (["-1", b"2"], "uint8")]):
+    case("series.str-bytes-%d-%s" % (i, d), lambda v=v, d=d: pd.Series(v, dtype=d).tolist())
+case("index.str-bytes", lambda: pd.Index(["1", b"2"], dtype="int64"))
+case("frame.dict-str-bytes", lambda: (lambda df: (dtypes(df), df.values.tolist()))(pd.DataFrame({"a": ["1", b"2"]}, dtype="int64")))

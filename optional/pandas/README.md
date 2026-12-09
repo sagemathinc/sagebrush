@@ -4,7 +4,7 @@ Sagebrush's pandas 0.x (plan-pandas r7, M1): a subset of pandas 3.1.0's API, in 
 
 ## The subset (M1)
 
-- **Data:** `Series`, `DataFrame` and `Index`/`RangeIndex`, with the dtypes int64, float64, bool, str (pandas 3's default string dtype) and object, and the smaller integers astype gives.
+- **Data:** `Series`, `DataFrame` and `Index`/`RangeIndex`, with the dtypes int64, float64, bool, str (pandas 3's default string dtype) and object, and the smaller integers (int8 to int32, uint8 to uint32) from astype or `dtype=` with values, range-checked as pandas does.
 - **Indexing:** `[]`, `.loc` and `.iloc`, with Copy-on-Write ownership. A derived object never shares a column with its source or with a caller's array.
 - **Reading CSV:** `read_csv`, with sep, header, names, index_col, usecols, na_values, keep_default_na, dtype, nrows, skiprows, quotechar and parse_dates (False only).
 - **Reading Excel:** `read_excel` for .xlsx and .xlsm workbooks (a formula's cached value, never evaluated; the 1900 and 1904 date systems), with skiprows, header, nrows, usecols and index_col. `.xls`, encrypted workbooks, `dtype=`, `converters=`, `parse_dates=` and a callable `usecols` raise NotImplementedError.
