@@ -24,7 +24,11 @@ const BROWSER = { SAGEBRUSH_TIME_NO_ZONE_FILES: "1", SAGEBRUSH_TIME_PINNED_DIR: 
 const run = (cmd: string, args: string[], env: Record<string, string>) =>
   execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env }, maxBuffer: 256 << 20, timeout: 600000 }).split("\n");
 const sagebrush = (file: string, env: Record<string, string> = {}) => run(process.execPath, [__dirname + "/../src/cli.js", TEST + file], env);
-const cpython = (file: string, env: Record<string, string> = {}) => run("python3", [TEST + file], env);
+// (CPython with -S: no site-packages, so no tzdata package even where the host's python3 has one installed (the
+//  oracle is "CPython without one", above; with one, a missing key's context is IsADirectoryError, not
+//  ModuleNotFoundError). The cases use the standard library only)
+const PY = ["-S"];
+const cpython = (file: string, env: Record<string, string> = {}) => run("python3", [...PY, TEST + file], env);
 
 // TODO(python-core-semantics): Sagebrush cannot pickle getattr yet, which
 // ZoneInfo's pickles (getattr(ZoneInfo, "_unpickle")) need; until that
@@ -67,7 +71,7 @@ for (const [mode, sb, py] of [
     const shards = [...Array(SHARDS).keys()];
     const [got, want] = await Promise.all([
       Promise.all(shards.map((i) => go(process.execPath, [__dirname + "/../src/cli.js", TEST + "zoneinfo_sweep_cases.py"], { ...sb, ZI_SHARD: `${i}/${SHARDS}` }))),
-      Promise.all(shards.map((i) => go("python3", [TEST + "zoneinfo_sweep_cases.py"], { ...py, ZI_SHARD: `${i}/${SHARDS}` }))),
+      Promise.all(shards.map((i) => go("python3", [...PY, TEST + "zoneinfo_sweep_cases.py"], { ...py, ZI_SHARD: `${i}/${SHARDS}` }))),
     ]);
     const zones = want.join("").split("\n").filter((l) => /^\S/.test(l)).length;
     assert.ok(zones > 500, `(the sweep covered ${zones} zones)`);
