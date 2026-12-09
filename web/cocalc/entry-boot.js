@@ -141,9 +141,9 @@ export async function finishCocalcEntry(entry, { open, root, doc = globalThis.do
           }
           // (nothing held: the editor shows the refusal as it was read; what its flush refused is that again)
           store.discardUnsaved();
-          // (a successful open shows the file with the editor's state set for it: unlocked by the page, not here)
+          // (the page's open sets the editor's state for the file under the lock; let go after it, the editor is as
+          //  the file asks, or still locked while a sign-out holds it too)
           await open(store, path);
-          locked = false;
         } catch {} finally { if (locked) lock(false); retrying = false; }
       });
     } else status("Open a notebook from CoCalc to see it here.");

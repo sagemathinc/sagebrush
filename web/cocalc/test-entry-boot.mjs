@@ -274,8 +274,9 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
     const lockedDuringRead = t.locks.length === 1 && t.locks[0] === true;
     release();
     await t.wait(() => t.opened.length === 2);
-    ok(lockedDuringRead && t.opened.length === 2 && t.opened[1].locked && t.opened[1].doc?.cells?.[0]?.code === "# Lab 1" && t.locks.length === 1 && t.statuses.length === 0,
-      "#7736 (1): the editor locked from the flush through the retry's read (nothing can be typed over), the file then shown", t.locks);
+    await t.wait(() => t.locks.length === 2);
+    ok(lockedDuringRead && t.opened.length === 2 && t.opened[1].locked && t.opened[1].doc?.cells?.[0]?.code === "# Lab 1" && t.locks.join() === "true,false" && t.statuses.length === 0,
+      "#7736 (1): the editor locked from the flush through the retry's read (nothing can be typed over), the file then shown and the lock let go", t.locks);
     t.e.store.close?.();
   }
   {
@@ -295,6 +296,16 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
     await t.wait(() => t.opened.length === 2);
     ok(t.opened.length === 2 && t.opened[1].doc?.cells?.[0]?.code === "# Lab 1" && t.statuses.length === 0 && !t.e.store.refusedDoc,
       "#7736 (2): an edit deleted again (the editor back to the refusal shown): reconnect reads the file, nothing said", { opens: t.opened.length, statuses: t.statuses });
+    t.e.store.close?.();
+  }
+  // (#7736 review round 2) only the title changed (autosaved and refused): an edit, kept, and said
+  {
+    const t = await boot();
+    t.typed = { ...JSON.parse(JSON.stringify(t.opened[0].doc)), name: "My offline draft" };
+    t.f.emit("reconnected");
+    await t.wait(() => t.statuses.length);
+    ok(t.opened.length === 1 && t.e.store.refusedDoc?.name === "My offline draft" && /^Reconnected, but this notebook wasn't read again/.test(t.statuses[0] ?? ""),
+      "#7736 round 2 (2): a title changed only: the file not read over it, the title kept in the store, and said", { opens: t.opened.length, statuses: t.statuses });
     t.e.store.close?.();
   }
   // (3) another notebook shown (the edit kept as its own copy when it was left): nothing read over it, nothing said
@@ -339,7 +350,7 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   ok(/if \(!LOCAL && !ENTRY\) addEventListener\("hashchange"/.test(src), "…and handles no share-link fragments on the entry");
   ok(/if \(!ENTRY && qs\.has\("resume"\)\)/.test(src) && /if \(!ENTRY && remote && !opened\)/.test(src), "…never opens ?resume= or ?open= on the entry (a refused exchange opens nothing)");
   ok(/const signedOut = \(\) => \{[\s\S]{0,1500}ttShow\(false\); ttView\?\.destroy\(\);[\s\S]{0,200}\$\("#ttview"\)\.replaceChildren\(\)[\s\S]{0,200}kernels\.delete\(oid\)[\s\S]{0,200}consoleKernel = null;/.test(src) && /flushEdits: \(\) => nb\.saved\(\),/.test(src), "…sign-out tears down every view (TimeTravel, the interpreters, the console), and the editor's edits are flushed before sign-out decides");
-  ok(/function startKernel\(e\) \{\n  if \(e\.started \|\| !kernelsMayStart \|\| entryGone\) return;/.test(src) && /async function toggleConsole\(show = consoleEl\.hidden\) \{\n  if \(entryGone\) return;/.test(src) && /sagebrush-console\.js", location\.href\)\.href\);[^\n]*\n[^\n]*\n  if \(entryGone\) \{ consoleEl\.hidden = true;/.test(src) && /const signedOut = \(\) => \{\n      entryGone = true;/.test(src) && /lockEdits: \(on\) => \{ if \(on\) \{[^}]*nb\.setReadOnly\(true\); \} else if \(!entryGone\) nb\.setReadOnly\(editsWereReadOnly\); \},/.test(src), "…signed out, no interpreter or console starts again (one still loading included), and the editor is locked while sign-out runs");
+  ok(/function startKernel\(e\) \{\n  if \(e\.started \|\| !kernelsMayStart \|\| entryGone\) return;/.test(src) && /async function toggleConsole\(show = consoleEl\.hidden\) \{\n  if \(entryGone\) return;/.test(src) && /sagebrush-console\.js", location\.href\)\.href\);[^\n]*\n[^\n]*\n  if \(entryGone\) \{ consoleEl\.hidden = true;/.test(src) && /const signedOut = \(\) => \{\n      entryGone = true;/.test(src) && /lockEdits: \(on\) => \{ if \(on\) nb\.lockEdits\(true\); else if \(!entryGone\) nb\.lockEdits\(false\); \},/.test(src), "…signed out, no interpreter or console starts again (one still loading included), and the editor is locked while sign-out runs");
   ok(/onSignedOut: signedOut/.test(src) && /const signedOut = \(\) => \{[\s\S]{0,600}\.close\?\.\(\)[\s\S]{0,1500}nbHistory = null;\s*try \{ nb\.discardUnsaved\(\); \} catch \{\}[\s\S]{0,200}replaceChildren\(\);[\s\S]{0,400}void Promise\.race\(\[dropEntryNotebook\(\), new Promise\(\(r\) => setTimeout\(r, 5000\)\)\]\)\.finally\(\(\) => \{ historyQueue = \[\]; location\.reload\(\); \}\);/.test(src) && /async function dropEntryNotebook\(\) \{\n  const endSwitch = await navLease\(\);\n  try \{\n    try \{ nb\.discardUnsaved\(\); nb\.detach\(\); nb\.load\(\{ mode: nb\.mode, cells: \[\] \}\); \} catch \{\}\n  \} finally \{ endSwitch\(\); \}/.test(src), "…after sign-out closes the store and history, forgets the unsaved edits, removes the view, empties the model holding the navigation lease, then loads the page again (a cancelled leave prompt keeps nothing of it)");
   ok(/flushEdits: \(\) => nb\.saved\(\),\n[^\n]*\n      shown: \(store\) => nb\.store === store,/.test(src), "…and a reconnect reads the entry's file again only while the notebook shows it (#6279)");
   ok(/entryBar\?\.setPath\(kind === "cocalc" \? id\.slice\("cocalc:"\.length\) : ""\);/.test(src) && /entryBar = e\.bar \?\? null;/.test(src), "…and keeps the trust bar's Open in CoCalc on the document shown");

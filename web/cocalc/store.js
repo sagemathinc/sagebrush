@@ -466,13 +466,13 @@ export class CocalcProjectStore {
   runEnded() { this.running = Math.max(0, this.running - 1); }
   /** Whether anything here isn't in the project's file. */
   hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
-  /** Whether an edit refused here differs from the refusal shown (#6279): an edit undone again (the editor as it was
-   *  opened) holds nothing to keep. */
+  /** Whether an edit refused here differs from the refusal shown (#6279): its title, language or cells; an edit undone
+   *  again (the editor as it was opened) holds nothing to keep. */
   refusedEdited() {
     const d = this.refusedDoc, b = this.refusedShown;
     if (d == null) return false;
     if (b == null) return true;
-    const key = (x) => JSON.stringify([x.mode ?? null, (x.cells ?? []).map((c) => [c.type ?? null, c.code ?? ""])]);
+    const key = (x) => JSON.stringify([x.name ?? null, x.mode ?? null, (x.cells ?? []).map((c) => [c.type ?? null, c.code ?? ""])]);
     return key(d) !== key(b);
   }
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */

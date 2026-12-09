@@ -322,6 +322,19 @@ export function createNotebook(root, opts = {}) {
   const keysDlg = document.body.appendChild(h("dialog", "sbnb-pop sbnb-keys", { innerHTML: KEYS_HTML }));
   keysDlg.setAttribute("aria-label", "Keyboard shortcuts");
   root.classList.toggle("readonly", !!opts.readOnly);
+  // (read-only as asked (setReadOnly), or while an edit lock is held (lockEdits))
+  let wantReadOnly = !!opts.readOnly, editLocks = 0;
+  function applyReadOnly() {
+    const ro = wantReadOnly || editLocks > 0, was = !!opts.readOnly;
+    opts.readOnly = ro; root.classList.toggle("readonly", ro);
+    for (const c of cells()) {
+      c.ta.readOnly = ro;
+      // (a Markdown cell being written as blocks: their editor closed (the text is in the cell's own, now read-only),
+      //  and opened again once editable, so nothing can be typed into a read-only notebook)
+      if (ro && !was) closeBlocks(c); else if (!ro && was) ensureBlocks(c);
+    }
+    guard();
+  }
 
   const cells = () => [...cellsEl.children].map((el) => el.cell).filter(Boolean);
   const index = (cell) => cells().indexOf(cell);
@@ -3533,7 +3546,10 @@ export function createNotebook(root, opts = {}) {
     discardUnsaved() { if (timer) { clearTimeout(timer); timer = null; } discarded.add(shown); for (const k of outstanding) discarded.add(k); failed.clear(); unkept.clear(); busy.clear(); outstanding.clear(); leftChanged(); guard(); },
     on(event, f) { (listeners[event] ??= []).push(f); return () => { listeners[event] = listeners[event].filter((g) => g !== f); }; },
     showKeys() { keysDlg.showModal(); },
-    setReadOnly(ro) { opts.readOnly = !!ro; root.classList.toggle("readonly", !!ro); for (const c of cells()) c.ta.readOnly = !!ro; guard(); },
+    setReadOnly(ro) { wantReadOnly = !!ro; applyReadOnly(); },
+    /** Hold the editor read-only (on) or let one hold go (off), whatever setReadOnly asks meanwhile: read-only while any
+     *  hold is out, then as setReadOnly last asked (#6279: a reconnect's read and a sign-out each hold it). */
+    lockEdits(on) { editLocks = Math.max(0, editLocks + (on ? 1 : -1)); applyReadOnly(); },
     // outputs, for other places (a console's picture panel) and agents
     output: { text: appendText, display: appendDisplay, interact: renderInteract, forget: forgetInteracts, sink: areaSink },
     outputText, pictures, interacts, setInteract, saveOutputs, loadOutputs,
