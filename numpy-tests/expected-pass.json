@@ -20,6 +20,7 @@
   "test_dragon4.py",
   "test_dtype_names.py",
   "test_einsum_repeated.py",
+  "test_einsum_views.py",
   "test_examples.py",
   "test_fft.py",
   "test_flags.py",
