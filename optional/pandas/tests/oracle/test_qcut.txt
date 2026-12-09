@@ -281,11 +281,27 @@ You can drop duplicate edges by setting the 'duplicates' kwarg
 !! ValueError: Bin labels must be one fewer than the number of bin edges
 == bad-labels-dup
 !! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== bad-labels-0d
+!! ValueError: Bin labels must either be False, None or passed in as a list-like argument
+== bad-labels-nan
+!! ValueError: Categorical categories cannot be null
+== bad-labels-nan-array
+!! ValueError: Categorical categories cannot be null
+== bad-labels-none
+!! ValueError: Categorical categories cannot be null
+== bad-labels-2d
+!! TypeError: cannot use 'numpy.ndarray' as a set element (unhashable type: 'numpy.ndarray')
+== bad-labels-2d-empty
+!! ValueError: Bin labels must be one fewer than the number of bin edges
+== bad-labels-nested
+!! TypeError: cannot use 'list' as a set element (unhashable type: 'list')
 == bad-q-zero
 !! ValueError: `q` should be a positive integer.
 == bad-q-float
 !! ValueError: `q` should be a positive integer or list-like of quantiles.
 == bad-q-str
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== bad-q-0d
 !! ValueError: `q` should be a positive integer or list-like of quantiles.
 == bad-q-bool
 !! ValueError: `q` should be a positive integer or list-like of quantiles.

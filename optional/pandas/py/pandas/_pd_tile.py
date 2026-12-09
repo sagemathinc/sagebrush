@@ -47,7 +47,10 @@ def _is_list_like(v):
     from ._pd_index import Index
     from ._pd_series import Series
     from ._pd_category import Categorical
-    return isinstance(v, (list, tuple, set, frozenset, range, dict, np.ndarray, Index, Series, Categorical))
+    # (a 0-d ndarray is a scalar to pandas' is_list_like)
+    if isinstance(v, np.ndarray):
+        return v.ndim > 0
+    return isinstance(v, (list, tuple, set, frozenset, range, dict, Index, Series, Categorical))
 
 
 def _values(x):
@@ -216,8 +219,14 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
             cats = _format_labels(bins, precision)
             source_codes = None
         else:
+            if isinstance(labels, np.ndarray) and labels.ndim > 1 and len(labels):
+                # (pandas puts the rows, ndarrays, in a set)
+                raise TypeError("cannot use 'numpy.ndarray' as a set element (unhashable type: 'numpy.ndarray')")
             items = labels.tolist() if isinstance(labels, (np.ndarray, Index, Series, Categorical)) else list(labels)
-            if len(set(items)) != len(items):
+            # (NaN labels count as distinct, as distinct float objects do in CPython's set, so that
+            # they reach the categories' null check below)
+            keyed = [v for v in items if not (isinstance(v, (float, np.floating)) and v != v)]
+            if len(set(keyed)) != len(keyed):
                 raise ValueError("labels must be unique if ordered=True; pass ordered=False for duplicate labels")
             if len(items) != len(bins) - 1:
                 raise ValueError("Bin labels must be one fewer than the number of bin edges")
