@@ -104,6 +104,40 @@ for e in ((Fraction(0), Fraction(1)), (Decimal(0), Decimal(1)), (Fraction(0), 1)
     for dt in (float, np.float64, np.float32, int):
         a = np.linspace(e[0], e[1], 3, dtype=dt)
         print("linspace %s %s endpoints dtype %s" % (type(e[0]).__name__, type(e[1]).__name__, dt), a.tolist(), a.dtype, a.flags.owndata, a.base is None)
+# (an int or float subclass endpoint is a plain number of its type: a dtype property on it is not read)
+
+
+class _Reading(int):
+    @property
+    def dtype(self):
+        raise NotImplementedError("dtype requires a backing array")
+
+
+class _FReading(float):
+    @property
+    def dtype(self):
+        raise NotImplementedError("dtype requires a backing array")
+
+
+for e in ((_Reading(0), 1), (0, _Reading(1)), (_FReading(0.0), 1)):
+    for kw in ({}, {"dtype": float}, {"dtype": int}, {"axis": -1}):
+        show("linspace %s %s endpoints %r" % (type(e[0]).__name__, type(e[1]).__name__, kw), lambda: np.linspace(e[0], e[1], 3, **kw))
+        a = np.linspace(e[0], e[1], 3, **kw)
+        print("linspace %s %s endpoints %r owndata" % (type(e[0]).__name__, type(e[1]).__name__, kw), a.flags.owndata, a.base is None)
+# (num's __index__ called once, as NumPy's)
+_calls = []
+
+
+class _CountedCount:
+    def __index__(self):
+        _calls.append(1)
+        return 3
+
+
+for kw in ({}, {"endpoint": False}, {"axis": -1}, {"dtype": int}):
+    del _calls[:]
+    show("linspace num counted %r" % (kw,), lambda: np.linspace(0, 1, _CountedCount(), **kw))
+    print("linspace num counted %r __index__ calls" % (kw,), len(_calls))
 
 
 class _LastAxis:
