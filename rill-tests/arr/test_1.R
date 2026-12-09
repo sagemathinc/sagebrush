@@ -168,3 +168,8 @@ m <- matrix(1:4, 2); m[[3]] <- 99L; m
 m <- matrix(1:4, 2); m[-1] <- 0L; m
 m <- matrix(1:4, 2); m[] <- 0L; m
 m <- matrix(1:4, 2); m[6] <- 1L; m
+#-- subassign-empty-keeps-matrix
+m <- matrix(1:4, 2); m[0L] <- numeric(0); dim(m); m
+m <- matrix(1:4, 2); m[matrix(c(TRUE, FALSE, TRUE, FALSE), 2)] <- 0L; m
+#-- subassign-matrix-coordinates-refused
+m <- matrix(1:4, 2); m[matrix(c(1L, 2L), nrow = 1L)] <- 9L; m

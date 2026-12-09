@@ -66,6 +66,12 @@ def _names(x):
 def _assign_positions(i, x, call):
     """The 0-based positions `x[i] <- v` writes (None: an NA subscript), and the new names it adds (for
     positions past the end reached by name)."""
+    dim = x.attrs.get("dim") if x.attrs else None
+    idim = i.attrs.get("dim") if isinstance(i, RVector) and i.attrs else None
+    if dim is not None and idim is not None and len(idim.data) == 2 and idim.data[1] == len(dim.data) and \
+            i.type in ("integer", "double", "character"):
+        # (a matrix with a column per dimension of x: its rows are coordinates, R 4.5.3, not fitted here)
+        raise NotSupported("[<- with a matrix of coordinates")
     if i is MISSING:
         return list(range(len(x.data))), {}
     if isinstance(i, RVector) and i.type == "character":
@@ -162,8 +168,7 @@ def _assign_empty(x, i, v, call):
         data.extend(itertools.repeat(None, grow))
         out = RVector(rtype, data)
         nm = _names(x)
-        if nm is not None:
-            out.attrs = {"names": RVector("character", list(nm.data) + [""] * grow)}
+        out.attrs = _kept_attrs(x, None if nm is None else RVector("character", list(nm.data) + [""] * grow), grow > 0)
         return out
 
 

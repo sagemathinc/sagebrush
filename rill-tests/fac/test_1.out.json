@@ -95,6 +95,18 @@
    "status": 0,
    "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, c(TRUE, FALSE, TRUE), value = c(\"q\", \"r\" :\n  invalid factor level, NA generated\n",
    "stdout": "[1] <NA> b    <NA>\nLevels: a b\n"
+  },
+  {
+   "id": "subassign-factor-nan-and-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(NaN, 7)) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(x = \"a\", y = \"z\")) :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] <NA> b   \nLevels: a b\n[1] <NA> <NA>\nLevels: a b\n[1] <NA> b   \nLevels: a b\n[1] a    <NA>\nLevels: a b\n"
+  },
+  {
+   "id": "subassign-factor-by-name-refused",
+   "status": 1,
+   "stderr": "Error in `[<-.factor`(f, 2, \"z\") : \n  argument \"value\" is missing, with no default\nCalls: [<- -> [<-.factor -> is.factor\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/fac/test_1.R",

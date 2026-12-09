@@ -4,7 +4,7 @@ time a classed vector is replaced in, not at Rill's start."""
 
 from .assign import _names
 from .eval import NotSupported, RError
-from .values import RVector, has_class
+from .values import Lang, RVector, Sym, has_class
 
 
 def _method_call(call, value, double):
@@ -31,7 +31,7 @@ def _method_call(call, value, double):
         shown = Lang(sym(":"), [(None, RVector("double", [float(vals[0])])), (None, RVector("double", [float(vals[-1])]))])
     elif len(vals) == 1 and nm is None:
         shown = RVector(value.type, vals)
-    elif value.type in ("character", "logical", "double", "complex") and (nm is None or len(vals) == 1):
+    elif value.type in ("character", "logical", "double", "complex"):
         shown = Lang(sym("c"), [(None if nm is None else nm.data[k], RVector(value.type, [e])) for k, e in enumerate(vals)])
     else:
         return None
@@ -45,6 +45,18 @@ def class_value(sess, x, value, call, double=False):
     """value as x's class's `[<-` method takes it (R 4.5.3), a plain vector: a factor's level codes, a Date's days, a
     time difference's number in x's units; any other value as it is.  What a method would convert in a way not
     fitted here is refused."""
+    if isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("[<-", "[[<-") and \
+            (not call.args or call.args[-1][0] != "value") and \
+            any(has_class(x, c) for c in ("factor", "Date", "difftime")):
+        # (called by name with the value unnamed: R's method has no value, "argument "value" is missing, with no
+        # default", under the method's call, not fitted)
+        raise NotSupported("[<- of a classed value called by name without value =")
+    if double and (has_class(x, "Date") or has_class(x, "difftime")):
+        # ([[<- has no Date or difftime method: the value is taken as its numbers, unconverted, as R 4.5.3's default
+        # does: d[[1]] <- factor("1970-01-04") stores its code, a difftime in hours its number of hours)
+        if value.type in ("logical", "integer", "double"):
+            return RVector(value.type, value.data)
+        raise NotSupported("[[<- of a Date or time difference with this kind of value")
     if has_class(x, "factor"):
         levels = x.attrs["levels"].data if "levels" in x.attrs else []
         if has_class(value, "factor"):
@@ -66,6 +78,9 @@ def class_value(sess, x, value, call, double=False):
             # (matched as text, as R's match() does: f[2] <- 1 is level "1")
             from .base import coerce
             labels = value.data if value.type == "character" else coerce(RVector(value.type, value.data), "character")
+            if value.type in ("double", "complex"):
+                # (a NaN is missing to R's match(): NA, with no warning)
+                labels = [None if e is not None and e != e else s for e, s in zip(value.data, labels)]
         else:
             raise NotSupported("[<- of a factor with this kind of value")
         where = {s: k + 1 for k, s in reversed(list(enumerate(levels)))}

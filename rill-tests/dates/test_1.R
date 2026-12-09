@@ -495,3 +495,13 @@ d <- as.Date(c(1, 2, 3)); d[2] <- "nonsense"; d
 d <- as.Date(c(1, 2, 3)); d[2] <- TRUE; d
 #-- subassign-difftime-string-refused
 dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- "x"; dt
+#-- subassign2-date-difftime-unconverted
+d <- as.Date(1:2); d[[1]] <- factor("1970-01-04"); as.integer(d); class(d)
+d <- as.Date(1:2); d[[1]] <- as.Date(10); d
+d <- as.Date(1:2); d[[1]] <- 7; d
+d <- difftime(as.Date(5:6), as.Date(1), units = "mins"); d[[1]] <- difftime(as.Date(3), as.Date(1), units = "hours"); as.numeric(d); d
+d <- difftime(as.Date(5:6), as.Date(1), units = "mins"); d[[1]] <- 3; d
+#-- subassign2-date-string-refused
+d <- as.Date(1:2); d[[1]] <- "1971-01-01"; d
+#-- subassign-date-by-name-refused
+d <- as.Date(1:2); `[<-`(d, 2, 5)

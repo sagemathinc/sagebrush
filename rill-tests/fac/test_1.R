@@ -63,3 +63,10 @@ f <- factor(c("1", "2")); f[1] <- as.Date(2); f
 f <- factor(c("a", "b", "a")); f[2] <- as.Date(5) - as.Date(1); f
 #-- subassign-factor-warning-call-long-refused
 f <- factor(c("a", "b", "a")); f[c(TRUE, FALSE, TRUE)] <- c("q", "r"); f
+#-- subassign-factor-nan-and-names
+f <- factor(c("a", "b")); f[1] <- NaN; f
+f <- factor(c("a", "b")); f[1:2] <- c(NaN, 7); f
+f <- factor(c("a", "b")); f[1] <- NA_real_; f
+f <- factor(c("a", "b")); f[1:2] <- c(x = "a", y = "z"); f
+#-- subassign-factor-by-name-refused
+f <- factor(c("a", "b")); `[<-`(f, 2, "z")

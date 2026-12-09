@@ -869,6 +869,26 @@
    "class": "not-implemented",
    "reason": "a string assigned into a time difference: R 4.5.3 makes a character difftime (its printing not fitted); refused, not stored classless (B)",
    "sha256": "cfbe03ad0dcea04b74923f7648b6f0bd651f69e426f8fcdbd7a7dbd6fd284e5b"
+  },
+  "rill-tests/dates/test_1.R#subassign2-date-string-refused": {
+   "class": "not-implemented",
+   "reason": "a string into a Date by [[<-: R 4.5.3 has no Date method there and coerces it (NA, with a POSIXlt warning; not fitted); refused (B)",
+   "sha256": "8c8105f2296b9a4cfdf69bc10c78d8d8b833d3f9621284586312d94a92d98631"
+  },
+  "rill-tests/dates/test_1.R#subassign-date-by-name-refused": {
+   "class": "not-implemented",
+   "reason": "`[<-`(d, i, v) with the value unnamed: R 4.5.3's `[<-.Date` errors (\"value\" missing) under the method's call (not fitted); refused (B)",
+   "sha256": "2c91f937b62419bef327dadef67368a8a962ab79b63faeebe24a8fff9618ad61"
+  },
+  "rill-tests/fac/test_1.R#subassign-factor-by-name-refused": {
+   "class": "not-implemented",
+   "reason": "`[<-`(f, i, v) with the value unnamed: R 4.5.3's `[<-.factor` errors (\"value\" missing) under the method's call (not fitted); refused (B)",
+   "sha256": "2c91f937b62419bef327dadef67368a8a962ab79b63faeebe24a8fff9618ad61"
+  },
+  "rill-tests/arr/test_1.R#subassign-matrix-coordinates-refused": {
+   "class": "not-implemented",
+   "reason": "m[k] <- v with k a matrix of coordinates (a column per dimension): R 4.5.3 writes those cells (not fitted); refused, not written elsewhere (B)",
+   "sha256": "b215c53cdf4280bda2e1c7292dfbb147f17c44f23aea843f552dd801d46428f3"
   }
  },
  "format": 1
