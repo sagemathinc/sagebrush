@@ -104,9 +104,12 @@ export async function deviceSigner(fleet: string, type: SignerType): Promise<{ t
     type,
     publicRaw: new Uint8Array(publicRaw),
     sign: async (msg: Uint8Array) => {
-      if (!(msg instanceof Uint8Array) || msg.length <= prefix.length || prefix.some((b, i) => msg[i] !== b)) throw new Error(`this signer signs ${type} envelopes only`);
+      if (!(msg instanceof Uint8Array)) throw new Error(`this signer signs ${type} envelopes only`);
+      // (a copy, checked and signed: the caller's array can't change between the check and the signature)
+      const m = msg.slice();
+      if (m.length <= prefix.length || prefix.some((b, i) => m[i] !== b)) throw new Error(`this signer signs ${type} envelopes only`);
       await check();
-      return new Uint8Array(await crypto.subtle.sign("Ed25519", priv, msg));
+      return new Uint8Array(await crypto.subtle.sign("Ed25519", priv, m));
     },
   });
 }

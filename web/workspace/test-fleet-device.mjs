@@ -157,12 +157,23 @@ try {
         prefixOnly: await tryS(te.encode("sagebrush.sig.v1\\nsb.browser-session.v1\\n")),
         lookalike: await tryS(te.encode("sagebrush.sig.v1\\nsb.browser-session.v1x\\n{}\\n{}")),
         session: await tryS(te.encode('sagebrush.sig.v1\\nsb.browser-session.v1\\n{"kind":"device"}\\n{"session":"x"}')),
+        // (the bytes changed while the signer awaits its checks: the copy it checked is the one signed)
+        swapped: await (async () => {
+          const good = te.encode('sagebrush.sig.v1\\nsb.browser-session.v1\\n{"kind":"device"}\\n{}');
+          const p = s.sign(good);
+          good.set(te.encode("sagebrush.sig.v1\\nsb.device-chain.v1\\n"));
+          const sig = await p;
+          const pk = await crypto.subtle.importKey("raw", s.publicRaw, { name: "Ed25519" }, true, ["verify"]);
+          return { overChain: await crypto.subtle.verify("Ed25519", pk, sig, good),
+            overSession: await crypto.subtle.verify("Ed25519", pk, sig, te.encode('sagebrush.sig.v1\\nsb.browser-session.v1\\n{"kind":"device"}\\n{}')) };
+        })(),
         chainType: await tryT("sb.device-chain.v1"), agentType: await tryT("sb.agent-message.v1"),
       };
     })()`);
     ok(/envelopes only/.test(narrow.chain) && /envelopes only/.test(narrow.repo), "D-5: the session signer refuses a chain entry's (sb.device-chain.v1) and a repo key's bytes", narrow);
     ok(/envelopes only/.test(narrow.bare) && /envelopes only/.test(narrow.prefixOnly) && /envelopes only/.test(narrow.lookalike), "D-5: and bare bytes, the bare prefix, and a type that only starts the same", narrow);
     ok(narrow.session === "signed", "D-5: it still signs a session record", narrow);
+    ok(narrow.swapped.overChain === false && narrow.swapped.overSession === true, "D-5: bytes changed while it signs: the signature is over the session record it checked, not the new bytes", narrow.swapped);
     ok(/no device signer/.test(narrow.chainType) && /no device signer/.test(narrow.agentType), "D-5: no signer is given for chain entries or agent messages", narrow);
     await P.ev(`Promise.all([fd.resetDevice(${JSON.stringify(D)}), fd.resetDevice(${JSON.stringify(E2)}), fd.resetDevice(${JSON.stringify(F5)})]).then(() => true)`);
   }
