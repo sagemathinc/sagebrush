@@ -34,3 +34,17 @@ for (n, k) in [(8, 8), (8, 9), (64, 64)]:
     "vec 8 8 1", "vec 8 9 1", "vec 64 64 1",
   ]);
 });
+
+test("the size bound follows the longest entries, not the average: one 4001-digit column falls back (engine review of #6691)", () => {
+  const out = sage(`
+from _sagebrush_lib import linalg
+big = 10^4000 + 7
+A = [[big if j == 0 else QQ(1)/2 for j in range(64)] for i in range(64)]
+B = [[big if i == 0 else QQ(1)/3 for j in range(64)] for i in range(64)]
+# (the product's text is about 32.8 MB: past an 8 MiB limit, past a 16 MiB one; within a 128 MiB one)
+print(linalg.matmul_qq(A, B, 8 << 20) is None, linalg.matmul_qq(A, B, 16 << 20) is None, linalg.matmul_qq(A, B, 128 << 20) is None)
+small = [[QQ(i + 1) / (j + 2) for j in range(8)] for i in range(8)]
+print(linalg.matmul_qq(small, small, 8 << 20) is None)
+`);
+  assert.equal(out.trim(), "True True False\nFalse");
+});
