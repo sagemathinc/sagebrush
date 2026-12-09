@@ -520,6 +520,8 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   // and its own names (_m, _L, temporaries) start with _, the cell's own)
   else if (opts.mode === "matlab") source = matlabToPython(source, "<cell>", { cell: true }).replace(/^import _matlab as _m\n_m\.begin\([^\n]*\)\n/, "");
   const tree = parse(source, "exec") as Node;
+  // (the visit below reshapes the tree: MATLAB's names passed as text are read first)
+  const mnames = opts.mode === "matlab" ? matlabNames(tree) : null;
   if (ipython) expandMagics(tree, codeParser(opts.mode === "sage"));
   const handlers = exceptNames(tree);
   // (strict: exactly marimo's analysis, without our corrections for Python's
@@ -559,9 +561,17 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
   const refs = new Set([...v.refs.keys()].filter((n) => !injectedAt.has(n) || readEarly.has(n)));
   if (opts.mode === "matlab") {
     // (MATLAB's ans is every bare expression's value: no cell's to share; and
-    // the translation's own machinery reads globals(), locals(), BaseException)
+    // the translation's own machinery reads globals(), locals() and, in its handlers, BaseException, a name the
+    // cell reads only when it names it: then the translation looks it up by its text. A variable the cell names
+    // globals or locals is _k_globals, below)
     defs.delete("ans");
-    for (const n of ["ans", "globals", "locals", "BaseException"]) refs.delete(n);
+    for (const n of ["ans", "globals", "locals"]) refs.delete(n);
+    const mn = mnames!;
+    if (!mn.lookups.has("BaseException")) refs.delete("BaseException");
+    // (the names the translation spells another way or passes as text: matlabNames, read before the visit)
+    for (const n of mn.keywordDefs) defs.add(n);
+    // (and read: the translation looks it up by its text, "_k_lambda" in globals())
+    for (const n of mn.lookups) if (n.startsWith(KW)) refs.add(n.slice(KW.length));
   }
   return {
     defs,
@@ -575,6 +585,30 @@ export function analyzeCell(source: string, cellId = "c", opts: { mode?: Documen
     mayShow: ipython && tree.body.length > 0 && tree.body[tree.body.length - 1]._type === "Expr",
     ...(injects.size ? { injects } : {}),
   };
+}
+
+// (src/matlab.ts pyName: a MATLAB name that is a Python keyword is spelled _k_ and the name)
+const KW = "_k_";
+// MATLAB's names the translation spells another way or passes as text, not as Python names (audit B1299): a
+// workspace variable named like a Python keyword (_k_lambda), assigned outside the cell's functions; the names a
+// read looks up by their text ("x" in globals()). (clear x is no deletion here: backlog #5472)
+function matlabNames(tree: Node): { lookups: Set<string>; keywordDefs: Set<string> } {
+  const lookups = new Set<string>(), keywordDefs = new Set<string>();
+  const str = (n: any): string | undefined => (n && n._type === "Constant" && typeof n.value === "string" ? n.value : undefined);
+  const scan = (n: any, inFn = false): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach((e) => scan(e, inFn));
+    if (n._type === "FunctionDef") inFn = true;
+    if (!inFn && n._type === "Name" && n.ctx?._type === "Store" && typeof n.id === "string" && n.id.startsWith(KW))
+      keywordDefs.add(n.id.slice(KW.length));
+    if (n._type === "Compare" && n.ops?.length === 1 && n.ops[0]?._type === "In" && n.comparators?.[0]?._type === "Call" && n.comparators[0].func?._type === "Name" && n.comparators[0].func.id === "globals") {
+      const t = str(n.left);
+      if (t !== undefined) lookups.add(t);
+    }
+    for (const k of Object.keys(n)) if (k !== "_type") scan(n[k], inFn);
+  };
+  scan(tree);
+  return { lookups, keywordDefs };
 }
 
 // The names of `except E as x` handlers at a module's top level (through
