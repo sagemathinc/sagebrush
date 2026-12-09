@@ -87,5 +87,29 @@
       "accepted_sha256": "9bb71c7c6596acb15356538a5700912101cb76d826156018378afe2664046ddf",
       "published_sha256": "9bb71c7c6596acb15356538a5700912101cb76d826156018378afe2664046ddf"
     }
-  }
+  },
+  "extraction_target": {
+    "rust_target": "x86_64-unknown-linux-gnu",
+    "cfg": "Default host library build; no additional --features or --target flags",
+    "profiles": [
+      "dev",
+      "release"
+    ],
+    "wasm32_extraction_performed": false
+  },
+  "extraction_commands": {
+    "charon": "$CHARON cargo --preset aeneas --start-from sagebrush_arith::coprime::gcd_u64 --dest-file <profile>/source.llbc --format json -- --lib --locked --offline -p sagebrush-arith --profile <dev|release>",
+    "aeneas": "$AENEAS -backend lean -namespace L86 -dest <profile> -subdir Engine -split-files -emit-json <profile>/source.llbc"
+  },
+  "emitted_program_items": [
+    "coprime.gcd_u64_loop.body",
+    "coprime.gcd_u64_loop",
+    "coprime.gcd_u64"
+  ],
+  "external_templates": [],
+  "existing_backend_models_used": [
+    "U64 checked unsigned remainder",
+    "Result total WP",
+    "loop partial_fixpoint / spec_decr_nat"
+  ]
 }
