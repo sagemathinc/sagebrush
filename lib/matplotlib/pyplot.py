@@ -1300,6 +1300,76 @@ def _scatter_sizes_given(s):
     return lambda: np.atleast_1d(np.array(items, dtype=dt)).ravel()
 
 
+_BUFFER_KINDS = {"f": "f", "d": "f", "e": "f", "b": "i", "h": "i", "i": "i", "l": "i", "q": "i", "n": "i",
+                 "B": "u", "H": "u", "I": "u", "L": "u", "Q": "u", "N": "u"}
+
+
+def _scatter_s_read(s):
+    """scatter's s read as numpy's asarray reads it, then flattened (matplotlib's np.ma.ravel): its dtype's name, its
+    kind, and its values as Python numbers. Read here, not by numpy, so that any sequence (a deque, a UserList, a
+    bytearray, nested buffers) and 64-bit integers beyond 2**53 are read as numpy reads them; a str or bytes is one
+    value; anything else not a sequence (a generator, a Decimal) an object"""
+    import numpy as np
+    if isinstance(s, np.ndarray):
+        return str(s.dtype), s.dtype.kind, s.ravel().tolist()
+    leaves = []
+
+    def walk(v):
+        """v's shape, its leaves (kind, value) appended; None when ragged"""
+        if isinstance(v, np.ndarray):
+            leaves.extend((v.dtype.kind, t) for t in v.ravel().tolist())
+            return v.shape
+        if isinstance(v, bytearray):
+            leaves.extend(("u", t) for t in v)
+            return (len(v),)
+        fmt = getattr(v, "typecode", None) or (v.format if isinstance(v, memoryview) else None)
+        if fmt in _BUFFER_KINDS and hasattr(v, "tolist"):
+            items = v.tolist()
+            leaves.extend((_BUFFER_KINDS[fmt], t) for t in items)
+            return (len(items),)
+        if isinstance(v, memoryview):
+            v = v.tolist()
+        if hasattr(v, "dtype") and not hasattr(v, "__len__"):  # (a numpy scalar)
+            leaves.append((v.dtype.kind, v.item()))
+            return ()
+        if isinstance(v, (str, bytes, dict)) or not (hasattr(v, "__len__") and hasattr(v, "__getitem__")):
+            kind = ("b" if isinstance(v, bool) else
+                    "i" if isinstance(v, int) and -2**63 <= v < 2**63 else
+                    "u" if isinstance(v, int) and 0 <= v < 2**64 else
+                    "f" if isinstance(v, float) else "c" if isinstance(v, complex) else
+                    "U" if isinstance(v, str) else "S" if isinstance(v, bytes) else "O")
+            leaves.append((kind, v))
+            return ()
+        shapes = {walk(t) for t in v}
+        if len(shapes) > 1 or None in shapes:
+            return None
+        return (len(v),) + (shapes.pop() if shapes else ())
+
+    if walk(s) is None:
+        np.asarray(s)  # (ragged: numpy's own error)
+        return "object", "O", []
+    kinds = {k for k, _ in leaves}
+    values = [v for _, v in leaves]
+    if "O" in kinds:
+        return "object", "O", values
+    if kinds == {"U"}:
+        return "<U%d" % max(len(v) for v in values), "U", values
+    if kinds == {"S"}:
+        return "|S%d" % max(len(v) for v in values), "S", values
+    if kinds & {"U", "S"}:
+        try:
+            return str(np.asarray(values).dtype), "U", values
+        except Exception:
+            return "object", "O", values
+    kind = next((k for k in "cfiub" if k in kinds), "f")
+    return {"c": "complex128", "f": "float64", "i": "int64", "u": "uint64", "b": "bool"}[kind], kind, values
+
+
+def _flat(v):
+    """a list of values and rows of values, flattened"""
+    return [u for t in v for u in (_flat(t) if isinstance(t, (list, tuple)) else [t])]
+
+
 def _scatter_rows(spec, alpha):
     """the RGBA rows of a color or sequence of colors, as matplotlib's scatter keeps them: 'none' alone no rows, a
     'none' entry transparent black; alpha (one, or one per point) then replacing every row's alpha"""
@@ -1343,7 +1413,7 @@ def _unfilled(marker):
     return False
 
 
-def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker, plotnonfinite=False):
+def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker, plotnonfinite=False, flat_s=None):
     """matplotlib's PathCollection getters on what scatter returns (as matplotlib reports them once drawn): the
     offsets as given (float, n x 2), the sizes as given (36.0 by default), the mapped values (None when colors were
     given), and the face and edge colors as RGBA rows (one for a single color, none for 'none'). Colors given are read
@@ -1394,7 +1464,8 @@ def _scatter_getters(art, xy, s, values, mapped, spec, alpha, edgecolors, marker
         else given(edgecolors)
     if mapped is not None:
         vals0 = np.asarray(values, dtype=float).ravel()
-        sz = None if s is None or not hasattr(s, "__len__") or len(s) != len(vals0) else list(s)
+        # (the sizes flattened, as scatter read them)
+        sz = flat_s if isinstance(flat_s, list) and len(flat_s) == len(vals0) else None
         dropped = np.array([not plotnonfinite and not (math.isfinite(float(x)) and math.isfinite(float(y)))
                             for x, y in xy] +
                            [False] * max(0, len(vals0) - len(xy)), dtype=bool)[:len(vals0)]
@@ -2225,18 +2296,26 @@ class Axes:
 
     def scatter(self, x, y, s=None, c=None, marker=None, cmap=None, alpha=None, label=None,
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
-        xs, ys = _list(x), _list(y)
+        # (x and y flattened, as matplotlib ravels them: a point each value)
+        xs, ys = _flat(_list(x)), _flat(_list(y))
         n = len(xs)
-        given_s = s
+        given_s = flat_s = s
         if s is not None:
+            import numpy as np
+            if hasattr(s, "__array__") and not isinstance(s, np.ndarray):
+                # (an object numpy reads through its __array__: read once, as matplotlib's asarray, and kept so)
+                s = given_s = np.asarray(s)
             # (as matplotlib checks s: numbers that aren't bool, one or one per point; its type first, then its size)
-            sa = _scatter_sizes_given(s)()
-            if sa.dtype.kind not in "iuf":
-                raise ValueError("s must be float, but has type %s" % sa.dtype)
-            if sa.size not in (1, n):
-                raise ValueError("s (size %d) cannot be broadcast to match x and y (size %d)" % (sa.size, n))
-            if not isinstance(s, (int, float)) and getattr(s, "ndim", 1):
-                s = sa.tolist()  # (flattened, as matplotlib ravels it)
+            name, kind, flat_s = _scatter_s_read(s)
+            if kind not in "iuf":
+                raise ValueError("s must be float, but has type %s" % name)
+            if len(flat_s) not in (1, n):
+                raise ValueError("s (size %d) cannot be broadcast to match x and y (size %d)" % (len(flat_s), n))
+            # (flattened; a single size is every point's)
+            s = flat_s[0] if len(flat_s) == 1 and n != 1 else flat_s
+            if not hasattr(given_s, "dtype") and not hasattr(given_s, "itemsize"):
+                # (get_sizes the sizes as read: numpy here doesn't read every sequence (a deque, nested buffers) itself)
+                given_s = list(flat_s)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_alpha, value_array, mapped_by = list(zip(xs, ys)), alpha, None, None
         if marker is None:
@@ -2345,7 +2424,7 @@ class Axes:
             specs = self._style.get("_cycle_specs")
             spec = specs[(self._pi - 1) % len(specs)] if specs and self._pi else col
         _scatter_getters(art, given_xy, given_s, value_array, mapped_by, spec, given_alpha, edgecolors, marker,
-                         bool(kw.get("plotnonfinite", False)))
+                         bool(kw.get("plotnonfinite", False)), flat_s)
         if clim is not None:
             # (colored by values: a mappable, for colorbar)
             art.cmap, art._clim, art._ax = (cmap or _default_cmap()), clim, self
