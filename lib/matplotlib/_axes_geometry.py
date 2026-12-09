@@ -442,6 +442,7 @@ class FigureCanvas:
 
     def draw(self):
         for ax in self.figure.axes:
+            ax._unstale()  # (its view read, as matplotlib's draw reads it, the first Axes of a shared axis first)
             ax._apply_aspect()
             for p in ax._prims:
                 if p.kind == "table" and p.table.get_visible():
@@ -541,7 +542,7 @@ def autoscale(ax, enable, axis, tight=None):
         elif enable is False:
             # (the view as it is, its direction in the limits: no invert flag
             # left to turn them again)
-            lo, hi = settled[a] or (ax._xlim() if a == "x" else ax._ylim())
+            lo, hi = settled[a] or (ax._xlim(False) if a == "x" else ax._ylim(False))
             ax._opts[a + "min"], ax._opts[a + "max"] = lo, hi
             ax._opts["_" + a + "fixed"] = True
             ax._opts.pop(a + "invert", None)
@@ -549,6 +550,9 @@ def autoscale(ax, enable, axis, tight=None):
             # (this Axes' autoscaling alone off: the others sharing the axis still autoscale it, as matplotlib's
             # flag is each Axes' own; their view is this one's again when they autoscale)
             ax._opts["_" + a + "off"] = True
+            if settled[a] is not None:
+                # (the stale view still the view: kept for the next Axes turning its autoscaling off)
+                ax._keep_stale_view(a, settled[a])
             continue
         ax._sync(a)
 

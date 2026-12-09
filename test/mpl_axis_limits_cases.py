@@ -99,6 +99,70 @@ def shared_off_read_first():
 print("shared autoscale off read first", shared_off_read_first())
 
 
+# the stale shared view (#7082 review): reads that work it out (a draw, tick labels, sharex, a tick query through the
+# first Axes, an SVG), views set before the data (ticks, an image), autoscaling turned off on both, y off then x,
+# a cleared Axes, empty and all-NaN data on the other Axes
+def stale(how, read_b=False):
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    try:
+        out = how(fig, a, b)
+    except Exception as e:
+        out = "%s: %s" % (type(e).__name__, e)
+    out = (out, r(a.get_xlim()), r(b.get_xlim())) if not read_b else (out, r(b.get_xlim()), r(a.get_xlim()))
+    plt.close("all")
+    return out
+
+
+def pl(ax, xs):
+    ax.plot(xs, xs)
+
+
+def ticks_svg(how):
+    def f(fig, a, b):
+        import io
+        pl(a, [1, 5])
+        a.get_xticks() if how == "ticks" else fig.savefig(io.StringIO(), format="svg")
+        pl(b, [2, 10])
+        a.autoscale(False, axis="x")
+    return f
+
+
+def joined():
+    fig, (a, b) = plt.subplots(2)
+    pl(a, [1, 5])
+    b.sharex(a)
+    a.autoscale(False, axis="x")
+    out = (r(a.get_xlim()), r(b.get_xlim()))
+    plt.close(fig)
+    return out
+
+
+def held_then(xs):
+    def f(fig, a, b):
+        pl(a, [1, 5])
+        a.autoscale(False, axis="x")
+        first = (r(a.get_xlim()), r(b.get_xlim()))
+        b.plot(xs, [1] * len(xs))
+        return first
+    return f
+
+
+print("stale drawn", stale(lambda fig, a, b: (pl(a, [1, 5]), fig.canvas.draw(), a.autoscale(False, axis="x"))[3:]))
+print("stale sharex after data", joined())
+print("stale xticks set", stale(lambda fig, a, b: (a.set_xticks([-0.25, 5.25]), a.plot([0, 5], [0, 1]), a.autoscale(False, axis="x"))[3:]))
+print("stale image", stale(lambda fig, a, b: (a.imshow([[0, 1], [1, 0]], extent=[1, 5, 1, 5]), pl(b, [1, 5]), a.autoscale(False, axis="x"))[3:]))
+print("stale ticklabels", stale(lambda fig, a, b: (pl(a, [1, 5]), a.get_xticklabels(), a.autoscale(False, axis="x"))[3:]))
+print("stale ticks through the first", stale(lambda fig, a, b: (pl(a, [1, 5]), pl(b, [2, 10]), b.autoscale(False, axis="x"), tuple(float(v) for v in b.get_xticks()))[3], True))
+print("stale ticks then data", stale(ticks_svg("ticks")))
+print("stale svg then data", stale(ticks_svg("svg")))
+print("stale both off", stale(lambda fig, a, b: (pl(a, [1, 5]), pl(b, [2, 10]), a.autoscale(False, axis="x"), b.autoscale(False, axis="x"))[4:]))
+print("stale both off, read between", stale(lambda fig, a, b: (pl(a, [1, 5]), a.autoscale(False, axis="x"), a.get_xlim(), b.get_xlim(), pl(b, [2, 10]), b.autoscale(False, axis="x"))[6:]))
+print("stale y off then x", stale(lambda fig, a, b: (pl(a, [1, 5]), a.autoscale(False, axis="y"), a.autoscale(False, axis="x"))[3:]))
+print("stale cleared", stale(lambda fig, a, b: (pl(a, [1, 5]), a.get_xlim(), a.clear(), pl(b, [8, 12]), a.autoscale(False, axis="x"))[5:]))
+print("stale empty on the other", stale(held_then([])))
+print("stale NaN on the other", stale(held_then([float("nan")] * 2)))
+
+
 # 'on' after a pie: the pie's ticks stay hidden; after 'off', the ticks come back
 def tick_labels(setup):
     import io
