@@ -75,8 +75,14 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOC: Counting = Counting;
 
+/// Held by the tests that poll Stop while another arms it: the interrupt hooks
+/// (hooks::arm_at) are process-wide, so a test polling in parallel could take
+/// the Stop another test armed for itself.
+static INTERRUPT_HOOKS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn peak_within_64n_plus_8m() {
+    let _hooks = INTERRUPT_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = 11u64;
     let mut words = |n: usize| -> Vec<u64> {
         (0..n)
@@ -189,6 +195,8 @@ fn bernoulli_measure(first: usize, n: usize) -> (u64, u64, usize) {
 #[cfg(not(target_family = "wasm"))]
 #[test]
 fn bernoulli_table_within_its_bounds() {
+    // (its recurrence polls Stop: never while peak_within_64n_plus_8m has one armed)
+    let _hooks = INTERRUPT_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
     use sagebrush_bigint::exact::{bernoulli_number, make_extra_bytes, table_bytes, table_target};
     for n in [2usize, 32, 40, 100, 254, 256, 258, 600, 1000, 1366, 2048, 2050, 3000] {
         let (peak, kept, t) = bernoulli_measure(0, n);
