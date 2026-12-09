@@ -34,7 +34,7 @@ const key = () => core.keyFromSeed(new Uint8Array(32).fill(seedN++));
 // ---- the database: both migrations, applied as the deploy does
 const mf = new Miniflare(convertV4MiniflareOptions({ workers: [{ name: "fleet", modules: true, script: "export default { fetch() { return new Response('') } }", compatibilityDate: "2026-10-01", d1Databases: ["FLEET_DB"] }] }));
 const db = await mf.getD1Database("FLEET_DB");
-for (const m of ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"])
+for (const m of ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0019_fleet_host_liveness.sql"])
   for (const stmt of readFileSync(join(here, "migrations", m), "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
@@ -222,6 +222,35 @@ const failing = (i) => ({ prepare: (s) => db.prepare(s), batch: (stmts) => { con
     const got = await codeOf(W.revoke(failing(i), core, { fleet: f.fleet, aud: AUD, bytes: await revocationOf(f, "host", c.host) }));
     ok(got.startsWith("threw:") && (await snapshot()) === before, `W-6: the revocation's statement ${i + 1} failing: nothing written (marker and flag together)`, got);
   }
+}
+
+// ---- W-7: the fleet's caps: HOSTS_MAX live hosts and HOST_ROWS_MAX rows, both counted inside the pairing's insert
+{
+  const f = await fleetOf();
+  await f.append(await f.genesis);
+  const signer = { s: f.sN, k: f.N };
+  // (a throw is recorded as the refusal it carries, so a wrong count fails its row rather than the whole file)
+  const pair = async (hooks) => { const c = await certOf(f, signer); try { return { c, r: await W.pairHost(db, core, { fleet: f.fleet, aud: AUD, bytes: c.bytes }, hooks) }; } catch (e) { return { c, r: { refused: `threw: ${e.message}` } }; } };
+  const live = async () => (await all("SELECT COUNT(*) AS n FROM fleet_hosts WHERE fleet = ?1 AND revoked = 0", f.fleet))[0].n;
+  for (let i = 0; i < W.HOSTS_MAX - 1; i++) if (!(await pair()).r.ok) throw new Error("W-7: pairing up to the cap");
+  // (two pairings race for the last live slot: the second runs entirely inside the first's verification-to-batch gap)
+  let inner;
+  const outer = await pair({ beforeBatch: async (n) => { if (n === 0) inner = await pair(); } });
+  ok(inner?.r.ok === true && outer.r.refused === "limit" && outer.r.cap === "live_hosts" && (await live()) === W.HOSTS_MAX,
+    "W-7: two pairings racing at 63 live: one pairs, the other is limit (live_hosts); 64 live", { inner: inner?.r, outer: outer.r });
+  const again = await pair();
+  ok(again.r.refused === "limit" && again.r.cap === "live_hosts", "W-7: at 64 live: limit, live_hosts", again.r);
+  // (every host revoked, as the liveness expiry leaves a fleet of quiet pods: pairing works again)
+  await exec("UPDATE fleet_hosts SET revoked = 1 WHERE fleet = ?1", f.fleet);
+  const back = await pair();
+  ok(back.r.ok === true && (await live()) === 1, "W-7: every host expired: a replacement pairs", back.r);
+  // (the rows a fleet keeps, revoked ones included: HOST_ROWS_MAX of them, then limit, host_rows)
+  const rows = async () => (await all("SELECT COUNT(*) AS n FROM fleet_hosts WHERE fleet = ?1", f.fleet))[0].n;
+  for (let i = await rows(); i < W.HOST_ROWS_MAX; i++) {
+    await exec("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?3, 1)", core.newId(), f.fleet, core.b64(new Uint8Array(32).fill(i & 255)));
+  }
+  const full = await pair();
+  ok(full.r.refused === "limit" && full.r.cap === "host_rows" && (await rows()) === W.HOST_ROWS_MAX && (await live()) === 1, "W-7: at 256 rows (1 live): limit, host_rows; nothing written", full.r);
 }
 
 await mf.dispose();

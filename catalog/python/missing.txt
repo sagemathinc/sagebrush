@@ -66,7 +66,6 @@ matplotlib.figure.Figure.savefig
 matplotlib.figure.Figure.set_size_inches
 matplotlib.figure.Figure.show
 matplotlib.figure.Figure.suptitle
-matplotlib.figure.Figure.tight_layout
 matplotlib.pyplot.Axes
 matplotlib.pyplot.Colorbar
 matplotlib.pyplot.ContourSet
@@ -107,7 +106,6 @@ matplotlib.pyplot.step
 matplotlib.pyplot.subplot
 matplotlib.pyplot.suptitle
 matplotlib.pyplot.text
-matplotlib.pyplot.tight_layout
 matplotlib.pyplot.title
 matplotlib.pyplot.to_color
 matplotlib.pyplot.xlabel
@@ -155,6 +153,7 @@ numpy.broadcast_shapes
 numpy.byte
 numpy.can_cast
 numpy.cdouble
+numpy.common_type
 numpy.complex128
 numpy.complex64
 numpy.complex_
@@ -221,6 +220,7 @@ numpy.isposinf
 numpy.isrealobj
 numpy.isscalar
 numpy.issubdtype
+numpy.iterable
 numpy.left_shift
 numpy.less
 numpy.less_equal
@@ -246,6 +246,7 @@ numpy.logical_or
 numpy.logical_xor
 numpy.long
 numpy.longlong
+numpy.mintypecode
 numpy.nanargmax
 numpy.nanargmin
 numpy.nanmedian
@@ -258,7 +259,12 @@ numpy.negative
 numpy.nextafter
 numpy.not_equal
 numpy.number
-numpy.polynomial.polynomial
+numpy.polynomial.Chebyshev
+numpy.polynomial.Hermite
+numpy.polynomial.HermiteE
+numpy.polynomial.Laguerre
+numpy.polynomial.Legendre
+numpy.polynomial.set_default_printstyle
 numpy.polysub
 numpy.positive
 numpy.pow

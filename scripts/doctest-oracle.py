@@ -172,6 +172,7 @@ def main(paths):
     # Sage's own programs first (libgap finds its GAP root from the gap on
     # the PATH)
     env = dict(os.environ)
+    env.setdefault("NPY_DISABLE_CPU_FEATURES", "X86_V4 AVX512_ICL AVX512_SPR")  # (NumPy on its X86_V3 loops, as in CI)
     local = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(sage))), "local", "bin")
     if os.path.isdir(local):
         env["PATH"] = local + os.pathsep + env.get("PATH", "")

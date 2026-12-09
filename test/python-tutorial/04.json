@@ -1,0 +1,763 @@
+{
+  "chapter": 4,
+  "source": "https://docs.python.org/3.14/tutorial/controlflow.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "04.001",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#if-statements",
+      "language": "python3",
+      "mode": "repl-stdin",
+      "input": [
+        "x = int(input(\"Please enter an integer: \"))",
+        "if x < 0:\n    x = 0\n    print('Negative changed to zero')\nelif x == 0:\n    print('Zero')\nelif x == 1:\n    print('Single')\nelse:\n    print('More')\n"
+      ],
+      "reference": {
+        "status": 0,
+        "stdout": "Please enter an integer: More\n",
+        "stderr": ""
+      },
+      "stdin": "42\n"
+    },
+    {
+      "id": "04.002",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#for-statements",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "# Measure some strings:",
+        "words = ['cat', 'window', 'defenestrate']",
+        "for w in words:\n    print(w, len(w))\n"
+      ],
+      "reference": {
+        "stdout": "cat 3\nwindow 6\ndefenestrate 12\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.003",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#for-statements",
+      "language": "python3",
+      "mode": "script",
+      "input": "# Create a sample collection\nusers = {'Hans': 'active', 'Éléonore': 'inactive', '景太郎': 'active'}\n\n# Strategy:  Iterate over a copy\nfor user, status in users.copy().items():\n    if status == 'inactive':\n        del users[user]\n\n# Strategy:  Create a new collection\nactive_users = {}\nfor user, status in users.items():\n    if status == 'active':\n        active_users[user] = status",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.004",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#the-range-function",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "for i in range(5):\n    print(i)\n"
+      ],
+      "reference": {
+        "stdout": "0\n1\n2\n3\n4\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.005",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#the-range-function",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "list(range(5, 10))",
+        "list(range(0, 10, 3))",
+        "list(range(-10, -100, -30))"
+      ],
+      "reference": {
+        "stdout": "[5, 6, 7, 8, 9]\n[0, 3, 6, 9]\n[-10, -40, -70]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.006",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#the-range-function",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "a = ['Mary', 'had', 'a', 'little', 'lamb']",
+        "for i in range(len(a)):\n    print(i, a[i])\n"
+      ],
+      "reference": {
+        "stdout": "0 Mary\n1 had\n2 a\n3 little\n4 lamb\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.007",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#the-range-function",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "range(10)"
+      ],
+      "reference": {
+        "stdout": "range(0, 10)\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.008",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#the-range-function",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "sum(range(4))  # 0 + 1 + 2 + 3"
+      ],
+      "reference": {
+        "stdout": "6\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.009",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#break-and-continue-statements",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "for n in range(2, 10):\n    for x in range(2, n):\n        if n % x == 0:\n            print(f\"{n} equals {x} * {n//x}\")\n            break\n"
+      ],
+      "reference": {
+        "stdout": "4 equals 2 * 2\n6 equals 2 * 3\n8 equals 2 * 4\n9 equals 3 * 3\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.010",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#break-and-continue-statements",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "for num in range(2, 10):\n    if num % 2 == 0:\n        print(f\"Found an even number {num}\")\n        continue\n    print(f\"Found an odd number {num}\")\n"
+      ],
+      "reference": {
+        "stdout": "Found an even number 2\nFound an odd number 3\nFound an even number 4\nFound an odd number 5\nFound an even number 6\nFound an odd number 7\nFound an even number 8\nFound an odd number 9\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.011",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#else-clauses-on-loops",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "for n in range(2, 10):\n    for x in range(2, n):\n        if n % x == 0:\n            print(n, 'equals', x, '*', n//x)\n            break\n    else:\n        # loop fell through without finding a factor\n        print(n, 'is a prime number')\n"
+      ],
+      "reference": {
+        "stdout": "2 is a prime number\n3 is a prime number\n4 equals 2 * 2\n5 is a prime number\n6 equals 2 * 3\n7 is a prime number\n8 equals 2 * 4\n9 equals 3 * 3\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.012",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#pass-statements",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "while True:\n    pass  # Busy-wait for keyboard interrupt (Ctrl+C)\n"
+      ],
+      "reference": null,
+      "skip": "Infinite loop intended to be interrupted manually."
+    },
+    {
+      "id": "04.013",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#pass-statements",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "class MyEmptyClass:\n    pass\n"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.014",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#pass-statements",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def initlog(*args):\n    pass   # Remember to implement this!\n"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.015",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#match-statements",
+      "language": "python3",
+      "mode": "script",
+      "input": "def http_error(status):\n    match status:\n        case 400:\n            return \"Bad request\"\n        case 404:\n            return \"Not found\"\n        case 418:\n            return \"I'm a teapot\"\n        case _:\n            return \"Something's wrong with the internet\"",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.016",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#match-statements",
+      "language": "python3",
+      "mode": "script",
+      "input": "case 401 | 403 | 404:\n    return \"Not allowed\"",
+      "reference": null,
+      "skip": "An isolated match arm."
+    },
+    {
+      "id": "04.017",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#match-statements",
+      "language": "python3",
+      "mode": "script",
+      "input": "# point is an (x, y) tuple\nmatch point:\n    case (0, 0):\n        print(\"Origin\")\n    case (0, y):\n        print(f\"Y={y}\")\n    case (x, 0):\n        print(f\"X={x}\")\n    case (x, y):\n        print(f\"X={x}, Y={y}\")\n    case _:\n        raise ValueError(\"Not a point\")",
+      "reference": {
+        "status": 0,
+        "stdout": "X=2, Y=3\n",
+        "stderr": ""
+      },
+      "setup": "point = (2, 3)"
+    },
+    {
+      "id": "04.018",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#match-statements",
+      "language": "python3",
+      "mode": "script",
+      "input": "class Point:\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n\ndef where_is(point):\n    match point:\n        case Point(x=0, y=0):\n            print(\"Origin\")\n        case Point(x=0, y=y):\n            print(f\"Y={y}\")\n        case Point(x=x, y=0):\n            print(f\"X={x}\")\n        case Point():\n            print(\"Somewhere else\")\n        case _:\n            print(\"Not a point\")",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.019",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#match-statements",
+      "language": "python3",
+      "mode": "script",
+      "input": "Point(1, var)\nPoint(1, y=var)\nPoint(x=1, y=var)\nPoint(y=var, x=1)",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "setup": "class Point:\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n\ndef where_is(point):\n    match point:\n        case Point(x=0, y=0):\n            print(\"Origin\")\n        case Point(x=0, y=y):\n            print(f\"Y={y}\")\n        case Point(x=x, y=0):\n            print(f\"X={x}\")\n        case Point():\n            print(\"Somewhere else\")\n        case _:\n            print(\"Not a point\")\n\nvar = 2"
+    },
+    {
+      "id": "04.020",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#match-statements",
+      "language": "python3",
+      "mode": "script",
+      "input": "class Point:\n    __match_args__ = ('x', 'y')\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n\nmatch points:\n    case []:\n        print(\"No points\")\n    case [Point(0, 0)]:\n        print(\"The origin\")\n    case [Point(x, y)]:\n        print(f\"Single point {x}, {y}\")\n    case [Point(0, y1), Point(0, y2)]:\n        print(f\"Two on the Y axis at {y1}, {y2}\")\n    case _:\n        print(\"Something else\")",
+      "reference": {
+        "status": 0,
+        "stdout": "No points\n",
+        "stderr": ""
+      },
+      "setup": "points = []"
+    },
+    {
+      "id": "04.021",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#match-statements",
+      "language": "python3",
+      "mode": "script",
+      "input": "match point:\n    case Point(x, y) if x == y:\n        print(f\"Y=X at {x}\")\n    case Point(x, y):\n        print(f\"Not on the diagonal\")",
+      "reference": {
+        "status": 0,
+        "stdout": "Y=X at 2\n",
+        "stderr": ""
+      },
+      "setup": "class Point:\n    __match_args__ = ('x', 'y')\n    def __init__(self, x, y):\n        self.x = x\n        self.y = y\n\npoint = Point(2, 2)"
+    },
+    {
+      "id": "04.022",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#match-statements",
+      "language": "python3",
+      "mode": "script",
+      "input": "case (Point(x1, y1), Point(x2, y2) as p2): ...",
+      "reference": null,
+      "skip": "An isolated match arm."
+    },
+    {
+      "id": "04.023",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#match-statements",
+      "language": "python3",
+      "mode": "script",
+      "input": "from enum import Enum\nclass Color(Enum):\n    RED = 'red'\n    GREEN = 'green'\n    BLUE = 'blue'\n\ncolor = Color(input(\"Enter your choice of 'red', 'blue' or 'green': \"))\n\nmatch color:\n    case Color.RED:\n        print(\"I see red!\")\n    case Color.GREEN:\n        print(\"Grass is green\")\n    case Color.BLUE:\n        print(\"I'm feeling the blues :(\")",
+      "reference": {
+        "status": 0,
+        "stdout": "Enter your choice of 'red', 'blue' or 'green': I'm feeling the blues :(\n",
+        "stderr": ""
+      },
+      "stdin": "blue\n"
+    },
+    {
+      "id": "04.024",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#defining-functions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def fib(n):    # write Fibonacci series less than n\n    \"\"\"Print a Fibonacci series less than n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n",
+        "# Now call the function we just defined:",
+        "fib(2000)"
+      ],
+      "reference": {
+        "stdout": "0 1 1 2 3 5 8 13 21 34 55 89 144 233 377 610 987 1597 \n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.025",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#defining-functions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "fib",
+        "f = fib",
+        "f(100)"
+      ],
+      "reference": {
+        "stdout": "<function fib at 0x7d5ed3533e20>\n0 1 1 2 3 5 8 13 21 34 55 89 \n",
+        "stderr": ""
+      },
+      "setup": "def fib(n):    # write Fibonacci series less than n\n    \"\"\"Print a Fibonacci series less than n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n",
+      "compare": "address",
+      "variation": "Object addresses vary by process."
+    },
+    {
+      "id": "04.026",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#defining-functions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "fib(0)",
+        "print(fib(0))"
+      ],
+      "reference": {
+        "stdout": "\n\nNone\n",
+        "stderr": ""
+      },
+      "setup": "def fib(n):    # write Fibonacci series less than n\n    \"\"\"Print a Fibonacci series less than n.\"\"\"\n    a, b = 0, 1\n    while a < n:\n        print(a, end=' ')\n        a, b = b, a+b\n    print()\n"
+    },
+    {
+      "id": "04.027",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#defining-functions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def fib2(n):  # return Fibonacci series up to n\n    \"\"\"Return a list containing the Fibonacci series up to n.\"\"\"\n    result = []\n    a, b = 0, 1\n    while a < n:\n        result.append(a)    # see below\n        a, b = b, a+b\n    return result\n",
+        "f100 = fib2(100)    # call it",
+        "f100                # write the result"
+      ],
+      "reference": {
+        "stdout": "[0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.028",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#default-argument-values",
+      "language": "python3",
+      "mode": "script",
+      "input": "def ask_ok(prompt, retries=4, reminder='Please try again!'):\n    while True:\n        reply = input(prompt)\n        if reply in {'y', 'ye', 'yes'}:\n            return True\n        if reply in {'n', 'no', 'nop', 'nope'}:\n            return False\n        retries = retries - 1\n        if retries < 0:\n            raise ValueError('invalid user response')\n        print(reminder)",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.029",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#default-argument-values",
+      "language": "python3",
+      "mode": "script",
+      "input": "i = 5\n\ndef f(arg=i):\n    print(arg)\n\ni = 6\nf()",
+      "reference": {
+        "status": 0,
+        "stdout": "5\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.030",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#default-argument-values",
+      "language": "python3",
+      "mode": "script",
+      "input": "def f(a, L=[]):\n    L.append(a)\n    return L\n\nprint(f(1))\nprint(f(2))\nprint(f(3))",
+      "reference": {
+        "status": 0,
+        "stdout": "[1]\n[1, 2]\n[1, 2, 3]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.031",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#default-argument-values",
+      "language": "python3",
+      "mode": "display",
+      "input": null,
+      "reference": null,
+      "output_of": "04.030"
+    },
+    {
+      "id": "04.032",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#default-argument-values",
+      "language": "python3",
+      "mode": "script",
+      "input": "def f(a, L=None):\n    if L is None:\n        L = []\n    L.append(a)\n    return L",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.033",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#keyword-arguments",
+      "language": "python3",
+      "mode": "script",
+      "input": "def parrot(voltage, state='a stiff', action='voom', type='Norwegian Blue'):\n    print(\"-- This parrot wouldn't\", action, end=' ')\n    print(\"if you put\", voltage, \"volts through it.\")\n    print(\"-- Lovely plumage, the\", type)\n    print(\"-- It's\", state, \"!\")",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.034",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#keyword-arguments",
+      "language": "python3",
+      "mode": "script",
+      "input": "parrot(1000)                                          # 1 positional argument\nparrot(voltage=1000)                                  # 1 keyword argument\nparrot(voltage=1000000, action='VOOOOOM')             # 2 keyword arguments\nparrot(action='VOOOOOM', voltage=1000000)             # 2 keyword arguments\nparrot('a million', 'bereft of life', 'jump')         # 3 positional arguments\nparrot('a thousand', state='pushing up the daisies')  # 1 positional, 1 keyword",
+      "reference": {
+        "status": 0,
+        "stdout": "-- This parrot wouldn't voom if you put 1000 volts through it.\n-- Lovely plumage, the Norwegian Blue\n-- It's a stiff !\n-- This parrot wouldn't voom if you put 1000 volts through it.\n-- Lovely plumage, the Norwegian Blue\n-- It's a stiff !\n-- This parrot wouldn't VOOOOOM if you put 1000000 volts through it.\n-- Lovely plumage, the Norwegian Blue\n-- It's a stiff !\n-- This parrot wouldn't VOOOOOM if you put 1000000 volts through it.\n-- Lovely plumage, the Norwegian Blue\n-- It's a stiff !\n-- This parrot wouldn't jump if you put a million volts through it.\n-- Lovely plumage, the Norwegian Blue\n-- It's bereft of life !\n-- This parrot wouldn't voom if you put a thousand volts through it.\n-- Lovely plumage, the Norwegian Blue\n-- It's pushing up the daisies !\n",
+        "stderr": ""
+      },
+      "setup": "def parrot(voltage, state='a stiff', action='voom', type='Norwegian Blue'):\n    print(\"-- This parrot wouldn't\", action, end=' ')\n    print(\"if you put\", voltage, \"volts through it.\")\n    print(\"-- Lovely plumage, the\", type)\n    print(\"-- It's\", state, \"!\")"
+    },
+    {
+      "id": "04.035",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#keyword-arguments",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "parrot()                     # required argument missing",
+        "parrot(voltage=5.0, 'dead')  # non-keyword argument after a keyword argument",
+        "parrot(110, voltage=220)     # duplicate value for the same argument",
+        "parrot(actor='John Cleese')  # unknown keyword argument"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "TypeError: parrot() missing 1 required positional argument: 'voltage'\nSyntaxError: positional argument follows keyword argument\nTypeError: parrot() got multiple values for argument 'voltage'\nTypeError: parrot() got an unexpected keyword argument 'actor'. Did you mean 'action'?\n"
+      },
+      "setup": "def parrot(voltage, state='a stiff', action='voom', type='Norwegian Blue'):\n    print(\"-- This parrot wouldn't\", action, end=' ')\n    print(\"if you put\", voltage, \"volts through it.\")\n    print(\"-- Lovely plumage, the\", type)\n    print(\"-- It's\", state, \"!\")"
+    },
+    {
+      "id": "04.036",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#keyword-arguments",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def function(a):\n    pass\n",
+        "function(0, a=0)"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "TypeError: function() got multiple values for argument 'a'\n"
+      }
+    },
+    {
+      "id": "04.037",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#keyword-arguments",
+      "language": "python3",
+      "mode": "script",
+      "input": "def cheeseshop(kind, *arguments, **keywords):\n    print(\"-- Do you have any\", kind, \"?\")\n    print(\"-- I'm sorry, we're all out of\", kind)\n    for arg in arguments:\n        print(arg)\n    print(\"-\" * 40)\n    for kw in keywords:\n        print(kw, \":\", keywords[kw])",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.038",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#keyword-arguments",
+      "language": "python3",
+      "mode": "script",
+      "input": "cheeseshop(\"Limburger\", \"It's very runny, sir.\",\n           \"It's really very, VERY runny, sir.\",\n           shopkeeper=\"Michael Palin\",\n           client=\"John Cleese\",\n           sketch=\"Cheese Shop Sketch\")",
+      "reference": {
+        "status": 0,
+        "stdout": "-- Do you have any Limburger ?\n-- I'm sorry, we're all out of Limburger\nIt's very runny, sir.\nIt's really very, VERY runny, sir.\n----------------------------------------\nshopkeeper : Michael Palin\nclient : John Cleese\nsketch : Cheese Shop Sketch\n",
+        "stderr": ""
+      },
+      "setup": "def cheeseshop(kind, *arguments, **keywords):\n    print(\"-- Do you have any\", kind, \"?\")\n    print(\"-- I'm sorry, we're all out of\", kind)\n    for arg in arguments:\n        print(arg)\n    print(\"-\" * 40)\n    for kw in keywords:\n        print(kw, \":\", keywords[kw])"
+    },
+    {
+      "id": "04.039",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#keyword-arguments",
+      "language": "none",
+      "mode": "display",
+      "input": null,
+      "reference": null,
+      "output_of": "04.038"
+    },
+    {
+      "id": "04.040",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#special-parameters",
+      "language": "none",
+      "mode": "script",
+      "input": "def f(pos1, pos2, /, pos_or_kwd, *, kwd1, kwd2):\n      -----------    ----------     ----------\n        |             |                  |\n        |        Positional or keyword   |\n        |                                - Keyword only\n         -- Positional only",
+      "reference": null,
+      "skip": "Parameter-kind diagram."
+    },
+    {
+      "id": "04.041",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#function-examples",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def standard_arg(arg):\n    print(arg)\n",
+        "def pos_only_arg(arg, /):\n    print(arg)\n",
+        "def kwd_only_arg(*, arg):\n    print(arg)\n",
+        "def combined_example(pos_only, /, standard, *, kwd_only):\n    print(pos_only, standard, kwd_only)"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.042",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#function-examples",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "standard_arg(2)",
+        "standard_arg(arg=2)"
+      ],
+      "reference": {
+        "stdout": "2\n2\n",
+        "stderr": ""
+      },
+      "setup": "def standard_arg(arg):\n    print(arg)\n\ndef pos_only_arg(arg, /):\n    print(arg)\n\ndef kwd_only_arg(*, arg):\n    print(arg)\n\ndef combined_example(pos_only, /, standard, *, kwd_only):\n    print(pos_only, standard, kwd_only)"
+    },
+    {
+      "id": "04.043",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#function-examples",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "pos_only_arg(1)",
+        "pos_only_arg(arg=1)"
+      ],
+      "reference": {
+        "stdout": "1\n",
+        "stderr": "TypeError: pos_only_arg() got some positional-only arguments passed as keyword arguments: 'arg'\n"
+      },
+      "setup": "def standard_arg(arg):\n    print(arg)\n\ndef pos_only_arg(arg, /):\n    print(arg)\n\ndef kwd_only_arg(*, arg):\n    print(arg)\n\ndef combined_example(pos_only, /, standard, *, kwd_only):\n    print(pos_only, standard, kwd_only)"
+    },
+    {
+      "id": "04.044",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#function-examples",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "kwd_only_arg(3)",
+        "kwd_only_arg(arg=3)"
+      ],
+      "reference": {
+        "stdout": "3\n",
+        "stderr": "TypeError: kwd_only_arg() takes 0 positional arguments but 1 was given\n"
+      },
+      "setup": "def standard_arg(arg):\n    print(arg)\n\ndef pos_only_arg(arg, /):\n    print(arg)\n\ndef kwd_only_arg(*, arg):\n    print(arg)\n\ndef combined_example(pos_only, /, standard, *, kwd_only):\n    print(pos_only, standard, kwd_only)"
+    },
+    {
+      "id": "04.045",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#function-examples",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "combined_example(1, 2, 3)",
+        "combined_example(1, 2, kwd_only=3)",
+        "combined_example(1, standard=2, kwd_only=3)",
+        "combined_example(pos_only=1, standard=2, kwd_only=3)"
+      ],
+      "reference": {
+        "stdout": "1 2 3\n1 2 3\n",
+        "stderr": "TypeError: combined_example() takes 2 positional arguments but 3 were given\nTypeError: combined_example() got some positional-only arguments passed as keyword arguments: 'pos_only'\n"
+      },
+      "setup": "def standard_arg(arg):\n    print(arg)\n\ndef pos_only_arg(arg, /):\n    print(arg)\n\ndef kwd_only_arg(*, arg):\n    print(arg)\n\ndef combined_example(pos_only, /, standard, *, kwd_only):\n    print(pos_only, standard, kwd_only)"
+    },
+    {
+      "id": "04.046",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#function-examples",
+      "language": "python3",
+      "mode": "script",
+      "input": "def foo(name, **kwds):\n    return 'name' in kwds",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.047",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#function-examples",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "foo(1, **{'name': 2})"
+      ],
+      "reference": {
+        "stdout": "",
+        "stderr": "TypeError: foo() got multiple values for argument 'name'\n"
+      },
+      "setup": "def foo(name, **kwds):\n    return 'name' in kwds"
+    },
+    {
+      "id": "04.048",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#function-examples",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def foo(name, /, **kwds):\n    return 'name' in kwds\n",
+        "foo(1, **{'name': 2})"
+      ],
+      "reference": {
+        "stdout": "True\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.049",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#recap",
+      "language": "python3",
+      "mode": "script",
+      "input": "def f(pos1, pos2, /, pos_or_kwd, *, kwd1, kwd2):",
+      "reference": null,
+      "skip": "Signature template without a body."
+    },
+    {
+      "id": "04.050",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#arbitrary-argument-lists",
+      "language": "python3",
+      "mode": "script",
+      "input": "def write_multiple_items(file, separator, *args):\n    file.write(separator.join(args))",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.051",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#arbitrary-argument-lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def concat(*args, sep=\"/\"):\n    return sep.join(args)\n",
+        "concat(\"earth\", \"mars\", \"venus\")",
+        "concat(\"earth\", \"mars\", \"venus\", sep=\".\")"
+      ],
+      "reference": {
+        "stdout": "'earth/mars/venus'\n'earth.mars.venus'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.052",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#unpacking-argument-lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "list(range(3, 6))            # normal call with separate arguments",
+        "args = [3, 6]",
+        "list(range(*args))            # call with arguments unpacked from a list"
+      ],
+      "reference": {
+        "stdout": "[3, 4, 5]\n[3, 4, 5]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.053",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#unpacking-argument-lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def parrot(voltage, state='a stiff', action='voom'):\n    print(\"-- This parrot wouldn't\", action, end=' ')\n    print(\"if you put\", voltage, \"volts through it.\", end=' ')\n    print(\"E's\", state, \"!\")\n",
+        "d = {\"voltage\": \"four million\", \"state\": \"bleedin' demised\", \"action\": \"VOOM\"}",
+        "parrot(**d)"
+      ],
+      "reference": {
+        "stdout": "-- This parrot wouldn't VOOM if you put four million volts through it. E's bleedin' demised !\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.054",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#lambda-expressions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def make_incrementor(n):\n    return lambda x: x + n\n",
+        "f = make_incrementor(42)",
+        "f(0)",
+        "f(1)"
+      ],
+      "reference": {
+        "stdout": "42\n43\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.055",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#lambda-expressions",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "pairs = [(1, 'one'), (2, 'two'), (3, 'three'), (4, 'four')]",
+        "pairs.sort(key=lambda pair: pair[1])",
+        "pairs"
+      ],
+      "reference": {
+        "stdout": "[(4, 'four'), (1, 'one'), (3, 'three'), (2, 'two')]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.056",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#documentation-strings",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def my_function():\n    \"\"\"Do nothing, but document it.\n\n    No, really, it doesn't do anything:\n\n        >>> my_function()\n        >>>\n    \"\"\"\n    pass\n",
+        "print(my_function.__doc__)"
+      ],
+      "reference": {
+        "stdout": "Do nothing, but document it.\n\nNo, really, it doesn't do anything:\n\n    >>> my_function()\n    >>>\n\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "04.057",
+      "source": "https://docs.python.org/3.14/tutorial/controlflow.html#function-annotations",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "def f(ham: str, eggs: str = 'eggs') -> str:\n    print(\"Annotations:\", f.__annotations__)\n    print(\"Arguments:\", ham, eggs)\n    return ham + ' and ' + eggs\n",
+        "f('spam')"
+      ],
+      "reference": {
+        "stdout": "Annotations: {'ham': <class 'str'>, 'eggs': <class 'str'>, 'return': <class 'str'>}\nArguments: spam eggs\n'spam and eggs'\n",
+        "stderr": ""
+      }
+    }
+  ]
+}

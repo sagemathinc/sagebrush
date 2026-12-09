@@ -12,6 +12,8 @@ import { TRASH, nameOf, splitExt } from "./paths";
 import { syncSection } from "./sync-panel";
 import { learnMore } from "../docs-link";
 import { restoreServerVersion, serverVersionBytes, serverVersions } from "./server-versions";
+import { PixelBudget, imageSizeOf } from "../image-size";
+import { svgPreviewWhy } from "./svg-budget";
 // (the LaTeX editor's define: true only in a build with it, web/build.ts; false or absent, its hook folds away)
 declare const __SB_LATEX__: boolean | undefined;
 // (built with __SB_NO_SYNC__ (the board frame and exports, web/build.ts): no sync owner, panel or client is in that
@@ -21,17 +23,20 @@ const NO_SYNC = typeof __SB_NO_SYNC__ !== "undefined" && __SB_NO_SYNC__;
 
 /** At most this much of a text is shown; of a table, this much read and these many rows and columns.
  * A file is read for its preview only if it is at most readBytes (a text
- * or a table) or imageBytes (a picture), by its size before any read: the
+ * or a table), imageBytes (a picture) or pdfBytes (a PDF), by its size before any read: the
  * workspace keeps a file's bytes as one value, read whole (LIMIT-F85-1). */
-export const PREVIEW = { textBytes: 64 * 1024, tableBytes: 256 * 1024, rows: 50, cols: 30, imageBytes: 20 * 2 ** 20, readBytes: 4 * 2 ** 20 };
+export const PREVIEW = { textBytes: 64 * 1024, tableBytes: 256 * 1024, rows: 50, cols: 30, imageBytes: 20 * 2 ** 20, pdfBytes: 50 * 2 ** 20, readBytes: 4 * 2 ** 20 };
+/** The PDF preview's lazy chunk (web/pdf/view.ts), beside the page's other assets. */
+export const PDF_CHUNK = "sagebrush-pdf.js";
 const IMAGES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml" };
 const TEXTS = new Set([".txt", ".md", ".py", ".sage", ".m", ".mag", ".json", ".js", ".ts", ".html", ".css", ".xml", ".yaml", ".yml", ".toml", ".tex", ".log", ".ini", ".cfg", ".r", ".jl", ".c", ".h", ".cpp", ".rs", ".go", ".java", ".sh", ""]);
 
 /** How a file is previewed, by its name. */
-export function previewKind(p: string): "table" | "image" | "text" | "none" {
+export function previewKind(p: string): "table" | "image" | "pdf" | "text" | "none" {
   const ext = splitExt(nameOf(p))[1].toLowerCase();
   if (ext === ".csv" || ext === ".tsv") return "table";
   if (IMAGES[ext]) return "image";
+  if (ext === ".pdf") return "pdf";
   if (TEXTS.has(ext)) return "text";
   return "none";
 }
@@ -74,7 +79,7 @@ const STYLE = `
 .sbfprev .ph { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px 8px; border-bottom: 1px solid #e2e1d9; }
 .sbfprev .ph b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sbfprev .ph .m { color: #5d645f; font-size: 12px; flex: 1; white-space: nowrap; }
-.sbfprev .ph button, .sbfprev .pa button, .sbfprev .pv button { border: 1px solid #d4d4cb; background: #fff; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
+.sbfprev .ph button, .sbfprev .pa button, .sbfprev .pv button, .sbfprev .sbpdf-bar button { border: 1px solid #d4d4cb; background: #fff; border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; color: inherit; }
 .sbfprev .ph .x { border: 0; background: none; font-size: 16px; padding: 2px 6px; }
 .sbfprev a.btn { display: inline-block; border: 1px solid #d4d4cb; background: #fff; border-radius: 6px; padding: 4px 10px; font-size: 13px; color: inherit; text-decoration: none; }
 .sbfprev .pb { overflow: auto; padding: 10px 14px; flex: 1; min-height: 80px; }
@@ -84,6 +89,8 @@ const STYLE = `
 .sbfprev .pb table { border-collapse: collapse; font-size: 12.5px; }
 .sbfprev .pb th, .sbfprev .pb td { border: 1px solid #e2e1d9; padding: 3px 7px; text-align: left; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 .sbfprev .pb th { background: #efeee7; position: sticky; top: 0; }
+.sbfprev .sbpdf-bar button:disabled { opacity: .5; cursor: default; }
+.sbfprev .pb .sbpdf-view { max-height: 62vh; }
 .sbfprev .pb img { max-width: 100%; max-height: 60vh; display: block; margin: 0 auto; background: repeating-conic-gradient(#eee 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
 .sbfprev .pb .note, .sbfprev .note { color: #5d645f; font-size: 12.5px; margin: 6px 0; }
 .sbfprev .note.remind { color: #7a5a12; }
@@ -108,7 +115,7 @@ const STYLE = `
 @media (max-width: 640px) { .sbfprev .pp { width: 100vw; max-height: 100vh; height: 100vh; border-radius: 0; } }
 @media (prefers-color-scheme: dark) {
   .sbfprev .pp { --sbf-bg: #1d211e; --sbf-fg: #e4e6e1; }
-  .sbfprev .ph button, .sbfprev .pa button, .sbfprev .pv button { background: #262b27; border-color: #39403a; }
+  .sbfprev .ph button, .sbfprev .pa button, .sbfprev .pv button, .sbfprev .sbpdf-bar button { background: #262b27; border-color: #39403a; }
   .sbfprev a.btn { background: #262b27; border-color: #39403a; }
   .sbfprev .pb th { background: #262b27; } .sbfprev .pb th, .sbfprev .pb td { border-color: #39403a; }
 }
@@ -171,12 +178,24 @@ export function renderPreview(name: string, bytes: Uint8Array): { el: HTMLElemen
   const note = (text: string) => h("p", { className: "note", textContent: text });
   if (kind === "image") {
     if (bytes.length > PREVIEW.imageBytes) return { el: note(`This picture is too large to preview here (${fmtSize(bytes.length)}): download it.`), dispose: () => {} };
+    // (an SVG: drawn only within a preview's budget, its work counted from its text first (web/workspace/svg-budget.ts);
+    //  past it, downloaded)
+    if (ext === ".svg") {
+      const svgWhy = svgPreviewWhy(bytes);
+      if (svgWhy) return { el: note(`This SVG picture isn't previewed here (${svgWhy}): download it.`), dispose: () => {} };
+    }
+    // (decoded, a picture takes 4 bytes a pixel whatever its file's size: admitted by its header's size, as a
+    //  document's pictures are (web/image-size.ts), before any URL is made for it; an SVG has no such header)
+    const why = ext === ".svg" ? null : new PixelBudget().take(imageSizeOf(IMAGES[ext], bytes));
+    if (why) return { el: note(`This picture can't be previewed here (${why}): download it.`), dispose: () => {} };
     // (an <img>, never inline: an SVG's scripts don't run in one)
     const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: IMAGES[ext] }));
     const img = h("img", { src: url, alt: name });
     return { el: img, dispose: () => URL.revokeObjectURL(url) };
   }
   if (kind === "none") return { el: note("No preview for this kind of file: download it, or open it from code."), dispose: () => {} };
+  // (a PDF is drawn by its lazy chunk, in openPreview: never decoded here)
+  if (kind === "pdf") return { el: note("A PDF is previewed from the file browser: download it to see it here."), dispose: () => {} };
   const limit = kind === "table" ? PREVIEW.tableBytes : PREVIEW.textBytes;
   const part = bytes.subarray(0, limit);
   // (binary, whatever its name: not shown as text)
@@ -207,7 +226,12 @@ export function renderPreview(name: string, bytes: Uint8Array): { el: HTMLElemen
   return { el: wrap, dispose: () => {} };
 }
 
-export type PreviewHost = { say(text: string): void; fail(e: unknown): void };
+export type PreviewHost = {
+  say(text: string): void;
+  fail(e: unknown): void;
+  /** Where the page's lazy chunks are (the PDF preview's, PDF_CHUNK); none: a PDF isn't previewed, only downloaded. */
+  assetUrl?: (file: string) => string;
+};
 
 /** A data file's preview over the page, with Download and its versions. */
 export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): Promise<void> {
@@ -222,8 +246,9 @@ export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): P
   const versions = h("div", { className: "pv" });
   box.append(body, actions, versions);
   x.focus();
-  let shown: { dispose: () => void } | null = null;
-  onClose(() => shown?.dispose());
+  // (closed while it reads: nothing made after that, and anything made then let go at once)
+  let shown: { dispose: () => void } | null = null, closed = false;
+  onClose(() => { closed = true; shown?.dispose(); });
   const note = (text: string) => body.replaceChildren(h("p", { className: "note", textContent: text }));
   // (the file as it is now, by its index entry: its id and revision are
   // what Restore and Delete older versions are bound to; its size decides,
@@ -246,11 +271,13 @@ export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): P
   (globalThis as any).__sbCodeP?.(e, actions);
   if (kind === "none") note("No preview for this kind of file: download it, or open it from code.");
   else if (kind === "image" && size > PREVIEW.imageBytes) note(`This picture is too large to preview here (${fmtSize(size)}): download it.`);
+  else if (kind === "pdf") await showPdf();
   else if (kind !== "image" && size > PREVIEW.readBytes) note(`This file is too large to preview here (${fmtSize(size)}): download it.`);
   else {
     try {
       // (read only if it is still at most the limit, checked holding the lock and by the bytes read)
       const r = await w.readUpTo(e.path, kind === "image" ? PREVIEW.imageBytes : PREVIEW.readBytes);
+      if (closed) return;
       if (r.entry.fid !== e.fid) return note("This file was replaced while it was opened: open it again.");
       shown = renderPreview(name, r.content);
       body.replaceChildren(shown.el);
@@ -259,7 +286,42 @@ export async function openPreview(w: Workspace, e0: Entry, host: PreviewHost): P
       else note(err instanceof WorkspaceError ? err.message : String((err as Error)?.message ?? err));
     }
   }
-  await drawVersions(w, e, versions, host, close);
+  if (!closed) await drawVersions(w, e, versions, host, close);
+
+  // (a PDF: read, then drawn by the lazy chunk, loaded only now; anything that fails, the chunk or the file, said in
+  // the panel, never thrown; the viewer let go of when the panel closes, or at once if it closed meanwhile)
+  async function showPdf() {
+    const cant = "This PDF can't be shown: download it to see it.";
+    if (size > PREVIEW.pdfBytes) return note(`This PDF is too large to preview here (${fmtSize(size)}): download it.`);
+    if (!host.assetUrl) return note(cant);
+    note("Loading…");
+    let bytes: Uint8Array;
+    try {
+      const r = await w.readUpTo(e!.path, PREVIEW.pdfBytes);
+      if (closed) return;
+      if (r.entry.fid !== e!.fid) return note("This file was replaced while it was opened: open it again.");
+      bytes = r.content;
+    } catch (err) {
+      if (err instanceof WorkspaceError && err.code === "limit") return note("This file grew too large to preview here: download it.");
+      return note(err instanceof WorkspaceError ? err.message : String((err as Error)?.message ?? err));
+    }
+    const box = h("div", { className: "pdf" });
+    // (closing the panel while the PDF loads stops the load: nothing drawn into the closed panel)
+    const stop = new AbortController();
+    onClose(() => stop.abort());
+    try {
+      const m = await import(host.assetUrl(PDF_CHUNK));
+      if (closed) return;
+      body.append(box);
+      const viewer = await m.mountPdfViewer(box, bytes, stop.signal);
+      if (closed) return viewer.dispose();
+      shown = viewer;
+      body.replaceChildren(box);
+      box.querySelector<HTMLElement>(".sbpdf")?.focus({ preventScroll: true });
+    } catch {
+      if (!closed) note(cant);
+    }
+  }
 }
 
 // (a version action refused because the file changed since it was shown: said; the preview, now stale, closed)

@@ -80,6 +80,8 @@ const db = await mf.getD1Database("FLEET_DB");
 for (const stmt of MIGRATION.replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(stmt).run();
 // (and the lease nonces' floor, which the lease batch reads, #2539 SEC hold)
 for (const stmt of statementsOfSql(readFileSync(join(here, "migrations/0015_fleet_lease_nonce_floor.sql"), "utf8"))) await db.prepare(stmt).run();
+// (and the gpu-course liveness table, which the sweep before every fleet route reads)
+for (const stmt of statementsOfSql(readFileSync(join(here, "migrations/0019_fleet_host_liveness.sql"), "utf8"))) await db.prepare(stmt).run();
 const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
 const all = async (sql, ...v) => (await db.prepare(sql).bind(...v).all()).results;
 const reset = async () => {
@@ -453,6 +455,30 @@ await reset();
   const r3 = await sendWith(q3.bytes, { "x-test-issue-deadline": "50", "x-test-stall-chain": "200" });
   ok(r3.status === 503 && (await r3.arrayBuffer()).byteLength === 0, "F-18: a stall in the chain read past the deadline: 503, unsigned", r3.status);
   ok((await rows()).nonces === 0 && (await rows()).clock.length === 0, "F-18: a stall in the chain read: nothing written", await rows());
+}
+
+// ---- F-20 (migration 0019): a gpu-course host's lease refreshes its liveness (only this request's fresh nonce), and the
+// liveness sweep before every fleet request counts against the issue deadline
+await reset();
+{
+  const seenOf = async () => (await all("SELECT seen_ms FROM fleet_host_liveness WHERE host = ?1", hostA))[0]?.seen_ms;
+  const old = Date.now() - 3_600_000;
+  await exec("INSERT INTO fleet_host_liveness (fleet, host, kind, seen_ms) VALUES (?1, ?2, 'gpu-course', ?3)", fleet, hostA, old);
+  const q = await request(), before = Date.now();
+  ok((await hostAccepts(await send(q.bytes), q)) === "ok", "F-20: a marked host's lease: granted");
+  const s = await seenOf();
+  ok(s >= before && s <= Date.now(), "F-20: its lease refreshes seen_ms", s);
+  await exec("UPDATE fleet_host_liveness SET seen_ms = ?1 WHERE host = ?2", old, hostA);
+  ok((await errorOf(await send(q.bytes))) === "replay" && (await seenOf()) === old, "F-20: the same request again: replay, nothing refreshed");
+  // (another host's lease, refused after its signature verified: it refreshes nothing of A's)
+  const q2 = await request(hostB);
+  ok((await errorOf(await send(q2.bytes))) === "not_granted" && (await seenOf()) === old, "F-20: another host's lease refreshes nothing of A's");
+  // (the sweep stalls 200 ms, with a 50 ms deadline: the deadline runs from the arrival, before the sweep)
+  const q3 = await request();
+  const r = await dispatch(mf, SITE + "/api/fleet/v1/host/lease", { method: "POST", body: q3.bytes, headers: { "cf-connecting-ip": "198.51.100.7", "x-test-issue-deadline": "50", "x-test-sweep": "stall-200" } });
+  ok(r.status === 503 && (await r.arrayBuffer()).byteLength === 0, "F-20: a sweep past the deadline: 503, unsigned", r.status);
+  ok((await all("SELECT COUNT(*) n FROM lease_nonces WHERE nonce = ?1", q3.body.nonce))[0].n === 0 && (await seenOf()) === old, "F-20: nothing written, nothing refreshed");
+  await exec("DELETE FROM fleet_host_liveness");
 }
 
 // ---- F-10: the rate buckets: exactly the limit in a window, across calls

@@ -1,0 +1,128 @@
+{
+  "chapter": 12,
+  "source": "https://docs.python.org/3.14/tutorial/venv.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "12.001",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#creating-virtual-environments",
+      "language": "python3",
+      "mode": "invoke",
+      "input": "python -m venv tutorial-env",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": "",
+        "written": {
+          "tutorial-env": {
+            "kind": "directory"
+          }
+        }
+      },
+      "module": "venv",
+      "args": [
+        "tutorial-env"
+      ],
+      "written_scope": "top-level"
+    },
+    {
+      "id": "12.002",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#creating-virtual-environments",
+      "language": "python3",
+      "mode": "shell",
+      "input": "tutorial-env\\Scripts\\activate",
+      "reference": null,
+      "skip": "Requires the Windows command shell."
+    },
+    {
+      "id": "12.003",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#creating-virtual-environments",
+      "language": "python3",
+      "mode": "shell",
+      "input": "source tutorial-env/bin/activate",
+      "reference": null,
+      "skip": "Changes shell state through activation."
+    },
+    {
+      "id": "12.004",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#creating-virtual-environments",
+      "language": "console",
+      "mode": "shell",
+      "input": "source ~/envs/tutorial-env/bin/activate\npython\nimport sys\nsys.path",
+      "reference": null,
+      "skip": "Shows a shell activation and install-dependent search paths."
+    },
+    {
+      "id": "12.005",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#creating-virtual-environments",
+      "language": "python3",
+      "mode": "shell",
+      "input": "deactivate",
+      "reference": null,
+      "skip": "Changes shell state through deactivation."
+    },
+    {
+      "id": "12.006",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#managing-packages-with-pip",
+      "language": "console",
+      "mode": "shell",
+      "input": "python -m pip install novas",
+      "reference": null,
+      "skip": "Requires a separate pip environment and external package artifacts."
+    },
+    {
+      "id": "12.007",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#managing-packages-with-pip",
+      "language": "console",
+      "mode": "shell",
+      "input": "python -m pip install requests==2.6.0",
+      "reference": null,
+      "skip": "Requires a separate pip environment and external package artifacts."
+    },
+    {
+      "id": "12.008",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#managing-packages-with-pip",
+      "language": "console",
+      "mode": "shell",
+      "input": "python -m pip install --upgrade requests",
+      "reference": null,
+      "skip": "Requires a separate pip environment and external package artifacts."
+    },
+    {
+      "id": "12.009",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#managing-packages-with-pip",
+      "language": "console",
+      "mode": "shell",
+      "input": "python -m pip show requests",
+      "reference": null,
+      "skip": "Requires a separate pip environment and external package artifacts."
+    },
+    {
+      "id": "12.010",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#managing-packages-with-pip",
+      "language": "console",
+      "mode": "shell",
+      "input": "python -m pip list",
+      "reference": null,
+      "skip": "Requires a separate pip environment and external package artifacts."
+    },
+    {
+      "id": "12.011",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#managing-packages-with-pip",
+      "language": "console",
+      "mode": "shell",
+      "input": "python -m pip freeze > requirements.txt\ncat requirements.txt",
+      "reference": null,
+      "skip": "Requires a separate pip environment and external package artifacts."
+    },
+    {
+      "id": "12.012",
+      "source": "https://docs.python.org/3.14/tutorial/venv.html#managing-packages-with-pip",
+      "language": "console",
+      "mode": "shell",
+      "input": "python -m pip install -r requirements.txt",
+      "reference": null,
+      "skip": "Requires a separate pip environment and external package artifacts."
+    }
+  ]
+}

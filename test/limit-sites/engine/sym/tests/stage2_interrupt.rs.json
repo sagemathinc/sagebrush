@@ -1,0 +1,22 @@
+{
+ "engine/sym/tests/stage2_interrupt.rs ::  :: use sagebrush_poly::{Budget, Limits}; #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/sym/tests/stage2_interrupt.rs :: an_interrupt_between_stage2_passes_leaves_no_reservation :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/sym/tests/stage2_interrupt.rs :: an_interrupt_between_stage2_passes_leaves_no_reservation :: let b = Budget::new(Limits { memory: 1 << 30, ..Limits::DEFAULT }); #1": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/sym/tests/stage2_interrupt.rs :: stop_in_each_lll :: let b = Budget::new(Limits { memory, ..Limits::DEFAULT }); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/sym/tests/stage2_interrupt.rs :: stop_in_each_lll :: let b = Budget::new(Limits { memory, ..Limits::DEFAULT }); #1": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ }
+}

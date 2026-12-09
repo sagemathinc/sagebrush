@@ -106,8 +106,10 @@ _FAILED = [False]
 # stderr: host_shows_errors)
 _ERROR = [None]
 _HOST_SHOWS_ERRORS = [False]
-# (whether the host shows figures: host_shows_figures)
+# (whether the host shows figures, and whether as a console, its page kept from one input to the next:
+# host_shows_figures)
 _HOST_SHOWS_FIGURES = [False]
+_HOST_CONSOLE = [False]
 
 
 def run_cell(src):
@@ -117,6 +119,8 @@ def run_cell(src):
     _ERROR[0] = None
     write_err = _keep_error if _HOST_SHOWS_ERRORS[0] else sess.write_err
     sess.shows_figures = _HOST_SHOWS_FIGURES[0]
+    # (a cell's value shown as IRkernel shows it: a notebook's or the Jupyter kernel's cell, never the prompt's)
+    sess.shows_values = _HOST_SHOWS_FIGURES[0] and not _HOST_CONSOLE[0]
     try:
         with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
             status = _run(sess, src, write_err, _ERROR)
@@ -127,10 +131,21 @@ def run_cell(src):
         status = 1
     finally:
         if _HOST_SHOWS_FIGURES[0] and getattr(sess, "graphics_page", None) is not None:
-            from .graphics import end_cell
-            end_cell(sess)
+            from .graphics import end_cell, show_figure
+            # (a console keeps its page, as R's does: a later input's points() draws on it, and shows it again)
+            (show_figure if _HOST_CONSOLE[0] else end_cell)(sess)
     _FAILED[0] = status != 0
     return status
+
+
+def _shown(sess, value):
+    """A notebook's host shows a data frame or a plain list as IRkernel does (lib/_rill/irdisplay.py, loaded only
+    then); True if it did, else the value is printed as before."""
+    from .values import RList
+    if not isinstance(value, RList):
+        return False
+    from .irdisplay import display
+    return display(sess, value)
 
 
 def _keep_error(text):
@@ -151,10 +166,14 @@ def host_shows_errors():
     _HOST_SHOWS_ERRORS[0] = True
 
 
-def host_shows_figures():
-    """The host shows figures (the R notebook and the Jupyter kernel): the plot a cell draws is shown once, at the
-    end of that cell.  Without this, as under Rscript, graphics draw nothing and print nothing."""
+def host_shows_figures(console=False):
+    """The host shows figures (the R notebook, the Jupyter kernel and the command line): the plot a cell draws is
+    shown once, at the end of that cell (a program's, run: at its end), and a page a new plot() replaces when it is
+    replaced.  A console (the command line's prompt) keeps its page from one input to the next, as R's console
+    does, showing it at the end of each input that changed it; a notebook's cell ends its page (as IRkernel's).
+    Without this, graphics draw nothing and print nothing."""
     _HOST_SHOWS_FIGURES[0] = True
+    _HOST_CONSOLE[0] = bool(console)
 
 
 def cell_error():
@@ -242,16 +261,25 @@ def is_incomplete(src):
 
 
 def run(src, write_out=None, write_err=None):
-    """Run R source as Rscript does; returns the exit status."""
+    """Run R source as Rscript does; returns the exit status.  When the host shows figures (the command line:
+    host_shows_figures), each page drawn is shown as R shows each, the last one when the program ends, an error's
+    end too; where Rscript writes them all to Rplots.pdf."""
     write_out = write_out or sys.stdout.write
     write_err = write_err or sys.stderr.write
     sess = Session(write_out, write_err)
+    sess.shows_figures = _HOST_SHOWS_FIGURES[0]
+    # (a program prints its values as R's print() does, whatever its figures)
+    sess.shows_values = False
     try:
         with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):
             return _run(sess, src, write_err)
     except _memguard.SagebrushMemoryError as e:
         write_err(_memory_text(e) + "\n")
         return 1
+    finally:
+        if sess.shows_figures and getattr(sess, "graphics_page", None) is not None:
+            from .graphics import end_cell
+            end_cell(sess)
 
 
 def _run(sess, src, write_err, error=None):
@@ -274,7 +302,7 @@ def _run(sess, src, write_err, error=None):
         sess.warnings = [(None, w) for w in parser.warnings]
         try:
             value = sess.evaluate(expr)
-            if sess.visible:
+            if sess.visible and not (getattr(sess, "shows_values", False) and _shown(sess, value)):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:

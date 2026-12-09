@@ -739,17 +739,45 @@ async def run_loopback(port=0, dev_origin=None, out=None, err=None, cwd=None):
     return 0
 
 
-USAGE = ("usage: sagebrush remote [--serve-agents --agent-cmd COMMAND]\n"
+USAGE = ("usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND]\n"
          "       sagebrush remote login [--origin URL] [--name NAME] [--force]\n"
          "       sagebrush remote --loopback [--port N]\n"
+         "       sagebrush remote --relay-fd N\n"
          "  (this computer as a runner for your sagebrush.space notebooks, in this Python: through the\n"
          "   cloud relay, enrolling it first if needed; login: enroll it again; --loopback: a paired\n"
          "   page's runner, over 127.0.0.1; --serve-agents: pages can also chat with your own agent, which\n"
-         "   --agent-cmd starts: its command, split like a shell's words, never run through a shell)\n")
+         "   --agent-cmd starts: its command, split like a shell's words, never run through a shell;\n"
+         "   --relay-fd: the host daemon's runner, over the connected Unix socket it passed down as fd N,\n"
+         "   with no other option; --jupyter: notebooks run on this computer's Jupyter kernel KERNEL,\n"
+         "   python3 when not given, with its packages and magics)\n")
+
+
+def _relay_fd_option(argv):
+    """Whether argv holds --relay-fd as an option: anywhere outside login; in login's arguments, only where login would
+    read an option, never as the value of its --origin or --name (scanned as enroll.main scans them)."""
+    def is_it(a):
+        return a == "--relay-fd" or a.startswith("--relay-fd=")
+    if argv[:1] != ["login"]:
+        return any(is_it(a) for a in argv)
+    i = 1
+    while i < len(argv):
+        if argv[i] in ("--origin", "--name") and i + 1 < len(argv):
+            i += 2
+            continue
+        if is_it(argv[i]):
+            return True
+        i += 1
+    return False
 
 
 def main(argv):
     """`sagebrush remote` (the relay), `sagebrush remote login ...`, or `sagebrush remote --loopback [--port N]`."""
+    if _relay_fd_option(argv):
+        # (the host channel's runner, before --help, so that no order of options can start or skip it: relay.py
+        # refuses it with any other option, --help, login and --loopback included.  A name that looks like the
+        # option, as the value of login's --origin or --name, is login's own and never read for it)
+        from sagebrush.remote.relay import main_fd
+        return main_fd(argv)
     if argv[:1] in (["-h"], ["--help"]):
         # (the usage, on stdout, and nothing started: no relay, no port, no enrollment)
         sys.stdout.write(USAGE)

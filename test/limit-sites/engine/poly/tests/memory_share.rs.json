@@ -1,0 +1,34 @@
+{
+ "engine/poly/tests/memory_share.rs ::  :: use sagebrush_poly::{try_factor, try_factor_with, with_default_limits, Budget, Limits, MemorySource}; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/tests/memory_share.rs :: the_share_reaches_a_default_factorization :: assert!(e.to_string().contains(\"; the limit, 1024 bytes, is this factorization's share of the memory observed free\"), \"{}\", e); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/tests/memory_share.rs :: the_share_reaches_a_default_factorization :: assert_eq!((e.what, e.memory_limit, e.memory_source), (\"memory\", 1024, MemorySource::HostShare)); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/tests/memory_share.rs :: the_share_reaches_a_default_factorization :: assert_eq!(b.limits().memory, 1024); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/tests/memory_share.rs :: the_share_reaches_a_default_factorization :: assert_eq!(try_factor_with(&f, &Budget::new(Limits::DEFAULT)).unwrap().1.len(), 2); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/tests/memory_share.rs :: the_share_reaches_a_default_factorization :: assert_eq!(with_default_limits(wide, || try_factor(&f)).unwrap().1.len(), 2); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/tests/memory_share.rs :: the_share_reaches_a_default_factorization :: let b = Budget::default(); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/tests/memory_share.rs :: the_share_reaches_a_default_factorization :: let wide = Limits { memory: 64 << 20, ..Limits::DEFAULT }; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ }
+}

@@ -1,0 +1,182 @@
+{
+ "lib/_sage_modular.py :: EllipticCurvePoint._multiplier :: raise TypeError(\"unsupported operand parent(s) for *: %s and %s\" % (names if left else names[::-1])) #0": {
+  "class": "none",
+  "owner": "elliptic curves/modular arithmetic",
+  "reason": "Sage's own TypeError for a rational multiplier of a torsion element (its message)"
+ },
+ "lib/_sage_modular.py :: EllipticCurvePoint._same_curve :: raise TypeError(\"unsupported operand parent(s) for %s: 'Abelian group of points on %r' and 'Abelian group of points on %r'\" % (op, self._E, other._E)) #0": {
+  "class": "none",
+  "owner": "sage kernel (@sagebrush-sage2)",
+  "reason": "a TypeError for points on different curves, Sage's comparison message (ECTORS-ENG-2); refuses nothing for size"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field._gens_saturated :: def _gens_saturated(self, r, height_limit=None, max_prime=None, proof=None): #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field._gens_saturated :: except NotImplementedError as e: #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field._gens_saturated :: gens, index, primes = _ec.saturated_generators(a, pts, bad, aps, tors, max_prime) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field._gens_saturated :: pts = self._independent_points(r, height_limit) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field._gens_saturated :: raise NotImplementedError(\"%s; gens(proof=False) saturates at the primes up to 100 only\" % e) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field._independent_points :: cands += _ec.point_search_engine(a, float(height_limit or 9.0), limit=2000) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field._independent_points :: def _independent_points(self, r, height_limit=None): #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field._independent_points :: except NotImplementedError: #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field._independent_points :: point search), or NotImplementedError.\"\"\" #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field._independent_points :: raise NotImplementedError(\"found only %d independent points of %d (naive height %s); a larger height_limit may help\" % (len(chosen), r, height_limit or 9.0)) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.base_extend :: NotImplementedError: elliptic curves over Complex Field with 53 bits of precision are not available in Sagebrush yet #0": {
+  "class": "coverage",
+  "owner": "curves over QQ (@sagebrush-sage2)",
+  "reason": "base_extend of a curve over QQ or RR to a ring other than QQ, ZZ, GF(p), Zmod(p), RR: not available yet (Sage has them)"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.base_extend :: raise NotImplementedError(\"elliptic curves over %s are not available in Sagebrush yet\" % (R,)) #0": {
+  "class": "coverage",
+  "owner": "curves over QQ (@sagebrush-sage2)",
+  "reason": "base_extend of a curve over QQ to a ring other than QQ, ZZ, GF(p), Zmod(p): not available yet (Sage has them)"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: def gens(self, height_limit=None, proof=None, max_prime=None): #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: except NotImplementedError as e: #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: except NotImplementedError: #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: g = _ec.search_generator(m._a, aps, self._bad(), float(height_limit or 9.0)) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: gens, index, primes = _ec.saturated_generators(m._a, [g[0]], bad, aps, tors, max_prime) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: height among the points of naive height at most height_limit (default #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: raise NotImplementedError(\"%s; gens(proof=False) saturates at the primes up to 100 only\" % e) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: raise NotImplementedError(\"gens(): the rank is not known (rank bounds %s); proof=False uses the analytic rank\" % ((lo, hi),)) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: raise NotImplementedError(\"no point of infinite order of naive height <= %s found; descent is needed\" % (height_limit or 9.0)) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: return self._gens_saturated(r, height_limit, max_prime, proof) #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: see lib/_sage_ec.py), or up to max_prime if given (then generators of a #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.gens :: subgroup of index prime to the primes up to max_prime). The bound's #0": {
+  "class": "3",
+  "owner": "elliptic curves/modular arithmetic",
+  "row": "inv-29"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.plot :: def plot(self, xmin=None, xmax=None, components='both', **args): #0": {
+  "class": "none",
+  "owner": "curves over QQ (@sagebrush-sage2)",
+  "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges): matched words, no limit"
+ },
+ "lib/_sage_modular.py :: EllipticCurve_rational_field.plot :: return _sage_ec_plot.plot(self, xmin, xmax, components, **args) #0": {
+  "class": "none",
+  "owner": "curves over QQ (@sagebrush-sage2)",
+  "reason": "E.plot()'s x range (xmin/xmax, Sage's ranges), now in lib/_sage_ec_plot.py: matched words, no limit"
+ },
+ "lib/_sage_modular.py :: ModularFormElement.__mul__ :: raise NotImplementedError(\"products of modular forms: not yet\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "products of modular forms: not available yet (Sage has them); refused, never a wrong answer"
+ },
+ "lib/_sage_modular.py :: ModularFormElement._common :: raise TypeError(\"unsupported operand: a modular form and %r\" % (other,)) #0": {
+  "class": "none",
+  "owner": "modular forms (Sage mode)",
+  "reason": "a TypeError for adding a modular form and a non-form, as Sage; refuses nothing for size"
+ },
+ "lib/_sage_modular.py :: ModularForms.__init__ :: raise NotImplementedError(\"weight must be at least 1\") #0": {
+  "class": "none",
+  "owner": "Sage-mode modular forms",
+  "reason": "Sage's own refusal of a weight below 1 (NotImplementedError: weight must be at least 1), input validation, not a cap"
+ },
+ "lib/_sage_modular.py :: _QSpace._check_trivial :: raise NotImplementedError(_NONTRIVIAL) #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "spaces with a nontrivial character: their bases need the engine's forms over Q(chi), not available yet; refused, never a wrong basis"
+ },
+ "lib/_sage_modular.py :: _QSpace.basis :: NotImplementedError: spaces with a nontrivial character need the engine's forms over Q(chi); not yet #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "spaces with a nontrivial character: their bases need the engine's forms over Q(chi), not available yet; refused, never a wrong basis"
+ },
+ "lib/_sage_modular.py :: _dims :: raise NotImplementedError(\"weight 1 with a character: not yet\") #0": {
+  "class": "coverage",
+  "owner": "modular forms (Sage mode)",
+  "reason": "weight 1 with a nontrivial character: not available yet (the engine's forms start at weight 2); refused"
+ },
+ "lib/_sage_modular.py :: _new_cusp_rows :: bound = (prec - 1) * (r_max + r_max // 4 + 8) + 1 #0": {
+  "class": "none",
+  "owner": "modular forms (Sage mode)",
+  "reason": "the trace-form bound for the Hecke translates, from the largest orbit's dimension; it doubles when short, so it refuses nothing"
+ },
+ "lib/_sage_modular.py :: _new_cusp_rows :: r_max = max(int(o[\"dim\"]) for o in orbits) #0": {
+  "class": "none",
+  "owner": "modular forms (Sage mode)",
+  "reason": "the trace-form bound for the Hecke translates, from the largest orbit's dimension; it doubles when short, so it refuses nothing"
+ }
+}

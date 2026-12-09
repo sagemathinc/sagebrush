@@ -1,83 +1,437 @@
-"""plotly.express for Sagebrush: line_3d, drawn in Sagebrush's 3D viewer (see the plotly package's docstring).
+"""plotly.express for Sagebrush: line_3d, drawn by the notebook's lazy Plotly.js renderer (see the plotly package's docstring).
 
     px.line_3d(x=t, y=y, z=z, labels=dict(x="t", y="y", z="z")).show()
     px.line_3d(data, x="R", y="J", z="T", color="group").show()   # data: a dict of columns or a DataFrame
+    fig.update_traces(line_width=4, mode="lines+markers", selector=dict(name="a"))
 """
 
+import sys
+
 from plotly.colors import qualitative as _qualitative
+from plotly import _validators as _v
 
 __all__ = ["line_3d", "Figure"]
 
-# (a line's width in the viewer, plotly's 2 px)
+# Plotly's line width in CSS pixels.
 _WIDTH = 2.0
+
+# plotly 7.1.0's property names of a scatter3d trace, nested (_scatter3d_names.TREE): valid in plotly; those without
+# a validator below are not drawn by Sagebrush's plotly, and setting one raises NotImplementedError
+from plotly._scatter3d_names import TREE as _TREE
+
+
+def _underscore_names(tree, out):
+    for k, v in tree.items():
+        if "_" in k:
+            out.add(k)
+        if isinstance(v, dict):
+            _underscore_names(v, out)
+    return out
+
+
+# (plotly's property names that hold an underscore, kept whole in a key path)
+_UNDERSCORE_NAMES = tuple(sorted(_underscore_names(_TREE, set()), key=len, reverse=True))
+
+
+def _bad_property(cls_path, valid, name):
+    return ValueError("Invalid property specified for object of type plotly.graph_objs.%s: %r\n\nDid you mean \"%s\"?"
+                      % (cls_path, name, _v.find_closest_string(name, valid)))
+
+
+class _Props:
+    """A trace's line or marker, as plotly's compound property: the values set (to_plotly_json), None for any
+    other valid name."""
+    _path = _names = _validators = None
+
+    def __init__(self, values=None):
+        object.__setattr__(self, "_set", {})
+        _update(self, values)
+
+    def __getattr__(self, name):
+        if not name.startswith("_") and name in self._names:
+            return self._set.get(name)
+        raise AttributeError("'%s' object has no attribute '%s'" % (type(self).__name__.lstrip("_"), name))
+
+    def __setattr__(self, name, value):
+        if name not in self._names:
+            raise _bad_property(self._path, self._names, name)
+        if name not in self._validators:
+            raise NotImplementedError("update_traces: %s.%s is not in Sagebrush's plotly" % (self._parent, name))
+        value = self._validators[name].validate_coerce(value)
+        if value is None:
+            self._set.pop(name, None)
+        else:
+            self._set[name] = value
+
+    def __contains__(self, name):
+        return name in self._names
+
+    def __getitem__(self, name):
+        return getattr(self, name)
+
+    def to_plotly_json(self):
+        return dict(self._set)
+
+    def __eq__(self, other):
+        return isinstance(other, type(self)) and self._set == other._set
+
+    def __repr__(self):
+        return "%s(%r)" % (self._path, self._set)
+
+
+class _Line(_Props):
+    _path, _parent, _names = "scatter3d.Line", "scatter3d.line", frozenset(_TREE["line"])
+    _validators = {"color": _v.Color("color", "scatter3d.line", "scatter3d.line.colorscale", array_ok=True),
+                   "width": _v.Number("width", "scatter3d.line", min=0),
+                   "dash": _v.Enumerated("dash", "scatter3d.line",
+                                         ["dash", "dashdot", "dot", "longdash", "longdashdot", "solid"])}
+
+
+class _Marker(_Props):
+    _path, _parent, _names = "scatter3d.Marker", "scatter3d.marker", frozenset(_TREE["marker"])
+    _validators = {"size": _v.Number("size", "scatter3d.marker", min=0, array_ok=True),
+                   "color": _v.Color("color", "scatter3d.marker", "scatter3d.marker.colorscale", array_ok=True),
+                   "symbol": _v.Enumerated("symbol", "scatter3d.marker",
+                                           ["circle", "circle-open", "cross", "diamond", "diamond-open", "square",
+                                            "square-open", "x"], array_ok=True),
+                   "opacity": _v.Number("opacity", "scatter3d.marker", min=0, max=1)}
+
+
+_COMPOUNDS = {"line": (_Line, _v.Compound("line", "scatter3d", "Line")),
+              "marker": (_Marker, _v.Compound("marker", "scatter3d", "Marker"))}
+_TRACE_VALIDATORS = {
+    "mode": _v.Flaglist("mode", "scatter3d", ["lines", "markers", "text"], ["none"]),
+    "name": _v.String("name", "scatter3d"),
+    "showlegend": _v.Boolean("showlegend", "scatter3d"),
+    "opacity": _v.Number("opacity", "scatter3d", min=0, max=1),
+    "visible": _v.Enumerated("visible", "scatter3d", [True, False, "legendonly"]),
+    "connectgaps": _v.Boolean("connectgaps", "scatter3d"),
+    "legendgroup": _v.String("legendgroup", "scatter3d"),
+    "hovertemplate": _v.String("hovertemplate", "scatter3d", array_ok=True),
+    "x": _v.DataArray("x", "scatter3d"), "y": _v.DataArray("y", "scatter3d"), "z": _v.DataArray("z", "scatter3d")}
+
+
+def _key_path(key):
+    """plotly's key path: parts joined by '.', each split at its underscores (line_width is line.width) unless
+    it is a name that holds one."""
+    parts = []
+    for piece in key.split("."):
+        if "_" in piece[1:]:
+            for name in _UNDERSCORE_NAMES:
+                piece = piece.replace(name, name.replace("_", "-"))
+            parts.extend(p.replace("-", "_") for p in piece.split("_"))
+        else:
+            parts.append(piece)
+    return parts
+
+
+def _class_path(parts):
+    """plotly's class of the compound at parts (a path from the trace): Scatter3d, scatter3d.Marker,
+    scatter3d.marker.Line"""
+    if not parts:
+        return "Scatter3d"
+    return ".".join(["scatter3d"] + parts[:-1] + ["".join(w[:1].upper() + w[1:] for w in parts[-1].split("_"))])
+
+
+def _resolve(obj, key):
+    """(the object holding key's last property or None where Sagebrush's plotly has none, that property's
+    name, its node in _TREE, the path's names), checking each name against plotly's tree as plotly does: a name
+    plotly hasn't raises its ValueError.  obj is the trace, its line or its marker."""
+    parts = _key_path(key) if isinstance(key, str) else [key]
+    if isinstance(obj, _Trace):
+        node, prefix = _TREE, []
+    else:
+        node, prefix = _TREE[obj._parent.split(".")[1]], [obj._parent.split(".")[1]]
+    for i, name in enumerate(parts):
+        if not isinstance(name, str) or name not in node:
+            raise _bad_property(_class_path(prefix + parts[:i]), list(node), name)
+        child = node[name]
+        if i == len(parts) - 1:
+            return obj, name, child, prefix + parts
+        if not isinstance(child, dict):
+            raise ValueError("Invalid property path %r: the %r property of %s does not support subscripting"
+                             % (key, name, ".".join(["scatter3d"] + prefix + parts[:i])))
+        # (into the line or the marker; any other compound is one Sagebrush's plotly doesn't draw: none)
+        obj = getattr(obj, name) if isinstance(obj, _Trace) and name in _COMPOUNDS else None
+        node = child
+
+
+def _check_names(value, node, path):
+    """A dict for a compound Sagebrush's plotly doesn't draw: its names checked against plotly's, nested, so an
+    invalid one is plotly's ValueError before the refusal."""
+    if isinstance(value, dict) and isinstance(node, dict):
+        for k, v in value.items():
+            for part_path in [_key_path(k) if isinstance(k, str) else [k]]:
+                n = node
+                for i, part in enumerate(part_path):
+                    if not isinstance(n, dict) or not isinstance(part, str) or part not in n:
+                        raise _bad_property(_class_path(path + part_path[:i]), list(n) if isinstance(n, dict) else [], part)
+                    n = n[part]
+                _check_names(v, n, path + part_path)
+
+
+def _set(obj, name, value, overwrite, path, node=None):
+    if obj is None or (isinstance(obj, _Props) and name not in obj._validators) or \
+            (isinstance(obj, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS and name != "type"):
+        _check_names(value, node, path)
+        raise NotImplementedError("update_traces: scatter3d.%s is not in Sagebrush's plotly" % ".".join(path))
+    if isinstance(obj, _Trace) and name in _COMPOUNDS:
+        cls, validator = _COMPOUNDS[name]
+        if isinstance(value, dict) and not overwrite:
+            _update(getattr(obj, name), value)
+        elif value is None or isinstance(value, (dict, cls)):
+            object.__setattr__(obj, name, cls(value._set if isinstance(value, cls) else value))
+        else:
+            validator.raise_invalid_val(value)
+    elif isinstance(obj, _Trace):
+        if name == "type":
+            if value != "scatter3d":
+                raise ValueError("    The 'type' property of scatter3d is read-only")
+            return  # (its own type again: nothing changes, as plotly's)
+        value = _TRACE_VALIDATORS[name].validate_coerce(value)
+        if name in ("x", "y", "z"):
+            if value is None:
+                raise NotImplementedError("update_traces: removing a trace's %s is not in Sagebrush's plotly" % name)
+            # (the trace's own copy: the caller's array changed later doesn't move its points)
+            value = value.copy() if hasattr(value, "dtype") and hasattr(value, "copy") else tuple(value)
+        setattr(obj, name, value)
+    else:
+        setattr(obj, name, value)
+
+
+def _update(obj, values, overwrite=False):
+    """plotly's BaseFigure._perform_update: every key checked first, then each set in order, found again as it is
+    set (a line replaced by an earlier key takes a later line_width), a dict merged into a line or marker unless
+    overwrite."""
+    if values is None:
+        return
+    for key in values:
+        _resolve(obj, key)
+    for key in values:
+        holder, name, node, path = _resolve(obj, key)
+        _set(holder, name, values[key], overwrite, path, node)
 
 
 class _Trace:
     """One line of a figure: its points, name and color (plotly's scatter3d trace, in brief)."""
     type = "scatter3d"
-    mode = "lines"
 
-    def __init__(self, x, y, z, name, color):
+    def __setattr__(self, name, value):
+        # Public coordinate assignments must override the construction-time
+        # encoding, without losing the untouched axes' original dtype metadata.
+        if name in ("x", "y", "z"):
+            cached = getattr(self, "_json_coords", None)
+            if cached is not None:
+                cached[("x", "y", "z").index(name)] = None
+        object.__setattr__(self, name, value)
+
+    def __init__(self, x, y, z, name, color, json_coords=None):
         self.x, self.y, self.z = x, y, z
+        self.mode = "lines"
         self.name = name
-        self.line = _Line(color)
+        self.line = _Line({"color": color, "dash": "solid"})
+        self.marker = _Marker({"symbol": "circle"})
         self.showlegend = bool(name)
+        self.legendgroup = name
+        # (Figure fills in plotly express's hover template)
+        self.hovertemplate = self.opacity = self.visible = self.connectgaps = None
+        self._json_coords = list(json_coords) if json_coords is not None else [None, None, None]
+        self._json_snapshot = tuple(repr(v) for v in (x, y, z))
+
+    def update(self, dict1=None, overwrite=False, **kwargs):
+        """plotly's trace update: dict1's properties, then the keywords' (line_width is line.width).  With
+        overwrite, as plotly's batch applies them, a whole line or marker (line=...) is replaced first, from
+        either, and the paths into it (line_width) are set after, in whatever order they were given."""
+        if not overwrite:
+            _update(self, dict1, False)
+            _update(self, kwargs, False)
+            return self
+        items = [(k, v) for part in (dict1, kwargs) if part is not None for k, v in part.items()]
+        for part in (dict1, kwargs):
+            for key in part or ():
+                _resolve(self, key)
+        first = [i for i, (k, _) in enumerate(items) if isinstance(k, str) and k in _COMPOUNDS]
+        # (a path set to the value it already has records nothing in plotly's batch, so the compound's value stands)
+        same = [i for i in range(len(items)) if i not in first and _unchanged(self, *items[i])]
+        for i in first + [i for i in range(len(items)) if i not in first and i not in same]:
+            key, value = items[i]
+            holder, name, node, path = _resolve(self, key)
+            _set(holder, name, value, True, path, node)
+        return self
+
+    @property
+    def scene(self):
+        return "scene"
+
+    def __contains__(self, key):
+        try:
+            _resolve(self, key)
+        except ValueError:
+            return False
+        return True
+
+    def __getitem__(self, key):
+        holder, name, node, _ = _resolve(self, key)
+        if holder is None or (isinstance(holder, _Trace) and name not in _TRACE_VALIDATORS and name not in _COMPOUNDS
+                              and name not in ("type", "scene")) or (isinstance(holder, _Props) and name not in holder._validators):
+            # (a valid property Sagebrush's plotly never sets: an empty compound, or None, as plotly's unset ones)
+            return {} if isinstance(node, dict) else () if node == "array" else None
+        return getattr(holder, name)
 
     def __repr__(self):
         return "Scatter3d(name=%r, %d points)" % (self.name, len(self.x))
 
 
-class _Line:
-    def __init__(self, color):
-        self.color = color
-
-
 class Figure:
-    """A plotly figure of 3D lines: .data (its traces), titles for the axes and the legend, and show(), which
-    draws it in Sagebrush's 3D viewer (in a notebook, a view that turns with the mouse)."""
+    """A plotly figure of 3D lines: .data (its traces), titles for the axes and the legend, update_traces(),
+    and show(), which draws it with Plotly.js in the notebook."""
 
     def __init__(self, data, axis_titles, title=None, legend_title=None):
         self.data = tuple(data)
         self._axis_titles = list(axis_titles)
         self._title = title
         self._legend_title = legend_title
+        for t in self.data:
+            if t.hovertemplate is None:
+                hover = ["%s=%%{%s}" % (name, key) for name, key in zip(self._axis_titles, ("x", "y", "z"))]
+                if legend_title is not None:
+                    hover.insert(0, "%s=%s" % (legend_title, t.name))
+                t.hovertemplate = "<br>".join(hover) + "<extra></extra>"
+
+    def update_traces(self, patch=None, selector=None, row=None, col=None, secondary_y=None, overwrite=False,
+                      **kwargs):
+        """plotly's Figure.update_traces: patch's properties, then the keywords' (line_width is line.width), set
+        on each trace the selector picks (None every trace; a dict of property values to match, a function of
+        the trace, an int the Nth trace, a str its type). Returns the figure.
+
+        Ported from plotly 7.1.0's BaseFigure.update_traces and select_traces (MIT)."""
+        for trace in self._select_traces(selector, row, col, secondary_y):
+            trace.update(patch, overwrite=overwrite, **kwargs)
+        return self
+
+    def _select_traces(self, selector, row, col, secondary_y):
+        if not selector and not isinstance(selector, int):
+            selector = {}
+        traces = list(self.data)
+        if row is not None or col is not None or secondary_y is not None:
+            # (plotly express's 1x1 grid: its one cell holds the scene, which has no secondary y axis)
+            grid = [[("scene",)]]
+            cells = ([r[col - 1] for r in grid] if row is None and col is not None else
+                     grid[row - 1] if col is None and row is not None else
+                     [grid[row - 1][col - 1]] if row is not None else [c for r in grid for c in r])
+            refs = []
+            for c in cells:
+                if secondary_y is not True:
+                    refs.append(c[0])
+                if secondary_y is not False and len(c) > 1:
+                    refs.append(c[1])
+            traces = [t for t in traces if "scene" in refs]
+        if isinstance(selector, int):
+            return [traces[selector]]
+        return [t for t in traces if _selector_matches(t, selector)]
 
     @property
     def layout(self):
         return _Layout(self._axis_titles, self._title, self._legend_title)
 
-    def _scene(self):
-        from sage_plot3d import Graphics3d, Lines, Text3
-        prims, every = [], []
+    def _figure(self):
+        """The documented Plotly.js data/layout contract; no plotting package is shipped in Python."""
+        import math
+        def coords(values):
+            if hasattr(values, "tolist"):
+                values = values.tolist()
+            return [v if v is None or math.isfinite(v) else None for v in values]
+        data = []
         for t in self.data:
-            pts = [None if None in p else p for p in zip(t.x, t.y, t.z)]
-            prims.append(Lines(pts, color=t.line.color, thickness=_WIDTH, legend_label=t.name or None))
+            encoded = []
+            for i, values in enumerate((t.x, t.y, t.z)):
+                # In-place edits to the facade's public lists count too. repr
+                # distinguishes signed zero and integer/float substitutions.
+                if t._json_coords[i] is not None and repr(values) != t._json_snapshot[i]:
+                    t._json_coords[i] = None
+                encoded.append(t._json_coords[i] if t._json_coords[i] is not None else
+                               _json_column(values) if hasattr(values, "dtype") else coords(values))
+            x, y, z = encoded
+            trace = dict(type=t.type, x=x, y=y, z=z, scene="scene",
+                         line={k: _json_value(v) for k, v in t.line.to_plotly_json().items()},
+                         marker={k: _json_value(v) for k, v in t.marker.to_plotly_json().items()})
+            for key in ("mode", "name", "showlegend", "legendgroup", "hovertemplate", "opacity", "visible",
+                        "connectgaps"):
+                if getattr(t, key) is not None:
+                    trace[key] = _json_value(getattr(t, key))
+            data.append(trace)
+        scene = {key: dict(title=dict(text=text)) for key, text in
+                 zip(("xaxis", "yaxis", "zaxis"), self._axis_titles)}
+        layout = dict(scene=scene)
+        if self._title is not None:
+            layout["title"] = dict(text=self._title)
+        if self._legend_title is not None:
+            layout["legend"] = dict(title=dict(text=self._legend_title))
+        return dict(data=data, layout=layout, config=dict(responsive=True))
+
+    def show(self, renderer=None, **kwargs):
+        """Display the figure through the notebook's Plotly JSON renderer."""
+        import builtins
+        display = getattr(builtins, "__pyjs_display__", None)
+        if display is not None:
+            if display(self) is False:
+                self._scene().show()
+            return
+        from _graphics import host_display
+        if not host_display(self):
+            self._scene().show()
+
+    def _scene(self):
+        """The existing SVG fallback for a host that cannot display Plotly JSON."""
+        import math
+        from sage_plot3d import Graphics3d, Lines, Points3, Text3, _rgb
+        def color(*choices):
+            # (the first the SVG parses: a CSS rgb(...) or hsl(...) falls back to the trace's own color)
+            for c in choices:
+                try:
+                    rgb = _rgb(c, None)
+                except ValueError:
+                    continue
+                if rgb is not None:
+                    return rgb
+            return None
+        prims, every = [], []
+        for i, t in enumerate(self.data):
+            if t.visible is not None and t.visible is not True:
+                continue
+            own = _qualitative.Plotly[i % len(_qualitative.Plotly)]
+            pts = [p if all(v is not None and math.isfinite(v) for v in p) else None
+                   for p in zip(t.x, t.y, t.z)]
+            flags = (t.mode or "lines").split("+")
+            if "lines" in flags:
+                prims.append(Lines(pts, color=color(t.line.color, own),
+                                   thickness=_WIDTH if t.line.width is None else t.line.width,
+                                   legend_label=t.name or None))
+            if "markers" in flags:
+                prims.append(Points3([p for p in pts if p is not None],
+                                     color=color(t.marker.color, t.line.color or own),
+                                     size=8 if t.marker.size is None else t.marker.size))
             every.extend(p for p in pts if p is not None)
         if not every:
             return Graphics3d(prims, axes_labels=self._axis_titles, title=self._title)
         lo = [min(p[k] for p in every) for k in range(3)]
         hi = [max(p[k] for p in every) for k in range(3)]
         span = [(b - a) or 1.0 for a, b in zip(lo, hi)]
-        named = [t for t in self.data if t.name]
+        # (a trace hidden, visible=False, or left out of the legend, showlegend=False, has no label, as Plotly's legend)
+        named = [t for t in self.data if t.name and t.visible is not False and t.showlegend is not False]
         if len(self.data) > 1 and named:
-            # (the viewer has no legend: the names, in their colors, stacked down from the top of the box's back
-            # corner, inside the data's ranges)
             for i, t in enumerate(named):
-                prims.append(Text3(t.name, (lo[0], hi[1], hi[2] - i * 0.08 * span[2]), color=t.line.color))
-        # (a cube, as plotly's scene shows lines of unlike ranges: each axis scaled by its range)
+                prims.append(Text3(t.name, (lo[0], hi[1], hi[2] - i * 0.08 * span[2]),
+                                   color=color(t.line.color, _qualitative.Plotly[0])))
         m = max(span)
         return Graphics3d(prims, axes_labels=self._axis_titles, title=self._title,
                           aspect_ratio=[m / span[0], m / span[1], m / span[2]])
 
-    def show(self, renderer=None, **kwargs):
-        """Show the figure: Sagebrush's 3D view of it (renderer= and plotly's display options are accepted
-        and change nothing)."""
-        self._scene().show()
-
     def _repr_mimebundle_(self, include=None, exclude=None):
-        out = self._scene()._repr_mimebundle_(include, exclude)
-        out["text/plain"] = repr(self)
-        return out
+        import json
+        out = {"application/vnd.plotly.v1+json": json.dumps(self._figure(), allow_nan=False), "text/plain": repr(self)}
+        return {k: v for k, v in out.items()
+                if (include is None or k in include) and (exclude is None or k not in exclude)}
 
     def __repr__(self):
         return "Figure(%d trace%s: %s)" % (len(self.data), "" if len(self.data) == 1 else "s",
@@ -111,6 +465,69 @@ class _Legend:
         self.title = _Title(title)
 
 
+def _json_value(v):
+    """A property's value as plotly's JSON writes it: a NumPy scalar or a Decimal as the number, a non-finite
+    number as null."""
+    import math
+    if hasattr(v, "item") and hasattr(v, "dtype") and not getattr(v, "shape", ()):
+        v = v.item()
+    elif hasattr(v, "dtype"):
+        return _json_column(v)  # (a number per point: a typed array, as plotly's JSON)
+    if type(v).__name__ == "Decimal":
+        v = float(v)
+    if isinstance(v, float) and not math.isfinite(v):
+        return None
+    return v
+
+
+def _unchanged(trace, key, value):
+    """whether trace's property key already has value by plotly's rule (None for unset)"""
+    try:
+        current = trace[key]
+    except (ValueError, NotImplementedError):
+        return False
+    if isinstance(current, _Props):
+        return False
+    try:
+        return bool(_vals_equal(current, value))
+    except Exception:
+        return False  # (a value == can't compare: the set validates it and raises plotly's error)
+
+
+def _vals_equal(v1, v2):
+    """plotly's BasePlotlyType._vals_equal (plotly.py 7.1.0, MIT): arrays by numpy's array_equal, lists and tuples
+    (either) and dicts item by item, anything else by ==, so 8 and 8.0, 1 and True, 8 and np.int8(8) are equal"""
+    np = sys.modules.get("numpy")
+    if np is not None and (isinstance(v1, np.ndarray) or isinstance(v2, np.ndarray)):
+        return np.array_equal(v1, v2)
+    if isinstance(v1, (list, tuple)):
+        return isinstance(v2, (list, tuple)) and len(v1) == len(v2) and all(_vals_equal(a, b) for a, b in zip(v1, v2))
+    if isinstance(v1, dict):
+        return isinstance(v2, dict) and set(v1) == set(v2) and all(_vals_equal(v1[k], v2[k]) for k in v1)
+    return v1 == v2
+
+
+def _selector_matches(trace, selector):
+    """plotly's BaseFigure._selector_matches, for a scatter3d trace."""
+    if isinstance(selector, str):
+        selector = dict(type=selector)
+    if isinstance(selector, (dict, _Trace)):
+        keys = list(selector) if isinstance(selector, dict) else \
+            [k for k in _TREE if selector[k] not in (None, {})]
+        for k in keys:
+            if k not in trace:
+                return False
+            mine, theirs = trace[k], selector[k]
+            mine = mine.to_plotly_json() if isinstance(mine, _Props) else mine
+            theirs = theirs.to_plotly_json() if isinstance(theirs, _Props) else theirs
+            if mine != theirs:
+                return False
+        return True
+    if callable(selector):
+        return selector(trace)
+    raise TypeError("selector must be dict or a function accepting a graph object returning a boolean.")
+
+
 def _values(v):
     """a column or an array as a list of plain numbers (None for a missing value)"""
     if hasattr(v, "tolist"):
@@ -123,6 +540,39 @@ def _values(v):
         f = float(a)
         out.append(f if f == f else None)
     return out
+
+
+def _json_column(values, dtype=None):
+    """Plotly's public typed-array JSON representation, observed through to_dict().
+
+    Keep the existing facade's float-list trace attributes unchanged. Capture
+    input types before that conversion, so integer/float dtype metadata survives
+    the renderer migration. Unsupported binary dtypes use ordinary JSON arrays.
+    """
+    import base64
+    import math
+    import struct
+    dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
+    values = values.tolist() if hasattr(values, "tolist") else list(values)
+    # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
+    # including a column that mixes None with a non-finite floating-point value.
+    values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
+    if not values or any(v is None or isinstance(v, bool) for v in values):
+        return values
+    if dtype in ("float32", "float64"):
+        code = "f4" if dtype == "float32" else "f8"
+    elif all(isinstance(v, int) for v in values):
+        lo, hi = min(values), max(values)
+        code = next((c for c, low, high in (("i1", -128, 127), ("i2", -32768, 32767),
+                    ("i4", -2147483648, 2147483647), ("u4", 0, 4294967295)) if low <= lo and hi <= high), None)
+        if code is None:
+            return values
+    elif all(isinstance(v, (int, float)) for v in values):
+        code = "f8"
+    else:
+        return values
+    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u4": "I"}[code]
+    return dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
 
 
 def _column(data, key, what):
@@ -142,7 +592,7 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
     """plotly.express.line_3d: one 3D line through the points (x, y, z), or one per value of the color column,
     each in the next color of plotly's palette. x, y and z are arrays, or names of columns of data_frame (a
     dict of columns or a DataFrame). labels renames the axes: by x/y/z, or by column name. Returns a Figure;
-    its show() draws it in Sagebrush's 3D viewer.
+    its show() displays Plotly figure JSON in the notebook.
 
     Arguments of plotly's line_3d that change how the lines look or behave on hover (text, hover_name,
     markers, symbol, line_dash, the axis ranges and log scales, width, height, template, ...) are accepted and
@@ -155,24 +605,38 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
         if kwargs.get(name) is not None:
             raise NotImplementedError("line_3d(%s=...): facets are not in Sagebrush's plotly" % name)
     labels = dict(labels or {})
-    names, cols = [], []
+    names, cols, originals = [], [], []
     for key, v in (("x", x), ("y", y), ("z", z)):
         if v is None:
             raise ValueError("line_3d needs x, y and z (%s is missing)" % key)
         if isinstance(v, str):
             names.append(labels.get(v, v))
-            cols.append(_values(_column(data_frame, v, key)))
+            original = _column(data_frame, v, key)
+            original = original if hasattr(original, "tolist") else list(original)
+            dtype = str(getattr(original, "dtype", ""))
+            # Series integer keys are labels; groups below contain positions.
+            # tolist also converts NumPy scalars to JSON-serializable Python values.
+            values = original.tolist() if hasattr(original, "tolist") else original
+            originals.append((values, dtype))
+            cols.append(_values(values))
         else:
             names.append(labels.get(key, key))
-            cols.append(_values(v))
+            v = v if hasattr(v, "tolist") else list(v)
+            dtype = str(getattr(v, "dtype", ""))
+            values = v.tolist() if hasattr(v, "tolist") else v
+            originals.append((values, dtype))
+            cols.append(_values(values))
     n = len(cols[0])
     for k, (key, before) in enumerate((("y", "['x']"), ("z", "['x', 'y']")), 1):
         if len(cols[k]) != n:
             raise ValueError("All arguments should have the same length. The length of argument `%s` is %d, whereas "
                              "the length of previously-processed arguments %s is %d" % (key, len(cols[k]), before, n))
     palette = list(color_discrete_sequence or _qualitative.Plotly)
+    if color_discrete_sequence is None:
+        # The default public Plotly template spells its first color this way.
+        palette[0] = "#636efa"
     if color is None:
-        traces = [_Trace(cols[0], cols[1], cols[2], "", palette[0])]
+        traces = [_Trace(cols[0], cols[1], cols[2], "", palette[0], [_json_column(v, dtype) for v, dtype in originals])]
         legend_title = None
     else:
         keys = _column(data_frame, color, "color") if isinstance(color, str) else color
@@ -188,12 +652,25 @@ def line_3d(data_frame=None, x=None, y=None, z=None, color=None, labels=None, ti
         for i, k in enumerate(order):
             idx = [j for j in range(n) if keys[j] == k]
             traces.append(_Trace([cols[0][j] for j in idx], [cols[1][j] for j in idx], [cols[2][j] for j in idx],
-                                 str(k), palette[i % len(palette)]))
+                                 str(k), palette[i % len(palette)],
+                                 [_json_column([v[j] for j in idx], dtype) for v, dtype in originals]))
         legend_title = labels.get(color, color) if isinstance(color, str) else "color"
     return Figure(traces, names, title, legend_title)
 
 
+try:
+    from _not_yet import missing as _missing
+except ImportError:  # (this file under CPython, loaded by path: the plain AttributeError)
+    def _missing(msg, name, mod):
+        return AttributeError(msg)
+
+
 def __getattr__(name):
-    if not name.startswith("_"):
-        raise NotImplementedError("plotly.express.%s is not in Sagebrush's plotly (it has line_3d)" % name)
-    raise AttributeError(name)
+    # (the module's own __getattr__, as before: plotly's message, a public name saying it is not in Sagebrush yet)
+    raise _missing("module 'plotly.express' has no attribute %r" % (name,), name, __name__)
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

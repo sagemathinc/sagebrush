@@ -1,0 +1,17 @@
+{
+ "engine/lfun/src/an.rs ::  :: pub const MAX_TERMS: usize = 50_000_000; #0": {
+  "class": "coverage",
+  "owner": "the L-function engine (lfun)",
+  "reason": "the size anlist is written for (one i64 per coefficient, 400 MB at the bound); the ops that call it set their own caps first"
+ },
+ "engine/lfun/src/an.rs :: anlist :: if n > MAX_TERMS { #0": {
+  "class": "coverage",
+  "owner": "the L-function engine (lfun)",
+  "reason": "the size anlist is written for (one i64 per coefficient, 400 MB at the bound); the ops that call it set their own caps first"
+ },
+ "engine/lfun/src/an.rs :: anlist :: return Err(format!(\"anlist: at most {} coefficients\", MAX_TERMS)); #0": {
+  "class": "coverage",
+  "owner": "the L-function engine (lfun)",
+  "reason": "the size anlist is written for (one i64 per coefficient, 400 MB at the bound); the ops that call it set their own caps first"
+ }
+}

@@ -1,0 +1,46 @@
+RIF(2,1) | 2.? | Real Interval Field with 53 bits of precision
+RIF(2,1).endpoints() | (1.00000000000000, 2.00000000000000) | tuple
+(RIF(2,1)-RIF(2,1)).endpoints() | (-1.00000000000000, 1.00000000000000) | tuple
+RIF(2,1)-RIF(2,1) | 0.? | Real Interval Field with 53 bits of precision
+RIF(1/3, 0) | (0.000000000000000, 0.333333333333334) | tuple
+RIF(-1,-2) | (-2.00000000000000, -1.00000000000000) | tuple
+R2(-1,4).absolute_diameter() | 6.0 | Real Field with 2 bits of precision
+R2(-1,4).diameter() | 6.0 | Real Field with 2 bits of precision
+R2(-1,4).relative_diameter() | 4.0 | Real Field with 2 bits of precision
+RIF(1,2).diameter() | 0.666666666666667 | Real Field with 53 bits of precision
+RIF(1,2).absolute_diameter() | 1.00000000000000 | Real Field with 53 bits of precision
+RIF(1,2).relative_diameter() | 0.666666666666667 | Real Field with 53 bits of precision
+RIF(-2,-1).diameter() | 0.666666666666667 | Real Field with 53 bits of precision
+RIF(-1,1).diameter() | 2.00000000000000 | Real Field with 53 bits of precision
+RIF(0).diameter() | -0.000000000000000 | Real Field with 53 bits of precision
+RIF(0,1).diameter() | 1.00000000000000 | Real Field with 53 bits of precision
+RIF(1/3).diameter() | 1.66533453693774e-16 | Real Field with 53 bits of precision
+RIF(1/3).absolute_diameter() | 5.55111512312578e-17 | Real Field with 53 bits of precision
+RIF(1/3).relative_diameter() | 1.66533453693774e-16 | Real Field with 53 bits of precision
+RIF(0).relative_diameter() | NaN | Real Field with 53 bits of precision
+RIF(-1,1).relative_diameter() | +infinity | Real Field with 53 bits of precision
+RIF(2).diameter() | 0.000000000000000 | Real Field with 53 bits of precision
+R2(1,3).diameter() | 1.0 | Real Field with 2 bits of precision
+RealIntervalField(10)(1,1.001).diameter() | 0.0020 | Real Field with 10 bits of precision
+RIF(1) in RIF(0,2) | True | bool
+RIF(0,3) in RIF(0,2) | False | bool
+RIF(0,2) in RIF(0,2) | True | bool
+1 in RIF(0,2) | True | bool
+3 in RIF(0,2) | False | bool
+1/3 in RIF(1/3) | True | bool
+RR(1) in RIF(0,2) | True | bool
+RIF(0,2)!=RIF(1,3) | False | bool
+RIF(0,1)!=RIF(2,3) | True | bool
+RIF(0,1)!=RIF(1,3) | False | bool
+RIF(1)!=RIF(1) | False | bool
+RIF(1)!=1 | False | bool
+RIF(0,2)!=1 | False | bool
+RIF(0,2)!=3 | True | bool
+RIF(0,2)==RIF(1,3) | False | bool
+RIF(1)==RIF(1) | True | bool
+RIF(1/3)==RIF(1/3) | False | bool
+bool(RIF(0)) | False | bool
+bool(RIF(-1,1)) | True | bool
+bool(RIF(1)) | True | bool
+bool(RIF(0,1)) | True | bool
+bool(RIF(0)-RIF(0)) | False | bool

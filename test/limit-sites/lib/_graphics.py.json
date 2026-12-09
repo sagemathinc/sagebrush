@@ -1,0 +1,223 @@
+{
+ "lib/_graphics.py ::  :: 'leftrightarrows ⇆ rightharpoonup ⇀ leadsto ⇝ top ⊤ bot ⊥ vdash ⊢ dashv ⊣ models ⊧ cup ∪ cap ∩ ' #0": {
+  "class": "none",
+  "owner": "matplotlib mathtext (@sagebrush-matlab)",
+  "reason": "\"cap\" is TeX's \\cap, the set intersection symbol (∩) in the mathtext tables, not a cap: nothing is refused"
+ },
+ "lib/_graphics.py ::  :: AUTO_SVG_MAX = 1 << 20 #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "figures (@sagebrush-board)",
+  "reason": "a display's protection: a figure whose SVG would be over 1 MB (a notebook cell's output limit, CoCalc's) is shown as a PNG instead, and said; nothing is refused, and figures('svg') shows the SVG anyway"
+ },
+ "lib/_graphics.py ::  :: _TEX_BIN = set(('pm mp times cdot div amalg ast barwedge bullet cap cup diamond lhd odot ominus oplus oslash otimes ' #0": {
+  "class": "none",
+  "owner": "matplotlib mathtext (@sagebrush-matlab)",
+  "reason": "\"cap\" is TeX's \\cap, the set intersection symbol (∩) in the mathtext tables, not a cap: nothing is refused"
+ },
+ "lib/_graphics.py :: Line._minmax :: \"\"\"Sage's extent of the line: Python's min and max of its #0": {
+  "class": "none",
+  "owner": "plotting (graphics extent and range keywords)",
+  "reason": "xmax/max as plot range keys and Python's min/max of data, not caps"
+ },
+ "lib/_graphics.py :: Line.svg :: \"\".join(parts), _esc(color), _fmt(o.get(\"thickness\", 1.5)), o.get(\"cap\", \"round\"), #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "the line cap style (butt or round) of a drawn line, not a cap"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"xmin\") is None or o.get(\"xmax\") is None: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(\"ymin\") is None or o.get(\"ymax\") is None: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: Panel.ranges :: if o.get(a + \"min\") is not None or o.get(a + \"max\") is not None: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: Quiver._eps :: axes' data limits\"\"\" #0": {
+  "class": "none",
+  "owner": "matplotlib quiver",
+  "reason": "\"limits\" are matplotlib's data limits (dataLim) in a docstring: nothing is refused"
+ },
+ "lib/_graphics.py :: Quiver.svg :: raise NotImplementedError(\"quiver with angles='xy' or scale_units='xy' (not both) on a log axis is not \" #0": {
+  "class": "coverage",
+  "owner": "matplotlib quiver",
+  "reason": "an unsupported feature (matplotlib's eps from the data limits on a log axis), not a cap"
+ },
+ "lib/_graphics.py :: _mpl_autoscale :: its view_limits'.  No data is 0 to 1, the view never autoscaled; nonfinite: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view limits in a docstring, not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_labels :: def _mpl_labels(vals, vmin=None, vmax=None): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_labels :: return _mpl_scalar_format(vals, vmin, vmax)[0] #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_autoscale :: \"\"\"matplotlib's autoscaling of a log axis from its positive data limits: LogLocator.nonsingular (no positive #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_autoscale :: to 10, and equal limits the decades around them with the identical-limits warning, as matplotlib's\"\"\" #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: \"\"\"matplotlib's LogFormatterSciNotation (base 10, its defaults) of the ticks locs with the view vmin..vmax, as #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: def _mpl_log_format(locs, vmin, vmax): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: elif abs(lmax - lmin) > 0.4: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: lmin, lmax = math.log(vmin, 10), math.log(vmax, 10) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: numticks = math.floor(lmax) - math.floor(math.nextafter(lmin, -math.inf)) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_format :: vmin, vmax = sorted((vmin, vmax)) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "LogFormatter view interval vmin/vmax (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_log_set_lim :: \"\"\"matplotlib's Axis._set_lim on a log axis: equal limits widened to the decades around them (LogLocator's #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "axis view limits (xmin/xmax, data limits), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: abs_min, abs_max = sorted([abs(lmin), abs(lmax)]) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: at the axis's end ('1e\\u221210', '+1e9', ''), from the ticks and the view interval (vmin, vmax)\"\"\" #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: def _mpl_scalar_format(vals, vmin=None, vmax=None): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: if (abs_max - abs_min) / _p10(oom) <= 1e-2: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: if not (lmin == lmax or lmin <= 0 <= lmax): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: if vmin is None or vmax is None: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: inview = [v for v in locs if vmin <= v <= vmax] #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: lmin, lmax = min(inview), max(inview) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: o = math.floor(math.log10(vmax - vmin)) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: offset = sign * (abs_max // _p10(oom)) * _p10(oom) if abs_max // _p10(oom) >= 10 ** 3 else 0.0 #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: oom = oom_max #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: oom = oom_max #1": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: oom_max = float(math.ceil(math.log10(abs_max))) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: view = (float(vmin), float(vmax)) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: vmin, vmax = min(locs), max(locs) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: vmin, vmax = sorted(view) #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: while abs_min // _p10(oom) == abs_max // _p10(oom) and oom > -400: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _mpl_scalar_format :: while not (abs_max // _p10(oom) - abs_min // _p10(oom) > 1) and oom > -400: #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "ScalarFormatter view interval and tick min/max (formatting), not a resource cap"
+ },
+ "lib/_graphics.py :: _plan_of :: if m == \"svg\" or (m == \"auto\" and _svg_bytes(svg) <= AUTO_SVG_MAX): #0": {
+  "class": "1",
+  "disposition": {
+   "1": "shared"
+  },
+  "owner": "figures (@sagebrush-board)",
+  "reason": "a display's protection: a figure whose SVG would be over 1 MiB of UTF-8 (about a notebook cell's output limit, CoCalc's) is shown as a PNG instead, and said; nothing is refused, a PNG that can't be drawn falls back to the SVG, and figures('svg') shows the SVG anyway"
+ },
+ "lib/_graphics.py :: image_rgba :: raise ValueError(\"minvalue must be less than or equal to maxvalue\") #0": {
+  "class": "none",
+  "owner": "Sage graphics",
+  "reason": "matplotlib's Normalize refusal of vmin above vmax (the colormap's range), input validation, not a cap"
+ },
+ "lib/_graphics.py :: mpl_ticks :: def mpl_ticks(vmin, vmax, nbins, three_d=False): #0": {
+  "class": "none",
+  "owner": "matplotlib",
+  "reason": "the axis view interval vmin/vmax that MaxNLocator ticks (and a 3-D Axes' flag), not a resource cap"
+ }
+}

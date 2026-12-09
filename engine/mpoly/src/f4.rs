@@ -1066,6 +1066,36 @@ thread_local! {
     static ACC: std::cell::RefCell<Vec<BigInt>> = const { std::cell::RefCell::new(vec![]) };
 }
 
+/// ACC while a check uses it: a Stop that unwinds out of the check (a poll in
+/// the reduction, or inside a product's NTT) zeroes it, so the next check on
+/// the thread starts from zero.
+struct AccGuard<'a>(std::cell::RefMut<'a, Vec<BigInt>>);
+
+impl Drop for AccGuard<'_> {
+    fn drop(&mut self) {
+        if std::thread::panicking() {
+            for x in self.0.iter_mut() {
+                if !x.is_zero() {
+                    *x = BigInt::zero();
+                }
+            }
+        }
+    }
+}
+
+impl std::ops::Deref for AccGuard<'_> {
+    type Target = Vec<BigInt>;
+    fn deref(&self) -> &Vec<BigInt> {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for AccGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Vec<BigInt> {
+        &mut self.0
+    }
+}
+
 /// Whether the S-polynomials of these pairs of g (primitive integer
 /// polynomials) reduce to 0 by g.  The reducers are chosen once for all of
 /// them by F4's symbolic preprocessing, so each S-polynomial is reduced
@@ -1114,7 +1144,7 @@ fn spairs_reduce_to_zero(g: &[ZT], pairs: &[(usize, usize, u64)], pk: Packing, o
     }
     let check = |&(i, j, l): &(usize, usize, u64)| -> bool {
         ACC.with(|acc| {
-            let mut acc = acc.borrow_mut();
+            let mut acc = AccGuard(acc.borrow_mut());
             if acc.len() < nc {
                 acc.resize(nc, BigInt::zero());
             }
@@ -1263,6 +1293,34 @@ mod tests {
             assert_eq!(a, d);
             assert_eq!(c, e);
         }
+    }
+
+    #[test]
+    fn a_stop_inside_a_check_leaves_the_accumulator_zero() {
+        // (an unwind while the accumulator holds partial sums, as a Stop in
+        // the reduction or in a product's NTT does: the next check on the
+        // thread finds it zero)
+        let r = std::panic::catch_unwind(|| {
+            ACC.with(|acc| {
+                let mut acc = AccGuard(acc.borrow_mut());
+                acc.resize(5, BigInt::zero());
+                acc[1] = BigInt::from(-7);
+                acc[4] = BigInt::one() << 300usize;
+                panic!("stopped");
+            })
+        });
+        assert!(r.is_err());
+        ACC.with(|acc| assert!(acc.borrow().iter().all(|x| x.is_zero())));
+        // (and a check that returns normally leaves it as it is)
+        ACC.with(|acc| {
+            let mut acc = AccGuard(acc.borrow_mut());
+            acc[2] = BigInt::from(3);
+        });
+        ACC.with(|acc| {
+            let mut acc = acc.borrow_mut();
+            assert_eq!(acc[2], BigInt::from(3));
+            acc[2] = BigInt::zero();
+        });
     }
 
     #[test]

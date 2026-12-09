@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { renameInCell, renameRedefinitions, takeInitLines, forwardRefers } from "../src/rename";
 import { analyzeCell } from "../src/dataflow";
+import { spawnSync } from "node:child_process";
 
 // src/rename.ts: renaming a global in cells, for the fix of multiple definitions.
 
@@ -361,4 +362,255 @@ test("IPython's line magics and shell lines are kept as written; the code around
   assert.equal(renameInCell("%%time\nx = 1", "x", "x_2", { from: "definition" }), null);
   // a `!=` starting a continued line is Python, not a shell line
   assert.equal(renameInCell("x = 1\ny = (x\n     != 2)", "x", "x_2", { from: "definition" }), "x_2 = 1\ny = (x_2\n     != 2)");
+});
+
+test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", () => {
+  // (cells c0 `x = 1`, c1 defining x again, c2 reading it: what each renamed cell becomes, or null where renaming
+  // cannot keep the meaning and the notebook says so instead of printing a wrong value)
+  const P = "\u02b9";
+  const r = (c1: string, c2: string, mode: "python" | "sage" = "python", name = "x") => {
+    const cells = [{ id: "c0", code: `${name}=1`, defines: true, reads: false }, { id: "c1", code: c1, defines: true, reads: true }, { id: "c2", code: c2, defines: false, reads: true }];
+    const m = renameRedefinitions(cells, name, new Set([name]), mode, P);
+    return m === null ? null : Object.fromEntries(m);
+  };
+  // 1: a pattern's capture binds the name: renamed with the others
+  assert.deepEqual(r("x=2\nmatch 3:\n    case x: pass", "print(x)"), { c1: `x${P}2=2\nmatch 3:\n    case x${P}2: pass`, c2: `print(x${P}2)` });
+  assert.deepEqual(r("x=2\nmatch [3]:\n    case [*x]: pass", "print(x)")?.c1, `x${P}2=2\nmatch [3]:\n    case [*x${P}2]: pass`);
+  assert.deepEqual(r("x=2\nmatch {}:\n    case {**x}: pass", "print(x)")?.c1, `x${P}2=2\nmatch {}:\n    case {**x${P}2}: pass`);
+  // 2: `global x` in a function inside one with its own x: the module's x
+  assert.deepEqual(r("x=2", "def f(x):\n    def g():\n        global x\n        return x\n    return g()\nprint(f(x))")?.c2, `def f(x):\n    def g():\n        global x${P}2\n        return x${P}2\n    return g()\nprint(f(x${P}2))`);
+  // 3: a class body's own name read before it binds it is the module's, not the enclosing function's
+  assert.deepEqual(r("x=2", "def f(x):\n    class C:\n        print(x)\n        x=3\nf(x)")?.c2, `def f(x):\n    class C:\n        print(x${P}2)\n        x=3\nf(x${P}2)`);
+  // (a name it does not bind is the function's, as before)
+  assert.deepEqual(r("x=2", "def f(x):\n    class C:\n        y = x\n    return C.y")?.c2, "def f(x):\n    class C:\n        y = x\n    return C.y");
+  // 4: a metaclass's namespace may hold the name: refused
+  assert.equal(r("x=2", "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\nclass C(metaclass=M): print(x)"), null);
+  // 5, 7, 18: text spelling a new name (after NFKC, or by an escape) is refused
+  assert.equal(r("x=2", "def f(\uff58\u02b92): return x\nprint(f(9), x)"), null);
+  assert.equal(r("x=2", 'print(f"x\\u02b92 {x}")'), null);
+  assert.equal(r("x=2", 'print(x); raise ValueError("x\\N{MODIFIER LETTER PRIME}2")'), null);
+  // 6: the `global` statement, not the same words in a string before it
+  assert.deepEqual(r("x=2\ndef f(): print('global x'); global x; x=3\nf()", "print(x)")?.c1, `x${P}2=2\ndef f(): print('global x'); global x${P}2; x${P}2=3\nf()`);
+  // 8: the name reached by a string: refused
+  assert.equal(r("x=2", "print(globals()['x'], x)"), null);
+  assert.equal(r("x=2", "print(eval('x + 1'))"), null);
+  // (a string naming it, without reaching globals, is text: renamed around it)
+  assert.deepEqual(r("x=2", "print('x is', x)")?.c2, `print('x is', x${P}2)`);
+  // 9, 10, 11 (Sage): var('x') under an if, a shadowed var, a symbolic function's argument: refused
+  assert.equal(r("x=2\nif True: var('x')", "print(x)", "sage"), null);
+  assert.equal(r("x=2\nprint((lambda var: var('x'))(len), x)", "print(x)", "sage"), null);
+  assert.equal(r("t=2\nf(t)=t+1", "print(t)", "sage", "t"), null);
+  // (var('x') as a whole assignment's value, or on its own line, is renamed as before)
+  assert.deepEqual(r("x = var('x')", "print(x)", "sage")?.c1, `x${P}2 = SR.var('x')`);
+  // 13: an `as` alias continued on the next line
+  assert.deepEqual(r("from math import sqrt as \\\n x", "print(x(9))")?.c1, `from math import sqrt as \\\n x${P}2`);
+  // (review of 0695ea68) what renames as before: a class with keywords in a function keeps its reads (its namespace may
+  // hold the name); a metaclass class that only stores; a maybe-bound class name in a function; comments, raw strings
+  // and an eval of a local; Sage var() in parentheses or with keywords; a comment spelling Sage's preparse
+  const meta = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\n";
+  assert.deepEqual(r("x=2", meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x)")?.c2, meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x" + P + "2)");
+  assert.deepEqual(r("x=2", "class C(metaclass=type): x=3\nprint(C.x, x)")?.c2, `class C(metaclass=type): x=3\nprint(C.x, x${P}2)`);
+  // (a maybe-bound class name in a function: the module's or the class's depending on the run (choose=True gives 3,
+  // choose=False the module's 2, with the same text): refused, final review 5)
+  assert.equal(r("x=2\nchoose=True", "def f(x):\n    class C:\n        if choose: x=3\n        print(x)\nf(x)"), null);
+  assert.deepEqual(r("x=2", "print(x)  # globals()['x'] and x" + P + "2")?.c2, "print(x" + P + "2)  # globals()['x'] and x" + P + "2");
+  assert.deepEqual(r("x=2", 'print(r"x\\u02b92", x)')?.c2, `print(r"x\\u02b92", x${P}2)`);
+  assert.deepEqual(r("x=2", "def f(x): return eval('x')\nprint(f(5), x)")?.c2, `def f(x): return eval('x')\nprint(f(5), x${P}2)`);
+  assert.deepEqual(r("x = (var('x'))", "print(x)", "sage")?.c1, `x${P}2 = (SR.var('x'))`);
+  assert.deepEqual(r("x = var('x', domain='real')", "print(x)", "sage")?.c1, `x${P}2 = SR.var('x', domain='real')`);
+  assert.deepEqual(r("x=2", 'print(x)  # __tmp__=var("x")', "sage")?.c2, `print(x${P}2)  # __tmp__=var("x")`);
+  // (MATLAB: its own renamer; the Python checks do not apply)
+  const m = renameRedefinitions([{ id: "c0", code: "x=1;", defines: true, reads: false }, { id: "c1", code: "x=2;", defines: true, reads: false }, { id: "c2", code: "fprintf('%d\\n', x); % eval('x') example", defines: false, reads: true }], "x", new Set(["x"]), "matlab", P);
+  assert.notEqual(m, null);
+  // (and what is now renamed or refused: a `global` list with a combining mark; a metaclass class's default; a class
+  // with keywords inside a plain class; a fully escaped new name; globals() by an escaped or a multiline string; Sage
+  // var() binding x from another statement, or by an escape; a notebook's own var)
+  assert.deepEqual(r("x=2\ndef f():\n    global a\u0304x, x\n    x=3\nf()", "print(x)")?.c1, `x${P}2=2\ndef f():\n    global a\u0304x, x${P}2\n    x${P}2=3\nf()`);
+  assert.equal(r("x=2", meta + "class C(metaclass=M):\n    def f(self, value=x): return value\nprint(C().f(), x)"), null);
+  assert.equal(r("x=2", meta + "class O:\n    class C(metaclass=M):\n        print(x)"), null);
+  assert.equal(r("x=2", 'print(f"\\x78\\u02b92 {x}")'), null);
+  assert.equal(r("x=2", "print(globals()['\\x78'], x)"), null);
+  assert.equal(r("x=2", "print(eval('''(\nx + 1\n)'''), x)"), null);
+  assert.equal(r("x=2\ny=var('x')", "print(x)", "sage"), null);
+  assert.equal(r("x=2\nif True: var('\\x78')", "print(x)", "sage"), null);
+  assert.equal(r("def var(s): return 42\nx=var('x')", "print(x)", "sage"), null);
+  // (final review of dc531b31) renamed as before: a builtin inspected, not called; a keyword class's default reading a
+  // name the class already bound; a comment mentioning var; var() of another name by an escape; and refused: globals()
+  // in a function with its own x, or kept in a variable; Sage var('x') in a reading cell; an annotated var
+  assert.deepEqual(r("x=2", "print(globals.__name__, 'x', x)")?.c2, `print(globals.__name__, 'x', x${P}2)`);
+  assert.deepEqual(r("x=2", "class C(metaclass=type):\n    def x(): return 3\n    def f(self, default=x): return default()\nprint(C().f(), x)")?.c2, `class C(metaclass=type):\n    def x(): return 3\n    def f(self, default=x): return default()\nprint(C().f(), x${P}2)`);
+  assert.deepEqual(r("x=2", "print(x) # var = example", "sage")?.c2, `print(x${P}2) # var = example`);
+  assert.notEqual(r("x=2\ny=var('\\x79')", "print(x)", "sage"), null);
+  assert.equal(r("x=2", "def f(x): return x, globals()['x']\nprint(f(9), x)"), null);
+  assert.equal(r("x=2", "ns=globals()\nprint(ns['x'], x)"), null);
+  assert.equal(r("x=2", "if True: var('x')\nprint(x)", "sage"), null);
+  assert.equal(r("var: object = len\nx=var('x')", "print(x)", "sage"), null);
+  assert.deepEqual(r("x=2\ndef f():\n    global a\u203fx, x\n    x=3\nf()", "print(x)")?.c1, `x${P}2=2\ndef f():\n    global a\u203fx, x${P}2\n    x${P}2=3\nf()`);
+  // (TESTS review: a string spelling a new name only after NFKC, in eval; globals reached through a module's __dict__)
+  assert.equal(r("x=2", "try: print(eval('ｘʹ2'))\nexcept NameError: print('none')"), null);
+  assert.equal(r("x=2", "print(__import__('__main__').__dict__['x'], x)"), null);
+});
+
+test("B1303 re-land: a var() call refuses renaming only where renaming reaches (the museum-tour board)", () => {
+  const cellsOf = (codes: string[], name: string) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "sage" }); return { id: "c" + i, code, defines: a.defs.has(name), soft: !!a.injects?.has(name), reads: a.refs.has(name) }; });
+  // (as the scheduler and the page give it: `f(x) = ...` only injects x, a soft definition, #5436)
+  // (f(x) = ... above both definitions of x, or between them as on the museum-tour board: it keeps x, and the later
+  // R.<x> is renamed)
+  for (const codes of [["f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^2)", "R.<x> = QQ[]\nprint(x^3)"], ["R.<x> = QQ[]\nprint(x^2)", "f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^3)"]]) {
+    const r = renameRedefinitions(cellsOf(codes, "x"), "x", new Set(["x", "f", "R"]), "sage", "\u02b9");
+    assert.ok(r, JSON.stringify(codes));
+    assert.deepEqual([...r!.keys()], ["c2"]);
+  }
+  // (after the second definition, where renaming reaches, a cell that calls var('x') without defining it still refuses:
+  // B1303 review 6)
+  assert.equal(renameRedefinitions(cellsOf(["R.<x> = QQ[]", "R.<x> = QQ[]", "f(x) = x^2"], "x"), "x", new Set(["x", "f", "R"]), "sage", "\u02b9"), null);
+});
+
+test("B1303 re-land: a name already written as the renamer would write a new one is in `taken`, not a refusal; one that only NFKC makes so refuses", () => {
+  const cellsOf = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i); return { id: "c" + i, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+  // (the notebook's own names, as the scheduler gives them: every identifier written)
+  const taken = (codes: string[]) => new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_ʹ]*/gu)].map((m) => m[0])));
+  const a = ["x = 1", "x = 2", "print(x + xʹ20)"];
+  const r = renameRedefinitions(cellsOf(a), "x", taken(a), "python", "ʹ");
+  assert.ok(r, "renamed");
+  assert.equal(r!.get("c2"), "print(xʹ2 + xʹ20)");
+  const b = ["x = 1", "x = 2", "print(ｘʹ2)"];
+  assert.equal(renameRedefinitions(cellsOf(b), "x", taken(b), "python", "ʹ"), null);
+});
+
+test("B1303 re-land: a fullwidth spelling of a new name refuses even when the code has a longer token containing it (no silent alias)", () => {
+  const cellsOf = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i); return { id: "c" + i, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+  const taken = (codes: string[]) => new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_ʹ]*/gu)].map((m) => m[0])));
+  // (one cell: the fullwidth spelling, and a longer plain token holding "x\u02b92" as a substring)
+  const c = ["x = 1", "x = 2", "a" + "x\u02b92 = 3\nprint(\uff58\u02b92)"];
+  assert.equal(renameRedefinitions(cellsOf(c), "x", taken(c), "python", "ʹ"), null);
+});
+
+test("B1303 re-land, Codex round 1: what renamed before #5449 renames again; the claims that were cheap to close refuse", () => {
+  const P = "\u02b9";
+  const run = (codes: string[], mode: "python" | "sage" = "python") => {
+    const cells = codes.map((code, i) => { let a; try { a = analyzeCell(code, "c" + i, { mode }); } catch { a = { defs: new Set<string>(), refs: new Set<string>(), injects: undefined as Set<string> | undefined }; } return { id: "c" + i, code, defines: a.defs.has("x"), soft: !!a.injects?.has("x"), reads: a.refs.has("x") }; });
+    const taken = new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)].map((m) => m[0])));
+    const m = renameRedefinitions(cells, "x", taken, mode, P);
+    return m === null ? null : Object.fromEntries(m);
+  };
+  const meta = "class M(type):\n    @classmethod\n    def __prepare__(m, name, bases): return {'x': 9}\n";
+  // 1: a class with bases may inherit a metaclass whose namespace holds the name: its read keeps the name, as before
+  assert.equal(run(["x=1", "x=2", meta + "class Base(metaclass=M): pass", "def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x)"])?.c3, `def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x${P}2)`);
+  // 2: an escape no code point has (a syntax error in that cell) does not stop the others
+  assert.equal(run(["x=1", "x=2", "print(x)", "var('\\UFFFFFFFF')"], "sage")?.c2, `print(x${P}2)`);
+  // 3: var() over lines, with a keyword holding parentheses, and as a whole statement
+  assert.equal(run(["x=1", "x=var(\n 'x'\n)", "print(x)"], "sage")?.c1, `x${P}2=SR.var(\n 'x'\n)`);
+  assert.equal(run(["x=1", "x=var('x', latex_name='x(t)')", "print(x)"], "sage")?.c1, `x${P}2=SR.var('x', latex_name='x(t)')`);
+  assert.equal(run(["x=1", "var('x')\nx=2", "print(x)"], "sage")?.c1, `x${P}2 = SR.var('x')\nx${P}2=2`);
+  assert.equal(run(["x=1", "x=2\nvar('x')  # a symbol", "print(x)"], "sage")?.c1, `x${P}2=2\nx${P}2 = SR.var('x')  # a symbol`);
+  // (inside brackets a line-start var() is an argument or an item, not a statement: refused)
+  assert.equal(run(["x=1", "x=2\nprint(\nvar('x'))", "print(x)"], "sage"), null);
+  // 4: a function's own var is not the notebook's; a function's `global var` is
+  assert.equal(run(["def helper():\n    var=1\n    return var\nx=1", "x=2", "print(x)"], "sage")?.c2, `print(x${P}2)`);
+  assert.equal(run(["def helper():\n    global var\n    var=len\nx=1", "x=2", "print(x)"], "sage"), null);
+  // 5: a cell above the second definition is not renamed: its globals() read is the first definition's
+  assert.deepEqual(run(["x=1", "print(globals()['x'])", "x=2", "print(x)"]), { c2: `x${P}2=2`, c3: `print(x${P}2)` });
+  // 6: an inner class's body is not evaluated in its outer class's metaclass namespace
+  assert.equal(run(["x=1", "x=2", "class Outer(metaclass=type):\n    class Inner:\n        y=x\nprint(Outer.Inner.y)"])?.c2, `class Outer(metaclass=type):\n    class Inner:\n        y=x${P}2\nprint(Outer.Inner.y)`);
+  // 7: a capture spelled as a new name after NFKC
+  assert.equal(run(["x=1", "x=2", "def f(n):\n    match n:\n        case \uff58\u02b92: return x\nprint(f(9), x)"]), null);
+  assert.equal(run(["x=1", "x=2", "def f(\uff58\u02b92): return x\nprint(f(9), x)  # x\u02b920"]), null);
+  // (round 2, 12: a name another cell already wrote is the notebook's, never one the renamer makes: its fullwidth
+  // spelling in this cell is that name, not a refusal)
+  assert.equal(run(["x=1", "x=2", "x\u02b92=3", "ax\u02b92=4\ndef f(\uff58\u02b92): return x\nprint(f(9), x, ax\u02b92)"])?.c3, "ax\u02b92=4\ndef f(\uff58\u02b92): return x\u02b93\nprint(f(9), x\u02b93, ax\u02b92)");
+  // 9: eval of bytes; a comprehension's variable is not the function's
+  assert.equal(run(["x=1", "x=2", "print(eval(b'x'), x)"]), null);
+  assert.equal(run(["x=1", "x=2", "def f():\n    [x for x in [0]]\n    return eval('x')\nprint(f(), x)"]), null);
+  // 11: a `global` list: the whole name, not the start of x\u203fz
+  assert.equal(run(["x=1", "x=2\ndef f():\n    global x\u203fz, x\n    x=3\nf()", "print(x)"])?.c1, `x${P}2=2\ndef f():\n    global x\u203fz, x${P}2\n    x${P}2=3\nf()`);
+});
+
+test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() cell before the second definition reads, one after it defines)", () => {
+  const run = (cells: string[]) => {
+    const doc = { format: "sagebrush-board", version: 1, title: "T", mode: "sage", nodes: cells.map((code, i) => ({ id: "c" + i, x: 0, y: i * 300, w: 300, text: "", code })) };
+    const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "board", "run", "-", "--json", "--timeout", "30"], { encoding: "utf8", input: JSON.stringify(doc), timeout: 300_000 });
+    const rep = JSON.parse(r.stdout);
+    return cells.map((_, i) => { const it = rep.items.find((x: any) => x.id === "c" + i); return it?.error ? "ERROR " + it.error : (it?.stdout ?? "").trim(); });
+  };
+  // (the page's Sage test: R.<x>, x = var('x'), then var('x') alone after both)
+  assert.deepEqual(run(["R.<x> = QQ[]", "print((x^2 - 1).factor())", "x = var('x')\nprint(solve(x^2 == 4, x))", "print(diff(sin(x), x))", "var('x')\nprint(integrate(x, x))", "print((x^3).diff(x))"]),
+    ["", "(x - 1) * (x + 1)", "[x == -2, x == 2]", "cos(x)", "1/2*x^2", "3*x^2"]);
+  // (the museum-tour orders: f(x) = ... above or between the two R.<x>)
+  assert.deepEqual(run(["R.<x> = QQ[]\nprint(x^2)", "f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^3)"]), ["x^2", "29", "x^3"]);
+  assert.deepEqual(run(["f(x) = x^5 - x - 1\nprint(f(2))", "R.<x> = QQ[]\nprint(x^2)", "R.<x> = QQ[]\nprint(x^3)"]), ["29", "x^2", "x^3"]);
+  // (Codex on #5599: an ordinary u, a var('u') cell, an `except ... as u` that does not run, then u: Sage prints u)
+  assert.deepEqual(run(["u = 7", "a = var('u')", "try:\n    int('1')\nexcept ValueError as u:\n    pass", "print(u)"]), ["", "", "", "u"]);
+});
+
+// Whether renaming a cell built of k statements scales about linearly: the best of two runs at 4k against at k, under 8
+// times (quadratic is 16), with a floor for timer noise.
+function scales(cell: (k: number) => string): boolean {
+  const time = (k: number) => {
+    const cells = [{ id: "c0", code: "x=1", defines: true, reads: false }, { id: "c1", code: cell(k), defines: true, reads: false }, { id: "c2", code: "print(x)", defines: false, reads: true }];
+    let best = Infinity;
+    for (let r = 0; r < 2; r++) {
+      const t = performance.now();
+      renameRedefinitions(cells, "x", new Set(["x", "var", "print", "latex_name"]), "sage", "ʹ");
+      best = Math.min(best, performance.now() - t);
+    }
+    return best;
+  };
+  const small = time(2000), large = time(8000);
+  return large < 8 * Math.max(small, 25);
+}
+
+test("Sage var() statements in one cell are bound in linear time (#5629 4)", () => {
+  const n = 8000;
+  const code = Array.from({ length: n }, () => 'var("x")').join("\n");
+  const cells = [{ id: "c0", code: "x=1", defines: true, reads: false }, { id: "c1", code, defines: true, reads: false }, { id: "c2", code: "print(x)", defines: false, reads: true }];
+  const m = renameRedefinitions(cells, "x", new Set(["x", "var", "print"]), "sage", "ʹ");
+  assert.equal(m?.get("c1"), Array.from({ length: n }, () => 'xʹ2 = SR.var("x")').join("\n"));
+  // (linear: four times the statements take about four times as long, not sixteen as when quadratic; a ratio, as CI's
+  // runners are slower than any fixed bound)
+  assert.ok(scales((k) => Array.from({ length: k }, () => 'var("x")').join("\n")), "superlinear");
+});
+
+test("Sage var() statements with more string arguments are bound in linear time too: the preparser's string prefixes (Codex review of #6405)", () => {
+  const n = 8000;
+  const code = 'x = var("x")\n' + Array.from({ length: n }, () => 'var("x", latex_name="x1")').join("\n");
+  const cells = [{ id: "c0", code: "x=1", defines: true, reads: false }, { id: "c1", code, defines: true, reads: false }, { id: "c2", code: "print(x)", defines: false, reads: true }];
+  const m = renameRedefinitions(cells, "x", new Set(["x", "var", "print", "latex_name"]), "sage", "ʹ");
+  assert.equal(m?.get("c1"), 'xʹ2 = SR.var("x")\n' + Array.from({ length: n }, () => 'xʹ2 = SR.var("x", latex_name="x1")').join("\n"));
+  // (8000 statements took about 7.5 s with the preparser's quadratic prefix check: a ratio, as above)
+  assert.ok(scales((k) => 'x = var("x")\n' + Array.from({ length: k }, () => 'var("x", latex_name="x1")').join("\n")), "superlinear");
+});
+
+test("Sage var() with a string the text scan cannot read (raw, escaped, triple-quoted, concatenated) refuses where renaming reaches (#5629 1)", () => {
+  const cellsOf = (codes: string[]) => codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "sage" }); return { id: "c" + i, code, defines: a.defs.has("x"), soft: !!a.injects?.has("x"), reads: a.refs.has("x") }; });
+  const taken = new Set(["x", "type", "var", "print"]);
+  for (const arg of ["r'x'", "'\\170'", "'''x'''", "'' 'x'", "'x' ''"]) {
+    const codes = ["x=1", "x=2", `print(type(var(${arg})).__name__, type(x).__name__)`];
+    assert.equal(renameRedefinitions(cellsOf(codes), "x", taken, "sage", "ʹ"), null, arg);
+  }
+  // (every argument, and any argument the tree cannot read as strings, which may name it: TESTS review of #6380)
+  for (const arg of ["'y','x'", "['x']", "('x',)", "f'x'", "'%s'%'x'", "str('x')", "n", "*['x']", "name='x'"]) {
+    const codes = ["x=1", "n='x'", "x=2", `print(type(var(${arg})).__name__, type(x).__name__)`];
+    assert.equal(renameRedefinitions(cellsOf(codes), "x", new Set([...taken, "n", "str", "name"]), "sage", "\u02b9"), null, arg);
+  }
+  assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('y', 'z'), var(['w']), x)"]), "x", new Set([...taken, "y", "z", "w"]), "sage", "\u02b9"), null);
+  // (Codex round 1 on #6380: a partial text match does not balance a missed call; a concatenation the scan reads
+  // only in part refuses rather than binding a tuple; a line magic does not hide a call; a function's own var is not
+  // Sage's)
+  const t2 = new Set([...taken, "y", "show", "str", "time"]);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "var('x' 'y')\nx=2\nprint(var(r'x'), x)", "print(x)"]), "x", t2, "sage", "\u02b9"), null);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2\nvar('x ' 'y')", "print(x)"]), "x", t2, "sage", "\u02b9"), null);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "%time 1+1\nprint(var(r'x'), x)"]), "x", t2, "sage", "\u02b9"), null);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "def show(var):\n    return var(r'x')\nprint(show(str), x)"]), "x", t2, "sage", "\u02b9")?.get("c2"), "def show(var):\n    return var(r'x')\nprint(show(str), x\u02b92)");
+  // (Codex round 2 on #6380: a parenthesized string, a parenthesized var, a call inside an f-string; a comprehension's
+  // own var; a magic-looking line inside a string; a function's var bound by a match capture or an except alias)
+  const t3 = new Set([...taken, "show", "unused", "s", "str"]);
+  for (const c of ["print(var(('x')), x)", "print((var)('x'), x)", 'print(f"{var(\'x\')}", x)', "def show():\n    unused = [var for var in []]\n    return var(r'x')\nprint(show(), x)"])
+    assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", c]), "x", t3, "sage", "\u02b9"), null, c);
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", 's = """\n% done"""\nprint(var(r\'x\'))', "print(x)"]), "x", t3, "sage", "\u02b9"), null);
+  for (const c of ["def show():\n    match str:\n        case var:\n            return var(r'x')\nprint(show(), x)", "def show():\n    try:\n        raise ValueError\n    except ValueError as var:\n        return var(r'x')\nprint(show(), x)"])
+    assert.ok(renameRedefinitions(cellsOf(["x=1", "x=2", c]), "x", new Set(t3), "sage", "\u02b9")?.get("c2")?.endsWith("x\u02b92)"), c);
+  // (a plain var('x') in a reading cell refuses, as before; var() of another name, in any spelling, does not)
+  assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('x'), x)"]), "x", taken, "sage", "ʹ"), null);
+  assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var(r'y'), x)"]), "x", new Set([...taken, "y"]), "sage", "ʹ"), null);
 });
