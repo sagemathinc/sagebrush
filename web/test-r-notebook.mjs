@@ -3,7 +3,7 @@
 // (lib/_rill, fetched as its own lazy group), R prints its own values, variables persist from cell to cell, and a
 // function R has that Sagebrush doesn't implement yet says so on the cell's error output.  With the page's own default
 // (no reactivity set here): an R notebook is not reactive, and its cells are never given to the Python analyzer, so
-// R's own syntax (1L) runs and isn't flagged failed; a share link keeps R (m=r).  Serve web/dist first:
+// R's own syntax (1L) runs and isn't flagged failed; its cells are highlighted as R; a share link keeps R (m=r).  Serve web/dist first:
 //   bun web/build.ts && bash web/run-tests.sh r-notebook
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -50,6 +50,12 @@ try {
   await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells })}), 1)`);
   ok((await ev("sagebrush.notebook.mode")) === "r", "a notebook loaded in R mode is in R mode");
   ok((await ev("sagebrush.notebook.reactiveOn")) === false, "an R notebook is not reactive");
+  // (its cells are highlighted as R: web/notebook/highlight-r.js)
+  const spans = (i) => ev(`[...sagebrush.notebook.cells()[${i}].hl.querySelectorAll('span')].map((e) => e.className + ' ' + e.textContent)`);
+  const hl0 = await spans(0), hl4 = await spans(4);
+  ok(["hk <-", "hf c", "hn 4", "hn 15"].every((t) => hl0.includes(t)), "an R cell is highlighted as R (<-, the called c, numbers): " + J(hl0));
+  ok(["hf plot", 'hs "Weight (1000 lbs)"', "hk <-", "hf lm"].every((t) => hl4.includes(t)) && !hl4.some((t) => t.endsWith(" wt") || t.endsWith(" mtcars")),
+    "...calls, strings and <- are, plain names aren't: " + J(hl4));
   ok(await ev("document.getElementById('autorun').hidden"), "and the page doesn't offer automatic reruns for it");
   await run(0);
   ok(await until(`sagebrush.notebook.cells()[0].out.textContent.includes("[1]  8 16 30")`, 120000), "a cell runs R and prints R's value: " + J(await out(0)));
@@ -143,6 +149,128 @@ try {
   const unmarked2 = await ev(`new Promise((res) => { const c = sagebrush.notebook.cells()[1]; let bad = false; const t = setInterval(() => { const cl = c.el.classList; const done = c.out.textContent.includes("[1] 3"); if (!done && !cl.contains("queued") && !cl.contains("running")) bad = true; if (done) { clearInterval(t); res(bad); } }, 5); })`, 120000);
   ok(unmarked2 === false, "after a reopen, the early-run reader still stays queued or running until its R run ends");
   ok((await out(1)) === "[1] 3\n", "…and it ran once: " + J(await out(1)));
+  // (R in Markdown: ```r and ```R fences are highlighted as R in any notebook, an unlabelled fence in an R notebook; the
+  // rendered code is escaped text, the source exactly)
+  const fenceSrc = 'x <- c(1L, 2L) # "<b>&amp;"';
+  const fences = async (mode, labels) => {
+    await ev(`(sagebrush.notebook.load(${J({ mode, cells: labels.map((l, i) => ({ id: "f" + i, type: "markdown", code: "```" + l + "\n" + fenceSrc + "\n```" })) })}), 1)`);
+    await until(`sagebrush.notebook.cells().every((c) => c.el.classList.contains("rendered"))`, 15000);
+    return ev(`sagebrush.notebook.cells().map((c) => { const code = c.md.querySelector("pre code") ?? c.md.querySelector("pre"); return { text: code?.textContent, b: !!c.md.querySelector("b"), spans: [...(code?.querySelectorAll("span") ?? [])].map((e) => e.className + " " + e.textContent) }; })`);
+  };
+  const asR = (f) => f.text?.replace(/\n$/, "") === fenceSrc && !f.b && ["hk <-", "hf c", "hn 1L", "hn 2L", 'hc # "<b>&amp;"'].every((t) => f.spans.includes(t));
+  const py = await fences("python", ["r", "R"]);
+  ok(py.length === 2 && py.every(asR), "```r and ```R fences in a Python notebook are highlighted as R, as escaped text: " + J(py));
+  const rf = await fences("r", ["", "r", "R"]);
+  ok(rf.length === 3 && rf.every(asR), "...and in an R notebook, an unlabelled fence too: " + J(rf));
+  // (a mode switch draws rendered fences again: the unlabelled one in the new language, the labelled ones still as R)
+  const rendered = () => ev(`sagebrush.notebook.cells().map((c) => { const code = c.md.querySelector("pre code") ?? c.md.querySelector("pre"); return { text: code?.textContent, b: !!c.md.querySelector("b"), spans: [...(code?.querySelectorAll("span") ?? [])].map((e) => e.className + " " + e.textContent) }; })`);
+  // (no selection: a fence the selection is in waits for it to leave, below; the browser may have left a caret here)
+  await ev("(getSelection().removeAllRanges(), 1)");
+  await ev(`(sagebrush.notebook.setMode("python"), 1)`);
+  const toPy = await rendered();
+  ok(!asR(toPy[0]) && !toPy[0].spans.includes("hf c") && !toPy[0].spans.includes("hn 1L") && toPy[0].text?.replace(/\n$/, "") === fenceSrc && !toPy[0].b && asR(toPy[1]) && asR(toPy[2]),
+    "R to Python: the unlabelled fence is drawn again as Python (no R call or 1L), ```r and ```R stay R: " + J(toPy));
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  const toR = await rendered();
+  ok(toR.length === 3 && toR.every(asR), "...and Python to R: it is drawn as R again: " + J(toR));
+  // (only the fences are highlighted again: nothing else in a rendered cell is drawn again, so a mode switch, or opening
+  // a notebook in another language, neither loads a click-gated picture, nor spends the next notebook's picture budget
+  // on the last one's pictures, nor hides a picture already loaded)
+  const requested = [];
+  ws.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (m.method === "Network.requestWillBeSent") requested.push(m.params.request.url); });
+  await send("Network.enable");
+  const far = "https://pic.example.invalid/far.png";
+  const onePx = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  // (two distinct 40 MP pictures: together exactly the 80 MP a document shows; the second differs in a data byte only)
+  const sized = (w, h, k = 0) => { const b = Buffer.from(onePx, "base64"); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[40] ^= k; return b.toString("base64"); };
+  const allRendered = `sagebrush.notebook.cells().every((c) => c.type !== "markdown" || c.el.classList.contains("rendered"))`;
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [
+    { id: "g1", type: "markdown", code: `![far](${far})\n\n` + "```\nx <- c(1L)\n```" },
+    { id: "g2", type: "markdown", code: `![big](data:image/png;base64,${sized(8000, 5000)}) ![big2](data:image/png;base64,${sized(8000, 5000, 1)})` },
+  ] })}), 1)`);
+  await until(allRendered, 15000);
+  ok(await ev(`!!sagebrush.notebook.cells()[0].md.querySelector("button.remote-picture")`), "a Python notebook's remote picture waits for its click");
+  // (made here: a notebook created on this device shows remote pictures without a click, which the last one's must not get)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", here: true, cells: [{ id: "h1", type: "markdown", code: `![dot](data:image/png;base64,${onePx})\n\n` + "```\nx <- c(1L)\n```" }] })}), 1)`);
+  await until(allRendered, 15000);
+  await sleep(500);
+  ok(!requested.some((u) => u.startsWith(far)), "opening an R notebook after it requests nothing of the last notebook's click-gated picture: " + J(requested.filter((u) => u.includes("example.invalid"))));
+  ok(await ev(`!!sagebrush.notebook.cells()[0].md.querySelector('img[src^="data:image/png"]')`), "...and the R notebook's small picture shows: the last notebook's big ones spent none of its budget");
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "k1", type: "markdown", code: `![far](${far})\n\n` + "```\nx <- c(1L)\n```" }] })}), 1)`);
+  await until(allRendered, 15000);
+  await ev(`(sagebrush.notebook.cells()[0].md.querySelector("button.remote-picture").click(), 1)`);
+  ok(await until(`!!sagebrush.notebook.cells()[0].md.querySelector('img[src="${far}"]')`, 10000), "a click loads the remote picture");
+  await ev(`(sagebrush.notebook.cells()[0].md.querySelector('img[src="${far}"]').dataset.kept = "1", 1)`);
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  ok(await ev(`(() => { const md = sagebrush.notebook.cells()[0].md; return md.querySelector('img[data-kept="1"]') !== null && !md.querySelector("button.remote-picture") && md.querySelector("pre.code code").textContent.startsWith("x <- c(1L)") && !!md.querySelector("pre.code code .hf"); })()`),
+    "a mode switch keeps the loaded picture (the same element, no load button), and its fence is drawn as R");
+  // (a selection in an unlabelled fence through mode switches)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "s1", type: "markdown", code: "```\nanswer = c(42)\n```" }] })}), 1)`);
+  await until(allRendered, 15000);
+  const selectFence = `(() => { const code = sagebrush.notebook.cells()[0].md.querySelector("pre.code code"); const r = document.createRange(); r.selectNodeContents(code); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); })()`;
+  // (a fence the selection touches isn't drawn again while it does: the selection and its nodes stay; it is drawn in
+  // the new language once the selection leaves it)
+  const fenceState = `[getSelection().toString(), !!sagebrush.notebook.cells()[0].md.querySelector("pre.code code .hf")]`;
+  const picked = await ev(selectFence);
+  const node0 = await ev(`(sagebrush.notebook.cells()[0].md.querySelector("pre.code code").firstChild.__mark = 1, 1)`);
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  const kept1 = await ev(fenceState);
+  const sameNode = await ev(`sagebrush.notebook.cells()[0].md.querySelector("pre.code code").firstChild.__mark === 1`);
+  await ev("(getSelection().removeAllRanges(), 1)");
+  await sleep(200);
+  const left1 = await ev(fenceState);
+  await ev(selectFence);
+  await ev(`(sagebrush.notebook.setMode("python"), 1)`);
+  const kept2 = await ev(fenceState);
+  await ev("(getSelection().removeAllRanges(), 1)");
+  await sleep(200);
+  const left2 = await ev(fenceState);
+  ok(node0 === 1 && picked.startsWith("answer = c(42)") && kept1[0] === picked && !kept1[1] && sameNode && left1[0] === "" && left1[1] && kept2[0] === picked && kept2[1] && left2[0] === "" && !left2[1],
+    "a selected unlabelled fence keeps its selection and nodes through a mode switch, and is drawn in the new language once the selection leaves it (Python to R and back): " + J({ picked, kept1, sameNode, left1, kept2, left2 }));
+  // (a caret inside the fence: the fence waits, the caret keeps its node and offset; it is drawn once the caret leaves)
+  const caretAt3 = `(() => { const code = sagebrush.notebook.cells()[0].md.querySelector("pre.code code"); const t = document.createTreeWalker(code, NodeFilter.SHOW_TEXT).nextNode(); t.__caret = 1; getSelection().collapse(t, 3); return !!code.querySelector(".hf"); })()`;
+  const caretNow = `(() => { const code = sagebrush.notebook.cells()[0].md.querySelector("pre.code code"), s = getSelection(); return [s.isCollapsed, s.anchorNode?.__caret === 1, s.anchorOffset, !!code.querySelector(".hf")]; })()`;
+  const carets = [];
+  for (const m of ["r", "python"]) {
+    const hfBefore = await ev(caretAt3);
+    await ev(`(sagebrush.notebook.setMode("${m}"), 1)`);
+    const now = await ev(caretNow);
+    await ev("(getSelection().removeAllRanges(), 1)");
+    await sleep(200);
+    carets.push([hfBefore, now, await ev(`!!sagebrush.notebook.cells()[0].md.querySelector("pre.code code .hf")`)]);
+  }
+  ok(carets.every(([hfBefore, now, hfAfter], i) => now[0] && now[1] && now[2] === 3 && now[3] === hfBefore && hfAfter === (i === 0)),
+    "a caret inside an unlabelled fence keeps its node and offset through a mode switch; the fence is drawn in the new language once the caret leaves, both ways: " + J(carets));
+  // (and a selection from the paragraph before into the fence keeps both ends)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "s2", type: "markdown", code: "before\n\n```\nanswer = c(42)\n```\n\nafter" }] })}), 1)`);
+  await until(allRendered, 15000);
+  const across = await ev(`(() => { const md = sagebrush.notebook.cells()[0].md, p = md.querySelector("p"), code = md.querySelector("pre.code code"); const r = document.createRange(); r.setStart(p.firstChild, 2); r.setEnd(code, code.childNodes.length); const s = getSelection(); s.removeAllRanges(); s.addRange(r); return s.toString(); })()`);
+  await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+  const across1 = await ev("getSelection().toString()");
+  await ev(`(sagebrush.notebook.setMode("python"), 1)`);
+  const across2 = await ev("getSelection().toString()");
+  ok(/^fore\s+answer = c\(42\)/.test(across) && across1 === across && across2 === across,
+    "...and one from the paragraph before into the fence keeps both its ends, both ways: " + J({ across, across1, across2 }));
+  // (a backward selection keeps its direction: inside the fence, and from the paragraph after to the one before)
+  const point = `(el, n) => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); for (let t; (t = w.nextNode()); ) { if (n <= t.length) return [t, n]; n -= t.length; } }`;
+  const offsetIn = `(el, node, off) => { const r = document.createRange(); r.setStart(el, 0); r.setEnd(node, off); return r.toString().length; }`;
+  const md0 = `sagebrush.notebook.cells()[0].md`;
+  const backInside = `(() => { const code = ${md0}.querySelector("pre.code code"), p = ${point}; getSelection().setBaseAndExtent(...p(code, 6), ...p(code, 1)); return getSelection().toString(); })()`;
+  const readInside = `(() => { const code = ${md0}.querySelector("pre.code code"), s = getSelection(), o = ${offsetIn}; return [s.toString(), code.contains(s.anchorNode) && o(code, s.anchorNode, s.anchorOffset), code.contains(s.focusNode) && o(code, s.focusNode, s.focusOffset)]; })()`;
+  const backOutside = `(() => { const ps = ${md0}.querySelectorAll("p"); getSelection().setBaseAndExtent(ps[1].firstChild, 2, ps[0].firstChild, 2); return getSelection().toString(); })()`;
+  const readOutside = `(() => { const ps = ${md0}.querySelectorAll("p"), s = getSelection(); return [s.toString(), s.anchorNode === ps[1].firstChild && s.anchorOffset, s.focusNode === ps[0].firstChild && s.focusOffset]; })()`;
+  const backs = [];
+  for (const m of ["r", "python"]) {
+    const inside = await ev(backInside);
+    await ev(`(sagebrush.notebook.setMode("${m}"), 1)`);
+    backs.push([inside, await ev(readInside)]);
+    const outside = await ev(backOutside);
+    await ev(`(sagebrush.notebook.setMode("${m === "r" ? "python" : "r"}"), 1)`);
+    backs.push([outside, await ev(readOutside)]);
+    await ev(`(sagebrush.notebook.setMode("${m}"), 1)`);
+  }
+  ok(backs.every(([before, [after, anchor, focus]], i) => after === before && (i % 2 === 0 ? before === "nswer" && anchor === 6 && focus === 1 : anchor === 2 && focus === 2)),
+    "a backward selection keeps its text and direction (anchor after focus) through mode switches: inside the fence, and from the paragraph after to the one before: " + J(backs));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {

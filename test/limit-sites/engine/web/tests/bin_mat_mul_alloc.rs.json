@@ -1,0 +1,37 @@
+{
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_product_allocates_within_its_reservation_and_reads_no_free_memory :: assert!(matches!(wire::parse_reply(&out), Ok(Ok(_))), \"admitted at limit {limit}\"); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_product_allocates_within_its_reservation_and_reads_no_free_memory :: assert_eq!((g, first), (wire::ERROR_REPLY_MAX, \"nmod_mat_mul\".len())); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_product_allocates_within_its_reservation_and_reads_no_free_memory :: assert_eq!(wire::parse_reply(&out).unwrap(), Err((wire::Code::Cap as u16, 0)), \"refused one unit short\"); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_product_allocates_within_its_reservation_and_reads_no_free_memory :: for limit in [1u64 << 40, exact] { #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_product_allocates_within_its_reservation_and_reads_no_free_memory :: let mut classical = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_product_allocates_within_its_reservation_and_reads_no_free_memory :: let mut meter = Meter::accounting(u64::MAX); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (GF(p) matrices)",
+  "reason": "test code: an accounting meter with no budget (Meter::accounting(u64::MAX)), to read a call's units; refuses nothing"
+ },
+ "engine/web/tests/bin_mat_mul_alloc.rs :: the_product_allocates_within_its_reservation_and_reads_no_free_memory :: sagebrush_ledger::hooks::set_fake_rows(Some(vec![(limit, 0, None)])); #0": {
+  "class": "none",
+  "owner": "engine binary transport (sagebrush-wire)",
+  "reason": "test code: the binary product's agreement, refusals, frame cap, reservation, allocation and ledger tests; refuses nothing itself"
+ }
+}

@@ -1,0 +1,34 @@
+== keys
+['divergences', 'tests', 'tolerances']
+== tolerance-fields
+[]
+== tolerance-text
+[]
+== tolerances
+['sklearn.metrics.accuracy_score(normalize=False, sample_weight=...)', 'sklearn.preprocessing.StandardScaler().fit(X, sample_weight=...): mean_, var_ and scale_; and its transform']
+== no-test-exempted
+[]
+== entry-fields
+[]
+== entry-text
+[]
+== unique
+True
+== count
+(20, 20)
+== missing
+[]
+== extra
+[]
+== printed
+[]
+== sagebrush-only
+['test_known.py', 'test_lazy.py', 'test_limits.py', 'test_unsupported.py', 'test_version.py']
+== sagebrush-only-unknown
+[]
+== oracle-and-sagebrush-only
+[]
+== neither
+[]
+== oracle-without-test
+[]

@@ -1,0 +1,36 @@
+\begin{thebibliography}{1}
+
+\bibitem{etc}
+Jo~Bell.
+\newblock Child.
+\newblock In van Lane et~al. \cite{many}.
+
+\bibitem{volume}
+Jane Doe.
+\newblock {\em Book}, chapter~3.
+\newblock Volume~12 of  \cite{vol}, 2000.
+
+\bibitem{vol}
+Jane Doe.
+\newblock {\em Book}.
+\newblock Press, 2000.
+
+\bibitem{key}
+Jane Doe.
+\newblock Child.
+\newblock In Parent label \cite{coll}.
+
+\bibitem{different}
+Jane Doe.
+\newblock Child.
+\newblock In Doe \cite{coll}.
+
+\bibitem{coll}
+Jane Doe, editor.
+\newblock {\em Collection}, 2000.
+
+\bibitem{many}
+Ann van Lane et~al., editors.
+\newblock {\em Proceedings}, 2000.
+
+\end{thebibliography}

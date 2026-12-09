@@ -59,6 +59,7 @@ function mayChange(r: string, what: string) {
 
 import { sha256Hex } from "../../src/runtime/sha256";
 import { gitBlobSha1 } from "../../src/runtime/sha1";
+import { listingEpoch } from "../../src/runtime/listing-epoch";
 
 // ------------------------------------------------------------------ the mediated mode (a Terminal command's worker)
 // PR 3a (b1) design r4 §3: in a worker that runs one Terminal command, every path outside the scratch trees (exactly
@@ -66,7 +67,8 @@ import { gitBlobSha1 } from "../../src/runtime/sha1";
 // any of them: each stat, listing, open, read, write and change is one request on the command's file channel
 // (web/term-sync.ts), and a change succeeds only once the page has committed it.  A descriptor holds the file's
 // identity and revision (fid, rev) and its position, never its bytes, so a refused or failed request changes nothing
-// here.  Notebooks never call mediate(): their shim is the one above and below, unchanged.
+// here.  A notebook calls mediate() only inside a cocalc.ai project (web/worker.ts {projectFiles}, the Jan 4 plan's
+// S10), its files then the project's; any other notebook's shim is the one above and below, unchanged.
 export interface MediatedChannel {
   request(h: { op: string; args: Record<string, unknown> }, opts?: { body?: Uint8Array; max?: number }): { bytes: Uint8Array } | { json: any };
 }
@@ -93,7 +95,12 @@ function stdinRead(n: number): Uint8Array {
 }
 // (the page's refusal codes, as the runtime raises them: PermissionError for EACCES, OSError by code otherwise)
 const MED_ERRNO: Record<string, number> = { ENOENT: -2, EIO: -5, E2BIG: -7, EBADF: -9, EBUSY: -16, EEXIST: -17, ENOTDIR: -20, EISDIR: -21, EINVAL: -22, EMFILE: -24, EFBIG: -27, ENOSPC: -28, EROFS: -30, ENAMETOOLONG: -36, ENOTEMPTY: -39, ESTALE: -116, EACCES: -13 };
+// (the requests that may add, remove or move a name in a folder: the page's folders keep their times, so each advances
+// the import search's listing epoch, src/runtime/listing-epoch.ts, and a module this command writes is found by its
+// next import)
+const RENAMING = new Set(["mkdir", "openw", "remove", "rename", "write"]);
 function ask(op: string, args: Record<string, unknown>, opts?: { body?: Uint8Array; max?: number }): any {
+  if (RENAMING.has(op)) listingEpoch.n++;
   try {
     const a = med!.ch.request({ op, args }, opts);
     return "bytes" in a ? a.bytes : a.json;
@@ -114,8 +121,7 @@ const fidIno = new Map<string, number>();
 const inoOfFid = (fid: string) => fidIno.get(fid) ?? (fidIno.set(fid, nextIno), nextIno++);
 // (session-local metadata for workspace paths: os.chmod's bits and os.utime's times, as for the local entries)
 const livePerm = new Map<string, number>(), liveTimes = new Map<string, [number, number]>();
-function liveStat(r: string) {
-  const k = statOf(r);
+function liveStat(r: string, k: Kind = statOf(r)) {
   const t = liveTimes.get(r);
   return {
     isDirectory: () => k.kind === "folder", isFile: () => k.kind === "file", isSymbolicLink: () => false,
@@ -145,6 +151,9 @@ function liveRead(h: LiveFd, n: number): Uint8Array {
 }
 function liveWrite(h: LiveFd, data: Uint8Array): number {
   if (!h.write) fail("EBADF", -9, "write", "");
+  // (nothing to write asks the page nothing and moves nothing, appending or not, as writeFd: no read, no quota, no
+  // buffer across a seek gap)
+  if (data.length === 0) return 0;
   // (an append to that fid's file as it is now; a positional write only over the revision this descriptor holds)
   const args = h.append ? { path: h.path, fid: h.fid, mode: "append" } : { path: h.path, fid: h.fid, mode: "at", rev: h.rev, pos: h.pos };
   const r = ask("write", args, { body: data });
@@ -184,16 +193,26 @@ const files = new Map<string, Entry>();
 // (an entry named r; one that r named before is unlinked)
 function place(r: string, f: Entry): void {
   const old = files.get(r);
-  if (old !== undefined && old !== f) old.path = null;
+  if (old === undefined) touch(parent(r));
+  else if (old !== f) old.path = null;
   files.set(r, f);
   f.path = r;
 }
 function drop(r: string): void {
   const f = files.get(r);
-  if (f !== undefined) f.path = null;
+  if (f !== undefined) {
+    f.path = null;
+    touch(parent(r));
+  }
   files.delete(r);
 }
 const dirs = new Map<string, number>([["/", Date.now()]]); // path -> mtime
+// (a folder's mtime when a name in it is added or removed, as POSIX's: strictly later, so two changes in one
+// millisecond differ too; the import search keeps a folder's listing while its mtime stays, src/compile.ts)
+function touch(d: string): void {
+  const t = dirs.get(d);
+  if (t !== undefined) dirs.set(d, Math.max(Date.now(), t + 1));
+}
 // (inode numbers, given at a file's or folder's first stat: a file's is its entry's, kept through a rename as a
 // descriptor's inode is; a folder's moves with it; os.path.samefile and pathlib's samefile compare them, as
 // CPython's do, so two files must never share one)
@@ -240,7 +259,11 @@ const bytes = (data: any): Uint8Array =>
   typeof data === "string" ? new TextEncoder().encode(data) : data instanceof Uint8Array ? data.slice() : new Uint8Array(data);
 
 function ensureDirs(p: string) {
-  for (let d = parent(p); !dirs.has(d); d = parent(d)) dirs.set(d, Date.now());
+  let d = parent(p);
+  const made: string[] = [];
+  for (; !dirs.has(d); d = parent(d)) made.push(d);
+  if (made.length) touch(d);
+  for (const m of made) dirs.set(m, Date.now());
 }
 
 /** The interpreter starts in `d` (a notebook's own folder, as Jupyter runs a notebook: the Nov 4 ruling): it and the
@@ -477,9 +500,21 @@ export function closeSync(fd: number): void {
   fdOf(fd, "close");
   fds.delete(fd);
 }
+// (a workspace descriptor's file as it is now, which must still be its own file (its fid): replaced or removed since,
+// EBADF, as a read on it is; never the metadata of whatever is at its path now)
+function liveFile(lf: { path: string; fid: string }, op: string): Kind {
+  let k: Kind | undefined;
+  try {
+    k = statOf(lf.path);
+  } catch (e: any) {
+    if (e?.code !== "ENOENT" && e?.code !== "ENOTDIR") throw e;
+  }
+  if (k?.kind !== "file" || k.fid !== lf.fid) fail("EBADF", -9, op, "");
+  return k;
+}
 export function fstatSync(fd: number) {
   const lf = liveFds.get(fd);
-  if (lf) return liveStat(lf.path);
+  if (lf) return liveStat(lf.path, liveFile(lf, "fstat"));
   const f = fdOf(fd, "fstat").entry;
   return {
     isDirectory: () => false, isFile: () => true, isSymbolicLink: () => false,
@@ -493,7 +528,7 @@ export function fstatSync(fd: number) {
 export function seekFd(fd: number, pos: number, how: number): number {
   const lf = liveFds.get(fd);
   if (lf) {
-    const base = how === 0 ? 0 : how === 1 ? lf.pos : how === 2 ? statOf(lf.path).size : NaN;
+    const base = how === 0 ? 0 : how === 1 ? lf.pos : how === 2 ? liveFile(lf, "lseek").size : NaN;
     if (Number.isNaN(base) || !Number.isSafeInteger(pos) || base + pos < 0 || base + pos > FILE_MAX) fail("EINVAL", -22, "lseek", "");
     return (lf.pos = base + pos);
   }
@@ -681,6 +716,7 @@ export function mkdirSync(p: string, opts?: any) {
     for (let d = r, todo: string[] = []; ; d = parent(d)) {
       if (dirs.has(d)) {
         if (todo.length) mayChange(r, "mkdir");
+        if (todo.length) touch(d);
         for (const t of todo.reverse()) dirs.set(t, Date.now());
         return;
       }
@@ -691,6 +727,7 @@ export function mkdirSync(p: string, opts?: any) {
   if (dirs.has(r) || files.has(r)) fail("EEXIST", -17, "mkdir", p);
   if (!dirs.has(parent(r))) fail("ENOENT", -2, "mkdir", p);
   mayChange(r, "mkdir");
+  touch(parent(r));
   dirs.set(r, Date.now());
 }
 export function readdirSync(p: string): string[] {
@@ -758,6 +795,7 @@ export function rmdirSync(p: string) {
   mayChange(r, "rmdir");
   if (r !== "/") {
     dirs.delete(r);
+    touch(parent(r));
     dirIno.delete(r);
     dirPerm.delete(r);
     dirAtime.delete(r);
@@ -804,6 +842,8 @@ export function renameSync(a: string, b: string) {
       told(nk, data);
     }
   }
+  touch(parent(ra));
+  touch(parent(rb));
   for (const [k, v] of [...dirs]) {
     if (k === ra || k.startsWith(pre)) {
       dirs.delete(k);

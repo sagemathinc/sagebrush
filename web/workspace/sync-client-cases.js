@@ -2527,7 +2527,9 @@ async function s5Section() {
   const shapes = [
     [{ available: false, reason: "not_allowlisted", state: "off" }, (el) => el.textContent === "", "not_allowlisted: hidden"],
     [{ available: false, reason: "plan_has_no_sync", state: "off" }, (el) => /\[x\] Turn on sync/.test(buttons(el).join()) && /Your plan doesn't include sync/.test(text(el)) && !/plan_has_no_sync/.test(text(el)), "plan_has_no_sync: disabled, in plain words (never the code)"],
-    [{ available: false, reason: "cocalc_unreachable", state: "off", message: "CoCalc says no" }, (el) => /CoCalc says no/.test(text(el)), "cocalc_unreachable: the server's own words"],
+    [{ available: false, reason: "cocalc_unreachable", state: "off", message: "The plan service says no" }, (el) => /The plan service says no/.test(text(el)), "cocalc_unreachable: the server's own words"],
+    [{ available: false, reason: "plan_unavailable", state: "off" }, (el) => /\[x\] Turn on sync/.test(buttons(el).join()) && /plan can't be checked right now/.test(text(el)) && !/plan_unavailable|CoCalc/.test(text(el)), "plan_unavailable: disabled, in plain words (never the code, never CoCalc)"],
+    [{ available: false, reason: "cocalc_unreachable", state: "off" }, (el) => /plan can't be checked right now/.test(text(el)) && !/cocalc_unreachable|CoCalc/.test(text(el)), "cocalc_unreachable (core's older name): the same plain words, never CoCalc"],
     [{ available: true, state: "deleting", generation: 2 }, (el) => /\[x\] Deleting your synced data/.test(buttons(el).join()), "deleting: said, disabled"],
     [{ available: true, state: "active", generation: 2 }, (el) => !/Delete my synced data/.test(buttons(el).join()), "active, no limit_bytes (no server precondition): no delete"],
     [{ available: true, state: "active", generation: 2, limit_bytes: 2 ** 30, used_bytes: 2 ** 20 }, (el) => /Delete my synced data/.test(buttons(el).join()) && /1\.0 MB of 1\.00 GB used/.test(text(el)), "active with limit_bytes: delete offered, the limit shown"],
@@ -2552,7 +2554,7 @@ async function s5Section() {
 async function s5Reasons() {
   // (the server's reason codes in plain words, one table for the foot and the panel; the code only in the foot's tooltip;
   // the server's own sentence first; a browser that synced before told why sync stopped, and as whom)
-  const codes = ["not_allowlisted", "plan_has_no_sync", "cocalc_unreachable", "deleted", "unavailable"];
+  const codes = ["not_allowlisted", "plan_has_no_sync", "plan_unavailable", "cocalc_unreachable", "deleted", "unavailable"];
   const lines = codes.map((c) => W.sidebarLine({ state: "off", reason: c }));
   check(codes.every((c) => W.REASON_WORDS[c] && W.reasonWords(c).code === c) && lines.every((l, i) => l === "Sync off: " + W.REASON_WORDS[codes[i]] && !l.includes("_")), "reasons: every server code has words, and the foot never shows a code: " + J(lines));
   const unknown = W.reasonWords("email_not_listed"), phrase = W.reasonWords("sign in first");

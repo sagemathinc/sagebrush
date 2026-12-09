@@ -42,7 +42,7 @@ export async function run(only) {
   D = await (await fetch("/data.json")).json();
   const out = [];
   const check = (ok, what) => out.push([!!ok, what]);
-  const groups = { smoke, schema, handler, races, writes, loop, ends, e2e, prompt, oracle };
+  const groups = { smoke, schema, handler, races, rmdirRace, writes, loop, ends, e2e, prompt, oracle };
   for (const [name, g] of Object.entries(groups)) {
     if (only && !only.split(",").includes(name)) continue;
     try {
@@ -202,6 +202,21 @@ async function writes(check) {
     check((await read(ws, "/w/r.txt")) === "xyzz\0\0!", "a positional write past the end: zeros between");
     check(err(await call("write", { path: "/w/r.txt", fid: e2.fid, mode: "at", rev: e2.rev, pos: 0 }, 1)) === "ECONFLICT", "a positional write on a stale revision: ECONFLICT before any body");
     check(err(await call("write", { path: "/w/r.txt", fid: "nope", mode: "append" }, 1)) === "EBADF", "an append by a fid that isn't the file's now: EBADF");
+    // an empty write at a position or the end changes nothing: not the size (even past the end), not the revision, so
+    // another descriptor of the file stays good (as os.write(fd, b"") on a file); nothing charged
+    {
+      await (await call("write", { path: "/w/z.txt", mode: "replace" }, 3)).admit(enc("abc"));
+      const z = await ws.stat("/w/z.txt"), led = run.ledger();
+      let r0 = await (await call("write", { path: "/w/z.txt", fid: z.fid, mode: "at", rev: z.rev, pos: 9 }, 0)).admit(new Uint8Array(0));
+      const z1 = await ws.stat("/w/z.txt");
+      check(r0.json?.size === 3 && r0.json?.rev === z.rev && (await read(ws, "/w/z.txt")) === "abc" && z1.rev === z.rev && run.ledger().ops === led.ops,
+        `an empty positional write past the end: nothing changes, size 3, the revision kept, nothing charged (${JSON.stringify(r0)})`);
+      r0 = await (await call("write", { path: "/w/z.txt", fid: z.fid, mode: "at", rev: z.rev, pos: 0 }, 0)).admit(new Uint8Array(0));
+      await (await call("write", { path: "/w/z.txt", fid: z.fid, mode: "at", rev: z.rev, pos: 0 }, 1)).admit(enc("Z"));
+      check((await read(ws, "/w/z.txt")) === "Zbc", "after one descriptor's empty write, another's write on the same revision lands (Zbc), no ECONFLICT");
+      r0 = await (await call("write", { path: "/w/z.txt", fid: z.fid, mode: "append" }, 0)).admit(new Uint8Array(0));
+      check(r0.json?.size === 3 && (await read(ws, "/w/z.txt")) === "Zbc", "an empty append: nothing changes");
+    }
     const before = run.ledger();
     r = await call("write", { path: "/w/big.txt", mode: "replace" }, 70000);
     check(err(r) === "EDQUOT" && !r.admit && run.terminal?.row === 4 && run.terminal.key === "write_bytes", `a header past write_bytes: refused before its body moves or is allocated, the limit typed (${JSON.stringify(r).slice(0, 120)})`);
@@ -756,6 +771,44 @@ async function oracle(check) {
 }
 
 // ---- the races the slot and the fence close (r1 §4.2), and the port's own contract
+// rmdir's emptiness checked with the removal, holding the workspace's lock: a child added after the handler looked
+// (between its check and the removal) refuses it, ENOTEMPTY, the folder and the child left where they are
+async function rmdirRace(check) {
+  let add = null, afterList = null;
+  const wrap = (ws) => {
+    const v = Object.create(ws);
+    v.list = async function (...a) {
+      const l = await ws.list.apply(this, a), f = afterList;
+      afterList = null;
+      if (f) await f(ws);
+      return l;
+    };
+    v.remove = async function (...a) {
+      const f = add;
+      add = null;
+      if (f) await f(ws);
+      return ws.remove.apply(this, a);
+    };
+    return v;
+  };
+  const { ws, call } = await handlerOf("rmdir-race", { wrap });
+  await ws.mkdir("/r");
+  await ws.mkdir("/r/d");
+  add = (w) => put(w, "/r/d/late", "late");
+  const r = await call("remove", { path: "/r/d", folder: true, recursive: false });
+  check(err(r) === "ENOTEMPTY" && (await ws.stat("/r/d"))?.kind === "folder" && (await read(ws, "/r/d/late")) === "late" && !(await ws.list("/Trash").catch(() => [])).some((e) => e.path.includes("d")),
+    `rmdir of a folder a child was added to after the check: ENOTEMPTY, the folder and its child kept, nothing in Trash (${JSON.stringify(r)})`);
+  // (the controls: an empty folder is removed; one that was never empty is refused)
+  await ws.mkdir("/r/e");
+  check((await call("remove", { path: "/r/e", folder: true, recursive: false })).json === true && !(await ws.stat("/r/e")), "rmdir of an empty folder: removed");
+  check(err(await call("remove", { path: "/r/d", folder: true, recursive: false })) === "ENOTEMPTY", "rmdir of a folder that isn't empty: ENOTEMPTY");
+  // (the folder replaced by a file after the handler found it empty: ENOTDIR, the file kept where it is)
+  await ws.mkdir("/r/s");
+  afterList = async (w) => { await w.remove("/r/s"); await put(w, "/r/s", "swap"); };
+  const s = await call("remove", { path: "/r/s", folder: true, recursive: false });
+  check(err(s) === "ENOTDIR" && (await ws.stat("/r/s"))?.kind === "file" && (await read(ws, "/r/s")) === "swap", `rmdir of a folder replaced by a file after the check: ENOTDIR, the file kept (${JSON.stringify(s)})`);
+}
+
 async function races(check) {
   // (a view of the workspace whose next readUpTo first runs `hooks.readUpTo`)
   const hooks = {};

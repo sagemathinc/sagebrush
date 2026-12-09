@@ -49,8 +49,11 @@ assert.match(block("wasm-changes"), /\n      app_build: \$\{\{ steps\.paths\.out
 assert.match(block("wasm-changes"), /\n        run: CI_PR_LIGHT="\$\(head -n 1 \.github\/pr-ci-light 2>\/dev\/null \| tr -d ' \\t\\r'\)" node scripts\/ci-paths\.mjs >> "\$GITHUB_OUTPUT"\n/);
 assert.match(block("page"), /\n    if: .*&& needs\.wasm-changes\.outputs\.app_build != 'false' \}\}\n/);
 assert.match(block("app"), /needs\.page\.result == 'success'/);
+// (the desktop builds never run in the merge queue: master's push and the nightly build them, @sagebrush Dec 2 2026)
+assert.match(block("app"), /\n    if: \$\{\{ !cancelled\(\) && github\.repository == 'sagemathinc\/sagebrush' && github\.event_name != 'merge_group' && needs\.page\.result == 'success' \}\}\n/);
+assert.match(yml, /\n  schedule:\n    - cron: "41 10 \* \* \*"\n/);
 assert.match(block("app-ci"), /\n          APP_BUILD: \$\{\{ needs\.wasm-changes\.outputs\.app_build \}\}\n/);
-n += 5;
+n += 7;
 
 // 3. app-ci's own shell, per case: [event, app_build, wasm-changes, page, app, wasm-modules] -> passes?
 const script = /\n        run: \|\n((?:          .*\n|\n)+)/.exec(block("app-ci"))[1].replace(/^          /gm, "");
@@ -66,7 +69,12 @@ const CASES = [
   [["pull_request", "false", "failure", "skipped", "skipped", "skipped"], false, "wasm-changes failed"],
   [["pull_request", "false", "success", "skipped", "skipped", "failure"], false, "wasm-modules failed"],
   [["merge_group", "false", "success", "skipped", "skipped", "skipped"], false, "a merge group never skips"],
-  [["merge_group", "true", "success", "success", "success", "success"], true, "merge group, green"],
+  [["merge_group", "true", "success", "success", "skipped", "success"], true, "merge group: the page built, the desktop builds skipped"],
+  [["merge_group", "true", "success", "success", "success", "success"], false, "merge group where the desktop builds ran: the app job's if was lost"],
+  [["merge_group", "true", "success", "skipped", "skipped", "success"], false, "merge group without the page"],
+  [["merge_group", "true", "success", "failure", "skipped", "success"], false, "merge group, the page failed"],
+  [["schedule", "", "skipped", "success", "success", "skipped"], true, "nightly, green"],
+  [["schedule", "", "skipped", "success", "skipped", "skipped"], false, "nightly without the desktop builds"],
   [["push", "", "skipped", "success", "success", "skipped"], true, "master push, green"],
   [["push", "", "skipped", "skipped", "skipped", "skipped"], false, "a push never skips"],
 ];
@@ -79,5 +87,24 @@ assert.ok(CASES.some(([c, want]) => appCi(lenient, c) !== want), "control: the s
 const cp = readFileSync(join(root, "scripts", "ci-paths.mjs"), "utf8");
 assert.ok(cp.includes("outputs.app_build = !prLight || matches(appBuildPaths);"), "ci-paths' app_build rule");
 n += 3;
+// 5. the app job's matrix (#3119): a pull request builds on Linux only, every other event on all three platforms.  The
+// include expression is evaluated as GitHub does (&& and || yield an operand), per event; controls: the event test
+// flipped, and the two lists swapped, must each be caught.
+function matrixOf(text, event) {
+  const m = /^\s*include: \$\{\{ fromJSON\(github\.event_name == '([a-z_]+)' && '(\[.*?\])' \|\| '(\[.*?\])'\) \}\}$/m.exec(text);
+  assert.ok(m, "the app matrix's include is one fromJSON over the event, in this exact form");
+  return JSON.parse(event === m[1] ? m[2] : m[3]).map((e) => e.os).sort();
+}
+const ALL = ["macos-latest", "ubuntu-22.04", "windows-latest"];
+const WANT = { pull_request: ["ubuntu-22.04"], merge_group: ALL, push: ALL, workflow_dispatch: ALL, schedule: ALL };
+const matrixOk = (text) => Object.entries(WANT).every(([event, want]) => JSON.stringify(matrixOf(text, event)) === JSON.stringify(want));
+for (const [event, want] of Object.entries(WANT)) { assert.deepEqual(matrixOf(yml, event), want, `app matrix on ${event}`); n++; }
+const flipped = yml.replace("fromJSON(github.event_name == 'pull_request'", "fromJSON(github.event_name == 'merge_group'");
+const swapped = yml.replace(/(fromJSON\(github\.event_name == 'pull_request' && )'(\[.*?\])' \|\| '(\[.*?\])'/, "$1'$3' || '$2'");
+for (const [name, text] of [["the event test flipped", flipped], ["the lists swapped", swapped]]) {
+  assert.notEqual(text, yml, `control applied: ${name}`);
+  assert.ok(!matrixOk(text), `control: ${name} is caught`);
+  n++;
+}
 rmSync(dir, { recursive: true, force: true });
 console.log(`app light: ${n} checks pass`);

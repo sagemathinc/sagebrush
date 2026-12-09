@@ -1,12 +1,12 @@
 // ci: web-sync.11 order=20 env=TZ=UTC
 // First-party active-user counts, the cloud side (active-users plan r2 §5.2, r3 §E-§G, r4a, r4b §3; the country
-// addendum r1 §3, r2 §5), in Miniflare with a real D1 and a fake cocalc.ai.
+// addendum r1 §3, r2 §5), in Miniflare with a real D1 and the admin page's fake cocalc.ai.
 //   node web/cloud/site/src/test-active.mjs                the cases, then every control
 //   ACTIVE_CONTROL=K-3 node …/test-active.mjs        the cases, then that control only
 //   ACTIVE_CONTROL=none node …/test-active.mjs       the cases only
 // Each control is one fixed set of text substitutions (each asserted to match once) in a copy of the sources, built and
 // started afresh; the cases that fail must EQUAL its closed set.
-import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
@@ -22,7 +22,7 @@ const require = createRequire(join(web, "site", "package.json"));
 const { Miniflare, convertV4MiniflareOptions } = require("miniflare");
 
 const SITE = "https://sagebrush.test", COCALC = "https://cocalc.test";
-const SECRET = "client-secret", SESSION_KEY = "session-key", PURGE_KEY = "purge-key";
+const SECRET = "client-secret", SESSION_KEY = "session-key";
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 const b64url = (b) => Buffer.from(b).toString("base64url");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,9 +34,12 @@ const ymd = (s) => new Date(s * 1000).toISOString().slice(0, 10);
 // ---- the sources a run builds, copied so a control can change them
 // (I, J: core's web/share/identity, which cloud/share/server.ts imports for WorkOS sessions and sealed refresh tokens)
 // (Z, U, T, W: core's web/cloud/mirror (the agent chat log mirror), which cloud/share/server.ts imports for the purge, and its format)
-const FILES = { A: "cloud/site/src/active.ts", E: "cloud/site/src/test-active-entry.ts", H: "cloud/share/server.ts", P: "cloud/share/periods.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", V: "cloud/site/src/admin/activity.ts", M: "cloud/share/migrations/0008_activity.sql", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", J: "share/identity/seal.ts", Z: "cloud/mirror/server.ts", U: "cloud/mirror/crypto.ts", T: "cloud/mirror/account.ts", W: "workspace/agent-chat/mirror-format.ts" };
+// (G, C: the grant and class routes (sagebrush#2345, #4142), which cloud/share/server.ts imports)
+const FILES = { G: "cloud/share/grants.ts", C: "cloud/share/classes.ts", A: "cloud/site/src/active.ts", E: "cloud/site/src/test-active-entry.ts", H: "cloud/share/server.ts", P: "cloud/share/periods.ts", S: "cloud/site/src/admin/server.ts", Q: "cloud/site/src/admin/queries.ts", R: "cloud/site/src/admin/render.ts", V: "cloud/site/src/admin/activity.ts", M: "cloud/share/migrations/0008_activity.sql", X: "cloud/remote/server.ts", Y: "cloud/remote/relay-caps.ts", I: "share/identity/workos.ts", J: "share/identity/seal.ts", Z: "cloud/mirror/server.ts", U: "cloud/mirror/crypto.ts", T: "cloud/mirror/account.ts", W: "workspace/agent-chat/mirror-format.ts" };
 // (site/src/relay-token.ts: the admin page's labels import its inDomain)
-const EXTRA = ["cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts"];
+// (share/signer.ts and keys/allow.ts: the signer origin's share pieces, which cloud/share/server.ts imports, and the
+// route table they read)
+const EXTRA = ["cloud/site/src/admin/lti.ts", "cloud/share/periods-fixtures.json", "cloud/site/src/index.ts", "cloud/site/cloudflare.config.ts", "cloud/site/src/relay-token.ts", "cloud/share/signer.ts", "cloud/keys/allow.ts"];
 function build(subs = []) {
   const dir = mkdtempSync(join(tmpdir(), "sb-active-"));
   for (const f of [...Object.values(FILES), ...EXTRA]) { mkdirSync(dirname(join(dir, f)), { recursive: true }); cpSync(join(web, f), join(dir, f)); }
@@ -53,17 +56,12 @@ function build(subs = []) {
   return { dir, script };
 }
 
-// ---- the fake cocalc.ai: sign-in tokens (by code) and the admin check (as told)
-const fake = { codes: new Map(), adminAnswer: null };
+// ---- the fake cocalc.ai: nothing of it is asked any more (sharing's sign-in here is DEV's /auth/dev, the admin page's
+// admins ADMIN_ACCOUNTS'); any request to it is a 404
+const fake = {};
+// (the admin page's admins: ADMIN_ACCOUNTS, this one account)
+const ADMIN = "ad000000-0000-4000-8000-0000000000a1";
 async function cocalc(req) {
-  const u = new URL(req.url);
-  if (u.pathname === "/api/v2/auth/oauth/token") {
-    const f = new URLSearchParams(await req.text());
-    const a = fake.codes.get(f.get("code"));
-    return a ? Response.json({ account_id: a, email: `${a.slice(0, 8)}@example.com`, email_verified: true, name: "T" }) : Response.json({ error: "invalid_grant" }, { status: 400 });
-  }
-  if (u.pathname === "/api/v2/sagebrush/admin") return Response.json(fake.adminAnswer ?? { admin: false });
-  if (u.pathname === "/api/v2/sagebrush/limits") return Response.json({ error: "no_account" }, { status: 404 });
   return new Response("not found", { status: 404 });
 }
 
@@ -72,7 +70,7 @@ async function start(script, dir) {
   const mf = new Miniflare(convertV4MiniflareOptions({
     workers: [{ name: "site", modules: true, script, compatibilityDate: "2026-10-01", d1Databases: ["SHARE_DB"], r2Buckets: ["SHARE_BUCKET"],
       ratelimits: { ACTIVE_LIMIT: { namespace_id: "9001", simple: { limit: 10, period: 60 } } },
-      bindings: { COCALC_ORIGIN: COCALC, COCALC_CLIENT_SECRET: SECRET, SESSION_KEY, PURGE_KEY, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SITE_ORIGIN: SITE }, outboundService: cocalc }],
+      bindings: { SESSION_KEY, AUTH_PROVIDER: "workos", SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token", FILES_ORIGIN: "https://files.test", SITE_ORIGIN: SITE, ADMIN_ACCOUNTS: ADMIN }, outboundService: cocalc }],
   }));
   const db = await mf.getD1Database("SHARE_DB");
   // (the share database's migrations in order, core's and web/cloud/share's merged, with this run's copy of 0008)
@@ -112,17 +110,14 @@ async function devSession(account) {
   const token = sc.split(";")[0].split("=")[1];
   return { cookie: `__Host-sb_session=${token}`, hash: sha(token), account };
 }
-/** a sign-in through /auth/login and /auth/callback (the callback counts the account), from `country` */
-async function signIn(account, country = "US") {
-  const l = await site("/auth/login?return=%2F");
-  const oauth = l.setCookie.find((x) => x.startsWith("__Host-sb_oauth=")).split(";")[0];
-  const state = new URL(l.headers.get("location")).searchParams.get("state");
-  const code = b64url(randomBytes(12)); fake.codes.set(code, account);
-  const cb = await site(`/auth/callback?code=${code}&state=${encodeURIComponent(state)}`, { cookie: oauth, cf: { country } });
-  const sc = cb.setCookie.find((x) => x.startsWith("__Host-sb_session="));
-  if (!sc) throw new Error("sign-in failed: " + cb.status + " " + cb.text.slice(0, 100));
+/** a sign-in through /auth/dev that must succeed (its batch counts a new account; it isn't activity, so it counts no
+ * first_day: only a WorkOS sign-in's callback does, web/cloud/share/test-identity.mjs) */
+async function signIn(account) {
+  const r = await site("/auth/dev", { method: "POST", headers: { origin: SITE, "content-type": "application/json" }, body: J({ token: "dev-token", account_id: account }) });
+  const sc = r.setCookie.find((x) => x.startsWith("__Host-sb_session="));
+  if (!sc) throw new Error("sign-in failed: " + r.status + " " + r.text.slice(0, 100));
   const token = sc.split(";")[0].split("=")[1];
-  return { cookie: `__Host-sb_session=${token}`, hash: sha(token), account, status: cb.status };
+  return { cookie: `__Host-sb_session=${token}`, hash: sha(token), account, status: r.status };
 }
 /** an authenticated request (it runs r1h's touch, and so A1/A1C/A2, after the response) */
 const me = (s, country = "US") => site("/api/share/me", { cookie: s.cookie, cf: { country } });
@@ -191,29 +186,30 @@ async function cases() {
     await site("/__test/hold?on=0"); await pending; await sleep(400);
     const r = await row(ymd(T0), "account"); c("T-A3.self", r === null || r.first_day === 0, J(r)); }
 
-  // T-A3.admin (restated: an admin purge tombstones the account, which can't sign in again): after an admin purge, the
+  // T-A3.admin (restated: an admin purge tombstones the account, which can't sign in again): after an admin purge (one an
+  // older deployment recorded from CoCalc's signed call, which is gone; the scheduled job still runs it to its end), the
   // sign-in is refused and counts nothing
   { await wipe(); const a = randomUUID(); await setT(T0); await signIn(a);
-    const body = J({ account_id: a, request_id: randomUUID() }), ts = Math.floor(Date.now() / 1000);
-    const sig = "sha256=" + createHmac("sha256", PURGE_KEY).update(`${ts}\nPOST\n/api/admin/purge\n${body}`).digest("hex");
-    await dispatch(R.mf, SITE + "/api/admin/purge", { method: "POST", headers: { "content-type": "application/json", "x-sagebrush-timestamp": String(ts), "x-sagebrush-signature": sig }, body });
-    for (let i = 0; i < 100 && (await R.db.prepare("SELECT 1 AS x FROM accounts WHERE account_id = ?1").bind(a).first()); i++) await sleep(50);
+    await R.db.prepare("INSERT INTO purges (request_id, account_hash, account_id, kind, status, created) VALUES (?1, ?2, ?3, 'admin', 'pending', ?4)").bind(randomUUID(), sha("sagebrush-account\n" + a), a, Math.floor(Date.now() / 1000)).run();
+    for (let i = 0; i < 100 && (await R.db.prepare("SELECT 1 AS x FROM accounts WHERE account_id = ?1").bind(a).first()); i++) { await site("/__test/scheduled"); await sleep(50); }
     const before = await row(ymd(T0), "account");
     let refused = false; try { await signIn(a); } catch (e) { refused = /403/.test(String(e)); }
     const r = await row(ymd(T0), "account");
     c("T-A3.admin", refused && r?.new_accounts === 1 && r?.first_day === before?.first_day, `refused ${refused}; ${J(before)} then ${J(r)}`); }
 
-  // T-A4: one first sign-in, no other request: new_accounts 1 and first_day 1; a second sign-in that day changes neither
+  // T-A4: one first sign-in, no other request: new_accounts 1 (and no first_day: /auth/dev's sign-in isn't activity); a
+  // second sign-in that day changes neither
   { await wipe(); const a = randomUUID(); await setT(T0); await signIn(a);
     const r1 = await row(ymd(T0), "account"); await signIn(a); const r2 = await row(ymd(T0), "account");
-    c("T-A4", r1?.new_accounts === 1 && r1?.first_day === 1 && r2?.new_accounts === 1 && r2?.first_day === 1, `${J(r1)} then ${J(r2)}`); }
+    c("T-A4", r1?.new_accounts === 1 && (r1?.first_day ?? 0) === 0 && r2?.new_accounts === 1 && (r2?.first_day ?? 0) === 0, `${J(r1)} then ${J(r2)}`); }
 
-  // T-A5: a sign-in then 3 API requests in later hours: first_day 1 overall; a sign-in on a later day with no API use: 1 that day
+  // T-A5: a sign-in then 3 API requests in later hours: first_day 1 overall, new_accounts 1; a sign-in on a later day with
+  // no API use counts nothing that day (it isn't activity, and the account isn't new)
   { await wipe(); const a = randomUUID(); const d0 = Math.floor(T0 / DAY) * DAY; await setT(d0 + 3600); const s = await signIn(a);
     for (const h of [3, 5, 7]) { await setT(d0 + h * 3600); await me(s); } await settle();
     const r1 = await row(ymd(d0), "account");
     await setT(d0 + DAY + 3600); await signIn(a); const r2 = await row(ymd(d0 + DAY), "account");
-    c("T-A5", r1?.first_day === 1 && r1?.new_accounts === 1 && r2?.first_day === 1 && (r2?.new_accounts ?? 0) === 0, `${J(r1)}; next day ${J(r2)}`); }
+    c("T-A5", r1?.first_day === 1 && r1?.new_accounts === 1 && (r2?.first_day ?? 0) === 0 && (r2?.new_accounts ?? 0) === 0, `${J(r1)}; next day ${J(r2)}`); }
   await setT(T0);
 
   // T-B1: admission and grammar, each varying one thing, each its own IP; each counts nothing (but .bom and .ok)
@@ -262,7 +258,10 @@ async function cases() {
     c("T-B2", JSON.parse(r1.text).as === "a" && acc?.first_day === 1 && br === null && JSON.parse(r2.text).as === "b" && br2?.first_day === 1, `${r1.text} ${J(acc)} ${J(br)}; expired ${r2.text} ${J(br2)}`); }
 
   // T-B3: the 11th ping in a minute from one IP gets 429 and counts nothing
+  // (Miniflare's limiter counts in fixed windows of the real clock, minute-aligned, which the pinned clock does not
+  // reach: a burst across a minute's start would see its count restart, so it starts with 5 s of its minute left or more)
   { await wipe(); const ip = freshIp(); let st = [];
+    { const left = 60000 - (Date.now() % 60000); if (left < 5000) await sleep(left + 100); }
     for (let i = 0; i < 11; i++) st.push((await ping({ ip })).status);
     const b = await row(ymd(T0), "browser");
     c("T-B3", st.slice(0, 10).every((x) => x === 200) && st[10] === 429 && b?.first_day === 10, `${st.join()} ${J(b)}`); }
@@ -342,15 +341,16 @@ async function cases() {
   await viewCases(T0);
 }
 
-// ---- T-V1 and T-V.country: the admin view, as an admin with a fresh grant (r1h's handoff, seeded)
+// ---- T-V1 and T-V.country: the admin view, as ADMIN_ACCOUNTS' admin with a fresh session
 async function asAdmin(T0) {
-  const a = randomUUID(); const s = await devSession(a);
-  // (the grant on the pinned admin clock; the session is created on the share server's real clock, so its creation is
-  // pinned too, a minute before T0, inside the admin page's 12-hour freshness)
-  const now = T0, F = now - 60, exp = now + 540;
-  await R.db.prepare("UPDATE sessions SET created = ?1 WHERE token_hash = ?2").bind(now - 60, s.hash).run();
-  await R.db.prepare("INSERT INTO admin_grants (session, account_id, grant_id, factor_at, expires_at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(s.hash, a, b64url(randomBytes(12)), F, exp).run();
-  fake.adminAnswer = { admin: true, two_factor: true, factor_verified_at: F, expires_at: exp };
+  const s = await devSession(ADMIN);
+  // (made the real sign-in's kind, a validated WorkOS session (AUTH_PROVIDER "workos"): /admin never takes DEV's test
+  // sign-in)
+  const t = Math.floor(Date.now() / 1000);
+  await R.db.prepare("UPDATE sessions SET kind = 'workos', validated = ?2, abs_expires = ?3 WHERE token_hash = ?1").bind(s.hash, t, t + 30 * 86400).run();
+  // (the session is created on the share server's real clock, so its creation is pinned to a minute before T0, inside
+  // the admin page's 12-hour freshness on its pinned clock)
+  await R.db.prepare("UPDATE sessions SET created = ?1 WHERE token_hash = ?2").bind(T0 - 60, s.hash).run();
   return s;
 }
 const view = (s, q) => site("/admin/activity" + q, { cookie: s.cookie });
@@ -394,7 +394,7 @@ async function viewCases(T0) {
     c("T-V1.audit", atRender?.view === "activity" && atRender.rows === before + 1 && r?.detail === "from=2026-10-19&to=2026-10-31&by=day&yoy=0", `at render ${J(atRender)} (before ${before}); ${J(r)}`); }
   // T-V1.auth: a non-admin is refused
   { const n = await devSession(randomUUID()); await R.db.prepare("UPDATE sessions SET created = ?1 WHERE token_hash = ?2").bind(T0 - 60, n.hash).run();
-    fake.adminAnswer = { admin: false }; const r = await view(n, "?by=day");
+    const r = await view(n, "?by=day");
     c("T-V1.auth", r.status === 403 && !/Activity by/.test(r.text), `${r.status}`); await asAdmin(T0); }
   // T-V.country.cells / .derived / .range: a cell under 5 shows "<5", its number absent from that cell, and so does its share
   { const s2 = await asAdmin(T0);
@@ -415,11 +415,11 @@ async function viewCases(T0) {
 // replace]…, the closed FAIL set].  A1 and A1C share A1_FROM (the country twin can't drift from A1's WHERE), so a
 // mutation of it reaches T-C2 too; each set below is derived on that.
 const A1_GUARD = "WHERE a.account_id = ?1 AND a.deleting IS NULL AND (a.last_active IS NULL OR a.last_active < ?8)";
-// (the new-account count in the CoCalc sign-in's batch, the one these cases sign in through; a WorkOS sign-in's batch
-// has the same statement)
-const A4_NEW = "only while no account row exists yet)\n      db.prepare(\"INSERT INTO activity_days (day, population, client, new_accounts) SELECT ?1, 'account', 'all', 1 ";
+// (the new-account count in /auth/dev's sign-in batch, the one these cases sign in through; a WorkOS sign-in's batch has
+// the same statement)
+const A4_NEW_W = "ident.started) : []),\n      db.prepare(\"INSERT INTO activity_days (day, population, client, new_accounts) SELECT ?1, 'account', 'all', 1 ";
 const A1_EXISTS = "\n  AND EXISTS (SELECT 1 FROM sessions s WHERE s.token_hash = ?2 AND s.account_id = ?1 AND s.expires > ?4)`;";
-const S_AUDIT_TRY = `  try {\n    viewId = Number((await db.prepare(SQL.AUDIT).bind(t, who.id, v.view, target, detail, held.factor_at, held.expires_at).first<{ id: number }>())!.id);\n  } catch {\n    return refuse(503, "the view couldn't be recorded, so nothing is shown");\n  }\n`;
+const S_AUDIT_TRY = `  try {\n    viewId = Number((await db.prepare(SQL.AUDIT).bind(t, who.id, v.view, target, detail, null, null).first<{ id: number }>())!.id);\n  } catch {\n    return refuse(503, "the view couldn't be recorded, so nothing is shown");\n  }\n`;
 const CONTROLS = [
   // (the pinned clock off by one second: the cases that compare exact seconds (the review's pinned-clock assertion's control))
   ["K-CLOCK", [["E", "{ const s = Number(t); setAdminClock(() => s); setTouchClock(() => s * 1000); }", "{ const s = Number(t) + 1; setAdminClock(() => s); setTouchClock(() => s * 1000); }"]], ["T-CLOCK.pinned", "T-B6", "T-A1"]],
@@ -427,12 +427,12 @@ const CONTROLS = [
   ["K-R1", [["V", "  const to = q.get(\"to\") ?? today;\n  if (!valid(to)) return 400;\n  const from = q.get(\"from\") ?? ymd(secs(to) - 89 * DAY);", "  const to = q.get(\"to\") ?? today;\n  const from = q.get(\"from\") ?? ymd(secs(to) - 89 * DAY);\n  if (!valid(to)) return 400;"]], ["T-V1.to.absent"]],
   // (a reviewer's R2 undone: the session read outside the guarded flow)
   ["K-R2", [["A", "  let who: Awaited<ReturnType<typeof sessionOf>> = null;\n  try {\n    who = await sessionOf(req, env);\n", "  const who = await sessionOf(req, env);\n  try {\n"]], ["T-B7"]],
-  ["K-1", [["H", A1_GUARD, "WHERE a.account_id = ?1 AND a.deleting IS NULL AND ?8 IS NOT NULL"]], ["T-A1", "T-A2", "T-A4", "T-A5", "T-C2"]],
+  ["K-1", [["H", A1_GUARD, "WHERE a.account_id = ?1 AND a.deleting IS NULL AND ?8 IS NOT NULL"]], ["T-A1", "T-A2", "T-A5", "T-C2"]],
   ["K-2", [["H", A1_EXISTS, "\n  AND ?2 IS NOT NULL AND ?4 IS NOT NULL`;"]], ["T-A3.self"]],
   ["K-3", [["H", "SELECT ?5, 'account', 'all', 1, (a.last_active IS NULL OR a.last_active < ?6),", "SELECT ?5, 'account', 'all', 1, 1,"]], ["T-A1"]],
   ["K-4", [["H", "SELECT ?5, 'account', 'all', 1, (a.last_active IS NULL OR a.last_active < ?6), (a.last_active IS NULL OR a.last_active < ?7)", "SELECT ?5, 'account', 'all', 1, (a.last_active IS NULL OR a.last_active < ?6), 1"]], ["T-A1"]],
-  ["K-5", [["H", A4_NEW + "WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2) ON CONFLICT (day, population, client)", A4_NEW + "WHERE ?2 IS NOT NULL ON CONFLICT (day, population, client)"]], ["T-A4", "T-A5"]],
-  ["K-6", [["H", "  await env.SHARE_DB.batch(activityBatch(env.SHARE_DB, who.account_id, session.hash, touchClock(), country(req))).catch(() => {});\n", ""]], ["T-A4", "T-A5"]],
+  // (K-5: the new-account count of a sign-in in WorkOS mode, this suite's mode, whose /auth/dev sign-ins take that path)
+  ["K-5", [["H", A4_NEW_W + "WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE account_id = ?2) ON CONFLICT (day, population, client)", A4_NEW_W + "WHERE ?2 IS NOT NULL ON CONFLICT (day, population, client)"]], ["T-A4", "T-A5"]],
   ["K-7m", [["A", '  if (req.method !== "POST") return no(405, { allow: "POST" }); // M-method\n', ""]], ["T-B1.method"]],
   ["K-7o", [["A", '  if (!env.SITE_ORIGIN || req.headers.get("origin") !== env.SITE_ORIGIN) return no(403); // M-origin\n', ""]], ["T-B1.origin"]],
   ["K-7s", [["A", '  if (req.headers.get("sec-fetch-site") !== "same-origin") return no(403); // M-site\n', ""]], ["T-B1.site"]],

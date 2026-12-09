@@ -1,0 +1,26 @@
+1 (4, 1, 4)
+1 (4, 1, 4)
+2 (3, 6)
+3 (0, [0], 3)
+4 StopIteration
+4 ([-1], True, [])
+5 [(0, 'int'), (1, 'int'), (1, 'int'), (0, 'int'), (0, 'int'), (1, 'int'), (0, 'int'), (0, 'int')]
+5 True
+5 True
+6 TypeError
+6 [2, 1]
+7 ([-1], True, [])
+7 ([-1], True, [])
+7 ([1, 1], True, [[1, 1]])
+7 StopIteration
+8 TypeError i (= 1) must be between 1 and 2
+8 2
+9 ValueError the tableau must be semistandard
+9 ValueError the tableau must be semistandard
+9 [[1.0]]
+10 [1]
+10 TypeError not a list of relations
+10 [1]
+10 [1, 2]
+11 (False, True, True, True, True, True)
+11 False

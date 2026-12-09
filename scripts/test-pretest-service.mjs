@@ -1,0 +1,725 @@
+#!/usr/bin/env node
+// ci: checks.6 order=37
+// Tests for ci/pretest/service.mjs: which PRs a pass measures (same-repo heads only, never a fork's), which heads are
+// done, the re-check at launch, and the arguments.  No network: the PR list, the re-read and the measuring are fakes.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { join, relative } from "node:path";
+import * as S from "../ci/pretest/service.mjs";
+import { pretestVm } from "../ci/pretest/vm.mjs";
+
+let failed = 0;
+const ok = (c, what) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c) failed++; };
+const throws = (f) => { try { f(); return false; } catch { return true; } };
+
+const sha = (c) => c.repeat(40);
+const repo = (full_name) => ({ full_name });
+const pr = (number, o = {}) => ({
+  number, state: "open", draft: false, updated_at: `2026-12-04T10:${String(number % 60).padStart(2, "0")}:00Z`,
+  base: { ref: "master", repo: repo(S.SAME_REPO) }, head: { sha: sha("a"), repo: repo(S.SAME_REPO) }, ...o,
+});
+
+// ---- eligible: only open, ready, same-repo PRs against master
+ok(S.eligible(pr(1)), "an open, ready PR from a branch of this repository against master is measured");
+ok(!S.eligible(pr(2, { head: { sha: sha("a"), repo: repo("someone/sagebrush") } })), "a fork's PR is never measured");
+ok(!S.eligible(pr(3, { head: { sha: sha("a"), repo: null } })), "a PR whose head repository is gone (a deleted fork) is never measured");
+ok(!S.eligible(pr(4, { draft: true })) && !S.eligible(pr(5, { state: "closed" })), "a draft or a closed PR isn't");
+ok(!S.eligible(pr(6, { base: { ref: "pretest-post", repo: repo(S.SAME_REPO) } })), "a PR stacked on another branch isn't (its base isn't master)");
+ok(!S.eligible(pr(7, { head: { sha: "a".repeat(39), repo: repo(S.SAME_REPO) } })) && !S.eligible(pr(0)) && !S.eligible(null), "a head that isn't a full sha, a number that isn't a PR's, or nothing, isn't");
+
+// ---- measured: which heads are done, from the controller's lines
+const L = (o) => JSON.stringify({ v: 1, run: "r", master: sha("m"), ...o });
+const text = [
+  L({ pr: 1, head: sha("a"), outcome: "green" }),
+  L({ pr: 2, head: sha("a"), outcome: "infra" }),
+  L({ pr: 3, head: sha("a"), outcome: "error" }), L({ pr: 3, head: sha("a"), outcome: "infra" }),
+  L({ pr: 4, head: sha("a"), outcome: "error" }), L({ pr: 4, head: sha("a"), outcome: "conflict" }),
+  "not json", L({ pr: "5", head: sha("a"), outcome: "green" }), L({ pr: 6, outcome: "error" }),
+].join("\n");
+const done = S.measured(text);
+ok(done.get(`1:${sha("a")}`).final && done.get(`4:${sha("a")}`).final, "a green, red or conflict line makes its head done");
+ok(!done.get(`2:${sha("a")}`).final && done.get(`2:${sha("a")}`).tries === 1 && done.get(`3:${sha("a")}`).tries === 2, "infra and error lines count as tries, not as done");
+ok(done.size === 4, "a line that isn't the controller's (unparsable, a PR that isn't a number, no head) counts for nothing");
+
+// ---- pick
+const pulls = [pr(1), pr(2), pr(3), pr(4), pr(5, { head: { sha: sha("b"), repo: repo(S.SAME_REPO) } }), pr(11),
+  pr(12, { head: { sha: sha("c"), repo: repo("x/y") } })];
+const picked = S.pick(pulls, done, 10).map((p) => p.number);
+ok(!picked.includes(1) && !picked.includes(4), "a done head isn't measured again");
+ok(picked.includes(2) && !picked.includes(3), `an infra head is run again, at most ${S.MAX_TRIES} times in all`);
+ok(picked.includes(5) && picked.includes(11) && !picked.includes(12), "a new head is measured, a fork's never");
+ok(picked.join() === "11,5,2", `the most recently updated first (${picked})`);
+ok(S.pick(pulls, done, 1).length === 1, "at most --max a pass");
+const moved = S.pick([pr(1, { head: { sha: sha("d"), repo: repo(S.SAME_REPO) } })], done, 5);
+ok(moved.length === 1, "a PR whose head moved past a done head is measured again");
+
+// ---- a pass: the re-check at launch
+const dir = mkdtempSync(join(tmpdir(), "pretest-service-"));
+try {
+  const out = join(dir, "runs.jsonl");
+  writeFileSync(out, text + "\n");
+  const now = new Map([[2, pr(2)], [5, pr(5, { head: { sha: sha("e"), repo: repo(S.SAME_REPO) } })], [11, pr(11, { head: { sha: sha("a"), repo: repo("someone/fork") } })]]);
+  const measuredHeads = [];
+  const logs = [];
+  const ran = await S.pass({ out, max: 10 }, {
+    list: async () => pulls,
+    get: async (n) => { if (!now.has(n)) throw new Error("404"); return now.get(n); },
+    measure: async (n, head) => { measuredHeads.push(`${n}:${head}`); return true; },
+    log: (s) => logs.push(s),
+  });
+  ok(ran === 1 && measuredHeads.join() === `2:${sha("a")}`, `only a PR that, re-read at launch, still has the head chosen and is still same-repo is measured (${measuredHeads})`);
+  ok(logs.filter((l) => /changed since/.test(l)).length === 2, "a PR whose head moved, or that turned into a fork's, is skipped and said so");
+  const none = await S.pass({ out: join(dir, "none.jsonl"), max: 10 }, { list: async () => [], get: async () => null, measure: async () => { throw new Error("x"); }, log: () => {} });
+  ok(none === 0, "no output file yet: nothing is done, and an empty list measures nothing");
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ---- arguments
+const base = ["--bare", "/var/lib/pretest-ctl/b.git", "--master-checkout", "/var/lib/pretest-ctl/master", "--out", "/var/lib/pretest-ctl/runs.jsonl"];
+const a = S.parseArgs([...base, "--max", "3", "--shards", "2"]);
+ok(a.max === 3 && a.shards === 2 && a.prs === undefined && a.out === "/var/lib/pretest-ctl/runs.jsonl", "the controller's arguments, plus --max");
+ok(S.parseArgs(base).max === 4, "--max defaults to 4");
+ok(throws(() => S.parseArgs([...base, "--prs", "7"])), "--prs is refused: the service chooses");
+ok(throws(() => S.parseArgs([...base, "--max", "0"])) && throws(() => S.parseArgs([...base, "--max", "x"])), "--max is 1 to 50");
+ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks still hold (--post needs --app-id)");
+
+// ---- the PR list, read anonymously, page by page
+{
+  const calls = [];
+  const fake = async (url, opts) => {
+    calls.push([url, opts?.headers?.authorization]);
+    const page = Number(new URL(url).searchParams.get("page"));
+    return { ok: true, json: async () => (page === 1 ? Array.from({ length: 100 }, (_, i) => pr(i + 1)) : [pr(200)]) };
+  };
+  const got = await S.listOpen(fake);
+  ok(got.length === 101 && calls.length === 2 && calls.every(([u, auth]) => u.startsWith(`${S.API}/pulls?state=open&base=master&sort=updated&direction=desc`) && auth === undefined), "the open PRs against master, most recently updated first (past the last page only the stalest are left out), every page, with no credential");
+  let threw = false;
+  try { await S.listOpen(async () => ({ ok: false, status: 403, json: async () => ({}) })); } catch { threw = true; }
+  ok(threw, "an API refusal stops the pass (nothing is measured on a partial list)");
+  const dup = await S.listOpen(async (url) => {
+    const page = Number(new URL(url).searchParams.get("page"));
+    return { ok: true, json: async () => (page === 1 ? [...Array.from({ length: 99 }, (_, i) => pr(i + 101)), pr(100)] : [pr(100), pr(99)]) };
+  });
+  ok(dup.length === 101 && dup.filter((p) => p.number === 100).length === 1, "a PR on two pages (it moved up between the reads) is listed once");
+}
+
+// ---- the unit's mode: what the controller VM's installed unit runs (controller.mjs with no arguments)
+{
+  const d2 = mkdtempSync(join(tmpdir(), "pretest-unit-"));
+  try {
+    ok(S.readApp(join(d2, "nope.json")) === null, "no ci/pretest/app.json: no App, so nothing is posted");
+    writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, installation_id: 7 }));
+    ok(S.readApp(join(d2, "app.json"))?.appId === "123456", "app.json names the App by its number");
+    ok(S.readApp(join(d2, "app.json")).installationId === "7" && S.readApp(join(d2, "app.json")).kmsKeyVersion === 1, "its installation's number is kept, and the key version is 1 when it names none");
+    writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, kms_key_version: 3 }));
+    ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 3 && S.readApp(join(d2, "app.json")).installationId === null, "a named key version is kept; no installation_id: none is checked");
+    ok(S.readApp(join(d2, "app.json")).shadow === false, "no shadow: gating (success or failure)");
+    writeFileSync(join(d2, "app.json"), JSON.stringify({ app_id: 123456, shadow: true }));
+    ok(S.readApp(join(d2, "app.json")).shadow === true, "shadow: true is kept");
+    // (the repository's own: the App, its installation, and the key version the controller signs with)
+    const mine = S.readApp();
+    // (the key version isn't pinned here: a rotation is a one-line change to app.json, and this suite must pass it)
+    ok(mine?.appId === "6050750" && mine.installationId === "188830525" && Number.isSafeInteger(mine.kmsKeyVersion) && mine.kmsKeyVersion >= 1 && mine.kmsKeyVersion <= 9999,
+      `ci/pretest/app.json names App 6050750, installation 188830525, and a key version (${mine?.kmsKeyVersion})`);
+    ok(mine.shadow === true, "ci/pretest/app.json is in shadow mode (until the flip)");
+    writeFileSync(join(d2, "app.json"), readFileSync(S.APP_FILE, "utf8").replace(/"kms_key_version":\s*[0-9]+/, '"kms_key_version": 2'));
+    ok(S.readApp(join(d2, "app.json")).kmsKeyVersion === 2 && S.unitArgs(S.readApp(join(d2, "app.json"))).kmsKeyVersion === "2", "a one-line rotation of app.json to key version 2 reaches the controller as 2");
+    for (const [what, body] of [["not JSON", "{"], ["no app_id", "{}"], ["an app_id that isn't a number", JSON.stringify({ app_id: "1; x" })],
+      ["an installation_id that isn't a number", JSON.stringify({ app_id: 1, installation_id: "7 x" })],
+      ...[0, 1.5, "2", null, 10000].map((v) => [`a kms_key_version of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, kms_key_version: v })]),
+      // (Codex on #4381: each number judged by its JSON text: arrays, strings, 0 and fractions that parse to integers)
+      ...[[42], 0, "42", -42, null].map((v) => [`an installation_id of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, installation_id: v })]),
+      ...[[6050750], 0, "6050750"].map((v) => [`an app_id of ${JSON.stringify(v)}`, JSON.stringify({ app_id: v })]),
+      ["a kms_key_version of 1.0000000000000001 (a fraction that parses to 1)", '{"app_id": 1, "kms_key_version": 1.0000000000000001}'],
+      ["a kms_key_version of 1e0", '{"app_id": 1, "kms_key_version": 1e0}'],
+      ["a kms_key_version of 2.0", '{"app_id": 1, "kms_key_version": 2.0}'],
+      ["an app_id only inside a nested object", '{"x": {"app_id": 5}}'],
+      ["a duplicate app_id whose last value is a fraction", '{"app_id": 5, "app_id": 5.5}'],
+      ["an array", "[5]"],
+      ...["true", 1, null].map((v) => [`a shadow of ${JSON.stringify(v)}`, JSON.stringify({ app_id: 1, shadow: v })])]) {
+      writeFileSync(join(d2, "bad.json"), body);
+      ok(throws(() => S.readApp(join(d2, "bad.json"))), `an app.json that's ${what} stops the service rather than posting as something else`);
+    }
+    const u = S.unitArgs(null, "/var/lib/pretest-ctl");
+    ok(u.bare === "/var/lib/pretest-ctl/bare.git" && u.masterCheckout === "/var/lib/pretest-ctl/master" && u.out === "/var/lib/pretest-ctl/runs.jsonl" && u.ledger === "/var/lib/pretest-ctl/ledger.jsonl" && !u.post && u.max === 4,
+      "the unit's paths are the controller VM's state directory, and with no App it doesn't post");
+    const up = S.unitArgs({ appId: "123456" });
+    ok(up.post === true && up.appId === "123456" && up.kmsKeyVersion === "1" && up.installationId === undefined, "with the App, it posts as it, signing with key version 1");
+    const ui = S.unitArgs({ appId: "123456", installationId: "188830525", kmsKeyVersion: 2 });
+    ok(ui.installationId === "188830525" && ui.kmsKeyVersion === "2" && ui.shadow === undefined, "app.json's installation and key version reach the controller's arguments; no shadow: gating");
+    ok(S.unitArgs({ appId: "123456", shadow: true }).shadow === true, "shadow: true reaches the controller as --shadow");
+    const a2 = { bare: join(d2, "s", "bare.git"), masterCheckout: join(d2, "s", "master") };
+    S.ensureRepos(a2);
+    S.ensureRepos(a2);
+    ok(existsSync(join(a2.bare, "HEAD")) && existsSync(join(a2.masterCheckout, ".git")), "the bare repository and master's checkout are made the first time, and left as they are after");
+    // passes: one at a time, a gap between, a failed pass logged and the next one as usual; GCP's refusal of a right waits longer
+    const gaps = [], logs = [];
+    let n = 0;
+    await S.serve({ out: join(d2, "runs.jsonl"), max: 1 }, {
+      list: async () => { n++; if (n === 1) throw new Error("GitHub API 403"); if (n === 2) return [pr(5)]; return []; },
+      get: async () => pr(5),
+      measure: async () => { throw new Error("GCP refused a right the controller should have (PR 5): stopped"); },
+    }, { sleep: async (ms) => gaps.push(ms), passes: 4, log: (l) => logs.push(l) });
+    ok(n === 4 && gaps.length === 3, "passes go on after a failed one, with a gap between each and none after the last");
+    ok(gaps[0] === S.PASS_GAP_MS && gaps[1] === S.RIGHTS_GAP_MS && gaps[2] === S.PASS_GAP_MS, `after GCP refused a right the next pass waits an hour; otherwise the usual gap (${gaps})`);
+    ok(S.PASS_GAP_MS >= 10 * 60_000, "a pass at most every 10 minutes: the anonymous API's 60 an hour hold at --max 4");
+    ok(logs.some((l) => /the pass failed: GitHub API 403/.test(l)), "a failed pass says why");
+  } finally {
+    rmSync(d2, { recursive: true, force: true });
+  }
+  // (spawned as the unit runs it: no arguments. Its state directory is put under a plain file, so it stops at making
+  //  its repositories, right after saying it's the service: no network, no VM, whoever runs this)
+  const d3 = mkdtempSync(join(tmpdir(), "pretest-unit-run-"));
+  try {
+    writeFileSync(join(d3, "file"), "");
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL("../ci/pretest/controller.mjs", import.meta.url))], {
+      encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") },
+    });
+    ok(r.status === 1 && /^controller: the service, (not posting|posting as App [0-9]+)/m.test(r.stdout) && /^controller: /m.test(r.stderr) && !/unsettled|Warning: Detected/.test(r.stderr),
+      `controller.mjs with no arguments (the installed unit) starts the service (exit ${r.status}; ${(r.stdout + r.stderr).trim().split("\n").slice(0, 2).join(" | ").slice(0, 160)})`);
+    // (and as ctl-1's unit runs it: through a link, /opt/pretest-ctl/current/ci/pretest/controller.mjs. Node resolves
+    //  the entry's links for import.meta.url but not process.argv[1], so a guard comparing the two as given never ran
+    //  the service there: the unit exited 0 at once, silent (Dec 6). The repository's root through a link is that shape)
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    symlinkSync(root, join(d3, "current"));
+    const entry = join(d3, "current", "ci", "pretest", "controller.mjs");
+    const l = spawnSync(process.execPath, [entry], { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
+    ok(l.status === 1 && /^controller: the service, (not posting|posting as App [0-9]+)/m.test(l.stdout),
+      `controller.mjs run through a linked directory (ctl-1's /opt/pretest-ctl/current) starts the service (exit ${l.status}; ${JSON.stringify(l.stdout.split("\n")[0].slice(0, 100))})`);
+    // (imported through the same link, it starts nothing: the guard still tells a run from an import)
+    const imp = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(entry).href)})`],
+      { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
+    ok(imp.status === 0 && imp.stdout === "", `controller.mjs imported through the link starts nothing (exit ${imp.status}, stdout ${JSON.stringify(imp.stdout.slice(0, 80))})`);
+    // (every ci/pretest entry script has this same guard, comparing argv[1]'s real path; none compares it as given)
+    // (with --preserve-symlinks-main, import.meta.url keeps the link's path: the service still starts)
+    const pl = spawnSync(process.execPath, ["--preserve-symlinks-main", entry], { encoding: "utf8", timeout: 60_000, env: { ...process.env, PRETEST_CTL_STATE: join(d3, "file", "state") } });
+    // (exactly one service: the entry, never also the copy service.mjs imports by its other path (Codex, Dec 6: two loops
+    //  on a node without import.meta.main))
+    const banners = (pl.stdout.match(/^controller: the service, /gm) ?? []).length;
+    ok(pl.status === 1 && banners === 1, `... and with --preserve-symlinks-main too, exactly one service (exit ${pl.status}; ${banners} banners)`);
+    // (every ci/pretest entry script has this same guard: node's import.meta.main, else argv[1] as given or resolved)
+    const guard = 'if (typeof import.meta.main === "boolean") return import.meta.main;';
+    const fallback = 'try { return import.meta.url === pathToFileURL(keep ? process.argv[1] : realpathSync(process.argv[1])).href; } catch { return false; }';
+    for (const f of ["controller", "oneshot", "service", "table", "worker-run"]) {
+      const src = readFileSync(join(root, "ci", "pretest", `${f}.mjs`), "utf8");
+      ok(src.includes(guard) && src.includes(fallback) && !src.includes("pathToFileURL(process.argv[1]"), `${f}.mjs's entry guard is import.meta.main, else exactly one of argv[1] as given or resolved`);
+    }
+  } finally {
+    rmSync(d3, { recursive: true, force: true });
+  }
+}
+
+// ---- the unit's start, driven with fakes: a relative state directory is made absolute, the repositories are made,
+// and the passes start
+{
+  const d4 = mkdtempSync(join(tmpdir(), "pretest-unit-start-"));
+  try {
+    const rel = relative(process.cwd(), join(d4, "state"));
+    let ran = null, built = null;
+    await S.unit({ state: rel, app: () => null, makeDeps: async (a) => ((built = a), { tag: "deps" }), run: async (a, d) => { ran = [a, d]; }, log: () => {} });
+    ok(ran && ran[1].tag === "deps" && ran[0] === built && ran[0].bare === join(d4, "state", "bare.git") && existsSync(join(d4, "state", "bare.git", "HEAD")),
+      "the unit's start makes a relative state directory absolute, makes its repositories, and starts the passes with its dependencies");
+  } finally {
+    rmSync(d4, { recursive: true, force: true });
+  }
+  // (a head the controller skipped, as it moved before the fetch, isn't counted as measured)
+  const out5 = join(tmpdir(), `pretest-none-${process.pid}.jsonl`);
+  const n5 = await S.pass({ out: out5, max: 5 }, { list: async () => [pr(31)], get: async () => pr(31), measure: async () => false, log: () => {} });
+  ok(n5 === 0, "a head the controller didn't measure (moved before its fetch) isn't counted");
+}
+
+// ---- busy: marked while a measurement runs, gone after it, whether it returned or threw
+{
+  const d6 = mkdtempSync(join(tmpdir(), "pretest-busy-"));
+  try {
+    const f = join(d6, S.BUSY);
+    let during = null;
+    const r = await S.marked(d6, async () => { during = readFileSync(f, "utf8"); return 7; }, { pid: 4242 });
+    ok(r === 7 && during === "4242\n" && !existsSync(f), "busy holds the pid while the measurement runs, and is gone after it");
+    let threw = false;
+    try { await S.marked(d6, async () => { throw new Error("x"); }); } catch { threw = true; }
+    ok(threw && !existsSync(f), "... and gone after a measurement that threw, the error passed on");
+    const g = join(d6, S.BUSY_SINCE);
+    let since = null, pidAlone = null, arg = null;
+    await S.marked(d6, async (st) => { arg = st; since = readFileSync(g, "utf8"); pidAlone = readFileSync(f, "utf8"); }, { pid: 4242, now: () => 1796700000999 });
+    ok(arg === 1796700000999, "the measurement is given the run's start, the same moment busy-since holds (Codex on #6070 #1)");
+    let bArg = null;
+    await S.marked(d6, async (st, b) => { bArg = b; }, { pid: 4242, now: () => 1796700000999, steady: () => 5_000_000 });
+    ok(bArg === 5_000_000, "... and the same start on the budget's clock (Codex on #6305: the deadline's origin never passes through the wall clock)");
+    ok(/marked\(state, async \(started, budgetStart\) => .*budgetStart, prep \}/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")) && /marked\(state, \(started, budgetStart\) => T\.measureTrain\(\{ [^}]*budgetStart \}/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")), "... passed on to a PR's run and a train's");
+    ok(since === "1796700000\n" && pidAlone === "4242\n" && !existsSync(g), "busy-since holds the run's start in Unix seconds (busy the pid alone, as before), and is gone after it");
+    threw = false;
+    try { await S.marked(d6, async () => { throw new Error("x"); }); } catch { threw = true; }
+    ok(threw && !existsSync(g), "... busy-since gone after a measurement that threw too");
+  } finally {
+    rmSync(d6, { recursive: true, force: true });
+  }
+}
+
+// ---- a deploy waiting (deploy-pending): no new run starts, PR's or train's, so it goes in the gap after the run in flight
+{
+  const d8 = mkdtempSync(join(tmpdir(), "pretest-pending-"));
+  try {
+    const f = join(d8, S.DEPLOY_PENDING);
+    ok(!S.deployWaiting(d8), "no deploy-pending: nothing waits");
+    writeFileSync(f, "");
+    ok(S.deployWaiting(d8), "deploy-pending, fresh: a deploy is waiting");
+    const old = (Date.now() - S.DEPLOY_PENDING_MS - 60_000) / 1000;
+    utimesSync(f, old, old);
+    ok(!S.deployWaiting(d8), "... one not touched in DEPLOY_PENDING_MS is stale: believed no more (a deploy that stopped looking can't stop the runs)");
+    rmSync(f);
+    writeFileSync(join(d8, "elsewhere"), "");
+    symlinkSync(join(d8, "elsewhere"), f);
+    ok(!S.deployWaiting(d8), "... a link is never believed");
+    rmSync(f);
+    mkdirSync(f);
+    ok(!S.deployWaiting(d8), "... nor a directory");
+    rmSync(f, { recursive: true });
+    // (a pass with one waiting measures nothing, and doesn't even look at the trains or the PRs)
+    const out = join(d8, "runs.jsonl");
+    writeFileSync(f, "");
+    const seen = [], logs = [];
+    const n = await S.pass({ out, max: 5 }, { list: async () => { seen.push("list"); return [pr(41)]; }, get: async () => pr(41), measure: async () => { seen.push("measure"); return true; },
+      trains: async () => { seen.push("trains"); return []; }, guard: async () => true, measureTrain: async () => true, log: (l) => logs.push(l) });
+    ok(n === 0 && seen.length === 0 && logs.includes("service: a deploy of master is waiting: no new run until it's done"), `a deploy waiting: the pass starts no run (${seen.join()})`);
+    rmSync(f);
+    // (one that starts waiting during a pass: the PR in flight finishes, no later one starts)
+    const ran = [];
+    const n2 = await S.pass({ out, max: 5 }, { list: async () => [pr(51), pr(52), pr(53)], get: async (k) => pr(k), measure: async (k) => { ran.push(k); writeFileSync(f, ""); return true; }, log: () => {} });
+    ok(n2 === 1 && ran.length === 1, `... one that begins waiting during a pass: the run in flight ends, no later one starts (${ran.join()})`);
+    // (and the gap's train looks wait too)
+    let looks = 0;
+    await S.gapWithTrains({ out, max: 5 }, { trains: async () => { looks++; return []; }, guard: async () => true, measureTrain: async () => true }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: () => {} });
+    ok(looks === 0, "... and the gap between passes starts no train while it waits");
+    rmSync(f);
+    await S.gapWithTrains({ out, max: 5 }, { trains: async () => { looks++; return []; }, guard: async () => true, measureTrain: async () => true }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: () => {} });
+    ok(looks > 0, "... which it looks at again once the deploy is done");
+    // (Codex on #6070 #2: trains too. The first train makes the marker while it runs: the second never starts, nor the PR)
+    S.resetRulesState();
+    const started = [];
+    const trainsList = async () => [{ id: "t1", head: "1".repeat(40) }, { id: "t2", head: "2".repeat(40) }];
+    const mt = async (t) => { started.push(t.id); writeFileSync(f, ""); return true; };
+    await S.pass({ out, max: 5 }, { list: async () => [pr(61)], get: async (k) => pr(k), measure: async (k) => { started.push(k); return true; }, trains: trainsList, guard: async () => true, measureTrain: mt, log: () => {} });
+    ok(JSON.stringify(started) === '["t1"]', `a deploy that begins waiting during a train: no second train, no PR (${JSON.stringify(started)})`);
+    rmSync(f);
+    S.resetRulesState();
+    const started2 = [];
+    await S.gapWithTrains({ out, max: 5 }, { trains: trainsList, guard: async () => true, measureTrain: async (t) => { started2.push(t.id); writeFileSync(f, ""); return true; } }, { sleep: async () => {}, gap: S.PASS_GAP_MS, log: () => {} });
+    ok(JSON.stringify(started2) === '["t1"]', `... and in the gap between passes the same (${JSON.stringify(started2)})`);
+    rmSync(f);
+    // (#2: a marker made while the PR's head is re-read stops that PR from starting)
+    const ran3 = [];
+    await S.pass({ out, max: 5 }, { list: async () => [pr(71)], get: async (k) => { writeFileSync(f, ""); return pr(k); }, measure: async (k) => { ran3.push(k); return true; }, log: () => {} });
+    ok(ran3.length === 0, "a deploy that begins waiting during the PR's head refresh: that PR doesn't start");
+    rmSync(f);
+    // (backlog: a marker dated in the future is no marker)
+    writeFileSync(f, "");
+    const fut = (Date.now() + 24 * 3600_000) / 1000;
+    utimesSync(f, fut, fut);
+    ok(!S.deployWaiting(d8), "deploy-pending dated a day ahead is believed no more");
+    rmSync(f);
+  } finally {
+    rmSync(d8, { recursive: true, force: true });
+  }
+}
+
+// ---- the reap: only an earlier process's workers, by label and creation time
+{
+  const T0 = Date.parse("2026-12-07T02:01:39Z");
+  const before = T0 - 30 * 60_000, after = T0 + 1000;
+  const w = (name, labels, created) => ({ name, zone: "us-central1-a", status: "RUNNING", labels, created });
+  const vms = [
+    w("pretest-w-5161-mxckl5g0-0", { purpose: "pretest-worker", run: "5161-mxckl5g0" }, before),
+    w("pretest-w-5161-mxckl5g0-1r", { purpose: "pretest-worker", run: "5161-mxckl5g0" }, before),
+    w("pretest-w-5225-mxcmkaxi-0", { purpose: "pretest-worker", run: "5225-mxcmkaxi" }, after),
+    w("pretest-w-5300-aaaa-0", { purpose: "pretest-worker", run: "5300-aaaa" }, before),
+    w("pretest-w-preflight-1", { purpose: "pretest-preflight" }, before),
+    w("pretest-w-9-x-0", { purpose: "pretest-worker", run: "8-x" }, before),
+    w("pretest-w-9-y-0", { purpose: "pretest-worker" }, before),
+    w("pretest-w-9-z-0", { run: "9-z" }, before),
+    w("pretest-w-9-q-0", { purpose: "pretest-worker", run: "9-q" }, NaN),
+    w("pretest-w-9-q-x", { purpose: "pretest-worker", run: "9-q" }, before),
+    w("pretest-w-6-fail-0", { purpose: "pretest-worker", run: "6-fail" }, before),
+  ];
+  const deleted = [], logs = [], recs = [];
+  const vm = { live: async () => vms.filter((v) => !deleted.includes(v.name)), destroy: async (n) => { if (n.includes("fail")) throw new Error("delete pretest-w-6-fail-0 503"); deleted.push(n); } };
+  const gone = await S.reapOrphans(vm, { started: T0, own: new Set(["5300-aaaa"]), log: (l) => logs.push(l), record: (o) => recs.push(o), now: () => T0 + 5000, sleep: async () => {} });
+  ok(JSON.stringify(gone) === JSON.stringify(["pretest-w-5161-mxckl5g0-0", "pretest-w-5161-mxckl5g0-1r"]) && JSON.stringify(deleted) === JSON.stringify(gone),
+    `the reap deletes only workers of a run not its own, created before it started (${gone.join(" ")})`);
+  ok(!deleted.some((n) => /5225|5300|preflight|9-/.test(n)), "... never one created since, one of its own runs, a preflight VM, one whose run label doesn't match its name, one without the worker label or a run, one without a creation time, or a name that isn't <run>-<shard>");
+  ok(logs.filter((l) => /^reap: pretest-w-5161-mxckl5g0-(0|1r) \(run 5161-mxckl5g0, created 2026-12-07T01:31:39\.000Z, before this process\): deleted$/.test(l)).length === 2, "... logging each delete with its run and creation time");
+  ok(logs.some((l) => /^reap: pretest-w-6-fail-0 \(run 6-fail\): the delete failed, left to its lifetime limit: delete pretest-w-6-fail-0 503$/.test(l)), "... and a failed delete logged, the rest still done");
+  ok(JSON.stringify(recs) === JSON.stringify(gone.map((n) => ({ v: 1, event: "reap", vm: n, run: "5161-mxckl5g0", created: "2026-12-07T01:31:39.000Z", at: "2026-12-07T02:01:44.000Z", why: "left by an earlier process" }))),
+    "... each delete recorded for runs.jsonl with its reason (a failed one isn't)");
+  ok(S.measured(recs.map((r) => JSON.stringify(r)).join("\n")).size === 0, "... and a reap record is never read as a measured head");
+  let gone2 = false;
+  const n2 = await S.reapOrphans({ live: async () => (gone2 ? [] : [vms[0]]), destroy: async () => { gone2 = true; } }, { started: T0, log: () => {}, record: () => { throw new Error("disk full"); }, sleep: async () => {} });
+  ok(n2.length === 1, "a record that fails never costs the reap");
+  // (Codex on #6070: a delete that returns but leaves the VM running (an operation that ended in INTERNAL_ERROR) is no reap)
+  const logs3 = [], recs3 = [];
+  const n3 = await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: (l) => logs3.push(l), record: (o) => recs3.push(o), sleep: async () => {} });
+  ok(n3.length === 0 && recs3.length === 0 && logs3.some((l) => /still listed: left to its lifetime limit/.test(l)), "a delete that returned with the VM still listed is no reap: none counted, no record, said so");
+  let first = true;
+  const logs4 = [], recs4 = [];
+  const n4 = await S.reapOrphans({ live: async () => { if (first) { first = false; return [vms[0]]; } throw new Error("list 503"); }, destroy: async () => {} }, { started: T0, log: (l) => logs4.push(l), record: (o) => recs4.push(o), sleep: async () => {} });
+  // (a PENDING delete: the VM is still listed on the first reading after it, gone on the next: one reap, one record)
+  let reads = 0;
+  const recs5 = [], waits5 = [];
+  const n5 = await S.reapOrphans({ live: async () => (reads++ < 2 ? [vms[0]] : []), destroy: async () => {} }, { started: T0, log: () => {}, record: (o) => recs5.push(o), sleep: async (ms) => { waits5.push(ms); } });
+  ok(n5.length === 1 && recs5.length === 1 && JSON.stringify(waits5) === JSON.stringify([S.REAP_CONFIRM_MS]), `a delete still running at the first reading, done at the next: confirmed then, one reap and one record (${n5.length}, waits ${waits5})`);
+  const waits6 = [];
+  await S.reapOrphans({ live: async () => [vms[0]], destroy: async () => {} }, { started: T0, log: () => {}, sleep: async (ms) => { waits6.push(ms); } });
+  ok(waits6.length === S.REAP_CONFIRM_TRIES - 1, `a VM that stays listed is read ${S.REAP_CONFIRM_TRIES} times, then left (${waits6.length} waits)`);
+  ok(n4.length === 0 && recs4.length === 0 && logs4.some((l) => /couldn't be read to confirm/.test(l)), "... nor one whose deletion the listing can't confirm");
+  let threw = false;
+  try { await S.reapOrphans(vm, { log: () => {} }); } catch { threw = true; }
+  ok(threw && deleted.length === 2, "the reap refuses to run without the process's start time");
+  // (Codex on #6305, final round: after a PENDING delete, a 200 listing whose worker's zone carries Compute's own
+  //  UNREACHABLE warning (no top-level unreachables) proves nothing: no reap, no record. Through the real live())
+  {
+    const d9 = mkdtempSync(join(tmpdir(), "pretest-reap-unreach-"));
+    try {
+      // (two readings with the worker: the reap's own, and destroy's lookup of its zone; the confirmations after the
+      //  delete have the zone UNREACHABLE)
+      let lists = 0;
+      const inst = { name: "pretest-w-5161-mxckl5g0-0", status: "RUNNING", labels: { purpose: "pretest-worker", run: "5161-mxckl5g0" }, creationTimestamp: new Date(T0 - 3_600_000).toISOString() };
+      const api = async (method, path) => {
+        if (method === "GET" && path.startsWith("/aggregated/instances")) return { status: 200, json: lists++ < 2 ? { items: { "zones/us-central1-b": { instances: [inst] } } } : { items: { "zones/us-central1-b": { warning: { code: "UNREACHABLE", message: "zone unreachable" } } } } };
+        if (method === "DELETE") return { status: 200, json: { status: "PENDING" } };
+        return { status: 404, json: {} };
+      };
+      const v9 = pretestVm({ api, spawn: () => { throw new Error("no spawn"); }, sleep: async () => {}, tmp: join(d9, "k"), ledger: join(d9, "l.jsonl") });
+      const logs9 = [], recs9 = [];
+      const n9 = await S.reapOrphans(v9, { started: T0, log: (l) => logs9.push(l), record: (o) => recs9.push(o), sleep: async () => {} });
+      ok(n9.length === 0 && recs9.length === 0 && lists === 2 + S.REAP_CONFIRM_TRIES && logs9.some((l) => /couldn't be read to confirm/.test(l)), `a listing with the worker's zone UNREACHABLE confirms no reap: none counted, no record (${n9.length}, ${recs9.length})`);
+    } finally { rmSync(d9, { recursive: true, force: true }); }
+  }
+}
+
+// ---- the unit's start: an earlier marker removed, the reap before the first pass with the start time, and a failed
+// reap logged, never the end of the service
+{
+  const d7 = mkdtempSync(join(tmpdir(), "pretest-unit-reap-"));
+  try {
+    const st = join(d7, "state");
+    const order = [], logs = [];
+    let startedSeen = null;
+    // (the marker an earlier process left, there before the start)
+    mkdirSync(st, { recursive: true });
+    writeFileSync(join(st, S.BUSY), "99999\n");
+    writeFileSync(join(st, S.BUSY_SINCE), "1796700000\n");
+    const makeDeps = async (a, { started }) => {
+      startedSeen = started;
+      order.push(["deps", existsSync(join(st, S.BUSY)) || existsSync(join(st, S.BUSY_SINCE))]);
+      return { reap: async () => { order.push(["reap"]); throw new Error("list 503"); } };
+    };
+    await S.unit({ state: st, app: () => null, makeDeps, run: async () => { order.push(["run"]); }, log: (l) => logs.push(l), now: () => 5678 });
+    ok(JSON.stringify(order) === JSON.stringify([["deps", false], ["reap"], ["run"]]), `the unit's start removes an earlier busy marker, then reaps, then runs its passes (${JSON.stringify(order)})`);
+    ok(logs.some((l) => l === "reap: the look failed: list 503"), "... a reap that failed is logged and the passes still start");
+    ok(startedSeen === 5678, "... and its dependencies get the time it started, for the reap");
+  } finally {
+    rmSync(d7, { recursive: true, force: true });
+  }
+}
+
+// ---- lanes: several PRs at once (app.json "lanes", 1 to 4; 1 by default: one after another, as before)
+{
+  const dL = mkdtempSync(join(tmpdir(), "pretest-lanes-"));
+  try {
+    const out = join(dL, "runs.jsonl");
+    // (each measure waits on its own gate, so the test sees how many run at once)
+    const run = async (lanes, n, { failAt = -1, pendAt = -1 } = {}) => {
+      let live = 0, peak = 0;
+      const started = [], gates = [];
+      const ps = Array.from({ length: n }, (_, i) => pr(60 + i));
+      const passP = S.pass({ out, max: 10, ...(lanes ? { lanes } : {}) }, {
+        list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
+        measure: (k) => new Promise((res, rej) => {
+          live++; peak = Math.max(peak, live); started.push(k);
+          if (started.length - 1 === pendAt) writeFileSync(join(dL, S.DEPLOY_PENDING), "");
+          gates.push(() => { live--; started.length - 1 === failAt ? rej(new Error("GCP refused a right")) : res(true); });
+          if (started.length - 1 === failAt) setImmediate(() => { live--; rej(new Error("GCP refused a right")); });
+        }),
+        log: () => {},
+      });
+      // (release the runs one at a time, oldest first, until the pass ends)
+      let result, error = null, done = false;
+      passP.then((r) => { result = r; done = true; }, (e) => { error = e; done = true; });
+      for (let k = 0; !done && k < 200; k++) {
+        await new Promise((r) => setImmediate(r));
+        const g = gates.shift();
+        if (g && (failAt < 0 || started.indexOf(started[0]) !== failAt)) g();
+      }
+      rmSync(join(dL, S.DEPLOY_PENDING), { force: true });
+      return { peak, started, result, error };
+    };
+    const one = await run(undefined, 3);
+    ok(one.peak === 1 && one.result === 3, `no lanes given: one run at a time, all measured (peak ${one.peak}, ${one.result})`);
+    const two = await run(2, 5);
+    ok(two.peak === 2 && two.result === 5 && two.started.length === 5, `lanes 2: two runs at once, never three, every PR measured (peak ${two.peak}, ${two.result})`);
+    const four = await run(4, 3);
+    ok(four.peak === 3 && four.result === 3, `lanes 4 with 3 PRs: all three at once (peak ${four.peak})`);
+    // (a deploy waiting: no new lane starts; the runs in flight end; the pass ends after them)
+    const dep = await run(2, 5, { pendAt: 1 });
+    ok(dep.started.length === 2 && dep.result === 2, `a deploy waiting stops new lanes, the two in flight finish (${dep.started.length} started, ${dep.result})`);
+  } finally { rmSync(dL, { recursive: true, force: true }); }
+}
+// (a run that fails (a refusal of rights): no new lane starts, and the pass throws once the lanes in flight have ended)
+{
+  const dL = mkdtempSync(join(tmpdir(), "pretest-lanes-f-"));
+  try {
+    const ps = [pr(70), pr(71), pr(72), pr(73)];
+    const started = [], ended = [];
+    let releaseOther;
+    const other = new Promise((r) => { releaseOther = r; });
+    const passP = S.pass({ out: join(dL, "runs.jsonl"), max: 10, lanes: 2 }, {
+      list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
+      // (the first run started is slow; the second fails)
+      measure: async (k) => {
+        started.push(k);
+        if (started.length === 1) { await other; ended.push(k); return true; }
+        throw new Error("GCP refused a right the controller should have: stopped");
+      },
+      log: () => {},
+    });
+    let err = null, settled = false;
+    passP.catch((e) => { err = e; }).finally(() => { settled = true; });
+    for (let k = 0; k < 20; k++) await new Promise((r) => setImmediate(r));
+    ok(!settled && started.length === 2, `a failed lane starts no new run, and the pass waits for the lane in flight (${started}, settled ${settled})`);
+    releaseOther();
+    await passP.catch(() => {});
+    ok(/refused a right/.test(String(err?.message)) && ended.length === 1 && ended[0] === started[0] && started.length === 2, "... then throws the failure, the other run finished, nothing more started");
+  } finally { rmSync(dL, { recursive: true, force: true }); }
+}
+// ---- Codex round 1 on #6430
+{
+  const dC = mkdtempSync(join(tmpdir(), "pretest-lanes-c-"));
+  const tick = () => new Promise((r) => setImmediate(r));
+  const ticks = async (n) => { for (let k = 0; k < n; k++) await tick(); };
+  try {
+    const out = join(dC, "runs.jsonl");
+    // (#1: a lane fails while the next PR's head is re-read: that PR doesn't start)
+    {
+      const ps = [pr(90), pr(91)], started = [];
+      let releaseGet, n = 0;
+      const p1 = S.pass({ out, max: 10, lanes: 2 }, {
+        list: async () => ps,
+        get: (k) => (n++ === 0 ? Promise.resolve(ps.find((p) => p.number === k)) : new Promise((r) => { releaseGet = () => r(ps.find((p) => p.number === k)); })),
+        measure: async (k) => { started.push(k); throw new Error("boom"); },
+        log: () => {},
+      });
+      await ticks(30); releaseGet?.(); let e1 = null; await p1.catch((e) => { e1 = e; });
+      ok(started.length === 1 && /boom/.test(String(e1?.message)), `a lane that failed during the next head's re-read: that PR never starts (${started.length} started)`);
+    }
+    // (#1: a lane fails while a train's guard is asked: the train doesn't run)
+    {
+      const ps = [pr(92), pr(93)], trainsRun = [];
+      let releaseGuard, failNow;
+      const gate = new Promise((r) => { failNow = r; });
+      const p2 = S.pass({ out, max: 10, lanes: 2 }, {
+        list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
+        measure: async () => { await gate; throw new Error("boom"); },
+        trains: async () => [{ id: "t1", head: "a".repeat(40) }],
+        guard: () => new Promise((r) => { releaseGuard = () => r(true); }),
+        measureTrain: async (t) => { trainsRun.push(t.id); },
+        log: () => {},
+      });
+      // (the first train look at the pass's start: its guard answered false, so no train; the second, after the first PR)
+      await ticks(10); releaseGuard?.(); await ticks(30); failNow(); await ticks(30); releaseGuard?.(); await p2.catch(() => {});
+      ok(trainsRun.length === 1, `no train starts once a lane has failed (the one before the failure only) (${trainsRun.length} trains)`);
+    }
+    // (#2: a train's refusal of rights while a PR runs: the pass rejects only after that PR's run ended)
+    {
+      const ps = [pr(94), pr(95)], order = [];
+      let releasePr;
+      const p3 = S.pass({ out, max: 10, lanes: 2 }, {
+        list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
+        measure: async (k) => { order.push(`start ${k}`); await new Promise((r) => { releasePr = r; }); order.push(`end ${k}`); return true; },
+        trains: (() => { let c = 0; return async () => (c++ ? [{ id: "t2", head: "b".repeat(40) }] : []); })(),
+        guard: async () => true,
+        measureTrain: async () => { throw new Error("GCP refused a right the controller should have (train t2): stopped"); },
+        log: () => {},
+      });
+      p3.catch((e) => order.push(`reject ${/refused a right/.test(e.message)}`));
+      await ticks(40); order.push("release"); releasePr?.(); await p3.catch(() => {}); await ticks(5);
+      ok(order.indexOf("reject true") > order.findIndex((x) => x.startsWith("end ")), `a train's refusal waits for the PR in flight before the pass rejects (${order.join(", ")})`);
+    }
+    // (#6: of two lanes' failures, a refusal of rights is the one thrown (its 60-minute cooldown), whichever came first)
+    {
+      const ps = [pr(96), pr(97)];
+      let k = 0;
+      const e6 = await S.pass({ out, max: 10, lanes: 2 }, {
+        list: async () => ps, get: async (n) => ps.find((p) => p.number === n),
+        measure: async () => { if (k++ === 0) throw new Error("the §4 preflight didn't pass"); await tick(); throw new Error("GCP refused a right the controller should have (PR 97): stopped"); },
+        log: () => {},
+      }).catch((e) => e);
+      ok(/refused a right/.test(String(e6?.message)), `a refusal of rights wins over an earlier error (${String(e6?.message).slice(0, 40)})`);
+    }
+    // (#7: a lane beyond the first only while the day's budget covers every run in flight and the new one)
+    {
+      const run7 = async (left) => {
+        const ps = [pr(100), pr(101), pr(102)];
+        let live = 0, peak = 0;
+        const gates = [];
+        const p7 = S.pass({ out, max: 10, lanes: 3 }, {
+          list: async () => ps, get: async (n) => ps.find((p) => p.number === n), budget: async () => left,
+          measure: () => new Promise((r) => { live++; peak = Math.max(peak, live); gates.push(() => { live--; r(true); }); }),
+          log: () => {},
+        });
+        for (let k = 0; k < 300; k++) { await tick(); if (k % 20 === 19) gates.shift()?.(); }
+        await p7;
+        return peak;
+      };
+      const low = await run7(2 * S.RUN_RESERVE_USD - 0.01), ok3 = await run7(3 * S.RUN_RESERVE_USD), none = await run7(0);
+      ok(low === 1 && ok3 === 3 && none === 1, `lanes by the day's budget: just under 2 runs' reserve gives 1 lane, 3 reserves give 3, none still runs one (${low}, ${ok3}, ${none})`);
+    }
+    // (backlog: four lanes with five PRs: four at once, the fifth waits)
+    {
+      const ps = [pr(110), pr(111), pr(112), pr(113), pr(114)];
+      let live = 0, peak = 0;
+      const gates = [];
+      const p8 = S.pass({ out, max: 10, lanes: 4 }, {
+        list: async () => ps, get: async (n) => ps.find((p) => p.number === n),
+        measure: () => new Promise((r) => { live++; peak = Math.max(peak, live); gates.push(() => { live--; r(true); }); }),
+        log: () => {},
+      });
+      await ticks(40);
+      const at = peak;
+      for (let k = 0; k < 200; k++) { await tick(); if (k % 10 === 9) gates.shift()?.(); }
+      ok(at === 4 && (await p8) === 5, `lanes 4 with five PRs: four at once, the fifth after (${at}, ${peak})`);
+    }
+  } finally { rmSync(dC, { recursive: true, force: true }); }
+}
+// (TESTS on #6430: the live dependencies pass the day's budget to pass(), from vm.capacity's dayUsdLeft)
+ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8")), "the service's deps give pass() the day's budget left (vm.capacity's dayUsdLeft)");
+// (Codex's final round on #6430: the last run in flight ends while the next lane's budget is read: no hang, it starts)
+{
+  const dH = mkdtempSync(join(tmpdir(), "pretest-lanes-h-"));
+  try {
+    const ps = [pr(120), pr(121)];
+    let endFirst, budgetAsked;
+    const firstDone = new Promise((r) => { endFirst = r; });
+    let n = 0;
+    const p = S.pass({ out: join(dH, "runs.jsonl"), max: 10, lanes: 2 }, {
+      list: async () => ps, get: async (k) => ps.find((x) => x.number === k),
+      budget: () => new Promise((r) => { budgetAsked = () => r(0.05); }),
+      measure: async () => { if (n++ === 0) { await firstDone; } return true; },
+      log: () => {},
+    });
+    for (let k = 0; k < 30 && !budgetAsked; k++) await new Promise((r) => setImmediate(r));
+    endFirst();
+    for (let k = 0; k < 10; k++) await new Promise((r) => setImmediate(r));
+    budgetAsked?.();
+    const res = await Promise.race([p, new Promise((r) => setTimeout(() => r("hung"), 2000))]);
+    ok(res === 2, `the last run ending during the next lane's budget read: the pass goes on and measures both (${res})`);
+  } finally { rmSync(dH, { recursive: true, force: true }); }
+}
+// (#4: the markers are never seen empty while runs start and end around one in flight; #5: a marker write that failed
+//  leaves nothing behind)
+{
+  const dW = mkdtempSync(join(tmpdir(), "pretest-lanes-w-"));
+  try {
+    let endA;
+    const a = S.marked(dW, () => new Promise((r) => { endA = r; }), { pid: 4242 });
+    // (the deploy reads them from another process: a reader of its own, polling while the runs start and end)
+    const { spawn } = await import("node:child_process");
+    const reader = spawn(process.execPath, ["-e", `const fs = require("fs"); let bad = 0, n = 0; const end = Date.now() + 1500;
+      while (Date.now() < end) { for (const f of ${JSON.stringify([join(dW, S.BUSY), join(dW, S.BUSY_SINCE)])}) { let t = null; try { t = fs.readFileSync(f, "utf8"); } catch {} n++; if (t !== null && !/^\\d+\\n$/.test(t)) bad++; } }
+      process.stdout.write(bad + " " + n);`], { stdio: ["ignore", "pipe", "inherit"] });
+    let readerOut = "";
+    reader.stdout.on("data", (d) => { readerOut += d; });
+    const readerDone = new Promise((r) => reader.on("close", r));
+    let empty = 0;
+    const t0 = Date.now();
+    for (let k = 0; Date.now() - t0 < 1400; k++) await S.marked(dW, async () => { await new Promise((r) => setImmediate(r)); }, { pid: 4242 });
+    await readerDone;
+    const [bad, reads] = readerOut.split(" ").map(Number);
+    ok(bad === 0 && reads > 1000, `another process reading the markers while runs start and end around one in flight never sees one partly written (${bad} bad of ${reads})`);
+    for (let k = 0; k < 300; k++) {
+      await S.marked(dW, async () => { for (const f of [S.BUSY, S.BUSY_SINCE]) if (!/^\d+\n$/.test(readFileSync(join(dW, f), "utf8"))) empty++; }, { pid: 4242 });
+      for (const f of [S.BUSY, S.BUSY_SINCE]) if (!/^\d+\n$/.test(readFileSync(join(dW, f), "utf8"))) empty++;
+    }
+    endA(); await a;
+    ok(empty === 0 && !existsSync(join(dW, S.BUSY)) && readdirSync(dW).length === 0, `300 runs around one in flight: the markers always whole, nothing left after (${empty} bad reads, ${readdirSync(dW)})`);
+    mkdirSync(join(dW, S.BUSY));
+    writeFileSync(join(dW, S.BUSY, "x"), "");
+    let threw = false;
+    try { await S.marked(dW, async () => 1, { pid: 4242 }); } catch { threw = true; }
+    rmSync(join(dW, S.BUSY), { recursive: true, force: true });
+    await S.marked(dW, async () => 1, { pid: 4242 });
+    ok(threw && !existsSync(join(dW, S.BUSY)) && !existsSync(join(dW, S.BUSY_SINCE)), "a marker write that failed: that run isn't tracked, and the next run's end removes both markers");
+    // (Codex's final round on #6430: a failed write leaves no busy-since and no temporary file behind)
+    mkdirSync(join(dW, S.BUSY));
+    writeFileSync(join(dW, S.BUSY, "x"), "");
+    try { await S.marked(dW, async () => 1, { pid: 4242 }); } catch { /* expected */ }
+    const left = readdirSync(dW).filter((f) => f !== S.BUSY);
+    rmSync(join(dW, S.BUSY), { recursive: true, force: true });
+    ok(left.length === 0, `a failed marker write leaves nothing of its own behind (${left.join(",") || "none"})`);
+  } finally { rmSync(dW, { recursive: true, force: true }); }
+}
+// (one lane: the trains are looked at only once the run before has ended, as before lanes)
+{
+  const dT = mkdtempSync(join(tmpdir(), "pretest-lanes-t-"));
+  try {
+    const ps = [pr(80), pr(81)];
+    const order = [];
+    let release;
+    await Promise.all([
+      S.pass({ out: join(dT, "runs.jsonl"), max: 10 }, {
+        list: async () => ps, get: async (k) => ps.find((p) => p.number === k),
+        measure: async (k) => { order.push(`start ${k}`); if (order.length === 1) await new Promise((r) => { release = r; }); order.push(`end ${k}`); return true; },
+        trains: async () => { order.push("trains"); return []; }, guard: async () => false, measureTrain: async () => {}, log: () => {},
+      }),
+      (async () => { for (let k = 0; k < 500 && !release; k++) await new Promise((r) => setImmediate(r)); for (let k = 0; k < 20; k++) await new Promise((r) => setImmediate(r)); release?.(); })(),
+    ]);
+    const j = order.lastIndexOf("trains");
+    ok(order.filter((x) => x === "trains").length === 2 && j > order.findIndex((x) => x.startsWith("end ")), `with one lane, the trains are looked at after the run before ended (${order.join(", ")})`);
+  } finally { rmSync(dT, { recursive: true, force: true }); }
+}
+// (marked with runs at once: busy while any is in flight; busy-since the NEWEST run's start, so the deploy's wait covers
+//  every run's budget; gone when the last ends)
+{
+  const dM = mkdtempSync(join(tmpdir(), "pretest-lanes-m-"));
+  try {
+    let t = 1_796_700_000_000, endA, endB;
+    const a = S.marked(dM, () => new Promise((r) => { endA = r; }), { pid: 4242, now: () => t, steady: () => 0 });
+    t += 600_000;
+    const b = S.marked(dM, () => new Promise((r) => { endB = r; }), { pid: 4242, now: () => t, steady: () => 0 });
+    const since = () => readFileSync(join(dM, S.BUSY_SINCE), "utf8").trim();
+    ok(since() === String(Math.floor((1_796_700_000_000 + 600_000) / 1000)), `two runs: busy-since is the newer one's start (${since()})`);
+    endB(); await b;
+    ok(existsSync(join(dM, S.BUSY)) && since() === String(Math.floor(1_796_700_000_000 / 1000)), "the newer ends: busy stays, busy-since is the one still in flight");
+    endA(); await a;
+    ok(!existsSync(join(dM, S.BUSY)) && !existsSync(join(dM, S.BUSY_SINCE)), "the last ends: both markers gone");
+  } finally { rmSync(dM, { recursive: true, force: true }); }
+}
+// (the lock: the lanes' shared steps one at a time, in order; a step that throws doesn't block the next)
+{
+  const L = S.lock();
+  let inside = 0, peak = 0;
+  const step = (ms, fail = false) => L(async () => { inside++; peak = Math.max(peak, inside); await new Promise((r) => setTimeout(r, ms)); inside--; if (fail) throw new Error("x"); return ms; });
+  const rs = await Promise.allSettled([step(20), step(5, true), step(1)]);
+  ok(peak === 1 && rs[0].value === 20 && rs[1].status === "rejected" && rs[2].value === 1, `the lock runs one step at a time, and a failed one doesn't block the next (peak ${peak})`);
+  const src = readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "controller.mjs"), "utf8");
+  ok(/await prep\(\(\) => preflight\(log\)\)/.test(src) && /const prepared = await prep\(async \(\) => \{\s*const \{ master, head \} = \(got = fetchPr/.test(src) && /planShards\(masterPlan\(/.test(src.slice(src.indexOf("const prepared"), src.indexOf("if (prepared == null)"))),
+    "the controller's preflight and each PR's fetch, merge and plan run under the lanes' lock");
+  const ssrc = readFileSync(join(fileURLToPath(new URL("..", import.meta.url)), "ci", "pretest", "service.mjs"), "utf8");
+  ok(/measureTrain: \(t\) => prep\(\(\) => marked\(/.test(ssrc), "... and a train whole");
+}
+// (app.json's lanes: 1 to 4, as JSON text; absent: 1)
+{
+  const dA = mkdtempSync(join(tmpdir(), "pretest-lanes-a-"));
+  try {
+    const f = join(dA, "app.json");
+    const rd = (txt) => { writeFileSync(f, txt); try { return S.readApp(f); } catch (e) { return e.message; } };
+    ok(rd('{"app_id": 6050750}').lanes === 1 && rd('{"app_id": 6050750, "lanes": 3}').lanes === 3 && rd('{"app_id": 6050750, "lanes": 4}').lanes === 4, "lanes: absent is 1; 3 and 4 are read");
+    for (const bad of ['5', '0', '"3"', '2.0', '-1', '[2]']) ok(/lanes isn't 1 to 4/.test(String(rd(`{"app_id": 6050750, "lanes": ${bad}}`))), `lanes ${bad} is refused`);
+    ok(S.unitArgs({ appId: "6050750", kmsKeyVersion: 1, lanes: 3 }, dA).lanes === 3 && S.unitArgs(null, dA).lanes === 1, "the unit's arguments carry the lanes");
+  } finally { rmSync(dA, { recursive: true, force: true }); }
+}
+
+console.log(failed ? `${failed} failed` : "all passed");
+process.exit(failed ? 1 : 0);

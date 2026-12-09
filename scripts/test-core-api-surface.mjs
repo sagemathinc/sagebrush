@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { baseErrors, merge, widenParams } from "./core-api-surface.mjs";
+import { baseErrors, merge, readChanges, staleChanges, widenParams } from "./core-api-surface.mjs";
 
 let failures = 0;
 let passed = 0;
@@ -138,6 +138,73 @@ lifecycle("keyword-only default", ["a", "*r", "k:"], ["a", "*r", "k:="], ["a", "
   check("since: kept for recorded parameters, newLevel for new ones", w.params.map((p) => `${p.name}@${p.since}`).join(",") === "obj@1,more@5,options@2", w.params.map((p) => `${p.name}@${p.since}`).join(","));
 }
 
+// a reviewed kind change (core-api-changes.json, "kind": true, old and new a kind in parentheses): a factory function
+// that became its class.  Without the entry it fails; with it, --check asks for --update, which records the class at
+// the name's own level, its members at the new one, and is then clean; the entry is stale (reported, to be removed)
+// while the recorded kind isn't its new one
+{
+  const recorded = surface(sig(["iterable", "r="]), 3);
+  const asClass = (members = {}) => ({ prefixes: [], modules: { m: { names: { f: { kind: "class", members } } } } });
+  const change = { name: "m.f", kind: true, old: "(function)", new: "(class)", reason: "r", pr: 1 };
+  const bare = merge(recorded, asClass(), 4);
+  check("kind change: unreviewed fails", bare.problems.some((p) => p === "m.f: its kind changed from function to class"), bare.problems.join("; "));
+  const other = merge(recorded, asClass(), 4, [{ ...change, old: "(class)", new: "(function)" }]);
+  check("kind change: a reversed entry doesn't apply", other.problems.length === 1, other.problems.join("; "));
+  const c = merge(recorded, asClass({ g: { kind: "function", params: strip(sig(["self"])) } }), 4, [change]);
+  check("kind change: reviewed, --check asks for --update", c.problems.length === 0 && c.added > 0, `added ${c.added}; ${c.problems.join("; ")}`);
+  const f = c.api.modules.m.names.f;
+  check("kind change: the class keeps the name's level, its member at the new one", f.kind === "class" && f.since === 1 && f.params === undefined && f.members.g.since === 4, JSON.stringify(f));
+  check("kind change: stale while the recorded kind isn't its new one, not after --update", staleChanges(recorded, [change]).length === 1 && staleChanges(c.api, [change]).length === 0, staleChanges(c.api, [change]).join("; "));
+  const again = merge(c.api, asClass({ g: { kind: "function", params: strip(sig(["self"])) } }), 5, [change]);
+  check("kind change: then --check is clean", again.problems.length === 0 && again.added === 0, `added ${again.added}; ${again.problems.join("; ")}`);
+  const back = merge(c.api, generated(["iterable", "r="]), 5, [change]);
+  check("kind change: back to a function, unreviewed, fails", back.problems.some((p) => p.startsWith("m.f: its kind changed from class to function")) && back.problems.some((p) => p === "m.f.g: removed"), back.problems.join("; "));
+  // (the other way, a class that became a factory function: its parameters are new, at the new level)
+  const cls = { format: "sagebrush-core-api", api: 1, level: 3, prefixes: [], modules: { m: { since: 1, names: { f: { kind: "class", since: 2, members: {} } } } } };
+  const toFn = merge(cls, generated(["x", "y="]), 4, [{ ...change, old: "(class)", new: "(function)" }]);
+  const fp = toFn.api.modules.m.names.f;
+  check("kind change: class to function, its parameters at the new level", toFn.problems.length === 0 && fp.kind === "function" && fp.since === 2 && fp.params.every((p) => p.since === 4), JSON.stringify(fp));
+  const doc = (c) => JSON.stringify({ format: "sagebrush-core-api-changes", changes: [c] });
+  check("kind change: the entry's shape is accepted", readChanges(doc(change)).length === 1);
+  // (a signature change of a one-parameter function, "(x)" to "(x, y=)", is not a kind change)
+  const sigChange = { name: "m.f", old: "(iterable)", new: "(class)", reason: "r", pr: 1 };
+  const notKind = merge(recorded, asClass(), 4, [sigChange]);
+  check("kind change: a parameter name in parentheses is not a kind", notKind.problems.length === 1, notKind.problems.join("; "));
+  // (without "kind": true, an entry that reads as a kind change is a signature approval, and doesn't approve one)
+  const unflagged = merge(recorded, asClass(), 4, [{ ...change, kind: undefined }]);
+  check("kind change: an entry without the flag doesn't approve it", unflagged.problems.some((p) => p === "m.f: its kind changed from function to class"), unflagged.problems.join("; "));
+  // (the review's cases: a signature approval "(function)" to "(constant)", a one-parameter function's parameter
+  // renamed, is applied as a signature, and isn't stale after it; and a later real kind change isn't laundered by it)
+  const fn = (p) => ({ format: "sagebrush-core-api", api: 1, level: 3, prefixes: [], modules: { m: { since: 1, names: { f: { kind: "function", since: 1, params: sig([p]) } } } } });
+  const rename = { name: "m.f", old: "(function)", new: "(constant)", reason: "r", pr: 1 };
+  const renamed = merge(fn("function"), generated(["constant"]), 4, [rename]);
+  check("signature approval (function) to (constant): applied as a signature", renamed.problems.length === 0 && renamed.added > 0 && renamed.api.modules.m.names.f.params[0].name === "constant", renamed.problems.join("; "));
+  check("signature approval (function) to (constant): not stale after --update", staleChanges(renamed.api, [rename]).length === 0, staleChanges(renamed.api, [rename]).join("; "));
+  const toConst = merge(renamed.api, { prefixes: [], modules: { m: { names: { f: { kind: "constant" } } } } }, 5, [rename]);
+  check("signature approval (function) to (constant): a later kind change still fails", toConst.problems.some((p) => p === "m.f: its kind changed from function to constant"), toConst.problems.join("; "));
+  // (the flag's shape: exactly true, with old and new entry kinds)
+  const bad = (name, c) => {
+    let threw = false;
+    try {
+      readChanges(doc(c));
+    } catch {
+      threw = true;
+    }
+    check(`kind change: ${name} is refused`, threw);
+  };
+  bad("a flag that isn't true", { ...change, kind: "yes" });
+  bad("a flagged entry whose new isn't a kind", { ...change, new: "(x, y=)" });
+  bad("a flagged entry whose old isn't a kind", { ...change, old: "(iterable)" });
+  bad("a flagged removal", { ...change, new: "(absent)", upstream: "u" });
+  let read = [];
+  try {
+    read = readChanges(doc(rename));
+  } catch (e) {
+    read = [String(e)];
+  }
+  check("signature approval (function) to (constant): accepted unflagged", read.length === 1 && read[0]?.name === "m.f", String(read[0]));
+}
+
 // the base branch's surface (baseErrors): nothing recorded at a level the base has reported unless the base has it
 {
   const api = (level, names) => ({ api: 1, level, modules: { m: { since: 1, names } } });
@@ -229,6 +296,84 @@ lifecycle("keyword-only default", ["a", "*r", "k:"], ["a", "*r", "k:="], ["a", "
     check("CLI: after the fix --check --base passes", fixed.status === 0, fixed.stderr);
     const rec = JSON.parse(readFileSync(join(dir, "core-api-surface.json"), "utf8"));
     check("CLI: grow is recorded at 62", rec.modules.m.names.f.params.find((p) => p.name === "grow")?.since === 62, JSON.stringify(rec.modules.m.names.f.params));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// --stamp and --verify-stamp, end to end: the stamp of a base on this build passes the verification as its commit's
+// child; a tampered surface, a level jump and an unchanged surface are told apart
+{
+  const dir = mkdtempSync(join(tmpdir(), "sb-core-api-stamp-"));
+  const script = join(dirname(fileURLToPath(import.meta.url)), "core-api-surface.mjs");
+  const env = { ...process.env, CORE_API_ROOT: dir, CORE_API_GENERATED: join(dir, "generated.json") };
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { cwd: dir, env, encoding: "utf8" });
+  const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  try {
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "core-api-surface.json"), JSON.stringify({ format: "sagebrush-core-api", api: 1, level: 61, prefixes: [], modules: { m: { since: 1, names: { f: { kind: "function", since: 1, params: sig(["a"], 1) } } } }, removed: {} }));
+    writeFileSync(join(dir, "src", "pkgset.ts"), "export const CORE_API = 1;\nexport const CORE_API_LEVEL = 61;\n");
+    writeFileSync(env.CORE_API_GENERATED, JSON.stringify({ ...generated(["a", "grow="]), failed: {} }));
+    git("init", "-q");
+    git("add", "core-api-surface.json", "src/pkgset.ts");
+    git("commit", "-q", "-m", "base");
+    writeFileSync(join(dir, "other.txt"), "x\n");
+    git("add", "other.txt");
+    git("commit", "-q", "-m", "an ordinary change");
+    const same = run("--verify-stamp");
+    check("CLI: --verify-stamp on an unchanged surface passes, verifying nothing", same.status === 0 && same.stdout.includes("unchanged"), same.stdout + same.stderr);
+    const add = run("--check");
+    check("CLI: --check reports an addition without failing", add.status === 0 && add.stdout.includes("recorded at level 62 after the merge"), add.stdout + add.stderr);
+    const st = run("--stamp");
+    check("CLI: --stamp records level 62 and sets CORE_API_LEVEL", st.status === 0 && readFileSync(join(dir, "src", "pkgset.ts"), "utf8").includes("CORE_API_LEVEL = 62;"), st.stdout + st.stderr);
+    git("commit", "-q", "-am", "stamp");
+    const ok1 = run("--verify-stamp");
+    check("CLI: the stamp passes --verify-stamp", ok1.status === 0 && ok1.stdout.includes("exactly the stamp"), ok1.stdout + ok1.stderr);
+    // (tampered: a since moved)
+    const rec = JSON.parse(readFileSync(join(dir, "core-api-surface.json"), "utf8"));
+    rec.modules.m.names.f.params[1].since = 1;
+    writeFileSync(join(dir, "core-api-surface.json"), JSON.stringify(rec).replace(/},"/g, '},\n"') + "\n");
+    git("commit", "-q", "-am", "tampered");
+    git("reset", "-q", "--soft", "HEAD~2");
+    git("commit", "-q", "-m", "a tampered stamp");
+    const bad = run("--verify-stamp");
+    check("CLI: a tampered stamp fails --verify-stamp", bad.status === 1 && bad.stderr.includes("isn't the stamp this build makes"), bad.stdout + bad.stderr);
+    // (a level jump: the file at 63)
+    git("reset", "-q", "--hard", "HEAD~1");
+    run("--stamp");
+    writeFileSync(join(dir, "src", "pkgset.ts"), "export const CORE_API = 1;\nexport const CORE_API_LEVEL = 63;\n");
+    git("commit", "-q", "-am", "jump");
+    const jump = run("--verify-stamp");
+    check("CLI: a CORE_API_LEVEL other than the parent's + 1 fails", jump.status === 1 && jump.stderr.includes("the stamp's level is 62"), jump.stdout + jump.stderr);
+    // (a track's master sync, Codex #6215 r1, 1: master stamped twice (62, then 63) while the track went on; the track
+    //  merges master in.  Its surface is master's, two levels past its first parent's: --verify-stamp passes it as a
+    //  master sync, by the same predicate as --pr-check; with its surface edited, or no master ref, it fails)
+    git("reset", "-q", "--hard", "HEAD~1");
+    git("checkout", "-q", "-B", "master");
+    git("checkout", "-q", "-B", "track", "HEAD~1");
+    writeFileSync(join(dir, "track.txt"), "t\n");
+    git("add", "track.txt");
+    git("commit", "-q", "-m", "track work");
+    git("checkout", "-q", "master");
+    run("--stamp");
+    git("commit", "-q", "-am", "master's stamp 62");
+    const r63 = JSON.parse(readFileSync(join(dir, "core-api-surface.json"), "utf8"));
+    r63.level = 63;
+    writeFileSync(join(dir, "core-api-surface.json"), JSON.stringify(r63) + "\n");
+    writeFileSync(join(dir, "src", "pkgset.ts"), "export const CORE_API = 1;\nexport const CORE_API_LEVEL = 63;\n");
+    git("commit", "-q", "-am", "master's stamp 63");
+    git("checkout", "-q", "track");
+    git("merge", "-q", "--no-ff", "--no-edit", "master");
+    const sync = spawnSync(process.execPath, [script, "--verify-stamp"], { cwd: dir, env: { ...env, CORE_API_MASTER_REF: "master" }, encoding: "utf8" });
+    check("CLI: a master sync two stamps ahead of its first parent passes --verify-stamp", sync.status === 0 && sync.stdout.includes("master sync"), sync.stdout + sync.stderr);
+    const noref = spawnSync(process.execPath, [script, "--verify-stamp"], { cwd: dir, env: { ...env, CORE_API_MASTER_REF: "no-such-ref" }, encoding: "utf8" });
+    check("CLI: the same sync with no master ref fails closed", noref.status === 1, noref.stdout + noref.stderr);
+    writeFileSync(join(dir, "src", "pkgset.ts"), "export const CORE_API = 2;\nexport const CORE_API_LEVEL = 63;\n");
+    git("commit", "-q", "-am", "edit");
+    git("reset", "-q", "--soft", "HEAD~1");
+    git("commit", "-q", "--amend", "--no-edit");
+    const edited = spawnSync(process.execPath, [script, "--verify-stamp"], { cwd: dir, env: { ...env, CORE_API_MASTER_REF: "master" }, encoding: "utf8" });
+    check("CLI: a sync whose pkgset.ts isn't master's fails --verify-stamp", edited.status === 1, edited.stdout + edited.stderr);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,0 +1,36 @@
+# Magma 2.18 Handbook examples Sagebrush's Magma mode matches exactly (ids only; the corpus is private):
+# scripts/magma-handbook-ratchet.py.  Rewritten with --write-expected after a reviewed fix.
+H1E2
+H1E3
+H1E6
+H1E7
+H1E12
+H1E16
+H2E2
+H2E3
+H2E8
+H3E4
+H3E8
+H9E3
+H9E8
+H9E11
+H9E12
+H9E13
+H10E1
+H10E3
+H15E1
+H18E4
+H18E5
+H18E6
+H20E3
+H21E4
+H27E1
+H39E1
+H56E3
+H57E17
+H61E11
+H67E9
+H68E57
+H68E58
+H71E9
+H103E13

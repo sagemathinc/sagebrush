@@ -1,5 +1,8 @@
 # sagebrush
 
+> **Early alpha, pre-launch:** Sagebrush is not yet security-hardened.
+> Don't store anything sensitive in it. See [SECURITY.md](https://github.com/sagemathinc/sagebrush/blob/master/SECURITY.md).
+
 Fast, certified engines for research mathematics, in Rust, for Python.
 Permissively licensed (MIT OR Apache-2.0): use them anywhere, in anything,
 from agents and notebooks to products. No C libraries; one abi3 wheel per
@@ -88,6 +91,27 @@ The notebook's code then runs on your computer, in its own Python, with your
 files and permissions, until you press Ctrl-C there, which ends the page's
 access. It needs [uv](https://docs.astral.sh/uv/). Safari can't connect to
 your computer: use Chrome, Edge or Firefox. On Windows, run it in WSL.
+
+### Your own Python's packages, or a real Jupyter kernel
+
+`uvx` runs sagebrush in a Python of its own, which has none of your packages.
+To run notebooks with the packages you already have (a lab machine, a CoCalc
+project, a conda environment), install sagebrush into that Python and run it
+from there:
+
+```
+python3 -m pip install --user sagebrush
+python3 -m sagebrush remote
+```
+
+With `--jupyter`, each notebook runs on a real Jupyter kernel of that computer
+instead: `python3 -m sagebrush remote --jupyter` uses the `python3` kernel, and
+`--jupyter sagemath` (or any name `jupyter kernelspec list` shows) another
+one. You get that kernel's packages, magics (`%matplotlib`, `!ls`) and
+display, as in Jupyter; widgets, JavaScript output and `input()` are not
+available. This Python needs `jupyter_client`. Sage cells on a Python kernel
+need sagebrush installed in that kernel's Python; a sagemath kernel takes them
+as written.
 
 ### Keep it running (Linux, systemd)
 

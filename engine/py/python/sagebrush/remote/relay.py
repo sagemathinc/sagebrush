@@ -63,6 +63,10 @@ key, this runner, this page's generation and its exact bytes, and can't be repla
     detached child (no page) is kept AGENT_GRACE_MS for that;
   - memory: the leg reads one message at most max(kernel frame, AGENT_FRAME) = 4 MiB less 2 KiB, and each message is
     checked against its own page's channel cap after the generation prefix; agent_child.py states the child's bounds.
+
+The host channel (`sagebrush remote --relay-fd N`, design remote-engine-over-channel d2, SEC R1 and R5): the same
+protocol, over a connected AF_UNIX stream socket the host daemon made (a socketpair) and handed down as fd N, instead
+of the WebSocket.  FdLeg states its framing; RelayRunner's message handling is the one above, unchanged.
 """
 
 import asyncio
@@ -75,6 +79,7 @@ import random
 import re
 import socket
 import ssl
+import stat
 import sys
 import time
 import urllib.parse
@@ -385,15 +390,26 @@ class Leg:
             self.abort("the relay isn't reading")
         return False
 
+    # ---- the transport's own: a message's framing (FdLeg has its own)
+    def overhead(self, n):
+        return 6 if n < 126 else 8 if n < 65536 else 14  # (a client frame's header and its mask)
+
+    def message_frame(self, data, binary):
+        return client_frame(0x2 if binary else 0x1, data)
+
     def fits(self, n, kind):
-        frame = n + (6 if n < 126 else 8 if n < 65536 else 14)
+        frame = n + self.overhead(n)
         return not self.closed and self._buffered() + frame <= (RELAY_LIMITS["outData"] if kind == "data" else RELAY_LIMITS["outTotal"])
 
+    def send_message(self, data, binary=False, kind="data"):
+        """One whole message (its bytes, a page's with their generation prefix), framed by this transport."""
+        return self.write(self.message_frame(bytes(data), binary), kind)
+
     def send_text(self, text, kind="data"):
-        return self.write(client_frame(0x1, text.encode("utf-8", "surrogatepass")), kind)
+        return self.send_message(text.encode("utf-8", "surrogatepass"), False, kind)
 
     def send_bytes(self, data, kind="data"):
-        return self.write(client_frame(0x2, bytes(data)), kind)
+        return self.send_message(data, True, kind)
 
     def close(self, code, reason=""):
         if self.closed:
@@ -532,6 +548,161 @@ class Leg:
             except UnicodeDecodeError:
                 return self.close(1007, "not UTF-8")
             self.on_text(text)
+
+
+# ---- the host channel's transport: `sagebrush remote --relay-fd N`
+#
+# The fd is one end of a connected AF_UNIX SOCK_STREAM socket (a socketpair the host daemon made; the fd is the trust:
+# no challenge, signature, enrollment, origin, TLS, proxy or HTTP upgrade on this path).  Both directions carry the
+# relay protocol's messages, each exactly as the WebSocket would carry it (controls, `<gen>\n`-prefixed application
+# messages), framed as:
+#
+#     a 4-byte big-endian unsigned word W, then exactly L = W & 0x7FFFFFFF bytes of payload.
+#     W's top bit (0x80000000) clear: a text message, L bytes of UTF-8.  This is every control, every kernel and
+#       terminal page message, and an engine page's control JSON.
+#     W's top bit set: a binary message, L bytes (an engine page's kernel stream, `<gen>\n` then the bytes; the
+#       WebSocket's binary opcode).  Only to a runner serving engine pages (none sends one otherwise).
+#     No other header, padding or trailer; messages follow each other back to back; no fragments, no masking, no
+#       close/ping frames (the relay protocol's own {"relay":"ping"} / {"relay":"pong"} keep the leg alive; the
+#       host must answer each ping with {"relay":"pong"} or the runner ends the leg after 2 unanswered, 30-45 s).
+#
+# The runner refuses (and closes the fd, ending the command) on: L = 0; L over the largest message it takes (its
+# largest channel's cap plus the 17-byte prefix: RELAY_LIMITS inbound / inboundAgents / inboundEngine, as the
+# WebSocket leg's 1009); a binary message to a runner without engine pages; text that isn't UTF-8.  Each page is then
+# held to its own channel's cap after the prefix, as on the relay.  What the runner sends obeys the same caps (the
+# page's channel cap, ENGINE_FRAME for engine pages).  There is no close status on the wire: the runner's reason goes
+# to its stderr, and either side ends the leg by closing its end.
+#
+# A lost leg leaves the kernels running, as on the relay (R1), but this leg can't be dialed again: when the fd closes
+# (EOF, an error, or a refusal above) the command ends, exit 0, every kernel stopped by the tree rule; the host
+# daemon starts it again.  The environment is the host's to scrub (R5: no fleet, lease or other keys, tokens or
+# secrets); on this path the runner reads no key file, enrollment, origin or proxy setting from it.
+FD_BINARY = 0x80000000
+
+
+class FdLeg(Leg):
+    """The leg over the host's inherited socket: Leg's gate and life, FdLeg's framing (above)."""
+
+    def overhead(self, n):
+        return 4
+
+    def message_frame(self, data, binary):
+        n = len(data)
+        if not 0 < n < FD_BINARY:
+            # (never: every message has a prefix or is a control, and the gate holds it far under 2^31)
+            raise ValueError("a message of %d bytes can't be framed" % n)
+        return (n | (FD_BINARY if binary else 0)).to_bytes(4, "big") + data
+
+    def close(self, code, reason=""):
+        """No close frame on this transport: the leg ends, the fd is closed (after what is already written)."""
+        if self.closed:
+            return
+        self.closed = True
+        self._end(code, reason)
+        try:
+            self.w.close()
+        except Exception:
+            pass
+
+    def feed(self, chunk):
+        if self.closed:
+            return
+        self.buf += chunk
+        while not self.closed and len(self.buf) >= 4:
+            word = int.from_bytes(self.buf[:4], "big")
+            binary, n = bool(word & FD_BINARY), word & (FD_BINARY - 1)
+            if n == 0:
+                return self.close(1002, "a zero-length message")
+            if n > self.inbound:
+                return self.close(1009, "message too big")
+            if binary and self.on_binary is None:
+                return self.close(1003, "text messages only")
+            if len(self.buf) < 4 + n:
+                return
+            payload = bytes(self.buf[4:4 + n])
+            del self.buf[:4 + n]
+            if binary:
+                self.on_binary(payload)
+                continue
+            try:
+                text = payload.decode("utf-8")
+            except UnicodeDecodeError:
+                return self.close(1007, "not UTF-8")
+            self.on_text(text)
+
+
+def close_other_fds(keep):
+    """Every inherited fd above 2 except keep closed (R1, R5: the runner holds only stdio and its relay fd); or
+    RuntimeError, and the runner doesn't start (fail closed).  An fd can outlive a sweep bounded by any limit (a parent
+    may lower RLIMIT_NOFILE, soft and hard, after opening it), so the process's own fd table is the authority: the fds
+    below keep go first (freeing a slot for the listing), then the table is listed (/proc/self/fd, else /dev/fd) and
+    each fd in it but stdio and keep closed, and listed again to prove only those remain.  If no table can be listed
+    (no /proc or /dev/fd, or EMFILE with every slot under a lowered limit held), nothing proves a high inherited fd is
+    gone, so the runner refuses to start (SEC B, the amended H1)."""
+    os.closerange(3, keep)
+
+    def listing():
+        for table in ("/proc/self/fd", "/dev/fd"):
+            try:
+                return [int(x) for x in os.listdir(table)]
+            except (OSError, ValueError):
+                continue
+        return None
+
+    listed = listing()
+    if listed is None:
+        raise RuntimeError("the process's fd table can't be listed, so an inherited fd might stay open")
+    for fd in listed:
+        if fd > 2 and fd != keep:
+            try:
+                os.close(fd)
+            except OSError:
+                pass  # (the listing's own fd, already gone)
+    left = listing()
+    if left is None:
+        raise RuntimeError("the process's fd table can't be listed, so an inherited fd might stay open")
+    # (the second listing holds one fd of its own while it reads: it is closed by the time it returns, so whatever is
+    #  still open now is one of the listed fds; any above 2 but keep is a leak)
+    still = [fd for fd in left if fd > 2 and fd != keep]
+    still = [fd for fd in still if _is_open(fd)]
+    if still:
+        raise RuntimeError("inherited fds still open after closing: %s" % ", ".join(map(str, sorted(still))))
+
+
+def _is_open(fd):
+    try:
+        os.fstat(fd)
+        return True
+    except OSError:
+        return False
+
+
+def take_relay_fd(n):
+    """fd n as a socket, if it is a connected AF_UNIX SOCK_STREAM socket, made non-inheritable; or ValueError."""
+    try:
+        st = os.fstat(n)
+    except OSError:
+        raise ValueError("fd %d isn't open" % n)
+    if not stat.S_ISSOCK(st.st_mode):
+        raise ValueError("fd %d isn't a socket" % n)
+    try:
+        s = socket.socket(fileno=n)
+    except OSError as e:
+        raise ValueError("fd %d isn't a usable socket (%s)" % (n, e))
+    try:
+        if s.family != socket.AF_UNIX or s.type != socket.SOCK_STREAM:
+            raise ValueError("fd %d isn't a Unix stream socket" % n)
+        if getattr(socket, "SO_ACCEPTCONN", None) is not None and s.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN):
+            raise ValueError("fd %d is a listening socket, not a connected one" % n)
+        try:
+            s.getpeername()
+        except OSError:
+            raise ValueError("fd %d isn't a connected socket" % n)
+        s.set_inheritable(False)
+    except BaseException:
+        s.detach()
+        raise
+    return s
 
 
 async def _in_thread(fn, *args, cleanup=None):
@@ -711,7 +882,7 @@ class RelayPage:
             # (this page's answers aren't leaving: this page ends, 1013; the leg and any next page go on)
             self.close(1013, "the page isn't reading its answers")
             return False
-        return self.leg.write(client_frame(0x1, data), kind)
+        return self.leg.send_message(data, False, kind)
 
     def send(self, obj):
         return self.send_text(json.dumps(obj, separators=(",", ":")), "data")
@@ -724,7 +895,7 @@ class RelayPage:
         if not self.leg.fits(len(frame), kind):
             self.close(1013, "the page isn't reading its answers")
             return False
-        return self.leg.write(client_frame(0x2, frame), kind)
+        return self.leg.send_message(frame, True, kind)
 
     def close(self, code, reason=""):
         """This page only: ended here, and {"relay":"close","gen":n} to the relay, which closes the page's leg and
@@ -857,7 +1028,8 @@ class RelayRunner:
         self.serve_terminals = terminals
         self.terms = None
         self.cwd = cwd
-        self.origin = check_origin(key.origin)
+        # (key None: the host channel (--relay-fd), with no key, origin or agent pages)
+        self.origin = check_origin(key.origin) if key is not None else None
         self.timers = timers or RealTimers()
         self.err = err or (lambda s: (sys.stderr.write(s), sys.stderr.flush()))
         self.post, self.rnd, self.sleep = post, rnd, sleep
@@ -868,6 +1040,7 @@ class RelayRunner:
         self.leg = None
         self.leg_ended = None
         self.end_code = None
+        self.end_reason = None
         self.fatal = None
         self.pings_unanswered = 0
         self.stopping = False
@@ -1372,7 +1545,7 @@ class RelayRunner:
             self.page_gone(p)
         self.pages.clear()
         self.page = None
-        self.end_code = code
+        self.end_code, self.end_reason = code, reason
         if code == 4403 and self.fatal is None:
             self.fatal = Fatal("this computer's enrollment was revoked: it no longer runs code for the account", 3)
         elif code == 4009 and self.fatal is None:
@@ -1401,12 +1574,13 @@ class RelayRunner:
             await self.sleep(IDLE_PASS_S)
             self.idle_pass()
 
-    async def run(self, stop):
-        """Dial, serve, dial again, until stop is set or a Fatal; returns the exit status."""
+    async def run(self, stop, sock=None):
+        """Dial, serve, dial again, until stop is set or a Fatal; returns the exit status.  With sock (--relay-fd):
+        serve that one leg, never dialed again, until it ends."""
         if self.engine is not None and self.idle_task is None:
             self.idle_task = asyncio.ensure_future(self.idle_loop())
         try:
-            return await self._run(stop)
+            return await (self._run(stop) if sock is None else self._run_fd(stop, sock))
         finally:
             if self.idle_task is not None:
                 self.idle_task.cancel()
@@ -1415,6 +1589,33 @@ class RelayRunner:
                 except BaseException:
                     pass
                 self.idle_task = None
+
+    async def _run_fd(self, stop, sock):
+        """The host channel's one leg (FdLeg): served until it ends or stop is set; 0, or a Fatal's code (revoked)."""
+        self.leg_ended = asyncio.get_running_loop().create_future()
+        self.pings_unanswered = 0
+        self.last_gen, self.page, self.pages = 0, None, {}
+        sock.setblocking(False)
+        reader, writer = await asyncio.open_unix_connection(sock=sock)
+        self.leg = FdLeg(reader, writer, self.on_text, self.on_end, inbound=self.inbound_limit(),
+                         on_binary=self.on_binary if self.engine is not None else None).start()
+        self.stats["legs"] += 1
+        self.err("Serving pages over the host's connection.\n")
+        ping = asyncio.ensure_future(self.pinger(self.leg))
+        stopping = asyncio.ensure_future(stop.wait())
+        await asyncio.wait([self.leg_ended, stopping], return_when=asyncio.FIRST_COMPLETED)
+        ping.cancel()
+        stopping.cancel()
+        if not self.leg.closed:
+            self.leg.close(1001, "the runner stopped")
+        if self.fatal is not None:
+            self.err("Stopped: %s.\n" % self.fatal)
+            return self.fatal.code
+        if not stop.is_set():
+            # (no dialing again on this path: the command ends, its kernels stopped; the host starts it again)
+            self.err("The host's connection ended (%s%s); stopping.\n"
+                     % (self.end_code, ": %s" % self.end_reason if self.end_reason else ""))
+        return 0
 
     async def _run(self, stop):
         attempt = 0
@@ -1504,9 +1705,15 @@ async def finish_agent_starts(runner, wait_s=None):
     return pending
 
 
-async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, builtin_agent=False):
-    """`sagebrush remote`: until Ctrl-C or SIGTERM (close 1001, the kernels' groups stopped: R8), or a Fatal."""
-    runner = RelayRunner(key, err=err, cwd=cwd, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin_agent)
+async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, builtin_agent=False, sock=None, jupyter=None):
+    """`sagebrush remote`: until Ctrl-C or SIGTERM (close 1001, the kernels' groups stopped: R8), or a Fatal; with sock
+    (--relay-fd, key None), until that leg ends too.  jupyter: a kernelspec's name, whose Jupyter kernel each notebook
+    gets (jupyter_child.py) instead of the runner's own Python (child.py)."""
+    port = None
+    if jupyter is not None:
+        from sagebrush.remote.gateway import ChildPort
+        port = ChildPort(cwd, module="sagebrush.remote.jupyter_child", args=["--kernel", jupyter])
+    runner = RelayRunner(key, err=err, cwd=cwd, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin_agent, port=port)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     import signal
@@ -1516,7 +1723,7 @@ async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, buil
         except (NotImplementedError, RuntimeError):
             pass
     try:
-        code = await runner.run(stop)
+        code = await runner.run(stop, sock)
     finally:
         runner.stop_agent("the runner stopped")
         if runner.engine is not None:
@@ -1536,7 +1743,18 @@ async def run_relay(key, err=None, cwd=None, agents=False, agent_cmds=None, buil
     return code
 
 
-USAGE = """usage: sagebrush remote [--serve-agents --agent-cmd COMMAND | --serve-agents --agent NAME=COMMAND ...]
+USAGE = """usage: sagebrush remote [--jupyter [KERNEL]] [--serve-agents --agent-cmd COMMAND | --serve-agents --agent NAME=COMMAND ...]
+       sagebrush remote --relay-fd N
+
+  --jupyter [KERNEL]   each notebook runs on a real Jupyter kernel of this computer: the kernelspec KERNEL (python3
+                       when not given; `jupyter kernelspec list` shows the names), with its own packages, magics
+                       (%matplotlib, !ls) and display, instead of this Python with the Sagebrush engine.  This Python
+                       needs jupyter_client.  Sage mode on a Python kernel needs sagebrush installed in its Python
+                       too; a sagemath kernel takes Sage cells as written.
+
+  --relay-fd N         the host daemon's runner: serve kernel and terminal pages over fd N, a connected Unix stream
+                       socket it passed down, instead of the cloud relay (no key, enrollment, origin or agents; it
+                       takes no other option).  The command ends when that socket closes.
 
   --serve-agents       also serve agent pages: the person's own agent, chatting beside their notebooks.  The agent
                        runs as you, in the folder this command was started in, and can change files there.
@@ -1588,16 +1806,99 @@ def parse_args(argv):
     return agents, agent_kinds(kinds)
 
 
+_KERNEL_NAME = re.compile(r"^(?!\.\.?$)[A-Za-z0-9_.][A-Za-z0-9._-]{0,63}$")
+
+
+def take_jupyter(argv):
+    """(argv without --jupyter [KERNEL], the kernel's name or None), or raises ValueError.  KERNEL is the next
+    argument when it isn't an option; a kernelspec's name is letters, digits, ., _ and -."""
+    rest, name, i = [], None, 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--jupyter" or a.startswith("--jupyter="):
+            if name is not None:
+                raise ValueError("--jupyter is given twice")
+            if a.startswith("--jupyter="):
+                name = a[len("--jupyter="):]
+            elif i + 1 < len(argv) and not argv[i + 1].startswith("-"):
+                name = argv[i + 1]
+                i += 1
+            else:
+                name = "python3"
+            if not _KERNEL_NAME.match(name):
+                raise ValueError("--jupyter takes a kernelspec's name (letters, digits, ., _ and -): %r" % name)
+        else:
+            rest.append(a)
+        i += 1
+    return rest, name
+
+
+def is_relay_fd(argv):
+    return any(a == "--relay-fd" or a.startswith("--relay-fd=") for a in argv)
+
+
+def main_fd(argv):
+    """`sagebrush remote --relay-fd N`: the host channel's runner (see FdLeg).  Only that option: never with an origin,
+    enrollment, key, loopback, port or agent option.  Every other inherited fd above 2 is closed first; then fd N must
+    be a connected Unix stream socket.  Reads no key file and no key from the environment."""
+    if len(argv) == 2 and argv[0] == "--relay-fd":
+        n = argv[1]
+    elif len(argv) == 1 and argv[0].startswith("--relay-fd="):
+        n = argv[0][len("--relay-fd="):]
+    else:
+        sys.stderr.write("sagebrush remote: --relay-fd N takes no other option (no origin, login, key, loopback, port "
+                         "or agents): %s\n" % " ".join(argv))
+        return 2
+    # (at most 10 significant digits before int(): no long-integer parse, and nothing above 2**31 - 1, an fd's
+    # ceiling; leading zeros don't count, so 0003 is fd 3)
+    if not (n.isascii() and n.isdigit() and len(n.lstrip("0")) <= 10) or not 3 <= int(n.lstrip("0") or "0") <= 2**31 - 1:
+        sys.stderr.write("sagebrush remote: --relay-fd takes a file descriptor number, 3 to 2147483647\n")
+        return 2
+    if os.name == "nt":
+        sys.stderr.write("sagebrush remote: --relay-fd is not on Windows\n")
+        return 2
+    n = int(n.lstrip("0"))
+    try:
+        close_other_fds(n)
+    except RuntimeError as e:
+        sys.stderr.write("sagebrush remote: --relay-fd refused: %s\n" % e)
+        return 2
+    try:
+        sock = take_relay_fd(n)
+    except ValueError as e:
+        sys.stderr.write("sagebrush remote: --relay-fd refused: %s\n" % e)
+        return 2
+    return asyncio.run(run_relay(None, sock=sock))
+
+
 def main(argv):
     """`sagebrush remote`: enroll first if this computer isn't, then serve its account's pages through the relay."""
     if argv and argv[0] in ("-h", "--help"):
         sys.stdout.write(USAGE)
         return 0
+    if is_relay_fd(argv):
+        return main_fd(argv)
     try:
+        argv, jupyter = take_jupyter(argv)
         agents, agent_cmds = parse_args(argv)
     except ValueError as e:
         sys.stderr.write("sagebrush remote: %s\n%s" % (e, USAGE))
         return 2
+    if jupyter is not None:
+        # (first, before an enrollment that may wait for an approval, as the agent's preflight: a missing
+        # jupyter_client or kernelspec, with its fix)
+        try:
+            from jupyter_client.kernelspec import KernelSpecManager, NoSuchKernel
+        except ImportError:
+            sys.stderr.write("sagebrush remote: --jupyter needs jupyter_client in this Python (%s)\n  To fix it: %s -m pip "
+                             "install jupyter_client\n" % (sys.executable, sys.executable))
+            return 2
+        try:
+            KernelSpecManager().get_kernel_spec(jupyter)
+        except NoSuchKernel:
+            sys.stderr.write("sagebrush remote: no Jupyter kernel named %r here (`jupyter kernelspec list` shows the "
+                             "names)\n" % jupyter)
+            return 2
     # (first, before an enrollment that may wait for an approval: what the agent will need here, and the built-in
     # agent itself, so a person sees a missing Claude Code before they go and approve this computer)
     builtin = agents and not agent_cmds
@@ -1633,4 +1934,4 @@ def main(argv):
     except EnrollError as e:
         sys.stderr.write("sagebrush remote: the key file's origin: %s\n" % e)
         return 1
-    return asyncio.run(run_relay(key, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin))
+    return asyncio.run(run_relay(key, agents=agents, agent_cmds=agent_cmds, builtin_agent=builtin, jupyter=jupyter))

@@ -1,0 +1,7 @@
+{
+ "engine/sym/src/api.rs :: mp_calls :: Kind::Fun(f, _) if matches!(f, Fun::User(_) | Fun::Deriv(..) | Fun::Integral | Fun::Limit) => false, #0": {
+  "class": "none",
+  "owner": "symbolic engine",
+  "reason": "a match on the symbolic Limit function's name (calls of symbolic functions keep their RealField arguments unevaluated); refuses nothing"
+ }
+}

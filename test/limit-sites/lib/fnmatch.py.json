@@ -1,0 +1,12 @@
+{
+ "lib/fnmatch.py ::  :: @functools.lru_cache(maxsize=32768, typed=True) #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython 3.14's fnmatch, copied unchanged: the size of its compiled-pattern cache; every pattern still compiles, not a cap"
+ },
+ "lib/fnmatch.py ::  :: _re_escape = functools.lru_cache(maxsize=512)(re.escape) #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython 3.14's fnmatch, copied unchanged: a cache's size, not a cap"
+ }
+}

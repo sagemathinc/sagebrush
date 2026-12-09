@@ -6,11 +6,14 @@
 //   /api/fleet/v1/{fleet,chain,hosts,hosts/<id>/grants}   the person's own fleet (person.ts; the reads scope r4)
 //   POST /api/fleet/v1/host/pair[/result], /api/fleet/v1/pairings/{lookup,approve}   host pairing (pairing.ts; the
 //                                    pairing service note d3)
+//   PUT  /api/fleet/v1/host/candidates             a host's own signed candidate list; GET ?host=<id>: a fleet peer's
+//                                    (core candidates-service.mjs; fleet reachability r2.2 §9 #2)
+//   POST /api/fleet/v1/host/revoke   a host revokes its own pairing (core host-revoke-service.mjs; a GPU machine's stop)
 //
 // The handler holds every rule; this file supplies its ctx: the Worker's clock, the body read with a cap and a
 // deadline, the scheme and the source address, the D1 store (store.ts) and the lease key. It logs nothing.
 import { fleetCore } from "../../workspace/fleet/install.ts";
-import { LEASE_ISSUE_DEADLINE_MS, bucket, chainEntries, chainPage, grantRead, grantedAgentCount, hostGen, hostRow, issueLease, peekBucket, sourceOf, spendRequestNonce, type D1 } from "./store.ts";
+import { LEASE_ISSUE_DEADLINE_MS, bucket, candidatesRow, chainEntries, chainPage, grantRead, grantedAgentCount, hostCertBytes, hostGen, hostRow, issueLease, peekBucket, putCandidates, expireQuietHosts, revokeHostSelf, sourceOf, spendRequestNonce, type D1 } from "./store.ts";
 import { handlePerson, type PersonDeps } from "./person.ts";
 import { handlePairing, type PairingHooks } from "./pairing.ts";
 import type { ShareEnv } from "../share/server.ts";
@@ -28,6 +31,10 @@ export interface FleetEnv extends ShareEnv {
 const LEASE_ROUTE = "/api/fleet/v1/host/lease";
 const CHAIN_ROUTE = "/api/fleet/v1/host/chain";
 const GRANT_ROUTE = "/api/fleet/v1/host/grant";
+const CANDIDATES_ROUTE = "/api/fleet/v1/host/candidates";
+const HOST_REVOKE_ROUTE = "/api/fleet/v1/host/revoke";
+/** A self-revoke's body is read within this long (ms): a few hundred bytes at most. */
+const REVOKE_MS = 10_000;
 
 /** The body, at most `max` + 1 bytes and within `ms`: null past either bound (the handler then refuses it). */
 async function readBody(req: Request, max: number, ms: number): Promise<Uint8Array | null> {
@@ -64,6 +71,8 @@ export interface FleetHooks {
   issueDeadlineMs?: number;
   /** runs before the handler's chain read (test-entry.ts only: a stall well before the batch) */
   beforeChain?: () => Promise<void>;
+  /** runs immediately before the liveness sweep (test-entry.ts only: a sweep whose store fails) */
+  beforeSweep?: () => Promise<void>;
   /** the pairing routes' seams (pairing.ts) */
   pairing?: PairingHooks;
 }
@@ -74,18 +83,27 @@ export interface FleetHooks {
  */
 export async function handleFleet(req: Request, env: FleetEnv, hooks: FleetHooks = {}, person?: PersonDeps): Promise<Response | null> {
   const url = new URL(req.url);
+  // (the request's arrival, before anything else, the sweep included: the lease batch must sample its `now` within
+  //  LEASE_ISSUE_DEADLINE_MS of it, which is what lets the nonce floor bound a stalled copy, #2539 SEC hold)
+  const arrived = Date.now();
+  // (the gpu-course liveness expiry, store.ts expireQuietHosts, before ANY fleet route reads a host's revocation: every
+  //  reader of FLEET_DB is behind this function, so none answers from state older than this request. A store fault in
+  //  the sweep answers 503, never the route's answer from state the sweep couldn't bring up to date.)
+  if (url.pathname.startsWith("/api/fleet/") && env.FLEET_DB) {
+    try { if (hooks.beforeSweep) await hooks.beforeSweep(); await expireQuietHosts(env.FLEET_DB, Date.now()); } catch { return bare(503); }
+  }
   const mine = await handlePerson(req, url, env, fleetCore, person);
   if (mine) return mine;
   const pairing = await handlePairing(req, url, env, fleetCore, person, hooks.pairing);
   if (pairing) return pairing;
   if (url.pathname === CHAIN_ROUTE) return chainRead(req, url, env);
   if (url.pathname === GRANT_ROUTE) return grantReadRoute(req, url, env);
+  if (url.pathname === CANDIDATES_ROUTE) return candidatesRoute(req, url, env);
+  if (url.pathname === HOST_REVOKE_ROUTE) return hostRevokeRoute(req, url, env);
   if (url.pathname !== LEASE_ROUTE) return null;
   const db = env.FLEET_DB;
   if (!db || !env.FLEET_AUD || !env.LEASE_KEY_ID || !env.LEASE_KEY_SEED) return bare(503);
-  // (the request's arrival, before the handler checks its at_ms: the batch must sample its `now` within
-  // LEASE_ISSUE_DEADLINE_MS of it, which is what lets the nonce floor bound a stalled copy, #2539 SEC hold)
-  const arrived = Date.now();
+  // (`arrived`, sampled at the top: the sweep's time counts against the issue deadline too)
   const core = fleetCore();
   const body = await readBody(req, core.LEASE_BODY_MAX, 10_000);
   if (body === null) return bare(408);
@@ -200,3 +218,97 @@ async function grantReadRoute(req: Request, url: URL, env: FleetEnv): Promise<Re
   return new Response(r.body.length ? r.body : null, { status: r.status, headers: r.headers });
 }
 
+
+const utf8 = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * POST /api/fleet/v1/host/revoke: a host revokes its own pairing (core host-revoke-service.mjs) over FLEET_DB. The
+ * body is read with a cap of REVOKE_BODY_MAX. Its nonces are the chain read's own store, as the other host routes'.
+ * The write is store.ts revokeHostSelf: one batch, conditioned on the key that authenticated (a host id's keys never
+ * change), with the receipt of migration 0018.
+ */
+async function hostRevokeRoute(req: Request, url: URL, env: FleetEnv): Promise<Response> {
+  const db = env.FLEET_DB;
+  if (!db || !env.FLEET_AUD) return bare(503);
+  const core = fleetCore();
+  const body = await readBody(req, core.REVOKE_BODY_MAX, REVOKE_MS);
+  if (body === null) return bare(408);
+  const ctx = {
+    aud: env.FLEET_AUD,
+    get now() { return Date.now(); },
+    host: async (h: string) => {
+      const r = await hostRow(db, h);
+      return r && { fleet: r.fleet, sign_key: core.unb64(r.sign_key, 32), revoked: r.revoked === 1 };
+    },
+    currentGen: (fleet: string, host: string) => hostGen(db, fleet, host),
+    bucket: (key: string, limit: number, windowMs: number) => bucket(db, key, limit, windowMs, Date.now(), core.newId()),
+    peek: (key: string, limit: number, windowMs: number) => peekBucket(db, key, limit, windowMs, Date.now()),
+    nonces: { spend: (d: { fleet: string; host: string; nonce: string; now: number }) => spendRequestNonce(db, d, core.CHAIN_NONCE_KEEP_MS) },
+    // (the key's own bytes, copied from whatever the handler passes, then compared as the row's base64url text)
+    revokeHost: (d: { fleet: string; host: string; sign_key: Uint8Array; gen: number }) =>
+      revokeHostSelf(db, { fleet: d.fleet, host: d.host, sign_key: core.b64(Uint8Array.from(d.sign_key)), gen: d.gen, at_ms: Date.now() }),
+  };
+  const q = {
+    method: req.method,
+    // (the request's own target, exactly: rebuilt from pathname + search, a bare "?" would vanish and pass the core's exact check)
+    target: req.url.slice(url.origin.length),
+    scheme: url.protocol === "https:" ? "https" : url.protocol.replace(/:$/, ""),
+    source: sourceOf(req.headers.get("cf-connecting-ip")),
+    header: req.headers.get("sagebrush-sig"),
+    body,
+  };
+  const r = await core.handleHostRevoke(q, ctx);
+  return new Response(r.body.length ? r.body : null, { status: r.status, headers: r.headers });
+}
+
+/**
+ * PUT /api/fleet/v1/host/candidates and GET ?host=<id>: the core's handlers over FLEET_DB. A PUT's body is read with a
+ * cap of the list's bound (HOST_CANDIDATES_MAX) and a GET's with 0. Its nonces are the chain read's own store, as the
+ * grant read's are. The list is stored as its exact text (the core verified it, so it is canonical UTF-8).
+ */
+async function candidatesRoute(req: Request, url: URL, env: FleetEnv): Promise<Response> {
+  const db = env.FLEET_DB;
+  if (!db || !env.FLEET_AUD) return bare(503);
+  const core = fleetCore();
+  const aud = env.FLEET_AUD;
+  const put = req.method === "PUT";
+  const body = await readBody(req, put ? core.HOST_CANDIDATES_MAX : 0, core.CANDIDATES_MS);
+  if (body === null) return bare(408);
+  const ctx = {
+    aud,
+    // (the Worker's own clock, read by the handler once)
+    get now() { return Date.now(); },
+    host: async (h: string) => {
+      const r = await hostRow(db, h);
+      return r && { fleet: r.fleet, sign_key: core.unb64(r.sign_key, 32), revoked: r.revoked === 1 };
+    },
+    currentGen: (fleet: string, host: string) => hostGen(db, fleet, host),
+    bucket: (key: string, limit: number, windowMs: number) => bucket(db, key, limit, windowMs, Date.now(), core.newId()),
+    peek: (key: string, limit: number, windowMs: number) => peekBucket(db, key, limit, windowMs, Date.now()),
+    nonces: { spend: (d: { fleet: string; host: string; nonce: string; now: number }) => spendRequestNonce(db, d, core.CHAIN_NONCE_KEEP_MS) },
+    hostCert: async (fleet: string, host: string) => { const b = await hostCertBytes(db, fleet, host); return b === null ? null : core.enc(b); },
+    chain: async (fleet: string) => {
+      const entries = await chainEntries(db, fleet);
+      if (entries.length === 0) return null;
+      return core.replayChain(entries.map((e) => core.enc(e)), { aud, fleet });
+    },
+    candidates: {
+      get: async (fleet: string, host: string) => {
+        const r = await candidatesRow(db, fleet, host);
+        return r && { cert: r.cert, rev: r.rev, bytes: core.enc(r.bytes), not_after_ms: r.not_after_ms };
+      },
+      put: (d: { fleet: string; host: string; cert: string; rev: number; bytes: Uint8Array; not_after_ms: number }) =>
+        putCandidates(db, { fleet: d.fleet, host: d.host, cert: d.cert, rev: d.rev, bytes: utf8.decode(d.bytes), not_after_ms: d.not_after_ms }),
+    },
+  };
+  const q = {
+    method: req.method,
+    target: url.pathname + url.search,
+    scheme: url.protocol === "https:" ? "https" : url.protocol.replace(/:$/, ""),
+    source: sourceOf(req.headers.get("cf-connecting-ip")),
+    header: req.headers.get("sagebrush-sig"),
+    body,
+  };
+  const r = put ? await core.handleCandidatesPut(q, ctx) : await core.handleCandidatesGet(q, ctx);
+  return new Response(r.body.length ? r.body : null, { status: r.status, headers: r.headers });
+}

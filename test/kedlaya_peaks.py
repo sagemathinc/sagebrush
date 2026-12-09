@@ -6,7 +6,9 @@
 #             most its ledger term, and dropping any one term (a mutant)
 #             fails its own check; the phase lifetimes, by gc identity
 #   layouts   the object sizes against sys.getsizeof at each layout step
-# sys.argv[2] == "full": the whole case list (a long run, for the record).
+# sys.argv[2] == "full": the whole case list (a long run, for the record);
+# "sample": FAST's quickest case alone, p = 5 to precision 50 (the check
+# outside the long tier, which runs FAST).
 import gc
 import os
 import sys
@@ -204,7 +206,7 @@ FAST = [(101, 2), (5, 50), (97, 3)]
 FULL = [(101, 2), (199, 2), (401, 2), (797, 2), (5, 50), (5, 100), (5, 200), (5, 400), (97, 10)]
 what = sys.argv[1]
 if what == "peaks":
-    peaks(FULL if sys.argv[2:] == ["full"] else FAST)
+    peaks(FULL if sys.argv[2:] == ["full"] else FAST[1:2] if sys.argv[2:] == ["sample"] else FAST)
 elif what == "terms":
     terms()
 elif what == "layouts":

@@ -1,0 +1,323 @@
+{
+  "chapter": 11,
+  "source": "https://docs.python.org/3.14/tutorial/stdlib2.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "11.001",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#output-formatting",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import reprlib",
+        "reprlib.repr(set('supercalifragilisticexpialidocious'))"
+      ],
+      "reference": {
+        "stdout": "\"{'a', 'c', 'd', 'e', 'f', 'g', ...}\"\n",
+        "stderr": ""
+      },
+      "compare": "reprlib-set",
+      "variation": "Set iteration order is unspecified."
+    },
+    {
+      "id": "11.002",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#output-formatting",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import pprint",
+        "t = [[[['black', 'cyan'], 'white', ['green', 'red']], [['magenta',\n    'yellow'], 'blue']]]\n",
+        "pprint.pprint(t, width=30)"
+      ],
+      "reference": {
+        "stdout": "[[[['black', 'cyan'],\n   'white',\n   ['green', 'red']],\n  [['magenta', 'yellow'],\n   'blue']]]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "11.003",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#output-formatting",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import textwrap",
+        "doc = \"\"\"The wrap() method is just like fill() except that it returns\na list of strings instead of one big string with newlines to separate\nthe wrapped lines.\"\"\"\n",
+        "print(textwrap.fill(doc, width=40))"
+      ],
+      "reference": {
+        "stdout": "The wrap() method is just like fill()\nexcept that it returns a list of strings\ninstead of one big string with newlines\nto separate the wrapped lines.\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "11.004",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#output-formatting",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import locale",
+        "locale.setlocale(locale.LC_ALL, 'English_United States.1252')",
+        "conv = locale.localeconv()          # get a mapping of conventions",
+        "x = 1234567.8",
+        "locale.format_string(\"%d\", x, grouping=True)",
+        "locale.format_string(\"%s%.*f\", (conv['currency_symbol'],\n                     conv['frac_digits'], x), grouping=True)"
+      ],
+      "reference": null,
+      "skip": "Requires a Windows locale."
+    },
+    {
+      "id": "11.005",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#templating",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "from string import Template",
+        "t = Template('${village}folk send $$10 to $cause.')",
+        "t.substitute(village='Nottingham', cause='the ditch fund')"
+      ],
+      "reference": {
+        "stdout": "'Nottinghamfolk send $10 to the ditch fund.'\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "11.006",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#templating",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "t = Template('Return the $item to $owner.')",
+        "d = dict(item='unladen swallow')",
+        "t.substitute(d)",
+        "t.safe_substitute(d)"
+      ],
+      "reference": {
+        "stdout": "'Return the unladen swallow to $owner.'\n",
+        "stderr": "KeyError: 'owner'\n"
+      },
+      "setup": "from string import Template"
+    },
+    {
+      "id": "11.007",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#templating",
+      "language": "python3",
+      "mode": "repl-stdin",
+      "input": [
+        "import time, os.path",
+        "photofiles = ['img_1074.jpg', 'img_1076.jpg', 'img_1077.jpg']",
+        "class BatchRename(Template):\n    delimiter = '%'\n",
+        "fmt = input('Enter rename style (%d-date %n-seqnum %f-format):  ')",
+        "t = BatchRename(fmt)",
+        "date = time.strftime('%d%b%y')",
+        "for i, filename in enumerate(photofiles):\n    base, ext = os.path.splitext(filename)\n    newname = t.substitute(d=date, n=i, f=ext)\n    print('{0} --> {1}'.format(filename, newname))"
+      ],
+      "reference": {
+        "status": 0,
+        "stdout": "Enter rename style (%d-date %n-seqnum %f-format):  img_1074.jpg --> Ashley_0.jpg\nimg_1076.jpg --> Ashley_1.jpg\nimg_1077.jpg --> Ashley_2.jpg\n",
+        "stderr": ""
+      },
+      "setup": "from string import Template",
+      "stdin": "Ashley_%n%f\n"
+    },
+    {
+      "id": "11.008",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#working-with-binary-data-record-layouts",
+      "language": "python3",
+      "mode": "script",
+      "input": "import struct\n\nwith open('myfile.zip', 'rb') as f:\n    data = f.read()\n\nstart = 0\nfor i in range(3):                      # show the first 3 file headers\n    start += 14\n    fields = struct.unpack('<IIIHH', data[start:start+16])\n    crc32, comp_size, uncomp_size, filenamesize, extra_size = fields\n\n    start += 16\n    filename = data[start:start+filenamesize]\n    start += filenamesize\n    extra = data[start:start+extra_size]\n    print(filename, hex(crc32), comp_size, uncomp_size)\n\n    start += extra_size + comp_size     # skip to the next header",
+      "reference": {
+        "status": 0,
+        "stdout": "b'a.txt' 0x19a2b7f6 6 6\nb'b.txt' 0x9f36c558 6 6\nb'c.txt' 0x546a16fd 6 6\n",
+        "stderr": ""
+      },
+      "zip_fixture": true
+    },
+    {
+      "id": "11.009",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#multi-threading",
+      "language": "python3",
+      "mode": "script",
+      "input": "import threading, zipfile\n\nclass AsyncZip(threading.Thread):\n    def __init__(self, infile, outfile):\n        super().__init__()\n        self.infile = infile\n        self.outfile = outfile\n\n    def run(self):\n        with zipfile.ZipFile(self.outfile, 'w', zipfile.ZIP_DEFLATED) as f:\n            f.write(self.infile)\n        print('Finished background zip of:', self.infile)\n\nbackground = AsyncZip('mydata.txt', 'myarchive.zip')\nbackground.start()\nprint('The main program continues to run in foreground.')\n\nbackground.join()    # Wait for the background task to finish\nprint('Main program waited until background was done.')",
+      "reference": {
+        "status": 0,
+        "stdout": "Finished background zip of: mydata.txt\nThe main program continues to run in foreground.\nMain program waited until background was done.\n",
+        "stderr": "",
+        "written": {
+          "myarchive.zip": {
+            "kind": "binary"
+          }
+        }
+      },
+      "compare": "thread-order",
+      "variation": "Thread scheduling can change the order of the first two lines.",
+      "files": {
+        "mydata.txt": "Example text.\n"
+      }
+    },
+    {
+      "id": "11.010",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#logging",
+      "language": "python3",
+      "mode": "script",
+      "input": "import logging\nlogging.debug('Debugging information')\nlogging.info('Informational message')\nlogging.warning('Warning:config file %s not found', 'server.conf')\nlogging.error('Error occurred')\nlogging.critical('Critical error -- shutting down')",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": "WARNING:root:Warning:config file server.conf not found\nERROR:root:Error occurred\nCRITICAL:root:Critical error -- shutting down\n"
+      }
+    },
+    {
+      "id": "11.011",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#logging",
+      "language": "none",
+      "mode": "display",
+      "input": null,
+      "reference": null,
+      "output_of": "11.010"
+    },
+    {
+      "id": "11.012",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#weak-references",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import weakref, gc",
+        "class A:\n    def __init__(self, value):\n        self.value = value\n    def __repr__(self):\n        return str(self.value)\n",
+        "a = A(10)                   # create a reference",
+        "d = weakref.WeakValueDictionary()",
+        "d['primary'] = a            # does not create a reference",
+        "d['primary']                # fetch the object if it is still alive",
+        "del a                       # remove the one reference",
+        "gc.collect()                # run garbage collection right away",
+        "d['primary']                # entry was automatically removed"
+      ],
+      "reference": {
+        "stdout": "10\n0\n",
+        "stderr": "KeyError: 'primary'\n"
+      },
+      "compare": "gc-count",
+      "variation": "The number of objects collected varies with garbage collection."
+    },
+    {
+      "id": "11.013",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#tools-for-working-with-lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "from array import array",
+        "a = array('H', [4000, 10, 700, 22222])",
+        "sum(a)",
+        "a[1:3]"
+      ],
+      "reference": {
+        "stdout": "26932\narray('H', [10, 700])\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "11.014",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#tools-for-working-with-lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "from collections import deque",
+        "d = deque([\"task1\", \"task2\", \"task3\"])",
+        "d.append(\"task4\")",
+        "print(\"Handling\", d.popleft())"
+      ],
+      "reference": {
+        "stdout": "Handling task1\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "11.015",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#tools-for-working-with-lists",
+      "language": "python3",
+      "mode": "script",
+      "input": "unsearched = deque([starting_node])\ndef breadth_first_search(unsearched):\n    node = unsearched.popleft()\n    for m in gen_moves(node):\n        if is_goal(m):\n            return m\n        unsearched.append(m)",
+      "reference": null,
+      "skip": "Illustrative algorithm fragment with unspecified graph and visit implementation."
+    },
+    {
+      "id": "11.016",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#tools-for-working-with-lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "import bisect",
+        "scores = [(100, 'perl'), (200, 'tcl'), (400, 'lua'), (500, 'python')]",
+        "bisect.insort(scores, (300, 'ruby'))",
+        "scores"
+      ],
+      "reference": {
+        "stdout": "[(100, 'perl'), (200, 'tcl'), (300, 'ruby'), (400, 'lua'), (500, 'python')]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "11.017",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#tools-for-working-with-lists",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "from heapq import heapify, heappop, heappush",
+        "data = [1, 3, 5, 7, 9, 2, 4, 6, 8, 0]",
+        "heapify(data)                      # rearrange the list into heap order",
+        "heappush(data, -5)                 # add a new entry",
+        "[heappop(data) for i in range(3)]  # fetch the three smallest entries"
+      ],
+      "reference": {
+        "stdout": "[-5, 0, 1]\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "11.018",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#decimal-floating-point-arithmetic",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "from decimal import *",
+        "round(Decimal('0.70') * Decimal('1.05'), 2)",
+        "round(.70 * 1.05, 2)"
+      ],
+      "reference": {
+        "stdout": "Decimal('0.74')\n0.73\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "11.019",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#decimal-floating-point-arithmetic",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "Decimal('1.00') % Decimal('.10')",
+        "1.00 % 0.10",
+        "sum([Decimal('0.1')]*10) == Decimal('1.0')",
+        "0.1 + 0.1 + 0.1 + 0.1 + 0.1 + 0.1 + 0.1 + 0.1 + 0.1 + 0.1 == 1.0"
+      ],
+      "reference": {
+        "stdout": "Decimal('0.00')\n0.09999999999999995\nTrue\nFalse\n",
+        "stderr": ""
+      },
+      "setup": "from decimal import *"
+    },
+    {
+      "id": "11.020",
+      "source": "https://docs.python.org/3.14/tutorial/stdlib2.html#decimal-floating-point-arithmetic",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "getcontext().prec = 36",
+        "Decimal(1) / Decimal(7)"
+      ],
+      "reference": {
+        "stdout": "Decimal('0.142857142857142857142857142857142857')\n",
+        "stderr": ""
+      },
+      "setup": "from decimal import *"
+    }
+  ]
+}
