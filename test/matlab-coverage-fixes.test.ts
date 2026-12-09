@@ -726,3 +726,29 @@ test("sortrows: NaN rows as sort places NaN, complex columns, descending ties, t
     "1.0000 + 1.0000i",
   ], out.join("\n"));
 });
+
+test("complex median's sort passes are one-dimensional (argsort's radix path), at 128 values (Codex round 2 on #6671)", () => {
+  // (np.argsort recorded: every pass over a 1-D key, none over the 2-D slices; the median as documented)
+  const d = mkdtempSync(join(tmpdir(), "sb-csort-"));
+  try {
+    const py = join(d, "csort.py");
+    require("node:fs").writeFileSync(py, [
+      "import numpy as np, _matlab",
+      "dims = []",
+      "orig = np.argsort",
+      "def rec(a, *args, **kw):",
+      "    dims.append(np.asarray(a).ndim)",
+      "    return orig(a, *args, **kw)",
+      "np.argsort = rec",
+      "try:",
+      "    m = _matlab.median_(np.ascontiguousarray((np.arange(1.0, 129.0) + 1j * np.arange(128.0, 0.0, -1.0)).reshape(1, -1)))",
+      "finally:",
+      "    np.argsort = orig",
+      "print(complex(np.asarray(m).ravel()[0]), len(dims) >= 4, set(dims))",
+    ].join("\n"));
+    const out = execFileSync(process.execPath, [__dirname + "/../src/cli.js", py], { cwd: d, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    assert.equal(out.trim(), "(65+64j) True {1}");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
