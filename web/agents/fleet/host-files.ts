@@ -274,9 +274,10 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
     // (what can be edited: the whole file, as UTF-8 text, within the bounds in force)
     // (line endings: the textarea keeps only LF, so a CRLF file is shown as LF and written back as CRLF; a file mixing
     //  the two, or with a lone CR, can't be written back as it was, and opens read-only)
-    const raw = r.text ?? "", crlf = raw.includes("\r\n"), mixed = raw.replace(/\r\n/g, "").includes("\r") || (crlf && /(^|[^\r])\n/.test(raw));
+    // (a BOM kept apart, at byte zero: never shown, so a line typed before the first can't push it into the text)
+    const bom = (r.text ?? "").startsWith("\ufeff"), raw = bom ? r.text!.slice(1) : r.text ?? "", crlf = raw.includes("\r\n"), mixed = raw.replace(/\r\n/g, "").includes("\r") || (crlf && /(^|[^\r])\n/.test(raw));
     const roWhy = r.big ? T.big(editMax()) : r.text === null ? T.binary : mixed ? T.mixedEol : "";
-    const toDisk = (t: string) => (crlf ? t.replace(/\n/g, "\r\n") : t);
+    const toDisk = (t: string) => (bom ? "\ufeff" : "") + (crlf ? t.replace(/\n/g, "\r\n") : t);
     let revision = r.entry.revision, savedText = crlf ? raw.replace(/\r\n/g, "\n") : raw, saving = false;
     const paint = () => {
       const t = ta.value;
@@ -302,6 +303,8 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
     const follow = () => { pre.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`; };
     ta.addEventListener("scroll", follow);
     ta.addEventListener("keydown", (ev) => {
+      // (read-only, a write out: the keys change nothing here, as a read-only textarea's own don't)
+      if (ta.readOnly) { if (ev.key === "Tab" || ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s")) ev.preventDefault(); return; }
       if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); if (ta.value !== savedText) void doSave(); }
       else if (ev.key === "Tab" && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         ev.preventDefault();
@@ -370,11 +373,15 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
         while (stem && enc.encode(stem + suffix + ext).length > 255) stem = [...stem].slice(0, -1).join("");
         return stem + suffix + ext;
       };
+      // (the same bound as Save's: refused here, nothing sent)
+      if (tooBig(text)) { err.textContent = T.failed(why({ code: "too_large" })); err.hidden = false; return; }
       saving = true; ta.readOnly = true;
       try { for (let i = 1; i <= 20; i++) {
         const p = join(parentOf(path), named(` (my copy${i > 1 ? " " + i : ""})`));
         try {
           await write(p, toDisk(text), null);
+          // (the person went elsewhere meanwhile: the copy is made, and nothing they have open now is replaced)
+          if (g !== gen) return;
           dirtyNow = false;
           await openFile(p);
           const s = box.querySelector(".hf-status");

@@ -395,8 +395,28 @@ try {
   await ev("(window.holdVerb = 'workspace.write', btn('as a copy').click(), 1)");
   await sleep(100);
   check(await ev("ta().readOnly"), "…and while a copy is out, so nothing typed then is dropped");
+  const tabbed = await ev("(() => { const t = ta(), v = t.value; t.setSelectionRange(0, 0); const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }); t.dispatchEvent(e); return t.value === v; })()");
+  check(tabbed, "Tab changes nothing while the editor is read-only (a copy out)");
   await ev("releaseHeld()");
   await until(() => ev("st().includes('my copy')"));
+  // (a copy still out when the person opens another file and types there: that file and its draft stay)
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+  await ev("row('/train.py').click()");
+  await until(() => ev("!!ta() && !ta().readOnly"));
+  await ev("(type('copy me\\n'), hostWrite('/train.py', 'theirs5\\n'), btn('Save').click(), 1)");
+  await until(() => ev("!document.querySelector('.hf-bar').hidden"));
+  await ev("(window.holdVerb = 'workspace.write', btn('as a copy').click(), 1)");
+  await sleep(100);
+  await ev("(window.confirm = () => true, btn('Files').click(), 1)");
+  await until(() => ev("rows().includes('/evil.py')"));
+  await ev("row('/evil.py').click()");
+  await until(() => ev("!!ta() && !ta().readOnly"));
+  await ev("(type('second draft'), releaseHeld(), 1)");
+  await sleep(400);
+  check((await ev("ta().value")) === "second draft" && (await ev("st()")) === "Not saved" && (await ev("document.querySelector('.hfiles b')?.textContent")) === "evil.py", "a copy finishing after the person opened another file leaves that file and its draft alone: " + JSON.stringify({ v: await ev("ta().value"), st: await ev("st()") }));
+  check(await ev("[...disk.keys()].some((k) => k.startsWith('/train (my copy') && disk.get(k) === 'copy me\\n')"), "…and the copy is made");
+  await ev("(type(disk.get('/evil.py')), 1)");
   await ev("btn('Files').click()");
   await until(() => ev("rows().includes('/train.py')"));
   // (Ctrl-S with nothing changed writes nothing)
@@ -432,6 +452,9 @@ try {
   await ev("(type(ta().value.replace('1', '2')), btn('Save').click(), 1)");
   await until(() => ev("st() === 'Saved'"));
   check((await ev("disk.get('/bom.py')")) === "\ufeffx = 2\n", "a UTF-8 BOM survives an edit: " + JSON.stringify(await ev("disk.get('/bom.py')")));
+  await ev("(type('# note\\n' + ta().value), btn('Save').click(), 1)");
+  await until(() => ev("st() === 'Saved'"));
+  check((await ev("disk.get('/bom.py')")) === "\ufeff# note\nx = 2\n", "a line typed before the first keeps the BOM at byte zero: " + JSON.stringify(await ev("disk.get('/bom.py')")));
   await ev("btn('Files').click()");
   await until(() => ev("rows().includes('/train.py')"));
   // (512 KiB of characters JSON escapes: read and saved within the stream's cap, base64 both ways)
@@ -511,6 +534,16 @@ try {
   await ev("(type('v'.repeat(750 * 1024)), btn('Save').click(), 1)");
   check(await until(() => ev("errText().includes('too_large')")), "a save over the bound in force is refused here: " + (await ev("errText()")));
   check((await ev("calls.filter((c) => c.verb === 'workspace.write').length")) === nw2 && (await ev("ta().value.length")) === 750 * 1024, "…nothing sent, the text kept");
+  await ev("(hostWrite('/big.py', 'q'.repeat(600 * 1024)), window.capClosed = 0, 1)");
+  await ev("(btn('Save').click(), 1)");
+  await sleep(200);
+  await ev("(type('v'.repeat(600 * 1024)), btn('Save').click(), 1)");
+  await until(() => ev("!document.querySelector('.hf-bar').hidden"));
+  await ev("type('v'.repeat(750 * 1024))");
+  const nw4 = await ev("calls.filter((c) => c.verb === 'workspace.write').length");
+  await ev("btn('as a copy').click()");
+  check(await until(() => ev("errText().includes('too_large')")), "Save as a copy over the bound in force is refused here too: " + (await ev("errText()")));
+  check((await ev("calls.filter((c) => c.verb === 'workspace.write').length")) === nw4, "…nothing sent");
   await ev("window.confirm = () => true");
   await ev("btn('Files').click()");
   await until(() => ev("rows().includes('/big.py')"));
