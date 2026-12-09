@@ -7,7 +7,7 @@
 // this checkout here.
 //   node scripts/test-ci-local-json.mjs
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,6 +70,27 @@ try {
   ok(byName.good?.ok === true && byName.bad?.ok === false && rep.jobs.length === 2, "each job run is in the report with its own result");
   ok(rep?.jobs.every((j) => typeof j.seconds === "number" && j.seconds >= 0 && j.combo === null && j.index === 0), "each job run has its seconds, and no combination without a matrix (its number is 0)");
   ok(!existsSync(out + ".tmp"), "the report is written whole and renamed: no temporary file is left");
+  // (CI_LOCAL_CLEAN_IGNORED=1: before each job every git-ignored path goes but installed packages, the engine modules in
+  //  wasm/ and cargo's target; a tracked or untracked-but-not-ignored file stays; without it, nothing ignored is removed)
+  {
+    const cw = scratch("name: t\non: push\njobs:\n  look:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: ls -d web/dist-cocalc app.tmp.js node_modules web/x/node_modules wasm/m.wasm wasm/.installed.json engine/target notes.txt keep.txt 2>/dev/null | sort | tr '\\n' ' '; echo\n");
+    writeFileSync(join(cw, ".gitignore"), "web/dist-cocalc/\napp.tmp.js\nnode_modules/\nnode_modules\nwasm/*.wasm\nwasm/.installed.json\nengine/target/\nlink-out\n");
+    for (const d of ["web/dist-cocalc", "node_modules", "web/x/node_modules", "wasm", "engine/target", "outside"]) mkdirSync(join(cw, d), { recursive: true });
+    for (const f of ["web/dist-cocalc/index.html", "app.tmp.js", "node_modules/p.js", "web/x/node_modules/q.js", "wasm/m.wasm", "wasm/.installed.json", "engine/target/t.o", "notes.txt", "keep.txt", "outside/precious.txt"]) writeFileSync(join(cw, f), "x");
+    spawnSync("git", ["add", "keep.txt", ".gitignore"], { cwd: cw });
+    spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "k"], { cwd: cw });
+    // (an ignored symlink to a directory outside: unlinked, never followed)
+    symlinkSync(join(cw, "outside"), join(cw, "link-out"));
+    const listed = run(cw, join(cw, "scripts", "ci-local.py"), ["--list-clean"]).stdout.trim().split("\n").sort();
+    ok(listed.join() === "app.tmp.js,link-out,web/dist-cocalc/", `--list-clean names the build output and nothing kept (${listed.join()})`);
+    ok(existsSync(join(cw, "app.tmp.js")) && existsSync(join(cw, "web/dist-cocalc/index.html")), "--list-clean removes nothing");
+    const without = run(cw, join(cw, "scripts", "ci-local.py"), ["--keep-going"]);
+    ok(/web\/dist-cocalc/.test(without.stdout) && existsSync(join(cw, "app.tmp.js")), "without CI_LOCAL_CLEAN_IGNORED, nothing ignored is removed (as before)");
+    const withIt = run(cw, join(cw, "scripts", "ci-local.py"), ["--keep-going"], { CI_LOCAL_CLEAN_IGNORED: "1" });
+    const seen = (withIt.stdout.split("\n").find((l) => /keep\.txt/.test(l)) ?? "").trim();
+    ok(withIt.status === 0 && seen === "engine/target keep.txt node_modules notes.txt wasm/.installed.json wasm/m.wasm web/x/node_modules", `with it, the job sees only what a fresh runner's setup gives (${seen})`);
+    ok(!existsSync(join(cw, "link-out")) && existsSync(join(cw, "outside/precious.txt")), "an ignored symlink is unlinked, its target untouched");
+  }
   // (an include that is a literal list, and an exclude, are still refused, not guessed at)
   const lit = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        include: [{a: 1}]\n    steps:\n      - run: echo ${{ matrix.a }}\n");
   const l = run(lit, join(lit, "scripts", "ci-local.py"), ["--list"]);

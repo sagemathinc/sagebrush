@@ -490,11 +490,14 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
     rmSync(report, { force: true });
     const args = ["scripts/ci-local.py", "--only", onlyItems(group).join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
+    // (CI_LOCAL_CLEAN_IGNORED: this checkout is reused (the image's bake built in it, and one job follows another), so
+    //  ci-local removes every git-ignored path but installed packages and the engine before each job, as a fresh runner
+    //  starts (#7922))
     // (run under TAILER: ci-local's output passes straight through, as before, and only the failing jobs' last lines are
     //  kept, in memory, by its job markers; no log file)
     const tailsPath = join(a.dir, "..", `${basename(a.dir)}.ci-local-tails.json`);
     rmSync(tailsPath, { force: true });
-    const r = spawnSync("python3", ["-I", "-c", TAILER, tailsPath, String(TAILER_KEEP), String(TAIL_JOBS), "python3", ...args], { cwd: a.dir, env: { ...ENV, ...extra, CI_LOCAL_JOB_MARKERS: "1" }, stdio: ["ignore", "inherit", "inherit"] });
+    const r = spawnSync("python3", ["-I", "-c", TAILER, tailsPath, String(TAILER_KEEP), String(TAIL_JOBS), "python3", ...args], { cwd: a.dir, env: { ...ENV, ...extra, CI_LOCAL_JOB_MARKERS: "1", CI_LOCAL_CLEAN_IGNORED: "1" }, stdio: ["ignore", "inherit", "inherit"] });
     log(`ci-local.py exited ${r.status ?? r.signal}`);
     let rep;
     try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { return done("no_report"); }

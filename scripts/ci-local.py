@@ -105,6 +105,65 @@ LONG_ONLY = {
 LONG = False
 # (what a fresh checkout doesn't have and the jobs build: removed before each job, as on CI)
 GENERATED = ["build/cli", "web/dist", "engine/py/dist"]
+# (CI_LOCAL_CLEAN_IGNORED=1, set by a scheduler that reuses one checkout (ci/pretest's worker): before each job every
+#  git-ignored path is removed as well, except what a runner's setup or the scheduler provides (KEEP_IGNORED: installed
+#  packages, wasm/'s ignored contents (the engine modules the scheduler laid there and what goes with them, which
+#  the engine restore at the end owns), cargo's target cache), so no job sees an earlier job's or the image bake's
+#  build output, which a fresh runner never has (#7922: a census of callers in web/ counted copies in web/dist-cocalc/).
+#  --list-clean prints what would be removed and removes nothing)
+KEEP_IGNORED = re.compile(r"^(?:.+/)?node_modules/?$|^wasm/.|^engine/target/$")
+
+
+def ignored_to_clean():
+    """The git-ignored paths under ROOT not in KEEP_IGNORED (a directory once, with its trailing /). git lists an untracked
+    directory whole even when only part of it is ignored, so such a directory is walked, and only its ignored entries
+    taken: what isn't ignored is never removed, and a kept path inside it stays. Raises if git can't say."""
+    r = subprocess.run(["git", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], cwd=ROOT, capture_output=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"git ls-files exited {r.returncode}")
+
+    def ignored(p):
+        c = subprocess.run(["git", "check-ignore", "-q", "--", p], cwd=ROOT, capture_output=True)
+        if c.returncode not in (0, 1):
+            raise RuntimeError(f"git check-ignore exited {c.returncode}")
+        return c.returncode == 0
+
+    out, todo = [], [p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
+    while todo:
+        p = todo.pop()
+        if KEEP_IGNORED.match(p):
+            continue
+        full = os.path.join(ROOT, p.rstrip("/"))
+        if p.endswith("/") and not os.path.islink(full) and not ignored(p):
+            for e in os.listdir(full):
+                q = p + e
+                isdir = os.path.isdir(os.path.join(full, e)) and not os.path.islink(os.path.join(full, e))
+                q = q + "/" if isdir else q
+                if isdir or ignored(q):
+                    todo.append(q)
+        else:
+            out.append(p)
+    # (once each, and nothing inside a directory that is itself removed)
+    out = sorted(set(out))
+    return [p for p in out if not any(d.endswith("/") and d != p and p.startswith(d) for d in out)]
+
+
+def clean_ignored():
+    """Removes ignored_to_clean()'s paths: a file or a symlink is unlinked (never followed), a directory removed whole."""
+    root = os.path.realpath(ROOT)
+    for p in ignored_to_clean():
+        full = os.path.join(root, p.rstrip("/"))
+        if os.path.commonpath([root, os.path.realpath(os.path.dirname(full))]) != root:
+            continue
+        if os.path.islink(full) or not os.path.isdir(full):
+            try:
+                os.unlink(full)
+            except FileNotFoundError:
+                pass
+        else:
+            shutil.rmtree(full, ignore_errors=True)
+
+
 # (GitHub-only contexts: empty in an env value here, as on a run with no such event)
 CI_CONTEXT = re.compile(r"^(vars\.|github\.event\.|github\.token$|needs\.)")
 # (engine jobs last: engine-wasm rebuilds the engine, and the jobs after it test that fresh engine)
@@ -816,6 +875,8 @@ def run_job(name, job, combo, args, state, index=0, total=1):
     if not args.dry_run:
         for d in GENERATED:
             shutil.rmtree(os.path.join(ROOT, d), ignore_errors=True)
+        if os.environ.get("CI_LOCAL_CLEAN_IGNORED") == "1":
+            clean_ignored()
     temp = tempfile.mkdtemp(prefix=f"ci-local-{name}-")
     if name == "engine-wasm":
         state["engine_ran"] = True
@@ -1005,7 +1066,12 @@ def main():
     ap.add_argument("--keep-going", action="store_true")
     ap.add_argument("--list-json", action="store_true", help="the plan as JSON on stdout: {jobs: [{name, runs, timeout_minutes}], skipped: [{name, why}], units: true}")
     ap.add_argument("--report-json", metavar="PATH", help="also write the report as JSON to PATH (ci/pretest reads it)")
+    ap.add_argument("--list-clean", action="store_true", help="print the git-ignored paths CI_LOCAL_CLEAN_IGNORED=1 would remove before each job, remove nothing")
     args = ap.parse_args()
+    if args.list_clean:
+        for p in ignored_to_clean():
+            print(p)
+        return
     global LONG
     LONG = args.long
     wf = load()
