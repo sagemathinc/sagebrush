@@ -226,6 +226,13 @@ async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fl
     if (!Number.isSafeInteger(g.auth_time_ms)) return refusal("bad_form");
     const now = Date.now();
     if (!reauthCovers(reauthMs, g.auth_time_ms as number, now)) return refusal("stale_auth");
+    // (an engine-only grant never replaces one that lists agents: it would retire them, and they come only through the
+    //  app's grants with their transfers. Such a host keeps its grant; the engine is turned on by the app's next one)
+    const cur = await db.prepare("SELECT bytes FROM fleet_grants WHERE fleet = ?1 AND host = ?2 ORDER BY gen DESC LIMIT 1").bind(fleet, host).first<{ bytes: string }>();
+    if (cur) {
+      const agents = (core.parseCanonical(new TextEncoder().encode(cur.bytes)) as { body?: { agents?: unknown } } | null)?.body?.agents;
+      if (!Array.isArray(agents) || agents.length !== 0) return refusal("not_granted", { reason: "the host's grant lists agents" });
+    }
     const r = await applyGrant(db, core, { fleet, aud, grant: body, transfers: [], now, serviceKeys: [] });
     if ("refused" in r) return refusal(r.refused === "unknown_host" ? "not_found" : r.refused);
     return json(200, { gen: r.gen, reapply: r.reapply });

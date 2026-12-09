@@ -755,6 +755,14 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const X = await key();
   r = await postG(await sealed(body(3), { s: { kind: "device", id: core.newId(), alg: "ed25519", key: X.key }, k: X }));
   ok(r.status >= 400 && r.status < 500 && JSON.stringify(await grantsOf(f, h.host)) === "[1,2]", "G9: a grant signed by a key that isn't the fleet's device: refused, nothing written", { status: r.status, json: r.json });
+  // (Codex #7863 round 1, #1: an engine-only grant never replaces a grant that lists agents, which it would retire)
+  const ha = await pairOf(f);
+  const appGrant = await core.seal("sb.host-grant.v1", f.by.s, { ...body(1), host: ha.host, cert: ha.cert, agents: [agentEntry(core.newId())], host_engine: undefined }, f.by.k).catch(() => null)
+    ?? await core.seal("sb.host-grant.v1", f.by.s, (() => { const b = { ...body(1), host: ha.host, cert: ha.cert, agents: [agentEntry(core.newId())] }; delete b.host_engine; return b; })(), f.by.k);
+  ok((await grant(f, appGrant)).ok, "G10: (an app grant listing one agent, gen 1, applied as the app's own route applies it)");
+  const engineOnly = await core.seal("sb.host-grant.v1", f.by.s, { ...body(2), host: ha.host, cert: ha.cert }, f.by.k);
+  r = await postG(engineOnly, { path: `/api/fleet/v1/hosts/${ha.host}/grants` });
+  ok(r.status === 403 && errorOf(r) === "not_granted" && JSON.stringify(await grantsOf(f, ha.host)) === "[1]", "G10: an engine-only grant over a grant that lists agents: refused, the agents' grant kept (nothing retired)", r.json);
 }
 
 await mf.dispose();
