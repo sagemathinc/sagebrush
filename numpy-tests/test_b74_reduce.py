@@ -729,3 +729,87 @@ class _FloatMask:  # (an __array__ that ignores the bool it is asked for: its fl
 
 
 show("sum where __array__ ignoring dtype", lambda: np.sum([2, 9], where=_FloatMask()))
+
+
+# which where= masks take the array protocol, and when it is called (Codex review of #6934): a Python scalar subclass,
+# a class (its metaclass's method too) and an object with __array_interface__ keep their truth value; __array__ = None
+# is called and refused; the mask is converted before the operand by sum and prod, after a non-array one by nanmax;
+# var and std into out call it as often as NumPy's _var, an error of the first, dtype-less call first
+def _arr_ft(self, dtype=None, copy=None):
+    return np.array([False, True], dtype=dtype)
+
+
+for _b, _v in ((int, 1), (float, 1.0), (complex, 1j), (str, "x"), (bytes, b"x")):
+    _M = type("_M", (_b,), {"__array__": _arr_ft})
+    show("sum where %s subclass with __array__" % _b.__name__, lambda: np.sum([2, 9], where=_M(_v)))
+
+
+class _ClassMask:
+    __array__ = _arr_ft
+
+
+class _MetaArray(type):
+    __array__ = _arr_ft
+
+
+class _MetaMask(metaclass=_MetaArray):
+    pass
+
+
+show("sum where a class with __array__", lambda: np.sum([2, 9], where=_ClassMask))
+show("sum where a class whose metaclass has __array__", lambda: np.sum([2, 9], where=_MetaMask))
+_keep = np.array([True, True])
+
+
+class _InterfaceMask:  # (NumPy reads the interface ahead of __array__; Sagebrush's ndarray has none, the mask's truth)
+    __array_interface__ = getattr(_keep, "__array_interface__", {"shape": (2,), "typestr": "|b1", "version": 3})
+    __array__ = _arr_ft
+
+
+show("sum where __array_interface__ and __array__", lambda: np.sum([2, 9], where=_InterfaceMask()))
+
+
+class _NoneMask:
+    __array__ = None
+
+
+show("sum where __array__ None", lambda: np.sum([2, 9], where=_NoneMask()))
+
+
+class _NeedsDtype:
+    def __array__(self, dtype=None, copy=None):
+        if dtype is None:
+            raise ValueError("an explicit dtype is required")
+        return np.array([1, 0])
+
+
+show("var out where __array__ needing a dtype", lambda: np.var([2., 9.], out=np.array(0.), where=_NeedsDtype()))
+_log = []
+
+
+class _LogMask:
+    def __array__(self, dtype=None, copy=None):
+        _log.append("mask %s" % dtype)
+        return np.array([True, False], dtype=dtype)
+
+
+class _LogOperand:
+    def __array__(self, dtype=None, copy=None):
+        _log.append("operand %s" % dtype)
+        return np.array([2., 9.])
+
+
+for _lab, _f in (("var out", lambda: np.var([2., 9.], out=np.array(0.), where=_LogMask())),
+                 ("std out", lambda: np.std([2., 9.], out=np.array(0.), where=_LogMask())),
+                 ("var", lambda: np.var([2., 9.], where=_LogMask())),
+                 ("sum", lambda: np.sum(_LogOperand(), where=_LogMask())),
+                 ("prod", lambda: np.prod(_LogOperand(), where=_LogMask())),
+                 ("sum out", lambda: np.sum(_LogOperand(), out=np.array(0.), where=_LogMask())),
+                 ("mean", lambda: np.mean(_LogOperand(), where=_LogMask())),
+                 ("max", lambda: np.max(_LogOperand(), initial=0, where=_LogMask())),
+                 ("add.reduce", lambda: np.add.reduce(_LogOperand(), where=_LogMask())),
+                 ("nanmax array", lambda: np.nanmax(np.array([2., 9.]), initial=0, where=_LogMask())),
+                 ("add.reduce ragged", lambda: np.add.reduce([[2], [9, 8]], where=_LogMask()))):
+    del _log[:]
+    show("__array__ calls: " + _lab, _f)
+    print("  ", _log)
