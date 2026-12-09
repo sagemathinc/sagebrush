@@ -13,3 +13,121 @@ const expected = "default ('float64', [[1.0, 3.0], [2.0, 4.0]], [36.0], None, [[
 test("scatter's PathCollection getters as Matplotlib's: offsets, sizes, mapped values, face and edge colors", () => {
   assert.equal(run([TEST + "mpl_scatter_getters_cases.py"]), expected);
 });
+
+// s checked as Matplotlib 3.11.1 checks it (#4053): numbers that aren't bool, one or one per point, flattened; the
+// expected lines are what Matplotlib printed for the same program
+test("scatter's s refused as Matplotlib's: bool, a generator, strings, complex, a size not 1 or the points'", () => {
+  const prog = `import matplotlib.pyplot as plt, array
+fig, ax = plt.subplots()
+for s in [True, (v for v in (3, 4)), [1, 2, 3], [], [True, False], [1+0j, 2], ["3", "4"], [5], [[1], [2]], array.array("f", [1, 2]), 7]:
+    try:
+        print("ok", ax.scatter([1, 2], [3, 4], s=s).get_sizes().tolist())
+    except ValueError as e:
+        print("ValueError", e)
+`;
+  assert.equal(run(["-c", prog]), [
+    "ValueError s must be float, but has type bool",
+    "ValueError s must be float, but has type object",
+    "ValueError s (size 3) cannot be broadcast to match x and y (size 2)",
+    "ValueError s (size 0) cannot be broadcast to match x and y (size 2)",
+    "ValueError s must be float, but has type bool",
+    "ValueError s must be float, but has type complex128",
+    "ValueError s must be float, but has type <U1",
+    "ok [5]",
+    "ok [1, 2]",
+    "ok [1.0, 2.0]",
+    "ok [7]",
+    "",
+  ].join("\n"));
+});
+
+// s read as numpy reads it (#6850 review): any sequence, nested buffers, 64-bit integers beyond 2**53, an __array__ read
+// once, object scalars and byte strings refused by their dtype, a single size every point's, x and y flattened; the
+// expected lines are what Matplotlib 3.11.1 (NumPy 2.5.1) printed for the same program
+test("scatter's s read as Matplotlib's: deques, buffers, big integers, __array__ once, objects and bytes refused", () => {
+  const prog = `import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, array, io, numpy as np
+from collections import deque, UserList
+from decimal import Decimal
+from fractions import Fraction
+class Once(list):
+    def __array__(self, dtype=None, copy=None):
+        print("read")
+        return np.array(list(self))
+cases = [("bytearray", bytearray([1, 2]), {}), ("deque", deque([1, 2]), {}), ("UserList", UserList([1, 2]), {}),
+         ("2**53+1", 2**53 + 1, {}), ("array Q", array.array("Q", [2**53 + 1, 2]), {}), ("__array__", Once([1, 2]), {}),
+         ("Decimal", Decimal("5"), {}), ("Fraction", Fraction(1, 2), {}), ("[[5]]", [[5]], {}), ("[5]", [5], {}),
+         ("nested buffers", [array.array("i", [1]), array.array("i", [2])], {}), ("bytes", bytes([1, 2]), {}),
+         ("memoryview c", memoryview(b"12").cast("c"), {}), ("nested, mapped", [[1], [2]], {"c": [0, 1]}),
+         ("x and y rows", [1, 2], {"x": [[1, 2]], "y": [[3, 4]]})]
+for name, s, kw in cases:
+    fig, ax = plt.subplots()
+    x, y = kw.pop("x", [1, 2]), kw.pop("y", [3, 4])
+    try:
+        pc = ax.scatter(x, y, s=s, **kw)
+        fig.savefig(io.StringIO(), format="svg")
+        sizes = pc.get_sizes() if name not in ("2**53+1", "array Q") else "saved"
+        print(name, "ok", sizes if isinstance(sizes, str) else sizes.tolist(), pc.get_offsets().tolist(),
+              pc.get_clim() if "c" in kw else "")
+    except ValueError as e:
+        print(name, "ValueError", e)
+    plt.close(fig)
+`;
+  assert.equal(run(["-c", prog]), [
+    "bytearray ok [1, 2] [[1.0, 3.0], [2.0, 4.0]] ",
+    "deque ok [1, 2] [[1.0, 3.0], [2.0, 4.0]] ",
+    "UserList ok [1, 2] [[1.0, 3.0], [2.0, 4.0]] ",
+    "2**53+1 ok saved [[1.0, 3.0], [2.0, 4.0]] ",
+    "array Q ok saved [[1.0, 3.0], [2.0, 4.0]] ",
+    "read",
+    "__array__ ok [1, 2] [[1.0, 3.0], [2.0, 4.0]] ",
+    "Decimal ValueError s must be float, but has type object",
+    "Fraction ValueError s must be float, but has type object",
+    "[[5]] ok [5] [[1.0, 3.0], [2.0, 4.0]] ",
+    "[5] ok [5] [[1.0, 3.0], [2.0, 4.0]] ",
+    "nested buffers ok [1, 2] [[1.0, 3.0], [2.0, 4.0]] ",
+    "bytes ValueError s must be float, but has type |S2",
+    "memoryview c ValueError s must be float, but has type |S1",
+    "nested, mapped ok [1, 2] [[1.0, 3.0], [2.0, 4.0]] (0.0, 1.0)",
+    "x and y rows ok [1, 2] [[1.0, 3.0], [2.0, 4.0]] ",
+    "",
+  ].join("\n"));
+});
+
+// s's dtype as numpy's asarray reads it, and a NaN size (#6850 review round 2): numpy scalars keep their dtype (uint8
+// wraps when added to), an int subclass with a dtype attribute is an int, and a NaN size draws no marker; the dtypes
+// and values are what Matplotlib 3.11.1 (NumPy 2.5.1) returned in the review's run, and np.asarray's dtypes NumPy
+// 2.5.1's (black-box)
+test("scatter's s keeps numpy scalars' dtypes, reads int subclasses, and draws no NaN-sized marker", () => {
+  const prog = `import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt, io, numpy as np
+a = plt.scatter([1, 2], [3, 4], s=[np.uint8(255), np.uint8(0)]).get_sizes()
+print(a.dtype, (a + 1).tolist())
+print(plt.scatter([1, 2], [3, 4], s=[np.float32(1.5), np.float32(2)]).get_sizes().dtype)
+print(plt.scatter([1, 2], [3, 4], s=[np.uint8(1), 2]).get_sizes().dtype)
+print(plt.scatter([1, 2], [3, 4], s=[np.float32(1), 2]).get_sizes().dtype)
+Area = type("Area", (int,), {"dtype": "units"})
+b = plt.scatter([1, 2], [3, 4], s=Area(5)).get_sizes()
+print(b.dtype, b.tolist())
+for kw in [dict(s=[float("nan")], c=[0, 1]), dict(s=float("nan")), dict(s=[float("nan"), 5])]:
+    fig, ax = plt.subplots()
+    ax.scatter([1, 2], [3, 4], **kw)
+    f = io.StringIO()
+    fig.savefig(f, format="svg")
+    print('r="nan"' in f.getvalue(), f.getvalue().count("<circle"))
+    plt.close(fig)
+`;
+  assert.equal(run(["-c", prog]), [
+    "uint8 [0, 1]",
+    "float32",
+    "int64",
+    "float64",
+    "int64 [5]",
+    "False 0",
+    "False 0",
+    "False 1",
+    "",
+  ].join("\n"));
+});
