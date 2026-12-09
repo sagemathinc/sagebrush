@@ -2236,8 +2236,19 @@ def is_prime(n, proof=None):
         (True, True)
         sage: factor(QQ(2^127 - 1)/2, proof=True)
         2^-1 * 170141183460469231731687303715884105727
-        sage: is_prime(2722258935367507707706996859454145693607, proof=True)  # 2 q + 1, q a 130-bit prime proved in turn
+        sage: ZZ(2722258935367507707706996859454145693607).is_prime(proof=True)  # 2 q + 1, q a 131-bit prime proved in turn
         True
+        sage: ZZ(46111359278910368495062042946635121401).is_prime(proof=True)  # no witness needed for 2: (n - 1)/8 is enough
+        True
+        sage: import sage_all  # sagebrush only
+        sage: n = 1296005097246682578520326409  # a Carmichael number (6k+1)(12k+1)(18k+1), k = 100000131
+        sage: sage_all._pocklington(n) is None  # sagebrush only: its n - 1 factors in full, no a passes the gcd condition
+        True
+        sage: from decimal import Decimal
+        sage: is_prime(Decimal("618970019642690137449562111.5"))
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
         sage: n = 174 * next_prime(2^100) * next_prime(2^101) + 1; is_prime(n)
         True
         sage: is_prime(n, proof=True)  # sagebrush only
