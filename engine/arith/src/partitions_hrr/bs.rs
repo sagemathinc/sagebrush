@@ -365,6 +365,117 @@ pub fn cos_pi(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
     Some(out.rounded(prec))
 }
 
+/// cos(pi p / q) for any 0 <= p/q <= 1 (any p, q >= 1) at prec bits by the
+/// multiple-angle chain, or None when q has a prime factor other than 2 and
+/// 3 (beyond a closing 5): cos(pi - x) = -cos x folds p/q into [0, 1/2].
+fn cos_chain_any(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
+    let p = p % (2 * q);
+    let p = if p > q { 2 * q - p } else { p }; // cos is even and 2pi-periodic
+    let g = gcd_u64(p, q);
+    let (p, q) = (p / g, q / g);
+    if p == 0 {
+        return Some(Ball::one());
+    }
+    if 2 * p > q {
+        return Some(cos_chain_any(q - p, q, pi, prec)?.neg());
+    }
+    if 2 * p == q {
+        return Some(Ball::zero());
+    }
+    cos_chain(p, q, pi, prec)
+}
+
+fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
+/// cos(pi p / q), 0 < p/q < 1/2 in lowest terms (see cos_chain_any):
+/// - q = 3, 4, 6, 5: 1/2, sqrt(2)/2, sqrt(3)/2, (1 + sqrt 5)/4 or (sqrt 5 - 1)/4;
+/// - q even: theta = pi p/q is in (0, pi/2), so cos theta = sqrt((1 + cos 2theta)/2)
+///   exactly (the positive root);
+/// - 3 | q: x = cos theta is a root of f(x) = 4x^3 - 3x - cos 3theta.  Newton
+///   from a 64-bit enclosure lb of cos theta, then two checks: (1) f' = 12x^2 - 3
+///   evaluated on all of lb excludes 0, so f has at most one root in lb, and
+///   cos theta (in lb) is it; (2) with F >= |f(x)|, D <= |f'(x)|, rho = 2F/D and
+///   rho * 24 <= D/2 (|f''| = |24x| <= 24 on [-1, 1]), |f'| >= D/2 on
+///   [x - rho, x + rho], so f changes sign there: a root in that interval, inside
+///   lb, so the one root, cos theta.
+fn cos_chain(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
+    let wp = prec + 2 * (64 - q.leading_zeros() as u64) + 24;
+    match (p, q) {
+        (1, 3) => return Some(Ball::exact(BigInt::one(), -1)),
+        (1, 4) => return Some(Ball::from_i64(2).sqrt(wp)?.mul_2exp(-1).rounded(prec)),
+        (1, 6) => return Some(Ball::from_i64(3).sqrt(wp)?.mul_2exp(-1).rounded(prec)),
+        (1, 5) => return Some(Ball::from_i64(5).sqrt(wp)?.add(&Ball::one(), wp).mul_2exp(-2).rounded(prec)),
+        (2, 5) => return Some(Ball::from_i64(5).sqrt(wp)?.sub(&Ball::one(), wp).mul_2exp(-2).rounded(prec)),
+        _ => {}
+    }
+    if q % 2 == 0 {
+        let c2 = cos_chain_any(2 * p, q, pi, wp)?;
+        return Some(Ball::one().add(&c2, wp).mul_2exp(-1).sqrt(wp)?.rounded(prec));
+    }
+    if q % 3 == 0 {
+        let c3 = cos_chain_any(3 * p, q, pi, wp)?;
+        let lb = cos(&pi.rounded(128).mul_i64(p as i64, 128).div_i64(q as i64, 128), 64);
+        // (1) f' excludes 0 on lb
+        let fp_lb = lb.sqr(128).mul_i64(12, 128).sub(&Ball::from_i64(3), 128);
+        if fp_lb.contains_zero() {
+            return None;
+        }
+        let mut precs = vec![wp];
+        while *precs.last().unwrap() > 120 {
+            let p2 = precs.last().unwrap() / 2 + 16;
+            precs.push(p2);
+        }
+        let (m0, e0) = lb.mid();
+        let mut x = Ball::exact(m0, e0);
+        for &w in precs.iter().rev() {
+            let f = x.sqr(w).mul_i64(4, w).sub(&Ball::from_i64(3), w).mul(&x, w).sub(&c3.rounded(w), w);
+            let fp = x.sqr(w).mul_i64(12, w).sub(&Ball::from_i64(3), w);
+            let nx = x.sub(&f.div(&fp, w)?, w);
+            let (m, e) = nx.mid();
+            x = Ball::exact(m, e).rounded(w);
+        }
+        // (2) the root near x, from one evaluation
+        let (m, e) = x.mid();
+        let xb = Ball::exact(m, e);
+        let f = xb.sqr(wp + 64).mul_i64(4, wp + 64).sub(&Ball::from_i64(3), wp + 64).mul(&xb, wp + 64).sub(&c3, wp + 64);
+        let fu = f.upper_abs();
+        let d = xb.sqr(160).mul_i64(12, 160).sub(&Ball::from_i64(3), 160).lower_abs();
+        let rho = fu.mul_2exp(1).div(d);
+        if !(rho.mul_u64(24) <= d.mul_down(Mag::pow2(-1))) {
+            return None;
+        }
+        let out = xb.add_error(rho);
+        if !lb.contains(&out) {
+            return None;
+        }
+        return Some(out.rounded(prec));
+    }
+    None
+}
+
+/// cos(pi p / q), 0 < p/q < 1/2: the multiple-angle chain when q's prime
+/// factors are 2 and 3 (and a closing 5), else Newton on U_(q-1).
+pub fn cos_pi_fast(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
+    let mut r = q;
+    while r % 2 == 0 {
+        r /= 2;
+    }
+    while r % 3 == 0 {
+        r /= 3;
+    }
+    if r == 1 || r == 5 {
+        if let Some(c) = cos_chain(p, q, pi, prec) {
+            return Some(c);
+        }
+    }
+    cos_pi(p, q, pi, prec)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -420,6 +531,18 @@ mod tests {
             for (p, q) in [(1u64, 3u64), (1, 18), (5, 18), (7, 64), (31, 64), (2, 5), (3, 7), (13, 61), (100, 1024), (1, 9), (4, 9)] {
                 let want = cos(&pp.rounded(prec + 64).mul_i64(p as i64, prec + 64).div_i64(q as i64, prec + 64), prec);
                 let got = cos_pi(p, q, &pp, prec).expect("certified");
+                agree(&got, &want, prec as i64 - 8);
+            }
+        }
+    }
+
+    #[test]
+    fn cos_chain_against_series() {
+        let pp = pi(6000);
+        for prec in [100u64, 1000, 5000] {
+            for (p, q) in [(1u64, 3u64), (1, 4), (1, 5), (2, 5), (1, 6), (1, 8), (3, 8), (1, 9), (2, 9), (4, 9), (1, 18), (5, 18), (7, 18), (1, 64), (31, 64), (5, 48), (7, 54), (1, 10), (3, 10), (7, 40), (11, 160), (13, 30)] {
+                let want = cos(&pp.rounded(prec + 64).mul_i64(p as i64, prec + 64).div_i64(q as i64, prec + 64), prec);
+                let got = cos_pi_fast(p, q, &pp, prec).expect("certified");
                 agree(&got, &want, prec as i64 - 8);
             }
         }

@@ -524,7 +524,7 @@ fn term(f: &Factored, k: u64, c: &Ball, pi_top: &Ball, e1: Option<&Ball>, n: u64
         let pi = pi_top.rounded(w2);
         for &(p, q) in &f.cos {
             let c = timed("ball cos", || {
-                bs::cos_pi(p, q, pi_top, w2).unwrap_or_else(|| bs::cos(&pi.mul_i64(p as i64, w2).div_i64(q as i64, w2), w2))
+                bs::cos_pi_fast(p, q, pi_top, w2).unwrap_or_else(|| bs::cos(&pi.mul_i64(p as i64, w2).div_i64(q as i64, w2), w2))
             });
             t = t.mul(&c, w2);
         }
