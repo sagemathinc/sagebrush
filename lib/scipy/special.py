@@ -1126,7 +1126,8 @@ def _logit(p):
     # (xsf's logit: log(p / (1 - p)) away from 1/2, and log1p(s) - log1p(-s), s = 2 (p - 1/2), on [0.3, 0.65],
     # where the quotient's rounding would cost the result's low bits)
     if p != p or p < 0 or p > 1:
-        return _NAN
+        # (at +-inf, xsf's inf / -inf is x86's default NaN, whose sign bit is set)
+        return -_NAN if p in (_INF, -_INF) else _NAN
     if p < 0.3 or p > 0.65:
         if p == 0:
             return -_INF
@@ -1143,7 +1144,9 @@ def _log_expit(x):
     return -_math.log1p(_math.exp(-x))
 
 
-expit = _ufunc("expit", 1, _guard("expit", _expit))
+_expit_guarded = _guard("expit", _expit)
+# (a NaN x: xsf's exp(-x) carries -x's NaN through, so SciPy's NaN has x's sign bit flipped)
+expit = _ufunc("expit", 1, lambda x: -x if x != x else _expit_guarded(x))
 logit = _ufunc("logit", 1, _guard("logit", _logit))
 log_expit = _ufunc("log_expit", 1, _guard("log_expit", _log_expit))
 

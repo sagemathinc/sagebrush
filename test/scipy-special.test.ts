@@ -232,6 +232,25 @@ print(lpmv(-1, 0, float.fromhex("0x1.364c207753cd6p-1")).hex())
   assert.ok(Date.now() - t0 < 60000);
 });
 
+test("scipy.special.expit and logit: SciPy's NaN signs (x86-64), expit's flipped from x's and logit's at +-inf negative", () => {
+  // (xsf's expit, 1 / (1 + exp(-x)), carries -x's NaN through; its logit's inf / -inf at +-inf is x86's default NaN, sign
+  // bit set; signbit reads the result's bits, where tolist may lose a NaN's sign, #5545)
+  const out = py(`
+import numpy as np
+from scipy.special import expit, logit
+nan, inf = float("nan"), float("inf")
+print(np.signbit(expit(np.array([nan, -nan, 0.0]))).tolist(), bool(np.signbit(expit(nan))), bool(np.signbit(expit(-nan))))
+print(np.signbit(logit(np.array([inf, -inf, nan, 0.5]))).tolist(), bool(np.signbit(logit(inf))), bool(np.signbit(logit(-inf))))
+print(expit(np.array([0.0, 1.0])).tolist(), logit(np.array([0.25, 1.0])).tolist())
+`);
+  assert.equal(out, [
+    "[True, False, False] True False",
+    "[True, True, False, False] True True",
+    "[0.5, 0.7310585786300049] [-1.0986122886681098, inf]",
+    "",
+  ].join("\n"));
+});
+
 test("scipy.special.expit: the subnormal tail below -709.78 is exp(x), where SciPy's 1 / (1 + inf) flushes it to 0", () => {
   // (the correctly rounded value there: 1 + exp(x) rounds to 1, so expit(x) = exp(x) / (1 + exp(x)) = exp(x) exactly)
   const out = py(`
