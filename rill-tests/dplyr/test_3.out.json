@@ -149,6 +149,12 @@
    "status": 0,
    "stderr": "",
    "stdout": " int 9\n int 9\n logi TRUE\n[1] 1\nCan't convert from `default` <double> to `x` <integer> due to loss of precision.\n• Locations: 1 \nCan't convert `default` <character> to match type of `x` <integer>. \nCan't convert `default` <double> to match type of `x` <character>. \n"
+  },
+  {
+   "id": "first-last-nth-default-list-and-class",
+   "status": 0,
+   "stderr": "",
+   "stdout": " int 1\n int 0\n chr \"z\"\n[1] \"2024-01-02\"\n[1] \"2024-01-01\"\n[1] NA\n[1] b\nLevels: a b\n"
   }
  ],
  "file": "rill-tests/dplyr/test_3.R",

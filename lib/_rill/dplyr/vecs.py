@@ -180,12 +180,33 @@ def _nth_args(args, call, fn, takes_n):
 _NUM = {"logical": 0, "integer": 1, "double": 2}
 
 
+def _same_attrs(a, b):
+    if a.keys() != b.keys():
+        return False
+    for k in a:
+        u, v = a[k], b[k]
+        if not (type(u) is type(v) and getattr(u, "type", None) == getattr(v, "type", None)
+                and list(getattr(u, "data", [u])) == list(getattr(v, "data", [v]))):
+            return False
+    return True
+
+
 def _cast_default(d, x, call, fn):
     """default cast to x's type, as vctrs casts it: a widening cast, or a whole double to integer; a lossy one
     is vctrs' error."""
-    if isinstance(x, RList) or isinstance(d, RList):
+    # (a list x takes any default as it is; x and a default of the same class and type, a Date and a Date, need
+    # no cast; a bare logical NA becomes x's missing value)
+    if isinstance(x, RList):
+        return d
+    if isinstance(d, RList):
         raise NotSupported("%s(default =) with a list" % fn)
-    if (x.attrs and "class" in x.attrs) or (d.attrs and "class" in d.attrs):
+    xa = {a: v for a, v in (x.attrs or {}).items() if a != "names"}
+    da = {a: v for a, v in (d.attrs or {}).items() if a != "names"}
+    if "class" in xa or "class" in da:
+        if d.type == x.type and _same_attrs(xa, da):
+            return d
+        if d.type == "logical" and not da and d.data[0] is None:
+            return RVector(x.type, [None], xa or None)
         raise NotSupported("%s(default =) with a classed vector" % fn)
     if d.type == x.type:
         return RVector(d.type, list(d.data))
