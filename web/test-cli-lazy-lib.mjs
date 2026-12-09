@@ -84,8 +84,8 @@ try {
   check(rill.seen.datasets === 0 && !rillNames.includes("_rill/datasets.py"), "Rill starts without decoding the dataset family");
   const datasetImport = run(["-c", "import _rill.datasets; import _rill.datasets; print('datasets')"]);
   check(datasetImport.stdout.trim() === "datasets" && datasetImport.seen.datasets === 1 &&
-    JSON.stringify(datasetImport.seen.datasetsNames) === JSON.stringify(["_rill/datasets.py", "_rill/graphics.py"]),
-    "the rill-more family contains datasets.py and graphics.py and decodes once on import: " + JSON.stringify(datasetImport.seen.datasetsNames));
+    JSON.stringify(datasetImport.seen.datasetsNames) === JSON.stringify(["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py"]),
+    "the rill-more family contains datasets.py, graphics.py and kernels.py and decodes once on import: " + JSON.stringify(datasetImport.seen.datasetsNames));
   // (the Sprig start, hidden until S1.4: decodes its own family once, and not pathlib's or Rill's)
   const sprig = run(["--sprig", "-c", "1"]);
   check(sprig.stdout === "1\n", `--sprig: runs (${JSON.stringify(sprig.stdout)})`);

@@ -203,11 +203,6 @@ def _packed_double(data):
     return packed_double(data)
 
 
-def _kernel_scratch(n):
-    from .kernels import scratch
-    return scratch(n)
-
-
 def _kernel_unary(op, xs):
     from .kernels import unary
     return unary(op, xs)
@@ -236,9 +231,9 @@ def _one(name):
             raise RError(NONNUM, call)
         x = _values(args[0][1], call, name)
         fast = name == "exp" and len(x.data) >= KERNEL_MIN and _packed_double(x.data)
-        with mem.reserve(len(x.data), "double", *_copy(x), *(_kernel_scratch(len(x.data)) if fast else ())):
+        with mem.reserve(len(x.data), "double", *_copy(x)):
             xs = _floats(x)
-            out, made = _kernel_unary("exp", xs) if fast else ([_map(f, e) for e in xs], None)
+            out, made = (_kernel_unary("exp", xs) if fast else None) or ([_map(f, e) for e in xs], None)
             if made if made is not None else _nan_produced(out, xs):
                 sess.warn("NaNs produced", call if own_call else None)
             return RVector("double", out, dict(x.attrs) if x.attrs else None)
@@ -264,9 +259,9 @@ def log(sess, call, args):
     x = _values(x, call, "log")
     if base is None:
         fast = len(x.data) >= KERNEL_MIN and _packed_double(x.data)
-        with mem.reserve(len(x.data), "double", *_copy(x), *(_kernel_scratch(len(x.data)) if fast else ())):
+        with mem.reserve(len(x.data), "double", *_copy(x)):
             xs = _floats(x)
-            out, made = _kernel_unary("log", xs) if fast else ([_map(_lg, e) for e in xs], None)
+            out, made = (_kernel_unary("log", xs) if fast else None) or ([_map(_lg, e) for e in xs], None)
             if made if made is not None else _nan_produced(out, xs):
                 sess.warn("NaNs produced", call)
             return RVector("double", out, dict(x.attrs) if x.attrs else None)

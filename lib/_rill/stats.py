@@ -353,8 +353,7 @@ def quantile(sess, call, args):
     if x.type == "complex":
         raise NotSupported("quantile() of complex numbers")
     rtype = "character" if x.type == "character" else "double"
-    with mem.reserve(len(probs), rtype, (len(x.data), rtype), *([(len(probs), "character")] if names else []),
-                     *(_kernel_scratch(len(x.data)) if rtype == "double" else [])):
+    with mem.reserve(len(probs), rtype, (len(x.data), rtype), *([(len(probs), "character")] if names else [])):
         attrs = {"names": RVector("character", [pct_name(p, int(digits)) for p in probs])} if names and probs else None
         if x.type == "character":
             from .collate import key
@@ -379,14 +378,8 @@ def _sorted_numbers(vals):
     if len(vals) < KERNEL_MIN or not _kernels_on():
         return sorted(vals)
     from .kernels import stable_sorted
-    return stable_sorted(vals)
-
-
-def _kernel_scratch(n):
-    if n < KERNEL_MIN or not _kernels_on():
-        return []
-    from .kernels import scratch
-    return scratch(n)
+    out = stable_sorted(vals)
+    return sorted(vals) if out is None else out
 
 
 def _median_values(vals, typ):
@@ -419,7 +412,7 @@ def median(sess, call, args):
         return _median_other(sess, x, na_rm)
     if x.attrs and set(x.attrs) - {"names", "dim", "dimnames"}:
         raise NotSupported("median() of a value with attributes")
-    with mem.reserve(1, "double", (len(x.data), "double"), *_kernel_scratch(len(x.data))):
+    with mem.reserve(1, "double", (len(x.data), "double")):
         data = x.data
         if na_rm:
             data = [e for e in data if not _missing(e)]
