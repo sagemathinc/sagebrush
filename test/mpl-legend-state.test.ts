@@ -25,6 +25,36 @@ print(type(leg.legend_handles[0]).__name__, [t.get_text() for t in ax.legend().g
   assert.equal(out, "custom T 8.0 None\nLine2D ['a']\n");
 });
 
+test("Legend(...) made directly, as matplotlib's: remove() refused, handles copied, None labels, loc, parent, bar handles (Codex on #6964)", () => {
+  // (matplotlib 3.11.2, as the review's black-box runs of it printed)
+  const out = run(["-c", `import matplotlib.pyplot as plt
+from matplotlib.legend import Legend
+def r(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+fig, ax = plt.subplots()
+line, = ax.plot([0, 1], color="blue", label="a")
+cur = ax.legend()
+r(lambda: Legend(ax, [line], ["second"]).remove())
+print(ax.get_legend() is cur)
+leg = Legend(ax, [line], ["L"]); line.set_color("red"); print(leg.legend_handles[0].get_color())
+print([t.get_text() for t in Legend(ax, [line], [None]).get_texts()])
+for loc in (11, 1.5, (0,)): r(lambda: Legend(ax, [line], ["L"], loc=loc))
+r(lambda: Legend(fig, [line], ["L"], loc="best"))
+print(Legend(fig, [line], ["L"], loc="outside upper right").get_texts()[0].get_text())
+r(lambda: Legend(None, [line], ["L"]))
+h = Legend(ax, [ax.bar([0], [2], color="cyan")], ["B"]).legend_handles[0]
+print(type(h).__name__, h.get_facecolor())`]);
+  assert.equal(out, [
+    "NotImplementedError cannot remove artist", "True", "blue", "['']",
+    "ValueError loc must be string, coordinate tuple, or an integer 0-10, not 11",
+    "ValueError loc must be string, coordinate tuple, or an integer 0-10, not 1.5",
+    "ValueError loc must be string, coordinate tuple, or an integer 0-10, not (0,)",
+    "ValueError Automatic legend placement (loc='best') not implemented for figure legend",
+    "L", "TypeError Legend needs either Axes or FigureBase as parent",
+    "Rectangle (0.0, 1.0, 1.0, 1.0)", ""].join("\n"));
+});
+
 test("a legend's swatch keeps the color its artist had when the legend was made, as matplotlib's", () => {
   const out = run(["-c", `import re
 import matplotlib.pyplot as plt
