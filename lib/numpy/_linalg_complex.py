@@ -13,8 +13,6 @@ def ceigvals(a):
     """The eigenvalues of complex matrices (complex64 for complex64, as NumPy's), as LAPACK's zgeev computes them:
     scaled into range (zlascl), balanced (zgebal), reduced to Hessenberg form (zgehd2), then zlahqr's shifted QR
     algorithm, the eigenvalues stored where they deflate."""
-    if a.ndim < 2:
-        raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
     _square(a)
     if not _np.all(_np.isfinite(a)):
         raise LinAlgError("Array must not contain infs or NaNs")

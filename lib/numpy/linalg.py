@@ -98,9 +98,13 @@ def _stacked(f, a, *rest, empty=None):
 
 
 def _square(a):
-    # (an array of fewer than 2 dimensions first, with NumPy's error, before its shape[-2] is read)
+    # (an array of fewer than 2 dimensions first, with NumPy's error, before its shape[-2] is read; raised while
+    # the failed unpack of its last two axes is handled, so that its __context__ is that ValueError, as NumPy's)
     if a.ndim < 2:
-        raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
+        try:
+            _m, _n = a.shape[-2:]
+        except ValueError:
+            raise LinAlgError("%d-dimensional array given. Array must be at least two-dimensional" % a.ndim)
     if a.shape[-1] != a.shape[-2]:
         raise LinAlgError("Last 2 dimensions of the array must be square")
 
