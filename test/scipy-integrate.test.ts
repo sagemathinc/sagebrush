@@ -236,3 +236,17 @@ except ValueError as e:
     "",
   ].join("\n"));
 });
+
+test("solve_ivp: RK45/RK23 dense output of a finite solution near the float range does not overflow (#4993)", () => {
+  assert.equal(py(`
+from scipy.integrate import solve_ivp
+M = float.fromhex("0x1.fffffffffffffp+1023")
+for m in ("RK45", "RK23"):
+    s = solve_ivp(lambda t, y: [M/4], (1, 2), [M/4], method=m, first_step=.25, atol=M/2, rtol=.125, dense_output=True)
+    print(m, s.status, [float(s.sol(x)[0]).hex() for x in (1.5, 2.0)], float(s.y[0][-1]).hex())
+`), [
+    "RK45 0 ['0x1.7ffffffffffffp+1022', '0x1.ffffffffffffep+1022'] 0x1.ffffffffffffep+1022",
+    "RK23 0 ['0x1.7ffffffffffffp+1022', '0x1.fffffffffffffp+1022'] 0x1.ffffffffffffep+1022",
+    "",
+  ].join("\n"));
+});

@@ -302,23 +302,35 @@ def _initial_step(fun, t0, y0, f0, direction, order, rtol, atol, interval_length
 
 
 class _RkInterp:
-    """y(t_old + x h) = y_old + h Q [x, x^2, ...] (RK45, RK23)."""
+    """y(t_old + x h) = y_old + h Q [x, x^2, ...] (RK45, RK23).
 
-    def __init__(self, t_old, t, y_old, Q):
+    Near the float range, Q's sums (or h Q) can overflow although y is finite: Qs is then Q of the
+    stages scaled by 2**-e (exact), and a component that comes out non-finite is evaluated as
+    2**e (y_old 2**-e + h Qs [x, ...]), which, without overflow, is the same arithmetic."""
+
+    def __init__(self, t_old, t, y_old, Q, e=0, Qs=None):
         self.t_old, self.t, self.h, self.y_old, self.Q = t_old, t, t - t_old, y_old, Q
+        self.e, self.Qs = e, Qs
 
     def at(self, t):
         x = (t - self.t_old) / self.h
         h = self.h
         out = []
         for j, row in enumerate(self.Q):
-            p = x
-            acc = 0.0
-            for q in row:
-                acc += q * p
-                p *= x
-            out.append(self.y_old[j] + h * acc)
+            v = self.y_old[j] + h * _rk_poly(row, x)
+            if self.Qs is not None and not math.isfinite(v):
+                v = math.ldexp(math.ldexp(self.y_old[j], -self.e) + h * _rk_poly(self.Qs[j], x), self.e)
+            out.append(v)
         return out
+
+
+def _rk_poly(row, x):
+    p = x
+    acc = 0.0
+    for q in row:
+        acc += q * p
+        p *= x
+    return acc
 
 
 class _Dop853Interp:
@@ -349,9 +361,22 @@ def _interpolant(tab, fun, t_old, t, y_old, y, f, h, K):
     n = len(y)
     if "D" not in tab:
         P = tab["P"]
-        Q = _rk_interp_q(K, P, n)
-        if Q is None:
-            Q = [[_comb(K, [P[k][c] for k in range(len(P))], j) for c in range(len(P[0]))] for j in range(n)]
+
+        def q_of(K):
+            Q = _rk_interp_q(K, P, n)
+            if Q is None:
+                Q = [[_comb(K, [P[k][c] for k in range(len(P))], j) for c in range(len(P[0]))] for j in range(n)]
+            return Q
+
+        Q = q_of(K)
+        # stages (or h times them, or y_old) near the float range: also keep Q of the stages scaled
+        # by 2**-e, so that the interpolant can avoid an overflow of a finite solution
+        big = max([abs(K[k][j]) for k in range(len(P)) for j in range(n)] or [0.0]) * max(1.0, abs(h))
+        big = max([big] + [abs(v) for v in y_old])
+        e = math.frexp(big)[1] - 1000 if math.isfinite(big) else 0
+        if e > 0:
+            Ks = [[math.ldexp(v, -e) for v in K[k]] for k in range(len(P))]
+            return _RkInterp(t_old, t, y_old, Q, e, q_of(Ks))
         return _RkInterp(t_old, t, y_old, Q)
     ns = tab["n_stages"]
     for s, c in enumerate(tab["C_EXTRA"]):
