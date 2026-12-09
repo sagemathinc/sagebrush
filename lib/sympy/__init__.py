@@ -1369,8 +1369,10 @@ class Symbol(Expr):
 
     def __init__(self, name):
         # (the engine's symbol itself: _E.var would also bind the name in the user's globals, as Sage's var does,
-        # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3))
-        _E._check_var_names((name,))
+        # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3)); SymPy's Symbol takes any
+        # str, not only a Python identifier as Sage's var does: symbols(r"x\:3") is the symbol x:3 (#5167)
+        if not isinstance(name, str):
+            raise TypeError("name should be a string, not %s" % repr(type(name)))
         Expr.__init__(self, _E.Expression(_E._sym_s(name)))
         self.name = name
 

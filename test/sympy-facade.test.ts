@@ -592,6 +592,25 @@ print((t + Rational(1, 2))**2, Rational(1, 3)*t)
   ].join("\n"));
 });
 
+test("sympy: symbols() with escaped literal separators names Symbols that are not Python identifiers, as SymPy 1.14 (#5167)", () => {
+  const out = py(String.raw`
+from sympy import symbols, Symbol, diff
+x = symbols(r"x\:3")
+print(x, x.name, symbols(r"x\,y").name, symbols(r"a\ b").name, symbols(r"x\:3, y"), Symbol("for"))
+print(x == Symbol("x:3"), diff(x**2, x), (x**2).subs(x, 3), (x + 1).free_symbols == {x})
+try:
+    Symbol(3)
+except TypeError as e:
+    print("TypeError", e)
+`);
+  assert.equal(out, [
+    "x:3 x:3 x,y a b (x:3, y) for",
+    "True 2*x:3 9 True",
+    "TypeError name should be a string, not <class 'int'>",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: sympify of a string (numbers, symbols, + - * / ** ^, parentheses; rational=True) and comparisons of numbers, as SymPy 1.14", () => {
   const out = py(`
 from sympy import sympify, Rational, Float, Integer, Symbol, diff
