@@ -559,19 +559,25 @@ def _json_column(values, dtype=None):
     values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
     if not values or any(v is None or isinstance(v, bool) for v in values):
         return values
-    if dtype in ("float32", "float64"):
-        code = "f4" if dtype == "float32" else "f8"
+    fixed = {"float32": "f4", "float64": "f8", "int8": "i1", "int16": "i2", "int32": "i4",
+             "uint8": "u1", "uint16": "u2", "uint32": "u4"}
+    if dtype in fixed:
+        # A dtype Plotly's typed arrays support is kept, as plotly.py 7.1.0 does.
+        code = fixed[dtype]
     elif all(isinstance(v, int) for v in values):
+        # int64 (and plain lists) are narrowed to the smallest code the values fit;
+        # uint64 to the smallest unsigned one.
         lo, hi = min(values), max(values)
-        code = next((c for c, low, high in (("i1", -128, 127), ("i2", -32768, 32767),
-                    ("i4", -2147483648, 2147483647), ("u4", 0, 4294967295)) if low <= lo and hi <= high), None)
+        codes = (("u1", 0, 255), ("u2", 0, 65535), ("u4", 0, 4294967295)) if dtype == "uint64" else (
+            ("i1", -128, 127), ("i2", -32768, 32767), ("i4", -2147483648, 2147483647), ("u4", 0, 4294967295))
+        code = next((c for c, low, high in codes if low <= lo and hi <= high), None)
         if code is None:
             return values
     elif all(isinstance(v, (int, float)) for v in values):
         code = "f8"
     else:
         return values
-    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u4": "I"}[code]
+    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}[code]
     return dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
 
 
