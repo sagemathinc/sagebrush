@@ -9136,7 +9136,7 @@ _CALL_POS_NAMES = frozenset((
 _CALLPOS = []
 
 
-def _call(line, col, f, *args, **kw):
+def _call(*args, **kw):
     """f(*args, **kw), made at (line, col), the "(" of the call in the
     source (two arguments, not a tuple: the translation of nested calls
     keeps a plain call's brackets, src/magma.ts MAX_PY_NEST).  Only
@@ -9147,7 +9147,9 @@ def _call(line, col, f, *args, **kw):
     refused there, in Magma 2.18-5's words: with one argument "Bad argument
     types" and its types (the argument's, then the value's), else "Attempting
     to call something that is not callable"."""
-    pos = (line, col)
+    # (the position and the callee taken from args, so that no name of this
+    # function's can meet a parameter of the call's, f(1 : line := 6))
+    pos, f, args = (args[0], args[1]), args[2], args[3:]
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
     if isinstance(f, _IsoNotModelled):
@@ -9186,14 +9188,14 @@ def _magma_callable(f):
     return isinstance(f, _CALLABLE_TYPES)
 
 
-def _call_bare(line, col, f, *args, **kw):
+def _call_bare(*args, **kw):
     """_call, the call being a whole expression statement, f(3);, where Magma
     2.18-5 names its errors: "Runtime error in '@': Bad argument types", and
     "Runtime error in procedure call: Attempting to call something that is
     not callable" (inside anything else, no name)."""
-    pos = (line, col)
+    pos = (args[0], args[1])
     try:
-        return _call(line, col, f, *args, **kw)
+        return _call(*args, **kw)
     except MagmaError as e:
         if e.pos == pos and e.where is None:
             if str(e).startswith("Bad argument types"):
