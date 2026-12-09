@@ -243,3 +243,44 @@ print("alpha column array", rows(ca.get_facecolors()), rows(ca.get_edgecolors())
 print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
+# x, y and s of any shape: flattened, as matplotlib's scatter ravels them
+g1 = ax.scatter([[1, 2]], [[3, 4]])
+g2 = ax.scatter(np.array([[1, 2]]), np.array([[3, 4]]), s=np.array([[10, 20]]))
+print("2-D x y", rows(g1.get_offsets()), rows(g2.get_offsets()), np.asarray(g2.get_sizes()).tolist())
+# sizes of any shape (a column, one for all, a row with a NaN under mapped colors, a list of arrays), x as a list of
+# array rows; ragged, unequal and string inputs refused, as matplotlib's scatter
+fig, ax = plt.subplots()
+k1 = ax.scatter([1, 2], [3, 4], s=[[10], [20]], c=[0, 1], cmap="gray")
+k2 = ax.scatter([1, 2], [3, 4], s=[[10]])
+k3 = ax.scatter([1, 2, 3], [4, 5, 6], s=[[10, float("nan"), 30]], c=[0, 1, 2], cmap="gray")
+k4 = ax.scatter([np.array([1, 2]), np.array([3, 4])], [[5, 6], [7, 8]], s=[np.array([5, 6, 7, 8])])
+import io
+svg = io.BytesIO()
+fig.savefig(svg, format="svg")
+print("shaped sizes", np.asarray(k1.get_sizes()).tolist(), np.asarray(k2.get_sizes()).tolist(),
+      rows(k3.get_facecolors())[1], rows(k4.get_offsets()), np.asarray(k4.get_sizes()).tolist())
+for label, args, kw in [("ragged x", ([[1, 2], [3]], [[4, 5, 6]]), {}), ("ragged s", ([1, 2, 3], [4, 5, 6]), {"s": [[5, 6], [7]]}),
+                        ("unequal x y", ([[1, 2], [3, 4]], [[5, 6]]), {}), ("s too long", ([[1, 2]], [[3, 4]]), {"s": [[5, 6, 7]]}),
+                        ("s empty", ([[1, 2]], [[3, 4]]), {"s": [[]]}), ("s strings", ([1, 2], [3, 4]), {"s": [["10", "20"]]})]:
+    try:
+        ax.scatter(*args, **kw)
+        print(label, "accepted")
+    except ValueError:
+        print(label, "ValueError")
+try:
+    ax.scatter([1, 2], [3, 4], s=iter([10, 20]))
+    print("s iterator", "accepted")
+except ValueError:
+    print("s iterator", "ValueError")
+# exported to SVG: one size given before set_offsets adds a point, and one size that isn't finite (a marker of no
+# size, its radius finite)
+import math, re
+fig, ax = plt.subplots()
+e1 = ax.scatter([], [], s=[10])
+e1.set_offsets([[1, 3]])
+ax.scatter([1, 2], [3, 4], s=[[float("nan")]], c=[0, 1], cmap="gray")
+ax.scatter([1, 2], [3, 4], s=[[float("inf")]], c=[0, 1], cmap="gray")
+svg = io.BytesIO()
+fig.savefig(svg, format="svg")
+radii = [float(r) for r in re.findall(r'\br="([^"]*)"', svg.getvalue().decode())]
+print("one size exported", len(radii), all(math.isfinite(r) for r in radii))
