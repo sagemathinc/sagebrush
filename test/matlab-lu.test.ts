@@ -49,5 +49,5 @@ test("MATLAB's dense lu, det and eigs' shift-invert on the engine's LU: bit for 
   assert.equal(r.status, 0);
   const lines = r.stdout.trim().split("\n");
   assert.ok(lines.every((l) => l.startsWith("ok ")), r.stdout);
-  assert.equal(lines.length, 5, r.stdout);
+  assert.equal(lines.length, 6, r.stdout);
 });
