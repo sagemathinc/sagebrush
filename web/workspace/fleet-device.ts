@@ -26,7 +26,8 @@ export const FLEET_ID = /^[a-z2-7]{25}[aeimquy4]$/;
 const HASH = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
 
 export type Pin = { seq: number; hash: string };
-type KeyRecord = { keys: CryptoKeyPair; publicRaw: Uint8Array; created: number };
+/** A key's record. `device`: this install's device id in the fleet, when createFleet enrolled it (its genesis). */
+type KeyRecord = { keys: CryptoKeyPair; publicRaw: Uint8Array; created: number; device?: string };
 type PinRecord = Pin & { forked?: { at: number; seen: Pin } };
 
 const req = <T>(r: IDBRequest<T>) => new Promise<T>((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
@@ -229,10 +230,83 @@ export async function createFleet(fleet: string, opts: { aud: string; authTimeMs
     tx.abort();
     throw new Error("this install already has a device key for the fleet");
   }
-  ks.add({ keys, publicRaw, created: Date.now() } satisfies KeyRecord, fleet);
+  ks.add({ keys, publicRaw, created: Date.now(), device } satisfies KeyRecord, fleet);
   ps.add({ seq: 0, hash: head.hash } satisfies PinRecord, fleet);
   await done(tx);
   return { entry, recoveryCode: c.showCode(code), device };
+}
+
+/** The /api/fleet/v1/pairings/lookup answer's fields (web/cloud/fleet/pairing.ts): the waiting host, by its code. */
+export type PairLookup = { pairing: string; host: string; sign_key: string; enc_key: string; fingerprint: string; name: string; expires_at_ms: number };
+/** What approveHostPair gives back: the two signed objects for POST /api/fleet/v1/pairings/approve, and what the page
+ * shows: the host's name and the fingerprint as recomputed here from its keys, in the form the GPU card shows. */
+export type HostApproval = { approval: Uint8Array; cert: Uint8Array; fingerprint: string; host: string; name: string };
+
+/**
+ * Approve one waiting host (the Dec 12 path, piece 7; the security review's G1 shape and conditions for PR 3): this
+ * device signs the sb.approval.v1 "host-pair" approval and the sb.host-cert.v1 certificate the approve route needs, both
+ * built HERE from the lookup's answer, and nothing else, so no signer for approvals or certificates is handed out.
+ *   - The lookup's fields are re-checked: ids, both keys exactly 32 bytes (the signing key a valid Ed25519 key, the
+ *     encryption key not zero), the name by the schema and the N1 rule, the code's expiry in the future, and the
+ *     fingerprint recomputed from host and keys (core hostFingerprint): a mismatch signs nothing.
+ *   - chain_seq is this device's own pin, read here (never the caller's); a forked or missing pin signs nothing.
+ *   - The approval lives until min(now + 10 minutes, the code's expiry) (verify.mjs's cap); the certificate has no
+ *     expiry field (§3.1): the server's quiet-host backstop and revocation bound it.
+ *   - Both bodies pass the schema before signing; the fork and reset checks run before and after, as deviceSigner's.
+ *   - Nothing is stored. The page shows the returned fingerprint and name, and calls this only after the person's click.
+ */
+export async function approveHostPair(fleet: string, lookup: PairLookup, opts: { aud: string; authTimeMs: number; now?: number }): Promise<HostApproval> {
+  fleetOk(fleet);
+  const c = fleetCore();
+  if (!c.AUDIENCES.includes(opts.aud)) throw new Error("not a Sagebrush audience");
+  if (!Number.isSafeInteger(opts.authTimeMs) || opts.authTimeMs < 0) throw new Error("not a sign-in time");
+  const L = (lookup ?? {}) as Partial<PairLookup>;
+  if (!c.isId(L.pairing) || !c.isId(L.host)) throw new Error("not a pairing");
+  let signRaw: Uint8Array, encRaw: Uint8Array;
+  try {
+    signRaw = c.unb64(L.sign_key, 32);
+    encRaw = c.unb64(L.enc_key, 32);
+    c.checkPublicKey(signRaw);
+  } catch { throw new Error("the host's keys aren't valid"); }
+  if (encRaw.every((x: number) => x === 0)) throw new Error("the host's keys aren't valid");
+  const name = typeof L.name === "string" ? L.name : "";
+  if (name !== name.normalize("NFC") || /[\p{Cc}\p{Cf}\u2028\u2029]/u.test(name)) throw new Error("the host's name isn't valid");
+  const full: Uint8Array = await c.hostFingerprint(L.host, signRaw, encRaw);
+  if (c.b64(full) !== L.fingerprint) throw new Error("the host's fingerprint doesn't match its keys: nothing was signed");
+  const at = opts.now ?? Date.now();
+  if (!Number.isSafeInteger(L.expires_at_ms) || (L.expires_at_ms as number) <= at) throw new Error("this pairing code has expired");
+  const p = await pin(fleet);
+  if (!p) throw new Error("this device doesn't follow that fleet");
+  if (p.forked) throw new Error("this device's view of the fleet is forked: it signs nothing until it is reset");
+  const subject = { host: L.host, sign_key: c.b64(signRaw), enc_key: c.b64(encRaw), fingerprint: c.b64(full), name };
+  const approvalBody = {
+    fleet, aud: opts.aud, approval: c.newId(), subject_hash: await c.sha256b64(c.enc(c.canonText(subject))), chain_seq: p.seq,
+    at_ms: at, not_after_ms: Math.min(at + 10 * 60_000, L.expires_at_ms as number), auth_time_ms: opts.authTimeMs,
+    kind: "host-pair", subject, requester: { pairing: L.pairing },
+  };
+  const certBody = { fleet, aud: opts.aud, host: L.host, sign_key: subject.sign_key, enc_key: subject.enc_key, fingerprint: subject.fingerprint, name, chain_seq: p.seq, at_ms: at };
+  c.bodyValidator("approval")(approvalBody);
+  c.bodyValidator("host-cert")(certBody);
+  // (the stored key, as deviceSigner reads it, and the same checks: no fork, the key still the one stored)
+  const tx = (await open()).transaction("keys", "readonly");
+  const k = (await req(tx.objectStore("keys").get(fleet))) as KeyRecord | undefined;
+  if (!k) throw new Error("this install has no device key for the fleet");
+  if (!k.device || !c.isId(k.device)) throw new Error("this install's key wasn't enrolled here (createFleet): it can't approve");
+  const publicRaw = new Uint8Array(k.publicRaw), priv = k.keys.privateKey;
+  const check = async () => {
+    const now = await pin(fleet);
+    if (!now || now.forked) throw new Error("this device's view of the fleet is forked: it signs nothing until it is reset");
+    if (now.seq !== p.seq || now.hash !== p.hash) throw new Error("the fleet's chain moved while approving: try again");
+    const key = await deviceKey(fleet);
+    if (!key || key.publicRaw.length !== 32 || key.publicRaw.some((b, i) => b !== publicRaw[i])) throw new Error("this install's device key for the fleet changed");
+  };
+  await check();
+  const signer = { kind: "device", id: k.device, alg: "ed25519", key: await c.keyId("ed25519", publicRaw) };
+  const key = await c.asKey(publicRaw, async (m: Uint8Array) => new Uint8Array(await crypto.subtle.sign("Ed25519", priv, new Uint8Array(m))));
+  const approval: Uint8Array = await c.seal("sb.approval.v1", signer, approvalBody, key);
+  const cert: Uint8Array = await c.seal("sb.host-cert.v1", signer, certBody, key);
+  await check();
+  return { approval, cert, fingerprint: c.showFingerprint(full), host: L.host as string, name };
 }
 
 /** "Reset this device" (§2): this install's key and pin for `fleet` deleted, the fork mark with them. The install is

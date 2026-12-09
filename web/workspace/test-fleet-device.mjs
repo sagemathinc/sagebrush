@@ -35,6 +35,14 @@ async function verifyGenesis(entry, fleet, aud) {
   } catch (e) { return { ok: false, error: String(e?.message ?? e) }; }
 }
 const recoveryPublic = async (code, fleet) => core.b64((await core.recoveryKey(code, fleet)).raw);
+/** A waiting host, as /pairings/lookup answers for it: real keys, its fingerprint, and what the GPU card shows. */
+async function fakeHost() {
+  const k = await core.keyFromSeed(core.random(32));
+  const enc = core.random(32); enc[0] |= 1;
+  const host = core.newId(), full = await core.hostFingerprint(host, k.raw, enc), name = "gpu-" + host.slice(0, 6);
+  const lookup = { pairing: core.newId(), host, sign_key: core.b64(k.raw), enc_key: core.b64(enc), fingerprint: core.b64(full), name, expires_at_ms: 0 };
+  return { lookup, subject: { host, sign_key: lookup.sign_key, enc_key: lookup.enc_key, fingerprint: lookup.fingerprint, name }, shown: core.showFingerprint(full) };
+}
 // (canonical base64url SHA-256 values: 42 characters, then one whose pad bits are zero)
 const H = (c) => c.repeat(42) + "A";
 const B = await browser();
@@ -262,7 +270,7 @@ try {
         text: JSON.stringify(pins) + JSON.stringify(keys.map((k) => ({ ...k, keys: null, publicRaw: [...k.publicRaw] }))) };
     })()`);
     const bare = made.code.replace(/-/g, "");
-    ok(idb.keyFields === "created,keys,publicRaw" && idb.pinFields === "hash,seq" && idb.stores === "keys,pins" && !idb.text.includes(bare) && !idb.text.includes(made.code), "C-2/G4: the recovery code and key are stored nowhere: the stores hold only the device key's record and the pin", idb);
+    ok(idb.keyFields === "created,device,keys,publicRaw" && idb.pinFields === "hash,seq" && idb.stores === "keys,pins" && !idb.text.includes(bare) && !idb.text.includes(made.code), "C-2/G4: the recovery code and key are stored nowhere: the stores hold only the device key's record and the pin", idb);
     // (G3: one use; and refused where the install already has a key or a pin for the fleet)
     ok(/already has a device key/.test(String(await err(P, mk(C1)))), "C-3/G3: a second createFleet for the same fleet is refused");
     await P.ev(`fd.makeDeviceKey(${JSON.stringify(C2)}).then(() => true)`);
@@ -305,9 +313,75 @@ try {
     await P.ev(`Promise.all(${JSON.stringify([C1, C2, C3, C4, C5, "c".repeat(25) + "y"])}.map((f) => fd.resetDevice(f))).then(() => true)`);
   }
   {
+    // ---- approveHostPair (PR 3; the security review's conditions): both objects built here from the lookup's answer,
+    // and verified below by the core as the approve route verifies them
+    const P = await page();
+    const AUD = "https://dev.sagebrush.space";
+    const A1 = "h".repeat(25) + "a";
+    const made = await P.ev(`fd.createFleet(${JSON.stringify(A1)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000, name: "Approver" }).then((r) => ({ entry: [...r.entry] }))`);
+    const chain = (await core.applyChainEntry(null, new Uint8Array(made.entry), { aud: AUD, fleet: A1 })).state;
+    const host = await fakeHost();
+    const lookup = (over = {}) => ({ ...host.lookup, expires_at_ms: Date.now() + 15 * 60_000, ...over });
+    // (signatures counted: a refusal must come before any is made)
+    const approve = (lk, extra = "") => P.ev(`(async () => {
+      let n = 0; const orig = crypto.subtle.sign; crypto.subtle.sign = function (...a) { n++; return orig.apply(this, a); };
+      try { const r = await fd.approveHostPair(${JSON.stringify(A1)}, ${JSON.stringify(lk)}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000${extra} });
+        return { approval: [...r.approval], cert: [...r.cert], fingerprint: r.fingerprint, host: r.host, name: r.name, signs: n };
+      } catch (e) { return { error: String(e?.message ?? e), signs: n }; } finally { crypto.subtle.sign = orig; }
+    })()`);
+    const good = await approve(lookup());
+    const now = Date.now();
+    let va = null, vc = null, verr = null;
+    try {
+      va = await core.verifyApproval(new Uint8Array(good.approval ?? []), { aud: AUD, fleet: A1, chain, now, expect: { kind: "host-pair", subject: host.subject, requester: { pairing: host.lookup.pairing } }, current: null, used: () => false });
+      vc = await core.verifyHostCert(new Uint8Array(good.cert ?? []), { aud: AUD, fleet: A1, chain, now });
+    } catch (e) { verr = String(e?.message ?? e) + " " + (e?.code ?? ""); }
+    ok(!verr && va?.kind === "host-pair" && va.requester.pairing === host.lookup.pairing && va.chain_seq === 0 && vc?.body?.host === host.lookup.host, "A-1: the approval and certificate verify as the approve route verifies them (core verifyApproval and verifyHostCert, against the fleet's chain)", verr ?? good.error);
+    ok(va && va.subject_hash === (await core.sha256b64(core.enc(core.canonText({ host: vc.body.host, sign_key: vc.body.sign_key, enc_key: vc.body.enc_key, fingerprint: vc.body.fingerprint, name: vc.body.name })))), "A-1: the approval's subject_hash is the certificate's own subject fields", va?.subject_hash);
+    ok(good.fingerprint === host.shown && good.host === host.lookup.host && good.name === host.lookup.name && good.signs === 2, "A-1: it returns the fingerprint recomputed from the keys, in the card's form, and signs exactly twice", { fp: good.fingerprint, shown: host.shown, signs: good.signs });
+    ok(va && va.not_after_ms - va.at_ms === 10 * 60_000, "A-1: the approval lives 10 minutes when the code lives longer", va && va.not_after_ms - va.at_ms);
+    const short = await approve(lookup({ expires_at_ms: Date.now() + 2 * 60_000 }));
+    const sa = short.approval ? core.parseCanonical(new Uint8Array(short.approval)).body : null;
+    ok(sa && sa.not_after_ms - sa.at_ms <= 2 * 60_000 && sa.not_after_ms - sa.at_ms > 60_000, "A-2: and only until the code expires when that's sooner", sa && sa.not_after_ms - sa.at_ms);
+    // (R2: a lookup whose fingerprint isn't its keys', bad keys, an expired code, a name or id that isn't one: nothing signed)
+    const other = await fakeHost();
+    for (const [what, lk] of [["a fingerprint that isn't the keys'", lookup({ fingerprint: other.lookup.fingerprint })],
+      ["another host's keys under this fingerprint", lookup({ sign_key: other.lookup.sign_key })],
+      ["a 31-byte signing key", lookup({ sign_key: core.b64(new Uint8Array(31).fill(7)) })], ["a zero encryption key", lookup({ enc_key: core.b64(new Uint8Array(32)) })],
+      ["an expired code", lookup({ expires_at_ms: Date.now() - 1 })], ["a name with a bidi override", lookup({ name: "gpu‮1" })], ["a name the schema refuses", lookup({ name: "GPU Box" })],
+      ["a pairing id that isn't one", lookup({ pairing: "nope" })], ["no lookup", null]]) {
+      const r = await approve(lk);
+      ok(typeof r.error === "string" && r.signs === 0, `A-3: ${what}: refused, nothing signed`, r);
+    }
+    // (chain_seq is this device's pin, never the caller's)
+    const forced = await approve(lookup(), ", chainSeq: 99, chain_seq: 99");
+    ok(forced.approval && core.parseCanonical(new Uint8Array(forced.approval)).body.chain_seq === 0 && core.parseCanonical(new Uint8Array(forced.cert)).body.chain_seq === 0, "A-4: a caller's chain_seq is ignored: both carry this device's pin", forced.error);
+    // (the chain moving or forking while it signs: the signatures are dropped)
+    const moved = await P.ev(`(async () => {
+      const orig = crypto.subtle.sign; let once = false;
+      crypto.subtle.sign = async function (...a) { const out = await orig.apply(this, a); if (!once) { once = true; await fd.advancePin(${JSON.stringify(A1)}, { seq: 1, hash: ${JSON.stringify(H("M"))} }); } return out; };
+      try { await fd.approveHostPair(${JSON.stringify(A1)}, ${JSON.stringify(lookup())}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000 }); return "approved"; } catch (e) { return String(e.message); } finally { crypto.subtle.sign = orig; }
+    })()`);
+    ok(/chain moved/.test(moved), "A-5: the fleet's chain moving while it signs: nothing returned", moved);
+    const forkedAp = await P.ev(`(async () => {
+      try { await fd.advancePin(${JSON.stringify(A1)}, { seq: 1, hash: ${JSON.stringify(H("N"))} }); } catch {}
+      try { await fd.approveHostPair(${JSON.stringify(A1)}, ${JSON.stringify(lookup())}, { aud: ${JSON.stringify(AUD)}, authTimeMs: Date.now() - 1000 }); return "approved"; } catch (e) { return String(e.message); }
+    })()`);
+    ok(/forked/.test(forkedAp), "A-5: a forked fleet approves nothing", forkedAp);
+    // (a key not enrolled here by createFleet, or no pin: nothing signed)
+    const A2 = "h".repeat(25) + "e";
+    const notHere = await P.ev(`(async () => { await fd.makeDeviceKey(${JSON.stringify(A2)}); await fd.advancePin(${JSON.stringify(A2)}, { seq: 0, hash: ${JSON.stringify(H("K"))} });
+      try { await fd.approveHostPair(${JSON.stringify(A2)}, ${JSON.stringify(lookup())}, { aud: ${JSON.stringify(AUD)}, authTimeMs: 1 }); return "approved"; } catch (e) { return String(e.message); } })()`);
+    ok(/wasn't enrolled here/.test(notHere), "A-6: a key made without createFleet (no device id here): refused", notHere);
+    const A3 = "h".repeat(25) + "i";
+    ok(/doesn't follow/.test(String(await err(P, `fd.approveHostPair(${JSON.stringify(A3)}, ${JSON.stringify(lookup())}, { aud: ${JSON.stringify(AUD)}, authTimeMs: 1 })`))), "A-6: a fleet this device doesn't follow: refused");
+    // (nothing stored: the stores hold what they held)
+    await P.ev(`Promise.all(${JSON.stringify([A1, A2])}.map((f) => fd.resetDevice(f))).then(() => true)`);
+  }
+  {
     const P = await page();
     const names = await P.ev(`Object.keys(fd).sort().join()`);
-    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,createFleet,deviceKey,deviceSigner,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
+    ok(names === "FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,createFleet,deviceKey,deviceSigner,ed25519Available,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
