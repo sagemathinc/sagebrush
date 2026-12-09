@@ -1770,8 +1770,11 @@ class Axes:
         for a in (("x", "y") if a is None else (a,)):
             group = self._group(a)
             stale = [ax for ax in group if ax.__dict__.pop("_stale_" + a, False)]
+            # (a view this one still holds after the request (set, and no finite data to autoscale to: _add's
+            # _drop_unheld_view kept it) stays, set again nowhere, as matplotlib's autoscale_view returning early)
             if not stale or len(group) < 2 or not self._autoscale_on(a) \
-                    or self._opts.get(a + "min") is not None or self._opts.get(a + "max") is not None:
+                    or self._opts.get(a + "min") is not None or self._opts.get(a + "max") is not None \
+                    or self._opts.get("_" + a + "view") is not None:
                 continue
             inv = bool(self._opts.get(a + "invert"))
             apart = [ax for ax in group if ax is not self and (ax._opts.get(a + "min") is not None
@@ -3610,6 +3613,8 @@ class Axes:
     def _invert(self, a):
         # (as matplotlib's Axis.set_inverted: limits that were set are
         # swapped; an autoscaled axis stays autoscaled, the other way round)
+        # (set_inverted reads the view first, as matplotlib's: Axes._settle)
+        self._settle()
         lo, hi = self._opts.get(a + "min"), self._opts.get(a + "max")
         if lo is not None and hi is not None:
             self._opts[a + "min"], self._opts[a + "max"] = hi, lo
@@ -3821,6 +3826,9 @@ class Axes:
     def _minor_ticks(self, a):
         """the minor ticks set, without those at a major tick (within 1e-5 of the view, on the scale), as
         matplotlib's get_minorticklocs, with their labels (by default none, on a log axis its LogFormatter's)"""
+        # (the major locator, shared by the Axes sharing the axis, reads the view of the first of them first, as
+        # matplotlib's get_minorticklocs, even with no minor ticks: Axes._settle)
+        self._group(a)[0]._settle()
         minor = self._opts.get("_" + a + "minor")
         if not minor:
             return [], []
@@ -3861,6 +3869,10 @@ class Axes:
         return self._which_ticklabels("y", minor, which)
 
     def _which_ticklabels(self, a, minor, which):
+        # (the ticks updated first, as matplotlib's get_ticklabels: the shared locator reads the view of the first
+        # Axes sharing the axis, then this one's view is read: Axes._settle)
+        self._group(a)[0]._settle()
+        self._settle()
         # (which, when given, 'major', 'minor' or 'both', over minor, as matplotlib's get_ticklabels)
         if which is not None:
             if which not in ("major", "minor", "both"):

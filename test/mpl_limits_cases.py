@@ -332,3 +332,19 @@ def apart_reversed(a, b, R):
     b.get_xlim(); a.set_xlim(2, 1, emit=False, auto=True); b.plot([1, 10], [1, 5])
     return t(b.get_xlim()), t(a.get_xlim()), a.xaxis_inverted()
 apart("apart, reversed autoscaling view", apart_reversed)
+# (the review's round 2: a view the autoscaling Axes holds with no finite data in the group stays, the one set apart
+# too; the reads a tick label, minor tick or inversion makes use the request up as a limits read does)
+def held_no_data(label, y):
+    fig, (a, b) = plt.subplots(2, sharex=True)
+    b.set_xlim(3, 4, auto=True, emit=False); a.set_xlim(1, 2, emit=False)
+    b.plot([y], [y]) if y is not None else b.plot([], [])
+    print(label, t(b.get_xlim()), t(a.get_xlim()))
+    plt.close(fig)
+held_no_data("apart, held view, empty line", None)
+held_no_data("apart, held view, NaN line", nan)
+for _read in ("b.get_xticks(minor=True)", "b.get_xticklabels()", "b.get_xticklabels(minor=True)", "a.get_yticklabels()",
+              "b.get_yticklabels()", "a.invert_yaxis()", "b.invert_yaxis()"):
+    def _f(a, b, R, _read=_read):
+        b.get_xlim(); b.plot([1, 10], [1, 5]); eval(_read); b.get_ylim()
+        return (t(a.get_xlim()),)
+    apart("apart, %s then sibling's y read" % _read, _f)
