@@ -242,3 +242,42 @@ print("lazy log", lazy(pts1, lambda f, a, b: (a.set_xscale("log"), more(b)), lam
 print("lazy joining", lazy(pts1, lambda f, a, b: (f.add_subplot(3, 1, 3, sharex=a), more(b))[0],
                            lambda a, b, c: (b.get_xlim, a.get_xlim, c.get_xlim)))
 print("lazy other log", lazy(pts1, lambda f, a, b: (b.set_xscale("log"), more(b)), lambda a, b, c: (a.get_xlim, b.get_xlim)))
+
+
+# the final review of #4198 (Matplotlib 3.11.1's values): both Axes' autoscaling off keeps the limits shared; setting
+# the scale an axis has reads nothing; an Axes joining with data not yet read autoscales the view again; set_xlim(auto=
+# True) autoscales the Axes sharing it again; clearing an Axes takes the flag of the one it joined
+def pts2(a, b):
+    a.plot([1, 2], [1, 2])
+    b.plot([1, 5], [1, 5])
+
+
+both = lambda a, b: (pts2(a, b), b.set_xlim(1, 4))
+ba = lambda a, b, c: (b.get_xlim, a.get_xlim)
+print("lazy both off inverted", lazy(both, lambda f, a, b: a.invert_xaxis(), ba))
+print("lazy both off ticks", lazy(both, lambda f, a, b: a.set_xticks([1, 8]), ba))
+print("lazy both off log", lazy(both, lambda f, a, b: a.set_xscale("log"), ba))
+print("lazy both off joining", lazy(both, lambda f, a, b: (f.add_subplot(3, 1, 3, sharex=a), b.plot([1, 20], [1, 20]))[0],
+                                    lambda a, b, c: (b.get_xlim, a.get_xlim, c.get_xlim)))
+print("lazy same scale", lazy(pts2, lambda f, a, b: (more(b), b.set_xscale("linear"), b.plot([1, 20], [1, 20])),
+                              lambda a, b, c: (a.get_xlim, b.get_xlim)))
+
+
+def join(f, a, b, off=False):
+    c = f.add_subplot(3, 1, 3)
+    c.plot([1, 25], [1, 25])
+    if off:
+        c.autoscale(False, axis="x")
+    c.sharex(b)
+    if off:
+        b.plot([1, 20], [1, 20])
+    return c
+
+
+bac = lambda a, b, c: (b.get_xlim, a.get_xlim, c.get_xlim)
+print("lazy joined with data", lazy(pts2, join, bac))
+print("lazy joined with data off", lazy(pts2, lambda f, a, b: join(f, a, b, True), bac))
+print("lazy set_xlim auto", lazy(pts2, lambda f, a, b: (b.set_xlim(1, 8, auto=True), b.plot([1, 20], [1, 20])),
+                                 lambda a, b, c: (a.get_xlim, b.get_xlim)))
+print("lazy other cleared", lazy(pts2, lambda f, a, b: (b.clear(), b.plot([1, 20], [1, 20])),
+                                 lambda a, b, c: (b.get_xlim, a.get_xlim)))
