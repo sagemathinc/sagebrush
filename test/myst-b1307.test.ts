@@ -459,3 +459,13 @@ test("#5511 review: list items read as the renderer reads them (empty items, tab
   const { idx } = one("-\n\n    ```{prf:lemma}\n    :label: lp\n    L.\n    ```\n\n" + lemma("lq"));
   assert.deepEqual([...idx.labels].map(([k, v]) => [k, v.display]), [["lq", "Lemma 1"]]);
 });
+
+test("#5511 review 2: a list item's tabs counted as the renderer counts them; a rule isn't a Setext heading's text", () => {
+  const out = "\n\n(q)=\n## Outside\n\nSee {ref}`p` and {ref}`q`.\n";
+  // (" \t\t" under "1.\t Item": the renderer reads each leading tab as 4 columns, 9 in all: code in an item at 5)
+  for (const [text, p] of [["1.\t Item\n\n \t\t(p)=\n \t\t## Inside", null], ["(p)=\n___\n---", "p"], ["(p)=\n__init__\n---", "init"]] as const) {
+    const { idx, html } = one(text + out);
+    assert.equal(idx.labels.get("p")?.display ?? null, p, text);
+    assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("q")!.anchor}"></span>\\n<h2>Outside</h2>`), text);
+  }
+});

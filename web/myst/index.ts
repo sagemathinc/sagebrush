@@ -201,17 +201,17 @@ const HTML_RAW = /^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)/i, HTML_COMMEN
 const HTML_BLOCK = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/;
 
-// (a run of indent's width in columns from column `from`, a tab to the next multiple of 4, read up to `cap` columns;
-// a line without its first `w` columns of indent, a tab cut part way leaving its other columns as spaces)
-const cols = (s: string, from = 0, cap = Infinity) => {
+// (the run of indent after a list marker, in columns from column `from`, a tab to the next multiple of 4)
+const cols = (s: string, from = 0) => {
   let c = from;
-  for (let i = 0; i < s.length && c - from < cap; i++) c = s[i] === "\t" ? c + 4 - (c % 4) : c + 1;
+  for (let i = 0; i < s.length; i++) c = s[i] === "\t" ? c + 4 - (c % 4) : c + 1;
   return c - from;
 };
-function dedent(l: string, w: number) {
-  let c = 0, i = 0;
-  while (i < l.length && c < w && (l[i] === " " || l[i] === "\t")) c = l[i++] === "\t" ? c + 4 - (c % 4) : c + 1;
-  return " ".repeat(Math.max(0, c - w)) + l.slice(i);
+// (an item's next line as the renderer (Marked) reads it: each leading tab 4 columns wherever it falls, read up to `w`
+// characters (so a deep nest stays linear); `rest`: the line without its first `w` columns, if it has them)
+function lead(l: string, w: number) {
+  const head = /^[ \t]*/.exec(l.slice(0, w))![0], sp = head.replace(/\t/g, "    ");
+  return { ind: sp.length, rest: sp.length >= w ? sp.slice(w) + l.slice(head.length) : l };
 }
 
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
@@ -319,8 +319,9 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
       // (a list item: its text without its marker and its content's indent, scanned as the renderer draws it, so a
       // target or a heading indented under "1.  " is read; its lines run to the first one indented less after a blank
       // line, in a fence, or one that starts another block (a target too: it names what follows it, read as before);
-      // indents in columns, a tab to the next multiple of 4, as CommonMark has them; an item that starts with a blank
-      // line and is followed by another is empty; past MAX_QUOTES levels, read as before: the bound keeps it linear)
+      // indents as the renderer reads them (a tab after the marker to the next multiple of 4, on the next lines 4
+      // columns: lead); an item that starts with a blank line and is followed by another is empty; past MAX_QUOTES
+      // levels, read as before: the bound keeps it linear)
       const li = quote < MAX_QUOTES && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line) ? /^( {0,3})([-*+]|(\d{1,9})[.)])(?:([ \t]+)(.*)|$)/.exec(line) : null;
       if (li && !(para && (!li[5]?.trim() || (li[3] !== undefined && li[3] !== "1")))) {
         const m = li[1].length + li[2].length, gap = cols(li[4] ?? "", m), first = li[5]?.trim() ? li[5] : "";
@@ -330,9 +331,8 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         const nl1 = text.indexOf("\n", next), empty = !first && !text.slice(next, nl1 < 0 ? text.length : nl1).trim();
         while (!empty && end < text.length) {
           const nl2 = text.indexOf("\n", end), l2 = text.slice(end, nl2 < 0 ? text.length : nl2);
-          const ind = cols(l2.slice(0, w + 1).replace(/[^ \t][^]*/, ""), 0, w);
+          const { ind, rest: b } = lead(l2, w);
           if (l2.trim() && ind < w && (lastBlank || open || /^ {0,3}(?:#{1,6}(?:[ \t]|$)|`{3,}|~{3,}|:{3,}|>|<|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|([-*_])(?:[ \t]*\1){2,}[ \t]*$|\([^()\s]+\)=[ \t]*$)/.test(l2))) break;
-          const b = dedent(l2, w);
           body.push(b);
           if (open) { if (new RegExp(`^ {0,3}\\${open[0]}{${open.length},}[ \\t]*$`).test(b)) open = undefined; }
           else open = /^ {0,3}(`{3,}|~{3,})/.exec(b)?.[1];
@@ -352,8 +352,8 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         // (what it names: the heading after it, a table or figure right after it (labelled when it is read), else the
         // label)
         const rest = text.slice(next).replace(/^\s*\n/, "");
-        // (an ATX heading, or a Setext one: a line of text underlined with = or -)
-        const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest) ?? /^ {0,3}(?![-*+>#<]|\d{1,9}[.)]|`{3}|~{3}|:{3})(\S[^\n]*)\n {0,3}(?:=+|-+)[ \t]*(?:\n|$)/.exec(rest);
+        // (an ATX heading, or a Setext one: a line of text (not a rule) underlined with = or -)
+        const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest) ?? /^ {0,3}(?![-*+>#<]|\d{1,9}[.)]|`{3}|~{3}|:{3}| {0,3}(?:_[ \t]*){3,}\n)(\S[^\n]*)\n {0,3}(?:=+|-+)[ \t]*(?:\n|$)/.exec(rest);
         const obj = !h && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/.test(rest) ? matchDirective(rest) : null;
         // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)
         if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) pending = { lab: fold(t[1]), o };
