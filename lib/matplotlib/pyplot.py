@@ -531,8 +531,12 @@ class Line2D:
         sp = self._spec()
         return sp["markeredgecolor"] if sp.get("markeredgecolor") is not None else self.get_color()
 
+    def get_markeredgewidth(self):
+        sp = self._spec()
+        return sp["markeredgewidth"] if sp.get("markeredgewidth") is not None else float(rcParams["lines.markeredgewidth"])
+
     get_c, get_ls, get_lw, get_ms = get_color, get_linestyle, get_linewidth, get_markersize
-    get_mfc, get_mec = get_markerfacecolor, get_markeredgecolor
+    get_mfc, get_mec, get_mew = get_markerfacecolor, get_markeredgecolor, get_markeredgewidth
 
     def get_xdata(self, orig=True):
         # (the coordinates as given, a NaN or an infinity kept, as matplotlib's: set_xdata's, else the plotted ones;
@@ -823,76 +827,113 @@ _LINE2D_PROPS = {"agg_filter", "alpha", "animated", "antialiased", "aa", "clip_b
 _LINE_ALIASES = {"c": "color", "ls": "linestyle", "lw": "linewidth"}
 
 
-# (the Line2D properties a Line2D made directly takes, as matplotlib's keywords and their aliases; the rest of
-# _LINE2D_PROPS refused by name, an unknown keyword matplotlib's AttributeError)
+# (the Line2D properties a Line2D made directly takes, as matplotlib's keywords and their aliases (an alias wins
+# over its long name, given in either order, as matplotlib's); the rest of _LINE2D_PROPS refused by name, an
+# unknown keyword matplotlib's AttributeError)
 _PROXY_ALIASES = {"c": "color", "ls": "linestyle", "lw": "linewidth", "ms": "markersize", "mfc": "markerfacecolor",
                   "mec": "markeredgecolor", "mew": "markeredgewidth"}
 _PROXY_PROPS = {"color", "linestyle", "linewidth", "marker", "markersize", "markerfacecolor", "markeredgecolor",
                 "markeredgewidth", "alpha", "label"}
-_PROXY_INERT = {"animated", "antialiased", "aa", "gid", "in_layout", "mouseover", "picker", "pickradius",
-                "rasterized", "snap", "url"}
+# (the markers a swatch draws as matplotlib's; the rest of matplotlib's marker styles refused by name, anything else
+# matplotlib's ValueError)
+_PROXY_MARKERS = {",", "o", ".", "s", "_", "|", "+", "x", "^", "v", "<", ">", "D", "d", "*"}
+_MPL_MARKERS = _PROXY_MARKERS | {"1", "2", "3", "4", "8", "p", "P", "h", "H", "X"}
+_NO_MARKER = (None, "", " ", "None", "none")
+
+
+def _resolved_color(c):
+    """a color as matplotlib reads it now: 'C<n>' from the current color cycle, others as given"""
+    import re as _re
+    if isinstance(c, str) and _re.fullmatch(r"C\d+", c):
+        return to_color(_to_rgba(c))
+    return to_color(c)
+
+
+def _proxy_marker(m):
+    if m in _NO_MARKER:
+        return m
+    if isinstance(m, str) and m in _PROXY_MARKERS:
+        return m
+    if (isinstance(m, str) and (m in _MPL_MARKERS or (len(m) > 1 and m.startswith("$") and m.endswith("$")))) \
+            or (isinstance(m, int) and not isinstance(m, bool) and 0 <= m <= 11) or not isinstance(m, (str, int)):
+        raise NotImplementedError("Line2D(marker=%r) is not supported by sagebrush's matplotlib" % (m,))
+    raise ValueError("Unrecognized marker style %r" % (m,))
 
 
 def _proxy_line(xdata, ydata, kw):
     """the primitive of a Line2D made directly (not added to an Axes, as a legend handle): a line, or markers alone
     for linestyle 'None', styled as matplotlib's Line2D: color rcParams' lines.color ('C0'), its line style,
-    width, marker and marker size, label '' unless given"""
-    o = {}
+    width, marker, marker size and marker face and edge (rcParams' lines.markerfacecolor and markeredgecolor,
+    'auto' the line's color), label '' unless given"""
+    from numbers import Real
+    import numpy as np
+    long, short = {}, {}
     for k, v in kw.items():
         if k not in _LINE2D_PROPS and k not in _PROXY_ALIASES:
             raise AttributeError("Line2D.set() got an unexpected keyword argument '%s'" % k)
         name = _PROXY_ALIASES.get(k, k)
-        if name in o:
-            raise TypeError("Got both '%s' and '%s', which are aliases of one another" % (
-                next(a for a, b in list(_PROXY_ALIASES.items()) + [(name, name)] if b == name and a in kw and a != k), k))
-        if name in _PROXY_PROPS:
-            o[name] = v
-        elif name not in _PROXY_INERT and v is not None:
+        if name not in _PROXY_PROPS:
             raise NotImplementedError("Line2D(%s=...) is not supported by sagebrush's matplotlib" % k)
+        (short if k in _PROXY_ALIASES else long)[name] = v
+    o = {**long, **short}
+    for name, d in (("xdata", xdata), ("ydata", ydata)):
+        if not np.iterable(d):
+            raise RuntimeError("%s must be a sequence" % name)
+    xg, yg = list(xdata), list(ydata)
     xs, ys = _list(xdata, keep_none=True), _list(ydata, keep_none=True)
+    alpha = o.get("alpha")
+    if alpha is not None:
+        if not isinstance(alpha, Real):
+            raise TypeError("alpha must be numeric or None, not %s" % type(alpha))
+        if not 0 <= alpha <= 1:
+            raise ValueError("alpha (%s) is outside 0-1 range" % alpha)
     cspec = o.get("color")
     if cspec is None:
         cspec = rcParams["lines.color"]
-    color = given = to_color(cspec)
-    alpha = o.get("alpha")
+    color = given = _resolved_color(cspec)
     if alpha is not None:
         color = _opaque(color)
     ls = o.get("linestyle")
     if ls is None:
         ls = rcParams["lines.linestyle"]
-    if not isinstance(ls, str):
-        raise NotImplementedError("dash patterns (%r) are not supported by sagebrush's matplotlib" % (ls,))
     lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
+    if isinstance(ls, tuple):
+        raise NotImplementedError("dash patterns (%r) are not supported by sagebrush's matplotlib" % (ls,))
+    if not isinstance(ls, str):
+        raise ValueError("Unrecognized linestyle: %s" % (ls,))
     if ls not in ("None", "none", " ", "") and lname.get(ls, ls) not in DASHES:
         raise ValueError("%r is not a valid value for ls." % ls)
     marker = o.get("marker")
     if marker is None:
         marker = rcParams["lines.marker"]
-    lw = o.get("linewidth")
-    lw = rcParams["lines.linewidth"] if lw is None else lw
-    ms = o.get("markersize")
-    ms = rcParams["lines.markersize"] if ms is None else ms
+    marker = _proxy_marker(marker)
+    lw = float(o["linewidth"]) if o.get("linewidth") is not None else float(rcParams["lines.linewidth"])
+    ms = float(o["markersize"]) if o.get("markersize") is not None else float(rcParams["lines.markersize"])
+    mew = float(o["markeredgewidth"]) if o.get("markeredgewidth") is not None else float(rcParams["lines.markeredgewidth"])
+    # (the marker's face and edge: as given, else rcParams', 'auto' the line's color, as matplotlib's)
+    mfc = o.get("markerfacecolor")
+    mfc = rcParams["lines.markerfacecolor"] if mfc is None else mfc
+    mec = o.get("markeredgecolor")
+    mec = rcParams["lines.markeredgecolor"] if mec is None else mec
+    auto = lambda c: isinstance(c, str) and c == "auto"
     label = o.get("label")
-    label_given = "" if label is None else str(label)
-    opts = {"color": color, "color_given": given, "alpha": alpha, "label_given": label_given,
-            "label": None if label is None or str(label).startswith("_") else str(label)}
-    mfc, mec, mew = o.get("markerfacecolor"), o.get("markeredgecolor"), o.get("markeredgewidth")
-    # (the marker's face and edge as a legend swatch draws them: face the color unless given, edge drawn when given)
-    if mfc is not None:
-        opts["marker_face"] = to_color(mfc)
-    if mec is not None:
-        opts["marker_edge"] = to_color(mec)
-        opts["marker_edge_width"] = float(mew) if mew is not None else float(rcParams["lines.markeredgewidth"])
-    has_marker = marker not in (None, "", " ", "None", "none")
+    opts = {"color": color, "color_given": given, "alpha": alpha, "label_given": "" if label is None else str(label),
+            "label": None if label is None or str(label).startswith("_") else str(label),
+            "marker_face": given if auto(mfc) else _resolved_color(mfc),
+            "marker_edge": given if auto(mec) else _resolved_color(mec), "marker_edge_width": mew,
+            "swatch_size": ms * PT / 2}
+    has_marker = marker not in _NO_MARKER
     if ls in ("None", "none", " ", ""):
         p = Points(xs, ys, marker=marker if has_marker else "o", size=ms * PT / 2, hidden=not has_marker, **opts)
     else:
         if has_marker:
             opts["marker"], opts["markersize"] = marker, ms * PT / 2
         p = Line(xs, ys, thickness=lw * PT, linestyle=ls, **opts)
+    p._xgiven, p._ygiven = xg, yg
     p._style_spec = {"color": cspec, "linestyle": "None" if ls in ("None", "none", " ", "") else lname.get(ls, ls),
                      "marker": marker if has_marker else "None", "linewidth": lw, "markersize": ms,
-                     "markerfacecolor": mfc, "markeredgecolor": mec}
+                     "markerfacecolor": cspec if auto(mfc) else mfc, "markeredgecolor": cspec if auto(mec) else mec,
+                     "markeredgewidth": o.get("markeredgewidth")}
     return p
 
 
@@ -1189,9 +1230,10 @@ def _snapshot(p):
 
 
 def _handle_artist(p):
-    """the artist for a primitive a legend shows, as its legend_handles lists it: a Line2D for a line, a Rectangle
-    with the shape's face, edge, fill and alpha for a patch, as matplotlib's legend handles"""
-    if p.kind == "line":
+    """the artist for a primitive a legend shows, as its legend_handles lists it: a Line2D for a line (markers
+    alone too, plot's or a Line2D's), a Rectangle with the shape's face, edge, fill and alpha for a patch, as
+    matplotlib's legend handles"""
+    if p.kind == "line" or (p.kind == "points" and hasattr(p, "_style_spec")):
         return Line2D(p)
     if p.kind == "polygon":
         from matplotlib.patches import Rectangle as _PRect
@@ -1345,7 +1387,12 @@ def _handle_prim(h):
     p = getattr(h, "_prim", None)
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
         # (a plain Patch, a legend proxy with no shape of its own: its swatch alone, as matplotlib's legend draws it)
-        p = _patch_prim(h, "#1f77b4", proxy=type(h).get_verts is _patches_mod().Patch.get_verts)
+        proxy = type(h).get_verts is _patches_mod().Patch.get_verts
+        # (a plain Patch's defaults rcParams' patch.facecolor, and patch.edgecolor when patch.force_edgecolor)
+        p = _patch_prim(h, _resolved_color(rcParams["patch.facecolor"]) if proxy else "#1f77b4", proxy=proxy)
+        if proxy and h._edge is None and rcParams["patch.force_edgecolor"]:
+            p.options["edgecolor"] = _resolved_color(rcParams["patch.edgecolor"])
+            p.options["thickness"] = float(h._lw) if h._lw is not None else float(rcParams["patch.linewidth"])
     if p is None:
         raise NotImplementedError("legend handles of type %s are not supported by sagebrush's matplotlib" % type(h).__name__)
     return p
@@ -2044,9 +2091,21 @@ class Axes:
             if marker and marker not in ("None", "none", ""):
                 o["marker"] = marker
                 o["markersize"] = ms * PT / 2
+            # (the markers' face and edge colors and edge width as given, as matplotlib's: a face given draws its
+            # edge too, the line's color unless one is given; 'auto' the line's color)
+            mfc = kw.get("markerfacecolor", kw.get("mfc"))
+            mec = kw.get("markeredgecolor", kw.get("mec"))
+            mew = kw.get("markeredgewidth", kw.get("mew"))
+            mk = {}
+            if mfc is not None or mec is not None or mew is not None:
+                auto = lambda c: c is None or (isinstance(c, str) and c == "auto")
+                mk = {"marker_face": given if auto(mfc) else _resolved_color(mfc),
+                      "marker_edge": given if auto(mec) else _resolved_color(mec),
+                      "marker_edge_width": float(mew) if mew is not None else float(rcParams["lines.markeredgewidth"])}
+                o.update(mk)
             if ls in ("None", "none", " ", ""):
                 p = Points(xs, ys, marker=marker or "o", size=ms * PT / 2, color=color, color_given=given, alpha=kw.get("alpha"),
-                           label=o["label"], label_given=o["label_given"])
+                           label=o["label"], label_given=o["label_given"], **mk)
             else:
                 p = Line(xs, ys, **o)
             # (the style as given, for Line2D's getters, as matplotlib's: the color as given, else the cycle's own
@@ -2059,7 +2118,10 @@ class Axes:
             lname = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
             p._style_spec = {"color": cspec, "linestyle": "None" if ls in ("None", "none", " ", "") else lname.get(ls, ls),
                              "marker": "None" if marker in (None, "", " ", "none") else marker,
-                             "linewidth": lw, "markersize": ms, "child_label": self._child()}
+                             "linewidth": lw, "markersize": ms, "child_label": self._child(),
+                             "markerfacecolor": None if mfc is None or mfc == "auto" else mfc,
+                             "markeredgecolor": None if mec is None or mec == "auto" else mec,
+                             "markeredgewidth": mew}
             out.append(Line2D(self._add(p, scalex, scaley)))
         if not out:
             # (no line made, from no arguments or arrays with no columns: matplotlib's plot still asks each axis it

@@ -768,8 +768,10 @@ class Line(Primitive):
         if o.get("marker"):
             # (a step line's markers at its data points, not its steps' corners)
             mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
+            # (the markers' face and edge as plot was given them, mfc= and mec=: matplotlib's)
             out += _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker"),
-                            o.get("markersize", 3.5), color, o.get("alpha"))
+                            o.get("markersize", 3.5), o.get("marker_face") or color, o.get("alpha"),
+                            None, o.get("marker_edge"), o.get("marker_edge_width"))
         return out
 
     def describe(self):
@@ -806,8 +808,9 @@ class Points(Primitive):
         # (a step line's markers at its data points, not its steps' corners)
         mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
         return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
-                        o.get("colors") or to_color(o.get("color"), "#1f77b4"), o.get("alpha"),
-                        o.get("sizes"), to_color(o.get("edgecolor")), o.get("linewidth"))
+                        o.get("colors") or o.get("marker_face") or to_color(o.get("color"), "#1f77b4"), o.get("alpha"),
+                        o.get("sizes"), o.get("marker_edge") or to_color(o.get("edgecolor")),
+                        o.get("marker_edge_width", o.get("linewidth")))
 
     def describe(self):
         n = len(self.xs)
@@ -956,8 +959,15 @@ def _swatch_marker(p, m, x, y, r):
     """a legend swatch's marker for p: its face the marker face color a Line2D was given (else the line's color),
     its edge the marker edge color given, of its width"""
     o = p.options
+    if not r:
+        return ""  # (a marker of size 0: none drawn, as matplotlib's)
     face = o.get("marker_face") or to_color(o.get("color"), "#1f77b4")
-    return _marker(m, x, y, r, face, o.get("marker_edge"), o.get("marker_edge_width", 0.8))
+    edge = o.get("marker_edge")
+    if m in ("+", "x", "_", "|") and edge:
+        face = edge  # (a marker of lines alone: drawn in its edge color, as matplotlib's)
+    s = _marker(m, x, y, r, face, edge, o.get("marker_edge_width", 0.8))
+    # (the artist's alpha on the marker's face and edge too, as matplotlib's)
+    return s if o.get("alpha") is None else '<g opacity="%s">%s</g>' % (_fmt(o["alpha"]), s)
 
 
 def _marker(m, x, y, r, color, edge=None, ew=0.8):
@@ -3263,7 +3273,7 @@ class Panel:
                 if p.kind == "line" and p.options.get("marker"):  # (a line with markers: one, in the middle, as matplotlib's)
                     out.append(_swatch_marker(p, p.options["marker"], lx + 18 * k, cy, p.options.get("markersize", 3.5)))
             elif p.kind == "points":
-                out.append(_swatch_marker(p, p.options.get("marker", "o"), lx + 18 * k, cy, 3.5))
+                out.append(_swatch_marker(p, p.options.get("marker", "o"), lx + 18 * k, cy, p.options.get("swatch_size", 3.5)))
             else:
                 # (a swatch's outline, if its entry asks for one or the patch has an edge; a patch not filled, none)
                 ec = to_color(p.options.get("legend_edge") or (p.options.get("edgecolor") if p.kind == "polygon" else None))
