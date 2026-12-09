@@ -162,3 +162,64 @@ xt = lambda ax: ax.set_xticks([0], ["custom"])
 print("pie set_xticks", custom_labels(xt))
 print("pie off set_xticks on", custom_labels(lambda ax: ax.axis("off"), xt, lambda ax: ax.axis("on")))
 print("pie set_xticks off on", custom_labels(xt, lambda ax: ax.axis("off"), lambda ax: ax.axis("on")))
+
+
+# a pie after axis('off') stays off until 'on'
+off = lambda ax: ax.axis("off")
+on = lambda ax: ax.axis("on")
+xt0 = lambda ax: ax.set_xticks([0], ["custom"])
+
+
+def custom_after(before, *calls, frame=False, size=None, text=">custom<"):
+    import io
+    fig, ax = plt.subplots(figsize=size)
+    for c in before:
+        c(ax)
+    ax.pie([1, 2], frame=frame)
+    for c in calls:
+        c(ax)
+    buf = io.StringIO()
+    with matplotlib.rc_context({"svg.fonttype": "none", "svg.hashsalt": "pie"}):
+        fig.savefig(buf, format="svg")
+    plt.close(fig)
+    return buf.getvalue() if text is None else buf.getvalue().count(text)
+
+
+print("off pie set_xticks", custom_after([off], xt0))
+print("off pie set_xticks on", custom_after([off], xt0, on))
+# frame=True keeps the ticks set before, the limits autoscaled
+fig, ax = plt.subplots()
+ax.set_xticks([0])
+ax.set_yticks([0.5])
+ax.pie([1, 2], frame=True)
+# (the limits to 3 places: the wedges here are polygons, reaching y = +-1 within 1e-5)
+print("pie frame=True", [float(t) for t in ax.get_xticks()], [float(t) for t in ax.get_yticks()],
+      tuple(round(float(v), 3) for v in ax.axis()))
+plt.close(fig)
+# clearing a pie on a shared x axis: the sibling's ticks automatic again, as after clearing ticks set
+for lead in (True, False):
+    fig, (a, b) = plt.subplots(1, 2, sharex=True)
+    x, y = (a, b) if lead else (b, a)
+    x.pie([1, 2])
+    x.cla()
+    x.set_xlim(-1, 1)
+    print("shared pie cla", "lead" if lead else "follower", [float(t) for t in y.get_xticks()])
+    plt.close(fig)
+# minor ticks set on a pie are drawn
+print("pie minor labels", custom_after([], lambda ax: ax.set_xticks([0.25], ["minorX"], minor=True),
+                                       lambda ax: ax.set_yticks([0.75], ["minorY"], minor=True), text=None).count(">minor"))
+# a tick set outside the view leaves the pie as it was
+import re
+# (the paths drawn: an empty one draws nothing)
+paths = lambda *calls: [d for d in re.findall(r' d="([^"]*)"', custom_after(
+    [], *calls, lambda ax: ax.set_xlim(-1, 1), size=(4, 3), text=None)) if d]
+print("pie tick outside the view", paths() == paths(lambda ax: ax.set_xticks([2], ["custom"])))
+# tight_layout counts the minor labels drawn, a pie's or a plot's
+for pie in (True, False):
+    fig, ax = plt.subplots(figsize=(3, 2))
+    ax.pie([1, 2]) if pie else ax.plot([0, 1])
+    ax.set_xticks([0], ["layoutX"], rotation=90)
+    ax.set_yticks([0.6], ["layoutY" * 3], minor=True)
+    fig.tight_layout()
+    print("tight_layout minor", "pie" if pie else "plot", round(ax.get_position(original=True).x0, 4))
+    plt.close(fig)
