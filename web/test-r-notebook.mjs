@@ -238,6 +238,17 @@ try {
   await ev(`sagebrush.open(${J(nbA)})`);
   ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbA)} && sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 30000), "an R error that ended while its notebook was away shows when it's back");
   ok(await failed(0), "…and its cell is marked failed");
+  // (one that ended before the notebook was left: still marked failed when it's back, as the graph says)
+  await set(['stop("boom")']);
+  await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000);
+  ok(await failed(0), "an R error run to its end is marked failed");
+  await fileNew();
+  await ev(`sagebrush.open(${J(nbA)})`);
+  ok(await until(`localStorage.getItem('sagebrush-current') === ${J(nbA)} && sagebrush.notebook.cells()[0].out.textContent.includes("Error: boom")`, 30000), "…shown again when its notebook is back");
+  ok(await failed(0) && (await ev("sagebrush.notebook.graph()[0].state")) === "error", "…still marked failed, as the graph says: " + J(await ev("sagebrush.notebook.graph()[0].state")));
+  await set(["1 + 1"]);
+  await ev("sagebrush.notebook.run(sagebrush.notebook.cells()[0]).then(() => 1)", 120000);
+  ok(!(await failed(0)) && (await ev("sagebrush.notebook.cells()[0].metadata")) === null, "…and fixed and run again, its mark is gone, from its metadata too");
   // (R in Markdown: ```r and ```R fences are highlighted as R in any notebook, an unlabelled fence in an R notebook; the
   // rendered code is escaped text, the source exactly)
   const fenceSrc = 'x <- c(1L, 2L) # "<b>&amp;"';

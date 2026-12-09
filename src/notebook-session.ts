@@ -167,7 +167,7 @@ export class LimitsError extends Error {}
 export function notebookSession(post: (m: any) => void, opts: { captureStreams?: boolean; init?: (R: any) => void; runs?: RunHooks; limit?: { item: number; run: number; displays: number }; limits?: LimitsText | Promise<LimitsText>; hooks?: SessionHooks; stdin?: (req: StdinRequest) => StdinAnswer; liveData?: (req: LiveRequest) => LiveAnswer | null } = {}): Session {
   let current: number | null = null;
   // (the Run all groups (`stopGroup`) one of whose runs failed: the last few, a group's runs being queued together)
-  const failedGroups = new Set<string>();
+  let failedGroups: string[] = [];
   let target: number | null = null;
   // (what the text being written is, when it is a run's error or its value: said with each of its stream messages, so
   //  a page can keep it as Jupyter's error or execute_result, and one that doesn't still shows the text: tagged)
@@ -587,7 +587,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
     // (a Run all's later run, after one of its runs failed: skipped, as Jupyter's Run all stops at an error)
     const stopGroup = typeof m.stopGroup === "string" ? m.stopGroup : null;
-    if (m.code !== undefined && stopGroup !== null && failedGroups.has(stopGroup)) {
+    if (m.code !== undefined && stopGroup !== null && failedGroups.includes(stopGroup)) {
       post({ id, skipped: true });
       return;
     }
@@ -739,8 +739,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     // not Magma's errors, which end their cell with a failing status)
     const exited = !!m.repl && exitSeen !== null && (exitSeen || !(m.magma || m.matlab));
     if (!ok && stopGroup !== null) {
-      failedGroups.add(stopGroup);
-      if (failedGroups.size > 16) failedGroups.delete(failedGroups.values().next().value as string);
+      if (!failedGroups.includes(stopGroup)) failedGroups = [...failedGroups.slice(-15), stopGroup];
     }
     post({ id, done: true, ms: performance.now() - t0, ...(ok ? {} : { error: true }), ...(exited ? { exited: true } : {}), ...(changedNames.size ? { names: [...changedNames] } : {}), ...(evaluated !== null ? { evaluated } : {}), ...(modeReady !== null ? { mode: modeOf(m), modeReady } : {}), ...(shown !== null ? { shown } : {}), ...more });
     current = null;

@@ -1308,6 +1308,7 @@ export function createNotebook(root, opts = {}) {
       forgetInteracts(cell.out);
       cell.out.textContent = "";
       setHostOutputs(cell, !!runK?.remote);
+      setFailed(cell, false);
       cell.time.textContent = "";
       cell.stoppedAfter = null;
       freshen(cell);
@@ -1384,7 +1385,7 @@ export function createNotebook(root, opts = {}) {
             settle(cell);
             const n = ++k.execCount;
             k.ran?.add(cell.id);
-            (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote, failed: rFailed(info) });
+            (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, failed: rFailed(info), host: !!k?.remote });
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
           if (!live) return resolve({ ok: false, ms, stopped: true });
@@ -1401,7 +1402,7 @@ export function createNotebook(root, opts = {}) {
         if (reactive()) refreshSkipped();
         if (!info?.interrupted) rememberTime(cell, ms);
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
-        if (rFailed(info)) cell.el.classList.add("error");
+        if (rFailed(info)) setFailed(cell, true);
         announce(`Cell ${index(cell) + 1} ${failed || info?.error ? "raised an error" : "finished"}`);
         resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
       },
@@ -1676,6 +1677,19 @@ export function createNotebook(root, opts = {}) {
     const sb = { ...sbOf(cell) };
     if (on) sb.hostOutputs = true;
     else delete sb.hostOutputs;
+    const md = { ...(cell.metadata ?? {}) };
+    if (Object.keys(sb).length) md.sagebrush = sb;
+    else delete md.sagebrush;
+    cell.metadata = Object.keys(md).length ? md : null;
+  }
+  // (an R cell whose run ended in R's error (execCell): marked failed, and kept so in its metadata, sagebrush.failed, so
+  //  that the mark is shown again when the notebook is (load); only exactly true marks it)
+  function setFailed(cell, on) {
+    if (on) cell.el.classList.add("error");
+    if (on === (cell.metadata?.sagebrush?.failed === true)) return;
+    const sb = { ...sbOf(cell) };
+    if (on) sb.failed = true;
+    else delete sb.failed;
     const md = { ...(cell.metadata ?? {}) };
     if (Object.keys(sb).length) md.sagebrush = sb;
     else delete md.sagebrush;
@@ -2966,6 +2980,8 @@ export function createNotebook(root, opts = {}) {
     // made at random: the history matches cells by id; and saved once by the writer, below, so the ids are stored)
     const stored = list ?? [], given = withCellIds(rest.id, stored), idsGiven = given !== stored;
     for (const c of given.length ? given : [{ code: "" }]) fill(addCell(c.code ?? "", null, false, c.type, c.id), c);
+    // (an R cell whose last run failed, as its metadata says (setFailed), is shown marked failed again)
+    if (!reactive()) for (const c of cells()) if (c.type === "code" && sbOf(c).failed === true) c.el.classList.add("error");
     const snap = snapshot();
     lastJson = JSON.stringify(snap);
     // (the base: the document as loaded, not as shown: an empty one is shown with a blank cell it doesn't have; and
@@ -2994,7 +3010,7 @@ export function createNotebook(root, opts = {}) {
       setHostOutputs(c, r.host); // (marked as the kernel that ran it was, whatever the copy loaded says)
       settle(c);
       c.el.classList.remove("cancelled", "error");
-      if (r.failed) c.el.classList.add("error");
+      setFailed(c, r.failed);
       // (fresh only if its interpreter's scheduler hasn't made it stale since: then it shows its output, stale)
       if (kernel.reactive?.stale?.has(id)) markStale(c);
       else freshen(c);
