@@ -4244,7 +4244,10 @@ def searchsorted(a, v, side="left", sorter=None):
     f = bisect.bisect_left if side == "left" else bisect.bisect_right
     vv = asarray(v)
     res = [f(a, x) for x in vv.ravel().tolist()]
-    return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
+    if not vv.ndim:
+        return int64(res[0])
+    # (an empty v: a new empty array, NumPy's all-zero strides, not reshape's)
+    return array(res, dtype=int64).reshape(vv.shape) if res else empty(vv.shape, int64)
 
 
 def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
@@ -4265,7 +4268,9 @@ def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
         order = order[argsort(rows[order, j])]
     s = rows[order]
     flags = concatenate([ones(_builtins.min(n, 1), bool_), (s[1:] != s[:-1]).any(axis=1)]) if n else zeros(0, bool_)
-    u = moveaxis(a[order[flags]].reshape((int(flags.sum()),) + shape[1:]), 0, axis)
+    # (through the flat rows, as NumPy's: an empty result has reshape's strides, np.unique(np.empty((0, 3)), axis=0)'s
+    # (24, 8), not a new empty array's (0, 0))
+    u = moveaxis(a[order[flags]].ravel().reshape((int(flags.sum()),) + shape[1:]), 0, axis)
     if not (return_index or return_inverse or return_counts):
         return u
     res = [u]
@@ -4592,7 +4597,9 @@ def interp(x, xp, fp, left=None, right=None, period=None):
                                    _interp_part(v, xp_l[j], xp_l[j + 1], y0.imag, y1.imag, True)))
             else:
                 res.append(_interp_part(v, xp_l[j], xp_l[j + 1], fp_l[j], fp_l[j + 1]))
-    r = array(res, dtype=complex128 if cplx else float64).reshape(xs.shape)
+    # (an empty x: a new empty array, NumPy's all-zero strides, not reshape's)
+    dt = complex128 if cplx else float64
+    r = array(res, dtype=dt).reshape(xs.shape) if res else empty(xs.shape, dt)
     return r if r.ndim else r[()]
 
 
