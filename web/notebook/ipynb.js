@@ -67,7 +67,8 @@ export function fromFile(name, text, mode = "python") {
   text = text.replace(/\r\n?/g, "\n");
   const lang = /\.sage$/i.test(name) ? "sage" : /\.mag$/i.test(name) ? "magma" : /\.r$/i.test(name) ? "r"
     : /\.m$/i.test(name) ? (/^\/\/ ?%%/m.test(text) || looksLikeMagma(text) ? "magma" : "matlab") : mode;
-  const marker = lang === "matlab" ? /^%%(.*)$/ : lang === "magma" ? /^(?:#|\/\/) ?%%(.*)$/ : /^# ?%%(.*)$/;
+  // (as jupytext: "%%" then a space, "[" or the line's end; "# %%time" is a comment, not a marker)
+  const marker = lang === "matlab" ? /^%%(.*)$/ : lang === "magma" ? /^(?:#|\/\/) ?%%(?=\s|\[|$)(.*)$/ : /^# ?%%(?=\s|\[|$)(.*)$/;
   const comment = lang === "matlab" ? /^% ?/ : lang === "magma" ? /^(?:#|\/\/) ?/ : /^# ?/;
   let lines = text.split("\n");
   if (lang !== "matlab" && lang !== "magma" && /^# ---\s*$/.test(lines[0])) {
@@ -75,8 +76,8 @@ export function fromFile(name, text, mode = "python") {
     // (jupytext's: its YAML names "jupyter:"; any other "# ---" block (a licence banner) is the script's own)
     if (end > 0 && lines.slice(1, end).every((l) => /^#/.test(l)) && lines.slice(1, end).some((l) => /^# ?jupyter:\s*$/.test(l))) lines = lines.slice(end + 1);
   }
-  // (a Markdown or raw line "%%" toScript wrote as "\%%", so that it does not read as a marker: one "\" less)
-  const unescape = (l) => (lang !== "matlab" && /^\\+%%/.test(l) ? l.slice(1) : l);
+  // (a Markdown or raw line "%%" toScript wrote as "#  %%", so that it does not read as a marker: one space less)
+  const unescape = (l) => (lang !== "matlab" && /^ +%%(?=\s|\[|$)/.test(l) ? l.slice(1) : l);
   const cells = [];
   let cur = { code: "" };
   for (const line of lines) {
@@ -109,9 +110,10 @@ export function scriptFile(mode) {
 export function toScript(doc) {
   const cm = doc.mode === "magma" ? "//" : doc.mode === "matlab" ? "%" : "#";
   const mark = doc.mode === "matlab" ? "%%" : cm + " %%";
-  // (a Markdown or raw line "%%", "\%%", ... gets one more "\": "# %%" would read back as a marker (fromFile takes it off again);
-  // jupytext 1.18.1 loses such a line)
-  const esc = (l) => (doc.mode !== "matlab" && /^\\*%%/.test(l) ? "\\" + l : l);
+  // (a Markdown or raw line "%%", " %%", ... (one fromFile would read as a marker) gets one more space: "# %%" would read
+  // back as a marker, "#  %%" does not, and fromFile takes the space off again; jupytext 1.18.1, which reads "#  %%" as a
+  // marker, loses such a line either way; "%%time" or "\%%" is written as it is)
+  const esc = (l) => (doc.mode !== "matlab" && /^ *%%(?=\s|\[|$)/.test(l) ? " " + l : l);
   const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + esc(l) : cm)).join("\n");
   return doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
 }
