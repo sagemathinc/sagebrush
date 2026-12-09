@@ -382,7 +382,7 @@ try {
       [line(f1.g).replace("entry ", "entry  "), "a line with two spaces", /isn't a line from the desktop app/],
       [line(core.enc(dec(f1.g).replace('":', '": '))), "an entry that isn't canonical", /didn't verify \(bad_form\)/],
       [line((await genesis({ aud: other })).g), "an entry for the other site", /for another Sagebrush site/],
-      [line((await genesis({ at: NOW - 6 * 60_000 })).g), "an entry signed 6 minutes ago", /more than 5 minutes ago/],
+      [line((await genesis({ at: NOW - 16 * 60_000 })).g), "an entry signed 16 minutes ago", /more than 15 minutes ago/],
       [line(await lease(f1)), "a lease key without a fleet", /no fleet yet/],
       [line(core.enc(dec(f1.g).replace(/"sig":"(.)/, (x, c) => `"sig":"${c === "A" ? "B" : "A"}`))), "a signature changed", /didn't verify \(bad_signature\)/],
     ];
@@ -403,7 +403,7 @@ try {
     ok(r.entry && /Pin a lease key/.test(r.entry) && r.entry.includes(lid) && r.entry.includes(core.b64(LEA.raw)) && /Entry\s+1/.test(r.entry) && /desktop app \(native\)/.test(r.entry), "U-7: a lease key: its id and whole key shown for comparing, entry 1, signed by the native device", r);
     await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
     m = await send(P);
-    ok(/more than 5 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's stale_auth is said as such, and Submit can be tried again", m);
+    ok(/more than 15 minutes ago/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8: the service's stale_auth is said as such, and Submit can be tried again", m);
     await P.ev(`(window.__fleetPostAnswer = { status: 409, body: { error: "session_changed" } }, true)`);
     m = await send(P);
     ok(/refused the entry/.test(m) && /login changed/.test(m) && /didn't change/.test(m) && !/Nothing was sent/.test(m) && !(await P.ev(`document.querySelector("#entry-send").disabled`)), "U-8b: the service's session_changed (409) is said as the service refusing it (the fleet didn't change), and Submit can be tried again", m);
@@ -488,12 +488,12 @@ try {
     await new Promise((res) => setTimeout(res, 500));
     ok(await P.ev(`!document.querySelector("#entry") && !document.querySelector("#entry-send")`), "U-19: an edit while Check is pending: the earlier entry's preview and Submit are not drawn");
     // (an entry's age is judged on the service's clock, from the session read, not the browser's)
-    fixtures = { aud: F.aud, now_ms: NOW + 6 * 60_000, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
+    fixtures = { aud: F.aud, now_ms: NOW + 16 * 60_000, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
     P = await fresh();
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     const g20 = (await genesis({ at: NOW - 60_000 })).g;
     r = await paste(P, line(g20));
-    ok(r.entry && !/more than 5 minutes ago/.test(r.msg), "U-20: a page clock 6 minutes ahead: the entry's age is the service's, so a fresh entry previews", r);
+    ok(r.entry && !/more than 15 minutes ago/.test(r.msg), "U-20: a page clock 16 minutes ahead: the entry's age is the service's, so a fresh entry previews", r);
     // (and Submit's recheck judges it on the same clock: it posts, not refused for its age)
     m = await send(P);
     ok(/Submitted: it is entry 0/.test(m) && (await posted(P)).join() === dec(g20), "U-20b: the same, at Submit: its recheck uses the service's clock too, and the entry is posted", { m, posted: await posted(P) });
@@ -525,26 +525,26 @@ try {
     ok(!r.entry && !/another login|login changed|Sign in/i.test(r.msg) && r.msg.length > 0, "U-23: Check's session read refused (429 rate): the service's answer is said, not a login change", r);
     await P.ev(`(window.__fleetSessionError = undefined, true)`);
     // (a session read slow before the service answers: the entry's age counts from the answer, as the service's own clock
-    //  already includes the delay; 298 s old at the service's now, read 3.4 s late, still previews)
-    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 298_000, now_ms: NOW, fresh_ms: 300_000 } };
+    //  already includes the delay; 898 s old at the service's now, read 3.4 s late, still previews)
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 898_000, now_ms: NOW, fresh_ms: 900_000 } };
     P = await fresh();
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
-    r = await paste(P, line((await genesis({ at: NOW - 298_000 })).g));
-    ok(r.entry && !/more than 5 minutes ago/.test(r.msg) && /may expire/.test(r.msg), "U-24: a session answer 3.4 s slow: a 298 s old entry still previews (the delay isn't counted twice), with a warning that it may expire first", r);
+    r = await paste(P, line((await genesis({ at: NOW - 898_000 })).g));
+    ok(r.entry && !/more than 15 minutes ago/.test(r.msg) && /may expire/.test(r.msg), "U-24: a session answer 3.4 s slow: an 898 s old entry still previews (the delay isn't counted twice), with a warning that it may expire first", r);
     // (the slow answer can't be placed before or after the service's sample: if the service then refuses the entry
     //  as stale, that is said)
     await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
     m = await send(P);
-    ok(/more than 5 minutes ago/.test(m), "U-24: and if the service then finds it stale, that is said", m);
+    ok(/more than 15 minutes ago/.test(m), "U-24: and if the service then finds it stale, that is said", m);
     await P.ev(`(window.__fleetPostAnswer = undefined, true)`);
     // (too old even on the lenient clock: refused at Check)
-    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 302_000, now_ms: NOW, fresh_ms: 300_000 } };
+    fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 902_000, now_ms: NOW, fresh_ms: 900_000 } };
     P = await fresh();
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
-    r = await paste(P, line((await genesis({ at: NOW - 302_000 })).g));
-    ok(!r.entry && /more than 5 minutes ago/.test(r.msg), "U-24b: a 302 s old entry with a slow answer: refused at Check", r);
+    r = await paste(P, line((await genesis({ at: NOW - 902_000 })).g));
+    ok(!r.entry && /more than 15 minutes ago/.test(r.msg), "U-24b: a 902 s old entry with a slow answer: refused at Check", r);
     // (another account since the view was read: its fleet isn't this view's, so the view is read again for it)
     fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {}, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
     P = await fresh();

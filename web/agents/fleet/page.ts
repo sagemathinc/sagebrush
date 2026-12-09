@@ -87,7 +87,7 @@ const T = {
   entryNo: "Entry",
   signed: "Signed",
   done: (seq: number) => `Submitted: it is entry ${seq} of your fleet's device list.`,
-  mayExpire: "This entry is close to 5 minutes old, so it may expire before it reaches the service. Submit it now. If the service refuses it, make a new one in the desktop app.",
+  mayExpire: "This entry is close to 15 minutes old, so it may expire before it reaches the service. Submit it now. If the service refuses it, make a new one in the desktop app.",
   why: {
     bad_line: "That isn't a line from the desktop app: it starts with “entry ” and goes on as one long word.",
     not_submittable: "This page submits only a new fleet or a lease key.",
@@ -95,7 +95,7 @@ const T = {
     has_fleet: "You already have a fleet, so a new one can't be created.",
     no_fleet: "You have no fleet yet: create it first.",
     another_fleet: "This entry is for another fleet.",
-    stale_auth: "This entry was signed more than 5 minutes ago, so it can't be submitted. Sign it again in the desktop app.",
+    stale_auth: "This entry was signed more than 15 minutes ago, so it can't be submitted. Sign it again in the desktop app.",
     device_tier: "Only the desktop app, a signed build, can pin a lease key.",
   } as Record<string, string>,
   notVerified: (code: string) => `This entry didn't verify (${code}). Nothing was sent.`,
@@ -357,8 +357,8 @@ async function readSession(): Promise<{ sess: Session | null; clock: () => numbe
   const t1 = Date.now(), at = sess.nowMs;
   return { sess: { ...sess, nowMs: at + (t1 - t0) }, clock: () => at + (Date.now() - t0), ageClock: () => at + (Date.now() - t1) };
 }
-/** How long the service accepts an entry's auth_time (the fleet core's AUTH_MS: 5 minutes). */
-const ENTRY_AGE_MS = 5 * 60_000;
+/** How long the service accepts an entry's auth_time (the fleet core's AUTH_MAX_AGE_MS: 15 minutes). */
+const ENTRY_AGE_MS = 15 * 60_000;
 /** Said once by the next Submit view drawn (after the view was read again for another account). */
 let flash: string | null = null;
 
