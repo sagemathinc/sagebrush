@@ -27,7 +27,7 @@ writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><ti
 import { mountHostFiles } from "/host-files.js";
 // (the host's home: path -> text (a file), null (a folder), or {base64, size} (not text); revisions bump on each write)
 const disk = new Map([
-  ["/train.py", "import torch\\nprint(torch.cuda.is_available())\\n"], ["/data", null], ["/data/notes.txt", "n"], ["/data/model.bin", { base64: "AAEC", size: 3 }],
+  ["/train.py", "import torch\\nprint(torch.cuda.is_available())\\n"], ["/data", null], ["/data/notes.txt", "n"], ["/data/model.bin", { base64: "/w==", size: 1 }],
   ["/.bashrc", "x"], ["/evil.py", "# <img src=x onerror=window.pwned=1>\\n"], ["/big.py", "x".repeat(600 * 1024)], ["/many", null],
 ]);
 for (let i = 0; i < 2500; i++) disk.set("/many/f" + String(i).padStart(4, "0") + ".txt", "");
@@ -46,8 +46,17 @@ const PAGE = 2000;
 const b64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 const stages = new Map();
 window.stageLog = [];
+// (a held verb answers when released; every request and answer over the files stream's 1 MiB cap ends the stream)
+window.holdVerb = null;
 const call = async (verb, params) => {
+  const r = await call0(verb, params);
+  if (JSON.stringify(r).length > 1024 * 1024) { window.capClosed = (window.capClosed ?? 0) + 1; fail("closed"); }
+  return r;
+};
+const call0 = async (verb, params) => {
   calls.push({ verb, params });
+  if (JSON.stringify({ verb, params }).length > 1024 * 1024) { window.capClosed = (window.capClosed ?? 0) + 1; fail("closed"); }
+  if (window.holdVerb === verb) { window.holdVerb = null; await new Promise((r) => (window.releaseHeld = r)); }
   if (window.endNext) { window.endNext = false; fail("closed"); }
   if (window.failVerb === verb) fail("io", "<b>bold</b>");
   if (verb === "workspace.list") {
@@ -76,6 +85,7 @@ const call = async (verb, params) => {
     const p = params.path, has = disk.has(p), st = params.stage;
     const bytesOf = (c) => (typeof c.text === "string" ? new TextEncoder().encode(c.text) : Uint8Array.from(atob(c.base64), (x) => x.charCodeAt(0)));
     const check = () => {
+      if (disk.get(p) === null) fail("is_folder");
       if (!("base" in params) && has) fail("conflict", entry(p));
       if ("base" in params && (!has || rev(p) !== params.base)) fail("conflict", has ? entry(p) : null);
       if (!disk.has(parentOf(p)) && parentOf(p) !== "/") fail("not_found");
@@ -174,6 +184,22 @@ try {
   await ev("row('/many').click()");
   check(await until(() => ev("rows().length === 2500")), "a folder's pages are all listed: " + (await ev("rows().length")));
   check((await ev("calls.filter((c) => c.verb === 'workspace.list' && c.params.cursor).length")) === 1, "…the second page read with the first's cursor");
+  // (past the cap: an exact count of what was read past it, said as "at least" while pages are left unread; dot-names
+  //  left out before the cap, so 5,000 of them never hide a visible file)
+  await ev("(() => { for (let i = 0; i < 6900; i++) disk.set('/cap/f' + String(i).padStart(5, '0'), ''); disk.set('/cap', null); for (let i = 0; i < 5000; i++) disk.set('/dots/.d' + String(i).padStart(5, '0'), ''); disk.set('/dots', null); disk.set('/dots/zz.txt', ''); return 1; })()");
+  await ev("btn('Up').click()");
+  await until(() => ev("rows().includes('/cap')"));
+  await ev("row('/cap').click()");
+  await until(() => ev("rows().length === 5000"));
+  check((await ev("document.querySelector('.hf-list .hf-note:last-child')?.textContent")) === "At least 1000 more not shown", "past the cap: the count read, said as at least: " + (await ev("document.querySelector('.hf-list .hf-note:last-child')?.textContent")));
+  await ev("btn('Up').click()");
+  await until(() => ev("rows().includes('/dots')"));
+  await ev("row('/dots').click()");
+  check(await until(() => ev("JSON.stringify(rows()) === JSON.stringify(['/dots/zz.txt'])")), "5,000 dot-names before a visible file: the file shows: " + JSON.stringify(await ev("rows().slice(0, 3)")));
+  await ev("btn('Up').click()");
+  await until(() => ev("rows().includes('/many')"));
+  await ev("row('/many').click()");
+  await until(() => ev("rows().length === 2500"));
   await ev("btn('Up').click()");
   await until(() => ev("rows().includes('/train.py')"));
   await ev("row('/data').click()");
@@ -204,7 +230,7 @@ try {
   await ev("ta().dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))");
   check(await until(() => ev("st() === 'Saved'")), "Ctrl-S saves: " + (await ev("st()")));
   const w1 = JSON.parse(await lastWrite());
-  check(w1.base === r0 && w1.content.text === "import torch\nx = 1\n", "…written over the revision read: " + JSON.stringify(w1));
+  check(w1.base === r0 && atob(w1.content.base64) === "import torch\nx = 1\n", "…written over the revision read: " + JSON.stringify(w1));
   check((await ev("disk.get('/train.py')")) === "import torch\nx = 1\n", "…and the host has it");
   // a second save uses the revision the first returned
   await ev("type('y = 2\\n')");
@@ -308,11 +334,11 @@ try {
   await ev("btn('Files').click()");
   await until(() => ev("rows().includes('/train.py')"));
   // (a change between ranges: read again, all of one revision)
-  await ev("(window.onRange = (p) => { if (p.offset === 0 && !window.bumped) { window.bumped = true; hostWrite('/big.py', 'w'.repeat(600 * 1024)); } }, row('/big.py').click(), 1)");
+  await ev("(window.onRange = (p) => { if (p.offset > 0 && !window.bumped) { window.bumped = true; hostWrite('/big.py', 'w'.repeat(600 * 1024)); } }, row('/big.py').click(), 1)");
   check(await until(() => ev("ta()?.value.length === 600 * 1024 && ta().value[0] === 'w' && ta().value.at(-1) === 'w'")), "a change between ranges is read again, never a mix of two revisions");
   await ev("(window.onRange = null, btn('Files').click(), 1)");
   await until(() => ev("rows().includes('/train.py')"));
-  await ev("(disk.set('/blob.py', { base64: 'AAEC', size: 3 }), btn('Up').disabled || btn('Up').click(), btn('Show hidden').click(), 1)");
+  await ev("(disk.set('/blob.py', { base64: '/w==', size: 1 }), btn('Up').disabled || btn('Up').click(), btn('Show hidden').click(), 1)");
   await ev("btn('Show hidden').click()");
   await until(() => ev("rows().includes('/blob.py')"));
   await ev("row('/blob.py').click()");
@@ -351,6 +377,109 @@ try {
   await ev("(window.failVerb = null, btn('Save').click(), 1)");
   check(await until(() => ev("st() === 'Saved' && disk.get('/train.py') === 'z\\n'")), "the next save lands");
 
+  // (Codex round 1) the editor is read-only while the file is read, and while a save or a copy is out
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+  await ev("(window.holdVerb = 'workspace.read', row('/train.py').click(), 1)");
+  await until(() => ev("!!ta()"));
+  check(await ev("ta().readOnly"), "nothing can be typed while the file is being read");
+  await ev("releaseHeld()");
+  await until(() => ev("!ta().readOnly && ta().value.length > 0"));
+  await ev("(type('locked\\n'), window.holdVerb = 'workspace.write', btn('Save').click(), 1)");
+  await until(() => ev("st() === 'Saving…'"));
+  check(await ev("ta().readOnly"), "the editor is read-only while a save is out");
+  await ev("releaseHeld()");
+  await until(() => ev("st() === 'Saved' && !ta().readOnly"));
+  await ev("(type('copying\\n'), hostWrite('/train.py', 'other\\n'), btn('Save').click(), 1)");
+  await until(() => ev("!document.querySelector('.hf-bar').hidden"));
+  await ev("(window.holdVerb = 'workspace.write', btn('as a copy').click(), 1)");
+  await sleep(100);
+  check(await ev("ta().readOnly"), "…and while a copy is out, so nothing typed then is dropped");
+  await ev("releaseHeld()");
+  await until(() => ev("st().includes('my copy')"));
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+  // (Ctrl-S with nothing changed writes nothing)
+  await ev("row('/train.py').click()");
+  await until(() => ev("!!ta() && !ta().readOnly"));
+  const nw3 = await ev("calls.filter((c) => c.verb === 'workspace.write').length"), rv = await ev("revs.get('/train.py')");
+  await ev("ta().dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))");
+  await sleep(200);
+  check((await ev("calls.filter((c) => c.verb === 'workspace.write').length")) === nw3 && (await ev("revs.get('/train.py')")) === rv, "Ctrl-S on an unchanged file writes nothing");
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+  // (CRLF kept: one line changed, every other line ending as it was; mixed endings open read-only)
+  await ev("(hostWrite('/crlf.py', 'x = 1\\r\\ny = 2\\r\\n'), hostWrite('/mixed.py', 'a\\r\\nb\\n'), btn('Show hidden').click(), 1)");
+  await ev("btn('Show hidden').click()");
+  await until(() => ev("rows().includes('/crlf.py')"));
+  await ev("row('/crlf.py').click()");
+  await until(() => ev("!!ta() && !ta().readOnly && ta().value.includes('y = 2')"));
+  await ev("(type(ta().value.replace('2', '3')), btn('Save').click(), 1)");
+  await until(() => ev("st() === 'Saved'"));
+  check((await ev("disk.get('/crlf.py')")) === "x = 1\r\ny = 3\r\n", "a CRLF file keeps its line endings: " + JSON.stringify(await ev("disk.get('/crlf.py')")));
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/mixed.py')"));
+  await ev("row('/mixed.py').click()");
+  check(await until(() => ev("errText().includes('mixed line endings')")), "a file mixing CRLF and LF opens read-only: " + (await ev("errText()")));
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+  // (512 KiB of characters JSON escapes: read and saved within the stream's cap, base64 both ways)
+  await ev("(window.capClosed = 0, hostWrite('/quotes.py', '# ' + '\"'.repeat(512 * 1024 - 2)), btn('Show hidden').click(), 1)");
+  await ev("btn('Show hidden').click()");
+  await until(() => ev("rows().includes('/quotes.py')"));
+  await ev("row('/quotes.py').click()");
+  check(await until(() => ev("!!ta() && ta().value.length === 512 * 1024 && !ta().readOnly")), "a 512 KiB file of quotes opens editable: " + (await ev("errText()")));
+  await ev("(type(ta().value.slice(0, -1) + 'x'), btn('Save').click(), 1)");
+  check(await until(() => ev("st() === 'Saved'")), "…and saves: " + (await ev("errText()")));
+  check((await ev("capClosed")) === 0 && (await ev("disk.get('/quotes.py').endsWith('\"x')")), "…with no message over the stream's cap");
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+  // (a copy's name: past a folder with the first name, and within 255 bytes for a long name)
+  await ev("(disk.set('/taken (my copy).py', null), hostWrite('/taken.py', 'a\\n'), btn('Show hidden').click(), 1)");
+  await ev("btn('Show hidden').click()");
+  await until(() => ev("rows().includes('/taken.py')"));
+  await ev("row('/taken.py').click()");
+  await until(() => ev("!!ta() && !ta().readOnly"));
+  await ev("(type('mine\\n'), hostWrite('/taken.py', 'theirs\\n'), btn('Save').click(), 1)");
+  await until(() => ev("!document.querySelector('.hf-bar').hidden"));
+  await ev("btn('as a copy').click()");
+  check(await until(() => ev("disk.get('/taken (my copy 2).py') === 'mine\\n'")), "a folder with the copy's name is passed over: " + (await ev("errText()")));
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/taken.py')"));
+  const long = "L".repeat(246) + ".py";
+  await ev(`(hostWrite('/${long}', 'a\\n'), btn('Show hidden').click(), 1)`);
+  await ev("btn('Show hidden').click()");
+  await until(() => ev(`rows().includes('/${long}')`));
+  await ev(`row('/${long}').click()`);
+  await until(() => ev("!!ta() && !ta().readOnly"));
+  await ev(`(type('mine\\n'), hostWrite('/${long}', 'theirs\\n'), btn('Save').click(), 1)`);
+  await until(() => ev("!document.querySelector('.hf-bar').hidden"));
+  await ev("btn('as a copy').click()");
+  check(await until(() => ev("[...disk.keys()].some((k) => k.includes('(my copy)') && k.startsWith('/LLL') && new TextEncoder().encode(k.slice(1)).length <= 255)")), "a long name's copy fits 255 bytes: " + (await ev("errText()")));
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+  // (New file, then another folder chosen before it's made: that folder stays open)
+  await ev("(window.prompt = () => 'late.py', window.holdVerb = 'workspace.write', btn('New file').click(), 1)");
+  await sleep(100);
+  await ev("row('/data').click()");
+  await until(() => ev("rows().includes('/data/notes.txt')"));
+  await ev("releaseHeld()");
+  await sleep(300);
+  check(await ev("disk.has('/late.py') && !ta() && rows().includes('/data/notes.txt')"), "a new file made after the person went elsewhere isn't opened over it");
+  await ev("btn('Up').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+  // (the highlighting follows the textarea's scroll exactly, at the far bottom right too)
+  await ev(`hostWrite('/wide.py', Array.from({ length: 200 }, (_, i) => '# ' + 'w'.repeat(160) + i).join('\\n'))`);
+  await ev("(btn('Show hidden').click(), 1)");
+  await ev("btn('Show hidden').click()");
+  await until(() => ev("rows().includes('/wide.py')"));
+  await ev("row('/wide.py').click()");
+  await until(() => ev("!!ta() && !ta().readOnly"));
+  const sc = await ev("(() => { const t = ta(); t.scrollTop = 1e9; t.scrollLeft = 1e9; t.dispatchEvent(new Event('scroll')); const m = /translate\\((-?[\\d.]+)px, (-?[\\d.]+)px\\)/.exec(document.querySelector('.hf-edit pre').style.transform); return { sl: t.scrollLeft, st: t.scrollTop, x: m && -Number(m[1]), y: m && -Number(m[2]) }; })()");
+  check(sc.st > 0 && sc.sl > 0 && sc.x === sc.sl && sc.y === sc.st, "the highlighting moves exactly with the textarea's scroll: " + JSON.stringify(sc));
+  await ev("btn('Files').click()");
+  await until(() => ev("rows().includes('/train.py')"));
+
   // the host's advertised bounds: a stage bound below a file's size makes it read-only, said with that bound, never read
   // past its first range; a file within it stays editable
   await ev("view.destroy()");
@@ -361,7 +490,7 @@ try {
   await until(() => ev("rows().includes('/huge.py')"));
   await ev("(window.ranged = 0, row('/huge.py').click(), 1)");
   check(await until(() => ev("errText().includes('Read-only') && errText().includes('700 KiB')")), "over the host's advertised stage bound: read-only, saying it: " + (await ev("errText()")));
-  check((await ev("ranged")) === 0, "…and never read past its first range");
+  check((await ev("ranged")) === 1, "…and never read past its first range");
   await ev("btn('Files').click()");
   await until(() => ev("rows().includes('/big.py')"));
   await ev("row('/big.py').click()");

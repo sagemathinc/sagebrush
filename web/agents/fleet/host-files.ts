@@ -43,7 +43,7 @@ const T = {
   newFile: "New file…",
   newName: "Name of the new file",
   empty: "This folder is empty.",
-  more: (n: number) => `${n} more not shown`,
+  more: (n: number, atLeast: boolean) => `${atLeast ? "At least " : ""}${n} more not shown`,
   back: "← Files",
   save: "Save",
   saved: "Saved",
@@ -53,6 +53,8 @@ const T = {
   readOnly: (why: string) => `Read-only here: ${why}`,
   big: (max: number) => `larger than ${max >= 2 ** 20 ? `${Math.round(max / 2 ** 20)} MiB` : `${Math.round(max / 1024)} KiB`}`,
   binary: "not UTF-8 text",
+  mixedEol: "mixed line endings (CRLF and LF), which this editor would change",
+  loading: "Reading…",
   conflict: "This file changed on the host since you opened it.",
   reload: "Reload (discard mine)",
   overwrite: "Overwrite with mine",
@@ -90,7 +92,7 @@ const CSS = `
 .hfiles .hf-status { font-size: 12px; color: #5d645f; }
 .hfiles .hf-edit { position: relative; flex: 1; min-height: 50vh; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 4; overflow: hidden; }
 .hfiles .hf-edit pre, .hfiles .hf-edit textarea { margin: 0; padding: 10px 12px; font: inherit; white-space: pre; border: 0; box-sizing: border-box; width: 100%; height: 100%; tab-size: 4; }
-.hfiles .hf-edit pre { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.hfiles .hf-edit pre { position: absolute; top: 0; left: 0; min-width: 100%; min-height: 100%; height: auto; width: auto; pointer-events: none; overflow: visible; will-change: transform; }
 .hfiles .hf-edit textarea { position: absolute; inset: 0; resize: none; outline: none; background: transparent; color: transparent; caret-color: #222; overflow: auto; }
 .hfiles .hf-edit textarea.plain { color: #222; }
 .hfiles .hf-edit textarea[readonly] { color: #222; background: #fafafa; }
@@ -135,16 +137,20 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
   addEventListener("beforeunload", onLeave);
 
   // ---- a folder
-  async function listAll(folder: string): Promise<{ entries: HostEntry[]; more: number }> {
+  // (the entries shown (dot-names left out unless asked, before the cap), at most listMax; `more`: those shown-worthy
+  //  ones read past the cap, counted exactly; `atLeast`: pages were left unread, so there may be more than that)
+  async function listAll(folder: string): Promise<{ entries: HostEntry[]; more: number; atLeast: boolean }> {
     const out: HostEntry[] = [];
     let cursor: string | null = null, more = 0;
     do {
       const r = (await files.call("workspace.list", cursor ? { folder, cursor } : { folder })) as { entries: HostEntry[]; cursor: string | null };
-      for (const e of r.entries) if (out.length < HOST_FILES.listMax) out.push(e); else more++;
+      for (const e of r.entries) {
+        if (!showHidden && nameOf(e.path).startsWith(".")) continue;
+        if (out.length < HOST_FILES.listMax) out.push(e); else more++;
+      }
       cursor = r.cursor;
     } while (cursor && out.length < HOST_FILES.listMax);
-    if (cursor) more++;
-    return { entries: out, more };
+    return { entries: out, more, atLeast: !!cursor };
   }
 
   async function showFolder(folder: string) {
@@ -164,7 +170,7 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
     list.setAttribute("role", "list");
     list.append(el("div", "hf-note", "…"));
     box.replaceChildren(head, err, list);
-    let got: { entries: HostEntry[]; more: number };
+    let got: { entries: HostEntry[]; more: number; atLeast: boolean };
     try { got = await listAll(folder); } catch (e) {
       if (g !== gen) return;
       list.replaceChildren();
@@ -172,10 +178,10 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
       return;
     }
     if (g !== gen) return;
-    const shown = got.entries.filter((e) => showHidden || !nameOf(e.path).startsWith("."));
+    const shown = got.entries;
     shown.sort((a, b) => (a.kind === b.kind ? (nameOf(a.path) < nameOf(b.path) ? -1 : 1) : a.kind === "folder" ? -1 : 1));
     list.replaceChildren();
-    if (!shown.length) list.append(el("div", "hf-note", T.empty));
+    if (!shown.length && !got.more && !got.atLeast) list.append(el("div", "hf-note", T.empty));
     for (const e of shown) {
       const name = nameOf(e.path), folderRow = e.kind === "folder", can = folderRow || editableName(name);
       const r = el("div", "hf-row" + (can ? "" : " dim"));
@@ -188,35 +194,38 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
       r.onkeydown = (ev) => { if (ev.key === "Enter") go(); };
       list.append(r);
     }
-    if (got.more) list.append(el("div", "hf-note", T.more(got.more)));
+    if (got.more || got.atLeast) list.append(el("div", "hf-note", T.more(got.more, got.atLeast)));
   }
 
   async function newFile() {
     const name = (prompt(T.newName, "untitled.py") ?? "").trim();
     if (!name) return;
     if (!validName(name)) return void alert(T.failed("bad_form"));
-    const p = join(cwd, name);
-    try { await files.call("workspace.write", { path: p, content: { text: "" } }); } catch (e) {
+    const p = join(cwd, name), g = gen;
+    try { await files.call("workspace.write", { path: p, content: { base64: "" } }); } catch (e) {
+      if (g !== gen) return;
       return void alert((e as any)?.code === "conflict" || (e as any)?.code === "exists" ? T.exists : T.failed(why(e)));
     }
+    // (the person went elsewhere meanwhile: made, not opened over where they went)
+    if (g !== gen) return;
     await openFile(p);
   }
 
   // ---- a file
   // (the largest file the editor opens: its own bound, and the host's stage bound, the most one save can write)
   const editMax = () => Math.min(HOST_FILES.editMax, bound("stageMax"));
-  // (a whole file: one read, or ranges of at most the read bound, all of one revision (a change between ranges reads it
-  //  again, at most twice more); text if it is UTF-8, else null; big, unread past its first range, over editMax)
+  // (a whole file, always in ranges (offset/length: the provider answers a range in base64, whose size is bounded,
+  //  never a text envelope that JSON escaping can grow past the message cap), each at most the read bound, all of one
+  //  revision (a change between ranges reads it again, at most twice more); text if it is UTF-8, else null; big, unread
+  //  past its first range, over editMax)
   async function readWhole(path: string, tries = 3): Promise<{ entry: HostEntry; text: string | null; big: boolean }> {
     type Read = { entry: HostEntry; content: { text?: string; base64?: string }; offset: number; eof: boolean };
-    const first = (await files.call("workspace.read", { path })) as Read;
-    if (first.eof) return { entry: first.entry, text: typeof first.content.text === "string" ? first.content.text : null, big: false };
-    if (first.entry.size > editMax()) return { entry: first.entry, text: null, big: true };
     const chunks: Uint8Array[] = [], rmax = bound("readMax");
-    let offset = 0;
+    let offset = 0, first: Read | null = null;
     for (;;) {
       const r = (await files.call("workspace.read", { path, offset, length: rmax })) as Read;
-      if (r.entry.revision !== first.entry.revision) { if (tries > 1) return readWhole(path, tries - 1); throw Object.assign(new Error("conflict"), { code: "conflict" }); }
+      if (!first) { first = r; if (r.entry.size > editMax()) return { entry: r.entry, text: null, big: true }; }
+      else if (r.entry.revision !== first.entry.revision) { if (tries > 1) return readWhole(path, tries - 1); throw Object.assign(new Error("conflict"), { code: "conflict" }); }
       const u = typeof r.content.base64 === "string" ? b64.dec(r.content.base64) : new TextEncoder().encode(r.content.text ?? "");
       chunks.push(u);
       offset += u.length;
@@ -246,6 +255,10 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
     ta.spellcheck = false;
     ta.setAttribute("aria-label", nameOf(path));
     edit.append(pre, ta);
+    // (nothing typed before the file is read: the editor is read-only, and says so, until it is)
+    ta.readOnly = true;
+    ta.placeholder = T.loading;
+    save.disabled = true;
     box.replaceChildren(head, err, bar, edit);
     back.onclick = () => { if (dirtyNow && !confirm(T.leave)) return; dirtyNow = false; void showFolder(parentOf(path)); };
 
@@ -258,8 +271,12 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
     if (g !== gen) return;
     const lang: Lang = langOf(nameOf(path)) ?? "text";
     // (what can be edited: the whole file, as UTF-8 text, within the bounds in force)
-    const roWhy = r.big ? T.big(editMax()) : r.text === null ? T.binary : "";
-    let revision = r.entry.revision, savedText = r.text ?? "", saving = false;
+    // (line endings: the textarea keeps only LF, so a CRLF file is shown as LF and written back as CRLF; a file mixing
+    //  the two, or with a lone CR, can't be written back as it was, and opens read-only)
+    const raw = r.text ?? "", crlf = raw.includes("\r\n"), mixed = raw.replace(/\r\n/g, "").includes("\r") || (crlf && /(^|[^\r])\n/.test(raw));
+    const roWhy = r.big ? T.big(editMax()) : r.text === null ? T.binary : mixed ? T.mixedEol : "";
+    const toDisk = (t: string) => (crlf ? t.replace(/\n/g, "\r\n") : t);
+    let revision = r.entry.revision, savedText = crlf ? raw.replace(/\r\n/g, "\n") : raw, saving = false;
     const paint = () => {
       const t = ta.value;
       if (t.length <= HOST_FILES.liveBytes) { ta.classList.remove("plain"); drawTokens(pre, tokensOf(t + "\n", lang)); }
@@ -275,12 +292,16 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
       return;
     }
     ta.value = savedText;
+    ta.readOnly = false;
+    ta.placeholder = "";
     paint();
     setDirty(false);
     ta.addEventListener("input", () => { paint(); setDirty(ta.value !== savedText); });
-    ta.addEventListener("scroll", () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; });
+    // (the highlighting moved with the textarea's scroll by a transform: it has no scroll range of its own to clamp)
+    const follow = () => { pre.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`; };
+    ta.addEventListener("scroll", follow);
     ta.addEventListener("keydown", (ev) => {
-      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); void doSave(); }
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") { ev.preventDefault(); if (ta.value !== savedText) void doSave(); }
       else if (ev.key === "Tab" && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
         ev.preventDefault();
         const s = ta.selectionStart, e = ta.selectionEnd;
@@ -288,13 +309,14 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
         paint(); setDirty(ta.value !== savedText);
       }
     });
-    save.onclick = () => void doSave();
+    save.onclick = () => { if (ta.value !== savedText) void doSave(); };
 
-    const tooBig = (t: string) => new TextEncoder().encode(t).length > editMax();
+    const tooBig = (t: string) => new TextEncoder().encode(toDisk(t)).length > editMax();
     async function write(target: string, text: string, base: string | null): Promise<HostEntry> {
       const bytes = new TextEncoder().encode(text), wmax = bound("writeMax");
       const terms = (content: unknown, extra: Record<string, unknown> = {}) => ({ path: target, content, ...(base === null ? {} : { base }), ...extra });
-      if (bytes.length <= wmax) return (await files.call("workspace.write", terms({ text }))) as HostEntry;
+      // (always base64: its size is bounded, where a text envelope's JSON escaping can grow past the message cap)
+      if (bytes.length <= wmax) return (await files.call("workspace.write", terms({ base64: b64.enc(bytes) }))) as HostEntry;
       // (a staged write: parts in order, base on part 0's terms only, the last committing it as a whole write does)
       const id = stageId(), parts = Math.ceil(bytes.length / wmax);
       let out: unknown;
@@ -309,9 +331,10 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
       if (saving || g !== gen) return;
       const text = ta.value;
       if (tooBig(text)) { err.textContent = T.failed(why({ code: "too_large" })); err.hidden = false; return; }
-      saving = true; setDirty(true);
+      // (the editor read-only while the write is out: what's written is what's shown, nothing typed meanwhile is lost)
+      saving = true; setDirty(true); ta.readOnly = true;
       try {
-        const e = await write(path, text, base);
+        const e = await write(path, toDisk(text), base);
         if (g !== gen) return;
         revision = e.revision; savedText = text; err.hidden = true; bar.hidden = true;
       } catch (e) {
@@ -320,7 +343,7 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
         else { err.textContent = T.failed(why(e)); err.hidden = false; }
       } finally {
         saving = false;
-        if (g === gen) setDirty(ta.value !== savedText);
+        if (g === gen) { ta.readOnly = false; setDirty(ta.value !== savedText); }
       }
     }
     function showConflict(current: HostEntry | undefined) {
@@ -337,12 +360,20 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
       bar.hidden = false;
     }
     async function saveCopy() {
-      const [stem, ext] = ((n) => { const i = n.lastIndexOf("."); return i > 0 ? [n.slice(0, i), n.slice(i)] : [n, ""]; })(nameOf(path));
-      const text = ta.value;
-      for (let i = 1; i <= 20; i++) {
-        const p = join(parentOf(path), `${stem} (my copy${i > 1 ? " " + i : ""})${ext}`);
+      if (saving) return;
+      const [stem0, ext] = ((n) => { const i = n.lastIndexOf("."); return i > 0 ? [n.slice(0, i), n.slice(i)] : [n, ""]; })(nameOf(path));
+      const text = ta.value, enc = new TextEncoder();
+      // (a name within the host's 255 bytes: the stem cut, at a whole character, to leave room for the suffix)
+      const named = (suffix: string) => {
+        let stem = stem0;
+        while (stem && enc.encode(stem + suffix + ext).length > 255) stem = [...stem].slice(0, -1).join("");
+        return stem + suffix + ext;
+      };
+      saving = true; ta.readOnly = true;
+      try { for (let i = 1; i <= 20; i++) {
+        const p = join(parentOf(path), named(` (my copy${i > 1 ? " " + i : ""})`));
         try {
-          await write(p, text, null);
+          await write(p, toDisk(text), null);
           dirtyNow = false;
           await openFile(p);
           const s = box.querySelector(".hf-status");
@@ -350,12 +381,14 @@ export function mountHostFiles(root: HTMLElement, getFiles: () => Promise<HostFi
           return;
         } catch (e) {
           const c = (e as any)?.code;
-          if (c === "conflict" || c === "exists") continue;
+          // (the name taken, by a file or a folder: the next)
+          if (c === "conflict" || c === "exists" || c === "is_folder") continue;
           err.textContent = T.failed(why(e)); err.hidden = false;
           return;
         }
       }
       err.textContent = T.failed("exists"); err.hidden = false;
+      } finally { saving = false; if (box.contains(ta)) ta.readOnly = false; }
     }
   }
 
