@@ -2227,8 +2227,13 @@ class Axes:
                 edgecolors=None, color=None, vmin=None, vmax=None, **kw):
         xs, ys = _list(x), _list(y)
         n = len(xs)
-        if s is None:  # (as matplotlib's: the rc marker size squared, read now)
-            s = rcParams["lines.markersize"] ** 2.0
+        classic = bool(rcParams.get("_internal.classic_mode"))
+        if s is None:  # (as matplotlib's: the rc marker size squared, read now; 20 in the classic style)
+            s = 20 if classic else float(rcParams["lines.markersize"]) ** 2.0
+        if edgecolors is None:  # (the edgecolor and ec aliases, as matplotlib's)
+            edgecolors = kw.pop("edgecolor", None)
+            if edgecolors is None:
+                edgecolors = kw.pop("ec", None)
         # (the points, sizes and values as given, for the collection's getters: those left out of the drawing too)
         given_xy, given_s, given_alpha, value_array, mapped_by = list(zip(xs, ys)), s, alpha, None, None
         if marker is None:
@@ -2241,15 +2246,20 @@ class Axes:
                           "the edgecolor in favor of the facecolor.  This behavior may change in the future."
                           % (edgecolors, marker), UserWarning, stacklevel=2)
             edgecolors = "face"
-        elif edgecolors is None:  # (as matplotlib's: the rc default, an unfilled marker's edge its face)
-            edgecolors = "face" if _unfilled(marker) else rcParams["scatter.edgecolors"]
+        elif edgecolors is None and color is None and not classic and not _unfilled(marker) \
+                and rcParams.get("markers.fillstyle") != "none":
+            # (as matplotlib's: the rc default, unless color= gives the edge too, in the classic style, or for a
+            # marker of lines or a hollow one, whose edge is its face color)
+            edgecolors = rcParams["scatter.edgecolors"]
+        if isinstance(edgecolors, str) and edgecolors.lower() in ("face", "none"):
+            edgecolors = edgecolors.lower()
         if marker == ",":  # (as matplotlib's scatter: a square, with its warning)
             import warnings
             warnings.warn("The pixel maker ',' is not supported on scatter(); using a finite-sized square instead, which is "
                           "not necessarily 1 pixel in size. Use the square marker 's' instead to suppress this warning.",
                           UserWarning, stacklevel=2)
             marker = "s"
-        colors = clim = None
+        colors = clim = edge_alphas = None
         if c is not None and color is None:
             # (matplotlib's _parse_scatter_color_args and _combine_masks: numbers as many as the points are mapped
             # through the norm and colormap, anything else is colors; a point whose x, y, size or mapped value isn't
@@ -2303,7 +2313,7 @@ class Axes:
                 colors = _mapped_css(t if vals.size else vals, _cmap_object(cmap or _default_cmap()), alpha)
                 value_array, mapped_by = carr, (nrm, _cmap_object(cmap or _default_cmap()))
                 if per_point:
-                    alpha = None
+                    edge_alphas, alpha = alpha, None
                 clim = (nrm.vmin, nrm.vmax)
             else:
                 colors = ["none" if isinstance(v, str) and v.lower() == "none" else _css_own_alpha(v) for v in carr]
@@ -2323,8 +2333,14 @@ class Axes:
         if s is not None and not isinstance(s, (int, float)):
             sizes = [math.sqrt(float(v)) * PT / 2 for v in _list(s)]
         r = math.sqrt(36 if sizes is not None else float(s)) * PT / 2
+        edge = to_color(edgecolors) if edgecolors not in (None, "none", "face") else None
+        if edge is not None and alpha is not None:  # (alpha= replaces the edge's alpha too, as matplotlib's)
+            edge = _opaque(edge)
+        elif edge is not None and edge_alphas is not None and isinstance(edgecolors, str):  # (an alpha per point)
+            e = _to_rgba(edgecolors)
+            edge = [to_color((e[0], e[1], e[2], float(a))) for a in edge_alphas]
         p = Points(xs, ys, marker=marker, size=r, sizes=sizes, color=col, colors=colors, alpha=alpha,
-                   label=label, edgecolor=to_color(edgecolors) if edgecolors not in (None, "none", "face") else None,
+                   label=label, edgecolor=edge,
                    linewidth=_scalar_lw(kw.get("linewidths", kw.get("linewidth"))))
         art = _Artist(self._add(p), "collections.PathCollection")
         # (its alpha, a number, as a colorbar's extensions take it)
