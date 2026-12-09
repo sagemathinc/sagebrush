@@ -6302,6 +6302,34 @@ newBuiltinModule("_numpy", (m) => {
     return pyPlain(a.dt, a.data, itemPos(a, idx));
   });
   M("reshape", (a: NDArray, ...s: any[]) => rs(a, shapeArg(s.length === 1 ? s[0] : tuple(s))));
+  // (ndarray.resize, in place as NumPy's: the array's memory, in the order it is stored, cut or padded with zeros to the
+  // new size, under the new shape in C order (Fortran order for an array stored so), and None; only an array owning one
+  // contiguous block. refcheck is accepted and not checked: there is no reference count here to check)
+  // (a positional call passes the dimensions spread; a keyword call binds the signature, the dimensions as one tuple,
+  // and calls $raw)
+  const resize = (a: any, s: any[], refcheck: any) => {
+    if (s.length === 0 || (s.length === 1 && s[0] === null)) return null;
+    const dims = shapeArg(s.length === 1 ? s[0] : tuple(s));
+    const f = !cContig(a) && fContig(a);
+    if (!f && !cContig(a)) raise(T.ValueError, "resize only works on single-segment arrays");
+    if (!ownsData(a)) raise(T.ValueError, "cannot resize this array: it does not own its data");
+    const out = isS(a) ? strEmpty(dims, a.dt) : isO(a) ? objEmpty(dims) : empty(dims, a.dt);
+    const k = isS(a) || isO(a) || !a.dt.cplx ? 1 : 2, n = out.size, m = Math.min(a.size, n);
+    for (let i = 0; i < m * k; i++) out.data[i] = a.data[a.offset * k + i];
+    if (isO(a)) out.data.fill(0, m);
+    const st = new Array(dims.length);
+    for (let i = 0, t = 1; i < dims.length; i++) {
+      const d = f ? i : dims.length - 1 - i;
+      st[d] = t;
+      if (dims[d] !== 0) t *= dims[d];
+    }
+    a.data = out.data;
+    a.shape = dims;
+    a.strides = keepExact(st, dims, f, true);
+    a.offset = 0;
+    return null;
+  };
+  M("resize", (a: any, ...s: any[]) => resize(a, s, undefined), Obj.sig(["self"], { vararg: "new_shape", kwonly: ["refcheck"] })).$raw = resize;
   M("ravel", (a: NDArray) => rs(a, [a.size]));
   M("flatten", (a: NDArray) => cp(rs(a, [a.size])));
   M("transpose", (a: NDArray, ...axes: any[]) => tr(a, axes.length === 0 || (axes.length === 1 && axes[0] === null) ? null : permArg(axes.length === 1 ? axes[0] : tuple(axes))));
