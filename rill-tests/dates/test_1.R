@@ -467,3 +467,19 @@ range(5, use.names = as.Date(1)); range(as.Date(5), use.names = as.Date(1))
 #-- date-strings-year-before-first
 paste(as.Date(c(0, -784352321872, 1e12)))
 x <- as.Date(c(-784352321872, -784352321507, -784352321506, -784352321873, -784352321872.5)); paste(x); toupper(x); sprintf("%s", x)
+#-- subassign-keeps-date
+x <- as.Date(1:3); x[2] <- NA; x; class(x)
+x <- as.Date(((1:10 * 53) %% 1000)); x[c(4, 9)] <- as.Date(NA); x
+d <- as.Date(c(1, 2, 3)); d[2] <- "1971-01-01"; d
+d <- as.Date(c(1, 2, 3)); d[2:3] <- c("1971-01-01", NA); d
+d <- as.Date(c(1, 2, 3)); d[2] <- 100; d
+d <- as.Date(c(1, 2, 3)); d[5] <- as.Date(10); d
+d <- as.Date(c(a = 1, b = 2)); d["c"] <- as.Date(3); d
+d <- as.Date(c(1, 2, 3)); d[[2]] <- as.Date(50); d
+d <- as.Date(c(a = 1, b = 2)); d[["b"]] <- as.Date(30); d
+x <- 1:3; x[2] <- as.Date(5); x; class(x)
+#-- subassign-keeps-difftime
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- 10; dt
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[2] <- as.Date(3) - as.Date(1); dt
+#-- subassign-date-bad-string-refused
+d <- as.Date(c(1, 2, 3)); d[2] <- "nonsense"; d

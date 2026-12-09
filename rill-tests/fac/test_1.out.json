@@ -71,6 +71,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] a B a\nLevels: a B\n"
+  },
+  {
+   "id": "subassign-keeps-factor",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a a a\nLevels: a b\n[1] b    b    <NA>\nLevels: a b\n[1] a    b    a    <NA> b   \nLevels: a b\n[1] b b\nLevels: b a\n[1] 1 1\n[1] x y y\nLevels: x < y\n[1] a a a\nLevels: a b\n[1] b b b\nLevels: a b\n"
+  },
+  {
+   "id": "subassign-factor-new-level-refused",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 2, value = \"z\") :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] a    <NA> a   \nLevels: a b\n"
   }
  ],
  "file": "rill-tests/fac/test_1.R",

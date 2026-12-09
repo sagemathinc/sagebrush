@@ -159,3 +159,12 @@ d <- as.Date(0) + table(c("a", "b", "b")); e <- as.Date(0) + array(1:2, 2L, list
 d <- as.Date(0) + table(c("a", "b", "b")); max(as.Date(0), matrix(1:4, 2)); max(d, d == d); max(as.Date(0), array(1:2, 2)); min(day = as.Date(5), array(1:2, 2L)); as.numeric(max(as.Date(1), na.rm = 1i)); typeof(max(as.Date(0L:1L), NA)); max(as.Date(numeric(0)), NULL); min(as.Date(numeric(0)), na.rm = TRUE); x <- 1; names(x) <- as.Date(0) + NA_complex_; names(x); e <- as.Date(0) + array(integer(0), 0L); dim(rep_len(e, 0L)); names(e) <- character(0); attr(e, "dimnames"); is.null(names(e))
 #-- arr-date-extremes-names-and-empty
 max(a = as.Date(numeric(0)), b = integer(0)); d <- as.Date(0) + array(integer(0), 0L); names(d) <- character(0); names(d) <- NULL; is.null(attr(d, "dimnames")); x <- as.Date(0) + rep(NA_complex_, 3); as.character(x)
+#-- subassign-keeps-matrix
+m <- matrix(1:4, 2); m[1] <- 9L; m
+m <- matrix(1:4, 2, dimnames = list(c("a", "b"), c("x", "y"))); m[2] <- 0L; m
+m <- matrix(1:6, 2); m[m > 3] <- 0L; m
+m <- matrix(1:4, 2); m[1] <- "a"; m
+m <- matrix(1:4, 2); m[[3]] <- 99L; m
+m <- matrix(1:4, 2); m[-1] <- 0L; m
+m <- matrix(1:4, 2); m[] <- 0L; m
+m <- matrix(1:4, 2); m[6] <- 1L; m

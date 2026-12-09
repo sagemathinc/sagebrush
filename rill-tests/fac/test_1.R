@@ -32,3 +32,13 @@ droplevels(factor(c("a", "b"))[1])
 f <- factor(c("a", "b", "a"))
 levels(f)[2] <- "B"
 f
+#-- subassign-keeps-factor
+f <- factor(c("a", "b", "a")); f[2] <- "a"; f
+f <- factor(c("a", "b", "a")); f[c(1, 3)] <- c("b", NA); f
+f <- factor(c("a", "b", "a")); f[5] <- "b"; f
+f <- factor(c("a", "b"), levels = c("b", "a")); f[1] <- factor("b"); f; as.integer(f)
+f <- factor(c("x", "y", "x"), ordered = TRUE); f[3] <- "y"; f
+f <- factor(c("a", "b", "a")); f[[2]] <- "a"; f
+f <- factor(c("a", "b", "a")); f[] <- "b"; f
+#-- subassign-factor-new-level-refused
+f <- factor(c("a", "b", "a")); f[2] <- "z"; f

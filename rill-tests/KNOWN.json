@@ -840,12 +840,12 @@
    "reason": "rank(ties.method = \"random\") breaks ties with R's random numbers, which Rill doesn't have yet (A1.6)",
    "sha256": "c78aa537b9874406847229348423e16191de68b42fbab319b154b96fa3ad58b6"
   },
-  "rill-tests/vec/test_1.R#subassign-factor-new-level-refused": {
+  "rill-tests/fac/test_1.R#subassign-factor-new-level-refused": {
    "class": "not-implemented",
    "reason": "a value not among a factor's levels in [<-: R 4.5.3 stores NA with its \"invalid factor level, NA generated\" warning under `[<-.factor`'s call (not fitted); refused rather than stored as a code (B)",
    "sha256": "274177ba6d2a27e7e38f10967b06f4a6844536c249cefc1c683ea5b94c451157"
   },
-  "rill-tests/vec/test_1.R#subassign-date-bad-string-refused": {
+  "rill-tests/dates/test_1.R#subassign-date-bad-string-refused": {
    "class": "not-implemented",
    "reason": "a string that isn't a date assigned into a Date: R 4.5.3's as.Date error under `[<-.Date`'s calls (not fitted); refused (B)",
    "sha256": "c8f9c95fd5c8e5b7368cc2b7265a0fd58baa79b193828f8bcf7c1db82c686034"
