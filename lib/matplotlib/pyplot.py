@@ -4318,8 +4318,8 @@ class _AxesArray:
         return [a for r in self._rows for a in r]
 
     def __getitem__(self, i):
-        if isinstance(i, tuple):
-            return self._rows[i[0]][i[1]]
+        if i is Ellipsis or isinstance(i, tuple):
+            return self._getitem_tuple(i if isinstance(i, tuple) else (i,))
         if self._1d:
             return self._flat()[i]
         # (a 2-D grid's row is always a row, one Axes long too, as numpy's: subplots(1, 1, squeeze=False)[0]
@@ -4327,6 +4327,31 @@ class _AxesArray:
         if isinstance(i, slice):
             return _AxesArray(self._rows[i], False, self._ncols)
         return _AxesArray([self._rows[i]], True)
+
+    def _getitem_tuple(self, key):
+        # (a tuple of ints and slices, one '...' standing for the axes not given, as numpy's: an int drops its axis, a
+        # slice keeps it, so a[:, 0] is a column and a[0, ...] a row; a bare Axes only when every axis has an int)
+        ndim = 1 if self._1d else 2
+        if sum(k is Ellipsis for k in key) > 1:
+            raise IndexError("an index can only have a single ellipsis ('...')")
+        n = sum(k is not Ellipsis for k in key)
+        if n > ndim:
+            raise IndexError("too many indices for array: array is %d-dimensional, but %d were indexed" % (ndim, n))
+        if Ellipsis in key:
+            e = key.index(Ellipsis)
+            key = key[:e] + (slice(None),) * (ndim - n) + key[e + 1:]
+        key = key + (slice(None),) * (ndim - len(key))
+        if self._1d:
+            k = key[0]
+            return _AxesArray([self._flat()[k]], True) if isinstance(k, slice) else self._flat()[k]
+        r, c = key
+        if not isinstance(r, slice):
+            row = self._rows[r][c]
+            return _AxesArray([row], True) if isinstance(c, slice) else row
+        rows = [row[c] for row in self._rows[r]]
+        if not isinstance(c, slice):
+            return _AxesArray([rows], True)
+        return _AxesArray(rows, False, len(range(*c.indices(self._ncols))))
 
     def __iter__(self):
         if self._1d:
