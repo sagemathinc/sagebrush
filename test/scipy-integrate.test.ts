@@ -219,6 +219,41 @@ print(info["message"],info["lenrw"],info["leniw"],len(w))
   ].join("\n"));
 });
 
+// SciPy 1.18.1 (NumPy 2.5.1) converts y0, rtol/atol and tcrit with a safe cast to float64: object and text arrays
+// are refused, each with its own error, before any RHS call (#5012).
+test("odeint: object and text arrays for y0, rtol, atol and tcrit are refused, not cast", () => {
+  const out = py(`
+import numpy as np
+from scipy.integrate import odeint
+calls=[0]
+def f(y,t):
+    calls[0]+=1
+    return -y
+for kw in ({"rtol":np.array([1e-8],dtype=object)},{"rtol":np.array(["1e-8"])},{"atol":np.array([1e-8],dtype=object)},
+           {"atol":np.array(["1e-8"])},{"tcrit":np.array([1.],dtype=object)},{"tcrit":np.array(["1.0"])}):
+    try:
+        odeint(f,[1.],[0.,1.],**kw)
+    except Exception as e:
+        print(type(e).__name__,e)
+for y0 in (np.array([1.],dtype=object),np.array(["1.0"])):
+    try:
+        odeint(f,y0,[0.,1.])
+    except TypeError as e:
+        print("TypeError",e)
+print(calls[0])
+sol=odeint(f,np.array([1],dtype=np.int32),[0.,1.],rtol=np.array([1e-8],dtype=np.float32),atol=np.array([1e-10]),tcrit=np.array([1]))
+print(bool(abs(float(sol[-1,0])-np.exp(-1.)) < 1e-6))
+`);
+  assert.equal(out, [
+    "error Error converting relative tolerance.", "error Error converting relative tolerance.",
+    "error Error converting absolute tolerance.", "error Error converting absolute tolerance.",
+    "error Error constructing critical times.", "error Error constructing critical times.",
+    "TypeError Cannot cast array data from dtype('O') to dtype('float64') according to the rule 'safe'",
+    "TypeError Cannot cast array data from dtype('<U3') to dtype('float64') according to the rule 'safe'",
+    "0", "True", "",
+  ].join("\n"));
+});
+
 test("solve_ivp: a NaN derivative ends the run (status -1), and a one-value state's 2-D derivative is refused", () => {
   const out = py(`
 import numpy as np
