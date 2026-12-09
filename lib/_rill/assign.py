@@ -12,8 +12,8 @@ copy on modify), and a refusal leaves the variable as it was.  What R does, obse
 - `names(x) <- value`: as character, padded with NA; NULL removes them.
 - x's other attributes stay (a matrix's dim and dimnames, a factor's levels, a class): all of them when x keeps its
   length, all but dim and dimnames when it grows.  A Date, a factor and a time difference take the value as their
-  own `[<-` methods do (_class_value); a value one of them would warn about or convert in a way not yet fitted is
-  refused, never stored as plain numbers or codes.
+  own `[<-` methods do (_class_value): a value not among a factor's levels is NA, with R's warning; a value one of
+  them would convert in a way not yet fitted is refused, never stored as plain numbers or codes.
 
 Lists have their own module (lists.py): their branches go on top of these.
 
@@ -136,30 +136,83 @@ def _kept_attrs(x, names, grown):
     return out or None
 
 
-def _class_value(sess, x, value, call):
+def _method_call(call, value, double):
+    """The call R 4.5.3's `[<-.factor` (`[[<-.factor`) warns under for `x[i] <- value`: `[<-.factor`(`*tmp*`, i,
+    value = <value>), i as written and the value as R deparses it; None where that isn't fitted (a target inside
+    another, `[<-` called by name, a value deparsed otherwise)."""
+    from .values import Lang, Sym, sym
+    name = "[[<-.factor" if double else "[<-.factor"
+    if isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("[<-", "[[<-"):
+        # (called by name: R's warning shows that call's own arguments, `[<-.factor`(f, 2, value = "z"))
+        out = Lang(sym(name), list(call.args))
+        from .fmt import deparse_call_line
+        return out if len(deparse_call_line(out).encode("utf-8")) <= 60 else None
+    target = call.args[0][1] if isinstance(call, Lang) and call.args else None
+    if not (isinstance(call, Lang) and isinstance(call.fn, Sym) and call.fn.name in ("<-", "=", "<<-")
+            and isinstance(target, Lang) and isinstance(target.fn, Sym) and target.fn.name in ("[", "[[")
+            and target.args and isinstance(target.args[0][1], Sym)):
+        return None
+    nm = _names(value)
+    vals = value.data
+    if value.type == "integer" and len(vals) > 1 and nm is None and None not in vals and \
+            all(b == a + 1 for a, b in zip(vals, vals[1:])):
+        # (consecutive integers: R deparses 7:8)
+        shown = Lang(sym(":"), [(None, RVector("double", [float(vals[0])])), (None, RVector("double", [float(vals[-1])]))])
+    elif len(vals) == 1 and nm is None:
+        shown = RVector(value.type, vals)
+    elif value.type in ("character", "logical", "double", "complex") and (nm is None or len(vals) == 1):
+        shown = Lang(sym("c"), [(None if nm is None else nm.data[k], RVector(value.type, [e])) for k, e in enumerate(vals)])
+    else:
+        return None
+    out = Lang(sym(name), [(None, sym("*tmp*")), *target.args[1:], ("value", shown)])
+    # (R breaks a deparse longer than its 60-byte cutoff and shows the first line, a cut not fitted here)
+    from .fmt import deparse_call_line
+    return out if len(deparse_call_line(out).encode("utf-8")) <= 60 else None
+
+
+def _class_value(sess, x, value, call, double=False):
     """value as x's class's `[<-` method takes it (R 4.5.3), a plain vector: a factor's level codes, a Date's days, a
-    time difference's number in x's units; any other value as it is.  What a method would warn about or convert in
-    a way not fitted here is refused."""
+    time difference's number in x's units; any other value as it is.  What a method would convert in a way not
+    fitted here is refused."""
     if has_class(x, "factor"):
         levels = x.attrs["levels"].data if "levels" in x.attrs else []
         if has_class(value, "factor"):
             from .factors import labels_of
             labels = labels_of(value)
-        elif value.type == "character" and not value.attrs:
-            labels = value.data
-        elif value.type == "logical" and all(e is None for e in value.data):
-            labels = value.data
+        elif has_class(value, "Date"):
+            # (matched by its text; R's warning shows its days: f[1] <- as.Date(2), "value = 2")
+            from .dates import as_character
+            labels = as_character(value).data
+            value = RVector(value.type, value.data)
+        elif has_class(value, "difftime"):
+            # (matched by its number, as R's warning shows it: value = 4)
+            from .base import coerce
+            value = RVector(value.type, value.data)
+            labels = coerce(value, "character")
+        elif value.attrs and "class" in value.attrs:
+            raise NotSupported("[<- of a factor with this kind of value")
+        elif value.type in ("character", "logical", "integer", "double", "complex"):
+            # (matched as text, as R's match() does: f[2] <- 1 is level "1")
+            from .base import coerce
+            labels = value.data if value.type == "character" else coerce(RVector(value.type, value.data), "character")
         else:
             raise NotSupported("[<- of a factor with this kind of value")
         where = {s: k + 1 for k, s in reversed(list(enumerate(levels)))}
         if any(s is not None and s not in where for s in labels):
-            # (R's "invalid factor level, NA generated", under its method's call)
-            raise NotSupported("[<- of a factor with a value not among its levels")
-        return RVector("integer", [None if s is None else where[s] for s in labels])
+            # (a value not among the levels: NA, with R's warning under its method's call)
+            mcall = _method_call(call, value, double)
+            if mcall is None:
+                raise NotSupported("[<- of a factor with a value not among its levels, in this form")
+            sess.warn("invalid factor level, NA generated", mcall)
+        return RVector("integer", [where.get(s) if s is not None else None for s in labels])
     if has_class(x, "Date"):
         if has_class(value, "Date"):
             return RVector(value.type, value.data)
-        if value.attrs and set(value.attrs) - {"names"}:
+        if has_class(value, "factor"):
+            # (as.Date() of a factor reads its labels)
+            from .factors import labels_of
+            value = RVector("character", labels_of(value))
+        if value.attrs and "class" in value.attrs:
             raise NotSupported("[<- of a Date with this kind of value")
         if value.type == "character":
             from .dates import as_date
@@ -176,12 +229,16 @@ def _class_value(sess, x, value, call):
         raise NotSupported("[<- of a Date with this kind of value")
     if has_class(x, "difftime"):
         if has_class(value, "difftime"):
-            if value.attrs.get("units") is None or x.attrs.get("units") is None or \
-                    value.attrs["units"].data != x.attrs["units"].data:
-                raise NotSupported("[<- of a time difference with one in other units")
-            return RVector(value.type, value.data)
-        if value.attrs and set(value.attrs) - {"names"}:
-            raise NotSupported("[<- of a time difference with this kind of value")
+            # (one in other units is converted to x's: 2 weeks into days is 14)
+            to, frm = x.attrs.get("units"), value.attrs.get("units")
+            secs = {"secs": 1, "mins": 60, "hours": 3600, "days": 86400, "weeks": 604800}
+            if to is None or frm is None or len(to.data) != 1 or len(frm.data) != 1 or \
+                    to.data[0] not in secs or frm.data[0] not in secs:
+                raise NotSupported("[<- of a time difference with one in these units")
+            if to.data[0] == frm.data[0]:
+                return RVector(value.type, value.data)
+            return RVector("double", [None if e is None else e * secs[frm.data[0]] / secs[to.data[0]] for e in value.data])
+        # (any other value is taken as its numbers: a Date's days, a factor's codes, as R 4.5.3 does)
         if value.type in ("logical", "integer", "double"):
             return RVector(value.type, value.data)
         raise NotSupported("[<- of a time difference with this kind of value")
@@ -222,8 +279,8 @@ def _assign_empty(x, i, v, call):
         return out
 
 
-def subassign(sess, call, args):
-    """`[<-`(x, i, value)."""
+def subassign(sess, call, args, double=False):
+    """`[<-`(x, i, value) (`double`: for `[[<-`, whose methods' warnings name it)."""
     if len(args) > 3:
         raise NotSupported("[<- with %d subscripts" % (len(args) - 2))
     # (x[] <- v: no subscript, all of x)
@@ -234,7 +291,7 @@ def subassign(sess, call, args):
     x = _target(args[0][1], call)
     value = _value(raw, call)
     if x.attrs and "class" in x.attrs:
-        value = _class_value(sess, x, value, call)
+        value = _class_value(sess, x, value, call, double)
     n = len(x.data)
     li = len(i.data) if isinstance(i, RVector) else n
     m = len(value.data)
@@ -315,7 +372,7 @@ def subassign2(sess, call, args):
             raise RError("attempt to select less than one element in " + where, call)
     elif i.type != "character":
         raise NotSupported("[[<- with a %s subscript" % i.type)
-    return subassign(sess, call, [args[0], (None, i), ("value", value)])
+    return subassign(sess, call, [args[0], (None, i), ("value", value)], double=True)
 
 
 def _as_text(value):

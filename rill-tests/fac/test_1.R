@@ -40,5 +40,26 @@ f <- factor(c("a", "b"), levels = c("b", "a")); f[1] <- factor("b"); f; as.integ
 f <- factor(c("x", "y", "x"), ordered = TRUE); f[3] <- "y"; f
 f <- factor(c("a", "b", "a")); f[[2]] <- "a"; f
 f <- factor(c("a", "b", "a")); f[] <- "b"; f
-#-- subassign-factor-new-level-refused
+#-- subassign-factor-new-level
 f <- factor(c("a", "b", "a")); f[2] <- "z"; f
+f <- factor(c("a", "b", "a")); i <- 2; f[i] <- "z"; f
+f <- factor(c("a", "b", "a")); v <- c("z", "a"); f[2:3] <- v; f
+f <- factor(c("a", "b", "a")); f[[2]] <- "z"; f
+f <- factor(c("a", "b", "a")); f[5] <- "z"; f
+f <- factor(c("a", "b", "a")); f[2] <- c(x = "z"); f
+g <- function() { f <- factor(c("a", "b")); f[1] <- "z"; f }; g()
+f <- factor(c("a", "b", "a")); f <- `[<-`(f, 2, value = "z"); f
+#-- subassign-factor-other-values
+f <- factor(c("a", "b", "a")); f[2] <- 1; f
+f <- factor(c("1", "2")); f[2] <- 1; f
+f <- factor(c("a", "b", "a")); f[2] <- 2L; f
+f <- factor(c("a", "b", "a")); f[2] <- TRUE; f
+f <- factor(c("a", "b", "a")); f[2:3] <- 7:8; f
+f <- factor(c("a", "b", "a")); f[2:3] <- c(1.5, 1e5); f
+f <- factor(c("a", "b", "a")); f[2] <- 1i; f
+f <- factor(c("a", "b")); f[1:2] <- matrix(c("a", "z")); f
+f <- factor(c("1970-01-03", "b")); f[1] <- as.Date(2); f
+f <- factor(c("1", "2")); f[1] <- as.Date(2); f
+f <- factor(c("a", "b", "a")); f[2] <- as.Date(5) - as.Date(1); f
+#-- subassign-factor-warning-call-long-refused
+f <- factor(c("a", "b", "a")); f[c(TRUE, FALSE, TRUE)] <- c("q", "r"); f

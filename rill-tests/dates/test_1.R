@@ -481,5 +481,17 @@ x <- 1:3; x[2] <- as.Date(5); x; class(x)
 #-- subassign-keeps-difftime
 dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- 10; dt
 dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[2] <- as.Date(3) - as.Date(1); dt
+#-- subassign-date-other-values
+d <- as.Date(c(1, 2, 3)); d[2:3] <- factor(c("1971-01-01", NA)); d
+d <- as.Date(c(1, 2, 3)); d[2] <- factor("1971-01-01"); d
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); w <- difftime(as.Date(15), as.Date(1), units = "weeks"); dt[1] <- w; dt
+dt <- difftime(as.Date(15), as.Date(1), units = "weeks"); dt[1] <- as.Date(3) - as.Date(1); dt
+dt <- difftime(as.Date(c(15, 22)), as.Date(1), units = "hours"); dt[2] <- difftime(as.Date(2), as.Date(1), units = "mins"); dt
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- factor("3"); dt
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- as.Date(3); dt
 #-- subassign-date-bad-string-refused
 d <- as.Date(c(1, 2, 3)); d[2] <- "nonsense"; d
+#-- subassign-date-unconvertible-refused
+d <- as.Date(c(1, 2, 3)); d[2] <- TRUE; d
+#-- subassign-difftime-string-refused
+dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); dt[1] <- "x"; dt

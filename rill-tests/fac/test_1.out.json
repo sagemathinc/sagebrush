@@ -79,10 +79,22 @@
    "stdout": "[1] a a a\nLevels: a b\n[1] b    b    <NA>\nLevels: a b\n[1] a    b    a    <NA> b   \nLevels: a b\n[1] b b\nLevels: b a\n[1] 1 1\n[1] x y y\nLevels: x < y\n[1] a a a\nLevels: a b\n[1] b b b\nLevels: a b\n"
   },
   {
-   "id": "subassign-factor-new-level-refused",
+   "id": "subassign-factor-new-level",
    "status": 0,
-   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 2, value = \"z\") :\n  invalid factor level, NA generated\n",
-   "stdout": "[1] a    <NA> a   \nLevels: a b\n"
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 2, value = \"z\") :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, i, value = \"z\") :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2:3, value = c(\"z\", \"a\")) :\n  invalid factor level, NA generated\nWarning message:\nIn `[[<-.factor`(`*tmp*`, 2, value = \"z\") :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 5, value = \"z\") :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2, value = c(x = \"z\")) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1, value = \"z\") :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(f, 2, value = \"z\") : invalid factor level, NA generated\n",
+   "stdout": "[1] a    <NA> a   \nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] a    b    a    <NA> <NA>\nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] <NA> b   \nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n"
+  },
+  {
+   "id": "subassign-factor-other-values",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, 2, value = 1) : invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2, value = 2L) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2, value = TRUE) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2:3, value = 7:8) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2:3, value = c(1.5, 1e+05)) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2, value = 0+1i) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1:2, value = c(\"a\", \"z\")) :\n  invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 1, value = 2) : invalid factor level, NA generated\nWarning message:\nIn `[<-.factor`(`*tmp*`, 2, value = 4) : invalid factor level, NA generated\n",
+   "stdout": "[1] a    <NA> a   \nLevels: a b\n[1] 1 1\nLevels: 1 2\n[1] a    <NA> a   \nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] a    <NA> <NA>\nLevels: a b\n[1] a    <NA> <NA>\nLevels: a b\n[1] a    <NA> a   \nLevels: a b\n[1] a    <NA>\nLevels: a b\n[1] 1970-01-03 b         \nLevels: 1970-01-03 b\n[1] <NA> 2   \nLevels: 1 2\n[1] a    <NA> a   \nLevels: a b\n"
+  },
+  {
+   "id": "subassign-factor-warning-call-long-refused",
+   "status": 0,
+   "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, c(TRUE, FALSE, TRUE), value = c(\"q\", \"r\" :\n  invalid factor level, NA generated\n",
+   "stdout": "[1] <NA> b    <NA>\nLevels: a b\n"
   }
  ],
  "file": "rill-tests/fac/test_1.R",
