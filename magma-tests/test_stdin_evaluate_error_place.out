@@ -29,3 +29,34 @@ after4
 Runtime error in 'Evaluate': Incompatible rings
 
 after5
+
+>> print Evaluate(1, 1);
+                 ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> print Evaluate();
+                 ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given:
+
+
+>> x := Evaluate(1, 1);
+                ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngIntElt, RngIntElt
+
+
+>> Evaluate(2);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: RngIntElt
+
+
+>> Evaluate(1/2, 3);
+           ^
+Runtime error in 'Evaluate': Bad argument types
+Argument types given: FldRatElt, RngIntElt
+
+24

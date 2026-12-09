@@ -7715,7 +7715,14 @@ def LeadingCoefficient(f):
     return _poly_coeff(f, f.leading_coefficient()) if isinstance(f, _sp.Polynomial) else f
 
 
-def Evaluate(f, x):
+def Evaluate(*args):
+    # (fewer than two arguments, or a first one that isn't a function, a
+    # map or a polynomial: Magma's "Bad argument types", said at the call)
+    if len(args) > 2:
+        raise TypeError("Evaluate() takes 2 positional arguments but %d were given" % len(args))
+    if len(args) < 2 or not (isinstance(args[0], (_MFunRatElt, _MFFPoly)) or callable(args[0]) and not isinstance(args[0], type)):
+        raise _bad_types("Evaluate", args)
+    f, x = args
     if isinstance(f, _MFunRatElt):
         budget = _FunBudget()
         D = _fun_admit_fraction(f.F, f.v, False, budget, "evaluation input", normalize=False)
@@ -9116,7 +9123,7 @@ def Sqrt(x):
 # objects.
 
 # The intrinsics whose errors Magma points at the "(" of the failing call;
-# the translator emits their calls as _call((line, col), f, args) (src/
+# the translator emits their calls as _call(line, col, f, args) (src/
 # magma.ts CALL_POS, kept equal to this by a test), and _CALLPOS holds the
 # calls being made, innermost last: an argument's call has returned before
 # its caller's is entered, so a nested or repeated call is told apart.
@@ -9129,8 +9136,10 @@ _CALL_POS_NAMES = frozenset((
 _CALLPOS = []
 
 
-def _call(pos, f, *args, **kw):
-    """f(*args, **kw), made at pos (the "(" of the call in the source).  Only
+def _call(line, col, f, *args, **kw):
+    """f(*args, **kw), made at (line, col), the "(" of the call in the
+    source (two arguments, not a tuple: the translation of nested calls
+    keeps a plain call's brackets, src/magma.ts MAX_PY_NEST).  Only
     what Magma can call is called: a function or procedure (the user's or an
     intrinsic), a map, and a cycle as a product of cycles, (1, 2)(3, 4)
     (_magma_callable); anything else (an integer, a sequence, a matrix, a
@@ -9138,6 +9147,7 @@ def _call(pos, f, *args, **kw):
     refused there, in Magma 2.18-5's words: with one argument "Bad argument
     types" and its types (the argument's, then the value's), else "Attempting
     to call something that is not callable"."""
+    pos = (line, col)
     if isinstance(f, _KwBound):
         f, kw = f.f, {**f.kw, **kw}
     if isinstance(f, _IsoNotModelled):
@@ -9176,13 +9186,14 @@ def _magma_callable(f):
     return isinstance(f, _CALLABLE_TYPES)
 
 
-def _call_bare(pos, f, *args, **kw):
+def _call_bare(line, col, f, *args, **kw):
     """_call, the call being a whole expression statement, f(3);, where Magma
     2.18-5 names its errors: "Runtime error in '@': Bad argument types", and
     "Runtime error in procedure call: Attempting to call something that is
     not callable" (inside anything else, no name)."""
+    pos = (line, col)
     try:
-        return _call(pos, f, *args, **kw)
+        return _call(line, col, f, *args, **kw)
     except MagmaError as e:
         if e.pos == pos and e.where is None:
             if str(e).startswith("Bad argument types"):
