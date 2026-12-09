@@ -2250,6 +2250,11 @@ def is_prime(n, proof=None):
         Traceback (most recent call last):
         ...
         TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
+        sage: class Measurement(Decimal): pass
+        sage: is_prime(Measurement("618970019642690137449562111.5"), proof=True)
+        Traceback (most recent call last):
+        ...
+        TypeError: unable to coerce <class 'decimal.Decimal'> to an integer
         sage: n = 174 * next_prime(2^100) * next_prime(2^101) + 1; is_prime(n)
         True
         sage: is_prime(n, proof=True)  # sagebrush only
@@ -2257,8 +2262,9 @@ def is_prime(n, proof=None):
         ...
         NotImplementedError: a primality proof of this n is not implemented: n passes BPSW, which is not a proof, and n - 1 does not factor far enough here, or no witness was found, for Pocklington's criterion (call is_prime with proof=False)
     """
-    if type(n).__name__ == "Decimal" and type(n).__module__ in ("decimal", "_decimal", "_pydecimal"):
-        # (Sage's: a Decimal is no integer, integral or not; int() would truncate one)
+    if any(c.__name__ == "Decimal" and c.__module__ in ("decimal", "_decimal", "_pydecimal") for c in type(n).__mro__):
+        # (Sage's: a Decimal, or an instance of a subclass, is no integer,
+        # integral or not; int() would truncate one)
         raise TypeError("unable to coerce <class 'decimal.Decimal'> to an integer")
     if isinstance(n, _Fraction):
         import warnings
