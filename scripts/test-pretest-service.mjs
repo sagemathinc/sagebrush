@@ -50,7 +50,30 @@ const picked = S.pick(pulls, done, 10).map((p) => p.number);
 ok(!picked.includes(1) && !picked.includes(4), "a done head isn't measured again");
 ok(picked.includes(2) && !picked.includes(3), `an infra head is run again, at most ${S.MAX_TRIES} times in all`);
 ok(picked.includes(5) && picked.includes(11) && !picked.includes(12), "a new head is measured, a fork's never");
-ok(picked.join() === "11,5,2", `the most recently updated first (${picked})`);
+ok(picked.join() === "2,5,11", `the least recently updated first (${picked})`);
+// (starvation, Dec 9: an old unmeasured head is picked within a pass or two however much newer traffic keeps coming)
+{
+  const sim = new Map();
+  const stale = pr(7, { updated_at: "2026-12-01T00:00:00Z" });
+  let open = [stale], pickedAt = -1;
+  for (let pass = 0; pass < 10 && pickedAt < 0; pass++) {
+    // (three new PRs arrive before every pass, each newer than the last)
+    for (let k = 0; k < 3; k++) { const n = 100 + pass * 3 + k; open.push(pr(n, { updated_at: `2026-12-09T${String(10 + pass).padStart(2, "0")}:${String(k).padStart(2, "0")}:00Z` })); }
+    const got = S.pick(open, sim, 2);
+    for (const p of got) sim.set(`${p.number}:${p.head.sha}`, { final: true, tries: 1 });
+    if (got.some((p) => p.number === 7)) pickedAt = pass;
+  }
+  ok(pickedAt === 0, `an old unmeasured head is picked in the first pass despite 3 newer PRs a pass and --max 2 (pass ${pickedAt})`);
+  // (and nothing waits forever: with more arriving than are picked, every PR is picked in the order it arrived)
+  const seenOrder = [];
+  const sim2 = new Map(); let open2 = [];
+  for (let pass = 0; pass < 6; pass++) {
+    // (two arrive a pass and one is picked: the line grows, and is still served in arrival order)
+    for (let k = 0; k < 2; k++) open2.push(pr(200 + pass * 2 + k, { updated_at: `2026-12-09T${String(10 + pass).padStart(2, "0")}:0${k}:00Z` }));
+    for (const p of S.pick(open2, sim2, 1)) { sim2.set(`${p.number}:${p.head.sha}`, { final: true, tries: 1 }); seenOrder.push(p.number); }
+  }
+  ok(seenOrder.join() === "200,201,202,203,204,205", `first come, first served (${seenOrder})`);
+}
 ok(S.pick(pulls, done, 1).length === 1, "at most --max a pass");
 const moved = S.pick([pr(1, { head: { sha: sha("d"), repo: repo(S.SAME_REPO) } })], done, 5);
 ok(moved.length === 1, "a PR whose head moved past a done head is measured again");

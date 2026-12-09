@@ -69,11 +69,13 @@ export function measured(text) {
   return m;
 }
 
-// This pass's PRs: eligible, with a head not yet done, the most recently updated first, at most max
+// This pass's PRs: eligible, with a head not yet done, the LEAST recently updated first (first come, first served), at
+// most max. (Newest first starved an older head whenever newer PRs kept arriving: #6652's head waited 11 h on Dec 9 and
+// was never measured. A new push moves its PR's updated_at forward, so a fresh head joins the end of the line.)
 export function pick(pulls, done, max) {
   return pulls.filter(eligible)
     .filter((p) => { const e = done.get(`${p.number}:${p.head.sha}`); return !e || (!e.final && e.tries < MAX_TRIES); })
-    .sort((x, y) => String(y.updated_at ?? "").localeCompare(String(x.updated_at ?? "")))
+    .sort((x, y) => String(x.updated_at ?? "").localeCompare(String(y.updated_at ?? "")) || x.number - y.number)
     .slice(0, max);
 }
 
@@ -244,7 +246,8 @@ async function getJson(url, f = fetch) {
 export async function listOpen(f = fetch, pages = 3) {
   const out = [];
   for (let page = 1; page <= pages; page++) {
-    // (most recently updated first, as a pass picks: past the last page, only the least recently updated are left out)
+    // (most recently updated first: past the last page, only the least recently updated are left out; a pass then
+    //  picks the oldest of what's listed)
     const got = await getJson(`${API}/pulls?state=open&base=master&sort=updated&direction=desc&per_page=100&page=${page}`, f);
     if (!Array.isArray(got)) throw new Error("GitHub API: not a list");
     out.push(...got);
