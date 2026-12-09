@@ -729,20 +729,94 @@ def _shape(shape):
     return shape if isinstance(shape, (tuple, list)) else (shape,)
 
 
+def _fortran(order):
+    """Whether a constructor's order (NumPy's checks: None is C, case is
+    ignored, a str or bytes, and only C or F makes a new array) asks for
+    Fortran order."""
+    if order is None:
+        return False
+    # (its own characters, not a subclass's methods: str's and bytes' own)
+    if isinstance(order, bytes):
+        o = bytes.decode(order, "latin-1")
+    elif isinstance(order, str):
+        o = str.__str__(order)
+    else:
+        t = type(order)
+        # (NumPy's types by their full names, numpy.int64, as NumPy's message)
+        name = f"numpy.{t.__name__}" if t.__module__ == "numpy" else t.__name__
+        raise TypeError(f"order must be str, not {name}")
+    o = str.upper(o)
+    if o in ("A", "K"):
+        raise ValueError("only 'C' or 'F' order is permitted")
+    if o not in ("C", "F"):
+        raise ValueError(f"order must be one of 'C', 'F', 'A', or 'K' (got {order!r})")
+    return o == "F"
+
+
+def _as_fortran(a, dims):
+    """The C array a, every element alike, as the F array of its shape: the
+    same buffer seen through reversed dims and transposed, so no copy, and
+    owning its data, as NumPy's new F array does."""
+    return _np._own(a.reshape(dims[::-1]).T, True)
+
+
+def _ordered(make, shape, dtype, order):
+    """make(dims, dtype) in the given order, with NumPy's checks in its
+    order: the shape read (each dimension once), then the dtype, then the
+    order, and only then the array made (a negative or too large shape)."""
+    dims = _np.shape_dims(shape)
+    dtype = _np.empty((0,), dtype).dtype  # (read once, as NumPy does)
+    f = _fortran(order)
+    a = make(dims, dtype)
+    return _as_fortran(a, dims) if f else a
+
+
 def zeros(shape, dtype=float, order="C", *, like=None):
-    return _np.zeros(shape, dtype)
+    return _ordered(_np.zeros, shape, dtype, order)
 
 
 def ones(shape, dtype=None, order="C", *, like=None):
-    return _np.ones(shape, dtype)
+    return _ordered(_np.ones, shape, dtype, order)
 
 
 def empty(shape, dtype=float, order="C", *, like=None):
-    return _np.empty(shape, dtype)
+    return _ordered(_np.empty, shape, dtype, order)
 
 
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
-    return _np.full(shape, fill_value, dtype)
+    if dtype is None:
+        # (NumPy reads the fill value first, and once, when it gives the
+        # dtype; a 0-d fill as its scalar, an object one as its list)
+        fill_value = asarray(fill_value)
+        if fill_value.ndim == 0:
+            fill_value = fill_value[()]
+        elif fill_value.dtype == object:
+            fill_value = fill_value.tolist()
+    dims = _np.shape_dims(shape)
+    if dtype is not None:
+        dtype = _np.empty((0,), dtype).dtype  # (read once, as NumPy does)
+    if not _fortran(order):
+        return _np.full(dims, fill_value, dtype)
+    try:
+        k = ndim(fill_value)
+    except Exception:
+        k = None
+    if k == 0:
+        return _as_fortran(_np.full(dims, fill_value, dtype), dims)
+    if k is not None and k <= len(dims):
+        v = asarray(fill_value)
+        p = (1,) * (len(dims) - k) + v.shape
+        if _builtins.all(m in (1, n) for m, n in zip(p, dims)):
+            # (a fill that broadcasts against the shape as given: filled
+            # straight into the F buffer, the C array of the reversed dims
+            # with the fill's axes, padded to the shape's, reversed too; one
+            # buffer, as NumPy's)
+            v = v.reshape(p).T
+            v = v.tolist() if v.dtype == object else v
+            return _np._own(_np.full(dims[::-1], v, dtype).T, True)
+    # (anything else, an error or NumPy's other broadcasting: as the C array
+    # does, and its copy)
+    return _np._own(_np.full(dims, fill_value, dtype).T.copy().T, True)
 
 
 def zeros_like(a, dtype=None, order="K", subok=True, shape=None):
