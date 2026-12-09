@@ -76,7 +76,7 @@ a.set_xlim(1, 3); print(a.get_autoscalex_on(), b.get_autoscalex_on())
     "False False", ""].join("\n"));
 });
 
-test("tables of DataFrames: mixed dtypes, a subclass, the label conflict named as Matplotlib names it", () => {
+test("tables of DataFrames: mixed dtypes, a subclass, the label conflict named as Matplotlib names it, datetime columns", () => {
   const out = py(pre + `
 import sys; sys.path.insert(0, ${JSON.stringify(join(root, "optional", "pandas", "py"))})
 import pandas as pd
@@ -87,12 +87,19 @@ class D(pd.DataFrame): pass
 print(cells(ax.table(cellText=D([[4, 5]], columns=['a', 'b'], index=['r']))))
 print(cells(ax.table(cellText=pd.DataFrame({'a': [1, 2], 'b': [1.5, 2.0]}))))
 print(tr(lambda: ax.table(cellText=pd.DataFrame({'a': [1]}), rowLabels=['x'], colLabels=['y'])))
+print(cells(ax.table(cellText=pd.DataFrame({'date': pd.to_datetime(['2026-01-01'])}))))
+print(cells(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01 03:04:05.5', None]), 'e': pd.to_datetime(['1999-12-31 23:59:59.000001', '2026-01-01 00:00:00.000000'])}))))
+print(cells(ax.table(cellText=pd.DataFrame({'d': pd.to_datetime(['2026-01-01 03:04:05.5', None]), 'n': [1, 2]}))))
 `);
   assert.equal(out, [
     "[((0, 0), 'name'), ((0, 1), 'n'), ((1, -1), '0'), ((1, 0), 'a'), ((1, 1), '1'), ((2, -1), '1'), ((2, 0), 'b'), ((2, 1), '2')]",
     "[((0, 0), 'a'), ((0, 1), 'b'), ((1, -1), 'r'), ((1, 0), '4'), ((1, 1), '5')]",
     "[((0, 0), 'a'), ((0, 1), 'b'), ((1, -1), '0'), ((1, 0), '1.0'), ((1, 1), '1.5'), ((2, -1), '1'), ((2, 0), '2.0'), ((2, 1), '2.0')]",
-    "ValueError: rowLabels cannot be used alongside Pandas DataFrame", ""].join("\n"));
+    "ValueError: rowLabels cannot be used alongside Pandas DataFrame",
+    // (only datetime64 columns: a datetime64[us] array, NumPy's str of each element; mixed: an object array)
+    "[((0, 0), 'date'), ((1, -1), '0'), ((1, 0), '2026-01-01T00:00:00.000000')]",
+    "[((0, 0), 'd'), ((0, 1), 'e'), ((1, -1), '0'), ((1, 0), '2026-01-01T03:04:05.500000'), ((1, 1), '1999-12-31T23:59:59.000001'), ((2, -1), '1'), ((2, 0), 'NaT'), ((2, 1), '2026-01-01T00:00:00.000000')]",
+    "[((0, 0), 'd'), ((0, 1), 'n'), ((1, -1), '0'), ((1, 0), '2026-01-01 03:04:05.500000'), ((1, 1), '1'), ((2, -1), '1'), ((2, 0), 'NaT'), ((2, 1), '2')]", ""].join("\n"));
 });
 
 test("arrows: NaN closes the path, set_data keeps the limits, get_xy is the path's, style arguments", () => {

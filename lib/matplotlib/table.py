@@ -506,6 +506,18 @@ def table(ax, cellText=None, cellColours=None, cellLoc="right", colWidths=None, 
         except NotImplementedError:
             # (columns of several dtypes, an object array in pandas: each value as its column has it)
             cols = [df.iloc[:, j].tolist() for j in range(df.shape[1])]
+            units = [getattr(df.iloc[:, j].dtype, "unit", None) if getattr(df.iloc[:, j].dtype, "kind", None) == "M"
+                     else None for j in range(df.shape[1])]
+            if cols and None not in units:
+                # (only datetime64 columns: pandas' values are a datetime64 array at the finest unit, each
+                # cell NumPy's str of its element, '2026-01-01T00:00:00.000000' for us, 'NaT' for a missing one)
+                digits = max({"s": 0, "ms": 3, "us": 6, "ns": 9}[u] for u in units)
+                def iso(t):
+                    if t is pd.NaT:
+                        return "NaT"
+                    frac = "%06d%03d" % (t.microsecond, getattr(t, "nanosecond", 0))
+                    return t.strftime("%Y-%m-%dT%H:%M:%S") + ("." + frac[:digits] if digits else "")
+                cols = [[iso(t) for t in c] for c in cols]
             cellText = [[c[i] for c in cols] for i in range(df.shape[0])]
     rows, cols = len(cellText), len(cellText[0])
     for row in cellText:
