@@ -545,10 +545,38 @@ async function allowScreen(s: Session, f: Fleet, site: string, opener: Window, k
   };
 }
 
+/** #bind, not signed in: sign in in a new tab, then Continue here (this window keeps the request's opener). */
+function bindSignIn() {
+  clear();
+  signin.hidden = true;
+  say("Not signed in.");
+  app.append(el("h2", "Let Sagebrush open your machines"));
+  const p = el("p", "First sign in to Sagebrush keys. ");
+  const a = el("a", "Sign in (opens a new tab)");
+  a.href = "/auth/login?return=%2Ffleet%2F";
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  p.append(a);
+  const go = el("button", "I've signed in: continue");
+  app.append(p, el("p", "Then come back to this window and click:"), go);
+  go.onclick = async () => {
+    go.disabled = true;
+    say("Loading…");
+    await main();
+    // (still on this screen: the session or the fleet couldn't be read (main said why); Continue works again, in this
+    //  same window, once Sagebrush answers (Codex #7869, round 1))
+    if (go.isConnected) go.disabled = false;
+  };
+}
+
 async function main() {
   try {
     const s = await session();
     if (!s) {
+      // (opened as #bind by the hosts page and not signed in here: the sign-in goes in a tab of its own, so this window
+      //  keeps its #bind and its opener (a sign-in in this window would lose both, and the hosts page would see it
+      //  close); Continue reads the session again in place)
+      if (location.hash === "#bind" && window.opener) { bindSignIn(); return; }
       say("Not signed in.");
       signin.hidden = false;
       clear();
