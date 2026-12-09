@@ -16,11 +16,29 @@ print(np.lexsort((k, -k % 3), axis=1))
 print(np.lexsort(([1 + 2j, 1 + 1j, complex(nan, 0), 1 + 1j],)))
 print(np.lexsort(([True, False, True], [1, 1, 0])))
 print(np.lexsort((np.array([], float),)), np.lexsort(([5],)), np.lexsort([5]))
+class Keys:
+    def __init__(self, values):
+        self.values = values
+
+    def __len__(self):
+        return len(self.values)
+
+    def __getitem__(self, i):
+        return self.values[i]
+
+
+print(np.lexsort(Keys(([2, 1], [1, 0]))), np.lexsort(range(3)), np.lexsort("ab"))
+for a in (-2, -1, 0, 1):
+    try:
+        print(np.lexsort([5], axis=a))
+    except Exception as e:
+        print(type(e).__name__, e)
 r = np.lexsort(([1, 2, 3],))
 print(r.dtype, r.flags.c_contiguous)
 for bad in [lambda: np.lexsort(()), lambda: np.lexsort(5), lambda: np.lexsort(([1, 2], [1, 2, 3])),
             lambda: np.lexsort(([[3, 1], [2, 0]],), axis=2), lambda: np.lexsort(([1, 2],), axis=None),
-            lambda: np.lexsort(([1, 2], [[1, 2]]))]:
+            lambda: np.lexsort(([1, 2], [[1, 2]])), lambda: np.lexsort({0: [1, 2]}),
+            lambda: np.lexsort(x for x in [[1, 2]]), lambda: np.lexsort(np.array(5))]:
     try:
         print(bad())
     except Exception as e:

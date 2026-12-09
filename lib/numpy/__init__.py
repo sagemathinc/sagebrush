@@ -4233,6 +4233,10 @@ def lexsort(keys, axis=-1):
         ks = [keys[i] for i in range(keys.shape[0])]
     elif isinstance(keys, (list, tuple)):
         ks = [asarray(k) for k in keys]
+    elif not isinstance(keys, dict) and hasattr(type(keys), "__getitem__") and hasattr(type(keys), "__len__"):
+        # (any sequence, as NumPy's PySequence_Check: range, str, a class with __len__ and __getitem__; not a mapping
+        # or an iterator)
+        ks = [asarray(keys[i]) for i in range(len(keys))]
     else:
         raise TypeError("need sequence of keys with len > 0 in lexsort")
     if not ks:
@@ -4243,6 +4247,9 @@ def lexsort(keys, axis=-1):
             raise ValueError("all keys need to be the same shape")
     axis = _operator.index(axis)
     if len(shape) == 0:
+        # (0-d keys: NumPy's own case, axis 0 or -1 only)
+        if axis not in (0, -1):
+            raise _AxisError(axis, 0)
         return int64(0)
     axis = _normalize_axis_index(axis, len(shape))
     ks = [moveaxis(k, axis, -1) for k in ks]
