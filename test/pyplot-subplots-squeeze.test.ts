@@ -43,3 +43,22 @@ print(b[:2].shape, b[::2].shape, b[5:].shape, b[1:][0] is b[1], b[:2][:1].shape,
     "(1,) (1,) (0,) (2,) 1 ['Axes'] True\n" +
     "(2,) (2,) (0,) True (1,) []\n");
 });
+
+test("a slice of a 1-D axes array converts to numpy, compares, copies and assigns like matplotlib's object array", () => {
+  const out = run(`
+import numpy as np
+import matplotlib.pyplot as plt
+_, a = plt.subplots(1, 4)
+r = np.asarray(a[::-1])
+print(np.asarray(a[::-1]).shape, np.asarray(a[:0]).shape, np.array(a[:2], dtype=object).shape, r[0] is a[3], r[3] is a[0])
+print(bool(np.all(a[:2] == a[:2])), bool(np.any(a[:2] != a[:2])), bool(np.all(a[:2] == a[1:3])))
+_, a = plt.subplots(1, 3); s = a[:2]; c = s.copy()
+print(c is not s, len(c), c[0] is s[0])
+x = a[2]; s[0] = x
+print(s[0] is x, a[0] is x, c[0] is x)`);
+  assert.equal(out,
+    "(4,) (0,) (2,) True True\n" +
+    "True False False\n" +
+    "True 2 True\n" +
+    "True True False\n");
+});
