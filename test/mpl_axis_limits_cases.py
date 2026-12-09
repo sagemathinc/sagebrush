@@ -192,6 +192,12 @@ print("stale y off then x", stale(lambda fig, a, b: (pl(a, [1, 5]), a.autoscale(
 print("stale cleared", stale(lambda fig, a, b: (pl(a, [1, 5]), a.get_xlim(), a.clear(), pl(b, [8, 12]), a.autoscale(False, axis="x"))[5:]))
 print("stale empty on the other", stale(held_then([])))
 print("stale NaN on the other", stale(held_then([float("nan")] * 2)))
+# (round 2) the other Axes' autoscaling off: a draw and a minor tick query settle the view autoscaled, by the first
+# Axes; a y tick query reads the other Axes' view, and leaves the shared x as it is
+print("stale other off, drawn", stale(lambda fig, a, b: (pl(a, [1, 5]), b.autoscale(False, axis="x"), fig.canvas.draw())[3:], True))
+print("stale other off, minor ticks", stale(lambda fig, a, b: (pl(a, [1, 5]), b.autoscale(False, axis="x"), list(b.get_xticks(minor=True)))[2], True))
+print("stale other off, y ticks", stale(lambda fig, a, b: (pl(a, [1, 5]), b.autoscale(False, axis="x"), b.get_yticks())[3:], True))
+print("stale other off, y tick labels", stale(lambda fig, a, b: (pl(a, [1, 5]), b.autoscale(False, axis="x"), b.get_yticklabels())[3:], True))
 
 
 # 'on' after a pie: the pie's ticks stay hidden; after 'off', the ticks come back

@@ -1851,10 +1851,10 @@ class Axes:
         s = self.__dict__.get("_staleview_" + a)
         return s[0] if s is not None and s[1] == self._view_keys(a) else None
 
-    def _unstale(self, ticks=False):
+    def _unstale(self, ticks=None):
         """A read of the view: matplotlib works a stale one out now, for all the Axes sharing it, by the Axes read
-        (a tick query by the group's first Axes, whose axis the shared locator reads); one whose autoscaling is off
-        leaves the view as it is, for all of them; else they all take the view autoscaled."""
+        (a tick query of the ticks axis by the group's first Axes, whose axis the shared locator reads); one whose
+        autoscaling is off leaves the view as it is, for all of them; else they all take the view autoscaled."""
         for a in ("x", "y"):
             group = self._group(a)
             if not any(g.__dict__.get("_stale_" + a) for g in group):
@@ -1863,7 +1863,7 @@ class Axes:
                 g.__dict__.pop("_stale_" + a, None)
             if len(group) < 2:
                 continue
-            by = group[0] if ticks else self
+            by = group[0] if ticks == a else self
             if by._opts.get("_" + a + "fixed") and by._opts.get("_" + a + "off") \
                     and None not in (by._opts.get(a + "min"), by._opts.get(a + "max")):
                 lim = (by._opts[a + "min"], by._opts[a + "max"])
@@ -1873,8 +1873,8 @@ class Axes:
                         g._opts[a + "invert"] = bool(lim[1] < lim[0])
                     elif g is not by and g._opts.get("_" + a + "off"):
                         g._opts[a + "min"], g._opts[a + "max"] = lim
-            elif by is not self:
-                by._panel()  # (its autoscaled view given to the Axes whose autoscaling is off)
+            elif any(g is not by and g._opts.get("_" + a + "fixed") and g._opts.get("_" + a + "off") for g in group):
+                by._panel()  # (its autoscaled view given to the Axes whose autoscaling is off, now: a draw reads no more)
 
     def _sync(self, a):
         """This Axes' limits, scale and direction on its a axis, given to the
@@ -3841,6 +3841,7 @@ class Axes:
     def _minor_ticks(self, a):
         """the minor ticks set, without those at a major tick (within 1e-5 of the view, on the scale), as
         matplotlib's get_minorticklocs, with their labels (by default none, on a log axis its LogFormatter's)"""
+        self._unstale(ticks=a)  # (the view read, by the locator's axis, even when there are no minor ticks)
         minor = self._opts.get("_" + a + "minor")
         if not minor:
             return [], []
@@ -3881,7 +3882,7 @@ class Axes:
         return self._which_ticklabels("y", minor, which)
 
     def _which_ticklabels(self, a, minor, which):
-        self._unstale(ticks=True)
+        self._unstale(ticks=a)
         # (which, when given, 'major', 'minor' or 'both', over minor, as matplotlib's get_ticklabels)
         if which is not None:
             if which not in ("major", "minor", "both"):
@@ -4197,7 +4198,7 @@ class Axes:
         import numpy as np
         if self._opts.get(axis + "ticks") is not None:
             return np.array(self._opts[axis + "ticks"], dtype=float)
-        self._unstale(ticks=True)
+        self._unstale(ticks=axis)
         p = self._panel()
         if p.options.get(axis + "scale") == "log":
             # (matplotlib's LogLocator, base 10, major ticks: its tick_values, ported from matplotlib (NOTICE.md), with
