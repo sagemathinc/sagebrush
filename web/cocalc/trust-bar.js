@@ -61,13 +61,13 @@ export const LOCAL_HISTORY_WAIT_MS = 5000;
 export function deleteLocalHistory(idb = globalThis.indexedDB, names = LOCAL_HISTORY_DBS, ms = LOCAL_HISTORY_WAIT_MS) {
   if (!idb) return Promise.resolve();
   return Promise.all(names.map((name) => new Promise((resolve, reject) => {
-    let timer;
+    // (the wait runs from the request, not from a "blocked" event: a tab the browser froze (asleep in the background)
+    //  holds its connection without ever answering, and the browser may never say "blocked", #6461. The deletion
+    //  stays asked for, and happens once that tab lets go)
+    const timer = setTimeout(() => reject(Object.assign(new Error("another Sagebrush tab of this project still has its history open"), { code: "LOCAL_HISTORY_BUSY" })), ms);
     const r = idb.deleteDatabase(name);
     r.onsuccess = () => { clearTimeout(timer); resolve(); };
     r.onerror = () => { clearTimeout(timer); reject(Object.assign(new Error("this computer's Sagebrush history couldn't be deleted"), { code: "LOCAL_HISTORY_FAILED" })); };
-    r.onblocked = () => {
-      timer ??= setTimeout(() => reject(Object.assign(new Error("another Sagebrush tab of this project still has its history open"), { code: "LOCAL_HISTORY_BUSY" })), ms);
-    };
   })));
 }
 
