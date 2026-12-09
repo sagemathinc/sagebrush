@@ -14,10 +14,13 @@ for f in (lambda: torch.tensor([1.0], requires_grad=True), lambda: torch.zeros(2
         print(f())
     except Exception as e:
         print(type(e).__name__, e)
-try:
-    import torch.nn
-except NotImplementedError as e:
-    print("import torch.nn:", type(e).__name__, e)
+import torch.nn
+import torch.optim
+for f in (lambda: torch.nn.Linear, lambda: torch.optim.SGD):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print(type(e).__name__, e)
 t = torch.tensor([1.0, 2.0], device="cpu", requires_grad=False)
 with torch.no_grad():
     print(t.requires_grad, t.grad, t.detach(), t.requires_grad_(False), torch.cuda.is_available())

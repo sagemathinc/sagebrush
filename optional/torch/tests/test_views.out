@@ -33,3 +33,4 @@ ValueError Unable to avoid copy while creating an array as requested.
 If using `np.array(obj, copy=False)` replace it with `np.asarray(obj)` to allow a copy when needed (no behavior change in NumPy 1.x).
 For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#adapting-to-changes-in-the-copy-keyword.
 torch.int64
+[[9, 9], [3, 4]]
