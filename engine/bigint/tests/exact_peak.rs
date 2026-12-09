@@ -112,6 +112,16 @@ fn bernoulli_table_within_its_bounds() {
         let bound = table_bytes(first).unwrap() + table_bytes(t).unwrap() + make_extra_bytes(t).unwrap();
         assert!(peak <= bound, "{first} then {n}: peak {peak} > {bound}");
     }
+    // a huge n: the bounds come at once (no m-step sum) and far past any
+    // ledger; the largest k still answers or overflows to None, never panics
+    let t0 = std::time::Instant::now();
+    let (tb, mb) = (table_bytes(1_000_000_000).unwrap(), make_extra_bytes(1_000_000_000).unwrap());
+    assert!(tb > 1 << 50 && mb > 1 << 50, "{tb} {mb}");
+    assert!(table_bytes(usize::MAX - 1).is_none() || table_bytes(usize::MAX - 1).unwrap() > 1 << 50);
+    assert!(t0.elapsed() < std::time::Duration::from_millis(500), "{:?}", t0.elapsed());
+    // past the exact sum's last term the bound only grows (m term(m) >= the sum)
+    let m = 1usize << 20;
+    assert!(table_bytes(2 * m + 2).unwrap() >= table_bytes(2 * m).unwrap());
     // inside the table, nothing is made; odd past 1, nothing either
     std::thread::spawn(|| {
         drop(bernoulli_number(500));

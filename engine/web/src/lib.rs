@@ -1270,10 +1270,9 @@ fn bernoulli_op(v: &Value) -> Result<Value, String> {
     let n = v.get("n").and_then(Value::as_u64).ok_or("bernoulli: 'n' must be a nonnegative integer")?;
     let n = usize::try_from(n).map_err(|_| "bernoulli: 'n' too large".to_string())?;
     let too_large = || "bernoulli: n too large to bound".to_string();
-    let one = sagebrush_bigint::exact::table_bytes(n.min(1)).ok_or_else(too_large)?;
-    let entry = sagebrush_bigint::exact::table_bytes(n).ok_or_else(too_large)?
-        .saturating_sub(sagebrush_bigint::exact::table_bytes(n.saturating_sub(2)).ok_or_else(too_large)?);
-    let reply = entry.checked_mul(3).and_then(|x| x.checked_add(one + 1024)).ok_or_else(too_large)?;
+    // (B_n: one entry's bound, O(1) for any n; B_0 and B_1 are a few words)
+    let entry = if n >= 2 { sagebrush_bigint::exact::entry_bytes(n as u64 / 2).ok_or_else(too_large)? } else { 64 };
+    let reply = entry.checked_mul(3).and_then(|x| x.checked_add(1024)).ok_or_else(too_large)?;
     let _reply = op_reserve("bernoulli", reply)?;
     let made = match sagebrush_bigint::exact::table_target(n) {
         None => None,

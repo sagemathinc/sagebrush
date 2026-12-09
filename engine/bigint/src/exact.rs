@@ -95,7 +95,7 @@ pub fn table_target(n: usize) -> Option<usize> {
 /// positive terms, so each T_j only grows toward its final value: the bound
 /// holds for the intermediate values too.
 fn tangent_bits(k: u64) -> Option<u64> {
-    let a = 2 * k - 1;
+    let a = k.checked_mul(2)?.checked_sub(1)?;
     let lg = if a <= 1 { 1 } else { u64::from(64 - (a - 1).leading_zeros()) };
     a.checked_mul(lg)?.checked_add(2)
 }
@@ -106,20 +106,40 @@ fn heap_bytes(bits: u64) -> Option<u64> {
     bits.div_ceil(64).checked_add(2)?.checked_mul(8)
 }
 
-/// An upper bound on the bytes of the table B_0 .. B_n (its vector and every
-/// number's heap words): B_2k's numerator 2k T_k / g has at most
-/// bits(T_k) + log2(2k) + 1 bits, its denominator divides
-/// 2^2k (2^2k - 1), so has at most 4k bits.  None on overflow.
-pub fn table_bytes(n: usize) -> Option<u64> {
-    let n = n as u64;
-    let mut sum = n.checked_add(1)?.checked_mul(std::mem::size_of::<BigRational>() as u64)?;
-    sum = sum.checked_add(2 * heap_bytes(2)?)?;
-    for k in 1..=n / 2 {
-        let lg = u64::from(64 - (2 * k).leading_zeros());
-        sum = sum.checked_add(heap_bytes(tangent_bits(k)?.checked_add(lg + 1)?)?)?;
-        sum = sum.checked_add(heap_bytes(4 * k + 1)?)?;
+/// Past this many terms (n / 2), the byte bounds below take m times their
+/// largest term instead of summing: each term grows with k, so that is still
+/// an upper bound, and it costs O(1) where the sum would cost m steps with
+/// no Stop poll (a table that long is hundreds of terabytes, which no
+/// ledger admits).
+const SUM_TERMS_MAX: u64 = 1 << 20;
+
+/// sum_(k=1..m) term(k), each term nondecreasing in k: exactly up to
+/// SUM_TERMS_MAX terms, past it m term(m).  None on overflow.
+fn sum_terms(m: u64, term: impl Fn(u64) -> Option<u64>) -> Option<u64> {
+    if m > SUM_TERMS_MAX {
+        return m.checked_mul(term(m)?);
+    }
+    let mut sum = 0u64;
+    for k in 1..=m {
+        sum = sum.checked_add(term(k)?)?;
     }
     Some(sum)
+}
+
+/// An upper bound on the heap bytes of B_2k (k >= 1): its numerator
+/// 2k T_k / g has at most bits(T_k) + log2(2k) + 1 bits, and its
+/// denominator divides 2^2k (2^2k - 1), so it has at most 4k bits.
+pub fn entry_bytes(k: u64) -> Option<u64> {
+    let lg = u64::from(64 - k.checked_mul(2)?.leading_zeros());
+    heap_bytes(tangent_bits(k)?.checked_add(lg + 1)?)?.checked_add(heap_bytes(k.checked_mul(4)?.checked_add(1)?)?)
+}
+
+/// An upper bound on the bytes of the table B_0 .. B_n: its vector and every
+/// number's heap words ([`entry_bytes`]).  None on overflow.
+pub fn table_bytes(n: usize) -> Option<u64> {
+    let n = n as u64;
+    let vec = n.checked_add(1)?.checked_mul(std::mem::size_of::<BigRational>() as u64)?;
+    vec.checked_add(2 * heap_bytes(2)?)?.checked_add(sum_terms(n / 2, entry_bytes)?)
 }
 
 /// An upper bound on the bytes making the table to n allocates beyond the
@@ -128,12 +148,10 @@ pub fn table_bytes(n: usize) -> Option<u64> {
 /// gcd, each at most the largest numerator's size).  None on overflow.
 pub fn make_extra_bytes(n: usize) -> Option<u64> {
     let m = (n / 2) as u64;
-    let mut sum = m.checked_add(1)?.checked_mul(std::mem::size_of::<BigInt>() as u64)?;
-    for k in 1..=m {
-        sum = sum.checked_add(heap_bytes(tangent_bits(k)?)?)?;
-    }
+    let vec = m.checked_add(1)?.checked_mul(std::mem::size_of::<BigInt>() as u64)?;
+    let mut sum = vec.checked_add(sum_terms(m, |k| heap_bytes(tangent_bits(k)?))?)?;
     if m > 0 {
-        let top = tangent_bits(m)?.checked_add(4 * m + 2)?;
+        let top = tangent_bits(m)?.checked_add(m.checked_mul(4)?.checked_add(2)?)?;
         sum = sum.checked_add(heap_bytes(top)?.checked_mul(4)?)?;
     }
     Some(sum)
