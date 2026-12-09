@@ -1295,6 +1295,16 @@ fn bernoulli_op(v: &Value) -> Result<Value, String> {
     Ok(json!({ "num": b.numer().to_str_radix(16), "den": b.denom().to_str_radix(16) }))
 }
 
+thread_local! {
+    /// The pi this thread's partitions_p calls computed last (its precision,
+    /// the ball, and its bytes as a ledger resident): reused by a later call
+    /// that needs no more bits.  Per thread, so concurrent calls never share it.
+    static PARTITIONS_PI: std::cell::RefCell<Option<(u64, sagebrush_arith::partitions_hrr::Ball, sagebrush_ledger::Resident)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// A ball's bytes beyond its midpoint's: the exponent, radius and Vec header.
+const PI_RESIDENT_SLACK: u64 = 256;
+
 /// "partitions_p" (n): p(n) in hexadecimal, by the Hardy-Ramanujan-Rademacher
 /// formula (sagebrush_arith::partitions_hrr: every term's error proven, the
 /// integer certified).  The call's peak (partitions_hrr::peak_bytes, a
@@ -1305,7 +1315,20 @@ fn partitions_p_op(v: &Value) -> Result<Value, String> {
     let n = v.get("n").and_then(Value::as_u64).ok_or("partitions_p: 'n' must be a nonnegative integer")?;
     let peak = hrr::peak_bytes(n).ok_or_else(|| format!("partitions_p: n = {} is outside [{}, {}]", n, hrr::N_MIN, hrr::N_MAX))?;
     let _held = op_reserve("partitions_p", peak)?;
-    match hrr::partitions_hrr(n) {
+    // pi from this thread's cache when it has enough bits (any enclosure of
+    // pi gives the same certified p(n)); a larger one computed here replaces it
+    let need = hrr::pi_precision(n).ok_or("partitions_p: n outside the range")?;
+    let cached = PARTITIONS_PI.with(|c| c.borrow().as_ref().filter(|(p, _, _)| *p >= need).map(|(p, b, _)| (*p, b.clone())));
+    let r = hrr::partitions_hrr_pi(n, cached.as_ref().map(|(p, b)| (*p, b)));
+    if let (Ok((_, (p, b))), None) = (&r, &cached) {
+        // the kept pi's bytes on the ledger as a resident, as the Bernoulli table's
+        let bytes = p / 8 + PI_RESIDENT_SLACK;
+        if let Ok(res) = op_reserve("partitions_p", bytes) {
+            let resident = res.register_resident();
+            PARTITIONS_PI.with(|c| drop(c.borrow_mut().replace((*p, b.clone(), resident))));
+        }
+    }
+    match r.map(|(v, _)| v) {
         Ok(p) => Ok(json!(p.to_str_radix(16))),
         // (never a value: the sum is recomputed with more guard bits first)
         Err(e) => Err(format!("partitions_p: internal error, the sum did not certify ({:?})", e)),

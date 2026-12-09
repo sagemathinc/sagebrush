@@ -22,7 +22,8 @@
 //!   with more guard bits.
 
 use num_traits::{Signed, Zero};
-use sagebrush_ball::{Ball, Mag};
+pub use sagebrush_ball::Ball;
+use sagebrush_ball::Mag;
 use sagebrush_bigint::BigInt;
 
 mod bs;
@@ -777,9 +778,45 @@ pub fn partitions_hrr(n: u64) -> Result<BigInt, HrrError> {
     partitions_hrr_with(n, true)
 }
 
+/// The precision of pi a call at n starts with (None outside the range): a
+/// cached pi of at least these bits serves it (see [`partitions_hrr_pi`]).
+pub fn pi_precision(n: u64) -> Option<u64> {
+    if !(N_MIN..=N_MAX).contains(&n) {
+        return None;
+    }
+    let (nn, _) = terms_needed(n);
+    let lg = 64 - nn.leading_zeros() as i64;
+    let c_f64 = std::f64::consts::PI / 6.0 * ((24 * n - 1) as f64).sqrt();
+    let top = (term_bits(c_f64, 1, 0, n) + 2.0).max(0.0) as u64;
+    Some(first_pi_precision(top, lg + 4))
+}
+
+/// The precision of C and pi at the guard g: the first term's, and at least
+/// the middle path's constants' (their radii must fit its error counts).
+fn first_pi_precision(top: u64, g: i64) -> u64 {
+    let mid_top = (top + g as u64 + 8).min(MID_MAX);
+    let lmax = ((mid_top + 64 + 2 * (mid_top as f64).sqrt() as u64) / 64 + 1) as usize;
+    (top + g as u64 + 64).max(64 * lmax as u64 + 192)
+}
+
+/// p(n) with a pi computed earlier: `cached` = (its precision, the ball) is
+/// used, rounded, when it has at least the bits this call needs; otherwise pi
+/// is computed.  Returns p(n) and the pi of at least `pi_precision(n)` bits
+/// the call used, for the caller to keep.  Any valid enclosure of pi gives the
+/// same certified p(n), so a cached pi never changes the answer.
+pub fn partitions_hrr_pi(n: u64, cached: Option<(u64, &Ball)>) -> Result<(BigInt, (u64, Ball)), HrrError> {
+    let mut kept = None;
+    let v = partitions_hrr_inner(n, true, cached, &mut kept)?;
+    Ok((v, kept.expect("a certified call computed or used pi")))
+}
+
 /// The same, with the 128-bit path for the small terms or (fast = false)
 /// balls for every term (the tests compare the two).
 pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
+    partitions_hrr_inner(n, fast, None, &mut None)
+}
+
+fn partitions_hrr_inner(n: u64, fast: bool, cached: Option<(u64, &Ball)>, kept: &mut Option<(u64, Ball)>) -> Result<BigInt, HrrError> {
     if !(N_MIN..=N_MAX).contains(&n) {
         return Err(HrrError::OutOfRange);
     }
@@ -795,10 +832,17 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
         let gf = g + 8; // fixed-point bits of the sum
         let mid_top = (top + g as u64 + 8).min(MID_MAX);
         let lmax = ((mid_top + 64 + 2 * (mid_top as f64).sqrt() as u64) / 64 + 1) as usize;
-        // C and pi at the first term's precision, and at least the middle
-        // path's constants' (their radii must fit its error counts)
-        let cprec = (top + g as u64 + 64).max(64 * lmax as u64 + 192);
-        let pi = timed("pi", || bs::pi(cprec));
+        let cprec = first_pi_precision(top, g);
+        let pi = match cached {
+            Some((p, b)) if p >= cprec => b.rounded(cprec),
+            _ => timed("pi", || bs::pi(cprec)),
+        };
+        if kept.is_none() {
+            *kept = Some(match cached {
+                Some((p, b)) if p >= cprec => (p, b.clone()),
+                _ => (cprec, pi.clone()),
+            });
+        }
         let c = pi.mul(&Ball::from_int(&BigInt::from(24 * n - 1)).sqrt(cprec).expect("positive"), cprec).div_i64(6, cprec);
         let fastc = if fast { timed("fast consts", || Fast::new(&c, &pi, n)) } else { None };
         let midc = if fast && top + g as u64 + 8 > 100 { timed("mid consts", || Mid::new(&c, &pi, n, lmax)) } else { None };
@@ -997,6 +1041,26 @@ mod tests {
             let c = pi.mul(&Ball::from_int(&BigInt::from(24 * n - 1)).sqrt(cprec).unwrap(), cprec).div_i64(6, cprec);
             assert!(Mid::new(&c, &pi, n, lmax).is_some(), "n={n}");
         }
+    }
+
+    #[test]
+    fn cached_pi_gives_the_same_values() {
+        // cold (pi computed) and warm (pi from a larger call, rounded) agree
+        let (_, (pp, big)) = partitions_hrr_pi(2_000_000, None).unwrap();
+        assert!(pp >= pi_precision(2_000_000).unwrap());
+        for n in [400u64, 12_345, 1_000_003, 2_000_000] {
+            let cold = partitions_hrr_pi(n, None).unwrap();
+            let warm = partitions_hrr_pi(n, Some((pp, &big))).unwrap();
+            assert_eq!(cold.0, warm.0, "n={n}");
+            assert_eq!(cold.0, partitions_hrr(n).unwrap(), "n={n}");
+            // a cold call keeps the pi it computed, at its own precision
+            assert_eq!(cold.1 .0, pi_precision(n).unwrap(), "n={n}");
+        }
+        // a cached pi with too few bits is not used: the call computes its own
+        let (_, (p_small, small)) = partitions_hrr_pi(400, None).unwrap();
+        let (v, (p2, _)) = partitions_hrr_pi(2_000_000, Some((p_small, &small))).unwrap();
+        assert_eq!(p2, pi_precision(2_000_000).unwrap());
+        assert_eq!(v, partitions_hrr(2_000_000).unwrap());
     }
 
     #[test]
