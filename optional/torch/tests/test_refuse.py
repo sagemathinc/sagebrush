@@ -1,0 +1,26 @@
+import torch
+
+# What this package refuses by name (Sagebrush's own messages: PyTorch has these): autograd, torch.nn and the other
+# training modules, devices other than the CPU, and PyTorch's random streams; and what it accepts as a no-op
+
+
+for f in (lambda: torch.tensor([1.0], requires_grad=True), lambda: torch.zeros(2, requires_grad=True),
+          lambda: torch.tensor([1.0]).backward(), lambda: torch.tensor([1.0]).requires_grad_(),
+          lambda: torch.tensor([1.0], device="cuda"), lambda: torch.device("mps"), lambda: torch.nn,
+          lambda: torch.optim, lambda: torch.randn(3), lambda: torch.manual_seed(0), lambda: torch.nonexistent,
+          lambda: torch.as_tensor(torch.tensor([1]), device="cuda"), lambda: torch.rand_like(torch.ones(1)),
+          lambda: torch.ones(2).uniform_(), lambda: torch.utils):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+import torch.nn
+import torch.optim
+for f in (lambda: torch.nn.Linear, lambda: torch.optim.SGD):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print(type(e).__name__, e)
+t = torch.tensor([1.0, 2.0], device="cpu", requires_grad=False)
+with torch.no_grad():
+    print(t.requires_grad, t.grad, t.detach(), t.requires_grad_(False), torch.cuda.is_available())

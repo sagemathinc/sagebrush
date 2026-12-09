@@ -29,29 +29,36 @@ permissions:
   contents: read
 
 # A pull request's new revision cancels its obsolete run.  On master and track/** a run in
-# progress is never cancelled: it finishes, and of the pushes queued behind it
-# only the newest runs next (GitHub replaces an older pending run in the group).
-# So while merges come faster than a full run takes, every cycle still ends in
-# a master commit with a completed run, which the deploy script requires
-# (cancelling in progress left no master commit with one: Nov 2, cloud #91's
-# core c26ead62), at about the same cost.  The schedule and a dispatch are
+# progress is never cancelled, and each push's run has a group of its own, so every
+# push's run starts and finishes (under batch merging each batch needs its complete
+# run; cancelling in progress left no master commit with one: Nov 2, cloud #91's core
+# c26ead62).  The jobs that must stay newest-wins (wasm-publish, wasm-pins and the
+# Core API stamp, in shared job groups) skip in a run whose commit is no longer
+# master's head (the newest-* jobs).  The schedule and a dispatch are
 # groups of their own, so a merge never displaces them; a dispatch's group is
 # its commit's, so a dispatch on another commit (a release's, say) doesn't either.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.event_name }}${{ github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '' }}
+  # (a push to master or to a track/* branch gets a group of its own, named by its run: GitHub keeps one pending run per
+  # group and cancels the older pending one whatever cancel-in-progress says, so in a merge wave most track merges were
+  # never tested in full, and under batch merging 11 of 15 master runs on Dec 7 were cancelled, their batches never
+  # tested; every other group starts with a pull request's number or refs/, so none can be either group)
+  group: ci-${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && format('master-push-{0}', github.run_id) || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/track/') && format('track-push-{0}', github.run_id) || format('{0}-{1}{2}', github.event.pull_request.number || github.ref, github.event_name == 'pull_request' && 'pr' || github.event_name, github.event_name == 'workflow_dispatch' && format('-{0}', github.sha) || '') }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/track/') }}
 
 # The runners (William, Nov 22 2026: self-hosted runners labelled sagebrush-ci; @sagebrush's ruling on astra4's review
 # of the runner plan): with the repository variable SB_CI_RUNNER set (their label), the jobs named in
 # scripts/ci-runner-jobs.json run there, and only for trusted events: a merge-queue group and a push to master or a
-# track (reviewed code).  Every pull request, the schedule and a dispatch stay on GitHub's runners, as do the jobs
-# not named (wasm-publish, which holds a secret; macOS and Windows) and wasm-modules on master's push, whose modules
-# wasm-publish publishes.  Unset, nothing changes.  The runners' own admission hook checks the same list from the
-# image's configuration; scripts/test-ci-runners.mjs pins every job's rule.
+# track (reviewed code).  And with SB_CI_RUNNER_PR set (a second label, its own pool and budget: William, Dec 1 2026,
+# our own pull requests may use the pool, a fork's never; the coordinator's approval, Dec 3 2026), the same jobs of a pull
+# request whose head is this repository's run there; a fork's (or a deleted fork's) head isn't, so it stays on GitHub's
+# runners.  The schedule and a dispatch stay on GitHub's runners, as do the jobs not named (wasm-publish, which holds a
+# secret; macOS and Windows) and wasm-modules on master's push, whose modules wasm-publish publishes.  Unset, nothing
+# changes.  The runners' own admission hook checks the same list from the image's configuration;
+# scripts/test-ci-runners.mjs pins every job's rule.
 jobs:
   changes:
     if: github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != ''
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (actions: read, only to find this commit's merge_group run: scripts/ci-queue-tested.mjs)
     permissions:
       contents: read
@@ -62,6 +69,7 @@ jobs:
       docs_only: ${{ steps.paths.outputs.docs_only }}
       app_only: ${{ steps.paths.outputs.app_only }}
       node: ${{ steps.paths.outputs.node }}
+      node_tests: ${{ steps.paths.outputs.node_tests }}
       web: ${{ steps.paths.outputs.web }}
       modes: ${{ steps.paths.outputs.modes }}
       engine_smoke: ${{ steps.paths.outputs.engine_smoke }}
@@ -69,8 +77,10 @@ jobs:
       long: ${{ steps.paths.outputs.long }}
       mpmath_backends: ${{ steps.paths.outputs.mpmath_backends }}
       web_sync_shards: ${{ steps.paths.outputs.web_sync_shards }}
+      deploy_gate: ${{ steps.paths.outputs.deploy_gate }}
       wasm_build: ${{ steps.paths.outputs.wasm_build }}
       engine_cpython: ${{ steps.paths.outputs.engine_cpython }}
+      engine_clippy: ${{ steps.paths.outputs.engine_clippy }}
       webkit: ${{ steps.paths.outputs.webkit }}
       web_groups: ${{ steps.paths.outputs.web_groups }}
       web_matrix: ${{ steps.paths.outputs.web_matrix }}
@@ -101,6 +111,11 @@ jobs:
       - name: a pull request carries no engine pin (scripts/wasm-pins.mjs --pr-check)
         if: github.event_name == 'pull_request'
         run: node scripts/wasm-pins.mjs --pr-check
+      # (and none records a Core API level other than exactly as master's core-api-stamp job does, whatever its branch:
+      # the checks job recomputes such a surface on its own build, core-api-surface.mjs --verify-stamp)
+      - name: a pull request records the Core API only as a stamp does (scripts/core-api-stamp.mjs --pr-check)
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        run: node scripts/core-api-stamp.mjs --pr-check
       - name: public text adds no reviewer handles or local paths
         run: node scripts/test-public-text.mjs && node scripts/public-text.mjs
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -108,6 +123,8 @@ jobs:
           bun-version: "1.4.4"
       - name: core imports no server code (plan-cloud-split-r1)
         run: bun scripts/test-check-no-server-imports.mjs && bun scripts/check-no-server-imports.mjs
+      - name: the post-install check of npm ci on its made-up installs (scripts/check-npm-installed.mjs)
+        run: node scripts/test-check-npm-installed.mjs
       # (here, in the one job every ci run has, so a change to ANY workflow is
       # checked: ci.yml has no paths filter and this job no tier condition)
       - name: every action pinned to a commit (scripts/check-action-pins.mjs, on its fixtures first)
@@ -115,6 +132,10 @@ jobs:
       # (and the toolchain they install, in every job that can write: an action's commit doesn't pin it)
       - name: exact toolchain versions in jobs that can write (scripts/check-release-toolchain.mjs, planted cases first)
         run: bun scripts/test-check-release-toolchain.mjs && bun scripts/check-release-toolchain.mjs
+      - name: the merge train controller core (ci/train/test_train.py; no network, no credentials)
+        run: python3 -I ci/train/test_train.py
+      - name: the native packages (the launcher's choice of the native engine, and their staging)
+        run: node scripts/test-native-packages.mjs
       # (the suites name their jobs in "// ci:" headers, not the workflows: a suite without one, or a target no
       # workflow runs, fails here, in the job every run has)
       - name: test discovery (scripts/web-tests.mjs check)
@@ -144,16 +165,23 @@ jobs:
   census:
     needs: changes
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.census == 'true'
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        # (depth 2: the merge's first parent, the census's base; a push's base is fetched by its sha)
+        with:
+          fetch-depth: 2
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
       - name: "limits census: every census-vocabulary site registered, the baseline the seed's (test/limit_sites.py --check)"
+        env:
+          # (the base the baseline may only shrink against: a push's first commit's parent, else the merge's first parent)
+          CENSUS_SINCE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: |
-          python3 test/limit_sites.py --check > census.json || { cat census.json; exit 1; }
+          git cat-file -e "$CENSUS_SINCE^{commit}" 2>/dev/null || git fetch -q --depth=1 origin "$CENSUS_SINCE" || CENSUS_SINCE=HEAD^1
+          python3 test/limit_sites.py --check ${CENSUS_SINCE:+--since "$CENSUS_SINCE"} > census.json || { cat census.json; exit 1; }
           pinned=$(sed -n 's/^const LIMIT_SITES_BASELINE_SHA256 = "\([0-9a-f]*\)";$/\1/p' test/limits.test.ts)
           python3 -c 'import json, sys; d = json.load(open("census.json")); print(json.dumps({k: d[k] for k in ("sites", "registered", "explained", "active_baseline", "problems")})); sys.exit(0 if d["baseline_sha256"] == sys.argv[1] and d["explained"] >= 17 else 1)' "$pinned"
       # (the baseline sweep: its manifest rebuilt from the commit it names, fetched if this shallow checkout lacks it, and its tooling's fixture cases)
@@ -169,16 +197,86 @@ jobs:
           node scripts/web-tests.mjs run census
           node scripts/unsafe-inventory.mjs --check
 
+  # (the generated records, scripts/records.mjs: built for this tree and for its base, compared; a change of a class
+  # that needs a reviewer fails until the allowed account accepts it for this head, "records-accepted <sha>".  Source
+  # scans only, no build: every run has it, a light pull request's too.  William, Dec 1 2026.  This job's own text is one
+  # of the gate's files, scripts/records.mjs GATE_FILES: an edit to it is a sign-off class)
+  records:
+    needs: changes
+    # (not on a master push the merge queue already tested: its group ran this job on the same tree)
+    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.queue_tested != 'true'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      # (the js-arraybuffer census's TypeScript API, a devDependency; no package's scripts are needed)
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: the records' comparison and acceptance, on planted cases first
+        run: node scripts/web-tests.mjs run records
+      # (the base: a pull request's merge commit's first parent; a queue group's base_sha; a push's before)
+      - name: the records of this tree against its base's; a sign-off class needs its acceptance (scripts/records.mjs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
+          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request)
+              base=$(git rev-parse HEAD^1)
+              node scripts/accepted.mjs records --repo "$REPO" --pr "$PR" --head "$PR_HEAD" > accepted.json
+              node scripts/records.mjs diff --base "$base" --accepted accepted.json ;;
+            merge_group)
+              # (an acceptance is read for the one pull request the group's branch names: a group of more than one
+              # would carry the others' changes unaccepted, so it fails closed until acceptances are read per PR)
+              [ "$(git rev-parse HEAD^1)" = "$QUEUE_BASE" ] || { echo "records: this merge-queue group holds more than one pull request"; exit 1; }
+              git fetch --no-tags --depth=1 origin "$QUEUE_BASE"
+              node scripts/accepted.mjs records --repo "$REPO" --queue-ref "$QUEUE_REF" > accepted.json
+              node scripts/records.mjs diff --base "$QUEUE_BASE" --accepted accepted.json ;;
+            *)
+              base=HEAD^1
+              if [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ] && git fetch --no-tags --depth=1 origin "$BEFORE"; then base=$BEFORE; fi
+              node scripts/records.mjs diff --base "$base" --report-only ;;
+          esac
+
   node-tests:
-    needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node == 'true') }}
+    # (also the engine's full pass, the former engine-node: where engine_full is set it waits for engine-wasm's smoke of
+    #  this run's engine and runs on it, with the CLI built; the same files and shards, so one job, not two, Dec 1 2026)
+    needs: [changes, wasm-modules, engine-wasm]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node_tests == 'true') }}
     strategy:
       fail-fast: false
       matrix:
-        # (2 shards, the CI capacity ruling, Nov 22 2026: the org's 60 concurrent jobs; setup is most of a short shard)
-        shard: [1, 2]
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 30
+        # (4 shards, Dec 5 2026: with 2, shard 1 ran 23.4 min of tests (merge group 47371651995); with 3 by file
+        #  position, the R tests (lib/_rill) took shard 1 to 22-38 min and timed it out at 40 twice (#3828, #4126).
+        #  quarantine.mjs packs the files by the seconds in test/node-test-weights.json (every Nth file left them 8 to
+        #  15 min apart); setup is about a minute on the spot VMs, so the count is changed here alone.
+        #  5 shards, Dec 6 2026, a measured experiment: with 4 the slowest shard averaged 16.9 min of tests over 10 merge
+        #  groups; kept only if 5 brings that down 2 min or more over 10 groups, for about 1 runner-minute more a group)
+        shard: [1, 2, 3, 4, 5]
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (40: shard 1 took 28-29 min on some runners on Dec 3 2026, with 2 shards by file position; the packed shards
+    #  take 12-19, so this is only the ceiling for a stuck one)
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -201,27 +299,37 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: "3.14"
+          python-version: "3.14.10"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install -r .github/requirements-ci.txt
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
-      - name: Node tests, shard ${{ matrix.shard }}/2
+      # (the CLI bundle: test/notebook-run.test.ts runs its Deno launch only with it)
+      - run: node scripts/build-cli.mjs
+      - name: Node tests, shard ${{ matrix.shard }}/${{ strategy.job-total }}
         # CI 44540774555: slowest ordinary test 169 s. Default 300 s per
         # test; seven long sweeps observed at 205-432 s in 44487308167
         # explicitly request 900 s in their test definitions.
         env:
+          # (3 on the engine's full pass, as engine-node had: the run line raises it when ENGINE_FULL is true; a
+          # local run, which has no needs.*, keeps 2)
           SAGEBRUSH_TIME_SCALE: "2"
+          ENGINE_FULL: ${{ needs.changes.outputs.engine_full }}
+          SAGEBRUSH_FULL_TIER: ${{ needs.changes.outputs.full }}
           # (the slow tests, test/slow-tests.ts: for the full-ci label and the paths they test, scripts/ci-paths.mjs
           # slow_scope, 1 for all of them, arraybuffer for the census parity and train-16 alone; the schedule and a
-          # dispatch run them anyway. Not in engine-node)
+          # dispatch run them anyway)
           SAGEBRUSH_SLOW_TESTS: ${{ needs.changes.outputs.slow_scope }}
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          mapfile -d '' files < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${files[@]}"
-      # (read-only memory telemetry: the cgroup this step runs in, which is the whole job so far, its
+          if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
+          files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find dist/test target -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs run --shard ${{ matrix.shard }}/${{ strategy.job-total }} -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
+      # (read-only memory and CPU telemetry: the cgroup this step runs in, which is the whole job so far, its
       # install, build and every test of the shard, not the parity test alone; printed even when a step before failed;
       # a file that is missing or unreadable is printed as unavailable, never as 0)
       - name: memory telemetry, this job's cgroup
@@ -233,14 +341,18 @@ jobs:
           for f in memory.peak memory.max memory.events; do show "/sys/fs/cgroup${cg}/$f"; done
           echo "== MemTotal"
           grep '^MemTotal:' /proc/meminfo || echo unavailable
+          # (the CPU model: a shard's tests all run about 1.4x slower on some hosted runners than on others, 20+ min
+          # against 13, so a slow shard is read against the machine it ran on)
+          echo "== CPU"
+          grep -m1 '^model name' /proc/cpuinfo || echo unavailable
 
   # (Sprig's suites in their own job, so its corpus and memory pins don't push a
-  # node-tests shard past 10 minutes; node-tests and engine-node exclude sprig* in
-  # their own find lines, keep the three in step. Sprig suites are only in dist/test, not target/)
+  # node-tests shard past 10 minutes; node-tests excludes sprig* in
+  # its own find line, keep the two in step. Sprig suites are only in dist/test, not target/)
   sprig:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true')) }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -270,22 +382,28 @@ jobs:
       - name: Sprig Node tests
         env:
           SAGEBRUSH_TIME_SCALE: "2"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          mapfile -d '' files < <(find dist/test -maxdepth 1 -type f -name 'sprig*.test.js' -print0 | sort -z)
+          files=(); while IFS= read -r -d '' f; do files+=("$f"); done < <(find dist/test -maxdepth 1 -type f -name 'sprig*.test.js' -print0 | sort -z)
           # (master has Sprig suites: none found means the build or the pattern broke)
           if [ "${#files[@]}" -eq 0 ]; then echo "no Sprig suites: the build or the pattern is wrong"; exit 1; fi
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" "${files[@]}"
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "${files[@]}"
 
   language-node:
-    needs: [changes, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node == 'true') }}
+    # (also the engine's full pass, the former engine-language: as node-tests, Dec 1 2026)
+    needs: [changes, wasm-modules, engine-wasm]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && contains(fromJSON('["success", "skipped"]'), needs.engine-wasm.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.engine_full == 'true')) }}
     strategy:
       fail-fast: false
       matrix:
         # (2 shards: the CI capacity ruling, Nov 22 2026, took 4 to 1, but one shard took 28 min, the merge queue's
-        # longest job; its second cut, the same day, made it 2.  test-name-shard K/2 selects each case exactly once)
-        shard: [1, 2]
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+        # longest job; its second cut, the same day, made it 2.  3 since Dec 5 2026, for make test's 30 min on one
+        # machine: test-name-shard K/3 selects each case exactly once, packed by test/{magma,matlab}.weights.json, about
+        # 9 min each on CI's runners (14 and 13 at 2, unweighted))
+        shard: [1, 2, 3]
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -302,28 +420,42 @@ jobs:
       - uses: ./.github/actions/wasm-modules
         with:
           artifact: ${{ needs.wasm-modules.result == 'success' }}
+      # (build-cli runs bun: engine-language installed it, and GitHub's image doesn't have it)
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
           cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
           cache-dependency-path: .github/requirements-ci.txt
       - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
-      - run: pnpm install --frozen-lockfile && pnpm run build
-      - name: Magma and MATLAB Node tests, case shard ${{ matrix.shard }}/2
+      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - name: Magma and MATLAB Node tests, case shard ${{ matrix.shard }}/3
         env:
+          # (3 on the engine's full pass, as engine-language had; see node-tests)
           SAGEBRUSH_TIME_SCALE: "2"
+          ENGINE_FULL: ${{ needs.changes.outputs.engine_full }}
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
         run: |
-          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/2
-          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/2
+          if [ "$ENGINE_FULL" = true ]; then export SAGEBRUSH_TIME_SCALE=3; fi
+          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/3
+          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/3
 
   checks:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')) }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
+    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (25: it ran 661-908 s on GitHub's runners on Dec 3 2026, and at 15 a run whose suites had all passed was cancelled,
+    #  failing the size gate closed)
+    timeout-minutes: 25
     steps:
+      # (depth 2: the merge commit's base, for core-api-surface.mjs --verify-stamp)
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
       - name: detect CI CPU quota
         run: scripts/ci-cpus.sh
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
@@ -350,8 +482,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       - name: security, bundles, generated files and web assets
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
-          SAGEBRUSH_HARDENED=0 node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" dist/test/security.test.js
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          SAGEBRUSH_HARDENED=0 node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/security.test.js
           node scripts/build-cli.mjs
           node scripts/web-tests.mjs run checks.1
           node scripts/bench-ff-limits.mjs
@@ -370,6 +506,11 @@ jobs:
           node scripts/packages.mjs --check
           node scripts/web-tests.mjs run checks.5
           node scripts/core-api-surface.mjs --check
+          # (only when the two files differ from the first parent: master's history, so --verify-stamp can tell a
+          #  master sync from a stamp; a depth-2 checkout has no merge base)
+          #  (--unshallow only on a shallow clone: on a complete one, a pretest worker's or a local full checkout, it is fatal)
+          git diff --quiet HEAD^1 HEAD -- core-api-surface.json src/pkgset.ts || git fetch -q --no-tags $([ "$(git rev-parse --is-shallow-repository)" = true ] && echo --unshallow) origin +refs/heads/master:refs/remotes/origin/master
+          node scripts/core-api-surface.mjs --verify-stamp
           node dist/src/cli.js engine/py/test_matrix_checks.py
           node dist/src/cli.js engine/py/test_sage_colors.py
           node scripts/size-budget.mjs --check
@@ -379,6 +520,8 @@ jobs:
           python3 test/sage_shim_index.py
           node scripts/pypi-import.mjs --check
           node scripts/tzdata-import.mjs --check
+          node dist/src/cli.js engine/py/test_series_ops.py
+          node dist/src/cli.js engine/py/test_poly_mul.py
           scripts/sync-python-package.sh --check
           node scripts/gen-viewer3d.mjs --check
           node cdn/build.mjs --check
@@ -423,6 +566,10 @@ jobs:
           python-version: "3.14"
       - name: the notebook scorer (bench/notebooks/test_score.py)
         timeout-minutes: 5
+        # (the browser level on the Chrome every web test in this job starts, google-chrome, not the runner image's
+        # Chromium snapshot that `chromium` names)
+        env:
+          CHROME: google-chrome
         run: |
           python3 -m pip install nbclient==0.11.0
           python3 bench/notebooks/test_score.py
@@ -434,7 +581,7 @@ jobs:
   size-base:
     needs: changes
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.node == 'true' || needs.changes.outputs.web == 'true' || needs.changes.outputs.size_inputs == 'true')
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # Resolve 2 + install 5 + build 16 + npm metrics 2 + setup/cleanup 15; a master merge into a track builds its
     # master side too (install 5 + build 16).
     timeout-minutes: 60
@@ -545,7 +692,7 @@ jobs:
   size-gate:
     needs: [changes, checks, size-base]
     if: always() && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '')
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     # (pull-requests: read, only to read the track-pull label, the head and the size-accepted comments of the pull
     # request: a pull request's issue comments are readable with it; a commenter's repository permission is
@@ -560,13 +707,13 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.21.0"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: ./.github/actions/download-artifact-retry
         if: needs.checks.result == 'success' && needs.size-base.result == 'success'
         with:
           name: sizes-${{ github.sha }}
           path: ${{ runner.temp }}/size-merge
       # Absolute runs have no base records.
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: ./.github/actions/download-artifact-retry
         if: needs.checks.result == 'success' && needs.size-base.result == 'success' && needs.size-base.outputs.mode != 'absolute'
         with:
           name: size-base-${{ github.sha }}
@@ -582,6 +729,12 @@ jobs:
       # so it can't tell a member), read from the API when the job runs (never the event's payload), and matched
       # against the head this run measures: the pull request's head, or in the queue the queued pull request's.  A new
       # push needs a new acceptance; the size-accepted label no longer counts.
+      # A push to master is measured from the push's before commit, and the merger merges directly, with no queue run:
+      # the push is excused by the same rule when it is exactly one commit (its parent is the push's before) and that
+      # commit is exactly one merged pull request's merge commit (commits/<sha>/pulls, its merge_commit_sha), whose
+      # label is track-pull or whose head a member accepted, the commit's tree being that head merged onto the parent.
+      # A lookup that fails, no such pull request or more than one: enforced (the coordinator, Dec 8 2026, after
+      # #6352's accepted growth turned master's push red at fdd9cd72).
       - name: a track pull?
         id: track
         env:
@@ -594,6 +747,8 @@ jobs:
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           QUEUE_TARGET: ${{ github.event.merge_group.base_ref }}
+          PUSH_REF: ${{ github.ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
         run: |
           pull=false
           track='(. // []) | any(.[]; . == "track-pull")'
@@ -650,6 +805,30 @@ jobs:
                     pull=true; echo "size accepted at $head"
                   fi
                 fi
+              fi
+            fi
+          elif [ "$EVENT" = push ] && [ "$PUSH_REF" = refs/heads/master ]; then
+            enforced() { echo "::warning::size-gate: a push to master: $1: enforced"; }
+            if ! [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$PUSH_BEFORE" =~ ^[0-9a-f]{40}$ ]]; then enforced "its commit or its before isn't a sha"
+            elif ! parent=$(git rev-parse "$GITHUB_SHA^1" 2> /dev/null) || [ "$parent" != "$PUSH_BEFORE" ]; then enforced "more than one commit pushed"
+            elif ! command -v gh > /dev/null; then enforced "gh is missing"
+            elif ! prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.merged_at != null and .merge_commit_sha == \"$GITHUB_SHA\") | {n: .number, head: .head.sha, labels: [.labels[].name]}]"); then enforced "its pull request can't be read"
+            elif [ "$(printf '%s' "$prs" | jq 'length' 2> /dev/null)" != 1 ]; then enforced "not exactly one merged pull request has it as its merge commit"
+            else
+              n=$(printf '%s' "$prs" | jq -r '.[0].n'); head=$(printf '%s' "$prs" | jq -r '.[0].head')
+              if ! [[ "$n" =~ ^[0-9]+$ ]]; then enforced "its pull request's number isn't one"
+              elif printf '%s' "$prs" | jq -e ".[0].labels | $track" > /dev/null; then pull=true; echo "the merge of #$n, a track pull"
+              elif ! [[ "$head" =~ ^[0-9a-f]{40}$ ]]; then enforced "#$n's head isn't a sha"
+              # (in a subshell: a comments or permission read that fails exits it, and that is no acceptance here, so a
+              # push is still measured and enforced, never stopped before measurement; Codex #6527 r1)
+              elif ! ( accepted "$n" "$head" ); then enforced "no member accepted #$n's head $head, or the acceptance can't be read"
+              else
+                # (bound to the accepted head by content, as in the queue: the pushed commit's tree is that head merged
+                # onto its parent)
+                if ! { git cat-file -e "$head^{commit}" 2> /dev/null || git fetch -q origin "$head"; }; then enforced "$head can't be fetched"
+                elif ! want=$(git merge-tree --write-tree "$PUSH_BEFORE" "$head"); then enforced "$head doesn't merge onto $PUSH_BEFORE here"
+                elif ! got=$(git rev-parse "$GITHUB_SHA^{tree}") || [ "$want" != "$got" ]; then enforced "the pushed commit isn't the accepted head $head merged onto $PUSH_BEFORE"
+                else pull=true; echo "the merge of #$n, size accepted at $head"; fi
               fi
             fi
           fi
@@ -710,12 +889,13 @@ jobs:
     needs: [changes, wasm-modules]
     # (the full tier only: master pushes, the nightly schedule, a dispatch, and a pull request with the full-ci label or
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths)
-    # (three parallel shards since the CI capacity ruling, Nov 22 2026, the org's 60 concurrent jobs: core (web-sync.1
-    # and .6), client (web-sync.5, and .3 when sharing changed) and pwa (web-sync.2, the try-it flow and .4), about
-    # 8-14 min each; five before, the CI-time plan, Nov 9. Each shard builds the site itself; the suites are separate
+    # (three parallel shards since the CI capacity ruling, Nov 22 2026, the org's 60 concurrent jobs: core (web-sync.1,
+    # and .6 until core-b took it, Dec 5 2026), client (web-sync.5, and .3 when sharing changed) and pwa (web-sync.2,
+    # the try-it flow and .4), about 8-14 min each; five before, the CI-time plan, Nov 9. Each shard builds the site itself; the suites are separate
     # processes with their own Miniflare and Chromium, so no shard depends on another's state)
-    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (and on every master push, its seven hosted and LTI shards at least: the DEV deploy's gate, ci-paths deploy_gate)
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.deploy_gate == 'true')) }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -749,11 +929,14 @@ jobs:
         run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts
       - if: matrix.shard != 'share-dialog-2' || needs.changes.outputs.web_share == 'true'
         name: the site and the test workers
+        # (each install bounded and retried once, scripts/ci-npm-ci.sh; the step's bound is theirs together)
+        timeout-minutes: 20
         run: |
-          (cd web/site && npm ci --silent)
-          (cd web/test-workers && npm ci --silent)
+          scripts/ci-npm-ci.sh web/site
+          scripts/ci-npm-ci.sh web/test-workers
           # (the hosted site's own install and core's generated site files, as the cloud repository's overlaid web/site had them)
-          if [ "${{ startsWith(matrix.shard, 'hosted-') }}" = true ]; then node web/cloud/prepare-site.mjs && (cd web/cloud/site && npm ci --silent); fi
+          if [ "${{ startsWith(matrix.shard, 'hosted-') }}" = true ]; then node web/cloud/prepare-site.mjs && scripts/ci-npm-ci.sh web/cloud/site; fi
+          if [ "${{ matrix.shard }}" = hosted-portable ]; then scripts/ci-npm-ci.sh web/cloud/portable; fi
       - name: sharing and sync (web-sync.1, about 3 min)
         if: matrix.shard == 'core'
         run: |
@@ -763,9 +946,10 @@ jobs:
         if: matrix.shard == 'client'
         run: node scripts/web-tests.mjs run web-sync.5
       # (the view, and D11's large moves in chunks: their 100,000-entry moves take minutes)
-      # (in the core shard since the CI capacity ruling, Nov 22 2026; it runs even when web-sync.1 failed)
+      # (in the core shard from the CI capacity ruling, Nov 22 2026, after web-sync.1; a shard of its own, core-b, since
+      # Dec 5 2026: core took 14.5 min, web-sync.1 8 of them, and make test runs each shard as a unit of its own)
       - name: sync's view and D11's large moves (web-sync.6, about 5 min)
-        if: ${{ !cancelled() && matrix.shard == 'core' }}
+        if: matrix.shard == 'core-b'
         run: node scripts/web-tests.mjs run web-sync.6
       # (offline: the kept page's headers, its framing among them, security audit G-1; about 30 s)
       # (G-10: the runner's fetch broker on the share client, the page that mounts files: G1s, G4, G10)
@@ -839,6 +1023,12 @@ jobs:
         if: matrix.shard == 'hosted-tiered'
         timeout-minutes: 20
         run: node scripts/web-tests.mjs run web-sync.13
+      # (the portable server, MS-RSL: the cloud repository's portable job; its suites are .ts files run by bun, listed in
+      # web/cloud/ci-portable.sh)
+      - name: the portable server's suites and built-in sign-in's (hosted-portable)
+        if: matrix.shard == 'hosted-portable'
+        timeout-minutes: 30
+        run: bash web/cloud/ci-portable.sh "$RUNNER_TEMP/portable"
 
   # "Export all current files (.zip)" (E1): its browser test.  The scale test's CI pass, the controls (each rule
   # undone in a copy of the chunk, its named check failing) and the campaign check run in the long tier (export-controls).
@@ -846,7 +1036,7 @@ jobs:
     needs: [changes, wasm-modules]
     # (selected by its area's paths: scripts/ci-paths.mjs webAreas)
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_export == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (test-export alone: about 4.5 min)
     timeout-minutes: 20
     steps:
@@ -892,7 +1082,7 @@ jobs:
     needs: [changes, wasm-modules]
     # (selected by its area's paths: scripts/ci-paths.mjs webAreas)
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_runner == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (one job, the CI capacity ruling, Nov 22 2026: its three shards were about 4-6 min each, mostly setup)
     timeout-minutes: 35
     steps:
@@ -949,7 +1139,7 @@ jobs:
     needs: [changes, wasm-modules]
     # (selected by its area's paths: scripts/ci-paths.mjs webAreas)
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web_lookalike == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (the report alone: 25 s on run 41470481644)
     timeout-minutes: 15
     steps:
@@ -995,7 +1185,7 @@ jobs:
     needs: [changes, wasm-modules]
     # (the full tier only, as web-sync: scripts/ci-paths.mjs fullTierPaths)
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (about 4 min of tests in the project, 240 s on Nov 2)
     timeout-minutes: 15
     steps:
@@ -1045,7 +1235,7 @@ jobs:
     # (the full tier only: master pushes, the nightly schedule, a dispatch, and a pull request with the full-ci label or
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths)
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1096,7 +1286,7 @@ jobs:
     # a sync, sharing, security or data-loss path, scripts/ci-paths.mjs fullTierPaths; and a pull request changing the
     # LaTeX group's inputs even under PR CI light, latex_budget: the group's caps are checked only here)
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && ((needs.changes.outputs.web == 'true' && needs.changes.outputs.full == 'true') || needs.changes.outputs.latex_budget == 'true')) }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (the long tier adds two more builds and test sets, about 13 minutes on a spot runner)
     timeout-minutes: ${{ needs.changes.outputs.long == 'true' && 40 || 20 }}
     steps:
@@ -1150,7 +1340,7 @@ jobs:
   interrupt-matrix:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && (needs.changes.outputs.web == 'true' || needs.changes.outputs.engine_smoke == 'true')) }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1279,11 +1469,14 @@ jobs:
           (cd ~/sb-webkit-debs && ls | grep '\.deb$' || true) > "$RUNNER_TEMP/debs-restored"
           mkdir -p ~/sb-webkit-debs/partial  # (after the check, which leaves only verified .debs)
           printf 'Dir::Cache::Archives "%s/";\nAcquire::Retries "5";\n' ~/sb-webkit-debs | sudo tee /etc/apt/apt.conf.d/99sb-webkit-debs > /dev/null
-      - name: "Playwright's WebKit, pinned"
+      # (WebKit and Firefox in one install, so apt reads its lists once and Firefox's packages are cached with
+      # WebKit's: a second install read them again, uncached, and stalled on a mirror for its whole 10 minutes,
+      # run 46642781460, Dec 1)
+      - name: "Playwright's WebKit and Firefox, pinned"
         timeout-minutes: 10
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && echo '{"private": true}' > package.json
-          npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps webkit
+          npm i --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" && npx playwright install --with-deps webkit firefox
       - name: WebKit's apt packages, saved if this run downloaded one the cache lacked
         id: debs-new
         if: ${{ !cancelled() && steps.debs-key.outcome == 'success' }}
@@ -1312,13 +1505,11 @@ jobs:
       - name: the LaTeX source pane's textarea and the lines behind it wrap alike in WebKit (the caret where the text goes)
         timeout-minutes: 3
         run: BROWSER=webkit PLAYWRIGHT="$RUNNER_TEMP/pw" node web/latex/test-latex-webkit-wrap.mjs
-      - name: "Playwright's Firefox, pinned"
-        timeout-minutes: 10
-        run: cd "$RUNNER_TEMP/pw" && npx playwright install --with-deps firefox
       - name: code runs in the sandboxed runner in Firefox (a shared notebook and the notebook page)
-        timeout-minutes: 5
+        # (the install's two bounded attempts, scripts/ci-npm-ci.sh, and then the check)
+        timeout-minutes: 12
         run: |
-          (cd web/site && npm ci --silent)
+          scripts/ci-npm-ci.sh web/site
           BROWSER=firefox PLAYWRIGHT="$RUNNER_TEMP/pw" node web/share/test-runner-engines.mjs
       - name: "code runs in the sandboxed runner in WebKit (its data: worker; site, network and storage refused inside it)"
         timeout-minutes: 5
@@ -1332,13 +1523,15 @@ jobs:
       fail-fast: false
       matrix:
         # (the groups a change selects, scripts/ci-paths.mjs webGroups: all of notebook, preload, latex, board-a, board-b, board-c,
-        # board-unit, terminal and remote-preview on the full tier, a core web, runtime or workflow change; packed into at
-        # most four jobs, ci-paths WEB_BUCKETS, since the CI capacity ruling, Nov 22 2026: board, notebook, remote-terminal
-        # and latex)
+        # board-unit, terminal and remote-preview on the full tier, a core web, runtime or workflow change; packed into a
+        # few jobs, ci-paths WEB_BUCKETS, since the CI capacity ruling, Nov 22 2026: board, board-b, notebook,
+        # remote-preview, terminal (with space) and latex, since Dec 1 2026)
         include: ${{ fromJSON(needs.changes.outputs.web_matrix) }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    # (each job about 11 min or less since notebook and remote-preview are apart: notebook about 10 and space under 1,
-    # remote compute's preview and the terminal about 8 and 3, board and latex less)
+    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
+    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (each job's groups about 10 min or less since Dec 1 2026: notebook about 10, remote compute's preview about 9,
+    # board about 8, board-b about 9, latex about 7.5, space and the terminal about 6)
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1373,6 +1566,9 @@ jobs:
           CHROME: google-chrome
           # (not GROUPS: that is a Bash special name, the user's group ids; avoided, though the environment does set it)
           WEB_GROUPS: ${{ matrix.groups }}
+          # (board-a's first-paint gate: off only where a merge group, a pull request or a push shares a loaded runner,
+          # #4611; on in the nightly run, a dispatch and scripts/ci-local.py (github.event_name 'local'))
+          BOARD_PAINT_GATE: ${{ (github.event_name == 'merge_group' || github.event_name == 'pull_request' || github.event_name == 'push') && '0' || '1' }}
         run: |
           python3 web/serve.py 8765 &
           server_pid=$!
@@ -1469,7 +1665,7 @@ jobs:
   conformance:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.node == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (one job for node, deno and bun, the CI capacity ruling, Nov 22 2026: each runtime's was about a minute)
     timeout-minutes: 25
     steps:
@@ -1516,7 +1712,7 @@ jobs:
   modes:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.modes == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (one job for its four groups, the CI capacity ruling, Nov 22 2026: each was about 1-5 min, mostly setup)
     timeout-minutes: 30
     steps:
@@ -1560,8 +1756,7 @@ jobs:
                 group matlab python3 matlab-tests/run.py -v || rc=$?
                 ;;
               numeric)
-                group numpy python3 numpy-tests/run.py -v || rc=$?
-                group scipy python3 scipy-tests/run.py -v || rc=$?
+                # NumPy runs in test/conformance-numpy-{1,2}.test.ts, SciPy in test/conformance-numeric.test.ts.
                 group mpmath-compare python3 bench/mpmath/compare.py -j "$SAGEBRUSH_CPUS" || rc=$?
                 ;;
               aux)
@@ -1583,7 +1778,7 @@ jobs:
       matrix:
         # (the Python backend, a rollback path: the long tier's, ci-paths mpmath_backends)
         backend: ${{ fromJSON(needs.changes.outputs.mpmath_backends) }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (one job a backend, the CI capacity ruling, Nov 22 2026: its two shards were about a minute each)
     timeout-minutes: 20
     steps:
@@ -1621,8 +1816,13 @@ jobs:
   engine-rust:
     needs: changes
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true'
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    # (line-table debug info only, in CI: the test profile is opt-level 3 with full debuginfo, and the
+    # workspace's own crates rebuild on every run (the cache keeps dependencies). Measured on 4 CPUs:
+    # the build 185 s against 248 s, the target directory 5.6 GB against 14 GB; backtraces keep file:line)
+    env:
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -1641,14 +1841,60 @@ jobs:
       # run must not pass for this one's)
       - name: clear the Smith estimate report
         run: rm -f engine/target/tmp/smith-estimate-rows.txt
+      # (cargo-nextest, a pinned release checked against its published sha256: it runs every test
+      # binary's tests in parallel, each in its own process, where cargo test runs the ~185 binaries
+      # one after another. Measured on 4 CPUs: the whole suite in 132 s, against about 8 min serially)
+      # (the runner's architecture picks the asset, each with its own published sha256; the binary goes under
+      # the engine's cargo target directory, as cargo itself resolves it (CARGO_TARGET_DIR, a config file, or
+      # engine/target; read from cargo metadata's JSON), where cargo runs every test binary from: an
+      # executable filesystem wherever the tests can run, even where the runner's temp directory is mounted
+      # noexec. It is named in $GITHUB_ENV and run by its path, so it doesn't depend on CARGO_HOME or PATH,
+      # and scripts/ci-local.py, which emulates $GITHUB_ENV, runs it the same way)
+      - name: install cargo-nextest
+        run: |
+          v=0.9.152
+          # (by OS and machine: macOS has one universal build, as make test runs this on a Mac)
+          case "$(uname -s)/$(uname -m)" in
+            Linux/x86_64) t=x86_64-unknown-linux-gnu; sum=d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a ;;
+            Linux/aarch64 | Linux/arm64) t=aarch64-unknown-linux-gnu; sum=ca1f81a5b86533eb45ab97e0064aa88e925e53aab9a698ca6331a7cad1f85f07 ;;
+            Darwin/*) t=universal-apple-darwin; sum=2fadf57df4243e691f088ee3bff4f4ab9af16da0c95a1db84b5cb1685e098a76 ;;
+            *) echo "::error::no pinned cargo-nextest for $(uname -s)/$(uname -m)"; exit 1 ;;
+          esac
+          f=cargo-nextest-$v-$t.tar.gz
+          td=$(cd engine && cargo metadata --format-version 1 --no-deps | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"])')
+          [ -n "$td" ] || { echo "::error::cargo metadata gave no target_directory"; exit 1; }
+          d="$td/cargo-nextest-$v"
+          mkdir -p "$d"
+          curl -fsSL --retry 3 -o "$d/$f" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-$v/$f"
+          # (sha256sum is GNU coreutils; macOS has shasum, which reads the same lines)
+          if command -v sha256sum > /dev/null; then echo "$sum  $d/$f" | sha256sum -c -; else echo "$sum  $d/$f" | shasum -a 256 -c -; fi
+          tar xzf "$d/$f" -C "$d" cargo-nextest
+          "$d/cargo-nextest" nextest --version
+          echo "CARGO_NEXTEST=$d/cargo-nextest" >> "$GITHUB_ENV"
       - working-directory: engine
-        run: cargo test --workspace --exclude sagebrush-flint --exclude sagebrush-oracle
+        env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          # (the flake quarantine, test/quarantine.json: its rust tests filtered out here, run in the long tier)
+          node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"
+          # (a read loop, not mapfile: macOS's bash 3.2 has none, and make test runs this there too)
+          skip=(); while IFS= read -r -d '' a; do skip+=("$a"); done < "$RUNNER_TEMP/quarantine"
+          "$CARGO_NEXTEST" nextest run --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --no-fail-fast --test-threads "${SAGEBRUSH_CPUS:-num-cpus}" "${skip[@]}"
+      # (nextest doesn't run doctests; they build on the libraries above and take about a second)
+      - name: doctests
+        working-directory: engine
+        run: cargo test --workspace --exclude sagebrush-flint --exclude sagebrush-oracle --doc
       # (the ledger's audit allocator is a test-only feature: its test files are cfg-gated on it,
       # so the workspace run above runs none of them; each is a binary of its own, the audit's
       # counters being process-wide)
       - name: the ledger's audit allocator tests (feature ledger-audit)
         working-directory: engine
         run: cargo test -p sagebrush-ledger --features ledger-audit --test alloc --test alloc_moving
+      # (the number-field order's memory under the ledger's auditing allocator: every allocation reserved
+      # first, transients included; the test file runs nothing without its feature)
+      - name: the number-field order's memory, audited (feature ledger-audit)
+        working-directory: engine
+        run: cargo test -p sagebrush-classgroup --features ledger-audit --test nf_order_audit
       # The report, pass or fail: its rows per corpus and seed in the job summary, the file
       # itself as an artifact.  Report-only: a missing report (the test isn't on this branch)
       # is a line in the summary, never a failure.
@@ -1675,6 +1921,26 @@ jobs:
           path: engine/target/tmp/smith-estimate-rows.txt
           if-no-files-found: ignore
           retention-days: 14
+      # (the medium big-integer bench, engine/arith/examples/medium_bench.rs (design/beat-sota-reuse.md): its table in
+      # the job summary, report-only, never the job's result. Under the test profile, whose libraries the tests above
+      # built, so it adds the example's own build and about half a minute of timing; this runner's times, the
+      # trend from run to run, not a comparison with any other library)
+      - name: the medium big-integer bench report
+        if: always()
+        continue-on-error: true
+        working-directory: engine
+        run: |
+          {
+            echo "### Medium big-integer bench: ns per operation (test profile, this runner; report only)"
+            if out=$(cargo run --profile test -q -p sagebrush-arith --example medium_bench -- --quick 2>&1); then
+              echo "$out"
+            else
+              echo "The bench failed (report only); its last lines:"
+              echo '```'
+              echo "$out" | tail -20
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # (numerics-core P2a, r4.2 §12: no microkernel ships that no CI host has executed. engine/nd's NEON kernel
   # runs only on aarch64; this job executes its oracle, thread-determinism and bit-family tests on Apple
@@ -1734,7 +2000,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run build
       # (the Windows paths rows, here on Windows itself: not only under the test's own simulation)
-      - run: node --test --test-timeout=300000 dist/test/windows-paths.test.js
+      - env:
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
+        run: |
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --files dist/test/windows-paths.test.js
       - run: node scripts/build-cli.mjs
       - name: "an import from the embedded library, a namespace package of the user's, --sage"
         run: |
@@ -1755,7 +2026,7 @@ jobs:
   engine-unsafe-sweep:
     needs: changes
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.unsafe_sweep == 'true'
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 20
     env:
       RUSTFLAGS: "--force-warn unsafe-code"
@@ -1789,7 +2060,7 @@ jobs:
     if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.wasm_build == 'true'
     # (never on master's push in this repository: then its modules are what wasm-publish publishes and wasm-pins pins,
     # built on GitHub's runners whatever the runner variables; design/wasm-artifacts.md section 13)
-    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && 'ubuntu-24.04' || vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && 'ubuntu-24.04' || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && github.event_name == 'merge_group' && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1824,7 +2095,37 @@ jobs:
           name: wasm-modules-${{ github.sha }}
           path: ${{ runner.temp }}/wasm-modules
           if-no-files-found: error
-          retention-days: 3
+          # (as long as GitHub lets a reader's failed job be re-run alone, 30 days, reusing this job's upload)
+          retention-days: 30
+
+  # (newest-wins on master, #5763: each master push has its own run group now, so an older push's run can reach a shared
+  # job group (wasm-publish's, core-api-surface's) after a newer one's and cancel or evict it.  A push whose commit is no
+  # longer master's head skips those jobs: it never enters their groups, and the newer push's run does the work, as
+  # when the runs shared one group.  Checked right before each stage, so the window left is a job's queueing.  A
+  # dispatch on master is always newest)
+  newest-publish:
+    needs: [changes, wasm-modules]
+    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # (the workflow's own token: contents: read, no override)
+    outputs:
+      newest: ${{ steps.head.outputs.newest }}
+    steps:
+      - name: still master's head?
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != push ]; then echo "newest=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # (a lookup that fails or reads oddly: newest, as master ran before the guards; the bot branches' writes are
+          # leased anyway, scripts/master-newest.mjs)
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha 2>/dev/null) || now=""
+          if ! [[ "$now" =~ ^[0-9a-f]{40}$ ]]; then echo "newest=true" >> "$GITHUB_OUTPUT"; echo "::warning::master's head can't be read: going on as master did"
+          elif [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
 
   # Publishes this run's modules to the release bucket (design/wasm-artifacts.md sections 5 and 13: the pinned build,
   # or master's build of a source whose pin is pending, which wasm-pins then commits): only for a push to master
@@ -1832,13 +2133,15 @@ jobs:
   # Track refs never reach this job or its bucket-wide credential.  Never cancelled.  Each absent key is written with
   # a conditional write and read back; a present key must match.  Then a cold client checks every pin is served.
   wasm-publish:
-    needs: [changes, wasm-modules]
-    if: github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.wasm-modules.result == 'success'
+    needs: [changes, wasm-modules, newest-publish]
+    if: github.repository == 'sagemathinc/sagebrush' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.wasm-modules.result == 'success' && needs.newest-publish.outputs.newest == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: wasm-publish
+    # (this run's own group, #5763: no other run's job can cancel or replace it; newest-wins is the guard and, for the
+    # bot branches, the leased push)
     concurrency:
-      group: wasm-publish
+      group: wasm-publish-${{ github.run_id }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -1861,6 +2164,31 @@ jobs:
       - name: every pin of this commit is served (a cold client)
         run: node scripts/wasm-pins.mjs --verify-published
 
+  # (newest-wins before wasm-pins' shared group too (newest-publish, above))
+  newest-pins:
+    needs: wasm-publish
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # (the workflow's own token: contents: read, no override)
+    outputs:
+      newest: ${{ steps.head.outputs.newest }}
+    steps:
+      - name: still master's head?
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != push ]; then echo "newest=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # (a lookup that fails or reads oddly: newest, as master ran before the guards; the bot branches' writes are
+          # leased anyway, scripts/master-newest.mjs)
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha 2>/dev/null) || now=""
+          if ! [[ "$now" =~ ^[0-9a-f]{40}$ ]]; then echo "newest=true" >> "$GITHUB_OUTPUT"; echo "::warning::master's head can't be read: going on as master did"
+          elif [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
+
   # Master's pin commit (design/wasm-artifacts.md section 13): a pull request never carries a pin, so after a push to
   # master whose pins are pending (they record another source), this job commits wasm/pins.json for this run's build,
   # which wasm-publish has just published and read back.  Only for a push to master in this repository, in the wasm-pins
@@ -1872,13 +2200,15 @@ jobs:
   # (scripts/wasm-pin-commit.mjs).  A direct push would reset every queued group.  The queue's run builds the modules
   # again and fails unless they equal the pins (scripts/ci-paths.mjs: pin_group, no test runs again).
   wasm-pins:
-    needs: [wasm-modules, wasm-publish]
-    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
+    needs: [wasm-modules, wasm-publish, newest-pins]
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.wasm-publish.result == 'success' && needs.newest-pins.outputs.newest == 'true' && vars.SB_PINS_APP_CLIENT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: wasm-pins
+    # (this run's own group, #5763: no other run's job can cancel or replace it; newest-wins is the guard and, for the
+    # bot branches, the leased push)
     concurrency:
-      group: wasm-pins
+      group: wasm-pins-${{ github.run_id }}
       cancel-in-progress: false
     # (the workflow's read-only token: the only write is the App's, below)
     steps:
@@ -1913,10 +2243,123 @@ jobs:
           git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
           node scripts/wasm-pin-commit.mjs "$RUNNER_TEMP/wasm-modules"
 
+  # (master's Core API stamp, in two jobs as wasm-modules and wasm-pins are: this one builds the CLI and runs
+  # core-api-surface.mjs --stamp with the workflow's read-only token, and hands on only the two files it wrote; the next
+  # commits them on core-api/auto with the stamping App's token, running nothing of the build.  Pull requests no
+  # longer record Core API levels (William, Dec 1 2026).  Only the newest push's stamp matters (a stamp records
+  # everything unrecorded), so a newer push cancels an older one's)
+  core-api-surface:
+    needs: [changes, wasm-modules, newest-publish]
+    if: ${{ !cancelled() && github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && needs.newest-publish.result == 'success' && needs.newest-publish.outputs.newest == 'true' && vars.SB_PINS_APP_CLIENT_ID != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # (this run's own group, #5763: no other run's job can cancel or replace it; newest-wins is the guard and, for the
+    # bot branches, the leased push)
+    concurrency:
+      group: core-api-surface-${{ github.run_id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - name: the surface of this commit, stamped (scripts/core-api-surface.mjs --stamp), and the two files it writes
+        run: |
+          node scripts/build-cli.mjs
+          node scripts/core-api-surface.mjs --stamp
+          mkdir -p "$RUNNER_TEMP/core-api-stamp"
+          cp core-api-surface.json "$RUNNER_TEMP/core-api-stamp/"
+          cp src/pkgset.ts "$RUNNER_TEMP/core-api-stamp/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: core-api-stamp-${{ github.sha }}
+          path: ${{ runner.temp }}/core-api-stamp
+          retention-days: 1
+
+  # (newest-wins before core-api-stamp's shared group too (newest-publish, above))
+  newest-stamp:
+    needs: core-api-surface
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.core-api-surface.result == 'success' && vars.SB_PINS_APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # (the workflow's own token: contents: read, no override)
+    outputs:
+      newest: ${{ steps.head.outputs.newest }}
+    steps:
+      - name: still master's head?
+        id: head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != push ]; then echo "newest=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          # (a lookup that fails or reads oddly: newest, as master ran before the guards; the bot branches' writes are
+          # leased anyway, scripts/master-newest.mjs)
+          now=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha 2>/dev/null) || now=""
+          if ! [[ "$now" =~ ^[0-9a-f]{40}$ ]]; then echo "newest=true" >> "$GITHUB_OUTPUT"; echo "::warning::master's head can't be read: going on as master did"
+          elif [ "$now" = "$GITHUB_SHA" ]; then echo "newest=true" >> "$GITHUB_OUTPUT"
+          else echo "newest=false" >> "$GITHUB_OUTPUT"; echo "::notice::master is now $now, not $GITHUB_SHA: the newer push's run does this"; fi
+
+  core-api-stamp:
+    needs: [core-api-surface, newest-stamp]
+    if: github.repository == 'sagemathinc/sagebrush' && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.core-api-surface.result == 'success' && needs.newest-stamp.outputs.newest == 'true' && vars.SB_PINS_APP_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: wasm-pins
+    # (this run's own group, #5763: no other run's job can cancel or replace it; newest-wins is the guard and, for the
+    # bot branches, the leased push)
+    concurrency:
+      group: core-api-stamp-${{ github.run_id }}
+      cancel-in-progress: false
+    # (the workflow's read-only token: the only write is the App's, below, to core-api/auto and its pull request)
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.SB_PINS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SB_PINS_APP_KEY }}
+          repositories: sagebrush
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.sha }}
+          token: ${{ steps.app.outputs.token }}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: core-api-stamp-${{ github.sha }}
+          path: ${{ runner.temp }}/core-api-stamp
+      - name: commit the stamp (exactly core-api-surface.json and CORE_API_LEVEL) and queue it as a pull request from core-api/auto
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          id=$(gh api "/users/${SLUG}[bot]" --jq .id)
+          git config user.name "${SLUG}[bot]"
+          git config user.email "${id}+${SLUG}[bot]@users.noreply.github.com"
+          node scripts/core-api-stamp.mjs --from "$RUNNER_TEMP/core-api-stamp"
+
   engine-wasm:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_smoke == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -1959,6 +2402,7 @@ jobs:
           PRODUCED: ${{ needs.wasm-modules.result == 'success' }}
           SAGEBRUSH_TIME_SCALE: "3"
           NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+          SB_QUARANTINE: ${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}
         run: |
           # (the five modules: this run's wasm-modules build when it ran, installed by the step above; else built here)
           [ "$PRODUCED" = true ] || node scripts/build-engine.mjs
@@ -1973,101 +2417,15 @@ jobs:
           node scripts/third-party-notices.mjs --check
           pnpm run build
           node scripts/build-cli.mjs
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js
+          # (the flake quarantine, test/quarantine.json: each quarantined test skipped in a run of its own file only, run in
+          # the long tier; scripts/quarantine.mjs)
+          node scripts/quarantine.mjs run -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files dist/test/groups.test.js dist/test/kernels.test.js dist/test/mpfield-matrix.test.js dist/test/special.test.js dist/test/sage.test.js dist/test/scipy-integrate.test.js
           python3 sage-tests/run_calculus.py
-
-  engine-node:
-    needs: [changes, engine-wasm, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # (2 shards: the CI capacity ruling, Nov 22 2026)
-        shard: [1, 2]
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: detect CI CPU quota
-        run: scripts/ci-cpus.sh
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        with:
-          version: 11
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
-      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
-      - uses: ./.github/actions/wasm-modules
-        with:
-          artifact: ${{ needs.wasm-modules.result == 'success' }}
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-      # (test/kedlaya.test.ts checks the JavaScript engine detection under Deno too)
-      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.14"
-          cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
-          cache-dependency-path: .github/requirements-ci.txt
-      - run: python3 -m pip install -r .github/requirements-ci.txt
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Node tests on the fresh engine, shard ${{ matrix.shard }}/2
-        env:
-          SAGEBRUSH_TIME_SCALE: "3"
-          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
-        run: |
-          mapfile -d '' files < <(find dist/test -maxdepth 1 -type f -name '*.test.js' ! -name 'magma.test.js' ! -name 'matlab.test.js' ! -name 'sprig*.test.js' -print0 | sort -z)
-          node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --test-shard=${{ matrix.shard }}/2 "${files[@]}"
-
-  engine-language:
-    needs: [changes, engine-wasm, wasm-modules]
-    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # (2 shards: the CI capacity ruling, Nov 22 2026)
-        shard: [1, 2]
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: detect CI CPU quota
-        run: scripts/ci-cpus.sh
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-        with:
-          version: 11
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24
-          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
-      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
-      - uses: ./.github/actions/wasm-modules
-        with:
-          artifact: ${{ needs.wasm-modules.result == 'success' }}
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
-        with:
-          python-version: "3.14"
-          cache: ${{ github.event_name != 'merge_group' && 'pip' || '' }}
-          cache-dependency-path: .github/requirements-ci.txt
-      - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
-      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
-      - name: Magma and MATLAB Node tests on the fresh engine, case shard ${{ matrix.shard }}/2
-        env:
-          SAGEBRUSH_TIME_SCALE: "3"
-          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
-        run: |
-          node scripts/test-name-shard.mjs test/magma.test.ts dist/test/magma.test.js ${{ matrix.shard }}/2
-          node scripts/test-name-shard.mjs test/matlab.test.ts dist/test/matlab.test.js ${{ matrix.shard }}/2
 
   engine-modes:
     needs: [changes, engine-wasm, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -2104,15 +2462,20 @@ jobs:
           python3 magma-tests/run.py -v
           python3 matlab-tests/run.py -v
 
-  engine-cpython:
-    needs: changes
-    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true'
-    # (on GitHub's runners for now, not SB_CI_RUNNER's: under a job container's memory limit the engine's memory guard
-    #  counts the build's reclaimable page cache as live use and refuses requests (test_audit's factor_integer gets a
-    #  memory reply). Back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once the guard's ledger fix that leaves
-    #  reclaimable file pages out of joint mode merges.)
+  # (design N1 r3, "Native CI": the corpora, conformance and the doctests on the native engine, engine/node, against
+  #  the same oracle goldens; scripts/native-ci.sh forces native, checks the backend once and fails if a golden changed)
+  engine-native:
+    needs: [changes, engine-wasm, wasm-modules]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.engine-wasm.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_full == 'true') }}
     runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        # (3 parts, Dec 5 2026, scripts/native-ci.sh's: sage (Sage and calculus, ~10 min), corpora (Magma, MATLAB and
+        #  conformance, ~8) and node (the addon's ABI, panic, host and gateway rows and the doctests, ~5), each after its
+        #  addon build (~4), where the whole was 26 min and the job the longest on make test's critical path)
+        part: [sage, corpora, node]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: detect CI CPU quota
@@ -2125,9 +2488,75 @@ jobs:
           workspaces: engine
           cache-bin: false
           save-if: ${{ github.event_name != 'merge_group' }}
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
+          allow-fresh: "true"
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.14"
+      # (the page, for the host-path rows: scripts/native-ci.sh builds it with bun)
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+      - run: python3 -m pip install scipy==1.18.1 numpy==2.5.1
+      - run: pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+      - name: the corpora, conformance and the doctests on the native engine
+        env:
+          SAGEBRUSH_TIME_SCALE: "3"
+          NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR"
+        run: sh scripts/native-ci.sh ${{ matrix.part }}
+
+  engine-cpython:
+    # (wasm-modules: the CLI, which writes the package's documentation indexes, embeds the modules)
+    needs: [changes, wasm-modules]
+    if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true') }}
+    # (on GitHub's runners for now, not SB_CI_RUNNER's: under a job container's memory limit the engine's memory guard
+    #  counts the build's reclaimable page cache as live use and refuses requests (test_audit's factor_integer gets a
+    #  memory reply). Back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once the guard's ledger fix that leaves
+    #  reclaimable file pages out of joint mode merges.)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (Nov 26 2026: 15 min timed out on every track/math push: a cold maturin build, about 8 min, plus
+    # bench/core about 4 min; a cancelled run never saves the rust cache; and about 5 min more for the CLI build
+    # that writes the package's documentation indexes)
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # (2 parts, Dec 5 2026: about 6 min of tests each after the one build, where the whole was 12 and the job the
+        #  longest on make test's critical path; each part builds the extension itself)
+        part: [a, b]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: detect CI CPU quota
+        run: scripts/ci-cpus.sh
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # branch stable
+        with:
+          toolchain: "1.99.1"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: engine
+          cache-bin: false
+          save-if: ${{ github.event_name != 'merge_group' }}
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+        with:
+          version: 11
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: ${{ github.event_name != 'merge_group' && 'pnpm' || '' }}
+      # (the five modules: this run's wasm-modules artifact when it built them, else the published pins)
+      - uses: ./.github/actions/wasm-modules
+        with:
+          artifact: ${{ needs.wasm-modules.result == 'success' }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.14"
@@ -2137,10 +2566,19 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: "1.4.4"
-      - name: CPython extension, audit regressions, MCP and Sage
+      # (the package's documentation indexes are build outputs, not in git: the CLI writes them before maturin
+      # packages the directory; scripts/sync-python-package.sh)
+      - name: the CLI, and the package's documentation indexes
+        run: |
+          pnpm install --frozen-lockfile && pnpm run build && node scripts/build-cli.mjs
+          scripts/sync-python-package.sh
+      - name: CPython extension
         run: |
           (cd engine/py && maturin build --release --out dist)
           python3 -m pip install engine/py/dist/*.whl
+      - name: audit regressions, MCP, pairing and modular forms (part a)
+        if: matrix.part == 'a'
+        run: |
           python3 engine/py/test_audit.py
           python3 engine/py/test_certify.py
           python3 engine/py/test_bench.py
@@ -2156,6 +2594,14 @@ jobs:
           python3 engine/py/test_sage_names.py
           python3 engine/py/test_limits.py
           python3 engine/py/test_engine_errors.py
+          python3 engine/py/test_series_ops.py
+          python3 engine/py/test_poly_mul.py
+          python3 engine/py/test_modular_forms.py
+          python3 engine/py/test_cusp_hecke.py
+      - name: limits, Ctrl-C, bench/core, the binary fields and Sage (part b)
+        if: matrix.part == 'b'
+        run: |
+          python3 engine/py/test_factor_callback.py
           python3 engine/py/test_memguard.py
           python3 engine/py/test_capacity.py
           python3 engine/py/test_session_ctrl.py
@@ -2163,7 +2609,14 @@ jobs:
           python3 engine/py/test_python_floor.py --wheel
           python3 engine/py/test_progress.py
           python3 engine/py/test_kedlaya.py
+          # (bench/core: the reference input generator against the Sage-mode driver, the runner's process handling, and the shard driver)
+          BENCH_CI=1 python3 bench/core/test_expected_inputs.py
+          python3 bench/core/test_runner.py
+          python3 bench/core/test_shard.py
           python3 engine/py/test_ffmat_echelon.py
+          python3 engine/py/test_ech_bin.py
+          python3 engine/py/test_mul_bin.py
+          python3 test/ff_poly_bin.py
           python3 sage-tests/run_cpython.py -v
 
   # clippy on sagebrush-py (FU-CI-CLIPPY, plan r4e): no workflow ran clippy, so a deny-level lint in Ctrl-C PR B's test
@@ -2174,8 +2627,8 @@ jobs:
   # fixtures first.
   engine-clippy:
     needs: changes
-    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_cpython == 'true'
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    if: (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.engine_clippy == 'true'
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -2216,7 +2669,7 @@ jobs:
           else echo "setup-python's pythonLocation is unset"; exit 1; fi
           export PYO3_PYTHON
           # (each identity producer keeps its own status: under bash -eo pipefail a failed one fails the step)
-          v_rustc=$(rustc -V); v_cargo=$(cargo -V); v_clippy=$(cargo clippy -V); v_py=$("$PYO3_PYTHON" -V 2>&1); v_lock=$(sha256sum < Cargo.lock)
+          v_rustc=$(rustc -V); v_cargo=$(cargo -V); v_clippy=$(cargo clippy -V); v_py=$("$PYO3_PYTHON" -V 2>&1); v_lock=$( (command -v sha256sum > /dev/null && sha256sum || shasum -a 256) < Cargo.lock)
           echo "$v_rustc | $v_cargo | $v_clippy | PYO3_PYTHON $PYO3_PYTHON ($v_py) | Cargo.lock ${v_lock%% *}"
           bad=0
           for pass in default all; do
@@ -2239,7 +2692,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: ${{ fromJSON(needs.changes.outputs.examples_matrix) }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -2275,11 +2728,11 @@ jobs:
   examples-census:
     needs: [changes, examples]
     if: always() && (github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.examples_matrix != '[]'
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: ./.github/actions/download-artifact-retry
         with:
           pattern: examples-ran-*
           merge-multiple: true
@@ -2297,7 +2750,9 @@ jobs:
   export-controls:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.long == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
+    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (57 controls at about 30 s each, plus the scale harness: about 33 min in ci.yml's web-export, E1)
     timeout-minutes: 60
     steps:
@@ -2342,7 +2797,9 @@ jobs:
   lookalike-controls:
     needs: [changes, wasm-modules]
     if: ${{ !cancelled() && needs.changes.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.wasm-modules.result) && ((github.repository == 'sagemathinc/sagebrush' || vars.CI_RUNNER != '') && needs.changes.outputs.long == 'true') }}
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (on GitHub's runners until the r18.10 runner image: this job failed its Q7 canary on r18.9, run 46456216150;
+    #  back to SB_CI_RUNNER, and into scripts/ci-runner-jobs.json, once it passes Q7 on the new image)
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
     # (each control rebuilds the site: about 21 min for all of them on a local 8-CPU run)
     timeout-minutes: 45
     steps:
@@ -2387,6 +2844,7 @@ jobs:
     needs:
       - changes
       - census
+      - records
       - node-tests
       - language-node
       - sprig
@@ -2405,12 +2863,11 @@ jobs:
       - modes
       - mpmath-suite
       - engine-rust
+      - engine-native
       - engine-nd-neon
       - wasm-modules
       - wasm-publish
       - engine-wasm
-      - engine-node
-      - engine-language
       - engine-modes
       - engine-cpython
       - engine-clippy
@@ -2420,13 +2877,15 @@ jobs:
       - examples-census
       - export-controls
       - lookalike-controls
-    runs-on: ${{ vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # (the summary of every selected job: a shell check of its needs' results, no checkout; on the merge queue's spot
+    #  runners, so a group doesn't wait for a GitHub-hosted slot just to report)
+    runs-on: ${{ github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER != '' && (github.event_name == 'merge_group' || (github.event_name == 'push' && github.ref == 'refs/heads/master')) && vars.SB_CI_RUNNER || github.repository == 'sagemathinc/sagebrush' && vars.SB_CI_RUNNER_PR != '' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && vars.SB_CI_RUNNER_PR || vars.CI_RUNNER || 'ubuntu-24.04' }}
     steps:
       - name: require every selected job to pass
         env:
           CHANGES: ${{ needs.changes.result }}
           RESULTS: >-
-            ${{ needs.changes.result }} ${{ needs.census.result }}
+            ${{ needs.changes.result }} ${{ needs.census.result }} ${{ needs.records.result }}
             ${{ needs.node-tests.result }}
             ${{ needs.language-node.result }}
             ${{ needs.sprig.result }}
@@ -2438,8 +2897,8 @@ jobs:
             ${{ needs.interrupt-matrix.result }}
             ${{ needs.conformance.result }} ${{ needs.modes.result }} ${{ needs.mpmath-suite.result }}
             ${{ needs.engine-rust.result }} ${{ needs.engine-nd-neon.result }} ${{ needs.wasm-modules.result }} ${{ needs.wasm-publish.result }} ${{ needs.engine-wasm.result }}
-            ${{ needs.engine-node.result }} ${{ needs.engine-language.result }}
             ${{ needs.engine-modes.result }}
+            ${{ needs.engine-native.result }}
             ${{ needs.engine-cpython.result }}
             ${{ needs.engine-clippy.result }} ${{ needs.engine-unsafe-sweep.result }}
             ${{ needs.examples.result }} ${{ needs.examples-census.result }}
@@ -2451,3 +2910,28 @@ jobs:
           case " $RESULTS " in
             *" failure "*|*" cancelled "*) exit 1 ;;
           esac
+
+  # (a failed nightly run, the schedule's long tier: one open "Nightly long tier is red" issue, labelled backlog, made or
+  # commented on with the failed jobs and the suites and tests their logs name: scripts/nightly-red.mjs.  The CI health
+  # ruling, Dec 1 2026: a flake moved to the long tier must still be seen.)
+  # (windows-smoke and size-base run outside ci's aggregate: a nightly run where only one of them fails is red too)
+  nightly-red:
+    needs: [ci, windows-smoke, size-base]
+    if: always() && github.repository == 'sagemathinc/sagebrush' && github.event_name == 'schedule' && (needs.ci.result == 'failure' || needs.windows-smoke.result == 'failure' || needs.size-base.result == 'failure')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: open or update the nightly-red issue (scripts/nightly-red.mjs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/nightly-red.mjs

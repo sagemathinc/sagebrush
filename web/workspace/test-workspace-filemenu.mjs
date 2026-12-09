@@ -79,7 +79,16 @@ try {
   await until(`!!${W} && !!document.querySelector("#filemenu [data-item=open]:not([disabled])")`, 60000);
   // the same items in the same order, on both pages
   const nbShape = await shape(NB), nbLabels = await labels(NB);
-  check(JSON.stringify(nbShape) === JSON.stringify(["new▸[newNotebook,newBoard,newFolder,fromExample]", "open", "examples", "recent▸[]", "upload", "-", "saveCopy", "rename", "download▸[.ipynb,.py,marimo (.py),with its files (.zip),with history (.sbreplay),Everything (.zip)…]", "print", "share", "-", "delete"]), "the notebook page's File menu: " + JSON.stringify(nbShape));
+  check(JSON.stringify(nbShape) === JSON.stringify(["new▸[newNotebook,newBoard,newFolder,fromExample]", "open", "examples", "recent▸[]", "upload", "-", "saveCopy", "rename", "download▸[.ipynb,.py,marimo (.py),with its files (.zip),with history (.sbreplay),Gradescope template…,Everything (.zip)…]", "print", "share", "-", "delete"]), "the notebook page's File menu: " + JSON.stringify(nbShape));
+  // (Download ▸ the script, named as the file the notebook's mode downloads: .R in an R notebook, .py again in Python)
+  const scriptLabel = async (mode) => {
+    await ev(`(sagebrush.notebook.setMode(${JSON.stringify(mode)}, false), document.querySelector("#filebtn").click(), 1)`);
+    const label = (await until(`document.querySelector('#filemenu [data-f="py"]')?.textContent !== undefined && !document.querySelector("#filemenu").hidden`, 5000), await sleep(50), await ev(`document.querySelector('#filemenu [data-f="py"]').textContent`));
+    await ev(`(document.querySelector("#filebtn").click(), 1)`);
+    return label;
+  };
+  const rLabel = await scriptLabel("r"), pyLabel = await scriptLabel("python");
+  check(rLabel === ".R" && pyLabel === ".py", `Download's script entry is named as its file: ${rLabel} in R, ${pyLabel} in Python`);
   await ev(`(() => { document.querySelector("#filebtn").click(); document.querySelector("#filemenu [data-group=new]").click(); return 1; })()`);
   check(await ev(`!document.querySelector("#filemenu").hidden && !document.querySelector("#filemenu [data-group=new]").nextElementSibling.hidden`), "New ▸ opens in place, the menu staying open");
   check(await ev(`document.querySelector("#filemenu [data-group=download]").nextElementSibling.getBoundingClientRect().height === 0`), "…a group not opened shows nothing");
@@ -247,6 +256,32 @@ try {
   await ev(closeGallery);
   await ev(UNSTUB);
   check(await ev(`!!document.querySelector("[data-sbb=menu] [data-sbb=mermaid]") && !!document.querySelector("[data-sbb=menu] [data-sbb=revert]")`), "Import Mermaid… and Revert are in the board's ⋯");
+  // Ctrl+O with Help open over the board: nothing opened behind it, Help still open; closed, Ctrl+O opens Open…
+  await ev(`(() => { document.querySelector("[data-sbb=help]").click(); return 1; })()`);
+  await until(`document.querySelector("[data-sbb=helpdlg]").open`, 3000);
+  await key("o");
+  await sleep(600);
+  check(await ev(`!document.querySelector(".sbfopen") && document.querySelector("[data-sbb=helpdlg]").open`), "the board page: Ctrl+O with Help open opens nothing behind it, Help still open");
+  await ev(`(() => { document.querySelector("[data-sbb=helpdlg]").close(); return 1; })()`);
+  await key("o");
+  check(await until(`!!document.querySelector(".sbfopen .sbfiles")`), "…Help closed, Ctrl+O opens Open…");
+  // (Open… itself open, a search typed: Ctrl+O leaves it, its search kept; Ctrl+Alt+N makes no notebook)
+  await until(`!!document.querySelector(".sbfopen .fsearch")`);
+  await ev(`(() => { const i = document.querySelector(".sbfopen .fsearch"); i.value = "pending search"; i.dispatchEvent(new Event("input", { bubbles: true })); window.__open1 = document.querySelector(".sbfopen"); return 1; })()`);
+  const href0 = await ev("location.href");
+  await key("o");
+  await key("n", { alt: true });
+  await sleep(800);
+  check(await ev(`document.querySelector(".sbfopen") === window.__open1 && document.querySelector(".sbfopen .fsearch")?.value === "pending search" && location.href === ${JSON.stringify(href0)}`), "…with Open… open, Ctrl+O leaves it as it is (its search kept) and Ctrl+Alt+N makes no notebook");
+  // (a key typed into Open…'s field is the field's: Ctrl+Alt+N there (AltGr+N, ń on a Polish keyboard) isn't stopped)
+  check(await ev(`(() => { const e = new KeyboardEvent("keydown", { key: "ń", code: "KeyN", ctrlKey: true, altKey: true, bubbles: true, cancelable: true }); document.querySelector(".sbfopen .fsearch").dispatchEvent(e); return !e.defaultPrevented; })()`), "…a Ctrl+Alt key typed into Open…'s field (AltGr+N, ń) is left to the field");
+  await ev(`(() => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); return 1; })()`);
+  await until(`!document.querySelector(".sbfopen")`);
+  // (Help open: the key's own default (the browser's Open) prevented too)
+  await ev(`(() => { document.querySelector("[data-sbb=help]").click(); return 1; })()`);
+  await until(`document.querySelector("[data-sbb=helpdlg]").open`, 3000);
+  check(await ev(`(() => { const e = new KeyboardEvent("keydown", { key: "o", ctrlKey: true, bubbles: true, cancelable: true }); document.dispatchEvent(e); return e.defaultPrevented; })()`), "…with Help open, Ctrl+O's own default (the browser's Open) is prevented");
+  await ev(`(() => { document.querySelector("[data-sbb=helpdlg]").close(); return 1; })()`);
   await ev(`(() => { document.querySelector("[data-sbb=filebtn]").click(); document.querySelector("[data-sbb=filemenu] [data-group=new]").click(); return 1; })()`);
   check(await ev(`document.querySelector("[data-sbb=filemenu] [data-group=download]").nextElementSibling.getBoundingClientRect().height === 0 && document.querySelector("[data-sbb=filemenu] [data-item=newBoard]").getBoundingClientRect().top > document.querySelector("[data-sbb=filemenu] [data-item=newNotebook]").getBoundingClientRect().bottom - 1`), "the board page: a group not opened shows nothing; an open group's items one per line");
   await shot("board-file-menu");
@@ -254,6 +289,9 @@ try {
   // (Download ▸ Everything (.zip)… on the board page: the Files sidebar's export, the sidebar shown)
   await ev(`(() => { window.__SB_EXPORT_TEST__ = { noPicker: true }; document.querySelector("[data-sbb=filebtn]").click(); document.querySelector("[data-sbb=filemenu] [data-group=download]").click(); document.querySelector("[data-sbb=filemenu] [data-sbb=allzip]")?.click(); return 1; })()`);
   check(await exportStarted(), "the board page's File ▸ Download ▸ Everything (.zip)…: the Storage panel, its export started");
+  await key("o");
+  await sleep(600);
+  check(await ev(`!document.querySelector(".sbfopen") && !!document.querySelector(".sbfprev")`), "…with the Storage panel open, Ctrl+O opens nothing behind it");
   await closeStorage();
   // Recent ▸ on the board page has the notebooks too
   await ev(`(() => { document.querySelector("[data-sbb=filebtn]").click(); document.querySelector("[data-sbb=filemenu] [data-group=recent]").click(); return 1; })()`);

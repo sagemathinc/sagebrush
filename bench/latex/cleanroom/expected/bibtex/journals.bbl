@@ -1,0 +1,104 @@
+\begin{thebibliography}{10}
+
+\bibitem{j-acmcs}
+Journal Test.
+\newblock Journal acmcs.
+\newblock {\em ACM Computing Surveys}, 2000.
+
+\bibitem{j-acta}
+Journal Test.
+\newblock Journal acta.
+\newblock {\em Acta Informatica}, 2000.
+
+\bibitem{j-cacm}
+Journal Test.
+\newblock Journal cacm.
+\newblock {\em Communications of the ACM}, 2000.
+
+\bibitem{j-ibmjrd}
+Journal Test.
+\newblock Journal ibmjrd.
+\newblock {\em IBM Journal of Research and Development}, 2000.
+
+\bibitem{j-ibmsj}
+Journal Test.
+\newblock Journal ibmsj.
+\newblock {\em IBM Systems Journal}, 2000.
+
+\bibitem{j-ieeese}
+Journal Test.
+\newblock Journal ieeese.
+\newblock {\em IEEE Transactions on Software Engineering}, 2000.
+
+\bibitem{j-ieeetc}
+Journal Test.
+\newblock Journal ieeetc.
+\newblock {\em IEEE Transactions on Computers}, 2000.
+
+\bibitem{j-ieeetcad}
+Journal Test.
+\newblock Journal ieeetcad.
+\newblock {\em IEEE Transactions on Computer-Aided Design of Integrated
+  Circuits}, 2000.
+
+\bibitem{j-ipl}
+Journal Test.
+\newblock Journal ipl.
+\newblock {\em Information Processing Letters}, 2000.
+
+\bibitem{j-jacm}
+Journal Test.
+\newblock Journal jacm.
+\newblock {\em Journal of the ACM}, 2000.
+
+\bibitem{j-jcss}
+Journal Test.
+\newblock Journal jcss.
+\newblock {\em Journal of Computer and System Sciences}, 2000.
+
+\bibitem{j-scp}
+Journal Test.
+\newblock Journal scp.
+\newblock {\em Science of Computer Programming}, 2000.
+
+\bibitem{j-sicomp}
+Journal Test.
+\newblock Journal sicomp.
+\newblock {\em SIAM Journal on Computing}, 2000.
+
+\bibitem{j-tcs}
+Journal Test.
+\newblock Journal tcs.
+\newblock {\em Theoretical Computer Science}, 2000.
+
+\bibitem{j-tocs}
+Journal Test.
+\newblock Journal tocs.
+\newblock {\em ACM Transactions on Computer Systems}, 2000.
+
+\bibitem{j-tods}
+Journal Test.
+\newblock Journal tods.
+\newblock {\em ACM Transactions on Database Systems}, 2000.
+
+\bibitem{j-tog}
+Journal Test.
+\newblock Journal tog.
+\newblock {\em ACM Transactions on Graphics}, 2000.
+
+\bibitem{j-toms}
+Journal Test.
+\newblock Journal toms.
+\newblock {\em ACM Transactions on Mathematical Software}, 2000.
+
+\bibitem{j-toois}
+Journal Test.
+\newblock Journal toois.
+\newblock {\em ACM Transactions on Office Information Systems}, 2000.
+
+\bibitem{j-toplas}
+Journal Test.
+\newblock Journal toplas.
+\newblock {\em ACM Transactions on Programming Languages and Systems}, 2000.
+
+\end{thebibliography}

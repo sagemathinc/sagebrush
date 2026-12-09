@@ -1,0 +1,29 @@
+name: cloud-guard
+# A required check (master's ruleset): the deploy environments (dev, prod) hand their secrets to any job on master that
+# names them, whatever workflow it is in.  So no workflow but the cloud's own (cloud-*.yml, which CODEOWNERS gives
+# William) may name a deploy environment or secret, and every script a secret-holding step of theirs runs, with its
+# imports, is in CODEOWNERS (web/cloud/deploy/check-workflow.mjs).  This workflow is itself a cloud-*.yml.
+on:
+  pull_request:
+  merge_group:
+    types: [checks_requested]
+
+permissions: {}
+
+jobs:
+  environments:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.21.0"
+      - name: no other workflow names a deploy environment or secret
+        run: node web/cloud/deploy/check-workflow.mjs --guard
+      - name: the cloud workflows' rules, and every script their secrets reach owned
+        run: node web/cloud/deploy/check-workflow.mjs

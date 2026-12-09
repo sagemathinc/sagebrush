@@ -71,6 +71,7 @@ import { unbox } from "./runtime/object";
 import { bundleMetadata } from "./runtime/index";
 import { checkParams, type LiveAnswer, type LiveOp, type LiveParams } from "./live-data";
 import { consumeCtrlC, INTR_GRADING } from "./runtime/interrupt";
+import { listingEpoch } from "./runtime/listing-epoch";
 import { DISPLAY_ENVELOPE, displayCost } from "./output-cost";
 import { startLimits, type LimitsText } from "./limits";
 import { modeOfFlags } from "./modes";
@@ -581,6 +582,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
     }
     if (m.code === undefined && m.interact === undefined) Atomics.and(R.INTR, 0, ~1); // (anything else: as before)
     current = id;
+    // (a new run: the import search lists its folders again, as the page may have changed them meanwhile)
+    listingEpoch.n++;
     target = null;
     used.item = 0;
     used.cut = false;
@@ -713,7 +716,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        ok = run(ipythonSyntax(code) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
+        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");

@@ -17,7 +17,11 @@ import { verifyStrict } from "./ed25519.mjs";
 
 export const AUDIENCES = Object.freeze(["https://sagebrush.space", "https://dev.sagebrush.space"]);
 
-/** Each type and the one signer kind it accepts (§1.3's table). */
+/**
+ * Each type and the signer kinds it accepts (§1.3's table). "bound" is a channel-sign key a device's "bind" chain entry
+ * vouches for (device-binding-and-browser-channel-d1.md §2): it signs browser-session records only. A bind entry is a
+ * device-chain entry, signed by a device, so a bound key never binds another (one level only).
+ */
 export const TYPES = Object.freeze({
   "sb.device-chain.v1": ["device", "recovery"],
   "sb.host-cert.v1": ["device"],
@@ -27,7 +31,7 @@ export const TYPES = Object.freeze({
   "sb.revocation.v1": ["device"],
   "sb.approval.v1": ["device"],
   "sb.sealed-package.v1": ["device"],
-  "sb.browser-session.v1": ["device"],
+  "sb.browser-session.v1": ["device", "bound"],
   "sb.audit-event.v1": ["host"],
   "sb.audit-checkpoint.v1": ["host"],
   "sb.audit-continuity.v1": ["host"],
@@ -39,9 +43,14 @@ export const TYPES = Object.freeze({
   "sb.execution-lease.v1": ["lease"],
   "sb.agent-message.v1": ["device"],
   "sb.agent-reply.v1": ["host"],
+  "sb.host-candidates.v1": ["host"],
+  "sb.host-message.v1": ["host"],
+  "sb.fleet-head.v1": ["service"],
+  "sb.repo-key.v1": ["device"],
+  "sb.repo-offer.v1": ["host"],
 });
 
-const KINDS = new Set(["device", "host", "recovery", "service", "lease"]);
+const KINDS = new Set(["device", "host", "recovery", "service", "lease", "bound"]);
 const exactKeys = (o, keys) =>
   o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length === keys.length && keys.every((k) => Object.hasOwn(o, k));
 

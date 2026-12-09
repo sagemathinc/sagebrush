@@ -1,14 +1,19 @@
 // Where the fleet pages get their data (design: agent-autonomous-pages-fleet r2.1 §2, §3): the service's read routes
-// with the person's own session, or, on a loopback test page that asks for it, a fixture service. Read only: nothing
-// here writes, signs or verifies; the page verifies every signed object itself (page.ts, through the verifier).
+// with the person's own session, or, on a loopback test page that asks for it, a fixture service. Nothing here signs or
+// verifies; the page verifies every signed object itself (page.ts, through the verifier). Its one write is posting an
+// entry the desktop app signed, after the page verified it and the person confirmed (the verifier's checkEntry, fleet-key flows d1).
 //
 // The mock gate (§3, §4's truth table): the fixtures are served only to a loopback page (localhost or 127.0.0.1) whose
 // address carries ?fixtures=1. Anywhere else the flag is ignored and the page reads the service. The fixtures come
 // from the test's own server (fixtures.json next to the page), never from the page's bundle.
 
 /** One host as the service lists it: its certificate, revocation and latest ack as exact signed text (or null), and
- *  grant_gen, the highest generation the service accepted (unverified: the grants themselves come from grantsPage). */
-export type HostRow = Readonly<{ host: string; cert: string; revocation: string | null; grant_gen: number | null; ack: string | null }>;
+ *  grant_gen, the highest generation the service accepted (unverified: the grants themselves come from grantsPage).
+ *  revoked: the service's own unsigned view that the pairing is revoked by any path, the host's own stop included
+ *  (false from a service that doesn't send it). stopped_ms: when the host revoked itself (its own stop's receipt), and
+ *  expired_ms: when the liveness expiry revoked it; each null when not (or not sent). All three unsigned: they can only
+ *  show a host as gone, never vouch for one. */
+export type HostRow = Readonly<{ host: string; cert: string; revocation: string | null; grant_gen: number | null; ack: string | null; revoked: boolean; stopped_ms: number | null; expired_ms: number | null }>;
 /** A page of a host's accepted grants in generation order (gen below `before`, ending at the highest): their exact
  *  texts, and the host's head generation. */
 export type GrantsPage = Readonly<{ grants: readonly string[]; head: number }>;
@@ -31,15 +36,35 @@ export interface Source {
   ops(host: string): Promise<OpRow[] | null>;
   /** The clock the page reads lifetimes and ages by. */
   now(): number;
+  /** The audience this page's fleet objects name: the site's own origin (fixtures: their `aud`). */
+  audience(): Promise<string>;
+  /** The person's session: their account, when they last re-authenticated (null: never), and the freshness window. */
+  session(): Promise<Session>;
+  /** Post one device-chain entry, its exact bytes, for the account and login the person confirmed: the service writes
+   *  it only if the session it resolves for this very request is that account at that re-authentication (refused
+   *  otherwise). The seq it took, or a ServiceError. */
+  postEntry(bytes: Uint8Array, expect: Expect): Promise<{ seq: number }>;
 }
 
 /** The service refused or failed: its reason code (§5.4), or "unavailable" when it didn't answer in its shape. */
+/** What the person confirmed an entry for: the account and the login (its reauth_ms) the page showed. */
+export type Expect = Readonly<{ account: string; reauthMs: number }>;
+/** The headers that carry it to the service, which compares them with the session it resolves for the same request. */
+export const EXPECT_HEADERS = { account: "x-fleet-expect-account", reauth: "x-fleet-expect-reauth-ms" } as const;
+export type Session = Readonly<{ account: string; reauthMs: number | null; nowMs: number; freshMs: number }>;
+const sessionOf = (v: unknown): Session | null => {
+  const ms = (x: unknown) => typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
+  if (!isRec(v) || !str(v.account) || !(v.reauth_ms === null || ms(v.reauth_ms)) || !ms(v.now_ms) || !ms(v.fresh_ms)) return null;
+  return { account: v.account as string, reauthMs: v.reauth_ms as number | null, nowMs: v.now_ms as number, freshMs: v.fresh_ms as number };
+};
+
 export class ServiceError extends Error {
   constructor(readonly code: string, readonly status: number) { super(code); }
 }
 
 export const ROUTES = {
   fleet: "/api/fleet/v1/fleet",
+  session: "/api/fleet/v1/session",
   chain: "/api/fleet/v1/chain",
   hosts: "/api/fleet/v1/hosts",
   grants: (host: string, before: number | null) => `/api/fleet/v1/hosts/${encodeURIComponent(host)}/grants` + (before === null ? "" : `?before=${before}`),
@@ -53,7 +78,7 @@ export const ROUTES = {
  * is FLEET_HOSTS_BYTES (reads r4); /fleet, /state and
  * /ops get caps of their own, well above what their shapes need.
  */
-export const CAPS = { fleet: 4096, chain: 1_048_576, hosts: 1_048_576, grants: 2_000_066, state: 262_144, ops: 65_536, fixtures: 8_388_608 } as const;
+export const CAPS = { fleet: 4096, chain: 1_048_576, hosts: 1_048_576, grants: 2_000_066, state: 262_144, ops: 65_536, fixtures: 8_388_608, posted: 4096, session: 4096 } as const;
 /** At most this many hosts in a fleet, grants in a page and ops in a list (reads r4): more is refused, never cut. */
 export const HOSTS_MAX = 64, GRANTS_MAX = 16, OPS_MAX = 64;
 
@@ -71,12 +96,14 @@ export function sourceKind(url: URL): "service" | "fixtures" {
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-async function get(f: Fetch, path: string, cap: number): Promise<{ status: number; bytes: Uint8Array }> {
+async function get(f: Fetch, path: string, cap: number, post?: Uint8Array, expect?: Expect): Promise<{ status: number; bytes: Uint8Array }> {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), READ_MS);
   let r: Response;
   try {
-    r = await f(path, { method: "GET", credentials: "same-origin", cache: "no-store", redirect: "error", signal: ac.signal, headers: { accept: "application/json" } });
+    r = await f(path, post
+      ? { method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error", signal: ac.signal, headers: { accept: "application/json", "content-type": "application/json", [EXPECT_HEADERS.account]: expect!.account, [EXPECT_HEADERS.reauth]: String(expect!.reauthMs) }, body: post as BodyInit }
+      : { method: "GET", credentials: "same-origin", cache: "no-store", redirect: "error", signal: ac.signal, headers: { accept: "application/json" } });
   } catch {
     clearTimeout(t);
     throw new ServiceError("unavailable", 0);
@@ -124,8 +151,11 @@ function hostsOf(v: unknown): HostRow[] | null {
   if (v.hosts.length > HOSTS_MAX) throw new ServiceError("limit", 200);
   const rows = v.hosts;
   const gen = (v: unknown) => v === null || (typeof v === "number" && Number.isSafeInteger(v) && v > 0);
-  if (!rows.every((h) => isRec(h) && str(h.host) && str(h.cert) && strOrNull(h.revocation) && gen(h.grant_gen) && strOrNull(h.ack))) return null;
-  return rows.map((h: any) => ({ host: h.host, cert: h.cert, revocation: h.revocation, grant_gen: h.grant_gen, ack: h.ack }));
+  const ms = (v: unknown) => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
+  if (!rows.every((h) => isRec(h) && str(h.host) && str(h.cert) && strOrNull(h.revocation) && gen(h.grant_gen) && strOrNull(h.ack) && (h.revoked === undefined || typeof h.revoked === "boolean")
+    && (h.self_revocation == null || (isRec(h.self_revocation) && ms(h.self_revocation.at_ms))) && (h.expired_ms == null || ms(h.expired_ms)))) return null;
+  return rows.map((h: any) => ({ host: h.host, cert: h.cert, revocation: h.revocation, grant_gen: h.grant_gen, ack: h.ack, revoked: h.revoked === true,
+    stopped_ms: h.self_revocation?.at_ms ?? null, expired_ms: h.expired_ms ?? null }));
 }
 /** A grants page in its agreed shape (at most 16 grants), or null. */
 function grantsOf(v: unknown): GrantsPage | null {
@@ -191,6 +221,21 @@ export function serviceSource(readPage: (bytes: Uint8Array, after: number) => Ch
       return isRec(v) ? opsOf(v.ops) : null;
     },
     now: () => Date.now(),
+    audience: async () => location.origin,
+    async session() {
+      const r = await get(f, ROUTES.session, CAPS.session);
+      if (r.status !== 200) throw refusal(r.status, r.bytes);
+      const s = sessionOf(json(r.bytes));
+      if (!s) throw new ServiceError("unavailable", r.status);
+      return s;
+    },
+    async postEntry(bytes, expect) {
+      const r = await get(f, ROUTES.chain, CAPS.posted, bytes, expect);
+      if (r.status !== 200) throw refusal(r.status, r.bytes);
+      const v = json(r.bytes);
+      if (!isRec(v) || !(typeof v.seq === "number" && Number.isSafeInteger(v.seq) && v.seq >= 0)) throw new ServiceError("unavailable", r.status);
+      return { seq: v.seq };
+    },
   };
 }
 
@@ -212,13 +257,16 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
     if (typeof v.now_ms === "number") { now = v.now_ms; if (v.clock === "advancing") { const t0 = Date.now(), at = v.now_ms; clockFn = () => at + (Date.now() - t0); } }
     return v;
   })());
+  // (a loopback test counts the reads each kind of request makes: window.__fleetReads)
+  const count = (k: string) => { const w = window as unknown as { __fleetReads?: Record<string, number> }; const r = (w.__fleetReads ??= {}); r[k] = (r[k] ?? 0) + 1; };
   return {
     kind: "fixtures",
-    async fleet() { const v = await load(); return str(v.fleet) && str(v.aud) ? { fleet: v.fleet, aud: v.aud } : null; },
-    async chain() { const v = await load(); return Array.isArray(v.chain) ? v.chain.filter(str) : []; },
-    async hosts() { const rows = hostsOf(await load()); if (!rows) throw new ServiceError("unavailable", 200); return rows; },
+    async fleet() { count("fleet"); const v = await load(); return str(v.fleet) && str(v.aud) ? { fleet: v.fleet, aud: v.aud } : null; },
+    async chain() { count("chain"); const v = await load(); return Array.isArray(v.chain) ? v.chain.filter(str) : []; },
+    async hosts() { count("hosts"); const rows = hostsOf(await load()); if (!rows) throw new ServiceError("unavailable", 200); return rows; },
     // (the mock only: it reads each grant's gen to page as the service does; the page verifies them all the same)
     async grantsPage(host, before) {
+      count("grants");
       const v = await load();
       const all: string[] = isRec(v.grants) && Array.isArray(v.grants[host]) ? v.grants[host].filter(str) : [];
       const genOf = (g: string) => { try { return Number(JSON.parse(g)?.body?.gen) || 0; } catch { return 0; } };
@@ -227,5 +275,40 @@ export function fixtureSource(f: Fetch = (i, o) => fetch(i, o)): Source {
     async state(host) { const v = await load(); return isRec(v.state) && Object.hasOwn(v.state, host) ? v.state[host] : null; },
     async ops(host) { const v = await load(); return isRec(v.ops) && Object.hasOwn(v.ops, host) ? opsOf(v.ops[host]) : null; },
     now: () => (clockFn ? clockFn() : now > 0 ? now : Date.now()),
+    async audience() { const v = await load(); return str(v.aud) ? v.aud : ""; },
+    // (a loopback test may change the session meanwhile (window.__fleetSession), refuse its read
+    //  (__fleetSessionError, a status and code) or delay it before it is answered (__fleetSessionDelay, ms; the answer's
+    //  now_ms is then the service's clock after the delay))
+    async session() {
+      count("session");
+      const w = window as unknown as { __fleetSession?: unknown; __fleetSessionError?: { status: number; code: string }; __fleetSessionDelay?: number };
+      if (w.__fleetSessionDelay) await new Promise((r) => setTimeout(r, w.__fleetSessionDelay));
+      if (w.__fleetSessionError) throw new ServiceError(w.__fleetSessionError.code, w.__fleetSessionError.status);
+      const v = await load();
+      const s = sessionOf(w.__fleetSession ?? v.session ?? { account: "fixture-account", reauth_ms: v.now_ms, now_ms: v.now_ms, fresh_ms: 300_000 });
+      if (!s) throw new ServiceError("unavailable", 200);
+      return s;
+    },
+    // (the fixtures take a post only to show what the page sent: window.__fleetPosted, on the loopback test page)
+    async postEntry(bytes, expect) {
+      const w = window as unknown as { __fleetPosted?: Uint8Array[]; __fleetPostedFor?: Expect[]; __fleetPostAnswer?: { status: number; body: unknown } };
+      (w.__fleetPosted ??= []).push(bytes.slice());
+      (w.__fleetPostedFor ??= []).push({ ...expect });
+      // (the fixture service appends at the end of its chain: the entry number it answers is the chain's length)
+      count("post");
+      // (as the service does (#2831): the account and login the post names must be the posting session's, else 409)
+      const v = await load();
+      const now = sessionOf((window as unknown as { __fleetSession?: unknown }).__fleetSession ?? v.session ?? { account: "fixture-account", reauth_ms: v.now_ms, now_ms: v.now_ms, fresh_ms: 300_000 });
+      const moved = !now || now.account !== expect.account || now.reauthMs !== expect.reauthMs;
+      const a = w.__fleetPostAnswer ?? (moved ? { status: 409, body: { error: "session_changed" } } : { status: 200, body: { seq: Array.isArray(v.chain) ? v.chain.length : 0 } });
+      if (a.status !== 200) throw refusal(a.status, new TextEncoder().encode(JSON.stringify(a.body)));
+      // (an entry it takes is appended, as the service does: a genesis starts the fleet)
+      if (!w.__fleetPostAnswer) {
+        const text = new TextDecoder().decode(bytes);
+        v.chain = [...(Array.isArray(v.chain) ? v.chain : []), text];
+        if (!str(v.fleet)) { try { v.fleet = JSON.parse(text).body.fleet; } catch { /* (not ours to judge here) */ } }
+      }
+      return a.body as { seq: number };
+    },
   };
 }

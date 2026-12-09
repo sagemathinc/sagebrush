@@ -1,0 +1,67 @@
+{
+ "engine/arith/tests/smith_estimate.rs :: corpus :: for row in rows.iter_mut().take(kk.min(cap)) { #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the corpus's rows scaled by a prime, all n rows only for the k = n family (a corpus shape, not a cap)"
+ },
+ "engine/arith/tests/smith_estimate.rs :: corpus :: let cap = if fam == \"kfull\" { n } else { n.saturating_sub(1) }; #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the corpus's rows scaled by a prime, all n rows only for the k = n family (a corpus shape, not a cap)"
+ },
+ "engine/arith/tests/smith_estimate.rs :: measure :: uv_bits: f.u.max_bits().max(f.v.max_bits()), #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the transforms' largest entry in bits, reported against delta (not a cap)"
+ },
+ "engine/arith/tests/smith_estimate.rs :: the_estimate_is_fitted_and_scores_within_its_ceilings :: \"    k={b}: {} rows, stage 2 k {:.2}; V_2^-1 in delta's limbs: run {run:.2}, model {model:.2} (capped by the bound on {capped}); attempts max {}; U, V entries over delta's bits (64 at least): median {:.2}, max {:.2}\", #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the work estimate's evidence by k band and the worst ratios, printed (a report, not a cap)"
+ },
+ "engine/arith/tests/smith_estimate.rs :: the_estimate_is_fitted_and_scores_within_its_ceilings :: \"    route 3, {name}: {} rows, stage 1 {:.2}, stage 2 {:.2} (max {:.2})\", #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the estimate test's report: the worst ratio printed (max is a fold, not a cap); refuses nothing"
+ },
+ "engine/arith/tests/smith_estimate.rs :: the_estimate_is_fitted_and_scores_within_its_ceilings :: \"{set} seed {seed}: stage 1 on route 2 rows: k^ >= 2 ({} rows) p90 {:.2}; k hidden, k^ < 2 ({} rows) p90 {:.2}, max {:.2}\", #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the work estimate's evidence by k band and the worst ratios, printed (a report, not a cap)"
+ },
+ "engine/arith/tests/smith_estimate.rs :: the_estimate_is_fitted_and_scores_within_its_ceilings :: hidden.iter().cloned().fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the work estimate's evidence by k band and the worst ratios, printed (a report, not a cap)"
+ },
+ "engine/arith/tests/smith_estimate.rs :: the_estimate_is_fitted_and_scores_within_its_ceilings :: let k_op_max = shown.iter().cloned().fold(0.0, f64::max); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the work estimate's scores against their ceilings (k's p90 and its maximum, printed), and the route threshold K_MAX; not caps"
+ },
+ "engine/arith/tests/smith_estimate.rs :: the_estimate_is_fitted_and_scores_within_its_ceilings :: let kmax = r2.iter().map(|r| r.k).max().unwrap_or(0); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the work estimate's scores against their ceilings (k's p90 regression bounds) and the route threshold K_MAX; not caps"
+ },
+ "engine/arith/tests/smith_estimate.rs :: the_estimate_is_fitted_and_scores_within_its_ceilings :: out.iter().cloned().fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "test code: the work estimate's evidence by k band and the worst ratios, printed (a report, not a cap)"
+ },
+ "engine/arith/tests/smith_estimate.rs :: the_estimate_is_fitted_and_scores_within_its_ceilings :: println!(\"{set} seed {seed}: rows {} (route 3 {}), k: stage 1 per op {k_op:.2} (max {k_op_max:.2}), route 1 stage 1 {k1s1:.2} stage 2 {k1s2:.2}, route 2 stage 2 {k2s2:.2} (k <= {kmax}), beside {kb:.2}, route 3 stage 2 {k3s2:.2}\", rows.len(), rows.len() - routed.len()); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the estimate test's report: the worst ratio printed (max is a fold, not a cap); refuses nothing"
+ },
+ "engine/arith/tests/smith_estimate.rs :: the_estimate_is_fitted_and_scores_within_its_ceilings :: println!(\"{set} seed {seed}: {} singular square runs had a stage 1 estimate (route 1's; worst ratio {:.1})\", surprised.len(), surprised.iter().cloned().fold(0.0, f64::max)); #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the estimate test's report: the worst ratio printed (max is a fold, not a cap); refuses nothing"
+ },
+ "engine/arith/tests/smith_estimate.rs :: the_estimate_is_fitted_and_scores_within_its_ceilings :: rs.iter().map(|r| sym(r.actual, r.stage2.unwrap())).fold(0.0, f64::max) #0": {
+  "class": "none",
+  "owner": "engine arithmetic (exact linear algebra)",
+  "reason": "the estimate test's report: the worst ratio printed (max is a fold, not a cap); refuses nothing"
+ }
+}

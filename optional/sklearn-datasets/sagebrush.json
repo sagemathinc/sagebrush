@@ -1,0 +1,28 @@
+{
+  "name": "@sagebrush/sklearn-datasets",
+  "version": "0.1.0",
+  "kind": "optional",
+  "sagebrush": ">=0.10.0",
+  "modes": [
+    "python"
+  ],
+  "python": {
+    "root": "py",
+    "modules": [
+      "sklearn_datasets",
+      "sklearn_datasets.breast_cancer",
+      "sklearn_datasets.digits",
+      "sklearn_datasets.iris",
+      "sklearn_datasets.wine"
+    ]
+  },
+  "requires": [],
+  "private_prefix": "_skd_",
+  "files": {
+    "py/sklearn_datasets/__init__.py": "d3f6bbb53690b771055c02eb78a4698cecd96bd7f2ca10573f2e119cb97ee7b5",
+    "py/sklearn_datasets/breast_cancer.py": "9ecd881730df8529c6232f24b6ddd41f4fc72ed75922e7dc99cda9e5dd97f340",
+    "py/sklearn_datasets/digits.py": "249d30ca187b309704d01b9725117c02f5bce56858bf57a89c4f771ea20909e7",
+    "py/sklearn_datasets/iris.py": "c7c15aa8bea6f62e5c3fd88dcb40e54b3299554ac695f38432f5c082695fcadf",
+    "py/sklearn_datasets/wine.py": "26f4fee1c26e8c89feac7e32331f8d5c9d933c9d10682c6a83e1af466c798917"
+  }
+}

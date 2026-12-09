@@ -1,0 +1,511 @@
+{
+  "format": 1,
+  "cases": [
+    {
+      "id": "linalg-inverse",
+      "family": "linalg",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/linalg.html#finding-the-inverse",
+      "setup": "import numpy as np\nfrom scipy import linalg\nA = np.array([[1, 3, 5], [2, 5, 1], [2, 3, 8]])",
+      "expression": "linalg.inv(A)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "linalg-solve",
+      "family": "linalg",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/linalg.html#solving-a-linear-system",
+      "setup": "import numpy as np\nfrom scipy import linalg\nA = np.array([[1, 2], [3, 4]])\nb = np.array([[5], [6]])",
+      "expression": "linalg.solve(A, b)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "linalg-determinant",
+      "family": "linalg",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/linalg.html#finding-the-determinant",
+      "setup": "import numpy as np\nfrom scipy import linalg\n",
+      "expression": "linalg.det(np.array([[1, 2], [3, 4]]))",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "linalg-norms",
+      "family": "linalg",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/linalg.html#computing-norms",
+      "setup": "import numpy as np\nfrom scipy import linalg\nA = np.array([[1, 2], [3, 4]])",
+      "expression": "(linalg.norm(A), linalg.norm(A, 'fro'), linalg.norm(A, 1), linalg.norm(A, -1), linalg.norm(A, np.inf))",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "linalg-eigen",
+      "family": "linalg",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/linalg.html#eigenvalues-and-eigenvectors",
+      "setup": "import numpy as np\nfrom scipy import linalg\nA = np.array([[1, 2], [3, 4]])\nvalues, vectors = linalg.eig(A)",
+      "expression": "{'eigenvalues': np.sort_complex(values), 'vector_norms': np.sum(abs(vectors)**2, axis=0), 'residual': abs(A @ vectors - vectors * values).max()}",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "linalg-svd",
+      "family": "linalg",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/linalg.html#singular-value-decomposition",
+      "setup": "import numpy as np\nfrom scipy import linalg\nA = np.array([[1, 2, 3], [4, 5, 6]])\nU, s, Vh = linalg.svd(A)",
+      "expression": "{'singular_values': s, 'reconstructed': U @ linalg.diagsvd(s, *A.shape) @ Vh}",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "linalg-overwrite",
+      "family": "linalg",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/linalg.html#overwrite-arguments",
+      "setup": "import numpy as np\nfrom scipy import linalg\nA = np.array([[2, 1], [0, 1]], dtype=np.float64, order='F')\ninverse = linalg.inv(A, overwrite_a=True)",
+      "expression": "(A, inverse, np.shares_memory(A, inverse))",
+      "tolerance": {
+        "rtol": 0,
+        "atol": 0
+      }
+    },
+    {
+      "id": "optimize-nelder-mead",
+      "family": "optimize",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/optimize.html#nelder-mead-simplex-algorithm-method-nelder-mead",
+      "setup": "import numpy as np\nfrom scipy.optimize import minimize\ndef rosen(x):\n    return sum(100.0*(x[1:]-x[:-1]**2.0)**2.0 + (1-x[:-1])**2.0)\nx0 = np.array([1.3, 0.7, 0.8, 1.9, 1.2])\nres = minimize(rosen, x0, method='nelder-mead', options={'xatol': 1e-8})",
+      "expression": "{'x': res.x, 'fun': float(res.fun), 'success': res.success}",
+      "tolerance": {
+        "rtol": 1e-07,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "optimize-bfgs",
+      "family": "optimize",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/optimize.html#broyden-fletcher-goldfarb-shanno-algorithm-method-bfgs",
+      "setup": "import numpy as np\nfrom scipy.optimize import minimize\ndef rosen(x):\n    return sum(100.0*(x[1:]-x[:-1]**2.0)**2.0 + (1-x[:-1])**2.0)\nx0 = np.array([1.3, 0.7, 0.8, 1.9, 1.2])\ndef rosen_der(x):\n    xm = x[1:-1]\n    xm_m1 = x[:-2]\n    xm_p1 = x[2:]\n    der = np.zeros_like(x)\n    der[1:-1] = 200*(xm-xm_m1**2) - 400*(xm_p1 - xm**2)*xm - 2*(1-xm)\n    der[0] = -400*x[0]*(x[1]-x[0]**2) - 2*(1-x[0])\n    der[-1] = 200*(x[-1]-x[-2]**2)\n    return der\nres = minimize(rosen, x0, method='BFGS', jac=rosen_der)",
+      "expression": "{'x': res.x, 'fun': float(res.fun), 'success': res.success}",
+      "tolerance": {
+        "rtol": 1e-07,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "optimize-brent",
+      "family": "optimize",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/optimize.html#unconstrained-minimization-method-brent",
+      "setup": "from scipy.optimize import minimize_scalar\nres = minimize_scalar(lambda x: (x - 2)*(x + 1)**2, method='brent')",
+      "expression": "(float(res.x), float(res.fun), res.success)",
+      "tolerance": {
+        "rtol": 1e-07,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "optimize-bounded",
+      "family": "optimize",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/optimize.html#bounded-minimization-method-bounded",
+      "setup": "from scipy.optimize import minimize_scalar\nfrom scipy.special import j1\nres = minimize_scalar(j1, bounds=(4, 7), method='bounded')",
+      "expression": "(float(res.x), float(res.fun), res.success)",
+      "tolerance": {
+        "rtol": 1e-07,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "optimize-root",
+      "family": "optimize",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/optimize.html#sets-of-equations",
+      "setup": "import numpy as np\nfrom scipy.optimize import root\nres = root(lambda x: x + 2*np.cos(x), 0.3)",
+      "expression": "(res.x, res.fun, res.success)",
+      "tolerance": {
+        "rtol": 1e-09,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "optimize-linprog-infeasible",
+      "family": "optimize",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/optimize.html#linear-programming-example",
+      "setup": "import numpy as np\nfrom scipy.optimize import linprog\nc = [-29., -45., 0., 0.]\nA_ub = [[1., -1., -3., 0.], [-2., 3., 7., -3.]]\nb_ub = [5., -10.]\nA_eq = [[2., 8., 1., 0.], [4., 4., 0., 1.]]\nb_eq = [60., 60.]\nres = linprog(c, A_ub, b_ub, A_eq, b_eq, bounds=[(0, None), (0, 5), (-np.inf, 0.5), (-3., None)])",
+      "expression": "(res.success, res.status, res.x)",
+      "tolerance": {
+        "rtol": 1e-09,
+        "atol": 1e-09
+      }
+    },
+    {
+      "id": "optimize-linprog-feasible",
+      "family": "optimize",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/optimize.html#linear-programming-example",
+      "setup": "import numpy as np\nfrom scipy.optimize import linprog\nc = [-29., -45., 0., 0.]\nA_ub = [[1., -1., -3., 0.], [-2., 3., 7., -3.]]\nb_ub = [5., -10.]\nA_eq = [[2., 8., 1., 0.], [4., 4., 0., 1.]]\nb_eq = [60., 60.]\nres = linprog(c, A_ub, b_ub, A_eq, b_eq, bounds=[(0, None), (0, 6), (-np.inf, 0.5), (-3., None)])",
+      "expression": "(res.success, res.status, res.x, float(res.fun))",
+      "tolerance": {
+        "rtol": 1e-09,
+        "atol": 1e-09
+      }
+    },
+    {
+      "id": "optimize-assignment",
+      "family": "optimize",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/optimize.html#linear-sum-assignment-problem-example",
+      "setup": "import numpy as np\nfrom scipy.optimize import linear_sum_assignment\ncost = np.array([[43.5, 45.5, 43.4, 46.5, 46.3],\n                 [47.1, 42.1, 39.1, 44.1, 47.8],\n                 [48.4, 49.6, 42.1, 44.5, 50.4],\n                 [38.2, 36.8, 43.2, 41.2, 37.2]])\nrows, cols = linear_sum_assignment(cost)",
+      "expression": "(rows, cols, cost[rows, cols].sum())",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "integrate-quad-bessel",
+      "family": "integrate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/integrate.html#general-integration-quad",
+      "setup": "import numpy as np\nfrom scipy.integrate import quad\nfrom scipy.special import jv",
+      "expression": "quad(lambda x: jv(2.5, x), 0, 4.5)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "integrate-quad-args",
+      "family": "integrate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/integrate.html#general-integration-quad",
+      "setup": "import numpy as np\nfrom scipy.integrate import quad\n",
+      "expression": "quad(lambda x, a, b: a*x**2 + b, 0, 1, args=(2, 1))",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "integrate-gaussian-infinite",
+      "family": "integrate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/integrate.html#general-integration-quad",
+      "setup": "import numpy as np\nfrom scipy.integrate import quad\ndef gaussian(x):\n    return np.exp(-x**2)\n",
+      "expression": "quad(gaussian, -np.inf, np.inf)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "integrate-gaussian-wide",
+      "family": "integrate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/integrate.html#general-integration-quad",
+      "setup": "import numpy as np\nfrom scipy.integrate import quad\ndef gaussian(x):\n    return np.exp(-x**2)\n",
+      "expression": "quad(gaussian, -10000, 10000)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 0
+      }
+    },
+    {
+      "id": "integrate-dblquad-triangle",
+      "family": "integrate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/integrate.html#general-multiple-integration-dblquad-tplquad-nquad",
+      "setup": "from scipy.integrate import dblquad",
+      "expression": "dblquad(lambda x, y: x*y, 0, 0.5, lambda x: 0, lambda x: 1-2*x)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "integrate-nquad-triangle",
+      "family": "integrate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/integrate.html#general-multiple-integration-dblquad-tplquad-nquad",
+      "setup": "from scipy.integrate import nquad\ndef bounds_y():\n    return [0, 0.5]\ndef bounds_x(y):\n    return [0, 1-2*y]",
+      "expression": "nquad(lambda x, y: x*y, [bounds_x, bounds_y])",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "integrate-simpson-nonuniform",
+      "family": "integrate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/integrate.html#integrating-using-samples",
+      "setup": "import numpy as np\nfrom scipy.integrate import simpson\nx = np.array([1, 3, 4])",
+      "expression": "(simpson(x**2, x=x), simpson(x**3, x=x))",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "integrate-airy-rk45",
+      "family": "integrate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/integrate.html#ordinary-differential-equations-solve-ivp",
+      "setup": "import numpy as np\nfrom scipy.integrate import solve_ivp\nfrom scipy.special import gamma\ny0 = [-1 / 3**(1/3) / gamma(1/3), 1 / 3**(2/3) / gamma(2/3)]\ndef func(t, y):\n    return [t*y[1], y[0]]\nsol = solve_ivp(func, [0, 4], y0, t_eval=np.linspace(0, 4, 5))",
+      "expression": "(sol.t, sol.y, sol.success)",
+      "tolerance": {
+        "rtol": 1e-08,
+        "atol": 1e-10
+      }
+    },
+    {
+      "id": "integrate-airy-rk45-integer-t-eval",
+      "family": "integrate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/integrate.html#ordinary-differential-equations-solve-ivp",
+      "setup": "import numpy as np\nfrom scipy.integrate import solve_ivp\nfrom scipy.special import gamma\ny0 = [-1 / 3**(1/3) / gamma(1/3), 1 / 3**(2/3) / gamma(2/3)]\ndef func(t, y):\n    return [t*y[1], y[0]]\nsol = solve_ivp(func, [0, 4], y0, t_eval=[0, 1, 2, 3, 4])",
+      "expression": "(sol.t, sol.y, sol.success)",
+      "tolerance": {
+        "rtol": 1e-08,
+        "atol": 1e-10
+      }
+    },
+    {
+      "id": "integrate-airy-radau",
+      "family": "integrate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/integrate.html#ordinary-differential-equations-solve-ivp",
+      "setup": "import numpy as np\nfrom scipy.integrate import solve_ivp\nfrom scipy.special import gamma\ny0 = [-1 / 3**(1/3) / gamma(1/3), 1 / 3**(2/3) / gamma(2/3)]\ndef func(t, y):\n    return [t*y[1], y[0]]\nsol = solve_ivp(func, [0, 4], y0, t_eval=np.linspace(0, 4, 5), method='Radau', jac=lambda t, y: [[0, t], [1, 0]])",
+      "expression": "(sol.t, sol.y, sol.success)",
+      "tolerance": {
+        "rtol": 1e-08,
+        "atol": 1e-10
+      }
+    },
+    {
+      "id": "interpolate-cubic-scalar",
+      "family": "interpolate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/interpolate/1D.html#cubic-splines",
+      "setup": "import numpy as np\nfrom scipy.interpolate import CubicSpline\nspl = CubicSpline([1, 2, 3, 4, 5, 6], [1, 4, 8, 16, 25, 36])",
+      "expression": "spl(2.5)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "interpolate-cubic-derivatives",
+      "family": "interpolate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/interpolate/1D.html#cubic-splines",
+      "setup": "import numpy as np\nfrom scipy.interpolate import CubicSpline\nx = np.linspace(0, 10, 11)\nspl = CubicSpline(x, np.cos(-x**2/9.))\nq = [0.5, 4.5, 9.5]",
+      "expression": "(spl(q), spl(q, nu=1), spl(q, nu=2), spl(q, nu=3))",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "interpolate-pchip-outlier",
+      "family": "interpolate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/interpolate/1D.html#monotone-interpolants",
+      "setup": "import numpy as np\nfrom scipy.interpolate import PchipInterpolator\nx = np.array([1., 2., 3., 4., 4.5, 5., 6., 7., 8])\ny = x**2\ny[4] += 101",
+      "expression": "PchipInterpolator(x, y)([4.25, 4.5, 4.75, 5.25])",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "interpolate-akima-outlier",
+      "family": "interpolate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/interpolate/1D.html#monotone-interpolants",
+      "setup": "import numpy as np\nfrom scipy.interpolate import Akima1DInterpolator\nx = np.array([1., 2., 3., 4., 4.5, 5., 6., 7., 8])\ny = x**2\ny[4] += 101",
+      "expression": "Akima1DInterpolator(x, y)([4.25, 4.5, 4.75, 5.25])",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "interpolate-bspline-derivative",
+      "family": "interpolate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/interpolate/1D.html#interpolation-with-b-splines",
+      "setup": "import numpy as np\nfrom scipy.interpolate import make_interp_spline\nx = np.linspace(0, 1.5, 7)\nspl = make_interp_spline(x, np.sin(np.pi*x), k=3)\nder = spl.derivative()\nq = [0.125, 0.625, 1.375]",
+      "expression": "(spl.k, der.k, spl(q), der(q)/np.pi)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "interpolate-linear-extrapolation",
+      "family": "interpolate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/interpolate/1D.html#non-cubic-splines",
+      "setup": "import numpy as np\nfrom scipy.interpolate import make_interp_spline\nx = np.linspace(0, 5, 11)\ny = 2*x",
+      "expression": "(make_interp_spline(x, y, k=1)([-1, 6]), np.interp([-1, 6], x, y))",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "interpolate-singleton-grid-axis",
+      "family": "interpolate",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/interpolate/ND_regular_grid.html#multivariate-data-interpolation-on-a-regular-grid-regulargridinterpolator",
+      "setup": "import numpy as np\nfrom scipy.interpolate import RegularGridInterpolator\nrgi = RegularGridInterpolator(([0, 5, 10], [0]), np.array([[0], [5], [10]]),\n                              bounds_error=False, fill_value=None)\nq = [(2, 0), (2, 1), (2, -1)]\nextrapolated = rgi(q)\nrgi.fill_value = -101",
+      "expression": "(extrapolated, rgi(q))",
+      "tolerance": {
+        "rtol": 0,
+        "atol": 0
+      }
+    },
+    {
+      "id": "stats-norm-support",
+      "family": "stats",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/stats/probability_distributions.html#getting-help",
+      "setup": "import numpy as np\nfrom scipy import stats\n",
+      "expression": "stats.norm.support()",
+      "tolerance": {
+        "rtol": 0,
+        "atol": 0
+      }
+    },
+    {
+      "id": "stats-norm-cdf",
+      "family": "stats",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/stats/probability_distributions.html#common-methods",
+      "setup": "import numpy as np\nfrom scipy import stats\n",
+      "expression": "(stats.norm.cdf(0), stats.norm.cdf([-1., 0, 1]), stats.norm.ppf(0.5))",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "stats-norm-moments",
+      "family": "stats",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/stats/probability_distributions.html#common-methods",
+      "setup": "import numpy as np\nfrom scipy import stats\n",
+      "expression": "(stats.norm.mean(), stats.norm.std(), stats.norm.var(), stats.norm.stats(moments=\"mv\"))",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "stats-uniform-shift-scale",
+      "family": "stats",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/stats/probability_distributions.html#shifting-and-scaling",
+      "setup": "import numpy as np\nfrom scipy import stats\n",
+      "expression": "stats.uniform.cdf([0, 1, 2, 3, 4, 5], loc=1, scale=4)",
+      "tolerance": {
+        "rtol": 0,
+        "atol": 0
+      }
+    },
+    {
+      "id": "stats-gamma-frozen",
+      "family": "stats",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/stats/probability_distributions.html#freezing-a-distribution",
+      "setup": "import numpy as np\nfrom scipy import stats\nrv = stats.gamma(1, scale=2.)",
+      "expression": "(rv.mean(), rv.std())",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "stats-student-isf",
+      "family": "stats",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/stats/probability_distributions.html#broadcasting",
+      "setup": "import numpy as np\nfrom scipy import stats\n",
+      "expression": "stats.t.isf([0.1, 0.05, 0.01], [[10], [11]])",
+      "tolerance": {
+        "rtol": 1e-10,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "stats-hypergeom-quantiles",
+      "family": "stats",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/stats/probability_distributions.html#specific-points-for-discrete-distributions",
+      "setup": "import numpy as np\nfrom scipy import stats\nM, n, N = 20, 7, 12\nx = np.arange(4)*2\np = stats.hypergeom.cdf(x, M, n, N)",
+      "expression": "(stats.hypergeom.ppf(p - 1e-8, M, n, N), stats.hypergeom.ppf(p, M, n, N), stats.hypergeom.ppf(p + 1e-8, M, n, N))",
+      "tolerance": {
+        "rtol": 0,
+        "atol": 0
+      }
+    },
+    {
+      "id": "stats-pearsonr",
+      "family": "stats",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/stats/hypothesis_pearsonr.html#pearson-s-correlation",
+      "setup": "import numpy as np\nfrom scipy import stats\nx = np.array([7.1, 7.1, 7.2, 8.3, 9.4, 10.5, 11.4])\ny = np.array([2.8, 2.9, 2.8, 2.6, 3.5, 4.6, 5.0])\ntwo = stats.pearsonr(x, y)\ngreater = stats.pearsonr(x, y, alternative='greater')",
+      "expression": "(two.statistic, two.pvalue, greater.statistic, greater.pvalue)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "special-bessel-zero",
+      "family": "special",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/special.html#bessel-functions-of-real-order-jv-jn-zeros",
+      "setup": "import numpy as np\nfrom scipy import special\n",
+      "expression": "special.jn_zeros(1, 1)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "special-drumhead",
+      "family": "special",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/special.html#bessel-functions-of-real-order-jv-jn-zeros",
+      "setup": "import numpy as np\nfrom scipy import special\nzero = special.jn_zeros(1, 1)[-1]\nangle = np.array([0., np.pi/3, np.pi/2, np.pi])",
+      "expression": "np.cos(0.5)*np.cos(angle)*special.jn(1, np.array([0., 0.5, 1.])[:, None]*zero)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "special-gamma-real-complex",
+      "family": "special",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/special.html#cython-bindings-for-special-functions-scipy-special-cython-special",
+      "setup": "import numpy as np\nfrom scipy import special\n",
+      "expression": "(special.gamma(1.), special.gamma(1 + 1j))",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "special-sici",
+      "family": "special",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/special.html#cython-bindings-for-special-functions-scipy-special-cython-special",
+      "setup": "import numpy as np\nfrom scipy import special\n",
+      "expression": "special.sici(1.)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "special-hankel-kernel",
+      "family": "special",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/special.html#releasing-the-gil",
+      "setup": "import numpy as np\nfrom scipy import special\nx = np.array([0., 1., 2.])\ny = np.array([0., 2., 1.])",
+      "expression": "0.25j * special.hankel1(0, np.abs(x - y))",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    },
+    {
+      "id": "special-binary-entropy",
+      "family": "special",
+      "source": "https://docs.scipy.org/doc/scipy-1.18.0/tutorial/special.html#functions-not-in-scipy-special",
+      "setup": "import numpy as np\nfrom scipy import special\nx = np.array([0., 0.125, 0.5, 0.875, 1.])",
+      "expression": "-(special.xlogy(x, x) + special.xlog1py(1 - x, -x))/np.log(2)",
+      "tolerance": {
+        "rtol": 1e-12,
+        "atol": 1e-12
+      }
+    }
+  ]
+}

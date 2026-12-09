@@ -55,6 +55,23 @@ import { GatewayError, StreamError, NotSentError, AmbiguousError } from "./remot
 import { newWaveState, waveDecide, waveRecord, waveRunResult, waveStop, sameDecision, waveEnvelopeInvalid } from "../../src/wave-policy.ts";
 
 const ENVELOPE_MIME = "application/vnd.sagebrush.envelope.v1+json";
+// (a stream event's kind, as the gateway says it: the run's error ({exception: {ename, evalue}}) or its value
+//  ({result: true}), with its mark, for the sink to keep as Jupyter's error or execute_result, as a local kernel's
+//  (worker-kernel.js); checked here too, as the gateway is another machine's: anything else, the text unmarked)
+// (the first n code points of s, as Python's s[:n]: never half of a surrogate pair)
+const clipPoints = (s, n) => {
+  if (s.length <= n) return s;
+  let i = 0;
+  for (let k = 0; k < n && i < s.length; k++) i += s.codePointAt(i) > 0xffff ? 2 : 1;
+  return s.slice(0, i);
+};
+function streamKind(ev) {
+  const mark = Number.isSafeInteger(ev.mark) && ev.mark > 0 ? ev.mark : undefined;
+  const x = ev.exception;
+  if (x && typeof x === "object" && typeof x.ename === "string" && typeof x.evalue === "string") return { exception: { ename: clipPoints(x.ename, 64), evalue: clipPoints(x.evalue, 4096) }, mark };
+  if (ev.result === true) return { result: true, mark };
+  return undefined;
+}
 const clip = (s, n = 300) => String(s ?? "").slice(0, n);
 const ID_RE = /^[A-Za-z0-9._~-]{1,128}$/;
 const isInt = (n) => Number.isInteger(n) && n >= 0;
@@ -126,7 +143,22 @@ export const NOTES = {
   noGate: "\nNot run: a remote run must be approved first.\n",
   notReady: "\nNot run: the remote kernel isn't ready.\n",
   stoppedBeforeStart: "\nStopped before it ran.\n",
+  // (a shared session, design/shared-kernel-session.md §5: who drives is the session's, and a page never takes over by
+  // itself)
+  notDriver: (who) => `\nNot run: ${who} is driving this kernel. Take over to run.\n`,
+  barrier: "\nNot run: the run that was interrupted when the driver changed is still ending. Run it again in a moment.\n",
+  stale: "\nNot run: the driver changed while it was being sent.\n",
 };
+
+/** How a shared session's actor is named to the person: their own pages are "you", an agent by its id. */
+export function actorName(actor, self) {
+  if (!actor) return "nobody";
+  if (actor === "person") return self?.actor === "person" ? "your other tab" : "the person";
+  return /^agent:/.test(actor) ? `agent ${actor.slice(6)}` : String(actor);
+}
+const isActorRef = (x) => !!x && typeof x === "object" && typeof x.actor === "string" && x.actor.length > 0 && Number.isSafeInteger(x.page) && x.page > 0;
+const isDriver = (x) => x === null || (isActorRef(x) && Number.isSafeInteger(x.epoch));
+const sameRef = (a, b) => !!a && !!b && a.actor === b.actor && a.page === b.page;
 
 // (a refusal's reason -> its note: the gateway's no-effect terminals, [G] §6.2.3)
 const REFUSED = {
@@ -214,7 +246,7 @@ export class RemoteKernel {
    * @param {(ms: number) => Promise<void>} [o.sleep] (tests: a faster clock)
    * @param {{setTimeout, clearTimeout, now}} [o.timers] the loss recovery's clock (tests: a virtual one)
    */
-  constructor({ client, notebook, path = "", kernel = "python3", clientId, sleep, requireGate = false, timers }) {
+  constructor({ client, notebook, path = "", kernel = "python3", clientId, sleep, requireGate = false, timers, shared = false }) {
     this.client = client;
     this.notebook = notebook;
     this.path = path;
@@ -239,7 +271,12 @@ export class RemoteKernel {
     this.nextN = 1;
     this.nextOp = 1;
     this.recoveredAt = null; // the incarnation an observed restart was last recovered from (one recovery each)
-    this.listeners = { status: [], restart: [], ready: [], loading: [], lifecycle: [] };
+    this.listeners = { status: [], restart: [], ready: [], loading: [], lifecycle: [], driver: [], watch: [] };
+    // (a shared session in --pages mode: this page's own attachment, the session's driver and barrier, the watch's
+    // cursor; set by bind and kept by the watch)
+    this.shared = !!shared;
+    this.session = { self: null, driver: null, barrier: null, seq: 0 };
+    this.watchCtl = null;
     this.targetSink = () => null;
     // (what a run asked of this kernel while it is not ready is told: its own note when the page set one, e.g.
     // a preview whose connect failed; NOTES.notReady otherwise)
@@ -251,6 +288,9 @@ export class RemoteKernel {
   // joins; clearing it closes the transaction.
   get needsFence() { return this.fenceWanted; }
   set needsFence(v) {
+    // (a shared session never fences: a fence ends in a takeover, and a page takes over only on the person's click, §5;
+    // an unknown outcome there is said, and the watch tells the session's state)
+    if (this.shared) { this.fenceWanted = false; return; }
     this.fenceWanted = !!v;
     if (!v) this.recoveryEndedAt = null;
     // (no transaction for a kernel that is gone: moved to another tab, or closed)
@@ -375,6 +415,10 @@ export class RemoteKernel {
     if (!err && !(typeof r.binding === "string" && ID_RE.test(r.binding) && isInt(r.epoch) && (r.incarnation == null || isInt(r.incarnation)))) {
       err = new AmbiguousError("the gateway's answer to bind was not valid");
     }
+    // (a shared session: bound as an observer, with this page's own attachment and the driver, or it isn't one)
+    if (!err && this.shared && !(r.role === "observer" && isActorRef(r.self) && isDriver(r.driver ?? null))) {
+      err = new AmbiguousError("the gateway's answer to bind was not a shared session's");
+    }
     if (err) {
       this.emit("status", `error: the remote kernel did not start: ${clip(err?.message ?? err)}`);
       for (const j of this.queue.splice(0)) this.notSent(j, `\nThe remote kernel did not start: ${clip(err?.message ?? err)}\n`);
@@ -382,6 +426,10 @@ export class RemoteKernel {
     }
     this.needsFence = false;
     this.setLc({ binding: r.binding, epoch: r.epoch, incarnation: r.incarnation ?? null, generation: lc0.generation + 1, phase: "ready" }, NOTES.kernelReplaced);
+    if (this.shared) {
+      this.setSession({ self: { actor: r.self.actor, page: r.self.page }, driver: r.driver ?? null, barrier: null });
+      this.startWatch(r.binding);
+    }
     this.emit("status", "ready (remote)");
     this.emit("ready");
     return true;
@@ -484,7 +532,9 @@ export class RemoteKernel {
     // (queued before a restart: its kernel is gone)
     if (job.generation !== null && job.generation !== this.lc.generation) return this.notSent(job, NOTES.restarted);
     if (job.generation === null) job.generation = this.lc.generation;
-    if (this.needsFence) {
+    // (a shared session: only the driver runs, and this page never takes over by itself (§5): it says who drives)
+    if (this.shared && !this.driving) return this.notSent(job, NOTES.notDriver(actorName(this.session.driver?.actor, this.session.self)));
+    if (this.needsFence && !this.shared) {
       // (asked before a loss recovery's deadline passed unproved: refused with it, never a new transaction's)
       if (this.recoveryEndedAt !== null && job.askedAt <= this.recoveryEndedAt) return this.notSent(job, NOTES.unreachable);
       const ok = await this.lifecycle(() => this.takeover(job));
@@ -690,6 +740,13 @@ export class RemoteKernel {
 
   // A typed refusal of a request that was never admitted: its note, and what it means for the kernel.
   async notAdmitted(job, err) {
+    if (this.shared && ["not-driver", "not-allowed", "stale", "barrier"].includes(err.code)) {
+      // (§5: never retried, never a takeover; the driver it names is the session's now)
+      if (isDriver(err.body?.driver ?? null) && "driver" in (err.body ?? {})) this.setSession({ driver: err.body.driver });
+      if (err.code === "barrier") this.setSession({ barrier: typeof err.body?.run === "string" ? err.body.run : this.session.barrier });
+      const who = actorName(this.session.driver?.actor, this.session.self);
+      return job.sink.stopped(err.code === "barrier" ? NOTES.barrier : err.code === "stale" ? NOTES.stale : NOTES.notDriver(who));
+    }
     if (err.code === "busy") job.sink.stopped(NOTES.busy);
     else if (err.code === "epoch") {
       // (only an answer for the current record means another tab has it)
@@ -778,20 +835,20 @@ export class RemoteKernel {
               if (!e.started) { e.started = true; e.sink.start(); }
             } else if (ev.type === "stream") {
               if (ev.name === "stderr") e.sawErrorText = true;
-              e.sink.out(String(ev.text ?? ""), ev.name === "stderr");
+              e.sink.out(String(ev.text ?? ""), ev.name === "stderr", streamKind(ev));
             } else if (ev.type === "display") {
-              if (ev.data && typeof ev.data === "object" && !Array.isArray(ev.data) && !(ENVELOPE_MIME in ev.data)) e.sink.display(ev.data, ev.metadata);
+              if (ev.data && typeof ev.data === "object" && !Array.isArray(ev.data) && !(ENVELOPE_MIME in ev.data)) e.sink.display(ev.data, ev.metadata, ev.result === true);
             } else if (ev.type === "clear") e.sink.clear();
             continue;
           }
           if (ev.type === "start") { if (!started) { started = true; sink.start(); } }
           else if (ev.type === "stream") {
             if (ev.name === "stderr") job.sawErrorText = true;
-            sink.out(String(ev.text ?? ""), ev.name === "stderr");
+            sink.out(String(ev.text ?? ""), ev.name === "stderr", streamKind(ev));
           }
           else if (ev.type === "display") {
             // (a hidden run's envelope is the gateway's, never output: refused if it appears)
-            if (ev.data && typeof ev.data === "object" && !Array.isArray(ev.data) && !(ENVELOPE_MIME in ev.data)) sink.display(ev.data, ev.metadata);
+            if (ev.data && typeof ev.data === "object" && !Array.isArray(ev.data) && !(ENVELOPE_MIME in ev.data)) sink.display(ev.data, ev.metadata, ev.result === true);
           } else if (ev.type === "clear") sink.clear();
           else if (ev.type === "terminal") return this.finish(job, ev.outcome);
         }
@@ -879,6 +936,7 @@ export class RemoteKernel {
 
   /** Interrupt what is running (the gateway signals the kernel); queued runs, never sent, are stopped before they ran. */
   interrupt() {
+    if (this.shared && !this.driving) return this.emit("status", `error: Stop: ${actorName(this.session.driver?.actor, this.session.self)} is driving`);
     for (const j of this.queue.splice(0)) j.sink.stopped(NOTES.stoppedBeforeStart);
     const job = this.current, lc = this.lc;
     if (!job?.lc || lc.phase !== "ready") return;
@@ -894,7 +952,126 @@ export class RemoteKernel {
    * answer is checked with the gateway (a takeover lists what was applied)
    * before anything else runs.
    */
+  // ---- a shared session (design/shared-kernel-session.md §5-6)
+
+  /** Whether this page drives the shared session: the driver is this page's own attachment. Single-page: always. */
+  get driving() {
+    if (!this.shared) return true;
+    const { self, driver } = this.session;
+    return !!(self && driver && driver.page === self.page);
+  }
+
+  /** The session's state changed: kept, and told as {self, driver, barrier, driving}. */
+  setSession(patch) {
+    // (self is the attachment bind was told, and never changes: anything naming another is not this session's)
+    if ("self" in patch && this.session.self && !sameRef(patch.self, this.session.self)) {
+      const { self, ...rest } = patch;
+      patch = rest;
+    }
+    const before = JSON.stringify(this.session);
+    this.session = { ...this.session, ...patch };
+    // (driving: this page's requests carry the driver's epoch)
+    if (this.driving && isInt(this.session.driver.epoch) && this.lc.epoch !== this.session.driver.epoch) this.setLc({ epoch: this.session.driver.epoch });
+    if (JSON.stringify(this.session) !== before) {
+      const { self, driver, barrier } = this.session;
+      this.emit("driver", { self, driver, barrier, driving: this.driving });
+    }
+  }
+
+  /** The person's Take over (§5): this page drives at once; it may run when the barrier, if any, clears. Never called
+   *  by the kernel itself. Resolves true if this page drives. */
+  async takeDriver() {
+    if (!this.shared) return false;
+    const lc = this.lc;
+    if (!lc.binding) return false;
+    let r;
+    try {
+      r = await this.client.request("POST", `/bindings/${lc.binding}/takeover`, {}, { signal: this.abortCtl.signal });
+    } catch (e) {
+      if (e instanceof GatewayError && isDriver(e.body?.driver ?? null) && "driver" in (e.body ?? {})) this.setSession({ driver: e.body.driver });
+      this.emit("status", `error: Take over: ${clip(e?.code === "barrier" ? "the interrupted run is still ending; try again in a moment" : e?.message ?? e)}`);
+      return false;
+    }
+    // (stale only if the binding or its generation changed: the epoch moving under the watch is this takeover's own)
+    if (this.lc.binding !== lc.binding || this.lc.generation !== lc.generation || this.closed) return false;
+    if (!(r?.role === "owner" && isActorRef(r.self) && sameRef(r.self, this.session.self) && isActorRef(r.driver) && sameRef(r.driver, r.self) && isInt(r.epoch))) {
+      this.emit("status", "error: Take over: the gateway's answer was not valid");
+      return false;
+    }
+    this.setSession({ self: { actor: r.self.actor, page: r.self.page }, driver: { actor: r.driver.actor, page: r.driver.page, epoch: r.epoch }, barrier: typeof r.barrier === "string" ? r.barrier : null });
+    return this.driving;
+  }
+
+  /** The person, driving, hands the session to agent `agentId` (§5's Let <agent> drive). Resolves true if handed. */
+  async handOver(agentId) {
+    if (!this.shared || !this.driving) return false;
+    const lc = this.lc;
+    let r;
+    try {
+      r = await this.client.request("POST", `/bindings/${lc.binding}/handover`, { to: String(agentId) }, { signal: this.abortCtl.signal });
+    } catch (e) {
+      this.emit("status", `error: Let ${clip(String(agentId))} drive: ${clip(e?.code === "no-attachment" ? "that agent isn't in this notebook's session" : e?.message ?? e)}`);
+      return false;
+    }
+    if (this.lc.binding !== lc.binding || this.lc.generation !== lc.generation || this.closed || !(isActorRef(r?.driver) && isInt(r.epoch))) return false;
+    this.setSession({ driver: { actor: r.driver.actor, page: r.driver.page, epoch: r.epoch } });
+    return true;
+  }
+
+  /** A run in the session that this page didn't start (another driver's): its events, to show it live, read-only. */
+  observe(request, after = 0, signal = this.abortCtl.signal) {
+    return this.client.events(`/bindings/${this.lc.binding}/runs/${encodeURIComponent(request)}`, after, signal);
+  }
+
+  // The session's watch (§6): its snapshot or replay, then every driver change, run, transition and barrier; reopened
+  // from the last seq when it ends (a slow watch, a dropped stream), until the binding changes or the kernel closes.
+  startWatch(binding) {
+    this.watchCtl?.abort();
+    const ctl = (this.watchCtl = new AbortController());
+    this.session.seq = 0;
+    (async () => {
+      let failures = 0;
+      while (!ctl.signal.aborted && this.lc.binding === binding && !this.closed) {
+        try {
+          for await (const ev of this.client.watch(binding, this.session.seq, ctl.signal)) {
+            if (ctl.signal.aborted) return;
+            if (!Number.isSafeInteger(ev.seq) || ev.seq < this.session.seq) continue;
+            if (ev.streamError) break; // ("slow": reopen from the last seq)
+            this.applyWatch(ev);
+            failures = 0;
+          }
+        } catch {
+          if (ctl.signal.aborted) return;
+          failures++;
+        }
+        if (ctl.signal.aborted) return;
+        await this.sleep(Math.min(8000, failures ? 500 * 2 ** (failures - 1) : 0));
+      }
+    })();
+  }
+
+  applyWatch(ev) {
+    const isSnapshot = "self" in ev;
+    if (!isSnapshot && ev.seq <= this.session.seq) return; // (a replayed duplicate)
+    this.session.seq = ev.seq;
+    if (isSnapshot) {
+      if (!isActorRef(ev.self) || (this.session.self && !sameRef(ev.self, this.session.self))) {
+        this.emit("status", "error: the session's watch named another page as this one; it was stopped");
+        this.watchCtl?.abort();
+        return;
+      }
+      if (isDriver(ev.driver ?? null)) this.setSession({ self: { actor: ev.self.actor, page: ev.self.page }, driver: ev.driver ?? null, barrier: typeof ev.barrier === "string" ? ev.barrier : null });
+      if (typeof ev.run === "string") this.emit("watch", { run: { request: ev.run, actor: ev.driver?.actor ?? null, state: "running" } });
+      return;
+    }
+    if ("driver" in ev && isDriver(ev.driver)) this.setSession({ driver: ev.driver });
+    if ("barrier" in ev && (ev.barrier === null || typeof ev.barrier === "string")) this.setSession({ barrier: ev.barrier });
+    if (ev.run && typeof ev.run.request === "string") this.emit("watch", { run: { request: ev.run.request, actor: ev.run.actor ?? null, state: ev.run.state, mine: this.current?.request === ev.run.request } });
+    if (ev.transition) this.emit("watch", { transition: ev.transition });
+  }
+
   restart(message = NOTES.restarted) {
+    if (this.shared && !this.driving) return this.emit("status", `error: Restart: ${actorName(this.session.driver?.actor, this.session.self)} is driving`);
     const lc = this.lc;
     return this.lifecycle(() => this.restartOp(message, lc));
   }
@@ -925,6 +1102,11 @@ export class RemoteKernel {
       this.emit("status", `error: the restart failed: ${clip(err.message)}`);
       return;
     }
+    // (a shared session: never a takeover (§5): said, and the next run or the watch tells whether it restarted)
+    if (this.shared) {
+      this.emit("status", "error: the restart's answer was lost; whether the kernel restarted is unknown");
+      return;
+    }
     // (sent, without a valid answer: whether it restarted is found out first)
     this.emit("status", "the restart's answer was lost; checking with the gateway…");
     this.needsFence = true;
@@ -948,6 +1130,8 @@ export class RemoteKernel {
   async ask(msg, mode, fallback) {
     const lc0 = this.lc;
     if (msg?.complete === undefined || lc0.phase !== "ready") return fallback;
+    // (a shared session: completion is the driver's, like a run: nothing is sent from a page that doesn't drive)
+    if (this.shared && !this.driving) return fallback;
     try {
       const code = String(msg.complete);
       const r = await this.client.request("POST", `/bindings/${lc0.binding}/complete`, { epoch: lc0.epoch, op_id: this.opId(), code, cursor_pos: code.length }, { signal: this.abortCtl.signal });
@@ -1084,6 +1268,7 @@ export class RemoteKernel {
   close(message = NOTES.closed) {
     if (this.closed) return;
     for (const j of this.queue.splice(0)) this.notSent(j, message);
+    this.watchCtl?.abort();
     this.setLc({ phase: "closed" }, message);
   }
 }

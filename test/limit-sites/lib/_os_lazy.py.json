@@ -1,0 +1,7 @@
+{
+ "lib/_os_lazy.py :: PathLike.__fspath__ :: raise NotImplementedError #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "CPython 3.14's os.PathLike, copied: the abstract method's body, not a cap"
+ }
+}

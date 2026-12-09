@@ -1,7 +1,8 @@
 """matplotlib.patches for sagebrush: Rectangle, Circle, Ellipse and Polygon,
 drawn by Axes.add_patch as filled polygons (an ellipse by 128 points), with
 matplotlib's defaults: filled with C0 and no visible edge, unless an
-edgecolor is given or fill=False (then the edge is black).
+edgecolor is given or fill=False (then the edge is black); and FancyArrow,
+Axes.arrow's (a black edge by default, as matplotlib's).
 
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
@@ -16,6 +17,48 @@ def _f(v):
     return float(v)
 
 
+def _check_color(c, alpha=None):
+    # (a color as matplotlib's to_rgba reads it, with the patch's alpha replacing its own: one it refuses, its
+    # ValueError; sagebrush's own CSS forms ('currentColor', 'rgba(...)' as drawn) and one not supported yet are left
+    # to the drawing)
+    if c is None or (isinstance(c, str) and (c == "currentColor" or c.startswith(("rgba(", "rgb(")))):
+        return
+    from matplotlib.colors import to_rgba
+    try:
+        to_rgba(c, alpha)
+    except NotImplementedError:
+        pass
+
+
+def _check_alpha(alpha):
+    # (as matplotlib's Artist.set_alpha)
+    from numbers import Real
+    if alpha is not None and not isinstance(alpha, Real):
+        raise TypeError("alpha must be numeric or None, not %s" % type(alpha))
+    if alpha is not None and not (0 <= alpha <= 1):
+        raise ValueError("alpha (%s) is outside 0-1 range" % alpha)
+
+
+class _Resolved(tuple):
+    """an RGBA tuple to_rgba made of a color when it was set (a cycle color 'C0'), kept as it is"""
+
+
+def _frozen(c):
+    # (a color list or array as it is now: changed later, the patch keeps it, as matplotlib stores its RGBA; a
+    # cycle color 'C0' read from the cycle now, as matplotlib resolves it when set)
+    import re
+    if isinstance(c, str) and re.fullmatch(r"C[0-9]+", c):
+        from matplotlib.colors import to_rgba
+        return _Resolved(to_rgba(c))
+    if hasattr(c, "tolist") and hasattr(c, "copy"):
+        return c.copy()  # (an array: a copy, its shape kept)
+    if isinstance(c, list):
+        return tuple(_frozen(v) for v in c)
+    if isinstance(c, tuple):
+        return tuple(_frozen(v) for v in c)  # (a (color, alpha) pair's color list too)
+    return c
+
+
 class Patch:
     """A shape on an Axes (the common options of matplotlib's patches)."""
 
@@ -27,8 +70,14 @@ class Patch:
         if color is not None:
             face = color if face is None else face
             edge = color if edge is None else edge
-        self._face, self._edge, self._fill = face, edge, bool(fill)
+        # (each color checked when given, as matplotlib's set_facecolor/set_edgecolor: an invalid one its ValueError)
+        # (before the alpha is set, as matplotlib's __init__ sets the colors first: an RGBA past 1 refused even with one)
+        _check_color(face)
+        _check_color(edge)
+        _check_alpha(alpha)
+        self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
+        self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
         self.axes = None
 
     def __repr__(self):
@@ -42,29 +91,97 @@ class Patch:
     def get_label(self):
         return "" if self._label is None else self._label
 
+    def get_alpha(self):
+        return self._alpha
+
+    def get_visible(self):
+        return True
+
+    def get_zorder(self):
+        return 1  # (matplotlib's patches')
+
     def set_label(self, s):
         self._label = s
+        # (the shape drawn takes it too, for a legend made after, as matplotlib's)
+        if getattr(self, "_prim", None) is not None:
+            o = self._prim.options
+            # (None: no label, '' in a legend of explicit handles, as matplotlib's)
+            o["label_given"] = "" if s is None else str(s)
+            o["label"] = None if s is None or str(s).startswith("_") else str(s)
+
+    def _drawn(self):
+        # (the shape add_patch drew, whose options the setters change too: the patch as drawn, as matplotlib's)
+        return getattr(self, "_prim", None)
+
+    def _restyle(self):
+        # (the shape drawn restyled from the patch as it is now, as add_patch styles it: a face or edge reset to None
+        # matplotlib's default again)
+        pr = self._drawn()
+        if pr is None:
+            return
+        from matplotlib.pyplot import _patch_prim
+        o = _patch_prim(self, getattr(self, "_face_default", "#1f77b4")).options
+        for k in ("color", "fill", "alpha", "edgecolor", "thickness", "linewidth", "face_given", "edge_given",
+                  "edge_alpha"):
+            pr.options.pop(k, None)
+            if k in o:
+                pr.options[k] = o[k]
 
     def set_facecolor(self, c):
-        self._face = c
+        _check_color(c, self._alpha)
+        self._face = _frozen(c)
+        self._restyle()
 
     def set_edgecolor(self, c):
-        self._edge = c
+        _check_color(c, self._alpha)
+        self._edge = _frozen(c)
+        self._restyle()
 
     def set_color(self, c):
-        self._face = self._edge = c
+        self.set_facecolor(c)
+        self.set_edgecolor(c)
 
     def set_alpha(self, a):
+        # (the colors checked under the new alpha first: one valid only under the old (past 1) refused, nothing
+        # changed, as matplotlib's)
+        _check_alpha(a)
+        _check_color(self._face, a)
+        _check_color(self._edge, a)
         self._alpha = a
+        self._restyle()
 
     def set_fill(self, b):
         self._fill = bool(b)
+        self._restyle()
 
     def get_fill(self):
         return self._fill
 
     def set_linewidth(self, w):
-        self._lw = w
+        # (None: matplotlib's default width, 1)
+        self._lw = None if w is None else float(w)
+        self._restyle()
+
+    def get_linewidth(self):
+        return 1.0 if self._lw is None else float(self._lw)
+
+    def get_facecolor(self):
+        """The face as RGBA, as matplotlib's: transparent when not filled, alpha (if set) replacing the color's."""
+        from matplotlib.colors import to_rgba
+        f = self._face if self._face is not None else getattr(self, "_face_default", "#1f77b4")
+        # (an RGBA tuple as stored, as matplotlib keeps the one it made when the color was set)
+        c = f if isinstance(f, tuple) and len(f) == 4 and self._alpha is None else to_rgba(f, self._alpha)
+        if self._face is None and self._alpha is None and c[3] == 1:
+            c = c[:3] + (1,)  # (the default, 'C0', as matplotlib reads it: an int 1)
+        return c[:3] + (0,) if not self._fill else c  # (an int 0, as matplotlib's)
+
+    def get_edgecolor(self):
+        """The edge as RGBA, as matplotlib's: none ((0, 0, 0, 0)) unless given or the patch isn't filled (black)."""
+        from matplotlib.colors import to_rgba
+        if self._edge is None:
+            return (0.0, 0.0, 0.0, 0.0) if self._fill else to_rgba("black", self._alpha)
+        e = self._edge
+        return e if isinstance(e, tuple) and len(e) == 4 and self._alpha is None else to_rgba(e, self._alpha)
 
 
 class Rectangle(Patch):
@@ -189,3 +306,192 @@ class Polygon(Patch):
         n = len(self._xy) + (1 if self._closed and self._xy else 0)
         return "Polygon%d((%g, %g) ...)" % ((n,) + self._xy[0]) if self._xy else "Polygon0()"
 
+
+def _hypot(a, b):
+    # (np.hypot's value to the last bit: the square root corrected by its error, as the C library computes it)
+    a, b = abs(a), abs(b)
+    if math.isinf(a) or math.isinf(b):
+        return math.inf
+    if math.isnan(a) or math.isnan(b):
+        return math.nan
+    if a < b:
+        a, b = b, a
+    if b == 0 or b <= a * 2.0 ** -54:
+        return a + b
+    k = 1.0
+    if a > 2.0 ** 500:
+        a, b, k = a * 2.0 ** -600, b * 2.0 ** -600, 2.0 ** 600
+    elif b < 2.0 ** -500:
+        a, b, k = a * 2.0 ** 600, b * 2.0 ** 600, 2.0 ** -600
+    h = math.sqrt(a * a + b * b)
+    if h <= 2.0 * b:
+        d = h - b
+        t1, t2 = a * (2.0 * d - a), (d - 2.0 * (a - b)) * d
+    else:
+        d = h - a
+        t1, t2 = 2.0 * d * (a - 2.0 * b), (4.0 * d - b) * b + d * d
+    return (h - (t1 + t2) / (2.0 * h)) * k
+
+
+def _fma(a, b, c):
+    """a * b + c rounded once, as a fused multiply-add"""
+    if not (math.isfinite(a) and math.isfinite(b) and math.isfinite(c)):
+        return a * b + c
+    from fractions import Fraction
+    r = Fraction(a) * Fraction(b) + Fraction(c)
+    return float(r) if r else a * b + c
+
+
+def _plain(*vs):
+    # (Python numbers, NumPy integers and float64: other NumPy floats (matplotlib computes in their precision) and
+    # arrays refused)
+    for v in vs:
+        dt = getattr(v, "dtype", None)
+        if dt is not None and (getattr(v, "ndim", 0) != 0 or (dt.kind == "f" and dt.itemsize != 8)
+                               or dt.kind not in "biuf"):
+            raise NotImplementedError("FancyArrow of %s values is not in Sagebrush yet" % dt)
+
+
+class FancyArrow(Polygon):
+    """FancyArrow(x, y, dx, dy, width=0.001, ...): an arrow polygon from (x, y)
+    by (dx, dy), as Axes.arrow makes it: its head head_width wide and
+    head_length long (3 * width and 1.5 * head_width by default), after the
+    length unless length_includes_head; shape 'full', 'left' or 'right';
+    overhang the fraction its head's back is swept; head_starts_at_zero."""
+
+    _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label"}
+
+    def __init__(self, x, y, dx, dy, *, width=0.001, length_includes_head=False, head_width=None,
+                 head_length=None, shape="full", overhang=0, head_starts_at_zero=False, **kw):
+        for k in kw:
+            if k not in self._KW:
+                raise NotImplementedError("FancyArrow's %s= is not in Sagebrush yet" % k)
+        _plain(x, y, dx, dy, width, head_width, head_length, overhang)
+        # (Patch's own color, facecolor, edgecolor and linewidth first, color over the other two; then the aliases
+        # fc, ec and lw over them, as matplotlib's Patch.__init__ applies its **kwargs after)
+        color, face, edge = kw.pop("color", None), kw.pop("facecolor", None), kw.pop("edgecolor", None)
+        if color is not None:
+            if face is not None or edge is not None:
+                import warnings
+                warnings.warn("Setting the 'color' property will override the edgecolor or facecolor properties.",
+                              UserWarning, stacklevel=3)
+            face = edge = color
+        lw = kw.pop("linewidth", None)
+        # (an alias given, even None, set after: ec=None the default black edge, fc=None the default face, over
+        # color, as matplotlib's **kwargs update; facecolor=None and edgecolor=None are the parameters' defaults)
+        for a, v in (("fc", face), ("ec", edge), ("lw", lw)):
+            if a not in kw:
+                kw[a] = v
+        if kw["ec"] is None:
+            kw["ec"] = (0.0, 0.0, 0.0, 1.0)  # (matplotlib's FancyArrow: a black edge by default)
+        Patch.__init__(self, **kw)
+        self._closed = True
+        self._x, self._y, self._dx, self._dy = x, y, dx, dy
+        self._width, self._lih, self._shape = width, length_includes_head, shape
+        self._head_width, self._head_length = head_width, head_length
+        self._overhang, self._hsaz = overhang, head_starts_at_zero
+        self._make()
+
+    def set_edgecolor(self, c):
+        # (None: black again, as matplotlib's FancyArrow (_edge_default))
+        Patch.set_edgecolor(self, (0.0, 0.0, 0.0, 1.0) if c is None else c)
+
+    def _make(self):
+        width = self._width
+        hw = 3 * width if self._head_width is None else self._head_width
+        hl = 1.5 * hw if self._head_length is None else self._head_length
+        if self._shape not in ("full", "left", "right"):
+            raise ValueError("Got unknown shape: %r" % (self._shape,))
+        d = _hypot(self._dx, self._dy)
+        length = d if self._lih else d + hl
+        # (along the arrow, from its end (x + dx, y + dy): the tip, the head's back, its sweep, the tail)
+        xs = []
+        for r in (0.0, -hl, -(1 - self._overhang) * hl, -length):
+            e = r if self._lih else hl + r
+            if self._hsaz:
+                e = e + hl / 2
+            xs.append(e)
+        tip, back, sweep, tail = xs
+        half = [(tip, 0.0), (back, -hw / 2), (sweep, -width / 2), (tail, -width / 2)]
+        if self._shape == "full":
+            pts = half + [(tail, width / 2), (sweep, width / 2), (back, hw / 2), (tip, 0.0)]
+        else:
+            pts = (half if self._shape == "left" else [(u, -v) for u, v in half]) + [(tail, 0.0)]
+        c, s = (self._dx / d, self._dy / d) if d else (0.0, 1.0)
+        ex, ey = self._x + self._dx, self._y + self._dy
+        # (rotated as numpy's matrix product sums: from +0, each term fused)
+        v = [(_fma(b, -s, a * c + 0.0) + ex, _fma(b, c, a * s + 0.0) + ey) for a, b in pts]
+        if v[-1][0] != v[0][0] or v[-1][1] != v[0][1]:
+            v.append(v[0])  # (closed, as a Polygon: a NaN never equal to itself)
+        self._xy = v
+        from matplotlib.path import Path
+        self._path = Path(v, [1] + [2] * (len(v) - 2) + [79])
+
+    def get_verts(self):
+        # (from the path's array, as it is now: get_xy()'s, edited in place, too, as matplotlib's)
+        return [(float(x), float(y)) for x, y in self._path.vertices.tolist()]
+
+    def get_xy(self):
+        return self._path.vertices  # (the path's own array, as matplotlib's)
+
+    def _live(self):
+        # (add_patch's: the shape drawn read again from the vertices each time it is drawn, so an edit of get_xy()'s
+        # array in place is drawn, as matplotlib draws the path it holds; its data limits stay the arrow's when it
+        # was added, as matplotlib's dataLim)
+        pr = self._drawn()
+        b = pr.bbox()
+        pr.bbox = lambda: b
+        draw = pr.svg
+
+        def svg(P):
+            # (a CLOSEPOLY's own vertex not drawn: the shape closed back to its subpath's start, as matplotlib's
+            # path drawing)
+            vs, start = [], None
+            codes = self._path.codes
+            for i, (x, y) in enumerate(self._path.vertices.tolist()):
+                code = 2 if codes is None else int(codes[i])
+                if code == 79:
+                    if start is not None:
+                        vs.append(start)
+                    continue
+                if code == 1 or start is None:
+                    start = (float(x), float(y))
+                vs.append((float(x), float(y)))
+            from _graphics import Polygon as _P
+            q = _P([v[0] for v in vs], [v[1] for v in vs])
+            for k in ("xs", "ys", "_xdata", "_ydata"):
+                setattr(pr, k, getattr(q, k))
+            return draw(P)
+        pr.svg = svg
+
+    def get_path(self):
+        return self._path
+
+    def get_transform(self):
+        if self.axes is None:
+            raise NotImplementedError("the transform of a FancyArrow not on an Axes is not in Sagebrush yet")
+        return self.axes.transData
+
+    def set_data(self, *, x=None, y=None, dx=None, dy=None, width=None, head_width=None, head_length=None):
+        """Change x, y, dx, dy, width, head_width or head_length (None: kept)."""
+        for k, v in (("_x", x), ("_y", y), ("_dx", dx), ("_dy", dy), ("_width", width),
+                     ("_head_width", head_width), ("_head_length", head_length)):
+            if v is not None:
+                setattr(self, k, v)
+        _plain(x, y, dx, dy, width, head_width, head_length)
+        self._make()
+        pr = self._drawn()
+        if pr is not None:
+            from matplotlib.pyplot import _patch_prim
+            q = _patch_prim(self, self._face_default)
+            for k in ("xs", "ys", "_xdata", "_ydata"):
+                setattr(pr, k, getattr(q, k))
+
+    def __str__(self):
+        return "FancyArrow()"
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

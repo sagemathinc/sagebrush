@@ -2,7 +2,8 @@
 // A data file's preview, its versions, and the Storage panel
 // (web/workspace/preview.ts, design/workspace-files.md §4, §2.5, §6.3), in
 // headless Chromium against the built site: a table's first rows, a
-// picture, a text, a binary file not shown; a file's earlier versions,
+// picture (within its header's pixel limits; an SVG as an image, its script not run), a text, a binary file not shown; a PDF's
+// pages (the lazy chunk sagebrush-pdf.js, its renderPdfPage too; a malformed PDF said); a file's earlier versions,
 // restored (what was there kept as a version too) and deleted by the
 // person after confirming; "Delete older versions in this folder"; the
 // Storage panel's numbers, Free (old versions), Trash, asking
@@ -14,6 +15,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { deflateSync } from "node:zlib";
 import { devtoolsPort } from "../test-port.mjs";
 
 const base = process.env.SB_URL ?? "http://127.0.0.1:8765/";
@@ -27,10 +29,12 @@ let targets;
 for (let i = 0; i < 300; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(100); } }
 const ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
 await new Promise((r) => (ws.onopen = r));
-let n = 0; const waiting = new Map(); const errors = []; const dialogs = [];
+let n = 0; const waiting = new Map(); const errors = []; const dialogs = []; const requests = [];
 ws.onmessage = (ev) => {
   const m = JSON.parse(ev.data);
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+  // (every request the page makes: an SVG preview's pictures from elsewhere must never be one)
+  if (m.method === "Network.requestWillBeSent") requests.push(m.params.request.url);
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
   // (a confirmation: what it says kept, then accepted, or with `refuse` set, refused)
   if (m.method === "Page.javascriptDialogOpening") { dialogs.push(m.params.message); send("Page.handleJavaScriptDialog", { accept: !refuse }); }
@@ -51,20 +55,76 @@ let checks = 0;
 const check = (ok, what) => { checks++; if (!ok) fails.push(what); };
 const W = "window.sagebrush?.workspace";
 const S = "document.querySelector('#wssidebar')";
+// (PNGs: a real 80 x 40 one, and one whose header says 10000 x 10000 though its file is tiny)
+const crc32 = (b) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+const chunk = (type, data) => { const t = Buffer.from(type), len = Buffer.alloc(4), crc = Buffer.alloc(4); len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, crc]); };
+const png = (w, h, real = true) => {
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const rows = real ? deflateSync(Buffer.concat(Array.from({ length: h }, () => Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 0x60)])))) : Buffer.alloc(64);
+  return [...Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", rows), chunk("IEND", Buffer.alloc(0))])];
+};
+// (a generic two-page PDF 1.4, written here: each page 400 x 300 points with one filled rectangle, 320 x 240 at its
+// centre, page 1's red and page 2's blue; its xref by the objects' byte offsets)
+const PDF_COLOURS = [[204, 51, 51], [51, 102, 204]];
+const pdf = () => {
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>"];
+  for (const [i, c] of PDF_COLOURS.entries()) {
+    const draw = c.map((x) => (x / 255).toFixed(1)).join(" ") + " rg 40 30 320 240 re f";
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Resources << >> /Contents ${4 + 2 * i} 0 R >>`, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+  }
+  return pdfOf(objs);
+};
+// (a PDF of these objects, numbered from 1, 1 the catalog; a stream's bytes as latin1 text)
+const pdfOf = (objs) => {
+  let out = "%PDF-1.4\n%\xe2\xe3\xcf\xd3\n";
+  const offsets = objs.map((o, i) => { const at = out.length; out += `${i + 1} 0 obj\n${o}\nendobj\n`; return at; });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offsets.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return [...Buffer.from(out, "latin1")];
+};
+const stream = (data, dict = "") => `<< ${dict} /Length ${Buffer.from(data, "latin1").length} >>\nstream\n${data}\nendstream`;
+// (one page, w x h points, drawing `content` with these resources, then any more objects from 5)
+const onePage = (w, h, content, resources = "<< >>", more = []) => pdfOf(["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources ${resources} /Contents 4 0 R >>`, stream(content), ...more]);
+const PDF = pdf();
+// (text in a CJK font that isn't embedded, by a predefined CMap: 日本語 as UTF-16 codes through UniJIS-UCS2-H, which only
+// PDF.js's CMaps map; without them nothing is drawn)
+const PDF_CJK = onePage(200, 100, "BT /F1 48 Tf 10 30 Td <65E5672C8A9E> Tj ET", "<< /Font << /F1 5 0 R >> >>", [
+  "<< /Type /Font /Subtype /Type0 /BaseFont /HeiseiMin-W3 /Encoding /UniJIS-UCS2-H /DescendantFonts [6 0 R] >>",
+  "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /HeiseiMin-W3 /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> /FontDescriptor 7 0 R /DW 1000 >>",
+  "<< /Type /FontDescriptor /FontName /HeiseiMin-W3 /Flags 6 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 700 /StemV 80 >>"]);
+// (a 16 x 16 JPEG 2000 image, lossless, of one colour, written for this test, filling a 200 x 200 point page: drawn
+// only by the JPEG 2000 decoder)
+const JPX_COLOUR = [199, 30, 90];
+const JPX = Buffer.from("/0//UQAvAAAAAAAQAAAAEAAAAAAAAAAAAAAAEAAAABAAAAAAAAAAAAADBwEBBwEBBwEB/1IADAAAAAEABAQEAAH/XAAQQEBISFBISFBISFBISFD/ZAAlAAFDcmVhdGVkIGJ5IE9wZW5KUEVHIHZlcnNpb24gMi41LjT/kAAKAAAAAAApAAH/k8+0CARxz7QICJ/H1AQGv4CAgICAgICAgICAgP/Z", "base64").toString("latin1");
+const PDF_JPX = onePage(200, 200, "q 200 0 0 200 0 0 cm /Im1 Do Q", "<< /XObject << /Im1 5 0 R >> >>", [stream(JPX, "/Type /XObject /Subtype /Image /Width 16 /Height 16 /Filter /JPXDecode")]);
+// (a small page, 72 x 72 points, whose Fit width is past the largest zoom; and a very wide one, 7200 x 3600, whose Fit
+// width is below the least)
+const PDF_SMALL = onePage(72, 72, "0.2 0.4 0.8 rg 0 0 72 72 re f");
+const PDF_WIDE = onePage(7200, 3600, "0.2 0.4 0.8 rg 0 0 7200 3600 re f");
+// (a 14400 x 10 point strip, the widest a PDF page is: at Fit width less than a pixel high)
+const PDF_STRIP = onePage(14400, 10, "0.2 0.4 0.8 rg 0 0 14400 10 re f");
 const P = "document.querySelector('.sbfprev')";
 const rowSel = (p) => `#wssidebar .frow[data-path=${JSON.stringify(p)}]`;
 const click = (sel) => ev(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) throw new Error("no " + ${JSON.stringify(sel)}); e.click(); return 1; })()`);
 const menu = (label) => ev(`(() => { const b = [...document.querySelectorAll(".sbfmenu button")].find((x) => x.textContent === ${JSON.stringify(label)}); if (!b) throw new Error("no menu item " + ${JSON.stringify(label)}); b.click(); return 1; })()`);
-const panelButton = (re) => ev(`(() => { const b = [...document.querySelectorAll(".sbfprev button")].find((x) => ${re}.test(x.textContent)); if (!b) throw new Error("no button " + ${JSON.stringify(String(re))}); b.click(); return 1; })()`);
+// (waits for the button: the storage panel redraws in two steps, its usage line at once and its list after an await, so
+// a check that saw the first can come before the second's buttons are there)
+const panelButton = async (re) => { const find = `[...document.querySelectorAll(".sbfprev button")].find((x) => ${re}.test(x.textContent))`; await until(`!!${find}`); return ev(`(() => { const b = ${find}; if (!b) throw new Error("no button " + ${JSON.stringify(String(re))}); b.click(); return 1; })()`); };
 const closePanel = () => ev(`(() => { document.querySelector(".sbfprev .ph .x")?.click(); return 1; })()`);
 const history = (p) => ev(`${W}.history(${JSON.stringify(p)}).then((h) => h.length)`);
 const text = (p) => ev(`${W}.read(${JSON.stringify(p)}).then((r) => new TextDecoder().decode(r.content))`);
 const openRow = async (p) => { await until(`!!document.querySelector(${JSON.stringify(rowSel(p))})`); await click(rowSel(p)); };
 // (a code or text file's row opens its own page, the code page (web/code/page.ts): its preview is the row's menu item)
+// (the PDF viewer: the page it drew last, and the share of its canvas's pixels within 8 of a colour)
+const V = `${P}?.querySelector(".sbpdf")`;
+const pdfPage = () => ev(`({ drawn: ${V}?.dataset.page ?? null, label: ${V}?.querySelector(".sbpdf-page")?.textContent ?? null, width: ${V}?.querySelector("canvas")?.width ?? 0 })`);
+const share = (c) => ev(`(() => { const cv = ${V}?.querySelector("canvas"); if (!cv?.width) return 0; const d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - ${c[0]}) <= 8 && Math.abs(d[i + 1] - ${c[1]}) <= 8 && Math.abs(d[i + 2] - ${c[2]}) <= 8) n++; return n / (d.length / 4); })()`);
+const pdfButton = (label) => click(`.sbfprev .sbpdf-bar button[aria-label=${JSON.stringify(label)}]`);
 const previewRow = async (p) => { await until(`!!document.querySelector(${JSON.stringify(rowSel(p))})`); await ev(`(() => { document.querySelector(${JSON.stringify(rowSel(p))}).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })); return 1; })()`); await until(`[...document.querySelectorAll(".sbfmenu button")].some((x) => x.textContent === "Preview and versions")`); await menu("Preview and versions"); };
 
 try {
-  for (const m of ["Page.enable", "Runtime.enable"]) await send(m);
+  for (const m of ["Page.enable", "Runtime.enable", "Network.enable"]) await send(m);
   await go(base);
   await until(`!!${W}`, 60000);
   // files to preview; primes.csv written over once (a version, by the page's agent)
@@ -75,6 +135,18 @@ try {
     await w.write("/data/primes.csv", "n,p\\n1,2\\n2,3\\n3,5\\n4,7\\n");
     await w.create("/data/notes.txt", { content: "Primes below ten: 2, 3, 5, 7." });
     await w.create("/pic.svg", { content: ${JSON.stringify(SVG)} });
+    // (SVGs: one with a script, an onload and pictures from elsewhere; one a byte past a preview's 2 MB; nested <use>,
+    // 7 levels of 10 (2.7 KB, minutes to draw); and one at the preview's budget, 14998 markers, 29999 elements drawn
+    // (web/workspace/test-svg-budget.mjs))
+    const H = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="80" height="40"';
+    await w.create("/inert.svg", { content: H + ' onload="window.__svgOnload = 1"><script>window.__svgRan = 1</script><rect width="80" height="40" fill="#4a6b49" onclick="window.__svgRan = 2"/><image href="' + location.origin + '/svg-probe-image.png" width="9" height="9"/><use href="' + location.origin + '/svg-probe-use.svg#a"/></svg>' });
+    await w.create("/big.svg", { content: H + "><!--" + "x".repeat(2 * 2 ** 20 - H.length - 1 - 4 - 9 + 1) + "--></svg>" });
+    let bomb = H + '><defs><rect id="l0" width="1" height="1"/>';
+    for (let k = 1; k <= 7; k++) bomb += '<g id="l' + k + '">' + ('<use xlink:href="#l' + (k - 1) + '"/>').repeat(10) + "</g>";
+    await w.create("/bomb.svg", { content: bomb + '</defs><use xlink:href="#l7"/></svg>' });
+    await w.create("/budget.svg", { content: H + '><defs><path id="m" d="M0 0 L4 4 L0 4 Z"/></defs>' + '<use href="#m"/>'.repeat(14998) + "</svg>" });
+    await w.create("/pic.png", { content: new Uint8Array(${JSON.stringify(png(80, 40))}) });
+    await w.create("/huge.png", { content: new Uint8Array(${JSON.stringify(png(10000, 10000, false))}) });
     await w.create("/blob.bin", { content: new Uint8Array([0, 1, 2, 0, 255]) });
     await w.create("/raw.txt", { content: new Uint8Array([104, 105, 0, 1, 2]) });
     await w.create("/Algebra.ipynb");
@@ -121,10 +193,58 @@ try {
   await openRow("/blob.bin");
   check(await until(`/No preview for this kind of file/.test(${P}?.textContent ?? "") && /Download/.test(${P}.textContent)`), "a kind of file with no preview says so, and offers Download");
   await closePanel();
-  await openRow("/pic.svg");
+  // (every Blob URL the page makes and lets go of, counted from here)
+  await ev(`(() => { const c = URL.createObjectURL.bind(URL), r = URL.revokeObjectURL.bind(URL); window.__urls = { made: 0, revoked: 0 }; URL.createObjectURL = (b) => (window.__urls.made++, c(b)); URL.revokeObjectURL = (u) => (window.__urls.revoked++, r(u)); return 1; })()`);
+  await openRow("/pic.png");
   check(await until(`${P}?.querySelector("img")?.complete && ${P}.querySelector("img").naturalWidth === 80`), "a picture's preview: the picture");
-  check(await ev(`window.__svgRan === undefined && ${P}.querySelector("img").src.startsWith("blob:")`), "…as an image, so an SVG's script doesn't run");
+  check(await ev(`${P}.querySelector("img").src.startsWith("blob:")`), "…as an image, from a Blob URL");
   await shot("preview-image");
+  await closePanel();
+  check(await ev(`window.__urls.made === 1 && window.__urls.revoked === 1`), "…let go of when the preview closes", await ev(`window.__urls`));
+  // a picture whose header says it is too many pixels: refused from its header, before any URL is made or decoded
+  await openRow("/huge.png");
+  check(await until(`/can't be previewed here \\(it is 10000 × 10000 pixels\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img")`), "a picture of 10000 × 10000 pixels (a small file) isn't previewed: its size said, from its header", await ev(`${P}?.textContent`));
+  check(await ev(`window.__urls.made === 1`), "…and no URL is made for it", await ev(`window.__urls`));
+  await closePanel();
+  // an SVG: shown as an image, in an <img>, so its script doesn't run
+  await openRow("/pic.svg");
+  check(await until(`${P}?.querySelector("img")?.complete && ${P}.querySelector("img").naturalWidth === 80`), "an SVG's preview: the picture");
+  check(await ev(`window.__svgRan === undefined && ${P}.querySelector("img").src.startsWith("blob:")`), "…as an image, so an SVG's script doesn't run");
+  await closePanel();
+  check(await ev(`window.__urls.made === 2 && window.__urls.revoked === 2`), "…let go of when the preview closes", await ev(`window.__urls`));
+  // an SVG with a <script>, an onload, a handler and pictures from elsewhere: previewed, and none of it runs or loads
+  await openRow("/inert.svg");
+  check(await until(`${P}?.querySelector("img")?.complete && ${P}.querySelector("img").naturalWidth === 80`), "an SVG with a <script>, an onload and pictures from elsewhere: previewed, as an image");
+  await ev(`(() => { ${P}.querySelector("img").click(); return 1; })()`);
+  await sleep(500);
+  check(await ev(`window.__svgRan === undefined && window.__svgOnload === undefined`) && !requests.some((u) => /svg-probe-/.test(u)), "…its script, onload and onclick never run, and nothing is loaded from elsewhere", requests.filter((u) => /svg/.test(u)));
+  await closePanel();
+  // past the preview's budget: Download, no URL made
+  await openRow("/big.svg");
+  check(await until(`/isn't previewed here \\(it is larger than a preview's 2 MB\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img") && /Download/.test(${P}.textContent)`), "an SVG a byte past a preview's 2 MB: Download is offered", await ev(`${P}?.textContent`));
+  await closePanel();
+  await openRow("/bomb.svg");
+  check(await until(`/isn't previewed here \\(it is too complex to preview\\)/.test(${P}?.textContent ?? "") && !${P}.querySelector("img") && /Download/.test(${P}.textContent)`), "an SVG of nested <use> (2.7 KB, minutes to draw): too complex to preview, Download is offered", await ev(`${P}?.textContent`));
+  check(await ev(`window.__urls.made === 3`), "…and no URL is made for either", await ev(`window.__urls`));
+  await closePanel();
+  // at the preview's budget: previewed, and drawn in well under a second (from its URL to two frames after it is in
+  // the page, measured in the page)
+  await openRow("/budget.svg");
+  check(await until(`${P}?.querySelector("img")?.complete`), "an SVG at the preview's budget (14998 markers, 29999 elements drawn): previewed");
+  const drawMs = await ev(`(async () => {
+    const t = performance.now(), img = new Image();
+    img.src = ${P}.querySelector("img").src;
+    img.style.cssText = "position:fixed;left:0;top:0;width:800px;height:400px";
+    document.body.append(img);
+    await img.decode();
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const ms = performance.now() - t;
+    img.remove();
+    return Math.round(ms);
+  })()`);
+  console.log(`an SVG at the preview's budget drawn in ${drawMs} ms`);
+  // (210 ms on an idle machine, web/workspace/svg-budget.ts's table; a full-picture shape at the budget, up to 2 s)
+  check(drawMs < 1000, `…drawn at 800 x 400 in well under a second (${drawMs} ms)`, drawMs);
   await closePanel();
   // a folder's older versions, from its ⋯
   await ev(`(async () => { const w = ${W}; await w.write("/data/notes.txt", "v2"); await w.write("/data/notes.txt", "v3"); await w.write("/data/primes.csv", "n,p\\n"); return 1; })()`);
@@ -138,9 +258,11 @@ try {
   check(await until(`/ of /.test(document.querySelector("#wssidebar .fmeter")?.textContent ?? "")`), "the file browser's foot shows the storage meter: " + (await ev(`document.querySelector("#wssidebar .fmeter")?.textContent`)));
   await click("#wssidebar .fmeter");
   check(await until(`/Storage in this browser/.test(${P}?.textContent ?? "") && /used of/.test(${P}.textContent)`), "the meter opens the Storage panel, with the browser's estimate");
+  // (its numbers come after its estimate: counted from the files, which take longer the more there are)
+  await until(`${P}.querySelectorAll("dt").length >= 4`);
   const st = await ev(`Object.fromEntries([...${P}.querySelectorAll("dt")].map((d) => [d.textContent, d.nextElementSibling.textContent]))`);
   const docs = await ev(`${W}.list("/", { recursive: true }).then((l) => l.filter((e) => (e.kind === "notebook" || e.kind === "board") && !e.path.startsWith("/Trash")).length)`);
-  check(st["Notebooks and boards"] === String(docs) && docs >= 2 && /^4 · /.test(st["Data files"]) && /^2 · 4 B/.test(st["Old versions"]) && /^1 item · 5 B of files/.test(st["Trash"]), "…what this browser holds: " + JSON.stringify(st));
+  check(st["Notebooks and boards"] === String(docs) && docs >= 2 && /^10 · /.test(st["Data files"]) && /^2 · 4 B/.test(st["Old versions"]) && /^1 item · 5 B of files/.test(st["Trash"]), "…what this browser holds: " + JSON.stringify(st));
   check(await ev(`!!${P}.querySelector(".keep")`), "…and whether the browser keeps it");
   // (one short line each, the explanations in the docs: no list and no long note in the panel, and its link into /docs/storage)
   check(await ev(`!${P}.querySelector("ul") && [...${P}.querySelectorAll("p.note")].every((p) => p.textContent.length <= 90)`), "…no wall of text: every note one short line: " + JSON.stringify(await ev(`[...${P}.querySelectorAll("p.note")].map((p) => p.textContent)`)));
@@ -201,6 +323,108 @@ try {
   await ev(`(async () => { __releaseLock(); await __held; await __moving; await __replacing; await new Promise((r) => setTimeout(r, 800)); return 1; })()`);
   const after = [await text("/v2.txt"), await text("/moved2.txt")];
   check(after[0] === "replacement" && after[1] === "current" && /changed since it was shown/.test(await ev(`document.querySelector("#wssidebar .ftoast")?.textContent ?? ""`)), "Restore in a preview, the file renamed and another put at its path first: nothing written, said: " + JSON.stringify(after));
+  // a PDF: nothing of PDF.js fetched until a PDF's preview opens; then drawn by its lazy chunk, one page at a time
+  await ev(`(async () => { const w = ${W}; await w.create("/doc.pdf", { content: new Uint8Array(${JSON.stringify(PDF)}) }); await w.create("/bad.pdf", { content: "This is not a PDF.\\n" }); return 1; })()`);
+  check(!requests.some((u) => /sagebrush-pdf/.test(u)), "the PDF preview's chunk isn't fetched before a PDF is previewed", requests.filter((u) => /pdf/.test(u)));
+  await openRow("/doc.pdf");
+  check(await until(`${V}?.dataset.page === "1"`, 30000), "clicking a PDF opens its preview: its first page drawn", await ev(`${P}?.textContent`));
+  const p1 = await pdfPage();
+  check(p1.label === "Page 1 of 2" && p1.width > 0, "…on a canvas, saying Page 1 of 2: " + JSON.stringify(p1));
+  const s1 = [await share(PDF_COLOURS[0]), await share(PDF_COLOURS[1])];
+  check(s1[0] > 0.3 && s1[1] < 0.01, "…page 1's red rectangle drawn: " + JSON.stringify(s1));
+  check(requests.some((u) => /\/sagebrush-pdf\.js$/.test(u)) && requests.some((u) => /\/sagebrush-pdf-worker\.js$/.test(u)), "…its chunk and PDF.js's worker beside it fetched now", requests.filter((u) => /pdf/.test(u)));
+  await shot("preview-pdf");
+  await pdfButton("Next page");
+  check(await until(`${V}?.dataset.page === "2"`), "Next draws page 2");
+  const s2 = [await share(PDF_COLOURS[1]), await share(PDF_COLOURS[0])];
+  check((await pdfPage()).label === "Page 2 of 2" && s2[0] > 0.3 && s2[1] < 0.01, "…Page 2 of 2, its blue rectangle: " + JSON.stringify([await pdfPage(), s2]));
+  const before = (await pdfPage()).width, scale = await ev(`${V}.dataset.scale`);
+  await pdfButton("Zoom in");
+  check(await until(`${V}?.dataset.scale !== ${JSON.stringify(scale)} && ${V}.querySelector("canvas").width > ${before}`), "Zoom in draws the page larger", [before, await pdfPage()]);
+  await ev(`(() => { ${V}.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })); return 1; })()`);
+  check(await until(`${V}?.dataset.page === "1" && ${V}.querySelector(".sbpdf-page").textContent === "Page 1 of 2"`), "ArrowLeft goes back to page 1");
+  await closePanel();
+  check(await until(`!${P} && !document.querySelector(".sbpdf")`), "closing the preview lets go of the viewer");
+  // (renderPdfPage, which other tests reuse: page 2 at scale 1, 400 x 300 pixels, its centre page 2's blue; a page out
+  // of range and bytes that aren't a PDF, each a clear error)
+  const rp = await ev(`(async () => {
+    const m = await import(new URL("sagebrush-pdf.js", location.href).href), bytes = new Uint8Array(${JSON.stringify(PDF)});
+    const img = await m.renderPdfPage(bytes, 2), at = (Math.floor(img.height / 2) * img.width + Math.floor(img.width / 2)) * 4;
+    const error = (f) => f().then(() => "", (e) => String(e?.message ?? e));
+    return { w: img.width, h: img.height, px: [...img.data.slice(at, at + 4)], kept: bytes.length, range: await error(() => m.renderPdfPage(bytes, 3)), notPdf: await error(() => m.renderPdfPage(new TextEncoder().encode("This is not a PDF."), 1)) };
+  })()`);
+  check(rp.w === 400 && rp.h === 300 && rp.px.slice(0, 3).every((x, i) => Math.abs(x - PDF_COLOURS[1][i]) <= 8) && rp.px[3] === 255 && rp.kept === PDF.length, "renderPdfPage(bytes, 2): 400 x 300 pixels, its centre page 2's blue, the caller's bytes kept: " + JSON.stringify(rp));
+  check(/out of range/.test(rp.range) && /isn't a PDF/.test(rp.notPdf), "…a page out of range and bytes that aren't a PDF, each a clear error: " + JSON.stringify([rp.range, rp.notPdf]));
+  // (PDF.js's data: a CJK font's text by a predefined CMap, and a JPEG 2000 image, each drawn, by the preview and by
+  // renderPdfPage; the CMaps' pack and the decoder fetched from beside the chunk)
+  const data = await ev(`(async () => {
+    const m = await import(new URL("sagebrush-pdf.js", location.href).href);
+    const dark = (img) => { let n = 0; for (let i = 0; i < img.data.length; i += 4) if (img.data[i] + img.data[i + 1] + img.data[i + 2] < 384) n++; return n; };
+    const cjk = await m.renderPdfPage(new Uint8Array(${JSON.stringify(PDF_CJK)}), 1), jpx = await m.renderPdfPage(new Uint8Array(${JSON.stringify(PDF_JPX)}), 1);
+    const at = (100 * jpx.width + 100) * 4;
+    // (whether this browser has a font for 日本語 at all: drawn on a canvas, it differs from a private-use character no
+    // font draws; without one (a CI runner's), PDF.js can't draw the glyphs either, and only the text is checked)
+    const draw = (t) => { const c = new OffscreenCanvas(200, 60), x = c.getContext("2d"); x.font = "40px serif"; x.fillText(t, 4, 46); return x.getImageData(0, 0, 200, 60).data.join(); };
+    const canCjk = draw("日本語") !== draw("\uE000\uE001\uE002");
+    return { cjkDark: dark(cjk), canCjk, text: await m.pdfPageText(new Uint8Array(${JSON.stringify(PDF_CJK)}), 1), jpx: [...jpx.data.slice(at, at + 3)] };
+  })()`);
+  check(data.text === "日本語", "pdfPageText: 日本語 read through the predefined CMap UniJIS-UCS2-H: " + JSON.stringify(data.text));
+  check(!data.canCjk || data.cjkDark > 50, "renderPdfPage: 日本語 in a CJK font by a predefined CMap is drawn (not a white page), where the browser has a CJK font: " + JSON.stringify(data));
+  check(data.jpx.every((x, i) => Math.abs(x - JPX_COLOUR[i]) <= 8), "renderPdfPage: a JPEG 2000 image is drawn, its colour: " + JSON.stringify(data.jpx));
+  check(requests.some((u) => /\/sagebrush-pdf-cmaps\.bin$/.test(u)) && requests.some((u) => /\/sagebrush-pdf-openjpeg\.wasm$/.test(u)), "…the CMaps' pack and the JPEG 2000 decoder fetched from beside the chunk", requests.filter((u) => /pdf/.test(u)));
+  await ev(`(async () => { const w = ${W}; await w.create("/cjk.pdf", { content: new Uint8Array(${JSON.stringify(PDF_CJK)}) }); await w.create("/jpx.pdf", { content: new Uint8Array(${JSON.stringify(PDF_JPX)}) }); await w.create("/small.pdf", { content: new Uint8Array(${JSON.stringify(PDF_SMALL)}) }); await w.create("/wide.pdf", { content: new Uint8Array(${JSON.stringify(PDF_WIDE)}) }); await w.create("/strip.pdf", { content: new Uint8Array(${JSON.stringify(PDF_STRIP)}) }); return 1; })()`);
+  await openRow("/jpx.pdf");
+  check(await until(`${V}?.dataset.page === "1"`, 30000) && (await share(JPX_COLOUR)) > 0.5, "the preview of a JPEG 2000 image's PDF: its colour drawn: " + (await share(JPX_COLOUR)));
+  await closePanel();
+  await openRow("/cjk.pdf");
+  const cjkShown = await until(`${V}?.dataset.page === "1"`, 30000) && await ev(`(() => { const cv = ${V}.querySelector("canvas"), d = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 384) n++; return n; })()`);
+  check(!data.canCjk || cjkShown > 50, "the preview of a CJK font's PDF: its text drawn, where the browser has a CJK font: " + cjkShown);
+  await closePanel();
+  // (zoom: from Fit width on a small page, whose fit is past the largest zoom, + doesn't shrink it; on a very wide page
+  // Fit width fits it in the viewer, below the least zoom)
+  await openRow("/small.pdf");
+  await until(`${V}?.dataset.page === "1"`, 30000);
+  const small0 = await ev(`parseFloat(${V}.querySelector("canvas").style.width)`);
+  await pdfButton("Zoom in");
+  await sleep(500);
+  const small1 = await ev(`parseFloat(${V}.querySelector("canvas").style.width)`);
+  check(small0 > 0 && small1 >= small0, "a 72-point page at Fit width: Zoom in doesn't shrink it: " + JSON.stringify([small0, small1]));
+  await closePanel();
+  await openRow("/wide.pdf");
+  await until(`${V}?.dataset.page === "1"`, 30000);
+  await pdfButton("Zoom in");
+  await sleep(300);
+  await pdfButton("Fit width");
+  await sleep(500);
+  const wide = await ev(`(() => { const v = ${V}.querySelector(".sbpdf-view"); return { canvas: parseFloat(v.querySelector("canvas").style.width), view: v.clientWidth, scroll: v.scrollWidth - v.clientWidth }; })()`);
+  check(wide.canvas > 0 && wide.canvas <= wide.view && wide.scroll <= 0, "a 7200-point-wide page: Fit width fits it in the viewer, no scrolling across: " + JSON.stringify(wide));
+  await closePanel();
+  await openRow("/strip.pdf");
+  await until(`${V}?.dataset.page === "1"`, 30000);
+  const strip = await ev(`(() => { const v = ${V}.querySelector(".sbpdf-view"), c = v.querySelector("canvas"), r = c.getBoundingClientRect(); return { w: r.width, h: r.height, view: v.clientWidth }; })()`);
+  check(strip.h >= 1 && strip.w > 0 && strip.w <= strip.view, "a 14400 x 10 point page at Fit width: a visible strip, at least a pixel high, within the viewer: " + JSON.stringify(strip));
+  await closePanel();
+  // (closed while it loads: the load stopped, nothing drawn after; mountPdfViewer's signal aborted at once rejects with
+  // AbortError, its host left empty)
+  await openRow("/doc.pdf");
+  await closePanel();
+  await sleep(1500);
+  check(!(await ev(`!!document.querySelector(".sbpdf")`)), "a PDF's preview closed at once: no viewer drawn after it");
+  const ab = await ev(`(async () => {
+    const m = await import(new URL("sagebrush-pdf.js", location.href).href), host = document.createElement("div"), c = new AbortController();
+    document.body.append(host);
+    const p = m.mountPdfViewer(host, new Uint8Array(${JSON.stringify(PDF)}), c.signal);
+    c.abort();
+    const r = await p.then(() => "resolved", (e) => e?.name ?? String(e));
+    await new Promise((f) => setTimeout(f, 800));
+    const kids = host.childElementCount;
+    host.remove();
+    return { r, kids };
+  })()`);
+  check(ab.r === "AbortError" && ab.kids === 0, "mountPdfViewer with its signal aborted while loading: AbortError, nothing drawn: " + JSON.stringify(ab));
+  await openRow("/bad.pdf");
+  check(await until(`/This PDF can't be shown/.test(${P}?.textContent ?? "") && !${P}.querySelector(".sbpdf")`, 30000), "a malformed PDF: This PDF can't be shown", await ev(`${P}?.textContent`));
+  await closePanel();
   // the board page: the same preview
   await go(base + "board/?new=python");
   await until(`!!window.sagebrush?.board?.snapshot() && !!document.querySelector('[data-sbb="files"]')`, 60000);
@@ -211,6 +435,10 @@ try {
   await previewRow("/data/notes.txt");
   check(await until(`${P}?.querySelector("pre")?.textContent === "v6"`), "the board page's file browser previews a file the same way");
   await shot("board-preview");
+  await closePanel();
+  await openRow("/doc.pdf");
+  check(await until(`${V}?.dataset.page === "1"`, 30000) && (await pdfPage()).label === "Page 1 of 2" && (await share(PDF_COLOURS[0])) > 0.3, "…and a PDF, its first page drawn", await ev(`${P}?.textContent`));
+  await closePanel();
   for (const e of errors) fails.push("page error: " + e);
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));

@@ -448,3 +448,99 @@ for (const [name, act] of [["Stop", (t) => t.k.interrupt()], ["Forget", (t) => t
   k.worker.onmessage({ data: m });
   ok(answerOf(m.buffer)?.error === "unavailable", "no adapter: unavailable");
 }
+
+// seaborn.dataset (src/live-data.ts): no adapter needed; the page fetches the one URL the checked name makes, a plain
+// GET with no credentials, referrer or redirect; a 404 is not_found; past its cap, unavailable; kept for the session
+{
+  const fetches = [];
+  let reply = (url) => new Response("total_bill,tip\n1,2\n", { status: 200 });
+  const fetch = async (url, init) => (fetches.push({ url, init }), reply(url, init));
+  const { run, deliver } = kernel(null, { fetch });
+  const id = run();
+  await tick();
+  const dataset = (key, params) => ({ ...ask(id, key), liveData: { op: "seaborn.dataset", params, key } });
+  const a1 = dataset("sns.1", { name: "tips" });
+  deliver(a1);
+  await tick(10);
+  ok(JSON.stringify(answerOf(a1.buffer)) === JSON.stringify({ ok: { text: "total_bill,tip\n1,2\n" } }), "a dataset's text, from the page's fetch");
+  const f = fetches[0];
+  ok(fetches.length === 1 && f.url === "https://raw.githubusercontent.com/mwaskom/seaborn-data/master/tips.csv", "exactly the dataset's URL");
+  ok(f.init.method === "GET" && f.init.credentials === "omit" && f.init.redirect === "error" && f.init.referrerPolicy === "no-referrer" && f.init.body === undefined && f.init.headers === undefined, "a plain GET: no credentials, referrer, redirect, headers or body");
+  // kept: the same name again is answered without a fetch
+  const a2 = dataset("sns.2", { name: "tips" });
+  deliver(a2);
+  await tick(10);
+  ok(answerOf(a2.buffer)?.ok?.text === "total_bill,tip\n1,2\n" && fetches.length === 1, "a dataset read once per session");
+  // refused before any fetch: a name a path or query could be made of, extra parameters (a URL)
+  let n = 3;
+  for (const params of [{ name: "../tips" }, { name: "tips.csv" }, { name: "tips?x" }, { name: "tips", url: "https://example.com/" }, {}]) {
+    const m = dataset(`sns.${n++}`, params);
+    deliver(m);
+    await tick(5);
+    ok(answerOf(m.buffer)?.error === "unavailable", `refused: ${JSON.stringify(params)}`);
+  }
+  ok(fetches.length === 1, "nothing fetched for them");
+  // the repository's answers: a 404, another status, a network error, a body too big, not UTF-8, a control character
+  const cases = [
+    ["missing", () => new Response("404: Not Found", { status: 404 }), "not_found"],
+    ["e500", () => new Response("x", { status: 500 }), "unavailable"],
+    ["redir", () => { throw new TypeError("redirect"); }, "unavailable"],
+    ["huge", () => new Response(new Uint8Array((4 << 20) + 1).fill(97)), "unavailable"],
+    ["latin", () => new Response(new Uint8Array([0x61, 0xff])), "unavailable"],
+    ["ctrl", () => new Response("a\u0000b"), "unavailable"],
+    ["nel", () => new Response('a,"x\u0085y"\n'), "unavailable"],
+    // (within the byte cap, but its JSON, the quotes escaped, past the bridge's buffer)
+    ["quotes", () => new Response("x\n" + '"'.repeat((4 << 20) - 2)), "unavailable"],
+  ];
+  for (const [name, r, want] of cases) {
+    reply = r;
+    const m = dataset(`sns.${n++}`, { name });
+    deliver(m);
+    await tick(20);
+    ok(answerOf(m.buffer)?.error === want, `${name}: ${want} (${JSON.stringify(answerOf(m.buffer))?.slice(0, 60)})`);
+  }
+  // (an error isn't kept: the next ask fetches again)
+  reply = () => new Response("a\n1\n");
+  const again = dataset(`sns.${n++}`, { name: "missing" });
+  deliver(again);
+  await tick(10);
+  ok(answerOf(again.buffer)?.ok?.text === "a\n1\n", "a dataset not found before is asked again");
+  // FRED still needs its adapter: none here, unavailable, nothing fetched
+  const before = fetches.length;
+  const fred = ask(id, `sns.${n++}`);
+  deliver(fred);
+  await tick(5);
+  ok(answerOf(fred.buffer)?.error === "unavailable" && fetches.length === before, "FRED without an adapter: unavailable, nothing fetched");
+}
+
+// a dataset's fetch past the deadline is aborted (its signal) and answers timeout
+{
+  let signal = null;
+  const fetch = (url, init) => ((signal = init.signal), new Promise((_, rej) => init.signal.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError")))));
+  const { run, deliver } = kernel(null, { fetch, deadlineMs: 30 });
+  const id = run();
+  await tick();
+  const m = { ...ask(id, "dl.1"), liveData: { op: "seaborn.dataset", params: { name: "tips" }, key: "dl.1" } };
+  deliver(m);
+  await tick(80);
+  ok(answerOf(m.buffer)?.error === "timeout" && signal?.aborted === true, "past the deadline: timeout, the fetch aborted");
+}
+
+// every dataset of a session kept: the first again after seventeen others, not fetched again
+{
+  const fetches = [];
+  const fetch = async (url) => (fetches.push(url), new Response(`u\n${url}\n`));
+  const { run, deliver } = kernel(null, { fetch });
+  const id = run();
+  await tick();
+  const ask1 = (key, name) => ({ ...ask(id, key), liveData: { op: "seaborn.dataset", params: { name }, key } });
+  for (let i = 0; i < 18; i++) {
+    const m = ask1(`kk.${i + 1}`, `d${i}`);
+    deliver(m);
+    await tick(10);
+  }
+  const m = ask1("kk.19", "d0");
+  deliver(m);
+  await tick(10);
+  ok(fetches.length === 18 && answerOf(m.buffer)?.ok?.text === "u\nhttps://raw.githubusercontent.com/mwaskom/seaborn-data/master/d0.csv\n", `the first of 18 datasets kept (${fetches.length} fetches)`);
+}

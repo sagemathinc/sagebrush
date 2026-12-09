@@ -1,0 +1,72 @@
+{
+ "src/runtime/index.ts :: formatError :: if (Obj.isinstance(e, T.NotImplementedError)) return; #0": {
+  "class": "none",
+  "owner": "the display formatters (agents UI)",
+  "reason": "IPython's catch_format_error: a formatter's NotImplementedError says it has no such format, so it is left out quietly; refuses nothing of Sagebrush's"
+ },
+ "src/runtime/index.ts :: interrupted :: if (O.truth(O.gt(f, 2))) return raise(T.NotImplementedError); #0": {
+  "class": "none",
+  "owner": "Python standard library",
+  "reason": "Python's annotate protocol (PEP 649/749): a compiled __annotate__ refuses a format other than VALUE and VALUE_WITH_FAKE_GLOBALS (NotImplementedError), as CPython's; annotationlib then runs it with fake globals. Refuses nothing of Sagebrush's"
+ },
+ "src/runtime/index.ts :: pyFrames :: captureLimit: Infinity, #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ },
+ "src/runtime/index.ts :: refuse :: if (i < 0) raise(T.NotImplementedError, `the frame that caught this exception (${tb[0].name}) has returned: its frame object is gone here`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an unsupported case refused rather than answered differently: a frame-like object that is not a frame given to the stack functions, or a caught exception whose catching frame has returned (this runtime has no traceback objects)"
+ },
+ "src/runtime/index.ts :: refuse :: raise(T.NotImplementedError, `traceback.${fn}(f): a frame that is no longer running is not supported in Sagebrush (its current line is not tracked; this frame of ${coName(fr.c.frames[fr.i])} isn't proved to be running here)`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an unsupported case refused rather than answered differently: a frame given to the stack functions not proved still running by identity with a call on the stack, whose current line is unknown here (frames are snapshots)"
+ },
+ "src/runtime/index.ts :: repeated :: withKw(\"format_stack\", [\"f\", \"limit\"], 0, (g) => stackItems(\"format_stack\", g.f, g.limit ?? null)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
+ },
+ "src/runtime/index.ts :: repeated :: withKw(\"print_stack\", [\"f\", \"limit\", \"file\"], 0, (g) => emit(stackItems(\"print_stack\", g.f, g.limit ?? null), g.file)); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
+ },
+ "src/runtime/index.ts :: sourceOf :: if (src instanceof CodeObject && src.mode === \"frame\") raise(T.NotImplementedError, `${fn}() of a frame's code object: sys._getframe's frames have no code to run`); #0": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "exec/eval of a frame's f_code: sys._getframe's frames are snapshots of compiled JavaScript with no bytecode to run, an unsupported feature, not a cap."
+ },
+ "src/runtime/index.ts :: stackItems :: const lim = limitOf(limit); #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
+ },
+ "src/runtime/index.ts :: stackItems :: const stackItems = (fn: string, f: any, limit: any): string[] => { #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "traceback's limit argument and sys.tracebacklimit, as CPython's traceback module and PyTraceBack_Print read them (atexit's callback reports, traceback.print_stack/format_stack), and the handling of a refusal of the frames; refuses nothing of Sagebrush's"
+ },
+ "src/runtime/index.ts :: stackItems :: return raise(T.NotImplementedError, `traceback's stack functions take a frame object (sys._getframe's), not ${Obj.typeName(f)}`); #0": {
+  "class": "coverage",
+  "owner": "python",
+  "reason": "an unsupported case refused rather than answered differently: a frame-like object that is not a frame given to the stack functions, or a caught exception whose catching frame has returned (this runtime has no traceback objects)"
+ },
+ "src/runtime/index.ts :: withSites :: Error.stackTraceLimit = frameState.captureLimit; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ },
+ "src/runtime/index.ts :: withSites :: Error.stackTraceLimit = limit; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ },
+ "src/runtime/index.ts :: withSites :: const limit = Error.stackTraceLimit; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "sys._getframe's capture: the JS engine's stack-trace limit lifted to Infinity for one capture (a private test hook may lower it) and restored after; it refuses nothing, and a capture cut short is reported incomplete (RuntimeError), never guessed."
+ }
+}

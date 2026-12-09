@@ -24,10 +24,10 @@
 // bound, at b4.
 //
 // Inert until bound: every route answers 404 unless REMOTE_CHAL_KEY (the challenge key, a secret) and REMOTE_ACCOUNTS
-// (who may enroll: comma-separated account ids, a secret; empty, nobody; REMOTE_TIERS adds CoCalc tiers) are set, so
+// (who may enroll: comma-separated account ids, a secret; empty, nobody) are set, so
 // merging this changes no deployment until the bindings are added (step b4, by @sagebrush).  Unauthenticated routes
 // are rate-limited per IP (REMOTE_PREAUTH) before any D1 work, when that binding is present.
-import { sessionResult, authTier, sha256Hex, hmac, same, accountHash, type ShareEnv, type Ctx, type D1Stmt } from "../share/server.ts";
+import { sessionResult, sha256Hex, hmac, same, accountHash, type ShareEnv, type Ctx, type D1Stmt } from "../share/server.ts";
 import { capsFor, ENGINE_CAP, ENGINE_ENTRIES } from "./relay-caps.ts";
 
 export interface RemoteEnv extends ShareEnv {
@@ -36,12 +36,8 @@ export interface RemoteEnv extends ShareEnv {
   /** (b4b, DEV) instead of a secret of its own: the challenge key derived from SESSION_KEY (chalKey()), when this is
    * exactly CHAL_DERIVE; any other value, or none, derives nothing */
   REMOTE_CHAL_DERIVE?: string;
-  /** who may enroll a remote: comma-separated CoCalc account ids (a secret; unset or empty: nobody) */
+  /** who may enroll a remote: comma-separated account ids (a secret; unset or empty: nobody) */
   REMOTE_ACCOUNTS?: string;
-  /** who else may: comma-separated CoCalc membership tiers, matched exactly against the account's tier as authTier()
-   * reads it (fresh from CoCalc, or cached within LIMITS_TTL, 600 s); unset or empty: none.  So who has such a tier is
-   * decided in CoCalc, without a deploy, and a tier taken away there stops counting here within 600 s */
-  REMOTE_TIERS?: string;
   /** per IP, before authentication */
   REMOTE_PREAUTH?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** the relay: a RemoteRelay Durable Object per remote (relay.ts), bound at b4 */
@@ -86,7 +82,7 @@ function enabled(env: RemoteEnv): boolean {
 // SESSION_KEY's own uses (sign-in's "oauth\n" HMAC, sessions) are unchanged.  Which key is configuration only (the
 // bindings), never the request's: a configured REMOTE_CHAL_KEY is the key, always, and one configured but empty or not
 // a string is inert (404), never a fall back to the derived key; nothing ever retries with another key (astra's b4b
-// design conditions).  Deriving a key authorizes no account: allowed() (REMOTE_ACCOUNTS, REMOTE_TIERS) still gates
+// design conditions).  Deriving a key authorizes no account: allowed() (REMOTE_ACCOUNTS) still gates
 // approval and admission.
 // Assumed: SESSION_KEY stays a high-entropy secret; rotating it changes the derived key, so outstanding challenges
 // (30 s) fail.
@@ -106,14 +102,9 @@ async function chalKey(env: RemoteEnv): Promise<string> {
   return b64url(new Uint8Array(bits));
 }
 const listOf = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-/** Whether this signed-in account may enroll and use remotes: listed in REMOTE_ACCOUNTS, or holding a tier listed in
- * REMOTE_TIERS (authTier(): never a stale or client-given tier; no tier, or CoCalc not answering, is no) */
+/** Whether this signed-in account may enroll and use remotes: listed in REMOTE_ACCOUNTS (exactly; nothing else counts) */
 async function allowed(env: RemoteEnv, s: { id: string; session: string }): Promise<boolean> {
-  if (listOf(env.REMOTE_ACCOUNTS).includes(s.id)) return true;
-  const tiers = listOf(env.REMOTE_TIERS);
-  if (!tiers.length) return false;
-  const tier = await authTier(env, s);
-  return tier !== null && tiers.includes(tier);
+  return listOf(env.REMOTE_ACCOUNTS).includes(s.id);
 }
 async function preauth(req: Request, env: RemoteEnv): Promise<boolean> {
   if (!env.REMOTE_PREAUTH) return false;

@@ -3,7 +3,10 @@
 // real D1 with every migration, the person's session given as the mounting Worker would (test-entry.ts takes it from
 // x-test-account / x-test-session) or, in P-1r, through the fleet Worker's own entry (worker.ts), which resolves the
 // cookie with the site's resolver over a real SHARE_DB (person.ts shareSession; the reads scope r4 §2), and the fleet built through the real writers (writers.ts, bundled with bun). Every
-// signed object a route returns is checked with the mirrored core's own verifiers, as the page checks it.
+// signed object a route returns is checked with the mirrored core's own verifiers, as the page checks it. The append is
+// the signer origin's alone (signer-session-gate-d1.md §3): every append here is sent with the signer's deps (x-test-signer,
+// as the site's SignerGate gives them), and P-0 holds the public path's refusal; the real SignerGate's rows are
+// test-fleet-signer.mjs's.
 //   node web/cloud/fleet/test-fleet-person.mjs
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -45,7 +48,7 @@ const worker = (d1, bindings = { FLEET_AUD: AUD }, src = script) => new Miniflar
 const entry = execFileSync("bun", ["build", join(here, "worker.ts"), "--format", "esm", "--target", "browser"], { encoding: "utf8" });
 const deployed = (d1, bindings = { FLEET_AUD: AUD, AUTH_PROVIDER: "local" }) => worker(d1, bindings, entry);
 const run = async (d, files) => { for (const f of files) for (const stmt of readFileSync(f, "utf8").replace(/--[^\n]*/g, "").split(";").map((s) => s.trim()).filter(Boolean)) await d.prepare(stmt).run(); };
-const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql"].map((m) => join(here, "migrations", m));
+const FLEET_MIGRATIONS = ["0001_fleet_leases.sql", "0002_fleet_writers_chain_hosts.sql", "0003_fleet_writers_grants_transfers.sql", "0004_fleet_request_nonces.sql", "0005_fleet_accounts_and_bytes.sql", "0009_fleet_chain_entries_signed_max.sql", "0010_fleet_grants_signed_max.sql", "0011_fleet_transfers_signed_max.sql", "0012_fleet_host_certs_signed_max.sql", "0013_fleet_revocations_signed_max.sql", "0018_fleet_host_self_revocations.sql", "0019_fleet_host_liveness.sql"].map((m) => join(here, "migrations", m));
 const mf = worker(["FLEET_DB"]);
 const db = await mf.getD1Database("FLEET_DB");
 await run(db, FLEET_MIGRATIONS);
@@ -54,7 +57,7 @@ const exec = (sql, ...v) => db.prepare(sql).bind(...v).run();
 const snapshot = async () => JSON.stringify(await Promise.all(["fleet_accounts", "fleet_chain_entries", "fleet_chain_hashes", "fleet_hosts", "fleet_host_certs"].map((t) => all(`SELECT * FROM ${t} ORDER BY 1, 2`))));
 
 /** A request as the account (null: no session; "none" / "unavailable" / "throw": the session's own answer; `reauth`:
- * the session's re-authentication time, as x-test-reauth-ms). */
+ * the session's re-authentication time, as x-test-reauth-ms; `publicPath`: an append without the signer's deps). */
 // (person.ts's LINEAGE_PAGE_BYTES, read from its source; the browser's CAPS.grants (web/agents/fleet/client.ts) must be the same)
 const LINEAGE_PAGE_BYTES = (() => {
   const m = /export const LINEAGE_PAGE_BYTES = 2 \* 1_000_000 \+ 2 \+ 64;/.exec(readFileSync(join(here, "person.ts"), "utf8"));
@@ -66,8 +69,10 @@ const LINEAGE_PAGE_BYTES = (() => {
   if (!caps || Number(caps[1].replaceAll("_", "")) !== LINEAGE_PAGE_BYTES) throw new Error("client.ts CAPS.grants isn't LINEAGE_PAGE_BYTES");
 }
 
-async function as(account, path, { method = "GET", body, session, reauth, expect } = {}) {
+async function as(account, path, { method = "GET", body, session, reauth, expect, publicPath = false } = {}) {
   const headers = {};
+  // (an append goes with the signer's deps unless a row is the public path's: the write gate, d1 §3)
+  if (method === "POST" && path === "/api/fleet/v1/chain" && !publicPath) headers["x-test-signer"] = "1";
   if (account) headers["x-test-account"] = account;
   if (session) headers["x-test-session"] = session;
   if (reauth !== undefined) headers["x-test-reauth-ms"] = String(reauth);
@@ -130,6 +135,24 @@ const agentEntry = (agent, extra = {}) => ({ agent, name: "worker", client: "cla
 const grantOf = (f, h, gen, agents, { by = f.by, ...extra } = {}) => core.seal("sb.host-grant.v1", by.s, { fleet: f.fleet, aud: AUD, host: h.host, gen, cert: h.cert, chain_seq: f.seq - 1,
   at_ms: NOW - 1000, not_before_ms: NOW - 1000, not_after_ms: NOW + 3_600_000, auth_time_ms: NOW, agents, tags: [], subscriptions: [], offline: { revocation_check_s: 900, horizon_s: 3600 }, ...extra }, by.k);
 const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, grant: bytes, transfers: [], now: NOW, serviceKeys: [] });
+
+// ---- P-0: the write gate (signer-session-gate-d1.md §3): on the public path an append is 403 signer_required before the
+// session, the rate or the body is read, so nothing is written, whatever the request carries
+{
+  const f = await fleetOf().init();
+  const before = await snapshot();
+  const bytes = await f.genesisBytes();
+  for (const [what, o] of [["a fresh session", { reauth: NOW }], ["no session", {}], ["an ended session", { session: "none" }], ["a session store that would fail", { session: "throw" }], ["one that can't be checked", { session: "unavailable" }]]) {
+    const r = await as(o.session || o.reauth ? f.account : null, "/api/fleet/v1/chain", { method: "POST", body: bytes, publicPath: true, ...o });
+    ok(r.status === 403 && errorOf(r) === "signer_required" && r.cache === "no-store", `P-0: a public append with ${what}: 403 signer_required`, r);
+  }
+  ok(errorOf(await as(f.account, "/api/fleet/v1/chain", { method: "POST", body: "x".repeat(200_000), reauth: NOW, publicPath: true })) === "signer_required", "P-0: a public append's body over its bound is never read (signer_required, not limit)");
+  ok(errorOf(await as(f.account, "/api/fleet/v1/chain", { method: "POST", body: "not json", reauth: NOW, publicPath: true })) === "signer_required", "P-0: nor is one that isn't JSON (signer_required, not bad_form)");
+  ok((await snapshot()) === before && (await all("SELECT COUNT(*) AS n FROM fleet_bucket_hits")).at(0)?.n === 0, "P-0: nothing written, no rate hit taken");
+  const signed = await as(f.account, "/api/fleet/v1/chain", { method: "POST", body: bytes, reauth: NOW });
+  ok(signed.status === 200, "P-0 (control): the same append with the signer's deps: appended", signed);
+  for (const path of ["/api/fleet/v1/fleet", "/api/fleet/v1/chain", "/api/fleet/v1/hosts", "/api/fleet/v1/session"]) ok((await as(f.account, path)).status === 200, `P-0: the public path's read ${path} stands`);
+}
 
 // ---- P-1: the session
 {
@@ -195,12 +218,13 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   // append an entry signed with the live session's re-authentication time, nor can the live one claim a later time)
   const signedAt = async (t) => core.seal("sb.device-chain.v1", f.sN, { ...f.body("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(f.N.raw), name: "mac", tier: "native" }, recovery_key: { alg: "ed25519", key: core.b64(f.R.raw) } }), auth_time_ms: t }, f.N);
   const fleetRows = async () => (await fdb.prepare("SELECT COUNT(*) AS n FROM fleet_accounts WHERE fleet = ?1").bind(f.fleet).first()).n;
-  const viaOther = await real(live2, other.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs), expect: { account: live.account, reauth: reMs } });
-  ok(viaOther.status === 401 && viaOther.json?.error === "stale_auth" && (await fleetRows()) === 0, "R5: another session of the same account, never re-authenticated, can't append an entry signed with this session's re-authentication time: stale_auth, nothing bound", viaOther);
-  const later = await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs + 1), expect: { account: live.account, reauth: reMs } });
-  ok(later.status === 401 && later.json?.error === "stale_auth" && (await fleetRows()) === 0, "R5: through the real session, an entry claiming a sign-in 1 ms after the session's re-authentication: stale_auth", later);
-  const g = await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs), expect: { account: live.account, reauth: reMs } });
-  ok(g.status === 200, "P-1r: a genesis through the real session", g);
+  // (the fleet Worker's own entry is the public path: a genesis through the real, re-authenticated session is
+  // signer_required, nothing bound. R5, the same rows through the signer's real session, is test-fleet-signer.mjs's)
+  const pubG = await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: await signedAt(reMs), expect: { account: live.account, reauth: reMs } });
+  ok(pubG.status === 403 && pubG.json?.error === "signer_required" && (await fleetRows()) === 0, "P-1r: a genesis through the real session on the public path: signer_required, nothing bound", pubG);
+  // (bound here as the signer's append binds it, by the writers themselves, for the reads below)
+  const g = await W.appendChainEntry(fdb, core, { fleet: f.fleet, aud: AUD, bytes: await signedAt(reMs), now: Date.now(), account: live.account });
+  ok("ok" in g, "P-1r: the genesis, appended by the writers for the session row's account", g);
   const bound = (await fdb.prepare("SELECT account FROM fleet_accounts WHERE fleet = ?1").bind(f.fleet).all()).results;
   ok(bound.length === 1 && bound[0].account === live.account, "P-1r: the fleet is bound to the session row's account", bound);
   const seen = await real(live2, live.token, "/api/fleet/v1/fleet");
@@ -214,20 +238,20 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const expired = await sessionRow({ expires: nowS - 1 });
   ok((await real(live2, expired.token, "/api/fleet/v1/fleet")).status === 401, "P-1r: an expired session row: 401");
   // (and a session with no idle limit, whose end only the primary's own read checks, as no idle touch re-reads it: a
-  // 'legacy' session, counted where no provider is set)
+  // DEV /auth/dev ('dev') session, counted where no provider is set while DEV's gates are bound)
   {
-    const leg = deployed(["FLEET_DB", "SHARE_DB"], { FLEET_AUD: AUD });
+    const leg = deployed(["FLEET_DB", "SHARE_DB"], { FLEET_AUD: AUD, SHARE_DEV: "1", DEV_AUTH_TOKEN: "dev-token" });
     await run(await leg.getD1Database("FLEET_DB"), FLEET_MIGRATIONS);
     const ldb = await leg.getD1Database("SHARE_DB");
     await run(ldb, shareMigrations().map((m) => m.path));
-    const legacyRow = async (expires) => {
+    const devRow = async (expires) => {
       const account = crypto.randomUUID(), token = randomBytes(32).toString("base64url");
       await ldb.prepare("INSERT INTO accounts (account_id, email, name, created, last_login) VALUES (?1, ?2, 'X', ?3, ?3)").bind(account, `${account}@example.com`, nowS).run();
-      await ldb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind) VALUES (?1, ?2, ?3, ?4, 'legacy')").bind(sha(token), account, nowS, expires).run();
+      await ldb.prepare("INSERT INTO sessions (token_hash, account_id, created, expires, kind) VALUES (?1, ?2, ?3, ?4, 'dev')").bind(sha(token), account, nowS, expires).run();
       return token;
     };
-    ok((await real(leg, await legacyRow(nowS - 1), "/api/fleet/v1/fleet")).status === 401, "P-1r: an expired session with no idle limit: 401");
-    const fresh = await real(leg, await legacyRow(nowS + 86400), "/api/fleet/v1/fleet");
+    ok((await real(leg, await devRow(nowS - 1), "/api/fleet/v1/fleet")).status === 401, "P-1r: an expired session with no idle limit: 401");
+    const fresh = await real(leg, await devRow(nowS + 86400), "/api/fleet/v1/fleet");
     ok(fresh.status === 404 && fresh.json?.error === "no_fleet", "P-1r: control, the same session unexpired: authenticated", fresh);
     await leg.dispose();
   }
@@ -236,7 +260,8 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   ok((await real(live2, leaving.token, "/api/fleet/v1/fleet")).status === 401, "P-1r: an account being deleted: 401");
   const legacy = await sessionRow({ kind: "legacy" });
   ok((await real(live2, legacy.token, "/api/fleet/v1/fleet")).status === 401, "P-1r: a session of a kind this deployment's provider doesn't count: 401");
-  ok((await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: "{}" })).status !== 401, "P-1r: an append with the live session is past the session check");
+  const gated = await real(live2, live.token, "/api/fleet/v1/chain", { method: "POST", body: "{}" });
+  ok(gated.status === 403 && gated.json?.error === "signer_required", "P-1r: an append with the live session on the public path: signer_required (the gate is before the session)", gated);
   // (no SHARE_DB binding: the session can't be checked, 503, never signed out)
   const noShare = deployed(["FLEET_DB"]);
   ok((await real(noShare, live.token, "/api/fleet/v1/fleet")).status === 503, "P-1r: no SHARE_DB binding: 503");
@@ -449,6 +474,28 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const race = await Promise.all([pairOf(g), pairOf(g)]);
   ok(race.filter((p) => p.r.ok).length === 1 && race.filter((p) => p.r.refused === "limit").length === 1
     && (await all("SELECT COUNT(*) AS n FROM fleet_hosts WHERE fleet = ?1", g.fleet))[0].n === 64, "P-7: two pairings racing for the 64th slot: exactly one", race.map((p) => p.r));
+}
+
+// ---- P-7b: HOST_ROWS_MAX rows, each as large as a valid row can be, fit under FLEET_HOSTS_BYTES: the schema bounds a
+// certificate's text (fixed fields, a 32-byte name, the longest audience, the largest counts) and a revocation's (its
+// reason, 200 characters, each a control character, the costliest once escaped twice); the grant generation and the
+// self-revocation receipt at their largest. So a full fleet's host list is served, never a store fault.
+{
+  const f = await created(core.newId());
+  const MAX = Number.MAX_SAFE_INTEGER, LONG_AUD = "https://dev.sagebrush.space";
+  ok(AUD.length <= LONG_AUD.length, "P-7b: (no audience is longer than the one used here)");
+  for (let i = 0; i < W.HOST_ROWS_MAX; i++) {
+    const host = core.newId(), K = rand(32);
+    const cert = await core.seal("sb.host-cert.v1", f.sN, { fleet: f.fleet, aud: LONG_AUD, chain_seq: MAX, host, sign_key: K, enc_key: K, fingerprint: K, name: "a".repeat(32), at_ms: MAX }, f.N);
+    const rev = await core.seal("sb.revocation.v1", f.sN, { fleet: f.fleet, aud: LONG_AUD, chain_seq: MAX, what: "host", id: host, host, gen: MAX, at_ms: MAX, reason: "\u0001".repeat(200) }, f.N);
+    await exec("INSERT INTO fleet_hosts (host, fleet, sign_key, fingerprint, revoked) VALUES (?1, ?2, ?3, ?3, 1)", host, f.fleet, K);
+    await exec("INSERT INTO fleet_host_certs (fleet, host, cert, bytes) VALUES (?1, ?2, ?3, ?4)", f.fleet, host, rand(32), text(cert));
+    await exec("INSERT INTO fleet_revocations (fleet, kind, id, bytes) VALUES (?1, 'host', ?2, ?3)", f.fleet, host, text(rev));
+    await exec("INSERT INTO fleet_grants (fleet, host, gen, hash, bytes) VALUES (?1, ?2, ?3, ?4, '{}')", f.fleet, host, MAX, rand(32));
+    await exec("INSERT INTO fleet_host_self_revocations (fleet, host, sign_key, gen, at_ms) VALUES (?1, ?2, ?3, ?4, ?4)", f.fleet, host, K, MAX);
+  }
+  const r = await as(f.account, "/api/fleet/v1/hosts");
+  ok(r.status === 200 && r.json?.hosts?.length === W.HOST_ROWS_MAX && r.bytes.length < 1_048_576, `P-7b: ${W.HOST_ROWS_MAX} rows of the largest valid size: served (${r.bytes.length} bytes of 1048576)`, [r.status, r.bytes.length]);
 }
 
 // ---- P-8: /hosts/<id>/grants: the lineage, its cursors, and an in-order verification on the page's side

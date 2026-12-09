@@ -1,0 +1,227 @@
+{
+ "lib/_csv.py ::  :: _DIALECT_KWS = (\"dialect\", \"delimiter\", \"doublequote\", \"escapechar\", \"lineterminator\", #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py ::  :: _INT_MAX = 2**31 - 1 #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py ::  :: _SSIZE_MAX = 2**63 - 1 #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py ::  :: _field_limit = 128 * 1024 #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: Dialect :: \"_delimiter\", \"_quotechar\", \"_escapechar\", \"_lineterminator\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: Dialect :: delimiter = property(lambda self: self._delimiter) #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: Dialect.__new__ :: (dialect, delimiter, doublequote, escapechar, lineterminator, quotechar, #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: Dialect.__new__ :: _dialect_check_char(\"delimiter\", d_delimiter, d_lineterminator, True) #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: Dialect.__new__ :: _dialect_check_chars(\"delimiter\", \"escapechar\", d_delimiter, d_escapechar) #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: Dialect.__new__ :: _dialect_check_chars(\"delimiter\", \"quotechar\", d_delimiter, d_quotechar) #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: Dialect.__new__ :: d_delimiter = _set_char(\"delimiter\", delimiter, \",\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: Dialect.__new__ :: delimiter = getattr_(delimiter, \"delimiter\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: Dialect.__new__ :: if (isinstance(dialect, Dialect) and delimiter is _NULL and doublequote is _NULL #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: Dialect.__new__ :: set_(self, \"_delimiter\", d_delimiter) #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: Dialect.__setattr__ :: if name in (\"delimiter\", \"escapechar\", \"lineterminator\", \"quotechar\", \"quoting\"): #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: _set_int :: if not -_INT_MAX - 1 <= src <= _INT_MAX: #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: _set_int :: raise OverflowError(\"Python int too large to convert to C int\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: field_size_limit :: \"\"\"Sets an upper limit on parsed fields. #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: Returns old limit. If limit is not given, no new limit is set and #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: _field_limit = new_limit #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: def field_size_limit(*args, **kwargs): #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: global _field_limit #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: if k != \"new_limit\": #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: if new_limit is not _NULL: #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: if not -_SSIZE_MAX - 1 <= new_limit <= _SSIZE_MAX: #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: if type(new_limit) is not int: #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: new_limit = args[0] if args else kwargs.get(\"new_limit\", _NULL) #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: old_limit = _field_limit #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: raise OverflowError(\"Python int too large to convert to C ssize_t\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: raise TypeError(\"limit must be an integer\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: raise TypeError(f\"field_size_limit() got an unexpected keyword argument '{k}'\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: raise TypeError(f\"field_size_limit() takes at most 1 argument ({len(args) + len(kwargs)} given)\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: return old_limit #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: field_size_limit :: the old limit is returned\"\"\" #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: reader._add_char :: if len(self._field) >= _field_limit: #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: reader._add_char :: raise Error(f\"field larger than field limit ({_field_limit})\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "CPython's own contract, not a Sagebrush cap: Modules/_csv.c's field limit, ported unchanged (default 128*1024 characters, Error 'field larger than field limit (N)', and csv.field_size_limit(n) to read or change it, with CPython's TypeError and ssize_t OverflowError)"
+ },
+ "lib/_csv.py :: reader._process_char :: elif c == d._delimiter: #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: reader._process_char :: elif c == d._delimiter: #1": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: reader._process_char :: elif c == d._delimiter: #2": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: reader._process_char :: raise Error(f\"'{d._delimiter}' expected after '{d._quotechar}'\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: writer._append :: if c == d._delimiter or c == d._escapechar or c == d._quotechar or c == \"\\n\" or c == \"\\r\" or c in lt: #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: writer._append :: if not field and d._delimiter == \" \" and d._skipinitialspace: #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: writer._append :: raise Error(\"empty field must be quoted if delimiter is a space \" #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: writer._append :: rec.append(d._delimiter) #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ },
+ "lib/_csv.py :: writer._append :: special = (d._delimiter, d._escapechar, d._quotechar, \"\\n\", \"\\r\") #0": {
+  "class": "none",
+  "owner": "csv (@sagebrush-sage2)",
+  "reason": "refuses nothing beyond CPython: the census matches 'delimiter' (it contains 'limit') in lib/_csv.py, the port of Modules/_csv.c; and _set_int's C int range check, with its OverflowError, is CPython's own argument contract for a dialect's quoting, as _csv.c's PyLong_AsInt"
+ }
+}

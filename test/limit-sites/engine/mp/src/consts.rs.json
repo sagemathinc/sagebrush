@@ -1,0 +1,22 @@
+{
+ "engine/mp/src/consts.rs :: memo :: if newprec / 64 > crate::nat::max_limbs() as i64 { #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "mp-limb-limit"
+   }
+  },
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
+ },
+ "engine/mp/src/consts.rs :: memo :: raise(crate::Fail::Limit { limbs: (newprec / 64) as u64 }); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "mp-limb-limit"
+   }
+  },
+  "owner": "mpmath core (@sagebrush-sage2)",
+  "reason": "the multiprecision core's limb limit and page bound: MemoryError through memoryGuard (design/mpmath-core.md 4.5)"
+ }
+}

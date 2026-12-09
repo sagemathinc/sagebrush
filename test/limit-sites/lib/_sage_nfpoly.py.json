@@ -1,0 +1,7 @@
+{
+ "lib/_sage_nfpoly.py :: Polynomial_nf._coerce_strict :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, self._ring, _parent_of(b))) #0": {
+  "class": "none",
+  "owner": "number fields",
+  "reason": "Sage's TypeError for a named method (gcd, xgcd, quo_rem, lcm, divides, pow's modulus) given an operand that doesn't coerce into K[t]: semantics, not a limit"
+ }
+}

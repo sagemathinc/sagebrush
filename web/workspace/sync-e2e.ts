@@ -9,6 +9,8 @@
 //   and notebooks' patches (doc-keys.ts) alike (CONTENT_SEALED; while it was false, no sync, with the reason);
 // - a chain, and no device here (another browser turned it on, or this one was reset): no sync here, and a reason to
 //   show. Never plain sync into an account whose index is sealed.
+// - a chain, and this browser's setup from another device past its last step but not yet on the chain: no sync here
+//   yet, the reason, and a retry (each load reconciles it, H2);
 // - the chain or this browser's E2E state unreadable (offline, a 5xx), or this device's chain refused (forked): no sync here either,
 //   with a reason.
 import type { ClientOptions } from "./sync-client";
@@ -22,13 +24,15 @@ export type E2EStart =
 /** What the page's E2E chunk gives (e2e-start.ts). */
 export type E2EChunk = typeof import("./e2e-start");
 
-export const NO_DEVICE = "This account's sync is end-to-end encrypted. Set up this browser from another of your devices, or with your recovery code, to sync here.";
+export const NO_DEVICE = "This account's sync is end-to-end encrypted. To sync here, set up this browser from another of your devices (Sync panel).";
 export const FORKED = "This browser was shown a different history of your account's keys than before, so it stopped syncing to keep your files safe. Reset this device to set it up again.";
 export const UNREADABLE = "Sync couldn't check your account's end-to-end keys; it will try again.";
 export const CONTENTS_PENDING = "This account is end-to-end encrypted, and this browser can't sync encrypted file contents yet, so sync is off here for now. Your files stay in this browser.";
 /** Whether the sync client seals file contents (blobs) and notebooks' patches as well as the index: until it does, no
  * page starts a client for an end-to-end account (startSync refuses one too). */
 export const CONTENT_SEALED = true;
+/** This browser's setup from another device reached its last step, and the other device's add isn't on the chain yet. */
+export const SETUP_PENDING = "This browser is finishing its setup from your other device. Keep Sagebrush open there, or choose Start over in the Sync panel.";
 export const WRONG_ACCOUNT = "The server answered with another account's encryption keys, so this browser stopped syncing to keep your files safe.";
 export const DOWNGRADED = "The server says this account isn't end-to-end encrypted, but this browser syncs it encrypted, so it won't sync it in the clear. Reset this device if you turned encryption off.";
 
@@ -95,10 +99,13 @@ export async function e2eStart({
     if (!keys) return { kind: "blocked", reason: NO_DEVICE, retry: false };
     if (!contentSealed) return { kind: "blocked", reason: CONTENTS_PENDING, retry: false };
     const kit = { sealOps: m.sealOps, sopsItem: m.sopsItem, envHashOf: m.envHashOf, verifyRow: m.verifyRow, PULL_START: m.PULL_START, SealedHalt: m.SealedHalt, sealFile: m.sealFile, openFile: m.openFile, sealedSize: m.sealedSize };
+    // (this device's approvals of new browsers that reached their append before a reload: finished in the background)
+    void keys.resumeEnrollments?.().catch(() => {});
     return { kind: "sealed", e2e: { keys, kit }, recoveryUnconfirmed: keys.recoveryUnconfirmed };
   } catch (e) {
     const code = (e as { code?: string })?.code;
     if (code === "wrong_account") return { kind: "blocked", reason: WRONG_ACCOUNT, retry: false };
+    if (code === "enroll_pending") return { kind: "blocked", reason: SETUP_PENDING, retry: true };
     if (code === "forked" || code === "chain_fork" || code === "chain_reset" || code === "chain_unanchored" || code === "no_device") return { kind: "blocked", reason: code === "no_device" ? NO_DEVICE : FORKED, retry: false };
     return unreadable;
   }

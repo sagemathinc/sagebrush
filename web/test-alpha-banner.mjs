@@ -26,18 +26,25 @@ const ok = (cond, what) => {
 };
 const TAG = '<script src="/alpha-banner.js" defer></script>';
 const script = readFileSync(join(here, "alpha-banner.js"), "utf8");
+const REVISION = /const REVISION = "([^"]+)";/.exec(script)?.[1];
 
 // ---- its behavior, in a small stand-in for a page
-function page({ framed = false, crossOrigin = false, dismissed = false, storage = true, narrow } = {}) {
-  const store = new Map(dismissed ? [["sagebrush-alpha-banner-dismissed", "1"]] : []);
+function page({ framed = false, crossOrigin = false, dismissed = false, storage = true, narrow, observer = false } = {}) {
+  // (dismissed: true is a dismissal of this revision; a string, the value an earlier notice stored)
+  const store = new Map(dismissed ? [["sagebrush-alpha-banner-dismissed", dismissed === true ? REVISION : dismissed]] : []);
   const els = [];
   const el = (tag) => {
     const e = { tag, children: [], style: {}, attrs: {}, listeners: {}, textContent: "", id: "" };
     e.setAttribute = (k, v) => (e.attrs[k] = v);
     e.removeAttribute = (k) => delete e.attrs[k];
-    e.addEventListener = (t, f) => (e.listeners[t] = f);
+    // (every listener of a type, in order, as one function a test calls)
+    e.addEventListener = (t, f) => {
+      const before = e.listeners[t];
+      e.listeners[t] = before ? (...a) => (before(...a), f(...a)) : f;
+    };
     e.append = (...c) => e.children.push(...c);
     e.remove = () => els.splice(els.indexOf(e), 1);
+    Object.defineProperty(e, "isConnected", { get: () => els.includes(e) });
     return e;
   };
   const body = { append: (e) => els.push(e) };
@@ -54,31 +61,61 @@ function page({ framed = false, crossOrigin = false, dismissed = false, storage 
       store.set(k, v);
     },
   };
-  const window = {};
+  // (the window's resize listeners, and a ResizeObserver's, when the page has one: what a test fires)
+  const resize = new Set();
+  const window = { addEventListener: (t, f) => t === "resize" && resize.add(f), removeEventListener: (t, f) => t === "resize" && resize.delete(f) };
+  const observed = [];
+  class ResizeObserver {
+    constructor(f) { this.f = f; this.live = false; }
+    observe() { this.live = true; observed.push(this); }
+    disconnect() { this.live = false; }
+  }
   // (a screen as wide as a phone's, or not: matchMedia; none, as before it was asked)
   if (narrow !== undefined) window.matchMedia = () => ({ matches: narrow, addEventListener: () => {} });
   if (crossOrigin) Object.defineProperty(window, "top", { get: () => { throw new Error("cross-origin"); } });
   else window.top = framed ? {} : window;
-  vm.runInNewContext(script, { window, document, localStorage });
-  return { els, store, vars };
+  vm.runInNewContext(script, observer ? { window, document, localStorage, ResizeObserver } : { window, document, localStorage });
+  // (the bar becomes taller, as when its sentence wraps in a narrower window at the same breakpoint)
+  const grow = (h) => {
+    for (const e of els) e.offsetHeight = h;
+    for (const o of observed) if (o.live) o.f([]);
+    for (const f of resize) f();
+  };
+  return { els, store, vars, grow, observed, resize };
 }
 {
   const p = page();
   const bar = p.els[0];
-  ok(p.els.length === 1 && bar.id === "sb-alpha-banner" && /not yet security-hardened/.test(bar.children[0].textContent), "a page of the site's own shows the notice");
+  ok(REVISION !== undefined && REVISION !== "1", "the notice has a revision, and it isn't the one-line notice's (\"1\")");
+  ok(p.els.length === 1 && bar.id === "sb-alpha-banner" && bar.children[0].textContent === "Early alpha, pre-launch: Sagebrush is not yet security-hardened. Don't store anything sensitive here.", "a page of the site's own shows the notice, in exactly its words");
+  const below = Number(/matchMedia\("\(max-width: (\d+)px\)"\)/.exec(script)?.[1]);
+  ok(below >= 900, `the short form below ${below} px: the sentence and its link need about 880 px on one line at 15px bold, so a wider window never wraps it`);
+  ok(/font:600 15px/.test(bar.style.cssText) && /padding:10px/.test(bar.style.cssText) && /border-top:2px/.test(bar.style.cssText), "large enough not to miss: 15px, bold, padded, with a strong edge");
   ok(/position:fixed/.test(bar.style.cssText) && /bottom:0/.test(bar.style.cssText), "fixed at the window's foot: it moves nothing on the page");
   ok(p.vars.get("--sb-alpha-banner") === "22px", "and says its height (--sb-alpha-banner), so a page that fills the window keeps clear of it");
   const close = bar.children.find((c) => c.tag === "button");
   close.listeners.click();
-  ok(p.els.length === 0 && p.store.get("sagebrush-alpha-banner-dismissed") === "1" && !p.vars.has("--sb-alpha-banner"), "dismissed, it goes (and its height with it), and this browser remembers");
+  ok(p.els.length === 0 && p.store.get("sagebrush-alpha-banner-dismissed") === REVISION && !p.vars.has("--sb-alpha-banner"), "dismissed, it goes (and its height with it), and this browser remembers which revision it dismissed");
   ok(page({ dismissed: true }).els.length === 0, "and it isn't shown again once dismissed");
+  ok(page({ dismissed: "1" }).els.length === 1, "but a dismissal of an earlier revision (the one-line notice's \"1\") doesn't hide this one");
   ok(page({ framed: true }).els.length === 0, "never in a frame (a page another site embeds)");
   ok(page({ crossOrigin: true }).els.length === 0, "never in a cross-origin frame either");
   ok(page({ storage: false }).els.length === 1, "without storage it is still shown (and can be dismissed for the page)");
+  // its height follows the bar at every resize, not only at the phone breakpoint (the sentence wraps as a window narrows)
+  for (const observer of [true, false]) {
+    const r = page({ observer });
+    const how = observer ? "with a ResizeObserver" : "without one (the window's resize event)";
+    ok(observer ? r.observed.length === 1 && r.resize.size === 0 : r.resize.size === 1, `it watches the bar itself, ${how}`);
+    r.grow(66);
+    ok(r.vars.get("--sb-alpha-banner") === "66px", `the bar wraps taller at the same breakpoint, and --sb-alpha-banner follows it, ${how}`);
+    r.els[0].children.find((c) => c.tag === "button").listeners.click();
+    r.grow(88);
+    ok(!r.vars.has("--sb-alpha-banner") && r.observed.every((o) => !o.live) && r.resize.size === 0, `dismissed, it stops following (${how})`);
+  }
   // a phone's screen: two words, the link itself, the whole sentence its title and what a screen reader says
   const n = page({ narrow: true }).els[0];
   const [text, more] = n.children;
-  ok(text.hidden === true && more.textContent === "Early alpha" && /not yet security-hardened/.test(more.title) && /not yet security-hardened/.test(more.attrs["aria-label"] ?? ""), "on a phone's screen: \"Early alpha\" alone, a link to the security page, the sentence its title and label");
+  ok(text.hidden === true && more.textContent === "Early alpha: not yet security-hardened" && /Don't store anything sensitive/.test(more.title) && /Don't store anything sensitive/.test(more.attrs["aria-label"] ?? ""), "on a phone's screen: the short form, a link to the security page, the sentence its title and label");
   ok(/SECURITY\.md$/.test(more.href), "and the link is the security page's");
   const w = page({ narrow: false }).els[0];
   ok(!w.children[0].hidden && w.children[1].textContent === "Security" && !("aria-label" in w.children[1].attrs), "a wide screen: the sentence and its Security link, as before");

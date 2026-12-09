@@ -1,0 +1,72 @@
+{
+  "chapter": 2,
+  "source": "https://docs.python.org/3.14/tutorial/interpreter.html",
+  "oracle": "CPython 3.14.10",
+  "cases": [
+    {
+      "id": "02.001",
+      "source": "https://docs.python.org/3.14/tutorial/interpreter.html#invoking-the-interpreter",
+      "language": "text",
+      "mode": "script",
+      "input": "python3.14",
+      "reference": null,
+      "skip": "Interpreter invocation varies with the installation."
+    },
+    {
+      "id": "02.002",
+      "source": "https://docs.python.org/3.14/tutorial/interpreter.html#interactive-mode",
+      "language": "shell-session",
+      "mode": "shell",
+      "input": "python3.14",
+      "reference": null,
+      "skip": "Interpreter startup banner varies with the operating system and build."
+    },
+    {
+      "id": "02.003",
+      "source": "https://docs.python.org/3.14/tutorial/interpreter.html#interactive-mode",
+      "language": "python3",
+      "mode": "repl",
+      "input": [
+        "the_world_is_flat = True",
+        "if the_world_is_flat:\n    print(\"Be careful not to fall off!\")\n"
+      ],
+      "reference": {
+        "stdout": "Be careful not to fall off!\n",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "02.004",
+      "source": "https://docs.python.org/3.14/tutorial/interpreter.html#source-code-encoding",
+      "language": "python3",
+      "mode": "script",
+      "input": "# -*- coding: encoding -*-",
+      "reference": null,
+      "skip": "Encoding declaration template with a placeholder codec."
+    },
+    {
+      "id": "02.005",
+      "source": "https://docs.python.org/3.14/tutorial/interpreter.html#source-code-encoding",
+      "language": "python3",
+      "mode": "script",
+      "input": "# -*- coding: cp1252 -*-",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "id": "02.006",
+      "source": "https://docs.python.org/3.14/tutorial/interpreter.html#source-code-encoding",
+      "language": "python3",
+      "mode": "script",
+      "input": "#!/usr/bin/env python3\n# -*- coding: cp1252 -*-",
+      "reference": {
+        "status": 0,
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ]
+}

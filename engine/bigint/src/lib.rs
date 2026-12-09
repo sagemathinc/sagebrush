@@ -20,6 +20,7 @@ pub mod nmod;
 /// Number-theoretic transforms: products of huge integers here, and of
 /// polynomials modulo n in sagebrush-arith.
 pub mod ntt;
+pub mod rational;
 mod ntt_core;
 /// The 32-bit-limb form of the shared NTT, used by wasm big integers.
 #[cfg(any(test, target_pointer_width = "32"))]
@@ -36,7 +37,46 @@ pub(crate) fn check_interrupt() {
     sagebrush_interrupt::check();
 }
 #[cfg(not(feature = "num-backend"))]
-pub use dashu_impl::{BigInt, BigUint, Sign};
+pub use dashu_impl::{modinv_certified, xgcd_certified, xgcd_euclid, BigInt, BigUint, Sign};
+#[cfg(all(not(feature = "num-backend"), feature = "test-hooks"))]
+pub use dashu_impl::{with_xgcd_fallback_forced, with_xgcd_fallback_recorded};
+
+/// An extended gcd's fallback, when the backend's coefficients failed their
+/// check: the plain extended Euclid's steps, each the 64-bit limbs of its
+/// dividend, its divisor and the two coefficients it updates (the caller's
+/// meter prices them; this crate has no meter).
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct XgcdFallback {
+    pub steps: Vec<[usize; 4]>,
+}
+
+/// The extended gcd of a and b, checked (x a + y b = g; on dashu, a plain
+/// extended Euclid when the check fails), and its fallback's work for the
+/// caller's meter (None: no fallback ran).  num-bigint's own extended gcd
+/// is returned as it is.
+pub fn extended_gcd_metered(a: &BigInt, b: &BigInt) -> (num_integer::ExtendedGcd<BigInt>, Option<XgcdFallback>) {
+    #[cfg(not(feature = "num-backend"))]
+    {
+        a.extended_gcd_metered(b)
+    }
+    #[cfg(feature = "num-backend")]
+    {
+        (num_integer::Integer::extended_gcd(a, b), None)
+    }
+}
+
+/// The inverse of a mod m, checked as [`extended_gcd_metered`], and its
+/// fallback's work.
+pub fn modinv_metered(a: &BigInt, m: &BigInt) -> (Option<BigInt>, Option<XgcdFallback>) {
+    #[cfg(not(feature = "num-backend"))]
+    {
+        a.modinv_metered(m)
+    }
+    #[cfg(feature = "num-backend")]
+    {
+        (a.modinv(m), None)
+    }
+}
 
 /// Rationals over [`BigInt`].
 pub type BigRational = num_rational::Ratio<BigInt>;
@@ -138,12 +178,29 @@ pub fn from_limbs(neg: bool, limbs: &[u64]) -> BigInt {
     BigInt::from_biguint(if neg { Sign::Minus } else { Sign::Plus }, m)
 }
 
+/// Whether a b is NTT-sized: the operator `*` (dashu_impl::mul_ibig) multiplies it by the engine's NTT, which polls
+/// Stop and beats dashu's own above the threshold, so the fused operations below send it there too.
+#[cfg(not(feature = "num-backend"))]
+#[inline]
+fn ntt_sized(a: &BigInt, b: &BigInt) -> bool {
+    let (la, lb) = (a.0.as_sign_words().1.len(), b.0.as_sign_words().1.len());
+    #[cfg(target_pointer_width = "64")]
+    return la.min(lb) >= dashu_impl::NTT_MUL_WORDS;
+    #[cfg(target_pointer_width = "32")]
+    return la.min(lb) >= dashu_impl::NTT_MUL_WORDS32 && ntt32::supports_words(la, lb);
+}
+
 /// x += a b, accumulating the product into x's own buffer (no temporary
-/// for the product when x already holds a large value).
+/// for the product when x already holds a large value); an NTT-sized
+/// product is the operator's (see `ntt_sized`).
 #[cfg(not(feature = "num-backend"))]
 #[inline]
 pub fn add_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
-    x.0.add_mul_assign(&a.0, &b.0);
+    if ntt_sized(a, b) {
+        x.0 += dashu_impl::mul_ibig(&a.0, &b.0);
+    } else {
+        x.0.add_mul_assign(&a.0, &b.0);
+    }
 }
 
 /// x += a b.
@@ -154,11 +211,16 @@ pub fn add_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
 }
 
 /// x -= a b, subtracting the product from x's own buffer (no temporary for
-/// the product when x already holds a large value).
+/// the product when x already holds a large value); an NTT-sized product is
+/// the operator's (see `ntt_sized`).
 #[cfg(not(feature = "num-backend"))]
 #[inline]
 pub fn sub_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
-    x.0.sub_mul_assign(&a.0, &b.0);
+    if ntt_sized(a, b) {
+        x.0 -= dashu_impl::mul_ibig(&a.0, &b.0);
+    } else {
+        x.0.sub_mul_assign(&a.0, &b.0);
+    }
 }
 
 /// x -= a b.
@@ -166,6 +228,45 @@ pub fn sub_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
 #[inline]
 pub fn sub_mul_assign(x: &mut BigInt, a: &BigInt, b: &BigInt) {
     *x -= a * b;
+}
+
+/// x^2 by the squaring kernel (no comparison of the operands, as `&x * &x` also gets).
+#[cfg(not(feature = "num-backend"))]
+#[inline]
+pub fn square(x: &BigInt) -> BigInt {
+    BigInt(dashu_impl::sqr_ibig(&x.0))
+}
+
+/// x^2.
+#[cfg(feature = "num-backend")]
+#[inline]
+pub fn square(x: &BigInt) -> BigInt {
+    x * x
+}
+
+/// x / d where d divides x exactly (a fraction-free elimination's division): dashu's exact division, the quotient
+/// written into x's own buffer; d is borrowed (cloned for dashu, which takes it by value).  A d that doesn't divide x
+/// is a caller's error, as is a zero d (zero over zero included): it panics, saying so.
+#[cfg(not(feature = "num-backend"))]
+pub fn div_exact(x: BigInt, d: &BigInt) -> BigInt {
+    use dashu_base::DivExact;
+    assert!(d.0 != dashu_int::IBig::ZERO, "div_exact: division by zero");
+    // (zero first: dashu's exact division says a two-word dividend can't be divided by a larger divisor, zero
+    // included)
+    if x.0 == dashu_int::IBig::ZERO {
+        return x;
+    }
+    BigInt(x.0.div_exact(d.0.clone(), &()).expect("div_exact: the divisor does not divide the dividend"))
+}
+
+/// x / d where d divides x exactly.
+#[cfg(feature = "num-backend")]
+pub fn div_exact(x: BigInt, d: &BigInt) -> BigInt {
+    use num_integer::Integer;
+    assert!(*d != BigInt::from(0), "div_exact: division by zero");
+    let (q, r) = x.div_rem(d);
+    assert!(r == BigInt::from(0), "div_exact: the divisor does not divide the dividend");
+    q
 }
 
 #[cfg(test)]

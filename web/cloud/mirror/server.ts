@@ -15,8 +15,8 @@
 //   POST   /api/mirror/v1/stale    {locator, log_instance, from_n, reason}   a page found a stream disagrees with its runner
 //                                                         (S6d): a monotonic mark in the account's object, seen by every device
 //
-// Requests: same origin (Origin, or for a GET Sec-Fetch-Site), signed in, entitled (MIRROR_ACCOUNTS, or a CoCalc tier
-// in MIRROR_TIERS); every request but a GET also carries the CSRF token status gave (x-sb-mirror-csrf, an HMAC of the
+// Requests: same origin (Origin, or for a GET Sec-Fetch-Site), signed in, entitled (listed in MIRROR_ACCOUNTS); every
+// request but a GET also carries the CSRF token status gave (x-sb-mirror-csrf, an HMAC of the
 // session under a key derived from SESSION_KEY) and an exact content type.  All of that is checked before a body is
 // read.  An append's Content-Length is required and capped, no Content-Encoding is accepted, and the quota is reserved
 // before its body is read.  Responses are private, no-store.
@@ -31,7 +31,7 @@
 // BUDGET_CLAIMS is safe (counting is by the table, sharingUsed; the mirror goes inert).
 //
 // Bodies, plaintext and keys are never logged; the stale mark's audit line has positions and a reason only.
-import { accountHash, authTier, claimsWritable, limits, sessionResult, same, type Ctx, type ShareEnv } from "../share/server.ts";
+import { accountHash, claimsWritable, limits, sessionResult, same, type Ctx, type ShareEnv } from "../share/server.ts";
 import { MIRROR_CAPS, MIRROR_SCHEMA, canonical, parseBody, LOG_INSTANCE, entryOk, STALE_REASONS, type MirrorEntry } from "../../workspace/agent-chat/mirror-format.ts";
 import { ALG, ENVELOPE, LOCATOR, OVERHEAD, b64url, currentKek, hex, newWrappedDek, nonceOf, open, openDek, seal, sha256Hex, type Header, type KekEnv } from "./crypto.ts";
 import type { MirrorAccount, MirrorCode, R } from "./account.ts";
@@ -47,8 +47,6 @@ export type MirrorSiteEnv = ShareEnv & KekEnv & {
   MIRROR_PREAUTH?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** who may: comma-separated account ids (DEV) */
   MIRROR_ACCOUNTS?: string;
-  /** or who holds one of these CoCalc tiers (the paid membership) */
-  MIRROR_TIERS?: string;
   SESSION_KEY?: string;
 };
 
@@ -97,11 +95,7 @@ function sameSite(req: Request): boolean {
   return req.method === "GET" && req.headers.get("sec-fetch-site") === "same-origin";
 }
 async function entitled(env: MirrorSiteEnv, who: { id: string; session: string }): Promise<boolean> {
-  if (listOf(env.MIRROR_ACCOUNTS).includes(who.id)) return true;
-  const tiers = listOf(env.MIRROR_TIERS);
-  if (!tiers.length) return false;
-  const tier = await authTier(env, who);
-  return tier !== null && tiers.includes(tier);
+  return listOf(env.MIRROR_ACCOUNTS).includes(who.id);
 }
 /** A body of at most `max` bytes, read no further than that: null if it is longer. */
 async function readCapped(req: Request, max: number): Promise<Uint8Array | null> {

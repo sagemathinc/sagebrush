@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { slowSkip } from "./slow-tests";
 import { createHash, generateKeyPairSync, randomBytes, sign as edSign } from "node:crypto";
 import { PairServer, PAIR_LIMITS } from "../src/notebook-pair";
-import { GATEWAY_LIMITS, SYNTHETIC_BASE, BODY_MAX, RESPONSE_MAX, workerPort, type SessionPort, type WorkerHandle } from "../src/local-gateway";
+import { sessionLimits, setSessionLimits } from "../src/limits";
+import { GATEWAY_LIMITS, SYNTHETIC_BASE, BODY_MAX, RESPONSE_MAX, workerPort, processPort, nativeSessions, outputKind, type SessionPort, type WorkerHandle } from "../src/local-gateway";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
@@ -1632,6 +1633,131 @@ test("L33b the fallback on the fake clock, the real Worker ignoring the interrup
   } finally { await t.s.close(); }
 });
 
+// The native engine on the gateway (design N1 r3: one native engine claim per OS process, never reset): with an addon
+// each Worker runs in a process of its own (processPort), so the Worker the 2 s fallback or a restart starts gets the
+// native engine again instead of finding this process's claim taken (TESTS T1 on #2312).  Needs a verified addon
+// (SAGEBRUSH_ADDON, SAGEBRUSH_ADDON_SHA256: scripts/native-ci.sh sets them).
+test("native sessions: the gateway's port is a process per Worker exactly when an addon is given and wasm isn't forced", () => {
+  assert.equal(nativeSessions({}), false);
+  assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node" }), true);
+  assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node", SAGEBRUSH_ENGINE: "native" }), true);
+  assert.equal(nativeSessions({ SAGEBRUSH_ADDON: "/x/sagebrush.node", SAGEBRUSH_ENGINE: "wasm" }), false);
+});
+// The session limits the gateway selected (src/limits.ts sessionLimits: --limits / SAGEBRUSH_LIMITS) reach the
+// Worker of a process-per-Worker session exactly as they reach an in-process one (SEC on #2312): the host's first
+// message carries them; a host given anything else first ends.
+test("native sessions: a process port's Worker starts with the gateway's session limits, as workerPort's does", { timeout: 120_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lk-limits-"));
+  const ask = (port: SessionPort) => new Promise<string>((res, rej) => {
+    let out = "";
+    const h = port.start((m) => {
+      if (m.id === 1 && typeof m.stream === "string") out += m.text;
+      if (m.id === 1 && (m.done || m.error)) { h.terminate(); res(out.trim()); }
+    }, (why) => rej(new Error(`exited: ${why}`)));
+    h.post({ init: { limits: null } });
+    h.post({ id: 1, code: "import sys\nprint(sys._sagebrush_limits['ff.work'], sys._sagebrush_limits['ff.root_bits'])\n" });
+  });
+  const before = sessionLimits();
+  try {
+    setSessionLimits({ text: '{"ff.work": 100000}', name: "lk-limits.json" });
+    const inProcess = await ask(workerPort(dir, CLI_ENTRY));
+    assert.match(inProcess, /^100000 /, "the in-process Worker: the selected limit");
+    assert.equal(await ask(processPort(dir, CLI_ENTRY)), inProcess, "the process port's Worker: the same limits");
+    setSessionLimits(null);
+    assert.notEqual(await ask(processPort(dir, CLI_ENTRY)), inProcess, "no limits selected: the defaults, not the earlier ones");
+  } finally { setSessionLimits(before); }
+});
+// The session host's own duties (TESTS T7, T8 on #2312): a Stop relayed to its Worker's interrupt words ends the run
+// promptly, not at the fallback; and the parent's channel closing ends the host, so none is left behind.
+// Through the npm launcher (packages/sagebrush/bin/sagebrush.cjs, as `npx sagebrush` runs): the session host reads no
+// limits file of its own, so a SAGEBRUSH_LIMITS the gateway's environment names but no longer has (or never had)
+// neither ends the host nor replaces the limits the gateway selected (Codex on #2312).
+const BUNDLE_BUILT = join(__dirname, "..", "..", "build", "cli", "pyjs.cjs");
+test("native sessions through the npm launcher: the host takes the gateway's limits, never SAGEBRUSH_LIMITS's file", { skip: !existsSync(BUNDLE_BUILT) && "needs the built bundle (node scripts/build-cli.mjs)", timeout: 120_000 }, async () => {
+  const pkg = mkdtempSync(join(tmpdir(), "lk-pkg-"));
+  mkdirSync(join(pkg, "bin"));
+  mkdirSync(join(pkg, "dist"));
+  writeFileSync(join(pkg, "bin", "sagebrush.cjs"), readFileSync(join(REPO, "packages", "sagebrush", "bin", "sagebrush.cjs")));
+  symlinkSync(realpathSync(BUNDLE_BUILT), join(pkg, "dist", "sagebrush.cjs"));
+  const dir = mkdtempSync(join(tmpdir(), "lk-launch-"));
+  const before = sessionLimits(), envBefore = process.env.SAGEBRUSH_LIMITS;
+  try {
+    setSessionLimits({ text: '{"ff.work": 100000}', name: "lk-limits.json" });
+    process.env.SAGEBRUSH_LIMITS = join(dir, "gone.json");
+    const out = await new Promise<string>((res, rej) => {
+      let text = "";
+      const h = processPort(dir, join(pkg, "bin", "sagebrush.cjs")).start((m) => {
+        if (m.id === 1 && typeof m.stream === "string") text += m.text;
+        if (m.id === 1 && (m.done || m.error)) { h.terminate(); res(text.trim()); }
+      }, (why) => rej(new Error(`the host ended: ${why}`)));
+      h.post({ init: { limits: null } });
+      h.post({ id: 1, code: "import sys\nprint(sys._sagebrush_limits['ff.work'])\n" });
+    });
+    assert.equal(out, "100000");
+  } finally {
+    setSessionLimits(before);
+    if (envBefore === undefined) delete process.env.SAGEBRUSH_LIMITS; else process.env.SAGEBRUSH_LIMITS = envBefore;
+  }
+});
+test("native sessions: a process port relays a Stop to its Worker (the run ends interrupted, promptly), and its host ends when the channel closes", { timeout: 120_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lk-host-"));
+  let child: any = null;
+  const msgs: any[] = [];
+  let exited = false;
+  const h = processPort(dir, CLI_ENTRY, (c) => { child = c; c.on("exit", () => { exited = true; }); }).start((m) => msgs.push(m), () => {});
+  try {
+    h.post({ init: { limits: null } });
+    h.post({ id: 1, code: "try:\n    while True:\n        pass\nexcept KeyboardInterrupt:\n    print('lk-stopped')\n" });
+    await until(() => msgs.some((m) => m.id === 1 && m.start), "the run's start", 60_000);
+    await new Promise((r) => setTimeout(r, 200));
+    const t = Date.now();
+    h.interrupt(1);
+    await until(() => msgs.some((m) => m.id === 1 && (m.done || m.error)), "the run's end after the Stop", 10_000);
+    assert.ok(Date.now() - t < GATEWAY_LIMITS.fallbackMs, "ended by the relayed Stop, before any fallback would");
+    assert.ok(msgs.some((m) => m.id === 1 && m.stream === "stdout" && String(m.text).includes("lk-stopped")), "the program saw KeyboardInterrupt");
+    // the channel closing (as when the gateway's process ends): the host exits on its own
+    child.disconnect();
+    await until(() => exited, "the host's exit after its channel closed", 10_000);
+  } finally {
+    if (!exited) h.terminate();
+  }
+});
+test("native sessions on the real port: after the fallback and after a restart the new Worker is native again, each in a new process", { skip: !process.env.SAGEBRUSH_ADDON || !process.env.SAGEBRUSH_ADDON_SHA256, timeout: 300_000 }, async () => {
+  const clk = clock();
+  const seen = { workers: [] as any[], msgs: [] as any[][], exits: [] as number[], onMsg: null as null | ((m: any, k: number) => void) };
+  const dir = mkdtempSync(join(tmpdir(), "lk-native-"));
+  const port = processPort(dir, CLI_ENTRY, (c) => {
+    const k = seen.workers.length;
+    seen.workers.push(c);
+    seen.msgs.push([]);
+    c.on("message", (m: any) => { seen.msgs[k].push(m); });
+    c.on("exit", () => seen.exits.push(k));
+  });
+  const s = new PairServer({ timers: clk, err: () => {}, gateway: { port } });
+  const t: any = { s, clk, page: newPage(s, clk), seen, dir };
+  const BACKEND = "import sagebrush\nfrom sagebrush import modsym\nprint(sagebrush.engine_info()['backend'], len(modsym.charpoly_exact(401, 2)) > 0)\n";
+  const backend = async (request: string) => {
+    const run = await startReal(t, t.s.gateway.binding.id, request, BACKEND);
+    await until(() => run.outcome !== null, `${request}: its end`, 60_000);
+    assert.equal(run.outcome!.status, "ok", JSON.stringify(run.outcome));
+    return seen.msgs.flat().filter((m) => m.id === run.workerId && m.stream === "stdout").map((m) => m.text).join("").trim();
+  };
+  try {
+    const b = await bind(t.page);
+    assert.equal(await backend("before"), "native True");
+    // the fallback: the held Worker's process ended, a new process's Worker native
+    const held = await startReal(t, b, "hold", HOLD);
+    await fallbackWitnessed(t, held, held.workerId);
+    assert.equal(await backend("after-fallback"), "native True");
+    // a restart: the same
+    assert.equal((await t.page.request("g.restart", { b }, { epoch: t.s.gateway.binding.epoch }).answer()).status, 200);
+    assert.equal(await backend("after-restart"), "native True");
+    const pids = seen.workers.map((c) => c.pid);
+    assert.equal(new Set(pids).size, 3, `three processes: ${pids}`);
+    await until(() => seen.exits.length === 2, "the two replaced processes' exits", 30_000);
+  } finally { await t.s.close(); }
+});
+
 // ================= 4.8 Payload
 
 test("L36a-c on the real Worker: a held run of exactly BODY_MAX.run bytes charged gateway- and Worker-owned, 0 only after its end; L36b a 64 KiB completion: peak 2,424,832; L36c another run and completion busy, uncharged", async () => {
@@ -2070,7 +2196,9 @@ test("L41w the production Worker: local-gateway.ts constructs it as notebook.ts 
     assert.ok(t.includes(CANON_ENTRY), `${name}: the CLI's own entry`);
     assert.match(t, /new Worker\(entry, \{ workerData: \{ sagebrushNotebook: \{ dir/, `${name}: the same workerData key`);
   }
-  assert.match(gw, /this\.port = opts\.port \?\? workerPort\(opts\.dir \?\? process\.cwd\(\)\);/, "the default port: no entry, no observer");
+  assert.match(gw, /this\.port = opts\.port \?\? \(nativeSessions\(\) \? processPort\(opts\.dir \?\? process\.cwd\(\)\) : workerPort\(opts\.dir \?\? process\.cwd\(\)\)\);/, "the default port (a process per Worker for native sessions): no entry, no observer");
+  // (a native session's process runs the same Worker: its host starts workerPort's with no entry or observer)
+  assert.match(gw, /h = workerPort\(dir\)\.start\(/, "the session host's Worker: workerPort's, no entry, no observer");
   assert.match(nb, /\.runNotebookPair\(args\);/, "the CLI's one call: no options");
   assert.match(np, /new LocalGateway\(this, opts\.gateway\);/, "the gateway's options are only the caller's");
   assert.doesNotMatch(nb, /authHold|observe|gateway:/, "notebook.ts passes no test hook");
@@ -2087,4 +2215,150 @@ test("L20 no retired without a cancel: a census over every case's frame log", ()
     }
   }
   assert.ok(n >= 4, `L20 the census saw the retirements (${n})`);
+});
+
+// The native engine faulted (design N1 r3's engine_fault; src/runtime/engine.ts posts {engineFault} from the Worker):
+// the running run ends with the engine_fault outcome, the Worker is ended and no new one starts in this process
+// (its addon refuses every call from now on), a later run is refused the same way without reaching any Worker, and
+// the host is told once, so it can end the process.
+test("native engine fault: the run ends engine_fault, the Worker is ended and never restarted, the host told once", async () => {
+  const told: string[] = [];
+  const t = await setup({ gateway: { onEngineFault: (m: string) => told.push(m) } });
+  try {
+    const b = await bind(t.page);
+    await admitRun(t, b, "req-f1");
+    const workers = t.port.workers.length;
+    const w = t.port.last();
+    w.onMessage({ engineFault: "engine_fault: a panic in the engine" });
+    const run = t.s.gateway.binding!.runs.get("req-f1")!;
+    await until(() => run.outcome !== null, "the run ended");
+    assert.deepEqual(run.outcome, { status: "error", reason: "engine_fault", fault: true, detail: "engine_fault: a panic in the engine" });
+    assert.equal(w.terminated, true, "the Worker ended");
+    assert.deepEqual(told, ["engine_fault: a panic in the engine"]);
+    // (a second report, or the old Worker's late messages, change nothing)
+    w.onMessage({ engineFault: "again" });
+    w.onMessage({ id: 1, done: true, ms: 1 });
+    assert.equal(told.length, 1);
+    // a later run: refused with the fault, no Worker started, nothing posted
+    const posted = t.port.posted.length;
+    const a = await t.page.request("g.run", { b }, { request: "req-f2", epoch: 1, payload: { code: "y = 2" } }).answer();
+    assert.equal(a.status, 202);
+    const later = t.s.gateway.binding!.runs.get("req-f2")!;
+    await until(() => later.outcome !== null, "the later run ended");
+    assert.equal(later.outcome!.reason, "engine_fault");
+    assert.equal(t.port.workers.length, workers, "no Worker started again");
+    assert.equal(t.port.posted.length, posted, "nothing posted");
+    // a restart: answered, and still no Worker in this process
+    const rs = await t.page.request("g.restart", { b }, { epoch: 1 }).answer();
+    assert.equal(rs.status, 200);
+    assert.equal(t.port.workers.length, workers, "no Worker started by a restart");
+  } finally { await t.s.close(); }
+});
+
+// ================= a chunk's kind (#2577): the run's error and its value go on with their stream events
+
+test("output kinds: a run's error ({exception, mark}) and value ({result, mark}) go on with their events; malformed ones are dropped, the text stays (gateway.py's test_output_kind_carried, the same cases)", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const r = await admitRun(t, b, "req-1");
+    const on = (m: any) => t.port.last().onMessage({ id: r.workerId, ...m });
+    on({ stream: "stderr", text: "Traceback...\n", exception: { ename: "ValueError", evalue: "bad" }, mark: 3 });
+    on({ stream: "stdout", text: "2\n", result: true, mark: 4 });
+    on({ stream: "stdout", text: "plain\n" });
+    on({ stream: "stderr", text: "a\n", exception: { ename: 7, evalue: "x" }, mark: 5 }); // (ename not a string)
+    on({ stream: "stdout", text: "b\n", result: "yes", mark: 6 }); // (result not true)
+    on({ stream: "stdout", text: "c\n", result: true, mark: true }); // (a boolean is no mark)
+    on({ stream: "stderr", text: "d".repeat(6000) + "\n", exception: { ename: "E".repeat(100), evalue: "v".repeat(5000) }, mark: 0 }); // (a traceback holds its evalue)
+    on({ display: { "text/plain": "M" }, result: true });
+    on({ display: { "text/plain": "D" } });
+    r.finish();
+    await until(() => t.s.gateway.binding!.runs.get("req-1")!.outcome !== null, "the run ended");
+    const ev = t.s.gateway.binding!.runs.get("req-1")!.events.filter((e: any) => e.type === "stream" || e.type === "display").map(({ seq, ...e }: any) => e);
+    assert.deepEqual(ev, [
+      { type: "stream", name: "stderr", text: "Traceback...\n", exception: { ename: "ValueError", evalue: "bad" }, mark: 3 },
+      { type: "stream", name: "stdout", text: "2\n", result: true, mark: 4 },
+      { type: "stream", name: "stdout", text: "plain\n" },
+      { type: "stream", name: "stderr", text: "a\n" },
+      { type: "stream", name: "stdout", text: "b\n" },
+      { type: "stream", name: "stdout", text: "c\n", result: true },
+      { type: "stream", name: "stderr", text: "d".repeat(6000) + "\n", exception: { ename: "E".repeat(64), evalue: "v".repeat(4096) } },
+      { type: "display", data: { "text/plain": "M" }, result: true },
+      { type: "display", data: { "text/plain": "D" } },
+    ]);
+  } finally { await t.s.close(); }
+});
+
+test("output kinds: ename and evalue clipped by code points, as Python's s[:n], never half of a surrogate pair", () => {
+  const e = "\u{1F600}";
+  const k = (ename: string, evalue: string) => outputKind({ exception: { ename, evalue }, mark: 1 }) as any;
+  assert.equal(k("E", "x".repeat(4095) + e).exception.evalue, "x".repeat(4095) + e, "4096 code points: kept whole");
+  assert.equal(k("E", "x".repeat(4096) + e).exception.evalue, "x".repeat(4096), "the 4097th dropped whole");
+  assert.equal(k("E", e.repeat(5000)).exception.evalue, e.repeat(4096));
+  assert.equal(k(e.repeat(70), "v").exception.ename, e.repeat(64));
+});
+
+// (a run's retained kinds, recounted from its events: their uncharged bytes within its charged bytes plus the slack, one
+//  error's ename and evalue at their largest encoding and 1 KiB; gateway.py's _kind_bound_holds)
+const KIND_KEYS_T = ["exception", "result", "mark"];
+const byteLen = (v: unknown) => Buffer.byteLength(JSON.stringify(v), "utf8");
+function kindBound(run: any): { ok: boolean; kinds: number; charged: number } {
+  let kinds = 0, charged = 0;
+  for (const e of run.events) {
+    const base = byteLen(Object.fromEntries(Object.entries(e).filter(([k]) => !KIND_KEYS_T.includes(k))));
+    charged += base;
+    kinds += byteLen(e) - base;
+  }
+  return { ok: kinds === run.kindBytes && charged === run.eventBytes && kinds <= charged + 6 * (4096 + 64) + 1024, kinds, charged };
+}
+test("kind bytes: a worker saying an evalue on every chunk, or a new mark on each: one evalue a mark, the uncharged bytes within the run's charged ones plus one evalue, every chunk's text kept (gateway.py's, the same rows)", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const big = "\u{1F600}".repeat(4096);
+    for (const [request, same] of [["req-1", true], ["req-2", false]] as const) {
+      const r = await admitRun(t, b, request, `code ${request}`);
+      for (let j = 0; j < 2000; j++) t.port.last().onMessage({ id: r.workerId, stream: "stderr", text: "x", exception: { ename: "E", evalue: big }, mark: same ? 1 : j + 1 });
+      r.finish();
+      await until(() => t.s.gateway.binding!.runs.get(request)!.outcome !== null, "ended");
+      const run: any = t.s.gateway.binding!.runs.get(request);
+      const k = kindBound(run);
+      assert.ok(k.ok, `${request}: kinds ${k.kinds}, charged ${k.charged}`);
+      assert.equal(run.events.filter((e: any) => e.type === "stream").map((e: any) => e.text).join(""), "x".repeat(2000));
+      if (same) assert.ok(run.events.filter((e: any) => e.exception?.evalue).length <= 1, "one evalue for the mark at most");
+    }
+  } finally { await t.s.close(); }
+});
+test("kind bytes never change eviction: the same output with kinds and without, the same events kept at the same point", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const piece = "y".repeat(60000);
+    for (const request of ["req-1", "req-2"]) {
+      const r = await admitRun(t, b, request, `code ${request}`);
+      for (let j = 0; j < 80; j++) t.port.last().onMessage({ id: r.workerId, stream: "stderr", text: piece, ...(request === "req-1" ? { exception: { ename: "E", evalue: j === 0 ? "v".repeat(4096) : "" }, mark: 7 } : {}) });
+      r.finish();
+      await until(() => t.s.gateway.binding!.runs.get(request)!.outcome !== null, "ended");
+    }
+    const [r1, r2]: any[] = ["req-1", "req-2"].map((q) => t.s.gateway.binding!.runs.get(q));
+    assert.ok(r1.firstSeq > 1, "the oldest went");
+    assert.equal(r1.firstSeq, r2.firstSeq);
+    assert.equal(r1.eventBytes, r2.eventBytes);
+    assert.deepEqual(r1.events.map((e: any) => e.text), r2.events.map((e: any) => e.text));
+    assert.ok(kindBound(r1).ok);
+  } finally { await t.s.close(); }
+});
+test("kind bytes: one evalue a mark, even where the budget would allow each (chunks of real size)", async () => {
+  const t = await setup();
+  try {
+    const b = await bind(t.page);
+    const r = await admitRun(t, b, "req-1");
+    for (let j = 0; j < 20; j++) t.port.last().onMessage({ id: r.workerId, stream: "stderr", text: "z".repeat(30000), exception: { ename: "E", evalue: "v".repeat(4096) }, mark: 5 });
+    r.finish();
+    await until(() => t.s.gateway.binding!.runs.get("req-1")!.outcome !== null, "ended");
+    const ev = t.s.gateway.binding!.runs.get("req-1")!.events.filter((e: any) => e.exception).map((e: any) => e.exception.evalue);
+    assert.equal(ev.length, 20);
+    assert.equal(ev[0], "v".repeat(4096));
+    assert.ok(ev.slice(1).every((v: string) => v === ""));
+  } finally { await t.s.close(); }
 });

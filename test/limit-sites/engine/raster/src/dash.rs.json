@@ -1,0 +1,50 @@
+{
+ "engine/raster/src/dash.rs :: compare :: fn compare(path: &Path, array: &[f32], offset: f32, width: f32, cap: LineCap, t: Transform, size: u32) -> (usize, u8) { #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: compare :: let s = Stroke { width, line_cap: cap, ..Stroke::default() }; #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: compare :: let s = Stroke { width, line_cap: cap, dash: StrokeDash::new(array.to_vec(), offset), ..Stroke::default() }; #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: curves_match_tiny_skias_dashing_closely :: assert!(n <= 4 && max <= 32, \"{:?}: {} bytes differ, by up to {}\", array, n, max); #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: curves_match_tiny_skias_dashing_closely :: let (n, max) = compare(&path, array, offset, 2.0, LineCap::Round, Transform::identity(), 128); #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: lines_match_tiny_skias_dashing :: assert!(n <= 8 && max <= 1, \"closed: {} bytes differ, by up to {}\", n, max); #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: lines_match_tiny_skias_dashing :: assert!(n <= 8 && max <= 1, \"{:?} {} {:?}: {} bytes differ, by up to {}\", array, offset, cap, n, max); #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: lines_match_tiny_skias_dashing :: for (array, offset, cap) in [ #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: lines_match_tiny_skias_dashing :: let (n, max) = compare(&path, array, offset, 1.5, cap, Transform::identity(), 128); #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: lines_match_tiny_skias_dashing :: let (n, max) = compare(&square, &[30.0, 7.0], 11.0, 3.0, LineCap::Butt, Transform::from_scale(1.2, 1.2), 128); #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: zero_length_dashes_are_zero_length_lines :: assert!(n == 0 || max <= 1, \"{} {}\", n, max); #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ },
+ "engine/raster/src/dash.rs :: zero_length_dashes_are_zero_length_lines :: let (n, max) = compare(&path, &[0.0, 2.0], 0.0, 1.0, LineCap::Round, Transform::from_translate(2.0, 5.0), 16); #0": {
+  "class": "none",
+  "owner": "raster/image I/O"
+ }
+}

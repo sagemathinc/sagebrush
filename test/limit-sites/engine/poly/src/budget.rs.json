@@ -1,0 +1,328 @@
+{
+ "engine/poly/src/budget.rs :: default :: Budget::default_with(sagebrush_interrupt::memory_share()) #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default :: fn default() -> Budget { #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: default :: return Budget::new(l); #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: assert!(Budget::default_with(Some(0)).reserve(Some(1)).is_err()); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: assert!(e.to_string().contains(\"; the limit, 536870912 bytes, is the default: no memory figure from the host); not factored\"), \"{}\", e); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: assert!(e.to_string().ends_with(\"; the limit, 3000 bytes, is this factorization's share of the memory observed free); not factored\"), \"{}\", e); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: assert_eq!((b.limits().memory, b.memory_source()), (1000, MemorySource::Policy)); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: assert_eq!((b.limits().memory, b.memory_source()), (3000, MemorySource::HostShare)); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: assert_eq!((b.limits().memory, b.memory_source()), (512 << 20, MemorySource::NoHostFigure)); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: assert_eq!((e.memory_limit, e.memory_source), (512 << 20, MemorySource::NoHostFigure)); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: assert_eq!((e.what, e.need, e.remaining, e.memory_limit), (\"memory\", 3001, 3000, 3000)); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: assert_eq!((l.work, l.subsets, l.divisions, l.max_degree), (Limits::DEFAULT.work, Limits::DEFAULT.subsets, Limits::DEFAULT.divisions, Limits::DEFAULT.max_degree)); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: assert_eq!(Budget::new(Limits::DEFAULT).memory_source(), MemorySource::Policy); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: let b = Budget::default_with(None); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: let b = Budget::default_with(Some(3000)); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: let b = with_default_limits(tight, Budget::default); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: let l = Budget::default_with(Some(3000)).limits().to_owned(); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_memory_from_the_host_share :: let tight = Limits { memory: 1000, ..Limits::DEFAULT }; #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_with :: None => Budget { memory_source: MemorySource::NoHostFigure, ..Budget::new(Limits::DEFAULT) }, #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_with :: Some(share) => Budget { memory_source: MemorySource::HostShare, ..Budget::new(Limits { memory: share, ..Limits::DEFAULT }) }, #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: default_with :: fn default_with(share: Option<u64>) -> Budget { #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: drop :: b: &'a Budget, #1": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: drop :: impl Budget { #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: drop :: let _r = Restore(DEFAULT_OVERRIDE.with(|o| o.replace(Some(limits)))); #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: divisions: u64::MAX, #1": {
+  "class": "3",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/budget.rs :: fmt :: impl Limits { #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: max_coeff_bits: 1 << 20, #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: max_coeff_bits: u64::MAX, #1": {
+  "class": "3",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/budget.rs :: fmt :: max_degree: 10_000, #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: max_degree: usize::MAX, #1": {
+  "class": "3",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/budget.rs :: fmt :: max_total_bits: 1 << 24, #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: max_total_bits: u64::MAX, #1": {
+  "class": "3",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/budget.rs :: fmt :: pub const CALIBRATED: Limits = Limits { #0": {
+  "class": "3",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/budget.rs :: fmt :: pub const DEFAULT: Limits = Limits { #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: pub const UNLIMITED: Limits = Limits { #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: pub max_coeff_bits: u64, #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: pub max_degree: usize, #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: pub max_total_bits: u64, #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: pub struct Limits { #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: fmt :: subsets: u64::MAX, #1": {
+  "class": "3",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/budget.rs :: fmt :: work: u64::MAX, #1": {
+  "class": "3",
+  "owner": "polynomial factorization"
+ },
+ "engine/poly/src/budget.rs :: internal :: FactorLimit { kind: Kind::Internal, phase: self.phase.get(), what, need: 0, remaining: 0, memory_limit: self.limits.memory, memory_source: self.memory_source } #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: internal :: pub fn internal(&self, what: &'static str) -> FactorLimit { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: merge :: return Err(self.b.internal(\"budget: a merged reservation overflowed\")); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "an internal error (a broken invariant of a reservation merge), never a resource limit"
+ },
+ "engine/poly/src/budget.rs :: merge :: return Err(self.b.internal(\"budget: a reservation merged across budgets\")); #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "an internal error (a broken invariant of a reservation merge), never a resource limit"
+ },
+ "engine/poly/src/budget.rs :: message :: MemorySource::HostShare => write!(m, \"; the limit, {} bytes, is {} share of the memory observed free\", self.memory_limit, op.share), #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "polynomial factorization",
+  "reason": "a memory refusal's message, worded for the operation refused (factor or LLL): the engine Budget's memory route"
+ },
+ "engine/poly/src/budget.rs :: message :: MemorySource::NoHostFigure => write!(m, \"; the limit, {} bytes, is the default: no memory figure from the host\", self.memory_limit), #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "polynomial factorization",
+  "reason": "a memory refusal's message, worded for the operation refused (factor or LLL): the engine Budget's memory route"
+ },
+ "engine/poly/src/budget.rs :: message :: impl fmt::Display for FactorLimit { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the refusal's wording (impl lines): refuses nothing"
+ },
+ "engine/poly/src/budget.rs :: message :: let mut m = format!(\"{}: resource limit exceeded ({} in {}: {} > {}\", op.name, self.what, self.phase.name(), self.need, self.remaining); #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "engine-budget-memory"
+   }
+  },
+  "owner": "polynomial factorization",
+  "reason": "a memory refusal's message, worded for the operation refused (factor or LLL): the engine Budget's memory route"
+ },
+ "engine/poly/src/budget.rs :: name :: Resource, #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: name :: pub memory_limit: u64, #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: new :: Budget { #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: new :: divisions: Cell::new(limits.divisions), #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: new :: limits, #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: new :: pub fn new(limits: Limits) -> Budget { #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: new :: subsets: Cell::new(limits.subsets), #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: new :: work: Cell::new(limits.work), #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: refuse :: FactorLimit { kind: Kind::Resource, phase: self.phase.get(), what, need, remaining, memory_limit: self.limits.memory, memory_source: self.memory_source } #0": {
+  "class": "2",
+  "owner": "python (@sagebrush-python)"
+ },
+ "engine/poly/src/budget.rs :: reserve :: let limit = self.limits.memory; #0": {
+  "class": "2",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: reserve :: let limit = self.memory_override.get().unwrap_or(limit); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: reserve :: let room = limit.saturating_sub(live); #0": {
+  "class": "2",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: set_memory_limit :: pub fn set_memory_limit(&self, m: u64) { #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: take_internal_raised :: impl FactorLimit { #0": {
+  "class": "none",
+  "owner": "polynomial factorization",
+  "reason": "the refusal's wording (impl lines): refuses nothing"
+ },
+ "engine/poly/src/budget.rs :: unlimited :: pub fn unlimited() -> Budget { #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: with_default_limits :: pub fn with_default_limits<T>(limits: Limits, f: impl FnOnce() -> T) -> T { #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: with_default_limits :: struct Restore(Option<Limits>); #0": {
+  "class": "2+3",
+  "owner": "polynomial factorization",
+  "row": "inv-34"
+ },
+ "engine/poly/src/budget.rs :: work_and_memory_are_aggregate :: assert_eq!(e.kind, Kind::Resource); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: work_and_memory_are_aggregate :: let b2 = Budget::unlimited(); #0": {
+  "class": "none",
+  "owner": "polynomial factorization (@sagebrush-sage2)"
+ },
+ "engine/poly/src/budget.rs :: work_unlimited :: pub fn work_unlimited(&self) -> bool { #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "whether a work limit was set (it decides whether L^2 feeds, a speed choice); refuses nothing"
+ },
+ "engine/poly/src/budget.rs :: work_unlimited :: self.limits.work == u64::MAX #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "whether a work limit was set (it decides whether L^2 feeds, a speed choice); refuses nothing"
+ }
+}

@@ -1,0 +1,787 @@
+"""mpl_toolkits.mplot3d.axes3d: Axes3D, Matplotlib 3.11.1's 3-D Axes, which fig.add_subplot(projection='3d'),
+plt.subplots(subplot_kw={'projection': '3d'}) and plt.axes(projection='3d') make.  plot_surface and plot_wireframe,
+drawn far to near in a box seen from (elev, azim, roll) through Matplotlib's perspective, with the box's back panes,
+grid, axis lines, ticks and labels where Matplotlib puts them (the geometry: _proj.py, ported from Matplotlib,
+NOTICE.md).  The 2-D Axes' other plotting methods raise NotImplementedError on a 3-D Axes rather than draw in the
+projected plane.
+
+Ported from Matplotlib 3.11.1 (matplotlib License, PSF-based; Copyright (c) 2012- Matplotlib Development Team): NOTICE.md."""
+
+import math
+
+from matplotlib import rcParams
+from matplotlib.pyplot import Axes, PT
+from _graphics import Primitive, Text, mpl_ticks, _mpl_labels, _mpl_nonsingular, _fmt
+from mpl_toolkits.mplot3d import _proj
+from mpl_toolkits.mplot3d.art3d import Poly3DCollection, Line3DCollection
+try:
+    from matplotlib import _names
+except ImportError:  # (this file under CPython, loaded by path: matplotlib's own package, without _names)
+    class _names:
+        AXES = ()
+try:
+    from _not_yet import hint_known as _hint_known
+except ImportError:  # (this file under CPython, loaded by path: no hook, the plain AttributeError)
+    def _hint_known(what, label, names):
+        return None
+
+_AXES = "xyz"
+# (the 2-D view a 3-D Axes projects into, Axes3D.set_top_view's: -0.95 / dist to 0.9 / dist)
+_VIEW = (-0.095, 0.09)
+# (the margin autoscaling adds on each side, Matplotlib 3.9's automargin, 1/48)
+_VIEW_MARGIN = 1 / 48
+
+# (what a 3-D Axes doesn't draw yet: each raises NotImplementedError when called)
+_NOT_3D = ("plot", "scatter", "bar", "barh", "bar3d", "hist", "hist2d", "fill", "fill_between", "fill_betweenx",
+           "contour", "contourf", "imshow", "pcolor", "pcolormesh", "quiver", "streamplot", "errorbar", "step",
+           "stem", "stairs", "axhline", "axvline", "axhspan", "axvspan", "axline", "hlines", "vlines", "pie",
+           "boxplot", "violinplot", "hexbin", "stackplot", "semilogx", "semilogy", "loglog", "matshow", "spy",
+           "text", "annotate", "arrow", "add_patch", "add_line", "add_collection", "tricontour", "tricontourf",
+           "tripcolor", "triplot", "plot_trisurf", "plot3D", "scatter3D", "text3D", "contour3D", "contourf3D",
+           "voxels", "twinx", "twiny", "set_aspect", "set_box_aspect", "invert_xaxis", "invert_yaxis",
+           "invert_zaxis", "set_xscale", "set_yscale", "set_zscale", "set_xticklabels", "set_yticklabels",
+           "set_zticklabels", "tick_params", "margins", "autoscale", "set_proj_type")
+
+
+class _NotIn3D:
+    def __init__(self, name):
+        self._name = name
+
+    def __call__(self, *args, **kw):
+        raise NotImplementedError("Axes3D.%s: Sagebrush's 3-D Axes draws plot_surface and plot_wireframe so far"
+                                  % self._name)
+
+
+def _gray_css(rgba):
+    """a gray (r = g = b) over the page as the page's text color at the opacity that gives it on white (so it
+    follows a dark theme); another color as it is.  (CSS color, opacity)"""
+    r, g, b, a = rgba
+    if r == g == b:
+        return "currentColor", a * (1 - r)
+    return "#%02x%02x%02x" % tuple(int(round(v * 255)) for v in (r, g, b)), a
+
+
+class _Scene(Primitive):
+    """The whole 3-D Axes, drawn in its 2-D view: unclipped, as Matplotlib's 3-D labels reach past the box."""
+    kind = "scene3d"
+
+    def __init__(self, ax):
+        super().__init__(clip=False)
+        self.ax = ax
+
+    def svg(self, P):
+        return self.ax._svg3d(P)
+
+    def describe(self):
+        return self.ax._describe3d()
+
+
+class Axes3D(Axes):
+    """A 3-D Axes, as Matplotlib 3.11.1's: limits autoscaled with a 5% margin on x and y and none on z, then
+    1/48 more on each side; the view from elev 30, azim -60, roll 0 (view_init)."""
+    name = "3d"
+    # (a missing public attribute: those of lib/matplotlib/_names.py with the wording the 2-D Axes' had before, as
+    # this class inherited it; another named as Axes3D's)
+    __sagebrush_missing__ = _hint_known("mpl_toolkits.mplot3d.axes3d.Axes3D", "matplotlib's Axes", _names.AXES)
+
+    def __init__(self, fig, rect, elev=30, azim=-60, roll=0):
+        super().__init__(fig, rect)
+        # (the view, and the one view_init() goes back to: the constructor's)
+        self._view0 = (elev, azim, roll)
+        self.elev, self.azim, self.roll = elev, azim, roll
+        self._dist = 10
+        self._focal_length = 1
+        self._box = _proj.box_aspect()
+        self._margin = {"x": float(rcParams["axes.xmargin"]), "y": float(rcParams["axes.ymargin"]), "z": 0.0}
+        self._square = None
+        for n in _NOT_3D:
+            setattr(self, n, _NotIn3D(n))
+        self._init3d()
+
+    def _init3d(self):
+        """what a new (or cleared) 3-D Axes has: no surfaces, labels or ticks set, and the limits autoscaled from
+        Matplotlib's first data limits (xy_dataLim and zz_dataLim: 1/22 to 21/22 on x and y, which their 5% margins
+        make 0 to 1, and 0 to 1 on z)"""
+        for art in getattr(self, "_art3d", ()):
+            art.axes = None
+        self._art3d = []
+        self._labels3 = {a: "" for a in _AXES}
+        # (a label's pad in points, and its color: None, the theme's)
+        self._labelpad = {a: float(rcParams.get("axes.labelpad", 4.0)) for a in _AXES}
+        self._labelcolor = {a: None for a in _AXES}
+        self._fixed, self._fixed_labels, self._minor = {}, {}, {}
+        self._grid3 = bool(rcParams.get("axes3d.grid", True))
+        # (each axis's view limits and autoscaling; the Axes sharing that axis, one list for all of them
+        # (sharex, sharey, sharez), which a change with emit reaches, as Matplotlib's)
+        self._lim = {a: [0.0, 1.0] for a in _AXES}
+        self._autos = {a: [True] for a in _AXES}
+        if not hasattr(self, "_shared3"):
+            self._shared3 = {a: [self] for a in _AXES}
+        self._datalim = {"x": [1 / 22, 21 / 22], "y": [1 / 22, 21 / 22], "z": [0.0, 1.0]}
+        self.autoscale_view()
+
+    def cla(self):
+        """Everything drawn taken off, and the labels, ticks and limits as a new 3-D Axes has them; the view kept."""
+        super().cla()
+        self._init3d()
+
+    clear = cla
+
+    def __repr__(self):
+        return "<Axes3D: >"
+
+    # the view
+    def view_init(self, elev=None, azim=None, roll=None, vertical_axis="z", share=False):
+        """The view: elevation and azimuth of the camera in degrees, and its roll; each None is the default
+        (30, -60, 0), as Matplotlib's."""
+        if vertical_axis != "z":
+            raise NotImplementedError("view_init(vertical_axis=%r): Sagebrush's 3-D Axes has a vertical z axis only"
+                                      % (vertical_axis,))
+        self.elev = self._view0[0] if elev is None else elev
+        self.azim = self._view0[1] if azim is None else azim
+        self.roll = self._view0[2] if roll is None else roll
+
+    def _lims6(self):
+        return tuple(v for a in _AXES for v in self._lim[a])
+
+    def _projection(self):
+        return _proj.projection(self._lims6(), self._box, self.elev, self.azim, self.roll, self._dist,
+                                self._focal_length)
+
+    def get_proj(self):
+        """The projection matrix of the view (4 x 4), as Matplotlib's Axes3D.get_proj."""
+        import numpy as np
+        return np.array(self._projection(), dtype=float)
+
+    @property
+    def M(self):
+        return self.get_proj()
+
+    # limits
+    @staticmethod
+    def _margined(lo, hi):
+        d = (hi - lo) * _VIEW_MARGIN
+        return [lo - d, hi + d]
+
+    def _set_lim3(self, a, lo, hi, emit, auto, view_margin, kmin, kmax):
+        if hi is None and lo is not None and not isinstance(lo, (int, float)) and hasattr(lo, "__len__"):
+            lo, hi = lo
+        if kmin is not None:
+            if lo is not None:
+                raise TypeError("Cannot pass both 'left' and 'xmin'" if a == "x" else
+                                "Cannot pass both 'bottom' and '%smin'" % a)
+            lo = kmin
+        if kmax is not None:
+            if hi is not None:
+                raise TypeError("Cannot pass both 'right' and 'xmax'" if a == "x" else
+                                "Cannot pass both 'top' and '%smax'" % a)
+            hi = kmax
+        cur = self._lim[a]
+        lo = cur[0] if lo is None else float(lo)
+        hi = cur[1] if hi is None else float(hi)
+        if lo != lo or hi != hi:
+            raise ValueError("Axis limits cannot be NaN or Inf")
+        if math.isinf(lo) or math.isinf(hi):
+            raise ValueError("Axis limits %s, %s cannot be infinite" % (lo, hi))
+        if view_margin is None:
+            view_margin = _VIEW_MARGIN if rcParams.get("axes3d.automargin") else 0
+        if view_margin > 0:
+            d = (hi - lo) * view_margin
+            lo, hi = lo - d, hi + d
+        if lo == hi:
+            import warnings
+            warnings.warn("Attempting to set identical low and high %slims makes transformation singular; "
+                          "automatically expanding." % a, UserWarning, stacklevel=3)
+        # (a range too small for the doubles widened, as Matplotlib's locator's nonsingular; its direction kept)
+        rev = lo > hi
+        lo, hi = sorted(_mpl_nonsingular(lo, hi, 0.05), reverse=rev)
+        self._put_lim(a, lo, hi, emit, auto)
+        return (lo, hi)
+
+    def _put_lim(self, a, lo, hi, emit=True, auto=None):
+        """axis a's limits, and with emit those of the Axes sharing it (with the autoscaling given), as Matplotlib's
+        Axis._set_lim"""
+        for ax in (self._shared3[a] if emit else [self]):
+            ax._lim[a] = [lo, hi]
+            if auto is not None:
+                ax._autos[a][0] = bool(auto)
+
+    def set_xlim(self, left=None, right=None, *, emit=True, auto=False, view_margin=None, xmin=None, xmax=None):
+        return self._set_lim3("x", left, right, emit, auto, view_margin, xmin, xmax)
+
+    def set_ylim(self, bottom=None, top=None, *, emit=True, auto=False, view_margin=None, ymin=None, ymax=None):
+        return self._set_lim3("y", bottom, top, emit, auto, view_margin, ymin, ymax)
+
+    def set_zlim(self, bottom=None, top=None, *, emit=True, auto=False, view_margin=None, zmin=None, zmax=None):
+        return self._set_lim3("z", bottom, top, emit, auto, view_margin, zmin, zmax)
+
+    set_xlim3d, set_ylim3d, set_zlim3d = set_xlim, set_ylim, set_zlim
+
+    def get_xlim(self):
+        return tuple(self._lim["x"])
+
+    def get_ylim(self):
+        return tuple(self._lim["y"])
+
+    def get_zlim(self):
+        return tuple(self._lim["z"])
+
+    get_xlim3d, get_ylim3d, get_zlim3d = get_xlim, get_ylim, get_zlim
+
+    def get_xbound(self):
+        return tuple(sorted(self._lim["x"]))
+
+    def get_ybound(self):
+        return tuple(sorted(self._lim["y"]))
+
+    def get_zbound(self):
+        return tuple(sorted(self._lim["z"]))
+
+    def get_w_lims(self):
+        return self._lims6()
+
+    def has_data(self):
+        return bool(self._art3d)
+
+    def _datalim_update(self, a, vals, ignore):
+        # (as Bbox.update_from_data_xy: no points leave the limits as they are; points, none finite, empty them when
+        # they are replaced)
+        if not len(vals):
+            return
+        fin = [v for v in vals if math.isfinite(v)]
+        if not fin:
+            if ignore:
+                self._datalim[a] = [math.inf, -math.inf]
+            return
+        lo, hi = min(fin), max(fin)
+        if not ignore:
+            lo, hi = min(lo, self._datalim[a][0]), max(hi, self._datalim[a][1])
+        self._datalim[a] = [lo, hi]
+
+    def auto_scale_xyz(self, X, Y, Z=None, had_data=None):
+        """The data limits widened to these points (replaced by them when had_data is false), then the limits
+        autoscaled, as Matplotlib's."""
+        xs, ys = _flat(X), _flat(Y)
+        if len(xs) == len(ys):
+            # (x and y share one box of their finite pairs)
+            pairs = [(x, y) for x, y in zip(xs, ys) if math.isfinite(x) and math.isfinite(y)]
+            nothing = [math.nan] if xs else []
+            self._datalim_update("x", [p[0] for p in pairs] or nothing, not had_data)
+            self._datalim_update("y", [p[1] for p in pairs] or nothing, not had_data)
+        else:
+            self._datalim_update("x", xs, not had_data)
+            self._datalim_update("y", ys, not had_data)
+        if Z is not None:
+            self._datalim_update("z", _flat(Z), not had_data)
+        self.autoscale_view()
+
+    def autoscale_view(self, tight=None, scalex=True, scaley=True, scalez=True):
+        for a, on in (("x", scalex), ("y", scaley), ("z", scalez)):
+            if not on or not self._autos[a][0]:
+                continue
+            v0, v1 = self._datalim[a]
+            v0, v1 = _mpl_nonsingular(v0, v1, 0.05)
+            m = self._margin[a]
+            if m > 0:
+                d = (v1 - v0) * m
+                if not math.isfinite(d):
+                    d = 0
+                v0, v1 = v0 - d, v1 + d
+            if not tight:
+                v0, v1 = _mpl_nonsingular(v0, v1, 0.001)
+            self._put_lim(a, *self._margined(v0, v1))
+
+    def get_autoscalex_on(self):
+        return self._autos["x"][0]
+
+    def get_autoscaley_on(self):
+        return self._autos["y"][0]
+
+    def get_autoscalez_on(self):
+        return self._autos["z"][0]
+
+    def _share3(self, a, other):
+        if not isinstance(other, Axes3D):
+            raise TypeError("a 3-D Axes shares its %s axis with another 3-D Axes, not %s" % (a, type(other).__name__))
+        if self._shared3[a] is other._shared3[a]:
+            return
+        # (it takes the other's view and autoscaling, as Matplotlib's sharex)
+        self._lim[a] = list(other._lim[a])
+        self._autos[a] = [other._autos[a][0]]
+        other._shared3[a].append(self)
+        self._shared3[a] = other._shared3[a]
+
+    def sharex(self, other):
+        self._share3("x", other)
+
+    def sharey(self, other):
+        self._share3("y", other)
+
+    def sharez(self, other):
+        self._share3("z", other)
+
+    def get_xmargin(self):
+        return self._margin["x"]
+
+    def get_ymargin(self):
+        return self._margin["y"]
+
+    def get_zmargin(self):
+        return self._margin["z"]
+
+    # ticks and labels
+    def _box_in(self):
+        """the Axes' box in inches: square once drawn (as Matplotlib's apply_aspect makes it), else as placed"""
+        W, H = self.figure._size
+        b = self._square if self._square is not None else self._place()
+        return b.width * W, b.height * H
+
+    def _ticks3(self, a):
+        if a in self._fixed:
+            return list(self._fixed[a])
+        lo, hi = sorted(self._lim[a])
+        # (MaxNLocator's 'auto' bins: the Axes' width in points over 3 tick labels' size, at most 9; an x axis's
+        # tick space for all three axes, as Matplotlib's 3-D axes are)
+        w_in = self._box_in()[0]
+        size = self._style["_sizes"]["tick_size"] / PT
+        nbins = min(9, max(1, int(math.floor(w_in * 72 / (size * 3))))) if size > 0 else 9
+        return mpl_ticks(lo, hi, nbins, three_d=True)
+
+    def _get_ticks3(self, a, minor):
+        import numpy as np
+        if minor:
+            return np.array(self._minor.get(a, ([], None))[0], dtype=float)
+        return np.array(self._ticks3(a), dtype=float)
+
+    def get_xticks(self, *, minor=False):
+        return self._get_ticks3("x", minor)
+
+    def get_yticks(self, *, minor=False):
+        return self._get_ticks3("y", minor)
+
+    def get_zticks(self, *, minor=False):
+        return self._get_ticks3("z", minor)
+
+    def _set_ticks3(self, a, ticks, labels, minor):
+        """fixed ticks (and their labels), major or minor apart, as Matplotlib's set_ticks: the view widened to
+        take them in (never narrowed)"""
+        locs = [float(v) for v in (ticks.tolist() if hasattr(ticks, "tolist") else ticks)]
+        if labels is not None:
+            labels = [str(s) for s in labels]
+            if len(labels) != len(locs):
+                raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
+                                 "not match the number of labels (%d)." % (len(locs), len(labels)))
+        if minor:
+            self._minor[a] = (locs, labels)
+        else:
+            self._fixed[a] = locs
+            if labels is not None:
+                self._fixed_labels[a] = labels
+            else:
+                self._fixed_labels.pop(a, None)
+        if locs:
+            lo, hi = self._lim[a]
+            if lo < hi:
+                self._put_lim(a, min(min(locs), lo), max(max(locs), hi))
+            else:
+                self._put_lim(a, max(max(locs), lo), min(min(locs), hi))
+
+    def set_xticks(self, ticks, labels=None, *, minor=False, **kw):
+        self._set_ticks3("x", ticks, labels, minor)
+
+    def set_yticks(self, ticks, labels=None, *, minor=False, **kw):
+        self._set_ticks3("y", ticks, labels, minor)
+
+    def set_zticks(self, ticks, labels=None, *, minor=False, **kw):
+        self._set_ticks3("z", ticks, labels, minor)
+
+    def _offset_text(self, a):
+        """the offset text of axis a's tick labels, as Matplotlib's ScalarFormatter gives it ('+1e12', '1e\u221210',
+        ''); none with labels set"""
+        if self._fixed_labels.get(a) is not None:
+            return ""
+        from _graphics import _mpl_scalar_format
+        lo, hi = sorted(self._lim[a])
+        return _mpl_scalar_format(self._ticks3(a), lo, hi)[1]
+
+    def _tick_labels(self, a, locs):
+        fixed = self._fixed_labels.get(a)
+        if fixed is not None:
+            return fixed
+        lo, hi = sorted(self._lim[a])
+        return _mpl_labels(locs, lo, hi)
+
+    def _set_label3(self, a, label, labelpad, kw):
+        # (None clears it, as Matplotlib's; labelpad in points; color= the label's color)
+        self._labels3[a] = "" if label is None else str(label)
+        if labelpad is not None:
+            self._labelpad[a] = float(labelpad)
+        c = kw.get("color", kw.get("c"))
+        if c is not None:
+            from _graphics import to_color
+            self._labelcolor[a] = to_color(c)
+
+    def _visible_ticks(self, a):
+        """the ticks drawn on axis a, (location, label, major): the major ticks and the minor ones set (unlabeled
+        unless given labels) within the limits, as Matplotlib's _update_ticks"""
+        locs = self._ticks3(a)
+        lo, hi = sorted(self._lim[a])
+        tol = 1e-10 * (hi - lo)
+        labels = self._tick_labels(a, locs)
+        mlocs, mlabels = self._minor.get(a, ([], None))
+        both = [(v, s, True) for v, s in zip(locs, labels)] + [(v, s, False) for v, s in zip(mlocs, mlabels or [""] * len(mlocs))]
+        return [t for t in both if lo - tol <= t[0] <= hi + tol]
+
+    def _ticklabels3(self, a, minor):
+        from matplotlib._axes_geometry import TickText
+        return [TickText(v, s, 0, "x" if a != "y" else "y") for v, s, major in self._visible_ticks(a) if major != minor]
+
+    def get_xticklabels(self, minor=False, which=None):
+        return self._ticklabels3("x", minor)
+
+    def get_yticklabels(self, minor=False, which=None):
+        return self._ticklabels3("y", minor)
+
+    def get_zticklabels(self, minor=False, which=None):
+        return self._ticklabels3("z", minor)
+
+    def set_xlabel(self, xlabel, fontdict=None, labelpad=None, **kw):
+        self._set_label3("x", xlabel, labelpad, kw)
+
+    def set_ylabel(self, ylabel, fontdict=None, labelpad=None, **kw):
+        self._set_label3("y", ylabel, labelpad, kw)
+
+    def set_zlabel(self, zlabel, fontdict=None, labelpad=None, **kw):
+        self._set_label3("z", zlabel, labelpad, kw)
+
+    def get_xlabel(self):
+        return self._labels3["x"]
+
+    def get_ylabel(self):
+        return self._labels3["y"]
+
+    def get_zlabel(self):
+        return self._labels3["z"]
+
+    def grid(self, visible=True, **kw):
+        """the box's grid lines shown or not (rcParams['axes3d.grid'], on by default)"""
+        self._grid3 = bool(visible)
+
+    # plotting
+    def _legend_handles(self):
+        """The artists a legend can show, as Matplotlib's 3-D Axes: each surface (a patch of its first face color)
+        and wireframe (a line), in the order they were added; [(primitive, label)], the label None for none."""
+        return [(art._prim, art.get_label() or None) for art in self._art3d]
+
+    def _add3d(self, art):
+        art.axes = self
+        self._art3d.append(art)
+        return art
+
+    def plot_surface(self, X, Y, Z, *, norm=None, vmin=None, vmax=None, lightsource=None, axlim_clip=False, **kwargs):
+        """A surface over the grid X, Y (2-D arrays, or broadcast to Z's shape) of heights Z, as Matplotlib's: at
+        most rcount x ccount patches (50 each by default; or every rstride-th row and cstride-th column), each in
+        one color shaded by the light, colored by its average height through cmap= (with norm, vmin, vmax), or
+        given by facecolors=.  Returns its Poly3DCollection."""
+        import numpy as np
+        had_data = self.has_data()
+        Z = np.asarray(Z, dtype=float)
+        if Z.ndim != 2:
+            raise ValueError("Argument Z must be 2-dimensional.")
+        X, Y, Z = np.broadcast_arrays(np.asarray(X, dtype=float), np.asarray(Y, dtype=float), Z)
+        rows, cols = Z.shape
+        has_stride = "rstride" in kwargs or "cstride" in kwargs
+        has_count = "rcount" in kwargs or "ccount" in kwargs
+        if has_stride and has_count:
+            raise ValueError("Cannot specify both stride and count arguments")
+        rstride = kwargs.pop("rstride", 10)
+        cstride = kwargs.pop("cstride", 10)
+        rcount = kwargs.pop("rcount", 50)
+        ccount = kwargs.pop("ccount", 50)
+        if not has_stride:
+            rstride = int(max(math.ceil(rows / rcount), 1))
+            cstride = int(max(math.ceil(cols / ccount), 1))
+        fcolors = kwargs.pop("facecolors", None)
+        cmap = kwargs.get("cmap", None)
+        shade = kwargs.pop("shade", cmap is None)
+        if shade is None:
+            raise ValueError("shade cannot be None.")
+        xl, yl, zl = X.tolist(), Y.tolist(), Z.tolist()
+        row_inds = list(range(0, rows - 1, rstride)) + [rows - 1]
+        col_inds = list(range(0, cols - 1, cstride)) + [cols - 1]
+        polys, colset = [], []
+        fl = None
+        if fcolors is not None:
+            fl = fcolors.tolist() if hasattr(fcolors, "tolist") else fcolors
+        for r0, r1 in zip(row_inds, row_inds[1:]):
+            for c0, c1 in zip(col_inds, col_inds[1:]):
+                ps = list(zip(_proj.perimeter(xl, r0, r1, c0, c1), _proj.perimeter(yl, r0, r1, c0, c1),
+                              _proj.perimeter(zl, r0, r1, c0, c1)))
+                # (a patch's points that aren't finite left out, and a patch with none left out)
+                fin = [p for p in ps if all(math.isfinite(v) for v in p)]
+                if not fin:
+                    continue
+                polys.append(fin)
+                if fl is not None:
+                    colset.append(fl[r0][c0])
+        if fl is not None:
+            polyc = Poly3DCollection(polys, edgecolors=colset, facecolors=colset, shade=shade,
+                                     lightsource=lightsource, axlim_clip=axlim_clip, **kwargs)
+        elif cmap:
+            polyc = Poly3DCollection(polys, axlim_clip=axlim_clip, **kwargs)
+            polyc.set_array(np.array([sum(p[2] for p in ps) / len(ps) for ps in polys], dtype=float))
+            if vmin is not None or vmax is not None:
+                polyc.set_clim(vmin, vmax)
+            if norm is not None:
+                # (a scale's name, norm="log": its norm, made after the limits set above, so of none, as
+                # matplotlib's set_norm makes it)
+                if isinstance(norm, str):
+                    from matplotlib.pyplot import _norm_for
+                    norm = _norm_for(norm, None, None)
+                polyc.norm = norm
+                polyc.set_array(polyc._A)
+        else:
+            color = kwargs.pop("color", None)
+            if color is None:
+                color = self._color()
+            polyc = Poly3DCollection(polys, facecolors=color, shade=shade, lightsource=lightsource,
+                                     axlim_clip=axlim_clip, **kwargs)
+        self._add3d(polyc)
+        # (a colorbar's default Axes)
+        polyc._ax = self
+        self.auto_scale_xyz(X, Y, Z, had_data)
+        return polyc
+
+    def plot_wireframe(self, X, Y, Z, *, axlim_clip=False, **kwargs):
+        """The lines along the rows and the columns of the grid X, Y, Z (every rstride-th row and cstride-th
+        column; at most rcount and ccount of them, 50 by default; a stride or count of 0 leaves that direction's
+        lines out), as Matplotlib's.  Returns its Line3DCollection."""
+        import numpy as np
+        had_data = self.has_data()
+        Z = np.asarray(Z, dtype=float)
+        if Z.ndim != 2:
+            raise ValueError("Argument Z must be 2-dimensional.")
+        X, Y, Z = np.broadcast_arrays(np.asarray(X, dtype=float), np.asarray(Y, dtype=float), Z)
+        rows, cols = Z.shape
+        has_stride = "rstride" in kwargs or "cstride" in kwargs
+        has_count = "rcount" in kwargs or "ccount" in kwargs
+        if has_stride and has_count:
+            raise ValueError("Cannot specify both stride and count arguments")
+        rstride = kwargs.pop("rstride", 1)
+        cstride = kwargs.pop("cstride", 1)
+        rcount = kwargs.pop("rcount", 50)
+        ccount = kwargs.pop("ccount", 50)
+        if not has_stride:
+            rstride = int(max(math.ceil(rows / rcount), 1)) if rcount else 0
+            cstride = int(max(math.ceil(cols / ccount), 1)) if ccount else 0
+        if rstride == 0 and cstride == 0:
+            raise ValueError("Either rstride or cstride must be non zero")
+
+        def lines_at(n, stride):
+            if stride == 0 or Z.size == 0:
+                return []
+            if (n - 1) % stride == 0:
+                return list(range(0, n, stride))
+            return list(range(0, n, stride)) + [n - 1]
+        xl, yl, zl = X.tolist(), Y.tolist(), Z.tolist()
+        row_lines = [list(zip(xl[r], yl[r], zl[r])) for r in lines_at(rows, rstride)]
+        col_lines = [[(xl[r][c], yl[r][c], zl[r][c]) for r in range(rows)] for c in lines_at(cols, cstride)]
+        rx = [p[0] for ln in row_lines for p in ln]
+        ry = [p[1] for ln in row_lines for p in ln]
+        rz = [p[2] for ln in row_lines for p in ln]
+        self.auto_scale_xyz(rx, ry, rz, had_data)
+        self.auto_scale_xyz([p[0] for ln in col_lines for p in ln], [p[1] for ln in col_lines for p in ln],
+                            [p[2] for ln in col_lines for p in ln], had_data=True)
+        return self._add3d(Line3DCollection(row_lines + col_lines, axlim_clip=axlim_clip, **kwargs))
+
+    # where it is
+    def _place(self):
+        from matplotlib._axes_geometry import position
+        return position(self, original=True)
+
+    def get_position(self, original=False):
+        """Where the Axes is (a Bbox in figure coordinates): once drawn, the square Matplotlib's apply_aspect
+        makes of its place, centered in it."""
+        if original or self._square is None:
+            return self._place()
+        return self._square
+
+    def _square_box(self):
+        from matplotlib._axes_geometry import _anchored, _shrunk_to_aspect
+        pb = self._place()
+        W, H = self.figure._size
+        # (anchored at its center, or where a colorbar beside it puts it, the colorbar's panchor, as Matplotlib's)
+        cbs = getattr(self, "_cbs", [])
+        anchor = cbs[-1]["panchor"] if cbs and cbs[-1]["panchor"] is not False else (0.5, 0.5)
+        return _anchored(_shrunk_to_aspect(pb, 1.0, H / W), anchor, pb)
+
+    def _apply_aspect(self):
+        # (drawn, or the canvas drawn: the square box, as Matplotlib's apply_aspect makes it)
+        super()._apply_aspect()
+        self._square = self._square_box()
+
+    def _panel(self):
+        self._square = sq = self._square_box()
+        p = super()._panel()
+        o = p.options
+        for k in ("xlabel", "ylabel", "aspect_ratio", "fit_aspect", "grid", "xticks", "yticks", "xticklabels",
+                  "yticklabels", "xminor", "yminor", "xscale", "yscale", "xinvert", "yinvert", "xsticky", "ysticky"):
+            o.pop(k, None)
+        # (a legend placed in the Axes' box as Matplotlib draws it, ax.bbox once drawn: the square the 3-D box is
+        # drawn in, which is this panel's; given no bbox_to_anchor, that box, legend.borderaxespad in from its edges)
+        if o.get("legend") and o.get("legend_entries") is not None and o.get("legend_anchor") is None:
+            o["legend_anchor"] = (0.0, 0.0, 1.0, 1.0)
+        o.update({"exact": True, "axes": False, "frame": False, "margins": 0, "autoscale": None,
+                  "plot_ranges": False,
+                  "xmin": _VIEW[0], "xmax": _VIEW[1], "ymin": _VIEW[0], "ymax": _VIEW[1]})
+        p.primitives = [_Scene(self)]
+        o["undrawn_prims"] = []
+        return p
+
+    def _draw_rect(self):
+        # (drawn in the square box, as top-down fractions of the figure)
+        sq = self._square
+        return (sq.x0, 1 - sq.y1, sq.width, sq.height)
+
+    # drawing
+    def _svg3d(self, P):
+        M = self._projection()
+        lims = self._lims6()
+        mins, maxs, tc, highs = _proj.coord_info(M, lims)
+        centers, deltas = _proj.centers_deltas(mins, maxs)
+        st = self._style
+        out = []
+
+        def path(pts, close=False):
+            ms = [P.map(x, y, clamp=False) if math.isfinite(x) and math.isfinite(y) else None for x, y in pts]
+            if any(m is None for m in ms):
+                return ""
+            return "M" + "L".join(_fmt(m[0]) + " " + _fmt(m[1]) for m in ms) + ("Z" if close else "")
+
+        def stroke(color, alpha, width):
+            return 'stroke="%s" stroke-width="%s"%s' % (color, _fmt(width), ' stroke-opacity="%s"' % _fmt(alpha)
+                                                        if alpha < 1 else "")
+        # the back panes
+        from matplotlib.colors import to_rgba
+        for i, a in enumerate(_AXES):
+            c, op = _gray_css(tuple(float(v) for v in to_rgba(rcParams["axes3d.%saxis.panecolor" % a])))
+            d = path(_proj.pane(i, tc, highs), True)
+            if d and op > 0:
+                out.append('<path d="%s" fill="%s" fill-opacity="%s" %s stroke-linejoin="round"/>' % (
+                    d, c, _fmt(op), stroke(c, op, float(rcParams.get("patch.linewidth", 1.0)) * PT)))
+        ticks = {a: self._visible_ticks(a) for a in _AXES}
+        minmax = [maxs[i] if highs[i] else mins[i] for i in range(3)]
+        maxmin = [mins[i] if highs[i] else maxs[i] for i in range(3)]
+        # the grid
+        if self._grid3:
+            gc = st.get("grid_color")
+            gcol, gop = (gc, float(st.get("grid_alpha", 1.0))) if gc else _gray_css(tuple(float(v) for v in to_rgba(rcParams["grid.color"])))
+            gw = float(st.get("grid_width", rcParams.get("grid.linewidth", 0.8))) * PT
+            ds = []
+            for i, a in enumerate(_AXES):
+                for v, _, _ in ticks[a]:
+                    mid = list(minmax)
+                    mid[i] = v
+                    p0, p2 = list(mid), list(mid)
+                    p0[i - 2] = maxmin[i - 2]
+                    p2[i - 1] = maxmin[i - 1]
+                    ds.append(path([_proj.project(M, *q)[:2] for q in (p0, mid, p2)]))
+            if any(ds):
+                out.append('<path d="%s" fill="none" %s/>' % ("".join(ds), stroke(gcol, gop, gw)))
+        # the axis lines, their ticks and tick labels, then the axis labels
+        W_in, H_in = self._box_in()
+        dpp = 48 / (72 * (W_in + H_in))
+        ec = st.get("edgecolor") or "currentColor"
+        ts, ls = float(st["_sizes"]["tick_size"]), float(st["_sizes"]["label_size"])
+        texts = []
+        for i, a in enumerate(_AXES):
+            p0, p1 = _proj.axis_line(i, minmax, maxmin)
+            q0, q1 = _proj.project(M, *p0), _proj.project(M, *p1)
+            out.append('<path d="%s" fill="none" %s stroke-linecap="square"/>' % (
+                path([q0[:2], q1[:2]]), stroke(ec, 1.0, float(rcParams.get("axes.linewidth", 0.8)) * PT)))
+            td = _proj.TICKDIR[i]
+            tdelta = deltas[td] if highs[td] else -deltas[td]
+            tick_out, tick_in = 0.1 * tdelta, 0.2 * tdelta
+            rc = "y" if a == "y" else "x"
+            axmask = [k != i for k in range(3)]
+            tcol = st.get("%stick_color" % rc) or "currentColor"
+            tds = {True: [], False: []}
+            for v, s, major in ticks[a]:
+                kind = "major" if major else "minor"
+                pad = float(rcParams.get("%stick.%s.pad" % (rc, kind), 3.5 if major else 3.4))
+                labeldeltas = [(pad + 8.0) * dpp * d for d in deltas]
+                pos = list(p0)
+                pos[i] = v
+                pos[td] = p0[td] + tick_out
+                t1 = _proj.project(M, *pos)
+                pos[td] = p0[td] - tick_in
+                t2 = _proj.project(M, *pos)
+                tds[major].append(path([t1[:2], t2[:2]]))
+                pos[td] = p0[td]
+                lp = _proj.project(M, *_proj.move_from_center(pos, centers, labeldeltas, axmask))
+                texts.append(Text(s, lp[0], lp[1], fontsize=ts, horizontal_alignment="center",
+                                  vertical_alignment="top", color=None if tcol == "currentColor" else tcol))
+            # the offset text, at the axis's outer end, turned along it (Matplotlib's _draw_offset_text)
+            offset = self._offset_text(a)
+            if offset:
+                j = _proj.JUGGLED[i]
+                outer, oi = (p0, 0) if j[2] == 2 else (p1, 1)
+                ld = [(self._labelpad[a] + 21.0) * dpp * d for d in deltas]
+                op = _proj.project(M, *_proj.move_from_center(outer, centers, ld, axmask))
+                angle = _proj.norm_text_angle(math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0])))
+                cp = _proj.project(M, *centers)
+                pep = (q0, q1)
+                tdi = (1, 0, 0)[i]
+                even = sum(1 for h in highs if h) % 2 == 0
+                if cp[tdi] > pep[oi][tdi]:
+                    if cp[i] <= pep[oi][i] and even:
+                        align = "left" if list(highs) == [False, True, True] and i in (1, 2) else "right"
+                    else:
+                        align = "left"
+                else:
+                    align = ("right" if i == 2 else "left") if cp[i] > pep[oi][i] and even else "right"
+                texts.append(Text(offset, op[0], op[1], fontsize=ts, horizontal_alignment=align,
+                                  vertical_alignment="center", rotation=angle,
+                                  color=None if tcol == "currentColor" else tcol))
+            for major in (True, False):
+                if tds[major]:
+                    tw = float(rcParams.get("%stick.%s.width" % (rc, "major" if major else "minor"), 0.8 if major else 0.6)) * PT
+                    out.append('<path d="%s" fill="none" %s/>' % ("".join(tds[major]), stroke(tcol, 1.0, tw)))
+        for i, a in enumerate(_AXES):
+            label = self._labels3[a]
+            if not label:
+                continue
+            p0, p1 = _proj.axis_line(i, minmax, maxmin)
+            q0, q1 = _proj.project(M, *p0), _proj.project(M, *p1)
+            labeldeltas = [(self._labelpad[a] + 21.0) * dpp * d for d in deltas]
+            mid = [0.5 * (p0[k] + p1[k]) for k in range(3)]
+            lp = _proj.project(M, *_proj.move_from_center(mid, centers, labeldeltas, [k != i for k in range(3)]))
+            # (turned along its axis when longer than 4 characters, as Matplotlib's get_rotate_label)
+            angle = _proj.norm_text_angle(math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0]))) if len(label) > 4 else 0
+            texts.append(Text(label, lp[0], lp[1], fontsize=ls, horizontal_alignment="center",
+                              vertical_alignment="center", rotation=angle,
+                              color=self._labelcolor[a] or st.get("label_color")))
+        out += [t.svg(P) for t in texts]
+        # the surfaces and wireframes, far to near (each by its nearest point, as Matplotlib's computed_zorder)
+        keyed = [(art._key(), k, art) for k, art in enumerate(self._art3d)]
+        for _, _, art in sorted(keyed, key=lambda e: e[0], reverse=True):
+            out.append(art._svg(self, P))
+        return "<g>%s</g>" % "".join(out)
+
+    def _describe3d(self):
+        from _graphics import _short
+        parts = [art._describe() for art in self._art3d]
+        ranges = ", ".join("%s%s from %s to %s" % (a, " (%s)" % self._labels3[a] if self._labels3[a] else "",
+                                                   _short(self._lim[a][0]), _short(self._lim[a][1])) for a in _AXES)
+        return "3-D axes" + (": " + ", ".join(parts) if parts else "") + "; " + ranges
+
+
+def _flat(v):
+    import numpy as np
+    return [float(t) for t in np.asarray(v, dtype=float).ravel().tolist()]
+
+
+try:
+    __import__("_not_yet").install(__name__)
+except ImportError:  # (this file under CPython, loaded by path: no hook to install)
+    pass

@@ -241,6 +241,41 @@ pub enum HostAnswer {
     NotAsked,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl HostAnswer {
+    /// A host's answer from its parts, as the bindings receive them (the
+    /// Python extension's set_memory_total_source and the native addon's
+    /// total host share it): None, or (bytes, status code, joint, rows), each
+    /// row (kind, path, figure).  An unknown status is Unreadable; an unknown
+    /// row kind (or a cgroup row without its path) is kept as Unknown, so the
+    /// ledger fails closed rather than drops it.
+    pub fn from_parts(parts: Option<(u64, u32, bool, Vec<(String, Option<String>, u64)>)>) -> HostAnswer {
+        let Some((bytes, status, joint, rows)) = parts else {
+            return HostAnswer::Unreadable;
+        };
+        let Some(status) = TotalStatus::from_code(status) else {
+            return HostAnswer::Unreadable;
+        };
+        let total = Total { bytes, status, joint, uncertified: false };
+        let rows = rows
+            .into_iter()
+            .map(|(k, p, figure)| {
+                let kind = match (k.as_str(), p) {
+                    ("cgroup", Some(p)) => MeasureKind::Cgroup(p),
+                    ("address_space", _) => MeasureKind::AddressSpace,
+                    ("data_segment", _) => MeasureKind::DataSegment,
+                    ("physical", _) => MeasureKind::Physical,
+                    ("windows_job", _) => MeasureKind::WindowsJob,
+                    ("windows_physical", _) => MeasureKind::WindowsPhysical,
+                    _ => MeasureKind::Unknown,
+                };
+                Row { kind, figure }
+            })
+            .collect();
+        HostAnswer::Total(total, rows)
+    }
+}
+
 /// The native host: its answer, and whether this thread may ask it at all
 /// (published together, in the one registration that stands).  `may_ask`
 /// false means the answer here would be NotAsked, so a refresh on this
@@ -868,7 +903,7 @@ impl Reservation {
     /// reservation's (the test-only audit attributes them; a no-op
     /// otherwise).
     pub fn scope(&self) -> Scope {
-        Scope::enter()
+        Scope::enter_with(self.amount)
     }
 }
 
@@ -885,6 +920,9 @@ impl Drop for Reservation {
 
 thread_local! {
     pub(crate) static COVER: Cell<u32> = const { Cell::new(0) };
+    // (the innermost reservation scope: its amount, and the audit's live bytes when it began; u64::MAX: a scope with
+    // no amount of its own, a span's, a fence's or a resident's.  The test-only audit's per-scope check reads it.)
+    pub(crate) static SCOPE_TOP: Cell<(u64, u64)> = const { Cell::new((u64::MAX, 0)) };
 }
 
 /// A coverage scope: allocations made on this thread while it lives belong
@@ -901,17 +939,41 @@ thread_local! {
 /// fn sync<T: Sync>() {}
 /// sync::<sagebrush_ledger::Scope>();
 /// ```
-pub struct Scope(ThreadBound);
+pub struct Scope(ThreadBound, (u64, u64), (u64, u64));
 
 impl Scope {
     pub fn enter() -> Scope {
+        Scope::enter_with(u64::MAX)
+    }
+
+    /// A reservation's scope: its allocations are this reservation's, of
+    /// `amount` bytes (the audit's per-scope check).
+    fn enter_with(amount: u64) -> Scope {
         COVER.with(|c| c.set(c.get() + 1));
-        Scope(ThreadBound::default())
+        #[cfg(feature = "ledger-audit")]
+        let live = audit::live();
+        #[cfg(not(feature = "ledger-audit"))]
+        let live = 0;
+        let prev = SCOPE_TOP.with(|t| t.replace((amount, live)));
+        Scope(ThreadBound::default(), prev, (amount, live))
     }
 }
 
 impl Drop for Scope {
+    /// The enclosing scope resumes, its own: what this scope's allocations
+    /// still hold is this scope's (its own reservation's, or a span's,
+    /// fence's or resident's), so the enclosing scope's start moves past it,
+    /// and its check counts only its own growth.
     fn drop(&mut self) {
+        SCOPE_TOP.with(|t| {
+            // (a scope nested in this one moved its start on, never back)
+            debug_assert!(t.get().0 == self.2 .0 && t.get().1 >= self.2 .1, "scopes end in the reverse order they began");
+            #[cfg(feature = "ledger-audit")]
+            let held = audit::live().saturating_sub(self.2 .1);
+            #[cfg(not(feature = "ledger-audit"))]
+            let held = 0;
+            t.set((self.1 .0, self.1 .1.saturating_add(held)))
+        });
         COVER.with(|c| c.set(c.get() - 1));
     }
 }

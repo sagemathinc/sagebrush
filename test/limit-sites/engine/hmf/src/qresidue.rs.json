@@ -1,0 +1,7 @@
+{
+ "engine/hmf/src/qresidue.rs ::  :: pub const MAX_LOCAL: u64 = 1 << 31; #0": {
+  "class": "2+3",
+  "owner": "HMF engine",
+  "row": "inv-39"
+ }
+}

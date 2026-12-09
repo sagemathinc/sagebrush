@@ -4,27 +4,24 @@
   "workflow": ".github/workflows/ci.yml",
   "events": [
     "merge_group",
-    "push refs/heads/master"
+    "push refs/heads/master",
+    "pull_request"
   ],
+  "_pull_request": "pull_request: this repository's own pull requests only (head and base repository this one, head not a fork; the hook checks the payload), under SB_CI_RUNNER_PR, a second label with its own pool and budget; a fork's or a deleted fork's stays on GitHub's runners. William, Dec 1 2026; the coordinator's approval, Dec 3 2026.",
   "jobs": [
     "census",
     "changes",
-    "checks",
     "ci",
     "conformance",
     "engine-clippy",
-    "engine-language",
     "engine-modes",
-    "engine-node",
     "engine-rust",
     "engine-unsafe-sweep",
     "engine-wasm",
     "examples",
     "examples-census",
-    "export-controls",
     "interrupt-matrix",
     "language-node",
-    "lookalike-controls",
     "modes",
     "mpmath-suite",
     "node-tests",
@@ -33,7 +30,6 @@
     "sprig",
     "wasm-modules",
     "web-artifacts",
-    "web-browser",
     "web-export",
     "web-lookalike",
     "web-runner",
@@ -45,5 +41,19 @@
     "wasm-modules": [
       "push refs/heads/master"
     ]
+  },
+  "workflows": {
+    ".github/workflows/app.yml": {
+      "jobs": [
+        "app-ci",
+        "page",
+        "wasm-changes",
+        "wasm-modules"
+      ],
+      "events": [
+        "merge_group",
+        "pull_request"
+      ]
+    }
   }
 }
