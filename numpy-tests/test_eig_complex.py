@@ -43,6 +43,9 @@ cases = [
     np.array([[0, 1, 0], [0, 0, 1], [0, 0, 0]], dtype=np.complex64),
     np.array([[0, 1j, 0], [0, 1e-200, 1], [0, 0, 2e-200]]),
     np.array([[0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0]], dtype=complex),
+    # (x scaled only where it would overflow: tiny entries kept; and a scaled Jordan block)
+    np.array([[1e-250, 1, 0, 0], [0, 2e-250, 0, 1e-250], [0, 0, 3e-250, 1], [0, 0, 0, 0]], dtype=complex),
+    1e130 * np.eye(2, k=1, dtype=complex),
     np.zeros((0, 0), dtype=complex),
     np.zeros((2, 0, 0), dtype=complex),
     np.array([1j, 2j]),
@@ -68,3 +71,12 @@ class Logged:
 for a in (np.array([[2.0, 1.0], [1.0, 2.0]]), np.array([[2j, 1], [1, 2]])):
     x = Logged(a)
     print(r(np.linalg.eig(x)[0]), x.calls)
+
+
+# (the zero eigenvalue's vector of a matrix with tiny entries: its second row's equation, (2 v1 + v3) / h = 0)
+h = 1e-250
+w, v = np.linalg.eig(np.array([[h, 1, 0, 0], [0, 2 * h, 0, h], [0, 0, 3 * h, 1], [0, 0, 0, 0]], dtype=complex))
+print(r(v[:, 3] / np.array([1, h, 1, h])), r((2 * v[1, 3] + v[3, 3]) / h))
+# (an empty stack of large matrices: nothing to compute, no working memory needed)
+w, v = np.linalg.eig(np.empty((0, 20_000_000, 20_000_000), dtype=complex))
+print(w.shape, v.shape, w.dtype, v.dtype)
