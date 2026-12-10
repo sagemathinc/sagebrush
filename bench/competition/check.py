@@ -50,7 +50,9 @@ def merge(resdir, system):
             except ValueError:
                 r = None
         if r is None:
-            if code == "124":
+            # timeout exits 124 when its TERM ends the driver and 137 when its
+            # -k KILL does (vm-run.sh, run-relations.sh's status_of): both are timeouts.
+            if code in ("124", "137"):
                 r = {"status": "timeout", "error": "killed by the per-problem time limit"}
             else:
                 r = {"status": "error", "error": "the driver exited with status %s and wrote no answer" % code}
