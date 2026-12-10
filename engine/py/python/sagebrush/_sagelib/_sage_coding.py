@@ -1501,6 +1501,14 @@ class BCHCode(AbstractLinearCode):
             if not (K.is_field() and K.characteristic() == F.characteristic() and int(K.order()) == order + 1):
                 raise ValueError("primitive_root must be a primitive n-th root of unity")
 
+        self._given_root = root
+        if primitive_root is not None and K.degree() == 2 and int(K.characteristic()) != 2:
+            # (Sage's generator polynomial over an explicit root in a quadratic extension of an odd prime
+            # field is the Frobenius conjugate's, root^p: observed in Sage over GF(9), GF(25), GF(49) and
+            # GF(121), with every other field (GF(4), GF(8), GF(16), GF(27), GF(81), GF(343)) the root's own;
+            # audit B1350 item 1, B1337 item 1)
+            root = root ** int(K.characteristic())
+
         # The Frobenius closure gives all conjugate roots over F. The product
         # of their distinct linear factors is the monic generator polynomial.
         _admit_vector(K, n + 1)
@@ -1521,7 +1529,8 @@ class BCHCode(AbstractLinearCode):
             budget = [_sage_ffsub.WORK]
             coefficients = [_sage_ffsub.down(c, F, budget, refuse) for c in g]
         self._generator_polynomial = S.PolynomialRing(F, "x")(coefficients)
-        AbstractLinearCode.__init__(self, F, n, "Vector", "Syndrome")
+        # (the default decoder decodes up to the designed distance's radius, as Sage's: audit B1350 item 3)
+        AbstractLinearCode.__init__(self, F, n, "Vector", "UnderlyingGRS")
         self._dimension = n - len(exponents)
         self._designed_distance = delta
         self._G = None
@@ -1550,9 +1559,65 @@ class BCHCode(AbstractLinearCode):
         return self._G
 
     def parity_check_matrix(self):
+        """The cyclic code's parity check matrix, as Sage's: its rows the shifts of the reciprocal of the
+        check polynomial h = (x^n - 1)/g (audit B1350 item 2: a systematic form gave other syndromes).
+
+        EXAMPLES::
+
+            sage: codes.BCHCode(GF(2), 7, 3).parity_check_matrix()
+            [1 0 1 1 1 0 0]
+            [0 1 0 1 1 1 0]
+            [0 0 1 0 1 1 1]
+        """
         if not self._dimension:
             return _frozen(_sa().identity_matrix(self._base_field, self._length))
-        return super().parity_check_matrix()
+        F, n, k = self._base_field, self._length, self._dimension
+        R = self._generator_polynomial.parent()
+        x = R.gen()
+        h = (x ** n - 1) // self._generator_polynomial
+        hc = [F(c) for c in h.list()]
+        hc += [F(0)] * (k + 1 - len(hc))
+        hrev = list(reversed(hc[:k + 1]))
+        rows = [[F(0)] * i + hrev + [F(0)] * (n - k - 1 - i) for i in range(n - k)]
+        return _frozen(_matrix(F, rows))
+
+
+class BCHUnderlyingGRSDecoder(LinearCodeSyndromeDecoder):
+    """A BCH code's default decoder: up to the designed distance's radius (designed_distance - 1)//2, as
+    Sage's; a word that no error of that weight explains is a DecodingError (audit B1350 item 3).
+
+    EXAMPLES::
+
+        sage: B = codes.BCHCode(GF(2), 7, 3); B.decoder().decoding_radius()
+        1
+        sage: codes.BCHCode(GF(2), 3, 2).decoder().decoding_radius()
+        0
+    """
+
+    def __init__(self, code, **kwds):
+        self._radius = (int(code._designed_distance) - 1) // 2
+        LinearCodeSyndromeDecoder.__init__(self, code, maximum_error_weight=self._radius)
+
+    def _repr_(self):
+        return "Decoder through the underlying GRS code of %s" % (self._code,)
+
+    def decoding_radius(self):
+        return _sa().Integer(self._radius)
+
+    def decode_to_code(self, r):
+        C = self._code
+        F = C.base_field()
+        r = _vector(F, list(r))
+        s = C.parity_check_matrix() * r
+        s.set_immutable()
+        table = self._build()
+        if s not in table:
+            raise DecodingError("Decoding failed because the number of errors exceeded the decoding radius")
+        return r - table[s]
+
+
+BCHCode._registered_decoders = dict(BCHCode._registered_decoders)
+BCHCode._registered_decoders["UnderlyingGRS"] = BCHUnderlyingGRSDecoder
 
 
 # --------------------------------------------- generalized Reed-Solomon codes
@@ -1975,6 +2040,12 @@ class GRSErrorErasureDecoder(Decoder):
 
     def __init__(self, code):
         Decoder.__init__(self, code, None, "EvaluationVector")
+
+    def input_space(self):
+        """The pairs (received word, erasure vector), as Sage's: the Cartesian product of the code's ambient
+        space and GF(2)^n (it was the ambient space alone, so no pair was in it; audit B1350 item 5)."""
+        C = self._code
+        return _Cartesian([_sa().VectorSpace(C.base_field(), C._length), _sa().VectorSpace(_sa().GF(2), C._length)])
 
     def _repr_(self):
         return "Error-Erasure decoder for %s" % (self._code,)
