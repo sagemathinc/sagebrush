@@ -183,8 +183,17 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
   const PR = { event_name: "pull_request", ref: "refs/pull/1/merge", repository: REPO };
   // (records: source scans only, the generated records gate; every pull request has it, Dec 1 2026)
   const LIGHT = ["changes", "checks", "ci", "records", "size-base", "size-gate"];
-  for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["src/a.ts", "web/board/b.ts", "magma-tests/x.m"], ["engine/poly/src/lib.rs"], ["engine/mp/src/c.rs", "src/x.ts"]]) {
+  // (each sample's affected jobs, pinned on their own (#5730): the light set below is derived from the run without light,
+  // so a job a pull request never runs at all, light or not, would otherwise pass unnoticed)
+  const AFFECTED = ["examples", "examples-census", "web-browser", "engine-cpython"];
+  for (const [files, pinned] of [[["src/compile.ts"], ["examples", "examples-census", "web-browser"]], [["web/notebook/x.ts"], ["web-browser"]],
+    [["src/a.ts", "web/board/b.ts", "magma-tests/x.m"], ["examples", "examples-census", "web-browser"]], [["engine/poly/src/lib.rs"], ["examples", "examples-census", "engine-cpython"]],
+    [["engine/mp/src/c.rs", "src/x.ts"], AFFECTED]]) {
     const off = pr(files), on = pr(files, { CI_PR_LIGHT: "true" });
+    for (const [mode, o] of [["off", off], ["light", on]]) {
+      const run = runSet(o, PR);
+      assert.deepEqual(AFFECTED.filter((j) => run.has(j)), pinned, `${files.join()}: ${mode}, a pull request runs its affected examples, web-browser and engine-cpython jobs`);
+    }
     assert.equal(on.pr_light, "true", files.join());
     // (checks and size-base where checks would have run anyway; a Rust-only change never ran them and still doesn't: its
     // engine suites are left to the merge_group run, like every other suite)
@@ -206,7 +215,7 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     const label = pr(files, { CI_PR_LIGHT: "true", CI_PR_LABELS: "full-ci" });
     assert.equal(label.pr_light, "false");
     assert.deepEqual(label, pr(files, { CI_PR_LABELS: "full-ci" }));
-    n += 5;
+    n += 7;
   }
   // (a change to the LaTeX group's inputs keeps web-artifacts, whose suite checks the group's caps, even when light:
   // #1702, Nov 24 2026; and only that job beyond the light set)
