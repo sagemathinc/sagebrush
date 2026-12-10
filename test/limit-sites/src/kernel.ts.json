@@ -1,4 +1,9 @@
 {
+ "src/kernel.ts ::  :: import { startLimits } from \"./limits\"; #0": {
+  "class": "none",
+  "owner": "notebook/kernel",
+  "reason": "An import: refuses nothing (the kernel's Worker gets the session's limits from its port, src/local-gateway.ts)"
+ },
  "src/kernel.ts :: kernelWorker :: const LINE_MAX = 1000; #0": {
   "class": "1",
   "owner": "notebook/kernel",
@@ -13,10 +18,5 @@
   "class": "1",
   "owner": "notebook/kernel",
   "row": "src-17"
- },
- "src/kernel.ts :: startWorker :: worker = new Worker(entry, { workerData: { sagebrushKernel: mode, sagebrushLimits: sessionLimits(), sagebrushPkgset: pkgset, sagebrushFigures: figures }, stdout: false, stderr: false }); #0": {
-  "class": "none",
-  "owner": "notebook/kernel",
-  "reason": "the kernel's worker started with the session's limits, its optional package set and how its figures are shown: it hands them over and refuses nothing (the limits are enforced inside the worker, by the lines registered there)"
  }
 }

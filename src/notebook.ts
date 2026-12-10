@@ -14,9 +14,8 @@ import { moveNoReplace, MoveError, isLink } from "./fs-move";
 import { writeReplacing } from "./fs-write";
 import { join, resolve, relative, dirname, basename, sep } from "path";
 import { randomBytes } from "crypto";
-import { requestCtrlC } from "./runtime/interrupt";
-import { Worker, parentPort, workerData } from "worker_threads";
-import { sessionLimits } from "./limits";
+import { parentPort, workerData } from "worker_threads";
+import { nativeSessions, processPort, workerPort, type WorkerHandle } from "./local-gateway";
 import { spawn } from "child_process";
 
 // ---- the page's files: embedded in the bundle (scripts/build-cli.mjs), or
@@ -66,7 +65,7 @@ export function notebookWorker(data: { dir: string }) {
   port.postMessage({ ready: true, version: (globalThis as any).__SAGEBRUSH_VERSION__, interrupt: null, $intr: R.INTR.buffer });
 }
 
-interface Session { worker: Worker; intr: Int32Array | null; clients: Set<http.ServerResponse>; backlog: string[]; timer: any }
+interface Session { worker: WorkerHandle; clients: Set<http.ServerResponse>; backlog: string[]; timer: any }
 
 export async function runNotebookServer(args: string[]) {
   // (--pair: this computer as the sagebrush.space page's "Your computer (paired)" runner, src/notebook-pair.ts)
@@ -89,7 +88,9 @@ export async function runNotebookServer(args: string[]) {
   if (!asset("index.html")) throw new Error("this build of sagebrush has no notebook page (build it with `bun web/build.ts`, then `node scripts/build-cli.mjs`)");
   const token = randomBytes(24).toString("hex");
   const sessions = new Map<string, Session>();
-  const entry = require.main?.filename ?? process.argv[1];
+  // (native: each session's Worker in a process of its own (design N1 r3: one native engine session per process), so
+  //  every notebook, and one reopened after its session ended, is native)
+  const sessionPort = nativeSessions() ? processPort : workerPort;
 
   // a path under dir, or null: lexically, and really. The deepest part of it that exists, its symbolic links followed,
   // must be under DIR's real path too, so a link in DIR to elsewhere (a folder or a file, or one that points nowhere,
@@ -116,16 +117,13 @@ export async function runNotebookServer(args: string[]) {
   };
 
   const startSession = (sid: string, nbDir: string): Session => {
-    const worker = new Worker(entry, { workerData: { sagebrushNotebook: { dir: nbDir }, sagebrushLimits: sessionLimits() }, stdout: false, stderr: false });
-    const s: Session = { worker, intr: null, clients: new Set(), backlog: [], timer: null };
-    worker.on("message", (m: any) => {
-      if (m.$intr) { s.intr = new Int32Array(m.$intr); delete m.$intr; }
+    const s: Session = { worker: null!, clients: new Set(), backlog: [], timer: null };
+    s.worker = sessionPort(nbDir).start((m: any) => {
       const line = `data: ${JSON.stringify(m)}\n\n`;
       if (s.clients.size) for (const c of s.clients) c.write(line);
       else s.backlog.push(line);
-    });
-    worker.on("error", (e: any) => {
-      const line = `data: ${JSON.stringify({ id: -1, stream: "stderr", text: String(e?.stack ?? e) })}\n\n`;
+    }, (why) => {
+      const line = `data: ${JSON.stringify({ id: -1, stream: "stderr", text: why })}\n\n`;
       for (const c of s.clients) c.write(line);
     });
     sessions.set(sid, s);
@@ -286,11 +284,11 @@ const p=${htmlJson(rel)}?${htmlJson(rel)}+"/"+n:n;location.href="/nb/"+encodeURI
         if (method !== "POST") { res.writeHead(405, { Allow: "POST" }).end(); return; }
         const s = sessions.get(sid);
         if (!s) { res.writeHead(404).end("no such session"); return; }
-        if (what === "send") s.worker.postMessage(JSON.parse((await body(req)).toString("utf8")));
+        if (what === "send") s.worker.post(JSON.parse((await body(req)).toString("utf8")));
         else if (what === "interrupt") {
           const { upTo } = JSON.parse((await body(req)).toString("utf8"));
-          // (bit 0 set, and a time.sleep waiting on the word woken: requestCtrlC)
-          if (s.intr) { Atomics.store(s.intr, 1, Number(upTo)); requestCtrlC(s.intr); }
+          // (bit 0 set, and a time.sleep waiting on the word woken: requestCtrlC, by the port)
+          s.worker.interrupt(Number(upTo));
         } else endSession(sid);
         res.writeHead(200).end("ok");
         return;
