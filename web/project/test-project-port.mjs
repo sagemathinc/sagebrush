@@ -370,6 +370,29 @@ function session(opts = {}) {
     const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
     ok(r.error === want, `the root folder ${how}: a new file in it is ${want} at open (${r.error})`);
   }
+  // (#5597: the root folder's parent, outside what Python sees, holding more entries than a listing is allowed: a new
+  // file in the root is still made; its parent is never listed)
+  for (const fill of [false, true]) {
+    const m = session({ root: "/outer/mount", writable: "/", bounds: { entries: 2 }, listMs: 0 });
+    m.fs.addFolder("/outer/mount");
+    m.fs.put("/outer/a.txt", "a");
+    m.fs.put("/outer/b.txt", "b");
+    if (fill) m.fs.put("/outer/mount/x.txt", "x");
+    const ls = await m.req("list", { path: "/" });
+    const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
+    const w = r.error ? r : await m.req("write", { path: "/new.txt", fid: r.fid, mode: "append" }, enc("hi"));
+    await m.port.settle();
+    ok(!r.error && !w.error && dec(m.fs.get("/outer/mount/new.txt") ?? new Uint8Array()) === "hi", `#5597 the root's parent past the listing bound, the root ${fill ? "not " : ""}empty (${JSON.stringify(ls)}): a new file in it is made (${r.error ?? w.error ?? "ok"})`);
+  }
+  // (…and, the parent still past the bound, the root gone or a file: ENOENT or ENOTDIR, never E2BIG)
+  for (const [how, setup, want] of [["deleted", (fs) => {}, "ENOENT"], ["a file", (fs) => fs.put("/outer/mount", "x"), "ENOTDIR"]]) {
+    const m = session({ root: "/outer/mount", writable: "/", bounds: { entries: 2 }, listMs: 0 });
+    m.fs.put("/outer/a.txt", "a");
+    m.fs.put("/outer/b.txt", "b");
+    setup(m.fs);
+    const r = await m.req("openw", { path: "/new.txt", create: true, trunc: true, excl: false });
+    ok(r.error === want, `#5597 the root's parent past the listing bound, the root folder ${how}: ${want} at open (${r.error})`);
+  }
 }
 // A file removed and made again elsewhere, once seen gone: a handle from before reaches neither
 {

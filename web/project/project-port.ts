@@ -452,10 +452,17 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
           if (!d) throw refuse("ENOENT", p);
           if (d.kind !== "folder") throw refuse("ENOTDIR", p);
         } else if (root !== "/") {
-          listings.delete(parentOf(root));
-          const x = (await listing(parentOf(root)).catch((e) => (failureCode(e) === "NOT_FOUND" ? [] : Promise.reject(e)))).find((e) => e.name === root.slice(root.lastIndexOf("/") + 1));
-          if (!x) throw refuse("ENOENT", p);
-          if (!x.isDir) throw refuse("ENOTDIR", p);
+          // (the root folder itself listed, uncapped, as only whether it is there matters: never its parent, which is
+          // outside what Python sees and may hold more entries than a listing here is allowed; not a folder: a file
+          // there is ENOTDIR, nothing ENOENT)
+          const there = await client.list(root).then(
+            () => true,
+            (e) => (failureCode(e) === "NOT_FOUND" ? false : Promise.reject(e)),
+          );
+          if (!there) {
+            const [s] = await service.versions([rel(root)]);
+            throw refuse(s && !("missing" in s) ? "ENOTDIR" : "ENOENT", p);
+          }
         }
         baseSha = null;
       } else {
