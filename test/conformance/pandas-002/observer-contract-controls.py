@@ -91,7 +91,7 @@ def execute(args, root, evidence, module):
     names = module['LIFETIME']['FIXTURES']
     raw = {name:(root/name).read_bytes() for name in names}
     golden = validate_fixtures(raw)
-    flags = ['-O'] if sys.flags.optimize and not os.environ.get('PYTHONOPTIMIZE') else []
+    flags = module['child_optimize_flags']()
     wrapper = module['SAFE_REFERENCE'] + module['LIVE_RELEASE_CHECK'] + "\nsys.argv=[sys.argv[1],sys.argv[2],'--oracle']\nrunpy.run_path(sys.argv[0],run_name='__main__')\n"
     actual_process = run_owned([args.python, *flags, '-c', wrapper, str(root/'record.py'),
                                 str(root/'cases.json')], cwd=root.parents[2], env=env, timeout=40)
