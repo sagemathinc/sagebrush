@@ -40,6 +40,12 @@ const H = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.or
   ok(why(H + '<style>g { --p: red }</style><g><rect width="9" height="9"/></g></svg>') === "its style rules aren't previewed", "...nor declared in a <style> rule");
   ok(why(H + '<style>rect{fill:v\\61r(--p)}</style><rect width="9" height="9"/></svg>') === "its style rules aren't previewed", "...nor var( spelled with a CSS escape in a <style> rule");
   ok(why(H + '<style>rect { fill : red ; stroke-width:2 }</style><rect width="9" height="9"/></svg>') === null, "an ordinary <style> rule: still previewed");
+  // (var( in text that is no CSS value, an attribute that takes none or a string in a <style>: previewed, #3625)
+  ok(why(H + '<rect width="9" height="9" aria-label="Sample var(x)" data-note="v\\61r(x) url(#none)" role="img"/></svg>') === null, "var(, an escape or url( in an aria-label or a data- attribute (neither takes CSS): previewed");
+  ok(why(H + '<style>rect:not([id^="var("]) { fill: red } text::after { content: \'var(x)\' }</style><rect width="9" height="9"/></svg>') === null, "var( inside quoted strings in a <style>: previewed");
+  ok(why(H + brush + '<style>rect { fill: "x" var(--brush) }</style><g style="--brush: url(#brush)"><rect width="9" height="9"/></g></svg>') === "its style rules aren't previewed", "...but var() after a string: not previewed");
+  ok(why(H + '<style>rect { content: "x\n; fill: var(--b) }</style><rect width="9" height="9"/></svg>') === "its style rules aren't previewed", "...nor after a string a line end ends (a bad string)");
+  ok(why(H + '<rect width="9" height="9" title="var(x)" fill="var(--x)"/></svg>') === u, "...and var() in a presentation attribute beside one that takes none: not previewed");
   ok(why(H + '<rect width="9" height="9" fill="red" class="variant"/><text>var(x)</text></svg>') === null, "a value that only contains the letters var, and var( in text: still previewed");
 }
 
@@ -151,6 +157,18 @@ ok(why(H + '<script>alert(1)</script><rect onload="alert(2)" width="9" height="9
   ok(why(heavy("#q", 'id="&#113;"')) === "it is too complex to preview", "…the group's id itself a character reference: too complex");
   ok(why(heavy(" #h1 ")) === "it is too complex to preview", "…with spaces around the href: too complex");
   ok(why(heavy("#h%31", 'id="h1"', '<g id="h%31"/>')) === "it uses a reference that can't be counted", "…as #h%31, beside an empty element whose id is h%31: a reference that can't be counted (a browser may decode it)");
+  // (href wins over xlink:href, as SVG 2 says and Chromium draws; a character reference for a tab or line end is dropped
+  // from the fragment, as URL parsing does: #3625)
+  const D = '<defs><rect id="shape" width="9" height="9"/></defs>';
+  ok(why(H + D + '<use href="#shape" xlink:href="#retired"/></svg>') === null, "href and xlink:href both, only href's target defined: previewed (href wins)");
+  ok(why(H + D + '<use xlink:href="#retired" href="#shape"/></svg>') === null, "...in the other order too");
+  ok(why(heavy('#h1" xlink:href="#nothing')) === "it is too complex to preview", "...and href's target is the one counted: too complex");
+  ok(why(H + `<defs><g id="h1">${'<rect width="1" height="1"/>'.repeat(1000)}</g><g id="c"/></defs>` + '<use href="#c" xlink:href="#h1"/>'.repeat(30) + "</svg>") === null, "...not xlink:href's");
+  ok(why(H + `<defs><g id="h1">${'<rect width="1" height="1"/>'.repeat(1000)}</g><g id="c"/></defs>` + '<use HREF="#c" xlink:href="#h1"/>'.repeat(30) + "</svg>") === "it uses a reference that can't be counted", "...but an HREF in capitals (not href in XML) beside xlink:href: not counted");
+  ok(why(heavy('#h1" xlink:href="#h1')) === "it is too complex to preview", "href and xlink:href naming the same element: too complex");
+  ok(why(H + D + '<use href="#sh&#10;ape"/><use href="#sh&#9;ap&#13;e&#10;"/></svg>') === null, "a line end or tab as a character reference inside the fragment: dropped, previewed");
+  ok(why(heavy("#h&#10;1")) === "it is too complex to preview", "...and the element so named counted: too complex");
+  ok(why(H + D + '<use href="#sh\nape"/></svg>') === "it uses a reference that can't be counted", "a line end written as such (a space to XML): no element so named, not counted");
   ok(why(heavy("#h1&bogus;")) === "it uses a reference that can't be counted", "…with an unknown entity: not counted");
   ok(why(heavy("#nothing")) === "it uses a reference that can't be counted", "a <use> naming no element: a reference that can't be counted");
   const pat = (fillAttr) => H + `<defs><pattern id="p" width="4" height="4">${'<rect width="1" height="1"/>'.repeat(100)}</pattern></defs>` + `<rect width="9" height="9" ${fillAttr}/>`.repeat(300) + "</svg>";
