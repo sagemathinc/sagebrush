@@ -451,7 +451,7 @@ class Renderer {
     this.refs = []; this.toc = []; this.fnotes = []; this.bib = new Map(); this.bibN = 0;
     this.meta = { title: null, author: null, date: null, thanks: [] };
     // (the SageTeX items in each title field, shown where \\maketitle or \\titlepage prints it: run, sageField)
-    this.metaSage = { title: [], author: [], date: [], institute: [], thanks: [] }; this.sageField = null;
+    this.metaSage = { title: [], subtitle: [], author: [], date: [], institute: [], thanks: [] }; this.sageField = null;
     this.macros = { "\\varheartsuit": "\\heartsuit", "\\vardiamondsuit": "\\diamondsuit" }; this.macroSig = ""; this.colors = {};
     this.boxes = new Map(); this.boxUsed = 0;   // (saved boxes: \sbox, \savebox, lrbox; shown by \usebox, BOX_MAX for the copies)
     this.unknown = new Map(); this.stats = { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0, unknownCommands: 0 };
@@ -1044,7 +1044,7 @@ class Renderer {
         const pre = d === 1 ? "" : d === 2 ? t[0] : t[0] + "(" + t[1] + ")" + (d >= 4 ? t[2] : "");
         // (an item of a list with its own label= or ref= is that alone, as enumitem gives it: Sa), not T1)Sa))
         this.setTarget(L.refTpl != null ? t[t.length - 1] : pre + t[t.length - 1], "", "item");
-      } else if (kind === "item") lbl = tpl !== null ? this.labelHtml(tpl, false) : ["•", "–", "∗", "·"][Math.min(depth, 4) - 1];
+      } else if (kind === "item") lbl = tpl !== null ? this.labelHtml(tpl, false) : (this.itemLbls ?? ["•", "–", "∗", "·"])[Math.min(depth, 4) - 1];
       else lbl = "";
       const id = this.nid("it"); if (kind === "enum" && !o) this.target.id = id;
       L.li = flow.open("li", ' id="' + id + '"' + (spec ? ' class="ov" data-ov="' + esc(spec) + '" data-ovm="uncover"' : ""), kind === "desc" ? (lbl ? '<span class="dlabel">' + lbl + "</span> " : "") : '<span class="lbl">' + lbl + "</span>");
@@ -1381,16 +1381,19 @@ class Renderer {
   // shown too (a box never used is never shown, as in TeX)
   boxName(a) { return this.str(a).trim(); }
   saveBox(a, fn) { const [h, keys] = this.captured(fn); this.boxes.set(this.boxName(a), { h, keys: [...new Set(keys)] }); }
+  // (an \alert's text: its size and colour are the span's around it (the size once, not again inside: \footnotesize
+  //  text's alert as small as it, not smaller; the alert's colour over the text's))
+  alertCtx(ctx) { return Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { size: "", color: "" }) }); }
   captured(fn) { const prev = this.sageField; this.sageField = []; try { return [fn(), this.sageField]; } finally { this.sageField = prev; } }
   // (acmart's and IEEEtran's \\maketitle print no date, \\date{} given or not; amsart's only one given. Its SageTeX is
   //  still run, as before: a hidden item stops the runners, so hiding it would block the body's items, issue #3594)
   noDate() { return /^(acmart|IEEEtran)$/.test(this.cls || ""); }
   titleHtml() {
     const m = this.meta;
-    if (!m.title && !m.author) return "";
+    if (!m.title && !m.author && !m.subtitle) return "";
     const date = this.noDate() ? "" : m.date !== null ? m.date : this.ams() ? "" : esc(new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }));
     const notes = (m.subjclass ? "<div><i>" + m.subjclass.year + " Mathematics Subject Classification.</i> " + m.subjclass.h + "</div>" : "") + (m.keywords ? "<div><i>Key words and phrases.</i> " + m.keywords + "</div>" : "");
-    return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + (m.author ? '<div class="author">' + m.author + "</div>" : "") + (m.institute ? '<div class="institute">' + m.institute + "</div>" : "") + (date ? '<div class="date">' + date + "</div>" : "") +
+    return '<div class="titleblock">' + (m.title ? '<div class="title">' + m.title + "</div>" : "") + (m.subtitle ? '<div class="subtitle">' + m.subtitle + "</div>" : "") + (this.titleRule?.() ?? "") + (m.author ? '<div class="author">' + m.author + "</div>" : "") + (m.institute ? '<div class="institute">' + m.institute + "</div>" : "") + (date ? '<div class="date">' + date + "</div>" : "") +
       (m.thanks.length || notes ? '<div class="thanks">' + m.thanks.map((t) => "<div>* " + t + "</div>").join("") + notes + "</div>" : "") + "</div>" + (this.absInTitle || "");
   }
 
@@ -1410,7 +1413,8 @@ class Renderer {
     this.inPreamble = true; this.walk(pre, ctx, new Flow(false)); this.inPreamble = false;
     this.macroSig = String(Object.keys(this.macros).length) + ":" + Object.entries(this.macros).map(([k, v]) => k + "=" + v).join(";").length;
     const flow = new Flow(false);
-    this.walk(body, { st: { al: "" } }, flow);
+    // (the body's context: a fresh style, and what the preamble set that lasts (beamer's colours, engine/beamer.mjs))
+    this.walk(body, { st: { al: "" }, bcol: ctx.bcol, btpl: ctx.btpl }, flow);
     this.flushFootnotes(flow);
     let chunks = flow.finish();
     this.chunkPos = chunks.map((_, k) => flow.rootPos[k] ?? -1);
@@ -1419,8 +1423,8 @@ class Renderer {
     // (a title field's items are shown if the title block is printed (a \maketitle or \titlepage chunk) and has that
     //  field, as titleHtml writes it)
     // eslint-disable-next-line no-control-regex
-    if (chunks.some((c) => c.includes("\u0001TITLE\u0002")) && (this.meta.title || this.meta.author)) {
-      const m = this.meta, printed = { title: !!m.title, author: !!m.author, institute: !!m.institute, date: m.date === null || !!m.date, thanks: m.thanks.length > 0 };
+    if (chunks.some((c) => c.includes("\u0001TITLE\u0002")) && (this.meta.title || this.meta.author || this.meta.subtitle)) {
+      const m = this.meta, printed = { title: !!m.title, subtitle: !!m.subtitle, author: !!m.author, institute: !!m.institute, date: m.date === null || !!m.date, thanks: m.thanks.length > 0 };
       for (const f of Object.keys(printed)) if (printed[f]) for (const k of this.metaSage[f]) this.sageShown.add(k);
     }
     // (and those beamer's furniture shows: engine/beamer.mjs)
@@ -1432,14 +1436,14 @@ class Renderer {
     // resolve references, the table of contents and the title block
     // (the AMS classes' abstracts written before \maketitle: in the title block when it is printed, else where written;
     //  the authors' addresses at the end)
-    const titled = chunks.some((c) => c.includes("\u0001TITLE\u0002")) && (this.meta.title || this.meta.author);
+    const titled = chunks.some((c) => c.includes("\u0001TITLE\u0002")) && (this.meta.title || this.meta.author || this.meta.subtitle);
     this.absInTitle = titled ? (this.abstracts || []).join("") : "";
     if (this.ams() && this.meta.info?.length) { chunks.push(this.authorInfoHtml()); this.chunkPos.push(-1); }
     const toc = this.tocHtml(), title = this.titleHtml();
     // eslint-disable-next-line no-control-regex
     chunks = chunks.map((c) => c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC\u0002/g, () => toc).replace(/\u0001TITLE\u0002/g, () => title).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false))
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
-      .replace(/\u0001B([hfs])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)));
+      .replace(/\u0001B([hfsp])(\d+)\u0002/g, (_, w, k) => this.furnish(w, +k)).replace(/\u0001RC\u0002/g, () => (this.ruleCol ? this.ruleCol() : "")));
     return chunks;
   }
 }
@@ -1501,11 +1505,19 @@ const CMDS = {
   date: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); [this.meta.date, this.metaSage.date] = this.captured(() => this.inline(a, ctx)); return j; },
   maketitle: function (nodes, i, ctx, flow) { this.titleSeen = true; flow.block("\u0001TITLE\u0002"); return i; },
   titlepage: function (nodes, i, ctx, flow) { flow.block("\u0001TITLE\u0002"); return i; },   // (beamer's title frame)
-  alert: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="alert">' + this.inline(a, ctx) + "</span>", ctx.st); return j; },
+  alert: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="alert">' + this.inline(a, this.alertCtx(ctx)) + "</span>", ctx.st); return j; },
   structure: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="structure">' + this.inline(a, ctx) + "</span>", ctx.st); return j; },
   note: function (nodes, i) { const j0 = this.spec(nodes, i); const [, j1] = this.opt(nodes, j0); const [, j] = this.arg(nodes, j1); return j; },
   institute: function (nodes, i, ctx) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); [this.meta.institute, this.metaSage.institute] = this.captured(() => this.inline(a, ctx)); return j; },
   tableofcontents: function (nodes, i, ctx, flow) { flow.block("\u0001TOC\u0002"); return i; },
+  // (\begingroup ... \endgroup: a group as braces are: what is set in it (the style, beamer's colours and templates) is
+  //  restored at its end)
+  begingroup: function (nodes, i, ctx) { (this.semi ??= []).push({ ctx, st: Object.assign({}, ctx.st), bcol: ctx.bcol, btpl: ctx.btpl }); return i; },
+  endgroup: function (nodes, i, ctx) {
+    const g = this.semi?.pop();
+    if (g && g.ctx === ctx) { for (const k of Object.keys(ctx.st)) delete ctx.st[k]; Object.assign(ctx.st, g.st); ctx.bcol = g.bcol; ctx.btpl = g.btpl; }
+    return i;
+  },
   appendix: function (nodes, i) { this.appendix = true; if (this.book) this.ctr.chapter = 0; else this.ctr.section = 0; return i; },
   url: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); const u = this.str(a).replace(/\\([#%&_~$])/g, "$1"); const s = safeUrl(u); flow.html(s ? '<a class="url" href="' + esc(s) + '" target="_blank" rel="noopener noreferrer">' + esc(u) + "</a>" : '<span class="url">' + esc(u) + "</span>", ctx.st); return j; },
   nolinkurl: function (nodes, i, ctx, flow) { const [a, j] = this.arg(nodes, i); flow.html('<span class="url">' + esc(this.str(a)) + "</span>", ctx.st); return j; },
@@ -1763,9 +1775,29 @@ Renderer.prototype.colorOf = function (name, model) {
   if (model) return this.parseColor(model.trim(), name);
   if (Object.hasOwn(this.colors, name)) return this.colors[name];
   if (Object.hasOwn(COLORS, name)) return COLORS[name];
-  const m = /^([a-z]+)!(\d{1,3})$/.exec(name); if (m && Object.hasOwn(COLORS, m[1])) return COLORS[m[1]];
+  // (xcolor's mixes, by its manual: c!p is p% of c and the rest white; c1!p!c2 is p% of c1 and the rest c2; each further
+  //  !q!c3 mixes the result so far with c3 the same way; a trailing !q mixes it with white)
+  const parts = name.split("!");
+  if (parts.length > 1) {
+    let cur = rgbOf(this.colorOf(parts[0].trim(), null));
+    for (let k = 1; cur && k < parts.length; k += 2) {
+      const p = parseFloat(parts[k]), next = k + 1 < parts.length ? rgbOf(this.colorOf(parts[k + 1].trim(), null)) : [255, 255, 255];
+      if (!(p >= 0 && p <= 100) || !next) return null;
+      cur = cur.map((x, q) => (x * p + next[q] * (100 - p)) / 100);
+    }
+    return cur ? "rgb(" + cur.map((x) => Math.round(x)).join(",") + ")" : null;
+  }
   return null;
 };
+// (a CSS colour of the forms colorOf gives, #rgb, #rrggbb or rgb(r,g,b), as [r, g, b]; else null)
+function rgbOf(c) {
+  let m;
+  if (!c) return null;
+  if ((m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(c))) return m.slice(1).map((h) => parseInt(h + h, 16));
+  if ((m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c))) return m.slice(1).map((h) => parseInt(h, 16));
+  if ((m = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(c))) return m.slice(1).map(Number);
+  return null;
+}
 Renderer.prototype.parseColor = function (model, spec) {
   const nums = String(spec).split(",").map((x) => parseFloat(x));
   const ok = (a, n, max) => a.length === n && a.every((x) => Number.isFinite(x) && x >= 0 && x <= max);

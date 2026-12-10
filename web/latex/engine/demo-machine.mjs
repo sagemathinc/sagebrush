@@ -365,6 +365,11 @@ export class Machine extends CoreMachine {
       this.pushArg(env);
       coreEnd.call(this, t);
     });
+    // \begingroup and \endgroup go on to the renderer too, so what is set between them there (a font switch, beamer's
+    // colours) ends with the group, as in TeX
+    const coreBG = core("begingroup"), coreEG = core("endgroup");
+    P.prim("begingroup", function (t) { coreBG.call(this, t); this.emit(t); });
+    P.prim("endgroup", function (t) { this.emit(t); coreEG.call(this, t); });
     // beamer's short form \column (beamer's class only: defined at \documentclass{beamer}) in a columns environment: each
     // column a group of its own, as the column environment is (a \renewcommand in one not the next one's), to the next
     // \column or \end{columns}; the command goes on to the renderer. (\begin{column} runs it too, as LaTeX runs an

@@ -40,35 +40,88 @@ export function install(proto, CMDS, deps) {
       }
       const n = this.frameList.length + 1;
       this.frameList.push({ n, title: title ? this.str(title).replace(/\s+/g, " ").trim() : "", at: this.lastPos });
-      const plain = /\bplain\b/.test(fopts), S = this.bsec ?? [];
-      const head = title && !plain ? '<header class="slide-title">' + this.inline(title, ctx) + (sub ? '<div class="slide-subtitle">' + this.inline(sub, ctx) + "</div>" : "") + "</header>" : "";
+      // (a frame option: a key of its own, or key=true (keyval's way); not a value: [label=standout] and
+      //  [label={a,standout}] are no standout frame)
+      const has = (k) => optList(fopts).some(([key, v]) => key === k && (v === null || v === "true"));
+      const plain = has("plain"), S = this.bsec ?? [], M = this.bmetro, so = !!M && has("standout"), col = ctx.bcol, tpl = ctx.btpl ?? {};
+      const fc = col?.frametitle, hs = fc && (fc.bg || fc.fg) ? ' style="' + (fc.bg ? "background:" + fc.bg + ";" : "") + (fc.fg ? "color:" + fc.fg : "") + '"' : "";
+      // (the frame title, if it has text: a plain frame keeps it, as beamer's [plain] drops only the head, foot and
+      //  sidebars; an empty one ({}) draws no title bar)
+      const head = title && this.str(title).trim() ? '<header class="slide-title"' + hs + ">" + this.inline(title, ctx) + (sub ? '<div class="slide-subtitle">' + this.inline(sub, ctx) + "</div>" : "") + "</header>" : "";
       // (the theme's furniture: placeholders furnish() fills; the frame's section and subsection, as the headline marks)
       // (its number as the furniture shows it: beamer's frame counter, which [noframenumbering] doesn't step (daybreak3,
       //  FURN644-FRAME-NO-1); the frame's index, data-frame, stays the DOM's)
-      const num = /\bnoframenumbering\b/.test(fopts) ? this.bnum ?? 0 : (this.bnum = (this.bnum ?? 0) + 1);
-      (this.bfr ??= [])[n - 1] = { s: S.length - 1, u: S.length ? S[S.length - 1].subs.length - 1 : -1, num, plain };
+      // (metropolis: a standout frame isn't counted (its number not shown, its progress the frames so far); a frame
+      //  after \appendix is counted in the total, its number and progress bar not shown)
+      const app = !!M && this.appendix, num = so || has("noframenumbering") ? this.bnum ?? 0 : (this.bnum = (this.bnum ?? 0) + 1);
+      (this.bfr ??= [])[n - 1] = { s: S.length - 1, u: S.length ? S[S.length - 1].subs.length - 1 : -1, num, plain, app, so, head: !!head, tpl };
       const va = /(^|,)\s*t\s*(,|$)/.test(fopts) ? " va-t" : /(^|,)\s*b\s*(,|$)/.test(fopts) ? " va-b" : "";
-      const side = !plain && this.bth?.[0] === "sb" && !this.btpl?.["sidebar left"];
-      const b = flow.open("section", ' class="slide' + va + (side ? " sbar" : "") + '" data-frame="' + n + '" id="frame-' + n + '" style="' + slideStyle(this.clsOpt) + '"', "\u0001Bs" + n + "\u0002\u0001Bh" + n + "\u0002" + head);
+      const side = !plain && this.bth?.[0] === "sb" && !tpl["sidebar left"];
+      const b = this.slideOpen(flow, n, va + (side ? " sbar" : "") + (so ? " mstand" : ""), head, col, so);
       b.tail = "\u0001Bf" + n + "\u0002";   // (filled from furnishShown's, none for a plain frame)
       const inner = flow.open("div", ' class="slide-body"');
       // (the frame's overlays: its specs' and pauses' highest step, and beamer's beamerpauses counter less one (plus), which
       //  + advances and uses and \pause advances: what follows a \pause is shown from plus + 1 on)
       const saved = this.ov; this.ov = { max: 1, plus: 0 };
-      this.walk(body, Object.assign({}, ctx, { st: Object.assign({}, ctx.st) }), flow);
+      // (a standout frame's text: \Large, bold, as metropolis sets it; a \normalsize in it the slide's own size)
+      // (the frame a group: a \setbeamercolor in it is its own; its furniture drawn in the colours at its end)
+      const bctx = Object.assign({}, ctx, { st: Object.assign({}, ctx.st, so ? { size: "sz-Large", b: true } : {}) });
+      this.walk(body, bctx, flow);
+      this.bfr[n - 1].col = bctx.bcol;
       const steps = Math.min(OV_STEPS_MAX, Math.max(1, this.ov.max));
       this.ov = saved;
       b.attrs += ' data-steps="' + steps + '"';
       this.frameList[n - 1].steps = steps;
       flow.close(inner); flow.close(b);
     },
+    // a slide's section: its classes (the theme's too), the document's slide colours (\setbeamercolor{background canvas}
+    // and {normal text}), the furniture's placeholders around its title
+    // (metropolis: the canvas is normal text's bg unless set; a standout frame is drawn in its palette primary: normal
+    //  text's fg as its background, its bg as its text)
+    slideOpen(flow, n, cls, head, col, so) {
+      const nt = col?.["normal text"], M = !!this.bmetro;
+      let bg = col?.["background canvas"]?.bg ?? (M ? nt?.bg : undefined), fg = nt?.fg;
+      if (so) { bg = nt?.fg; fg = nt?.bg; }
+      return flow.open("section", ' class="slide' + (this.bmetro ? " th-metro" : "") + cls + '" data-frame="' + n + '" id="frame-' + n + '" style="' + slideStyle(this.clsOpt) + (bg ? ";background:" + bg : "") + (fg ? ";color:" + fg : "") + '"', "\u0001Bs" + n + "\u0002\u0001Bh" + n + "\u0002" + head + "\u0001Bp" + n + "\u0002");
+    },
+    // \maketitle outside a frame: a frame of its own, the title page (beamer's user guide); under metropolis not counted
+    // and without furniture, as its title page is drawn
+    titleFrame(flow, ctx) {
+      const n = this.frameList.length + 1, S = this.bsec ?? [], M = !!this.bmetro, side = !M && this.bth?.[0] === "sb" && !ctx.btpl?.["sidebar left"];
+      this.frameList.push({ n, title: "", at: this.lastPos, steps: 1 });
+      const num = M ? this.bnum ?? 0 : (this.bnum = (this.bnum ?? 0) + 1);
+      (this.bfr ??= [])[n - 1] = { s: S.length - 1, u: S.length ? S[S.length - 1].subs.length - 1 : -1, num, plain: M, tpl: ctx.btpl ?? {} };
+      const b = this.slideOpen(flow, n, " titlesl" + (side ? " sbar" : ""), "", ctx.bcol); b.attrs += ' data-steps="1"';
+      b.tail = "\u0001Bf" + n + "\u0002";
+      const inner = flow.open("div", ' class="slide-body"');
+      this.titleSeen = true; flow.block("\u0001TITLE\u0002");
+      flow.close(inner); flow.close(b);
+    },
+    // (metropolis' title page: a rule between the title and the author, the progress bar's colour)
+    // (its colour each title page's own: a marker, replaced in the order the title pages come (ruleCol))
+    titleRule() { return this.cls === "beamer" && this.bmetro ? '<div class="mrule" style="background:\u0001RC\u0002"></div>' : ""; },
+    ruleCol() { const k = (this.rcAt = (this.rcAt ?? -1) + 1); return (this.ruleCols ?? [])[k] ?? "#eb811b"; },
+    // metropolis' furniture: its progress bar (under the frame title, at the head or the foot, as its progressbar=
+    // says), the frame number at the foot's right (numbering=counter, fraction or none); none on a standout frame,
+    // the bar on none after \appendix
+    metroPart(w, n) {
+      // (a template the document sets itself (\setbeamertemplate{headline} or {footline}) replaces that part: none of ours)
+      const M = this.bmetro, fr = this.bfr[n - 1], N = this.bnum ?? 0, tpl = fr.tpl ?? {};
+      if (w === "h" && tpl.headline) return "";
+      const pc = fr.col?.["progress bar"] ?? {}, pb = () => (fr.app ? "" : '<div class="mprog" style="background:' + (pc.bg ?? "#d6c6b7") + '"><div style="width:' + (N ? Math.min(100, (fr.num / N) * 100) : 0).toFixed(2) + "%;background:" + (pc.fg ?? "#eb811b") + '"></div></div>');
+      if (w === "p") return M.bar === "frametitle" && fr.head ? pb() : "";
+      if (w === "h") return M.bar === "head" ? pb() : "";
+      if (w !== "f") return "";
+      const no = fr.app || fr.so || M.num === "none" ? "" : '<div class="mfoot">' + fr.num + (M.num === "fraction" ? "/" + N : "") + "</div>";
+      return no + (M.bar === "foot" ? pb() : "");
+    },
     // a frame's content shown on some steps only: mode only (no room otherwise), uncover (its room kept), invisible (hidden
     // on those steps), onlynot (shown on the others); a block's content in a div, an inline one in a span
     ovWrap(a, spec, mode, ctx, flow) {
-      if (!spec) { if (mode === "invisible") flow.html('<span class="invisible">' + this.inline(a, ctx) + "</span>", ctx.st); else if (mode !== "onlynot") this.walk(a, ctx, flow); return; }
+      if (!spec) { if (mode === "invisible") flow.html('<span class="invisible">' + this.inline(a, this.alertCtx(ctx)) + "</span>", ctx.st); else if (mode !== "onlynot") this.walk(a, ctx, flow); return; }
       const attrs = ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + mode + '"';
       if (a.some((x) => x.t === "e" || this.csName(x) === "par" || x.t === "V")) { const b = flow.open("div", attrs); this.walk(a, ctx, flow); flow.close(b); }
-      else flow.html("<span" + attrs + ">" + this.inline(a, ctx) + "</span>", ctx.st);
+      else flow.html("<span" + attrs + ">" + this.inline(a, this.alertCtx(ctx)) + "</span>", ctx.st);
     },
     // an overlay command's argument (after its <spec>): shown, as every step is; \invisible's takes its room, unseen
     overlayArg(nodes, i, ctx, flow, mode) {
@@ -89,7 +142,10 @@ export function install(proto, CMDS, deps) {
     // the theme doesn't draw; over the budget (furnBudget), a short form. used gets the fields it shows whole (their
     // SageTeX shown); a field cut in the short form is its text only
     furnishPart(w, n, used) {
-      const [hl, fl] = this.bth ?? [], tpl = this.btpl ?? {};
+      // (metropolis' own parts, unless the document set that template: then beamer's ([frame number]: n/N), or none)
+      if (this.bmetro && !(w === "f" && this.bfr[n - 1].tpl?.footline)) return this.metroPart(w, n);
+      if (w === "p") return "";
+      const [hl, fl] = this.bmetro ? [] : this.bth ?? [], tpl = this.bfr[n - 1].tpl ?? {};
       if (w === "s" ? hl !== "sb" || tpl["sidebar left"] : w === "h" ? !hl || hl === "sb" || tpl.headline : !(tpl.footline ? /number/.test(tpl.footline) : fl)) return "";
       const fr = this.bfr[n - 1];
       // (a footline of [frame number]: TeX's "n/N", beamer's counter; of [page number]: the page among all of them, each
@@ -137,8 +193,8 @@ export function install(proto, CMDS, deps) {
     furnishShown() {
       this.bcache = new Map();
       let total = 0;
-      for (let n = 1; n <= (this.bfr?.length ?? 0) && !this.bover; n++) for (const w of "shf") {
-        if (this.bfr[n - 1].plain) break;
+      for (let n = 1; n <= (this.bfr?.length ?? 0) && !this.bover; n++) for (const w of "shpf") {
+        if (this.bfr[n - 1].plain && w !== "p") continue;   // (a plain frame: no head, foot or sidebar; its title's progress bar kept)
         const used = new Set(), h = this.furnishPart(w, n, used);
         if (!h) continue;
         if (total + h.length > FURN_MAX) {
@@ -184,12 +240,64 @@ export function install(proto, CMDS, deps) {
     for (const t of this.str(a).split(",")) if (Object.hasOwn(table, t.trim())) this.bth = table[t.trim()];
     return j;
   };
-  CMDS.usetheme = theme(THEMES); CMDS.useoutertheme = theme(OUTER);
-  CMDS.setbeamertemplate = function (nodes, i) {
+  // (metropolis (its manual's options): progressbar=none|head|frametitle|foot, numbering=counter|fraction|none)
+  const metro = function (nodes, i) {
+    const [o, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
+    if (this.str(a).split(",").some((t) => t.trim() === "metropolis")) {
+      // (an option given twice: its last value, as keyval reads them)
+      const op = (k, d) => [...(o ? this.str(o) : "").matchAll(new RegExp("(?:^|,)\\s*" + k + "\\s*=\\s*([a-z]+)", "g"))].pop()?.[1] ?? d;
+      this.bmetro = { bar: op("progressbar", "none"), num: op("numbering", "counter") };
+      this.itemLbls = ["•", "•", "•", "•"];   // (its items' marks: a round bullet at every level)
+      return j;
+    }
+    return th.call(this, nodes, i);
+  };
+  const th = theme(THEMES); CMDS.usetheme = metro; CMDS.useoutertheme = theme(OUTER);
+  CMDS.setbeamertemplate = function (nodes, i, ctx) {
     const [a, j0] = this.arg(nodes, i), nm = this.str(a).trim();
     let [o, j] = this.opt(nodes, j0); if (!o) [, j] = this.arg(nodes, j0);
-    if (nm === "headline" || nm === "footline" || nm === "sidebar left") (this.btpl ??= {})[nm] = o ? this.str(o) : "own";
+    // (kept in the group's context, as colours are: a template set in a group or frame is its own)
+    if (nm === "headline" || nm === "footline" || nm === "sidebar left") ctx.btpl = Object.assign(Object.create(null), ctx.btpl, { [nm]: o ? this.str(o) : "own" });
     return j;
+  };
+  // \setbeamercolor*{name}{fg=..,bg=..}: kept for what the preview draws in those colours (the frame title, metropolis'
+  // progress bar, \alert, the slide's text and background); the other keys (parent=, use=) and names dropped
+  CMDS.setbeamercolor = function (nodes, i, ctx) {
+    // (kept in the group's context, so it ends with its group or frame, as TeX's assignment does; maps without a
+    //  prototype, so a colour named __proto__ is only a name; the starred form starts the colour afresh; a key given
+    //  empty (bg=) removes it)
+    const [star, i1] = this.star(nodes, i), [a, j0] = this.arg(nodes, i1), [b, j] = this.arg(nodes, j0), name = this.str(a).trim();
+    // (a colour cleared (bg=, or the starred form, which starts it afresh): none, so the theme's own isn't drawn either)
+    const all = Object.assign(Object.create(null), ctx.bcol), c = star ? Object.assign(Object.create(null), { bg: "transparent" }) : Object.assign(Object.create(null), all[name]);
+    for (const kv of this.str(b).split(",")) {
+      const m = /^\s*(fg|bg)\s*=\s*(.*?)\s*$/.exec(kv);
+      if (!m) continue;
+      if (!m[2]) c[m[1]] = m[1] === "bg" ? "transparent" : "inherit";
+      else { const v = this.colorOf(m[2], null); if (v) c[m[1]] = v; }
+    }
+    all[name] = c; ctx.bcol = all;
+    return j;
+  };
+  // (\alert in the document's alerted text colour; its own otherwise)
+  const alert = CMDS.alert;
+  CMDS.alert = function (nodes, i, ctx, flow) {
+    const c = ctx.bcol?.["alerted text"]?.fg;
+    if (!c) return alert.call(this, nodes, i, ctx, flow);
+    const [a, j] = this.arg(nodes, this.spec(nodes, i));
+    flow.html('<span class="alert" style="color:' + c + '">' + this.inline(a, this.alertCtx(ctx)) + "</span>", ctx.st); return j;
+  };
+  // \maketitle outside a frame: its own frame; \subtitle[short]{...}: under the title
+  const mk = CMDS.maketitle;
+  const tp = CMDS.titlepage;
+  CMDS.titlepage = function (nodes, i, ctx, flow) { if (this.cls === "beamer") (this.ruleCols ??= []).push(ctx.bcol?.["progress bar"]?.fg ?? "#eb811b"); return tp.call(this, nodes, i, ctx, flow); };
+  CMDS.maketitle = function (nodes, i, ctx, flow) {
+    if (this.cls === "beamer") (this.ruleCols ??= []).push(ctx.bcol?.["progress bar"]?.fg ?? "#eb811b");
+    if (this.cls !== "beamer" || this.ov) return mk.call(this, nodes, i, ctx, flow);
+    this.titleFrame(flow, ctx); return i;
+  };
+  CMDS.subtitle = function (nodes, i, ctx) {
+    const [, j0] = this.opt(nodes, i), [a, j] = this.arg(nodes, j0);
+    [this.meta.subtitle, this.metaSage.subtitle] = this.captured(() => this.inline(a, ctx)); return j;
   };
   // \title, \author, \institute and \date in beamer: a [short] form first, for the furniture; the long one as before
   for (const k of ["title", "author", "institute", "date"]) {
@@ -215,3 +323,13 @@ const THEMES = { Madrid: [0, "il"], Boadilla: [0, "il"], AnnArbor: ["il", "il"],
 export const FURN_MAX = 1 << 20;
 export const fitsFurniture = (perFrame, frames) => perFrame * frames <= FURN_MAX;
 const OUTER = { infolines: ["il", "il"], miniframes: ["ss"], smoothbars: ["ss"], split: ["sp", "a"], shadow: ["sp", "a"], tree: ["tr"], smoothtree: ["tr"], sidebar: ["sb"], default: [] };
+
+// (keyval options as written: the comma-separated items at brace depth 0, each [key, value or null], braces around a
+//  value removed)
+function optList(t) {
+  const out = []; let d = 0, cur = "";
+  const push = () => { const m = /^\s*([^=]*?)\s*(?:=\s*([\s\S]*?))?\s*$/.exec(cur); if (m && m[1]) out.push([m[1], m[2] === undefined ? null : m[2].replace(/^\{([\s\S]*)\}$/, "$1")]); cur = ""; };
+  for (const ch of String(t)) { if (ch === "{") d++; else if (ch === "}") d--; if (ch === "," && d === 0) push(); else cur += ch; }
+  push();
+  return out;
+}
