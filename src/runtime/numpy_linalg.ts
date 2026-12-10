@@ -1272,8 +1272,9 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
 // on an unreduced block of 3 or more rows with a nonfinite entry. Modeled on dsyevd's documented steps (LAPACK,
 // modified BSD): S scaled by rmax/anrm when its largest entry anrm is Inf (so Infs become NaN and the rest 0); the
 // tridiagonal (d, e) of dsytrd's Householder reduction (the upper triangle's from the last column, the lower's
-// from the first); then the blocks split where |e[k]| <= sqrt|d[k]| sqrt|d[k+1]| eps, and for the eigenvectors
-// (dsteqr) also where e[k] is 0. Past 25 rows the eigenvectors come from divide and conquer (dstedc), which
+// from the first); then the blocks split where |e[k]| <= sqrt|d[k]| sqrt|d[k+1]| eps, or where the iteration
+// deflates (an e[k] whose square underflows): dsterf's e[k]^2 <= eps^2 |d[k] d[k+1]|, dsteqr's (the eigenvectors')
+// e[k]^2 <= eps^2 |d[k]| |d[k+1]| + safmin; and for the eigenvectors also where e[k] is 0. Past 25 rows the eigenvectors come from divide and conquer (dstedc), which
 // doesn't raise. Checked black-box against NumPy 2.5.1 (OpenBLAS): a 3 x 3 NaN matrix raises, a 2 x 2 doesn't.
 function symEigNoconv(S: Float64Array, n: number, upper: boolean, vectors: boolean): boolean {
   if (n < 3 || (vectors && n > 25)) return false;
@@ -1366,7 +1367,8 @@ function symEigNoconv(S: Float64Array, n: number, upper: boolean, vectors: boole
   const eps = 2 ** -53;
   let start = 0;
   for (let k = 0; k < n; k++) {
-    const split = k === n - 1 || (vectors && e[k] === 0) || Math.abs(e[k]) <= Math.sqrt(Math.abs(d[k])) * Math.sqrt(Math.abs(d[k + 1])) * eps;
+    const split = k === n - 1 || (vectors && e[k] === 0) || Math.abs(e[k]) <= Math.sqrt(Math.abs(d[k])) * Math.sqrt(Math.abs(d[k + 1])) * eps ||
+      (vectors ? e[k] * e[k] <= eps * eps * Math.abs(d[k]) * Math.abs(d[k + 1]) + 2 ** -1022 : e[k] * e[k] <= eps * eps * Math.abs(d[k] * d[k + 1]));
     if (!split) continue;
     if (k - start >= 2) {
       for (let j = start; j <= k; j++) if (!Number.isFinite(d[j]) || (j < k && !Number.isFinite(e[j]))) return true;
@@ -2754,6 +2756,11 @@ newBuiltinModule("_nplinalg", (m) => {
     for (let k = 0; k < n * n; k++) if (!Number.isFinite(S[k])) finite = false;
     if (!finite && symEigNoconv(S, n, upper === true, valuesOnly !== true)) linalgError("Eigenvalues did not converge");
     const [w, v] = n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
+    if (n === 1) {
+      // (dsyevd's 1 x 1 case: the entry itself, a NaN or -0 too, and the eigenvector 1)
+      w[0] = S[0];
+      v[0] = 1;
+    }
     return tuple([out(w, [n]), out(v, [n, n])]);
   });
   fn("eig", (a: NDArray, nobalance: any) => {

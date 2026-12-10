@@ -98,3 +98,24 @@ try:
     L.matrix_rank(np.ones((2, 3)), hermitian=True)
 except L.LinAlgError as e:
     print("2 x 3:", e)
+
+# far from 1: eigh scales by a power of 2 as dsyevd scales (at 1e200 the eigenvalues were NaN, at 1e-200 wrong),
+# so the Hermitian SVD, rank and pseudoinverse keep their accuracy
+T = np.array([[2.0, 1, 0], [1, 2, 1], [0, 1, 2]])
+for sc in (1e200, 1e-200, 1e300, 1e-300, 2.0 ** -1060):
+    A = T * sc
+    u, s, vh = L.svd(A, hermitian=True)
+    print("scaled %g" % sc, r(s / sc), r(L.svd(A, compute_uv=False, hermitian=True) / sc), r(L.eigvalsh(A) / sc),
+          r(L.eigh(A, "U")[0] / sc), r(np.abs(u)), L.matrix_rank(A, hermitian=True), r(L.pinv(A, hermitian=True) * sc))
+
+# a NaN in a scaled matrix: the iteration deflates where e^2 underflows (dsterf: e^2 <= eps^2 |d d'|; dsteqr, for
+# the eigenvectors: e^2 <= eps^2 |d| |d'| + safmin), so 1e-200 doesn't raise and 1e-160 raises only for eigvalsh
+for sc in (1e-200, 1e-160, 1e-155, 1e200):
+    print("NaN scaled %g" % sc, raises(np.array([[nan, 1.0, 0], [1, 2, 1], [0, 1, 2]]) * sc))
+
+# 1 x 1: dsyevd gives the entry itself (NaN, -0) and the eigenvector 1
+for x in (nan, -0.0, 0.0, -2.0, inf):
+    A = np.array([[x]])
+    u, s, vh = L.svd(A, hermitian=True)
+    print("1 x 1 %r" % x, L.eigvalsh(A).tolist(), [v.tolist() for v in L.eigh(A)], u.tolist(), s.tolist(), vh.tolist(),
+          (vh @ u)[0, 0], L.pinv(A, hermitian=True).tolist(), L.matrix_rank(A, hermitian=True))

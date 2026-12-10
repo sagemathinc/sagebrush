@@ -347,7 +347,14 @@ def _eigh(a, UPLO="L", values_only=False):
     """values_only: LAPACK's eigenvalues-only path, as eigvalsh's (its own non-convergence on NaN and Inf)"""
     a = _float(a)
     _square(a)
-    w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U", values_only), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
+
+    def eigh1(m):
+        # (the referenced triangle brought near 1 by a power of 2 when its largest entry is outside [2^-500, 2^500],
+        # as dsyevd scales: at 1e200 the iteration overflowed to NaN, at 1e-200 it lost the eigenvalues)
+        k = _scaled(_np.triu(m) if UPLO == "U" else _np.tril(m))[1]
+        w, v = _L.eigh(_ldexp(m, k) if k else m, UPLO == "U", values_only)
+        return (_ldexp(w, -k) if k else w), v
+    w, v = _stacked(eigh1, a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
     return EighResult(w, v)
 
 
