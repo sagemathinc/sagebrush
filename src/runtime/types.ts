@@ -3667,7 +3667,7 @@ const bigRangeMethods: Record<string, (r: PyBigRange, ...a: any[]) => any> = {
     return r.at(i);
   },
   index: (r, x) => {
-    if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, `${repr(x)} is not in range`);
+    if (!bigRangeMethods.__contains__(r, x)) raise(T.ValueError, O.isPyInt(x) ? "range.index(x): x not in range" : "sequence.index(x): x not in sequence");
     return O.normBig((BigInt(x) - r.start) / r.step);
   },
   count: (r, x) => (bigRangeMethods.__contains__(r, x) ? 1 : 0),
@@ -3696,7 +3696,13 @@ method(range, "__getitem__", (r: PyRange, k: any) => {
   return r.start + O.seqIndex(k, r.length, "range object") * r.step;
 });
 method(range, "index", (r: PyRange, x: any) => {
-  if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, `${repr(x)} is not in range`);
+  // (a value that isn't an int, such as 1.0: the first item equal to it, as
+  // CPython's _PySequence_IterSearch, never arithmetic on the value)
+  if (!O.isPyInt(x)) {
+    for (let i = 0, n = r.length, v = r.start; i < n; i++, v += r.step) if (O.eqBool(v, x)) return i;
+    raise(T.ValueError, "sequence.index(x): x not in sequence");
+  }
+  if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, "range.index(x): x not in range");
   return (x - r.start) / r.step;
 });
 method(range, "count", (r: PyRange, x: any) => (O.truth(range.$dict.get("__contains__")(r, x)) ? 1 : 0));

@@ -183,6 +183,10 @@ class _FiniteWords:
         if self._letters is None:
             return True
         if self._ranks is None:
+            # (a complex letter is in no integer alphabet, as Sage refuses
+            # complex(1) in {1..1000}: never by its equality with 1)
+            if _complex_letter(letter):
+                return False
             # (an integer alphabet 1..n: a letter equal to one of its integers,
             # as Sage's alphabet 10^18 takes 1.0, by its integer value: never a
             # scan of the range)
@@ -201,6 +205,14 @@ class _FiniteWords:
             return self._ranks[letter]
         i = _integer_value(letter)
         return self._letters.index(letter if i is None else i)
+
+
+def _complex_letter(letter):
+    """Whether a letter is a complex number (Python's complex, CC, CDF, a
+    ComplexField of any precision), whatever its imaginary part."""
+    if isinstance(letter, complex):
+        return True
+    return any(c.__name__ in ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement") for c in type(letter).__mro__)
 
 
 def _equal_member(letter, letters):
