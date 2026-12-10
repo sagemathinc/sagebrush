@@ -444,25 +444,26 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       let baseSha: string | null;
       if (w) baseSha = w.base;
       else if (base === null) {
-        if (await stat(p)) throw refuse("EEXIST", p);
         // (a new file's folder must be there, now: else the write would be accepted here and lost at its push; Python's
-        // "/" is the root folder, there too unless it is the project's top)
+        // "/" is the root folder, there too unless it is the project's top: then whether the root folder's own listing
+        // is answered, the one `p`'s lookup below takes too (as fresh as that one, so the root isn't listed twice),
+        // never its parent's, which is outside what Python sees and may hold more entries than a listing here may)
+        let rootThere = true;
+        if (parentOf(p) === "/" && root !== "/") {
+          rootThere = await listing(root).then(
+            () => true,
+            (e) => (failureCode(e) === "NOT_FOUND" ? false : Promise.reject(e)),
+          );
+        }
+        if (await stat(p)) throw refuse("EEXIST", p);
         if (parentOf(p) !== "/") {
           const d = await stat(parentOf(p), true);
           if (!d) throw refuse("ENOENT", p);
           if (d.kind !== "folder") throw refuse("ENOTDIR", p);
-        } else if (root !== "/") {
-          // (the root folder itself listed, uncapped, as only whether it is there matters: never its parent, which is
-          // outside what Python sees and may hold more entries than a listing here is allowed; not a folder: a file
-          // there is ENOTDIR, nothing ENOENT)
-          const there = await client.list(root).then(
-            () => true,
-            (e) => (failureCode(e) === "NOT_FOUND" ? false : Promise.reject(e)),
-          );
-          if (!there) {
-            const [s] = await service.versions([rel(root)]);
-            throw refuse(s && !("missing" in s) ? "ENOTDIR" : "ENOENT", p);
-          }
+        } else if (!rootThere) {
+          // (not a listable folder: a file there is ENOTDIR, nothing ENOENT)
+          const [s] = await service.versions([rel(root)]);
+          throw refuse(s && !("missing" in s) ? "ENOTDIR" : "ENOENT", p);
         }
         baseSha = null;
       } else {
