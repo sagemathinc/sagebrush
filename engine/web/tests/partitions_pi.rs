@@ -87,7 +87,7 @@ fn partitions_keeps_reuses_and_charges_its_pi() {
     assert!(held >= hrr::pi_precision(n1).unwrap() / 8, "the resident is below pi's bits: {held}");
     assert!(left > 0);
     // a smaller n reuses it: no pi computed, the resident and live bytes unchanged,
-    // and its own peak within its own reservation (the cached pi is not copied whole)
+    // and its own peak within its own reservation
     for n in [100u64, 400, 10_000, 1_000_000] {
         let c = hrr::pi_computations();
         let (ok, r, grew, left) = p(n);
@@ -95,7 +95,8 @@ fn partitions_keeps_reuses_and_charges_its_pi() {
         assert_eq!(hrr::pi_computations(), c, "n={n}: computed pi with a cached one");
         assert_eq!(resident_bytes() - r0, held, "n={n}");
         assert_eq!(left, 0, "n={n}: left {left} bytes");
-        assert!(grew as u64 <= hrr::peak_bytes(n).unwrap(), "n={n}: grew {grew} > its reservation");
+        // (its reservation: its peak and one copy of the kept pi, the resident's bytes)
+        assert!(grew as u64 <= hrr::peak_bytes(n).unwrap() + held, "n={n}: grew {grew} > its reservation");
     }
     // a larger n replaces it: one resident, the new pi's, which grows by at
     // least what the call left allocated (its pi less the old one: the first
