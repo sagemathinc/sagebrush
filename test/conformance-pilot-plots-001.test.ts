@@ -31,7 +31,8 @@ function equal(got: any, want: any): boolean {
 function check(got: any, want: any, entry?: { reason: string; observed: any }): "match" | "KNOWN" {
   if (equal(got, want)) return "match";
   assert.ok(entry, "unmarked mismatch");
-  assert.deepEqual(got, entry.observed, "KNOWN observation changed; compare with the real reference before updating");
+  // A pinned observation replays under the same float tolerance as the reference check (#3936).
+  assert.ok(equal(got, entry.observed), "KNOWN observation changed; compare with the real reference before updating");
   return "KNOWN";
 }
 const f = (x: number) => { const b = Buffer.alloc(8); b.writeDoubleBE(x); return { float64: b.toString("hex") }; };
@@ -43,6 +44,11 @@ test("pilot plots 001 comparator rejects shape, discrete, nonfinite and signed-z
   const known = { reason: "control", observed: wrong };
   assert.equal(check(wrong, want, known), "KNOWN");
   assert.throws(() => check({ ...wrong, value: [f(3)] }, want, known), /KNOWN observation changed/);
+  // #3936: one-ULP drift of a pinned float (Matplotlib -1.9375 vs -1.9374999999999998) is within tolerance.
+  const limits = { reason: "control", observed: { id: "control", value: [f(-1.9375)] } };
+  assert.equal(check({ id: "control", value: [f(-1.9374999999999998)] }, want, limits), "KNOWN");
+  assert.throws(() => check({ id: "control", value: [f(-1.9376)] }, want, limits), /KNOWN observation changed/);
+  assert.throws(() => check({ id: "control", value: [f(-0)] }, { id: "control", value: [f(1)] }, { reason: "control", observed: { id: "control", value: [f(0)] } }), /KNOWN observation changed/);
   assert.equal(check(want, want, known), "match", "correction is visible and goes green");
 });
 
