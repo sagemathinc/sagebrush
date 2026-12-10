@@ -15,7 +15,9 @@ const ok = (c, msg, detail) => { console.log((c ? "ok   " : "FAIL ") + msg + (!c
 
 // ---- the module's own text: it verifies, it doesn't sign
 const src = readFileSync(join(here, "fleet-verify.ts"), "utf8");
-const signing = src.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "").match(/\b(?:seal\w*|sign(?!Raw\b|er\b)\w*|keyFromSeed|recoveryKey|newRecoveryCode|setupSender|hpkeSeal|makeDeviceKey|asKey)\b/g);
+// (and the string "channel-sign": the purpose name of a bound key, which bindingFor reads off the verified chain; a
+//  data value, not a function)
+const signing = src.replace(/\/\/.*$|\/\*[\s\S]*?\*\//gm, "").replace(/"channel-sign"/g, "").match(/\b(?:seal\w*|sign(?!Raw\b|er\b)\w*|keyFromSeed|recoveryKey|newRecoveryCode|setupSender|hpkeSeal|makeDeviceKey|asKey)\b/g);
 // (signRaw is a verified host certificate's PUBLIC signing key, which hostFingerprintShown reads; it signs nothing)
 // (signer is a chain entry's field naming the device that signed it, which checkEntry reads to show it; it signs nothing)
 ok(!signing, "S-2: fleet-verify.ts names no signing or key-making function of the core or fleet-device (comments aside; signRaw, a certificate's public key, and signer, an entry's field naming who signed it, allowed)", signing);
@@ -181,7 +183,7 @@ try {
   {
     const P = await page();
     const names = await P.ev(`Object.keys(m.fv).sort().join()`);
-    ok(names === "NotSubmittable,PinMoved,StorageFailed,checkEntry,fleetFingerprintShown,hostFingerprintShown,readChainPage,readLine,syncChain,verifyGrant,verifyGrantAck,verifyHostCert,verifyHostRevocation", "S-1: the module exports verification and reading only: syncChain, readChainPage, fleetFingerprintShown, verifyHostCert, verifyGrant, verifyGrantAck, verifyHostRevocation, hostFingerprintShown, and a pasted entry's readLine and checkEntry (and its errors StorageFailed, PinMoved, NotSubmittable)", names);
+    ok(names === "BROWSER_PATH,NotSubmittable,PinMoved,StorageFailed,bindingFor,checkEntry,fleetFingerprintShown,hostFingerprintShown,readChainPage,readLine,syncChain,verifiedWayIns,verifyGrant,verifyGrantAck,verifyHostCert,verifyHostRevocation", "S-1: the module exports verification and reading only: syncChain, readChainPage, fleetFingerprintShown, verifyHostCert, verifyGrant, verifyGrantAck, verifyHostRevocation, hostFingerprintShown, a host's verified browser ways in (verifiedWayIns, with the listener's BROWSER_PATH), this site key's binding as the verified chain holds it (bindingFor), and a pasted entry's readLine and checkEntry (and its errors StorageFailed, PinMoved, NotSubmittable)", names);
     // (the fingerprint a person compares: recomputed from the verified certificate's keys, and equal to the first 100
     //  bits of the full fingerprint the certificate carries, which the core has already checked against those keys)
     const fp = await P.ev(`(async () => { const c = await m.fv.syncChain(${CTX}, F.objects.chain); const cert = await m.fv.verifyHostCert(${CTX}, c, F.objects.host_cert); const full = JSON.parse(F.objects.host_cert).body.fingerprint; const b = Uint8Array.from(atob(full.replace(/-/g, "+").replace(/_/g, "/")), (x) => x.charCodeAt(0)); let acc = 0n; for (const x of b.subarray(0, 13)) acc = (acc << 8n) | BigInt(x); acc >>= 4n; let want = ""; for (let i = 19; i >= 0; i--) want += "abcdefghijklmnopqrstuvwxyz234567"[Number((acc >> BigInt(5 * i)) & 31n)]; return { got: await m.fv.hostFingerprintShown(cert), want: want.match(/.{4}/g).join("-") }; })()`);
