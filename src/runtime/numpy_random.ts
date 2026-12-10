@@ -277,10 +277,14 @@ function maskedBounded(g: Gen, rng: number): number {
     while ((v = (g.next32() & m) >>> 0) > rng);
     return v;
   }
-  const mb = mask64(BigInt(rng));
+  return Number(maskedBounded64(g, BigInt(rng)));
+}
+// (past 32 bits, the range exact: one wider than 2**53 is not a double)
+function maskedBounded64(g: Gen, rng: bigint): bigint {
+  const mb = mask64(rng);
   let v: bigint;
-  while ((v = g.next64() & mb) > BigInt(rng));
-  return Number(v);
+  while ((v = g.next64() & mb) > rng);
+  return v;
 }
 
 // Generator's bounded integers: Lemire's method, inclusive range [0, rng]
@@ -300,17 +304,20 @@ function lemireBounded(g: Gen, rng: number): number {
     }
     return Number(m >> 32n);
   }
-  const excl = BigInt(rng) + 1n;
+  return Number(lemireBounded64(g, BigInt(rng)));
+}
+function lemireBounded64(g: Gen, rng: bigint): bigint {
+  const excl = rng + 1n;
   let m = g.next64() * excl;
   let leftover = m & M64;
   if (leftover < excl) {
-    const threshold = (M64 - BigInt(rng)) % excl;
+    const threshold = (M64 - rng) % excl;
     while (leftover < threshold) {
       m = g.next64() * excl;
       leftover = m & M64;
     }
   }
-  return Number(m >> 64n);
+  return m >> 64n;
 }
 
 const LOGGAM_A = [8.333333333333333e-2, -2.777777777777778e-3, 7.936507936507937e-4, -5.952380952380952e-4, 8.417508417508418e-4, -1.917526917526918e-3, 6.41025641025641e-3, -2.955065359477124e-2, 1.796443723688307e-1, -1.3924322169059];
@@ -681,9 +688,21 @@ newBuiltinModule("_nprandom", (m) => {
     return fill(size, "int64", () => binomial(g, N, pp, leg) as number);
   });
   // integers in [low, high] (inclusive) by the legacy masked method or Lemire's
+  // (the range and the offset exact: past 2**53 a double rounds them, which once drew nothing for randint(2**53,
+  //  2**53 + 2) and shifted the stream, #6426. A scalar is the exact Python int; an array is int64 storage, which holds
+  //  a value past 2**53 only where a double does, so a range with any other value in it is refused before a draw (an
+  //  empty array is made).)
   fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: any) => {
-    const lo = Number(low), rng = Number(high) - lo;
-    if (rng < 0) raise(T.ValueError, "low >= high");
+    const loB = BigInt(low), rngB = BigInt(high) - loB;
+    if (rngB < 0n) raise(T.ValueError, "low >= high");
+    const sh = shape(size);
+    if (sh === null) {
+      const r = Number(rngB);
+      const d = rngB <= 0xffffffffn ? BigInt(lemire ? lemireBounded(g, r) : maskedBounded(g, r)) : lemire ? lemireBounded64(g, rngB) : maskedBounded64(g, rngB);
+      return O.normBig(loB + d);
+    }
+    const lo = Number(loB), rng = Number(rngB);
+    if (sh.every((d) => d > 0) && (rngB === 0n ? BigInt(lo) !== loB : loB < -(2n ** 53n) || loB + rngB > 2n ** 53n)) raise(T.NotImplementedError, "int64 values beyond 2**53 are not supported yet");
     const f = lemire ? () => lo + lemireBounded(g, rng) : () => lo + maskedBounded(g, rng);
     return rng <= 0xffffffff ? fill(size, "int64", f, g, lemire ? 4 : 3, lo, rng) : fill(size, "int64", f);
   });
