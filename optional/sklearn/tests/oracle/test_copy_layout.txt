@@ -1,0 +1,220 @@
+python 3.14.4 x86_64 glibc
+package numpy 2.5.5
+package pandas 3.1.1
+package scikit-learn 1.9.1
+package scipy 1.18.1
+package joblib 1.6.0
+package threadpoolctl 3.8.0
+--
+== precision frame Y[0,0]
+np.float64(-0.42191383033588153)
+== precision frame stats
+(('float64', (2,), ['0x1.7d78400000006p+26', '0x0.0p+0']), ('float64', (2,), ['0x1.9478000000000p-45', '0x0.0p+0']))
+== precision frame-3 Y[0,0]
+np.float64(-0.42191383033588153)
+== precision frame-3 stats
+(('float64', (3,), ['0x1.7d78400000006p+26', '0x0.0p+0', '0x1.7d78400000006p+26']), ('float64', (3,), ['0x1.9478000000000p-45', '0x0.0p+0', '0x1.9478000000000p-45']))
+== precision frame-float32 Y[0,0]
+np.float32(0.0)
+== precision frame-float32 stats
+(('float64', (2,), ['0x1.7d78400000000p+26', '0x1.8000000000000p+0']), ('float64', (2,), ['0x0.0p+0', '0x0.0p+0']))
+== precision C array Y[0,0]
+np.float64(-0.35159485861323464)
+== precision C array stats
+(('float64', (2,), ['0x1.7d78400000005p+26', '0x0.0p+0']), ('float64', (2,), ['0x1.9478000000000p-45', '0x0.0p+0']))
+== precision F array Y[0,0]
+np.float64(-0.42191383033588153)
+== precision F array stats
+(('float64', (2,), ['0x1.7d78400000006p+26', '0x0.0p+0']), ('float64', (2,), ['0x1.9478000000000p-45', '0x0.0p+0']))
+== check_array float []
+('float64', False, True)
+== check_array float ['copy']
+('float64', False, True)
+== check_array float ['dtype']
+('float64', False, True)
+== check_array float ['copy', 'dtype']
+('float64', False, True)
+== check_array float ['order']
+('float64', True, False)
+== check_array float ['dtype', 'force_writeable']
+('float64', False, True)
+== check_array ndarray-built []
+('float64', False, True)
+== check_array ndarray-built ['copy']
+('float64', False, True)
+== check_array ndarray-built ['dtype']
+('float64', False, True)
+== check_array ndarray-built ['copy', 'dtype']
+('float64', False, True)
+== check_array ndarray-built ['order']
+('float64', True, False)
+== check_array ndarray-built ['dtype', 'force_writeable']
+('float64', False, True)
+== check_array int []
+('int64', False, True)
+== check_array int ['copy']
+('int64', False, True)
+== check_array int ['dtype']
+('float64', False, True)
+== check_array int ['copy', 'dtype']
+('float64', False, True)
+== check_array int ['order']
+('int64', True, False)
+== check_array int ['dtype', 'force_writeable']
+('float64', False, True)
+== check_array int+float []
+('float64', False, True)
+== check_array int+float ['copy']
+('float64', False, True)
+== check_array int+float ['dtype']
+('float64', False, True)
+== check_array int+float ['copy', 'dtype']
+('float64', False, True)
+== check_array int+float ['order']
+('float64', True, False)
+== check_array int+float ['dtype', 'force_writeable']
+('float64', False, True)
+== check_array bool+float []
+('float64', False, True)
+== check_array bool+float ['copy']
+('float64', False, True)
+== check_array bool+float ['dtype']
+('float64', False, True)
+== check_array bool+float ['copy', 'dtype']
+('float64', False, True)
+== check_array bool+float ['order']
+('float64', True, False)
+== check_array bool+float ['dtype', 'force_writeable']
+('float64', False, True)
+== check_array float32 []
+('float32', False, True)
+== check_array float32 ['copy']
+('float32', False, True)
+== check_array float32 ['dtype']
+('float64', False, True)
+== check_array float32 ['copy', 'dtype']
+('float64', False, True)
+== check_array float32 ['order']
+('float32', True, False)
+== check_array float32 ['dtype', 'force_writeable']
+('float32', False, True)
+== check_array one column []
+('float64', True, True)
+== check_array one column ['copy']
+('float64', True, True)
+== check_array one column ['dtype']
+('float64', True, True)
+== check_array one column ['copy', 'dtype']
+('float64', True, True)
+== check_array one column ['order']
+('float64', True, True)
+== check_array one column ['dtype', 'force_writeable']
+('float64', True, True)
+== check_array one row []
+('float64', True, True)
+== check_array one row ['copy']
+('float64', True, True)
+== check_array one row ['dtype']
+('float64', True, True)
+== check_array one row ['copy', 'dtype']
+('float64', True, True)
+== check_array one row ['order']
+('float64', True, True)
+== check_array one row ['dtype', 'force_writeable']
+('float64', True, True)
+== check_array F int array []
+('int64', False, True)
+== check_array F int array ['copy']
+('int64', False, True)
+== check_array F int array ['dtype']
+('float64', False, True)
+== check_array F int array ['copy', 'dtype']
+('float64', False, True)
+== check_array F int array ['order']
+('int64', True, False)
+== check_array F int array ['dtype', 'force_writeable']
+('float64', False, True)
+== check_array F array []
+('float64', False, True)
+== check_array F array ['copy']
+('float64', False, True)
+== check_array F array ['dtype']
+('float64', False, True)
+== check_array F array ['copy', 'dtype']
+('float64', False, True)
+== check_array F array ['order']
+('float64', True, False)
+== check_array F array ['dtype', 'force_writeable']
+('float64', False, True)
+== check_array F array view []
+('float64', False, False)
+== check_array F array view ['copy']
+('float64', False, True)
+== check_array F array view ['dtype']
+('float64', False, False)
+== check_array F array view ['copy', 'dtype']
+('float64', False, True)
+== check_array F array view ['order']
+('float64', True, False)
+== check_array F array view ['dtype', 'force_writeable']
+('float64', False, False)
+== StandardScaler F order
+(('float64', False, True), (8, 16), [-1.0, 1.0, -1.0, 1.0])
+== StandardScaler F order input kept
+[[1.0, 5.0], [3.0, 9.0]]
+== StandardScaler F int
+('float64', False, True)
+== StandardScaler F frame
+('float64', False, True)
+== MinMaxScaler F order
+(('float64', False, True), (8, 16), [0.0, 1.0, 0.0, 1.0])
+== MinMaxScaler F order input kept
+[[1.0, 5.0], [3.0, 9.0]]
+== MinMaxScaler F int
+('float64', False, True)
+== MinMaxScaler F frame
+('float64', False, True)
+== StandardScaler inverse F
+('float64', False, True)
+== StandardScaler C order
+('float64', True, False)
+== reuse float StandardScaler(copy=False)
+([[-1.0], [1.0]], [[-1.0], [1.0]], [[-3.0], [-1.0]], [[-3.0], [-1.0]])
+== reuse float MinMaxScaler(copy=False)
+([[0.0], [1.0]], [[0.0], [1.0]], [[-0.5], [0.0]], [[-0.5], [0.0]])
+== reuse float StandardScaler()
+([[-1.0], [1.0]], [[1.0], [3.0]], [[-1.0], [1.0]], [[1.0], [3.0]])
+== reuse float 2 StandardScaler(copy=False)
+([[-1.0190493307301363, 1.2247448713915892], [-0.3396831102433787, -1.2247448713915892], [1.3587324409735149, 0.0]], [[-1.0190493307301363, 1.2247448713915892], [-0.3396831102433787, -1.2247448713915892], [1.3587324409735149, 0.0]], [[-1.7048862871273613, 0.5917517095361371], [-1.4741170563581303, -1.4082482904638631], [-0.8971939794350534, -0.4082482904638631]], [[-1.7048862871273613, 0.5917517095361371], [-1.4741170563581303, -1.4082482904638631], [-0.8971939794350534, -0.4082482904638631]])
+== reuse float 2 MinMaxScaler(copy=False)
+([[0.0, 1.0], [0.2857142857142857, 0.0], [1.0, 0.5]], [[0.0, 1.0], [0.2857142857142857, 0.0], [1.0, 0.5]], [[-0.14285714285714285, 0.6666666666666666], [-0.10204081632653061, 0.3333333333333333], [0.0, 0.5]], [[-0.14285714285714285, 0.6666666666666666], [-0.10204081632653061, 0.3333333333333333], [0.0, 0.5]])
+== reuse float 2 StandardScaler()
+([[-1.0190493307301363, 1.2247448713915892], [-0.3396831102433787, -1.2247448713915892], [1.3587324409735149, 0.0]], [[1.0, 2.0], [3.0, -1.0], [8.0, 0.5]], [[-1.0190493307301363, 1.2247448713915892], [-0.3396831102433787, -1.2247448713915892], [1.3587324409735149, 0.0]], [[1.0, 2.0], [3.0, -1.0], [8.0, 0.5]])
+== reuse float32 StandardScaler(copy=False)
+([[-1.0190492868423462, 1.2247447967529297], [-0.33968308568000793, -1.2247447967529297], [1.3587323427200317, 0.0]], [[-1.0190492868423462, 1.2247447967529297], [-0.33968308568000793, -1.2247447967529297], [1.3587323427200317, 0.0]], [[-1.7048861980438232, 0.5917516350746155], [-1.4741170406341553, -1.4082481861114502], [-0.8971940279006958, -0.40824827551841736]], [[-1.7048861980438232, 0.5917516350746155], [-1.4741170406341553, -1.4082481861114502], [-0.8971940279006958, -0.40824827551841736]])
+== reuse float32 MinMaxScaler(copy=False)
+([[0.0, 1.0], [0.285714328289032, 0.0], [1.0, 0.5]], [[0.0, 1.0], [0.285714328289032, 0.0], [1.0, 0.5]], [[-0.1428571492433548, 0.6666666865348816], [-0.10204081237316132, 0.3333333432674408], [0.0, 0.5]], [[-0.1428571492433548, 0.6666666865348816], [-0.10204081237316132, 0.3333333432674408], [0.0, 0.5]])
+== reuse float32 StandardScaler()
+([[-1.0190492868423462, 1.2247447967529297], [-0.33968308568000793, -1.2247447967529297], [1.3587323427200317, 0.0]], [[1.0, 2.0], [3.0, -1.0], [8.0, 0.5]], [[-1.0190492868423462, 1.2247447967529297], [-0.33968308568000793, -1.2247447967529297], [1.3587323427200317, 0.0]], [[1.0, 2.0], [3.0, -1.0], [8.0, 0.5]])
+== reuse int StandardScaler(copy=False)
+([[-1.0190493307301363, 1.336306209562122], [-0.3396831102433787, -1.0690449676496976], [1.3587324409735149, -0.2672612419124244]], [[1, 2], [3, -1], [8, 0]], [[-1.0190493307301363, 1.336306209562122], [-0.3396831102433787, -1.0690449676496976], [1.3587324409735149, -0.2672612419124244]], [[1, 2], [3, -1], [8, 0]])
+== reuse int MinMaxScaler(copy=False)
+([[0.0, 1.0], [0.2857142857142857, 0.0], [1.0, 0.3333333333333333]], [[1, 2], [3, -1], [8, 0]], [[0.0, 1.0], [0.2857142857142857, 0.0], [1.0, 0.3333333333333333]], [[1, 2], [3, -1], [8, 0]])
+== reuse int StandardScaler()
+([[-1.0190493307301363, 1.336306209562122], [-0.3396831102433787, -1.0690449676496976], [1.3587324409735149, -0.2672612419124244]], [[1, 2], [3, -1], [8, 0]], [[-1.0190493307301363, 1.336306209562122], [-0.3396831102433787, -1.0690449676496976], [1.3587324409735149, -0.2672612419124244]], [[1, 2], [3, -1], [8, 0]])
+== reuse int+float StandardScaler(copy=False)
+([[-1.0190493307301363, 1.2247448713915892], [-0.3396831102433787, -1.2247448713915892], [1.3587324409735149, 0.0]], [[1.0, 2.0], [3.0, -1.0], [8.0, 0.5]], [[-1.0190493307301363, 1.2247448713915892], [-0.3396831102433787, -1.2247448713915892], [1.3587324409735149, 0.0]], [[1.0, 2.0], [3.0, -1.0], [8.0, 0.5]])
+== reuse int+float MinMaxScaler(copy=False)
+([[0.0, 1.0], [0.2857142857142857, 0.0], [1.0, 0.5]], [[1.0, 2.0], [3.0, -1.0], [8.0, 0.5]], [[0.0, 1.0], [0.2857142857142857, 0.0], [1.0, 0.5]], [[1.0, 2.0], [3.0, -1.0], [8.0, 0.5]])
+== reuse int+float StandardScaler()
+([[-1.0190493307301363, 1.2247448713915892], [-0.3396831102433787, -1.2247448713915892], [1.3587324409735149, 0.0]], [[1.0, 2.0], [3.0, -1.0], [8.0, 0.5]], [[-1.0190493307301363, 1.2247448713915892], [-0.3396831102433787, -1.2247448713915892], [1.3587324409735149, 0.0]], [[1.0, 2.0], [3.0, -1.0], [8.0, 0.5]])
+== inverse copy=False StandardScaler
+([[2.0, 5.0], [3.0, 11.0]], [[2.0, 5.0], [3.0, 11.0]])
+== inverse copy=False MinMaxScaler
+([[1.0, 1.0], [3.0, 13.0]], [[1.0, 1.0], [3.0, 13.0]])
+== inverse copy=True StandardScaler
+([[2.0, 5.0], [3.0, 11.0]], [[0.0, -1.0], [1.0, 2.0]])
+== inverse copy argument
+([[3.0], [1.0]], [[3.0], [1.0]])
+== transform copy argument
+([[-1.0], [3.0]], [[-1.0], [3.0]])

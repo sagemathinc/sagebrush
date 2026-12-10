@@ -100,6 +100,21 @@
       "case": "onehot.string-dtype",
       "printed": "!! NotImplementedError: sklearn.preprocessing.OneHotEncoder(dtype=dtype('<U')) is not in Sagebrush's sklearn 0.x subset: use a numeric dtype such as np.float64",
       "reason": "a string output dtype is not in the subset: transform refuses any output dtype that isn't bool, integer, float or complex before its budget, since a wide string dtype would hide bytes in each cell; scikit-learn 1.9.1 raises ValueError there instead, since scipy.sparse doesn't support the dtype"
+    },
+    {
+      "case": "copy-false.frame-alias",
+      "printed": "[-1.0, 1.0]",
+      "reason": "pandas 3.1 gives scikit-learn a view of a DataFrame's one block, so a copy=False transform's output is that view and a later write to it changes the frame (scikit-learn gives [7.0, 1.0]). Sagebrush's pandas exports a copy of its columns: the scalers write their in-place result back into the frame, which gives scikit-learn's frame after each transform, but the array returned is not shared with the frame. The write-back follows the dtypes only, not pandas' blocks: a frame whose float columns pandas holds in separate blocks (one added later by df['b'] = ...) is left unchanged by scikit-learn and changed here, and a frame sharing pandas' block with another (df[['a', 'b']] of a frame) changes that other frame too in scikit-learn, not here"
+    },
+    {
+      "case": "duplicate-columns.module",
+      "printed": "'sklearn.utils.validation'",
+      "reason": "scikit-learn reads a DataFrame through narwhals, whose DuplicateError (a ValueError) refuses repeated column labels; Sagebrush has no narwhals, so the same class name and message come from a class defined in sklearn.utils.validation"
+    },
+    {
+      "case": "transform_output.pandas",
+      "printed": "!! NotImplementedError: sklearn's pandas output (set_output(transform='pandas') or transform_output='pandas') is not in Sagebrush's sklearn 0.x subset",
+      "reason": "as scaler.set_output-pandas: the global transform_output='pandas' is refused when a transformer with get_feature_names_out transforms, rather than give a NumPy array where scikit-learn gives a DataFrame"
     }
   ],
   "tolerances": [
