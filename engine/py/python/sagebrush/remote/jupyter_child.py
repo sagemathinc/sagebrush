@@ -16,6 +16,10 @@ What it maps (Jupyter's iopub, for the run's own request only):
     display_data, update_display_data,
     execute_result                          -> {id, display: bundle, metadata?, result: true}   (the bundle at most
                                                child.DISPLAY_MAX; its metadata, if small, METADATA_MAX)
+    clear_output                            -> {id, clear: true}   (with wait, held until just before the run's
+                                               next output, not an update_display_data; none comes after it:
+                                               the outputs stay, as Jupyter's; inside an ipywidgets Output
+                                               widget's capture, none: the widget's, not the cell's)
     error                                   -> its traceback on stderr, each piece with {exception: {ename,
                                                evalue}, mark} (child.py's tag: the ename and evalue in the first
                                                piece, "" in the rest; the pieces as untagged ones), then
@@ -126,6 +130,7 @@ class JupyterKernel:
         self.proc = self.kc = self.log = self.dir = self.pgid = None
         self.stopped = False
         self.marks = 0  # (one number per error said, as child.py's: two errors are two outputs)
+        self.outputs = set()  # (the comm ids of the kernel's ipywidgets Output widgets, whichever run made them)
         self.start()
 
     def start(self):
@@ -315,6 +320,8 @@ class JupyterKernel:
     def _drain(self, mid, rid):
         """The run's iopub messages until its kernel is idle again, then its reply: (error, ename)."""
         error, ename = False, None
+        wait = False  # (a clear_output(wait=True) not yet sent: it goes just before the run's next output)
+        widgets = set()  # (the ipywidgets Output widgets capturing this run's output now: their comm ids)
         while True:
             st = self._exited()
             if st is not None:
@@ -323,15 +330,44 @@ class JupyterKernel:
                 m = self.kc.get_iopub_msg(timeout=0.5)
             except Exception:  # (queue.Empty: nothing yet)
                 continue
+            t, c = m.get("msg_type"), m.get("content", {})
+            if t == "comm_open":
+                # (an Output widget, by its model's name: only its msg_id is a capture, never another widget's)
+                d = c.get("data") if isinstance(c.get("data"), dict) else {}
+                state = d.get("state") if isinstance(d.get("state"), dict) else {}
+                if state.get("_model_name") == "OutputModel":
+                    self.outputs.add(c.get("comm_id"))
+            elif t == "comm_close":
+                self.outputs.discard(c.get("comm_id"))
             if m.get("parent_header", {}).get("msg_id") != mid:
                 continue
-            t, c = m.get("msg_type"), m.get("content", {})
             if t == "status" and c.get("execution_state") == "idle":
                 break
             if t == "error":
                 error, ename = True, c.get("ename") or "Exception"
+            if t == "comm_msg":
+                # (an Output widget's `with out:` sets its msg_id to the run's own while it captures, "" after: a
+                #  clear then is the widget's, never the cell's; what it captures is still shown in the cell)
+                d = c.get("data") if isinstance(c.get("data"), dict) else {}
+                state = d.get("state") if d.get("method") == "update" and isinstance(d.get("state"), dict) else {}
+                if "msg_id" in state and c.get("comm_id") in self.outputs:
+                    (widgets.add if state["msg_id"] == mid else widgets.discard)(c.get("comm_id"))
+                continue
             if rid is None:
                 continue
+            if t == "clear_output":
+                if widgets:
+                    continue
+                if c.get("wait"):
+                    wait = True
+                else:
+                    wait = False
+                    self.send({"id": rid, "clear": True})
+                continue
+            # (an update of an earlier display is no new output: a deferred clear waits on, as Jupyter's)
+            if wait and not widgets and t in ("stream", "display_data", "execute_result", "error"):
+                wait = False
+                self.send({"id": rid, "clear": True})
             if t == "stream":
                 self._out(c.get("text", ""), "stderr" if c.get("name") == "stderr" else "stdout", rid)
             elif t in ("display_data", "update_display_data", "execute_result"):

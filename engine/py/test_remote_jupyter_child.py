@@ -664,6 +664,37 @@ def test_no_such_kernel():
         c.close()
 
 
+def test_clear_output_with_a_real_kernel():
+    # (a deferred clear before a display update waits for the next new output; a clear inside an ipywidgets Output
+    #  widget's capture leaves the cell's output, when ipywidgets is here)
+    k = kernel()
+
+    def seen(rid):
+        with k.cv:
+            return [("clear" if m.get("clear") else m["display"].get("text/plain")) for m in k.msgs
+                    if m.get("id") == rid and ("clear" in m or "display" in m)]
+
+    k.run("from IPython.display import clear_output, display\ndisplay('keep')\nh = display('before', display_id=True)\n"
+          "clear_output(wait=True)\nh.update('after')\ndisplay('last')")
+    assert seen("r%d" % k.n) == ["'keep'", "'before'", "'after'", "clear", "'last'"], seen("r%d" % k.n)
+    try:
+        import ipywidgets  # noqa: F401
+    except ImportError:
+        print("  (no ipywidgets: its Output widget's case not run)")
+        return
+    k.run("from ipywidgets import Output\ndisplay('keep')\nout = Output()\ndisplay(out)\nwith out:\n"
+          "    print('widget before', flush=True)\n    clear_output()\n    clear_output(wait=True)\n    print('widget after', flush=True)")
+    rid = "r%d" % k.n
+    with k.cv:
+        assert not any(m.get("clear") for m in k.msgs if m.get("id") == rid), k.msgs[-8:]
+    # (a Label with a synced msg_id trait set to the run's own is no Output widget: the cell's clear clears it)
+    k.run("from ipywidgets import Label\nfrom traitlets import Unicode\nclass TrackedLabel(Label):\n"
+          "    msg_id = Unicode().tag(sync=True)\nlabel = TrackedLabel(value='status')\n"
+          "label.msg_id = get_ipython().kernel.get_parent()['header']['msg_id']\n"
+          "display('before')\nclear_output()\ndisplay('after')")
+    assert seen("r%d" % k.n) == ["'before'", "clear", "'after'"], seen("r%d" % k.n)
+
+
 def check_take_jupyter():
     """--jupyter [KERNEL] taken out of the relay's arguments (no kernel needed: run even when skipped)."""
     from sagebrush.remote.relay import take_jupyter
@@ -683,9 +714,85 @@ def check_take_jupyter():
         raise AssertionError("taken: %r" % bad)
 
 
+def check_clear_output():
+    """A kernel's clear_output reaches the page as {id, clear}; with wait, just before the run's next output, and
+    not at all when none follows (#6201, #6214).  Its iopub replayed by a stub (no kernel needed: run even when
+    skipped)."""
+    from sagebrush.remote.jupyter_child import JupyterKernel
+
+    def drain(*iopub):
+        class KC:
+            def __init__(self):
+                self.q = [{"parent_header": {"msg_id": "m"}, "msg_type": t, "content": c} for t, c in iopub]
+                self.q.append({"parent_header": {"msg_id": "m"}, "msg_type": "status", "content": {"execution_state": "idle"}})
+
+            def get_iopub_msg(self, timeout=None):
+                return self.q.pop(0)
+
+            def get_shell_msg(self, timeout=None):
+                return {"parent_header": {"msg_id": "m"}, "content": {"status": "ok"}}
+
+        sent = []
+        k = JupyterKernel.__new__(JupyterKernel)
+        k.kc, k.send, k.marks, k._exited, k.outputs = KC(), sent.append, 0, lambda: None, set()
+        assert k._drain("m", "r1") == (False, None)
+        return [{x: v for x, v in m.items() if x != "id"} for m in sent]
+
+    before, after = ("display_data", {"data": {"text/plain": "'before'"}}), ("display_data", {"data": {"text/plain": "'after'"}})
+    # (Sage's display("before"); clear_output(wait=True); display("after"))
+    assert drain(before, ("clear_output", {"wait": True}), after) == [
+        {"display": {"text/plain": "'before'"}}, {"clear": True}, {"display": {"text/plain": "'after'"}}]
+    # (held through a second deferred clear, sent once, before printed text too)
+    assert drain(before, ("clear_output", {"wait": True}), ("clear_output", {"wait": True}), ("stream", {"name": "stdout", "text": "x\n"})) == [
+        {"display": {"text/plain": "'before'"}}, {"clear": True}, {"out": "x\n", "stream": "stdout"}]
+    # (nothing after it: the earlier output stays)
+    assert drain(before, ("clear_output", {"wait": True})) == [{"display": {"text/plain": "'before'"}}]
+    # (an immediate clear is sent at once)
+    assert drain(before, ("clear_output", {"wait": False}), after) == [
+        {"display": {"text/plain": "'before'"}}, {"clear": True}, {"display": {"text/plain": "'after'"}}]
+    assert drain(before, ("clear_output", {})) == [{"display": {"text/plain": "'before'"}}, {"clear": True}]
+    # (an update of an earlier display is no new output: the clear waits for the next one, as Jupyter's)
+    update = ("update_display_data", {"data": {"text/plain": "'after'"}, "transient": {"display_id": "d"}})
+    assert drain(before, ("clear_output", {"wait": True}), update) == [
+        {"display": {"text/plain": "'before'"}}, {"display": {"text/plain": "'after'"}}]
+    last = ("display_data", {"data": {"text/plain": "'last'"}})
+    assert drain(before, ("clear_output", {"wait": True}), update, last) == [
+        {"display": {"text/plain": "'before'"}}, {"display": {"text/plain": "'after'"}}, {"clear": True},
+        {"display": {"text/plain": "'last'"}}]
+
+    # (a clear inside an ipywidgets Output widget's capture is the widget's: the cell's output stays)
+    output = ("comm_open", {"comm_id": "w", "target_name": "jupyter.widget", "data": {"state": {"_model_name": "OutputModel"}}})
+
+    def capture(on):
+        return ("comm_msg", {"comm_id": "w", "data": {"method": "update", "state": {"msg_id": "m" if on else ""}, "buffer_paths": []}})
+    inside = ("stream", {"name": "stdout", "text": "inside\n"})
+    assert drain(output, before, capture(True), inside, ("clear_output", {"wait": False}), capture(False)) == [
+        {"display": {"text/plain": "'before'"}}, {"out": "inside\n", "stream": "stdout"}]
+    assert drain(output, before, capture(True), ("clear_output", {"wait": True}), inside, capture(False), after) == [
+        {"display": {"text/plain": "'before'"}}, {"out": "inside\n", "stream": "stdout"}, {"display": {"text/plain": "'after'"}}]
+    # (after the capture, the cell's own clears again; another run's capture or another state change is no capture)
+    assert drain(output, capture(True), capture(False), ("clear_output", {}), after) == [{"clear": True}, {"display": {"text/plain": "'after'"}}]
+    other = ("comm_msg", {"comm_id": "w", "data": {"method": "update", "state": {"msg_id": "another"}}})
+    value = ("comm_msg", {"comm_id": "s", "data": {"method": "update", "state": {"value": 3}}})
+    assert drain(other, value, ("clear_output", {}), after) == [{"clear": True}, {"display": {"text/plain": "'after'"}}]
+    # (another widget's synced msg_id trait is no capture: the cell's clears, immediate or deferred, still clear it
+    #  (#7673's review); nor is an Output widget's once closed)
+    label = ("comm_open", {"comm_id": "s", "target_name": "jupyter.widget", "data": {"state": {"_model_name": "LabelModel"}}})
+    tracked = ("comm_msg", {"comm_id": "s", "data": {"method": "update", "state": {"msg_id": "m"}}})
+    assert drain(label, tracked, before, ("clear_output", {}), after) == [
+        {"display": {"text/plain": "'before'"}}, {"clear": True}, {"display": {"text/plain": "'after'"}}]
+    assert drain(label, tracked, before, ("clear_output", {"wait": True}), inside) == [
+        {"display": {"text/plain": "'before'"}}, {"clear": True}, {"out": "inside\n", "stream": "stdout"}]
+    assert drain(capture(True), ("clear_output", {}), after) == [{"clear": True}, {"display": {"text/plain": "'after'"}}]
+    assert drain(output, ("comm_close", {"comm_id": "w"}), capture(True), ("clear_output", {}), after) == [
+        {"clear": True}, {"display": {"text/plain": "'after'"}}]
+
+
 if __name__ == "__main__":
     check_take_jupyter()
     print("ok take_jupyter")
+    check_clear_output()
+    print("ok clear_output")
     why = available()
     if why is not None:
         print("skipped: this Python can't start a python3 Jupyter kernel (%s)" % why)
