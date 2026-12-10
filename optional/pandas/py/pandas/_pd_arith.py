@@ -335,14 +335,14 @@ def _object_op(col, kind, rv, op, reflected, owner, masked=True):
         out = []
         # (with a scalar 1, the reflected ** leaves out every value, NaN throughout: pandas' "1 ** np.nan is 1"
         # mask for roperator.rpow; its one for pow tests the builtin pow, never the operator.pow it's given)
-        one = scalar and op == "pow" and reflected and _is_one(rv)
+        one = scalar and op == "pow" and reflected and _pd_is_one(rv)
         for (x, y), a, b in zip(pairs, left, rights):
             skip = one or is_missing(a) or (not scalar and is_missing(b))
             out.append(float("nan") if skip else f(x, y))
     return Column("object", out)
 
 
-def _is_one(v):
+def _pd_is_one(v):
     # (the scalar == 1, as pandas' np.where(y == 1, ...) asks it)
     try:
         return bool(v == 1)

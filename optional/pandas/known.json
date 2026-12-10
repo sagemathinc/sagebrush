@@ -342,6 +342,16 @@
       "reason": "matching columns by label needs unique labels; pandas lines repeated labels up by position within each label, which isn't in the subset; it raises before any work (a scalar, list-like or array works with repeated labels)"
     },
     {
+      "case": "frame-arith.object-block-rpow-one",
+      "message": "pandas.DataFrame.rpow of object columns with a scalar where the op fails in some (pandas masks the missing values of its whole object block) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas computes a scalar op on object columns block by block; where it raises a TypeError in some object column of a block and not in another, its retry masks every missing value of the whole 2-D block, and the reflected ** with a scalar 1 masks all of it (1 ** NaN is 1), so a column computed alone can differ; whether columns share a block is pandas' internal layout (one from the constructor, its own for a column assigned later), so it raises before any work in exactly those cases"
+    },
+    {
+      "case": "frame-arith.object-block-pow-zero",
+      "message": "pandas.DataFrame.pow of object columns with a scalar where the op fails in some (pandas masks the missing values of its whole object block) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas computes a scalar op on object columns block by block; where it raises a TypeError in some object column of a block and not in another, its retry masks every missing value of the whole 2-D block, and the reflected ** with a scalar 1 masks all of it (1 ** NaN is 1), so a column computed alone can differ; whether columns share a block is pandas' internal layout (one from the constructor, its own for a column assigned later), so it raises before any work in exactly those cases"
+    },
+    {
       "case": "frame-arith.level",
       "message": "pandas.DataFrame.add(level=) (a MultiIndex) is not in Sagebrush's pandas 0.x subset",
       "reason": "level= broadcasts across a MultiIndex level, which isn't in the subset; it raises before any work"

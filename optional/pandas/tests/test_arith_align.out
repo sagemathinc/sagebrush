@@ -2605,3 +2605,23 @@ Index([0], dtype='int64', name='r')
 [('a', ('object', [('nan', 'float'), ('1', 'int')])), ('b', ('object', [('1', 'int'), ('9', 'int')]))]
 == object-missing-frame-op-rpow-1
 [('a', ('object', [('nan', 'float'), ('nan', 'float')]))]
+== object-block-rpow-2
+[('a', ('object', [('nan', 'float'), ('4', 'int')])), ('b', ('object', [('2', 'int'), ('8', 'int')]))]
+== object-block-add
+[('a', ('object', [('nan', 'float'), ('3', 'int')])), ('b', ('object', [('2', 'int'), ('4', 'int')]))]
+== object-block-radd
+[('a', ('object', [('nan', 'float'), ('3', 'int')])), ('b', ('object', [('2', 'int'), ('4', 'int')]))]
+== object-block-add-nan
+[('a', ('object', [('nan', 'float'), ('3', 'int')])), ('b', ('object', [('nan', 'float'), ('4', 'int')]))]
+== object-block-rpow-1-both-missing
+[('a', ('object', [('nan', 'float'), ('nan', 'float')])), ('b', ('object', [('nan', 'float'), ('nan', 'float')]))]
+== object-block-rpow-1-str
+[('a', ('object', [('nan', 'float'), ('nan', 'float')])), ('b', ('object', [('nan', 'float'), ('nan', 'float')]))]
+== object-block-rpow-1-fill
+[('a', ('object', [('1', 'int'), ('1', 'int')])), ('b', ('object', [('1', 'int'), ('1', 'int')]))]
+== object-block-rpow-1-numeric
+[('a', ('object', [('nan', 'float'), ('nan', 'float')])), ('b', ('int64', [('np.int64(1)', 'int64'), ('np.int64(1)', 'int64')]))]
+== object-block-rpow-1-no-missing
+[('a', ('object', [('1', 'int'), ('1', 'int')])), ('b', ('object', [('1', 'int'), ('1', 'int')]))]
+== object-block-pow-0-numeric
+[('a', ('object', [('nan', 'float'), ('1', 'int')])), ('b', ('float64', [('np.float64(1.0)', 'float64'), ('np.float64(1.0)', 'float64')]))]

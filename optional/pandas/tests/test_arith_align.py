@@ -435,3 +435,18 @@ for name, f in [("rpow-1", lambda: ob.rpow(1)),
                 ("frame-pow-2", lambda: D({"a": [None, 1], "b": [1, 3]}, dtype=object) ** 2),
                 ("frame-op-rpow-1", lambda: 1 ** D({"a": [None, 2]}, dtype=object))]:
     e("object-missing-" + name, f)
+
+# a frame's object columns with a scalar: where the op fails in every object column, or in none, or in one beside
+# numeric columns (blocks of their own), each column is what pandas gives; the cases where pandas' one object block
+# would mask another column's values are refused (test_unsupported)
+for name, f in [("rpow-2", lambda: D({"a": [None, 2], "b": [1, 3]}, dtype=object).rpow(2)),
+                ("add", lambda: D({"a": [None, 2], "b": [1, 3]}, dtype=object) + 1),
+                ("radd", lambda: 1 + D({"a": [None, 2], "b": [1, 3]}, dtype=object)),
+                ("add-nan", lambda: D({"a": [None, 2], "b": [np.nan, 3]}, dtype=object) + 1),
+                ("rpow-1-both-missing", lambda: D({"a": [None, 2], "b": [None, 3]}, dtype=object).rpow(1)),
+                ("rpow-1-str", lambda: D({"a": [None, 2], "b": ["x", "y"]}, dtype=object).rpow(1)),
+                ("rpow-1-fill", lambda: D({"a": [None, 2], "b": [1, 3]}, dtype=object).rpow(1, fill_value=0)),
+                ("rpow-1-numeric", lambda: D({"a": S([None, 2], dtype=object), "b": [1, 3]}).rpow(1)),
+                ("rpow-1-no-missing", lambda: D({"a": [1, 2], "b": [1, 3]}, dtype=object).rpow(1)),
+                ("pow-0-numeric", lambda: D({"a": S([None, 2], dtype=object), "b": [np.nan, 3.0]}) ** 0)]:
+    e("object-block-" + name, f)
