@@ -58,6 +58,12 @@ def context(e, name, obj):
     return e
 
 
+def plain_miss(obj, name):
+    """the builtin AttributeError of a miss of obj's (a private name, or a user's subclass), naming obj's own class
+    (a subclass's, not the pandas base's), with its name and obj, as CPython's"""
+    return context(_BuiltinAttributeError("'%s' object has no attribute '%s'" % (type(obj).__name__, name)), name, obj)
+
+
 class Hook:
     """__sagebrush_missing__ for pandas' module or class `what`: called with a public name it lacks, the hint"""
     __slots__ = ("what",)

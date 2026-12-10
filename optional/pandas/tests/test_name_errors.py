@@ -122,6 +122,22 @@ class ReviewRange(pd.RangeIndex, metaclass=_ReviewMeta):
 
 case("subclass.metaclass-name", lambda: (lambda e: (type(e).__name__, str(e), e.name))(raised(ReviewRange(0, 3), "no_such_name")))
 
+
+# (#4559: a user's DataFrame or Series subclass, and a subclass of one, public, private and dunder misses: the plain
+# message names the subclass, not the pandas base, as pandas')
+class MySeries(pd.Series):
+    pass
+
+
+class MyFrame2(MyFrame):
+    pass
+
+
+case("subclass.message", lambda: [(type(e) is builtins.AttributeError, str(e), e.name)
+                                  for o in (MyFrame({"a": [1]}), MyFrame(), MySeries([1]), MySeries([]), MyFrame2())
+                                  for e in (raised(o, n) for n in ("no_such_name", "_no_such_name", "__no_such_name__"))])
+
+
 # (a private name of the module or an object: exactly the builtin AttributeError, name and obj out of the instance
 # dict, pickled as pandas' with name kept and obj not (a Series or ndarray obj would not unpickle), as pandas 3.1.1's)
 def private_row(o):
