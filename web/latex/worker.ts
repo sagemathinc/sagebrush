@@ -46,7 +46,7 @@ self.onmessage = async (e: MessageEvent) => {
     const text = String(m.text ?? "");
     // (the inputs with a .bib's .bbl made for the keys the render cites, inputs.ts renderInputs: a \cite inside a macro gets
     //  its entry, as LaTeX's second run; their version with the .bbl's hash, inputsVersion)
-    const optsOf = (x: ReturnType<typeof engineInputs> | null) => x ? { inputs: { files: x.files, resolve: x.resolve, jobname: x.jobname, version: inputsVersion(x, inputs!.version) } } : {};
+    const optsOf = (x: ReturnType<typeof engineInputs> | null) => x ? { inputs: { files: x.files, resolve: x.resolve, jobname: x.jobname, madeBbl: x.bbl !== undefined, version: inputsVersion(x, inputs!.version) } } : {};
     let opts = {} as ReturnType<typeof optsOf>, r: any;
     if (inputs) {
       const got = renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = eng!.update(text, { cold: !!m.cold, ...o }); opts = o; return res; });

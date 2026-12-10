@@ -64,7 +64,7 @@ export function installPythontex(m) {
 export class Engine {
   constructor(opts = {}) { this.opts = opts; this.prev = null; this.text = null; this.epoch = 0; this.inputs = null; this.inputsKey = ""; }
   // sage: SageTeX S1's item states from the page's executor ({states}); kept until the next one is given
-  // inputs: the files \input and \include read ({files: Map key -> text, resolve(name) -> {key} | {why}, jobname}, the host's:
+  // inputs: the files \input and \include read ({files: Map key -> text, resolve(name) -> {key} | {why}, jobname, madeBbl}, the host's:
   // the page's from the workspace, the CLI's from its folder); kept until the next is given; when they change, the
   // document is expanded again from the start (an included file's macros apply everywhere after it)
   update(text, { cold = false, sage, inputs } = {}) {
@@ -100,7 +100,9 @@ export class Engine {
       if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
       events.push(e);
     }
-    let out = render(events, res.intern, this.opts), outcome = res.outcome;
+    // (inputs.madeBbl: their .bbl is one the preview made, inputs.ts engineInputs; render.mjs bibEntry)
+    const ropts = this.inputs?.madeBbl ? Object.assign({}, this.opts, { madeBbl: true }) : this.opts;
+    let out = render(events, res.intern, ropts), outcome = res.outcome;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)
     const tk = this.inputsKey + "\u0000" + text;
@@ -110,7 +112,7 @@ export class Engine {
     this.rp = rp && Object.assign(rp, { tk });
     if (rp) {
       const S = out;
-      out = render(rp.ev, rp.res.intern, Object.assign({}, this.opts, { sage: { states: rp.states } }));
+      out = render(rp.ev, rp.res.intern, Object.assign({}, ropts, { sage: { states: rp.states } }));
       out.sageItems = S.sageItems; out.sageStates = S.sageStates;
       if (rp.res.outcome !== "ok") outcome = rp.res.outcome;
       for (const e of rp.ev) if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);

@@ -1357,7 +1357,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const TIE = "@book{a, author={Same Author}, title={Same}, publisher={P}, year=2000, note={A}}\n@book{b, author={Same Author}, title={Same}, publisher={P}, year=2000, note={B}}\n";
   const KT = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: TIE }]]);
   const liveK = (known, main) => renderInputs((cited) => engineInputs("/ex/paper.tex", known, false, main, B.bblFor, cited),
-    (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } })).r;
+    (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, madeBbl: ei.bbl !== undefined, version: inputsVersion(ei, 1) } })).r;
   const tie = plain(liveK(KT, doc("First \\cite{b}, then \\latercite.", "\\newcommand{\\latercite}{\\cite{a}}\n")).chunks.join(""));
   check("bib-tie-keeps-cite-order", /First \[1\], then \[2\]\./.test(tie) && /\[1\][^\[]*B\./.test(tie) && /\[2\][^\[]*A\./.test(tie), tie.slice(0, 400));
   const CRX = "@inproceedings{c1, author={Ann Tan}, title={One}, crossref={proc}, pages={1--2}}\n@inproceedings{c2, author={Bo Tan}, title={Two}, crossref={proc}, pages={3--4}}\n@proceedings{Proc, editor={Eve Tan}, title={The Proceedings}, year=2001, publisher={P}}\n";
@@ -1390,6 +1390,19 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const over = liveK(new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: EL }]]), doc("Early \\cite{Early}. \\nocite{" + ks(CITE_KEYS) + "}"));
   const overT = plain(over.chunks.join(""));
   check("bib-cite-keys-over-keeps-spelling", /Early \[\d+\]\./.test(overT) && over.problems.some((p) => p.kind === "cites"), overT.slice(0, 200));
+  // (#3608: a key cited only past the bound, through a macro, spelled Late for the .bib's late: the made .bbl lists the entry
+  //  under the .bib's spelling, and the \cite still finds it, as BibTeX writes the spelling cited (Late [n]); as below the
+  //  bound, only the first spelling a \cite gives resolves, another is [?] (Late's before late, and late's before Late);
+  //  under natbib's numbers too; a .bbl beside the .tex (BibTeX's, here one with late) is matched exactly, Late [?])
+  const ELK = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: EL }]]), MC = "\\newcommand{\\mycite}[1]{\\cite{#1}}\n";
+  const lateT = (body, pre = "", known = ELK, live = liveK) => { const r = live(known, doc("\\nocite{" + ks(CITE_KEYS) + "}" + body, pre + MC)); return { t: plain(r.chunks.join("")), cites: r.problems.some((p) => p.kind === "cites") }; };
+  const late1 = lateT("Late \\mycite{Late}."), late2 = lateT("A \\mycite{Late}. B \\mycite{late}."), late3 = lateT("A \\mycite{late}. B \\cite{Late}. C \\cite{LATE}.");
+  const lateN = lateT("A \\mycite{Late}. B \\citet{Late}. C \\citep{late}.", "\\usepackage[numbers]{natbib}\n");
+  check("bib-cite-keys-over-case-of-bib", /Late \[\d+\]\./.test(late1.t) && /Lu Late/.test(late1.t) && late1.cites
+    && /A \[\d+\]\. B \[\?\]\./.test(late2.t) && /A \[\d+\]\. B \[\?\]\. C \[\?\]\./.test(late3.t) && /A \[(\d+)\]\. B \[\1\]\. C \[\?\]\./.test(lateN.t), [late1, late2, late3, lateN].map((x) => x.t.slice(0, 120)));
+  const BBL_LATE = "\\begin{thebibliography}{1}\n\\bibitem{late}\nLu Late.\n\\end{thebibliography}\n";
+  const hostLate = lateT("Late \\mycite{Late}.", "", new Map([["/ex/paper.bbl", { text: BBL_LATE }], ["/ex/refs.bib", { text: EL }]]));
+  check("bib-cite-keys-over-host-bbl-exact", /Late \[\?\]\./.test(hostLate.t) && /Lu Late/.test(hostLate.t), hostLate.t.slice(0, 200));
   const noisy = new Engine().update(doc("\\unknowncmd ".repeat(500) + "\\nocite{" + ks(CITE_KEYS + 1) + "}"), { cold: true });
   check("bib-cite-keys-said-past-500-problems", noisy.problems.length > 500 && noisy.problems.some((p) => p.kind === "cites"), noisy.problems.length);
   // (unclosed fields: each "{"'s "}" found once, so 20,000 malformed entries read in one pass, the valid one after them
