@@ -96,3 +96,44 @@ test("rcParams['legend.title_fontsize'] as matplotlib's validator keeps it (a na
     "inf None True True\ninf T True True\nnan None True True\nnan T True True\n1e+304 None True True\n1e+304 T True True\n" +
     "20.0\nValueError\nAfter 13.0\n");
 });
+
+test("legend(prop=FontProperties(size=...)) and title_fontproperties=, set_title(prop=...) with a FontProperties (#5087, #7045): its size as it was when the legend was made, FontProperties() at rcParams['font.size'] as it was made, never legend.fontsize; FontProperties' size as matplotlib's", () => {
+  // (the expected lines are what CPython 3.14.10's Matplotlib 3.11.1 prints for the same program)
+  const out = run("import matplotlib.pyplot as plt\nfrom matplotlib.font_manager import FontProperties as FP\ndef t(name, **k):\n    plt.plot([1,2], label='a')\n    try:\n        L = plt.legend(**k)\n        print(name, [x.get_fontsize() for x in L.get_texts()], L.get_title().get_fontsize())\n    except Exception as e: print(name, type(e).__name__, e)\n    plt.close('all')\nt('fp14', prop=FP(size=14))\nt('fplarge', prop=FP(size='large'))\nt('fpnone', prop=FP())\nt('fp+fontsize', prop=FP(size=14), fontsize=8)\nt('fpnone+fontsize', prop=FP(), fontsize=8)\nt('title fp', title='T', title_fontproperties=FP(size=20))\nt('title fpnone', title='T', title_fontproperties=FP())\nt('title_fontsize and fp', title='T', title_fontsize=3, title_fontproperties=FP(size=20))\nplt.rcParams['legend.fontsize'] = 'x-small'; plt.rcParams['legend.title_fontsize'] = 16\nt('rc fpnone', prop=FP(), title='T', title_fontproperties=FP())\nt('rc dict', prop={}, title='T', title_fontproperties={})\nplt.rcParams['legend.fontsize'] = 'medium'; plt.rcParams['legend.title_fontsize'] = None\nf = FP(size=14)\nprint(f.get_size(), f.get_size_in_points(), repr(FP(size='large').get_size()))\nfor s in (0, -3, 'huge', None, '8', 12.5, float('nan')):\n    try: print(repr(s), FP(size=s).get_size())\n    except Exception as e: print(repr(s), type(e).__name__, e)\nplt.rcParams['font.size'] = 20; f = FP(size='large'); plt.rcParams['font.size']=10; print('frozen', f.get_size(), FP().get_size())\ng = f.copy(); g.set_size(5); print(f.get_size(), g.get_size(), f == FP(size=12), f==f.copy(), hash(f)==hash(f.copy()))\nfig, ax = plt.subplots(); ax.plot([1],label='a'); L = ax.legend(title='x'); L.set_title('y', prop=FP(size=9)); print('set_title', L.get_title().get_fontsize())\nL.set_title('z', prop=FP()); print('set_title none', L.get_title().get_fontsize())\np = FP(size=7); L = ax.legend(prop=p); p.set_size(30); print('after mutate', L.get_texts()[0].get_fontsize())\nprint('fig', fig.legend(prop=FP(size=11)).get_texts()[0].get_fontsize(), plt.figlegend(prop=FP(size='small')).get_texts()[0].get_fontsize())\nplt.close('all')");
+  assert.equal(out,
+    "fp14 [14.0] 10.0\n" +
+    "fplarge [12.0] 10.0\n" +
+    "fpnone [10.0] 10.0\n" +
+    "fp+fontsize [14.0] 10.0\n" +
+    "fpnone+fontsize [10.0] 10.0\n" +
+    "title fp [10.0] 20.0\n" +
+    "title fpnone [10.0] 10.0\n" +
+    "title_fontsize and fp ValueError title_fontsize and title_fontproperties can't be specified at the same time. Only use one of them. \n" +
+    "rc fpnone [10.0] 10.0\n" +
+    "rc dict [6.9399999999999995] 16.0\n" +
+    "14.0 14.0 12.0\n" +
+    "0 1.0\n" +
+    "-3 1.0\n" +
+    "'huge' ValueError Size is invalid. Valid font size are xx-small, x-small, small, medium, large, x-large, xx-large, larger, smaller, None\n" +
+    "None 10.0\n" +
+    "'8' 8.0\n" +
+    "12.5 12.5\n" +
+    "nan nan\n" +
+    "frozen 24.0 10.0\n" +
+    "24.0 5.0 False True True\n" +
+    "set_title 9.0\n" +
+    "set_title none 10.0\n" +
+    "after mutate 7.0\n" +
+    "fig 11.0 8.33\n");
+});
+
+test("FontProperties' other properties are refused rather than drawn without them (#5087), as a legend's prop given as a font pattern string is", () => {
+  const out = run("import matplotlib.pyplot as plt\nfrom matplotlib.font_manager import FontProperties as FP\nfor f in (lambda: FP(weight='bold'), lambda: FP('serif'), lambda: FP(size=3).set_weight('bold')):\n    try: f()\n    except Exception as e: print(type(e).__name__, e)\nplt.plot([1, 2], label='a')\nfor k in ({'prop': 'serif'}, {'title': 'T', 'title_fontproperties': 'serif'}):\n    try: plt.legend(**k)\n    except Exception as e: print(type(e).__name__, e)\nprint([t.get_text() for t in plt.legend(prop=FP(size=9)).get_texts()])");
+  assert.equal(out,
+    "NotImplementedError FontProperties(weight=...) is not supported by sagebrush's matplotlib: only size=\n" +
+    "NotImplementedError FontProperties(family=...) is not supported by sagebrush's matplotlib: only size=\n" +
+    "NotImplementedError FontProperties.set_weight is not supported by sagebrush's matplotlib: only the size\n" +
+    "NotImplementedError legend(): prop not supported by sagebrush's matplotlib\n" +
+    "NotImplementedError a legend title's font properties other than a dict or FontProperties are not in Sagebrush yet\n" +
+    "['a']\n");
+});

@@ -17,12 +17,17 @@ from matplotlib.text import Text
 
 
 def _title_size(prop, default):
-    """The title's size in points from font properties prop (a dict; only
-    its 'size' is in Sagebrush), default (a size, or None for
-    rcParams["font.size"]) where prop has none."""
+    """The title's size in points from font properties prop (a dict, only
+    its 'size' in Sagebrush, or a FontProperties: its size), default (a size,
+    or None for rcParams["font.size"]) where a dict has none."""
     from matplotlib.text import _font_size
+    from matplotlib.font_manager import FontProperties
+    if isinstance(prop, FontProperties):
+        # (its own size, rcParams["font.size"] as it was made when none was given, never default: as matplotlib's)
+        return prop.get_size()
     if not isinstance(prop, dict):
-        raise NotImplementedError("a legend title's font properties other than a dict are not in Sagebrush yet")
+        raise NotImplementedError("a legend title's font properties other than a dict or FontProperties are not in "
+                                  "Sagebrush yet")
     if set(prop) - {"size"}:
         # (font properties other than the size: refused, rather than drawn without them)
         raise NotImplementedError("a legend title's font properties %s are not in Sagebrush yet"
@@ -65,9 +70,9 @@ class Legend:
         return self._title_text
 
     def set_title(self, title, prop=None):
-        """Set the title ('' or None for none); prop, a dict of its font
-        properties ({'size': ...}: points or a named size; a prop without one
-        the default size, as matplotlib's FontProperties)."""
+        """Set the title ('' or None for none); prop, its font properties: a
+        dict ({'size': ...}: points or a named size; a prop without one the
+        default size, as matplotlib's FontProperties) or a FontProperties."""
         # (the title set before prop is read: a prop refused leaves the new title at the size it had, as matplotlib's)
         self._title = None if title is None or title == "" else str(title)
         if prop is not None:
