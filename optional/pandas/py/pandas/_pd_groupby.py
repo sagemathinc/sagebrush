@@ -1,6 +1,6 @@
 """groupby with one key (a column, a Series or a list of labels, or the
-index with level=0): size, count, sum, mean, min, max, std, var, median
-and agg, as pandas 3.1.0 computes them, ported from pandas/_libs/groupby.pyx (BSD-3-Clause,
+index with level=0): size, count, sum, mean, min, max, std, var, median,
+agg and rank (see _pd_rank), as pandas 3.1.0 computes them, ported from pandas/_libs/groupby.pyx (BSD-3-Clause,
 see _pd_license.py and NOTICE.md):
 
 - groups are the key's distinct values, sorted (sort=True) or in order of
@@ -410,6 +410,17 @@ class _GroupBy(object):
             return func
         raise _unsupported("%s.agg of a %s" % (self._pd_kind, type(func).__name__))
 
+    def rank(self, method="average", ascending=True, na_option="keep", pct=False):
+        """Each value's rank within its group, float64, in the object's own
+        rows and labels (pandas' group_rank; see _pd_rank); NaN where the
+        key was dropped."""
+        from . import _pd_rank as RK
+        RK.check_na_option(na_option)
+        return self._pd_rank(method, ascending, na_option, pct)
+
+    # (pandas defines it on GroupBy: an unexpected keyword's TypeError names GroupBy.rank())
+    rank.__qualname__ = "GroupBy.rank"
+
     def __getattr__(self, name):
         if not name.startswith("_"):
             if name in self._pd_names():
@@ -478,6 +489,13 @@ class SeriesGroupBy(_GroupBy):
     def median(self, numeric_only=False, skipna=True):
         """Each group's median (the middle value, or the mean of the two middle ones)."""
         return self._pd_spread("median", 1, skipna, None, None)
+
+    def _pd_rank(self, method, ascending, na_option, pct):
+        from ._pd_series import Series
+        from . import _pd_rank as RK
+        s = self._pd_obj
+        col = RK.rank_groups(s._pd_col, self._pd_groups, method, ascending, na_option, pct, "SeriesGroupBy.rank")
+        return Series._pd_new(col, s._pd_index.copy(), s.name)
 
     def sum(self, numeric_only=False, min_count=0, **kwargs):
         if kwargs:
@@ -624,6 +642,16 @@ class DataFrameGroupBy(_GroupBy):
     def median(self, numeric_only=False, skipna=True):
         """Each group's median per column."""
         return self._pd_spread("median", 1, skipna, numeric_only, None, None)
+
+    def _pd_rank(self, method, ascending, na_option, pct):
+        # (the key column left out)
+        from ._pd_frame import DataFrame
+        from . import _pd_rank as RK
+        f = self._pd_obj
+        js = list(self._pd_cols)
+        cols = [RK.rank_groups(f._pd_cols[j], self._pd_groups, method, ascending, na_option, pct, "DataFrameGroupBy.rank")
+                for j in js]
+        return DataFrame._pd_new(cols, f.columns._pd_take(js), f.index.copy())
 
     def sum(self, numeric_only=False, min_count=0, **kwargs):
         if kwargs:

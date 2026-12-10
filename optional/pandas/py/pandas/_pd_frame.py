@@ -1023,6 +1023,27 @@ class DataFrame(object):
         cols = [Column("float64", np.array([out[i][j] for i in range(len(js))], dtype=np.float64)) for j in range(len(js))]
         return DataFrame._pd_new(cols, labels, labels.copy())
 
+    def rank(self, axis=0, method="average", numeric_only=False, na_option="keep", ascending=True, pct=False):
+        """Each column's ranks (axis 0) or each row's (axis 1), float64, as
+        pandas' rank_2d ranks the frame's values (see _pd_rank)."""
+        from . import _pd_rank as RK
+        if axis in (0, "index", "rows"):
+            axis = 0
+        elif axis in (1, "columns"):
+            axis = 1
+        else:
+            raise ValueError("No axis named %s for object type DataFrame" % (axis,))
+        RK.check_na_option(na_option)
+        if CB.truth(numeric_only):
+            # (pandas' _get_numeric_data: the integer, float and bool columns)
+            js = [j for j, c in enumerate(self._pd_cols) if RK.is_numeric(c)]
+            labels = self._pd_columns._pd_take(js)
+        else:
+            js = list(range(len(self._pd_cols)))
+            labels = self._pd_columns.copy()
+        cols = RK.rank_frame([self._pd_cols[j] for j in js], axis, method, ascending, na_option, pct, "DataFrame.rank")
+        return DataFrame._pd_new(cols, labels, self._pd_index.copy())
+
     def groupby(self, by=None, level=None, *, as_index=True, sort=True, group_keys=True, observed=True, dropna=True):
         """The frame grouped by one key (a column label, a Series of the same
         labels, a list of keys, or the index); see _pd_groupby."""

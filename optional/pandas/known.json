@@ -147,11 +147,6 @@
       "reason": "pandas.DataFrame.cov is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
-      "case": "name.DataFrame.rank",
-      "message": "pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas.DataFrame.rank is outside M1's frozen support table (plan r7 C4); it raises before any work"
-    },
-    {
       "case": "name.DataFrame.query",
       "message": "pandas.DataFrame.query is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas.DataFrame.query is outside M1's frozen support table (plan r7 C4); it raises before any work"
@@ -210,11 +205,6 @@
       "case": "name.Series.mode",
       "message": "pandas.Series.mode is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas.Series.mode is outside M1's frozen support table (plan r7 C4); it raises before any work"
-    },
-    {
-      "case": "name.Series.rank",
-      "message": "pandas.Series.rank is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas.Series.rank is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
       "case": "name.Series.map",
@@ -380,6 +370,21 @@
       "case": "category.describe",
       "message": "pandas: this operation on a category column is not in Sagebrush's pandas 0.x subset",
       "reason": "describe of a category isn't in the subset yet; it raises before any work"
+    },
+    {
+      "case": "category.rank",
+      "message": "pandas: Series.rank of a category column is not in Sagebrush's pandas 0.x subset",
+      "reason": "rank of a category ranks by its categories' order (pandas' Categorical._rank), which isn't in the subset yet; a category column's values aren't readable as an array, so it raises before any work"
+    },
+    {
+      "case": "category.frame-rank",
+      "message": "pandas: DataFrame.rank of a category column is not in Sagebrush's pandas 0.x subset",
+      "reason": "rank of a category ranks by its categories' order (pandas' Categorical._rank), which isn't in the subset yet; a category column's values aren't readable as an array, so it raises before any work"
+    },
+    {
+      "case": "category.groupby-rank",
+      "message": "pandas: DataFrameGroupBy.rank of a category column is not in Sagebrush's pandas 0.x subset",
+      "reason": "rank of a category ranks by its categories' order (pandas' Categorical._rank), which isn't in the subset yet; a category column's values aren't readable as an array, so it raises before any work"
     },
     {
       "case": "category.order-comparison-ordered",

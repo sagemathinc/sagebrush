@@ -1,0 +1,68 @@
+# Series.value_counts' flags and an object column's buckets, as pandas 3.1's value_counts_internal reads them:
+# normalize's, dropna's and sort's truth (an Index's, a Series' or an array's ambiguous one raising even when no value
+# is missing), ascending as Series.sort_values checks it (a list-like of exactly one flag); and the values of an
+# object column counted as pandas' hashtable counts them, so a float and an equal np.float32 (NumPy 2's comparison)
+# share a bucket only where one's probe passes the other.
+import numpy as np
+import pandas as pd
+from _cases import case
+
+
+def pairs(r):
+    return [(repr(k), type(k).__name__, v) for k, v in zip(r.index.tolist(), r.tolist())], r.name, r.index.name
+
+
+s = pd.Series([2, 2, 1], name="n")
+case("asc-list-false", lambda: pairs(s.value_counts(ascending=[False])))
+case("asc-list-true", lambda: pairs(s.value_counts(ascending=[True])))
+case("asc-tuple-false", lambda: pairs(s.value_counts(ascending=(False,))))
+case("asc-array-true", lambda: pairs(s.value_counts(ascending=np.array([True]))))
+case("asc-index-true", lambda: pairs(s.value_counts(ascending=pd.Index([True]))))
+case("asc-dict", lambda: pairs(s.value_counts(ascending={0: True})))
+case("asc-empty", lambda: s.value_counts(ascending=[]))
+case("asc-two", lambda: s.value_counts(ascending=[True, False]))
+case("asc-array-two", lambda: s.value_counts(ascending=np.array([True, False])))
+case("asc-empty-unsorted", lambda: pairs(s.value_counts(ascending=[], sort=False)))
+case("asc-list-str", lambda: s.value_counts(ascending=["x"]))
+case("asc-str", lambda: s.value_counts(ascending="x"))
+case("asc-none", lambda: s.value_counts(ascending=None))
+case("asc-float", lambda: s.value_counts(ascending=1.0))
+case("asc-np-int", lambda: s.value_counts(ascending=np.int64(1)))
+case("asc-0d", lambda: s.value_counts(ascending=np.array(True)))
+case("asc-int-2", lambda: pairs(s.value_counts(ascending=2)))
+case("asc-np-bool", lambda: pairs(s.value_counts(ascending=np.bool_(True))))
+case("asc-list-empty-list", lambda: pairs(s.value_counts(ascending=[[]])))
+case("asc-set", lambda: s.value_counts(ascending={True}))
+case("asc-str-sorted-off", lambda: pairs(s.value_counts(ascending="x", sort=False)))
+
+A = np.array([False, True])
+for nm, t in [("int", pd.Series([1])), ("float", pd.Series([1.0, np.nan])), ("str", pd.Series(["a"])),
+              ("object", pd.Series([1, "a"], dtype=object)), ("bool", pd.Series([True]))]:
+    case(nm + ".dropna-array", lambda t=t: t.value_counts(dropna=A))
+    case(nm + ".dropna-index", lambda t=t: t.value_counts(dropna=pd.Index([False])))
+    case(nm + ".normalize-index", lambda t=t: t.value_counts(normalize=pd.Index([False])))
+    case(nm + ".sort-index", lambda t=t: t.value_counts(sort=pd.Index([False])))
+    case(nm + ".sort-series", lambda t=t: t.value_counts(sort=pd.Series([False])))
+    case(nm + ".sort-array-asc-bad", lambda t=t: t.value_counts(sort=A, ascending="x"))
+    case(nm + ".normalize-str", lambda t=t: t.value_counts(normalize="x"))
+    case(nm + ".normalize-none", lambda t=t: t.value_counts(normalize=None))
+    case(nm + ".dropna-none", lambda t=t: t.value_counts(dropna=None))
+case("range-index-normalize", lambda: pd.Series([1]).value_counts(normalize=pd.RangeIndex(1)))
+
+f32 = np.float32
+case("f32-normalize", lambda: pairs(pd.Series([0.01, f32(0.01)], dtype=object).value_counts(normalize=True)))
+case("f32-first", lambda: pairs(pd.Series([f32(0.01), 0.01], dtype=object).value_counts()))
+case("f32-apart", lambda: pairs(pd.Series([0.1, f32(0.1)], dtype=object).value_counts()))
+case("f32-half", lambda: pairs(pd.Series([0.5, f32(0.5), 0.5], dtype=object).value_counts()))
+case("f32-with-str", lambda: pairs(pd.Series([0.01, f32(0.01), "a", 0.01], dtype=object).value_counts()))
+case("f32-ints", lambda: pairs(pd.Series([1, 1.0, True, f32(1), np.int64(1)], dtype=object).value_counts()))
+case("f32-missing", lambda: pairs(pd.Series([0.01, None, f32(0.01), np.nan], dtype=object).value_counts()))
+case("f32-many", lambda: pairs(pd.Series([x * 0.1 for x in range(30)] + [f32(x * 0.1) for x in range(30)],
+                                         dtype=object).value_counts(sort=False)))
+case("f32-only", lambda: pairs(pd.Series([f32(0.1), f32(0.1), f32(0.2)], dtype=object).value_counts()))
+case("tuples", lambda: pairs(pd.Series([(1, 0.01), (1, f32(0.01)), (1, 0.01)], dtype=object).value_counts()))
+case("np-ints", lambda: pairs(pd.Series([np.int64(3), 3, np.int32(3), 3.0], dtype=object).value_counts()))
+# (the table's growth puts 2.3 on np.float32(2.3)'s probe only after kh_get missed it: pandas resets that bucket,
+# keeps both keys, and fails building its result)
+case("f32-growth-error", lambda: pd.Series([0.6, 0.8, 2.3, f32(2.3)], dtype=object).value_counts())
+case("f32-growth-dropped", lambda: pairs(pd.Series([0.6, 0.8, 2.3, None, f32(2.3)], dtype=object).value_counts()))

@@ -9,7 +9,8 @@ from ._pd_dtypes import INTS, FLOATS
 from ._pd_datetime import DT, NAT_INT
 from . import _pd_indexing as X
 
-__all__ = ["join_dtype", "join_columns", "join_indexes", "join_labels", "keep_positions", "kept_index", "count_values"]
+__all__ = ["join_dtype", "join_columns", "join_indexes", "join_labels", "keep_positions", "kept_index", "count_values",
+           "truth", "is_list_like", "validate_ascending"]
 
 
 def join_dtype(dtypes, gap):
@@ -191,11 +192,59 @@ def kept_index(index, positions):
     return index._pd_take(positions)
 
 
+def truth(v):
+    """v's truth as pandas' `if v:` (or a Cython bint argument) reads it: an
+    Index's is ambiguous (pandas' Index.__bool__), a Series' and an array's
+    of more than one value raise their own errors."""
+    from ._pd_index import Index
+    if isinstance(v, Index):
+        raise ValueError("The truth value of a %s is ambiguous. Use a.empty, a.item(), a.any() or a.all()."
+                         % type(v).__name__)
+    return bool(v)
+
+
+def is_list_like(v):
+    """pandas' is_list_like: iterable, not a str, bytes or class, not a 0-d
+    array."""
+    if isinstance(v, np.ndarray):
+        return v.ndim != 0
+    if isinstance(v, list):
+        return True
+    if isinstance(v, (str, bytes, type)):
+        return False
+    try:
+        iter(v)
+    except TypeError:
+        return False
+    return True
+
+
+def _bool_kwarg(v, name):
+    # (pandas' validate_bool_kwarg(v, name, none_allowed=False, int_allowed=True): a bool or a Python int)
+    if isinstance(v, (bool, np.bool_)) or (isinstance(v, int) and not isinstance(v, np.generic)):
+        return v
+    raise ValueError('For argument "%s" expected type bool, received type %s.' % (name, type(v).__name__))
+
+
+def validate_ascending(ascending):
+    """pandas' validate_ascending: a flag, or each item of a Sequence (a
+    list, tuple, range or str: their list)."""
+    from collections.abc import Sequence
+    if not isinstance(ascending, Sequence):
+        return _bool_kwarg(ascending, "ascending")
+    return [_bool_kwarg(a, "ascending") for a in ascending]
+
+
 def count_values(col, dropna):
     """Each distinct value's first position and count, in order of first
-    appearance; the missing values counted as one (where dropna is False)."""
+    appearance; the missing values counted as one (where dropna is False).
+    An object column holding values whose equality doesn't follow their
+    hashes (a float32 equal to a float under NumPy 2's rules, say) counts
+    them as pandas' hashtable does (_khash_buckets)."""
     raw = col._pd_values if col.is_list else col._pd_values.tolist()
     missing = col.isna().tolist()
+    if col.dtype == "object" and not all(m or type(v) in _HASH_EQ_TYPES for v, m in zip(raw, missing)):
+        return _khash_buckets(raw, missing, dropna)
     first, counts, slot = [], [], {}
     na_slot = None
     for i, (v, m) in enumerate(zip(raw, missing)):
@@ -214,4 +263,193 @@ def count_values(col, dropna):
             first.append(i)
             counts.append(0)
         counts[k] += 1
+    return first, counts
+
+
+# (types whose equal values, among themselves, always have equal hashes: a dict counts them as pandas' hashtable
+# does)
+_HASH_EQ_TYPES = (str, int, bool, float)
+_M32 = 0xFFFFFFFF
+
+
+def _murmur2_32to32(k):
+    # (pandas' khash.h murmur2_32to32: the probe step's hash)
+    m = 0x5BD1E995
+    h = 0xC70F6907 ^ 4
+    k = (k * m) & _M32
+    k ^= k >> 24
+    k = (k * m) & _M32
+    h = (h * m) & _M32
+    h ^= k
+    h ^= h >> 13
+    h = (h * m) & _M32
+    h ^= h >> 15
+    return h
+
+
+def _py_hash(v):
+    """pandas' kh_python_hash_func before its fold: a float's hash with NaN
+    0, a complex one's from those, a tuple's from its items' folded hashes,
+    else hash() (an unhashable value -1)."""
+    t = type(v)
+    if t is float:
+        return 0 if v != v else hash(v)
+    if t is complex:
+        r = (0 if v.real != v.real else hash(v.real)) & 0xFFFFFFFFFFFFFFFF
+        i = (0 if v.imag != v.imag else hash(v.imag)) & 0xFFFFFFFFFFFFFFFF
+        c = (r + 1000003 * i) & 0xFFFFFFFFFFFFFFFF
+        if c == 0xFFFFFFFFFFFFFFFF:
+            return -2
+        return c
+    if isinstance(v, tuple):
+        # (CPython's xxHash-based tuple hash over the items' folded hashes, 64-bit)
+        acc = 2870177450012600261
+        for x in v:
+            lane = _kh_hash(x)
+            acc = (acc + lane * 14029467366897019727) & 0xFFFFFFFFFFFFFFFF
+            acc = ((acc << 31) | (acc >> 33)) & 0xFFFFFFFFFFFFFFFF
+            acc = (acc * 11400714785074694791) & 0xFFFFFFFFFFFFFFFF
+        acc = (acc + (len(v) ^ (2870177450012600261 ^ 3527539))) & 0xFFFFFFFFFFFFFFFF
+        return 1546275796 if acc == 0xFFFFFFFFFFFFFFFF else acc
+    try:
+        return hash(v)
+    except Exception:
+        return -1
+
+
+def _kh_hash(v):
+    h = _py_hash(v)
+    if h == -1:
+        return 0
+    u = h & 0xFFFFFFFFFFFFFFFF
+    return ((u >> 32) ^ u) & _M32
+
+
+def _kh_equal(a, b):
+    # (pandas' pyobject_cmp(a, b): a the key in the table)
+    if a is b:
+        return True
+    if type(a) is type(b):
+        if type(a) is float:
+            return (a != a and b != b) or a == b
+        if type(a) is complex:
+            an, bn = a.real != a.real, b.real != b.real
+            ai, bi = a.imag != a.imag, b.imag != b.imag
+            return ((an and bn and ai and bi) or (an and bn and a.imag == b.imag)
+                    or (a.real == b.real and ai and bi) or (a.real == b.real and a.imag == b.imag))
+        if isinstance(a, tuple):
+            return len(a) == len(b) and all(_kh_equal(x, y) for x, y in zip(a, b))
+    try:
+        return bool(a == b)
+    except Exception:
+        return False
+
+
+def _kh_resize(t, want):
+    """pandas' kh_resize: the table t ([keys, hashes, counts, used,
+    n_buckets]) rebuilt with want buckets (rounded up to a power of two, at
+    least 4), its keys moved in pandas' kick-out order."""
+    keys, hashes, vals, used, n = t
+    want = 4 if want < 4 else 1 << (want - 1).bit_length()
+    keys = keys + [None] * (want - n)
+    hashes = hashes + [0] * (want - n)
+    vals = vals + [0] * (want - n)
+    old = used + [False] * (want - n)
+    new = [False] * want
+    mask = want - 1
+    for j in range(n):
+        if not old[j]:
+            continue
+        key, h, c = keys[j], hashes[j], vals[j]
+        old[j] = False
+        while True:
+            i = h & mask
+            inc = (_murmur2_32to32(h) | 1) & mask
+            while new[i]:
+                i = (i + inc) & mask
+            new[i] = True
+            if i < n and old[i]:
+                # (kick out the element not yet moved, and move it next)
+                key, keys[i] = keys[i], key
+                h, hashes[i] = hashes[i], h
+                c, vals[i] = vals[i], c
+                old[i] = False
+            else:
+                keys[i], hashes[i], vals[i] = key, h, c
+                break
+    t[:] = [keys, hashes, vals, new, want]
+
+
+def _kh_probe(t, v, h):
+    """The bucket of v (hash h) in t by pandas' probe: the first one empty
+    or holding a value pyobject_cmp calls equal; None when the probe comes
+    back to its start."""
+    keys, used, mask = t[0], t[3], t[4] - 1
+    i = h & mask
+    inc = (_murmur2_32to32(h) | 1) & mask
+    last = i
+    while used[i] and not _kh_equal(keys[i], v):
+        i = (i + inc) & mask
+        if i == last:
+            return None
+    return i
+
+
+def _khash_buckets(raw, missing, dropna):
+    """count_values as pandas' value_count_object counts, step by step: its
+    khash table (pandas/_libs/include/pandas/vendored/klib/khash.h,
+    BSD-3-Clause) of n // 10 buckets, doubled when 77% full, probed by
+    double hashing from a value's hash folded to 32 bits; a value counts in
+    the first bucket on its probe that holds one pyobject_cmp calls equal.
+    So equal values with different hashes (0.01 and np.float32(0.01))
+    share a bucket only where one's probe passes the other, and each value
+    first seen reports the count of the bucket a last lookup finds, as
+    pandas reports them. (pandas' table also holds None and NaN as values
+    with dropna=False, in two buckets; here the missing values stay one
+    bucket, as for the other dtypes. A str's hash is Sagebrush's, not
+    CPython's randomized one: where pandas' answer turns on it, it differs
+    from run to run.) pandas' own failure where a value's probe finds an
+    equal one only after the table grows is pandas' ValueError too.)"""
+    first, firsts = [], []
+    t = [[], [], [], [], 0]
+    _kh_resize(t, len(raw) // 10)
+    size = 0
+    na_count = 0
+    na_at = None
+    for p, (v, m) in enumerate(zip(raw, missing)):
+        if m:
+            if not dropna:
+                if na_at is None:
+                    na_at = len(first)
+                    first.append(p)
+                    firsts.append(None)
+                na_count += 1
+            continue
+        h = _kh_hash(v)
+        k = _kh_probe(t, v, h)
+        if k is not None and t[3][k]:
+            t[2][k] += 1
+            continue
+        # (kh_put: grown first when 77% full, then the probe again from the start)
+        if size >= int(t[4] * 0.77 + 0.5):
+            _kh_resize(t, t[4] + 1)
+        k = _kh_probe(t, v, h)
+        if not t[3][k]:
+            t[0][k], t[1][k], t[3][k] = v, h, True
+            size += 1
+        t[2][k] = 1
+        first.append(p)
+        firsts.append(v)
+    if size + (na_at is not None) != len(first):
+        # (a probe after a growth found an equal value kh_get had missed: pandas resets that bucket's count, keeps
+        # the value as a new key, and then builds its result from more keys than counts)
+        raise ValueError("Length of values (%d) does not match length of index (%d)"
+                         % (size + (na_at is not None), len(first)))
+    counts = []
+    for v in firsts:
+        if v is None:
+            counts.append(na_count)
+        else:
+            k = _kh_probe(t, v, _kh_hash(v))
+            counts.append(t[2][k] if k is not None and t[3][k] else 0)
     return first, counts

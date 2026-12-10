@@ -991,18 +991,41 @@ class Series(object):
     def value_counts(self, normalize=False, sort=True, ascending=False, bins=None, dropna=True):
         """Each distinct value's count (or share of all, normalize=True),
         most frequent first, ties in order of first appearance (pandas'
-        stable sort); the values become the index, named after the Series."""
+        stable sort); the values become the index, named after the Series.
+        The flags are read as pandas' value_counts_internal reads them, in
+        its order: normalize's, dropna's and sort's truth, then ascending as
+        Series.sort_values checks it (one flag, or a list-like of one)."""
         if bins is not None:
             raise _unsupported("Series.value_counts(bins=) (an IntervalIndex)")
-        first, counts = CB.count_values(self._pd_col, dropna)
+        CB.truth(normalize)
+        first, counts = CB.count_values(self._pd_col, CB.truth(dropna))
         order = list(range(len(counts)))
-        if sort:
-            order.sort(key=lambda k: counts[k] if ascending else -counts[k])
+        if CB.truth(sort):
+            if CB.is_list_like(ascending):
+                if len(ascending) != 1:
+                    raise ValueError("Length of ascending (%d) must be 1 for Series" % len(ascending))
+                ascending = ascending[0]
+            up = CB.truth(CB.validate_ascending(ascending))
+            order.sort(key=lambda k: counts[k] if up else -counts[k])
         index = Index(self._pd_col.take([first[k] for k in order]), name=self._pd_name)
         n = np.array([counts[k] for k in order], dtype=np.int64)
-        if normalize:
+        if CB.truth(normalize):
             return Series._pd_new(Column("float64", n / n.sum() if len(n) else np.array([], dtype=np.float64)), index, "proportion")
         return Series._pd_new(Column("int64", n), index, "count")
+
+    def rank(self, axis=0, method="average", numeric_only=False, na_option="keep", ascending=True, pct=False):
+        """The values' ranks, 1 to n, as float64 (pandas' rank_1d; see
+        _pd_rank): ties by method ('average', 'min', 'max', 'first',
+        'dense'), missing values kept missing or ranked first or last
+        (na_option), pct dividing by the number ranked."""
+        from . import _pd_rank as RK
+        if axis not in (0, "index", "rows"):
+            raise ValueError("No axis named %s for object type Series" % (axis,))
+        RK.check_na_option(na_option)
+        if CB.truth(numeric_only) and not RK.is_numeric(self._pd_col):
+            raise TypeError("Series.rank does not allow numeric_only=True with non-numeric dtype.")
+        out = RK.rank_column(self._pd_col, method, ascending, na_option, pct, "Series.rank")
+        return Series._pd_new(out, self._pd_index.copy(), self._pd_name)
 
     def drop(self, labels=None, *, axis=0, index=None, columns=None, level=None, inplace=_INPLACE, errors="raise"):
         """Without the rows of labels (or index=; columns= is a frame's and
