@@ -761,10 +761,12 @@ newBuiltinModule("_nprandom", (m) => {
   fn("zig_exponential", (g: PCG64, size: any) => fill(size, "float64", () => zigExponential(g), g, 7));
   fn("get_state", (g: MT19937) => [Array.from(g.key), g.pos, g.hasGauss ? 1 : 0, g.gauss]);
   fn("set_state", (g: MT19937, key: any, pos: any, hasGauss: any, gauss: any) => {
-    g.key.set(key.map(Number));
-    g.pos = Number(pos);
-    g.hasGauss = !!Number(hasGauss);
-    g.gauss = Number(gauss);
+    // (O.fv: an integral float, such as a gauss of 0.0 or a pos of 3.0, is a FloatBox, which Number makes NaN)
+    const num = (x: any) => O.fv(x) ?? Number(x);
+    g.key.set(key.map(num));
+    g.pos = num(pos);
+    g.hasGauss = !!num(hasGauss);
+    g.gauss = num(gauss);
     return null;
   });
   fn("next32", (g: Gen) => g.next32());

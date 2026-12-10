@@ -148,12 +148,40 @@ class RandomState:
             self._g = _r.mt19937(s)
 
     def get_state(self, legacy=True):
+        # (legacy: NumPy's 5-tuple; otherwise, as for any false legacy, the MT19937 bit generator's state dict)
         key, pos, has_gauss, gauss = _r.get_state(self._g)
-        return ("MT19937", _np.array(key, dtype=_np.uint32), pos, has_gauss, gauss)
+        key, gauss = _np.array(key, dtype=_np.uint32), float(gauss)  # (the kernel's gauss 0 is a float, as NumPy's)
+        if not legacy:
+            return {"bit_generator": "MT19937", "state": {"key": key, "pos": pos},
+                    "has_gauss": has_gauss, "gauss": gauss}
+        return ("MT19937", key, pos, has_gauss, gauss)
 
     def set_state(self, state):
-        _, key, pos, has_gauss, gauss = state[:5]
-        _r.set_state(self._g, list(_np.asarray(key).tolist()), pos, has_gauss, gauss)
+        # (NumPy's three forms: get_state(legacy=False)'s dict, its has_gauss and gauss 0 when absent; the legacy
+        # tuple; and the tuple's first three items, with no cached gaussian)
+        if isinstance(state, dict):
+            if "bit_generator" not in state or "state" not in state:
+                raise ValueError("state dictionary is not valid.")
+            if state["bit_generator"] != "MT19937":
+                raise ValueError("state must be for a MT19937 PRNG")
+            key, pos = state["state"]["key"], state["state"]["pos"]
+            has_gauss, gauss = state.get("has_gauss", 0), state.get("gauss", 0.0)
+        elif isinstance(state, (tuple, list)):
+            if state[0] != "MT19937":
+                raise ValueError("set_state can only be used with legacy MT19937 state instances.")
+            key, pos = state[1], state[2]
+            has_gauss, gauss = (0, 0.0) if len(state) == 3 else (state[3], state[4])
+        else:
+            raise TypeError("state must be a dict or a tuple.")
+        # (NumPy reads the key's first 624 words: a shorter key is refused, never set in part)
+        key = _np.asarray(key)
+        if key.ndim != 1:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        if len(key) < 624:
+            raise IndexError(f"index {len(key)} is out of bounds for axis 0 with size {len(key)}")
+        if gauss is None or isinstance(gauss, (str, bytes, bytearray)):
+            raise TypeError(f"must be real number, not {type(gauss).__name__}")
+        _r.set_state(self._g, key[:624].tolist(), _c_int(pos), _c_int(has_gauss), float(gauss))
 
     def random_sample(self, size=None):
         return _r.doubles(self._g, _size(size))
@@ -348,6 +376,16 @@ def _axis(axis, ndim):
     if not -ndim <= a < ndim:
         raise _np.exceptions.AxisError(axis, ndim)
     return a % ndim
+
+
+def _c_int(x):
+    # (a C int argument, as NumPy's set_state reads pos and has_gauss: an integer, or a float truncated)
+    try:
+        return _operator.index(x)
+    except TypeError:
+        if isinstance(x, (float, _np.floating)):
+            return int(x)
+        raise TypeError("an integer is required") from None
 
 
 def _nonneg(x, name):
