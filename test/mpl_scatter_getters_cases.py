@@ -244,12 +244,19 @@ print("alpha nested list", rows(na.get_facecolors()), rows(na.get_edgecolors()))
 print("alpha float32 to the colormap", rows(fa.get_facecolors()), rows(fa.get_edgecolors()))
 print("plotnonfinite all positions", rows(pa.get_facecolors()), rows(pa.get_edgecolors()))
 # what .tolist() hides: the sizes' dtype and shape (a float32 buffer stays float32), the colors' shape and dtype
-# ('none' is (0, 4), not (0,)), before and after the drawing; mapped colors after it
+# ('none' is (0, 4), not (0,)), edges given apart from the faces, before and after the drawing; mapped colors after it
+
+
+def meta(a):
+    # the getter's own result, not np.asarray of it: a list would have no dtype or shape to print
+    try:
+        return (type(a).__name__, a.dtype.name, a.shape)
+    except AttributeError as e:
+        return (type(a).__name__, "AttributeError: %s" % e)
 
 
 def kinds(s):
-    sz, fc, ec = np.asarray(s.get_sizes()), np.asarray(s.get_facecolors()), np.asarray(s.get_edgecolors())
-    return (sz.dtype.name, sz.shape, fc.dtype.name, fc.shape, ec.dtype.name, ec.shape)
+    return meta(s.get_sizes()) + meta(s.get_facecolors()) + meta(s.get_edgecolors())
 
 
 fig, ax = plt.subplots()
@@ -267,7 +274,11 @@ kc = [("default", ax.scatter([1, 2], [3, 4])),
       ("c none no points", ax.scatter([], [], c="none")),
       ("c none in list", ax.scatter([1, 2], [3, 4], c=["none", "red"])),
       ("c red no points", ax.scatter([], [], c="red")),
-      ("empty", ax.scatter([], []))]
+      ("empty", ax.scatter([], [])),
+      ("edge none", ax.scatter([1, 2], [3, 4], color="red", edgecolors="none")),
+      ("edge black", ax.scatter([1, 2], [3, 4], color="red", edgecolors="k")),
+      ("face none edge red", ax.scatter([1, 2], [3, 4], c="none", edgecolors="red")),
+      ("edge none no points", ax.scatter([], [], color="red", edgecolors="none"))]
 for label, s in kc:
     print("kinds", label, kinds(s))
 kc.append(("mapped", ax.scatter([1, 2, 3], [1, 2, 3], c=[1, 2, 3])))
