@@ -45,16 +45,20 @@ class Packed:
         return v != 0 if self.kind == "l" else v
 
     def __iter__(self):
+        # (element by element through indexing: the runtime's array iterator would first copy every element into a
+        # list, an unreserved temporary as long as the vector, where CPython's is lazy)
+        vals, n = self.values, len(self.values)
         if self.kind == "s":
             pool = self.pool
-            return (None if c < 0 else pool[c] for c in self.values)
+            return (None if vals[i] < 0 else pool[vals[i]] for i in range(n))
         if self.kind == "d":
-            if self.na is None:
-                return iter(self.values)
-            return (None if m else v for v, m in zip(self.values, self.na))
+            na = self.na
+            if na is None:
+                return (vals[i] for i in range(n))
+            return (None if na[i] else vals[i] for i in range(n))
         if self.kind == "l":
-            return (None if v == INT_NA else v != 0 for v in self.values)
-        return (None if v == INT_NA else v for v in self.values)
+            return (None if vals[i] == INT_NA else vals[i] != 0 for i in range(n))
+        return (None if vals[i] == INT_NA else vals[i] for i in range(n))
 
     def __reversed__(self):
         return iter(self[::-1])
@@ -99,12 +103,14 @@ class Packed:
             out = _zeros("d", len(positions))
             na = bytearray(len(positions))
             src = self.na
+            has_na = False
             for j, p in enumerate(positions):
                 if p is None or p >= n or (src is not None and src[p]):
                     na[j] = 1
+                    has_na = True
                 else:
                     out[j] = vals[p]
-            return Packed("d", out, na if any(na) else None)
+            return Packed("d", out, na if has_na else None)
         na_code = -1 if self.kind == "s" else INT_NA
         out = _zeros("i", len(positions))
         for j, p in enumerate(positions):
@@ -136,12 +142,14 @@ def from_list(rtype, data):
     if kind == "d":
         na = bytearray(len(data))
         out = _zeros("d", len(data))
+        has_na = False
         for j, e in enumerate(data):
             if e is None:
                 na[j] = 1
+                has_na = True
             else:
                 out[j] = e
-        return Packed("d", out, na if any(na) else None)
+        return Packed("d", out, na if has_na else None)
     out = _zeros("i", len(data))
     for j, e in enumerate(data):
         out[j] = INT_NA if e is None else int(e)

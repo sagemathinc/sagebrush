@@ -2313,6 +2313,49 @@ print(json.dumps(r))
   assert.deepEqual(got.buffers, ["d", true, [0, 1, 0], 1.5, 2, "i", [7, -2147483648], null]);
 });
 
+// In the CLI's runtime an array's iterator copies every element into a list first (CPython's is lazy): Packed reads its
+// array by index, so a whole-vector operation on a packed vector makes no unreserved copy of it.  A preloaded observer
+// records the longest array the runtime copies; the control iterates the array itself and must be seen.
+test("packed: whole-vector operations in the CLI copy no packed array", () => {
+  const dir = mkdtempSync(join(tmpdir(), "rill-packed-spy-"));
+  try {
+    const spy = join(dir, "spy.cjs");
+    writeFileSync(spy, `const Module = require("module"); const orig = Module._load; let max = 0;
+Module._load = function () {
+  const out = orig.apply(this, arguments);
+  if (out && out.PyArray && !out.PyArray.prototype.__spy) {
+    const proto = out.PyArray.prototype; proto.__spy = true; const items = proto.items;
+    proto.items = function () { if (this.n > max) max = this.n; return items.apply(this, arguments); };
+  }
+  return out;
+};
+process.on("exit", () => process.stderr.write("MAX_ITEMS " + max + "\\n"));
+`);
+    const run = (body: string) => {
+      const src = `
+from _rill import packed
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+s = Session(lambda t: None, lambda t: None)
+s.globals["x"] = packed.pack(RVector("logical", [True] + [False] * 160000))
+s.globals["d"] = packed.pack(RVector("double", [1.5, None] * 80000 + [2.0]))
+s.globals["s"] = packed.pack(RVector("character", ["a", "b"] * 80000 + ["c"]))
+${body}
+`;
+      const r = spawnSync(process.execPath, ["-r", spy, CLI, "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+      assert.equal(r.status, 0, r.stderr);
+      return Number(/MAX_ITEMS (\d+)/.exec(r.stderr)![1]);
+    };
+    const ops = ["any(x)", "all(x)", "which(x)", "sum(d)", "mean(d)", "range(d)", "sum(is.na(d))", "sum(d > 0)",
+                 "table(s)", "unique(s)"];
+    assert.ok(run(ops.map((op) => `s.evaluate(parse("invisible(${op})")[0])`).join("\n")) < 160001);
+    assert.ok(run("for _ in s.globals['x'].data.values:\n    break") >= 160001);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // packed.py is rill-more, imported on a packed vector's first use only: sorting a plain vector long enough for the
 // kernels (256 elements and more) leaves it unimported
 test("packed: a plain vector's kernel call doesn't import packed.py", () => {
