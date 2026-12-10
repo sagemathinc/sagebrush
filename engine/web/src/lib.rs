@@ -1827,7 +1827,13 @@ fn dispatch(v: &Value) -> Result<Value, String> {
             let beta = |x: u64| -> i64 {
                 sagebrush_modsym::exact::factor(x).iter().map(|&(_, e)| match e { 1 => -2, 2 => 1, _ => 0 }).product()
             };
-            let new: i64 = (1..=n).filter(|m| n % m == 0 && m % f == 0).map(|m| beta(n / m) * dim_cusp_forms(&eps.restrict(m), k) as i64).sum();
+            // (a Stop check every 4096 candidates: n can be large)
+            let new: i64 = (1..=n).filter(|m| {
+                if m & 0xfff == 0 {
+                    sagebrush_interrupt::check();
+                }
+                n % m == 0 && m % f == 0
+            }).map(|m| beta(n / m) * dim_cusp_forms(&eps.restrict(m), k) as i64).sum();
             Ok(json!({ "order": eps.order, "conductor": f, "cusp": dim_cusp_forms(&eps, k),
                        "eisenstein": dim_eisenstein(&eps, k), "modsym": dim_modsym(&eps, k), "new": new }))
         }

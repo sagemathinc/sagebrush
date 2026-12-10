@@ -68,6 +68,9 @@ pub fn level_data(n: u64) -> (u64, u64, u64, u64, u64) {
     // gcd(d, N/d) > 2.
     let (mut cusps, mut orbits) = (0u64, 0u64);
     for d in 1..=n {
+        if d & 0xfff == 0 {
+            sagebrush_interrupt::check();
+        }
         if n % d == 0 {
             let g = crate::p1::gcd(d, n / d);
             let phi = factor(g).iter().fold(g, |acc, &(p, _)| acc / p * (p - 1));
