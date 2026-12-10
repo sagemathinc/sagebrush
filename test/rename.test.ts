@@ -385,6 +385,19 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   assert.deepEqual(r("x=2", "def f(x):\n    class C:\n        y = x\n    return C.y")?.c2, "def f(x):\n    class C:\n        y = x\n    return C.y");
   // 4: a metaclass's namespace may hold the name: refused
   assert.equal(r("x=2", "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\nclass C(metaclass=M): print(x)"), null);
+  // (#5497: so may an inherited one, from a base or a base's base (CPython prints 9): refused, as is a base not surely
+  // made by `type` (another cell's, an import's, an attribute, `*bases`, a function's parameter, or with a magic cell))
+  const pm = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\nclass B(metaclass=M): pass\n";
+  assert.equal(r("x=2", pm + "class C(B): print(x)"), null);
+  assert.equal(r("x=2", pm + "class D(B): pass\nclass C(D): print(x)"), null);
+  for (const c2 of ["class C(Base): print(x)", "import enum\nclass C(enum.Enum): A = x", "class C(*[object]): print(x)", "def f(B):\n    class C(B): print(x)\nf(object)", "%matplotlib inline\nclass C(object): print(x)"]) assert.equal(r("x=2", c2), null, c2);
+  // (a base made by `type`, a builtin or a notebook class without keywords, renames; and a method body, which does
+  // not see the class namespace, renames under any base)
+  assert.deepEqual(r("x=2", "class B: pass\nclass C(B, Exception): y = x")?.c2, `class B: pass\nclass C(B, Exception): y = x${P}2`);
+  assert.deepEqual(r("x=2", "class C(object): print(x)")?.c2, `class C(object): print(x${P}2)`);
+  assert.deepEqual(r("x=2", pm + "class C(B):\n    def g(self): return x")?.c2, pm + `class C(B):\n    def g(self): return x${P}2`);
+  // (a builtin name the notebook binds is not the builtin)
+  assert.equal(r("x=2\nobject=B", "class C(object): print(x)"), null);
   // 5, 7, 18: text spelling a new name (after NFKC, or by an escape) is refused
   assert.equal(r("x=2", "def f(\uff58\u02b92): return x\nprint(f(9), x)"), null);
   assert.equal(r("x=2", 'print(f"x\\u02b92 {x}")'), null);

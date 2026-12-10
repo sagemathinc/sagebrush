@@ -97,8 +97,49 @@ function walrusBinds(n: any, name: string): "no" | "yes" | "maybe" {
   return res;
 }
 
-/** The occurrences of global `name` in a module's AST. */
-function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
+// Builtin classes whose metaclass is `type` (its `__prepare__` gives an empty namespace).
+const TYPE_BUILTINS = ["object", "int", "float", "complex", "str", "bytes", "bytearray", "list", "tuple", "dict", "set", "frozenset",
+  "BaseException", "Exception", "ArithmeticError", "AssertionError", "AttributeError", "IndexError", "KeyError", "LookupError",
+  "NotImplementedError", "OSError", "RuntimeError", "StopIteration", "TypeError", "ValueError", "ZeroDivisionError", "Warning", "UserWarning"];
+
+// The names that are surely classes made by `type` in the notebook whose module trees are given (null: one could not be
+// read, as a cell with a magic, which may bind anything): a builtin above that no cell binds, or a name every cell binds
+// only by top-level `class N(...)` statements without keywords whose bases are such names.  A class whose bases are all
+// these gets its namespace from `type.__prepare__`, which is empty; any other base may bring a metaclass, whose
+// `__prepare__` may hold a name the class body reads (#5497).
+function typeClasses(trees: any[] | null): Set<string> {
+  const out = new Set<string>();
+  if (!trees) return out;
+  const other = new Set<string>(), classes = new Map<string, any[]>();
+  const scan = (n: any, top: boolean): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach((x) => scan(x, top));
+    switch (n._type) {
+      case "Name": if (n.ctx?._type !== "Load") other.add(n.id); break;
+      case "arg": other.add(n.arg); break;
+      case "alias": other.add((n.asname ?? n.name).split(".")[0]); break;
+      case "FunctionDef": case "AsyncFunctionDef": other.add(n.name); break;
+      case "ClassDef": if (top) classes.set(n.name, [...(classes.get(n.name) ?? []), n]); else other.add(n.name); break;
+      case "ExceptHandler": case "MatchAs": case "MatchStar": if (n.name) other.add(n.name); break;
+      case "MatchMapping": if (n.rest) other.add(n.rest); break;
+    }
+    for (const k of Object.keys(n)) if (k !== "_type") scan(n[k], false);
+  };
+  for (const t of trees) for (const st of t.body) scan(st, true);
+  for (const b of TYPE_BUILTINS) if (!other.has(b) && !classes.has(b)) out.add(b);
+  // (to a fixed point: a cycle of classes is not one)
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [c, defs] of classes) {
+      if (out.has(c) || other.has(c)) continue;
+      if (defs.every((d: any) => !d.keywords?.length && d.bases.every((b: any) => b._type === "Name" && out.has(b.id)))) { out.add(c); grew = true; }
+    }
+  }
+  return out;
+}
+
+/** The occurrences of global `name` in a module's AST; `types`: the names surely classes made by `type` (typeClasses). */
+function occurrences(tree: any, name: string, lines: string[], types: Set<string> = typeClasses([tree])): Occurrence[] {
   const out: Occurrence[] = [];
   // the names a function (or lambda, comprehension) body binds, minus its
   // `global`s (with `walrus` false: not counting `:=`; with `annotations`, a
@@ -342,7 +383,8 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
     // (a class with keywords, as `metaclass=M`, may get its namespace from M.__prepare__, which can hold the name: a
     // read the class body itself evaluates (its statements, the defaults, decorators and bases of what it defines; not
     // the bodies of its functions, classes and comprehensions) that is renamed cannot be, B1303-4, Codex round 1 item 6)
-    if (n.keywords?.length) {
+    // (so may a class with a base not surely made by `type`: it inherits the base's metaclass, #5497)
+    if (n.keywords?.length || !n.bases.every((b: any) => b._type === "Name" && types.has(b.id))) {
       for (const o of out.slice(before)) {
         if (o.store || o.global) continue;
         const inner = o.path.slice(path.length + 1).some(([q, k]) => ((q._type === "FunctionDef" || q._type === "AsyncFunctionDef" || q._type === "Lambda" || q._type === "ClassDef") && k === "body") || k === "elt" || k === "generators");
@@ -1264,7 +1306,7 @@ function maskMagics(source: string, name: string | null): string | null {
   return refused ? null : lines.join("\n");
 }
 
-export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string } = {}): string | null {
+export function renameInCell(source: string, name: string, to: string, opts: { mode?: Mode; from?: "all" | "definition"; before?: string; types?: Set<string> } = {}): string | null {
   // (MATLAB in its own tokens: src/rename-matlab.ts; Magma is not renamed yet)
   if (opts.mode === "matlab") return renameMatlabCell(source, name, to, opts);
   if (isTranslated(opts.mode)) return null;
@@ -1278,7 +1320,7 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
     return null;
   }
   const aLines = analyzed.split("\n");
-  let occ = occurrences(tree, name, aLines);
+  let occ = occurrences(tree, name, aLines, opts.types);
   // each occurrence's new name: `to`, or (from the definition) `before` for those before it
   const target = new Map<Occurrence, string>();
   let prefix: { line: number; text: string } | null = null;
@@ -1512,6 +1554,8 @@ export function renameRedefinitions(
   // Sage's, and cannot be told apart, B1303-12; a cell that only reads the name but calls var('x') rebinds it, B1303
   // review 6)
   if (mode === "sage" && cells.some((c, i) => bindsVar(c.code) || (i >= renamedFrom && !c.defines && varCalls(c.code, name).length > 0))) return null;
+  // (the classes the notebook surely makes by `type`: a class body with other bases may read a metaclass's name, #5497)
+  const types = isTranslated(mode) ? undefined : typeClasses(notebookTrees(cells.map((c) => c.code), mode));
   const out = new Map<string, string>();
   let current = name, k = 1, seen = false;
   const fresh = () => {
@@ -1526,7 +1570,7 @@ export function renameRedefinitions(
       const to = fresh();
       // its reads before its definition are of the previous name (one pass: a Sage
       // cell is mapped back through the preparser by the original name)
-      let code = renameInCell(c.code, name, to, { mode, from: "definition", ...(current === name ? {} : { before: current }) });
+      let code = renameInCell(c.code, name, to, { mode, from: "definition", types, ...(current === name ? {} : { before: current }) });
       if (code === null) return null;
       if (code === c.code && mode === "sage") code = renameVar(c.code, name, to, current);
       if (code === null || code === c.code) return null;
@@ -1542,12 +1586,26 @@ export function renameRedefinitions(
     } else if (c.defines) {
       seen = true;
     } else if (c.reads && current !== name) {
-      const code = renameInCell(c.code, name, current, { mode });
+      const code = renameInCell(c.code, name, current, { mode, types });
       if (code === null) return null;
       out.set(c.id, code);
     }
   }
   return out;
+}
+
+// The module trees of a notebook's Python or Sage cells (a syntax error runs nothing: none), or null if a cell has a magic
+// or a shell line, which may bind anything.
+function notebookTrees(codes: string[], mode: Mode): any[] | null {
+  const trees: any[] = [];
+  for (const code of codes) {
+    const masked = maskMagics(code, null);
+    if (masked !== code) return null;
+    try {
+      trees.push(parse(mode === "sage" ? preparse(code) : code, "exec"));
+    } catch {}
+  }
+  return trees;
 }
 
 // A Sage cell defining the name only by `var('x')` on a line of its own:
