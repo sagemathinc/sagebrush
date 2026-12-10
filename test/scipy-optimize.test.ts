@@ -64,6 +64,39 @@ print(sorted(set(got)))
   assert.equal(out, "[('call', 'OptimizeResult'), ('classic', 'ndarray'), ('def', 'OptimizeResult'), ('method', 'OptimizeResult'), ('varargs', 'ndarray')]\n");
 });
 
+// #6623: options={"workers": 1} is SciPy's builtin map (an int passed through
+// to be called raised TypeError); None, 1 and a map-like callable give the
+// same iterates, a process pool (-1, an int above 1) is refused, other values
+// are errors.
+test("scipy.optimize: workers=1 is the builtin map, a pool is refused", () => {
+  const out = py(`
+import numpy as np
+from scipy.optimize import minimize
+from scipy import optimize
+f = lambda x: float(np.sum((x - 2.0) ** 2))
+used = []
+def mapper(fn, it):
+    used.append(1)
+    return map(fn, it)
+for m in ("BFGS", "CG"):
+    ref = minimize(f, [0.0, 1.0], method=m)
+    for w in (1, np.int64(1), mapper, 0, -2, 2, -1, "1", 1.0):
+        try:
+            r = minimize(f, [0.0, 1.0], method=m, options={"workers": w})
+            same = (r.nfev, r.njev, r.nit, r.x.tolist()) == (ref.nfev, ref.njev, ref.nit, ref.x.tolist())
+            print(m, "same" if same else "differs", np.round(r.x, 6).tolist())
+        except Exception as e:
+            print(m, type(e).__name__)
+print(bool(used), optimize.approx_derivative(f, [0.0, 1.0], workers=1).round(6).tolist())
+`);
+  const each = (m: string) => [
+    `${m} same [2.0, 2.0]`, `${m} same [2.0, 2.0]`, `${m} same [2.0, 2.0]`,
+    `${m} ValueError`, `${m} ValueError`, `${m} NotImplementedError`, `${m} NotImplementedError`,
+    `${m} TypeError`, `${m} TypeError`,
+  ];
+  assert.equal(out, [...each("BFGS"), ...each("CG"), "True [-4.0, -2.0]", ""].join("\n"));
+});
+
 // OPT671-WORK-1 (astra): what an optimizer step keeps at once is admitted
 // together against the array limit, before its first array (_numpy's
 // _admit_work, admitWork's message). Each pair: one byte under the step's
