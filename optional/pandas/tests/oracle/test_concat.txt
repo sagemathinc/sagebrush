@@ -274,3 +274,25 @@ Index(['a', 0], dtype='object')
 0  1  u
 1  2  v,    b    c
 7  w  0.5)
+== columns-none-nan
+
+       x    y
+NaN  NaN  3.0
+a    2.0  NaN
+NaN  NaN  3.0
+b    NaN  4.0
+== columns-none-nan.labels
+((4, 2), 'str', [('float', nan), ('str', 'a'), ('float', nan), ('str', 'b')])
+== columns-none-nan-sort
+((4, 2), 'str', [('str', 'a'), ('str', 'b'), ('float', nan), ('float', nan)])
+== columns-none-nan-inner
+((0, 2), 'object', [])
+== columns-nat-nan
+((4, 2), 'object', [('float', nan), ('str', 'b'), ('NaTType', NaT), ('str', 'c')])
+== columns-series-none-nan
+
+       x    y
+NaN  NaN  3.0
+a    2.0  NaN
+NaN  NaN  3.0
+b    NaN  4.0

@@ -179,7 +179,7 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
                                    "all-missing columns)" % owner)
             # (the same labels in another order: pandas aligns both on the outer join, the sorted labels)
             from . import _pd_combine as CB
-            labels = CB.join_labels([f._pd_columns, other._pd_index], "outer", True)
+            labels = CB.join_labels([f._pd_columns, other._pd_index], "outer", True, align=True)
             # (the frame's columns' name, as pandas' join keeps the left one's)
             labels._pd_name = CB.join_name(f._pd_columns, other._pd_index)
             f = _take_columns(f, labels)
@@ -250,7 +250,7 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
         raise _unsupported("%s of frames with different columns (pandas' added all-missing columns take a dtype "
                            "from its internal blocks)" % owner)
     from . import _pd_combine as CB
-    labels = CB.join_labels([lc, rc], "outer", True)
+    labels = CB.join_labels([lc, rc], "outer", True, align=True)
     if labels is None:
         labels = lc.copy()
     cols = []
@@ -286,7 +286,7 @@ def outer_rows(a, b):
     from . import _pd_combine as CB
     name = CB.join_name(a, b)
     if a.equals(b) or (a.is_unique and b.is_unique):
-        rows = CB.join_labels([a, b], "outer", True)
+        rows = CB.join_labels([a, b], "outer", True, align=True)
         if rows is None:
             return a.copy()
         rows._pd_name = name
@@ -358,9 +358,9 @@ def compare(f, other, op, axis="columns", level=None, method=False):
                           f._pd_index.copy())
         _unique_columns(f, owner)
         _unique_columns(other, owner)
-        labels = CB.join_labels([f._pd_columns, other._pd_columns], "outer", True)
+        labels = CB.join_labels([f._pd_columns, other._pd_columns], "outer", True, align=True)
         labels = f._pd_columns.copy() if labels is None else labels
-        rows = CB.join_labels([f._pd_index, other._pd_index], "outer", True)
+        rows = CB.join_labels([f._pd_index, other._pd_index], "outer", True, align=True)
         index = f._pd_index.copy() if rows is None else rows
         lpos = dict((lab, j) for j, lab in enumerate(f._pd_columns.tolist()))
         rpos = dict((lab, j) for j, lab in enumerate(other._pd_columns.tolist()))
@@ -375,7 +375,7 @@ def compare(f, other, op, axis="columns", level=None, method=False):
     if isinstance(other, Series):
         if ax == 0:
             if not k:
-                rows = CB.join_labels([f._pd_index, other._pd_index], "outer", True)
+                rows = CB.join_labels([f._pd_index, other._pd_index], "outer", True, align=True)
                 return _frame([], f._pd_columns.copy(), f._pd_index.copy() if rows is None else rows)
             cols = []
             index = f._pd_index.copy()
@@ -393,7 +393,7 @@ def compare(f, other, op, axis="columns", level=None, method=False):
         _unique_columns(f, owner)
         if not other._pd_index.is_unique:
             raise _unsupported("%s with a Series of repeated labels" % owner)
-        labels = CB.join_labels([f._pd_columns, other._pd_index], "outer", True)
+        labels = CB.join_labels([f._pd_columns, other._pd_index], "outer", True, align=True)
         labels = f._pd_columns.copy() if labels is None else labels
         lpos = dict((lab, j) for j, lab in enumerate(f._pd_columns.tolist()))
         rvals = _row_compare_columns(f, other)

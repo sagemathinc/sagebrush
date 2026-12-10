@@ -2549,3 +2549,77 @@ Index([0], dtype='int64', name='r')
 ('float64', [('np.float64(nan)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(nan)', 'float64'), ('np.float64(nan)', 'float64')])
 == grid-float-rpow-float-0
 ('float64', [('np.float64(0.0)', 'float64'), ('np.float64(1.0)', 'float64'), ('np.float64(inf)', 'float64'), ('np.float64(1.0)', 'float64')])
+== missing-labels-none-nan
+((4,), [('str', 'a'), ('str', 'b'), ('NoneType', None), ('float', nan)], None, [nan, nan, nan, nan])
+== missing-labels-nan-none
+((4,), [('str', 'a'), ('str', 'b'), ('float', nan), ('NoneType', None)], None, [nan, nan, nan, nan])
+== missing-labels-none-none
+((3,), [('str', 'a'), ('str', 'b'), ('NoneType', None)], None, [nan, nan, 2.0])
+== missing-labels-nan-nan
+((3,), [('str', 'a'), ('str', 'b'), ('float', nan)], None, [nan, nan, 2.0])
+== missing-labels-nat-nan
+((4,), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('float', nan)], None, [nan, nan, nan, nan])
+== missing-labels-none-nan-three
+((4,), [('str', 'a'), ('str', 'b'), ('NoneType', None), ('float', nan)], None, [nan, nan, nan, 4.0])
+== missing-labels-none-nan-sorted
+((5,), [('str', 'a'), ('str', 'c'), ('str', 'z'), ('NoneType', None), ('float', nan)], None, [nan, nan, nan, nan, nan])
+== missing-labels-frame-nat-none
+((4, 0), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('NoneType', None)], [], None)
+== missing-labels-frame-none-nat
+((4, 0), [('str', 'a'), ('str', 'b'), ('NoneType', None), ('NaTType', NaT)], [], None)
+== missing-labels-frame-values-nat-none
+((4, 1), [('str', 'a'), ('str', 'b'), ('NaTType', NaT), ('NoneType', None)], [('str', 'v')], [[nan], [nan], [nan], [nan]])
+== missing-labels-float-nan-nan
+((3,), [('float', 1.0), ('float', 2.0), ('float', nan)], None, [nan, nan, 3.0])
+== object-missing-rpow-1
+('object', [('nan', 'float'), ('nan', 'float')])
+== object-missing-op-rpow-1
+('object', [('nan', 'float'), ('nan', 'float')])
+== object-missing-rpow-1.0
+('object', [('nan', 'float'), ('nan', 'float')])
+== object-missing-rpow-true
+('object', [('nan', 'float'), ('nan', 'float')])
+== object-missing-rpow-2
+('object', [('nan', 'float'), ('4', 'int')])
+== object-missing-rpow-np1
+('object', [('nan', 'float'), ('nan', 'float')])
+== object-missing-pow-1
+('object', [('nan', 'float'), ('2', 'int')])
+== object-missing-pow-one-value
+('object', [('1', 'int'), ('nan', 'float'), ('4', 'int'), ('1', 'int'), ('1.0', 'float')])
+== object-missing-pow-one-value-method
+('object', [('1', 'int'), ('nan', 'float'), ('9', 'int')])
+== object-missing-rpow-one-value
+('object', [('2', 'int'), ('nan', 'float'), ('8', 'int')])
+== object-missing-pow-no-missing
+('object', [('1', 'int'), ('4', 'int')])
+== object-missing-rpow-1-no-missing
+('object', [('1', 'int'), ('1', 'int')])
+== object-missing-rpow-1-series
+!! TypeError: unsupported operand type(s) for ** or pow(): 'int' and 'NoneType'
+== object-missing-op-rpow-1-series
+('object', [('nan', 'float'), ('1', 'int')])
+== object-missing-pow-1-list
+('object', [('1', 'int'), ('nan', 'float')])
+== object-missing-rpow-1-fill
+('object', [('1', 'int'), ('1', 'int')])
+== object-missing-add-1
+('object', [('nan', 'float'), ('3', 'int')])
+== object-missing-radd-1
+('object', [('nan', 'float'), ('3', 'int')])
+== object-missing-rsub-1
+('object', [('nan', 'float'), ('-1', 'int')])
+== object-missing-mul-1
+('object', [('nan', 'float'), ('2', 'int')])
+== object-missing-rtruediv-1
+('object', [('nan', 'float'), ('0.5', 'float')])
+== object-missing-rfloordiv-1
+('object', [('nan', 'float'), ('0', 'int')])
+== object-missing-rmod-1
+('object', [('nan', 'float'), ('1', 'int')])
+== object-missing-frame-rpow-1
+[('a', ('object', [('nan', 'float'), ('nan', 'float')]))]
+== object-missing-frame-pow-2
+[('a', ('object', [('nan', 'float'), ('1', 'int')])), ('b', ('object', [('1', 'int'), ('9', 'int')]))]
+== object-missing-frame-op-rpow-1
+[('a', ('object', [('nan', 'float'), ('nan', 'float')]))]

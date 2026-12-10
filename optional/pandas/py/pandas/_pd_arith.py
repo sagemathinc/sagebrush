@@ -18,7 +18,8 @@ abs), as pandas 3.1 computes it over numpy:
 - object (a column, or an operand such as [np.int8(2), np.uint8(3)] or an
   object Index): Python's operator value by value, as numpy's object loop,
   and the result object, never inferred; on a TypeError, again where
-  neither side is missing, NaN there (pandas' _masked_arith_op); a zero
+  neither side is missing, NaN there (pandas' _masked_arith_op; the
+  reflected ** with a scalar 1 NaN throughout); a zero
   divisor of /, // or % is Python's ZeroDivisionError, but refused when a
   numpy number is in the pair (numpy's own result, then pandas' masks);
 - an operand of numpy numbers pandas makes uint64 ([np.uint8(2), 3], a
@@ -332,10 +333,21 @@ def _object_op(col, kind, rv, op, reflected, owner, masked=True):
         if not masked:
             raise
         out = []
+        # (with a scalar 1, the reflected ** leaves out every value, NaN throughout: pandas' "1 ** np.nan is 1"
+        # mask for roperator.rpow; its one for pow tests the builtin pow, never the operator.pow it's given)
+        one = scalar and op == "pow" and reflected and _is_one(rv)
         for (x, y), a, b in zip(pairs, left, rights):
-            skip = is_missing(a) or (not scalar and is_missing(b))
+            skip = one or is_missing(a) or (not scalar and is_missing(b))
             out.append(float("nan") if skip else f(x, y))
     return Column("object", out)
+
+
+def _is_one(v):
+    # (the scalar == 1, as pandas' np.where(y == 1, ...) asks it)
+    try:
+        return bool(v == 1)
+    except (TypeError, ValueError):
+        return False
 
 
 def unary(col, op):

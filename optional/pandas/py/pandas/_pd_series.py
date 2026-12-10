@@ -491,7 +491,7 @@ class Series(object):
         if not self._pd_index.is_unique or not other._pd_index.is_unique:
             raise _unsupported("%s of Series with other, repeated labels" % owner)
         from . import _pd_combine as CB
-        labels = CB.join_labels([self._pd_index, other._pd_index], "outer", True)
+        labels = CB.join_labels([self._pd_index, other._pd_index], "outer", True, align=True)
         # (pandas' join keeps this Series' index name, the other's when this one is empty)
         labels._pd_name = CB.join_name(self._pd_index, other._pd_index)
         return self._pd_aligned(labels), other._pd_aligned(labels), labels, name

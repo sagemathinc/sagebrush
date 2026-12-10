@@ -382,3 +382,56 @@ for ln, lv in lefts:
                 e("grid-%s-%s-%s-%r" % (ln, op, rn, fv), lambda: getattr(S(lv), op)(S(rv, index=[1, 5]), **kw))
                 if ln == "bool" or rn == "bool":
                     e("grid-frame-%s-%s-%s-%r" % (ln, op, rn, fv), lambda: getattr(D({"x": lv}), op)(D({"x": rv}, index=[1, 5]), **kw))
+
+# missing labels of object indexes in an outer join: every float NaN is one label, None and NaT others, all after
+# the sorted labels in order of appearance
+def joined(r):
+    cols = [(type(v).__name__, v) for v in r.columns] if isinstance(r, D) else None
+    vals = r.values.tolist() if not isinstance(r, D) or len(r.columns) else None
+    return (r.shape, [(type(v).__name__, v) for v in r.index], cols, vals)
+
+
+O = lambda labs: I(labs, dtype=object)
+for name, f in [("none-nan", lambda: S([1, 2], index=O([None, "a"])) + S([1, 2], index=O([np.nan, "b"]))),
+                ("nan-none", lambda: S([1, 2], index=O([np.nan, "a"])) + S([1, 2], index=O([None, "b"]))),
+                ("none-none", lambda: S([1, 2], index=O([None, "a"])) + S([1, 2], index=O([None, "b"]))),
+                ("nan-nan", lambda: S([1, 2], index=O([float("nan"), "a"])) + S([1, 2], index=O([np.nan, "b"]))),
+                ("nat-nan", lambda: S([1, 2], index=O([pd.NaT, "a"])) + S([1, 2], index=O([np.nan, "b"]))),
+                ("none-nan-three", lambda: S([1, 2, 3], index=O([None, "a", np.nan])) + S([1, 2], index=O([np.nan, "b"]))),
+                ("none-nan-sorted", lambda: S([1, 2, 3], index=O(["z", None, "a"])) + S([1, 2], index=O(["c", np.nan]))),
+                ("frame-nat-none", lambda: D(index=O([pd.NaT, "a"])) + D(index=O([None, "b"]))),
+                ("frame-none-nat", lambda: D(index=O([None, "a"])) + D(index=O([pd.NaT, "b"]))),
+                ("frame-values-nat-none", lambda: D({"v": [1, 2]}, index=O([pd.NaT, "a"])) + D({"v": [1, 2]}, index=O([None, "b"]))),
+                ("float-nan-nan", lambda: S([1, 2], index=[np.nan, 1.0]) + S([1, 2], index=[2.0, np.nan]))]:
+    case("missing-labels-" + name, lambda: joined(f()))
+
+# object values with a missing one: pandas computes where the values aren't missing, NaN elsewhere; the reflected **
+# with a scalar 1 leaves out every value (pandas' "1 ** np.nan is 1" mask), NaN throughout
+ob = S([None, 2], dtype=object)
+for name, f in [("rpow-1", lambda: ob.rpow(1)),
+                ("op-rpow-1", lambda: 1 ** ob),
+                ("rpow-1.0", lambda: ob.rpow(1.0)),
+                ("rpow-true", lambda: ob.rpow(True)),
+                ("rpow-2", lambda: ob.rpow(2)),
+                ("rpow-np1", lambda: ob.rpow(np.int64(1))),
+                ("pow-1", lambda: ob.pow(1)),
+                ("pow-one-value", lambda: S([1, None, 2, True, 1.0], dtype=object) ** 2),
+                ("pow-one-value-method", lambda: S([1, None, 3], dtype=object).pow(2)),
+                ("rpow-one-value", lambda: S([1, None, 3], dtype=object).rpow(2)),
+                ("pow-no-missing", lambda: S([1, 2], dtype=object) ** 2),
+                ("rpow-1-no-missing", lambda: 1 ** S([1, 2], dtype=object)),
+                ("rpow-1-series", lambda: ob.rpow(S([1, 1]))),
+                ("op-rpow-1-series", lambda: S([1, 1]) ** ob),
+                ("pow-1-list", lambda: S([1, None], dtype=object) ** [2, 2]),
+                ("rpow-1-fill", lambda: ob.rpow(1, fill_value=0)),
+                ("add-1", lambda: ob + 1),
+                ("radd-1", lambda: 1 + ob),
+                ("rsub-1", lambda: ob.rsub(1)),
+                ("mul-1", lambda: ob * 1),
+                ("rtruediv-1", lambda: 1 / ob),
+                ("rfloordiv-1", lambda: ob.rfloordiv(1)),
+                ("rmod-1", lambda: ob.rmod(1)),
+                ("frame-rpow-1", lambda: D({"a": [None, 2]}, dtype=object).rpow(1)),
+                ("frame-pow-2", lambda: D({"a": [None, 1], "b": [1, 3]}, dtype=object) ** 2),
+                ("frame-op-rpow-1", lambda: 1 ** D({"a": [None, 2]}, dtype=object))]:
+    e("object-missing-" + name, f)
