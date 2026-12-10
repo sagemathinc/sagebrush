@@ -72,3 +72,52 @@ options(contrasts = character(0))
 options(contrasts = 1)
 #-- contrasts-delete
 options(contrasts = NULL); getOption("contrasts")
+#-- function-valued-option
+options(my.opt = function(x) x + 1); options(my.opt = 2); options(my.opt = NULL); 42
+#-- signif-stuck
+options(show.signif.stars = NULL); options(show.signif.stars = TRUE); options(show.coef.Pvalues = 1); options(show.coef.Pvalues = TRUE); 42
+#-- repeated-set-digits
+op <- options(digits = 3, digits = 4); unlist(op); getOption("digits")
+#-- read-set-read
+options("digits", digits = 3, "digits"); options(digits = 7)
+#-- list-set-repeated
+unlist(options(list(digits = 3, digits = 4))); options(digits = 7)
+#-- list-and-name
+options(list(digits = 3), "digits")
+#-- list-no-names
+options(list(3))
+#-- read-named-vector
+n <- c(a = "digits"); options(n); n <- c("digits", "width"); options(n)
+#-- empty-name
+options("")
+#-- getoption-empty-name
+getOption("")
+#-- getoption-na-name
+getOption(NA_character_, 12)
+#-- forwarded-read
+f <- function(...) options(...); f("digits"); do.call("options", list("digits"))
+#-- forwarded-list
+f <- function(...) options(...); x <- f(list(digits = 3)); unlist(x); getOption("digits"); options(digits = 7)
+#-- getoption-invisible-default
+getOption("nosuch", invisible(5)); cat("ok\n")
+#-- getoption-missing-x
+getOption()
+#-- getoption-null
+getOption(NULL)
+#-- signif-named
+options(show.signif.stars = c(a = FALSE)); getOption("show.signif.stars"); options(show.signif.stars = NA); getOption("show.signif.stars"); options(show.signif.stars = TRUE)
+#-- contrasts-delete-restore
+op <- options(contrasts = NULL); getOption("contrasts"); options(op); getOption("contrasts")
+#-- warn-logical
+options(warn = TRUE); getOption("warn"); options(warn = FALSE); getOption("warn")
+#-- warn-date
+options(warn = as.Date("1970-01-02")); getOption("warn"); options(warn = 0)
+#-- getoption-partial-warning
+options(warn = 1, warnPartialMatchArgs = TRUE); getOption("nosuch", d = 5)
+#-- parse-warning-warn
+options(warn = 1)
+1.1L
+options(warn = -1)
+2.1L
+options(warn = 2)
+3.1L

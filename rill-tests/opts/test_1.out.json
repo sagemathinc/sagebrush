@@ -221,6 +221,138 @@
    "status": 0,
    "stderr": "",
    "stdout": "NULL\n"
+  },
+  {
+   "id": "function-valued-option",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "signif-stuck",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "repeated-set-digits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "digits digits \n     7      3 \n[1] 4\n"
+  },
+  {
+   "id": "read-set-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$digits\n[1] 7\n\n$digits\n[1] 7\n\n$digits\n[1] 3\n\n"
+  },
+  {
+   "id": "list-set-repeated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "digits digits \n     7      3 \n"
+  },
+  {
+   "id": "list-and-name",
+   "status": 1,
+   "stderr": "Error in options(list(digits = 3), \"digits\") : invalid argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "list-no-names",
+   "status": 1,
+   "stderr": "Error in options(list(3)) : list argument has no valid names\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "read-named-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$digits\n[1] 7\n\n$digits\n[1] 7\n\n"
+  },
+  {
+   "id": "empty-name",
+   "status": 1,
+   "stderr": "Error in options(\"\") : attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "getoption-empty-name",
+   "status": 1,
+   "stderr": "Error in getOption(\"\") : attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "getoption-na-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n"
+  },
+  {
+   "id": "forwarded-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$digits\n[1] 7\n\n$digits\n[1] 7\n\n"
+  },
+  {
+   "id": "forwarded-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "digits \n     7 \n[1] 3\n"
+  },
+  {
+   "id": "getoption-invisible-default",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "getoption-missing-x",
+   "status": 1,
+   "stderr": "Error in getOption() : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "getoption-null",
+   "status": 1,
+   "stderr": "Error in getOption(NULL) : 'x' must be a character string\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "signif-named",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    a \nFALSE \n[1] NA\n"
+  },
+  {
+   "id": "contrasts-delete-restore",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n        unordered           ordered \n\"contr.treatment\"      \"contr.poly\" \n"
+  },
+  {
+   "id": "warn-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0\n"
+  },
+  {
+   "id": "warn-date",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "getoption-partial-warning",
+   "status": 0,
+   "stderr": "Warning in getOption(\"nosuch\", d = 5) :\n  partial argument match of 'd' to 'default'\n",
+   "stdout": "[1] 5\n"
+  },
+  {
+   "id": "parse-warning-warn",
+   "status": 1,
+   "stderr": "Warning: integer literal 1.1L contains decimal; using numeric value\nError: (converted from warning) integer literal 3.1L contains decimal; using numeric value\nExecution halted\n",
+   "stdout": "[1] 1.1\n[1] 2.1\n"
   }
  ],
  "file": "rill-tests/opts/test_1.R",

@@ -1532,9 +1532,9 @@ def _preflight_options(call, plan):
         raise NotSupported("listing every option with options()")
     for name, value in call.args:
         # (an unnamed argument is a name to read or a list of values to set, checked once evaluated (access.options):
-        # one written as anything but a string, a variable or a list() call is refused before it runs)
-        if name is None and not (isinstance(value, Sym) or (isinstance(value, RVector) and value.type == "character")
-                                 or (isinstance(value, Lang) and isinstance(value.fn, Sym) and value.fn.name == "list")):
+        # one written as a call other than list() is refused before it runs; a string, a variable, a forwarded `...`
+        # and do.call's values aren't calls)
+        if name is None and isinstance(value, Lang) and not (isinstance(value.fn, Sym) and value.fn.name == "list"):
             raise NotSupported("options() with an unnamed argument")
         if name is not None and option_refused(name):
             raise NotSupported("options(%s =)" % name)

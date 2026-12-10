@@ -299,8 +299,12 @@ def _run(sess, src, write_err, error=None):
             return fail(_not_supported(e.what)[len("Error: "):], _not_supported(e.what) + "\n")
         if expr is None:
             return 0
-        sess.warnings = [(None, w) for w in parser.warnings]
+        sess.warnings = []
         try:
+            # (a parse warning is a warning as any other: options(warn =) drops it, shows it at once or makes it an
+            # error, R 4.5.3)
+            for w in parser.warnings:
+                sess.warn(w)
             value = sess.evaluate(expr)
             if sess.visible and not (getattr(sess, "shows_values", False) and _shown(sess, value)):
                 from .base import print_value
