@@ -119,16 +119,22 @@ const statOf = (r: string): Kind => ask("stat", { path: r });
 // (an inode number for a fid: stable for the session, never shared, as the local entries' are)
 const fidIno = new Map<string, number>();
 const inoOfFid = (fid: string) => fidIno.get(fid) ?? (fidIno.set(fid, nextIno), nextIno++);
-// (session-local metadata for workspace paths: os.chmod's bits and os.utime's times, as for the local entries)
-const livePerm = new Map<string, number>(), liveTimes = new Map<string, [number, number]>();
+// (session-local metadata for workspace paths: os.chmod's bits and os.utime's times, as for the local entries; os.utime's
+// times with the page's mtime and fid they were set over: once the page's mtime moves (a name added to the folder, the
+// file changed, here or elsewhere), the page's is the mtime again, as a change after os.utime sets a POSIX mtime, so
+// the import search sees a module added since (#5381); another file at the path keeps neither)
+const livePerm = new Map<string, number>(), liveTimes = new Map<string, [number, number, number, string]>();
 function liveStat(r: string, k: Kind = statOf(r)) {
   const t = liveTimes.get(r);
+  const set = t !== undefined && t[2] === k.mtime && t[3] === k.fid;
+  // (the mtime os.utime set gone for good; its access time stays: a change doesn't set it)
+  if (t && !set) t[2] = NaN;
   return {
     isDirectory: () => k.kind === "folder", isFile: () => k.kind === "file", isSymbolicLink: () => false,
     size: k.kind === "file" ? k.size : 0,
     mode: k.kind === "file" ? 0o100000 | (livePerm.get(r) ?? 0o644) : 0o40000 | (livePerm.get(r) ?? 0o755),
     ino: inoOfFid(k.fid), dev: 1, nlink: 1, uid: 0, gid: 0,
-    atimeMs: t ? t[0] : k.mtime, mtimeMs: t ? t[1] : k.mtime, ctimeMs: k.mtime,
+    atimeMs: t && t[3] === k.fid ? t[0] : k.mtime, mtimeMs: set ? t[1] : k.mtime, ctimeMs: k.mtime,
   };
 }
 // A workspace file held open: its identity, revision and position; never its bytes
@@ -636,8 +642,8 @@ export function chmodSync(p: string, mode: number) {
 export function utimesMs(p: string, atimeMs: number, mtimeMs: number) {
   const r = resolve(p);
   if (live(r)) {
-    statOf(r);
-    liveTimes.set(r, [atimeMs, mtimeMs]);
+    const k = statOf(r);
+    liveTimes.set(r, [atimeMs, mtimeMs, k.mtime, k.fid]);
     return;
   }
   const f = files.get(r);

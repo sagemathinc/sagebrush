@@ -209,34 +209,43 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   let listGen = 0;
   // (each folder's time, its mtime: when its names were first listed as they are now, so it moves, strictly later, when
   // a listing finds a name added or removed elsewhere or one that changed kind, as a POSIX folder's does (CPython's
-  // import search keeps a folder's listing while its mtime stays, as src/compile.ts does))
+  // import search keeps a folder's listing while its mtime stays, as src/compile.ts does); the names kept as a short
+  // digest, not themselves)
   const dirTimes = new Map<string, { names: string; at: number }>();
+  const digest = (entries: ListEntry[]) => {
+    let a = 0x811c9dc5, b = 0x01000193;
+    for (const n of entries.map((e) => e.name + (e.isDir ? "/" : "")).sort()) {
+      for (let i = 0; i <= n.length; i++) {
+        const c = i < n.length ? n.charCodeAt(i) : 0;
+        a = Math.imul(a ^ c, 0x01000193);
+        b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 15);
+      }
+    }
+    return `${entries.length}:${a >>> 0}:${b >>> 0}`;
+  };
+  // (folders whose last listing was over the bound: not listed again for their time, only when Python lists them)
+  const oversized = new Set<string>();
   async function listing(pp: string): Promise<ListEntry[]> {
     const c = listings.get(pp);
-    let entries: ListEntry[];
-    if (c && now() - c.at < listMs) entries = c.entries;
-    else {
-      const gen = listGen;
-      entries = await client.list(pp);
-      const names = entries.map((e) => e.name + (e.isDir ? "/" : "")).sort().join("\0");
-      const t = dirTimes.get(pp);
-      if (t === undefined) dirTimes.set(pp, { names, at: now() });
-      else if (t.names !== names) dirTimes.set(pp, { names, at: Math.max(now(), t.at + 1) });
-      // (kept even past the bound, so a large folder's stat doesn't fetch it each time: still refused below)
-      if (gen === listGen) listings.set(pp, { at: now(), entries });
+    if (c && now() - c.at < listMs) return c.entries;
+    const gen = listGen;
+    const entries = await client.list(pp);
+    const names = digest(entries);
+    const t = dirTimes.get(pp);
+    if (t === undefined) dirTimes.set(pp, { names, at: now() });
+    else if (t.names !== names) dirTimes.set(pp, { names, at: Math.max(now(), t.at + 1) });
+    if (entries.length > bounds.entries) {
+      oversized.add(pp);
+      throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
     }
-    if (entries.length > bounds.entries) throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
+    oversized.delete(pp);
+    if (gen === listGen) listings.set(pp, { at: now(), entries });
     return entries;
   }
-  // (a folder's time, from its own listing (cached for listMs): one too large to list, or gone since its parent was
-  // listed, keeps the time it had)
+  // (a folder's time, from its own listing (cached for listMs): a stat never fails for it, as a POSIX folder's stat
+  // needs no listing: one that can't be listed now (busy, too large, gone since its parent was listed) keeps its time)
   async function dirTime(pp: string): Promise<number> {
-    try {
-      await listing(pp);
-    } catch (e) {
-      const code = failureCode(e);
-      if (code !== "E2BIG" && code !== "NOT_FOUND") throw e;
-    }
+    if (!oversized.has(pp)) await listing(pp).catch(() => {});
     return dirTimes.get(pp)?.at ?? 0;
   }
   const forget = (pp: string) => {

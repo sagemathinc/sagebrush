@@ -649,6 +649,34 @@ function session(opts = {}) {
   ok(st1.kind === "folder" && st2.mtime === st1.mtime && st1.mtime > 0, `a folder of more entries than the bound: its stat answered (${JSON.stringify(st1)})`);
   ok(b.fs.calls.list - lists === 2, `…its listing and its parent's asked once each for both stats (${b.fs.calls.list - lists})`);
   ok((await b.req("list", { path: "/course/hw1/big" })).error === "E2BIG", "…and its listing still refused: E2BIG");
+  // (its listing not kept, nor asked again for its stat, even past the listing's time and a cell's start)
+  t += 5000;
+  b.port.invalidate();
+  const before = b.fs.calls.list;
+  const st3 = await b.req("stat", { path: "/course/hw1/big" });
+  ok(st3.kind === "folder" && st3.mtime === st1.mtime && b.fs.calls.list - before === 1, `…a later stat lists only its parent (${b.fs.calls.list - before} listings)`);
+  // (smaller again, listed by Python: its time tracked again, and moved, its names having changed)
+  await b.fs.trash("course/hw1/big/r");
+  ok(JSON.stringify(await b.req("list", { path: "/course/hw1/big" })) === JSON.stringify(["p", "q"]), "…under the bound again: listed");
+  ok((await b.req("stat", { path: "/course/hw1/big" })).mtime > st1.mtime, "…and its mtime moved");
+}
+
+// A folder that can't be listed just now (the service asks for a pause) is still a folder, its time as it was: a POSIX
+// folder's stat needs no listing of it (the Codex review of #10434)
+for (const [label, writable, dir, child] of [["a subfolder", "/course/hw1", "/course/hw1/sub", "course/hw1/sub"], ["Python's \"/\"", "/", "/", ""]]) {
+  let t = 1_000_000;
+  const s = session({ now: () => t, writable });
+  s.fs.put(child ? `/${child}/m.py` : "/m.py", "");
+  const m0 = (await s.req("stat", { path: dir })).mtime;
+  const list = s.fs.list.bind(s.fs);
+  s.fs.list = async (d) => (d === child ? Promise.reject({ code: "RATE_LIMITED", retryMs: 50 }) : list(d));
+  t += 5000;
+  const st = await s.req("stat", { path: dir });
+  ok(st.kind === "folder" && st.mtime === m0, `${label} whose own listing is paused: still a folder, its mtime as it was (${JSON.stringify(st)})`);
+  s.fs.list = list;
+  s.fs.put(child ? `/${child}/late.py` : "/late.py", "");
+  t += 5000;
+  ok((await s.req("stat", { path: dir })).mtime > m0, `…listed again once the pause ends: its mtime moves for a module added meanwhile`);
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");
