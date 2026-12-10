@@ -80,4 +80,20 @@ fn orders_run_only_when_their_memory_is_admitted() {
     let got = nf_data(&f).unwrap();
     assert_eq!((got.disc, got.index, got.basis), (want.disc, want.index, want.basis));
     assert_eq!(outstanding_bytes(), before);
+
+    // (#4115's review: a gcd with an operand of at most two words is one
+    // remainder by it, with no scratch of the larger operand's size.)  An
+    // 8 MiB ledger builds Z[t] for x^2 - 2^65537, whose basis, inverse and
+    // table are integral (disc 2^65539, as Sage gives), and Round 2 at 3,
+    // which doesn't divide the index, finds it maximal there
+    let f = binomial(2, BigInt::from(2).pow(65537u32));
+    let o = Order::equation_order(&f).unwrap();
+    hooks::set_fake_usage(Some((0, None)));
+    total(8 << 20);
+    assert_eq!(Order::equation_order(&f).unwrap().disc().unwrap(), BigInt::from(2).pow(65539u32));
+    assert!(o.enlarge_at(&BigInt::from(3)).unwrap().is_none());
+    drop(o);
+    hooks::set_fake_usage(None);
+    total(1 << 40);
+    assert_eq!(outstanding_bytes(), before);
 }
