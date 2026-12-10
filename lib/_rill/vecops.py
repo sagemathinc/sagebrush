@@ -105,6 +105,8 @@ def _which_arr(x, dim, use_names):
     nr = dim.data[0]
     count = sum(1 for e in x.data if e)
     dn = x.attrs.get("dimnames")
+    if dn is not None and dn.attrs and "names" in dn.attrs:
+        raise NotSupported("which(arr.ind = TRUE) of a matrix with named dimnames")
     rn = dn.data[0] if dn is not None and dn.data[0] is not NULL else None
     # (the result, the hits' positions, and the two columns built before they are joined)
     with mem.reserve(2 * count, "integer", (count, "integer"), (2 * count, "integer"),
@@ -408,6 +410,8 @@ def _diff_matrix(sess, x, dim, lag, times):
         return _with(x.type, [], None)
     rtype = "double" if x.type == "double" else "integer"
     dn = x.attrs.get("dimnames")
+    if dn is not None and dn.attrs and "names" in dn.attrs:
+        raise NotSupported("diff() of a matrix with named dimnames")
     # (the whole peak: the working copy and the next difference, alive together, and the result's row names)
     with mem.reserve(nr * nc, rtype, (nr * nc, rtype), *([(left, "character")] if dn is not None else [])):
         out = []

@@ -1,0 +1,55 @@
+{
+ "cases": [
+  {
+   "id": "mdn-both-titles",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    cols\nrows x y\n   a 1 3\n   b 2 4\n$rows\n[1] \"a\" \"b\"\n\n$cols\n[1] \"x\" \"y\"\n\n[1] \"rows\" \"cols\"\n"
+  },
+  {
+   "id": "mdn-one-title",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    \nrows x y z\n   a 1 3 5\n   b 2 4 6\n      cols\n       x y\n  [1,] 1 3\n  [2,] 2 4\n    \nrows [,1] [,2]\n   a    1    3\n   b    2    4\n"
+  },
+  {
+   "id": "mdn-null-parts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "      cols\nrows   [,1] [,2]\n  [1,]    1    3\n  [2,]    2    4\n$rows\nNULL\n\n$cols\nNULL\n\n$a\nNULL\n\n[[2]]\nNULL\n\n"
+  },
+  {
+   "id": "mdn-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   c\nr     x y\n  a 1.5 3\n  b 2.0 4\n   c\nr   x   y  \n  a \"a\" \"c\"\n  b \"b\" \"d\"\n   c\nr      x     y\n  a TRUE FALSE\n  b   NA  TRUE\n"
+  },
+  {
+   "id": "mdn-label-widths",
+   "status": 0,
+   "stderr": "",
+   "stdout": "       c\nr       x yy\n  alpha 1  3\n  b     2  4\n           c\nlongrowname x <NA>\n       a    1    3\n       <NA> 2    4\n      c\nr      x y\n"
+  },
+  {
+   "id": "mdn-wrap",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    cols\nrows col1 col2 col3 col4 col5 col6 col7 col8 col9 col10 col11 col12 col13 col14\n   a    1    3    5    7    9   11   13   15   17    19    21    23    25    27\n   b    2    4    6    8   10   12   14   16   18    20    22    24    26    28\n    cols\nrows col15 col16 col17 col18 col19 col20\n   a    29    31    33    35    37    39\n   b    30    32    34    36    38    40\n"
+  },
+  {
+   "id": "mdn-transpose",
+   "status": 0,
+   "stderr": "",
+   "stdout": "    rows\ncols a b\n   x 1 2\n   y 3 4\n    cols\nrows x y\n   a 1 3\n   b 2 4\n      rows\ncols   [,1] [,2]\n  [1,]    1    2\n  [2,]    3    4\n$cols\nNULL\n\n$rows\nNULL\n\n"
+  },
+  {
+   "id": "mdn-elementwise",
+   "status": 0,
+   "stderr": "",
+   "stdout": "   c\nr   x y\n  a 2 4\n  b 3 5\n   c\nr       x    y\n  a FALSE TRUE\n  b FALSE TRUE\n   c\nr    x  y\n  a -1 -3\n  b -2 -4\n   c\nr          x        y\n  a 1.000000 1.732051\n  b 1.414214 2.000000\n   c\nr       x     y\n  a FALSE FALSE\n  b FALSE FALSE\n"
+  }
+ ],
+ "file": "rill-tests/mat/test_11.R",
+ "format": "rill-out",
+ "v": 1
+}
