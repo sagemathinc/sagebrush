@@ -470,6 +470,26 @@
    "decision": "gated",
    "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
   },
+  "builtin:hist": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed; with breaks a function, calls that R function inside the session only"
+  },
+  "builtin:barplot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:boxplot": {
+   "decision": "gated",
+   "why": "draws on the session's current page only; the page reaches the host (as an SVG through the shared display path) only when the host asked for figures (host_shows_figures: the R notebook, the Jupyter kernel); otherwise nothing is shown, written or printed"
+  },
+  "builtin:dev.cur": {
+   "decision": "internal",
+   "why": "reads whether the session's graphics device is open: no host effect"
+  },
+  "builtin:dev.list": {
+   "decision": "internal",
+   "why": "reads whether the session's graphics device is open: no host effect"
+  },
   "builtin:sum": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"

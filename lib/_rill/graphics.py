@@ -819,9 +819,17 @@ def _panel(page):
                     xticks=[], xticklabels=[], yticks=[], yticklabels=[], margins=0)
     else:
         xt, yt = _drawn_ticks(x0, x1), _drawn_ticks(y0, y1)
-        opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True,
-                    legend=False, xticks=xt, xticklabels=_tick_labels(xt), yticks=yt, yticklabels=_tick_labels(yt),
-                    margins=0)
+        xl, yl = _tick_labels(xt), _tick_labels(yt)
+        # (a plot of graphics_plots.py's (hist, barplot, boxplot) may draw its own axes: (ticks, labels) for x and y,
+        # None for the default; and no frame (hist, barplot))
+        axes = getattr(page, "axes", None) or (None, None)
+        if axes[0] is not None:
+            xt, xl = axes[0]
+        if axes[1] is not None:
+            yt, yl = axes[1]
+        opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1,
+                    frame=getattr(page, "frame", True), legend=False, xticks=xt, xticklabels=xl, yticks=yt,
+                    yticklabels=yl, margins=0)
     if page.main is not None and not page.bare:
         opts["title"] = page.main
     # (R's titles and labels are plain text: "$x$" keeps its dollars)

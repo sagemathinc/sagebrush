@@ -1115,6 +1115,13 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
         from .lm import print_summary_lm
         print_summary_lm(sess, v, digits)
         return
+    if isinstance(v, RList) and v.attrs and "class" in v.attrs and list(v.attrs["class"].data) == ["histogram"] \
+            and set(v.attrs) == {"names", "class"}:
+        # (hist()'s value: print.default's, the list then its class, R 4.5.3)
+        _print_list(sess, RList(v.data, {"names": v.attrs["names"]}), opts)
+        sess.write_out('attr(,"class")\n')
+        print_value(sess, v.attrs["class"])
+        return
     if isinstance(v, RList):
         _print_list(sess, v, opts)
         return
@@ -1593,6 +1600,8 @@ def _lazy(module, name):
             from .apply import ENTRIES
         elif module == "graphics":
             from .graphics import ENTRIES
+        elif module == "graphics_plots":
+            from .graphics_plots import ENTRIES
         elif module == "pretty":
             from .pretty import ENTRIES
         elif module == "models":
@@ -1659,6 +1668,11 @@ arrows_g = _lazy("graphics", "arrows")
 rect_g = _lazy("graphics", "rect")
 polygon_g = _lazy("graphics", "polygon")
 curve_g = _lazy("graphics", "curve")
+hist_g = _lazy("graphics_plots", "hist")
+barplot_g = _lazy("graphics_plots", "barplot")
+boxplot_g = _lazy("graphics_plots", "boxplot")
+dev_cur_g = _lazy("graphics_plots", "dev.cur")
+dev_list_g = _lazy("graphics_plots", "dev.list")
 # (first-hour fh-097: readcsv.py, loaded at the first call; text = only, design §9)
 read_csv_ = _lazy("readcsv", "read.csv")
 # (aggregate(), in rill-more)
@@ -1800,6 +1814,19 @@ FORMALS = {
     "polygon": Closure("x", "y", "density", "angle", "border", "col", "lty", DOTS, "fillOddEven", required=("x",)),
     "curve": Closure("expr", "from", "to", "n", "add", "type", "xname", "xlab", "ylab", "log", "xlim", DOTS,
                      required=("expr",)),
+    # (Q7 part 2: hist.default's, barplot.default's and boxplot.default's formals, as their help pages give them;
+    # the generics dispatch to them)
+    "hist": Closure("x", "breaks", "freq", "probability", "include.lowest", "right", "fuzz", "density", "angle",
+                    "col", "border", "main", "xlim", "ylim", "xlab", "ylab", "axes", "plot", "labels", "nclass",
+                    "warn.unused", DOTS, required=("x",)),
+    "barplot": Closure("height", "width", "space", "names.arg", "legend.text", "beside", "horiz", "density",
+                       "angle", "col", "border", "main", "sub", "xlab", "ylab", "xlim", "ylim", "xpd", "log", "axes",
+                       "axisnames", "cex.axis", "cex.names", "inside", "plot", "axis.lty", "offset", "add", "ann",
+                       "args.legend", DOTS, required=("height",)),
+    "boxplot": Closure("x", DOTS, "range", "width", "varwidth", "notch", "outline", "names", "plot", "border", "col",
+                       "log", "pars", "ann", "horizontal", "add", "at", required=("x",)),
+    "dev.cur": Closure(),
+    "dev.list": Closure(),
     "print": Closure("x", "digits", "quote", DOTS, "width", "max", required=("x",)),
     "cat": Closure(DOTS, "file", "sep", "fill", "labels", "append"),
     "invisible": Primitive("x", dots=False, least=0),
@@ -2165,6 +2192,11 @@ BUILTINS["arrows"] = arrows_g
 BUILTINS["rect"] = rect_g
 BUILTINS["polygon"] = polygon_g
 BUILTINS["curve"] = curve_g
+BUILTINS["hist"] = hist_g
+BUILTINS["barplot"] = barplot_g
+BUILTINS["boxplot"] = boxplot_g
+BUILTINS["dev.cur"] = dev_cur_g
+BUILTINS["dev.list"] = dev_list_g
 # A3: str (strs.py, rill-more)
 BUILTINS["str"] = str_
 BUILTINS["table"] = table_
@@ -2311,7 +2343,7 @@ BUILTINS["rank"] = rank
 TABLE_BUILTINS = frozenset((
     "+", "-", "*", "/", "^", "%%", "%/%", "prop.table", "proportions",
     "IQR", "abs", "all", "all.vars", "any", "as.character", "as.complex", "as.double", "as.formula", "as.integer",
-    "as.logical", "as.numeric", "attr", "cat", "character", "class", "dbinom", "dexp", "df", "dim",
+    "as.logical", "as.numeric", "attr", "barplot", "cat", "character", "class", "dbinom", "dexp", "df", "dim",
     "dnorm", "double", "dpois", "dt", "dunif", "duplicated", "endsWith", "formula", "inherits", "integer",
     "invisible", "is.character", "is.complex", "is.double", "is.factor", "is.integer", "is.list", "is.logical",
     "is.null", "is.numeric", "is.ordered", "is.vector", "length", "levels", "list", "logical", "match", "max",

@@ -111,3 +111,29 @@ print(json.dumps(out))
     layout: [true, true], usr: true, axis: [true, true], box: true, clipped: [true, false, true], nan: [2, true, false], huge: true,
   });
 });
+
+test("R graphics: hist(), barplot() and boxplot() draw their bars and boxes, labelled, on the page the host is shown", () => {
+  const got = run(SHOW + `
+import re
+def one(src):
+    svg, desc = figures(src)[-1]
+    return {"desc": desc, "rects": len(re.findall(r'<rect', svg)), "uniq": re.findall(r'>(UNIQ\\w+)<', svg),
+            "frame": bool(re.search(r'<rect[^>]*fill="none"', svg)), "lightgray": svg.count('fill="#D3D3D3"'),
+            "red": svg.count('fill="#FF0000"')}
+out = [one('h <- hist(c(1, 2, 2, 3, 3, 3, 4, 7.5), main = "UNIQMAIN")'),
+       one('x <- barplot(c(UNIQA = 3, UNIQB = 5), col = "red")'),
+       one('x <- barplot(matrix(1:6, 2, dimnames = list(NULL, c("UNIQP", "UNIQQ", "UNIQR"))), beside = TRUE)'),
+       one('b <- boxplot(list(UNIQC = c(1:10, 30), UNIQD = 2:8))')]
+print(json.dumps(out))
+`);
+  // (a histogram: its 4 cells filled light grey, no frame, its title)
+  assert.match(got[0].desc, /^Plot: "UNIQMAIN"; 4 bars;/, got[0].desc);
+  assert.deepEqual([got[0].lightgray, got[0].frame, got[0].uniq], [4, false, ["UNIQMAIN"]]);
+  // (bars: one per value in the colour given, each named under it; beside, each group's name under the group)
+  assert.match(got[1].desc, /^Plot: 2 bars;/, got[1].desc);
+  assert.deepEqual([got[1].red, got[1].frame, got[1].uniq], [2, false, ["UNIQA", "UNIQB"]]);
+  assert.deepEqual(got[2].uniq, ["UNIQP", "UNIQQ", "UNIQR"]);
+  // (boxes: each box, its median and whiskers, the outlier a point, the frame and the groups' names)
+  assert.match(got[3].desc, /^Plot: 1 bars, 1 segments, 4 segments, 1 bars, 1 segments, 4 segments, 1 point;/, got[3].desc);
+  assert.deepEqual([got[3].frame, got[3].uniq], [true, ["UNIQC", "UNIQD"]]);
+});

@@ -1,0 +1,457 @@
+{
+ "cases": [
+  {
+   "id": "hist-value-print",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$breaks\n[1] 0 2 4 6 8\n\n$counts\n[1] 3 4 0 1\n\n$density\n[1] 0.1875 0.2500 0.0000 0.0625\n\n$mids\n[1] 1 3 5 7\n\n$xname\n[1] \"x\"\n\n$equidist\n[1] TRUE\n\nattr(,\"class\")\n[1] \"histogram\"\n[1] -0.32  8.32 -0.16  4.16\n"
+  },
+  {
+   "id": "hist-plot-false-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$breaks\n[1] 0 2 4 6 8\n\n$counts\n[1] 3 4 0 1\n\n$density\n[1] 0.1875 0.2500 0.0000 0.0625\n\n$mids\n[1] 1 3 5 7\n\n$xname\n[1] \"c(1, 2, 2, 3, 3, 3, 4, 7.5)\"\n\n$equidist\n[1] TRUE\n\nattr(,\"class\")\n[1] \"histogram\"\n"
+  },
+  {
+   "id": "hist-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\"  \"integer\" \"double\"  \"double\"  \"logical\"\n[1] \"integer\"\n[1] \"breaks\"   \"counts\"   \"density\"  \"mids\"     \"xname\"    \"equidist\"\n[1] \"histogram\"\n"
+  },
+  {
+   "id": "hist-nonfinite-dropped",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 4 0 1\n[1] 0 2 4 6 8\n[1] 0.1875 0.2500 0.0000 0.0625\n"
+  },
+  {
+   "id": "hist-xname",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"c(1, Inf, 2)\"\n[1] \"v\"\n"
+  },
+  {
+   "id": "hist-breaks-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$breaks\n[1]  0  2  3 10\n\n$counts\n[1] 3 1 1\n\n$density\n[1] 0.30000000 0.20000000 0.02857143\n\n$mids\n[1] 1.0 2.5 6.5\n\n$xname\n[1] \"c(1, 2, 2, 3, 9)\"\n\n$equidist\n[1] FALSE\n\nattr(,\"class\")\n[1] \"histogram\"\n"
+  },
+  {
+   "id": "hist-breaks-unsorted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0  1  3 10\n"
+  },
+  {
+   "id": "hist-breaks-duplicated",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5 0 5\n[1] 0.1 NaN 0.1\n[1] FALSE\n"
+  },
+  {
+   "id": "hist-breaks-number",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0  50 100\n[1]   0  50 100\n[1]   0  20  40  60  80 100\n[1]  0  5 10\n[1] 1 2 3 4 5 6 7 8 9\n"
+  },
+  {
+   "id": "hist-breaks-rules",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0  20  40  60  80 100\n[1]   0  20  40  60  80 100\n[1]   0  20  40  60  80 100\n [1]   0  10  20  30  40  50  60  70  80  90 100\n[1] 1.0 1.5 2.0 2.5 3.0\n[1] 1 2 3\n"
+  },
+  {
+   "id": "hist-breaks-fd-fallback",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3 4 5 6 7 8 9\n [1]  2.0  2.5  3.0  3.5  4.0  4.5  5.0  5.5  6.0  6.5  7.0  7.5  8.0  8.5  9.0\n[16]  9.5 10.0 10.5 11.0 11.5 12.0 12.5 13.0\n[1] 0 1\n[1] 1.000000 1.000001 1.000002\n"
+  },
+  {
+   "id": "hist-breaks-scott-constant",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 2\n"
+  },
+  {
+   "id": "hist-breaks-rule-unknown",
+   "status": 1,
+   "stderr": "Error in match.arg(tolower(breaks), c(\"sturges\", \"fd\", \"freedman-diaconis\",  : \n  'arg' should be one of “sturges”, “fd”, “freedman-diaconis”, “scott”\nCalls: hist -> hist.default -> match.arg\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-scott-one-value",
+   "status": 1,
+   "stderr": "Error in if (h > 0) max(1, ceiling(diff(range(x))/h)) else 1L : \n  missing value where TRUE/FALSE needed\nCalls: hist -> hist.default -> nclass.scott\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-fd-one-value",
+   "status": 1,
+   "stderr": "Error in if (h > 0) ceiling(diff(range(x))/h * length(x)^(1/3)) else 1L : \n  missing value where TRUE/FALSE needed\nCalls: hist -> hist.default -> nclass.FD\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-breaks-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]   0  20  40  60  80 100\n[1] 50 50\n[1] -5  0  5 10 15\n[1] 3 1 1 1\n"
+  },
+  {
+   "id": "hist-breaks-function-bad",
+   "status": 1,
+   "stderr": "Error in hist.default(1:10, breaks = function(x) \"a\") : \n  invalid number of 'breaks'\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-breaks-zero",
+   "status": 1,
+   "stderr": "Error in hist.default(1:10, breaks = 0) : invalid number of 'breaks'\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-breaks-na",
+   "status": 1,
+   "stderr": "Error in hist.default(1:10, breaks = NA) : invalid number of 'breaks'\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-not-spanned",
+   "status": 1,
+   "stderr": "Error in hist.default(c(1, 5), breaks = c(0, 1, 2)) : \n  some 'x' not counted; maybe 'breaks' do not span range of 'x'\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-include-lowest-right",
+   "status": 1,
+   "stderr": "Error in hist.default(c(1, 2, 3), breaks = c(1, 2, 3), include.lowest = FALSE,  : \n  some 'x' not counted; maybe 'breaks' do not span range of 'x'\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": "[1] 1 2 1\n[1] 0 1 3\n"
+  },
+  {
+   "id": "hist-right-false-default-breaks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 0 2 1\n"
+  },
+  {
+   "id": "hist-fuzz-rounding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1\n[1] 0.10 0.15 0.20 0.25 0.30\n"
+  },
+  {
+   "id": "hist-fuzz-negative",
+   "status": 1,
+   "stderr": "Error in hist.default(1:10, fuzz = -1) : fuzz must be non-negative\nCalls: hist -> hist.default -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-empty",
+   "status": 1,
+   "stderr": "Error in hist.default(numeric(0)) : invalid number of 'breaks'\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-all-na",
+   "status": 1,
+   "stderr": "Error in hist.default(c(NA_real_, NA_real_)) : invalid number of 'breaks'\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-not-numeric",
+   "status": 1,
+   "stderr": "Error in hist.default(letters) : 'x' must be numeric\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-logical",
+   "status": 1,
+   "stderr": "Error in hist.default(c(TRUE, FALSE, TRUE), plot = FALSE) : \n  'x' must be numeric\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-factor",
+   "status": 1,
+   "stderr": "Error in hist.default(factor(1:3)) : 'x' must be numeric\nCalls: hist -> hist.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-single-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0 5\n[1] 1\n[1] 0 5\n"
+  },
+  {
+   "id": "hist-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1 1 1 1\n"
+  },
+  {
+   "id": "hist-unused-args",
+   "status": 0,
+   "stderr": "Warning message:\nIn hist.default(c(1, 2, 3), plot = FALSE, main = \"m\", col = \"red\") :\n  arguments ‘col’, ‘main’ are not made use of\nWarning message:\nIn hist.default(x, plot = FALSE, col = 2) :\n  argument ‘col’ is not made use of\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-freq-unequal-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn plot.histogram(r, freq = freq1, col = col, border = border, angle = angle,  :\n  the AREAS in the plot are wrong -- rather use 'freq = FALSE'\n",
+   "stdout": ""
+  },
+  {
+   "id": "hist-density-window",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -0.400 10.400 -0.004  0.104\n[1]  0.92  3.08 -0.04  1.04\n"
+  },
+  {
+   "id": "hist-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -5.60 10.60 -0.08  2.08\n"
+  },
+  {
+   "id": "hist-nclass",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n"
+  },
+  {
+   "id": "hist-labels-options",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.92  3.08 -0.08  2.08\n"
+  },
+  {
+   "id": "barplot-vector",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n[1]  0.064  3.736 -0.030  3.000\n"
+  },
+  {
+   "id": "barplot-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n"
+  },
+  {
+   "id": "barplot-negative",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[1]  0.112  2.488 -2.000  0.020\n     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n[1]  0.064  3.736 -1.000  3.000\n"
+  },
+  {
+   "id": "barplot-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n[1]  0.064  3.736 -0.030  3.000\n"
+  },
+  {
+   "id": "barplot-stacked",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.7 1.9 3.1\n[1]  0.064  3.736 -0.110 11.000\n[1] 0.7 1.9\n[1]  0.112  2.488 -1.000  7.000\n"
+  },
+  {
+   "id": "barplot-beside",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1] [,2] [,3]\n[1,]  1.5  4.5  7.5\n[2,]  2.5  5.5  8.5\n[1]  0.68  9.32 -0.06  6.00\n     [,1] [,2] [,3]\n[1,]  2.5  7.0 11.5\n[2,]  4.0  8.5 13.0\n[1]  1.54 13.96 -0.06  6.00\n"
+  },
+  {
+   "id": "barplot-horiz",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[3,]  3.1\n[1] -0.030  3.000  0.064  3.736\n"
+  },
+  {
+   "id": "barplot-width-space",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.9\n[2,]  2.8\n[3,]  5.7\n[1]  0.128  7.472 -0.030  3.000\n     [,1]\n[1,]  0.5\n[2,]  1.5\n[3,]  2.5\n[1] -0.12  3.12 -0.03  3.00\n     [,1]\n[1,]  1.5\n[2,]  2.5\n[3,]  5.5\n[1]  0.80  6.20 -0.03  3.00\n"
+  },
+  {
+   "id": "barplot-limits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.064  3.736  0.000 10.000\n[1] -0.40 10.40 -0.03  3.00\n"
+  },
+  {
+   "id": "barplot-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.112  2.488 -0.020  2.000\n[1] 0.7 1.9 3.1\n     [,1] [,2] [,3]\n[1,]  1.5  4.5  7.5\n[2,]  2.5  5.5  8.5\n"
+  },
+  {
+   "id": "barplot-names-wrong-length",
+   "status": 1,
+   "stderr": "Error in barplot.default(1:3, names.arg = c(\"a\", \"b\")) : \n  incorrect number of names\nCalls: barplot -> barplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "barplot-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[1]  0.112  2.488 -0.020  2.000\n"
+  },
+  {
+   "id": "barplot-one-and-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[1]  0.16  1.24 -0.05  5.00\n     [,1]\n[1,]  0.7\n[2,]  1.9\n[1]  0.112  2.488 -1.000  1.000\n"
+  },
+  {
+   "id": "barplot-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.7\n[2,]  1.9\n[1]  0.112  2.488 -0.010  1.000\n"
+  },
+  {
+   "id": "barplot-character",
+   "status": 1,
+   "stderr": "Error in -0.01 * height : non-numeric argument to binary operator\nCalls: barplot -> barplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "barplot-data-frame",
+   "status": 1,
+   "stderr": "Error in barplot.default(data.frame(a = 1)) : \n  'height' must be a vector or a matrix\nCalls: barplot -> barplot.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "barplot-colours",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.112  2.488 -0.070  7.000\n"
+  },
+  {
+   "id": "boxplot-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$stats\n     [,1]\n[1,]  1.0\n[2,]  3.5\n[3,]  6.0\n[4,]  8.5\n[5,] 10.0\n\n$n\n[1] 11\n\n$conf\n        [,1]\n[1,] 3.61806\n[2,] 8.38194\n\n$out\n[1] 30\n\n$group\n[1] 1\n\n$names\n[1] \"1\"\n\n[1]  0.46  1.54 -0.16 31.16\n"
+  },
+  {
+   "id": "boxplot-plot-false-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$stats\n     [,1]\n[1,]  1.0\n[2,]  3.5\n[3,]  6.0\n[4,]  8.5\n[5,] 10.0\n\n$n\n[1] 11\n\n$conf\n        [,1]\n[1,] 3.61806\n[2,] 8.38194\n\n$out\n[1] 30\n\n$group\n[1] 1\n\n$names\n[1] \"1\"\n\n"
+  },
+  {
+   "id": "boxplot-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$stats\n     [,1] [,2]\n[1,]    1  2.0\n[2,]    2  5.0\n[3,]    3  8.5\n[4,]    4 24.5\n[5,]    5 40.0\n\n$n\n[1] 5 4\n\n$conf\n         [,1]   [,2]\n[1,] 1.586805 -6.905\n[2,] 4.413195 23.905\n\n$out\nnumeric(0)\n\n$group\nnumeric(0)\n\n$names\n[1] \"a\" \"b\"\n\n[1]  0.42  2.58 -0.56 41.56\n"
+  },
+  {
+   "id": "boxplot-several",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "boxplot-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$stats\n     [,1] [,2]\n[1,]  1.0    2\n[2,]  1.5    3\n[3,]  2.5    5\n[4,]  3.5   53\n[5,]  4.0  100\n\n$n\n[1] 4 4\n\n$conf\n     [,1]  [,2]\n[1,] 0.92 -34.5\n[2,] 4.08  44.5\n\n$out\nnumeric(0)\n\n$group\nnumeric(0)\n\n$names\n[1] \"u\" \"v\"\n\n[1]   0.42   2.58  -2.96 103.96\n"
+  },
+  {
+   "id": "boxplot-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$stats\n     [,1] [,2]\n[1,]    1    2\n[2,]    2    4\n[3,]    3    6\n[4,]    4    8\n[5,]    5    8\n\n$n\n[1] 5 5\n\n$conf\n         [,1]    [,2]\n[1,] 1.586805 3.17361\n[2,] 4.413195 8.82639\n\n$out\n[1] 50\n\n$group\n[1] 2\n\n$names\n[1] \"P\" \"Q\"\n\n[1]  0.42  2.58 -0.96 51.96\n[1] \"1\" \"2\"\n"
+  },
+  {
+   "id": "boxplot-na-inf",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$stats\n     [,1]\n[1,]  1.0\n[2,]  1.5\n[3,]  3.0\n[4,]  Inf\n[5,]  Inf\n\n$n\n[1] 4\n\n$conf\n     [,1]\n[1,] -Inf\n[2,]  Inf\n\n$out\nnumeric(0)\n\n$group\nnumeric(0)\n\n$names\n[1] \"1\"\n\n[1] 0.46 1.54 0.92 3.08\n"
+  },
+  {
+   "id": "boxplot-range-zero",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  1.0\n[2,]  3.5\n[3,]  6.0\n[4,]  8.5\n[5,] 30.0\nnumeric(0)\n[1]  0.46  1.54 -0.16 31.16\n"
+  },
+  {
+   "id": "boxplot-range-negative",
+   "status": 1,
+   "stderr": "Error in boxplot.stats(unclass(groups[[i]]), range) : \n  'coef' must not be negative\nCalls: boxplot -> boxplot.default -> boxplot.stats\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "boxplot-empty-group",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$stats\n     [,1] [,2]\n[1,]    1   NA\n[2,]    2   NA\n[3,]    3   NA\n[4,]    4   NA\n[5,]    5   NA\n\n$n\n[1] 5 0\n\n$conf\n         [,1] [,2]\n[1,] 1.586805   NA\n[2,] 4.413195   NA\n\n$out\nnumeric(0)\n\n$group\nnumeric(0)\n\n$names\n[1] \"a\" \"b\"\n\n[1] 0.42 2.58 0.84 5.16\n[1] 5 0\n"
+  },
+  {
+   "id": "boxplot-constant",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]    5\n[2,]    5\n[3,]    5\n[4,]    5\n[5,]    5\n     [,1]\n[1,]    5\n[2,]    5\n[1] 0.46 1.54 2.84 7.16\n"
+  },
+  {
+   "id": "boxplot-horizontal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  1.0\n[2,]  2.0\n[3,]  3.5\n[4,]  5.0\n[5,]  6.0\n[1] 0.80 6.20 0.46 1.54\n"
+  },
+  {
+   "id": "boxplot-outline-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 30\n[1]  0.46  1.54  0.64 10.36\n"
+  },
+  {
+   "id": "boxplot-names",
+   "status": 1,
+   "stderr": "Error in attr(groups, \"names\") <- names : \n  'names' attribute [2] must be the same length as the vector [1]\nCalls: boxplot -> boxplot.default\nExecution halted\n",
+   "stdout": "[1] \"z\"\n"
+  },
+  {
+   "id": "boxplot-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"double\" \"double\" \"double\" \"double\" \"double\"\n"
+  },
+  {
+   "id": "boxplot-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     [,1]\n[1,]  0.0\n[2,]  0.5\n[3,]  1.0\n[4,]  1.0\n[5,]  1.0\n          [,1]\n[1,] 0.5438933\n[2,] 1.4561067\n"
+  },
+  {
+   "id": "boxplot-fivenum-hinges",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 1 1\n[1] 1.0 1.0 2.5 4.0 4.0\n[1] 1.0 2.5 4.0 6.5 9.0\n[1]  1.0  2.5  6.5 12.5 16.0\n[1]  1  4  9 16 25\n[1]  1.0  4.0 12.5 25.0 36.0\n[1]  1.0  6.5 16.0 30.5 49.0\n[1]  1.0  6.5 20.5 42.5 64.0\n[1]  1  9 25 49 81\n"
+  },
+  {
+   "id": "boxplot-outliers-groups",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -20  40 100 -50\n[1] 1 1 2 2\n     [,1] [,2]\n[1,]  1.0    5\n[2,]  2.5    5\n[3,]  5.0    6\n[4,]  7.5    7\n[5,]  9.0    7\n"
+  },
+  {
+   "id": "dev-cur-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "null device \n          1 \nNULL\npdf \n  2 \npdf \n  2 \npdf \n  2 \nnull device \n          1 \nNULL\n"
+  },
+  {
+   "id": "dev-cur-after-hist",
+   "status": 0,
+   "stderr": "",
+   "stdout": "pdf \n  2 \nnull device \n          1 \nnull device \n          1 \n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_4.R",
+ "format": "rill-out",
+ "v": 1
+}
