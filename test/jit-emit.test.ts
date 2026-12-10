@@ -348,3 +348,20 @@ test("rollback snapshots are admitted against the work limit: past it the call d
   assert.ok(!repr(g("A")).includes("1.5") && !repr(g("B")).includes("1.5"), "rolled back");
   assert.ok(invoke(comp, [g("A"), g("B")]).ok, "within the limit it compiles and runs");
 });
+
+test("a tuple-of-union function parameter or return type is refused too (Codex review of #6651, final round)", () => {
+  const TU = { k: "tuple", els: [{ k: "union", members: [PY_INT, PY_F] }] } as const;
+  const b = new Builder("f", "python", [{ name: "t", ty: TU as any }]);
+  const x = b.emit("item", [b.fn.params[0]], { imm: 0 });
+  b.ret(b.emit("add", [x, b.const(1, PY_INT)], { flavor: "py" }));
+  infer(b.fn, PYTHON);
+  assert.throws(() => emitJs(b.fn, PYTHON), Refusal);
+  // (separate branches returning (1,) and (2.5,): a return type tuple(int | float))
+  const r = new Builder("g", "python", [{ name: "flag", ty: PY_B }]);
+  const t1 = r.newBlock(), t2 = r.newBlock();
+  r.cbr(r.fn.params[0], t1, t2);
+  r.at(t1); r.ret(r.emit("tuple", [r.const(1, PY_INT)]));
+  r.at(t2); r.ret(r.emit("tuple", [r.const(2.5, PY_F)]));
+  infer(r.fn, PYTHON);
+  assert.throws(() => emitJs(r.fn, PYTHON), Refusal);
+});
