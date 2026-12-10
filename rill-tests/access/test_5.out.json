@@ -71,6 +71,12 @@
    "status": 0,
    "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \n",
    "stdout": "[1] \"malformed factor\"\n[1] 99\n"
+  },
+  {
+   "id": "drop-float-backed-factor",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \nWarning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"/\" \n",
+   "stdout": "[1] \"adding class \\\"factor\\\" to an invalid object\"\n[1] \"adding class \\\"factor\\\" to an invalid object\"\n[1] \"adding class \\\"factor\\\" to an invalid object\"\n[1] \"adding class \\\"factor\\\" to an invalid object\"\n[1] 99\n"
   }
  ],
  "file": "rill-tests/access/test_5.R",

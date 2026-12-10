@@ -60,3 +60,13 @@ y <- ordered("b")
 z <- x + y
 tryCatch(nlevels(z[, drop = TRUE]), error = function(e) conditionMessage(e))
 99L
+#-- drop-float-backed-factor
+x <- factor("b", levels = c("a", "b"))
+y <- ordered("a", levels = c("a", "b"))
+z <- x / y
+tryCatch(nlevels(z[, drop = TRUE]), error = function(e) conditionMessage(e))
+tryCatch(z[1], error = function(e) conditionMessage(e))
+tryCatch(z[], error = function(e) conditionMessage(e))
+u <- factor("c", levels = c("a", "b", "c")) / ordered("b", levels = c("a", "b", "c"))
+tryCatch(u[, drop = TRUE], error = function(e) conditionMessage(e))
+99L

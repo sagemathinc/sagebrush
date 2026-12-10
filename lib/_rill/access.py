@@ -141,6 +141,11 @@ def index(sess, call, args):
         return NULL
     i = args[1][1] if len(args) > 1 else MISSING
     from .factors import is_factor, make
+    if is_factor(x) and x.type != "integer":
+        # (a factor whose codes aren't integers, as factor("b") / ordered("a") makes, is R's error as `[.factor`
+        # puts the class back on what it picked, for any subscript, R 4.5.3)
+        from .parse import parse
+        raise RError('adding class "factor" to an invalid object', parse("class(y) <- oldClass(x)")[0])
     if i is MISSING and not (drop and is_factor(x)):
         return x
     if is_factor(x):
