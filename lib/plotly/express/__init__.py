@@ -279,7 +279,8 @@ class _Trace:
         return getattr(holder, name)
 
     def __repr__(self):
-        return "Scatter3d(name=%r, %d points)" % (self.name, len(self.x))
+        # (a 0-d array is one point, as in the figure JSON)
+        return "Scatter3d(name=%r, %d points)" % (self.name, 1 if getattr(self.x, "ndim", None) == 0 else len(self.x))
 
 
 class Figure:
@@ -336,11 +337,10 @@ class Figure:
 
     def _figure(self):
         """The documented Plotly.js data/layout contract; no plotting package is shipped in Python."""
-        import math
         def coords(values):
             if hasattr(values, "tolist"):
                 values = values.tolist()
-            return [v if v is None or math.isfinite(v) else None for v in values]
+            return [_json_scalar(v) for v in values]
         data = []
         for t in self.data:
             encoded = []
@@ -395,13 +395,22 @@ class Figure:
                 if rgb is not None:
                     return rgb
             return None
+        def column(values):
+            # (a 0-d array is one point, as in the Plotly figure)
+            return [values.item()] if getattr(values, "ndim", None) == 0 else values
+        def finite(v, axis):
+            try:
+                return math.isfinite(v)
+            except (TypeError, ValueError):
+                raise NotImplementedError("Sagebrush's SVG drawing of a plotly figure takes numbers only: "
+                                          "scatter3d.%s has %r (a category axis needs the Plotly renderer)" % (axis, v))
         prims, every = [], []
         for i, t in enumerate(self.data):
             if t.visible is not None and t.visible is not True:
                 continue
             own = _qualitative.Plotly[i % len(_qualitative.Plotly)]
-            pts = [p if all(v is not None and math.isfinite(v) for v in p) else None
-                   for p in zip(t.x, t.y, t.z)]
+            pts = [p if all(v is not None and finite(v, axis) for v, axis in zip(p, "xyz")) else None
+                   for p in zip(*(column(values) for values in (t.x, t.y, t.z)))]
             flags = (t.mode or "lines").split("+")
             if "lines" in flags:
                 prims.append(Lines(pts, color=color(t.line.color, own),
@@ -545,6 +554,22 @@ def _values(v):
 _TYPED_INT = {"int8": "i1", "int16": "i2", "int32": "i4", "uint8": "u1", "uint16": "u2", "uint32": "u4"}
 
 
+def _json_scalar(v):
+    """One coordinate of a list or an object array as plotly 7.1.0's JSON writes it (observed through to_json()):
+    a NumPy scalar as its Python value (np.bool_ as true), a Decimal as a float, a date, datetime or time in ISO
+    format, a non-finite number as null, a category string or any other value as it is."""
+    import math
+    if hasattr(v, "item") and hasattr(v, "dtype"):
+        v = v.item()
+    if type(v).__name__ == "Decimal":
+        v = float(v)
+    if hasattr(v, "isoformat") and not isinstance(v, (int, float, str)):
+        return v.isoformat()
+    if isinstance(v, float) and not math.isfinite(v):
+        return None
+    return v
+
+
 def _json_column(values, dtype=None):
     """Plotly's public typed-array JSON representation, observed through to_dict().
 
@@ -556,7 +581,16 @@ def _json_column(values, dtype=None):
     import math
     import struct
     dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
+    original = values
     values = values.tolist() if hasattr(values, "tolist") else list(values)
+    if getattr(original, "ndim", None) == 0:
+        # (a 0-d array of numbers: plotly's one-element column, typed where plotly.js has the type; of bool, str
+        # or object, its value itself, as plotly 7.1.0 writes it)
+        column = _json_column([values], dtype)
+        return column if dtype.startswith(("int", "uint", "float")) else column[0]
+    if dtype == "object":
+        # (an object array is never typed: its values as a list's, as plotly 7.1.0)
+        return [_json_scalar(v) for v in values]
     # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
     # including a column that mixes None with a non-finite floating-point value.
     values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
@@ -568,6 +602,15 @@ def _json_column(values, dtype=None):
         # Plotly keeps an integer array's own width when plotly.js has a typed
         # array for it; only int64/uint64 and plain lists are narrowed by range.
         code = _TYPED_INT[dtype]
+    elif dtype in ("int64", "uint64") and all(isinstance(v, int) for v in values):
+        # (plotly narrows int64 to the smallest signed type and uint64 to the smallest unsigned one that holds
+        # the values, else writes a plain list, as observed with plotly 7.1.0)
+        lo, hi = min(values), max(values)
+        code = next((c for c, low, high in ((("i1", -128, 127), ("i2", -32768, 32767), ("i4", -2147483648, 2147483647))
+                    if dtype == "int64" else (("u1", 0, 255), ("u2", 0, 65535), ("u4", 0, 4294967295)))
+                    if low <= lo and hi <= high), None)
+        if code is None:
+            return values
     elif all(isinstance(v, int) for v in values):
         lo, hi = min(values), max(values)
         code = next((c for c, low, high in (("i1", -128, 127), ("i2", -32768, 32767),

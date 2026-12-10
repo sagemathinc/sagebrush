@@ -119,3 +119,37 @@ for kw in [dict(name=Reading(3.5)), dict(legendgroup=Reading(3.5)), dict(hoverte
     "",
   ].join("\n"));
 });
+
+test("update_traces: the SVG fallback draws a 0-d array as one point and refuses category coordinates (#5148)", () => {
+  const out = py(`
+import numpy as np, plotly.express as px
+for x in [np.array(3), ["Jan", "Feb", "Mar"]]:
+    f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+    f.update_traces(x=x)
+    try:
+        print([type(p).__name__ for p in f._scene()._primitives])
+    except NotImplementedError as e:
+        print(e)
+`);
+  assert.equal(out, [
+    "['Lines']",
+    "Sagebrush's SVG drawing of a plotly figure takes numbers only: scatter3d.x has 'Jan' (a category axis needs the Plotly renderer)",
+    "",
+  ].join("\n"));
+});
+
+test("update_traces: a 0-d array displays: its MIME bundle has the figure JSON and the text (#5148)", () => {
+  // (the text/plain repr counted the points with len(), which a 0-d array has not: no display at all)
+  const out = py(`
+import json, numpy as np, plotly.express as px
+f = px.line_3d(x=[0, 1, 2], y=[0, 1, 4], z=[1, 2, 3])
+b = f.update_traces(x=np.array(3))._repr_mimebundle_()
+print(b["text/plain"])
+print(json.loads(b["application/vnd.plotly.v1+json"])["data"][0]["x"])
+`);
+  assert.equal(out, [
+    "Figure(1 trace: Scatter3d(name='', 1 points))",
+    "{'dtype': 'i1', 'bdata': 'Aw=='}",
+    "",
+  ].join("\n"));
+});
