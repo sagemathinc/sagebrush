@@ -22,7 +22,7 @@
   "private_prefix": "_pil_",
   "distribution": "pillow",
   "files": {
-    "py/PIL/Image.py": "57c48f944981fe6df7ae41bf443cdd6679ab3365349bc42fc4a7319cdd868168",
+    "py/PIL/Image.py": "4656a2737a51a784cd6eef38d9d73416c955623521ab505307489eb0e1cb554a",
     "py/PIL/ImageColor.py": "95f34c908b17cd71e2f17929774e86afbbc63a89726fac029295cc3a32484a3a",
     "py/PIL/__init__.py": "8774d77e1c477718544996fc0970893fc30d1e06143e89ca20c2fdab1fc078a5",
     "py/PIL/_pil_license.py": "01163721b4e808081b3db05f71c7a51f35df41cda6f19b68f01f3d573ddc87d8",

@@ -76,6 +76,350 @@ tobytes I;16 b'\x01\x02\x01\x02'
 frombytes I;16: I;16 (2, 1) {} (1, 2) uint16 crc=b63cfbcd head=[513, 1027]
 frombytes short: !! ValueError: not enough image data
 frombytes long: L (2, 2) {} (2, 2) uint8 crc=8bb98613 head=[0, 1, 2, 3]
+stride L 1x1 b'*\x00'
+frombytes stride L 1x1: L (1, 1) {} (1, 1) uint8 crc=09b9265b head=[42]
+tobytes L (3, 2) ('L', 0): 6 b'</#\x16\t\xfd'
+frombytes L (3, 2) ('L', 0): L (3, 2) {} (2, 3) uint8 crc=665095be head=[46, 33, 20, 8, 251, 239]
+tobytes L (3, 2) ('L', 1): !! RuntimeError: encoder error -8 in tobytes
+frombytes L (3, 2) ('L', 1): !! ValueError: cannot decode image data
+tobytes L (3, 2) ('L', 3): 6 b'</#\x16\t\xfd'
+frombytes L (3, 2) ('L', 3): L (3, 2) {} (2, 3) uint8 crc=665095be head=[46, 33, 20, 8, 251, 239]
+tobytes L (3, 2) ('L', 4): 8 b'</#\x00\x16\t\xfd\x00'
+frombytes L (3, 2) ('L', 4): L (3, 2) {} (2, 3) uint8 crc=81cdf3df head=[46, 33, 20, 251, 239, 226]
+tobytes L (3, 2) ('L', 7): 14 b'</#\x00\x00\x00\x00\x16\t\xfd\x00\x00\x00\x00'
+frombytes L (3, 2) ('L', 7): L (3, 2) {} (2, 3) uint8 crc=fc1367e2 head=[46, 33, 20, 213, 201, 188]
+tobytes L (3, 2) ('L', 8): 16 b'</#\x00\x00\x00\x00\x00\x16\t\xfd\x00\x00\x00\x00\x00'
+frombytes L (3, 2) ('L', 8): L (3, 2) {} (2, 3) uint8 crc=3fd9f19b head=[46, 33, 20, 201, 188, 175]
+tobytes L (3, 2) ('L', 9): 18 b'</#\x00\x00\x00\x00\x00\x00\x16\t\xfd\x00\x00\x00\x00\x00\x00'
+frombytes L (3, 2) ('L', 9): L (3, 2) {} (2, 3) uint8 crc=05ba5699 head=[46, 33, 20, 188, 175, 163]
+tobytes L (3, 2) ('L', 17): 34 b'</#\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x16\t\xfd\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes L (3, 2) ('L', 17): L (3, 2) {} (2, 3) uint8 crc=14a1b0c9 head=[46, 33, 20, 87, 75, 62]
+tobytes L (3, 2) ('L', -1): 6 b'</#\x16\t\xfd'
+frombytes L (3, 2) ('L', -1): !! ValueError: cannot decode image data
+tobytes L (3, 2) ('L', -9): 6 b'</#\x16\t\xfd'
+frombytes L (3, 2) ('L', -9): !! ValueError: cannot decode image data
+tobytes L (3, 2) ('L', 0, -1): 6 b'\x16\t\xfd</#'
+frombytes L (3, 2) ('L', 0, -1): L (3, 2) {} (2, 3) uint8 crc=48ffb998 head=[8, 251, 239, 46, 33, 20]
+tobytes L (3, 2) ('L', 9, -1): 18 b'\x16\t\xfd\x00\x00\x00\x00\x00\x00</#\x00\x00\x00\x00\x00\x00'
+frombytes L (3, 2) ('L', 9, -1): L (3, 2) {} (2, 3) uint8 crc=d5f56675 head=[188, 175, 163, 46, 33, 20]
+tobytes L (3, 2) ('L', 9, -2): 18 b'\x16\t\xfd\x00\x00\x00\x00\x00\x00</#\x00\x00\x00\x00\x00\x00'
+frombytes L (3, 2) ('L', 9, -2): L (3, 2) {} (2, 3) uint8 crc=d5f56675 head=[188, 175, 163, 46, 33, 20]
+tobytes L (3, 2) ('L', 9, 0): 18 b'</#\x00\x00\x00\x00\x00\x00\x16\t\xfd\x00\x00\x00\x00\x00\x00'
+frombytes L (3, 2) ('L', 9, 0): L (3, 2) {} (2, 3) uint8 crc=05ba5699 head=[46, 33, 20, 188, 175, 163]
+tobytes L (3, 2) ('L', 9, 2): 18 b'</#\x00\x00\x00\x00\x00\x00\x16\t\xfd\x00\x00\x00\x00\x00\x00'
+frombytes L (3, 2) ('L', 9, 2): L (3, 2) {} (2, 3) uint8 crc=05ba5699 head=[46, 33, 20, 188, 175, 163]
+tobytes L (3, 2) ('L', -9, -1): 6 b'\x16\t\xfd</#'
+frombytes L (3, 2) ('L', -9, -1): !! ValueError: cannot decode image data
+tobytes L (3, 2) (('L', 9),): 18 b'</#\x00\x00\x00\x00\x00\x00\x16\t\xfd\x00\x00\x00\x00\x00\x00'
+frombytes L (3, 2) (('L', 9),): L (3, 2) {} (2, 3) uint8 crc=05ba5699 head=[46, 33, 20, 188, 175, 163]
+tobytes L (3, 2) (('L', 9, -1),): 18 b'\x16\t\xfd\x00\x00\x00\x00\x00\x00</#\x00\x00\x00\x00\x00\x00'
+frombytes L (3, 2) (('L', 9, -1),): L (3, 2) {} (2, 3) uint8 crc=d5f56675 head=[188, 175, 163, 46, 33, 20]
+tobytes L (3, 2) ('L', np.int64(9)): 18 b'</#\x00\x00\x00\x00\x00\x00\x16\t\xfd\x00\x00\x00\x00\x00\x00'
+frombytes L (3, 2) ('L', np.int64(9)): L (3, 2) {} (2, 3) uint8 crc=05ba5699 head=[46, 33, 20, 188, 175, 163]
+tobytes L (3, 2) ('L', True): !! RuntimeError: encoder error -8 in tobytes
+frombytes L (3, 2) ('L', True): !! ValueError: cannot decode image data
+tobytes L (3, 2) ('L', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+frombytes L (3, 2) ('L', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+tobytes L (3, 2) ('L', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes L (3, 2) ('L', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes L (3, 2) ('L', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+frombytes L (3, 2) ('L', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+tobytes L (3, 2) ('L', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes L (3, 2) ('L', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes 1 (3, 2) ('1', 0): 2 b'\x00 '
+frombytes 1 (3, 2) ('1', 0): 1 (3, 2) {} (2, 3) uint8 crc=7e79f650 head=[0, 0, 1, 0, 0, 1]
+tobytes 1 (3, 2) ('1', 1): 2 b'\x00 '
+frombytes 1 (3, 2) ('1', 1): 1 (3, 2) {} (2, 3) uint8 crc=7e79f650 head=[0, 0, 1, 0, 0, 1]
+tobytes 1 (3, 2) ('1', 3): 6 b'\x00\x00\x00 \x00\x00'
+frombytes 1 (3, 2) ('1', 3): 1 (3, 2) {} (2, 3) uint8 crc=097ec6c6 head=[0, 0, 1, 0, 0, 0]
+tobytes 1 (3, 2) ('1', 4): 8 b'\x00\x00\x00\x00 \x00\x00\x00'
+frombytes 1 (3, 2) ('1', 4): 1 (3, 2) {} (2, 3) uint8 crc=66a0ad26 head=[0, 0, 1, 1, 1, 1]
+tobytes 1 (3, 2) ('1', 7): 14 b'\x00\x00\x00\x00\x00\x00\x00 \x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) ('1', 7): 1 (3, 2) {} (2, 3) uint8 crc=11a79db0 head=[0, 0, 1, 1, 1, 0]
+tobytes 1 (3, 2) ('1', 8): 16 b'\x00\x00\x00\x00\x00\x00\x00\x00 \x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) ('1', 8): 1 (3, 2) {} (2, 3) uint8 crc=11a79db0 head=[0, 0, 1, 1, 1, 0]
+tobytes 1 (3, 2) ('1', 9): 18 b'\x00\x00\x00\x00\x00\x00\x00\x00\x00 \x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) ('1', 9): 1 (3, 2) {} (2, 3) uint8 crc=7fbb9c67 head=[0, 0, 1, 1, 0, 1]
+tobytes 1 (3, 2) ('1', 17): 34 b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00 \x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) ('1', 17): 1 (3, 2) {} (2, 3) uint8 crc=1065f787 head=[0, 0, 1, 0, 1, 0]
+tobytes 1 (3, 2) ('1', -1): 2 b'\x00 '
+frombytes 1 (3, 2) ('1', -1): !! ValueError: cannot decode image data
+tobytes 1 (3, 2) ('1', -9): 2 b'\x00 '
+frombytes 1 (3, 2) ('1', -9): !! ValueError: cannot decode image data
+tobytes 1 (3, 2) ('1', 0, -1): 2 b' \x00'
+frombytes 1 (3, 2) ('1', 0, -1): 1 (3, 2) {} (2, 3) uint8 crc=7e79f650 head=[0, 0, 1, 0, 0, 1]
+tobytes 1 (3, 2) ('1', 9, -1): 18 b' \x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) ('1', 9, -1): 1 (3, 2) {} (2, 3) uint8 crc=b52525f5 head=[1, 0, 1, 0, 0, 1]
+tobytes 1 (3, 2) ('1', 9, -2): 18 b' \x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) ('1', 9, -2): 1 (3, 2) {} (2, 3) uint8 crc=b52525f5 head=[1, 0, 1, 0, 0, 1]
+tobytes 1 (3, 2) ('1', 9, 0): 18 b'\x00\x00\x00\x00\x00\x00\x00\x00\x00 \x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) ('1', 9, 0): 1 (3, 2) {} (2, 3) uint8 crc=7fbb9c67 head=[0, 0, 1, 1, 0, 1]
+tobytes 1 (3, 2) ('1', 9, 2): 18 b'\x00\x00\x00\x00\x00\x00\x00\x00\x00 \x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) ('1', 9, 2): 1 (3, 2) {} (2, 3) uint8 crc=7fbb9c67 head=[0, 0, 1, 1, 0, 1]
+tobytes 1 (3, 2) ('1', -9, -1): 2 b' \x00'
+frombytes 1 (3, 2) ('1', -9, -1): !! ValueError: cannot decode image data
+tobytes 1 (3, 2) (('1', 9),): 18 b'\x00\x00\x00\x00\x00\x00\x00\x00\x00 \x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) (('1', 9),): 1 (3, 2) {} (2, 3) uint8 crc=7fbb9c67 head=[0, 0, 1, 1, 0, 1]
+tobytes 1 (3, 2) (('1', 9, -1),): 18 b' \x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) (('1', 9, -1),): 1 (3, 2) {} (2, 3) uint8 crc=b52525f5 head=[1, 0, 1, 0, 0, 1]
+tobytes 1 (3, 2) ('1', np.int64(9)): 18 b'\x00\x00\x00\x00\x00\x00\x00\x00\x00 \x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (3, 2) ('1', np.int64(9)): 1 (3, 2) {} (2, 3) uint8 crc=7fbb9c67 head=[0, 0, 1, 1, 0, 1]
+tobytes 1 (3, 2) ('1', True): 2 b'\x00 '
+frombytes 1 (3, 2) ('1', True): 1 (3, 2) {} (2, 3) uint8 crc=7e79f650 head=[0, 0, 1, 0, 0, 1]
+tobytes 1 (3, 2) ('1', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+frombytes 1 (3, 2) ('1', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+tobytes 1 (3, 2) ('1', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes 1 (3, 2) ('1', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes 1 (3, 2) ('1', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+frombytes 1 (3, 2) ('1', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+tobytes 1 (3, 2) ('1', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes 1 (3, 2) ('1', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes 1 (9, 2) ('1', 0): 4 b'\x07\x80\xff\x80'
+frombytes 1 (9, 2) ('1', 0): 1 (9, 2) {} (2, 9) uint8 crc=61af9e80 head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) ('1', 1): !! RuntimeError: encoder error -8 in tobytes
+frombytes 1 (9, 2) ('1', 1): !! ValueError: cannot decode image data
+tobytes 1 (9, 2) ('1', 3): 6 b'\x07\x80\x00\xff\x80\x00'
+frombytes 1 (9, 2) ('1', 3): 1 (9, 2) {} (2, 9) uint8 crc=58283366 head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) ('1', 4): 8 b'\x07\x80\x00\x00\xff\x80\x00\x00'
+frombytes 1 (9, 2) ('1', 4): 1 (9, 2) {} (2, 9) uint8 crc=f60ba4dc head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) ('1', 7): 14 b'\x07\x80\x00\x00\x00\x00\x00\xff\x80\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) ('1', 7): 1 (9, 2) {} (2, 9) uint8 crc=d4628b8a head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) ('1', 8): 16 b'\x07\x80\x00\x00\x00\x00\x00\x00\xff\x80\x00\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) ('1', 8): 1 (9, 2) {} (2, 9) uint8 crc=9ae216fa head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) ('1', 9): 18 b'\x07\x80\x00\x00\x00\x00\x00\x00\x00\xff\x80\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) ('1', 9): 1 (9, 2) {} (2, 9) uint8 crc=9ac49851 head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) ('1', 17): 34 b'\x07\x80\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xff\x80\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) ('1', 17): 1 (9, 2) {} (2, 9) uint8 crc=b5dcc568 head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) ('1', -1): 4 b'\x07\x80\xff\x80'
+frombytes 1 (9, 2) ('1', -1): !! ValueError: cannot decode image data
+tobytes 1 (9, 2) ('1', -9): 4 b'\x07\x80\xff\x80'
+frombytes 1 (9, 2) ('1', -9): !! ValueError: cannot decode image data
+tobytes 1 (9, 2) ('1', 0, -1): 4 b'\xff\x80\x07\x80'
+frombytes 1 (9, 2) ('1', 0, -1): 1 (9, 2) {} (2, 9) uint8 crc=211fe276 head=[0, 0, 0, 1, 0, 1]
+tobytes 1 (9, 2) ('1', 9, -1): 18 b'\xff\x80\x00\x00\x00\x00\x00\x00\x00\x07\x80\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) ('1', 9, -1): 1 (9, 2) {} (2, 9) uint8 crc=12e84f4e head=[1, 0, 1, 1, 1, 1]
+tobytes 1 (9, 2) ('1', 9, -2): 18 b'\xff\x80\x00\x00\x00\x00\x00\x00\x00\x07\x80\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) ('1', 9, -2): 1 (9, 2) {} (2, 9) uint8 crc=12e84f4e head=[1, 0, 1, 1, 1, 1]
+tobytes 1 (9, 2) ('1', 9, 0): 18 b'\x07\x80\x00\x00\x00\x00\x00\x00\x00\xff\x80\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) ('1', 9, 0): 1 (9, 2) {} (2, 9) uint8 crc=9ac49851 head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) ('1', 9, 2): 18 b'\x07\x80\x00\x00\x00\x00\x00\x00\x00\xff\x80\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) ('1', 9, 2): 1 (9, 2) {} (2, 9) uint8 crc=9ac49851 head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) ('1', -9, -1): 4 b'\xff\x80\x07\x80'
+frombytes 1 (9, 2) ('1', -9, -1): !! ValueError: cannot decode image data
+tobytes 1 (9, 2) (('1', 9),): 18 b'\x07\x80\x00\x00\x00\x00\x00\x00\x00\xff\x80\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) (('1', 9),): 1 (9, 2) {} (2, 9) uint8 crc=9ac49851 head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) (('1', 9, -1),): 18 b'\xff\x80\x00\x00\x00\x00\x00\x00\x00\x07\x80\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) (('1', 9, -1),): 1 (9, 2) {} (2, 9) uint8 crc=12e84f4e head=[1, 0, 1, 1, 1, 1]
+tobytes 1 (9, 2) ('1', np.int64(9)): 18 b'\x07\x80\x00\x00\x00\x00\x00\x00\x00\xff\x80\x00\x00\x00\x00\x00\x00\x00'
+frombytes 1 (9, 2) ('1', np.int64(9)): 1 (9, 2) {} (2, 9) uint8 crc=9ac49851 head=[0, 0, 1, 0, 1, 1]
+tobytes 1 (9, 2) ('1', True): !! RuntimeError: encoder error -8 in tobytes
+frombytes 1 (9, 2) ('1', True): !! ValueError: cannot decode image data
+tobytes 1 (9, 2) ('1', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+frombytes 1 (9, 2) ('1', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+tobytes 1 (9, 2) ('1', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes 1 (9, 2) ('1', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes 1 (9, 2) ('1', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+frombytes 1 (9, 2) ('1', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+tobytes 1 (9, 2) ('1', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes 1 (9, 2) ('1', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes RGB (2, 2) ('RGB', 0): 12 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1'
+frombytes RGB (2, 2) ('RGB', 0): RGB (2, 2) {} (2, 2, 3) uint8 crc=b46b7dda head=[46, 33, 20, 8, 251, 239]
+tobytes RGB (2, 2) ('RGB', 1): !! RuntimeError: encoder error -8 in tobytes
+frombytes RGB (2, 2) ('RGB', 1): !! ValueError: cannot decode image data
+tobytes RGB (2, 2) ('RGB', 3): !! RuntimeError: encoder error -8 in tobytes
+frombytes RGB (2, 2) ('RGB', 3): !! ValueError: cannot decode image data
+tobytes RGB (2, 2) ('RGB', 4): !! RuntimeError: encoder error -8 in tobytes
+frombytes RGB (2, 2) ('RGB', 4): !! ValueError: cannot decode image data
+tobytes RGB (2, 2) ('RGB', 7): 14 b'</#\x16\t\xfd\x00\xf0\xe4\xd7\xca\xbe\xb1\x00'
+frombytes RGB (2, 2) ('RGB', 7): RGB (2, 2) {} (2, 2, 3) uint8 crc=b083f6e4 head=[46, 33, 20, 8, 251, 239]
+tobytes RGB (2, 2) ('RGB', 8): 16 b'</#\x16\t\xfd\x00\x00\xf0\xe4\xd7\xca\xbe\xb1\x00\x00'
+frombytes RGB (2, 2) ('RGB', 8): RGB (2, 2) {} (2, 2, 3) uint8 crc=0823c457 head=[46, 33, 20, 8, 251, 239]
+tobytes RGB (2, 2) ('RGB', 9): 18 b'</#\x16\t\xfd\x00\x00\x00\xf0\xe4\xd7\xca\xbe\xb1\x00\x00\x00'
+frombytes RGB (2, 2) ('RGB', 9): RGB (2, 2) {} (2, 2, 3) uint8 crc=d9541756 head=[46, 33, 20, 8, 251, 239]
+tobytes RGB (2, 2) ('RGB', 17): 34 b'</#\x16\t\xfd\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xf0\xe4\xd7\xca\xbe\xb1\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes RGB (2, 2) ('RGB', 17): RGB (2, 2) {} (2, 2, 3) uint8 crc=ffd9da65 head=[46, 33, 20, 8, 251, 239]
+tobytes RGB (2, 2) ('RGB', -1): 12 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1'
+frombytes RGB (2, 2) ('RGB', -1): !! ValueError: cannot decode image data
+tobytes RGB (2, 2) ('RGB', -9): 12 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1'
+frombytes RGB (2, 2) ('RGB', -9): !! ValueError: cannot decode image data
+tobytes RGB (2, 2) ('RGB', 0, -1): 12 b'\xf0\xe4\xd7\xca\xbe\xb1</#\x16\t\xfd'
+frombytes RGB (2, 2) ('RGB', 0, -1): RGB (2, 2) {} (2, 2, 3) uint8 crc=593501cd head=[226, 213, 201, 188, 175, 163]
+tobytes RGB (2, 2) ('RGB', 9, -1): 18 b'\xf0\xe4\xd7\xca\xbe\xb1\x00\x00\x00</#\x16\t\xfd\x00\x00\x00'
+frombytes RGB (2, 2) ('RGB', 9, -1): RGB (2, 2) {} (2, 2, 3) uint8 crc=0b820a06 head=[188, 175, 163, 150, 138, 125]
+tobytes RGB (2, 2) ('RGB', 9, -2): 18 b'\xf0\xe4\xd7\xca\xbe\xb1\x00\x00\x00</#\x16\t\xfd\x00\x00\x00'
+frombytes RGB (2, 2) ('RGB', 9, -2): RGB (2, 2) {} (2, 2, 3) uint8 crc=0b820a06 head=[188, 175, 163, 150, 138, 125]
+tobytes RGB (2, 2) ('RGB', 9, 0): 18 b'</#\x16\t\xfd\x00\x00\x00\xf0\xe4\xd7\xca\xbe\xb1\x00\x00\x00'
+frombytes RGB (2, 2) ('RGB', 9, 0): RGB (2, 2) {} (2, 2, 3) uint8 crc=d9541756 head=[46, 33, 20, 8, 251, 239]
+tobytes RGB (2, 2) ('RGB', 9, 2): 18 b'</#\x16\t\xfd\x00\x00\x00\xf0\xe4\xd7\xca\xbe\xb1\x00\x00\x00'
+frombytes RGB (2, 2) ('RGB', 9, 2): RGB (2, 2) {} (2, 2, 3) uint8 crc=d9541756 head=[46, 33, 20, 8, 251, 239]
+tobytes RGB (2, 2) ('RGB', -9, -1): 12 b'\xf0\xe4\xd7\xca\xbe\xb1</#\x16\t\xfd'
+frombytes RGB (2, 2) ('RGB', -9, -1): !! ValueError: cannot decode image data
+tobytes RGB (2, 2) (('RGB', 9),): 18 b'</#\x16\t\xfd\x00\x00\x00\xf0\xe4\xd7\xca\xbe\xb1\x00\x00\x00'
+frombytes RGB (2, 2) (('RGB', 9),): RGB (2, 2) {} (2, 2, 3) uint8 crc=d9541756 head=[46, 33, 20, 8, 251, 239]
+tobytes RGB (2, 2) (('RGB', 9, -1),): 18 b'\xf0\xe4\xd7\xca\xbe\xb1\x00\x00\x00</#\x16\t\xfd\x00\x00\x00'
+frombytes RGB (2, 2) (('RGB', 9, -1),): RGB (2, 2) {} (2, 2, 3) uint8 crc=0b820a06 head=[188, 175, 163, 150, 138, 125]
+tobytes RGB (2, 2) ('RGB', np.int64(9)): 18 b'</#\x16\t\xfd\x00\x00\x00\xf0\xe4\xd7\xca\xbe\xb1\x00\x00\x00'
+frombytes RGB (2, 2) ('RGB', np.int64(9)): RGB (2, 2) {} (2, 2, 3) uint8 crc=d9541756 head=[46, 33, 20, 8, 251, 239]
+tobytes RGB (2, 2) ('RGB', True): !! RuntimeError: encoder error -8 in tobytes
+frombytes RGB (2, 2) ('RGB', True): !! ValueError: cannot decode image data
+tobytes RGB (2, 2) ('RGB', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+frombytes RGB (2, 2) ('RGB', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+tobytes RGB (2, 2) ('RGB', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes RGB (2, 2) ('RGB', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes RGB (2, 2) ('RGB', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+frombytes RGB (2, 2) ('RGB', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+tobytes RGB (2, 2) ('RGB', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes RGB (2, 2) ('RGB', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes LA (2, 2) ('LA', 0): 8 b'</#\x16\t\xfd\xf0\xe4'
+frombytes LA (2, 2) ('LA', 0): LA (2, 2) {} (2, 2, 2) uint8 crc=210b2767 head=[46, 33, 20, 8, 251, 239]
+tobytes LA (2, 2) ('LA', 1): !! RuntimeError: encoder error -8 in tobytes
+frombytes LA (2, 2) ('LA', 1): !! ValueError: cannot decode image data
+tobytes LA (2, 2) ('LA', 3): !! RuntimeError: encoder error -8 in tobytes
+frombytes LA (2, 2) ('LA', 3): !! ValueError: cannot decode image data
+tobytes LA (2, 2) ('LA', 4): 8 b'</#\x16\t\xfd\xf0\xe4'
+frombytes LA (2, 2) ('LA', 4): LA (2, 2) {} (2, 2, 2) uint8 crc=210b2767 head=[46, 33, 20, 8, 251, 239]
+tobytes LA (2, 2) ('LA', 7): 14 b'</#\x16\x00\x00\x00\t\xfd\xf0\xe4\x00\x00\x00'
+frombytes LA (2, 2) ('LA', 7): LA (2, 2) {} (2, 2, 2) uint8 crc=c9ce2dc0 head=[46, 33, 20, 8, 213, 201]
+tobytes LA (2, 2) ('LA', 8): 16 b'</#\x16\x00\x00\x00\x00\t\xfd\xf0\xe4\x00\x00\x00\x00'
+frombytes LA (2, 2) ('LA', 8): LA (2, 2) {} (2, 2, 2) uint8 crc=e96262e5 head=[46, 33, 20, 8, 201, 188]
+tobytes LA (2, 2) ('LA', 9): 18 b'</#\x16\x00\x00\x00\x00\x00\t\xfd\xf0\xe4\x00\x00\x00\x00\x00'
+frombytes LA (2, 2) ('LA', 9): LA (2, 2) {} (2, 2, 2) uint8 crc=51e5a44d head=[46, 33, 20, 8, 188, 175]
+tobytes LA (2, 2) ('LA', 17): 34 b'</#\x16\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\t\xfd\xf0\xe4\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes LA (2, 2) ('LA', 17): LA (2, 2) {} (2, 2, 2) uint8 crc=722dd814 head=[46, 33, 20, 8, 87, 75]
+tobytes LA (2, 2) ('LA', -1): 8 b'</#\x16\t\xfd\xf0\xe4'
+frombytes LA (2, 2) ('LA', -1): !! ValueError: cannot decode image data
+tobytes LA (2, 2) ('LA', -9): 8 b'</#\x16\t\xfd\xf0\xe4'
+frombytes LA (2, 2) ('LA', -9): !! ValueError: cannot decode image data
+tobytes LA (2, 2) ('LA', 0, -1): 8 b'\t\xfd\xf0\xe4</#\x16'
+frombytes LA (2, 2) ('LA', 0, -1): LA (2, 2) {} (2, 2, 2) uint8 crc=7145e096 head=[251, 239, 226, 213, 46, 33]
+tobytes LA (2, 2) ('LA', 9, -1): 18 b'\t\xfd\xf0\xe4\x00\x00\x00\x00\x00</#\x16\x00\x00\x00\x00\x00'
+frombytes LA (2, 2) ('LA', 9, -1): LA (2, 2) {} (2, 2, 2) uint8 crc=cd41a54b head=[188, 175, 163, 150, 46, 33]
+tobytes LA (2, 2) ('LA', 9, -2): 18 b'\t\xfd\xf0\xe4\x00\x00\x00\x00\x00</#\x16\x00\x00\x00\x00\x00'
+frombytes LA (2, 2) ('LA', 9, -2): LA (2, 2) {} (2, 2, 2) uint8 crc=cd41a54b head=[188, 175, 163, 150, 46, 33]
+tobytes LA (2, 2) ('LA', 9, 0): 18 b'</#\x16\x00\x00\x00\x00\x00\t\xfd\xf0\xe4\x00\x00\x00\x00\x00'
+frombytes LA (2, 2) ('LA', 9, 0): LA (2, 2) {} (2, 2, 2) uint8 crc=51e5a44d head=[46, 33, 20, 8, 188, 175]
+tobytes LA (2, 2) ('LA', 9, 2): 18 b'</#\x16\x00\x00\x00\x00\x00\t\xfd\xf0\xe4\x00\x00\x00\x00\x00'
+frombytes LA (2, 2) ('LA', 9, 2): LA (2, 2) {} (2, 2, 2) uint8 crc=51e5a44d head=[46, 33, 20, 8, 188, 175]
+tobytes LA (2, 2) ('LA', -9, -1): 8 b'\t\xfd\xf0\xe4</#\x16'
+frombytes LA (2, 2) ('LA', -9, -1): !! ValueError: cannot decode image data
+tobytes LA (2, 2) (('LA', 9),): 18 b'</#\x16\x00\x00\x00\x00\x00\t\xfd\xf0\xe4\x00\x00\x00\x00\x00'
+frombytes LA (2, 2) (('LA', 9),): LA (2, 2) {} (2, 2, 2) uint8 crc=51e5a44d head=[46, 33, 20, 8, 188, 175]
+tobytes LA (2, 2) (('LA', 9, -1),): 18 b'\t\xfd\xf0\xe4\x00\x00\x00\x00\x00</#\x16\x00\x00\x00\x00\x00'
+frombytes LA (2, 2) (('LA', 9, -1),): LA (2, 2) {} (2, 2, 2) uint8 crc=cd41a54b head=[188, 175, 163, 150, 46, 33]
+tobytes LA (2, 2) ('LA', np.int64(9)): 18 b'</#\x16\x00\x00\x00\x00\x00\t\xfd\xf0\xe4\x00\x00\x00\x00\x00'
+frombytes LA (2, 2) ('LA', np.int64(9)): LA (2, 2) {} (2, 2, 2) uint8 crc=51e5a44d head=[46, 33, 20, 8, 188, 175]
+tobytes LA (2, 2) ('LA', True): !! RuntimeError: encoder error -8 in tobytes
+frombytes LA (2, 2) ('LA', True): !! ValueError: cannot decode image data
+tobytes LA (2, 2) ('LA', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+frombytes LA (2, 2) ('LA', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+tobytes LA (2, 2) ('LA', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes LA (2, 2) ('LA', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes LA (2, 2) ('LA', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+frombytes LA (2, 2) ('LA', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+tobytes LA (2, 2) ('LA', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes LA (2, 2) ('LA', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes RGBA (2, 2) ('RGBA', 0): 16 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f'
+frombytes RGBA (2, 2) ('RGBA', 0): RGBA (2, 2) {} (2, 2, 4) uint8 crc=c09ceeb2 head=[46, 33, 20, 8, 251, 239]
+tobytes RGBA (2, 2) ('RGBA', 1): !! RuntimeError: encoder error -8 in tobytes
+frombytes RGBA (2, 2) ('RGBA', 1): !! ValueError: cannot decode image data
+tobytes RGBA (2, 2) ('RGBA', 3): !! RuntimeError: encoder error -8 in tobytes
+frombytes RGBA (2, 2) ('RGBA', 3): !! ValueError: cannot decode image data
+tobytes RGBA (2, 2) ('RGBA', 4): !! RuntimeError: encoder error -8 in tobytes
+frombytes RGBA (2, 2) ('RGBA', 4): !! ValueError: cannot decode image data
+tobytes RGBA (2, 2) ('RGBA', 7): !! RuntimeError: encoder error -8 in tobytes
+frombytes RGBA (2, 2) ('RGBA', 7): !! ValueError: cannot decode image data
+tobytes RGBA (2, 2) ('RGBA', 8): 16 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f'
+frombytes RGBA (2, 2) ('RGBA', 8): RGBA (2, 2) {} (2, 2, 4) uint8 crc=c09ceeb2 head=[46, 33, 20, 8, 251, 239]
+tobytes RGBA (2, 2) ('RGBA', 9): 18 b'</#\x16\t\xfd\xf0\xe4\x00\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f\x00'
+frombytes RGBA (2, 2) ('RGBA', 9): RGBA (2, 2) {} (2, 2, 4) uint8 crc=692927da head=[46, 33, 20, 8, 251, 239]
+tobytes RGBA (2, 2) ('RGBA', 17): 34 b'</#\x16\t\xfd\xf0\xe4\x00\x00\x00\x00\x00\x00\x00\x00\x00\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+frombytes RGBA (2, 2) ('RGBA', 17): RGBA (2, 2) {} (2, 2, 4) uint8 crc=d381309b head=[46, 33, 20, 8, 251, 239]
+tobytes RGBA (2, 2) ('RGBA', -1): 16 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f'
+frombytes RGBA (2, 2) ('RGBA', -1): !! ValueError: cannot decode image data
+tobytes RGBA (2, 2) ('RGBA', -9): 16 b'</#\x16\t\xfd\xf0\xe4\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f'
+frombytes RGBA (2, 2) ('RGBA', -9): !! ValueError: cannot decode image data
+tobytes RGBA (2, 2) ('RGBA', 0, -1): 16 b'\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f</#\x16\t\xfd\xf0\xe4'
+frombytes RGBA (2, 2) ('RGBA', 0, -1): RGBA (2, 2) {} (2, 2, 4) uint8 crc=935af8ff head=[201, 188, 175, 163, 150, 138]
+tobytes RGBA (2, 2) ('RGBA', 9, -1): 18 b'\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f\x00</#\x16\t\xfd\xf0\xe4\x00'
+frombytes RGBA (2, 2) ('RGBA', 9, -1): RGBA (2, 2) {} (2, 2, 4) uint8 crc=fee1e688 head=[188, 175, 163, 150, 138, 125]
+tobytes RGBA (2, 2) ('RGBA', 9, -2): 18 b'\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f\x00</#\x16\t\xfd\xf0\xe4\x00'
+frombytes RGBA (2, 2) ('RGBA', 9, -2): RGBA (2, 2) {} (2, 2, 4) uint8 crc=fee1e688 head=[188, 175, 163, 150, 138, 125]
+tobytes RGBA (2, 2) ('RGBA', 9, 0): 18 b'</#\x16\t\xfd\xf0\xe4\x00\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f\x00'
+frombytes RGBA (2, 2) ('RGBA', 9, 0): RGBA (2, 2) {} (2, 2, 4) uint8 crc=692927da head=[46, 33, 20, 8, 251, 239]
+tobytes RGBA (2, 2) ('RGBA', 9, 2): 18 b'</#\x16\t\xfd\xf0\xe4\x00\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f\x00'
+frombytes RGBA (2, 2) ('RGBA', 9, 2): RGBA (2, 2) {} (2, 2, 4) uint8 crc=692927da head=[46, 33, 20, 8, 251, 239]
+tobytes RGBA (2, 2) ('RGBA', -9, -1): 16 b'\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f</#\x16\t\xfd\xf0\xe4'
+frombytes RGBA (2, 2) ('RGBA', -9, -1): !! ValueError: cannot decode image data
+tobytes RGBA (2, 2) (('RGBA', 9),): 18 b'</#\x16\t\xfd\xf0\xe4\x00\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f\x00'
+frombytes RGBA (2, 2) (('RGBA', 9),): RGBA (2, 2) {} (2, 2, 4) uint8 crc=692927da head=[46, 33, 20, 8, 251, 239]
+tobytes RGBA (2, 2) (('RGBA', 9, -1),): 18 b'\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f\x00</#\x16\t\xfd\xf0\xe4\x00'
+frombytes RGBA (2, 2) (('RGBA', 9, -1),): RGBA (2, 2) {} (2, 2, 4) uint8 crc=fee1e688 head=[188, 175, 163, 150, 138, 125]
+tobytes RGBA (2, 2) ('RGBA', np.int64(9)): 18 b'</#\x16\t\xfd\xf0\xe4\x00\xd7\xca\xbe\xb1\xa5\x98\x8b\x7f\x00'
+frombytes RGBA (2, 2) ('RGBA', np.int64(9)): RGBA (2, 2) {} (2, 2, 4) uint8 crc=692927da head=[46, 33, 20, 8, 251, 239]
+tobytes RGBA (2, 2) ('RGBA', True): !! RuntimeError: encoder error -8 in tobytes
+frombytes RGBA (2, 2) ('RGBA', True): !! ValueError: cannot decode image data
+tobytes RGBA (2, 2) ('RGBA', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+frombytes RGBA (2, 2) ('RGBA', 9, -1, 3): !! TypeError: function takes at most 4 arguments (5 given)
+tobytes RGBA (2, 2) ('RGBA', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes RGBA (2, 2) ('RGBA', 2.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes RGBA (2, 2) ('RGBA', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+frombytes RGBA (2, 2) ('RGBA', None): !! TypeError: 'NoneType' object cannot be interpreted as an integer
+tobytes RGBA (2, 2) ('RGBA', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes RGBA (2, 2) ('RGBA', 9, 1.0): !! TypeError: 'float' object cannot be interpreted as an integer
+tobytes I;16 ('I;16', 5): 10 b'\x01\x02\x03\x04\x00\x05\x06\x07\x08\x00'
+frombytes I;16 ('I;16', 5): I;16 (2, 2) {} (2, 2) uint16 crc=dc226145 head=[513, 1027, 1798, 2312]
+tobytes I;16 ('I;16', 3): !! RuntimeError: encoder error -8 in tobytes
+frombytes I;16 ('I;16', 3): !! ValueError: cannot decode image data
+tobytes I;16 ('I;16', 0, -1): 8 b'\x05\x06\x07\x08\x01\x02\x03\x04'
+frombytes I;16 ('I;16', 0, -1): I;16 (2, 2) {} (2, 2) uint16 crc=f41fbb9f head=[1541, 2055, 513, 1027]
+tobytes I;16 ('I;16', 5, -1): 10 b'\x05\x06\x07\x08\x00\x01\x02\x03\x04\x00'
+frombytes I;16 ('I;16', 5, -1): I;16 (2, 2) {} (2, 2) uint16 crc=10d12cad head=[1798, 2312, 513, 1027]
+tobytes stride 65536: 131072 b'</#\x00\x00\x00\x00\x00' [0, 9, 22, 253]
+frombytes stride 65536: !! ValueError: not enough image data
+tobytes stride 65537: !! RuntimeError: encoder error -8 in tobytes
+frombytes stride 65537: !! ValueError: not enough image data
+tobytes stride 2147483647: !! RuntimeError: encoder error -8 in tobytes
+frombytes stride 2147483647: !! ValueError: not enough image data
+tobytes stride 2147483648: 6 b'</#\x16\t\xfd' []
+frombytes stride 2147483648: !! OverflowError: signed integer is greater than maximum
+tobytes stride 4294967295: 6 b'</#\x16\t\xfd' []
+frombytes stride 4294967295: !! OverflowError: signed integer is greater than maximum
+tobytes stride 4294967296: 6 b'</#\x16\t\xfd' []
+frombytes stride 4294967296: !! OverflowError: signed integer is greater than maximum
+tobytes stride 4294967300: 8 b'</#\x00\x16\t\xfd\x00' []
+frombytes stride 4294967300: !! OverflowError: signed integer is greater than maximum
+tobytes stride -2147483649: !! RuntimeError: encoder error -8 in tobytes
+frombytes stride -2147483649: !! OverflowError: signed integer is less than minimum
+tobytes stride -9223372036854775808: 6 b'</#\x16\t\xfd' []
+frombytes stride -9223372036854775808: !! OverflowError: signed integer is less than minimum
+tobytes stride -9223372036854775809: !! OverflowError: Python int too large to convert to C ssize_t
+frombytes stride -9223372036854775809: !! OverflowError: Python int too large to convert to C long
+tobytes stride 9223372036854775808: !! OverflowError: Python int too large to convert to C ssize_t
+frombytes stride 9223372036854775808: !! OverflowError: Python int too large to convert to C long
+tobytes ystep 2147483648: 6 b'\x16\t\xfd</#'
+frombytes ystep 2147483648: !! OverflowError: signed integer is greater than maximum
+tobytes ystep 4294967296: 6 b'</#\x16\t\xfd'
+frombytes ystep 4294967296: !! OverflowError: signed integer is greater than maximum
+tobytes ystep -2147483649: 6 b'</#\x16\t\xfd'
+frombytes ystep -2147483649: !! OverflowError: signed integer is less than minimum
+tobytes ystep 9223372036854775808: !! OverflowError: Python int too large to convert to C ssize_t
+frombytes ystep 9223372036854775808: !! OverflowError: Python int too large to convert to C long
+tobytes wide stride 80000: 80000 [0, 7]
+tobytes wide stride 80001: !! RuntimeError: encoder error -8 in tobytes
+frombytes stride 5 len 7: !! ValueError: not enough image data
+frombytes stride 5 flip len 7: !! ValueError: not enough image data
+frombytes stride 5 len 8: L (3, 2) {} (2, 3) uint8 crc=57fceccf head=[1, 2, 3, 6, 7, 8]
+frombytes stride 5 flip len 8: L (3, 2) {} (2, 3) uint8 crc=baf2ef4e head=[6, 7, 8, 1, 2, 3]
+frombytes stride 0 flip short: !! ValueError: not enough image data
+frombytes stride 70000 short: !! ValueError: not enough image data
+frombytes stride None data: !! TypeError: a bytes-like object is required, not 'NoneType'
+frombytes stride None data neg: !! TypeError: a bytes-like object is required, not 'NoneType'
+frombytes stride None data float: !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes stride bytearray: L (2, 2) {} (2, 2) uint8 crc=b63cfbcd head=[1, 2, 3, 4]
+frombytes stride empty: L (0, 2) {} (2, 0) uint8 crc=00000000 head=[]
+tobytes stride empty: 0 b''
+tobytes empty args: 6 b'</#\x16\t\xfd'
+frombytes empty args: L (1, 1) {} (1, 1) uint8 crc=a2681b02 head=[5]
 crop (1, 2, 5, 6): RGB (4, 4) {} (4, 4, 3) uint8 crc=a96ca56d head=[230, 217, 204, 192, 179, 167]
 crop (0, 0, 9, 7): RGB (9, 7) {} (7, 9, 3) uint8 crc=63f8cfcc head=[181, 168, 156, 143, 130, 118]
 crop (-2, -1, 3, 4): RGB (5, 5) {} (5, 5, 3) uint8 crc=5b818133 head=[0, 0, 0, 0, 0, 0]
