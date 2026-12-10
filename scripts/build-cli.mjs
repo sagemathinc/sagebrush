@@ -179,7 +179,7 @@ try {
 writeFileSync(join(out, "catalog.gen.js"), `globalThis.__SAGEBRUSH_CATALOG__ = ${JSON.stringify(JSON.stringify(catalog))};\nglobalThis.__SAGEBRUSH_COMMIT__ = ${JSON.stringify(commit)};\n`);
 writeFileSync(join(out, "entry.ts"), `import "./lib.gen.js";\nimport "./packages.gen.js";\nimport "./engine.gen.js";\nimport "./web.gen.js";\nimport "./catalog.gen.js";\nimport "../../src/cli";\n`);
 
-// 2. One CommonJS file for Node 22+ and Bun.
+// 2. One CommonJS file for Node 18+ and Bun (sagebrush latex render --png/--pdf needs Node 22+: WebSocket).
 run("bun", ["build", join(out, "entry.ts"), "--target=node", "--format=cjs", "--minify-syntax", "--minify-whitespace",
   "--outfile", join(out, "pyjs.cjs"), "--metafile=" + join(out, "pyjs.meta.json")]);
 noCloudInputs(join(out, "pyjs.meta.json"));

@@ -242,9 +242,11 @@ POSIX defaults.
   from other sites, and counting use do send data or make requests: see
   [What leaves this browser](https://sagebrush.space/docs/storage#leaves) and
   [web/README.md](web/README.md).
-- **Command line:** `npx sagebrush`, or one self-contained executable for
-  Linux, macOS or Windows from the [releases
-  page](https://github.com/sagemathinc/sagebrush/releases).
+- **Command line:** `npx sagebrush` (Node 18 or newer), or one self-contained
+  executable for Linux, macOS or Windows from the [releases
+  page](https://github.com/sagemathinc/sagebrush/releases). With no Node, as on
+  a stock GPU pod, `pip install sagebrush` (Python 3.10 or later) gives the same
+  engines.
 - **Sage mode** (`--sage`): Sage's preparser (`src/sagepre.ts`): `2^3 == 8`,
   `2/3` is an exact rational, `[1..10]`, `[1,3..99]`, `(1..)`, `1.5` prints
   as `1.50000000000000`, `100r`, `12.factor()`, `R.<x> = ZZ[]`, `R.0`,

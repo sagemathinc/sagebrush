@@ -19,6 +19,10 @@ npx sagebrush notebook        # the Sagebrush notebook in your browser, running 
 
 or `npm install -g sagebrush`, then `sagebrush`.
 
+It needs Node 18 or newer (the Node 18 that `apt` installs on Ubuntu 24.04 works). `sagebrush latex render --png`
+and `--pdf` need Node 22 or newer, which has WebSocket; everything else runs on 18. With no Node at all, as on a
+stock GPU pod, `pip install sagebrush` gives the same engines from Python 3.10 or later.
+
 On Linux with a small user virtual-address range (for example, browser Linux
 guests), the Node launcher enables inline WebAssembly bounds checks before
 loading the engine. This avoids large wasm guard-region reservations without
@@ -53,7 +57,7 @@ kernel.
 
 - The whole thing is one JavaScript file, with its Python library, the
   notebook page and the WebAssembly engines embedded (`sagebrush latex`
-  loads a second file). It runs on Node 22+,
+  loads a second file). It runs on Node 18+,
   Deno (`deno run -A`) and Bun.
 - Measured for version 0.5.0 on Oct 18, 2026 (Node 26.12, an idle Linux VM
   with an AMD EPYC 7B13, the file cache warm):
