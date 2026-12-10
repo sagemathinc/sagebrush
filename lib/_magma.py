@@ -1783,7 +1783,9 @@ def _keep_wit(t, s):
     return t
 
 
-def _iter(s):
+def _iter(s, ordered=False):
+    """An iterator over s, for a loop in Magma's code; ordered when the order
+    it takes can show (a for statement, a sequence's comprehension)."""
     if isinstance(s, (MSeq, MRange, MTuple, list, tuple)):
         return iter(s)
     if isinstance(s, MSet):
@@ -1797,6 +1799,8 @@ def _iter(s):
         # (an element (a number, a polynomial, a finite field's or a residue ring's), or an infinite structure: Magma's
         # words, as Magma 2.18-5 says them)
         raise MagmaError("Iteration is not possible over this object", "for")
+    if ordered and isinstance(s, _MSymGroup):
+        return s._magma_ordered("for")
     if hasattr(s, "__iter__"):
         return iter(s)
     # (a group and other structures Magma enumerates, in an order not modelled)
@@ -5043,7 +5047,8 @@ def _logic(op, a, b, pos):
 
 
 def _reduce(op, s, pos=None):
-    items = list(_iter(s))
+    # (&* and &cat take their elements in order)
+    items = list(s._magma_ordered("'&%s'" % op) if isinstance(s, _MSymGroup) and op in ("*", "cat") else _iter(s))
     if op in ("and", "or") and not all(isinstance(x, bool) for x in items):
         raise _bad_types("&" + op, (s,), pos)
     if not items:
@@ -10974,6 +10979,8 @@ def _subsets(S, k):
 
 
 def SetToSequence(s):
+    if isinstance(s, _MSymGroup):
+        s = MSeq(s._magma_ordered())
     return _carry(MSeq(s.ordered() if isinstance(s, MSet) else s, _declared(s)), s)
 
 
@@ -13846,6 +13853,10 @@ def _no_covering_group():
     return MagmaError("Could not find a covering group\nLHS: GrpPerm\nRHS: GrpPermElt", "'!'", False)
 
 
+# Sym(3)'s elements, by their images of 1, 2, 3, in the order Magma 2.18-5 iterates over them
+_SYM3_ORDER = ((1, 2, 3), (2, 3, 1), (3, 1, 2), (1, 3, 2), (2, 1, 3), (3, 2, 1))
+
+
 class _MSymGroup:
     """Sym(n): the symmetric group on 1 .. n (GrpPerm), its elements the
     permutations, composed left to right as Magma's: i^(p*q) = (i^p)^q."""
@@ -13870,12 +13881,20 @@ class _MSymGroup:
         return _math.factorial(self.n)
 
     def __iter__(self):
-        # (every permutation, in a fixed order of Sagebrush's: lexicographic
-        # in the images, which is not Magma's order)
+        # (every permutation: up to Sym(3) in Magma 2.18-5's order, Id($), (1, 2, 3), (1, 3, 2), (2, 3), (1, 2),
+        # (1, 3) for Sym(3); beyond, in an order of Sagebrush's, lexicographic in the images, which is not Magma's,
+        # for what doesn't show the order (#, &+, a set): _magma_ordered refuses the rest)
         if _math.factorial(self.n) > _COLLECT_MAX:
             raise MagmaError("iterating over a group of more than %d elements is not supported yet" % _COLLECT_MAX)
-        for images in _itertools.permutations(range(1, self.n + 1)):
+        for images in _SYM3_ORDER if self.n == 3 else _itertools.permutations(range(1, self.n + 1)):
             yield _MPerm(self, images)
+
+    def _magma_ordered(self, where=None):
+        """The elements, where their order shows (a for loop, a sequence, SetToSequence): Magma's order is known up
+        to Sym(3) only."""
+        if self.n > 3:
+            raise MagmaError("iterating over Sym(%d) in Magma's order is not supported yet" % self.n, where)
+        return iter(self)
 
     def _identity(self):
         return _MPerm(self, tuple(range(1, self.n + 1)))

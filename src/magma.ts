@@ -751,6 +751,9 @@ class Parser {
   // the scope depth (capturing) of each quantifier with witnesses parsed so far: its code binds names with :=
   // (quantifier) in that scope, which a lambda would make its own (the "!" operand's lazy evaluation checks it)
   private witnessDepths: number[] = [];
+  // the [ ... ] comprehension about to be parsed is the whole operand of # or of a commutative &-reduction, which
+  // don't show the order of its elements (anyOrderSeqAhead; read and cleared as the collection begins)
+  private anyOrder = false;
   // the function literal an assignment names (its token's index and the variable's Magma name)
   private fnLabel: { i: number; name: string } | null = null;
   // the calls parsed so far (a call's "(", an application's @ or a preimage's @@): Parser.chain
@@ -1209,7 +1212,7 @@ class Parser {
       this.expect("in");
       const s = this.expr();
       this.expect("do");
-      this.loop(v, () => this.emit(`for ${v} in _m._iter(${s}):`), () => this.block(() => this.statements(["end"])));
+      this.loop(v, () => this.emit(`for ${v} in _m._iter(${s}, True):`), () => this.block(() => this.statements(["end"])));
     }
     this.expect("end");
     this.expect("for");
@@ -1736,6 +1739,20 @@ class Parser {
     return this.postfix(stop);
   }
 
+  /** At a [ ... ] that is all of an operand (nothing indexes, calls or raises it after its "]"), so that # or a
+   * commutative &-reduction of it doesn't show the order of its elements: &+[ Order(x) : x in Sym(4) ]. */
+  anyOrderSeqAhead(): boolean {
+    if (!this.at("[")) return false;
+    let depth = 0;
+    for (let k = this.i; k < this.toks.length; k++) {
+      const t = this.toks[k];
+      if (t.t === "str") continue;
+      if (t.v === "[") depth++;
+      else if (t.v === "]" && --depth === 0) return !["(", "[", ".", "`", "!", "@", "@@", "^"].includes(this.toks[k + 1]?.v);
+    }
+    return false;
+  }
+
   /** #x and what applies to it: # takes the operand right after it, a postfix expression up to its !, @ and @@,
    * which then apply to the cardinality, as Magma 2.18-5 reads them (#K!3^2 is ((#K)!3)^2, #[1, 2, 3] @ F^2 is
    * (#[1, 2, 3] @ F)^2, Integers()!#[1, 2, 3]^-1 is (Integers()!3)^-1); a power is the caller's */
@@ -1743,6 +1760,7 @@ class Parser {
     const h = this.peek();
     this.expect("#");
     // (a # in #'s operand counts its own operand only: ##S @ F is #(#S) @ F, the outer # of an integer, as Magma's)
+    this.anyOrder = this.anyOrderSeqAhead();
     const inner = this.at("#") ? this.deeper(() => this.cardExpr(false)) : this.at("-") || this.at("+") ? this.unary() : this.postfix(true);
     let e = `_m._card(${inner}, (${h.line}, ${h.col}))`;
     if (!apply) return e;
@@ -1958,6 +1976,7 @@ class Parser {
       // (Magma's error when no reduction operator follows, at the &; a lexical error there too)
       if (!REDUCE_OPS.has(this.peek().v) || this.peek().t === "bad") throw new MagmaSyntaxError("Bad reduction operator", amp.line, amp.col, true);
       const op = this.next();
+      this.anyOrder = !["*", "cat"].includes(op.v) && this.anyOrderSeqAhead();
       const s = this.unary();
       return `_m._reduce(${JSON.stringify(op.v)}, ${s}, (${amp.line}, ${amp.col}))`;
     }
@@ -2203,8 +2222,10 @@ class Parser {
    * head's uses begin (its loop variables are bound there).  collect: it
    * builds a collection (not a quantifier's test), so that x, y in S
    * without a condition admits #S^2 elements before iterating
-   * (HARD-FCC-1). */
-  comprehension(h0: number, close: string, collect = false): { loops: string; cond: string | null } {
+   * (HARD-FCC-1).  ordered: the order the loops take can show (a sequence,
+   * rep, a witness), so that a set whose order Magma's isn't known for
+   * (Sym(n), n > 3) is refused (lib/_magma.py _iter). */
+  comprehension(h0: number, close: string, collect = false, ordered = false): { loops: string; cond: string | null } {
     const h1 = this.uses.length;
     const loops: ((cond: boolean) => string)[] = [];
     const bound: string[] = [];
@@ -2286,11 +2307,12 @@ class Parser {
     for (const { vars, set } of clauses) {
       // x, y in S: each over S (evaluated once), x the outer loop, as
       // Magma does ([ <a, b> : a, b in [1..2] ] is <1,1>, <1,2>, <2,1>, <2,2>)
-      if (vars.length === 1) loops.push(() => `for ${vars[0]} in _m._iter(${set})`);
+      const ord = ordered ? ", True" : "";
+      if (vars.length === 1) loops.push(() => `for ${vars[0]} in _m._iter(${set}${ord})`);
       else {
         const t = this.fresh();
         const k = vars.length;
-        loops.push((cond) => [`for ${t} in (${collect && !cond ? `_m._admit_power(${set}, ${k})` : set},)`, ...vars.map((v) => `for ${v} in _m._iter(${t})`)].join(" "));
+        loops.push((cond) => [`for ${t} in (${collect && !cond ? `_m._admit_power(${set}, ${k})` : set},)`, ...vars.map((v) => `for ${v} in _m._iter(${t}${ord})`)].join(" "));
       }
     }
     const c0 = this.uses.length;
@@ -2334,7 +2356,7 @@ class Parser {
     const h0 = this.uses.length;
     const head = this.expr();
     this.expect(":");
-    const { loops, cond } = this.comprehension(h0, "}");
+    const { loops, cond } = this.comprehension(h0, "}", false, wit.length > 0);
     const test = cond ? `_m._bool(${cond})` : "True";
     if (!wit.length) return `${kw === "exists" ? "any" : "all"}(${test} ${loops})`;
     // the first witness (in a 1-tuple, so that any value is one), assigned
@@ -2373,7 +2395,7 @@ class Parser {
     const h0 = this.uses.length;
     const head = this.expr();
     this.expect(":");
-    const { loops, cond } = this.comprehension(h0, "}");
+    const { loops, cond } = this.comprehension(h0, "}", false, true);
     // (a condition that isn't a boolean is Magma's "Logical expected", at rep)
     const at = `(${open.line}, ${open.col})`;
     return `_m._rep((${head} ${loops}${cond ? ` if _m._rep_test(${cond}, ${at})` : ""}), ${at})`;
@@ -2387,7 +2409,7 @@ class Parser {
     const h0 = this.uses.length;
     const first = this.expr();
     if (this.eat(":")) {
-      const { loops, cond } = this.comprehension(h0, "*]", true);
+      const { loops, cond } = this.comprehension(h0, "*]", true, true);
       return `_m._list(_m._collect((${first} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
     }
     const elems = [first];
@@ -2398,6 +2420,10 @@ class Parser {
 
   /** [ ... ], { ... }: elements, a range a..b [by c], or a comprehension. */
   collection(open: string, close: string, ctor: string): string {
+    // (a sequence's or an indexed set's comprehension shows the order of its elements, unless all of it is the operand
+    // of # or of a commutative reduction; a set's and a multiset's are in an order of their own)
+    const ordered = (open === "[" || open === "{@") && !this.anyOrder;
+    this.anyOrder = false;
     const ot = this.peek();
     this.expect(open);
     if (this.eat(close)) return `${ctor}([])`;
@@ -2431,7 +2457,7 @@ class Parser {
     if (this.eat(":")) {
       // [ e : x in S, y in T | cond ]
       // (its elements through one bounded collector (HARD-FCC-1))
-      const { loops, cond } = this.comprehension(h0, close, true);
+      const { loops, cond } = this.comprehension(h0, close, true, ordered);
       if (universe !== "None") {
         const tail = `${loops}${cond ? ` if _m._bool(${cond})` : ""}`;
         return this.inUniverse(ctor, universe, `_m._collect((_m._in_ctx(${first}) ${tail}))`, `_m._collect((${first} ${tail}))`, open, ot, w0, depth, true);
