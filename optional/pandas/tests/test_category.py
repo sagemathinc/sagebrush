@@ -60,6 +60,11 @@ case("categorical-codes", lambda: pd.Categorical(["a", "b", "z"], categories=["b
 case("categorical-tolist", lambda: pd.Categorical(["a", None, "b"]).tolist())
 case("categorical-empty", lambda: pd.Categorical([]))
 case("categorical-long", lambda: pd.Categorical(list("abcdefghijkl")))
+# Ellipsis and () select every position (a scalar bool or None adds an axis: test_unsupported)
+for key_name, key in [("ellipsis", Ellipsis), ("empty-tuple", ())]:
+    case("categorical-getitem-" + key_name, lambda key=key: pd.Categorical(["b", None, "a"], categories=["b", "a"], ordered=True)[key])
+    case("categorical-getitem-%s-empty" % key_name, lambda key=key: pd.Categorical([], categories=["x"])[key])
+    case("categorical-getitem-%s-qcut" % key_name, lambda key=key: pd.qcut([0, 1, 2, 3], 2)[key])
 case("categorical-wide-categories", lambda: pd.Series(["value-%02d" % i for i in range(12)]).astype("category"))
 case("series-of-categorical", lambda: pd.Series(pd.Categorical(["x", "y", "x"])))
 case("series-dtype-category", lambda: pd.Series(["x", "y", "x"], dtype="category"))

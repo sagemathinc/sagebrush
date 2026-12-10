@@ -383,8 +383,14 @@ class Categorical(object):
 
     def __getitem__(self, i):
         """A position's category (NaN where missing), or a Categorical of a
-        slice's."""
+        slice's (Ellipsis and () select every position)."""
         col = self._pd_col
+        if i is Ellipsis or (isinstance(i, tuple) and not i):
+            return Categorical._pd_from_column(col.copy())
+        if i is None or isinstance(i, (bool, np.bool_)):
+            # (pandas adds an axis, as numpy does: True and None give a Categorical of shape (1, n), False one of
+            # (0, n); this Categorical is 1-D)
+            raise refuse("Categorical[%r], a 2-D Categorical," % (None if i is None else bool(i)))
         if isinstance(i, slice):
             return Categorical._pd_from_column(col.take(list(range(*i.indices(len(col))))))
         if isinstance(i, (int, np.integer)) and not isinstance(i, (bool, np.bool_)):
