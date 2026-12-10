@@ -35,3 +35,7 @@ d7 := function(x : q := <x, 1>, z := 0) return q, z; end function; print d7(2);
 p := procedure(~s : t := #s) s := t; end procedure; S := [1, 2, 3]; p(~S); print S;
 d8 := function(x : q := yy) return q; end function;
 fib := function(n : acc := [n]) if n le 1 then return acc; end if; return $$(n - 1 : acc := acc cat [n - 1]); end function; print fib(4);
+WIDTH := 80; print assigned WIDTH;
+_NEST_MAX := 100; print assigned _NEST_MAX;
+TRUE_ := true; print assigned TRUE_;
+print assigned Sqrt, assigned RngIntElt, assigned GrpPC;

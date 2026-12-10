@@ -2431,7 +2431,15 @@ def _assigned_name(read, name=None):
         return False
     if v is _NOVAL:
         return False
-    return name is None or v is not globals().get(name, _NOVAL)
+    if name is None:
+        return True
+    # (only an intrinsic, a category, a type or another of the library's functions or classes counts as its own binding: a
+    # session value that happens to be the same object as a library constant (a small int, an interned string:
+    # WIDTH := 80) is the session's)
+    lib = globals().get(name, _NOVAL)
+    if v is not lib:
+        return True
+    return not (callable(lib) or isinstance(lib, _Cat) or _is_intrinsic_name(_spelled(name)) or _is_type_name(_spelled(name)))
 
 
 def _unset(g, names):
