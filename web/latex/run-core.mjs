@@ -9,7 +9,7 @@
 // the session prints is parsed, never evaluated, and each result is checked here as the CLI checks it (the LaTeX's
 // size, the plot's SVG), and again where it is shown (sagetex.mjs).
 import { namesIn } from "./names.mjs";
-import { MAX_RESULT, WRAPPER_VERSION, utf8len, whyRejected, safeRel, sha256hex, DEPS_MAX, isPy, isNonSage, BLOCKED } from "./engine/sagetex.mjs";
+import { MAX_RESULT, WRAPPER_VERSION, utf8len, whyRejected, isSkipped, safeRel, sha256hex, DEPS_MAX, isPy, isNonSage, BLOCKED } from "./engine/sagetex.mjs";
 
 export const RESULTS_FORMAT = "sagebrush-latex-results";
 export const RUN_LIMITS = { svg: 2 * 2 ** 20, msg: 4000 };   // (the CLI's SVG_MAX and MSG_MAX, src/latex-cli.ts)
@@ -217,8 +217,8 @@ finally:
 }
 
 /** The items the session is given: each one the preview can read ({mode, code}), in order, up to the first refused one
- * (which fails, so nothing after it runs). */
-export const runnable = (items) => { const k = items.findIndex((it) => it.err || typeof it.code !== "string"); return (k < 0 ? items : items.slice(0, k)).map((it) => ({ mode: it.mode, code: it.code })); };
+ * (which fails, so nothing after it runs); one the document never typesets is skipped, not refused (isSkipped, #3594). */
+export const runnable = (items) => { const q = items.filter((it) => !isSkipped(it)), k = q.findIndex((it) => it.err || typeof it.code !== "string"); return (k < 0 ? q : q.slice(0, k)).map((it) => ({ mode: it.mode, code: it.code })); };
 export { BLOCKED };
 
 /** What the session printed, its result lines parsed (anything else on stdout is not a result: ignored). */
@@ -250,6 +250,9 @@ export function statesOf(items, got, stopped, interactsOf = null) {
   let j = 0, failed = false;
   for (const it of items) {
     const key = it.key;
+    // (an item the document never typesets: never given to the session (runnable), so no result of its own, never a
+    //  failure: the items after it still run, #3594; ran: false, tally doesn't count it)
+    if (isSkipped(it)) { states.push({ key, s: "skipped", msg: whyRejected(it), ran: false }); continue; }
     // (after a failed item, none runs: each says so; a session that ended keeps its own words)
     if (failed) { states.push({ key, s: "blocked", msg: BLOCKED }); continue; }
     // (ran: false: an item that never ran, refused or after the session ended (tally; not written to the file))
