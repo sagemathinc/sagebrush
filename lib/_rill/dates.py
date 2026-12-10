@@ -950,12 +950,18 @@ def clock(sess, call, args):
         # gate: current time refused
         raise NotSupported(call.fn.name + "() (a POSIXct, which Rill doesn't format yet)")
     now = (CLOCK or time.time)()
+    try:
+        lt = time.localtime(now)
+    except NotImplementedError as e:
+        # (the host's time zone isn't one the runtime's time module has, e.g. TZ='ABC5DEF': refused, before any
+        # note promising the session goes on)
+        raise NotSupported("Sys.Date() in the host's time zone (%s)" % e) from None
+    day = _date(dbl([float((datetime.date(lt.tm_year, lt.tm_mon, lt.tm_mday) - datetime.date(1970, 1, 1)).days)]))
     if not getattr(sess, "clock_noted", False):
         sess.clock_noted = True
         sess.write_err("Note: Sys.Date() reads the real clock, so its value changes from run to run: a reproducible "
                        "clock is not implemented in Sagebrush; the session continues\n")
-    lt = time.localtime(now)
-    return _date(dbl([float((datetime.date(lt.tm_year, lt.tm_mon, lt.tm_mday) - datetime.date(1970, 1, 1)).days)]))
+    return day
 
 
 ENTRIES = {"as.Date": as_date, "format.Date": format_date, "strftime": format_date,
