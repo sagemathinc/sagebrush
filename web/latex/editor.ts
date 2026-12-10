@@ -8,6 +8,7 @@ import { mark } from "./marks";
 import { watchdog } from "./watchdog";
 import { autoClose } from "./envclose";
 import { safePreviewHtml } from "../safe-preview";
+import { place, decorate, undecorate, markers, type Placed } from "./diags";
 
 declare const __SB_LATEX_TEST__: boolean | undefined;
 
@@ -54,9 +55,25 @@ export function createEditor(o: EditorOpts) {
   const src = el("textarea", "tex-src"); src.spellcheck = false; src.setAttribute("aria-label", "LaTeX source");
   src.value = o.text;
   if (o.readOnly) src.readOnly = true;
-  ed.append(hl, src); o.left.appendChild(ed);
+  // (the gutter: the source's diagnostics' markers, beside their lines in the textarea's left padding, above it so a
+  //  marker can be hovered: diags.ts)
+  const gut = el("div", "tex-gut");
+  ed.append(hl, src, gut); o.left.appendChild(ed);
   const highlighter = new Highlighter(hl, o.text, !!o.large);
-  src.addEventListener("scroll", () => { hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; });
+  src.addEventListener("scroll", () => { hl.scrollTop = src.scrollTop; hl.scrollLeft = src.scrollLeft; gut.style.transform = "translateY(" + -src.scrollTop + "px)"; });
+  // (the source's diagnostics: a missing or unsupported package, an undefined control sequence, of the check of the
+  //  text now in the editor; an edit clears them until the next reply)
+  let placed: Placed[] = [], starts: number[] = [];
+  const lineStart = (ln: number) => starts[ln] ?? 0;
+  highlighter.decorate = (ln, line) => { if (placed.length) decorate(line, lineStart(ln), placed.filter((p) => p.line === ln)); };
+  const setDiags = (next: Placed[]) => {
+    if (!placed.length && !next.length) return;
+    for (const p of placed) { const e = highlighter.els[p.line]; if (e) undecorate(e); }
+    placed = next;
+    starts = [0]; for (let k = src.value.indexOf("\n"); k >= 0; k = src.value.indexOf("\n", k + 1)) starts.push(k + 1);
+    for (const ln of new Set(placed.map((p) => p.line))) { const e = highlighter.els[ln]; if (e) decorate(e, lineStart(ln), placed.filter((p) => p.line === ln)); }
+    markers(highlighter.els, gut, placed);
+  };
   // long lines wrap (the textarea and the lines behind it alike), unless a line is over the highlighter's LONG_LINE
   // (16 KiB): then neither wraps, as before (a wrapped line of a MiB is laid out again on every keystroke)
   let wrapped: boolean | null = null;
@@ -67,7 +84,7 @@ export function createEditor(o: EditorOpts) {
   };
   setWrap();
   // (the lines behind are as wide and tall as the textarea's text, inside its scrollbars, so they wrap at the same width)
-  const fit = () => { hl.style.right = src.offsetWidth - src.clientWidth + "px"; hl.style.bottom = src.offsetHeight - src.clientHeight + "px"; };
+  const fit = () => { hl.style.right = src.offsetWidth - src.clientWidth + "px"; hl.style.bottom = src.offsetHeight - src.clientHeight + "px"; if (placed.length) markers(highlighter.els, gut, placed); };
   const fitObs = new ResizeObserver(fit); fitObs.observe(src);
 
   // ---- the preview: engine worker, gate, patching
@@ -117,6 +134,12 @@ export function createEditor(o: EditorOpts) {
   let lastCheck: { text: string; rev: number; check: any } | null = null;
   const onReply = (r: any) => {
     if (destroyed) return;
+    // (the check of a reply already taken, made exact once the names' chunk came (worker.ts): taken if it is of the
+    //  reply now shown and the source is still that reply's)
+    if (r.checkOnly) {
+      if (lastCheck && lastCheck.rev === r.rev && lastCheck.text === src.value) { lastCheck.check = r.check; setDiags(place(src.value, (r.check?.problems ?? []) as any[])); }
+      return;
+    }
     const tReply = performance.now();
     mark("tex-parse-done", { rev: r.rev });
     dog.stop();
@@ -127,7 +150,7 @@ export function createEditor(o: EditorOpts) {
     if (!r.ok) { say("the preview failed: " + String(r.error).slice(0, 200)); return; }
     // (this reply's check kept before its patch: a small patch is done within schedulePatch, and the host's onRendered
     //  listeners, Run's among them, read lastCheck() then; set after, they saw the check of the text before this edit)
-    if (ok.current) lastCheck = { text: src.value, rev: r.rev as number, check: r.check };
+    if (ok.current) { lastCheck = { text: src.value, rev: r.rev as number, check: r.check }; setDiags(place(src.value, (r.check?.problems ?? []) as any[])); }
     schedulePatch(r.items as Item[], r.groups as number, r.rev as number, Array.isArray(r.pos) ? (r.pos as number[]) : [], { doc: r.doc as number, rev: r.rev as number });
     preview.dataset.replyMs = String(Math.round(performance.now() - tReply));
     if (ok.current) { o.onImageRefs?.(r.imageRefs as string[], gate.token()); o.onInputRefs?.((r.inputRefs ?? []) as string[], gate.token()); }
@@ -225,6 +248,7 @@ export function createEditor(o: EditorOpts) {
   // ---- editing
   const edited = (byPerson: boolean) => {
     gate.edit(); mark("tex-input", { rev: gate.token().rev });
+    setDiags([]);
     highlighter.update(src.value);
     setWrap();
     request();
@@ -329,6 +353,7 @@ export function createEditor(o: EditorOpts) {
     // the check data of the preview now shown, if it is of the source now in the editor (else null: one is coming)
     lastCheck: () => (lastCheck && lastCheck.text === src.value ? lastCheck.check : null),
     onRendered: (f: () => void) => { rendered.add(f); return () => { rendered.delete(f); }; },
+    diags: () => placed,
     destroy: () => { destroyed = true; dog.stop(); worker?.terminate(); worker = null; fitObs.disconnect(); rendered.clear(); },
   };
 }

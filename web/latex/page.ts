@@ -11,7 +11,7 @@ import type { Workspace, Entry } from "../workspace/api";
 import { nameOf, parentOf, join, safeName } from "../workspace/paths";
 import { openBytes, encodeText, EDIT_MAX } from "./save";
 import { imageCandidates, graphicsPathOf, notFoundWhy, sniffImage, admitImageBytes, IMAGE_BOUNDS, IMAGE_EXTS } from "./images";
-import { engineInputs, admitInput, type Known } from "./inputs";
+import { engineInputs, admitInput, includedCount, type Known } from "./inputs";
 import { AutoSaver, type SaveState } from "./autosave";
 import { leaver } from "./leave";
 import { browserDrafts, newWriterId } from "./drafts";
@@ -701,8 +701,8 @@ export async function mount(root: HTMLElement, host: Host): Promise<void> {
           if (!r) k = { why: "not readable" };
           else if (!now || now.fid !== e.fid || r.entry.fid !== e.fid || now.updated !== e.updated) k = { why: "changed while it was read" };
           else {
-            const count = [...inputs.known.values()].filter((x) => "text" in x).length;
-            k = admitInput(r.content, inputBytes, count);
+            const count = includedCount(inputs.known);
+            k = admitInput(r.content, inputBytes, count, undefined, p);
             if ("text" in k) inputBytes += r.content.length;
           }
         }

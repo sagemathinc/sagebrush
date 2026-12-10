@@ -77,6 +77,26 @@ exception: it is loaded and run as TeX.
 Two silent differences are known: a `@{…}` column separator in a table
 is dropped, and biblatex's `\printbibliography` shows nothing.
 
+## What the source marks
+
+The source says what a real LaTeX run would stop on, and what the preview
+doesn't draw, at the line: the name is coloured, and a marker in the gutter
+beside it gives the message when you hover it. The preview itself stays
+clean.
+
+| in the source | marked as |
+|---|---|
+| `\usepackage{fubar}`, a package TeX Live doesn't have | an error: ``LaTeX Error: File `fubar.sty' not found.`` |
+| a misspelt command, one letter from one of LaTeX's: `\uspackage`, `\textbg` | an error: `Undefined control sequence \uspackage` |
+| a real package the preview doesn't support: `pst-node`, `tikz-cd`, `multirow` | a warning: `package pst-node is not supported in the preview yet`, once |
+
+Packages whose effect the preview doesn't need to show (input and font
+encodings, fonts, page layout and spacing, headers and footers, such as
+`inputenc`, `geometry`, `microtype`, `fancyhdr`) are not marked. An
+environment from a package the preview doesn't draw, such as `psmatrix`
+(pst-node) or `tikzcd` (tikz-cd), is a placeholder in the preview naming
+both, in a display `\[...\]` too.
+
 ## Differences from pdflatex's output
 
 | | the PDF | Sagebrush's preview |

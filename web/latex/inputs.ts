@@ -108,8 +108,16 @@ export function citesWanted(c: Cited | undefined): Cited | undefined {
   return c?.over ? { all: true, keys: c.keys } : c;
 }
 
-export function admitInput(bytes: Uint8Array, kept: number, count: number, b = INPUT_BOUNDS): Known {
-  if (count >= b.files) return { why: "too many included files (" + b.files + ")" };
+// (a .sty beside the .tex is read as any included file, within the byte bounds, but outside the count of included files:
+//  each package a document loads is looked for (engine/demo-machine.mjs), and 64 of them mustn't keep its \input files
+//  out; the hosts count with includedCount)
+/** The included files read so far, as admitInput counts them: a .sty isn't one. */
+export function includedCount(known: Map<string, Known>): number {
+  let n = 0; for (const [p, k] of known) if ("text" in k && !/\.sty$/i.test(p)) n++;
+  return n;
+}
+export function admitInput(bytes: Uint8Array, kept: number, count: number, b = INPUT_BOUNDS, path = ""): Known {
+  if (count >= b.files && !/\.sty$/i.test(path)) return { why: "too many included files (" + b.files + ")" };
   if (bytes.length > b.perFile || kept + bytes.length > b.total) return { why: "too large" };
   const o = openBytes(bytes);
   if (o.kind === "binary") return { why: o.why };
