@@ -380,7 +380,8 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
     # (a float64 array of the state's n values, or a 0-d one, the common returns: their list in one runtime call, the
     # values the conversions below give)
     fast = not vectorized and not is_complex
-    odeint = who == "odeint"
+    # (every rule but solve_ivp's takes a 0-d return only for a one-value state)
+    strict = who != "solve_ivp"
 
     def g(t, y):
         ya = np.array(y, dtype=dtype)
@@ -388,7 +389,7 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
             ya = ya.reshape(n, 1)
         r = fun(ya, t, *args) if y_first else fun(t, ya, *args)
         if fast:
-            out = _numpy.rhs_floats(r, n, odeint)
+            out = _numpy.rhs_floats(r, n, strict)
             if out is not None:
                 return out
         if who == "odeint" and isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
@@ -412,6 +413,18 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
                     raise RuntimeError("The size of the array returned by func (%d) does not match the size of y0 (%d)."
                                        % (a.size, n))
                 a = a.reshape(n)
+            elif who == "vode":
+                # (ode's vode, SciPy's: one-dimensional or a scalar, holding exactly y0's number of values)
+                if a.ndim > 1 or a.size != n:
+                    raise ValueError("DVODE function must return array of length NEQ")
+                a = a.reshape(n)
+            elif who == "dopri":
+                # (ode's dopri5 and dop853, SciPy's: any shape, its first n values in C order; extra ones are ignored.
+                # Fewer than n leave SciPy's integrator reading values never returned, so they are refused)
+                if a.size < n:
+                    raise ValueError("ode: the function returned an array of size %d; dopri5 and dop853 need at least "
+                                     "the size of y0, %d" % (a.size, n))
+                a = a.ravel()[:n]
             elif a.ndim == 0:
                 # (solve_ivp's: SciPy broadcasts what fun returns into y0's shape, so a scalar is every value's
                 # derivative)
@@ -450,11 +463,13 @@ class DenseOutput:
 class OdeSolver:
     """Base class of solve_ivp's solvers: step() advances one step."""
     TOO_SMALL_STEP = "Required step size is less than spacing between numbers."
+    # (_wrap_fun's rule for what fun returns; ode sets its integrator's on the instance before __init__)
+    _fun_rule = "solve_ivp"
 
     def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False):
         self._set_state(t0, y0, t_bound, support_complex)
         self.vectorized = vectorized
-        g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, "solve_ivp")
+        g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, self._fun_rule)
 
         def counted(t, y):
             self.nfev += 1
@@ -1233,8 +1248,11 @@ class ode:
                 if not busy:
                     self._solver = None
                 cls = DOP853 if it["name"] == "dop853" else RK45
-                solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
-                             rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
+                # (f's return checked by the integrator's own rule, not solve_ivp's: lsoda's is odeint's)
+                solver = cls.__new__(cls)
+                solver._fun_rule = {"vode": "vode", "lsoda": "odeint"}.get(it["name"], "dopri")
+                solver.__init__(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
+                                rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
                 # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call. One of
                 # exactly 100 eps is not raised, so it is kept. The solver's own record is used: the given rtol is
                 # converted only once per call, as a new solver does)
