@@ -410,6 +410,39 @@ try {
     // (chain_seq is this device's pin, never the caller's)
     const forced = await approve(lookup(), ", chainSeq: 99, chain_seq: 99");
     ok(forced.approval && core.parseCanonical(new Uint8Array(forced.approval)).body.chain_seq === 0 && core.parseCanonical(new Uint8Array(forced.cert)).body.chain_seq === 0, "A-4: a caller's chain_seq is ignored: both carry this device's pin", forced.error);
+    // ---- grantHostEngine (the Dec 11 path): the host's engine grant, built here from the certificate as the server
+    // stored it, and verified below as the grants route's applyGrant verifies it (core verifyGrant, fresh auth time)
+    {
+      const T = Date.now() - 1000;
+      const grantOf = (certArr, opts = `{ aud: ${JSON.stringify(AUD)}, authTimeMs: ${T}, gen: 1 }`) => P.ev(`(async () => {
+        let n = 0; const orig = crypto.subtle.sign; crypto.subtle.sign = function (...a) { n++; return orig.apply(this, a); };
+        try { const r = await fd.grantHostEngine(${JSON.stringify(A1)}, new Uint8Array(${JSON.stringify(certArr)}), ${opts}); return { grant: [...r.grant], host: r.host, name: r.name, signs: n }; }
+        catch (e) { return { error: String(e?.message ?? e), signs: n }; } finally { crypto.subtle.sign = orig; }
+      })()`);
+      const g = await grantOf(good.cert);
+      const cenv = core.parseCanonical(new Uint8Array(good.cert));
+      const certHash = await core.sha256b64(core.signedBytes("sb.host-cert.v1", cenv.signer, cenv.body));
+      let vg = null, gerr = null;
+      try { vg = await core.verifyGrant(new Uint8Array(g.grant ?? []), { aud: AUD, fleet: A1, chain, cert: { body: { host: host.lookup.host }, hash: certHash }, current: null, now: Date.now(), checkAuthTime: true }); }
+      catch (e) { gerr = String(e?.message ?? e) + " " + (e?.code ?? ""); }
+      const gb = g.grant ? core.parseCanonical(new Uint8Array(g.grant)).body : null;
+      ok(!gerr && gb && gb.host === host.lookup.host && gb.cert === certHash && gb.gen === 1 && gb.chain_seq === 0 && gb.host_engine === true && gb.auth_time_ms === T,
+        "GR-1: the grant verifies as the route verifies it (core verifyGrant, fresh auth): this host, its certificate's hash, gen 1, this device's pin, host_engine", gerr ?? g.error);
+      ok(gb && gb.agents.length === 0 && gb.tags.length === 0 && gb.subscriptions.length === 0 && gb.not_after_ms - gb.at_ms === 30 * 86_400_000 && g.signs === 1 && g.host === host.lookup.host && g.name === host.lookup.name,
+        "GR-1: host_engine only (no agents, tags or subscriptions), 30 days, signed exactly once; it returns the host and its name", { signs: g.signs, life: gb && gb.not_after_ms - gb.at_ms });
+      const forged = (body) => [...core.enc(core.canonText({ ...cenv, body: { ...cenv.body, ...body } }))];
+      for (const [what, certArr, opts] of [
+        ["gen 0", good.cert, `{ aud: ${JSON.stringify(AUD)}, authTimeMs: ${T}, gen: 0 }`],
+        ["another audience", good.cert, `{ aud: "https://sagebrush.space", authTimeMs: ${T}, gen: 1 }`],
+        ["a certificate of another fleet", forged({ fleet: "z".repeat(25) + "a" }), undefined],
+        ["a certificate for another audience", forged({ aud: "https://sagebrush.space" }), undefined],
+        ["an approval, not a certificate", good.approval, undefined],
+        ["bytes that aren't JSON", [...core.enc("nope")], undefined],
+      ]) {
+        const r = await grantOf(certArr, opts);
+        ok(typeof r.error === "string" && r.signs === 0, `GR-2: ${what}: refused, nothing signed`, r);
+      }
+    }
     // (the chain moving or forking while it signs: the signatures are dropped)
     const moved = await P.ev(`(async () => {
       const orig = crypto.subtle.sign; let once = false;
@@ -493,7 +526,7 @@ try {
   {
     const P = await page();
     const names = await P.ev(`Object.keys(fd).sort().join()`);
-    ok(names === "BIND_LIFE_MS,FLEET_ID,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,bindBrowserKey,createFleet,deviceKey,deviceSigner,ed25519Available,fleetsHere,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
+    ok(names === "BIND_LIFE_MS,FLEET_ID,HOST_GRANT_LIFE_MS,SIGNER_TYPES,advancePin,advancePinOnChain,approveHostPair,bindBrowserKey,createFleet,deviceKey,deviceSigner,ed25519Available,fleetsHere,grantHostEngine,makeDeviceKey,pin,resetDevice", "S-1: the module exports storage, narrow signers (deviceSigner, SIGNER_TYPES) and createFleet: no verify, no chain signer and no private-key accessor", names);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));

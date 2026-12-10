@@ -1776,5 +1776,12 @@ try {
   }
 }
 
+// (#7922: the worker's checkout is reused, so ci-local is told to remove every ignored path but packages and the engine
+//  before each job: on the same spawn as the job markers)
+{
+  const src = readFileSync(new URL("../ci/pretest/worker-run.mjs", import.meta.url), "utf8");
+  ok(/CI_LOCAL_JOB_MARKERS: "1", CI_LOCAL_CLEAN_IGNORED: "1"/.test(src), "worker-run runs ci-local with CI_LOCAL_CLEAN_IGNORED=1");
+}
+
 console.log(failures ? `${failures} failed` : "all passed");
 process.exit(failures ? 1 : 0);

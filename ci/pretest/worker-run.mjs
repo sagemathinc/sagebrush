@@ -181,7 +181,7 @@ for raw in iter(lambda: p.stdout.readline(65536), b""):
     # (a marker after output with no newline of its own: the output part is the job's, the rest is the marker)
     at = line.find("::ci-local-job:: ")
     if at > 0:
-        if cur is not None:
+        if cur is not None and line[:at].strip():
             buf.append(line[:at][:4096])
         line = line[at:]
     if line.startswith("::ci-local-job:: "):
@@ -193,7 +193,9 @@ for raw in iter(lambda: p.stdout.readline(65536), b""):
                 out.append({"name": cur[0], "index": cur[1], "lines": list(buf)})
             cur = None
         continue
-    if cur is not None:
+    # (a blank line takes no place in the window: the tail drops blank lines anyway, so they never push out a line that
+    #  says something (ci-local's own line starts with one): Codex's final round on #7925)
+    if cur is not None and line.strip():
         buf.append(line[:4096])
 code = p.wait()
 # (0600, and removed by worker-run as soon as it's read: the lines in it aren't redacted yet)
@@ -490,11 +492,14 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
     const report = join(a.dir, "..", `${basename(a.dir)}.ci-local-report.json`);
     rmSync(report, { force: true });
     const args = ["scripts/ci-local.py", "--only", onlyItems(group).join(","), "--keep-going", "--report-json", report, ...(a.long ? ["--long"] : [])];
+    // (CI_LOCAL_CLEAN_IGNORED: this checkout is reused (the image's bake built in it, and one job follows another), so
+    //  ci-local removes every git-ignored path but installed packages and the engine before each job, as a fresh runner
+    //  starts (#7922))
     // (run under TAILER: ci-local's output passes straight through, as before, and only the failing jobs' last lines are
     //  kept, in memory, by its job markers; no log file)
     const tailsPath = join(a.dir, "..", `${basename(a.dir)}.ci-local-tails.json`);
     rmSync(tailsPath, { force: true });
-    const r = spawnSync("python3", ["-I", "-c", TAILER, tailsPath, String(TAILER_KEEP), String(TAIL_JOBS), "python3", ...args], { cwd: a.dir, env: { ...ENV, ...extra, CI_LOCAL_JOB_MARKERS: "1" }, stdio: ["ignore", "inherit", "inherit"] });
+    const r = spawnSync("python3", ["-I", "-c", TAILER, tailsPath, String(TAILER_KEEP), String(TAIL_JOBS), "python3", ...args], { cwd: a.dir, env: { ...ENV, ...extra, CI_LOCAL_JOB_MARKERS: "1", CI_LOCAL_CLEAN_IGNORED: "1" }, stdio: ["ignore", "inherit", "inherit"] });
     log(`ci-local.py exited ${r.status ?? r.signal}`);
     let rep;
     try { rep = JSON.parse(readFileSync(report, "utf8")); } catch { return done("no_report"); }
