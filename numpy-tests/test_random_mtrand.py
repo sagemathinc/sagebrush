@@ -59,3 +59,17 @@ for L in (L1(), L2(), L3(), np.bool_(True), np.array(3.2), np.array([3]), -2**63
             b = type(e).__name__ + " " + str(e)
         n = r.randint(0, 2**32, size=1, dtype=np.uint32) if hasattr(r, "randint") else r.integers(0, 2**32, size=1, dtype=np.uint32)
         print(type(L).__name__, b, n.tolist())
+# an int subclass by its value, not its overridden __int__ or __index__
+class Length(int):
+    def __int__(self):
+        return 7
+    def __index__(self):
+        return 9
+for L in (Length(2), True, Length(-1)):
+    for r in (np.random.RandomState(1), np.random.default_rng(1)):
+        try:
+            b = r.bytes(L).hex()
+        except Exception as e:
+            b = type(e).__name__ + " " + str(e)
+        n = r.randint(0, 2**32, size=1, dtype=np.uint32) if hasattr(r, "randint") else r.integers(0, 2**32, size=1, dtype=np.uint32)
+        print(type(L).__name__, b, n.tolist())

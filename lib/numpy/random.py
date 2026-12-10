@@ -301,7 +301,8 @@ def _bytes_length(length):
     # (bytes' length a C long, as NumPy's signature converts it: an int as it is, anything else through its type's
     # __int__ (a float truncated, a 0-d array's item), never __index__ alone; past a C long, OverflowError)
     if isinstance(length, int):
-        n = int(length)
+        # (an int subclass by its value, as C's PyLong_AsLong reads it, not its overridden __int__)
+        n = int.__int__(length)
     elif isinstance(length, _np.ndarray) and length.ndim != 0:
         raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
     else:
