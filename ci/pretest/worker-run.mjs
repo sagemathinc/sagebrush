@@ -384,10 +384,14 @@ export function layModules(from, to) {
 }
 
 let ENV = process.env;
-const git = (dir, args, opts = {}) =>
-  spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
+// (git that couldn't be started, none on PATH (ENOENT), has no output, only an error: its message is the last line of
+//  the step's stderr, so the step stops with its own error and that detail, never a TypeError and no result (#5656))
+const git = (dir, args, opts = {}) => {
+  const r = spawnSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", ...args], {
     cwd: dir, encoding: "utf8", env: { ...ENV, ...GIT_ENV }, maxBuffer: 64 << 20, ...opts,
   });
+  return { ...r, stdout: r.stdout ?? "", stderr: [r.stderr, r.error?.message].filter(Boolean).join("\n") };
+};
 
 export function writeResult(out, result) {
   let text = JSON.stringify(result);
@@ -471,7 +475,7 @@ export function run(a, log = (s) => process.stderr.write(s + "\n")) {
   }
   const pl = spawnSync("python3", ["scripts/ci-local.py", "--list-json", ...(a.long ? ["--long"] : [])], { cwd: a.dir, env: ENV, encoding: "utf8" });
   let have;
-  try { have = new Map(JSON.parse(pl.stdout).jobs.map((j) => [j.name, Number(j.runs)])); } catch { return fail("no_plan", `ci-local.py --list-json failed: ${String(pl.stderr).trim().split("\n").pop()}`); }
+  try { have = new Map(JSON.parse(pl.stdout).jobs.map((j) => [j.name, Number(j.runs)])); } catch { return fail("no_plan", `ci-local.py --list-json failed: ${[pl.stderr, pl.error?.message].filter(Boolean).join("\n").trim().split("\n").pop()}`); }
   // (a unit past M's own combinations, name.i or name.i+ with i at least M's count, of a job M still has: the PR shrank
   //  the matrix, so there's nothing of it to run (beyond); the job's other units ran its combinations)
   const past = (u) => u.includes(".") && have.get(unitJob(u)) >= 1 && Number(u.split(".")[1].replace("+", "")) >= have.get(unitJob(u));

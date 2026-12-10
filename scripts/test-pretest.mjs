@@ -129,6 +129,14 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       spawnSync("git", ["init", "-q", dir]);
       const r = W.run({ repo: join(dir, "no-such-repo"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir, env: null }, () => {});
       ok(r.error === "fetch" && typeof r.detail === "string" && r.detail.length > 0 && !/[\x00-\x1f]/.test(r.detail), `a failed fetch stops as "fetch" with a one-line detail (${r.detail})`);
+      // (no git on the image's PATH: git can't start, so there's no stderr; still the stop "fetch" with the spawn's
+      //  error as its detail, not a TypeError out of run and no result (#5656))
+      const envFile = join(dir, "image-env.json");
+      writeFileSync(envFile, JSON.stringify({ PATH: "" }));
+      let r2, thrown = null;
+      try { r2 = W.run({ repo: dir, master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir, env: envFile }, () => {}); } catch (e) { thrown = e; }
+      ok(!thrown && r2.error === "fetch" && /ENOENT/.test(r2.detail) && !/[\x00-\x1f]/.test(r2.detail),
+        `no git on PATH stops as "fetch" with the spawn's error as its detail (${thrown?.message ?? r2.detail})`);
     } finally { rmSync(dir, { recursive: true, force: true }); }
     // (fetched, but no merge: two unrelated roots, so merge-tree refuses: the stop is "merge", not "fetch")
     const src = mkdtempSync(join(tmpdir(), "pretest-merge-src-")), dst = mkdtempSync(join(tmpdir(), "pretest-merge-dst-"));
