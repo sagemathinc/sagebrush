@@ -343,15 +343,16 @@ def eigh(a, UPLO="L"):
     return _single_out(_eigh(a, UPLO), a)
 
 
-def _eigh(a, UPLO="L"):
+def _eigh(a, UPLO="L", values_only=False):
+    """values_only: LAPACK's eigenvalues-only path, as eigvalsh's (its own non-convergence on NaN and Inf)"""
     a = _float(a)
     _square(a)
-    w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U"), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
+    w, v = _stacked(lambda m: _L.eigh(m, UPLO == "U", values_only), a, empty=lambda m, n, dt: [((n,), _np.float64), ((n, n), dt)])
     return EighResult(w, v)
 
 
 def eigvalsh(a, UPLO="L"):
-    return eigh(a, UPLO)[0]
+    return _single_out(_eigh(a, UPLO, True)[0], a)
 
 
 def _svd1(m, full, uv):
@@ -368,6 +369,17 @@ def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
 
 def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
     a = _float(a)
+    if hermitian:
+        # (as NumPy's: from the symmetric eigendecomposition, the singular values |w| in descending order, U the
+        # eigenvectors in that order and Vh = (U copysign(1, w))^T; eigh's errors, a non-square matrix's and
+        # LAPACK's non-convergence)
+        if not compute_uv:
+            return _np.sort(_np.abs(_eigh(a, "L", True)[0]), axis=-1)[..., ::-1]
+        w, u = _eigh(a)
+        sidx = _np.argsort(_np.abs(w), axis=-1)[..., ::-1]
+        w = _np.take_along_axis(w, sidx, axis=-1)
+        u = _np.take_along_axis(u, sidx[..., None, :], axis=-1)
+        return SVDResult(u, _np.abs(w), _np.swapaxes(u * _np.copysign(1.0, w)[..., None, :], -1, -2))
     if not compute_uv:
         return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
     def svd_empty(m, n, dt):
