@@ -3079,6 +3079,93 @@ print(json.dumps(out))
   assert.equal(open, 0, "merge(p, q): nothing left reserved");
 });
 
+// (#3729) merge()'s by, as R 4.5.3: a value named twice is one key, compared before a fractional position is
+// truncated (c(1, 1L) and c(1.5, 1.5) are one key, by.x = c(1, 1) against by.y = c(1, 2) is R's count error), a
+// position out of 0 to ncol is R's error (catchable), and a column named row.names is no unique choice beside the
+// row names (two distinct invalid values: R's plural message); refused where R answers otherwise: two positions of
+// one column (c(1.5, 1): R names k twice), a fraction below 1, and the row names themselves
+test("merge(): a key named twice, a fractional position and a column named row.names", () => {
+  const src = `
+import json, sys
+sys.path.insert(0, "lib")
+import _rill
+got = []
+for src in ['merge(x, x, by = c("k", "k"))', 'merge(x, x, by = c(1, 1L))', 'merge(x, x, by = 1.5)',
+            'merge(x, x, by = c(1.5, 1.5))', 'merge(x, x, by.x = c(1, 1), by.y = 1)',
+            'merge(z, z, by = 2.99)', 'merge(z, z[2:1, ], by.x = c(1, 1), by.y = c(1, 1))',
+            'merge(z, z, by = c("b", "k", "b"), all = TRUE)',
+            'tryCatch(merge(x, x, by = -0.5), error = function(e) "caught")',
+            'tryCatch(merge(x, x, by = 2.5), error = function(e) "caught")',
+            'merge(r, ry)', 'merge(x, data.frame(row = data.frame(names = 1:2, a = 3:4)), by = "row.names")',
+            'merge(x, x, by = c("row.names", "nope"))', 'merge(x, x, by = c("nope", "nope"))',
+            'merge(r, ry, by = c("row.names", "bad"))',
+            'merge(x, x, by = c(0, 9))', 'merge(x, x, by = -1.5)', 'merge(x, x, by = -0.5)', 'merge(x, x, by = 2.5)',
+            'merge(x, x, by.x = c(1, 1), by.y = c(1, 2))',
+            'merge(x, x, by = 0)', 'merge(x, x, by = "row.names")', 'merge(x, x, by = 0.5)',
+            'merge(x, x, by = c(1.5, 1))', 'merge(x, x, by.x = c(1.5, 1), by.y = c(1, 1))']:
+    out, err = [], []
+    status = _rill.run("x <- data.frame(k = 1:2, a = 3:4); z <- data.frame(k = c(2, 1), b = c(\\"p\\", \\"q\\"), w = 5:6); "
+                       "r <- data.frame(row = data.frame(names = 1:2, id = 1:2)); "
+                       "ry <- data.frame(row = data.frame(names = 2:1, v = 3:4)); " + src, out.append, err.append)
+    got.append([src, status, "".join(out), "".join(err)])
+print(json.dumps(got))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const kk = "  k a.x a.y\n1 1   3   3\n2 2   4   4\n";
+  const calls = "Calls: merge -> merge.data.frame -> fix.by\n";
+  const unique = `Error in fix.by(by.x, x) : 'by' must specify a uniquely valid column\n${calls}`;
+  const numbers = `Error in fix.by(by.x, x) : 'by' must match numbers of columns\n${calls}`;
+  const refused = (what: string) => `Error: Sagebrush's R doesn't support ${what} yet\n`;
+  const twice = refused("merge(by =) of two positions of the same column");
+  const want = [
+    [0, kk, ""], [0, kk, ""], [0, kk, ""], [0, kk, ""], [0, kk, ""],
+    [0, "  b k.x w.x k.y w.y\n1 p   2   5   2   5\n2 q   1   6   1   6\n", ""],
+    [0, "  k b.x w.x b.y w.y\n1 1   q   6   q   6\n2 2   p   5   p   5\n", ""],
+    [0, "  b k w.x w.y\n1 p 2   5   5\n2 q 1   6   6\n", ""],
+    [0, '[1] "caught"\n', ""], [0, '[1] "caught"\n', ""],
+    [1, "", unique], [1, "", unique.replace("by.x, x", "by.y, y")], [1, "", unique], [1, "", unique],
+    [1, "", `Error in fix.by(by.x, x) : 'by' must specify uniquely valid columns\n${calls}`],
+    [1, "", numbers], [1, "", numbers], [1, "", numbers], [1, "", numbers],
+    [1, "", "Error in merge.data.frame(x, x, by.x = c(1, 1), by.y = c(1, 2)) : \n" +
+      "  'by.x' and 'by.y' specify different numbers of columns\nCalls: merge -> merge.data.frame\n"],
+    [1, "", refused("merge(by = 0), by the row names")], [1, "", refused('merge(by = "row.names")')],
+    [1, "", refused("merge(by =) of a fractional column position below 1")], [1, "", twice], [1, "", twice],
+  ];
+  assert.equal(got.length, want.length);
+  for (let i = 0; i < want.length; i++) assert.deepEqual(got[i].slice(1), want[i], got[i][0]);
+});
+
+// (#8087 review) merge()'s by is read a value at a time, keeping a key a column at most: by = rep("k", 20000) or
+// 30,000 positions of one column builds no more than by = 1 does (the PR's first version built about 650 KB)
+test("§8.5: merge() of a by 20,000 values long builds no more than a by of one", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill.eval import Session
+from _rill.parse import parse
+s = Session(lambda t: None, lambda t: None)
+for src in ["x <- data.frame(k = 1:2, a = 3:4)", 'keys <- rep("k", 20000L)', "pos <- rep(c(1, 1L, 1), 10000L)",
+            "r <- merge(x, x, by = keys)", "r <- merge(x, x, by = 1)"]:
+    s.evaluate(parse(src)[0])
+out = []
+for src in ["r <- merge(x, x, by = keys)", "r <- merge(x, x, by = pos)", "r <- merge(x, x, by = 1)"]:
+    e = parse(src)[0]
+    tracemalloc.start()
+    before = tracemalloc.get_traced_memory()[0]
+    s.evaluate(e)
+    out.append(tracemalloc.get_traced_memory()[1] - before)
+    tracemalloc.stop()
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [keys, pos, one] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.ok(keys < one + 2000, `by = keys: ${keys} bytes at its peak, by = 1: ${one}`);
+  assert.ok(pos < one + 2000, `by = pos: ${pos} bytes at its peak, by = 1: ${one}`);
+});
+
 // (review of merge()) sizing the collation keys of an inner join on several keys reads the keys' own strings, never
 // the rows' joined text: with a 1,000,000-character key, what it builds while it measures is a few hundred bytes
 test("§8.5: merge() measures several keys' collation keys without joining them", () => {
