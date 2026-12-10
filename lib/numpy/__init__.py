@@ -631,20 +631,14 @@ class iinfo:
         return "iinfo(min=%d, max=%d, dtype=%s)" % (self.min, self.max, self.dtype)
 
 
-_SUBDTYPE_KINDS = []
-
-
 def issubdtype(arg1, arg2):
-    # (the table made once, at the first call, when every name in it is bound)
-    if not _SUBDTYPE_KINDS:
-        _SUBDTYPE_KINDS.append({number: "biufc", integer: "iu", signedinteger: "i", unsignedinteger: "u",
-                                inexact: "fc", floating: "f", complexfloating: "c", generic: "biufcU", bool_: "b",
-                                flexible: "U", character: "U", str_: "U"})
-    kinds = _SUBDTYPE_KINDS[0]
-    k = dtype(arg1).kind
-    if arg2 in kinds:
-        return k in kinds[arg2]
-    return dtype(arg1) == dtype(arg2)
+    # (as NumPy's: each argument a scalar type, or converted to a dtype once, in order, and its type taken; then
+    # the subclass test, so np.issubdtype('U3', 'U5') is True)
+    if not (isinstance(arg1, type) and issubclass(arg1, generic)):
+        arg1 = dtype(arg1).type
+    if not (isinstance(arg2, type) and issubclass(arg2, generic)):
+        arg2 = dtype(arg2).type
+    return issubclass(arg1, arg2)
 
 
 def result_type(*arrays_and_dtypes):
@@ -657,11 +651,33 @@ def promote_types(type1, type2):
     return _np.result_type(dtype(type1), dtype(type2))
 
 
+_CASTINGS = ("no", "equiv", "safe", "same_kind", "unsafe")
+# (same_kind's order of the number kinds: a cast to a later kind, or within one, is allowed; uint to int too, never
+# int to uint)
+_KIND_RANK = {"b": 0, "u": 1, "i": 2, "f": 3, "c": 4}
+
+
 def can_cast(from_, to, casting="safe"):
-    a, b = dtype(from_), dtype(to)
+    # (to converted first, then casting checked, as NumPy's argument parsing does; from_ last)
+    b = dtype(to)
+    if casting not in _CASTINGS:
+        raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
+    a = dtype(from_)
     if a == b or casting == "unsafe":
         return True
-    return _np.result_type(a, b) == b
+    if casting in ("no", "equiv"):
+        return False
+    # (anything to object; a string to a string by its length, safely, or to any string for same_kind)
+    if b.kind == "O":
+        return True
+    if a.kind == b.kind == "U":
+        return casting == "same_kind" or a.itemsize <= b.itemsize
+    if _np.result_type(a, b) == b:
+        return True
+    if casting == "same_kind":
+        ka, kb = a.kind, b.kind
+        return ka in _KIND_RANK and kb in _KIND_RANK and _KIND_RANK[ka] <= _KIND_RANK[kb]
+    return False
 
 
 # ------------------------------------------------------------------ creation

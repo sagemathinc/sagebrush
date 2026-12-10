@@ -424,7 +424,7 @@
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing of a cap: the vector max/min fold's signature (isMax picks the fold)"
  },
- "src/runtime/numpy.ts :: ssize :: const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
+ "src/runtime/numpy.ts :: ssize :: const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === \"string\" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError) #0": {
   "class": "none",
   "owner": "NumPy shim",
   "reason": "matched text that refuses nothing itself: a dtype argument read by toDtype, whose own NotImplementedError (float16, longdouble, a non-native byte order) is passed on rather than read as float64; a baseline line, keyed afresh when the enclosing-function heuristic moved it from notIndex to ssize"

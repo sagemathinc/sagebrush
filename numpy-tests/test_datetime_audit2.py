@@ -3,7 +3,8 @@
 # is its str, any other Python class as a dtype is the object dtype (one claiming NumPy's module or with a dtype
 # property too; a subclass of a NumPy scalar type is its type's), and an object array is array_equal to itself
 # with equal_nan=True. A class as a dtype follows NumPy's _convert_from_type (a scalar subclass is its second MRO
-# entry's dtype, an abstract one TypeError, a dtype attribute read once, a comparison never an error), and an object
+# entry's dtype, an abstract one TypeError, a dtype attribute read once a conversion, each argument of result_type,
+# promote_types, can_cast (to first) and issubdtype its own, a comparison never an error), and an object
 # otype keeps vectorize's tuples whole. Each with controls nearby.
 import io
 from datetime import date, datetime, timedelta
@@ -343,6 +344,90 @@ C = counting("int16", "int32", "float32")
 show(lambda: (np.dtype("int16") == C, np.dtype("int32") == C))
 C = counting("int16", "int32", "float32")
 show(lambda: np.result_type(C, np.int8))
+print(" each argument is its own conversion: a class given twice is read twice")
+
+
+def counted(*names):
+    reads = []
+    specs = iter(names)
+
+    class MetaCount(type):
+        @property
+        def dtype(cls):
+            n = next(specs)
+            reads.append(n)
+            return np.dtype(n)
+
+    return MetaCount("Counted", (), {}), reads
+
+
+def per_argument(f, names=("int16", "int32", "float32", "uint8", "int64")):
+    global C, D, E
+    C, rc = counted(*names)
+    D, rd = counted(*names)
+    E, re_ = counted(*names)
+    show(f)
+    print("    reads", len(rc), len(rd), len(re_))
+
+
+per_argument(lambda: np.result_type(C))
+per_argument(lambda: np.result_type(C, C))
+per_argument(lambda: np.result_type(C, C), ("int16", "float32"))
+per_argument(lambda: np.result_type(C, C, C))
+per_argument(lambda: np.result_type(C, C, C), ("int16", "int32", "float32"))
+per_argument(lambda: np.result_type(C, D))
+per_argument(lambda: np.result_type(C, D, E))
+per_argument(lambda: np.result_type(C, D, C))
+per_argument(lambda: np.result_type(C, np.int8, C))
+per_argument(lambda: np.result_type(np.dtype("int8"), C, C))
+per_argument(lambda: np.result_type(C, "u1", C))
+per_argument(lambda: np.result_type(C, np.zeros(2, "i1"), C))
+per_argument(lambda: np.result_type(C, C, 1))
+per_argument(lambda: np.result_type(C, C, 1.0))
+per_argument(lambda: np.result_type(object, C, C))
+per_argument(lambda: np.result_type(C, C, object))
+per_argument(lambda: np.promote_types(C, C))
+per_argument(lambda: np.promote_types(C, D))
+per_argument(lambda: np.promote_types(C, "i1"))
+print("  can_cast converts to before from_")
+per_argument(lambda: np.can_cast(C, C))
+per_argument(lambda: np.can_cast(C, C), ("int32", "int16"))
+per_argument(lambda: np.can_cast(C, C, "same_kind"), ("float32", "int16"))
+per_argument(lambda: np.can_cast(C, D))
+per_argument(lambda: np.can_cast(C, "i4"))
+per_argument(lambda: np.dtype(C) == C)
+per_argument(lambda: (np.dtype("int16") == C, np.dtype("int32") == C))
+per_argument(lambda: np.dtype("int16") != C)
+per_argument(lambda: (np.dtype(C), np.dtype(C)))
+per_argument(lambda: np.concatenate([[1], [2]], dtype=C))
+per_argument(lambda: np.array([1, 2], dtype=C))
+per_argument(lambda: np.array([1, 2], dtype=C).astype(C))
+per_argument(lambda: np.asarray([1, 2], dtype=C))
+per_argument(lambda: np.zeros(2, dtype=C))
+per_argument(lambda: np.full(2, 3, dtype=C))
+per_argument(lambda: np.arange(3, dtype=C))
+print("  issubdtype converts each argument once")
+per_argument(lambda: np.issubdtype(C, C))
+per_argument(lambda: np.issubdtype(C, D))
+per_argument(lambda: np.issubdtype(C, np.integer))
+for a, b in [("U3", "U5"), (np.str_, "U5"), ("i4", np.int32), (np.integer, np.number), (np.float64, float),
+             (np.int8, int), (np.bool_, np.integer), (bool, np.bool_), ("f4", np.floating), (object, np.generic),
+             ("U3", np.character), (np.str_, str), (int, np.signedinteger), (np.uint8, np.signedinteger),
+             (complex, np.complexfloating), (np.generic, np.number), ("i8", "i8"), (np.dtype("f8"), np.inexact),
+             (np.float32, np.float64), ("O", "O")]:
+    show(lambda: np.issubdtype(a, b))
+show(lambda: np.issubdtype("nope", np.number))
+show(lambda: np.issubdtype(np.int8, "nope"))
+print("  can_cast's casting modes")
+_ts = ["?", "u1", "i1", "u8", "i8", "f4", "f8", "c8", "c16", "O"]
+for c in ("no", "equiv", "safe", "same_kind", "unsafe"):
+    print("  ", c, " ".join("".join("1" if np.can_cast(a, b, c) else "0" for b in _ts) for a in _ts))
+for a, b in [("U3", "U2"), ("U2", "U3"), ("U3", "O")]:
+    print("  ", a, b, [np.can_cast(a, b, c) for c in ("no", "equiv", "safe", "same_kind", "unsafe")])
+show(lambda: np.can_cast("i1", "i2", "bogus"))
+show(lambda: np.can_cast("nope", "nope2"))
+show(lambda: np.can_cast("i1", "nope2", "bogus"))
+show(lambda: np.can_cast("nope", "i2", "bogus"))
 print(" result_type converts every argument")
 show(lambda: np.result_type(object, Bad))
 show(lambda: np.result_type(Bad, object))

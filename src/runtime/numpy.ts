@@ -5564,16 +5564,19 @@ function scalarClassSpec(x: any): DType | StrDType | ObjDType {
 // function: what the class gives for an instance's dtype) is no dtype of the class, which is then the object
 // dtype; any other value that isn't a dtype is NumPy's ValueError (2.5 converts no strings or types there); an
 // exception other than AttributeError from the lookup propagates. Read once a conversion, as NumPy reads it (a
-// metaclass property may give another dtype each time): within a dtypeScope (a conversion's entry point), a
-// class's reading is kept
-let dtypeMemo: Map<any, DType | StrDType | ObjDType | undefined> | null = null;
-function dtypeScope<R>(f: () => R): R {
-  if (dtypeMemo !== null) return f();
-  dtypeMemo = new Map();
+// metaclass property may give another dtype each time): within a dtypeScope (one conversion: an entry point's
+// dtype argument, or one argument of result_type), a class's reading is kept. Each scope is its own: np.result_type(C,
+// C) converts C twice and reads it twice, as NumPy's, and so does a Python callback converting C again inside a
+// conversion
+type DtypeMemo = Map<any, DType | StrDType | ObjDType | undefined>;
+let dtypeMemo: DtypeMemo | null = null;
+function dtypeScope<R>(f: () => R, memo: DtypeMemo = new Map()): R {
+  const prev = dtypeMemo;
+  dtypeMemo = memo;
   try {
     return f();
   } finally {
-    dtypeMemo = null;
+    dtypeMemo = prev;
   }
 }
 function dtypeAttr(x: any): DType | StrDType | ObjDType | undefined {
@@ -7019,22 +7022,26 @@ newBuiltinModule("_numpy", (m) => {
     if (axis === null) return sortAxis(ravel(x), 0, true);
     return sortAxis(x, normAxis(intNum(axis), x.ndim), true);
   });
-  fn("result_type", (...xs: any[]) => dtypeScope(() => {
+  fn("result_type", (...xs: any[]) => {
     // (a Python scalar is weak, NEP 50: np.result_type(1, 'i1') is int8)
     let r: DType | null = null;
     const weak: Weak[] = [];
+    // (each argument its own conversion, as NumPy's: a class's dtype attribute read once for each argument it is,
+    // np.result_type(C, C) twice)
+    const memos: DtypeMemo[] = xs.map(() => new Map());
     // (an object array or the object dtype among them: object, as NumPy's)
     // (each argument checked, as NumPy converts every one first: np.result_type(object, C) with a class C whose
     // dtype attribute is no dtype is its ValueError)
-    if (xs.map((x) => x instanceof ObjArray || objSpec(x)).some((o) => o)) return OBJ_DT;
-    for (const x of xs) {
-      const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === "string" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError)
- const w = pyScalar(x); if (w && !w.dt) { weak.push(w); return null; } return w ? scalarDtype(w) : D.float64; } })();
+    if (xs.map((x, i) => dtypeScope(() => x instanceof ObjArray || objSpec(x), memos[i])).some((o) => o)) return OBJ_DT;
+    for (let i = 0; i < xs.length; i++) {
+      const x = xs[i];
+      const dt = dtypeScope(() => x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === "string" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError)
+ const w = pyScalar(x); if (w && !w.dt) { weak.push(w); return null; } return w ? scalarDtype(w) : D.float64; } })(), memos[i]);
       if (dt !== null) r = r ? promote(r, dt) : dt;
     }
     for (const w of weak) r = r ? weakType(r, w) : scalarDtype(w);
     return r ?? D.float64;
-  }));
+  });
   // sorted distinct values of a real array (np.unique without extras)
   fn("unique1d", (x: any) => {
     if (x instanceof ObjArray) return objUnique(x);
