@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { cleanDoc, pageCount } from "./doc.ts";
-import { boardSvg } from "./svg.ts";
+import { boardSvg, cutNotes } from "./svg.ts";
 import { texSvg } from "../../src/board-math.ts";
 // (the example boards are the corpus's, examples/board/<slug>/: file name -> path)
 import { boardFiles } from "../examples/boards.ts";
@@ -162,6 +162,17 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
     { id: "c106", shape: "circle", w: 106, h: 106, text: "```\n日日日日日\n```" }, { id: "s150", shape: "stadium", w: 150, h: 90, text: "```\n日日日日日日日\n```" }, { id: "emoji", shape: "circle", w: 120, h: 120, text: fenced(4, "👍🏽👍🏽👍🏽") },
   ] });
   check(JSON.stringify(other.overflow) === JSON.stringify(["t300", "d250", "flags", "arabic"]), "code lines of other characters past a circle's round ends said to be cut (CJK, flags, Arabic); ones that fit not (CJK, emoji): " + other.overflow.join(", "));
+  // (#6233: monospace CJK drawn a full em each from where the layout's narrower measure starts it: one line of seven in
+  //  a 110 circle, centered, past its right end; a square's wrapped line of ten past its side; inline code of seven
+  //  in a circle's text; said to be cut, by the export and by board check; seven in a square, four inline in a circle
+  //  and joined emoji (a zero-width joiner's) that fit, not)
+  const ink = [
+    { id: "j7", shape: "circle", w: 110, h: 110, text: "```text\n日日日日日日日\n```" }, { id: "sq12", w: 110, h: 110, text: "```text\n" + "日".repeat(12) + "\n```" },
+    { id: "span7", shape: "circle", w: 110, h: 110, text: "`日日日日日日日`" }, { id: "sq7", w: 110, h: 110, text: "```text\n日日日日日日日\n```" },
+    { id: "span4", shape: "circle", w: 110, h: 110, text: "`日日日日`" }, { id: "zwj", shape: "circle", w: 120, h: 120, text: "```\n" + "👩‍💻".repeat(3) + "\n```" },
+  ];
+  const wideInk = boardSvg({ nodes: ink }), wideCut = cutNotes(cleanDoc({ nodes: ink }), 0).map((n) => n.id);
+  check(JSON.stringify(wideInk.overflow) === JSON.stringify(["j7", "sq12", "span7"]) && JSON.stringify(wideCut) === JSON.stringify(["j7", "sq12", "span7"]), "monospace CJK past a circle's end or a square's side said to be cut (#6233): " + JSON.stringify({ overflow: wideInk.overflow, check: wideCut }));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------
