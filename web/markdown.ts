@@ -38,12 +38,23 @@ export interface MystHook {
   extension(r: { render(src: string): string; inline(src: string): string; depth: number }): object;
 }
 
+// A dollar sign written as a character reference (&#36;, &#x24;, &dollar;): shown as "$", so a math delimiter, as
+// JupyterLab's MathJax finds it in the page's text (#5538).  Marked decodes it only on output, after these tokenizers.
+const DOLLAR_REF = String.raw`&(?:#0*36|#[xX]0*24|dollar);`;
+const D = String.raw`(?:\$|${DOLLAR_REF})`;
+const DOLLAR_REFS = new RegExp(DOLLAR_REF, "g");
+const MATH_START = new RegExp(String.raw`\$|${DOLLAR_REF}|\\\(|\\\[`);
+const BLOCK_START = new RegExp(String.raw`^ {0,3}(${D}${D}|\\\[)`, "m");
+const BLOCK = new RegExp(String.raw`^ {0,3}(?:${D}${D}([\s\S]+?)${D}${D}|\\\[([\s\S]+?)\\\])[ \t]*(?:\n|$)`);
+// (the source as shown until KaTeX typesets it)
+const shown = (raw: string) => esc(raw.replace(DOLLAR_REFS, "$"));
+
 function mathExtension() {
   const inline = (re: RegExp, display: boolean) => ({
     name: display ? "mathDisplayInline" : "mathInline",
     level: "inline" as const,
     start: (src: string) => {
-      const i = src.search(/\$|\\\(|\\\[/);
+      const i = src.search(MATH_START);
       return i < 0 ? undefined : i;
     },
     tokenizer(src: string) {
@@ -51,7 +62,7 @@ function mathExtension() {
       if (m) return { type: display ? "mathDisplayInline" : "mathInline", raw: m[0], tex: m[1] ?? m[2] };
       return undefined;
     },
-    renderer: (t: any) => `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${esc(t.raw)}</span>`,
+    renderer: (t: any) => `<span class="math${display ? " display" : ""}" data-tex="${esc(t.tex.trim())}">${shown(t.raw)}</span>`,
   });
   return {
     extensions: [
@@ -59,19 +70,19 @@ function mathExtension() {
         name: "mathBlock",
         level: "block" as const,
         start: (src: string) => {
-          const i = src.search(/^ {0,3}(\$\$|\\\[)/m);
+          const i = src.search(BLOCK_START);
           return i < 0 ? undefined : i;
         },
         tokenizer(src: string) {
-          const m = /^ {0,3}(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])[ \t]*(?:\n|$)/.exec(src);
+          const m = BLOCK.exec(src);
           if (m) return { type: "mathBlock", raw: m[0], tex: m[1] ?? m[2] };
           return undefined;
         },
-        renderer: (t: any) => `<div class="math display" data-tex="${esc(t.tex.trim())}">${esc(t.raw.trim())}</div>\n`,
+        renderer: (t: any) => `<div class="math display" data-tex="${esc(t.tex.trim())}">${shown(t.raw.trim())}</div>\n`,
       },
-      inline(/^(?:\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\])/, true),
-      // $x$: no space just inside the dollars, and no digit right after (prices)
-      inline(/^(?:\$(?!\s)((?:\\.|[^\\$\n])+?)(?<!\s)\$(?!\d)|\\\(([\s\S]+?)\\\))/, false),
+      inline(new RegExp(String.raw`^(?:${D}${D}([\s\S]+?)${D}${D}|\\\[([\s\S]+?)\\\])`), true),
+      // $x$: no space just inside the dollars, and no digit right after (prices); no dollar inside, written either way
+      inline(new RegExp(String.raw`^(?:${D}(?!\s)((?:\\.|(?!${DOLLAR_REF})[^\\$\n])+?)(?<!\s)${D}(?!\d)|\\\(([\s\S]+?)\\\))`), false),
     ],
   };
 }
