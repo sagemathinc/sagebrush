@@ -219,24 +219,64 @@ def droplevels(sess, call, args):
 
 # ---------------------------------------------------------------- as.vector
 
+# (as.vector(x, mode)'s atomic modes, each made as as.<mode>() makes it once the attributes are gone, R 4.5.3:
+# as.vector(array(1:2, 2L), mode = "double") is c(1, 2))
+ATOMIC_MODES = {"logical": "logical", "integer": "integer", "numeric": "double", "double": "double",
+                "complex": "complex", "character": "character"}
+# (the other modes R 4.5.3 takes, refused: raw vectors, lists, expressions, symbols, pairlists and functions; any
+# other string, NA or a non-string is R's "invalid 'mode' argument")
+OTHER_MODES = {"raw", "list", "expression", "symbol", "name", "pairlist", "function", "closure"}
+
+
 def as_vector(sess, call, args):
-    """as.vector(x) (mode "any"): a factor's labels as strings; an atomic vector without its attributes."""
+    """as.vector(x, mode = "any"): a factor's labels as strings; an atomic vector without its attributes, coerced
+    to an atomic mode when one is given."""
     x = _arg(args, "x")
     mode = _arg(args, "mode")
-    if mode is not MISSING and not (isinstance(mode, RVector) and mode.type == "character" and mode.data == ["any"]):
-        raise NotSupported("as.vector() with a mode other than \"any\"")
+    to = "any"
+    if mode is not MISSING:
+        m = mode.data[0] if isinstance(mode, RVector) and mode.type == "character" and len(mode.data) == 1 else None
+        if m != "any" and m not in ATOMIC_MODES and m not in OTHER_MODES:
+            # (a factor's error is from its S3 method's call, R 4.5.3)
+            if not is_factor(x):
+                raise RError("invalid 'mode' argument", call)
+            err = RError("invalid 'mode' argument", Lang(sym("as.vector"), [
+                (None, Lang(sym("unclass"), [(None, sym("x"))])), (None, sym("mode"))]))
+            err.frames = ["as.vector", "as.vector", "as.vector.factor", "as.vector"]
+            raise err
+        if m in OTHER_MODES:
+            raise NotSupported("as.vector() with mode \"%s\"" % m)
+        to = ATOMIC_MODES.get(m, "any")
     if x is NULL:
-        return NULL
+        return NULL if to == "any" else RVector(to, [])
     if not isinstance(x, RVector):
         raise NotSupported("as.vector() of this kind of value")
     n = len(x.data)
-    if is_factor(x):
+    if is_factor(x) and to in ("any", "character"):
         with mem.reserve(n, "character"):
             return RVector("character", labels_of(x))
-    if x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}:
+    if is_factor(x):
+        # (logical from the labels, numbers from the codes, as as.logical() and as.integer() make them, R 4.5.3)
+        if to == "complex":
+            raise NotSupported("as.vector() of a factor with mode \"complex\"")
+        if to == "logical":
+            try:
+                labels_of(x)
+            except RError:
+                raise NotSupported("as.vector() of a malformed factor with mode \"logical\"")
+    elif x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}:
         # (a matrix's or array's dim and dimnames go with its names, R 4.5.3: as.vector(array(1:8, c(2, 2, 2))) is
-        # 1:8; a classed value keeps its refusal)
+        # 1:8; a classed value keeps its refusal: as.vector(<Date>, "character") is its number, not as.character's
+        # date)
         raise NotSupported("as.vector() of a vector with these attributes")
+    if to != "any":
+        from .access import _coercion
+        seen = len(sess.warnings)
+        out = _coercion(to)(sess, call, [(None, x)])
+        # (as.vector is a closure: a coercion's warning names its call, inside with() too, R 4.5.3's
+        # "In as.vector(c("1", "x"), "numeric") : NAs introduced by coercion")
+        sess.warnings[seen:] = [(call, m) for _, m in sess.warnings[seen:]]
+        return out
     with mem.reserve(n, x.type):
         return RVector(x.type, list(x.data))
 
