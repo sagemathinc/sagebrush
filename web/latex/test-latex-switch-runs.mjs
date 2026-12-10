@@ -19,15 +19,29 @@ check(p(doc("Plain words \\small small words.")) === 'Plain words <span class="s
 check(p(doc("{\\large Big \\normalsize normal}")) === '<span class="sz-large">Big </span>normal', "\\normalsize after \\large: the large words stay large", p(doc("{\\large Big \\normalsize normal}")));
 check(p(doc("Plain \\bfseries bold")) === 'Plain <span class="b">bold</span>', "\\bfseries mid-paragraph: the words before it not bold", p(doc("Plain \\bfseries bold")));
 
+// ---- a box or span in sized text: sized once (the span around it has the size), before a switch and after it
+{
+  const h = p(doc("{\\large \\mbox{Large} \\normalsize Normal}")), f = p(doc("{\\large \\fbox{Large} \\normalsize Normal}"));
+  check(h === '<span class="sz-large"><span class="mbox">Large</span> </span>Normal' && /^<span class="sz-large"><span class="tex-fbox">Large<\/span> <\/span>Normal$/.test(f), "\\mbox and \\fbox in \\large text: large once, not 1.2 of large", [h, f]);
+}
+
 // ---- tabularx: its width, the X columns sharing the rest; a tabular's columns as before
 {
   const h = doc("\\begin{tabularx}{\\textwidth}{lXX}\na & b & c \\\\\n\\end{tabularx}");
   check(/<table class="tabular" style="width:100\.00%">/.test(h), "tabularx{\\textwidth}: the table's width", h.slice(0, 400));
-  check(/<td class="al-l" style="width:1%;white-space:nowrap;">a<\/td><td class="al-l" style="width:50\.00%;">b<\/td><td class="al-l" style="width:50\.00%;">c<\/td>/.test(h), "tabularx: an l column its text's width, the X columns half each", h.slice(0, 500));
+  check(/<td class="al-l" style="width:0;white-space:nowrap;">a<\/td><td class="al-l" style="width:50\.00%;max-width:0;">b<\/td><td class="al-l" style="width:50\.00%;max-width:0;">c<\/td>/.test(h), "tabularx: an l column its text's width, the X columns half each", h.slice(0, 500));
   const half = doc("\\begin{tabularx}{0.5\\linewidth}{Xr}\na & b \\\\\n\\end{tabularx}");
-  check(/style="width:50\.00%"/.test(half) && /style="width:100\.00%;">a/.test(half), "tabularx{0.5\\linewidth}: half the line, its one X column the rest", half.slice(0, 400));
+  check(/style="width:50\.00%"/.test(half) && /style="width:100\.00%;max-width:0;">a/.test(half), "tabularx{0.5\\linewidth}: half the line, its one X column the rest", half.slice(0, 400));
   const small = doc("\\footnotesize\n\\begin{tabular}{l}\nCell words \\\\\n\\end{tabular}");
   check(/<span class="sz-foot"><table class="tabular"><tbody><tr><td class="al-l">Cell words<\/td>/.test(small), "a table in \\footnotesize: its cells as small as the text around, not .8 of it", small.slice(small.indexOf("<table") - 40, small.indexOf("<table") + 200));
+  // (the review's cases, round 1: a p column keeps its width beside X columns; no X column: the width only with
+  //  \extracolsep{\fill}; a sign, and a share of the line over 1)
+  const p = doc("\\begin{tabularx}{300pt}{p{100pt}XX}\na & x & y \\\\\n\\end{tabularx}");
+  check(/<td class="al-l" style="width:100\.00pt;min-width:100\.00pt;">a/.test(p), "tabularx: a p column its width, kept beside the X columns", p.slice(p.indexOf("<table"), p.indexOf("<table") + 300));
+  const fill = doc("\\begin{tabularx}{300pt}{@{\\extracolsep{\\fill}}lr}\na & b \\\\\n\\end{tabularx}"), nofill = doc("\\begin{tabularx}{300pt}{lr}\na & b \\\\\n\\end{tabularx}");
+  check(/<table class="tabular" style="width:300\.00pt">/.test(fill) && /<table class="tabular">/.test(nofill), "tabularx without X: its width with \\extracolsep{\\fill} only", [fill.slice(fill.indexOf("<table"), fill.indexOf("<table") + 60), nofill.slice(nofill.indexOf("<table"), nofill.indexOf("<table") + 60)]);
+  const w = (x) => (/<table class="tabular" style="width:([^"]+)"/.exec(doc("\\begin{tabularx}{" + x + "}{XX}\na & b \\\\\n\\end{tabularx}")) ?? [])[1];
+  check(w("+200pt") === "200.00pt" && w("1.1\\linewidth") === "110.00%" && w("\\linewidth") === "100.00%", "tabularx widths: a sign, a share over 1, the line itself", [w("+200pt"), w("1.1\\linewidth"), w("\\linewidth")]);
   const t = doc("\\begin{tabular}{lr}\na & b \\\\\n\\end{tabular}");
   check(!/style="width/.test(t), "a tabular: no widths, as before", t.slice(0, 300));
 }
