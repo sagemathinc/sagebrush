@@ -319,6 +319,10 @@ def _torch_cast(v, d):
     return np.array(v).astype(d._torch_np) if not isinstance(v, complex) or d.is_complex else np.array(v.real).astype(d._torch_np)
 
 
+# (round's decimals when none is given: PyTorch copies an integer tensor then, but refuses one given decimals=0)
+_torch_NO_DECIMALS = object()
+
+
 class Tensor:
     __array_priority__ = 1000
 
@@ -461,6 +465,13 @@ class Tensor:
         if self.dtype.is_floating_point or self.dtype.is_complex or self._torch_a.size != 1:
             raise TypeError("only integer tensors of a single element can be converted to an index")
         return self.item().__index__()
+
+    def round(self, *, decimals=_torch_NO_DECIMALS):
+        return _torch_wrap(_torch_round(self._torch_a, decimals, True))
+
+    def round_(self, *, decimals=_torch_NO_DECIMALS):
+        self._torch_a[...] = _torch_round(self._torch_a, decimals, True)
+        return self
 
     def __repr__(self):
         return _torch_repr(self._torch_a, self.dtype, get_default_dtype())
@@ -734,6 +745,60 @@ def eye(n, m=None, dtype=None, device=None, requires_grad=False):
     _torch_dtype_arg(dtype, "eye")
     _torch_check(device, requires_grad)
     return _torch_wrap(np.eye(n, n if m is None else m, dtype=(dtype or get_default_dtype())._torch_np))
+
+
+def _torch_type_name(x):
+    t = type(x)
+    return t.__name__ if t.__module__ in ("builtins", "torch") else t.__module__ + "." + t.__name__
+
+
+def _torch_round(a, decimals, method):
+    """PyTorch's round(input, *, decimals): half to even in the input's dtype, as nearbyint(x * 10**d) / 10**d (or
+    nearbyint(x / 10**-d) * 10**-d for a negative d), the power itself in that dtype, so that one it can't hold gives
+    nan; an integer tensor is copied only when no decimals are given, and bool and complex tensors are refused."""
+    given = decimals is not _torch_NO_DECIMALS
+    if given:
+        k = decimals
+        if isinstance(k, Tensor) and k.dim() == 0 and k.dtype._torch_kind in "iu":
+            k = k.item()
+        if type(k) is _torch_bool or not isinstance(k, (_torch_int, np.integer)):
+            if method:
+                raise TypeError("round(): argument 'decimals' must be int, not %s" % type(decimals).__name__)
+            raise TypeError("round() received an invalid combination of arguments - got (Tensor, decimals=%s), but "
+                            "expected one of:\n * (Tensor input, *, Tensor out = None)\n * (Tensor input, *, int "
+                            "decimals, Tensor out = None)\n" % _torch_type_name(decimals))
+        decimals = _torch_int(k)
+        if not -2 ** 63 <= decimals < 2 ** 63:
+            raise ValueError("Overflow when unpacking long long")
+    else:
+        decimals = 0
+    d = _torch_of_np(a.dtype)
+    if not d.is_floating_point:
+        if not given and d._torch_kind in "iu":
+            return a.copy()
+        raise NotImplementedError('"%s" not implemented for \'%s\'' % (
+            "round_cpu" if decimals else "round_vml_cpu", _torch_TYPENAME[d.name]))
+    if not decimals:
+        return np.rint(a)
+    try:
+        p = 10.0 ** _torch_abs(decimals)
+    except OverflowError:
+        p = _torch_math.inf
+    with np.errstate(all="ignore"):
+        p = a.dtype.type(p)
+        return np.rint(a * p) / p if decimals > 0 else np.rint(a / p) * p
+
+
+def round(input, *args, decimals=_torch_NO_DECIMALS):
+    if not isinstance(input, Tensor):
+        raise TypeError("round(): argument 'input' (position 1) must be Tensor, not %s" % _torch_type_name(input))
+    if len(args) > 1:
+        raise TypeError("round() takes from 2 to 1 positional arguments but %d were given" % (len(args) + 1))
+    if args:
+        raise TypeError("round() received an invalid combination of arguments - got (%s), but expected one of:\n * "
+                        "(Tensor input, *, Tensor out = None)\n * (Tensor input, *, int decimals, Tensor out = None)\n"
+                        % ", ".join(["Tensor"] + [_torch_type_name(x) for x in args]))
+    return _torch_wrap(_torch_round(input._torch_a, decimals, False))
 
 
 class _torch_NoGrad:
