@@ -312,10 +312,14 @@ export function lintPackage(pkg, api, others = []) {
     const coreAlias = new Map(); // local name -> "module" or "module.attr"
     const requiredAlias = new Set(); // local names bound to a required package's modules or names
     const requiredModules = new Map(); // local name -> the required module it is bound to
+    const ownModules = new Map(); // local name -> this package's module it is bound to
+    // (this file's package, for a relative import: py/a/b.py and py/a/__init__.py are both in a)
+    const filePackage = file.slice(pkg.manifest.python.root.length + 1).replace(/\.py$/, "").split("/").slice(0, -1);
     nodes(tree, (n) => {
       if (n.k === "Import") {
         for (const a of n.names) {
           const parts = a.name.split(".");
+          if (own.has(a.name)) ownModules.set(a.asname ?? parts[0], a.asname ? a.name : parts[0]);
           if (!ownTop.has(parts[0])) {
             if (requiredModule(a.name)) {
               if (parts.some((p) => p.startsWith("_"))) hard(file, n.line, "import", a.name, `imports the private module ${a.name} of a required package`);
@@ -337,7 +341,11 @@ export function lintPackage(pkg, api, others = []) {
         }
       } else if (n.k === "ImportFrom") {
         const mod = n.module ?? "";
-        if (n.level > 0 || ownTop.has(mod.split(".")[0])) return;
+        if (n.level > 0 || ownTop.has(mod.split(".")[0])) {
+          const base = n.level > 0 ? [...filePackage.slice(0, filePackage.length - (n.level - 1)), ...(mod ? [mod] : [])].join(".") : mod;
+          for (const a of n.names) if (own.has(`${base}.${a.name}`)) ownModules.set(a.asname ?? a.name, `${base}.${a.name}`);
+          return;
+        }
         if (requiredModule(mod)) {
           if (mod.split(".").some((p) => p.startsWith("_"))) {
             hard(file, n.line, "import", mod, `imports from the private module ${mod} of a required package`);
@@ -422,6 +430,15 @@ export function lintPackage(pkg, api, others = []) {
       }
       return null;
     };
+    // (a module of this package or of one it requires, own.sub or dep.sub, or null)
+    const packageModuleOf = (e) => {
+      if (e?.k === "Name") return ownModules.get(e.id) ?? requiredModules.get(e.id) ?? null;
+      if (e?.k === "Attribute") {
+        const b = packageModuleOf(e.value);
+        return b !== null && (own.has(`${b}.${e.attr}`) || requiredModule(`${b}.${e.attr}`)) ? `${b}.${e.attr}` : null;
+      }
+      return null;
+    };
     const attributeBases = new Set();
     nodes(tree, (n) => {
       if (n.k === "Attribute") attributeBases.add(n.value);
@@ -455,6 +472,8 @@ export function lintPackage(pkg, api, others = []) {
     // (the functions called, and the targets only written, never read: x.a = 1
     // or del x.a, but not x.a += 1)
     const callees = new Set(), writtenOnly = new Set();
+    // (values only read where they are, never passed on, and the nodes of annotations)
+    const readOnly = new Set(), annotation = new Set();
     const stored = (x, read = false) => {
       if (x?.k === "Tuple" || x?.k === "List") for (const y of x.elts ?? []) stored(y, read);
       else if (x?.k === "Starred") stored(x.value, read);
@@ -468,6 +487,19 @@ export function lintPackage(pkg, api, others = []) {
       if (n.k === "Call") notEscaping.add(n.func), callees.add(n.func);
       for (const t of n.k === "Assign" || n.k === "Delete" ? n.targets ?? [] : n.k === "AugAssign" || n.k === "AnnAssign" || n.k === "For" || n.k === "AsyncFor" || n.k === "comprehension" ? [n.target] : []) stored(t, n.k === "AugAssign");
       if (n.k === "withitem") stored(n.optional_vars);
+      // (src/parse.ts's With items and Comp generators are plain objects, not visited nodes: their targets)
+      if (n.k === "With" || n.k === "AsyncWith") for (const it of n.items ?? []) stored(it.target);
+      if (n.k === "Comp") for (const g of n.generators ?? []) stored(g.target);
+      // (a subscripted, iterated or operated-on value is read, not passed on: o.x[0], for v in o.x, o.x + 1)
+      if (n.k === "Subscript") readOnly.add(n.value);
+      if (n.k === "For" || n.k === "AsyncFor") readOnly.add(n.iter);
+      if (n.k === "Comp") for (const g of n.generators ?? []) readOnly.add(g.iter);
+      if (n.k === "BinOp") readOnly.add(n.left), readOnly.add(n.right);
+      if (n.k === "UnaryOp") readOnly.add(n.operand);
+      if (n.k === "Compare") for (const x of [n.left, ...(n.comparators ?? [])]) readOnly.add(x);
+      // (an annotation is not evaluated when its function runs or its variable is assigned: PEP 526, PEP 649)
+      if (n.k === "AnnAssign") nodes(n.annotation, (x) => annotation.add(x));
+      if (n.k === "FunctionDef" || n.k === "AsyncFunctionDef") for (const [, a] of n.annotations ?? []) nodes(a, (x) => annotation.add(x));
       if (n.k === "Call" && n.func?.k === "Name" && BANNED_NAMES.has(n.func.id) && declaration(file, n.line, "name", n.func.id)) {
         for (const a of n.args ?? []) declaredArgs.add(a);
       }
@@ -511,8 +543,9 @@ export function lintPackage(pkg, api, others = []) {
       // f().attr, counts every core member of that name, as its call does:
       // a constant or property is read, never called, #3963; a method read
       // without being called escapes as a bound method)
-      const untyped = n.k === "Attribute" && !n.attr.startsWith("_") && !callees.has(n) && !writtenOnly.has(n);
-      if ((n.k === "Name" || n.k === "Attribute") && !notEscaping.has(n) && !declaredArgs.has(n)) {
+      // (not a module of this package or of one it requires: dep.x is that package's name, not a core member)
+      const untyped = n.k === "Attribute" && !n.attr.startsWith("_") && !callees.has(n) && !writtenOnly.has(n) && !annotation.has(n) && packageModuleOf(n.value) === null;
+      if ((n.k === "Name" || n.k === "Attribute") && !notEscaping.has(n) && !declaredArgs.has(n) && !(untyped && readOnly.has(n))) {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: "any" });
         else if (untyped) uses.push({ file, line: n.line, target: "*." + n.attr, bound: "any" });
@@ -593,9 +626,22 @@ export function useLevel(api, use) {
         ...Object.values(m.names ?? {}).flatMap((e) => (e.members && Object.hasOwn(e.members, attr) ? [e.members[attr]] : [])),
       ])
     : [entryFor(api, use.target)].filter(Boolean);
-  if (!entries.length) return null;
-  let level = 1;
+  // (an untyped o.attr may also be a submodule, numpy.random, of a module the lint didn't see; one that escapes, a
+  // class or a submodule passed on, takes everything reachable from it, as a resolved escape does)
+  const untypedAny = use.target.startsWith("*.") && use.bound === "any";
+  let sub = null;
+  if (use.target.startsWith("*.")) {
+    for (const k of Object.keys(api.modules)) {
+      if (k.split(".").at(-1) === attr) sub = Math.max(sub ?? 1, untypedAny ? useLevel(api, { target: k, bound: "any" }) : api.modules[k].since ?? 1);
+    }
+  }
+  if (!entries.length && sub === null) return null;
+  let level = sub ?? 1;
   for (const e of entries) {
+    if (untypedAny) {
+      level = Math.max(level, deepLevel(e));
+      continue;
+    }
     let l = e.since ?? 1;
     const params = e.params;
     if (use.bound && Array.isArray(params)) {

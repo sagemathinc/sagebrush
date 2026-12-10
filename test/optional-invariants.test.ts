@@ -267,7 +267,9 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
         handles: { kind: "constant", since: 2 },
         meth: { kind: "function", since: 1, params: [{ name: "self", kind: "pos", default: false, since: 1 }, { name: "extra", kind: "kwonly", default: true, since: 2 }] },
       } },
-    } } },
+      K: { kind: "class", since: 1, members: { kmeth: { kind: "function", since: 1, params: [{ name: "self", kind: "pos", default: false, since: 1 }, { name: "extra", kind: "kwonly", default: true, since: 2 }] } } },
+    } },
+    "m.sub": { since: 1, names: { g: { kind: "function", since: 1, params: [{ name: "extra", kind: "kwonly", default: true, since: 2 }] } } } },
   };
   const attrLevel = (src: string) => {
     const r = lintPackage(pkg(src), attrs);
@@ -283,6 +285,23 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   assert.equal(attrLevel("def h(o):\n    return o.meth()\n"), 2, "(an untyped call takes the maximum, as before)");
   assert.equal(attrLevel("def h(o):\n    o.handles = 1\n    del o.handles\n"), 1, "a member only written or deleted isn't read");
   assert.equal(attrLevel("def h(o):\n    return o.other\n"), 1, "a name no core member has");
+  // (review of #8231: what isn't a read, or isn't a core member, adds nothing; what escapes takes what it reaches)
+  assert.equal(attrLevel("def h(o, cm):\n    with cm as o.handles:\n        pass\n"), 1, "a with target is only written");
+  assert.equal(attrLevel("def h(o):\n    return [0 for o.handles in [1]]\n"), 1, "a comprehension target is only written");
+  assert.equal(attrLevel("def h(o):\n    x: o.handles = 1\n    return x\n"), 1, "a variable annotation isn't evaluated");
+  assert.equal(attrLevel("def h(o, a: o.handles) -> o.handles:\n    return a\n"), 1, "a function's annotations aren't evaluated");
+  assert.equal(attrLevel("def h(o):\n    return o.meth[0]\n"), 1, "an indexed read is a read, not an escaping bound method");
+  assert.equal(attrLevel("def h(o):\n    return [v for v in o.meth]\n"), 1, "an iterated read is a read, not an escaping bound method");
+  assert.equal(attrLevel("def h(o):\n    return o.meth\n"), 2, "(a returned method still escapes)");
+  assert.equal(attrLevel("def h(o):\n    return o.K\n"), 2, "an escaping class takes its members' levels");
+  assert.equal(attrLevel("def h(o):\n    return o.sub\n"), 2, "an escaping submodule takes its names' levels");
+  const depPkg = { dir: "dep", id: "@sagebrush/dep@0.1.0", kind: "python", manifest: { python: { root: "py", modules: ["dep"] }, private_prefix: "_dp_", requires: [] }, files: {}, declarations: [] };
+  const multi = (files: Record<string, string>) => ({ dir: "fixture", id: "@sagebrush/fixture@0.1.0", manifest: { python: { root: "py", modules: ["fixture", "fixture.part"] }, private_prefix: "_fx_", requires: ["@sagebrush/dep@0.1.0"] }, files: { "py/fixture/part.py": "handles = [1]\n", ...files }, declarations: [] });
+  for (const src of ["import dep\ndef h():\n    return dep.handles\n", "import fixture.part\ndef h():\n    return fixture.part.handles\n", "from fixture import part\ndef h():\n    return part.handles\n", "from . import part as p\ndef h():\n    return p.handles\n"]) {
+    const r = lintPackage(multi({ "py/fixture/__init__.py": src }), attrs, [depPkg]);
+    assert.deepEqual(r.findings, [], src);
+    assert.equal(r.level, 1, `a package module's name isn't a core member: ${JSON.stringify(src)}`);
+  }
   const dyn = (extra: any) => [{ file: "py/fixture.py", line: 2, construct: "name", target: "getattr", access: "m.f", reason: "a reviewed fixture", ...extra }];
   const src = "import m\nr = getattr(m, 'f')(1)\n";
   assert.equal(level(src, dyn({ call: [] })), 1, "a declared dynamic target in its call form");
