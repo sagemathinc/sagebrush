@@ -1,7 +1,8 @@
 """stopifnot() and identical() (design/rill.md, the R-80 plan's #11): R's own examples use them as tests.
 
 - identical(x, y): the same type, the same elements (NaN is identical to NaN, NA to NA, NaN never to NA, 0 to -0),
-  the same attributes in any order, recursively through lists.  Its other arguments are refused.
+  the same attributes in any order, recursively through lists; a function is identical to itself (two different
+  functions are refused).  Its other arguments are refused.
 - stopifnot(...): each argument evaluated in turn; the first that isn't all TRUE (a logical without NA or FALSE; an
   empty one passes) is R's error: "<expr> is not TRUE" for one element, "<expr> are not all TRUE" otherwise, a named
   argument's name as the whole message, and all.equal(x, y)'s differences under "x and y are not equal:".  The
@@ -10,7 +11,7 @@
 import math
 
 from .eval import Callback, LazyArg, NotSupported, RError
-from .values import NULL, Lang, RClosure, RList, RVector, Sym, lgl
+from .values import NULL, Lang, RClosure, RList, RVector, Sym, cplx_parts, lgl
 
 
 def _same_element(a, b, rtype):
@@ -21,7 +22,8 @@ def _same_element(a, b, rtype):
             return math.isnan(a) and math.isnan(b)
         return a == b
     if rtype == "complex":
-        return _same_element(a.real, b.real, "double") and _same_element(a.imag, b.imag, "double")
+        # (by parts: a part R holds as NA is NA, never NaN, so NA+1i and NaN+1i differ)
+        return all(_same_element(p, q, "double") for p, q in zip(cplx_parts(a), cplx_parts(b)))
     return a == b and type(a) is type(b)
 
 
@@ -43,8 +45,11 @@ def same(x, y):
         return _same_attrs(x.attrs, y.attrs)
     if isinstance(x, (RVector, RList)) or isinstance(y, (RVector, RList)):
         return False
+    if isinstance(x, RClosure) and isinstance(y, RClosure):
+        # (R compares two closures' formals, bodies and environments: that isn't done here, so refuse)
+        raise NotSupported("identical() of two different functions")
     if isinstance(x, RClosure) or isinstance(y, RClosure):
-        return x is y
+        return False
     raise NotSupported("identical() of this kind of value")
 
 

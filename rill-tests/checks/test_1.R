@@ -114,3 +114,13 @@ m <- matrix(1:4, 2); stopifnot(m == m); cat("ok\n")
 stopifnot(c(a = TRUE, b = TRUE)); cat("ok\n")
 #-- stopifnot-logical-matrix-false
 m <- matrix(1:4, 2); stopifnot(m == t(m))
+#-- identical-complex-part-na-nan
+identical(complex(real = NA_real_, imaginary = 1), complex(real = NaN, imaginary = 1))
+#-- identical-complex-part-na-same
+identical(complex(real = NA_real_, imaginary = 1), complex(real = NA_real_, imaginary = 1))
+#-- identical-complex-imaginary-na-nan
+identical(complex(real = 1, imaginary = NA_real_), complex(real = 1, imaginary = NaN))
+#-- identical-complex-values
+identical(c(1+2i, 3-1i), c(1+2i, 3-1i)); identical(1+2i, 1+3i)
+#-- identical-function-other-value
+f <- function(x) x; identical(f, 1); identical(NULL, f)

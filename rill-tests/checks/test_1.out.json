@@ -341,6 +341,36 @@
    "status": 1,
    "stderr": "Error: m == t(m) are not all TRUE\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "identical-complex-part-na-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-complex-part-na-same",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-complex-imaginary-na-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-complex-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "identical-function-other-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] FALSE\n"
   }
  ],
  "file": "rill-tests/checks/test_1.R",
