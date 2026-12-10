@@ -142,3 +142,103 @@ ex.foo = 1
 show("subclass extra attribute", lambda: ex.foo)
 show("Context extra attribute", lambda: setattr(Context(), "foo", 1))
 show("quantize rounding kept", lambda: (D("2.5").__round__(), D("2.5").quantize(D("1"), context=Rejecting()), rej.rounding))
+
+
+# Context keeps its fields in slots of its own, as C _decimal's struct: a subclass's helper, __dict__, class
+# attribute or __slots__ changes nothing it computes with, and its instances follow the generic attribute rules.
+class Helper(Context):
+    def _store_field(self, name, value):
+        return (name, value)
+
+
+h = Helper(prec=3)
+h.prec = 4
+show("subclass helper", lambda: (D("1111").logical_or(0, context=h), h.prec))
+
+
+class NoneHelper(Context):
+    _store_field = None
+    _context_store = None
+
+
+show("subclass helper None", lambda: NoneHelper(prec=3).prec)
+
+
+class Plain(Context):
+    pass
+
+
+pl = Plain(prec=3)
+pl.__dict__ = {"prec": 1}
+show("__dict__ replaced", lambda: (D("1111").logical_or(0, context=pl), pl.prec, pl.__dict__))
+pl.__dict__ = {"label": "new"}
+show("__dict__ replaced 2", lambda: (pl.prec, pl.label))
+
+
+class Slotted(Context):
+    __slots__ = ("note",)
+
+
+class Empty(Context):
+    __slots__ = ()
+
+
+for C in (Slotted, Empty):
+    def assign(C=C):
+        c = C()
+        c.unknown = 5
+        return c.unknown
+    # (an AttributeError, as CPython's; its wording is the runtime's for any slotted object)
+    try:
+        assign()
+        print("slotted", C.__name__, "accepted")
+    except AttributeError:
+        print("slotted", C.__name__, "AttributeError")
+sl = Slotted(prec=5)
+sl.note = "n"
+show("slotted note", lambda: (sl.note, sl.prec))
+
+
+class Unrelated:
+    pass
+
+
+def reclass():
+    c = Plain(prec=3)
+    c.__class__ = Unrelated
+    return type(c).__name__
+
+
+try:
+    reclass()
+    print("reclass accepted")
+except TypeError:
+    print("reclass TypeError")
+
+
+class ClassAttr(Context):
+    prec = 2
+
+
+ca = ClassAttr(prec=3)
+ca.prec = 4
+show("non-data shadow", lambda: (D("1111").logical_or(0, context=ca), ca.prec, vars(ca)))
+
+
+class LogSet(Context):
+    log = []
+
+    def __setattr__(self, name, value):
+        LogSet.log.append(name)
+        super().__setattr__(name, value)
+
+
+LogSet(prec=3)
+show("init setattr calls", lambda: LogSet.log)
+pd = Plain()
+pd.label = "old"
+show("delete subclass attr", lambda: delattr(pd, "label"))
+show("delete field", lambda: delattr(Context(), "prec"))
+show("plain Context vars", lambda: vars(Context()))
+show("repr", lambda: repr(Context(prec=7, Emin=-9)))
+show("copy", lambda: (Context(prec=6).copy().prec, type(Plain(prec=6).copy()).__name__))

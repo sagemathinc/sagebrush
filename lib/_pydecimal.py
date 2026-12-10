@@ -4098,6 +4098,12 @@ class Context(object):
     clamp -  If 1, change exponents if too high (Default 0)
     """
 
+    # (the fields in slots of its own, as C _decimal's context struct: a plain Context has no __dict__, a
+    # subclass's instance has one unless it declares __slots__; prec and the others are data descriptors on
+    # Context, so a subclass's own attribute of that name shadows them as it does the C type's getsets)
+    __slots__ = ('_prec', '_rounding', '_Emin', '_Emax', '_capitals', '_clamp', '_flags', '_traps',
+                 '_ignored_flags')
+
     def __init__(self, prec=None, rounding=None, Emin=None, Emax=None,
                        capitals=None, clamp=None, flags=None, traps=None,
                        _ignored_flags=None):
@@ -4107,67 +4113,28 @@ class Context(object):
         except NameError:
             pass
 
-        # (the fields stored directly, as C _decimal's context_init sets its own: a subclass's property for one
-        # is not called)
-        store = Context._store_field
-        store(self, 'prec', prec if prec is not None else dc.prec)
-        store(self, 'rounding', rounding if rounding is not None else dc.rounding)
-        store(self, 'Emin', Emin if Emin is not None else dc.Emin)
-        store(self, 'Emax', Emax if Emax is not None else dc.Emax)
-        store(self, 'capitals', capitals if capitals is not None else dc.capitals)
-        store(self, 'clamp', clamp if clamp is not None else dc.clamp)
-
-        if _ignored_flags is None:
-            self._ignored_flags = []
-        else:
-            self._ignored_flags = _ignored_flags
-
-        object.__setattr__(self, 'traps', _SignalDict(dc.traps if traps is None else traps))
-        object.__setattr__(self, 'flags', _SignalDict(dc.flags if flags is None else flags))
+        # (the fields stored directly, as C _decimal's context_init sets its own: no subclass's property,
+        # __setattr__ or helper is called)
+        _context_store(self, 'prec', prec if prec is not None else dc.prec)
+        _context_store(self, 'rounding', rounding if rounding is not None else dc.rounding)
+        _context_store(self, 'Emin', Emin if Emin is not None else dc.Emin)
+        _context_store(self, 'Emax', Emax if Emax is not None else dc.Emax)
+        _context_store(self, 'capitals', capitals if capitals is not None else dc.capitals)
+        _context_store(self, 'clamp', clamp if clamp is not None else dc.clamp)
+        _CTX_SLOTS['_ignored_flags'].__set__(self, [] if _ignored_flags is None else _ignored_flags)
+        _CTX_SLOTS['traps'].__set__(self, _SignalDict(dc.traps if traps is None else traps))
+        _CTX_SLOTS['flags'].__set__(self, _SignalDict(dc.flags if flags is None else flags))
 
     def __setattr__(self, name, value):
-        # (a subclass's data descriptor for the name, a property say, is used, as it shadows the C type's own
-        # field; a subclass's instance takes other attributes too, in its __dict__, as CPython's)
-        cls = type(self)
-        if cls is not Context:
-            for klass in cls.__mro__:
-                if klass is Context:
-                    break
-                attr = klass.__dict__.get(name, _UNSET)
-                if attr is not _UNSET:
-                    if hasattr(type(attr), '__set__') or hasattr(type(attr), '__delete__'):
-                        return object.__setattr__(self, name, value)
-                    break
-            if name not in _context_integer_fields and name not in ('rounding', 'flags', 'traps', '_ignored_flags'):
-                return object.__setattr__(self, name, value)
-        return self._store_field(name, value)
-
-    def _store_field(self, name, value):
-        if name in _context_integer_fields:
-            if not isinstance(value, int):
-                raise TypeError('an integer is required')
-            value = int.__int__(value)
-            if not -_ssize_max - 1 <= value <= _ssize_max:
-                raise OverflowError('Python int too large to convert to C ssize_t')
-            lo, hi, message = _context_integer_fields[name]
-            if not lo <= value <= hi:
-                raise ValueError(message)
-            object.__getattribute__(self, '__dict__')[name] = value
-            return
-        elif name == 'rounding':
-            _check_rounding(value)
-            object.__getattribute__(self, '__dict__')[name] = value
-            return
-        elif name == 'flags' or name == 'traps':
-            getattr(self, name)._values = _SignalDict._read(value)
-        elif name == '_ignored_flags':
+        # (a subclass's instance: the generic attribute protocol, as CPython's, so its own descriptors and
+        # __dict__ and __slots__ decide; a plain Context: its fields only)
+        if type(self) is not Context or name in _CTX_PUBLIC:
             return object.__setattr__(self, name, value)
-        else:
-            raise AttributeError(
-                "'decimal.Context' object has no attribute '%s'" % name)
+        raise AttributeError(
+            "'decimal.Context' object has no attribute '%s'" % name)
 
     def __delattr__(self, name):
-        raise AttributeError("%s cannot be deleted" % name)
+        raise AttributeError("context attributes cannot be deleted")
 
     # Support for pickling, copy, and deepcopy
     def __reduce__(self):
@@ -4180,10 +4147,10 @@ class Context(object):
     def __repr__(self):
         """Show the current context."""
         s = []
-        s.append('Context(prec=%(prec)d, rounding=%(rounding)s, '
-                 'Emin=%(Emin)d, Emax=%(Emax)d, capitals=%(capitals)d, '
-                 'clamp=%(clamp)d'
-                 % vars(self))
+        s.append('Context(prec=%d, rounding=%s, '
+                 'Emin=%d, Emax=%d, capitals=%d, '
+                 'clamp=%d'
+                 % tuple(_context_field(self, n) for n in ('prec', 'rounding', 'Emin', 'Emax', 'capitals', 'clamp')))
         names = [f.__name__ for f in _signal_display_order if self.flags[f]]
         s.append('flags=[' + ', '.join(names) + ']')
         names = [t.__name__ for t in _signal_display_order if self.traps[t]]
@@ -4289,7 +4256,7 @@ class Context(object):
         """
         # (the stored field, as the C code's own: a subclass's property is not consulted)
         rounding = _context_field(self, 'rounding')
-        Context._store_field(self, 'rounding', type)
+        _context_store(self, 'rounding', type)
         return rounding
 
     def create_decimal(self, num='0', /):
@@ -6213,8 +6180,6 @@ def _log10_lb(c, correction = {
 
 ##### Helper Functions ####################################################
 
-_UNSET = object()
-
 def _context_arg(context):
     """A method's optional context argument, as CPython's CONTEXT_CHECK_VA: None for the current context, else
     a Context."""
@@ -6227,7 +6192,43 @@ def _context_arg(context):
 def _context_field(context, name):
     """A context's own stored field (prec, Emin, ...), as CPython's C code reads it: a subclass's property or
     __getattribute__ is not consulted."""
-    return object.__getattribute__(context, '__dict__')[name]
+    return _CTX_SLOTS[name].__get__(context, Context)
+
+def _context_store(context, name, value):
+    """A context's field set, checked as CPython's context setters check it, in its own slot."""
+    if name in _context_integer_fields:
+        if not isinstance(value, int):
+            raise TypeError('an integer is required')
+        value = int.__int__(value)
+        if not -_ssize_max - 1 <= value <= _ssize_max:
+            raise OverflowError('Python int too large to convert to C ssize_t')
+        lo, hi, message = _context_integer_fields[name]
+        if not lo <= value <= hi:
+            raise ValueError(message)
+    elif name == 'rounding':
+        _check_rounding(value)
+    elif name == 'flags' or name == 'traps':
+        _CTX_SLOTS[name].__get__(context, Context)._values = _SignalDict._read(value)
+        return
+    _CTX_SLOTS[name].__set__(context, value)
+
+# (Context's slots by field name, and its fields as data descriptors over them)
+_CTX_SLOTS = {name: Context.__dict__['_' + name] for name in
+              ('prec', 'rounding', 'Emin', 'Emax', 'capitals', 'clamp', 'flags', 'traps')}
+_CTX_SLOTS['_ignored_flags'] = Context.__dict__['_ignored_flags']
+_CTX_PUBLIC = frozenset(('prec', 'rounding', 'Emin', 'Emax', 'capitals', 'clamp', 'flags', 'traps',
+                         '_ignored_flags'))
+
+def _context_property(name):
+    def get(self):
+        return _context_field(self, name)
+    def set(self, value):
+        _context_store(self, name, value)
+    return property(get, set)
+
+for _name in ('prec', 'rounding', 'Emin', 'Emax', 'capitals', 'clamp', 'flags', 'traps'):
+    setattr(Context, _name, _context_property(_name))
+del _name
 
 def _check_receiver(self, name):
     if not isinstance(self, Decimal):

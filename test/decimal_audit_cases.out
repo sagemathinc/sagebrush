@@ -54,3 +54,18 @@ setter called after init only ([-7], '+Normal', -1)
 subclass extra attribute 1
 Context extra attribute AttributeError 'decimal.Context' object has no attribute 'foo'
 quantize rounding kept (2, Decimal('2'), 'ROUND_HALF_EVEN')
+subclass helper (Decimal('1111'), 4)
+subclass helper None 3
+__dict__ replaced (Decimal('111'), 3, {'prec': 1})
+__dict__ replaced 2 (3, 'new')
+slotted Slotted AttributeError
+slotted Empty AttributeError
+slotted note ('n', 5)
+reclass TypeError
+non-data shadow (Decimal('111'), 4, {'prec': 4})
+init setattr calls []
+delete subclass attr AttributeError context attributes cannot be deleted
+delete field AttributeError context attributes cannot be deleted
+plain Context vars TypeError vars() argument must have __dict__ attribute
+repr 'Context(prec=7, rounding=ROUND_HALF_EVEN, Emin=-9, Emax=999999, capitals=1, clamp=0, flags=[], traps=[InvalidOperation, DivisionByZero, Overflow])'
+copy (6, 'Context')
