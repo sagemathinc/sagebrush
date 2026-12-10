@@ -4245,18 +4245,40 @@ def lexsort(keys, axis=-1):
     return array(sorted(range(n), key=lambda i: tuple(k[i] for k in reversed(keys))), dtype=int64)
 
 
+def _float_sort_key(x):
+    return (0, x) if x == x else (1, 0.0)
+
+
+def _complex_sort_key(z):
+    # (NumPy's order of complex values: R + Rj, then R + nanj, nan + Rj and nan + nanj, each group by its numbers)
+    z = complex(z)
+    re, im = z.real, z.imag
+    if re == re:
+        return (0, re, im) if im == im else (1, re, 0.0)
+    return (2, im, 0.0) if im == im else (3, 0.0, 0.0)
+
+
 def searchsorted(a, v, side="left", sorter=None):
     import bisect
     a = asarray(a)
     # (a sorted 1-D array, as NumPy's; any other depth refused in its words)
     if a.ndim != 1:
         raise ValueError("object of too small depth for desired array" if a.ndim == 0 else "object too deep for desired array")
+    adt = a.dtype
     a = a.tolist()
     if sorter is not None:
         a = [a[i] for i in asarray(sorter).tolist()]
     f = bisect.bisect_left if side == "left" else bisect.bisect_right
     vv = asarray(v)
-    res = [f(a, x) for x in vv.ravel().tolist()]
+    vl = vv.ravel().tolist()
+    # (NumPy's sort order: a NaN after every number, and complex values in order of their real parts, then their
+    # imaginary parts, NaNs last as its sort puts them; a plain bisect would take a NaN for the smallest)
+    cplx = "c" in (adt.kind, vv.dtype.kind)
+    if cplx or ("f" in (adt.kind, vv.dtype.kind) and (_builtins.any(x != x for x in vl) or _builtins.any(x != x for x in a))):
+        key = _complex_sort_key if cplx else _float_sort_key
+        a = [key(x) for x in a]
+        vl = [key(x) for x in vl]
+    res = [f(a, x) for x in vl]
     return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
 
 
@@ -4550,6 +4572,13 @@ def interp(x, xp, fp, left=None, right=None, period=None):
         if r is not None:
             return r
     import bisect
+    # (complex knots or points refused, as NumPy's casts to float64 refuse them, never their real parts used)
+    for w in (xp, x):
+        if type(w) is complex and w is x:
+            raise TypeError("float() argument must be a string or a real number, not 'complex'")
+        wd = asarray(w).dtype
+        if wd.kind == "c":
+            raise TypeError(f"Cannot cast array data from dtype('{wd}') to dtype('float64') according to the rule 'safe'")
     xp_a = _floats(xp)
     fp_a = asarray(fp)
     # (real values without a period, the common case: the native kernel, which reads xp and fp in place, a call

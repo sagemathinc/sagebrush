@@ -95,3 +95,44 @@ _pc = PPoly(np.array([[1 + 2j]]), np.array([0., 1.]), extrapolate=False)
 _ic = _pc.integrate(0, 2)
 print("complex integral out of range", _ic.dtype, repr(complex(_ic)), _pc.integrate(0, 1).tolist())
 print("real integral out of range", repr(float(PPoly(np.array([[1.]]), np.array([0., 1.]), extrapolate=False).integrate(0, 2))))
+# #3814: fills of None and numeric strings (cast to the data's dtype, as SciPy's assignment does), a float
+# derivative order (truncated), PPoly.extend, a NaN point with each kind (NaN after every knot, as np.searchsorted
+# orders it) and complex points (their real and imaginary parts ordered, as NumPy compares them)
+_q = [-1, .5, 2]
+for _fv in (None, "5", ("1", None), (None, 7.0)):
+    for _k in ("linear", "nearest", "previous", "next"):
+        show("fill %r %s" % (_fv, _k), lambda: interp1d([0, 1], [2., 4.], kind=_k, bounds_error=False, fill_value=_fv)(_q))
+        show("fill-arr %r %s" % (_fv, _k), lambda: interp1d([0, 1], [2., 4.], kind=_k, bounds_error=False,
+                                                            fill_value=_fv)(np.array(_q + [np.nan])))
+show("fill complex", lambda: interp1d([0, 1], [2., 4j], bounds_error=False, fill_value="5")(_q))
+show("fill 2-d", lambda: interp1d([0, 1], [[2., 4.], [1., 3.]], bounds_error=False, fill_value=None)(_q))
+show("fill float32", lambda: interp1d([0, 1], np.array([2., 4.], dtype=np.float32), bounds_error=False,
+                                     fill_value="5")(_q).dtype.name)
+_p = PPoly(np.array([[1., 2.], [3., 4.]]), np.array([0., 1., 2.]))
+for _nu in (1.0, 1.5, -0.5, 2.7, np.float32(1.0), True, -1.0, float("nan"), float("inf"), "1", 1 + 0j):
+    show("nu %r" % (_nu,), lambda: _p(np.array([0.5, 1.5]), nu=_nu))
+def _ext(c0, c, x):
+    pp = PPoly(np.array(c0), np.array([0., 1., 2.]))
+    pp.extend(np.array(c), np.array(x))
+    return [pp.c.tolist(), pp.x.tolist(), pp(np.linspace(-2, 6, 9)).tolist()]
+_c0 = [[1., 2.], [3., 4.]]
+show("extend append", lambda: _ext(_c0, [[5., 1.], [6., 2.]], [3., 4.]))
+show("extend prepend", lambda: _ext(_c0, [[5.], [6.]], [-1.]))
+show("extend higher order", lambda: _ext(_c0, [[7.], [5.], [6.]], [3.]))
+show("extend lower order", lambda: _ext(_c0, [[6.]], [3.]))
+show("extend complex", lambda: _ext(_c0, [[5j], [6.]], [3.]))
+show("extend empty", lambda: _ext(_c0, np.zeros((2, 0)), np.zeros(0)))
+show("extend inside", lambda: _ext(_c0, [[5.], [6.]], [1.5]))
+show("extend unsorted", lambda: _ext(_c0, [[5., 1.], [6., 2.]], [4., 3.]))
+show("extend shapes", lambda: _ext(_c0, [[5.], [6.]], [3., 4.]))
+_s = CubicSpline([0., 1., 2., 4.], [1., 3., 2., 0.])
+_s.extend(np.array([[0.], [1.], [2.], [3.]]), np.array([5.]))
+show("extend spline", lambda: _s(np.array([3.5, 4.5, 4.9])))
+for _k in ("nearest", "nearest-up", "previous", "next", "linear"):
+    show("nan point " + _k, lambda: interp1d([0, 1], [2., 4.], kind=_k)(np.nan))
+    show("nan points " + _k, lambda: interp1d([0, 1, 2], [2., 4., 8.], kind=_k)(np.array([np.nan, 0.2, 1.7] * 7)))
+    for _y in ([2., 4.], [2., 4j]):
+        for _qc in (0.5 + 0j, np.array([0.5 + 0j, 0.2 + 1j, 1 + 0j, 0.7 - 1j, -1 + 0j, 2 + 0j])):
+            show("complex point %s %r %r" % (_k, _y, _qc),
+                 lambda: interp1d([0, 1], _y, kind=_k, bounds_error=False)(_qc))
+        show("complex point bounds %s %r" % (_k, _y), lambda: interp1d([0, 1], _y, kind=_k)(np.array([2 + 0j])))

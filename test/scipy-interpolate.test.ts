@@ -19,6 +19,8 @@ cases = [
     lambda: interp1d(x, y, kind=2),
     lambda: si.make_interp_spline,
     lambda: si.RegularGridInterpolator,
+    lambda: si.BivariateSpline,
+    lambda: si.fitpack2,
     lambda: CubicSpline(x, y).roots(),
     lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0])(0.5),
     lambda: PPoly(np.ones((2, 2)), [2.0, 1.0, 0.0]).integrate(0, 2),
@@ -40,6 +42,8 @@ except AttributeError as e:
     "NotImplementedError scipy.interpolate.interp1d(kind=2)",
     "NotImplementedError scipy.interpolate.make_interp_spline",
     "NotImplementedError scipy.interpolate.RegularGridInterpolator",
+    "NotImplementedError scipy.interpolate.BivariateSpline", // (#3814: FITPACK's base class and SciPy's deprecated submodules too)
+    "NotImplementedError scipy.interpolate.fitpack2",
     "NotImplementedError scipy.interpolate.PPoly.roots",
     "NotImplementedError scipy.interpolate",
     "NotImplementedError scipy.interpolate",

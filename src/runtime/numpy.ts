@@ -2157,10 +2157,12 @@ const BIN: Record<string, { f: Bin; c?: CBin; out?: "bool" | "float"; int?: Bin;
   logaddexp: { f: (x, y) => { const m = Math.max(x, y); return m === -Infinity ? m : m + glibcLog1p(glibcExp(-Math.abs(x - y))); }, out: "float" },
   equal: { f: (x, y) => +(x === y), out: "bool", c: (a, b, c, d) => [+(a === c && b === d), 0] },
   not_equal: { f: (x, y) => +(x !== y), out: "bool", c: (a, b, c, d) => [+(a !== c || b !== d), 0] },
-  less: { f: (x, y) => +(x < y), out: "bool" },
-  less_equal: { f: (x, y) => +(x <= y), out: "bool" },
-  greater: { f: (x, y) => +(x > y), out: "bool" },
-  greater_equal: { f: (x, y) => +(x >= y), out: "bool" },
+  // (complex values in NumPy's order: by the real parts, then the imaginary parts; a NaN imaginary part makes the
+  // real parts' order false)
+  less: { f: (x, y) => +(x < y), out: "bool", c: (a, b, c, d) => [+((a < c && b === b && d === d) || (a === c && b < d)), 0] },
+  less_equal: { f: (x, y) => +(x <= y), out: "bool", c: (a, b, c, d) => [+((a < c && b === b && d === d) || (a === c && b <= d)), 0] },
+  greater: { f: (x, y) => +(x > y), out: "bool", c: (a, b, c, d) => [+((a > c && b === b && d === d) || (a === c && b > d)), 0] },
+  greater_equal: { f: (x, y) => +(x >= y), out: "bool", c: (a, b, c, d) => [+((a > c && b === b && d === d) || (a === c && b >= d)), 0] },
   logical_and: { f: (x, y) => +(x !== 0 && y !== 0), out: "bool" },
   logical_or: { f: (x, y) => +(x !== 0 || y !== 0), out: "bool" },
   logical_xor: { f: (x, y) => +((x !== 0) !== (y !== 0)), out: "bool" },
