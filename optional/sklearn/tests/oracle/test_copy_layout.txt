@@ -178,6 +178,742 @@ np.float64(-0.42191383033588153)
 ('float64', False, True)
 == StandardScaler C order
 ('float64', True, False)
+== check_array nd 1-D C [] []
+(('float64', True, True), (5,), (8,), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['copy'] []
+(('float64', True, True), (5,), (8,), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['dtype'] ['float32']
+(('float32', True, True), (5,), (4,), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['dtype'] ['int32']
+(('int32', True, True), (5,), (4,), True, False, False, [0, 1, 2, 3, 4])
+== check_array nd 1-D C ['copy', 'dtype'] ['float32']
+(('float32', True, True), (5,), (4,), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['order'] []
+(('float64', True, True), (5,), (8,), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['order'] []
+(('float64', True, True), (5,), (8,), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['copy', 'order'] []
+(('float64', True, True), (5,), (8,), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['copy', 'order'] []
+(('float64', True, True), (5,), (8,), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['dtype', 'order'] ['float32']
+(('float32', True, True), (5,), (4,), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['force_writeable'] []
+(('float64', True, True), (5,), (8,), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['copy', 'force_writeable'] []
+(('float64', True, True), (5,), (8,), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D C ['dtype', 'force_writeable'] []
+(('float64', True, True), (5,), (8,), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0])
+== check_array nd 1-D strided [] []
+(('float64', False, False), (5,), (16,), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['copy'] []
+(('float64', True, True), (5,), (8,), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['dtype'] ['float32']
+(('float32', True, True), (5,), (4,), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['dtype'] ['int32']
+(('int32', True, True), (5,), (4,), True, False, False, [0, 2, 4, 6, 8])
+== check_array nd 1-D strided ['copy', 'dtype'] ['float32']
+(('float32', True, True), (5,), (4,), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['order'] []
+(('float64', True, True), (5,), (8,), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['order'] []
+(('float64', True, True), (5,), (8,), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['copy', 'order'] []
+(('float64', True, True), (5,), (8,), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['copy', 'order'] []
+(('float64', True, True), (5,), (8,), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['dtype', 'order'] ['float32']
+(('float32', True, True), (5,), (4,), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['force_writeable'] []
+(('float64', False, False), (5,), (16,), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['copy', 'force_writeable'] []
+(('float64', True, True), (5,), (8,), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 1-D strided ['dtype', 'force_writeable'] []
+(('float64', False, False), (5,), (16,), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0])
+== check_array nd 3-D C [] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['copy'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['dtype'] ['float32']
+(('float32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['dtype'] ['int32']
+(('int32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D C ['copy', 'dtype'] ['float32']
+(('float32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['copy', 'order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['copy', 'order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['force_writeable'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['copy', 'force_writeable'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D C ['dtype', 'force_writeable'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D strided [] []
+(('float64', False, False), (2, 3, 4), (192, 64, 16), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['copy'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['dtype'] ['float32']
+(('float32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['dtype'] ['int32']
+(('int32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [0, 2, 4, 6, 8, 10, 12, 14])
+== check_array nd 3-D strided ['copy', 'dtype'] ['float32']
+(('float32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['copy', 'order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['copy', 'order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['force_writeable'] []
+(('float64', False, False), (2, 3, 4), (192, 64, 16), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['copy', 'force_writeable'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D strided ['dtype', 'force_writeable'] []
+(('float64', False, False), (2, 3, 4), (192, 64, 16), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F [] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['copy'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['dtype'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['dtype'] ['int32']
+(('int32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F ['copy', 'dtype'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['copy', 'order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['copy', 'order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['force_writeable'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['copy', 'force_writeable'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F ['dtype', 'force_writeable'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F int [] []
+(('int64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F int ['copy'] []
+(('int64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F int ['dtype'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F int ['dtype'] ['int32']
+(('int32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F int ['copy', 'dtype'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F int ['order'] []
+(('int64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F int ['order'] []
+(('int64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F int ['copy', 'order'] []
+(('int64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F int ['copy', 'order'] []
+(('int64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F int ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F int ['force_writeable'] []
+(('int64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F int ['copy', 'force_writeable'] []
+(('int64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F int ['dtype', 'force_writeable'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only [] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), False, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['copy'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['dtype'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['dtype'] ['int32']
+(('int32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 3-D F read-only ['copy', 'dtype'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), False, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['copy', 'order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['copy', 'order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['force_writeable'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['copy', 'force_writeable'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F read-only ['dtype', 'force_writeable'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 3-D F strided [] []
+(('float64', False, False), (2, 3, 4), (8, 16, 96), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['copy'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['dtype'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['dtype'] ['int32']
+(('int32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0, 2, 4, 6, 8, 10, 12, 14])
+== check_array nd 3-D F strided ['copy', 'dtype'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['copy', 'order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['copy', 'order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['force_writeable'] []
+(('float64', False, False), (2, 3, 4), (8, 16, 96), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['copy', 'force_writeable'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D F strided ['dtype', 'force_writeable'] []
+(('float64', False, False), (2, 3, 4), (8, 16, 96), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 3-D axes moved [] []
+(('float64', False, False), (3, 4, 2), (32, 8, 96), True, True, True, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['copy'] []
+(('float64', False, False), (3, 4, 2), (32, 8, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['dtype'] ['float32']
+(('float32', False, False), (3, 4, 2), (16, 4, 48), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['dtype'] ['int32']
+(('int32', False, False), (3, 4, 2), (16, 4, 48), True, False, False, [0, 12, 1, 13, 2, 14, 3, 15])
+== check_array nd 3-D axes moved ['copy', 'dtype'] ['float32']
+(('float32', False, False), (3, 4, 2), (16, 4, 48), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['order'] []
+(('float64', True, False), (3, 4, 2), (64, 16, 8), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['order'] []
+(('float64', False, True), (3, 4, 2), (8, 24, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['copy', 'order'] []
+(('float64', True, False), (3, 4, 2), (64, 16, 8), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['copy', 'order'] []
+(('float64', False, True), (3, 4, 2), (8, 24, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['dtype', 'order'] ['float32']
+(('float32', False, True), (3, 4, 2), (4, 12, 48), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['force_writeable'] []
+(('float64', False, False), (3, 4, 2), (32, 8, 96), True, True, True, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['copy', 'force_writeable'] []
+(('float64', False, False), (3, 4, 2), (32, 8, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D axes moved ['dtype', 'force_writeable'] []
+(('float64', False, False), (3, 4, 2), (32, 8, 96), True, True, True, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 3-D reversed [] []
+(('float64', False, False), (2, 3, 4), (-96, 32, 8), True, True, True, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['copy'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['dtype'] ['float32']
+(('float32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['dtype'] ['int32']
+(('int32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [12, 13, 14, 15, 16, 17, 18, 19])
+== check_array nd 3-D reversed ['copy', 'dtype'] ['float32']
+(('float32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['copy', 'order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['copy', 'order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['force_writeable'] []
+(('float64', False, False), (2, 3, 4), (-96, 32, 8), True, True, True, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['copy', 'force_writeable'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D reversed ['dtype', 'force_writeable'] []
+(('float64', False, False), (2, 3, 4), (-96, 32, 8), True, True, True, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D C [] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['copy'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['dtype'] ['float32']
+(('float32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['dtype'] ['int32']
+(('int32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D C ['copy', 'dtype'] ['float32']
+(('float32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['copy', 'order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['copy', 'order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['force_writeable'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['copy', 'force_writeable'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D C ['dtype', 'force_writeable'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D strided [] []
+(('float64', False, False), (2, 3, 2, 2), (192, 64, 32, 16), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['copy'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['dtype'] ['float32']
+(('float32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['dtype'] ['int32']
+(('int32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [0, 2, 4, 6, 8, 10, 12, 14])
+== check_array nd 4-D strided ['copy', 'dtype'] ['float32']
+(('float32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['copy', 'order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['copy', 'order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['force_writeable'] []
+(('float64', False, False), (2, 3, 2, 2), (192, 64, 32, 16), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['copy', 'force_writeable'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D strided ['dtype', 'force_writeable'] []
+(('float64', False, False), (2, 3, 2, 2), (192, 64, 32, 16), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F [] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['copy'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['dtype'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['dtype'] ['int32']
+(('int32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F ['copy', 'dtype'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['copy', 'order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['copy', 'order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['force_writeable'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['copy', 'force_writeable'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F ['dtype', 'force_writeable'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F int [] []
+(('int64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F int ['copy'] []
+(('int64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F int ['dtype'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F int ['dtype'] ['int32']
+(('int32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F int ['copy', 'dtype'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F int ['order'] []
+(('int64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F int ['order'] []
+(('int64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F int ['copy', 'order'] []
+(('int64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F int ['copy', 'order'] []
+(('int64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F int ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F int ['force_writeable'] []
+(('int64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F int ['copy', 'force_writeable'] []
+(('int64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F int ['dtype', 'force_writeable'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only [] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), False, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['copy'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['dtype'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['dtype'] ['int32']
+(('int32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_array nd 4-D F read-only ['copy', 'dtype'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), False, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['copy', 'order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['copy', 'order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['force_writeable'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['copy', 'force_writeable'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F read-only ['dtype', 'force_writeable'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_array nd 4-D F strided [] []
+(('float64', False, False), (2, 3, 2, 2), (8, 16, 48, 192), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['copy'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['dtype'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['dtype'] ['int32']
+(('int32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0, 2, 4, 6, 8, 10, 12, 14])
+== check_array nd 4-D F strided ['copy', 'dtype'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['copy', 'order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['copy', 'order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['force_writeable'] []
+(('float64', False, False), (2, 3, 2, 2), (8, 16, 48, 192), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['copy', 'force_writeable'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D F strided ['dtype', 'force_writeable'] []
+(('float64', False, False), (2, 3, 2, 2), (8, 16, 48, 192), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_array nd 4-D axes moved [] []
+(('float64', False, False), (3, 2, 2, 2), (32, 16, 8, 96), True, True, True, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['copy'] []
+(('float64', False, False), (3, 2, 2, 2), (32, 16, 8, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['dtype'] ['float32']
+(('float32', False, False), (3, 2, 2, 2), (16, 8, 4, 48), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['dtype'] ['int32']
+(('int32', False, False), (3, 2, 2, 2), (16, 8, 4, 48), True, False, False, [0, 12, 1, 13, 2, 14, 3, 15])
+== check_array nd 4-D axes moved ['copy', 'dtype'] ['float32']
+(('float32', False, False), (3, 2, 2, 2), (16, 8, 4, 48), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['order'] []
+(('float64', True, False), (3, 2, 2, 2), (64, 32, 16, 8), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['order'] []
+(('float64', False, True), (3, 2, 2, 2), (8, 24, 48, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['copy', 'order'] []
+(('float64', True, False), (3, 2, 2, 2), (64, 32, 16, 8), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['copy', 'order'] []
+(('float64', False, True), (3, 2, 2, 2), (8, 24, 48, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['dtype', 'order'] ['float32']
+(('float32', False, True), (3, 2, 2, 2), (4, 12, 24, 48), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['force_writeable'] []
+(('float64', False, False), (3, 2, 2, 2), (32, 16, 8, 96), True, True, True, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['copy', 'force_writeable'] []
+(('float64', False, False), (3, 2, 2, 2), (32, 16, 8, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D axes moved ['dtype', 'force_writeable'] []
+(('float64', False, False), (3, 2, 2, 2), (32, 16, 8, 96), True, True, True, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_array nd 4-D reversed [] []
+(('float64', False, False), (2, 3, 2, 2), (-96, 32, 16, 8), True, True, True, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['copy'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['dtype'] ['float32']
+(('float32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['dtype'] ['int32']
+(('int32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [12, 13, 14, 15, 16, 17, 18, 19])
+== check_array nd 4-D reversed ['copy', 'dtype'] ['float32']
+(('float32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['copy', 'order'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['copy', 'order'] []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['force_writeable'] []
+(('float64', False, False), (2, 3, 2, 2), (-96, 32, 16, 8), True, True, True, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['copy', 'force_writeable'] []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 4-D reversed ['dtype', 'force_writeable'] []
+(('float64', False, False), (2, 3, 2, 2), (-96, 32, 16, 8), True, True, True, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_array nd 3-D F one row [] []
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['copy'] []
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['dtype'] ['float32']
+(('float32', False, True), (2, 1, 3), (4, 8, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['dtype'] ['int32']
+(('int32', False, True), (2, 1, 3), (4, 8, 8), True, False, False, [0, 1, 2, 3, 4, 5])
+== check_array nd 3-D F one row ['copy', 'dtype'] ['float32']
+(('float32', False, True), (2, 1, 3), (4, 8, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['order'] []
+(('float64', True, False), (2, 1, 3), (24, 24, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['order'] []
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['copy', 'order'] []
+(('float64', True, False), (2, 1, 3), (24, 24, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['copy', 'order'] []
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 1, 3), (4, 8, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['force_writeable'] []
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['copy', 'force_writeable'] []
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D F one row ['dtype', 'force_writeable'] []
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_array nd 3-D transposed, reversed [] []
+(('float64', False, False), (4, 3, 2), (8, -32, 96), True, True, True, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['copy'] []
+(('float64', False, True), (4, 3, 2), (8, 32, 96), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['dtype'] ['float32']
+(('float32', False, True), (4, 3, 2), (4, 16, 48), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['dtype'] ['int32']
+(('int32', False, True), (4, 3, 2), (4, 16, 48), True, False, False, [8, 20, 4, 16, 0, 12, 9, 21])
+== check_array nd 3-D transposed, reversed ['copy', 'dtype'] ['float32']
+(('float32', False, True), (4, 3, 2), (4, 16, 48), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['order'] []
+(('float64', True, False), (4, 3, 2), (48, 16, 8), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['order'] []
+(('float64', False, True), (4, 3, 2), (8, 32, 96), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['copy', 'order'] []
+(('float64', True, False), (4, 3, 2), (48, 16, 8), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['copy', 'order'] []
+(('float64', False, True), (4, 3, 2), (8, 32, 96), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['dtype', 'order'] ['float32']
+(('float32', False, True), (4, 3, 2), (4, 16, 48), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['force_writeable'] []
+(('float64', False, False), (4, 3, 2), (8, -32, 96), True, True, True, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['copy', 'force_writeable'] []
+(('float64', False, True), (4, 3, 2), (8, 32, 96), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D transposed, reversed ['dtype', 'force_writeable'] []
+(('float64', False, False), (4, 3, 2), (8, -32, 96), True, True, True, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_array nd 3-D broadcast [] []
+(('float64', False, False), (2, 3, 4), (0, 0, 8), False, True, True, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['copy'] []
+(('float64', False, False), (2, 3, 4), (24, 8, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['dtype'] ['float32']
+(('float32', False, False), (2, 3, 4), (12, 4, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['dtype'] ['int32']
+(('int32', False, False), (2, 3, 4), (12, 4, 24), True, False, False, [0, 1, 2, 3, 0, 1, 2, 3])
+== check_array nd 3-D broadcast ['copy', 'dtype'] ['float32']
+(('float32', False, False), (2, 3, 4), (12, 4, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['copy', 'order'] []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['copy', 'order'] []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['dtype', 'order'] ['float32']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['force_writeable'] []
+(('float64', False, False), (2, 3, 4), (24, 8, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['copy', 'force_writeable'] []
+(('float64', False, False), (2, 3, 4), (24, 8, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_array nd 3-D broadcast ['dtype', 'force_writeable'] []
+(('float64', False, False), (2, 3, 4), (24, 8, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_X_y nd 3-D C []
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D C ['copy']
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D C ['dtype']
+(('float32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D C ['copy', 'order']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D C ['force_writeable']
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D strided []
+(('float64', False, False), (2, 3, 4), (192, 64, 16), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 3-D strided ['copy']
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 3-D strided ['dtype']
+(('float32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 3-D strided ['copy', 'order']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 3-D strided ['force_writeable']
+(('float64', False, False), (2, 3, 4), (192, 64, 16), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 3-D F []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F ['copy']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F ['dtype']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F ['copy', 'order']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F ['force_writeable']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F int []
+(('int64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_X_y nd 3-D F int ['copy']
+(('int64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_X_y nd 3-D F int ['dtype']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F int ['copy', 'order']
+(('int64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_X_y nd 3-D F int ['force_writeable']
+(('int64', False, True), (2, 3, 4), (8, 16, 48), True, True, True, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_X_y nd 3-D F read-only []
+(('float64', False, True), (2, 3, 4), (8, 16, 48), False, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F read-only ['copy']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F read-only ['dtype']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F read-only ['copy', 'order']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F read-only ['force_writeable']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 3-D F strided []
+(('float64', False, False), (2, 3, 4), (8, 16, 96), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 3-D F strided ['copy']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 3-D F strided ['dtype']
+(('float32', False, True), (2, 3, 4), (4, 8, 24), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 3-D F strided ['copy', 'order']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 3-D F strided ['force_writeable']
+(('float64', False, False), (2, 3, 4), (8, 16, 96), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 3-D axes moved []
+(('float64', False, False), (3, 4, 2), (32, 8, 96), True, True, True, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_X_y nd 3-D axes moved ['copy']
+(('float64', False, False), (3, 4, 2), (32, 8, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_X_y nd 3-D axes moved ['dtype']
+(('float32', False, False), (3, 4, 2), (16, 4, 48), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_X_y nd 3-D axes moved ['copy', 'order']
+(('float64', False, True), (3, 4, 2), (8, 24, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_X_y nd 3-D axes moved ['force_writeable']
+(('float64', False, False), (3, 4, 2), (32, 8, 96), True, True, True, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_X_y nd 3-D reversed []
+(('float64', False, False), (2, 3, 4), (-96, 32, 8), True, True, True, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_X_y nd 3-D reversed ['copy']
+(('float64', True, False), (2, 3, 4), (96, 32, 8), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_X_y nd 3-D reversed ['dtype']
+(('float32', True, False), (2, 3, 4), (48, 16, 4), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_X_y nd 3-D reversed ['copy', 'order']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_X_y nd 3-D reversed ['force_writeable']
+(('float64', False, False), (2, 3, 4), (-96, 32, 8), True, True, True, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_X_y nd 4-D C []
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D C ['copy']
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D C ['dtype']
+(('float32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D C ['copy', 'order']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D C ['force_writeable']
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D strided []
+(('float64', False, False), (2, 3, 2, 2), (192, 64, 32, 16), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 4-D strided ['copy']
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 4-D strided ['dtype']
+(('float32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 4-D strided ['copy', 'order']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 4-D strided ['force_writeable']
+(('float64', False, False), (2, 3, 2, 2), (192, 64, 32, 16), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 4-D F []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F ['copy']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F ['dtype']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F ['copy', 'order']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F ['force_writeable']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F int []
+(('int64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_X_y nd 4-D F int ['copy']
+(('int64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_X_y nd 4-D F int ['dtype']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F int ['copy', 'order']
+(('int64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_X_y nd 4-D F int ['force_writeable']
+(('int64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, True, True, [0, 1, 2, 3, 4, 5, 6, 7])
+== check_X_y nd 4-D F read-only []
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), False, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F read-only ['copy']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F read-only ['dtype']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F read-only ['copy', 'order']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F read-only ['force_writeable']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0])
+== check_X_y nd 4-D F strided []
+(('float64', False, False), (2, 3, 2, 2), (8, 16, 48, 192), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 4-D F strided ['copy']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 4-D F strided ['dtype']
+(('float32', False, True), (2, 3, 2, 2), (4, 8, 24, 48), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 4-D F strided ['copy', 'order']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 4-D F strided ['force_writeable']
+(('float64', False, False), (2, 3, 2, 2), (8, 16, 48, 192), True, True, True, [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0])
+== check_X_y nd 4-D axes moved []
+(('float64', False, False), (3, 2, 2, 2), (32, 16, 8, 96), True, True, True, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_X_y nd 4-D axes moved ['copy']
+(('float64', False, False), (3, 2, 2, 2), (32, 16, 8, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_X_y nd 4-D axes moved ['dtype']
+(('float32', False, False), (3, 2, 2, 2), (16, 8, 4, 48), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_X_y nd 4-D axes moved ['copy', 'order']
+(('float64', False, True), (3, 2, 2, 2), (8, 24, 48, 96), True, False, False, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_X_y nd 4-D axes moved ['force_writeable']
+(('float64', False, False), (3, 2, 2, 2), (32, 16, 8, 96), True, True, True, [0.0, 12.0, 1.0, 13.0, 2.0, 14.0, 3.0, 15.0])
+== check_X_y nd 4-D reversed []
+(('float64', False, False), (2, 3, 2, 2), (-96, 32, 16, 8), True, True, True, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_X_y nd 4-D reversed ['copy']
+(('float64', True, False), (2, 3, 2, 2), (96, 32, 16, 8), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_X_y nd 4-D reversed ['dtype']
+(('float32', True, False), (2, 3, 2, 2), (48, 16, 8, 4), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_X_y nd 4-D reversed ['copy', 'order']
+(('float64', False, True), (2, 3, 2, 2), (8, 16, 48, 96), True, False, False, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_X_y nd 4-D reversed ['force_writeable']
+(('float64', False, False), (2, 3, 2, 2), (-96, 32, 16, 8), True, True, True, [12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0])
+== check_X_y nd 3-D F one row []
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_X_y nd 3-D F one row ['copy']
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_X_y nd 3-D F one row ['dtype']
+(('float32', False, True), (2, 1, 3), (4, 8, 8), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_X_y nd 3-D F one row ['copy', 'order']
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, False, False, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_X_y nd 3-D F one row ['force_writeable']
+(('float64', False, True), (2, 1, 3), (8, 16, 16), True, True, True, [0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+== check_X_y nd 3-D transposed, reversed []
+(('float64', False, False), (4, 3, 2), (8, -32, 96), True, True, True, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_X_y nd 3-D transposed, reversed ['copy']
+(('float64', False, True), (4, 3, 2), (8, 32, 96), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_X_y nd 3-D transposed, reversed ['dtype']
+(('float32', False, True), (4, 3, 2), (4, 16, 48), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_X_y nd 3-D transposed, reversed ['copy', 'order']
+(('float64', False, True), (4, 3, 2), (8, 32, 96), True, False, False, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_X_y nd 3-D transposed, reversed ['force_writeable']
+(('float64', False, False), (4, 3, 2), (8, -32, 96), True, True, True, [8.0, 20.0, 4.0, 16.0, 0.0, 12.0, 9.0, 21.0])
+== check_X_y nd 3-D broadcast []
+(('float64', False, False), (2, 3, 4), (0, 0, 8), False, True, True, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_X_y nd 3-D broadcast ['copy']
+(('float64', False, False), (2, 3, 4), (24, 8, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_X_y nd 3-D broadcast ['dtype']
+(('float32', False, False), (2, 3, 4), (12, 4, 24), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_X_y nd 3-D broadcast ['copy', 'order']
+(('float64', False, True), (2, 3, 4), (8, 16, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
+== check_X_y nd 3-D broadcast ['force_writeable']
+(('float64', False, False), (2, 3, 4), (24, 8, 48), True, False, False, [0.0, 1.0, 2.0, 3.0, 0.0, 1.0, 2.0, 3.0])
 == reuse float StandardScaler(copy=False)
 ([[-1.0], [1.0]], [[-1.0], [1.0]], [[-3.0], [-1.0]], [[-3.0], [-1.0]])
 == reuse float MinMaxScaler(copy=False)

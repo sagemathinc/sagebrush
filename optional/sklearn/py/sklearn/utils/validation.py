@@ -254,13 +254,39 @@ def _sk_frame_values(df):
     return _sk_fortran(a), a.dtype
 
 
+def _sk_axis_order(array, order):
+    # (the axes of a NumPy copy of array with order= in the order of decreasing stride, any number of dimensions:
+    # "C" or a C-contiguous array under "K" keep them, "F" or a Fortran-contiguous one reverses them, "A" is "F"
+    # for an array Fortran- but not C-contiguous; otherwise "K" (and None) sorts them by decreasing absolute stride,
+    # ties keeping the axis order, as NumPy's PyArray_CreateSortedStridePerm)
+    n = array.ndim
+    c, f = array.flags["C_CONTIGUOUS"], array.flags["F_CONTIGUOUS"]
+    if order == "F" or (order == "A" and f and not c):
+        return list(range(n - 1, -1, -1))
+    if order in (None, "K") and not c:
+        if f:
+            return list(range(n - 1, -1, -1))
+        return sorted(range(n), key=lambda i: -abs(array.strides[i]))
+    return list(range(n))
+
+
+def _sk_relayout(array, perm, dtype=None):
+    # (a C-ordered copy of array, in dtype, with its axes permuted by perm, permuted back: its strides decrease along
+    # perm)
+    inverse = [0] * len(perm)
+    for k, i in enumerate(perm):
+        inverse[i] = k
+    return np.array(array.transpose(perm), dtype=dtype, copy=True).transpose(inverse)
+
+
 def _sk_copy(array, dtype, order):
-    # (np.array(array, dtype=dtype, order=order, copy=True), keeping a 2-D array's memory order for order None, "K" or
-    # "A" as NumPy does: Fortran order when its first axis has the smaller stride. Sagebrush's np.array copies in C
-    # order whatever order= says, B1851.)
-    if array.ndim == 2 and (order == "F" or (order in (None, "K", "A") and abs(array.strides[0]) < abs(array.strides[1]))):
-        return np.array(array.T, dtype=dtype, copy=True).T
-    return np.array(array, dtype=dtype, copy=True)
+    # (np.array(array, dtype=dtype, order=order, copy=True), keeping the array's memory order for order None, "K" or
+    # "A" as NumPy does, in any number of dimensions (_sk_axis_order). Sagebrush's np.array copies in C order whatever
+    # order= says, B1851.)
+    perm = _sk_axis_order(array, order)
+    if perm == list(range(array.ndim)):
+        return np.array(array, dtype=dtype, copy=True)
+    return _sk_relayout(array, perm, dtype)
 
 
 def _sk_frame_write_back(X_orig, X, copy):
@@ -334,13 +360,14 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True, dtype="
         array = array.astype(dtype, copy=False)
     else:
         array = np.asarray(array, order=order, dtype=dtype)
-    # (np.asarray here doesn't reorder; these do. A conversion keeps a 2-D array's memory order, as NumPy's order "K"
-    # does, where Sagebrush's numpy converts into C order: see _sk_copy)
-    if order == "F" and array.ndim > 1 and not array.flags["F_CONTIGUOUS"]:
+    # (np.asarray here doesn't reorder; these do. A conversion keeps the array's memory order in any number of
+    # dimensions, as NumPy's order "K" does, where Sagebrush's numpy converts into C order: see _sk_axis_order)
+    if order == "F" and not array.flags["F_CONTIGUOUS"]:
         array = np.asfortranarray(array)
-    elif order is None and source is not None and array is not source and source.ndim == 2 and array.ndim == 2 and \
-            abs(source.strides[0]) < abs(source.strides[1]) and not array.flags["F_CONTIGUOUS"]:
-        array = np.asfortranarray(array)
+    elif order is None and source is not None and array is not source and array.shape == source.shape:
+        perm = _sk_axis_order(source, None)
+        if perm != list(range(array.ndim)) and _sk_axis_order(array, None) != perm:
+            array = _sk_relayout(array, perm)
     elif order == "C" and not array.flags["C_CONTIGUOUS"]:
         array = np.ascontiguousarray(array)
 

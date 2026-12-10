@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import MinMaxScaler, StandardScaler
-from sklearn.utils.validation import check_array
+from sklearn.utils.validation import check_X_y, check_array
 from _cases import case
 
 
@@ -58,6 +58,57 @@ for est in (StandardScaler, MinMaxScaler):
     case(f"{est.__name__} F frame", lambda est=est: layout(est().fit_transform(pd.DataFrame({"a": [1.0, 3.0, 4.0], "b": [5.0, 9.0, 4.0]}))))
 case("StandardScaler inverse F", lambda: layout(StandardScaler().fit(F).inverse_transform(F)))
 case("StandardScaler C order", lambda: layout(StandardScaler().fit_transform(np.array([[1.0, 5.0], [3.0, 9.0]]))))
+
+
+# check_array's memory order in any number of dimensions (allow_nd): a copy, a conversion or a writeable copy of a
+# read-only array keeps the input's axis order by stride, as NumPy's order "K"; order="C"/"F" give that order; the
+# layout, strides, writeability, whether the result is the input or shares its memory, and the values
+def nd_root(a):
+    while a.base is not None:
+        a = a.base
+    return a
+
+
+def nd_layout(a, x):
+    return (layout(a), a.shape, a.strides, bool(a.flags.writeable), a is x, nd_root(a) is nd_root(x), a.ravel().tolist()[:8])
+
+
+def read_only(a):
+    a.flags.writeable = False
+    return a
+
+
+def nd_inputs():
+    for shp in ((5,), (2, 3, 4), (2, 3, 2, 2)):
+        base = np.arange(float(np.prod(shp))).reshape(shp)
+        wide = np.arange(float(np.prod(shp) * 2)).reshape(shp[:-1] + (shp[-1] * 2,))
+        yield f"{len(shp)}-D C", lambda base=base: base.copy()
+        yield f"{len(shp)}-D strided", lambda wide=wide: wide.copy()[..., ::2]
+        if len(shp) > 1:
+            yield f"{len(shp)}-D F", lambda base=base: np.asfortranarray(base)
+            yield f"{len(shp)}-D F int", lambda base=base: np.asfortranarray(base.astype(np.int64))
+            yield f"{len(shp)}-D F read-only", lambda base=base: read_only(np.asfortranarray(base))
+            yield f"{len(shp)}-D F strided", lambda wide=wide: np.asfortranarray(wide)[..., ::2]
+            yield f"{len(shp)}-D axes moved", lambda base=base: np.moveaxis(base.copy(), 0, -1)
+            yield f"{len(shp)}-D reversed", lambda base=base: base.copy()[::-1]
+    yield "3-D F one row", lambda: np.asfortranarray(np.arange(6.0).reshape(2, 1, 3))
+    yield "3-D transposed, reversed", lambda: np.arange(24.0).reshape(2, 3, 4).transpose(2, 1, 0)[:, ::-1]
+    yield "3-D broadcast", lambda: np.broadcast_to(np.arange(4.0), (2, 3, 4))
+
+
+for name, make in nd_inputs():
+    for kw in ({}, {"copy": True}, {"dtype": np.float32}, {"dtype": np.int32}, {"copy": True, "dtype": np.float32},
+               {"order": "C"}, {"order": "F"}, {"order": "C", "copy": True}, {"order": "F", "copy": True},
+               {"order": "F", "dtype": np.float32}, {"force_writeable": True}, {"force_writeable": True, "copy": True},
+               {"dtype": [np.float64, np.float32], "force_writeable": True}):
+        case(f"check_array nd {name} {sorted(kw)} {[str(np.dtype(v)) for k, v in sorted(kw.items()) if k == 'dtype' and not isinstance(v, list)]}",
+             lambda make=make, kw=kw: (lambda x: nd_layout(check_array(x, allow_nd=True, ensure_2d=False, **kw), x))(make()))
+for name, make in nd_inputs():
+    if name.startswith("1-D"):
+        continue
+    for kw in ({}, {"copy": True}, {"dtype": np.float32}, {"order": "F", "copy": True}, {"force_writeable": True}):
+        case(f"check_X_y nd {name} {sorted(kw)}",
+             lambda make=make, kw=kw: (lambda x: nd_layout(check_X_y(x, np.arange(x.shape[0]), allow_nd=True, **kw)[0], x))(make()))
 
 
 # copy=False: the transform works in place, in a DataFrame whose columns share the dtype kept, as scikit-learn's
