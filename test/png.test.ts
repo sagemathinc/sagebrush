@@ -129,20 +129,37 @@ const file = (name: string, b: Buffer) => {
   return JSON.stringify(join(dir, name));
 };
 
-test("imread refuses, before allocating it, an image wider or taller than 16384 or of more than 2**24 pixels", () => {
+test("imread refuses, before allocating it, an image of more than 2**24 pixels", () => {
   const tiny = deflateSync(Buffer.from([0, 1, 2, 3]));
   const out = py(`
 import matplotlib.pyplot as plt
-for f in [${file("wide.png", png(16385, 1, tiny))}, ${file("big.png", png(4097, 4097, tiny))}, ${file("ok.png", png(1, 1, tiny))}]:
+for f in [${file("big.png", png(4097, 4097, tiny))}, ${file("tall.png", png(1, 2 ** 24 + 1, tiny))}, ${file("ok.png", png(1, 1, tiny))}]:
     try:
         print(plt.imread(f).shape)
     except ValueError as e:
         print("ValueError", e)
 `);
   assert.equal(out, [
-    "ValueError imread: a PNG image of 16385 x 1 pixels: Sagebrush reads at most 16384 on a side and 16777216 in all",
-    "ValueError imread: a PNG image of 4097 x 4097 pixels: Sagebrush reads at most 16384 on a side and 16777216 in all",
+    "ValueError imread: a PNG image of 4097 x 4097 pixels: Sagebrush reads at most 16777216 in all",
+    "ValueError imread: a PNG image of 1 x 16777217 pixels: Sagebrush reads at most 16777216 in all",
     "(1, 1, 3)",
+    "",
+  ].join("\n"));
+});
+
+test("imread reads a long narrow image, as matplotlib (Pillow) does: no limit on a side (#4501)", () => {
+  // 16385 x 1 and 1 x 16385 RGB, every pixel (1, 2, 3), and 2**24 x 1
+  const rows = (w: number, h: number) => Buffer.concat(Array.from({ length: h }, () => Buffer.concat([Buffer.from([0]), Buffer.alloc(3 * w, Buffer.from([1, 2, 3]))])));
+  const out = py(`
+import matplotlib.pyplot as plt
+for f in [${file("long.png", png(16385, 1, deflateSync(rows(16385, 1))))}, ${file("narrow.png", png(1, 16385, deflateSync(rows(1, 16385))))}, ${file("most.png", png(2 ** 24, 1, deflateSync(rows(2 ** 24, 1))))}]:
+    a = plt.imread(f)
+    print(a.shape, a.dtype, (a * 255).round().astype(int)[-1, -1].tolist(), bool(((a * 255).round() == [1, 2, 3]).all()))
+`);
+  assert.equal(out, [
+    "(1, 16385, 3) float32 [1, 2, 3] True",
+    "(16385, 1, 3) float32 [1, 2, 3] True",
+    "(1, 16777216, 3) float32 [1, 2, 3] True",
     "",
   ].join("\n"));
 });

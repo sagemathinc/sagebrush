@@ -15,7 +15,7 @@ Sagebrush's PIL: a minimal subset of Pillow 12.3.0's `PIL.Image`, so that `from 
 
 `NotImplementedError` naming what is missing:
 
-- other file formats (JPEG, GIF, BMP, TIFF, WebP, PPM, TGA, ...) for `open` and `save` (`open` names the format Pillow would read, from Pillow's own tests of a file's first bytes), animated PNG, PNG images over 16384 pixels on a side or 16777216 in all (the limit of Sagebrush's PNG decoder), and the save options `pnginfo`, `exif`, `save_all`;
+- other file formats (JPEG, GIF, BMP, TIFF, WebP, PPM, TGA, ...) for `open` and `save` (`open` names the format Pillow would read, from Pillow's own tests of a file's first bytes), animated PNG, PNG images over 16777216 pixels (the limit of Sagebrush's PNG decoder; Pillow reads more), and the save options `pnginfo`, `exif`, `save_all`;
 - modes other than the seven above (`new`, `convert`, `fromarray` of int, uint16 or float arrays, which Pillow makes I or F images of);
 - `convert` with a matrix, or to P, I, F, CMYK, YCbCr, HSV, LAB;
 - `rotate` by other angles, with `center` or `translate`, or by 90 or 270 degrees of a non-square image without `expand=True`;

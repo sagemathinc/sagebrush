@@ -37,7 +37,8 @@ mod svg;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
-/// The largest picture made or read: on a side, and in all.
+/// The largest picture made: on a side, and in all; and read: in all (a PNG
+/// file read has no limit on a side, as Pillow).
 pub const MAX_AXIS: u32 = 16384;
 pub const MAX_PIXELS: u64 = 1 << 24;
 
@@ -207,7 +208,7 @@ pub fn render_png(svg: &str, scale: f32, size: Option<(u32, u32)>, background: &
 /// rs_decode for Rust callers: width, height, channels and the float32
 /// values, row by row.
 pub fn decode_png(bytes: &[u8]) -> Result<(u32, u32, u32, Vec<f32>), Fail> {
-    let img = pngio::decode(bytes, MAX_AXIS, MAX_PIXELS)?;
+    let img = pngio::decode(bytes, MAX_PIXELS)?;
     let (ch, v) = pngio::to_float(&img)?;
     Ok((img.width, img.height, ch as u32, v))
 }

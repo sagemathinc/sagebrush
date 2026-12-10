@@ -43,7 +43,9 @@ pub fn max_chunks(len: usize, rows: usize) -> usize {
 /// sees them: the checksums of the chunks before the image data, which
 /// Pillow checks (the png crate lets an ancillary chunk's pass; a wrong one
 /// makes the file "broken"), and the number of chunks, at most max_chunks.
-fn check_chunks(b: &[u8]) -> Result<(), String> {
+/// An image of at most `max_pixels` pixels has at most that many rows, also
+/// interlaced (Adam7's passes of a w x h image have at most w * h rows in all).
+fn check_chunks(b: &[u8], max_pixels: u64) -> Result<(), String> {
     // (the rows, from the IHDR chunk, which comes first; a file without one
     // is the decoder's to report)
     let rows = if b.len() >= 8 + 8 + 13 && &b[12..16] == b"IHDR" {
@@ -53,7 +55,7 @@ fn check_chunks(b: &[u8]) -> Result<(), String> {
     } else {
         0
     };
-    let limit = max_chunks(b.len(), rows.min(7 * 16384));
+    let limit = max_chunks(b.len(), rows.min(usize::try_from(max_pixels).unwrap_or(usize::MAX)));
     let (mut i, mut count, mut data) = (8, 0usize, false);
     while i + 8 <= b.len() {
         let n = u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]) as usize;
@@ -94,13 +96,14 @@ fn channels(c: ColorType) -> usize {
     }
 }
 
-/// Decodes `bytes`, refusing an image wider or taller than `max_axis` or of
-/// more than `max_pixels` pixels before its pixels are allocated.
-pub fn decode(bytes: &[u8], max_axis: u32, max_pixels: u64) -> Result<Image, Fail> {
+/// Decodes `bytes`, refusing an image of more than `max_pixels` pixels before
+/// its pixels are allocated.  As Pillow, there is no limit on a side: a long
+/// narrow image (16385 x 1) is read.
+pub fn decode(bytes: &[u8], max_pixels: u64) -> Result<Image, Fail> {
     if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         return Err("not a PNG file".into());
     }
-    check_chunks(bytes)?;
+    check_chunks(bytes, max_pixels)?;
     // The decoder's own buffers (chunks it keeps, such as text) are bounded
     // too; the image itself is allocated below, once its size is checked.
     let mut dec = Decoder::new_with_limits(Cursor::new(bytes), Limits { bytes: 64 << 20 });
@@ -119,11 +122,8 @@ pub fn decode(bytes: &[u8], max_axis: u32, max_pixels: u64) -> Result<Image, Fai
     })?;
     let info = reader.info();
     let (width, height) = (info.width, info.height);
-    if width == 0 || height == 0 || width > max_axis || height > max_axis || width as u64 * height as u64 > max_pixels {
-        return Err(Fail::Input(format!(
-            "a PNG image of {} x {} pixels: Sagebrush reads at most {} on a side and {} in all",
-            width, height, max_axis, max_pixels
-        )));
+    if width == 0 || height == 0 || width as u64 * height as u64 > max_pixels {
+        return Err(Fail::Input(format!("a PNG image of {} x {} pixels: Sagebrush reads at most {} in all", width, height, max_pixels)));
     }
     let color = info.color_type;
     let depth = info.bit_depth as u8;
@@ -345,11 +345,11 @@ mod tests {
         // chunks in all, at most 4096 + 1 + len / 4096
         let fits = |k: usize| k + 3 <= max_chunks(empty_idats(k).len(), 1);
         let k = (4000..5000).take_while(|&k| fits(k)).last().unwrap();
-        assert!(check_chunks(&empty_idats(k)).is_ok());
-        assert!(decode(&empty_idats(k), 16, 256).is_ok());
-        let e = check_chunks(&empty_idats(k + 1)).err().unwrap();
+        assert!(check_chunks(&empty_idats(k), 256).is_ok());
+        assert!(decode(&empty_idats(k), 256).is_ok());
+        let e = check_chunks(&empty_idats(k + 1), 256).err().unwrap();
         assert!(e.starts_with("a PNG file of more than "), "{}", e);
-        assert!(decode(&empty_idats(200_000), 16, 256).is_err());
+        assert!(decode(&empty_idats(200_000), 256).is_err());
     }
 
     #[test]
@@ -376,40 +376,131 @@ mod tests {
         };
         png.extend(chunk(b"IHDR", &[0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 0, 0, 0]));
         png.extend(chunk(b"tEXt", b"a\0b"));
-        assert!(check_chunks(&png).is_ok());
+        assert!(check_chunks(&png, 1 << 24).is_ok());
         let n = png.len();
         png[n - 1] ^= 1;
-        assert_eq!(check_chunks(&png).unwrap_err(), "a broken PNG file (bad checksum in its tEXt chunk)");
+        assert_eq!(check_chunks(&png, 1 << 24).unwrap_err(), "a broken PNG file (bad checksum in its tEXt chunk)");
         // a length past the end is the decoder's to report
         let mut cut = png[..8].to_vec();
         cut.extend_from_slice(&[0xff, 0xff, 0xff, 0xff]);
         cut.extend_from_slice(b"IHDR");
-        assert!(check_chunks(&cut).is_ok());
+        assert!(check_chunks(&cut, 1 << 24).is_ok());
+    }
+
+    /// A PNG file of a `w` x `h` 8-bit gray image, every pixel `v`, its rows
+    /// filtered with None (interlaced: Adam7's passes, each row filtered), the
+    /// image data in zlib's stored blocks.
+    fn gray(w: u32, h: u32, v: u8, interlaced: bool) -> Vec<u8> {
+        let chunk = |kind: &[u8], data: &[u8]| {
+            let mut c = (data.len() as u32).to_be_bytes().to_vec();
+            c.extend_from_slice(kind);
+            c.extend_from_slice(data);
+            let mut h = crc32fast::Hasher::new();
+            h.update(&c[4..]);
+            c.extend_from_slice(&h.finalize().to_be_bytes());
+            c
+        };
+        const PASSES: [(u32, u32, u32, u32); 7] = [(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)];
+        let mut raw = Vec::new();
+        let passes: Vec<(u32, u32, u32, u32)> = if interlaced { PASSES.to_vec() } else { vec![(0, 0, 1, 1)] };
+        for (x0, y0, dx, dy) in passes {
+            if w <= x0 || h <= y0 {
+                continue;
+            }
+            let (cols, rows) = ((w - x0).div_ceil(dx), (h - y0).div_ceil(dy));
+            for _ in 0..rows {
+                raw.push(0);
+                raw.extend(std::iter::repeat_n(v, cols as usize));
+            }
+        }
+        let mut z = vec![0x78, 0x01];
+        let blocks: Vec<&[u8]> = raw.chunks(65535).collect();
+        for (i, b) in blocks.iter().enumerate() {
+            z.push((i + 1 == blocks.len()) as u8);
+            z.extend_from_slice(&(b.len() as u16).to_le_bytes());
+            z.extend_from_slice(&(!(b.len() as u16)).to_le_bytes());
+            z.extend_from_slice(b);
+        }
+        let (mut a, mut b) = (1u32, 0u32);
+        for &x in &raw {
+            a = (a + x as u32) % 65521;
+            b = (b + a) % 65521;
+        }
+        z.extend_from_slice(&((b << 16) | a).to_be_bytes());
+        let mut ihdr = w.to_be_bytes().to_vec();
+        ihdr.extend_from_slice(&h.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 0, 0, 0, interlaced as u8]);
+        let mut f = b"\x89PNG\r\n\x1a\n".to_vec();
+        f.extend(chunk(b"IHDR", &ihdr));
+        f.extend(chunk(b"IDAT", &z));
+        f.extend(chunk(b"IEND", &[]));
+        f
+    }
+
+    #[test]
+    fn decode_reads_long_narrow_images() {
+        // (#4501) no limit on a side, as Pillow: 16385 x 1 and 1 x 16385,
+        // also interlaced, and 2**24 x 1 and 1 x 2**24, the most pixels
+        for (w, h) in [(16385, 1), (1, 16385), (1 << 24, 1), (1, 1 << 24)] {
+            for interlaced in [false, true] {
+                let img = decode(&gray(w, h, 5, interlaced), 1 << 24).unwrap();
+                assert_eq!((img.width, img.height, img.color, img.depth), (w, h, ColorType::Grayscale, 8));
+                assert_eq!(img.samples.len(), w as usize * h as usize);
+                assert!(img.samples.iter().all(|&s| s == 5), "{} x {} interlaced {}", w, h, interlaced);
+                assert_eq!(to_float(&img).unwrap(), (1, vec![5.0 / 255.0; w as usize * h as usize]));
+            }
+        }
+    }
+
+    #[test]
+    fn a_tall_image_may_have_a_chunk_a_row() {
+        // its rows count toward the chunks it may have, up to the pixel
+        // limit's (once 7 * 16384): 1 x 200000 with 150000 empty IDAT chunks
+        let mut f = gray(1, 200_000, 5, false);
+        let iend = f.split_off(f.len() - 12);
+        let mut empty = 0u32.to_be_bytes().to_vec();
+        empty.extend_from_slice(b"IDAT");
+        empty.extend_from_slice(&crc32fast::hash(b"IDAT").to_be_bytes());
+        let at = 8 + 25;
+        let tail = f.split_off(at);
+        for _ in 0..150_000 {
+            f.extend_from_slice(&empty);
+        }
+        f.extend(tail);
+        f.extend(iend);
+        assert!(check_chunks(&f, 1 << 24).is_ok());
+        assert_eq!(decode(&f, 1 << 24).unwrap().samples.len(), 200_000);
+        // and past the pixel limit, the limit's rows bound them
+        assert!(check_chunks(&f, 100_000).unwrap_err().starts_with("a PNG file of more than "));
     }
 
     #[test]
     fn decode_refuses_large_images_before_allocating() {
         // a header and image data: the size check comes first
-        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-        let ihdr = [0, 0, 0x40, 0x01, 0, 0, 0, 1, 8, 2, 0, 0, 0];
-        png.extend_from_slice(&13u32.to_be_bytes());
-        png.extend_from_slice(b"IHDR");
-        png.extend_from_slice(&ihdr);
-        let mut h = crc32fast::Hasher::new();
-        h.update(b"IHDR");
-        h.update(&ihdr);
-        png.extend_from_slice(&h.finalize().to_be_bytes());
-        // (image data that is never read: the size is refused first)
-        let idat = [0x78u8, 0x9c, 0x03, 0x00];
-        png.extend_from_slice(&(idat.len() as u32).to_be_bytes());
-        png.extend_from_slice(b"IDAT");
-        png.extend_from_slice(&idat);
-        let mut h = crc32fast::Hasher::new();
-        h.update(b"IDAT");
-        h.update(&idat);
-        png.extend_from_slice(&h.finalize().to_be_bytes());
-        let err = decode(&png, 16384, 1 << 24).err().unwrap().to_string();
-        assert!(err.starts_with("a PNG image of 16385 x 1 pixels"), "{}", err);
-        assert_eq!(decode(b"GIF89a", 16384, 1 << 24).err().unwrap(), Fail::Input("not a PNG file".into()));
+        for (w, h) in [(4097u32, 4097u32), ((1 << 24) + 1, 1), (1, (1 << 24) + 1), (1 << 16, 1 << 16)] {
+            let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+            let mut ihdr = w.to_be_bytes().to_vec();
+            ihdr.extend_from_slice(&h.to_be_bytes());
+            ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+            png.extend_from_slice(&13u32.to_be_bytes());
+            png.extend_from_slice(b"IHDR");
+            png.extend_from_slice(&ihdr);
+            let mut c = crc32fast::Hasher::new();
+            c.update(b"IHDR");
+            c.update(&ihdr);
+            png.extend_from_slice(&c.finalize().to_be_bytes());
+            // (image data that is never read: the size is refused first)
+            let idat = [0x78u8, 0x9c, 0x03, 0x00];
+            png.extend_from_slice(&(idat.len() as u32).to_be_bytes());
+            png.extend_from_slice(b"IDAT");
+            png.extend_from_slice(&idat);
+            let mut c = crc32fast::Hasher::new();
+            c.update(b"IDAT");
+            c.update(&idat);
+            png.extend_from_slice(&c.finalize().to_be_bytes());
+            let err = decode(&png, 1 << 24).err().unwrap().to_string();
+            assert_eq!(err, format!("a PNG image of {} x {} pixels: Sagebrush reads at most 16777216 in all", w, h));
+        }
+        assert_eq!(decode(b"GIF89a", 1 << 24).err().unwrap(), Fail::Input("not a PNG file".into()));
     }
 }

@@ -65,8 +65,7 @@ Image.nosuch: !! AttributeError: module 'PIL.Image' has no attribute 'nosuch'
 Image.ANTIALIAS: !! AttributeError: module 'PIL.Image' has no attribute 'ANTIALIAS'
 im.nosuch: !! AttributeError: 'Image' object has no attribute 'nosuch'
 display b'\x89PNG\r\n\x1a\n' b'\x89PNG\r\n\x1a\n'
-open 16385 x 1: NotImplementedError: PIL.Image.open for a PNG image of 16385 x 1 pixels is not in Sagebrush yet: Sagebrush's PNG decoder reads at most 16384 pixels on a side and 16777216 in all
-open 1 x 16385: NotImplementedError: PIL.Image.open for a PNG image of 1 x 16385 pixels is not in Sagebrush yet: Sagebrush's PNG decoder reads at most 16384 pixels on a side and 16777216 in all
+open 4097 x 4097: NotImplementedError: PIL.Image.open for a PNG image of 4097 x 4097 pixels is not in Sagebrush yet: Sagebrush's PNG decoder reads at most 16777216 in all
 P dup transparency 0: NotImplementedError: PIL.Image.Image.convert of this P image with its transparency changed is not in Sagebrush yet: its palette repeats a color the image uses, and the repeats now differ in transparency, so Sagebrush can't tell which index a pixel has
 P dup eq transposed: NotImplementedError: PIL.Image.Image.__eq__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
 open PPM: NotImplementedError: PIL.Image.open for PPM files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)

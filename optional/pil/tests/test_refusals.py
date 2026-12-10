@@ -72,10 +72,9 @@ case("Image.ANTIALIAS", lambda: getattr(Image, "ANTIALIAS"))
 case("im.nosuch", lambda: getattr(rgb, "nosuch"))
 print("display", rgb._repr_png_()[:8], Image.open("data/p_dup.png")._repr_png_()[:8])
 
-# a PNG larger than Sagebrush's decoder reads
+# a PNG of more pixels than Sagebrush's decoder reads (2**24; none on a side, as Pillow: #4501)
 from _imgs import png, chunk
-refuse("open 16385 x 1", lambda: Image.open(io.BytesIO(png(16385, 1, 8, 0, b"\0" + b"\5" * 16385))))
-refuse("open 1 x 16385", lambda: Image.open(io.BytesIO(png(1, 16385, 8, 0, b"\0\5" * 16385))))
+refuse("open 4097 x 4097", lambda: Image.open(io.BytesIO(png(4097, 4097, 8, 0, b""))))
 # a P image whose palette repeats a color: alpha that differs between the repeats, equality of other images
 b = png(2, 1, 8, 3, b"\0\0\1", plte=b"\1\2\3\1\2\3", extra=chunk(b"tRNS", b"\x09\x09"))
 dd = Image.open(io.BytesIO(b))
