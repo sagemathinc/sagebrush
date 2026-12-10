@@ -153,6 +153,15 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
   const t = typeDtypes.get(x);
   if (t) return t;
   if (Obj.getattr(x, "__name__", null) === "float16" && Obj.getattr(x, "__module__", null) === "numpy") refuseF16("dtype np.float16");
+  // (a subclass of a NumPy scalar type: its scalar type's dtype, as NumPy's)
+  if (genericType !== null && Obj.isType(x) && (x.$mro as any[]).includes(genericType)) {
+    for (const c of x.$mro as any[]) {
+      const ct = typeDtypes.get(c);
+      if (ct) return ct;
+      if (Obj.getattr(c, "__name__", null) === "float16" && Obj.getattr(c, "__module__", null) === "numpy") refuseF16("dtype np.float16");
+      if (c === genericType) break;
+    }
+  }
   if (x === T.float) return D.float64;
   if (x === T.int) return D.int64;
   if (x === T.bool) return D.bool;
@@ -161,9 +170,10 @@ export function toDtype(x: any, dflt: DType | null = null, bigEndianOk = false):
   if (objSpec(x)) objRefuse();
   // (bytes is NumPy's 'S' dtype, memoryview its 'V')
   if (x === T.bytes || x === T.memoryview) raise(T.NotImplementedError, `dtype ${x === T.bytes ? "bytes ('S')" : "memoryview ('V')"}: ${x === T.bytes ? "bytes" : "void"} arrays are not supported by sagebrush's numpy yet`);
-  const dt = Obj.getattr(x, "dtype", null);
+  const dt = dtypeAttr(x);
   if (dt instanceof DType) return dt;
   if (dt instanceof StrDType) strRefuse();
+  if (dt instanceof ObjDType) objRefuse();
   return raise(T.TypeError, `Cannot interpret '${F.repr(x)}' as a data type`);
 }
 
@@ -5028,6 +5038,8 @@ function strSpec(x: any): StrDType | null {
   if (x === null || x === undefined || x instanceof DType) return null;
   if (x instanceof StrDType) return x;
   if (x === T.str || (strScalar !== null && x === strScalar)) return strDtype(0);
+  // (a subclass of np.str_: its dtype, as NumPy's)
+  if (strScalar !== null && Obj.isType(x) && (x.$mro as any[]).includes(strScalar)) return strDtype(0);
   if (typeof x !== "string") return null;
   if (x === "str" || x === "str_" || x === "unicode") return strDtype(0);
   const m = /^[<=|]?U *(\d*)$/.exec(x);
@@ -5478,21 +5490,36 @@ function objSpec(x: any): boolean {
   if (x === null || x === undefined) return false;
   if (x instanceof ObjDType) return true;
   if (x === T.object || (objScalarType !== null && x === objScalarType)) return true;
+  // (a subclass of np.object_ too)
+  if (objScalarType !== null && Obj.isType(x) && (x.$mro as any[]).includes(objScalarType)) return true;
   if (Obj.isType(x)) return otherClassObj(x);
   return typeof x === "string" && (x === "O" || x === "|O" || x === "=O" || x === "<O" || x === "object" || x === "object_" || x === "O8");
 }
 // NumPy's rule for a Python class as a dtype (descriptor.c, _convert_from_type): exactly int, float, complex, bool,
-// str, bytes and memoryview have their own dtypes, as do NumPy's scalar types and a class with a dtype attribute;
-// every other class is the object dtype (np.dtype(datetime.date), and a subclass of int, are dtype('O')). NumPy's
-// scalar types and their subclasses, bytes and memoryview stay with toDtype (which refuses what it lacks)
+// str, bytes and memoryview have their own dtypes, as do NumPy's scalar types (np.generic's subclasses, a user's
+// too) and a class whose dtype attribute is a dtype; every other class is the object dtype (np.dtype(datetime.date),
+// a subclass of int, a class claiming __module__ = "numpy", a class with a dtype property or method). NumPy's scalar
+// types, bytes and memoryview stay with toDtype (which refuses what it lacks)
 function otherClassObj(x: any): boolean {
   if (x === T.int || x === T.float || x === T.complex || x === T.bool || x === T.str || x === T.bytes || x === T.memoryview) return false;
-  if (strSpec(x) !== null) return false;
-  for (const c of x.$mro as any[]) {
-    if (c === T.object) continue;
-    if (typeDtypes.has(c) || Obj.getattr(c, "__module__", null) === "numpy") return false;
-  }
-  return Obj.getattr(x, "dtype", null) === null;
+  if (strSpec(x) !== null || typeDtypes.has(x)) return false;
+  if (genericType !== null && (x.$mro as any[]).includes(genericType)) return false;
+  const dt = dtypeAttr(x);
+  return dt === undefined || dt instanceof ObjDType;
+}
+// NumPy's _try_convert_from_dtype_attr: an object's (or a class's) dtype attribute, where it is a dtype (undefined
+// where it has none). A class's attribute that is itself a descriptor (a property, a method, a staticmethod's
+// function: what the class gives for an instance's dtype) is no dtype of the class, which is then the object
+// dtype; any other value that isn't a dtype is NumPy's ValueError (2.5 converts no strings or types there); an
+// exception other than AttributeError from the lookup propagates
+let genericType: any = null;
+function dtypeAttr(x: any): DType | StrDType | ObjDType | undefined {
+  const v = Obj.getattrOpt(x, "dtype");
+  if (v === Obj.NO_ATTR) return undefined;
+  if (v instanceof DType || v instanceof StrDType || v instanceof ObjDType) return v;
+  // (a bound method, a classmethod's: CPython's method type has __get__, which this runtime's lacks)
+  if (Obj.isType(x) && (Obj.lookupType(Obj.typeOf(v), "__get__") !== undefined || (typeof v === "function" && v.$func !== undefined && v.$self !== undefined))) return undefined;
+  return raise(T.ValueError, `Could not convert ${F.repr(x)} to a NumPy dtype (via \`.dtype\` value ${F.repr(v)}).`) as never;
 }
 // (an object array's references: a plain JS array, one 8-byte slot an element, admitted against the session's heap
 // before it is made)
@@ -7279,6 +7306,11 @@ newBuiltinModule("_numpy", (m) => {
     return null;
   });
   // (np.object_, the object dtype's type: lib/numpy's)
+  // (np.generic, the base of NumPy's scalar types: lib/numpy's)
+  fn("register_generic", (cls: any) => {
+    genericType = cls;
+    return null;
+  });
   fn("register_object", (cls: any) => {
     objScalarType = cls;
     return null;

@@ -1,6 +1,7 @@
 # Python dates and objects around NumPy 2.5.1's datetime surface: empty np.vectorize outputs keep their declared
 # otypes, a genfromtxt converter that rejects a value with dtype=None is ConverterError, a date with a string dtype
-# is its str, any other Python class as a dtype is the object dtype, and an object array is array_equal to itself
+# is its str, any other Python class as a dtype is the object dtype (one claiming NumPy's module or with a dtype
+# property too; a subclass of a NumPy scalar type is its type's), and an object array is array_equal to itself
 # with equal_nan=True. Each with controls nearby.
 import io
 from datetime import date, datetime, timedelta
@@ -102,6 +103,138 @@ show(lambda: np.array([1, 2], dtype=date))
 show(lambda: np.zeros(2, dtype=Plain))
 show(lambda: np.array([date(2020, 1, 1)], dtype=date))
 show(lambda: np.dtype("int32") == np.dtype(int))
+
+print("a class's dtype attribute, its module, its metaclass")
+
+
+class FakeNumpy:
+    __module__ = "numpy"
+
+
+class SubFake(FakeNumpy):
+    pass
+
+
+class DtypeProperty:
+    @property
+    def dtype(self):
+        return np.dtype("int16")
+
+
+class DtypeRaising:
+    @property
+    def dtype(self):
+        raise ValueError("instance only")
+
+
+class DtypeMethod:
+    def dtype(self):
+        return np.dtype("int16")
+
+
+class DtypeStatic:
+    dtype = staticmethod(lambda: np.dtype("int16"))
+
+
+class DtypeClassmethod:
+    dtype = classmethod(lambda c: np.dtype("int16"))
+
+
+class GivesDtype:
+    def __get__(self, obj, owner=None):
+        return np.dtype("int8")
+
+
+class DtypeDescriptor:
+    dtype = GivesDtype()
+
+
+class DtypeStr:
+    dtype = "int16"
+
+
+class DtypeInt:
+    dtype = 42
+
+
+class DtypeNone:
+    dtype = None
+
+
+class DtypeType:
+    dtype = np.int16
+
+
+class DtypeObject:
+    dtype = np.dtype(object)
+
+
+class Meta(type):
+    pass
+
+
+class WithMeta(metaclass=Meta):
+    pass
+
+
+class MetaDtype(type):
+    @property
+    def dtype(cls):
+        return np.dtype("float32")
+
+
+class WithMetaDtype(metaclass=MetaDtype):
+    pass
+
+
+class MetaRaise(type):
+    @property
+    def dtype(cls):
+        raise RuntimeError("from the metaclass")
+
+
+class WithMetaRaise(metaclass=MetaRaise):
+    pass
+
+
+class MyF64(np.float64):
+    pass
+
+
+class MyI32(np.int32):
+    pass
+
+
+class MyStrScalar(np.str_):
+    pass
+
+
+class MyObjScalar(np.object_):
+    pass
+
+
+class MyFloat(float):
+    pass
+
+
+for t in (FakeNumpy, SubFake, DtypeProperty, DtypeRaising, DtypeMethod, DtypeStatic, DtypeClassmethod,
+          DtypeDescriptor, DtypeStr, DtypeInt, DtypeNone, DtypeType, DtypeObject, WithMeta, WithMetaDtype,
+          WithMetaRaise, MyF64, MyI32, MyStrScalar, MyObjScalar, MyFloat, Meta, MetaDtype):
+    print(" ", t.__name__)
+    show(lambda: np.dtype(t))
+    show(lambda: np.array([1, 2], dtype=t))
+show(lambda: np.zeros(2, dtype=FakeNumpy))
+show(lambda: np.arange(3).astype(DtypeProperty))
+show(lambda: np.full(2, 7, dtype=SubFake).tolist())
+show(lambda: np.arange(3).astype(MyF64))
+show(lambda: np.dtype(FakeNumpy) == np.dtype(object))
+show(lambda: np.issubdtype(np.dtype(DtypeProperty), np.object_))
+print(" an instance's dtype attribute")
+for t in (DtypeProperty, DtypeStr, DtypeInt, DtypeNone, Plain):
+    try:
+        print("  ", repr(np.dtype(t())))
+    except Exception as e:
+        print("  ", type(e).__name__)
 
 print("array_equal, equal_nan=True")
 for a in (np.array([None, 1.0], dtype=object), np.array([float("nan"), 1], dtype=object),

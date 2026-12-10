@@ -518,6 +518,7 @@ class object_(generic):
 
 
 _np.register_object(object_)
+_np.register_generic(generic)
 
 
 
