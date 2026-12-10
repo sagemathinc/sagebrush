@@ -207,14 +207,37 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // (listGen: invalidate()'s count: a listing asked before it is answered but not kept, as it may predate what the
   // project has now)
   let listGen = 0;
+  // (each folder's time, its mtime: when its names were first listed as they are now, so it moves, strictly later, when
+  // a listing finds a name added or removed elsewhere or one that changed kind, as a POSIX folder's does (CPython's
+  // import search keeps a folder's listing while its mtime stays, as src/compile.ts does))
+  const dirTimes = new Map<string, { names: string; at: number }>();
   async function listing(pp: string): Promise<ListEntry[]> {
     const c = listings.get(pp);
-    if (c && now() - c.at < listMs) return c.entries;
-    const gen = listGen;
-    const entries = await client.list(pp);
+    let entries: ListEntry[];
+    if (c && now() - c.at < listMs) entries = c.entries;
+    else {
+      const gen = listGen;
+      entries = await client.list(pp);
+      const names = entries.map((e) => e.name + (e.isDir ? "/" : "")).sort().join("\0");
+      const t = dirTimes.get(pp);
+      if (t === undefined) dirTimes.set(pp, { names, at: now() });
+      else if (t.names !== names) dirTimes.set(pp, { names, at: Math.max(now(), t.at + 1) });
+      // (kept even past the bound, so a large folder's stat doesn't fetch it each time: still refused below)
+      if (gen === listGen) listings.set(pp, { at: now(), entries });
+    }
     if (entries.length > bounds.entries) throw refuse("E2BIG", pp, `a folder of more than ${bounds.entries} entries isn't listed here`);
-    if (gen === listGen) listings.set(pp, { at: now(), entries });
     return entries;
+  }
+  // (a folder's time, from its own listing (cached for listMs): one too large to list, or gone since its parent was
+  // listed, keeps the time it had)
+  async function dirTime(pp: string): Promise<number> {
+    try {
+      await listing(pp);
+    } catch (e) {
+      const code = failureCode(e);
+      if (code !== "E2BIG" && code !== "NOT_FOUND") throw e;
+    }
+    return dirTimes.get(pp)?.at ?? 0;
   }
   const forget = (pp: string) => {
     listings.delete(parentOf(pp));
@@ -223,7 +246,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
 
   async function stat(p: string, fresh = false): Promise<Entry | undefined> {
     const pp = proj(p);
-    if (p === "/") return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: 0 };
+    if (p === "/") return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: await dirTime(pp) };
     const w = pending.get(pp);
     if (w) return { kind: "file", fid: fidOf(pp, "file"), rev: w.rev, size: w.bytes.length, updated: seen.get(`${pp}\0${w.rev}`) ?? 0 };
     // (fresh: the parent listed now, not from the cache: what a change is decided on)
@@ -247,7 +270,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       for (const k of [...ids.keys()]) if (within(k, pp)) ids.delete(k);
       return undefined;
     }
-    if (x.isDir) return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: 0 };
+    if (x.isDir) return { kind: "folder", fid: fidOf(pp, "folder"), rev: 0, size: 0, updated: await dirTime(pp) };
     const rev = revOf(pp, x.version);
     return { kind: "file", fid: fidOf(pp, "file"), rev, size: x.size, updated: seen.get(`${pp}\0${rev}`) ?? 0, version: x.version };
   }
@@ -419,6 +442,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     check: () => {},
     mutating,
     ws: () => ({ stat: (p: string) => stat(p) }),
+    statsRoot: true,
     async readCapped(p: string): Promise<{ entry: Entry; content: Uint8Array }> {
       const pp = proj(p);
       const w = pending.get(pp);

@@ -54,6 +54,8 @@ export function headerOk(h: Header): boolean {
  * cocalc.ai project's files (web/project/project-port.ts). */
 export type FilePort = Pick<CommandPort, "live" | "turn" | "canon" | "check" | "mutating" | "readCapped" | "commit" | "mkdir" | "rm" | "mv" | "flush" | "list" | "refuse" | "over" | "limits" | "ledger"> & {
   ws(): { stat(p: string, o: { admit: CommandPort["check"] }): Promise<unknown> };
+  /** whether ws().stat answers "/" too (its folder's time, web/project/project-port.ts): else "/" is a folder, time 0 */
+  statsRoot?: boolean;
 };
 
 type Slot = { path: string; fid: string; rev: number; bytes: Uint8Array } | null;
@@ -64,7 +66,7 @@ export function fileHandler(port: FilePort) {
   let slot: Slot = null;
   let inflight = 0;
   const ws = () => port.ws();
-  const stat = async (p: string): Promise<Entry | undefined> => (p === "/" ? { kind: "folder", fid: "/", rev: 0, size: 0, updated: 0 } : ((await ws().stat(p, { admit: port.check })) as any));
+  const stat = async (p: string): Promise<Entry | undefined> => (p === "/" && !port.statsRoot ? { kind: "folder", fid: "/", rev: 0, size: 0, updated: 0 } : ((await ws().stat(p, { admit: port.check })) as any));
   // (a data file at p, or the refusal for what is there; a notebook or board is refused in this PR, r1 §4.2)
   const dataFile = (p: string, e: Entry | undefined, missing = "ENOENT"): Entry => {
     if (!e) throw port.refuse(missing, p, missing === "EBADF" ? "the file was removed" : undefined);
