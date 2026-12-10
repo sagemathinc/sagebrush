@@ -117,6 +117,16 @@ def aggregate(sess, call, args):
         return _formula_method(sess, call, x, rest)
     if is_df(x):
         got, extra = _matched(call, rest, _sig("x", "by", "FUN", "...", "simplify", "drop"), "aggregate.data.frame")
+        if "by" in got:
+            by = force_arg(sess, got["by"])
+            if is_formula(by):
+                # (a formula as by, as x |> aggregate(len ~ supp, FUN = mean) passes it: R 4.5.3's
+                # aggregate.data.frame calls aggregate.formula(x = by, data = x, FUN = FUN, ...); a one-sided one
+                # is that method's error under that call, not fitted)
+                if len(by.args) != 2:
+                    raise NotSupported("aggregate() of a data frame by a one-sided formula")
+                return _formula_method(sess, call, by, [("data", x)] + [(n, v) for n, v in rest if v is not got["by"]])
+            got["by"] = by
         from .frames import nrow_of
         path = _Path("aggregate.data.frame", Lang(sym("aggregate.data.frame"), call.args))
         return _data_frame(sess, path, list(x.attrs["names"].data), list(x.data), nrow_of(x), got, extra)

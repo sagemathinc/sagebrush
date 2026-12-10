@@ -1761,11 +1761,15 @@ exists_ = _lazy("workspace", "exists")
 
 
 # each builtin's signature for R's matching (args.py), as R declares it: a closure's formals, or a primitive's
+# plot.default's formals, ?plot.default (graphics.plot matches them after the generic's)
+PLOT_DEFAULT = Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
+                       "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",))
+
 # arity (the operators and c() take any arguments and aren't listed)
 FORMALS = {
-    # (plot.default's, points.default's and lines.default's formals, ?plot.default: the generics dispatch to them)
-    "plot": Closure("x", "y", "type", "xlim", "ylim", "log", "main", "sub", "xlab", "ylab", "ann", "axes",
-                    "frame.plot", "panel.first", "panel.last", "asp", "xgap.axis", "ygap.axis", DOTS, required=("x",)),
+    # (plot is R's generic, plot(x, y, ...): plot.default's formals (PLOT_DEFAULT) are matched once x is known not to
+    # be an object another method takes; points.default's and lines.default's formals, ?plot.default)
+    "plot": Closure("x", "y", DOTS, required=("x",)),
     "points": Closure("x", "y", "type", DOTS, required=("x",)),
     "lines": Closure("x", "y", "type", DOTS, required=("x",)),
     "abline": Closure("a", "b", "h", "v", "reg", "coef", "untf", DOTS),

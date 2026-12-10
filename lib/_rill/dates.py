@@ -858,7 +858,7 @@ def seq(sess, call, args):
     months = None
     if isinstance(by, RVector) and by.type == "character":
         s = strings._string1(by, "seq.Date(by =)", call)
-        m = re.fullmatch(r"(?:([+-]?[0-9]+(?:\.[0-9]+)?) +)?(days?|weeks?|months?|years?)", s)
+        m = re.fullmatch(r"(?:([+-]?[0-9]+(?:\.[0-9]+)?) +)?(days?|weeks?|months?|quarters?|years?)", s)
         if m is None:
             raise error("invalid string for 'by'")
         unit = m[2].rstrip("s")
@@ -866,7 +866,7 @@ def seq(sess, call, args):
         if not math.isfinite(count) or abs(math.trunc(count)) > 2147483647:
             # (a count past the integer range is NA, with R's coercion warning: R 4.5.3, by = "3000000000 days" is
             # "'by' is NA" in seq.Date; months and years fail inside seq.POSIXt, not fitted)
-            if unit in ("month", "year"):
+            if unit in ("month", "quarter", "year"):
                 raise NotSupported("seq.Date() with a calendar step past the integer range")
             sess.warn("NAs introduced by coercion to integer range", Lang(sym("seq.Date"), call.args))
             raise error("'by' is NA")
@@ -879,8 +879,9 @@ def seq(sess, call, args):
             raise error("'by' is NA")
         if not math.isfinite(step):
             raise NotSupported("seq.Date() with a non-finite step")
-        if unit in ("month", "year"):
-            months = int(step) * (12 if unit == "year" else 1)
+        if unit in ("month", "quarter", "year"):
+            # (a quarter is 3 months, R 4.5.3: from 2020-01-31 by "quarter" is 2020-05-01 next, as by "3 months")
+            months = int(step) * {"month": 1, "quarter": 3, "year": 12}[unit]
         else:
             by = dbl([step * (7 if unit == "week" else 1)])
     if months is not None:

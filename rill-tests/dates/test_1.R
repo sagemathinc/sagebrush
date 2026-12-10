@@ -518,3 +518,11 @@ for (fr in u) for (to in u) if (fr != to) for (v in c(1e308, 0.1, 1/3, 123456.78
   x <- difftime(as.Date(1), as.Date(0), units = to); y <- difftime(as.Date(1), as.Date(0), units = fr)
   y[[1]] <- v; x[1] <- y; cat(fr, to, sprintf("%.17g", as.numeric(x)), "\n")
 }
+#-- seq-date-by-quarter
+print(seq(as.Date("2020-01-15"), as.Date("2021-01-15"), by = "quarter"))
+print(seq(as.Date("2020-01-15"), by = "2 quarters", length.out = 4))
+print(seq(as.Date("2020-01-31"), by = "quarter", length.out = 5))
+print(seq(as.Date("2021-01-15"), as.Date("2020-01-15"), by = "-1 quarter"))
+print(seq(as.Date("2020-01-15"), by = "1.5 quarters", length.out = 3))
+print(seq(as.Date("2020-01-15"), as.Date("2020-12-31"), by = "quarters"))
+print(seq(to = as.Date("2020-01-15"), by = "quarter", length.out = 3))

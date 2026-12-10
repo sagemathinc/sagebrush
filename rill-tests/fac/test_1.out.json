@@ -209,6 +209,18 @@
    "status": 0,
    "stderr": "Warning message:\nIn `[<-.factor`(`*tmp*`, seq_along(v), value = c(y = \"a\", w = \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\" :\n  invalid factor level, NA generated\n",
    "stdout": "[1]  1 NA\n"
+  },
+  {
+   "id": "factor-index-drop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] a b\nLevels: a b\n[1] a b\nLevels: a b\n[1] a b\nLevels: a b c\n[1] b a\nLevels: a b\n[1] a c\nLevels: a c\nfactor()\nLevels: \n[1] \"c\"\n[1] x y x\nLevels: y x\n[1] lo hi\nLevels: lo < hi\n[1] a    b    <NA>\nLevels: a b\nx z \na c \nLevels: a c\n"
+  },
+  {
+   "id": "vector-index-drop-ignored",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 1 2 3\n[1] 1 2 3\n"
   }
  ],
  "file": "rill-tests/fac/test_1.R",

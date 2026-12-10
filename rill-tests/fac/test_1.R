@@ -113,3 +113,12 @@ f <- factor(c("a", "b")); f[[1]] <- c(y = paste(rep("z", 70), collapse = "")); a
 f <- factor(c("a", "b")); f[1] <- c(y = paste(rep("z", 70), collapse = "")); as.integer(f)
 #-- factor-assign-warning-call-named-pair-long-last
 f <- factor(c("a", "b")); v <- c(y = "a", w = paste(rep("z", 70), collapse = "")); f[seq_along(v)] <- v; as.integer(f)
+#-- factor-index-drop
+ff <- factor(c("a", "b", "c"))[1:2]; print(ff[drop = TRUE]); print(ff[, drop = TRUE]); print(ff[drop = FALSE]); print(ff[2:1, drop = TRUE])
+ff <- factor(c("a", "b", "c")); print(ff[c(1, 3), drop = TRUE]); print(ff[0, drop = TRUE]); print(levels(ff[3, drop = TRUE]))
+f <- factor(c("x", "y", "x"), levels = c("y", "x", "z")); print(f[drop = TRUE])
+o <- factor(c("lo", "hi"), levels = c("lo", "mid", "hi"), ordered = TRUE); print(o[drop = TRUE])
+ff <- factor(c("a", "b", NA)); print(ff[, drop = TRUE])
+ff <- factor(c(x = "a", y = "b", z = "c")); print(ff[c("x", "z"), drop = TRUE])
+#-- vector-index-drop-ignored
+x <- 1:3; print(x[2, drop = TRUE]); print(x[drop = TRUE]); print(x[drop = FALSE])

@@ -63,3 +63,9 @@ plot(1:3, xlab = "$x$", main = "$test$")
 #-- plot-zero-cex-and-lwd-silent
 plot(1:3, type = "l", cex = 0); plot(1:3, type = "l", lwd = 0); plot(1:3, cex = 0); abline(h = 2, lwd = 0)
 plot(1:3, type = "o", cex = 0, lwd = 0, pch = 19)
+#-- plot-generic-then-default-matching
+plot(1:3, 4:6, "l"); plot(1:3, ty = "l"); plot(y = 4:6, x = 1:3, main = "t"); f <- function(...) plot(...); f(1:3, type = "b"); cat("ok\n")
+#-- plot-default-partial-match-error
+plot(1:3, pan = 1)
+#-- plot-default-partial-match-error-first
+plot(pan = 1, 1:3)

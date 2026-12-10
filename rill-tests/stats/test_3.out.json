@@ -203,6 +203,18 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] NA\n[1] NA\n[1] NA\n[1] NA\n"
+  },
+  {
+   "id": "cor-cov-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "          a          b          c\na 1.0000000 0.60000000 0.83152184\nb 0.6000000 1.00000000 0.07559289\nc 0.8315218 0.07559289 1.00000000\n         a         b         c\na 1.666667 1.0000000 1.8333333\nb 1.000000 1.6666667 0.1666667\nc 1.833333 0.1666667 2.9166667\n          a          b          c\na 1.0000000 0.60000000 0.83152184\nb 0.6000000 1.00000000 0.07559289\nc 0.8315218 0.07559289 1.00000000\n  u v w\nu 1 1 1\nv 1 1 1\nw 1 1 1\n0x1p+0 -0x1.ddd5d400849e8p-1 0x1.e6d727f3d8d68p-1 0x1.d492a06f54428p-1 0x1.d584d1c46182p-1 -0x1.66ca4c7f1843cp-1 -0x1.ddd5d400849e8p-1 0x1p+0 -0x1.fe3c96dd902a2p-1 -0x1.fda71718e9b13p-1 -0x1.73115e765590bp-1 0x1.bbd8c1ef567c2p-1 0x1.e6d727f3d8d68p-1 -0x1.fe3c96dd902a2p-1 0x1p+0 0x1.fd57fd524d88cp-1 0x1.89407086db25ap-1 -0x1.bd12fd828f4ccp-1 0x1.d492a06f54428p-1 -0x1.fda71718e9b13p-1 0x1.fd57fd524d88cp-1 0x1p+0 0x1.689690e561fa6p-1 -0x1.d185ab98a5578p-1 0x1.d584d1c46182p-1 -0x1.73115e765590bp-1 0x1.89407086db25ap-1 0x1.689690e561fa6p-1 0x1p+0 -0x1.dda143e4e383p-2 -0x1.66ca4c7f1843cp-1 0x1.bbd8c1ef567c2p-1 -0x1.bd12fd828f4ccp-1 -0x1.d185ab98a5578p-1 -0x1.dda143e4e383p-2 0x1p+0 \n0x1.3d28e63f9f0dap+4 -0x1.0ff13ab974a7fp+0 0x1.11841a01e0417p+3 0x1.d13e6ba82e84dp+0 0x1.107f66dbcaa6fp+2 -0x1.a192158ceab02p-1 -0x1.0ff13ab974a7fp+0 0x1.0bb4dfb3a597ap-4 -0x1.075d779362c46p-1 -0x1.d0e8d08690448p-4 -0x1.8bb74789ee0afp-3 0x1.da956c0818523p-5 0x1.11841a01e0417p+3 -0x1.075d779362c46p-1 0x1.04e3525fc9d56p+2 0x1.caac1c4fd1433p-1 0x1.9dff85bdb7f95p+0 -0x1.d5cbe4b1228b3p-2 0x1.d13e6ba82e84dp+0 -0x1.d0e8d08690448p-4 0x1.caac1c4fd1433p-1 0x1.976ab819bd233p-3 0x1.4f710089f4f8ep-2 -0x1.b234914e79b67p-4 0x1.107f66dbcaa6fp+2 -0x1.8bb74789ee0afp-3 0x1.9dff85bdb7f95p+0 0x1.4f710089f4f8ep-2 0x1.166864d7a7c9p+0 -0x1.04682cdcd4f32p-3 -0x1.a192158ceab02p-1 0x1.da956c0818523p-5 -0x1.d5cbe4b1228b3p-2 -0x1.b234914e79b67p-4 -0x1.04682cdcd4f32p-3 0x1.17e2b6276de93p-4 \n"
+  },
+  {
+   "id": "cor-matrix-clamped-and-constant",
+   "status": 0,
+   "stderr": "Warning message:\nIn cor(m) : the standard deviation is zero\n",
+   "stdout": "0x1p+0 -0x1p+0 0x1p+0 0x1.f89fbccbac4d6p-1 -0x1p+0 0x1p+0 -0x1p+0 -0x1.f89fbccbac4d8p-1 0x1p+0 -0x1p+0 0x1p+0 0x1.f89fbccb2553bp-1 0x1.f89fbccbac4d6p-1 -0x1.f89fbccbac4d8p-1 0x1.f89fbccb2553bp-1 0x1p+0 \n0x1p+0 -0x1p+0 0x1p+0 0x1.f88770dbacfb4p-1 -0x1p+0 0x1p+0 -0x1p+0 -0x1.f88770dbacfb4p-1 0x1p+0 -0x1p+0 0x1p+0 0x1.f88770dc57eb3p-1 0x1.f88770dbacfb4p-1 -0x1.f88770dbacfb4p-1 0x1.f88770dc57eb3p-1 0x1p+0 \n0x1p+0 -0x1p+0 0x1p+0 0x1.f870c8ec35023p-1 -0x1p+0 0x1p+0 -0x1p+0 -0x1.f870c8ec35022p-1 0x1p+0 -0x1p+0 0x1p+0 0x1.f870c8eca9dacp-1 0x1.f870c8ec35023p-1 -0x1.f870c8ec35022p-1 0x1.f870c8eca9dacp-1 0x1p+0 \n0x1p+0 -0x1.ffffffffffffep-1 0x1.ffffffffffffep-1 0x1.f85b9a1d3525cp-1 -0x1.ffffffffffffep-1 0x1p+0 -0x1p+0 -0x1.f85b9a1d3525dp-1 0x1.ffffffffffffep-1 -0x1p+0 0x1p+0 0x1.f85b9a1da4975p-1 0x1.f85b9a1d3525cp-1 -0x1.f85b9a1d3525dp-1 0x1.f85b9a1da4975p-1 0x1p+0 \n0x1p+0 -0x1p+0 0x1p+0 0x1.f847bf56c6dcap-1 -0x1p+0 0x1p+0 -0x1p+0 -0x1.f847bf56c6dcap-1 0x1p+0 -0x1p+0 0x1p+0 0x1.f847bf56914e2p-1 0x1.f847bf56c6dcap-1 -0x1.f847bf56c6dcap-1 0x1.f847bf56914e2p-1 0x1p+0 \n0x1p+0 -0x1p+0 0x1p+0 0x1.f8351853ed837p-1 -0x1p+0 0x1p+0 -0x1p+0 -0x1.f8351853ed836p-1 0x1p+0 -0x1p+0 0x1p+0 0x1.f8351853b749dp-1 0x1.f8351853ed837p-1 -0x1.f8351853ed836p-1 0x1.f8351853b749dp-1 0x1p+0 \n          a  b         c\na 1.0000000 NA 0.8315218\nb        NA  1        NA\nc 0.8315218 NA 1.0000000\n   a  b\na NA NA\nb NA NA\n   a  b\na NA NA\nb NA NA\n"
   }
  ],
  "file": "rill-tests/stats/test_3.R",
