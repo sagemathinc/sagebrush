@@ -25,3 +25,73 @@ s(lambda: np.isin(np.array([0, 2**62], 'i8'), np.array([-2**62, 2**62], 'i8')))
 s(lambda: np.isin(np.array([0, 2**62], 'i8'), np.array([-2**63, 2**62], 'i8'), kind='table'))
 s(lambda: np.isin(['a', 'b'], ['b', 'c']))
 s(lambda: np.isin(np.arange(50) % 7, [3, 5, 100] * 30, assume_unique=True))
+# the loop path compares the original Python objects: a NumPy scalar operand is the Python value its cast to object
+# gives (np.int64(1) an int), whichever side holds the objects, an __eq__ returning NotImplemented or an array
+class IntOne:
+    def __hash__(self):
+        return hash(1)
+    def __eq__(self, other):
+        return type(other) is int and other == 1
+class FloatHalf:
+    __hash__ = object.__hash__
+    def __eq__(self, other):
+        return type(other) is float and other == 0.5
+class StrA:
+    __hash__ = object.__hash__
+    def __eq__(self, other):
+        return type(other) is str and other == 'a'
+class BoolT:
+    __hash__ = object.__hash__
+    def __eq__(self, other):
+        return type(other) is bool
+    def __ne__(self, other):
+        return type(other) is not bool
+class NI:
+    __hash__ = object.__hash__
+    def __eq__(self, other):
+        return NotImplemented
+    def __ne__(self, other):
+        return NotImplemented
+class ArrEq:
+    __hash__ = object.__hash__
+    def __eq__(self, other):
+        return np.array([True, False])
+    def __ne__(self, other):
+        return np.array([True])
+o = lambda *v: np.array(list(v), dtype=object)
+for inv in (False, True):
+    s(lambda: np.isin(o(IntOne()), [1], invert=inv))
+    s(lambda: np.isin(o(IntOne()), np.array([1], 'u1'), invert=inv))
+    s(lambda: np.isin(o(IntOne()), [1.0], invert=inv))
+    s(lambda: np.isin(o(IntOne(), 1), [1, 2], invert=inv))
+    s(lambda: np.isin(np.array([1, 2], 'i4'), o(IntOne()), invert=inv))
+    s(lambda: np.isin(o(FloatHalf()), np.array([0.5], 'f4'), invert=inv))
+    s(lambda: np.isin(o(FloatHalf()), [0.5] * 30, invert=inv))
+    s(lambda: np.isin(o(StrA()), np.array(['a', 'b']), invert=inv))
+    s(lambda: np.isin(o(BoolT()), np.array([False]), invert=inv))
+    s(lambda: np.isin(o(NI()), o(NI()), invert=inv))
+    s(lambda: np.isin(o(ArrEq()), [1], invert=inv))
+    s(lambda: np.isin(o(1, 'a', None), [None, 'a'], invert=inv))
+    s(lambda: np.isin(['1', '2.0', 'x'], [1, 2.0] * 20, invert=inv))
+    s(lambda: np.isin([1, 2, 3], ['1', 'x'] * 20, invert=inv))
+print(np.array([IntOne()], object) == np.int64(1), np.str_('a') == o(StrA()))
+# invert by its truth only: in the table and loop paths `if invert`, in the sort path the flag concatenated (an object
+# or string flag making an object or string array, cast back to bool)
+for inv in (None, 0, 1, np.False_, np.True_, 2.5, float('nan'), 1j, '', 'x', 'False', np.array(0), np.array([True]),
+            np.array([1, 0]), [], [0], np.int8(3), object()):
+    print(type(inv).__name__)
+    s(lambda: np.isin([20.0], list(range(10)), invert=inv))
+    s(lambda: np.isin([3.0, 20.0, 5.0, 5.0], list(range(40)), invert=inv))
+    s(lambda: np.isin([3.0, 20.0, 5.0, 5.0], list(range(40)), invert=inv, assume_unique=True))
+    s(lambda: np.isin(['a'], ['b'] * 12, invert=inv))
+    s(lambda: np.isin([20, 3], list(range(10)), invert=inv))
+    s(lambda: np.isin([20, 3], [], invert=inv))
+    s(lambda: np.isin(o(20, 3), [3], invert=inv))
+s(lambda: np.concatenate((np.array([True]), [None])))
+s(lambda: np.concatenate((np.array([1.5]), [None, 1])))
+def put(v):
+    r = np.zeros(3, bool)
+    r[[2, 0, 1]] = v
+    return r
+s(lambda: put(o(None, 1, 'a')))
+s(lambda: put(np.array(['', 'a', 'False'])))
