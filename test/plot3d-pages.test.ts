@@ -114,6 +114,106 @@ test("a page's key: options the base rendered never raise, and sizes that differ
   }
 });
 
+test("the same mesh with another edge_color (only the picture's) gets its own page, never the first color's", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-edge-"));
+  try {
+    // (one scene JSON for both: edge_color is drawn only in the SVG fallback picture; #6213)
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "for c in ('red', 'blue', None):",
+        "    g = p3.Graphics3d([p3.Mesh([(0, 0, 0), (1, 0, 0), (0, 1, 1)], [(0, 1, 2)], color='gray', edge_color=c)])",
+        "    b = g._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    print(path, sorted(set(re.findall(r'stroke=\"(#[0-9a-f]+)\"', open(path).read()))))",
+      ].join("\n"),
+      dir,
+    );
+    const lines = out.trim().split("\n").map((l) => l.split(" "));
+    assert.equal(lines.length, 3, out);
+    assert.equal(new Set(lines.map((l) => l[0])).size, 3, out);
+    assert.deepEqual(lines.map((l) => l.slice(1).join(" ")), ["['#f00']", "['#00f']", "['#888']"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a page's picture-only key: every primitive's, a color as drawn now, and never a page named before it", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-svgkey-"));
+  try {
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "builtins.__sagebrush_jupyter__ = True",
+        "p3.JUPYTER_INLINE = 100",
+        "def tri(k=0, **kw): return p3.Mesh([(k, 0, 0), (k + 1, 0, 0), (k, 1, 1)], [(0, 1, 2)], color='gray', **kw)",
+        "def page(g):",
+        "    b = g._repr_mimebundle_()",
+        "    path = re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)",
+        "    return path, open(path).read()",
+        "def strokes(html): return sorted(set(re.findall(r'stroke=\"(#[0-9a-f]+)\"', html)))",
+        // (past 4,096 keyed primitives: only the last edge changes)
+        "ms = [tri(k, edge_color='red') for k in range(4096)]",
+        "p, q = page(p3.Graphics3d(ms + [tri(4096, edge_color='red')])), page(p3.Graphics3d(ms + [tri(4096, edge_color='blue')]))",
+        "print(p[0] != q[0], q[1].count('stroke=\"#00f\"'))",
+        // (a color object changed in place between two displays)
+        "class C:",
+        "    channels = (1, 0, 0)",
+        "    def rgb(self): return self.channels",
+        "c = C(); g = p3.Graphics3d([tri(edge_color=c)])",
+        "p = page(g); C.channels = (0, 0, 1); q = page(g)",
+        "print(p[0] != q[0], strokes(q[1]))",
+        // (a page named as before this key, for a red edge and for a hidden line, in the same cache)
+        "for g, old in ((p3.Graphics3d([tri()]), p3.Graphics3d([tri(edge_color='red')])),",
+        "               (p3.Graphics3d([p3.Lines([(0, 0, 0), (1, 1, 1)], color='blue')]),",
+        "                p3.Graphics3d([p3.Lines([(0, 0, 0), (1, 1, 1)], color='blue', svg=False)]))):",
+        "    s = p3._json.dumps(old._scene(), separators=(',', ':'))",
+        "    p3.jupyter_bundle(s, old._svg(), 'old', lambda: '<html>' + old._svg() + '</html>', p3._page_key(old._options))",
+        "    print(strokes(page(g)[1]))",
+      ].join("\n"),
+      dir,
+    );
+    assert.deepEqual(out.trim().split("\n"), ["True 1", "True ['#00f']", "['#888']", "['#0000ff']"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an edge color is read once per display: its key and its picture are that read's, inline and as a page", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-edgeread-"));
+  try {
+    const out = py(
+      [
+        "import builtins, re, sage_plot3d as p3",
+        "builtins.__sagebrush_jupyter__ = True",
+        "class Palette:",
+        "    def __init__(self, *rgbs): self.rgbs = iter(rgbs)",
+        "    def rgb(self): return next(self.rgbs)",
+        "def tri(**kw): return p3.Mesh([(0, 0, 0), (1, 0, 0), (0, 1, 1)], [(0, 1, 2)], color='gray', **kw)",
+        "def strokes(html): return sorted(set(re.findall(r'stroke=\"(#[0-9a-f]+)\"', html)))",
+        "def page(g):",
+        "    b = g._repr_mimebundle_()",
+        "    return strokes(open(re.search(r'\\.sagebrush/plot3d-v2-[0-9a-f-]+\\.html', b['text/html']).group(0)).read())",
+        // (inline: the picture draws the first read, red)
+        "print(strokes(p3.Graphics3d([tri(edge_color=Palette((1, 0, 0), (0, 0, 1)))])._repr_mimebundle_()['image/svg+xml']))",
+        // (a surface's mesh lines and its edges: the scene's read, then the picture's, red and red)
+        "g = p3.plot3d(lambda u, v: u * v, (-1, 1), (-1, 1), plot_points=4, mesh=True, mesh_color=Palette((1, 0, 0), (1, 0, 0), (0, 0, 1)))",
+        "b = g._repr_mimebundle_()",
+        "print('#ff0000' in b['text/html'], [c for c in strokes(b['image/svg+xml']) if c in ('#f00', '#00f')])",
+        // (a page: red under red's key, and a literal red after it the same red)
+        "p3.JUPYTER_INLINE = 100",
+        "print(page(p3.Graphics3d([tri(edge_color=Palette((1, 0, 0), (0, 0, 1)))])), page(p3.Graphics3d([tri(edge_color='red')])))",
+      ].join("\n"),
+      dir,
+    );
+    assert.deepEqual(out.trim().split("\n"), ["['#f00']", "True ['#f00']", "['#f00'] ['#f00']"], out);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("_temp_for names a new temporary each time, by host, process, thread and 64 random bits; _write_page leaves no temporary", () => {
   const dir = mkdtempSync(join(tmpdir(), "sb-plot3d-"));
   try {

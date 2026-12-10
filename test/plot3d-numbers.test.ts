@@ -61,6 +61,7 @@ test("roundSignificant(v, 5) is float('%.5g' % v), and formatFixed1Short is sage
 
 // The figures' bytes, as master made them before the numbers were native (each output's CRC-32 and length: the
 // runtime's zlib, where its hashlib's sha256 is Python's, slow): the display bundle, the saved page and SVG, and Jupyter's bundle, inline and as a page.
+// (A page's name, and so the Jupyter link's bytes, are since #6213's key, "|svg:" added: a page and its contents as master's.)
 const FIGURES = `
 import builtins, math, os, zlib
 import sage_plot3d as p3
@@ -131,11 +132,11 @@ const EXPECTED = [
   "lines vnd.sagebrush.scene3d+json=628976cb-27148 svg+xml=3b16183f-59268 html=5bb5ef8e-178058 plain=5a77a68d-17",
   "lines saved cd0eca1e-178342 3b16183f-59268",
   "lines jupyter svg+xml=3b16183f-59268 html=2dc1dd77-178058 plain=5a77a68d-17 []",
-  "lines jupyter html=a0c2f4a1-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '459b3d33-178349')]",
+  "lines jupyter html=f2994f3b-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-4989600fd67cbe2d.html', '459b3d33-178349')]",
   "sage vnd.sagebrush.scene3d+json=b3a1691f-40113 svg+xml=0a7cd29b-73364 html=dd11c6af-205119 plain=5a77a68d-17",
   "sage saved d2b8bf3b-205403 0a7cd29b-73364",
-  "sage jupyter svg+xml=0a7cd29b-73364 html=4d186fa3-205119 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '459b3d33-178349')]",
-  "sage jupyter html=eb62b19d-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-44136fa355b3678a.html', '459b3d33-178349'), ('plot3d-v2-b3a1691f-9cb1-a3ca54a9aff4e1a6.html', 'b7bf4977-205410')]",
+  "sage jupyter svg+xml=0a7cd29b-73364 html=4d186fa3-205119 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-4989600fd67cbe2d.html', '459b3d33-178349')]",
+  "sage jupyter html=c7d570c0-239 plain=5a77a68d-17 [('plot3d-v2-628976cb-6a0c-4989600fd67cbe2d.html', '459b3d33-178349'), ('plot3d-v2-b3a1691f-9cb1-0f270e4ce479ed3a.html', 'b7bf4977-205410')]",
   "",
 ].join("\n");
 
