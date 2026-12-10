@@ -595,7 +595,7 @@ newBuiltinModule("sys", (m) => {
   // stringifiers too (R.fwdName). Returns (result, the compiled one's dict of closure cells or None, whether it was one))
   m._sagebrush_fake_annotate = builtin((f: any, dict: any, evaluate: any, fmt: any) => {
     const was = Ty.annotateState.fake;
-    const run: Ty.FakeRun = { fn: f, G: typeof f === "function" && f.$globals !== undefined ? Ty.globalsOf(f.$globals) : null, dict, evaluate: O.truth(evaluate), compiled: false, cells: null };
+    const run: Ty.FakeRun = { fn: f, G: typeof f === "function" && f.$globals !== undefined ? Ty.globalsOf(f.$globals) : null, dict, evaluate: O.truth(evaluate), compiled: false, cells: null, outer: was, scripts: null };
     Ty.annotateState.fake = run;
     try {
       const r = Ty.fakeRunCall(f, [fmt]);

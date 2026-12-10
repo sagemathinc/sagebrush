@@ -1312,7 +1312,14 @@ export interface ScriptInfo {
   // (a module's own code, execModule's: where its functions were defined, as against an exec run in its namespace)
   module?: boolean;
 }
-export const scripts = new Map<string, ScriptInfo>();
+// (a script registered while a fake-globals run is running, exec/eval code with its globals: one of the run's,
+// fakeScript)
+export const scripts = new (class extends Map<string, ScriptInfo> {
+  set(name: string, info: ScriptInfo): this {
+    if (Ty.annotateState.fake !== null && info.globals !== undefined) fakeScript(name, info.globals.deref());
+    return super.set(name, info);
+  }
+})();
 
 interface Frame {
   file: string;
@@ -1554,44 +1561,63 @@ function capture(fn: string): Capture {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
 }
-// Is a global name's miss here in the own code of the function annotationlib's fake-globals run calls (CPython runs
-// that code, and the functions and exec/eval code it makes, with the fake globals; a function it calls has its own)?
-// Of the Python frames between here and the run's marker (Ty.fakeRunCall), the outermost is the function's; the miss
-// is its own when the innermost, past exec/eval code (which reads its caller's globals), is that frame or a function
-// whose text is inside its text (a nested def, lambda, comprehension or generator expression); a helper, a sibling
-// lambda of any script or line, or the function called again is not. Null where the stack can't be read (an engine
-// whose frames can't be verified, no marker, an async frame)
+// Is a global name's miss here in code annotationlib's fake-globals run gives the fake globals (CPython runs the
+// function's code with them, and every function and exec/eval code made where they are the globals; a function it
+// calls has its own)? Each run calls its function inside a marker (Ty.fakeRunCall): the Python frame just inside one
+// is that run's function. The innermost Python frame here is the run's when it is exec/eval code of these globals
+// (which may be the ones the function's globals() gave), a run's function itself, a function whose text is inside a
+// running function's text (a nested def, lambda, comprehension or generator expression, of this run or of a run it
+// is nested in), or a function of exec/eval code run with these globals during the run (Ty.FakeRun scripts). A helper,
+// a sibling lambda of any script or line, or the function called again is not. Null where the stack can't be read (an
+// engine whose frames can't be verified, no marker, an async frame first). (Not told apart: a nested function made by
+// an ordinary call of the running function, before or during the run, which CPython gives the real globals)
 function fakeOwnMiss(fake: Ty.FakeRun): boolean | null {
   if (!engineVerified()) return null;
-  const f = fake.fn.$impl ?? fake.fn;
   return withSites((sites) => {
     if (!isCallSites(sites)) return null;
-    const inner: { cs: any; fr: Frame }[] = [];
+    let first: any, last: any, run: Ty.FakeRun | null = fake;
+    const fns: { cs: any; f: any }[] = [];
     for (const cs of sites) {
       if (cs.getFunctionName() === Ty.FAKE_RUN_NAME) {
-        const own = inner.pop();
-        // (the outermost: the function itself)
-        if (own === undefined || String(own.cs.getFunctionName() ?? "") !== f.name) return null;
-        const line = own.cs.getEnclosingLineNumber?.(), col = own.cs.getEnclosingColumnNumber?.();
-        if (typeof line !== "number" || typeof col !== "number") return null;
-        const file = siteFile(own.cs);
-        // (where its text ends: V8's positions are 1-based, in UTF-16 units, and its lines end as ECMAScript's do)
-        const text = Function.prototype.toString.call(f).split(/\r\n|[\n\r\u2028\u2029]/);
-        const endLine = line + text.length - 1, endCol = (text.length === 1 ? col : 1) + text[text.length - 1].length - 1;
-        const within = (cs: any): boolean => {
-          const l = cs.getEnclosingLineNumber?.(), c = cs.getEnclosingColumnNumber?.();
-          if (typeof l !== "number" || typeof c !== "number" || siteFile(cs) !== file) return false;
-          return (l > line || (l === line && c > col)) && (l < endLine || (l === endLine && c <= endCol));
-        };
-        const at = inner.find(({ fr }) => fr.kind !== "module");
-        return at === undefined || within(at.cs);
+        if (last === undefined || run === null) return null;
+        fns.push({ cs: last, f: run.fn.$impl ?? run.fn });
+        run = run.outer;
+        last = undefined;
+        continue;
       }
-      if (cs.isAsync()) return null;
+      if (cs.isAsync()) {
+        if (fns.length === 0) return null;
+        break;
+      }
       const [fr] = pyFrames([cs]);
-      if (fr !== undefined) inner.push({ cs, fr });
+      if (fr === undefined) continue;
+      if (first === undefined) first = { cs, fr };
+      last = cs;
     }
-    return null;
+    // (the innermost run's function must be the frame its marker holds: not a call wrapper's callee)
+    if (first === undefined || fns.length === 0 || String(fns[0].cs.getFunctionName() ?? "") !== fns[0].f.name) return null;
+    if (first.fr.kind === "module") return true;
+    const own = fns.filter(({ cs, f }) => String(cs.getFunctionName() ?? "") === f.name);
+    if (own.some(({ cs }) => cs === first.cs)) return true;
+    const file = siteFile(first.cs);
+    for (let r: Ty.FakeRun | null = fake; r !== null; r = r.outer) if (r.scripts !== null && r.scripts.has(file)) return true;
+    return own.some(({ cs, f }) => within(cs, f, first.cs));
   }, false);
+}
+// (whether the function at the call site `inner` has its text strictly inside the text of `f`, at the site `own`: V8's
+// positions are 1-based, in UTF-16 units, and its lines end as ECMAScript's do)
+function within(own: any, f: any, inner: any): boolean {
+  const line = own.getEnclosingLineNumber?.(), col = own.getEnclosingColumnNumber?.();
+  const l = inner.getEnclosingLineNumber?.(), c = inner.getEnclosingColumnNumber?.();
+  if (typeof line !== "number" || typeof col !== "number" || typeof l !== "number" || typeof c !== "number" || siteFile(inner) !== siteFile(own)) return false;
+  const text = Function.prototype.toString.call(f).split(/\r\n|[\n\r\u2028\u2029]/);
+  const endLine = line + text.length - 1, endCol = (text.length === 1 ? col : 1) + text[text.length - 1].length - 1;
+  return (l > line || (l === line && c > col)) && (l < endLine || (l === endLine && c <= endCol));
+}
+// (exec/eval code about to run as `jsName` in the namespace `ns`: a script of each fake-globals run of those globals)
+function fakeScript(jsName: string, ns: any): void {
+  if (ns === undefined) return;
+  for (let r: Ty.FakeRun | null = Ty.annotateState.fake; r !== null; r = r.outer) if (r.G !== null && !r.compiled && Ty.globalsOf(ns) === r.G) (r.scripts ??= new Set()).add(jsName);
 }
 const siteFile = (cs: any) => String(cs.getFileName() ?? "") || String(cs.getScriptNameOrSourceURL() ?? "");
 Ty.annotateState.own = fakeOwnMiss;

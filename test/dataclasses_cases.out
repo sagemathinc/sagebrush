@@ -115,3 +115,5 @@ h3 {'x': 42}
 h4 {'x': 42}
 h5 {'b': ForwardRef('u2'), 'c': 42, 'd': ForwardRef('u4'), 'e': 42, 'f': [ForwardRef('u5')], 'h': 42}
 h6 {'x': 42, 'y': ForwardRef('u8')}
+h7 {'a': ForwardRef('M_eval_ns'), 'b': ForwardRef('M_inline'), 'c': ForwardRef('M_returned'), 'd': ForwardRef('M_exec_def')}
+h8 {'r': {'x': ForwardRef('M_outer_callback')}}
