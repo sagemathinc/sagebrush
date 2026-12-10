@@ -5200,6 +5200,32 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         (sum(1/(k^2 - 1/9), k, -Infinity, +Infinity), sum(1/(k^2 - 1), k, -Infinity, +Infinity))
         sage: symbolic_sum(k - 10^12, k, 10^12 + 0.0, 10^12 + 3000), symbolic_sum(1.0*k, k, 1, 3000)  # sagebrush only
         (4501500.0, 4501500.0)
+        sage: symbolic_sum(sin(k), k, n, n + 2, hold=True)
+        sum(sin(k), k, n, n + 2)
+        sage: symbolic_sum(log(log(k)), k, -oo, -oo), symbolic_sum(log(k, 2), k, -oo, -oo)
+        (+Infinity, +Infinity)
+        sage: symbolic_sum(1.0*(k - 10^12)^2, k, 10^12, 10^12 + 3000)
+        9004500500.0
+        sage: symbolic_sum((k - 10^12 - 0.5)^2, k, 10^12 + 0.5, 10^12 + 3000.5)
+        9004500500.0
+        sage: symbolic_sum(1/(k^2 - 0.25), k, -oo, oo)
+        0
+        sage: symbolic_sum(k, k, 1, 10, hold=True), symbolic_sum(sin(k), k, k, k + 2)  # sagebrush only
+        (sum(k, k, 1, 10), sum(sin(k), k, k, k + 2))
+        sage: symbolic_sum((k - 10^12)^2 + x, k, 10^12 + 0.0, 10^12 + 3000)  # sagebrush only
+        3001.00000000000*x + 9.00450050000000e9
+        sage: symbolic_sum(log(k - n), k, n, n)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        RuntimeError: the summand log(k - n) is singular at k = n
+        sage: symbolic_sum(1/(k - n), k, n, n)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        RuntimeError: the summand 1/(k - n) is singular at k = n
+        sage: symbolic_sum(log(k) - log(-k), k, -oo, -oo)  # sagebrush only
+        Traceback (most recent call last):
+        ...
+        RuntimeError: indeterminate expression: infinity - infinity encountered.
         sage: symbolic_sum(k, k, 0.9, 1.9), symbolic_sum(1, k, 1/10 + 1/10^20, 0.1)
         (0.9, 1)
         sage: symbolic_sum(1, k, 3/2 - 1/10^23, 1.5), symbolic_sum(1, k, 6/5 + 1/10^16, 1.2)
@@ -5243,18 +5269,27 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     f, v = _expr(f), _expr(v)
     a, b = _expr(a), _expr(b)
     vn = _var_name(v)
+    if hold:
+        # (hold=True: not evaluated, as Sage documents it)
+        from _sage_expr import function as _fn
+        return _fn("sum")(f, v, a, b)
     if str(a) == str(b) and str(a) in ("+Infinity", "-Infinity"):
         # (one term, at an infinity: the summand's value there, as Maxima's, sum(k^2, k, -oo, -oo) is +Infinity,
         # sum(2^k, k, -oo, -oo) 0, sum(1, k, oo, oo) 1)
         try:
             r = f.limit(**{vn: a})
-        except ValueError:
-            # (log at -oo, as Sage evaluates log(-Infinity): +Infinity, the limit of log(abs(k)); sum(log(k), k, -oo,
-            # -oo) is +Infinity)
-            logs = _sum_logs(f, vn) if str(a) == "-Infinity" else []
-            if not logs:
+        except ValueError as e0:
+            # (with a log, at -oo: the summand evaluated there as Sage's infinities evaluate, log(-Infinity) being
+            # +Infinity; sum(log(k), k, -oo, -oo) is +Infinity, sum(log(k) - log(-k), k, -oo, -oo) infinity -
+            # infinity)
+            if str(a) != "-Infinity" or "log(" not in str(f):
                 raise
-            r = f.subs({u: log(abs(u.operands()[0])) for u in logs}).limit(**{vn: a})
+            try:
+                sg, r = _sum_at_minus_oo(f, vn)
+            except NotImplementedError:
+                raise e0 from None
+            if sg:
+                r = _expr(_sa.oo) if sg > 0 else _expr(-_sa.oo)
         if r._names() and "Infinity" in str(r):
             # (an infinite multiple of the other variables, as Sage refuses it: sum(x*k, k, -oo, -oo))
             raise RuntimeError("indeterminate expression: infinity * f(x) encountered.")
@@ -5342,21 +5377,26 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     # polynomials in v: Faulhaber
     if f.is_polynomial(v) and not inf:
         cs = f.list(v)
-        if count is not None and count < 2 ** 61 and any(t._s[:1] in "fdh" for t in [a] + cs):
-            # (a float start or coefficient over a whole length: the closed form in QQ, from the ends read as
-            # _sum_end_q reads them, and one float at the end; in floats it cancels, sum((k - 10^12)^2, k, 10^12 +
-            # 0.0, 10^12 + 3000) was -3.418709140293917e+19, not 9004500500.0)
+        if count is not None and count < 2 ** 61 and (a._s[:1] in "fdh" or _sum_has_float(f)):
+            # (a float start or a float in the summand over a whole length: the closed form in QQ, from the start
+            # and the summand's floats read as _sum_end_q reads them, before the summand is expanded, and floats
+            # at the end; in floats it cancels, sum((k - 10^12)^2, k, 10^12 + 0.0, 10^12 + 3000) was
+            # -3.418709140293917e+19, not 9004500500.0, and sum(1.0*(k - 10^12)^2, k, 10^12, 10^12 + 3000)
+            # -41343924716.0)
             try:
                 aq = _sum_end_q(a)
-                cq = [_sum_end_q(c) for c in cs]
+                g = _sum_exact(f)
             except (TypeError, ValueError, ArithmeticError):
-                cq = None
-            if cq is not None:
+                g = None
+            if g is not None:
                 bq = aq + (count - 1)
                 tot = _expr(0)
-                for j, c in enumerate(cq):
-                    if c:
+                for j, c in enumerate(g.list(v)):
+                    if not c.is_trivial_zero():
                         tot = tot + c * (_faulhaber(j, bq) - _faulhaber(j, aq - 1))
+                tot = tot.expand()
+                if tot._names():
+                    return (tot * _expr(1.0)).expand()
                 x = float(_sa.QQ(tot))
                 return Expression(_double_s(x)) if x != 0 else _expr(0)
         tot = _expr(0)
@@ -5392,26 +5432,109 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         if r is not None:
             return r
     # a short range with a symbolic start: its terms, as Maxima adds them when the ends differ by a whole number
-    # (sum(sin(k), k, n, n + 1/2) is sin(n))
-    if count is not None and count <= 2001:
+    # (sum(sin(k), k, n, n + 1/2) is sin(n); not with an end that has the variable, sum(sin(k), k, k, k + 2) stays a
+    # sum; a term where the summand is singular is an error, as Sage's, sum(log(k - n), k, n, n))
+    if count is not None and count <= 2001 and vn not in a._names() and vn not in b._names():
         r = _expr(0)
         for j in range(count):
-            r = r + f.subs({v: a + j})
+            try:
+                t = f.subs({v: a + j})
+            except (ValueError, ArithmeticError):
+                t = None
+            if t is None or ("Infinity" in str(t) and "Infinity" not in str(f)):
+                raise RuntimeError("the summand %s is singular at %s = %s" % (f, vn, a + j))
+            r = r + t
         return r
     from _sage_expr import function as _fn
     return _fn("sum")(f, v, a, b)
 
 
-def _sum_logs(f, vn):
-    """The log(u) in f whose u has the variable vn."""
+def _sum_at_minus_oo(f, vn):
+    """f at vn = -oo as Sage's infinities evaluate it: (sign, None) for an
+    infinity, (0, value) for a finite value.  log(+-oo) is +oo; oo - oo and
+    0 * oo are indeterminate (RuntimeError); other functions and forms are
+    left to the caller."""
     if vn not in f._names():
-        return []
-    if f._op()[0] == "fun:log" and len(f.operands()) == 1:
-        return [f]
-    r = []
-    for u in f.operands():
-        r.extend(t for t in _sum_logs(u, vn) if all(t._s != w._s for w in r))
-    return r
+        return 0, f
+    if str(f) == vn:
+        return -1, None
+    tag, ops = f._op()[0], f.operands()
+    if tag in ("add", "mul"):
+        vals = [_sum_at_minus_oo(u, vn) for u in ops]
+        signs = [sg for sg, _ in vals if sg]
+        fin = [x for sg, x in vals if not sg]
+        if tag == "add":
+            if len(set(signs)) > 1:
+                raise RuntimeError("indeterminate expression: infinity - infinity encountered.")
+            return (signs[0], None) if signs else (0, sum(fin, _expr(0)))
+        c = _expr(1)
+        for x in fin:
+            c = c * x
+        if not signs:
+            return 0, c
+        if c.is_trivial_zero():
+            raise RuntimeError("indeterminate expression: 0 * infinity encountered.")
+        if c._names():
+            raise RuntimeError("indeterminate expression: infinity * f(x) encountered.")
+        try:
+            sc = float(c)
+        except (TypeError, ValueError):
+            raise NotImplementedError
+        sg = 1 if sc > 0 else -1
+        for x in signs:
+            sg *= x
+        return sg, None
+    if tag == "pow":
+        (sb, xb), ex = _sum_at_minus_oo(ops[0], vn), ops[1]
+        if not sb:
+            return 0, xb ** ex
+        import sage_all as _sa
+        try:
+            q = _sa.QQ(ex)
+        except (TypeError, ValueError):
+            raise NotImplementedError
+        if q == 0:
+            return 0, _expr(1)
+        if q < 0:
+            return 0, _expr(0)
+        if sb > 0:
+            return 1, None
+        if q.denominator() != 1:
+            raise NotImplementedError
+        return (1 if q % 2 == 0 else -1), None
+    if tag == "fun:log" and len(ops) == 1:
+        sb, xb = _sum_at_minus_oo(ops[0], vn)
+        return (1, None) if sb else (0, log(xb))
+    raise NotImplementedError
+
+
+def _sum_has_float(e):
+    """Whether e has a float."""
+    if e._s[:1] in "fdh":
+        return True
+    return any(_sum_has_float(u) for u in e.operands())
+
+
+def _sum_exact(e):
+    """e with each float read as the exact rational it is (_sum_end_q)."""
+    if e._s[:1] in "fdh":
+        return _expr(_sum_end_q(e))
+    ops = e.operands()
+    if not ops or not _sum_has_float(e):
+        return e
+    tag, ops = e._op()[0], [_sum_exact(u) for u in ops]
+    if tag == "add":
+        return sum(ops, _expr(0))
+    if tag == "mul":
+        r = _expr(1)
+        for u in ops:
+            r = r * u
+        return r
+    if tag == "pow":
+        return ops[0] ** ops[1]
+    if tag.startswith("fun:"):
+        return e.operator()(*ops)
+    raise TypeError("no exact form of %s" % e)
 
 
 def _sum_two_sided_rational(f, v):
@@ -5423,7 +5546,11 @@ def _sum_two_sided_rational(f, v):
     unevaluated)."""
     import sage_all as _sa
     vn = _var_name(v)
-    rt = f.simplify_rational()
+    try:
+        # (a float read as the rational it is: 1/(k^2 - 0.25) is 0 too)
+        rt = _sum_exact(f).simplify_rational()
+    except (TypeError, ValueError, ArithmeticError):
+        return None
     num, den = rt.numerator(), rt.denominator()
     if not (num.is_polynomial(v) and den.is_polynomial(v)) or vn not in den._names():
         return None
