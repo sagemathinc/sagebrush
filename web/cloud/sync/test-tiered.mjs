@@ -366,13 +366,16 @@ await section("a rekey mid-verification", async () => {
   for (const c of [g.bytes.subarray(0, 5 * MiB), g.bytes.subarray(5 * MiB)]) await put(sa, c);
   await register(sa, g.manifest);
   await gate("verify-stream", true);
-  const g0 = await acct.testFiles({ sha256: g.sha256 });
+  // (the stale call's lease must outlast the waits below, up to 15 s each, or it ends past its deadline, 503 busy, not
+  //  409: the test lease is 5 s by default, so this pair has 60 s, a review of #9375)
+  const g0 = await acct.testFiles({ sha256: g.sha256, verifyMs: 60_000 });
   const stale = verify(sa, g.sha256);
   // (each call is waited for at the gate, not a fixed 200 ms, which a loaded runner can outlast: the stale call by the
   //  verification slot its verifyBegin takes, the fresh one by the new incarnation its restart makes, #4580)
   let g1 = await acct.testFiles({ sha256: g.sha256 });
   for (const end = Date.now() + 15_000; (g1.slot?.sha256 !== g.sha256 || g1.slot.attempt === g0.slot?.attempt) && Date.now() < end; g1 = await acct.testFiles({ sha256: g.sha256 })) await new Promise((r) => setTimeout(r, 50));
   ok(g1.slot?.sha256 === g.sha256 && g1.row.vinc === g0.row.vinc, "the stale call is held at the gate, its slot taken and the row's incarnation unchanged");
+  ok(g1.slot && g1.slot.until - Date.now() > 30_000, "and its lease outlasts the wait for the fresh call (" + (g1.slot && g1.slot.until - Date.now()) + " ms left)");
   await acct.testFiles({ rekey: g.manifest.chunks[1][0], endLease: true });
   const fresh = verify(sa, g.sha256);
   let g2 = await acct.testFiles({ sha256: g.sha256 });
@@ -380,6 +383,7 @@ await section("a rekey mid-verification", async () => {
   ok(g2.row.vinc !== g1.row.vinc && g2.slot?.sha256 === g.sha256, "the fresh call, past the rekey, restarts the row (a new incarnation) and is held at the gate");
   await gate("verify-stream", false);
   const [s1, s2] = await Promise.all([stale, fresh]);
+  await acct.testFiles({ verifyMs: 0 });
   const b1 = await s1.json(), b2 = await s2.json();
   ok(s1.status === 409 && b1.error === "conflict", "a stale call (its incarnation replaced meanwhile) changes nothing: conflict");
   ok(b2.state === "verified", "the fresh call verifies");
