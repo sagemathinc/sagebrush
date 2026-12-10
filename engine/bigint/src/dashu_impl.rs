@@ -1193,7 +1193,11 @@ impl BigInt {
             return self.0 < IBig::ZERO;
         };
         if self.0 >= IBig::ZERO {
-            (&self.0).unsigned_abs().bit(n)
+            // (from the words in place: unsigned_abs of a reference copies the
+            // whole number, a full copy of a long one for one bit)
+            let w = self.0.as_sign_words().1;
+            let wb = WORD_BITS as usize;
+            w.get(n / wb).is_some_and(|x| (x >> (n % wb)) & 1 == 1)
         } else {
             // -x = ~(x - 1)
             !((&self.0).unsigned_abs() - UBig::ONE).bit(n)
