@@ -46,10 +46,10 @@
   "runtime_raw_sha256": "682216588b98fcbf9c8ff04447001ac3b51122d1ff19a166e4093f34e3a8b415",
   "source_commit": "0c7efe0f26c960fc2ba506fa5c4bb3f74c967c2d",
   "sha256": {
-    "cases.json": "9ba4d267f60888eb3ae956849ad17d424190bf4be6f66aa50e367f655fe8fc8b",
+    "cases.json": "9dee3350572b621cf1c1870897f34b3237ec8292b82997e4194a8a78cf5fcdc0",
     "observe.py": "0023e15fee5b4de01232eff3e8403440046d999f8e249c9db133f8386039142f",
     "record.py": "47602615b8f96edfe81ad4c712ca058d7b71bc82071770b01a8206a832dbd753",
-    "expected.json": "dccd37b6ccf16c68eab62832ca6cd09afb56ece51adc004cfb91316b6ad5d4d0"
+    "expected.json": "45ff9aeb2606f662105173b091c056d3977ee01f753fbde0f41f939afa4becef"
   },
   "clean_room": "A routine NumPy configuration warning automatically displayed one internal warning-emission source line in private diagnostics. No reference implementation file was intentionally opened or searched, and no numerical algorithm implementation was inspected or used. This exception needs coordinator disposition; strict no-source-read compliance is not self-certified.",
   "repeated_reference": {
@@ -93,6 +93,27 @@
       "identical_observations": true,
       "first_record_sha256": "9b3941fb7dcbe079b60cd76ea8e22a26938795699f657c22a150c169aae88815",
       "second_record_sha256": "03eae08768b60d5ebb2559818de0a24a0d01697782d74bdfbf7b029ffa50fe09"
+    }
+  },
+  "rerecorded_cases": {
+    "issue": 4282,
+    "cases": {
+      "SP004-bq-tight": "Bracket [0, 3] -> [0, 10]: on [0, 3] SciPy returns the same bits with and without xtol=rtol=1e-14, on [0, 10] the default-tolerance root is 2e-13 away. Value tolerance narrowed to the requested rtol=atol=1e-14.",
+      "SP004-rs-brentq": "Bracket [0,3] -> [0,8]: on [0,3] root and counts are identical with and without xtol=rtol=1e-13, on [0,8] the exactly compared counts differ (13/14 vs 12/13 default)."
+    },
+    "recorded_utc": "2026-12-10T10:36:37.789984+00:00",
+    "source_commit": "0c7efe0f2",
+    "recorder": "Unchanged record.py and observe.py, pinned CPython 3.14.10 / NumPy 2.5.1 / SciPy 1.18.1 with the environment above; run twice in fresh processes.",
+    "identical_observations": true,
+    "unchanged_rows": 53,
+    "first_record_sha256": "c1643e4893098ffade3aec0520cc24eb691c3cb0dfc958d312f2f3baf6297a51",
+    "second_record_sha256": "262428c0974f859d0ef34b7f20a26c942ff6cb9a2428e71979ac1cf99dc9b20c",
+    "note": "Only these two rows of expected.json changed; the other 53 re-recorded observations are byte-identical to the original goldens. The capture hashes cover the whole public output, including each run's timestamp, so they differ between runs. The recorder's NumPy configuration warning again printed its one warning-emission source line to stderr, the same incidental exposure disclosed in clean_room; no reference source was opened.",
+    "merge_check": {
+      "master": "f056e2340e2351a317216343af1d1033412e68fa",
+      "note": "After merging master's issue-4283 re-recording, all 55 cases were recorded twice more in fresh processes with master's observe.py and the unchanged recorder. The two captures were identical and equal the merged expected.json byte for byte; relative to master only SP004-bq-tight and SP004-rs-brentq differ.",
+      "first_record_sha256": "011a180ff960310e7faba81be7530027c564d0a033d89bd46fe4575bb61bdbd1",
+      "second_record_sha256": "578632d5a9e86c1b95f49a7d2776735c7a3b8e9db81065fa2d4be26ee15a403a"
     }
   }
 }
