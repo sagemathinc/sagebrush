@@ -53,6 +53,20 @@ for (const src of [`/BLOBS/a.png?uuid=${U}`, `/blobs/a.png?UUID=${U}`, `/blobs/a
   ok(!h.includes(CC) && !/class="cocalc-blob"/.test(h), `not CoCalc's form, nothing from CoCalc: ${src}`);
 }
 
+// #5398 item 4: a URL-encoded name (`My%20plot.png`) is one, its escapes read once and written again as
+// encodeURIComponent writes them; an escape that makes a name only dots, or puts a `/`, `\` or control character in
+// it, or isn't UTF-8, or is malformed, is not one (ordinary handling, as master)
+for (const [name, want] of [["My%20plot.png", "My%20plot.png"], ["my%20plot%2epng", "my%20plot.png"], ["%E4%b8%ad.png", "%E4%B8%AD.png"], ["a%25b.png", "a%25b.png"], ["a%3Fb%23c.png", "a%3Fb%23c.png"], ["%2E.png", "..png"], ["%20".repeat(200), "%20".repeat(200)]]) {
+  for (const [what, h] of [["Markdown", render(`![plot](/blobs/${name}?uuid=${U})`, entry)], ["HTML", safeHtml(`<img src="/blobs/${name}?uuid=${U}" alt="plot">`, entry)]])
+    ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/${want}?uuid=${U}"`), `${what} /blobs/${name.slice(0, 40)}: the picture ${want.slice(0, 40)} from CoCalc's site`);
+  ok(/class="cocalc-blob"/.test(render(`![plot](/blobs/${name}?uuid=${U})`, {})), `…and off the entry: the placeholder (${name.slice(0, 40)})`);
+}
+for (const name of ["%2E%2E", ".%2e", "%2E", "%2e%2E%2e", "a%2Fb.png", "%2F", "a%5Cb.png", "a%00.png", "a%0A.png", "a%7F.png", "a%2.png", "a%zz.png", "a%.png", "%ED%A0%80.png", "%FF.png", "%C3.png", "%20".repeat(201)]) {
+  const h = render(`![q](/blobs/${name}?uuid=${U})`, entry) + safeHtml(`<img src="/blobs/${name}?uuid=${U}" alt="q">`, entry);
+  ok(!h.includes(CC) && !/class="cocalc-blob"/.test(h), `not CoCalc's form, nothing from CoCalc: /blobs/${name.slice(0, 40)}`);
+}
+ok(cocalcBlobUrl(`/blobs/a%2E%2E?uuid=${U}`, CC) === `${CC}/blobs/a..?uuid=${U}` && cocalcBlobUrl(`/blobs/%2E%2E?uuid=${U}`, CC) === null, "a name with dots and more is one; only dots, however written, is not");
+
 // read as the browser reads an attribute value (the HTML spec's decoding), and nothing more: the final review's rows
 {
   const h = safeHtml('<a href="/report?year=2026&period=monthly">report</a>', entry);
