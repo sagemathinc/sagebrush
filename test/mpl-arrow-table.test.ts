@@ -285,3 +285,28 @@ for v in ('x', None, 1.5, D(), E()):
     "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a __main__.D",
     "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a formatted_module.E", ""].join("\n"));
 });
+
+test("tables and cells know their Axes and Figure; a standalone patch's figure is None (#4394)", () => {
+  const out = py(pre + `
+from matplotlib.table import Cell, Table
+from matplotlib.patches import Rectangle, Circle
+fig, ax = plt.subplots(); t = ax.table(cellText=[['x']], rowLabels=['r'], colLabels=['c'])
+print(t.axes is ax, t.figure is fig, t.get_figure() is fig, t.get_figure(root=True) is fig)
+c = Cell((0, 0), 1, 1); print(c.get_figure(), c.figure, c.axes)
+print([(t[k].get_figure() is fig, t[k].axes) for k in ((0, 0), (1, 0), (1, -1))])
+t2 = Table(ax); c2 = t2.add_cell(0, 0, 1, 1, text='a'); print(t2.axes is ax, t2.figure is fig, c2.figure is fig, c2.axes)
+c3 = Cell((0, 0), 1, 1); t[5, 5] = c3; print(c3.figure is fig, c3.axes)
+fig2, ax2 = plt.subplots(); t.axes = ax; print(tr(lambda: setattr(t, 'axes', ax2)), t.axes is ax)
+r, o = Rectangle((0, 0), 1, 1), Circle((0, 0), 1); print(r.get_figure(), r.figure, r.get_figure(root=True), o.get_figure())
+ax.add_patch(r); a = ax.arrow(0, 0, 1, 1); print(r.get_figure() is fig, r.figure is fig, a.get_figure() is fig)
+`);
+  assert.equal(out, [
+    "True True True True",
+    "None None None",
+    "[(True, None), (True, None), (True, None)]",
+    "True True True None",
+    "True None",
+    "ValueError: Can not reset the Axes. You are probably trying to reuse an artist in more than one Axes which is not supported True",
+    "None None None None",
+    "True True True", ""].join("\n"));
+});

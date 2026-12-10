@@ -2744,7 +2744,7 @@ class Axes:
         p._face_default = self._cycle()[0]
         p._prim = self._add(_patch_prim(p, p._face_default))
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
-        p.axes = self
+        p.axes, p.figure = self, self.figure
         if hasattr(p, "_live"):
             p._live()
         return p
