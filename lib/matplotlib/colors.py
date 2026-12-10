@@ -668,10 +668,21 @@ class LightSource:
 
     @property
     def direction(self):
-        """the unit vector toward the light (east, north, up), as a float array"""
+        """the unit vector toward the light (east, north, up), as matplotlib computes it: with NumPy, in the angles'
+        own dtype (float32 angles give a float32 vector, int8 ones wrap in 90 - azdeg), a NaN for an infinite
+        angle, and NumPy's errors for an array that is not 0-d, a Fraction or a Decimal"""
         import numpy as np
-        from mpl_toolkits.mplot3d._proj import light_direction
-        return np.array(light_direction(self.azdeg, self.altdeg))
+        from decimal import Decimal
+        from fractions import Fraction
+        for v in (90 - self.azdeg, self.altdeg):
+            # (NumPy holds a Fraction or a Decimal in an object array, whose radians loop calls a method they lack;
+            # Sagebrush's NumPy would take them as floats)
+            if isinstance(v, (Fraction, Decimal)):
+                raise TypeError("loop of ufunc does not support argument 0 of type %s which has no callable radians "
+                                "method" % ("decimal.Decimal" if isinstance(v, Decimal) else type(v).__name__))
+        az = np.radians(90 - self.azdeg)
+        alt = np.radians(self.altdeg)
+        return np.array([np.cos(az) * np.cos(alt), np.sin(az) * np.cos(alt), np.sin(alt)])
 
     def _not_yet(self, name):
         raise NotImplementedError("LightSource.%s: hillshading an image is not supported in Sagebrush yet (a "

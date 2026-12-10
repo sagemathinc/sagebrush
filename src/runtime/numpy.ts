@@ -2856,6 +2856,13 @@ function unaryRaw(op: string, x: any): any {
     loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = Math.imul(ad[p], ad[p])));
     return out;
   }
+  // (float32 deg2rad, as NumPy's: x times float32(pi/180), rounded in float32, not the float64 product rounded once;
+  // the two differ by an ulp, as at -41.124)
+  if (op === "deg2rad" && rt === D.float32) {
+    const c = Math.fround(Math.PI / 180);
+    loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = Math.fround(ad[p] * c)));
+    return out;
+  }
   if (UN_EXPR[op] && a.ndim > 0 && a.size > 0) {
     unaryKernel(op, a.isC())(ad, a.offset, a.strides, a.shape, od, a.size);
     // (an integer has no -0: -v at 0 is -0, which an int64 array would keep

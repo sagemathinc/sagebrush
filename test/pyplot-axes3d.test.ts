@@ -145,3 +145,22 @@ test("matplotlib.colors.LightSource (the issue's case): azdeg, altdeg (315, 45 b
     "blend_soft_light NotImplementedError\n" +
     "blend_overlay NotImplementedError\n");
 });
+
+// (PR #8433's review: what CPython 3.14.10's Matplotlib 3.11.1 (NumPy 2.5.1) prints, as the rows above)
+test("LightSource's angles as Matplotlib's NumPy takes them: float32 kept (its deg2rad rounded in float32), an infinite angle a NaN (the surface unshaded), a 0-d array; arrays not 0-d, a Fraction, a Decimal and a direction not of 3 numbers refused as matplotlib's", () => {
+  const out = run("import warnings\nimport numpy as np, matplotlib.pyplot as plt\nfrom fractions import Fraction\nfrom decimal import Decimal\nfrom matplotlib.colors import LightSource\nwarnings.simplefilter('ignore')\nf = lambda t: [round(float(v), 10) for v in np.asarray(t, dtype=float).ravel()]\nX, Y = np.meshgrid([0., 1.], [0., 1.])\nclass L:\n    def __init__(s, d): s.direction = d\nfor az, alt in ((np.float32(13.019), np.float32(-41.124)), (np.int16(-90), 0), (float('inf'), 12), (12, float('-inf')),\n                (np.array(12.0), 3.0), (np.array([12.0]), 3.0), (12.0, np.array([3.0])), (Fraction(63, 5), Fraction(-253, 7)),\n                (Decimal('13.1'), Decimal('-41.5'))):\n    ls = LightSource(az, alt)\n    try:\n        d = ls.direction\n        out = '%s %s %s' % (d.dtype, d.shape, f(d))\n    except Exception as e:\n        out = '%s %s' % (type(e).__name__, e)\n    try:\n        out += ' | %s' % f(plt.figure().add_subplot(projection='3d').plot_surface(X, Y, X, color='#ff0000', lightsource=ls).get_facecolor()[0])\n    except Exception as e:\n        out += ' | %s %s' % (type(e).__name__, e)\n    plt.close('all')\n    print(out)\nfor d in (np.array([[0., 1, 1], [0, 0, 0], [1, 1, 1]]), np.array([0., 0., 1., 0.]), np.float64(1.0), [0, 0, 1]):\n    try:\n        print(f(plt.figure().add_subplot(projection='3d').plot_surface(X, Y, X, color='#ff0000', lightsource=L(d)).get_facecolor()[0]))\n    except Exception as e:\n        print(type(e).__name__, e)");
+  assert.equal(out,
+    "float32 (3,) [0.1696963161, 0.7339250445, -0.6576908231] | [0.4452321301, 0.0, 0.0, 1.0]\n" +
+    "float64 (3,) [-1.0, -8.74e-08, 0.0] | [0.8974873734, 0.0, 0.0, 1.0]\n" +
+    "float64 (3,) [nan, nan, 0.2079116908] | [1.0, 0.0, 0.0, 1.0]\n" +
+    "float64 (3,) [nan, nan, nan] | [1.0, 0.0, 0.0, 1.0]\n" +
+    "float64 (3,) [0.2076267551, 0.9768070834, 0.0523359562] | [0.6115674881, 0.0, 0.0, 1.0]\n" +
+    "ValueError setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (3,) + inhomogeneous part. | ValueError setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (3,) + inhomogeneous part.\n" +
+    "float64 (3, 1) [0.2076267551, 0.9768070834, 0.0523359562] | IndexError index 3 is out of bounds for axis 1 with size 1\n" +
+    "TypeError loop of ufunc does not support argument 0 of type Fraction which has no callable radians method | TypeError loop of ufunc does not support argument 0 of type Fraction which has no callable radians method\n" +
+    "TypeError loop of ufunc does not support argument 0 of type decimal.Decimal which has no callable radians method | TypeError loop of ufunc does not support argument 0 of type decimal.Decimal which has no callable radians method\n" +
+    "ValueError operands could not be broadcast together with shapes (1,1,3) (1,4) \n" +
+    "ValueError matmul: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (n?,k),(k,m?)->(n?,m?) (size 4 is different from 3)\n" +
+    "ValueError matmul: Input operand 1 does not have enough dimensions (has 0, gufunc core with signature (n?,k),(k,m?)->(n?,m?) requires 1)\n" +
+    "[0.8974873734, 0.0, 0.0, 1.0]\n");
+});
