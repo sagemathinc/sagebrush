@@ -138,5 +138,30 @@
     "tags": [
       "plots"
     ]
+  },
+  {
+    "name": "isvalid",
+    "kind": "function",
+    "signature": "tf = isvalid(h)",
+    "summary": "Whether each handle still refers to an object: false once its figure is closed or the object is deleted.",
+    "doc": "For a graphics handle or an array of them, true where the object still exists and false where it has been deleted, or closed with close; closing a figure also deletes its axes and everything in them. The result has the size of h. Other handle objects (containers.Map, an optimoptions object) are valid while they exist.",
+    "examples": [
+      {
+        "code": "f = figure('Visible','off'); close(f); isvalid(f)",
+        "expected": "\nans =\n\n  logical\n\n   0\n\n"
+      }
+    ],
+    "differs": [
+      "Value objects, numbers and other non-handle values are refused, as for MATLAB's undefined-function error; Sagebrush has no handle classes of classdef files to ask about."
+    ],
+    "status": "partial",
+    "see_also": [
+      "isgraphics",
+      "close",
+      "delete"
+    ],
+    "tags": [
+      "graphics"
+    ]
   }
 ]
