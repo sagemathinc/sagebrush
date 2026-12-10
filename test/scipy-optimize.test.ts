@@ -98,6 +98,73 @@ for p in (partial(f, 1), partial(f, 1, 2, 3), partial(f, Placeholder, 2), partia
     "['intermediate_result']\n");
 });
 
+// PR #8827's review: the callback's form is inspect.signature's own (CPython
+// 3.14's, lib/inspect.py), as SciPy 1.18 asks it: __wrapped__ and
+// __signature__ are read, a keyword that binds a positional parameter drops
+// *args, a callable instance's __call__ and a class's __init__ are seen
+// through, and a partial whose arguments don't bind is a ValueError before the
+// objective is evaluated. A builtin, which here mostly has no text signature,
+// keeps the positional form (as its CPython signature also chooses).
+test("scipy.optimize: a callback's form is inspect.signature's, wrappers, classes and bad partials included", () => {
+  const out = py(`
+import inspect
+import numpy as np
+from functools import partial, update_wrapper, wraps
+from scipy.optimize import minimize
+got = []
+calls = []
+def f(x):
+    calls.append(1)
+    return float((x[0] - 2.0) ** 2)
+def run(cb, **options):
+    return minimize(f, [0.0], method="CG", callback=cb, options=options)
+def cb(tag, intermediate_result):
+    got.append((tag, type(intermediate_result).__name__))
+def cb_kw(tag, *, intermediate_result):
+    got.append((tag, type(intermediate_result).__name__))
+def cb_varargs(intermediate_result, *args):
+    got.append(("varargs", type(intermediate_result).__name__))
+@wraps(cb_kw)
+def wrapper(*args, **kwargs):
+    return cb_kw(*args, **kwargs)
+p_sig = partial(cb, "signature")
+p_sig.__signature__ = inspect.Signature([inspect.Parameter("xk", inspect.Parameter.POSITIONAL_OR_KEYWORD)])
+class Static:
+    __call__ = staticmethod(cb)
+def method_kw(self, tag, *, intermediate_result):
+    got.append(("partial-call", type(intermediate_result).__name__))
+class PartialCall:
+    __call__ = partial(method_kw, "tag")
+class Init:
+    def __init__(self, tag, *, intermediate_result):
+        got.append((tag, type(intermediate_result).__name__))
+for c in (update_wrapper(partial(cb, "update_wrapper"), cb), p_sig, partial(wrapper, "wraps"),
+          partial(cb_varargs, intermediate_result=None), partial(Static(), "static"), partial(PartialCall()),
+          partial(Init, "init")):
+    run(c, maxiter=1)
+print(sorted(set(got)))
+class Receiverless:
+    def cb(*, intermediate_result):
+        pass
+for c in (partial(cb_kw, "tag", tag="dup"), partial(cb_kw, 1, 2), partial(cb_kw, 1, nope=2), Receiverless().cb):
+    del calls[:]
+    try:
+        run(c, maxiter=0)
+        print("no error")
+    except ValueError as e:
+        print("ValueError", str(e).split(" functools")[0], len(calls))
+xs = []
+run(xs.append, maxiter=1)
+run(partial(list.append, xs), maxiter=1)
+print([type(x).__name__ for x in xs])
+`);
+  assert.equal(out, "[('init', 'OptimizeResult'), ('partial-call', 'OptimizeResult'), ('signature', 'ndarray'), " +
+    "('static', 'OptimizeResult'), ('update_wrapper', 'ndarray'), ('varargs', 'OptimizeResult'), ('wraps', 'OptimizeResult')]\n" +
+    "ValueError partial object 0\nValueError partial object 0\nValueError partial object 0\n" +
+    "ValueError invalid method signature 0\n" +
+    "['ndarray', 'ndarray']\n");
+});
+
 // OPT671-WORK-1 (astra): what an optimizer step keeps at once is admitted
 // together against the array limit, before its first array (_numpy's
 // _admit_work, admitWork's message). Each pair: one byte under the step's

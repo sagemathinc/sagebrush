@@ -48,42 +48,18 @@ class _Signature:
         self.parameters = parameters
 
 
-def _callback_names(f):
-    # (a callable's parameter names in order, and how many of them lead as positional ones; a bound method's or a
-    # callable object's self left out, and a functools.partial's bound positions: inspect.signature drops each
-    # positional parameter a partial's args fill (not a Placeholder), keeps *args, and keeps a name its keywords
-    # give, then keyword-only with a default)
-    if isinstance(f, functools.partial):
-        names, npos = _callback_names(f.func)
-        filled = [i for i, a in enumerate(f.args[:npos]) if a is not functools.Placeholder]
-        return [n for i, n in enumerate(names) if i not in filled], npos - len(filled)
-    if hasattr(f, "__func__"):
-        f, skip = f.__func__, 1
-    elif not hasattr(f, "__code__") and hasattr(getattr(type(f), "__call__", None), "__code__"):
-        f, skip = type(f).__call__, 1
-    else:
-        skip = 0
-    if skip and isinstance(f, functools.partial):
-        names, npos = _callback_names(f)
-        return (names[1:], npos - 1) if npos else (names, npos)
-    c = getattr(f, "__code__", None)
-    if c is None:
-        return [], 0
-    skip = min(skip, c.co_argcount)
-    a, n = c.co_argcount, c.co_argcount + c.co_kwonlyargcount
-    names = list(c.co_varnames[skip:a])
-    if c.co_flags & 4:
-        names.append(c.co_varnames[n])
-    names += c.co_varnames[a:n]
-    if c.co_flags & 8:
-        names.append(c.co_varnames[n + (1 if c.co_flags & 4 else 0)])
-    return names, c.co_argcount - skip
-
-
 def wrapped_inspect_signature(callback):
-    # (no inspect module here: a callback's parameter names from its code, as inspect.signature has them; only
-    # _wrap_callback asks, for the intermediate_result form)
-    return _Signature(dict.fromkeys(_callback_names(callback)[0]))
+    # (inspect.signature, as SciPy's _wrap_callback asks it: a partial, __wrapped__, __signature__, a class and a
+    # callable object read as CPython reads them, and a partial whose arguments don't bind is its ValueError. But a
+    # builtin here mostly carries no __text_signature__, where CPython's does: one left without a signature for that
+    # reason reads as no names, the positional form, which a builtin's CPython signature also chooses)
+    import inspect
+    try:
+        return inspect.signature(callback)
+    except ValueError as e:
+        if not str(e).startswith(("no signature found for builtin", "callable ")):
+            raise
+        return _Signature({})
 
 
 def issymmetric(a):
