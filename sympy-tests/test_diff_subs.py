@@ -75,3 +75,9 @@ print((_X + _Y + _Z).subs(_X + _Y, 5), (2 * _X + 2 * _Y).subs(_X + _Y, 5), (4 * 
       (3 * _X).subs(2 * _X, 5), (-_X * _Y).subs(-_X, 5), (_X * _Y).subs(-_X, 5), (_X * _Y**2).subs(_X * _Y, 5))
 print((_X**3.2).subs(_X**1.6, _Y), (_X**2.5 * _Y**2).subs(_X**2.5 * _Y, _Z), _Y.subs(1 / _Y, _Z),
       (4 * _Y + 1).subs(-1, _Z), (2 * _X).subs(2, 5), (_X**2).subs(2, 5), (3 / _X).subs(1, 5))
+
+# a substituted NaN is SymPy's nan, which a 0 doesn't absorb (issue #5519: (X**0.5).subs(X, nan)*0 was 0)
+_nan = float("nan")
+_e = (_X**0.5).subs(_X, _nan)
+print(_e, _e * 0, 0 * _e, _e * _sp.Integer(0), _sp.Integer(0) / _e, 0 / _e, 0**_e, _e**0, (_X * _Y).subs(_X, _nan) * 0)
+print((_X * _Y).subs([(_X, _nan), (_Y, 0)]), (_X * _Y).subs([(_Y, 0), (_X, _nan)]), _sp.Float(2.5)**0)

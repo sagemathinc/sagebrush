@@ -434,6 +434,25 @@ print(g)
   ].join("\n"));
 });
 
+test("sympy: a substituted NaN is SymPy's nan, which a 0 doesn't absorb (issue #5519)", () => {
+  // (sqrt(nan) was an engine complex NaN, and the engine's exact 0 times a float is 0, as Sage's)
+  const out = py(`
+from sympy import Integer, Rational, Float
+from sympy.abc import X, Y
+nan = float("nan")
+e = (X**0.5).subs(X, nan)
+print(e, e*0, 0*e, e*Integer(0), e*Rational(0), Integer(0)/e, 0/e, e*0.0, 0**e, e**0, X.subs(X, nan)*0)
+print((X**Rational(1, 3)).subs(X, nan)*0, (X**1.5 + X).subs(X, nan)*0, X.subs(X, nan)*X, (X*Y).subs(X, nan), (X*Y).subs(X, nan)*0)
+print((X*Y).subs([(X, nan), (Y, 0)]), (X*Y).subs({X: nan, Y: 0}), (X*Y).subs([(Y, 0), (X, nan)]), Float(2.5)**0, Float(2.5)**0.0)
+`);
+  assert.equal(out, [
+    "nan nan nan nan nan nan nan nan nan 1 nan",
+    "nan nan nan nan nan",
+    "nan nan 0 1 1.00000000000000",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: a complex result (SymPy's I) is refused by name, wherever it appears, never left to fail when printed", () => {
   const out = py(`
 from sympy import Rational, Integer

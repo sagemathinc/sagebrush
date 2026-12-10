@@ -530,6 +530,8 @@ def _float_op(name):
                 and 0 < float(self) < 0.5):
             return self  # (mpmath's mpf_mod: a positive dividend below 1/2 modulo an integer 0 is itself, as SymPy's)
         if isinstance(other, (int, float)):
+            if name == "__pow__" and isinstance(other, int) and not isinstance(other, bool) and other == 0:
+                return Integer(1)  # (an exact 0 power is SymPy's 1, even of nan: Float(2.5)**0 is 1, **0.0 is 1.0)
             if (name in _EXACT53 and isinstance(other, int) and not isinstance(other, bool) and _finite(float(self))
                     and abs(other) > 1 << 1023):
                 # (an integer past a double: SymPy rounds it to 53 bits, 2**1024 / Float(2.0**1023) is 2.0)
@@ -781,6 +783,10 @@ def _round_rational(f, n, approx=None):
 def _wrap(e):
     """A SymPy value for engine expression e: an int or Float when it is a
     number, an Expr otherwise."""
+    if _has_nan(e):
+        # (a NaN anywhere is SymPy's nan, which absorbs the expression it is in: sqrt(nan) is nan, not a complex NaN,
+        # and nan*X is nan, so a 0 times it is nan too, where the engine's exact 0 absorbs a float, as Sage's)
+        return Float(float("nan"))
     if e.is_numeric():
         try:
             v = e.pyobject()
@@ -1061,6 +1067,30 @@ def _complex_refused(e):
     # (a complex number, (X**0.5).subs(X, -4): SymPy's 2.0*I, and this subset has no I)
     return NotImplementedError("a complex number (in %s; SymPy's I) is not part of Sagebrush's sympy, which covers %s"
                                % (e, _COVERED))
+
+
+def _has_nan(e):
+    """Whether a number in engine expression e is a NaN (a real one, or a
+    complex one with a NaN part), anywhere in it."""
+    if e.is_numeric():
+        try:
+            v = e.pyobject()
+        except TypeError:
+            v = None
+        if v is not None:
+            if isinstance(v, int) or hasattr(v, "denominator") and not isinstance(v, float):
+                return False
+            try:
+                if type(v).__name__.startswith("Complex"):
+                    a, b = float(v.real()), float(v.imag())
+                    return a != a or b != b
+                x = float(v)
+            except (TypeError, ValueError, OverflowError):
+                return False
+            return x != x
+    if e.operator() is None:
+        return False
+    return any(_has_nan(o) for o in e.operands())
 
 
 def _has_complex(e):
@@ -1880,8 +1910,12 @@ def _subs_pairs(e, args):
         r = e
         for o, n, _ in s:
             r = _subs1(r, o, n)
+            if _has_nan(r):
+                # (SymPy's nan once substituted: the expression is nan, and a later 0 doesn't absorb it,
+                # (X*Y).subs([(X, nan), (Y, 0)]) is nan, where the engine's exact 0 times a float is 0)
+                r = _E.SR(float("nan"))
         results.append(r)
-    if any(not _same(r, results[0]) for r in results[1:]):
+    if any(not (_same(r, results[0]) or _has_nan(r) and _has_nan(results[0])) for r in results[1:]):
         raise _subs_refused("with a dict whose keys of the same size give different results in different orders "
                             "(SymPy orders them by its sort key; pass a list of pairs)")
     return results[0]
