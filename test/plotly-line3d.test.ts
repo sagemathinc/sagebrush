@@ -98,6 +98,37 @@ print(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])
   assert.deepEqual(figures[1].data[0].y, figures[0].data[0].y);
 });
 
+test("string coordinates are categories, kept as they are in the trace and the figure JSON (#5132)", () => {
+  const prefix = join(__dirname, "../../.plotly-category-fixture-"), own = mkdtempSync(prefix);
+  try {
+    const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "--figures", own, "-c", `
+import json
+import numpy as np
+import plotly.express as px
+f = px.line_3d(x=["Jan", "Feb"], y=[0, 1], z=[0, 1])
+print(f.data[0].x, f.data[0].y, json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])["data"][0]["x"])
+g = px.line_3d(x=np.array(["a", "b", "a"]), y=[0, 1, 2], z=["p", None, float("nan")], color=["u", "v", "u"])
+print([(t.name, t.x, t.z) for t in g.data], [t["z"] for t in g._figure()["data"]])
+print(px.line_3d(x=["a", 3, float("inf")], y=[0, 1, 2], z=[0, 1, 2]).data[0].x)
+h = px.line_3d(x=[0, 1], y=[0, 1], z=[0, 1])
+h.data[0].x = ["q", "r"]
+h.update_traces(z=["m", "n"])
+print(json.loads(h._repr_mimebundle_()["application/vnd.plotly.v1+json"])["data"][0]["x"], h._figure()["data"][0]["z"])
+px.line_3d(x=["Jan", "Feb", "Mar"], y=[0, 1, 4], z=[0, 1, 2]).show()
+`], { encoding: "utf8", timeout: 60000 });
+    const lines = out.split("\n");
+    assert.equal(lines[0], "['Jan', 'Feb'] [0.0, 1.0] ['Jan', 'Feb']");
+    assert.equal(lines[1], "[('u', ['a', 'a'], ['p', None]), ('v', ['b'], [None])] [['p', None], [None]]");
+    assert.equal(lines[2], "['a', 3, None]");
+    assert.equal(lines[3], "['q', 'r'] ['m', 'n']");
+    // The SVG fallback puts each category at its position in the order of first appearance.
+    assert.match(out, /^Saved .*curve through 3 points; x from 0 to 2; y from 0 to 4; z from 0 to 2\)$/m);
+  } finally {
+    assert.ok(own.startsWith(prefix) && own.length > prefix.length);
+    rmSync(own, { recursive: true, force: true });
+  }
+});
+
 test("integer arrays keep their own typed-array dtype; only int64 is narrowed by range (#4752)", () => {
   // Plotly 7.1.0 emits i2 and u1 for int16 and uint8 arrays holding [1,2,3], not the narrowest i1.
   const out = py(`

@@ -340,7 +340,7 @@ class Figure:
         def coords(values):
             if hasattr(values, "tolist"):
                 values = values.tolist()
-            return [v if v is None or math.isfinite(v) else None for v in values]
+            return [v if v is None or isinstance(v, str) or math.isfinite(v) else None for v in values]
         data = []
         for t in self.data:
             encoded = []
@@ -395,13 +395,30 @@ class Figure:
                 if rgb is not None:
                     return rgb
             return None
+        def number(v):
+            try:
+                return float(v)
+            except (TypeError, ValueError):
+                return None
+        # (an axis holding a string that is not a number is a category axis, as Plotly.js's: each distinct value at
+        # its position in the order the values first appear, trace by trace)
+        axes = []
+        for key in ("x", "y", "z"):
+            cols = [c.tolist() if hasattr(c, "tolist") else list(c) for c in (getattr(t, key) for t in self.data)]
+            if any(isinstance(v, str) and number(v) is None for c in cols for v in c):
+                order = {}
+                for v in (v for c in cols for v in c if v is not None and v == v):
+                    order.setdefault(v, float(len(order)))
+                axes.append([[order.get(v) if v is not None and v == v else None for v in c] for c in cols])
+            else:
+                axes.append([[None if v is None else number(v) for v in c] for c in cols])
         prims, every = [], []
         for i, t in enumerate(self.data):
             if t.visible is not None and t.visible is not True:
                 continue
             own = _qualitative.Plotly[i % len(_qualitative.Plotly)]
             pts = [p if all(v is not None and math.isfinite(v) for v in p) else None
-                   for p in zip(t.x, t.y, t.z)]
+                   for p in zip(axes[0][i], axes[1][i], axes[2][i])]
             flags = (t.mode or "lines").split("+")
             if "lines" in flags:
                 prims.append(Lines(pts, color=color(t.line.color, own),
@@ -529,16 +546,22 @@ def _selector_matches(trace, selector):
 
 
 def _values(v):
-    """a column or an array as a list of plain numbers (None for a missing value)"""
+    """a column or an array as a list of plain numbers (None for a missing value); a column holding a string is
+    categorical, as plotly's: its values are kept as they are (a missing or NaN one None)"""
     if hasattr(v, "tolist"):
         v = v.tolist()
+    category = any(isinstance(a, str) for a in v)
     out = []
     for a in v:
-        if a is None:
-            out.append(None)
+        if a is None or (category and isinstance(a, str)):
+            out.append(a)
             continue
         f = float(a)
-        out.append(f if f == f else None)
+        if category:
+            # (a number among the categories keeps its own value; a NaN or an infinity is missing, as in the JSON)
+            out.append(a if f - f == 0 else None)
+        else:
+            out.append(f if f == f else None)
     return out
 
 
