@@ -534,7 +534,12 @@ def _q(x):
     # QQ(1/3)*3 is 1 in QQ (an int there made (q*3)/3 a float in ordinary
     # Python under pyjs: the systematic review's API-F7).
     if type(x) is _Fraction:
-        return Rational._from_coprime_ints(x._numerator, x._denominator)
+        n, d = x._numerator, x._denominator
+        if type(n) is not int or type(d) is not int:
+            # (plain ints: Python's fractions keep a numbers.Rational's own numerator, so QQ of a NumPy uint64
+            # held one, and adding QQ(np.int64(1)) promoted it to float64, 2^53 + 1 read as 2^53; audit B1404)
+            n, d = int(n), int(d)
+        return Rational._from_coprime_ints(n, d)
     return x
 
 
@@ -798,6 +803,15 @@ class Rational(_Fraction):
 
         sage: Rational('1/ff', 16), Rational('-0x1f'), Rational((6, -4)), Rational(1, 3)
         (1/255, -31, -3/2, 1)
+
+    Python's math.floor and math.ceil of a rational are its exact floor and
+    ceiling, as its floor() and ceil() methods are. Known difference from
+    Sage, by ruling (correctness over bug-compatibility, #9814): Sage's go
+    through float(q), so for q = 2^53 + 1 it gives 2^53 for both::
+
+        sage: import math; q = QQ(2^53 + 1)
+        sage: math.floor(q) == math.ceil(q) == q.floor() == 2^53 + 1
+        True
     """
 
     __slots__ = ()
@@ -822,6 +836,13 @@ class Rational(_Fraction):
             return _simplest_rational(x, "Rational of a real number", literal=True)
         if isinstance(x, (tuple, list, complex)):
             raise TypeError("unable to convert %r to a rational" % (x,))
+        if not isinstance(x, (int, _Fraction)):
+            import numbers
+            if isinstance(x, numbers.Rational):
+                # (plain ints: Python's fractions keep a numbers.Rational's own numerator, so QQ of a NumPy
+                # uint64 held one, and adding QQ(np.int64(1)) promoted it to float64, 2^53 + 1 read as 2^53;
+                # audit B1404)
+                return _Fraction.__new__(cls, int(x.numerator), int(x.denominator))
         return _Fraction.__new__(cls, x)
 
     def __repr__(self):
