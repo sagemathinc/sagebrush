@@ -31,8 +31,9 @@ import { fetchMoving, fetchMovingRetried } from "../stall-fetch.js";
 
 // A package set's index or chunk (pkgset/<sha256>.json, pkg/<sha256>.json). While a service worker controls the page,
 // web/sw.js fetches these itself and answers any failure with 504, a redirect too, so the page can't tell a redirect
-// from a dropped connection: those get the one try they had before the retry (#5437 review); every other URL, and these
-// without a service worker, are tried again for a passing failure (web/stall-fetch.js fetchMovingRetried).
+// from a dropped connection: those get the one try they had before the retry (#5437 review), and web/sw.js tries a 5xx
+// or 429 for them again itself (pkgFetchRetried, #5847); every other URL, and these without a service worker, are tried
+// again for a passing failure (web/stall-fetch.js fetchMovingRetried).
 const SW_PACKAGE = /\/(?:pkg|pkgset)\/[0-9a-f]{64}\.json$/;
 /** Whether the page's fetch of `raw` for the runner is tried again; `controlled`: a service worker controls the page. */
 export const retriedFetch = (raw, controlled) => !(controlled && SW_PACKAGE.test(new URL(raw).pathname));

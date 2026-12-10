@@ -376,9 +376,32 @@ async function pkgReconcile(cache) {
   if (del.length) await ledgerTx((s, rows) => { for (const r of rows) if (r.state === "deleting") s.delete(r.digest); });
 }
 
+// A package file's fetch tried again for a passing failure, as web/stall-fetch.js fetchMovingRetried does for the
+// files this script doesn't answer (#5847): while a service worker controls the page, the page tries these once
+// (web/notebook/runner-worker.js retriedFetch), since it is answered 504 for a redirect too.  So this is where an answer
+// of 5xx or 429 gets its two more tries, after 250 ms and 1 s (web/stall-fetch.js RETRY_DELAYS_MS).  Never a fetch that
+// threw with no answer: with redirect: "error" a refused redirect throws as a dropped connection does, and a redirect
+// is neither followed nor asked again; never another status (a 404 is the same next time).
+const PKG_RETRY_DELAYS_MS = [250, 1000];
+async function pkgFetchRetried(url, r) {
+  for (let i = 0; ; i++) {
+    try {
+      return await pkgFetch(url, r);
+    } catch (e) {
+      const status = e?.status;
+      if (i >= PKG_RETRY_DELAYS_MS.length || typeof status !== "number" || !(status >= 500 || status === 429)) throw e;
+      await new Promise((res) => setTimeout(res, PKG_RETRY_DELAYS_MS[i]));
+    }
+  }
+}
+
 async function pkgFetch(url, r) {
   const res = await fetch(url.href, { redirect: "error", credentials: r.credentials, referrerPolicy: r.referrerPolicy, cache: "no-store" });
-  if (res.status !== 200 || res.type !== "basic") throw new Error("HTTP " + res.status);
+  if (res.status !== 200 || res.type !== "basic") {
+    // (its body not read: let go of it, and of a rejection from a body that broke off)
+    res.body?.cancel().catch(() => {});
+    throw Object.assign(new Error("HTTP " + res.status), { status: res.type === "basic" ? res.status : undefined });
+  }
   const len = Number(res.headers.get("content-length") ?? 0);
   if (len > PKG_MAX_BODY) throw new Error("too large");
   const reader = res.body.getReader();
@@ -417,7 +440,7 @@ async function pkgResponse(url, digest, ev) {
   }
   let b;
   try {
-    b = await pkgFetch(url, ev.request);
+    b = await pkgFetchRetried(url, ev.request);
   } catch {
     // (offline, or not there: no stand-in is ever served)
     return new Response(null, { status: 504 });

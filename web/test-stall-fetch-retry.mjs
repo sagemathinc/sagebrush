@@ -116,7 +116,7 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
   const pkg = "https://h.example/pkg/" + "a".repeat(64) + ".json", set = "https://h.example/pkgset/" + "b".repeat(64) + ".json";
   const lib = "https://h.example/lib/sage.src.0123456789abcdef.json";
   ok(!retriedFetch(pkg, true) && !retriedFetch(set, true) && retriedFetch(pkg, false) && retriedFetch(set, false) && retriedFetch(lib, true) && retriedFetch(lib, false),
-    "retriedFetch: pkg/ and pkgset/ once under a service worker; tried again otherwise");
+    "retriedFetch: pkg/ and pkgset/ once by the page under a service worker (which tries them again itself); tried again otherwise");
   ok(retriedFetch("https://h.example/pkg/" + "a".repeat(63) + ".json", true) && retriedFetch("https://h.example/pkg/x.json", true) && retriedFetch("https://h.example/pkg/" + "a".repeat(64) + ".json?x", true) === false, "…only an exact pkg/<sha256>.json is the service worker's");
 }
 {
@@ -132,6 +132,41 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
   const uncontrolled = swControlled();
   if (had) Object.defineProperty(globalThis, "navigator", had); else delete globalThis.navigator;
   ok(sandboxed === false && controlled === true && uncontrolled === false, "swControlled: a SecurityError reading navigator.serviceWorker is not controlled; a controller is; none is not");
+}
+{
+  // (4, #5847) the service worker's own fetch of a package file (web/sw.js pkgFetchRetried, run here from its source with
+  // fetch and setTimeout stood in for): a 5xx or 429 is tried again, after 250 ms and 1 s, as fetchMovingRetried does;
+  // a fetch that threw (a refused redirect, a dropped connection) and any other status get one request
+  const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
+  const from = sw.indexOf("const PKG_RETRY_DELAYS_MS"), to = sw.indexOf("async function pkgResponse(");
+  const make = new Function("fetch", "setTimeout", "PKG_MAX_BODY", sw.slice(from, to) + "\nreturn { pkgFetchRetried, PKG_RETRY_DELAYS_MS };");
+  const url = new URL("https://h.example/pkg/" + "c".repeat(64) + ".json");
+  const swRun = async (answers) => {
+    let calls = 0, cancels = 0;
+    const slept = [], inits = [];
+    const f = async (href, init) => {
+      inits.push(init);
+      const a = answers[calls++];
+      if (a === "drop") throw new TypeError("Failed to fetch");
+      const body = new Response(typeof a === "number" ? "" : BYTES).body;
+      const cancel = body.cancel.bind(body);
+      body.cancel = (...x) => { cancels++; return cancel(...x); };
+      return { status: typeof a === "number" ? a : 200, type: a === "opaque" ? "opaque" : "basic", headers: new Headers(), body };
+    };
+    const { pkgFetchRetried, PKG_RETRY_DELAYS_MS } = make(f, (fn, ms) => { slept.push(ms); fn(); }, 8 << 20);
+    try { return { value: new Uint8Array(await pkgFetchRetried(url, { credentials: "same-origin", referrerPolicy: "" })), calls, slept, inits, cancels, delays: PKG_RETRY_DELAYS_MS }; }
+    catch (e) { return { error: e, calls, slept, inits, cancels }; }
+  };
+  { const r = await swRun([]); ok(same(r.value) && r.calls === 1 && r.slept.length === 0 && JSON.stringify(r.delays) === JSON.stringify(RETRY_DELAYS_MS), "sw.js pkgFetchRetried: an answer at once, one request; its delays are web/stall-fetch.js's"); }
+  { const r = await swRun([503]); ok(same(r.value) && r.calls === 2 && JSON.stringify(r.slept) === "[250]" && r.cancels === 1, "sw.js pkgFetchRetried: a 503, then the bytes: the bytes, after 250 ms (the 503's body let go)"); }
+  { const r = await swRun([502, 429]); ok(same(r.value) && r.calls === 3 && JSON.stringify(r.slept) === "[250,1000]", "sw.js pkgFetchRetried: a 502, a 429, then the bytes: the bytes, after 250 ms and 1 s"); }
+  { const r = await swRun([500, 503, 504]); ok(r.error?.status === 504 && r.calls === 3 && r.slept.length === 2, "sw.js pkgFetchRetried: three 5xx: the last one, after three requests"); }
+  { const r = await swRun(["drop"]); ok(r.error instanceof TypeError && r.calls === 1 && r.slept.length === 0, "sw.js pkgFetchRetried: a fetch that threw (a refused redirect, a dropped connection): one request"); }
+  { const r = await swRun([404]); ok(r.error?.status === 404 && r.calls === 1 && r.slept.length === 0, "sw.js pkgFetchRetried: a 404: one request"); }
+  { const r = await swRun([503, "drop"]); ok(r.error instanceof TypeError && r.calls === 2, "sw.js pkgFetchRetried: a 503, then a fetch that threw: no third request"); }
+  { const r = await swRun(["opaque"]); ok(r.error && r.error.status === undefined && r.calls === 1, "sw.js pkgFetchRetried: an answer not the origin's own (not basic): one request"); }
+  { const r = await swRun([503]); ok(r.inits.length === 2 && r.inits.every((i) => i.redirect === "error" && i.cache === "no-store"), "sw.js pkgFetchRetried: every try refuses a redirect and skips the HTTP cache"); }
+  ok(/b = await pkgFetchRetried\(url, ev\.request\);/.test(sw) && !/await pkgFetch\(url, ev\.request\)/.test(sw), "sw.js pkgResponse fetches a package file through pkgFetchRetried");
 }
 // (the page's fetch for the runner goes through it, with its options as before, and its fetches end with the runner)
 {
