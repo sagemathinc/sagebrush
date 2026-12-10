@@ -3950,4 +3950,10 @@ test("model.frame() keeps a Date variable as a Date column", () => {
      "  y          x\n1 1 1970-01-01\n2 2       <NA>\n3 5 1970-01-03\n[1] \"1970-01-03\"\n" +
      "  y          x\n1 1 1970-01-01\n" +
      "  y          x z\n1 1 1970-01-01 1\n2 2       <NA> 2\n3 5 1970-01-03 3\n");
+  // (a named Date column keeps its names and class through row selection and data.frame(), R 4.5.3)
+  ok("x <- as.Date(c(a = 0L, b = 1L, c = 2L)); y <- 1:3; m <- model.frame(y ~ x); names(m$x); names(m[2, 2]); " +
+     "names(m[2, ]$x); names(head(m, 2)$x); names(tail(m, 2)$x); names(data.frame(m)$x); class(m[2, 2]); " +
+     "class(head(m, 2)$x); class(data.frame(m)$x)",
+     '[1] "a" "b" "c"\n[1] "b"\n[1] "b"\n[1] "a" "b"\n[1] "b" "c"\n[1] "a" "b" "c"\n' +
+     '[1] "Date"\n[1] "Date"\n[1] "Date"\n');
 });
