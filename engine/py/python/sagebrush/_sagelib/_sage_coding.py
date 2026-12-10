@@ -1566,8 +1566,8 @@ class BCHCode(AbstractLinearCode):
             self._length, self._dimension, _field_name(self._base_field), self._designed_distance)
 
     def __eq__(self, other):
-        """Sage's BCH equality: the same base field, length, offset, jump size and primitive root (the
-        designed distance is not compared; a LinearCode of the same span is not equal to it).
+        """Sage's BCH equality: the same length, offset, jump size and primitive root (neither the base
+        field nor the designed distance is compared; a LinearCode of the same span is not equal to it).
 
         EXAMPLES::
 
@@ -1582,7 +1582,7 @@ class BCHCode(AbstractLinearCode):
             same_root = self._root == other._root
         except Exception:
             same_root = False
-        return (self._base_field == other._base_field and self._length == other._length and self._offset == other._offset
+        return (self._length == other._length and self._offset == other._offset
                 and self._jump_size == other._jump_size and bool(same_root))
 
     def __ne__(self, other):
