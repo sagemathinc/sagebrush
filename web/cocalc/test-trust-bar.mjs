@@ -63,7 +63,7 @@ const store = (calls, { unsynced = false, pushFails = null, dirtyAfterClear = fa
   const bar = trustBar({ session: s, root, doc, path: "hw/lab1.ipynb" });
   const [text, open] = bar.el.children;
   ok(text.textContent.includes("project Lab <b>1</b> · signed in as Ada & Co."), "the project's title and the account's name are text (set with textContent; innerHTML would have thrown)");
-  ok(open.tag === "a" && open.href === "https://cocalc.ai/projects/p/files/hw/lab1.ipynb" && open.rel === "noopener noreferrer" && open.textContent === "Open in CoCalc", "Open in CoCalc: the open file in CoCalc, no opener, no referrer");
+  ok(open.tag === "a" && open.href === "https://cocalc.ai/projects/p/files/hw/lab1.ipynb" && open.target === "_blank" && open.rel === "noopener noreferrer" && open.textContent === "Open in CoCalc", "Open in CoCalc: the open file in CoCalc, in a new tab (never navigating this one away), no opener, no referrer");
   ok(bar.el.attrs.role === "region" && root.children[0] === bar.el, "the bar is a labelled region in its root");
   ok(byText(bar.el, "Reconnect").hidden && all(bar.el).find((e) => e.className === "sb-trust-lapse").hidden, "no lapse: no lapse text, no Reconnect");
 }
