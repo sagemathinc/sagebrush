@@ -17,9 +17,11 @@ object in CPython too (`math.nan`, `np.nan`, a NaN stored in a variable), and th
 | `[float("nan")] == [float("nan")]` | `False` | `True` |
 | `len({float("nan"), float("nan")})` | `2` | `1` |
 | `hash(float("nan"))` | the object's identity hash | `0` |
+| `d = {float("nan"): 1, float("nan"): 2}; len(d), d.get(float("nan"))` | `2`, `None` | `1`, `2` |
 
 Ruling: November 29, 2026 (boxing NaNs, so that each has its own identity, stays a possible later project if a real
-workload needs it).  Pinned by `test/python-deviations.test.ts`.
+workload needs it); the dict-key row added December 10, 2026 (audit B1430), with a backlog item for the runtime
+value model.  Pinned by `test/python-deviations.test.ts`.
 
 ## A lone surrogate is never joined into a pair
 
@@ -81,3 +83,32 @@ size, Stop interrupting it.  A limit set with `sys.set_int_max_str_digits(n)` is
 | `int('1' * 4301)` | `ValueError` | the int |
 
 Pinned by `test/python-deviations.test.ts`.
+
+## A dict changed in place while it is iterated
+
+Changing a dict while iterating over it, without changing its size (one key deleted and another added), is
+implementation-defined: the language reference says it "may raise RuntimeError or fail to iterate over all entries".
+CPython's result follows its index table (a compaction can skip a key); Sagebrush's follows insertion order and may
+raise `RuntimeError("dictionary keys changed during iteration")` instead.  Either way the iteration ends, never
+yields a key twice and raises nothing but `RuntimeError`; a change of size raises CPython's `RuntimeError`.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `d = dict.fromkeys(range(5)); it = iter(d); next(it); del d[0]; d[5] = 0; list(it)` | `[2, 3, 4, 5]` | `RuntimeError` |
+| `d = {0: 0}; i = reversed(d.items()); d.popitem(); d[1] = 1; list(i)` | `[(1, 1)]` | `[]` |
+
+Ruling: December 10, 2026 (audit B1430).  Pinned by `test/python-deviations.test.ts` and
+`test/dict_audit_cases.py`.
+
+## Attribute names that look like integers come first in an instance dict
+
+An instance's attributes are a JavaScript object's properties, and JavaScript lists integer-like property names
+(`'0'`, `'2'`) first, in ascending order, before the others in insertion order.  Such names can only be made through
+`vars()`, `setattr()` or `__dict__`, and only their order differs; an order record would cost every attribute
+store.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `v = vars(c); v['2'] = 2; v['1'] = 1; v['b'] = 3; list(v)` | `['2', '1', 'b']` | `['1', '2', 'b']` |
+
+Ruling: December 10, 2026 (audit B1430).  Pinned by `test/python-deviations.test.ts`.

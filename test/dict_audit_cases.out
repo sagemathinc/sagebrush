@@ -17,3 +17,14 @@ popitem second hash (1, 0, ['hash'])
 bytes % b'bytes'
 bytes % miss KeyError b'x'
 bytearray % bytearray(b'v')
+same size keys first (True, True, True)
+same size keys last (True, True, True)
+same size items first (True, True, True)
+same size items last (True, True, True)
+same size keys view first (True, True, True)
+same size keys view last (True, True, True)
+same size reversed first (True, True, True)
+same size reversed last (True, True, True)
+same size reversed items first (True, True, True)
+same size reversed items last (True, True, True)
+size change dictionary changed size during iteration dictionary changed size during iteration dictionary changed size during iteration dictionary changed size during iteration

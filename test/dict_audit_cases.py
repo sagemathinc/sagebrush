@@ -94,3 +94,41 @@ show("% plain miss", lambda: "%(x)s" % {})
 show("bytes %", lambda: b"%(x)s" % {b"x": b"bytes", "x": b"text"})
 show("bytes % miss", lambda: b"%(x)s" % {"x": b"text"})
 show("bytearray %", lambda: bytearray(b"%(k)s") % {b"k": b"v"})
+
+
+# A same-size mutation during iteration is implementation-defined (the language reference: it "may raise
+# RuntimeError or fail to iterate over all entries"); here it ends, never yields a key twice, and raises only
+# RuntimeError. A size change raises RuntimeError, as CPython's.
+def same_size(view, step):
+    d = {k: k for k in range(6)}
+    seen, err = [], None
+    try:
+        for n, x in enumerate(view(d)):
+            if n > 1000:
+                break
+            seen.append(x if not isinstance(x, tuple) else x[0])
+            k = step(d, n)
+            del d[k]
+            d[100 + n] = n
+    except RuntimeError as e:
+        err = "RuntimeError"
+    return len(seen) <= 1000, len(seen) == len(set(seen)), err in (None, "RuntimeError")
+
+
+for vname, view in [("keys", lambda d: d), ("items", lambda d: d.items()), ("keys view", lambda d: d.keys()),
+                    ("reversed", lambda d: reversed(d)), ("reversed items", lambda d: reversed(d.items()))]:
+    for sname, step in [("first", lambda d, n: next(iter(d))), ("last", lambda d, n: next(reversed(d)))]:
+        print("same size", vname, sname, same_size(view, step))
+
+
+def size_change(f):
+    d = {1: 1, 2: 2}
+    try:
+        for n, _ in enumerate(f(d)):
+            d[n + 10] = 0
+    except RuntimeError as e:
+        return str(e)
+
+
+print("size change", size_change(lambda d: d), size_change(lambda d: d.items()), size_change(lambda d: d.values()),
+      size_change(lambda d: reversed(d)))
