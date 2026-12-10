@@ -788,3 +788,25 @@ test("who and whos -file list a MAT-file's variables, not the workspace's; prope
     "1.0000 + 1.0000i   0.5000 - 0.5000i", "single", "8     1", "{'alpha'}", "1", "0   1",
   ], out.join("\n"));
 });
+
+test("cumprod 'omitnan' skips a complex NaN; histcounts edges near realmax and integer bins by round; unique orders complex as sort does; sum(sparse([])) (audit B1850)", () => {
+  const out = lines(run([
+    // (an omitted complex NaN multiplied the running product by 1+0i, Inf*0 turning the imaginary part NaN)
+    "x = cumprod(complex([Inf NaN], [1 1]), 'omitnan'); disp([real(x); imag(x)])",
+    // (BinLimits with NumBins: (hi - lo)*k overflowed to Inf near realmax)
+    "h = 2^1023; [N, E, B] = histcounts(h, 'BinLimits', [0 h], 'NumBins', 4); disp(N), disp(E/h), disp(B)",
+    // ('integers': the bins are round() of the data, floor(x + 0.5) put 0.5 - 2^-54 with 1)
+    "[N, E, B] = histcounts(0.5 - 2^-54, 'BinMethod', 'integers'); disp(N), disp(E), disp(B)",
+    // (unique's complex order took atan2's -pi for -1-0i, putting it before 1i; sort puts it at pi)
+    "[C, ia, ic] = unique(complex([-1 0], [-0.0 1])); disp(C), disp([ia ic])",
+    // (sum of a 0-by-0 sparse is the 1-by-1 0, as sum([]) is)
+    "z = sum(sparse([])); disp([size(z) full(z) issparse(z)])",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "Inf   Inf", "1     1",
+    "0     0     0     1", "0    0.2500    0.5000    0.7500    1.0000", "4",
+    "1", "-0.5000    0.5000", "1",
+    "0.0000 + 1.0000i  -1.0000 + 0.0000i", "2     2", "1     1",
+    "1     1     0     1",
+  ], out.join("\n"));
+});

@@ -1518,7 +1518,11 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
     if limits is not None:
         a, b = limits
         if nbins is not None:
-            return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
+            if math.isfinite((b - a) * nbins):
+                return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
+            # ((b - a) * i overflows near realmax: the edges as weighted means of the limits,
+            # which stay finite, histcounts(2^1023, 'BinLimits', [0 2^1023], 'NumBins', 4))
+            return [a * (1 - i / nbins) + b * (i / nbins) for i in range(nbins)] + [b]
         if width is not None and width > 0:
             k = (b - a) / width
             if abs(k - round(k)) < 1e-9 * max(1.0, abs(k)) and round(k) >= 1:
@@ -3271,7 +3275,9 @@ def _hc_args(args, name="histcounts"):
         if not data:
             raise _m._err("%s: automatic bin edges are not supported for empty data; pass explicit edges." % name)
         lo, hi = min(data), max(data)
-        first, last = math.floor(lo + 0.5), math.floor(hi + 0.5)
+        # (the integers are MATLAB's round of the data, half away from zero: floor(x + 0.5)
+        # would put 0.5 - 2^-54 with 1, the addition rounding up)
+        first, last = _m._round_away(lo), _m._round_away(hi)
         if last - first + 1 > 65536:
             raise _m._err("%s: 'BinMethod', 'integers' over more than 65536 integers is not supported; pass explicit edges." % name)
         edges = [first - 0.5 + i for i in range(int(last - first) + 2)]
