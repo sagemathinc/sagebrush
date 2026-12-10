@@ -118,9 +118,11 @@ print("restored", dict(mpl.rcParams) == before)
 print("kept with its plot", 'fill="#E5E5E5"' in fig._repr_svg_())
 t("bad values", lambda: [mpl.rcParams.__setitem__(k, v) for k, v in [("axes.facecolor", "nosuchcolor")]])
 for k, v in [("lines.linewidth", "abc"), ("axes.grid", "maybe"), ("grid.linestyle", "wiggly"), ("axes.axisbelow", "x"),
-             ("axes.prop_cycle", ["r"]), ("axes.prop_cycle", mpl.cycler(color=["C1"]))]:
+             ("axes.prop_cycle", ["r"]), ("axes.prop_cycle", mpl.cycler(color=["C1"])), ("font.family", 5),
+             ("font.serif", ["a", 1.5]), ("font.monospace", {"a"})]:
     t("bad %s" % k, lambda: mpl.rcParams.__setitem__(k, v))
-for k, v in [("axes.grid", "yes"), ("grid.linewidth", "1.5"), ("figure.figsize", "3,2"), ("axes.prop_cycle", "cycler('color', ['r', 'g'])")]:
+for k, v in [("axes.grid", "yes"), ("grid.linewidth", "1.5"), ("figure.figsize", "3,2"), ("axes.prop_cycle", "cycler('color', ['r', 'g'])"),
+             ("font.family", "monospace"), ("font.sans-serif", " a , b ,, "), ("font.cursive", ("x", "")), ("font.fantasy", "")]:
     t("ok %s" % k, lambda: (mpl.rcParams.__setitem__(k, v), mpl.rcParams[k])[1])
 `);
   const lines = out.trim().split("\n");
@@ -142,10 +144,17 @@ for k, v in [("axes.grid", "yes"), ("grid.linewidth", "1.5"), ("figure.figsize",
     "bad axes.axisbelow ValueError Key axes.axisbelow: 'x' cannot be interpreted as True, False, or \"line\"",
     "bad axes.prop_cycle ValueError Key axes.prop_cycle: Object is not a string or Cycler instance: ['r']",
     "bad axes.prop_cycle ValueError Key axes.prop_cycle: Cannot put cycle reference ('C1') in prop_cycler",
+    "bad font.family ValueError Key font.family: Expected str or other non-set iterable, but got 5",
+    "bad font.serif ValueError Key font.serif: Could not convert 1.5 to str",
+    "bad font.monospace ValueError Key font.monospace: Expected str or other non-set iterable, but got {'a'}",
     "ok axes.grid True []",
     "ok grid.linewidth 1.5 []",
     "ok figure.figsize [3.0, 2.0] []",
     "ok axes.prop_cycle cycler('color', ['r', 'g']) []",
+    "ok font.family ['monospace'] []",
+    "ok font.sans-serif ['a', 'b'] []",
+    "ok font.cursive ['x'] []",
+    "ok font.fantasy [] []",
   ]);
 });
 

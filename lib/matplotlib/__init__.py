@@ -210,6 +210,23 @@ def _v_bool(key, v):
     return b
 
 
+def _v_stringlist(key, v):
+    """A list of names as matplotlib's validate_stringlist reads it (font.family and the font lists): a string's
+    comma-separated fields, stripped, the empty ones dropped; or any other iterable but a set, its empty strings
+    dropped and every other item a string"""
+    if isinstance(v, str):
+        return [f.strip() for f in _fields(v) if f.strip()]
+    if isinstance(v, (set, frozenset)) or not hasattr(v, "__iter__"):
+        _bad(key, "Expected str or other non-set iterable, but got %r" % (v,))
+    out = []
+    for x in v:
+        if not isinstance(x, str):
+            _bad(key, "Could not convert %r to str" % (x,))
+        if x:
+            out.append(str(x))
+    return out
+
+
 def _v_axisbelow(key, v):
     if isinstance(v, str) and v.lower() == "line":
         return "line"
@@ -382,12 +399,16 @@ _VALIDATE = {
     "axes.linewidth": _v_float, "lines.linewidth": _v_float, "grid.linewidth": _v_float, "grid.alpha": _v_float,
     "axes.grid": _v_bool, "axes.axisbelow": _v_axisbelow, "grid.linestyle": _v_linestyle,
     "axes.prop_cycle": _v_cycle, "figure.figsize": _v_figsize, "axes.titlelocation": _v_titleloc,
+    "font.family": _v_stringlist, "font.serif": _v_stringlist, "font.sans-serif": _v_stringlist,
+    "font.monospace": _v_stringlist, "font.cursive": _v_stringlist, "font.fantasy": _v_stringlist,
 }
 
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
-# (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
-_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
+# (axes.titlelocation and the font families are validated but not drawn: a title is drawn centered, text in the
+# page's font, and a style that sets them says so)
+_FONT_LISTS = ("font.family", "font.serif", "font.sans-serif", "font.monospace", "font.cursive", "font.fantasy")
+_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"} - frozenset(_FONT_LISTS)) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
 }

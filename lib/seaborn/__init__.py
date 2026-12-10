@@ -51,7 +51,8 @@ def set_theme(context="notebook", style="darkgrid", palette="deep", font="sans-s
               rc=None):
     # (seaborn's order: the context, the style, the palette, then the overrides)
     set_context(context, font_scale)
-    set_style(style)
+    # (font is the style's font.family, as seaborn's set_style(style, rc={"font.family": font}))
+    set_style(style, rc={"font.family": font})
     if palette is not None:
         set_palette(palette)
     if rc:

@@ -29,3 +29,10 @@ style rc pink
 theme rc no style pink 30.0
 style rc filtered pink True
 style rc no style pink
+theme font ['monospace']
+theme font white ['serif']
+theme font no style ['cursive']
+theme font rc ['fantasy']
+set font list ['DejaVu Sans Mono', 'monospace']
+style font rc ['serif']
+theme font default ['sans-serif']
