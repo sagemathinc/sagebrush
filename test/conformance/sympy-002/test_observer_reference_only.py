@@ -5,10 +5,12 @@ needs neither SymPy nor a target build. It checks that the preflight passes on
 read-only fixtures without writing them (bytes and mtimes unchanged, which also
 holds when run as root), that the in-memory integrity controls still reject each
 altered fixture, and that a really altered fixture still fails before the reference
-runs. Each check runs with normal and optimized Python.
+runs. Each check runs with normal and optimized Python, in temporary directories
+whose paths contain a space, copied from a read-only copy of the fixtures.
 """
 import json
 import os
+import shlex
 from pathlib import Path
 import shutil
 import stat
@@ -16,7 +18,7 @@ import subprocess
 import sys
 import tempfile
 
-source = Path(__file__).resolve().parent
+here = Path(__file__).resolve().parent
 FIXTURES = ['cases.json', 'record.py', 'golden.json', 'KNOWN.json', 'provenance.json']
 
 
@@ -25,15 +27,28 @@ def check(condition, message):
         raise AssertionError(message)
 
 
+def read_only_source(root):
+    # The checked-out fixtures may be read-only; the copies below must not depend on their modes.
+    source = root / 'read-only source'
+    shutil.copytree(here, source, ignore=shutil.ignore_patterns('__pycache__', 'test_*.py'))
+    for path in source.iterdir():
+        path.chmod(0o444)
+    source.chmod(0o555)
+    return source
+
+
 def layout(root):
     fixture = root / 'r' / 'test' / 'conformance' / 'sympy-002'
     fixture.parent.mkdir(parents=True)
-    shutil.copytree(source, fixture, ignore=shutil.ignore_patterns('__pycache__', 'test_*.py'))
+    shutil.copytree(source, fixture)
+    fixture.chmod(0o755)
+    for path in fixture.iterdir():
+        path.chmod(0o644)
     evidence = root / 'evidence'
     evidence.mkdir()
     marker = root / 'reference-ran'
     python = root / 'reference-python'
-    python.write_text('#!/bin/sh\n: > ' + str(marker) + '\ncat ' + str(fixture / 'golden.json') + '\n')
+    python.write_text('#!/bin/sh\n: > ' + shlex.quote(str(marker)) + '\ncat ' + shlex.quote(str(fixture / 'golden.json')) + '\n')
     python.chmod(0o755)
     return fixture, evidence, python, marker
 
@@ -45,7 +60,7 @@ def controls(fixture, evidence, python, flags):
 
 
 def read_only_fixtures_pass(flags):
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(prefix='sympy 002 ') as tmp:
         fixture, evidence, python, marker = layout(Path(tmp))
         before = {}
         for name in FIXTURES:
@@ -74,7 +89,7 @@ def read_only_fixtures_pass(flags):
 
 
 def altered_fixture_fails(flags, name):
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(prefix='sympy 002 ') as tmp:
         fixture, evidence, python, marker = layout(Path(tmp))
         path = fixture / name
         path.write_bytes(path.read_bytes() + b'\n')
@@ -84,8 +99,13 @@ def altered_fixture_fails(flags, name):
         check(not marker.exists(), 'reference ran despite an altered fixture: ' + name)
 
 
-for flags in [[], ['-O'], ['-OO']]:
-    read_only_fixtures_pass(flags)
-    for name in ['cases.json', 'record.py', 'golden.json']:
-        altered_fixture_fails(flags, name)
+with tempfile.TemporaryDirectory(prefix='sympy 002 source ') as staging:
+    source = read_only_source(Path(staging))
+    try:
+        for flags in [[], ['-O'], ['-OO']]:
+            read_only_fixtures_pass(flags)
+            for name in ['cases.json', 'record.py', 'golden.json']:
+                altered_fixture_fails(flags, name)
+    finally:
+        source.chmod(0o755)
 print('sympy-002 reference-only preflight: ok')
