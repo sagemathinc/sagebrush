@@ -13,6 +13,27 @@ import { execFileSync } from "node:child_process";
 // refused with that reason, not reported as a digest mismatch.
 export const NO_AVX512 = "X86_V4 AVX512_ICL AVX512_SPR";
 const env = { ...process.env, NPY_DISABLE_CPU_FEATURES: NO_AVX512 };
+// Python's default warning format prints, under each warning's "file:line: Category: message", the
+// source line that warned: under the oracle, a line of NumPy's implementation, echoed into the test
+// log (#4228). QUIET_WARNINGS keeps the location, category and message (the stock format, given an
+// empty line) and drops that source line, for warnings from Python and from C (NumPy's ufuncs) alike.
+export const QUIET_WARNINGS =
+  "import warnings\n" +
+  "_formatwarning = warnings.formatwarning\n" +
+  "warnings.formatwarning = lambda message, category, filename, lineno, line=None: _formatwarning(message, category, filename, lineno, '')\n";
+// python3's arguments that run `script` as `python3 script` does (__main__, sys.argv, the script's
+// directory first on sys.path unless -P, its exit status), with QUIET_WARNINGS first.
+export function oracleArgs(script: string): string[] {
+  return [
+    "-c",
+    QUIET_WARNINGS +
+      "import os, runpy, sys\n" +
+      "sys.argv = sys.argv[1:]\n" +
+      "if not sys.flags.safe_path: sys.path[0] = os.path.dirname(os.path.realpath(sys.argv[0]))\n" +
+      "runpy.run_path(sys.argv[0], run_name='__main__')\n",
+    script,
+  ];
+}
 let checked = false;
 export function numpyOracle(script: string): string[] {
   if (!checked) {
@@ -20,7 +41,8 @@ export function numpyOracle(script: string): string[] {
       "python3",
       [
         "-c",
-        "import math, numpy as np\n" +
+        QUIET_WARNINGS +
+          "import math, numpy as np\n" +
           "from numpy._core._multiarray_umath import __cpu_features__ as f\n" +
           "v = np.linspace(-700.0, 700.0, 20001) * 1.0000001\n" +
           "w = np.exp(np.linspace(-740.0, 700.0, 20001))\n" +
@@ -39,5 +61,5 @@ export function numpyOracle(script: string): string[] {
       );
     checked = true;
   }
-  return execFileSync("python3", [script], { encoding: "utf8", env }).split("\n");
+  return execFileSync("python3", oracleArgs(script), { encoding: "utf8", env }).split("\n");
 }
