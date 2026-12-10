@@ -1468,19 +1468,91 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
 }
 
 // The spans of `name` as a whole word in a line, outside strings and comments
-// and not as an attribute (`.name`).
+// and not as an attribute (`.name`); in an f-string's (or t-string's)
+// replacement fields too, which are code (`f"{x!r:>{w}}"`, `{{` and `}}`
+// being text, and PEP 701's nested quotes, `f"{d["k"]}"`), #5499.
 function wordSpans(line: string, name: string): [number, number][] {
   const out: [number, number][] = [];
-  // (names of any script)
-  const re = /(#.*)|((?:\b[rRbBuUfF]{1,2})?(?:"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?))|([\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*)/gu;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(line))) {
-    if (m[3] !== name || line[m.index - 1] === ".") continue;
-    // (not a keyword argument: f(name=...))
-    if (/[(,]\s*$/.test(line.slice(0, m.index)) && /^\s*=(?!=)/.test(line.slice(m.index + name.length))) continue;
-    out.push([m.index, m.index + name.length]);
-  }
+  scanCode(line, 0, name, out, false);
   return out;
+}
+
+// (names of any script)
+const WORD = /[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*/uy, NUMBER = /\d[\w.]*/y;
+
+// wordSpans' scan of code from `i`: to the line's end, or (`field`) to the end
+// of an f-string field's expression (a `}`, `:` or `!` outside brackets),
+// returning where it stopped.
+function scanCode(line: string, i: number, name: string, out: [number, number][], field: boolean): number {
+  let depth = 0;
+  while (i < line.length) {
+    const c = line[i];
+    if (c === "#") return line.length;
+    if (c === "'" || c === '"') {
+      i = scanString(line, i, "", name, out);
+      continue;
+    }
+    WORD.lastIndex = i;
+    const w = WORD.exec(line);
+    if (w) {
+      const end = i + w[0].length;
+      // (a string's prefix: r, u, b, f, t and their pairs, in either case)
+      if ((line[end] === "'" || line[end] === '"') && /^(?:[rR]?[bBfFtT]|[bBfFtT][rR]|[rRuU])$/.test(w[0])) {
+        i = scanString(line, end, w[0], name, out);
+        continue;
+      }
+      // (not a keyword argument: f(name=...))
+      if (w[0] === name && line[i - 1] !== "." && !(/[(,]\s*$/.test(line.slice(0, i)) && /^\s*=(?!=)/.test(line.slice(end)))) out.push([i, end]);
+      i = end;
+      continue;
+    }
+    // (a number: its digits and letters, `0x1f`, `1e5`, `2j`, are not names)
+    NUMBER.lastIndex = i;
+    if (NUMBER.test(line)) {
+      i = NUMBER.lastIndex;
+      continue;
+    }
+    if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) {
+      if (field && depth === 0) return i;
+      depth--;
+    } else if (field && depth === 0 && (c === ":" || (c === "!" && line[i + 1] !== "="))) return i;
+    i++;
+  }
+  return i;
+}
+
+// wordSpans' scan of a string literal whose quote is at `i` (after its
+// prefix): returns the index after it (or the line's end); an f-string's (or
+// t-string's) fields are scanned as code.
+function scanString(line: string, i: number, prefix: string, name: string, out: [number, number][]): number {
+  const q = line.startsWith(line[i].repeat(3), i) ? line[i].repeat(3) : line[i];
+  const raw = /[rR]/.test(prefix), fields = /[fFtT]/.test(prefix);
+  i += q.length;
+  while (i < line.length && !line.startsWith(q, i)) {
+    const c = line[i];
+    if (c === "\\") {
+      // (`\{` in an f-string is a backslash and a field; `\N{...}` one character)
+      if (fields && line[i + 1] === "{") i++;
+      else if (fields && !raw && line.startsWith("N{", i + 1)) i = line.indexOf("}", i) < 0 ? line.length : line.indexOf("}", i) + 1;
+      else i += 2;
+    } else if (fields && (c === "{" || c === "}")) i += line[i + 1] === c ? 2 : c === "{" ? scanField(line, i + 1, q, name, out) - i : 1;
+    else i++;
+  }
+  return Math.min(i + q.length, line.length);
+}
+
+// An f-string field from after its `{`: its expression, a `!r` conversion and a
+// format spec, whose own fields (`{x:>{w}}`) are code; returns the index after
+// its `}` (or where the string's quote or the line ends it).
+function scanField(line: string, i: number, q: string, name: string, out: [number, number][]): number {
+  i = scanCode(line, i, name, out, true);
+  if (line[i] === "!") i += 2;
+  if (line[i] === ":") {
+    i++;
+    while (i < line.length && line[i] !== "}" && !line.startsWith(q, i)) i = line[i] === "{" ? scanField(line, i + 1, q, name, out) : i + 1;
+  }
+  return line[i] === "}" ? i + 1 : i;
 }
 
 /**

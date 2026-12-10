@@ -28,6 +28,27 @@ test("Sage cells are renamed through the preparser", () => {
   assert.equal(renameInCell("x := 1;", "x", "y", { mode: "magma" }), null);
 });
 
+test("Sage cells: names read in f-string fields are renamed as in Python (#5499)", () => {
+  const codes = ["x=1", "x=2", 'print(f"{x}")'];
+  const cells = codes.map((code, i) => { const a = analyzeCell(code, "c", { mode: "sage" }); return { id: `c${i}`, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+  assert.deepEqual(Object.fromEntries(renameRedefinitions(cells, "x", new Set(["x"]), "sage")!), { c1: "x_2=2", c2: 'print(f"{x_2}")' });
+  // (fields with a conversion, a spec and nested fields, `{{` as text, PEP 701's nested quotes, prefixes, triple
+  // quotes, t-strings, \N{...}; a spec's text, a keyword argument and a plain string are not the name)
+  for (const [code, want] of [
+    ['y = f"{x}"', 'y = f"{x2}"'],
+    ['print(f"{x+1}")', 'print(f"{x2+1}")'],
+    ['y = f"{x!r:>{x}}"', 'y = f"{x2!r:>{x2}}"'],
+    ['y = f"{{x}} {x}"', 'y = f"{{x}} {x2}"'],
+    ['print(f"{d["x"], x}")', 'print(f"{d["x"], x2}")'],
+    ["print(f'{x:{x}.{x}}', Rf\"\\{x}\", F'''{x}''')", "print(f'{x2:{x2}.{x2}}', Rf\"\\{x2}\", F'''{x2}''')"],
+    ['print(t"{x}", f"\\N{DIGIT ONE}{x}")', 'print(t"{x2}", f"\\N{DIGIT ONE}{x2}")'],
+    ['print(f"{v:x} {f(x=1)} { {1: x}[1] }", "{x}", 0x1)', 'print(f"{v:x} {f(x=1)} { {1: x2}[1] }", "{x}", 0x1)'],
+  ]) {
+    assert.equal(renameInCell(code, "x", "x2", { mode: "sage" }), want, code);
+    assert.equal(renameInCell(code, "x", "x2", { mode: "python" }), want, code);
+  }
+});
+
 test("a notebook in Jupyter's order: each later definition gets a new name", () => {
   const codes = ["x = 1", "print(x)", "x = x + 1", "print(x)", "x = x * 10", "y = x"];
   const cells = codes.map((code, i) => { const a = analyzeCell(code); return { id: `c${i}`, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
