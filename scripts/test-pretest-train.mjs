@@ -197,6 +197,21 @@ try {
     "a Train-Jobs run is partial, its jobs named, in the line, the JSON and the title; a whole-plan run isn't");
 
   {
+    // (#4470: shadow mode reaches the completed check run through measureTrain, not only trainConclusion)
+    const shadowText = /^Pretest shadow: a measurement only, posted as neutral\./m;
+    const notShadow = !shadowText.test(last[1].output.summary) && !shadowText.test(last2.output.summary) && /^Pretest: success only when/m.test(last[1].output.summary);
+    for (const [id, head, outcome] of [["1", t1, "red"], ["2", t2, "green"]]) {
+      posts.length = 0;
+      const l = await T.measureTrain({ ...a, shadow: true }, vm, { id, head }, opts);
+      const done = posts.filter((p) => p[1].status === "completed");
+      const body = done.at(-1)?.[1];
+      ok(l.outcome === outcome && done.length === 1 && body.conclusion === "neutral" && shadowText.test(body.output.summary) && JSON.parse(body.output.text).outcome === outcome,
+        `in shadow mode a ${outcome} train's completed check run is neutral, with the informational shadow summary`);
+    }
+    ok(notShadow, "out of shadow mode the same trains' summaries are the gating text, never the shadow one");
+  }
+
+  {
     // (ids of every form the branch name allows reach the VMs with a run id of the VMs' own form)
     const forms = ["TrainA", "train.a", "train_a", "x".repeat(30), "Z9-p12"];
     for (const id of forms) {
