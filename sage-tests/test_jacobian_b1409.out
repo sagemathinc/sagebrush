@@ -1,0 +1,26 @@
+callable [(y, x) |--> x]
+callable at (2, 3) [3]
+callable, both [(y, x) |--> x (y, x) |--> y]
+callables [(y, x) |--> x]
+[(y, x) |--> 1]
+callable and expression [(y, x) |--> y]
+[(y, x) |--> 1]
+vector callable [(x, y) |--> y]
+[(x, y) |--> 1]
+one variable [x]
+callable, one variable [(y, x) |--> y]
+tuple of variables [1 0]
+string [1]
+number [0]
+vector [y]
+[1]
+polynomial [1]
+polynomials [  1]
+[2*x]
+not a generator ValueError cannot differentiate with respect to x^2
+multivariate [1 0]
+[0 1]
+no functions ((0, 0), Integer Ring)
+no variables ((1, 0), Integer Ring)
+neither (0, 0)
+two, no variables (2, 0)
