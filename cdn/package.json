@@ -1,6 +1,6 @@
 {
   "name": "sagebrush-web",
-  "version": "0.10.8",
+  "version": "0.10.9",
   "description": "Sagebrush engines (Rust -> WebAssembly, single-file ES modules) and CPython's parser in TypeScript, for browsers and chat artifacts",
   "type": "module",
   "exports": {
