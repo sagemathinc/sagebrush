@@ -443,9 +443,20 @@ def sweep_stale(roots=None):
                 continue
             if os.path.isdir("/proc/self"):
                 from sagebrush.remote.gateway import _group_members
-                for p in _group_members(pgid):
-                    _kill_if_marked(p, child)
+                # (pass after pass until one kills nothing: a marked process may fork another into the group after a
+                # pass lists it, and once the directory is gone no later start finds the group again; a killed process
+                # forks no more, so this ends; a group still making marked processes after every pass keeps its
+                # directory, for the next start to sweep again (#3956))
+                for _ in range(_SWEEP_PASSES):
+                    if not [p for p in _group_members(pgid) if _kill_if_marked(p, child)]:
+                        break
+                    time.sleep(0.01)  # (a killed process a moment to exit, so the next pass doesn't count it again)
+                else:
+                    continue
             shutil.rmtree(d, ignore_errors=True)
+
+
+_SWEEP_PASSES = 10  # (sweep_stale's list-and-kill passes over one group at most)
 
 
 def _kill_if_marked(pid, child):
