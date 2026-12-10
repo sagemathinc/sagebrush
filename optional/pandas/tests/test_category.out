@@ -313,6 +313,21 @@ CategoricalDtype(categories=[True, False], ordered=False, categories_dtype=bool)
 CategoricalDtype(categories=[1.5, 2.5], ordered=False, categories_dtype=float32)
 == dtype-datetimes
 CategoricalDtype(categories=['2020-01-01', '2021-01-01'], ordered=False, categories_dtype=datetime64[us])
+== dtype-datetimes-fraction
+CategoricalDtype(categories=['2020-01-01 01:02:03', '2020-01-01 01:02:03.000001'], ordered=False, categories_dtype=datetime64[us])
+== dtype-datetimes-truncated
+CategoricalDtype(categories=['1970-01-01 00:00:00', '1970-01-01 00:00:01',
+                  '1970-01-01 00:00:02', '1970-01-01 00:00:03',
+                  '1970-01-01 00:00:04', '1970-01-01 00:00:05',
+                  '1970-01-01 00:00:06', '1970-01-01 00:00:07',
+                  '1970-01-01 00:00:08', '1970-01-01 00:00:09',
+                  ...
+                  '1970-01-01 00:33:10', '1970-01-01 00:33:11',
+                  '1970-01-01 00:33:12', '1970-01-01 00:33:13',
+                  '1970-01-01 00:33:14', '1970-01-01 00:33:15',
+                  '1970-01-01 00:33:16', '1970-01-01 00:33:17',
+                  '1970-01-01 00:33:18', '1970-01-01 00:33:19'],
+, ordered=False, categories_dtype=datetime64[us])
 == bool-categories
 
 0     True
