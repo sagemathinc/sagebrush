@@ -126,6 +126,23 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
       });
     },
   };
+  // (the LaTeX editor's worker classes, texSandbox(): the browser's RunnerWorker by RUNNER alone, else in the desktop app
+  // (desktopApp(), web/desktop-app.ts) AppTexWorker as its RunnerWorker, the app's engine (#1540); elsewhere none)
+  const prop = (obj, name) => {
+    if (obj?.type !== "ObjectExpression" || obj.properties.some((p) => p.type !== "ObjectProperty" || p.computed)) return null;
+    const ps = obj.properties.filter((p) => id(p.key, name) || (p.key.type === "StringLiteral" && p.key.value === name));
+    return ps.length === 1 ? ps[0].value : null;
+  };
+  const workers = (obj, runner) => id(prop(obj, "WorkerKernel"), "WorkerKernel") && id(prop(obj, "RunnerWorker"), runner);
+  page.tex = (all) => {
+    if (!all) return false;
+    const f = onlyDecl(all, "texSandbox")?.init;
+    const c = f?.type === "ArrowFunctionExpression" && f.params.length === 0 && f.body?.type === "ConditionalExpression" ? f.body : null, d = c?.alternate;
+    return !!c && id(c.test, "RUNNER") && workers(c.consequent, "RunnerWorker") &&
+      d?.type === "ConditionalExpression" && call0(d.test, "desktopApp") && workers(d.consequent, "AppTexWorker") && d.alternate?.type === "NullLiteral" &&
+      imports(all, "desktopApp", /^\.\/desktop-app\.ts$/) &&
+      all.filter(({ n }) => n.type === "ClassDeclaration" && id(n.id, "AppTexWorker")).length === 1 && !all.some(({ n }) => n.type === "AssignmentExpression" && binds(n.left, "AppTexWorker"));
+  };
   const board = {
     gate: (all) => !!all && gateOk(all, onlyDecl(all, "runnerHere"), (x) => not(x, (a) => id(a, "TAURI"))) && imports(all, "RUNNER_BROWSER", /^\.\.\/notebook\/runner-browser\.js$/) && !reads(all, "userAgentData"),
     // (TAURI is tauri()'s value, its one assignment; __TAURI__ nowhere in the board's code, in any spelling)
@@ -139,6 +156,7 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     ok(checks.app(all), `${what} (${file}) knows it is in an app by web/tauri-ipc.ts tauri(), never by window.__TAURI__`);
     ok(checks.pick(all), `${what} (${file}) picks the runner by that gate alone`);
   }
+  ok(page.tex(P(pageSrc)), "the notebook page's LaTeX editor (texSandbox) takes the runner by RUNNER alone, and AppTexWorker in the desktop app");
 
   // (the checks discriminate: each edit below is made to the real source at the node the parse finds, so the source's
   // own formatting never matters; refused, or, where it changes nothing, accepted)
@@ -158,6 +176,10 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
   const pSearch = at(pageSrc, false, (n) => n.type === "MemberExpression" && id(n.object, "location") && id(n.property, "search") && n.start >= pRunnerInit.start && n.end <= pRunnerInit.end, "location.search in RUNNER");
   // (RUNNER reading a name declared just below it; the later edit made first, so the earlier node's offsets hold)
   const laterBelow = (decl) => splice(after(pageSrc, pRunnerStmt, "\n" + decl), pSearch, "runnerSearch");
+  // (texSandbox's nodes)
+  const pTex = at(pageSrc, false, (n) => n.type === "VariableDeclarator" && id(n.id, "texSandbox"), "texSandbox").init.body;
+  const pTexApp = pTex.alternate, pTexAppProp = pTexApp.consequent.properties.find((p) => id(p.key, "RunnerWorker")), pTexAppWorker = pTexAppProp.value;
+  const pTexRunnerWorker = pTex.consequent.properties.find((p) => id(p.key, "RunnerWorker"));
   // the board's nodes
   const bStmt = (name) => at(boardSrc, true, (n) => n.type === "VariableDeclaration" && n.declarations.some((d) => id(d.id, name)), name);
   const declOf = (stmt, name) => stmt.declarations.find((d) => id(d.id, name));
@@ -196,6 +218,18 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     ["the board's gate requiring Object.hasOwn(navigator, \"userAgentData\")", board.gate, B(after(boardSrc, bHereInit, ' && Object.hasOwn(navigator, "userAgentData")')), false],
     ["the notebook page's RUNNER reading runnerSearch, destructured after it (const { search: runnerSearch } = location)", page.gate, P(laterBelow("const { search: runnerSearch } = location;")), false],
     ["the notebook page's RUNNER reading runnerSearch, array-destructured after it", page.gate, P(laterBelow("const [runnerSearch] = [location.search];")), false],
+    ["the LaTeX editor's desktop branch taking the browser's RunnerWorker ({ WorkerKernel, RunnerWorker })", page.tex, P(splice(pageSrc, pTexApp.consequent, "{ WorkerKernel, RunnerWorker }")), false],
+    ["the LaTeX editor's desktop branch also spreading the browser's classes in after AppTexWorker", page.tex, P(splice(pageSrc, pTexApp.consequent, "{ WorkerKernel, RunnerWorker: AppTexWorker, ...{ RunnerWorker } }")), false],
+    ["the LaTeX editor's desktop branch naming RunnerWorker twice (the later key wins)", page.tex, P(after(pageSrc, pTexAppWorker, ", RunnerWorker")), false],
+    ["the LaTeX editor's runner gate widened (desktopApp() || RUNNER)", page.tex, P(splice(pageSrc, pTex.test, "desktopApp() || RUNNER")), false],
+    ["the LaTeX editor's runner gate reversed (!RUNNER)", page.tex, P(splice(pageSrc, pTex.test, "!RUNNER")), false],
+    ["the LaTeX editor's runner branch taking AppTexWorker", page.tex, P(splice(pageSrc, pTexRunnerWorker, "RunnerWorker: AppTexWorker")), false],
+    ["the LaTeX editor's AppTexWorker outside the desktop app (no desktopApp() test)", page.tex, P(splice(pageSrc, pTexApp, text(pageSrc, pTexApp.consequent))), false],
+    ["the LaTeX editor's desktop gate inverted (!desktopApp())", page.tex, P(splice(pageSrc, pTexApp.test, "!desktopApp()")), false],
+    ["the LaTeX editor given the browser's runner where neither holds", page.tex, P(splice(pageSrc, pTexApp.alternate, "{ WorkerKernel, RunnerWorker }")), false],
+    ["the LaTeX editor's AppTexWorker reassigned later", page.tex, P(after(pageSrc, pRunnerStmt, "\nAppTexWorker = RunnerWorker;")), false],
+    ["the LaTeX editor's desktop RunnerWorker spelled as a string key (\"RunnerWorker\": AppTexWorker)", page.tex, P(splice(pageSrc, pTexAppProp, '"RunnerWorker": AppTexWorker')), true],
+    ["the LaTeX editor's runner branch written long-hand (RunnerWorker: RunnerWorker)", page.tex, P(splice(pageSrc, pTexRunnerWorker, "RunnerWorker: RunnerWorker")), true],
     ["the board's runnerHere in a declaration list after another name", board.gate, B(before(boardSrc, bHereDecl, "runnerFlag = 1, ")), true],
     ["the board writing runnerHere to a DOM dataset", board.gate, B(after(boardSrc, bHereStmt, "\ndocument.documentElement.dataset.runnerHere = String(runnerHere);")), true],
     ["the board logging a message naming userAgentData", board.gate, B(after(boardSrc, bHereStmt, '\nconsole.debug("The runner does not require userAgentData");')), true],
