@@ -109,3 +109,9 @@ r2 {'x': 'int'} {'x': <class 'int'>}
 r3 (True, 1, <class 'int'>, <class 'int'>)
 r4 Missing Other {'a': 'list[Missing]', 'b': 'Other'}
 r5 ((True, 1, <class 'int'>), (True, 1, <class 'int'>))
+c6292 h1 {'x': <built-in function len>, 'z': ForwardRef('Missing')}
+c6292 h2 NameError name 'missing_name' is not defined
+c6292 h3 {'x': <built-in function len>}
+c6292 h4 {'m': "name 'nope' is not defined"}
+c6292 STRING h2 NameError name 'missing_name' is not defined
+c6292 STRING h4 {'m': "name 'nope' is not defined"}

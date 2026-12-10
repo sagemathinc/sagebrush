@@ -107,6 +107,8 @@ export class Emitter {
   indent = 0;
   line = 1;
   hoisted: string[] = [];
+  // (whether a class body's global read misses through $M)
+  private usesM = false;
   private counter = 0;
   private cells = 0;
 
@@ -246,11 +248,15 @@ export class Emitter {
         // (the fake-globals run's, an annotation's FORWARDREF: a name its globals and builtins don't have, a
         // stringifier (R.fwdMiss); any name, when the run doesn't evaluate)
         const all = (load: string) => (this.fwdMode ? `(R.fwdAll() ? R.fwdName(${q(id)}, null) : ${load})` : load);
-        // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find)
+        // (a miss: $N, builtinName with $G, whose lazy names, Sage mode's session's, it may still find; a class
+        // body's, LOAD_NAME's, $M, which in annotationlib's fake-globals run of a hand-written hook reads the
+        // interpreter's builtins and never takes a stringifier)
         const miss = (m: string) => (this.fwdMode ? `R.fwdMiss(() => ${m}, ${q(id)})` : m);
+        const N = nameLoad && !this.fwdMode ? "$M" : "$N";
+        if (N === "$M") this.usesM = true;
         // (a builtin's name missed in both: unbound, the builtins read once, as CPython's LOAD_GLOBAL)
-        if (!this.moduleBinds(id) && this.builtinNames.has(id)) return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${this.fwdMode ? miss(`$N(${q(id)})`) : `R.unboundName(${q(id)})`})`);
-        return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : ${miss(`$N(${q(id)})`)})`);
+        if (!this.moduleBinds(id) && this.builtinNames.has(id)) return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : (${t} = $B${prop(id)}) !== undefined ? ${t} : ${this.fwdMode ? miss(`$N(${q(id)})`) : nameLoad ? `${N}(${q(id)})` : `R.unboundName(${q(id)})`})`);
+        return all(`((${t} = ${ns}${prop(id)}) !== undefined ? ${t} : ${miss(`${N}(${q(id)})`)})`);
       }
       case "class": {
         if (id[0] === "$") return this.classTemp(id);
@@ -1608,6 +1614,7 @@ export class Emitter {
       "const $B = R.builtinsOf($G);",
       // (one function, so each global name's miss is a short call: the pre-compiled library's size)
       "const $N = (k) => R.builtinName($B, k, $G);",
+      ...(this.usesM ? ["const $M = (k) => R.builtinName($B, k, $G, true);"] : []),
       ...this.hoisted,
     ];
     if (this.fn.temps.length) head.push(`let ${this.fn.temps.join(", ")};`);

@@ -1406,8 +1406,8 @@ function pyFrames(sites: any[]): Frame[] {
     let raw = String(cs.getFunctionName() ?? "");
     const marked = raw.endsWith(LIVE_MARK);
     if (marked) raw = raw.slice(0, -LIVE_MARK.length);
-    // (a global name's miss, the module's $N helper (src/emit.ts): part of the line that used the name, not a frame)
-    if (raw === "$N") continue;
+    // (a global name's miss, the module's $N or $M helper (src/emit.ts): part of the line that used the name, not a frame)
+    if (raw === "$N" || raw === "$M") continue;
     const kind = raw.startsWith("$") && raw.endsWith("$$") ? raw.slice(1, -2) : undefined;
     let name = kind !== undefined ? kind : raw.endsWith("$$") ? raw.slice(0, -2) : raw;
     if (kind === "module" || raw === "") name = "<module>";

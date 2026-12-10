@@ -375,8 +375,8 @@ export function builtinsObject(b: any): any {
   return d !== undefined ? d : instanceDict(b);
 }
 // (G: the globals the load missed in; a lazy namespace's, NS_LAZY, may still supply the name: Sage mode's session
-// loads a domain on the first use of one of its names, lib/_sage_lazy.py)
-export function builtinName(b: any, k: string, G?: any): any {
+// loads a domain on the first use of one of its names, lib/_sage_lazy.py; nameLoad: a class body's read, LOAD_NAME's)
+export function builtinName(b: any, k: string, G?: any, nameLoad = false): any {
   const v = b === builtins ? (Object.prototype.hasOwnProperty.call(b, k) ? b[k] : undefined) : b[k];
   if (v === undefined) {
     const lazy = G === undefined ? undefined : G[NS_LAZY];
@@ -386,8 +386,13 @@ export function builtinName(b: any, k: string, G?: any): any {
     }
     // (annotationlib's fake-globals run of a function not compiled as an __annotate__ (a hand-written one), whose
     // globals these are: its stringifier_dict's __missing__; a compiled one's own code asks for it itself, R.fwdMiss)
+    // A class body's read (LOAD_NAME) never calls __missing__: its builtins are then the interpreter's, those of the
+    // frame that made the fake globals (annotationlib's), and a name they don't have either is a NameError
     const fake = Ty.annotateState.fake;
-    if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G) return callObj(getattr(fake.dict, "__missing__"), [k]);
+    if (fake !== null && !fake.compiled && G !== undefined && fake.G !== null && Ty.globalsOf(G) === fake.G) {
+      if (!nameLoad) return callObj(getattr(fake.dict, "__missing__"), [k]);
+      if (b !== builtins && Object.prototype.hasOwnProperty.call(builtins, k)) return builtins[k];
+    }
     raiseNameError(k, `name '${k}' is not defined`);
   }
   return v;

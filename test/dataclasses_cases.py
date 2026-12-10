@@ -507,3 +507,38 @@ def scope5():
     T = int
     return (r == s, len({r, s}), r.evaluate()), (u == v, len({u, v}), u.evaluate())
 print("r5", scope5())
+# ---- a class body in a hand-written annotate function's fake-globals run reads names as LOAD_NAME: never a
+# stringifier, the interpreter's builtins past its globals, else a NameError; the function's own miss still one (#6292)
+import builtins as _bi
+_g6292 = {"__builtins__": {k: v for k, v in vars(_bi).items() if k != "len"}}
+exec("""
+def h1(format):
+    if format > 2: raise NotImplementedError
+    class C:
+        v = len
+    return {"x": C.v, "z": Missing}
+def h2(format):
+    if format > 2: raise NotImplementedError
+    class D:
+        v = missing_name
+    return {"x": D.v}
+def h3(format):
+    if format > 2: raise NotImplementedError
+    class G:
+        class H:
+            v = len
+        w = H.v
+    return {"x": G.w}
+def h4(format):
+    if format > 2: raise NotImplementedError
+    class G:
+        try:
+            m = nope
+        except NameError as e:
+            m = str(e)
+    return {"m": G.m}
+""", _g6292)
+for _n in ("h1", "h2", "h3", "h4"):
+    show("c6292 " + _n, lambda: call_annotate_function(_g6292[_n], Format.FORWARDREF))
+for _n in ("h2", "h4"):
+    show("c6292 STRING " + _n, lambda: call_annotate_function(_g6292[_n], Format.STRING))
