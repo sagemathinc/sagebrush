@@ -72,10 +72,7 @@ class Packed:
     def index(self, value, start=0, stop=2147483647):
         # (list.index's bounds: integers or objects with __index__, never None; negative ones counting from the end,
         # out-of-range ones clipped)
-        import operator
-        if start is None or stop is None:
-            raise TypeError("slice indices must be integers or have an __index__ method")
-        start, stop, _ = slice(operator.index(start), operator.index(stop)).indices(len(self))
+        start, stop, _ = slice(_bound(start), _bound(stop)).indices(len(self))
         for i in range(start, stop):
             e = self[i]
             if e is value or e == value:
@@ -120,6 +117,13 @@ class Packed:
         for j, p in enumerate(positions):
             out[j] = na_code if p is None or p >= n else vals[p]
         return Packed(self.kind, out, None, self.pool)
+
+
+def _bound(b):
+    """A list.index bound as an int: an int or an object with __index__ (None, a float or a string is a TypeError)."""
+    if b is None or not hasattr(type(b), "__index__"):
+        raise TypeError("slice indices must be integers or have an __index__ method")
+    return type(b).__index__(b)
 
 
 def _zeros(code, n):
