@@ -530,6 +530,8 @@ def _float_op(name):
                 and 0 < float(self) < 0.5):
             return self  # (mpmath's mpf_mod: a positive dividend below 1/2 modulo an integer 0 is itself, as SymPy's)
         if isinstance(other, (int, float)):
+            if name == "__pow__" and isinstance(other, int) and not isinstance(other, bool) and other == 0:
+                return Integer(1)  # (an exact 0 power is SymPy's 1, even of nan: Float(2.5)**0 is 1, **0.0 is 1.0)
             if (name in _EXACT53 and isinstance(other, int) and not isinstance(other, bool) and _finite(float(self))
                     and abs(other) > 1 << 1023):
                 # (an integer past a double: SymPy rounds it to 53 bits, 2**1024 / Float(2.0**1023) is 2.0)
@@ -1063,6 +1065,40 @@ def _complex_refused(e):
                                % (e, _COVERED))
 
 
+def _is_zero(e):
+    """Whether engine expression e is the exact number 0 (not 0.0)."""
+    return _kind(e) == "num" and isinstance(_num(e), int) and _num(e) == 0
+
+
+def _has_nan(e):
+    """Whether a number in engine expression e is a NaN, anywhere in it."""
+    if _is_nan(e):
+        return True
+    return e.operator() is not None and any(_has_nan(o) for o in e.operands())
+
+
+def _is_nan(e):
+    """Whether engine expression e is a NaN number (a real one, or a complex
+    one with a NaN part): SymPy's nan."""
+    if e.is_numeric() and not e.variables():
+        try:
+            v = e.pyobject()
+        except TypeError:
+            v = None
+        if v is not None:
+            if isinstance(v, int) or hasattr(v, "denominator") and not isinstance(v, float):
+                return False
+            try:
+                if type(v).__name__.startswith("Complex"):
+                    a, b = float(v.real()), float(v.imag())
+                    return a != a or b != b
+                x = float(v)
+            except (TypeError, ValueError, OverflowError):
+                return False
+            return x != x
+    return False
+
+
 def _has_complex(e):
     """Whether a number in engine expression e is complex (a float one, or an
     exact one such as 2*I), anywhere in it."""
@@ -1225,6 +1261,14 @@ class Expr(object):
         o = _engine(other)
         if o is None:
             return NotImplemented
+        if name is not None and (_is_nan(self._e) or _is_nan(o)) and not (
+                name == "__pow__" and _is_zero(o) or name == "__rpow__" and _is_zero(self._e)):
+            # (SymPy's nan absorbs every operation but an exact 0 power, nan**0 is 1: nan*0, 0/nan, nan/0, 1**nan and
+            # 0**nan are nan, where the engine's exact 0 (or 1) absorbs a float, as Sage's)
+            return self if _is_nan(self._e) else _wrap(o)
+        if name in ("__mul__", "__rmul__") and (_is_zero(o) and _has_nan(self._e) or _is_zero(self._e) and _has_nan(o)):
+            # (an exact 0 times an expression with a NaN in it, (X*Y).subs(X, nan)*0: SymPy's nan, nan*Y is nan)
+            return _wrap(_E.SR(float("nan")))
         if (name in _EXACT53 and isinstance(other, float) and _finite(other) and not self._e.variables()
                 and self._e.is_numeric()):
             q = _frac(self._e)
@@ -1265,10 +1309,10 @@ class Expr(object):
         return self._bin(o, lambda a, b: b / a, "__rtruediv__")
 
     def __pow__(self, o):
-        return self._bin(o, lambda a, b: a ** b)
+        return self._bin(o, lambda a, b: a ** b, "__pow__")
 
     def __rpow__(self, o):
-        return self._bin(o, lambda a, b: b ** a)
+        return self._bin(o, lambda a, b: b ** a, "__rpow__")
 
     def __neg__(self):
         return _wrap(-self._e)

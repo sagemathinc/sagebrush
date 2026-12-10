@@ -434,6 +434,37 @@ print(g)
   ].join("\n"));
 });
 
+test("sympy: a substituted NaN is SymPy's nan, which a 0 doesn't absorb (issue #5519)", () => {
+  // (sqrt(nan) is an engine complex NaN, and the engine's exact 0 (or 1) absorbs a float, as Sage's; the value stays
+  // an expression, with its methods and comparisons, and a float 0 power of it is nan)
+  const out = py(`
+from sympy import Integer, Rational, Float
+from sympy.abc import X, Y, Z
+nan = float("nan")
+e = (X**0.5).subs(X, nan)
+print(e, e*0, 0*e, e*Integer(0), e*Rational(0), Integer(0)/e, 0/e, e/0, e*0.0, 0**e, e**0, X.subs(X, nan)*0)
+print(e**0.0, e**Float(0), Float(1)**e, 1.0**e, 1**e, Integer(1)**e, Integer(0)**e, e**Integer(0), e*X, 1/e)
+print((X**Rational(1, 3)).subs(X, nan)*0, (X**1.5 + X).subs(X, nan)*0, X.subs(X, nan)*X, (X*Y).subs(X, nan)*0, 0*(X + Y).subs(X, nan))
+print((X*Y).subs([(Y, 0), (X, nan)]), ((X*Y)**Z).subs([(Z, 0.0), (X, nan), (Y, 0)]), Float(2.5)**0, Float(2.5)**0.0)
+print(e.diff(X), e.free_symbols, ((X**0.5)*Y).subs(X, -float("inf")).free_symbols, e == e)
+for f in (lambda: int(e), lambda: e < 1):
+    try:
+        f()
+    except TypeError:
+        print("TypeError")
+`);
+  assert.equal(out, [
+    "nan nan nan nan nan nan nan nan nan nan 1 nan",
+    "nan nan nan nan nan nan nan 1 nan nan",
+    "nan nan nan nan nan",
+    "0 1 1 1.00000000000000",
+    "0 set() {Y} True",
+    "TypeError",
+    "TypeError",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: a complex result (SymPy's I) is refused by name, wherever it appears, never left to fail when printed", () => {
   const out = py(`
 from sympy import Rational, Integer
