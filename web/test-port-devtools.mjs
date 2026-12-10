@@ -5,10 +5,10 @@
 // once in words, a chatty one's stderr is drained and cut to its last CHROME_STDERR_TAIL bytes, and one that says its
 // port still gives it.  Each check against its own fake.
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, startChrome } from "./test-port.mjs";
+import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, freePort, startChrome } from "./test-port.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "sb-devtools-port-"));
 let failed = 0, passed = 0;
@@ -24,6 +24,12 @@ const fake = (name, source) => {
   const child = spawn(process.execPath, [script, profile], { stdio: ["ignore", "ignore", "pipe"] });
   return { child, profile };
 };
+// (what a fake Chrome says, as Chrome does: it listens on 127.0.0.1, port 0, and then writes that port to `file`;
+// for `node -e`, and as ESM for fake())
+const listenThenSay = (file, then = "") => `const s = require('node:net').createServer().listen(0, '127.0.0.1', () => { require('node:fs').writeFileSync(${JSON.stringify(file)}, s.address().port + '\\n/devtools/browser/x\\n'); ${then} });`;
+const listenThenSayEsm = (then = "") => `import { mkdirSync, writeFileSync } from "node:fs"; import { createServer } from "node:net"; mkdirSync(process.argv[2]); const s = createServer().listen(0, "127.0.0.1", () => { writeFileSync(process.argv[2] + "/DevToolsActivePort", s.address().port + "\\n/devtools/browser/x\\n"); ${then} });`;
+/** @param {string} profile */
+const said = (profile) => Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
 const failure = async (p) => {
   const t = Date.now();
   try {
@@ -45,14 +51,14 @@ try {
     const launch = () => {
       if (children.length) check(children[0].signalCode === "SIGKILL", "failed child exits before retry", children[0].signalCode);
       const source = children.length === 0 ? 'setInterval(() => {}, 1000)' :
-        `require('node:fs').writeFileSync(${JSON.stringify(join(profile, "DevToolsActivePort"))}, '43211\\n'); setInterval(() => {}, 1000)`;
+        listenThenSay(join(profile, "DevToolsActivePort"));
       const child = spawn(process.execPath, ["-e", source], { stdio: ["ignore", "ignore", "pipe"] });
       children.push(child);
       return child;
     };
     try {
       const started = await startChrome(profile, launch, 2000);
-      check(started.port === 43211 && started.child === children[1] && children.length === 2,
+      check(started.port === said(profile) && started.port !== 12345 && started.child === children[1] && children.length === 2,
         "one timed-out launch retries and ignores the stale port", { port: started.port, attempts: children.length });
     } finally { for (const child of children) child.kill("SIGKILL"); }
   }
@@ -161,14 +167,51 @@ try {
     try {
       const started = await startChrome((attempt) => { const p = join(dir, `said-then-retried-${attempt}`); mkdirSync(p); return p; }, (profile, attempt) => {
         const child = spawn(process.execPath, ["-e", attempt === 1 ? "process.exit(0)" :
-          `require('node:fs').writeFileSync(${JSON.stringify(join(profile, "DevToolsActivePort"))}, '43213\\n'); setInterval(() => {}, 1000)`], { stdio: ["ignore", "ignore", "pipe"] });
+          listenThenSay(join(profile, "DevToolsActivePort"))], { stdio: ["ignore", "ignore", "pipe"] });
         if (attempt === 1) child.once("exit", () => writeFileSync(join(profile, "DevToolsActivePort"), "49152\n"));
         children.push(child);
         return child;
       }, 5000);
-      check(children.length === 2 && started.child === children[1] && started.port === 43213 && children[1].exitCode === null,
+      check(children.length === 2 && started.child === children[1] && started.port === said(started.profile) && children[1].exitCode === null,
         "after a launcher that said its port and exited (0), the retry's live Chrome is given back", { port: started.port, attempts: children.length });
     } finally { for (const child of children) child.kill("SIGKILL"); }
+  }
+  // ...whenever Node learns of the exit (Codex review of #8035): here the launcher says a port nothing listens on and
+  // exits while this process is busy (launch waits, synchronously, until its file is there and 300 ms more), so it
+  // is a zombie Node has not been told of when its port is read; and one that says such a port and stays up is no
+  // browser either: its port must answer
+  {
+    const closed = await freePort();
+    const children = [];
+    const r = await failure(startChrome((attempt) => { const p = join(dir, `said-dead-busy-${attempt}`); mkdirSync(p); return p; }, (profile, attempt) => {
+      const file = join(profile, "DevToolsActivePort");
+      const child = spawn(process.execPath, ["-e", `require('node:fs').writeFileSync(${JSON.stringify(file)}, '${closed}\\n'); process.exit(${attempt + 6})`], { stdio: ["ignore", "ignore", "pipe"] });
+      const t = Date.now();
+      let seen = 0;
+      while (Date.now() - t < 10_000 && (!seen || Date.now() - seen < 300)) if (!seen && existsSync(file)) seen = Date.now();
+      children.push(child);
+      return child;
+    }, 5000));
+    check(children.length === 2 && new RegExp(`^Chrome startup failed after 2 attempts: Chrome exited \\(8\\) after saying its DevTools port ${closed} .*\\(attempt 1: Chrome exited \\(7\\) after saying its DevTools port ${closed} `).test(r.message ?? ""),
+      "a launcher that says its port and exits before Node is told is still rejected, and retried", { attempts: children.length, ...r });
+  }
+  {
+    const closed = await freePort();
+    const profile = join(dir, "said-silent-profile");
+    const child = spawn(process.execPath, ["-e", `require('node:fs').mkdirSync(${JSON.stringify(profile)}); require('node:fs').writeFileSync(${JSON.stringify(join(profile, "DevToolsActivePort"))}, '${closed}\\n'); setInterval(() => {}, 1000)`], { stdio: ["ignore", "ignore", "pipe"] });
+    try {
+      const r = await failure(devtoolsPort(profile, 600, { child }));
+      check(new RegExp(`within 0\\.6 s; its port ${closed} does not answer \\(ECONNREFUSED\\)`).test(r.message ?? "") && child.exitCode === null,
+        "a port said by a live launcher that does not answer is not given, and the timeout says so", r);
+    } finally { child.kill("SIGKILL"); }
+  }
+  // A port is an integer from 1 through 65535: anything else in the file is not one yet (Codex review of #8035)
+  for (const bad of ["65536", "49152.5", "Infinity", "-1", "0x10"]) {
+    const profile = join(dir, `bad-port-${bad}`);
+    mkdirSync(profile);
+    writeFileSync(join(profile, "DevToolsActivePort"), `${bad}\n/devtools/browser/x\n`);
+    const r = await failure(devtoolsPort(profile, 200));
+    check(/within 0\.2 s/.test(r.message ?? ""), `a DevToolsActivePort of ${bad} is not a port`, r);
   }
   {
     const profile = join(dir, "first-ready-profile");
@@ -177,10 +220,10 @@ try {
     try {
       const started = await startChrome(profile, () => {
         launches++;
-        child = fake("first-ready", `import { mkdirSync, writeFileSync } from "node:fs"; mkdirSync(process.argv[2]); writeFileSync(process.argv[2] + "/DevToolsActivePort", "43212\\n"); setInterval(() => {}, 1000);`).child;
+        child = fake("first-ready", listenThenSayEsm()).child;
         return child;
       });
-      check(launches === 1 && started.child === child && started.port === 43212 && child.signalCode === null,
+      check(launches === 1 && started.child === child && started.port === said(profile) && child.signalCode === null,
         "healthy first launch is returned alive without retry", started.port);
     } finally { child?.kill("SIGKILL"); }
   }
@@ -242,9 +285,9 @@ try {
   }
   // (7) a Chrome that says its port: given back, and its stderr drained after
   {
-    const { child, profile } = fake("says", `import { mkdirSync, writeFileSync } from "node:fs"; mkdirSync(process.argv[2]); writeFileSync(process.argv[2] + "/DevToolsActivePort", "43210\\n/devtools/browser/x\\n"); process.stderr.write("[fake] up\\n"); setTimeout(() => {}, 60_000);`);
+    const { child, profile } = fake("says", listenThenSayEsm(`process.stderr.write("[fake] up\\n");`));
     const r = await failure(devtoolsPort(profile, 30_000, { child }));
-    check(r.port === 43210, "a Chrome that says its port gives it", r);
+    check(r.port === said(profile), "a Chrome that says its port gives it", r);
     child.kill("SIGKILL");
   }
 } finally {
