@@ -588,6 +588,53 @@ function session(opts = {}) {
   ok(r.error === "EBADF" && !c.fs.calls.trash && dec(c.fs.get("/course/hw1/a.txt")) === "A", `…a removal waiting on its upload as it began: EBADF, the file saved and kept (${JSON.stringify(r)}, ${c.fs.calls.trash ?? 0} trash calls)`);
 }
 
+// (a new file's open inside its commit, looking up its folder, as the end begins: refused, nothing pending after it)
+{
+  const c = session({ pushMs: 50 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { if (p.endsWith("/a.txt")) { held++; await gate; } return create(p, b); };
+  await c.writeAll("/course/hw1/a.txt", "A");
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  // (the handler's own lookup lists the file's folder; the commit's lists the folder's parent, fresh: that one is held)
+  const list = c.fs.list.bind(c.fs);
+  let releaseList, looked = 0;
+  const listGate = new Promise((r) => (releaseList = r));
+  c.fs.list = async (d) => { if (/^\/?course\/?$/.test(d)) { looked++; await listGate; } return list(d); };
+  const opening = c.req("openw", { path: "/course/hw1/c.txt", create: true, trunc: true, excl: false });
+  for (let i = 0; i < 100 && !looked; i++) await new Promise((res) => setTimeout(res, 5));
+  const closed = c.port.close();
+  await new Promise((res) => setTimeout(res, 10));
+  releaseList();
+  const o = await opening;
+  release();
+  await closed;
+  ok(looked === 1 && o.error === "EBADF" && c.port.pendingCount() === 0 && !c.fs.get("/course/hw1/c.txt"),
+    `…a new file's open whose commit was looking up its folder as it began: EBADF, nothing pending after it (${JSON.stringify(o)}, ${c.port.pendingCount()} pending)`);
+}
+
+// (a rename waiting for its file's upload as the end begins: refused, the file not moved after the end)
+{
+  const c = session({ pushMs: 60_000 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { held++; await gate; return create(p, b); };
+  await c.writeAll("/course/hw1/a.txt", "A");
+  const mv = c.req("rename", { from: "/course/hw1/a.txt", to: "/course/hw1/b.txt" });
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  const closed = c.port.close();
+  release();
+  await closed;
+  const r = await mv;
+  await new Promise((res) => setTimeout(res, 20));
+  ok(r.error === "EBADF" && !c.fs.calls.rename && dec(c.fs.get("/course/hw1/a.txt")) === "A" && !c.fs.get("/course/hw1/b.txt"),
+    `…a rename waiting on its upload as it began: EBADF, the file saved and not moved (${JSON.stringify(r)}, ${c.fs.calls.rename ?? 0} rename calls)`);
+}
+
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
 {
   const fs = new FakeFileSync();
