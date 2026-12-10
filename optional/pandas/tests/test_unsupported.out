@@ -160,8 +160,6 @@
 !! NotImplementedError: pandas.Series.astype(errors=, a dict) is not in Sagebrush's pandas 0.x subset
 == d1.small-int-from-values
 !! NotImplementedError: pandas: dtype uint8 from values is not in Sagebrush's pandas 0.x subset (astype gives one)
-== d1.small-int-setitem
-!! NotImplementedError: pandas: setting a value in a uint8 column is not in Sagebrush's pandas 0.x subset
 == d1.sort_values-key
 !! NotImplementedError: pandas.Series.sort_values(axis=, key=) is not in Sagebrush's pandas 0.x subset
 == d1.apply-func-name

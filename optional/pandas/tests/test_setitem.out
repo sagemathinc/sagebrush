@@ -366,3 +366,259 @@ dtype: object
 0    1180591620717411303424
 1                         1
 dtype: object
+== scalar-col.0-2
+[('a', 'int64'), ('w', 'int8')]
+== scalar-col.0-0
+[('a', 'float64'), ('w', 'int8')]
+== scalar-ctor.0
+([('a', 'int64'), ('w', 'int8')], [('w', 'int8')])
+== scalar-series.0
+('int8', 'int8')
+== scalar-col.1-2
+[('a', 'int64'), ('w', 'uint8')]
+== scalar-col.1-0
+[('a', 'float64'), ('w', 'uint8')]
+== scalar-ctor.1
+([('a', 'int64'), ('w', 'uint8')], [('w', 'uint8')])
+== scalar-series.1
+('uint8', 'uint8')
+== scalar-col.2-2
+[('a', 'int64'), ('w', 'int16')]
+== scalar-col.2-0
+[('a', 'float64'), ('w', 'int16')]
+== scalar-ctor.2
+([('a', 'int64'), ('w', 'int16')], [('w', 'int16')])
+== scalar-series.2
+('int16', 'int16')
+== scalar-col.3-2
+[('a', 'int64'), ('w', 'int32')]
+== scalar-col.3-0
+[('a', 'float64'), ('w', 'int32')]
+== scalar-ctor.3
+([('a', 'int64'), ('w', 'int32')], [('w', 'int32')])
+== scalar-series.3
+('int32', 'int32')
+== scalar-col.4-2
+[('a', 'int64'), ('w', 'float32')]
+== scalar-col.4-0
+[('a', 'float64'), ('w', 'float32')]
+== scalar-ctor.4
+([('a', 'int64'), ('w', 'float32')], [('w', 'float32')])
+== scalar-series.4
+('float32', 'float32')
+== scalar-col.5-2
+[('a', 'int64'), ('w', 'bool')]
+== scalar-col.5-0
+[('a', 'float64'), ('w', 'bool')]
+== scalar-ctor.5
+([('a', 'int64'), ('w', 'bool')], [('w', 'bool')])
+== scalar-series.5
+('bool', 'bool')
+== scalar-col.6-2
+[('a', 'int64'), ('w', 'int64')]
+== scalar-col.6-0
+[('a', 'float64'), ('w', 'int64')]
+== scalar-ctor.6
+([('a', 'int64'), ('w', 'int64')], [('w', 'int64')])
+== scalar-series.6
+('int64', 'int64')
+== scalar-col.7-2
+[('a', 'int64'), ('w', 'int64')]
+== scalar-col.7-0
+[('a', 'float64'), ('w', 'int64')]
+== scalar-ctor.7
+([('a', 'int64'), ('w', 'int64')], [('w', 'int64')])
+== scalar-series.7
+('int64', 'int64')
+== scalar-col.8-2
+[('a', 'int64'), ('w', 'float64')]
+== scalar-col.8-0
+[('a', 'float64'), ('w', 'float64')]
+== scalar-ctor.8
+([('a', 'int64'), ('w', 'float64')], [('w', 'float64')])
+== scalar-series.8
+('float64', 'float64')
+== scalar-col.9-2
+[('a', 'int64'), ('w', 'bool')]
+== scalar-col.9-0
+[('a', 'float64'), ('w', 'bool')]
+== scalar-ctor.9
+([('a', 'int64'), ('w', 'bool')], [('w', 'bool')])
+== scalar-series.9
+('bool', 'bool')
+== scalar-col.10-2
+[('a', 'int64'), ('w', 'str')]
+== scalar-col.10-0
+[('a', 'float64'), ('w', 'str')]
+== scalar-ctor.10
+([('a', 'int64'), ('w', 'str')], [('w', 'str')])
+== scalar-series.10
+('str', 'str')
+== scalar-col.11-2
+[('a', 'int64'), ('w', 'float64')]
+== scalar-col.11-0
+[('a', 'float64'), ('w', 'float64')]
+== scalar-ctor.11
+([('a', 'int64'), ('w', 'float64')], [('w', 'float64')])
+== scalar-series.11
+('float64', 'float64')
+== scalar-col.12-2
+[('a', 'int64'), ('w', 'object')]
+== scalar-col.12-0
+[('a', 'float64'), ('w', 'object')]
+== scalar-ctor.12
+([('a', 'int64'), ('w', 'object')], [('w', 'object')])
+== scalar-series.12
+('float64', 'object')
+== scalar-col.int8-values
+
+   a  w
+0  1  3
+1  2  3
+== scalar-col.empty-frame
+[('w', 'int64')]
+== scalar-ctor.int8-float64
+[('w', 'float64')]
+== hold-narrow.int8-0
+
+0    5
+1    2
+dtype: int8
+== hold-narrow.int8-1
+
+0   -1
+1    2
+dtype: int8
+== hold-narrow.int8-2
+!! TypeError: Invalid value '300' for dtype 'int8'
+== hold-narrow.int8-3
+
+0    2
+1    2
+dtype: int8
+== hold-narrow.int8-4
+!! TypeError: Invalid value '2.5' for dtype 'int8'
+== hold-narrow.int8-5
+!! TypeError: Invalid value 'True' for dtype 'int8'
+== hold-narrow.int8-6
+
+0    NaN
+1    2.0
+dtype: float64
+== hold-narrow.int8-7
+!! TypeError: Invalid value 'x' for dtype 'int8'
+== hold-narrow.int8-8
+
+0    2
+1    2
+dtype: int8
+== hold-narrow.int8-9
+!! ValueError: Invalid integer data type 'O'.
+== hold-narrow.uint8-0
+
+0    5
+1    2
+dtype: uint8
+== hold-narrow.uint8-1
+!! TypeError: Invalid value '-1' for dtype 'uint8'
+== hold-narrow.uint8-2
+!! TypeError: Invalid value '300' for dtype 'uint8'
+== hold-narrow.uint8-3
+
+0    2
+1    2
+dtype: uint8
+== hold-narrow.uint8-4
+!! TypeError: Invalid value '2.5' for dtype 'uint8'
+== hold-narrow.uint8-5
+!! TypeError: Invalid value 'True' for dtype 'uint8'
+== hold-narrow.uint8-6
+
+0    NaN
+1    2.0
+dtype: float64
+== hold-narrow.uint8-7
+!! TypeError: Invalid value 'x' for dtype 'uint8'
+== hold-narrow.uint8-8
+
+0    2
+1    2
+dtype: uint8
+== hold-narrow.uint8-9
+!! TypeError: Invalid value '1180591620717411303424' for dtype 'uint8'
+== hold-narrow.int32-0
+
+0    5
+1    2
+dtype: int32
+== hold-narrow.int32-1
+
+0   -1
+1    2
+dtype: int32
+== hold-narrow.int32-2
+
+0    300
+1      2
+dtype: int32
+== hold-narrow.int32-3
+
+0    2
+1    2
+dtype: int32
+== hold-narrow.int32-4
+!! TypeError: Invalid value '2.5' for dtype 'int32'
+== hold-narrow.int32-5
+!! TypeError: Invalid value 'True' for dtype 'int32'
+== hold-narrow.int32-6
+
+0    NaN
+1    2.0
+dtype: float64
+== hold-narrow.int32-7
+!! TypeError: Invalid value 'x' for dtype 'int32'
+== hold-narrow.int32-8
+
+0    2
+1    2
+dtype: int32
+== hold-narrow.int32-9
+!! ValueError: Invalid integer data type 'O'.
+== narrow.series-iloc
+
+0    4
+1    3
+dtype: int8
+== narrow.series-nan
+
+0    NaN
+1    3.0
+dtype: float64
+== narrow.frame-loc-cell
+
+   a  w
+0  1  9
+1  2  3
+== narrow.frame-iloc-cell
+
+   a  w
+0  1  9
+1  2  3
+== narrow.frame-loc-row
+
+   a  w
+0  5  4
+1  2  3
+== narrow.frame-iloc-row
+
+   a  w
+0  5  4
+1  2  3
+== narrow.frame-loc-row-dtypes
+[('a', 'int64'), ('w', 'int8')]
+== scalar-zero-wide.0
+('int64', [('w', 'int64')], [('a', 'float64'), ('w', 'int64')])
+== scalar-zero-wide.1
+('int64', [('w', 'int64')], [('a', 'float64'), ('w', 'int64')])
+== scalar-zero-wide.2
+('object', [('w', 'object')], [('a', 'float64'), ('w', 'object')])

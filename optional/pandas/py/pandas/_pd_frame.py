@@ -11,7 +11,7 @@ import operator
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, set_values
+from ._pd_column import Column, column_from, scalar_column, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
@@ -278,7 +278,7 @@ class DataFrame(object):
                 col = s._pd_col.copy()
                 cols.append(_astype(col, want) if want else col)
             elif _is_scalar(v):
-                cols.append(column_from([v] * n, want))
+                cols.append(scalar_column(v, n, want))
             else:
                 # (an empty list is float64 here, numpy's empty array; a Series of one is object)
                 col = column_from(v, want if want or not isinstance(v, (list, tuple)) or len(v) else "float64")
@@ -1366,7 +1366,7 @@ class DataFrame(object):
             s = value if value.index.equals(self._pd_index) else value._pd_reindex(self._pd_index)
             col = s._pd_col.copy()
         elif _is_scalar(value):
-            col = column_from([value] * n)
+            col = scalar_column(value, n)
         else:
             col = column_from(value)
             if not len(self._pd_cols) and not n:
