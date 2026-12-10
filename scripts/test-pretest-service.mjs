@@ -368,7 +368,7 @@ ok(throws(() => S.parseArgs([...base, "--post"])), "the controller's own checks 
     ok(S.readApp(join(d2, "w.json")).workers === 128 && S.unitArgs(S.readApp(join(d2, "w.json"))).workers === 128, "app.json's workers reaches the unit's arguments");
     writeFileSync(join(d2, "w.json"), '{"app_id": 1}');
     ok(!("workers" in S.readApp(join(d2, "w.json"))) && !("workers" in S.unitArgs(S.readApp(join(d2, "w.json")))), "no workers in app.json: none passed, vm.mjs's default holds");
-    ok(!("workers" in S.unitArgs(mine)), "ci/pretest/app.json names no workers today (vm.mjs's 32)");
+    ok(S.unitArgs(mine).workers === 128, "ci/pretest/app.json names 128 workers (the 512 spot-vCPU quota / 4), so a replay runs 16 heads at once");
     for (const v of ["0", "129", "8.0", '"64"', "-8", "1e2", "[64]", "null"]) {
       writeFileSync(join(d2, "w.json"), `{"app_id": 1, "workers": ${v}}`);
       ok(throws(() => S.readApp(join(d2, "w.json"))), `a workers of ${v} stops the service`);
