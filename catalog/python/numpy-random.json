@@ -254,5 +254,23 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.bytes",
+    "kind": "function",
+    "signature": "(length)",
+    "summary": "Random bytes from the legacy global generator (MT19937): four little-endian bytes per 32-bit word, as NumPy's.",
+    "examples": [
+      {
+        "code": "np.random.seed(0)\nnp.random.bytes(8)",
+        "expected": "b'\\xac\\n\\x7f\\x8c/\\xaa\\xc4\\x97'\n"
+      }
+    ],
+    "differs": [
+      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
   }
 ]

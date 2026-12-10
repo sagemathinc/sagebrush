@@ -16,7 +16,7 @@ import _nprandom as _r
 __all__ = ["seed", "rand", "randn", "random", "random_sample", "ranf", "sample", "randint", "random_integers",
            "uniform", "normal", "standard_normal", "exponential", "standard_exponential", "poisson", "binomial",
            "gamma", "standard_gamma",
-           "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state"]
+           "choice", "shuffle", "permutation", "bytes", "RandomState", "Generator", "default_rng", "get_state", "set_state"]
 
 
 def _dim(d):
@@ -287,7 +287,23 @@ class RandomState:
         return pop[idx] if not isinstance(a, int) or isinstance(idx, _np.ndarray) else idx
 
     def bytes(self, length):
-        return bytes(self.randint(0, 256, length).tolist())
+        return _bytes(lambda n: self.randint(0, 0x100000000, n, dtype=_np.uint32), length)
+
+
+def _bytes(words, length):
+    # (NumPy's bytes(length): ((length - 1) / 4 + 1) 32-bit words, in C's division (toward zero), each 4 bytes
+    # little-endian, cut to [:length]; so length 0 draws a word, and -2 keeps 2 bytes of one, as NumPy 2.5.1. A
+    # float length is truncated, as NumPy's conversion to npy_intp)
+    if isinstance(length, (float, _np.floating)):
+        length = int(length)
+    try:
+        length = _operator.index(length)
+    except TypeError:
+        raise TypeError("an integer is required") from None
+    q = length - 1
+    n = (q // 4 if q >= 0 else -(-q // 4)) + 1
+    w = words(max(n, 0)).tolist()
+    return b"".join(int(x).to_bytes(4, "little") for x in w)[:length]
 
 
 def _cell_seed():
@@ -319,6 +335,7 @@ random_integers = _global.random_integers
 shuffle = _global.shuffle
 permutation = _global.permutation
 choice = _global.choice
+bytes = _global.bytes
 
 
 def _osize(size, out):
@@ -779,7 +796,7 @@ class Generator:
         return pop.take(idx, axis=axis % pop.ndim)
 
     def bytes(self, length):
-        return bytes(self.integers(0, 256, length).tolist())
+        return _bytes(lambda n: self.integers(0, 0x100000000, n, dtype=_np.uint32), length)
 
 
 def default_rng(seed=None):
