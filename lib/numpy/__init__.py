@@ -4330,16 +4330,82 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
     return tuple(res)
 
 
-def isin(element, test_elements, assume_unique=False, invert=False):
-    e = asarray(element)
-    t = set(asarray(test_elements).ravel().tolist())
-    r = array([v in t for v in e.ravel().tolist()], dtype=bool_).reshape(e.shape)
-    return ~r if invert else r
+def _isin(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
+    # (NumPy 2.5's _isin, step for step: integer and bool operands by a lookup table over the test values' range
+    # (kind None or 'table'), else a loop of == / != over the test values when they are few or either side holds
+    # objects (so an object's own __eq__ / __ne__ decide, as NumPy's), else a stable sort)
+    ar1 = asarray(ar1).ravel()
+    ar2 = asarray(ar2).ravel()
+    if ar2.dtype == object:
+        ar2 = ar2.reshape(-1, 1)
+    if kind not in {None, 'sort', 'table'}:
+        raise ValueError(f"Invalid kind: '{kind}'. Please use None, 'sort' or 'table'.")
+    is_int_arrays = _builtins.all(ar.dtype.kind in ("u", "i", "b") for ar in (ar1, ar2))
+    use_table_method = is_int_arrays and kind in {None, 'table'}
+    if use_table_method:
+        if ar2.size == 0:
+            return ones_like(ar1, dtype=bool_) if invert else zeros_like(ar1, dtype=bool_)
+        if ar1.dtype == bool_:
+            ar1 = ar1.astype(uint8)
+        if ar2.dtype == bool_:
+            ar2 = ar2.astype(uint8)
+        ar2_min = int(min(ar2))
+        ar2_max = int(max(ar2))
+        ar2_range = ar2_max - ar2_min
+        below_memory_constraint = ar2_range <= 6 * (ar1.size + ar2.size)
+        range_safe_from_overflow = ar2_range <= iinfo(ar2.dtype).max
+        if range_safe_from_overflow and (below_memory_constraint or kind == 'table'):
+            outgoing_array = ones_like(ar1, dtype=bool_) if invert else zeros_like(ar1, dtype=bool_)
+            if invert:
+                isin_helper_ar = ones(ar2_range + 1, dtype=bool_)
+                isin_helper_ar[[int(v) - ar2_min for v in ar2.tolist()]] = 0
+            else:
+                isin_helper_ar = zeros(ar2_range + 1, dtype=bool_)
+                isin_helper_ar[[int(v) - ar2_min for v in ar2.tolist()]] = 1
+            basic_mask = (ar1 <= ar2_max) & (ar1 >= ar2_min)
+            in_range_ar1 = ar1[basic_mask]
+            if in_range_ar1.size == 0:
+                return outgoing_array
+            outgoing_array[basic_mask] = isin_helper_ar[[int(v) - ar2_min for v in in_range_ar1.tolist()]]
+            return outgoing_array
+        elif kind == 'table':
+            raise RuntimeError("You have specified kind='table', but the range of values in `ar2` or `ar1` exceed the "
+                               "maximum integer of the datatype. Please set `kind` to None or 'sort'.")
+    elif kind == 'table':
+        raise ValueError("The 'table' method is only supported for boolean or integer arrays. Please select 'sort' "
+                         "or None for kind.")
+    contains_object = ar1.dtype.kind == "O" or ar2.dtype.kind == "O"
+    if len(ar2) < 10 * len(ar1) ** 0.145 or contains_object:
+        if invert:
+            mask = ones(len(ar1), dtype=bool_)
+            for a in ar2:
+                mask &= (ar1 != a)
+        else:
+            mask = zeros(len(ar1), dtype=bool_)
+            for a in ar2:
+                mask |= (ar1 == a)
+        return mask
+    if not assume_unique:
+        ar1, rev_idx = unique(ar1, return_inverse=True)
+        ar2 = unique(ar2)
+    ar = concatenate((ar1, ar2))
+    order = ar.argsort(kind='mergesort')
+    sar = ar[order]
+    bool_ar = (sar[1:] != sar[:-1]) if invert else (sar[1:] == sar[:-1])
+    flag = concatenate((bool_ar, [invert]))
+    ret = empty(ar.shape, dtype=bool_)
+    ret[order] = flag
+    return ret[:len(ar1)] if assume_unique else ret[rev_idx]
 
 
-def _in1d(ar1, ar2, assume_unique=False, invert=False):
+def isin(element, test_elements, assume_unique=False, invert=False, *, kind=None):
+    element = asarray(element)
+    return _isin(element, test_elements, assume_unique=assume_unique, invert=invert, kind=kind).reshape(element.shape)
+
+
+def _in1d(ar1, ar2, assume_unique=False, invert=False, *, kind=None):
     # (NumPy 1.x's: the first argument flattened, a 1-D result)
-    return isin(ravel(ar1), ar2, assume_unique=assume_unique, invert=invert)
+    return isin(ravel(ar1), ar2, assume_unique=assume_unique, invert=invert, kind=kind)
 
 
 in1d = _removed_alias(_in1d, "in1d", "np.isin")
