@@ -258,7 +258,9 @@ try {
   ok(fp === "Fingerprint: " + S.host.shown && S.approvals.length === 0 && !S.requests.some((r) => r.url === "/api/fleet/v1/pairings/approve"), "P-6: the host's fingerprint, recomputed from its keys, is shown; nothing is sent for approval before the click", fp);
   ok(S.requests.filter((r) => r.url.startsWith("/api/fleet/v1/pairings/lookup")).every((r) => r.url === "/api/fleet/v1/pairings/lookup" && r.body.includes("ABCD-2345")), "P-6: the code goes in the lookup's POST body only, never in a URL");
   await P.click("Approve this machine");
-  await P.until(`/^(Approved|Not approved)/.test(document.getElementById("status").textContent)`, 20000);
+  // (settled, as P-30's: an approval's "Turning on its notebooks and terminals…" step still running would write its end
+  //  over the next case's status, P-8's "fingerprint doesn't match", as on master run 48607513933)
+  await P.until(`(s => /^Not approved/.test(s) || (/^Approved/.test(s) && !/Turning on its notebooks/.test(s)))(document.getElementById("status").textContent)`, 20000);
   ok(S.approvals.length === 1 && /^Approved: /.test(await P.status()), "P-7: Approve: the server's core verifies the approval and the certificate; the page says Approved", await P.status());
   // ---- a tampered lookup (its fingerprint isn't its keys'): nothing approved
   const before = S.requests.filter((r) => r.url === "/api/fleet/v1/pairings/approve").length;
