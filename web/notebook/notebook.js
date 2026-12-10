@@ -907,6 +907,7 @@ export function createNotebook(root, opts = {}) {
       k.on("restart", () => {
         k.execCount = 0;
         k.ran = new Set();
+        k.runEnds?.clear();
         // (what a run kept while its notebook wasn't shown is that interpreter's: gone with it, never shown as fresh)
         k.parked?.clear();
         k.reactive?.restarted();
@@ -1297,6 +1298,12 @@ export function createNotebook(root, opts = {}) {
   // (runK: the kernel this run is on, as the caller saw it: its outputs and the cell's mark follow it, not the page's
   //  kernel when they arrive)
   function execCell(cell, code, forget = [], scoped = null, extra = null, viaWave = null, runK = kernel) {
+    // (how the run ended, kept with the interpreter that ran it: graph()'s state outside the reactive notebook (an R
+    // notebook's), where there is no scheduler's outcome; a run not sent at all leaves the last one)
+    const ending = (r) => {
+      if (runK && r && !r.notRun) (runK.runEnds ??= new Map()).set(cell.id, r.stopped ? "stopped" : r.ok ? "ok" : "exception");
+      return r;
+    };
     let cleared = false;
     const clear = () => {
       if (cleared) return;
@@ -1317,7 +1324,7 @@ export function createNotebook(root, opts = {}) {
     if (!code.trim() && !reactive() && !viaWave) {
       clear();
       cell.n.textContent = "[ ]";
-      return Promise.resolve({ ok: true, ms: 0 });
+      return Promise.resolve(ending({ ok: true, ms: 0 }));
     }
     if (!kernel) {
       clear();
@@ -1427,7 +1434,7 @@ export function createNotebook(root, opts = {}) {
         }
         resolve({ ok: false, ms: 0, stopped: true });
       },
-    }))).finally(ended);
+    }))).finally(ended).then(ending);
   }
   // (a reactive cell's `above`: the keys of the code cells above it, nearest first, as the worker keys each cell's
   // shown value; _, __ and ___ in it are the values shown by the nearest of them that showed one)
@@ -3261,8 +3268,9 @@ export function createNotebook(root, opts = {}) {
     return cells().filter((c) => c.type === "code").map((c, i) => {
       const a = r?.graph.analysis(c.id);
       const cls = c.el.classList;
-      // (how its last run ended, from the scheduler: raised, interrupted, waiting)
-      const end = r?.outcome.get(c.id);
+      // (how its last run ended, from the scheduler: raised, interrupted, waiting; outside the reactive notebook, as
+      // execCell kept it)
+      const end = r ? r.outcome.get(c.id) : kernel?.runEnds?.get(c.id);
       const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error" : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : r && r.submitted(c.id) === undefined ? "not run" : "ok";
       const written = (n) => (r ? r.written(n) : n);
       return {

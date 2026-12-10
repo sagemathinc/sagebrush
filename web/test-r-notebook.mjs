@@ -3,7 +3,8 @@
 // (lib/_rill, fetched as its own lazy group), R prints its own values, variables persist from cell to cell, and a
 // function R has that Sagebrush doesn't implement yet says so on the cell's error output.  With the page's own default
 // (no reactivity set here): an R notebook is not reactive, and its cells are never given to the Python analyzer, so
-// R's own syntax (1L) runs and isn't flagged failed; its cells are highlighted as R; a share link keeps R (m=r).  Serve web/dist first:
+// R's own syntax (1L) runs and isn't flagged failed; its cells are highlighted as R; a share link keeps R (m=r); graph() says
+// a cell that raised is failed and one stopped is interrupted.  Serve web/dist first:
 //   bun web/build.ts && bash web/run-tests.sh r-notebook
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -271,6 +272,24 @@ try {
   }
   ok(backs.every(([before, [after, anchor, focus]], i) => after === before && (i % 2 === 0 ? before === "nswer" && anchor === 6 && focus === 1 : anchor === 2 && focus === 2)),
     "a backward selection keeps its text and direction (anchor after focus) through mode switches: inside the fence, and from the paragraph after to the one before: " + J(backs));
+  // (graph() says how each R cell's run ended, with no reactive scheduler to ask (#4170): an error is "failed", Stop
+  // "interrupted", and a later run that finishes is "ok" again)
+  await ev(`(sagebrush.notebook.load(${J({ mode: "r", cells: [{ id: "g1", code: "1L + 2L" }, { id: "g2", code: "stop('boom')" }, { id: "g3", code: "repeat {}" }] })}), 1)`);
+  const states = () => ev("sagebrush.notebook.graph().map((g) => g.state)");
+  await run(0);
+  await run(1);
+  await ev("(window.__g3 = sagebrush.notebook.run(sagebrush.notebook.cells()[2]), 1)");
+  ok(await until(`sagebrush.notebook.cells()[2].el.classList.contains("running")`), "a cell that loops forever runs");
+  await sleep(300);
+  await ev("(sagebrush.kernel.interrupt(), 1)");
+  await ev("window.__g3.then(() => 1)", 30000);
+  const g = await states();
+  ok(J(g) === J(["ok", "failed", "interrupted"]) && /KeyboardInterrupt/.test(await out(2)) && /boom/.test(await out(1)),
+    "graph() of an R notebook: a cell that raised is failed and one stopped is interrupted, not ok: " + J(g));
+  await ev(`(sagebrush.notebook.setInput(sagebrush.notebook.cells()[2], "4L"), 1)`);
+  await run(2);
+  const g2 = await states();
+  ok(J(g2) === J(["ok", "failed", "ok"]) && /\[1\] 4/.test(await out(2)), "...and run again to the end, ok: " + J(g2));
 } catch (e) {
   ok(false, String(e?.stack ?? e));
 } finally {
