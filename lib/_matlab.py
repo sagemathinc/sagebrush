@@ -10734,6 +10734,13 @@ def _isequal2(a, b, nan_equal):
 
 @_bi("properties")
 def properties_b(nargout, x):
+    if isinstance(x, MException):
+        # (MException's public properties, as properties(me) lists them on its page)
+        names = ["identifier", "message", "cause", "stack", "Correction"]
+        if nargout >= 1:
+            return Cell([Char(n) for n in names], (len(names), 1))
+        _write("\nProperties for class MException:\n\n%s\n\n" % "\n".join("    " + n for n in names))
+        return NOVAL
     return _cd().properties_(nargout, x)
 
 
@@ -11245,8 +11252,18 @@ def _ws_call(name, ns, args, nargout):
                 pass
         return 0.0
     if name in ("who", "whos"):
-        vs = sorted(_ws_vars(ns))
-        want = [_text(a) for a in args if not _text(a).startswith("-")]
+        words = [_text(a) for a in args]
+        src = ns
+        if any(w.lower() == "-file" for w in words):
+            # (who/whos -file NAME: the variables in that MAT-file, as load would read them, not the workspace's)
+            i = [w.lower() for w in words].index("-file")
+            if i + 1 >= len(words):
+                raise _err("%s: -file must be followed by a file name." % name)
+            got = _matfile("load", {}, [Char(words[i + 1])], 1)
+            src = dict(got.a[0]) if type(got) is Struct and got.a else {}
+            words = words[:i] + words[i + 2:]
+        vs = sorted(src) if src is not ns else sorted(_ws_vars(ns))
+        want = [w for w in words if not w.startswith("-")]
         if want:
             chosen = set(_glob_select(want, vs))
             vs = [v for v in vs if v in chosen]
@@ -11256,7 +11273,7 @@ def _ws_call(name, ns, args, nargout):
             if vs:
                 _write("\nYour variables are:\n\n" + "  ".join(vs) + "  \n\n")
             return NOVAL
-        vals = [(v, ns["_k_" + v if v in _PYKW else v]) for v in vs]
+        vals = [(v, src[v] if src is not ns else ns["_k_" + v if v in _PYKW else v]) for v in vs]
         if nargout >= 1:
             return Struct([{"name": Char(v), "size": _box(np.array([float(x) for x in _dims(x)]).reshape((-1, 1))),
                             "bytes": float(_bytes(x)), "class": Char(class_(x))} for v, x in vals], (len(vals), 1),

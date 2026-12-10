@@ -752,3 +752,21 @@ test("complex median's sort passes are one-dimensional (argsort's radix path), a
     rmSync(d, { recursive: true, force: true });
   }
 });
+
+test("who and whos -file list a MAT-file's variables, not the workspace's; properties of an MException lists its five (plans80 T1 #7)", () => {
+  // (-file was dropped and the file name taken for a variable pattern, so nothing printed)
+  const out = lines(run([
+    "a = 1; b = [1 2 3]; save('t.mat', 'a', 'b'); clear a b; z = 5;",
+    "who('-file', 't.mat')",
+    "whos('-file', 't.mat', 'b')",
+    "v = who('-file', 't.mat'); disp(v')",
+    "s = whos('-file', 't.mat'); disp({s.name})",
+    "p = properties(MException('Msg:ID', 'MsgText')); disp(p')",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "Your variables are:", "a  b",
+    "Name      Size            Bytes  Class     Attributes", "b         1x3                24  double",
+    "{'a'}    {'b'}", "{'a'}    {'b'}",
+    "{'identifier'}    {'message'}    {'cause'}    {'stack'}    {'Correction'}",
+  ], out.join("\n"));
+});
