@@ -196,6 +196,21 @@ class JupyterKernel:
         # (a signal's death as Popen.returncode says it: -N, never the plain N an exit(N) gives)
         return -r.si_status if r.si_code in (os.CLD_KILLED, os.CLD_DUMPED) else r.si_status
 
+    def _reaped(self):
+        """Whether the kernel has been reaped (its group's id free to be reused): Popen's returncode is set, or, when a
+        signal's exit cut Popen.wait() short after its waitpid, the pid is no longer this process's child.  Where
+        there's no os.waitid (macOS), False: _exited()'s poll() reaps there, and close() signals the group after it,
+        as before #3813."""
+        if not hasattr(os, "waitid"):
+            return False
+        if self.proc.returncode is not None:
+            return True
+        try:
+            os.waitid(os.P_PID, self.proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:
+            return True
+        return False
+
     def interrupt(self):
         """A Stop: SIGINT to the kernel's group, as Jupyter's signal interrupt (and a cell's subprocess with it)."""
         if self.proc is not None and self._exited() is None:
@@ -390,7 +405,7 @@ class JupyterKernel:
                 self.kc.stop_channels()
             except Exception:
                 pass
-        if self.pgid is not None:
+        if self.pgid is not None and not self._reaped():
             # (the kernel's whole group, everything it started too: SIGTERM, up to 1 s for the kernel to go, then
             # SIGKILL to the group always, even once the kernel itself has exited, so a process that ignores SIGTERM
             # ends too; all inside the gateway's 2 s before its own SIGKILL of this child)
@@ -410,6 +425,10 @@ class JupyterKernel:
                 self.proc.wait(1)
             except subprocess.TimeoutExpired:
                 pass
+        if self.proc is not None and (self.proc.returncode is not None or self._reaped()):
+            # (reaped: from now on its group's id may be another process's, so a close() again (a SIGTERM's exit
+            # that cut this one short, then main()'s) signals no group (#3955))
+            self.proc = self.pgid = None
         if self.log is not None:
             self.log.close()
         if self.dir is not None:

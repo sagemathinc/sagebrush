@@ -683,9 +683,62 @@ def check_take_jupyter():
         raise AssertionError("taken: %r" % bad)
 
 
+def check_close_after_reap_signals_no_group():
+    """#3955: a SIGTERM's exit right after close() reaped the kernel (here: from the directory's removal) cut that
+    close() short; main()'s close() then signals no group, since its id may be another process's by then.  Also when
+    the exit came inside Popen.wait() after its waitpid, so returncode was never set.  (No kernel needed.)"""
+    import shutil
+    import sagebrush.remote.jupyter_child as jc
+    for cut_in_wait in (False, True) if hasattr(os, "waitid") else (False,):
+        p = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+        k = object.__new__(jc.JupyterKernel)
+        k.kc = k.log = None
+        k.dir, k.proc, k.pgid = "/nonexistent-3955", p, p.pid
+        calls, real_killpg, real_rmtree, real_wait = [], os.killpg, shutil.rmtree, p.wait
+
+        def killpg(pgid, sig):
+            calls.append((sig, p.returncode is not None or proc_reaped(p.pid)))
+
+        def exit_after_reap(*a, **kw):
+            raise SystemExit(0)
+
+        def wait_cut_short(timeout=None):
+            os.waitpid(p.pid, 0)  # (reaped, and returncode never set)
+            raise SystemExit(0)
+
+        os.killpg, shutil.rmtree = killpg, exit_after_reap
+        if cut_in_wait:
+            p.wait = wait_cut_short
+        try:
+            try:
+                k.close()  # (the restart's)
+            except SystemExit:
+                pass
+            shutil.rmtree = real_rmtree
+            k.close()  # (main()'s finally)
+        finally:
+            os.killpg, shutil.rmtree, p.wait = real_killpg, real_rmtree, real_wait
+        assert [sig for sig, _ in calls] == [signal.SIGTERM, signal.SIGKILL], (cut_in_wait, calls)
+        if hasattr(os, "waitid"):  # (macOS's: _exited()'s poll() reaps before the first close()'s SIGKILL, as before)
+            assert not any(reaped for _, reaped in calls), (cut_in_wait, calls)
+        assert k.pgid is None and k.proc is None, (k.pgid, k.proc)
+
+
+def proc_reaped(pid):
+    if not hasattr(os, "waitid"):
+        return False
+    try:
+        os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    except ChildProcessError:
+        return True
+    return False
+
+
 if __name__ == "__main__":
     check_take_jupyter()
     print("ok take_jupyter")
+    check_close_after_reap_signals_no_group()
+    print("ok close_after_reap_signals_no_group")
     why = available()
     if why is not None:
         print("skipped: this Python can't start a python3 Jupyter kernel (%s)" % why)
