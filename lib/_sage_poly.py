@@ -1814,6 +1814,34 @@ class Polynomial:
             sage: (x^2 - 2).resultant(x^2 - 3)
             1
 
+        With an inexact constant c, c^deg in its field (a Python float's is
+        RDF)::
+
+            sage: r = (x + 1).resultant(float(0.5)); r, parent(r)
+            (0.5, Real Double Field)
+            sage: (x^2 + 1).resultant(RDF(-2)), (x^3 - x).resultant(RDF(0))
+            (4.0, 0.0)
+
+        The power is rounded once, in the constant's own field (its rounding
+        mode kept); the degree is the one self keeps there; a complex power
+        has no product by 1; RDF and CDF refuse a nonfinite constant::
+
+            sage: (x^100 + 1).resultant(RealField(4)('1.25'))
+            4.8e9
+            sage: r = (x^2 + 1).resultant(RealField(12, rnd='RNDU')('1.123')); r, parent(r)
+            (1.27, Real Field with 12 bits of precision and rounding RNDU)
+            sage: y = QQ['y'].gen()
+            sage: (1 + y/2^2000).resultant(float(2)), (y/2^2000).resultant(RDF(2))
+            (1.0, 0.0)
+            sage: (1 + 2^1024*x).resultant(CDF(1, 2)), (x^2).resultant(CDF(1e200, 0))
+            (1.0 + 2.0*I, +infinity)
+            sage: x.resultant(CC(float('inf'), 1))
+            +infinity + 1.00000000000000*I
+            sage: x.resultant(float('inf'))
+            Traceback (most recent call last):
+            ...
+            ValueError: ...
+
         The result is admitted before it is computed: five times its size
         bound (Hadamard's, ||a||^deg b ||b||^deg a), against the memory
         share of one polynomial computation::
@@ -1830,6 +1858,41 @@ class Polynomial:
             # (a Python Fraction is not a Sage number: Sage refuses it here)
             raise TypeError("the resultant needs a polynomial in %s or a Sage number" % self._ring._name)
         o = self._coerce(other)
+        if o is None:
+            # (an inexact scalar c: its own field (a Python float's is RDF),
+            # its rounding kept, and self read there: the resultant with a
+            # constant is c^d, d the degree self keeps in that field (a
+            # coefficient that underflows to 0 drops out, one that overflows
+            # stays), 0 when either is 0, as the exact case.  A real power is
+            # the field's own (one rounding); a complex one by products, none
+            # by 1 (CDF's ** goes through polar form, and 1*inf makes NaN).
+            # As Sage, RDF and CDF refuse a nonfinite constant)
+            import _sage_rpoly
+            B = _sage_rpoly.scalar_field(other)
+            if B is not None:
+                c = B(other)
+                if type(B).__name__ in ("RealDoubleField_", "ComplexDoubleField_") and (c.is_NaN() or c.is_infinity()):
+                    raise ValueError("the resultant with a nonfinite double constant %s is not defined" % c)
+                n = self.degree()
+                while n >= 0:
+                    try:
+                        if B(self[n]):
+                            break
+                    except OverflowError:
+                        break
+                    n -= 1
+                if n < 0 or not c:
+                    return B(0)
+                if not type(B).__name__.startswith("Complex"):
+                    return c ** n
+                r = None
+                while n:
+                    if n & 1:
+                        r = c if r is None else r * c
+                    n >>= 1
+                    if n:
+                        c = c * c
+                return B(1) if r is None else r
         if o is None:
             # (a polynomial in the same variable over another ring: its
             # coefficients read exactly over QQ, as before; the result stays

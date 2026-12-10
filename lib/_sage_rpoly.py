@@ -1214,6 +1214,22 @@ def _known(t, table):
     return False
 
 
+def scalar_field(other):
+    """The field of an inexact scalar other, as lift classifies it, but the
+    scalar's own parent (its rounding mode kept): RDF for a Python float,
+    CDF for a Python complex, else None."""
+    t = type(other)
+    if t is float:
+        return _sa().RDF
+    if t is complex:
+        return _sa().CDF
+    if _known(t, _LIFT_NUMBERS):
+        P = t.parent(other)
+        if _known(type(P), _LIFT_FIELDS):
+            return P
+    return None
+
+
 def lift(p, other):
     """An exact polynomial p (ZZ[t], QQ[t]) as one over the field of an inexact scalar
     other, as Sage's coercion (QQ[t] times RR(1.5) is over RR), else None.
