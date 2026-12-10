@@ -572,6 +572,11 @@ print(Rational(Fraction(2, 3)), Rational(Rational(1, 2), Rational(3, 5)), Ration
 t = symbols("t")
 print((t + Rational(1, 2))**2, Rational(1, 3)*t)
 print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rational(2, None)).__name__)
+for a in (("1/0",), ("0/0",), ("-1/0",), (" 1 / 00 ",), ("1/0", 2), (1, "1/0")):
+    try:
+        Rational(*a)
+    except ZeroDivisionError as e:
+        print("ZeroDivisionError", e)
 `);
   assert.equal(out, [
     "x (x,) (x, y) (x, y, z) [x, y]",
@@ -590,6 +595,12 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
     "2/3 5/6 5/6 5/6 5/6",
     "(t + 1/2)**2 t/3",
     "2 1/3 1/2 Integer",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
     "",
   ].join("\n"));
 });

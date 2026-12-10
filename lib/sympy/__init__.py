@@ -1102,8 +1102,14 @@ def Rational(p, q=None):
         elif isinstance(v, (bool, int, float, str, Fraction)):
             try:
                 return Fraction(v)
-            except (ValueError, ZeroDivisionError):
+            except ValueError:
                 pass
+            except ZeroDivisionError:
+                if not isinstance(v, str):
+                    raise
+                # (a string n/0: SymPy divides Fraction(n) by Fraction(0), which raises ZeroDivisionError)
+                n, d = v.rsplit("/", 1)
+                return Fraction(n) / Fraction(d)
         else:
             n = _number(v)
             if n is not None:
