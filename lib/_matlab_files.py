@@ -58,6 +58,40 @@ def _isvarname(t):
     return bool(t) and t[0].isascii() and t[0].isalpha() and all(c == "_" or (c.isascii() and c.isalnum()) for c in t)
 
 
+def path_names(prefix):
+    """the names starting with prefix that the searched folders define, for Tab completion (src/matlab-complete.ts):
+    name.m's function or script, a class folder @name's class and a namespace folder +name"""
+    out = set()
+    for d in _dirs():
+        try:
+            entries = _os.listdir(d)
+        except OSError:
+            continue
+        for e in entries:
+            n = e[:-2] if e.endswith(".m") else e[1:] if e[:1] in ("@", "+") else None
+            if n and n.startswith(prefix) and _isvarname(n):
+                out.add(n)
+    return sorted(out)
+
+
+def file_names(text):
+    """the files and folders whose names complete text, a file name typed so far (a folder's name and / before it, if
+    any), for Tab completion in a quoted argument (src/matlab-complete.ts): text as typed, then the rest of each name;
+    a folder's with / after it"""
+    head, sep, base = text.rpartition("/")
+    d = (head or "/") if sep else "."
+    try:
+        entries = _os.listdir(_os.path.expanduser(d))
+    except OSError:
+        return []
+    out = []
+    for e in entries:
+        if e.startswith(base) and (base.startswith(".") or not e.startswith(".")):
+            folder = _os.path.isdir(_os.path.join(_os.path.expanduser(d), e))
+            out.append(head + sep + e + ("/" if folder else ""))
+    return sorted(out)
+
+
 def is_namespace(name):
     """whether a namespace folder (+a/+b for a.b) is in a searched folder"""
     parts = name.split(".")

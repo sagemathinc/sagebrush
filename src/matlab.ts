@@ -1305,7 +1305,7 @@ const CLEAR_VARIABLE_ITEMTYPES = new Set(["all", "classes", "java", "variables"]
 const wsDecl = (name: string, scope: { globals: Set<string>; persistents: Set<string> }): string =>
   (name === "who" || name === "whos") && (scope.globals.size || scope.persistents.size)
     ? `, (${JSON.stringify([...scope.globals].sort())}, ${JSON.stringify([...scope.persistents].sort())})` : "";
-const WORKSPACE_FNS = new Set(["clear", "clearvars", "exist", "who", "whos", "load", "save", "isvarname_ws", "which", "run"]);
+export const WORKSPACE_FNS = new Set(["clear", "clearvars", "exist", "who", "whos", "load", "save", "isvarname_ws", "which", "run"]);
 
 class Emitter {
   out: string[] = [];

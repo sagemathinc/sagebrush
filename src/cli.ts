@@ -443,9 +443,11 @@ function completer(main: any, mode: string) {
 }
 
 /** Tab at the terminal prompt: in MATLAB, inside a literal, a tab (src/matlab-complete.ts matlabPromptTab); else the
- * session's completions (src/interactive.ts completeIn) */
+ * session's completions (src/interactive.ts completeIn), and in MATLAB a tab where there are none, as its Command
+ * Window inserts one (disp(1 <Tab>+2); #5337), the one completion readline inserts in place */
 function promptComplete(mode: string, main: any, line: string): [string[], string] {
-  return (mode === "matlab" && matlabPromptTab(line)) || completeIn(mode, main, line, moduleNames);
+  const r = (mode === "matlab" && matlabPromptTab(line)) || completeIn(mode, main, line, moduleNames);
+  return mode === "matlab" && !r[0].length ? [[r[1] + "\t"], r[1]] : r;
 }
 
 function historyFile(): string | null {

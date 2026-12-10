@@ -32,7 +32,7 @@ test("MATLAB completes MATLAB's names: ra gives rand, randi, randn, randperm and
   for (const n of PYTHON) assert.ok(!m.includes(n), `${n} offered`);
   // (the word before the caret in a longer line, and the keywords)
   assert.deepEqual((await s.complete("x = 2 * ze"))[0], ["zeros"]);
-  assert.deepEqual(await s.complete("whi"), [["while"], "whi"]);
+  assert.deepEqual(await s.complete("whi"), [["which", "while"], "whi"]);
   assert.ok((await s.complete("end"))[0].includes("end"));
   // (no Python name in any completion of a single letter: every one MATLAB's)
   for (const c of "abcdefghijklmnopqrstuvwxyz") for (const n of (await s.complete(c))[0]) assert.ok(!PYTHON.includes(n) && /^[A-Za-z]\w*$/.test(n), `${c}: ${n}`);
@@ -48,10 +48,10 @@ test("MATLAB completes the workspace's variables and functions, a Python keyword
   assert.deepEqual(await s.complete("y = my_"), [["my_total"], "my_"]);
 });
 
-test("MATLAB offers nothing after a dot or inside a character vector or string, nor in the middle of a token", async () => {
+test("MATLAB offers nothing after a non-struct's dot or inside a character vector or string, nor in the middle of a token", async () => {
   const s = await session();
-  await s.run("s.radius = 1;");
-  assert.deepEqual(await s.complete("s.ra"), [[], "ra"]);
+  await s.run("s.radius = 1; n = 5;");
+  assert.deepEqual(await s.complete("n.ra"), [[], "ra"]);
   assert.deepEqual(await s.complete("disp('ra"), [[], "ra"]);
   assert.deepEqual(await s.complete('x = "ra'), [[], "ra"]);
   assert.deepEqual(await s.complete("x = 3e"), [[], "e"]);
@@ -62,6 +62,56 @@ test("MATLAB offers nothing after a dot or inside a character vector or string, 
   assert.deepEqual((await s.complete("x = [1 2]' * ze"))[0], ["zeros"]);
   assert.deepEqual(await s.complete("disp('it''s ze"), [[], "ze"]);
   assert.deepEqual(await s.complete(""), [[], ""]);
+});
+
+test("MATLAB completes the statement built-ins, the search path's functions, a struct's fields and a file argument's files, never a Python function (#5337)", async (t) => {
+  const { mkdtempSync, mkdirSync, writeFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sb-mcomplete-"));
+  writeFileSync(join(dir, "zzAuditSearch.m"), "function y = zzAuditSearch(x)\ny = x;\nend\n");
+  writeFileSync(join(dir, "my-file.m"), "x = 1;\n");
+  mkdirSync(join(dir, "zzSub"));
+  writeFileSync(join(dir, "zzSub", "zzData.csv"), "1\n");
+  mkdirSync(join(join(dir, "zzLib")));
+  writeFileSync(join(dir, "zzLib", "zzOnPath.m"), "function zzOnPath\nend\n");
+  const s = await session();
+  const cwd = process.cwd();
+  t.after(() => process.chdir(cwd));
+  await s.run(`cd('${dir}'); addpath('${join(dir, "zzLib")}'); zzAuditSaved = 1; save('zzAuditSaved.mat', 'zzAuditSaved');`);
+  await s.run("s.rank = 3; s.sub.radius = 2; t(2).ab = 1; lambda.ra = 1;");
+  await s.run("pyOnlyZq = 5\ndef pyFnZq(): return 1\nimport math", {});
+  // (the statement built-ins the compiler handles itself, src/matlab.ts WORKSPACE_FNS)
+  assert.deepEqual(await s.complete("loa"), [["load"], "loa"]);
+  for (const [w, n] of [["clearv", "clearvars"], ["exis", "exist"], ["whos", "whos"], ["whi", "which"], ["sav", "save"]]) assert.ok((await s.complete(w))[0].includes(n), `${w}: ${n}`);
+  assert.ok(!(await s.complete("isvarn"))[0].includes("isvarname_ws"));
+  // (the current folder's and the path's functions; not a file whose name is no identifier)
+  assert.deepEqual(await s.complete("zzAuditSe"), [["zzAuditSearch"], "zzAuditSe"]);
+  assert.deepEqual(await s.complete("x = zzOn"), [["zzOnPath"], "zzOn"]);
+  assert.deepEqual((await s.complete("my"))[0].filter((n) => n.includes("file")), []);
+  // (a quoted argument of a function that takes a file: the current folder's files, a folder's with / after it)
+  assert.deepEqual(await s.complete("disp(load('zzAuditSav"), [["zzAuditSaved.mat"], "zzAuditSav"]);
+  assert.deepEqual(await s.complete("load 'zzAuditSav"), [["zzAuditSaved.mat"], "zzAuditSav"]);
+  assert.deepEqual(await s.complete('x = fopen("zzS'), [["zzSub/"], "zzS"]);
+  assert.deepEqual(await s.complete("x = readmatrix('zzSub/zz"), [["zzSub/zzData.csv"], "zzSub/zz"]);
+  assert.deepEqual(await s.complete("disp('zzAuditSav"), [[], "zzAuditSav"]);
+  // (a struct's fields after a dot, a nested struct's, a struct array's; nothing after an index or a non-struct)
+  assert.deepEqual(await s.complete("s.ra"), [["rank"], "ra"]);
+  assert.deepEqual(await s.complete("disp(s."), [["rank", "sub"], ""]);
+  assert.deepEqual(await s.complete("s.sub.r"), [["radius"], "r"]);
+  assert.deepEqual(await s.complete("t.a"), [["ab"], "a"]);
+  assert.deepEqual(await s.complete("lambda.r"), [["ra"], "r"]);
+  assert.deepEqual(await s.complete("t(2).a"), [[], "a"]);
+  assert.deepEqual(await s.complete("s.rank.x"), [[], "x"]);
+  assert.deepEqual(await s.complete("s.nope.x"), [[], "x"]);
+  // (a Python value MATLAB reads is offered; a Python function or module, which MATLAB doesn't see, is not)
+  assert.deepEqual((await s.complete("pyOnlyZ"))[0], ["pyOnlyZq"]);
+  assert.deepEqual((await s.complete("pyFnZ"))[0], []);
+  assert.ok(!(await s.complete("mat"))[0].includes("math"));
+  // (the prompt's Tab in a file argument with a match is completion, a tab without one)
+  const { matlabPromptTab } = require("../src/matlab-complete");
+  assert.equal(matlabPromptTab("load('zzAuditSav"), null);
+  assert.deepEqual(matlabPromptTab("load('qqNone"), [["qqNone\t"], "qqNone"]);
 });
 
 test("a Magma cell completes Magma's names through the same entry point: ra offers no raise or range (grader I2)", async () => {
