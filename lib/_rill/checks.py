@@ -69,7 +69,8 @@ def identical(sess, call, args):
 
 
 def _all_true(v):
-    return isinstance(v, RVector) and v.type == "logical" and not v.attrs and all(e is True for e in v.data)
+    # (attributes don't matter: a logical matrix or a named logical passes when every element is TRUE)
+    return isinstance(v, RVector) and v.type == "logical" and all(e is True for e in v.data)
 
 
 def _message(expr, value, sess):

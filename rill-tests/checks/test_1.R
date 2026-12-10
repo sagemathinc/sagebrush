@@ -108,3 +108,9 @@ try(invisible(5))
 r <- try(stop("e"), silent = TRUE); class(attr(r, "condition"))
 #-- try-error-condition-names
 r <- try(stop("e"), silent = TRUE); names(attr(r, "condition"))
+#-- stopifnot-logical-matrix
+m <- matrix(1:4, 2); stopifnot(m == m); cat("ok\n")
+#-- stopifnot-named-logical
+stopifnot(c(a = TRUE, b = TRUE)); cat("ok\n")
+#-- stopifnot-logical-matrix-false
+m <- matrix(1:4, 2); stopifnot(m == t(m))

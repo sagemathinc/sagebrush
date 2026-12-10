@@ -323,6 +323,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] \"message\" \"call\"   \n"
+  },
+  {
+   "id": "stopifnot-logical-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "stopifnot-named-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "stopifnot-logical-matrix-false",
+   "status": 1,
+   "stderr": "Error: m == t(m) are not all TRUE\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/checks/test_1.R",
