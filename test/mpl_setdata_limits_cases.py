@@ -87,18 +87,26 @@ log_case("log y, scale first", "y", True)
 log_case("log y, scale after", "y", False)
 
 
-# the data does change, read back and drawn, while the limits stay
-def changed(label, setter):
+# the data does change, read back and drawn, while the limits stay. "Drawn" compares the SVG's path geometry (every
+# path's d), not the whole text: the clip-path ids differ between two saves of the same figure, so the whole text
+# would differ even if the line were drawn where it was.
+def paths(fig):
     import io
+    import re
+    out = io.StringIO()
+    fig.savefig(out, format="svg")
+    return sorted(re.findall(r'\sd="([^"]*)"', out.getvalue()))
+
+
+def changed(label, setter):
     fig, ax = plt.subplots()
     (l,) = ax.plot([0, 1], [0, 1])
-    before = io.StringIO()
-    fig.savefig(before, format="svg")
+    before = paths(fig)
     setter(l)
-    after = io.StringIO()
-    fig.savefig(after, format="svg")
+    after = paths(fig)
+    assert paths(fig) == after, "an unchanged figure's paths should not change"
     print(label, repr((list(map(float, l.get_xdata())), list(map(float, l.get_ydata())), r(ax.get_xlim()),
-                       r(ax.get_ylim()), before.getvalue() != after.getvalue())))
+                       r(ax.get_ylim()), before != after)))
     plt.close(fig)
 
 
