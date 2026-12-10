@@ -75,10 +75,18 @@ class _Signature:
     def names(self):
         return self.all_names[self.skip:]
 
+    def _defs(self):
+        # (the function's __defaults__ as at the first key computed, then fixed, as Sage: defaults set
+        # after wrapping but before the first call are used, later ones are not; Codex review of #9306)
+        d = getattr(self, "_defs_snapshot", None)
+        if d is None:
+            d = self._defs_snapshot = tuple(getattr(self.f, "__defaults__", None) or ())
+        return d
+
     def _defaults(self):
-        # (read now, as Sage: a function's __defaults__ set after it was wrapped are used; aligned to the
-        # positional parameters, each its own, so keys are injective; keyword-only ones have none here)
-        defs = tuple(getattr(self.f, "__defaults__", None) or ())
+        # (aligned to the positional parameters, each its own, so keys are injective; keyword-only ones
+        # have none here)
+        defs = self._defs()
         npos = len(self.all_names) - self.nkw
         d = [_NODEFAULT] * max(0, npos - len(defs)) + list(defs[max(0, len(defs) - npos):])
         d += [_NODEFAULT] * self.nkw
@@ -87,7 +95,7 @@ class _Signature:
     def _sage_defaults(self):
         # (Sage's alignment, across the keyword-only parameters too: used only to decide where Sage raises
         # a KeyError, never as a key's value, so keys stay injective)
-        defs = tuple(getattr(self.f, "__defaults__", None) or ())
+        defs = self._defs()
         n = len(self.all_names)
         d = [_NODEFAULT] * max(0, n - len(defs)) + list(defs[max(0, len(defs) - n):])
         return d[self.skip:]
@@ -261,7 +269,9 @@ class CachedMethodCaller(CachedFunction):
         if self._inst is None:
             # (through the class with an instance first: that instance's cache, as Sage's A.f(a, 0) is a.f(0),
             # audit B1390; otherwise the plain function, so A.g(3) is Python's own missing-argument error)
-            if args and self._owner is not None and isinstance(args[0], self._owner):
+            if args:
+                # (whatever the receiver's class, as Sage's: Sub.f(a, 0) with a an A uses a's cache;
+                # Codex review of #9306)
                 return self._method.__get__(args[0], self._owner)(*args[1:], **kwds)
             return self.f(*args, **kwds)
         _check_arity(self.f, self._sig, args, 1)
@@ -291,12 +301,11 @@ class CachedMethodCallerNoArgs(CachedMethodCaller):
         return self._method._store(self._inst, self).get(((), ()))
 
     def __call__(self, *args):
-        if self._inst is None:
-            # (through the class: with an instance, that instance's value, as Sage's A.f(a); else called with
-            # None as the instance, nothing kept)
-            if args and self._owner is not None and isinstance(args[0], self._owner):
-                return self._method.__get__(args[0], self._owner)()
-            return self.f(*(args or (None,)))
+        if args:
+            # (as Sage's: a no-argument method takes none, also through the class, A.f(a); Codex review of #9306)
+            raise TypeError("__call__() takes exactly 0 positional arguments (%d given)" % len(args))
+        # (through the class, the receiver is None and the value is kept in this caller, so a retained
+        # A.f keeps a value set_cache gave it, as Sage's)
         c = self._method._store(self._inst, self)
         v = c.get(((), ()))
         if v is not None:
@@ -341,7 +350,12 @@ class CachedMethod:
         # as the instance (astra's C1 on #912: no table outside it); an
         # instance with no __dict__ keeps them in the caller, so a retained
         # caller (g = a.f) keeps its entries, as Sage's (audit B1390)
-        name = "_cache__" + (self._cache_name or self.__name__)
+        if self._cache_name is not None and not self._noargs and caller is not None:
+            # (an explicitly named method's caller is the instance attribute of that name, holding its cache)
+            if caller._fallback is None:
+                caller._fallback = {}
+            return caller._fallback
+        name = "_cache__" + self.__name__
         d = getattr(inst, "__dict__", None)
         if d is None:
             if caller is None:
@@ -355,12 +369,27 @@ class CachedMethod:
         return c
 
     def __get__(self, inst, cls=None):
-        if self._noargs:
-            return CachedMethodCallerNoArgs(self, inst, cls)
-        return CachedMethodCaller(self, inst, cls)
+        name = self._cache_name
+        d = getattr(inst, "__dict__", None) if inst is not None else None
+        if name is not None and isinstance(d, dict):
+            # (Sage's explicit name: the bound caller is the instance attribute of that name, so a method
+            # whose name it is, or another method named alike, finds it: name='g' routes a.g to f's caller,
+            # and a no-argument method named alike finds another's caller; Codex review of #9306)
+            existing = d.get(name)
+            if isinstance(existing, CachedMethodCaller):
+                return existing
+        caller = CachedMethodCallerNoArgs(self, inst, cls) if self._noargs else CachedMethodCaller(self, inst, cls)
+        if name is not None:
+            caller.__name__ = name
+            if not self._noargs and isinstance(d, dict):
+                try:
+                    d[name] = caller
+                except TypeError:
+                    pass
+        return caller
 
 
-def cached_method(f=None, key=None, name=None, **options):
+def cached_method(f=None, key=None, *, name=None, **options):
     """Sage's decorator: a method's results are kept per instance, by its
     arguments.
 
@@ -374,6 +403,9 @@ def cached_method(f=None, key=None, name=None, **options):
         sage: a = A(5); a.twice(), a.twice.is_in_cache(), type(a.twice).__name__
         (10, True, 'CachedMethodCallerNoArgs')
     """
+    if name is not None and not isinstance(name, str):
+        # (Sage's TypeError at decoration; Codex review of #9306)
+        raise TypeError("Argument 'name' has incorrect type (expected str, got %s)" % type(name).__name__)
     if f is None:
         return lambda g: CachedMethod(g, key=key, name=name)
     return CachedMethod(f, key=key, name=name)
