@@ -404,11 +404,13 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   assert.deepEqual(r("x = var('x')", "print(x)", "sage")?.c1, `x${P}2 = SR.var('x')`);
   // 13: an `as` alias continued on the next line
   assert.deepEqual(r("from math import sqrt as \\\n x", "print(x(9))")?.c1, `from math import sqrt as \\\n x${P}2`);
-  // (review of 0695ea68) what renames as before: a class with keywords in a function keeps its reads (its namespace may
-  // hold the name); a metaclass class that only stores; a maybe-bound class name in a function; comments, raw strings
-  // and an eval of a local; Sage var() in parentheses or with keywords; a comment spelling Sage's preparse
+  // (review of 0695ea68) what renames as before: a metaclass class that only stores; a maybe-bound class name in a
+  // function; comments, raw strings and an eval of a local; Sage var() in parentheses or with keywords; a comment
+  // spelling Sage's preparse
   const meta = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\n";
-  assert.deepEqual(r("x=2", meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x)")?.c2, meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x" + P + "2)");
+  // (a class with keywords in a function reading a name it binds later: the prepared namespace's or the module's, never
+  // the function's: refused, #5580)
+  assert.equal(r("x=2", meta + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x)"), null);
   assert.deepEqual(r("x=2", "class C(metaclass=type): x=3\nprint(C.x, x)")?.c2, `class C(metaclass=type): x=3\nprint(C.x, x${P}2)`);
   // (a maybe-bound class name in a function: the module's or the class's depending on the run (choose=True gives 3,
   // choose=False the module's 2, with the same text): refused, final review 5)
@@ -495,8 +497,9 @@ test("B1303 re-land, Codex round 1: what renamed before #5449 renames again; the
     return m === null ? null : Object.fromEntries(m);
   };
   const meta = "class M(type):\n    @classmethod\n    def __prepare__(m, name, bases): return {'x': 9}\n";
-  // 1: a class with bases may inherit a metaclass whose namespace holds the name: its read keeps the name, as before
-  assert.equal(run(["x=1", "x=2", meta + "class Base(metaclass=M): pass", "def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x)"])?.c3, `def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x${P}2)`);
+  // 1: a class with bases may inherit a metaclass whose namespace may or may not hold the name: in a function, a read of
+  // a name the body binds later is refused (keeping the name reads the function's, #5580)
+  assert.equal(run(["x=1", "x=2", meta + "class Base(metaclass=M): pass", "def f(x):\n    class C(Base):\n        print(x)\n        x=3\nf(8)\nprint(x)"]), null);
   // 2: an escape no code point has (a syntax error in that cell) does not stop the others
   assert.equal(run(["x=1", "x=2", "print(x)", "var('\\UFFFFFFFF')"], "sage")?.c2, `print(x${P}2)`);
   // 3: var() over lines, with a keyword holding parentheses, and as a whole statement
@@ -613,4 +616,33 @@ test("Sage var() with a string the text scan cannot read (raw, escaped, triple-q
   // (a plain var('x') in a reading cell refuses, as before; var() of another name, in any spelling, does not)
   assert.equal(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var('x'), x)"]), "x", taken, "sage", "ʹ"), null);
   assert.notEqual(renameRedefinitions(cellsOf(["x=1", "x=2", "print(var(r'y'), x)"]), "x", new Set([...taken, "y"]), "sage", "ʹ"), null);
+});
+
+test("a class in a function reading a name its body binds later, with keywords or bases: never the function's x; refused (#5580)", () => {
+  const P = "\u02b9";
+  const run = (codes: string[]) => {
+    const cells = codes.map((code, i) => { const a = analyzeCell(code, "c" + i, { mode: "python" }); return { id: "c" + i, code, defines: a.defs.has("x"), reads: a.refs.has("x") }; });
+    const taken = new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)].map((m) => m[0])));
+    const m = renameRedefinitions(cells, "x", taken, "python", P);
+    return m === null ? null : Object.fromEntries(m);
+  };
+  // (each cell also reads x at module level: a read only in such a class body is not yet a read for the dataflow, #10488)
+  const empty = "class M(type):\n    __prepare__ = lambda *a: {}\n";
+  // (the issue's cells: CPython prints 2, the module's x, which keeping the name in the body would not)
+  assert.equal(run(["x=1", "x=2", empty + "def f(x):\n    class C(metaclass=M):\n        print(x)\n        x=3\nf(x+7)"]), null);
+  // (the metaclass inherited through a base; a plain base or `metaclass=type`, refused as well)
+  assert.equal(run(["x=1", "x=2", empty + "class B(metaclass=M): pass\ndef f(x):\n    class C(B):\n        print(x)\n        x=3\nf(8)\nprint(x)"]), null);
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(object):\n        print(x)\n        x=3\nf(8)\nprint(x)"]), null);
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(metaclass=type):\n        y = x\n        x=3\nf(8)\nprint(x)"]), null);
+  // (a read the class body evaluates: a method's default and a comprehension's first iterable)
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(object):\n        def g(self, v=x): return v\n        x=3\nf(8)\nprint(x)"]), null);
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(object):\n        y = [i for i in x]\n        x=3\nf([8])\nprint(x)"]), null);
+  // renamed or kept as before: a class without keywords or bases (the module's x); a name the body does not bind (the
+  // function's); a read after the body binds it (the class's); a method body's read (the function's); a class with
+  // bases at module level
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C:\n        print(x)\n        x=3\nf(x)"])?.c2, `def f(x):\n    class C:\n        print(x${P}2)\n        x=3\nf(x${P}2)`);
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(object):\n        y = x\n    return C.y\nprint(f(8), x)"])?.c2, `def f(x):\n    class C(object):\n        y = x\n    return C.y\nprint(f(8), x${P}2)`);
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(object):\n        x=3\n        y = x\n    return C.y\nprint(f(8), x)"])?.c2, `def f(x):\n    class C(object):\n        x=3\n        y = x\n    return C.y\nprint(f(8), x${P}2)`);
+  assert.equal(run(["x=1", "x=2", "def f(x):\n    class C(metaclass=type):\n        def g(self): return x\n        x=3\n    return C().g()\nprint(f(8), x)"])?.c2, `def f(x):\n    class C(metaclass=type):\n        def g(self): return x\n        x=3\n    return C().g()\nprint(f(8), x${P}2)`);
+  assert.equal(run(["x=1", "x=2", "class C(object):\n    y = x\n    x=3\nprint(C.y)"])?.c2, `class C(object):\n    y = x${P}2\n    x=3\nprint(C.y)`);
 });
