@@ -295,3 +295,58 @@ for di, dt in enumerate((np.complex128, np.complex64)):
     for c, (spec, a, b) in enumerate(cases):
         for opt in ((True, 'greedy', 'optimal', False) if c in agree else (False,)):
             print(dt.__name__, spec, opt, kind(lambda: np.einsum(spec, a, b, optimize=opt)))
+
+# ---- review witness: the kernels' fused multiply-adds are exact at the extremes, as the hardware's (a product that
+# overflows alone but not with the sum, a sum that cancels to far below its terms, near-overflow and subnormal sums,
+# signed zeros, infinities and NaN): a row of 12 with its terms 0, 4 and 8 in one lane, through matmul, dot and an
+# optimized einsum, the matrix in C and Fortran order
+row = [-2.**511, 0., 0., 0., -2.**511, 0., 0., 0., 2.**512, 0., 0., 0.]
+v = np.array([2.**511, 1., 1., 1., 2.**511, 1., 1., 1., 2.**512, 1., 1., 1.])
+a = np.array([row] * 4)
+print(show(np.matmul(a, v)), show(np.dot(a, v)), show(np.einsum('ij,j->i', a, v, optimize=True)))
+a = np.array([[-2.**1000, 0., 0., 0., (1. + 2.**-52) * 2.**1000, 0., 0., 0.]] * 4)
+v = np.array([1., 1., 1., 1., 1. - 2.**-52, 1., 1., 1.])
+print(show(np.matmul(a, v)), show(np.dot(a, v)), show(np.einsum('ij,j->i', a, v, optimize=True)))
+a = np.array([[-1., 0., 0., 0., 1. + 2.**-52, 0., 0., 0.]] * 4)
+print(show(np.matmul(a, v)), show(np.dot(a, v)), show(np.einsum('ij,j->i', a, v, optimize=True)))
+inf, nan, big = np.inf, np.nan, np.finfo(np.float64).max
+tiny = 2.**-1074
+fcases = [  # (first factor pair, second factor pair, third factor pair): row terms 0, 4, 8 and their vector entries
+    ((-2.**1000, 2.**23), (2.**600, 2.**424), (0., 1.)), ((2.**1000, 2.**23), (-2.**600, 2.**424), (0., 1.)),
+    ((-2.**1000, 2.**23), (2.**600, 2.**424), (2.**1000, 2.**23)), ((2.**600, 2.**600), (-1., 1.), (0., 1.)),
+    ((-2.**600, 2.**600), (1., 1.), (0., 1.)), ((big, 1.), (2.**970, 1.), (0., 1.)), ((big, 1.), (2.**969, 1.), (0., 1.)),
+    ((big, 1.), (2.**485, 2.**485), (0., 1.)), ((-big, 1.), (-2.**485, 2.**485), (0., 1.)), ((big, 1.), (3 * 2.**484, 2.**485), (-big, 1.)),
+    ((big, -1.), (2.**970, -1.), (2.**970, 1.)), ((2.**-537, 2.**-537), (2.**-538, 2.**-537), (0., 1.)),
+    ((2.**-537, 2.**-537), (3 * 2.**-539, 2.**-537), (0., 1.)), ((2.**-500, 2.**-522), (-(1. + 2.**-52) * 2.**-500, 2.**-522), (0., 1.)),
+    ((2.**-1022, 1.), (-2.**-600, 2.**-422 + 2.**-474), (0., 1.)), ((tiny, 1.), (-2.**-600, 2.**-475), (0., 1.)),
+    ((-0., 1.), (-2.**-600, 2.**-600), (0., 1.)), ((-0., 1.), (-0., 5.), (-0., 1.)), ((-0., 1.), (2.**-600, -2.**-600), (-0., 1.)),
+    ((0., -1.), (-0., -1.), (0., 1.)), ((2.**-600, 2.**-600), (-2.**-600, 2.**-600), (0., 1.)),
+    ((2.**600, 2.**600), (-2.**600, 2.**600), (1., 1.)), ((inf, 1.), (-2.**600, 2.**600), (0., 1.)),
+    ((inf, 1.), (-inf, 1.), (0., 1.)), ((1., 1.), (inf, 0.), (0., 1.)), ((1., 1.), (nan, 1.), (2.**600, 2.**600)),
+    ((-inf, 1.), (2.**600, 2.**600), (-1., 1.)), ((2.**-1074, 2.**-1), (2.**-1074, 2.**-1), (2.**-1074, 2.**-1)),
+    ((3., 1. / 3), (-1., 1.), (0., 1.)), ((0.1, 0.1), (-0.01, 1.), (0., 1.)), ((1e308, 10.), (-1e308, 10.), (1e300, 1e8)),
+]
+for (a0, x0), (a4, x4), (a8, x8) in fcases:
+    r = [a0, 0., 0., 0., a4, 0., 0., 0., a8, 0., 0., 0.]
+    v = np.array([x0, 1., 1., 1., x4, 1., 1., 1., x8, 1., 1., 1.])
+    with np.errstate(all='ignore'):
+        for A in (np.array([r] * 4), np.array([r] * 5), np.asfortranarray(np.array([r] * 4)), np.array([r[:8]] * 4)):
+            vv = v[:A.shape[1]]
+            print(show(A @ vv), show(np.dot(A, vv)), show(np.einsum('ij,j->i', A, vv, optimize=True)), show(vv @ A.T))
+# (float32: the exact product in a double, rounded once to float32: overflow, subnormals, signed zeros, inf and NaN)
+big32, tiny32 = float(np.finfo(np.float32).max), 2.**-149
+f32cases = [
+    ((-2.**120, 2.**7), (2.**64, 2.**64), (0., 1.)), ((big32, 1.), (2.**103, 1.), (0., 1.)), ((big32, 1.), (2.**102, 1.), (0., 1.)),
+    ((big32, 1.), (2.**52, 2.**51), (-big32, 1.)), ((2.**-75, 2.**-74), (2.**-75, 2.**-75), (0., 1.)),
+    ((2.**-75, 2.**-74), (3 * 2.**-77, 2.**-74), (0., 1.)), ((2.**-63, 2.**-63), (-(1. + 2.**-23) * 2.**-63, 2.**-63), (0., 1.)),
+    ((-0., 1.), (-2.**-80, 2.**-80), (0., 1.)), ((-0., 1.), (-0., 5.), (-0., 1.)), ((inf, 1.), (-2.**64, 2.**64), (0., 1.)),
+    ((inf, 1.), (-inf, 1.), (0., 1.)), ((1., 1.), (nan, 1.), (2.**64, 2.**64)), ((tiny32, 0.5), (tiny32, 0.5), (tiny32, 0.5)),
+    ((-1., 1.), ((1. + 2.**-23), 1. - 2.**-24), (0., 1.)), ((3., 1. / 3), (-1., 1.), (0., 1.)),
+]
+for (a0, x0), (a4, x4), (a8, x8) in f32cases:
+    r = [a0, 0., 0., 0., a4, 0., 0., 0., a8, 0., 0., 0.]
+    v = np.array([x0, 1., 1., 1., x4, 1., 1., 1., x8, 1., 1., 1.], np.float32)
+    with np.errstate(all='ignore'):
+        for A in (np.array([r] * 4, np.float32), np.array([r] * 9, np.float32), np.asfortranarray(np.array([r] * 4, np.float32)), np.array([r[:8]] * 4, np.float32)):
+            vv = v[:A.shape[1]]
+            print(show(A @ vv), show(np.dot(A, vv)), show(np.einsum('ij,j->i', A, vv, optimize=True)), show(vv @ A.T))

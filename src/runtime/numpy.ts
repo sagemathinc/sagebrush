@@ -4115,16 +4115,60 @@ function addOdd(x: number, y: number): number {
   }
   return gvF[0];
 }
-// a*b + c rounded once: Dekker's exact product, its sum with c (TwoSum), the two errors' sum rounded to odd, then
-// the whole rounded to nearest (Boldo and Melquiond's emulated FMA). Operands past 2^995, and non-finite ones, a*b + c
+// a*b + c rounded once, as a hardware FMA. Where |a|, |b| <= 2^995, 2^-900 <= |a*b| <= 2^1000 and |c| <= 2^1000:
+// Dekker's exact product, its sum with c (TwoSum), the two errors' sum rounded to odd, then the whole rounded to nearest
+// (Boldo and Melquiond's emulated FMA; in that range the split and the partial products neither overflow nor lose
+// bits, ulp(a) ulp(b) >= 2^-1006, and the sum stays below 2^1002). Elsewhere (a product that overflows or underflows,
+// a sum near the overflow threshold, a sum among the subnormals of a tiny product, infinities, NaN) fmaWide
 function fma64(a: number, b: number, c: number): number {
-  const p = a * b;
-  if (!Number.isFinite(p) || !Number.isFinite(c) || p === 0 || c === 0 || Math.abs(a) > 2 ** 995 || Math.abs(b) > 2 ** 995) return p + c;
+  const p = a * b, ap = Math.abs(p);
+  if (!(ap >= 2 ** -900 && ap <= 2 ** 1000 && Math.abs(c) <= 2 ** 1000 && Math.abs(a) <= 2 ** 995 && Math.abs(b) <= 2 ** 995))
+    return fmaWide(a, b, c, p);
   const ca = 134217729 * a, ah = ca - (ca - a), al = a - ah;
   const cb = 134217729 * b, bh = cb - (cb - b), bl = b - bh;
   const e = ah * bh - p + ah * bl + al * bh + al * bl;
   const s = p + c, bb = s - p, t = p - (s - bb) + (c - bb);
-  return Number.isFinite(s) ? s + addOdd(t, e) : s;
+  return s + addOdd(t, e);
+}
+// (a non-finite or zero factor: the product is exact, inf, NaN or a signed zero, and IEEE's sum of it with c is the
+// FMA's; a finite product and a non-finite c: c; c zero and a nonzero product: the product rounded once, its sign kept
+// when it underflows to zero. Otherwise the exact sum in integers, rounded to nearest even once, with gradual underflow
+// and overflow to infinity as IEEE 754's fusedMultiplyAdd)
+function fmaWide(a: number, b: number, c: number, p: number): number {
+  if (!Number.isFinite(a) || !Number.isFinite(b) || a === 0 || b === 0) return p + c;
+  if (!Number.isFinite(c)) return c;
+  if (c === 0) return p;
+  const [ma, ea] = fmaParts(a), [mb, eb] = fmaParts(b), [mc, ec] = fmaParts(c);
+  const ep = ea + eb, e0 = Math.min(ep, ec);
+  const m = ((ma * mb) << BigInt(ep - e0)) + (mc << BigInt(ec - e0));
+  if (m === 0n) return 0; // (an exact zero sum of nonzero terms: +0 when rounding to nearest)
+  const neg = m < 0n, am = neg ? -m : m, len = am.toString(2).length;
+  const q = Math.max(e0 + len - 53, -1074); // (the result's last place: 53 bits, or the subnormals' 2^-1074)
+  let keep = am;
+  if (q > e0) {
+    const sh = BigInt(q - e0), rem = am & ((1n << sh) - 1n), half = 1n << (sh - 1n);
+    keep = am >> sh;
+    if (rem > half || (rem === half && (keep & 1n) === 1n)) keep++;
+  }
+  // keep * 2^max(q, e0), exact (keep <= 2^53), or infinity past the largest double
+  let k = Math.max(q, e0), r = Number(keep);
+  if (k > 0) {
+    r *= 2 ** Math.min(k, 1023);
+    k -= Math.min(k, 1023);
+    r *= 2 ** k;
+  } else if (k < 0) {
+    r *= 2 ** Math.max(k, -1022);
+    r *= 2 ** (k - Math.max(k, -1022));
+  }
+  return neg ? -r : r;
+}
+// a finite nonzero double as m * 2^e, m a signed integer
+function fmaParts(x: number): [bigint, number] {
+  gvF[0] = x;
+  const hi = gvU[1], bexp = (hi >>> 20) & 0x7ff;
+  let m = (BigInt(hi & 0xfffff) << 32n) | BigInt(gvU[0]);
+  if (bexp !== 0) m |= 1n << 52n;
+  return [hi >>> 31 ? -m : m, (bexp === 0 ? 1 : bexp) - 1075];
 }
 // float32 operands: a*b is exact in a double, its sum with c rounded to odd, then once to float32
 const fma32 = (a: number, b: number, c: number): number => Math.fround(addOdd(a * b, c));
