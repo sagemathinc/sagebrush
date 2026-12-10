@@ -254,6 +254,11 @@ async function cases() {
     const pv = answer(r);
     c("W4.policy", ok(r) && pv?.state === "pending" && pv.policy_version === 2, `policy: ${r.status} ${JSON.stringify(pv)}`);
     pg = await tokens(a, regsPage);
+    // (and on the pending row, the one staff approve: the new version's policy, every field, beside its approve forms)
+    const row = pg.text.split("<tr>").find((x) => x.startsWith(`<td class="l">${rid}</td>`)) ?? "";
+    c("W7.policy-shown", /<td class="l">pending<\/td>/.test(row) && /action="\/admin\/lti\/staff-approve"/.test(row) && /action="\/admin\/lti\/approve"/.test(row)
+      && ["&quot;issuer&quot;: &quot;https://lms.vmtest/b&quot;", "auth_endpoint", "https://lms.vmtest/auth", "framing_origins", "jwks_uri", "token_deployment_claim"].every((x) => row.includes(x)) && !row.includes("https://lms.vmtest/a&quot;"),
+      `the pending row shows the policy it asks staff to approve: ${row.slice(0, 300)}`);
     r = await post(a, "policy", { owner_ref: "ownerA", rid, policy: "{\"issuer\":1}", form_token: pg.out.policy[0] });
     c("W4.policy", r.status === 400, `policy, a bad one: ${r.status}`);
     // staff approval of the pending digest, then approval of that version
@@ -437,6 +442,8 @@ const CONTROLS = [
   ["K13", [[L, '.split(/\\r?\\n/).filter((s) => s !== "");', '.split(/\\r?\\n/).map((s) => s.trim()).filter(Boolean);']], ["W7.verbatim"]],
   ["K14", [[L, "/^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/", "/^-?[0-9]{1,15}$/"]], ["W7.fraction"]],
   ["K15", [[L, "${esc(r.policy_digest)}${policy}", "${esc(r.policy_digest)}"]], ["W7.policy-shown"]],
+  // (#5636: the policy hidden only on a pending row, the one staff approve)
+  ["K19", [[L, "${esc(r.policy_digest)}${policy}", "${esc(r.policy_digest)}${r.state === \"pending\" ? \"\" : policy}"]], ["W7.policy-shown"]],
   ["K16", [[L, "export const FORM_TOKENS_MAX = 1000;", "export const FORM_TOKENS_MAX = 200;"]], ["W8.many"]],
   ["K17", [[L, "a.status >= 500 ? 502 : a.status >= 400 ? a.status : 502, req.method", "200, req.method"]], ["W9.passthrough"]],
   ["K18", [[L, '(who.kind === "local" ? who.created * 1000 : who.reauthMs)', "who.reauthMs"]], ["W10.local"]],
