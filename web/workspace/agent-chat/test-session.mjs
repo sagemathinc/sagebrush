@@ -810,6 +810,27 @@ const turnOf = (t, id) => t.entries.find((e) => e.kind === "turn" && e.turn_id =
   check(JSON.stringify(m) === before, "a runner's events, receipts and replays for that id change nothing in it: a snapshot, never its live thread", m);
 }
 
+// what the host has to tell the agent first (the Agents page: task updates), in front of the person's next message:
+// taken once, kept on the entry (a message sent again carries the same), never on a steer or a note
+{
+  const { h, host: hs } = host();
+  const told = ["[Sagebrush, for context: a task merged.]"];
+  let asked = 0;
+  hs.preface = () => { asked++; return told.shift() ?? null; };
+  const s = new ChatSession(hs);
+  h.pairing = pairing("ok");
+  s.submit("what changed?", "sent");
+  const first = h.pairing.sent.find(([m]) => m === "chat.message")?.[1];
+  const entry = s.current().entries.find((e) => e.kind === "user");
+  check(first?.text === "[Sagebrush, for context: a task merged.]\n\nwhat changed?" && entry?.text === "what changed?" && entry?.context === "[Sagebrush, for context: a task merged.]" && asked === 1, "the preface goes in front of the agent's text, once; the person's own text is kept as typed, the preface beside it", { first, entry });
+  check(JSON.stringify(h.stored).includes('"context":"[Sagebrush, for context: a task merged.]"'), "kept with the chat (it survives a reload)");
+  s.onAgent("turn.event", { conversation: s.current().id, turn_id: "t1", event: { type: "turn_started" } }, h.pairing);
+  s.onAgent("turn.event", { conversation: s.current().id, turn_id: "t1", event: { type: "turn_finished", outcome: "completed" } }, h.pairing);
+  s.submit("and now?", "sent");
+  const second = h.pairing.sent.filter(([m]) => m === "chat.message").at(-1)?.[1];
+  check(second?.text === "and now?" && !s.current().entries.filter((e) => e.kind === "user").at(-1)?.context, "nothing new to tell: the next message goes as typed");
+}
+
 const failed = results.filter(([ok]) => !ok).length;
 console.log(failed ? `test-session: ${failed} failed` : `ok: the agents chat's session, ${results.length} checks`);
 process.exit(failed ? 1 : 0);

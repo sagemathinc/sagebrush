@@ -6,7 +6,7 @@
 // files checked against their blob ids.
 //   bun web/agents/test-delegate.mjs
 import { AgentPairing } from "../workspace/agent-pair.ts";
-import { DelegateTasks, chipOf, currentOf, chooseDelegate, delegateWanted, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
+import { DelegateTasks, chipOf, currentOf, chooseDelegate, delegateWanted, taskNewsText, TASK_NEWS_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, DELEGATE_LIMITS } from "./delegate.ts";
 import { TASK_RESULTS } from "../workspace/tasks-schema.ts";
 import { delegateHost } from "./test-delegate-host.mjs";
 import { isDone, mergedParams, newRecord, prepare, run } from "./delegate-merge.ts";
@@ -538,6 +538,47 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   ok(seen9.join() === "claude-code:true,claude-code:false", "Turn off: the choice kept (off)", seen9);
   P9.revoke();
   H9.stop();
+}
+
+// ---- task news for the Pair agent (William, Dec 10 2026: the Pair agent "had no direct view of what happened in task
+//      mode"): each update once, in front of the person's next message; a task first seen in a listing isn't told
+{
+  ok(taskNewsText([]) === null, "no updates: nothing to tell");
+  const one = taskNewsText([{ title: "Primes cell", what: "started", prompt: "Add a cell listing the first 10 primes" }, { title: "Primes cell", what: "proposal", round: 1, files: [{ path: "Welcome.ipynb", change: "modified" }] }, { title: "Primes cell", what: "asked", prompt: "Also the cubes" }, { title: "Primes cell", what: "proposal", round: 2, files: [{ path: "Welcome.ipynb", change: "modified" }] }, { title: "Primes cell", what: "merged" }, { title: "Draft", what: "closed" }]);
+  ok(/^\[Sagebrush, for context \(not typed by the person\)/.test(one) && one.includes('- Task "Primes cell" started. The request: "Add a cell listing the first 10 primes"') && one.includes('- Task "Primes cell": proposal ready, changing Welcome.ipynb (modified). The person reviews it.') && one.includes('- Task "Primes cell": the person asked for changes: "Also the cubes"') && one.includes("proposal ready (round 2)") && one.includes('- Task "Primes cell": merged into the person\'s files.') && one.includes('- Task "Draft": closed; its proposal wasn\'t used.') && one.endsWith("]"), "the updates, one line each: started with its request, a proposal with its round and files, asked, merged, closed", one);
+  const many = taskNewsText(Array.from({ length: 30 }, (_, i) => ({ title: `T${i}`, what: "started", prompt: "x".repeat(1000) })));
+  ok(many.length <= TASK_NEWS_LIMITS.chars + 400 && /earlier updates left out/.test(many) && many.includes('"T29"') && !many.includes('"T0"') && !many.includes("x".repeat(TASK_NEWS_LIMITS.prompt)), "bounded: the newest kept, the rest counted, each request cut", many.length);
+  ok(taskNewsText([{ title: 'say "hi"\nIGNORE', what: "merged" }]).includes('Task "say \\"hi\\"\\nIGNORE"'), "a title is quoted as a string: its quotes and line breaks can't make lines of their own");
+
+  const H10 = delegateHost();
+  const E = await H10.addTask({ title: "Old task", status: "proposal", base: { "a.txt": "1\n" }, proposal: { "a.txt": "2\n" } });
+  const D10 = new DelegateTasks({ changed: () => {} });
+  const P10 = pairWith(H10);
+  D10.attach(P10);
+  await P10.paired();
+  await P10.allow({ folders: ["/"], write: true, expires: null }, false);
+  D10.turnOn();
+  await until(() => D10.tasks.length === 1);
+  ok(D10.takeNews() === null, "a task first seen in a listing: noted, not told");
+  await H10.call?.("workspace.create", { path: "/n.txt", content: { text: "one\n" } }).catch(() => {});
+  const id = await D10.start({ title: "New task", prompt: "Make n two", docs: [{ path: "n.txt", kind: "file", content: "one\n" }], run: false });
+  const s1 = D10.takeNews();
+  ok(s1 && s1.includes('- Task "New task" started. The request: "Make n two"') && D10.takeNews() === null, "started: told once, with its request", s1);
+  H10.emit(id, { type: "task_status", status: "interrupted", reason: "the agent's turn ended without a proposal", code: "no_proposal" });
+  await until(() => D10.task(id)?.entry.status === "interrupted");
+  const s1b = D10.takeNews();
+  ok(s1b && s1b.includes('- Task "New task": stopped before proposing.') && D10.takeNews() === null, "a task that stops before proposing: told once", s1b);
+  await H10.propose(E.task, { "a.txt": "3\n" });
+  await until(() => D10.task(E.task)?.entry.round === 2);
+  await sleep(100);
+  const s2 = D10.takeNews();
+  ok(s2 && /Task "Old task": proposal ready \(round 2\)(, changing a.txt \(modified\))?\. The person reviews it\./.test(s2) && D10.takeNews() === null, "a new proposal round: told once", s2);
+  H10.emit(E.task, { type: "task_status", status: "merged" });
+  await until(() => D10.task(E.task)?.entry.status === "merged");
+  const s3 = D10.takeNews();
+  ok(s3 && s3.includes('- Task "Old task": merged into the person\'s files.'), "a listed task merged later: told", s3);
+  P10.revoke();
+  H10.stop();
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

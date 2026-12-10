@@ -36,6 +36,9 @@ export interface SessionHost {
   changed(all: boolean): void;
   /** a message didn't go to the agent: its queue is full, it's over the connection's limit, or the agent is gone */
   notSent(why: "full" | "over" | "disconnected"): void;
+  /** What to tell the agent in front of the person's next message, taken once (the Agents page: task updates since
+   *  its last message); none: null */
+  preface?(thread: Thread): string | null;
   /** a chat.replay with a tag: the log mirror's (mirror.ts), never the display's. Without a host for it, dropped */
   tagged?(params: unknown, from?: AgentPairing): void;
 }
@@ -247,7 +250,9 @@ export class ChatSession {
     if (this.live() && pairing) {
       this.mark(thread);
       this.liveRunning.add(thread.id);
-      const sent = pairing.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: entry.text });
+      // (what the page has to tell the agent first, taken once, kept on the entry: a message sent again carries the same)
+      if (entry.context === undefined) { const pre = this.host.preface?.(thread) ?? null; if (pre) { entry.context = pre; this.save(); } }
+      const sent = pairing.notifyWhy("chat.message", { conversation: thread.id, id: entry.id, author: "person", text: entry.context ? `${entry.context}\n\n${entry.text}` : entry.text });
       if (sent !== "ok") {
         this.liveRunning.delete(thread.id);
         // (over a runner, each cause in its own words: a queue that's full now, or a message over the connection's limit)

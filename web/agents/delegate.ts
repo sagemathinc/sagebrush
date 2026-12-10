@@ -102,6 +102,35 @@ export function chooseDelegate(storage: Pick<Storage, "setItem" | "removeItem"> 
   try { on ? storage?.setItem(wantedKey(agent), "1") : storage?.removeItem(wantedKey(agent)); } catch { /* (no storage: nothing kept) */ }
 }
 
+/** What happened to this workspace's tasks since the Pair agent last heard, told to it in front of the person's next
+ * message (William, Dec 10 2026: the Pair agent "had no direct view of what happened in task mode"). Each update is
+ * one line: a task started (with its request), a proposal ready (its round and files), merged, closed, stopped. */
+export type TaskNews = { title: string; what: "started" | "asked" | "proposal" | "merged" | "closed" | "failed" | "interrupted"; prompt?: string; round?: number; files?: { path: string; change: string }[] };
+export const TASK_NEWS_LIMITS = Object.freeze({ updates: 20, prompt: 300, files: 10, chars: 4000 });
+const q = (t: string, n: number) => JSON.stringify(t.length > n ? `${t.slice(0, n - 1)}…` : t);
+export function taskNewsText(news: readonly TaskNews[]): string | null {
+  if (!news.length) return null;
+  const L = TASK_NEWS_LIMITS;
+  const line = (n: TaskNews) => {
+    const t = `Task ${q(n.title, 80)}`;
+    if (n.what === "started") return `- ${t} started. The request: ${q(n.prompt ?? "", L.prompt)}`;
+    if (n.what === "asked") return `- ${t}: the person asked for changes: ${q(n.prompt ?? "", L.prompt)}`;
+    if (n.what === "proposal") {
+      const f = (n.files ?? []).slice(0, L.files).map((x) => `${x.path} (${x.change})`).join(", ");
+      const more = (n.files?.length ?? 0) > L.files ? ` and ${n.files!.length - L.files} more` : "";
+      return `- ${t}: proposal ready${n.round && n.round > 1 ? ` (round ${n.round})` : ""}${f ? `, changing ${f}${more}` : ""}. The person reviews it.`;
+    }
+    if (n.what === "merged") return `- ${t}: merged into the person's files.`;
+    if (n.what === "closed") return `- ${t}: closed; its proposal wasn't used.`;
+    return `- ${t}: ${n.what === "failed" ? "ended with an error" : "stopped before proposing"}.`;
+  };
+  // (the newest kept, within the bounds; how many earlier ones were left out, said)
+  let kept = news.slice(-L.updates), lines = kept.map(line);
+  while (lines.length > 1 && lines.join("\n").length > L.chars) { kept = kept.slice(1); lines = lines.slice(1); }
+  const left = news.length - kept.length;
+  return `[Sagebrush, for context (not typed by the person): what happened to this workspace's tasks since your last message.${left ? ` (${left} earlier update${left === 1 ? "" : "s"} left out.)` : ""}\n${lines.join("\n")}]`;
+}
+
 export class DelegateTasks {
   /** the tasks, newest first */
   tasks: DelegateTask[] = [];
@@ -112,6 +141,10 @@ export class DelegateTasks {
   private loading = new Map<string, Promise<void>>();
   // (where the last list is kept between visits: this browser's storage, under the workspace's key)
   private keepAt: { storage: Pick<Storage, "getItem" | "setItem" | "removeItem">; key: string } | null = null;
+  // (task news for the Pair agent: each task's last status and round as seen here, and the updates not told yet. A task
+  //  first seen in a listing is only noted, never told: the agent hears what happens from then on)
+  private seen = new Map<string, string>();
+  private news: TaskNews[] = [];
 
   constructor(private o: { changed: () => void; closeMs?: number; chosen?: (agent: Hello["agent"], on: boolean) => void }) {}
 
@@ -130,8 +163,27 @@ export class DelegateTasks {
       return v.tasks.slice(0, DELEGATE_LIMITS.kept).map((e: unknown) => taskEntry(e));
     } catch { return []; }
   }
+  /** The task updates not told to the Pair agent yet, as the text that goes in front of the person's next message;
+   * then forgotten. Null when there are none. */
+  takeNews(): string | null {
+    const t = taskNewsText(this.news);
+    this.news = [];
+    return t;
+  }
+  private noteNews() {
+    for (const t of this.tasks) {
+      const e = t.entry, key = `${e.status}:${e.round}:${t.proposal?.commit ?? ""}`, was = this.seen.get(e.task);
+      this.seen.set(e.task, key);
+      if (was === undefined || was === key) continue;
+      if (e.status === "proposal" && t.proposal) this.news.push({ title: e.title, what: "proposal", round: t.proposal.round, files: t.proposal.files.map((f) => ({ path: f.path, change: f.change })) });
+      else if (e.status === "merged" || e.status === "closed" || e.status === "failed" || e.status === "interrupted") this.news.push({ title: e.title, what: e.status });
+    }
+    if (this.news.length > TASK_NEWS_LIMITS.updates * 2) this.news = this.news.slice(-TASK_NEWS_LIMITS.updates);
+  }
+
   // (what the page shows changed: while the switch is on, the list kept as it is now)
   private changed() {
+    this.noteNews();
     if (this.keepAt && this.state() === "on") {
       // (each entry as the agent lists it: an interrupted task with its reason and code, so the kept list says why too)
       const kept = (t: DelegateTask) => (t.entry.status === "interrupted" ? { ...t.entry, ...(t.reason !== undefined ? { reason: t.reason } : {}), ...(t.code !== undefined ? { reason_code: t.code } : {}) } : t.entry);
@@ -341,6 +393,8 @@ export class DelegateTasks {
     const s = this.state();
     if (s !== "on") throw new AgentError("forbidden", s === "turning-off" ? DELEGATE_TEXT.turningOff : DELEGATE_TEXT.off);
     const r = TASK_RESULTS["tasks.start"](await this.client().request("tasks.start", { title: o.title, prompt: o.prompt, target: "local", run: o.run, docs: o.docs }));
+    this.news.push({ title: o.title, what: "started", prompt: o.prompt });
+    this.seen.set(r.task, "working:1:");
     await this.refresh().catch(() => {});
     return r.task;
   }
@@ -369,6 +423,7 @@ export class DelegateTasks {
       if (e instanceof AgentError && e.code === "stale") throw new AgentError("stale", DELEGATE_TEXT.askMoved);
       throw e;
     }
+    this.news.push({ title: t.entry.title, what: "asked", prompt: note });
     // (the chip at once, as the agent's own task_status will say: its event moves it on from there)
     const now = this.task(id);
     if (now && now.entry.status === "proposal") { now.entry = { ...now.entry, status: r.status as TaskEntry["status"], question: false }; this.changed(); }
