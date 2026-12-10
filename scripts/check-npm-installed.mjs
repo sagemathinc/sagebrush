@@ -8,8 +8,9 @@
 // keeps most packages only in node_modules/.store, so its install would read as missing here; CI never uses it.)
 // Checked: each lockfile entry under node_modules/ (lockfileVersion 2 or 3) that isn't optional: its directory's
 // package.json exists (a link entry: a symlink, its target there), its version is the locked one, and its entry point
-// (`main`, or the "." of `exports` for node/import/require/default) is there when it names one: a package.json kept
-// with its files gone imports as ERR_MODULE_NOT_FOUND (Codex review).  Optional entries (a platform's own binaries,
+// is there when it names one: a package.json kept with its files gone imports as ERR_MODULE_NOT_FOUND (Codex review).
+// With `exports`, the file its "." resolves to for `import` and the one for `require`, each (#4226); without, `main`.
+// Optional entries (a platform's own binaries,
 // which npm rightly skips elsewhere) may be absent, but not partly there, and not when their os/cpu/libc are this
 // machine's and a package that is installed lists them in its optionalDependencies: npm installs those, and without
 // one a package such as Rolldown can't find its native binding (Codex review).  Not then either when npm may have
@@ -65,12 +66,19 @@ export function check(dir) {
       continue;
     }
     if (entry.version !== undefined && meta?.version !== entry.version) problems.push(`${key}: version ${meta?.version}, locked ${entry.version}`);
-    // (only when none of its named entry files is there: a package naming one it doesn't ship, but loading by another,
-    //  isn't an install cut short)
-    const entries = entryFiles(meta);
-    // (without exports, Node's require of a package whose main is absent falls back to its index.js: Codex review)
-    const fallback = !exportsDot(meta) && ["index.js", "index.json", "index.node"].some((f) => isFile(join(at, f)));
-    if (entries.length && !fallback && !entries.some((f) => fileThere(at, f))) problems.push(`${key}: entry point ${entries[0]} missing`);
+    if (meta?.exports != null) {
+      // (with exports, Node ignores main: the "." resolved for import and for require must each be there, exactly, so a
+      //  require target that is there can't hide a missing import target: #4226)
+      const dot = exportsDot(meta);
+      const targets = new Set(dot === undefined ? [] : CONDITIONS.map((c) => exportsTarget(dot, c)));
+      for (const t of targets) if (typeof t === "string" && !t.includes("*") && !isFile(join(at, t))) problems.push(`${key}: entry point ${t} missing`);
+      continue;
+    }
+    // (only when main's file is absent: Node's require of a package whose main is absent falls back to its index.js:
+    //  Codex review)
+    const main = typeof meta?.main === "string" && meta.main ? meta.main : null;
+    const fallback = ["index.js", "index.json", "index.node"].some((f) => isFile(join(at, f)));
+    if (main !== null && !fallback && !fileThere(at, main)) problems.push(`${key}: entry point ${main} missing`);
   }
   return problems;
 }
@@ -91,19 +99,32 @@ export function forThisMachine(entry, here = THIS) {
   return fits(entry.os, here.os) && fits(entry.cpu, here.cpu) && (entry.libc === undefined || (here.libc !== null && fits(entry.libc, here.libc)));
 }
 
-// The files a package.json names as what `import`/`require` of the package loads: `main`, and the "." of `exports`
-// under node/import/require/default (patterns, with "*", aren't checked).
-function entryFiles(meta) {
-  const out = [];
-  if (typeof meta?.main === "string" && meta.main) out.push(meta.main);
-  const dot = exportsDot(meta);
-  const walk = (v) => {
-    if (typeof v === "string") { if (v.startsWith("./") && !v.includes("*")) out.push(v); }
-    else if (Array.isArray(v)) v.forEach(walk);
-    else if (v && typeof v === "object") for (const c of ["node", "import", "require", "default"]) if (c in v) walk(v[c]);
-  };
-  walk(dot);
-  return out;
+// Node's default conditions (Node 24: node-addons and module-sync on), for `import` of a package and for `require`.
+const CONDITIONS = [
+  ["node-addons", "node", "import", "module-sync", "default"],
+  ["node-addons", "node", "require", "module-sync", "default"],
+];
+// The target an exports value resolves to under CONDITIONS as Node's PACKAGE_TARGET_RESOLVE does (its docs): a
+// string starting "./"; an array's first entry that resolves; an object's first key in order that is a condition and
+// resolves.  null: blocked (not exported); undefined: nothing matches (not exported either).  So no file to check.
+function exportsTarget(v, conds) {
+  if (typeof v === "string") return v.startsWith("./") ? v : undefined;
+  if (v === null) return null;
+  if (Array.isArray(v)) {
+    for (const x of v) {
+      const t = exportsTarget(x, conds);
+      if (t !== undefined) return t;
+    }
+    return undefined;
+  }
+  if (typeof v === "object") {
+    for (const [c, x] of Object.entries(v)) {
+      if (!conds.includes(c)) continue;
+      const t = exportsTarget(x, conds);
+      if (t !== undefined) return t;
+    }
+  }
+  return undefined;
 }
 // (the lockfile key a package at `from` ("" for the project) loads as `name`: from/node_modules/name, then up)
 function resolveKey(packages, from, name) {
