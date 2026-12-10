@@ -4083,7 +4083,21 @@ class Axes:
 
     clear = cla
 
+    def _tick_owner(self, a):
+        """The Axes whose a axis measures this one's tick space: the one it
+        joined with sharex/sharey (the first of a chain), else itself, as
+        matplotlib's shared axes share one locator, made for that axis."""
+        ax = self
+        while ax._share_lead[a] is not None:
+            ax = ax._share_lead[a]
+        return ax
+
     def _tick_bins(self, size):
+        """The tick intervals of each axis, as _axis_tick_bins counts them
+        for the Axes measuring it (_tick_owner)."""
+        return {a: self._tick_owner(a)._axis_tick_bins(size)[a] for a in ("x", "y")}
+
+    def _axis_tick_bins(self, size):
         """How many tick intervals matplotlib's AutoLocator allows on each axis
         (Axis.get_tick_space, at most 9): the axis length in points over 3
         tick labels' size (x) or 2 (y), the size in pixels.  The length is
@@ -4151,8 +4165,9 @@ class Axes:
             r = p.ranges(500, 400)
             lo, hi = sorted((r[0], r[1]) if axis == "x" else (r[2], r[3]))
             if lo > 0 and math.isfinite(hi):
-                pos = self.get_position()
-                fw, fh = self.figure._size
+                own = self._tick_owner(axis)
+                pos = own.get_position()
+                fw, fh = own.figure._size
                 length = (pos.width * fw if axis == "x" else pos.height * fh) * 72
                 space = int(math.floor(length / (10.0 * (3 if axis == "x" else 2))))
                 n_request = min(max(space, 2), 9)

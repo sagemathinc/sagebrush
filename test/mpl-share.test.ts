@@ -76,3 +76,34 @@ print(counts(fig)[1][:2])
   assert.ok(c[1][2] === c[0][2] && c[2][2] === c[0][2], `the ticks stay: ${first}`);
   assert.equal(second, "(True, True)");
 });
+
+test("a shared axis has its leader's ticks: matplotlib's shared locator measures the tick space of the axis it was made for (#4614)", () => {
+  const out = run(["-c", `
+import math, matplotlib.pyplot as plt
+dec = lambda ts: [round(math.log10(t)) for t in ts]
+fig = plt.figure(figsize=(6.4, 4.8))
+a = fig.add_subplot(211); b = fig.add_subplot(224)
+b.sharex(a); b.set_xscale("log"); b.set_xlim(1, 1e12)
+print(dec(b.get_xticks()), dec(a.get_xticks()), len(b.get_xticklabels()))
+c = fig.add_subplot(223); c.sharex(b)
+print(dec(c.get_xticks()))
+b.set_xscale("linear"); b.set_xlim(0, 9)
+print([float(t) for t in b.get_xticks()] == [float(t) for t in a.get_xticks()] == [float(t) for t in c.get_xticks()] == list(map(float, range(10))))
+print([t.get_text() for t in b.get_xticklabels()])
+fig = plt.figure(figsize=(6.4, 4.8))
+a = fig.add_subplot(121); b = fig.add_subplot(222)
+b.sharey(a); b.set_yscale("log"); b.set_ylim(1, 1e12)
+print(dec(b.get_yticks()) == dec(a.get_yticks()), dec(b.get_yticks()))
+b.set_yscale("linear"); b.set_ylim(0, 9)
+print([float(t) for t in b.get_yticks()] == [float(t) for t in a.get_yticks()])
+`]);
+  // (matplotlib 3.11.2: b's decades are a's, [-2, 0, ..., 14], not those of b's own narrower box, [-3, 0, ..., 15])
+  assert.deepEqual(out.trim().split("\n"), [
+    "[-2, 0, 2, 4, 6, 8, 10, 12, 14] [-2, 0, 2, 4, 6, 8, 10, 12, 14] 9",
+    "[-2, 0, 2, 4, 6, 8, 10, 12, 14]",
+    "True",
+    "['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']",
+    "True [-2, 0, 2, 4, 6, 8, 10, 12, 14]",
+    "True",
+  ]);
+});

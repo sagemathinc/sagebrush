@@ -420,8 +420,11 @@ def _log_decades(vmin, vmax, n_request):
 
 def _tick_space(ax, a):
     """matplotlib's Axis.get_tick_space: how many tick labels fit along the
-    axis (its length in points over 3 label sizes for x, 2 for y), 2 to 9."""
+    axis (its length in points over 3 label sizes for x, 2 for y), 2 to 9.
+    A shared axis is measured on the Axes it joined, as matplotlib's shared
+    locator is."""
     from matplotlib.pyplot import _size_px, PT
+    ax = ax._tick_owner(a) if hasattr(ax, "_tick_owner") else ax
     p = position(ax)
     w, h = ax.figure._size
     length = (p.width * w if a == "x" else p.height * h) * 72
