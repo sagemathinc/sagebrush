@@ -77,6 +77,36 @@
    "status": 0,
    "stderr": "Warning message:\nIn options(scipen = -9.9e+01) : invalid 'scipen' -99, used -9\n",
    "stdout": ""
+  },
+  {
+   "id": "scipen-on-exit-after-error",
+   "status": 1,
+   "stderr": "Error in f(10) : oops\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-on-exit-restores-after-error",
+   "status": 1,
+   "stderr": "Error in f(1e+01) : oops\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-on-exit-inner-call",
+   "status": 1,
+   "stderr": "Error in g(y, 1e+01) : e\nCalls: h -> g\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "scipen-fixed-field-padding",
+   "status": 0,
+   "stderr": "",
+   "stdout": "f( 99999999999999991611392, - 99999999999999991611392, 0+ 99999999999999991611392i, \n    10000000000000000000000, 1e+300)\n"
+  },
+  {
+   "id": "scipen-fixed-field-padding-error",
+   "status": 1,
+   "stderr": "Error in f( 99999999999999991611392) : e\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/errfmt/test_3.R",

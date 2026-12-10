@@ -25,3 +25,13 @@ options(scipen = -5); y ~ x + 10
 options(scipen = -5); f <- function(x = 10) x + 2.5; f
 #-- scipen-clamped-call
 options(scipen = -99)
+#-- scipen-on-exit-after-error
+f <- function(x) { on.exit(options(scipen = -5)); stop("oops") }; f(10)
+#-- scipen-on-exit-restores-after-error
+options(scipen = -5); f <- function(x) { on.exit(options(scipen = 0)); stop("oops") }; f(10)
+#-- scipen-on-exit-inner-call
+options(scipen = -5); g <- function(x, z) stop("e"); h <- function(y) { on.exit(options(scipen = 0)); g(y, 10) }; h(1)
+#-- scipen-fixed-field-padding
+options(scipen = 20); quote(f(1e23, -1e23, 1e23i, 1e22, 1e300))
+#-- scipen-fixed-field-padding-error
+options(scipen = 20); f <- function(x) stop("e"); f(1e23)

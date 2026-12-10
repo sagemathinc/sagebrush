@@ -2486,6 +2486,32 @@ print(json.dumps([fmt.deparse_constant(RVector("complex", [complex(r, -0.0)])) f
   assert.deepEqual(got, ["1+0i", "0+0i"]);
 });
 
+// (#3553 review) beside an NA part R 4.5.3 deparses the other part rounded to a whole number in fixed notation,
+// whatever scipen; beside a NaN part scipen applies (R 4.5.3, a black box: e <- quote(f(1)); e[[2]] <- complex(real
+// = NA_real_, imaginary = v); deparse(e)). Rill builds no such call from R yet (no call(), bquote() or `[[<-` of a call).
+test("fmt: deparse of a complex constant with an NA part ignores scipen; with a NaN part it doesn't", () => {
+  const got = py(`
+import json
+from _rill import fmt
+from _rill.values import RVector, PartNA
+def na(v, which):
+    z = PartNA(complex(float("nan"), v) if which == "r" else complex(v, float("nan")))
+    z.na = which
+    return RVector("complex", [z])
+out = {}
+for sp in (-5, 0, 20):
+    out[sp] = [fmt.deparse_constant(na(v, "r"), sp) for v in (10.0, 1.5, -0.4, 0.0, 2.5, 1e23, 1e-20, float("inf"))]
+    out[sp].append(fmt.deparse_constant(na(123.456, "i"), sp))
+out["nan"] = [fmt.deparse_constant(RVector("complex", [complex(float("nan"), 10.0)]), -5),
+              fmt.deparse_constant(RVector("complex", [complex(10.0, float("nan"))]), -5)]
+print(json.dumps(out))
+`);
+  const na = ["10", "2", "-0", "0", "2", "99999999999999991611392", "0", "Inf"].map((v) => `complex(real=NA, imaginary=${v})`)
+    .concat(["complex(real=123, imaginary=NA)"]);
+  assert.deepEqual(got, { "-5": na, "0": na, "20": na,
+    nan: ["complex(real=NaN, imaginary=1e+01)", "complex(real=1e+01, imaginary=NaN)"] });
+});
+
 // (A1.2, daybreak3) Stop inside a reservation gives it back, in each of A1.2's classes: a constructor, `[`, an
 // escaped print; Stop is never caught on the way out
 test("§8: Stop inside A1.2's reservations (a constructor, [, an escaped print) gives back what they held", () => {

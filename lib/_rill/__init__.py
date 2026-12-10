@@ -292,7 +292,7 @@ def _run(sess, src, write_err, error=None):
                 from .base import print_value
                 print_value(sess, value)
         except RError as e:
-            text = _error_text(e.message, e.call, e.frames, sess.options["scipen"]) + "\n"
+            text = _error_text(e.message, e.call, e.frames, sess.options["scipen"] if e.scipen is None else e.scipen) + "\n"
             message = e.message
             if sess.warnings:
                 # (a warning raised before the error is reported after it, R 4.5.3: "In addition: Warning

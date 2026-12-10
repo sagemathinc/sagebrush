@@ -343,7 +343,9 @@ def deparse_number(x, integer=False, scipen=None):
     s = _special(x)
     if s is not None:
         return s
-    return format_real1(x, real_layout([x], 15, scipen))
+    # (right-justified to its field: R 4.5.3 deparses 1e23 under scipen 20 as " 99999999999999991611392", the field
+    # as wide as 1e+23 written out)
+    return format_real([x], 15, scipen)[0]
 
 
 def deparse_constant(v, scipen=None):
@@ -366,8 +368,14 @@ def deparse_constant(v, scipen=None):
             return "NA_complex_"
         if x.real != x.real or x.imag != x.imag:
             # (a part NA or NaN: R 4.5.3 writes complex(real=NA, imaginary=1), complex(real=1, imaginary=NaN))
-            part = lambda e: "NA" if e is None else deparse_number(e, scipen=scipen)
-            return "complex(real=%s, imaginary=%s)" % tuple(part(e) for e in cplx_parts(x))
+            parts = cplx_parts(x)
+            if None in parts:
+                # (beside an NA part R 4.5.3 writes the other rounded to a whole number, in fixed notation whatever
+                # scipen: complex(real=NA, imaginary=2) for 1.5, imaginary=-0 for -0.4, imaginary=0 for 1e-20)
+                part = lambda e: "NA" if e is None else _special(e) or ("0" if e == 0 else "%.0f" % e)
+            else:
+                part = lambda e: deparse_number(e, scipen=scipen)
+            return "complex(real=%s, imaginary=%s)" % tuple(part(e) for e in parts)
         im = x.imag
         sign = "-" if im < 0 else "+"
         return deparse_number(x.real, scipen=scipen) + sign + deparse_number(abs(im), scipen=scipen) + "i"
