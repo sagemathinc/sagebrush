@@ -53,6 +53,33 @@ test("RandomState.randint refuses bounds outside the dtype, as NumPy's", () => {
     ["rs().randint(0, 2**63 + 1, (2, 0))", "array([], shape=(2, 0), dtype=int64)"],
     ["rs().randint(-1, 3, 0, dtype=np.uint8)", "array([], dtype=uint8)"],
     ["rs().randint(0, 2**64 + 5, 0)", "array([], dtype=int64)"],
+    // (review of #8611: a dtype's other spellings, the bounds converted before they are checked, an empty size
+    // without converting them, and a size given as an array or a range)
+    ["rs().randint(0, 3, 2, dtype='i')", "array([2, 0], dtype=int32)"],
+    ["int(rs().randint(0, 1, dtype='i'))", "0"],
+    ["rs().randint(0, 3, 2, dtype='>i4')", "array([2, 0], dtype=int32)"],
+    ["int(rs().randint(0, 1, dtype='>i4'))", "0"],
+    ["rs().randint(0, 300, 2, dtype='>i1')", "ValueError high is out of bounds for int8"],
+    ["rs().randint(0, 2**16, 2, dtype='h')", "ValueError high is out of bounds for int16"],
+    ["rs().randint(-1, 3, 2, dtype='H')", "ValueError low is out of bounds for uint16"],
+    ["rs().randint(-1, 3, 2, dtype='P')", "ValueError low is out of bounds for uint64"],
+    ["rs().randint(0, 2**63 + 1, 2, dtype='p')", "ValueError high is out of bounds for int64"],
+    ["rs().randint(0, 1, dtype='float16')", "TypeError Unsupported dtype dtype('float16') for randint"],
+    ["rs().randint(0, 1, dtype='e')", "TypeError Unsupported dtype dtype('float16') for randint"],
+    ["rs().randint(0, 1, dtype=np.float16)", "TypeError Unsupported dtype dtype('float16') for randint"],
+    ["rs().randint(0, 1, dtype=np.array([1], dtype=np.int32))", "TypeError Cannot construct a dtype from an array"],
+    ["rs().randint(-1, float('inf'), 2, dtype=np.uint8)", "OverflowError cannot convert float infinity to integer"],
+    ["rs().randint(float('-inf'), 3, 2)", "OverflowError cannot convert float infinity to integer"],
+    ["rs().randint(float('nan'), 3, 2)", "ValueError cannot convert float NaN to integer"],
+    ["rs().randint(1, float('inf'), 0, dtype=np.uint8)", "array([], dtype=uint8)"],
+    ["rs().randint(1, float('nan'), (2, 0))", "array([], shape=(2, 0), dtype=int64)"],
+    ["rs().randint(5, 2**63 + 1, np.array([1, 2]))", "ValueError high is out of bounds for int64"],
+    ["rs().randint(5, 2**63 + 1, np.array([2, 0]))", "array([], shape=(2, 0), dtype=int64)"],
+    ["rs().randint(5, 2**63 + 1, range(2))", "array([], shape=(0, 1), dtype=int64)"],
+    ["rs().randint(0, 3, np.array(2))", "array([2, 0])"],
+    ["rs().randint(0, 3, np.array([2, 1])).tolist()", "[[2], [0]]"],
+    ["rs().random_sample(range(2))", "array([], shape=(0, 1), dtype=float64)"],
+    ["rs().random_sample(np.array([2, 1])).shape", "(2, 1)"],
   ];
   const src = "import numpy as np\nrs = lambda: np.random.RandomState(3)\n" + rows.map(([expr]) =>
     `try:\n    print(repr(${expr}))\nexcept Exception as e:\n    print(type(e).__name__, str(e))`).join("\n");

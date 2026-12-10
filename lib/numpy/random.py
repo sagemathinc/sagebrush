@@ -36,7 +36,7 @@ def _nonneg_dim(n):
 def _size(size):
     if size is None:
         return None
-    if isinstance(size, (tuple, list)):
+    if isinstance(size, (tuple, list, range)) or (isinstance(size, _np.ndarray) and size.ndim > 0):
         return [_dim(d) for d in size]
     # (__index__ read once, as NumPy reads it)
     if not isinstance(size, (bool, _np.bool_)):
@@ -47,6 +47,30 @@ def _size(size):
         if n is not None:
             return [_nonneg_dim(n)]
     raise TypeError(f"expected a sequence of integers or a single integer, got '{size}'")
+
+
+# (NumPy's integer type codes on a 64-bit platform, for the ones np.dtype doesn't read yet)
+_INT_CODES = {"b": "int8", "B": "uint8", "h": "int16", "H": "uint16", "i": "int32", "I": "uint32", "l": "int64",
+              "L": "uint64", "q": "int64", "Q": "uint64", "p": "int64", "P": "uint64", "?": "bool"}
+
+
+def _randint_dtype(dtype):
+    """randint's dtype, as NumPy reads it: an integer or bool type in any spelling (a type code, a byte order, which
+    the draw doesn't keep), else NumPy's TypeError"""
+    if isinstance(dtype, _np.ndarray):
+        raise TypeError("Cannot construct a dtype from an array")
+    try:
+        dt = _np.dtype(dtype)
+    except (TypeError, NotImplementedError):
+        code = dtype.lstrip("<>=|") if isinstance(dtype, str) else None
+        if dtype is _np.float16 or code in ("e", "f2", "float16", "half"):
+            raise TypeError("Unsupported dtype dtype('float16') for randint")
+        if code is None or (code == dtype and code not in _INT_CODES):
+            raise
+        dt = _np.dtype(_INT_CODES.get(code, code))
+    if dt.kind not in "biu":
+        raise TypeError("Unsupported dtype %r for randint" % dt)
+    return dt
 
 
 def _sz(*args):
@@ -207,24 +231,31 @@ class RandomState:
         if (dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0
                 and low >= -2**63 and high <= 2**63):
             return _r.bounded(self._g, low, high - 1, [size], False)
-        dt = _np.dtype(dtype)
-        if dt.kind not in "biu":
-            raise TypeError("Unsupported dtype %r for randint" % dt)
+        dt = _randint_dtype(dtype)
         if high is None:
             low, high = 0, low
-        # (the requested dtype's bounds, as NumPy's: low against its minimum, high against its maximum + 1, before
-        # the size is read; an empty size gives an empty array without the check)
-        if size is None or 0 not in (size if isinstance(size, (tuple, list)) else (size,)):
+        try:
+            shape = _size(size)
+        except (TypeError, ValueError):
+            shape = None  # (its error is raised after the bounds', as NumPy's)
+        # (an empty size gives an empty array without converting or checking the bounds; otherwise both are
+        # converted, then checked against the requested dtype's bounds, as NumPy's: low against its minimum, high
+        # against its maximum + 1, before the size is read)
+        empty = shape is not None and 0 in shape
+        if not empty:
+            ilow, ihigh = int(low), int(high)
             lo_b, hi_b = (0, 1) if dt.kind == "b" else (int(_np.iinfo(dt).min), int(_np.iinfo(dt).max))
-            if int(low) < lo_b:
+            if ilow < lo_b:
                 raise ValueError("low is out of bounds for %s" % dt.name)
-            if int(high) > hi_b + 1:
+            if ihigh > hi_b + 1:
                 raise ValueError("high is out of bounds for %s" % dt.name)
         if high <= low:
             raise ValueError("low >= high")
-        r = _r.bounded(self._g, int(low), int(high) - 1, _size(size), False)
+        if empty:
+            return _np.zeros(tuple(shape), dt)
+        r = _r.bounded(self._g, ilow, ihigh - 1, _size(size), False)
         if isinstance(r, _np.ndarray):
-            return r if _np.dtype(dtype) == _np.int64 else r.astype(dtype)
+            return r if dt == _np.int64 else r.astype(dt)
         return int(r)
 
     def random_integers(self, low, high=None, size=None):
