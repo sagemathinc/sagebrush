@@ -45,7 +45,7 @@ export class CocalcProjectStore {
   constructor({ files, session, path, env = browserEnv(), drafts = null, isLive = async () => false }) {
     this.files = files; this.session = session; this.path = path; this.env = env;
     // (this tab's drafts and recovery copies, web/cocalc/drafts.js; null: none kept, as in tests of the save path alone)
-    this.drafts = drafts; this.isLive = isLive; this.offerListeners = new Set();
+    this.drafts = drafts; this.isLive = isLive; this.offerListeners = new Set(); this.draftListeners = new Set();
     this.name = path.split("/").pop();
     this.label = path;
     // (the file as last read: its exact text, its version's key, and the placement it was read on)
@@ -168,15 +168,21 @@ export class CocalcProjectStore {
   keepDraft(doc) {
     this.lastDoc = doc;
     if (!this.drafts) return;
-    // (kept again after a failure: no longer said, at once)
-    this.drafts.writeDraft(doc, this.diskSha, this.editGen).then(() => {
-      if (!this.draftProblem) return;
-      this.draftProblem = null;
-      this.setState(this.state, this.baseProblem);
-    }, () => {
-      this.draftProblem = "Your unsaved changes can't be kept in this browser: download a copy.";
+    // (kept again after a failure: no longer said, at once, as a draft event only: no state is re-reported, so the
+    //  dialog's own detail (a failed choice's reason) stays and a dialog closed by Save as copy stays closed: a Codex review)
+    this.drafts.writeDraft(doc, this.diskSha, this.editGen).then(() => this.setDraftProblem(null), () => {
+      this.setDraftProblem("Your unsaved changes can't be kept in this browser: download a copy.");
       this.setState(this.state, this.baseProblem);
     });
+  }
+
+  /** `cb(draftProblem)` whenever whether a draft can be kept here changes (null: kept, or nothing left to keep). */
+  onDraftProblem(cb) { this.draftListeners.add(cb); return () => this.draftListeners.delete(cb); }
+  setDraftProblem(p) {
+    if ((this.draftProblem ?? null) === p) return;
+    this.draftProblem = p;
+    this.problem = [this.baseProblem, this.draftProblem].filter(Boolean).join(" ") || null;
+    for (const cb of [...this.draftListeners]) cb(p);
   }
 
   // (a read of the file whose sha is `sha`, started on placement `at`: recovery copies record or drop; non-matching ones
@@ -391,6 +397,8 @@ export class CocalcProjectStore {
     if (!d || d.doc === null) return null; // (never "reload" a file that isn't a notebook: nothing changes)
     this.adopt(d);
     this.pending = null; this.savedGen = this.editGen; this.refusedDoc = null;
+    // (nothing unsaved is left, so no draft is missing: the warning goes, a Codex review)
+    this.setDraftProblem(null);
     // (the changes discarded are no draft to offer or to keep sign-out from clearing: a Codex review)
     this.drafts?.dropDraft().catch(() => {});
     this.resolveWaiters("saved");
@@ -470,7 +478,7 @@ export class CocalcProjectStore {
   /** Whether anything here isn't in the project's file. */
   hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */
-  discardUnsaved() { this.refusedDoc = null; this.pending = null; this.savedGen = this.editGen; this.running = 0; }
+  discardUnsaved() { this.refusedDoc = null; this.pending = null; this.savedGen = this.editGen; this.running = 0; this.setDraftProblem(null); }
 
   close() {
     this.closed = true; this.epoch++;
