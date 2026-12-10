@@ -512,8 +512,6 @@ def _rows_index(df, i, call):
         out = [e - 1 for e in ks if e > 0]
         if any(r >= n for r in out):
             raise NotSupported("selecting rows past the end")
-        if len(set(out)) != len(out):
-            raise NotSupported("selecting a row more than once")
         return out
     raise NotSupported("selecting rows with a %s index" % i.type)
 
@@ -599,6 +597,14 @@ def _pick(df, i, j, drop, call):
     # take its row names from another argument; any row subscript makes them explicit, R 4.5.3)
     if i is MISSING:
         new_rn = RVector(rn.type, list(rn.data), dict(rn.attrs) if rn.attrs else None)
+    elif len(set(rows)) != len(rows):
+        # (a row picked more than once: the picked rows' names as strings, made unique, "2" "2.1", R 4.5.3; reserved
+        # as a later stage, the strings and make_unique's tables and new text)
+        if rn.type not in ("integer", "character"):
+            raise NotSupported("selecting a row more than once from these row names")
+        longest = max(len(str(rn.data[r])) for r in rows)
+        with mem.reserve(len(rows), "character", extra_bytes=unique_bytes(len(rows), longest)):
+            new_rn = RVector("character", make_unique([str(rn.data[r]) for r in rows]))
     else:
         new_rn = RVector(rn.type, [rn.data[r] for r in rows])
     # (names are made unique unless only rows are selected: d[1:2, ] keeps repeated names, d[, ] and d[, j] don't,
