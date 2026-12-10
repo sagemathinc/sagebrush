@@ -3984,7 +3984,9 @@ r = run(("nrow(d[TRUE, , drop = FALSE])", "nrow(filter(d, TRUE))", "nrow(filter(
          "nrow(mutate(e, y = 1L))", "nrow(arrange(d))"), 64 * 1024)
 r.update(run(("ncol(mutate(w, y = TRUE))", "ncol(mutate(w, y = TRUE, z = FALSE))", "ncol(tibble(x = wx, y = TRUE))",
               "ncol(tibble(x = wx, y = TRUE, z = FALSE))", "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))",
-              "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))", "ncol(mutate(w, y = TRUE, y = FALSE))"),
+              "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))", "ncol(mutate(w, y = TRUE, y = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = y, y = NULL, t = FALSE))",
+              "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))"),
              3 * 1024 * 1024 // 2))
 # (with room for both buffers, the replacement is admitted and every reservation is given back)
 ok = run(("ncol(mutate(w, y = TRUE, y = FALSE))",), 4 * 1024 * 1024)
@@ -4007,6 +4009,10 @@ print(json.dumps(r))
     "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))": 2,
     // (a replaced column stays reserved until its replacement is installed: old and new y are live together)
     "ncol(mutate(w, y = TRUE, y = FALSE))": "refused",
+    // (#7842's final-round delta: a buffer stays reserved while any live column aliases it; once the last one
+    // goes, it is given back)
+    "ncol(mutate(w, y = TRUE, z = y, y = NULL, t = FALSE))": "refused",
+    "ncol(mutate(w, y = TRUE, z = y, y = NULL, z = NULL, t = FALSE))": 2,
     "roomy ncol(mutate(w, y = TRUE, y = FALSE))": 2,
   };
   for (const k of Object.keys(want)) want[k + " open"] = 0;

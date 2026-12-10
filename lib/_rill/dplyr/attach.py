@@ -69,65 +69,63 @@ def _length(v):
 
 
 class _Held:
-    """The reservations of the columns an operation has recycled so far, by column, open until its result is built
-    (`with _Held() as hold:`), so the live ones are admitted together.  A column replaced keeps its reservation
-    until the replacement is installed (settle(), after the mask's set), since both are live while the new one is
-    built; a column removed gives its back at once."""
+    """The reservations of the columns an operation has recycled, by buffer, open until its result is built
+    (`with _Held() as hold:`), so the live ones are admitted together.  A buffer's reservation is given back only
+    when no live column refers to it any more (prune(), after each change to the columns): a column removed or
+    replaced keeps it while another column aliases the same buffer (mutate(d, y = TRUE, z = y, y = NULL)), and
+    a replaced one keeps it until the replacement is installed, both being live while the new one is built."""
 
     def __init__(self):
-        self.open = {}
-        self.stale = []
+        self.open = {}      # id(buffer) -> (buffer, reservation)
 
     def __enter__(self):
         return self
 
     def __exit__(self, *exc):
-        self.settle()
-        for key in list(self.open):
-            self.drop(key)
+        for _, r in list(self.open.values()):
+            r.__exit__(None, None, None)
+        self.open.clear()
         return False
 
-    def add(self, key, reservation):
+    def add(self, buffer, reservation):
         reservation.__enter__()
-        self.retire(key)
-        self.open[key] = reservation
+        self.open[id(buffer)] = (buffer, reservation)
 
-    def retire(self, key):
-        """key's reservation, still open until settle(): its column is about to be replaced."""
-        r = self.open.pop(key, None)
-        if r is not None:
-            self.stale.append(r)
-
-    def settle(self):
-        while self.stale:
-            self.stale.pop().__exit__(None, None, None)
-
-    def drop(self, key):
-        r = self.open.pop(key, None)
-        if r is not None:
-            r.__exit__(None, None, None)
+    def prune(self, live):
+        """Give back the reservations of the buffers none of the `live` columns refers to."""
+        keep = {id(c) for c in live}
+        for k in [k for k in self.open if k not in keep]:
+            self.open.pop(k)[1].__exit__(None, None, None)
 
 
-def _recycled(v, n, hold=None, key=None):
+def _recycled(v, n, hold=None):
     """v recycled to n elements, reserved before it is built (mutate(d, y = 1L) is n integers, as d$y <- 1L is).
-    With `hold` (a _Held) the reservation stays open under `key` until the caller's result is built, so the columns
+    With `hold` (a _Held) the reservation stays open, by buffer, until no live column refers to it, so the columns
     an operation recycles are admitted together, its whole peak."""
     if _length(v) == n:
-        if hold is not None:
-            hold.retire(key)
         return v
     if _length(v) == 1:
         attrs = {k: a for k, a in (v.attrs or {}).items() if k != "names"} or None
         r = mem.reserve(n, "list" if isinstance(v, RList) else v.type)
-        with contextlib.ExitStack() as own:
-            if hold is None:
-                own.enter_context(r)
-            else:
-                hold.add(key, r)
-            if isinstance(v, RList):
-                return RList(v.data * n, attrs)
-            return RVector(v.type, v.data * n, attrs)
+        if hold is None:
+            with r:
+                return _repeated(v, n, attrs)
+        # (reserved before the buffer is built, then held under the buffer it built)
+        r.__enter__()
+        try:
+            out = _repeated(v, n, attrs)
+        except BaseException:
+            r.__exit__(None, None, None)
+            raise
+        hold.open[id(out)] = (out, r)
+        return out
     raise NotSupported("a value whose length is neither the number of rows nor one")
+
+
+def _repeated(v, n, attrs):
+    if isinstance(v, RList):
+        return RList(v.data * n, attrs)
+    return RVector(v.type, v.data * n, attrs)
 
 
 # ---------------------------------------------------------------- filter()
@@ -203,9 +201,10 @@ def mutate_columns(sess, call, data, dots, verb, hold=None):
         if v is NULL:
             mask.drop(col)
             if hold is not None:
-                # (a removed column's reservation is given back: the peak is the live columns', dplyr 1.2.1's
-                # mutate(d, y = TRUE, y = NULL, z = FALSE) holds one recycled column)
-                hold.drop(col)
+                # (a removed column's buffer is given back once no other column aliases it: the peak is the live
+                # buffers', mutate(d, y = TRUE, y = NULL, z = FALSE) holds one, mutate(d, y = TRUE, z = y,
+                # y = NULL, t = FALSE) two)
+                hold.prune(mask.cols.values())
             continue
         if isinstance(v, RList) or not isinstance(v, RVector):
             raise NotSupported("a mutate() value that isn't a vector")
@@ -213,9 +212,10 @@ def mutate_columns(sess, call, data, dots, verb, hold=None):
             raise NotSupported("a mutate() value with these attributes")
         if v.attrs and set(v.attrs) == {"names"}:
             v = RVector(v.type, v.data)
-        mask.set(col, _recycled(v, n, hold, col))
+        mask.set(col, _recycled(v, n, hold))
         if hold is not None:
-            hold.settle()
+            # (after the set: a replaced buffer stays reserved while its replacement is built)
+            hold.prune(mask.cols.values())
     return like(data, [(k, mask.cols[k]) for k in mask.order], n)
 
 
@@ -375,16 +375,16 @@ def _tibbled(sess, call, args, names, hold):
         if size is None or n == size:
             size = n
         elif n == 1:
-            v = _recycled(v, size, hold, col)
+            v = _recycled(v, size, hold)
         elif size == 1:
             for k in mask.order:
-                mask.set(k, _recycled(mask.cols[k], n, hold, k))
+                mask.set(k, _recycled(mask.cols[k], n, hold))
             size = n
         else:
             raise RlangError("Tibble columns must have compatible sizes.\n\u2022 Size %d: Existing data.\n\u2022 Size %d: "
                              "Column `%s`.\n\u2139 Only values of size one are recycled." % (size, n, col), call, "tibble")
         mask.set(col, v)
-        hold.settle()
+        hold.prune(mask.cols.values())
     return tibble_of([(k, mask.cols[k]) for k in mask.order], size or 0)
 
 
@@ -403,7 +403,7 @@ def as_tibble_(sess, call, args):
         lengths = {_length(v) for v in x.data}
         n = max(lengths) if lengths else 0
         with _Held() as hold:
-            return tibble_of([(k, _recycled(v, n, hold, i)) for i, (k, v) in enumerate(zip(names.data, x.data))], n)
+            return tibble_of([(k, _recycled(v, n, hold)) for k, v in zip(names.data, x.data)], n)
     raise NotSupported("as_tibble() of this kind of value")
 
 
