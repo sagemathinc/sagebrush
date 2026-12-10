@@ -6,10 +6,11 @@ import { W, N, H, createNotebook, WorkerKernel, analyzeCell, analysisToWire } fr
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 window.run = async () => {
-  const sent = [];
+  const sent = [], counts = [];
   const w0 = { terminate() {}, postMessage(m) {
     if (m.code === undefined) return;
     sent.push(m.code);
+    counts.push(m.count ?? null);
     queueMicrotask(() => { w0.onmessage({ data: { id: m.id, start: true } }); w0.onmessage({ data: { id: m.id, done: true, ms: 1 } }); });
   } };
   const k = new WorkerKernel({ createWorker: () => w0 });
@@ -69,6 +70,6 @@ window.run = async () => {
   root1.remove();
   w.close();
   hdb.close();
-  return { shown, saved, sent: sent.slice(0, 3), blankOut, blankSaved, allShown, reactive, rall: rsent, rn: nb1.reactiveOn, rout: nb1.cells().map((c) => c.out.textContent) };
+  return { shown, saved, sent: sent.slice(0, 3), counts, blankOut, blankSaved, allShown, reactive, rall: rsent, rn: nb1.reactiveOn, rout: nb1.cells().map((c) => c.out.textContent) };
 };
 window.ready = true;

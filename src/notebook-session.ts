@@ -448,7 +448,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   // (the Console's exit() and quit(), installed at its first run)
   let quitters = false;
   // Run Python, reporting an exception as a traceback on stderr; false if it raised.
-  function run(src: string, ns: any, mode: string, filename: string, o: { sage?: boolean; transform?: (tree: any) => void } = {}): boolean {
+  // (`count`: a cell's execution count, its own syntax error said as IPython says it, cellSyntaxError)
+  function run(src: string, ns: any, mode: string, filename: string, o: { sage?: boolean; transform?: (tree: any) => void } = {}, count: number | null = null): boolean {
     try {
       R.loader.exec(src, ns, mode, filename, o);
       return true;
@@ -478,7 +479,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       }
       // (a cell's renamed `_` names are shown as written)
       // (and page-order scoping's names, as written: the run's `scoped`)
-      let text = R.formatException(exc).replace(/\b_cell_[A-Za-z0-9]+(?=_\w)/g, "");
+      let text = cellSyntaxError(exc, R.formatException(exc), count).replace(/\b_cell_[A-Za-z0-9]+(?=_\w)/g, "");
       // A module Sagebrush does not include: the traceback, then why, in one sentence.
       if (ty.$mro.includes(R.T.ModuleNotFoundError) && typeof exc.name === "string" && exc.name !== "" && !moduleNames().includes(exc.name)) {
         text += `Sagebrush runs Python in this page, compiled to JavaScript: it includes numpy, parts of scipy, a subset of matplotlib.pyplot, ipywidgets and a subset of the standard library, and packages cannot be installed. '${exc.name}' is not included (yet).\n`;
@@ -719,7 +720,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // (a reactive notebook's cell: _, __ and ___ are the values shown by the nearest cells above it that showed
         // one, `above` the keys of the cells above, nearest first; and what this cell shows is kept by its key)
         if (mangle) run(`try: __import__('builtins').__pyjs_record_output__.begin(${JSON.stringify(aboveOf(m))})\nexcept Exception: pass\n`, host, "exec", "<outputs>");
-        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform });
+        ok = run(ipythonSyntax(code, !!m.sage) + "\n", main, m.repl ? "single" : "cell", m.repl ? "<stdin>" : "<cell>", { sage: !!m.sage, transform }, m.repl ? null : cellCount(m));
         if (mangle) shown = ranShown(mangle);
       }
       if (modeReady) run(FLUSH_FIGURES, host, "exec", "<figures>");
@@ -736,6 +737,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
 
   // (the keys of the cells above a reactive cell, nearest first: the page's `above`, each a cell key as `mangle` is,
   // at most MAX_ABOVE; null when the page sends none, so _, __ and ___ stay the interpreter's)
+  // (the cell's execution count, the page's `count`: the number its run will show, In[N]; null when it sends none)
+  function cellCount(m: any): number | null {
+    return Number.isSafeInteger(m.count) && m.count >= 0 ? m.count : null;
+  }
   function aboveOf(m: any): string[] | null {
     if (!Array.isArray(m.above)) return null;
     return m.above.filter((k: unknown): k is string => typeof k === "string" && /^[A-Za-z0-9]{1,128}$/.test(k)).slice(0, MAX_ABOVE);
@@ -751,4 +756,35 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   }
 
   return { write, handle, ready, stats: () => ({ loaded: [...loaded], loads }) };
+}
+
+// (Python's str.isspace, one code point)
+const PY_SPACE = /^[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]$/u;
+/** A cell's own syntax error, IPython's way: a SyntaxError (IndentationError, _IncompleteInputError) raised compiling
+ * the cell, `text` its traceback as CPython formats it (`  File "<cell>", line L` and no frames), shown as IPython 9's
+ * ListTB shows one: `  Cell In[N], line L` with the cell's execution count N, the line stripped of the whitespace at
+ * both ends, and one caret under the offset counted from the line's indentation on, the whitespace before it kept
+ * (tabs too).  Checked against IPython 9.19 on CPython 3.14.  Anything else, or no count, keeps `text`.  Also the
+ * Jupyter kernel's (src/kernel.ts). */
+export function cellSyntaxError(exc: any, text: string, count: number | null): string {
+  if (count === null || !text.startsWith('  File "<cell>", line ') || !R.typeOf(exc).$mro.includes(R.T.SyntaxError)) return text;
+  const lines = text.split("\n");
+  // (CPython's line and carets, each indented four spaces, then the exception's own line(s))
+  let k = 1;
+  while (k < lines.length && lines[k].startsWith("    ")) k++;
+  const out = [`  Cell In[${count}], line ${String(R.str(exc.lineno))}`];
+  if (typeof exc.text === "string") {
+    const t: string[] = Array.from(exc.text as string);
+    let i = 0, j = t.length;
+    while (i < j && PY_SPACE.test(t[i])) i++;
+    while (j > i && PY_SPACE.test(t[j - 1])) j--;
+    out.push("    " + t.slice(i, j).join(""));
+    const off = exc.offset === null || exc.offset === undefined ? NaN : Number(exc.offset);
+    if (Number.isInteger(off)) {
+      // (text[i:offset - 1], as Python slices: a negative end counted from the end)
+      const end = off - 1 < 0 ? Math.max(0, t.length + off - 1) : off - 1;
+      out.push("    " + t.slice(i, end).map((c) => (PY_SPACE.test(c) ? c : " ")).join("") + "^");
+    }
+  }
+  return [...out, ...lines.slice(k)].join("\n");
 }

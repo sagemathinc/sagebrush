@@ -3,7 +3,8 @@
 // and the real WorkerKernel (a stand-in worker): as in Jupyter, a blank cell runs nothing and gets no execution count, so
 // the cells after it are numbered as if it weren't there (Codex B21 F9: 1+1, a blank, an empty cell, print were [1] [2]
 // [3] [4], Jupyter's 1, none, none, 2); its old output is cleared; Run all the same; a cell of a comment still counts.
-// In the reactive notebook a blank cell is still run: its run is what forgets the names it defined.
+// In the reactive notebook a blank cell is still run: its run is what forgets the names it defined.  Each run is sent
+// with the count it will show (a cell's syntax error says it, Cell In[N], as IPython's).
 //   CHROME=google-chrome bun web/notebook/test-blank-cells.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -69,6 +70,8 @@ try {
   check(r?.reactive?.[0]?.code === "" && J(r.reactive[0].forget) === J(["x"]), "the reactive notebook: a cell that defined x, cleared to blank and run: x forgotten", { r: r?.reactive, all: r?.rall });
   check(r?.reactive?.filter((m) => !m.code.trim()).length === 2, "…and the blank cell's own run sent as the engine planned it, not skipped", r?.reactive);
   check(J(r?.allShown) === J(["[4]", "[ ]", "[ ]", "[5]", "[6]"]), "Run all: the blanks no count, the others numbered on", r?.allShown);
+  // (each run sent with the number it shows, a syntax error's Cell In[N]: Run all's three queued at once too)
+  check(J(r?.counts) === J([1, 2, 3, 4, 5, 6]), "each run sent with the count it shows, In[N], queued runs too", r?.counts);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));
