@@ -194,6 +194,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:dimnames": {
+   "decision": "internal",
+   "why": "computes on R values only: no host effect"
+  },
   "builtin:double": {
    "decision": "internal",
    "why": "computes on R values only: no host effect"
@@ -549,6 +553,10 @@
   "import:fractions": {
    "decision": "internal",
    "why": "exact arithmetic only (mean's exact sum)"
+  },
+  "import:contextlib": {
+   "decision": "internal",
+   "why": "ExitStack holding the dplyr verbs' memory reservations; no I/O"
   },
   "import:math": {
    "decision": "internal",
