@@ -3470,6 +3470,45 @@ print(json.dumps(out))
   assert.deepEqual(got.low[2].slice(1), [[[1, 4], [2, 5], [3, 6]], [[1, 7], [2, 8]]]);
 });
 
+// (#10621 review) a single distinct value along an axis: R widens the window by 40% of the value each way, or to
+// -1..1 around 0, before its 4% (R's par("usr"), a black box: plot(cbind(2, 4:6)) 1.136 2.864 3.92 6.08, axTicks(1)
+// 1.5 2 2.5; plot(0) 0.568 1.432 -1.08 1.08; ylim = c(4, 4) 2.272 5.728); the axis labels are deparse1(substitute(x)):
+// a name without backticks, and a deparse of several lines joined by spaces (`wide data`[,1] is wide data[,1], {m} is
+// "{     m }")
+test("A5: plot() of a single distinct value widens the window as R's; labels are deparse1's", () => {
+  const src = `
+import builtins, json, re, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures()
+out = {}
+for key, code in (("col", "plot(cbind(2, 4:6))"), ("vec", "plot(c(-3, -3, -3), 4:6)"), ("zero", "plot(0)"),
+                  ("ylim", "plot(1:3, ylim = c(4, 4))"), ("tiny", "plot(c(1e-300, 1e-300), 1:2)"),
+                  ("name", "\`wide data\` <- cbind(1:3, 4:6); plot(\`wide data\`)"), ("brace", "m <- cbind(1:3, 4:6); plot({m})"),
+                  ("vec_labels", "\`a b\` <- 1:3; plot(\`a b\` + 1, {\`a b\`})")):
+    n = len(shown)
+    st = _rill.run_cell(code)
+    out[key] = [st, shown[-1].text if len(shown) > n else _rill.cell_error()[0]]
+    if key == "col":
+        out[key].append(sorted(set(re.findall(r">([-0-9.]+)<", shown[-1]._repr_mimebundle_()["image/svg+xml"]))))
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.col, [0, "Plot: 3 points; x (cbind(2, 4:6)[,1]) from 1.136 to 2.864, y (cbind(2, 4:6)[,2]) from 3.92 to 6.08",
+    ["1.5", "2.0", "2.5", "4.0", "4.5", "5.0", "5.5", "6.0"]]);
+  assert.deepEqual(got.vec, [0, "Plot: 3 points; x (c(-3, -3, -3)) from -4.296 to -1.704, y (4:6) from 3.92 to 6.08"]);
+  assert.deepEqual(got.zero, [0, "Plot: 1 point; x (Index) from 0.568 to 1.432, y (0) from -1.08 to 1.08"]);
+  assert.deepEqual(got.ylim, [0, "Plot: 3 points; x (Index) from 0.92 to 3.08, y (1:3) from 2.272 to 5.728"]);
+  assert.deepEqual(got.tiny, [1, "Sagebrush's R doesn't support plot() of a x range this narrow yet"]);
+  assert.deepEqual(got.name, [0, "Plot: 3 points; x (wide data[,1]) from 0.92 to 3.08, y (wide data[,2]) from 3.92 to 6.08"]);
+  assert.deepEqual(got.brace, [0, "Plot: 3 points; x ({     m }[,1]) from 0.92 to 3.08, y ({     m }[,2]) from 3.92 to 6.08"]);
+  assert.deepEqual(got.vec_labels, [0, "Plot: 3 points; x (`a b` + 1) from 1.92 to 4.08, y ({     `a b` }) from 0.92 to 3.08"]);
+});
+
 // A5: what the renderer can't draw as R does is refused, never drawn wrong or crashed: windows too wide for the
 // drawing's scale or narrower than the renderer keeps, and symbols past a million pixels; after a refusal the next
 // cell starts with no page. type "b" keeps a short segment between close points; cex 0 and lwd 0 draw

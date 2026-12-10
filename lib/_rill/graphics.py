@@ -361,7 +361,11 @@ def _label(call, formal, sig):
     e = _expression(call, formal, sig)
     if e is None:
         raise NotSupported("plot() of arguments passed through ... without xlab and ylab")
-    return fmt.deparse(e)
+    # (deparse1(substitute(x)), as ?plot.default's labels: a name without backticks, and a deparse of more than one
+    #  line joined by spaces, at a width cutoff of 500)
+    if isinstance(e, Sym):
+        return e.name
+    return " ".join(fmt.deparse_lines(e, cutoff=500))
 
 
 def _type(args, default, fn, call_text, frames):
@@ -388,8 +392,9 @@ def _window(lo_hi, values, which):
     else:
         lo, hi = lo_hi
     if lo == hi:
-        # (a single value: R widens the window around it; refused until checked against the oracle)
-        raise NotSupported("plot() of a single distinct %s value" % which)
+        # (a single value: R widens the window by 40% of it each way, or to -1..1 around 0, then by its 4%; R's
+        #  par("usr") as a black box: 1.136 2.864 for 2, -1.08 1.08 for 0, the same for xlim = c(2, 2))
+        lo, hi = (lo - 0.4 * abs(lo), hi + 0.4 * abs(hi)) if lo != 0 else (-1.0, 1.0)
     if lo > hi:
         raise NotSupported("plot() with a reversed %slim" % which)
     d = (hi - lo) * 0.04
