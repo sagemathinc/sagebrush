@@ -148,6 +148,30 @@ Categories (2, interval[float64, right]): [(0.999, 6.0] < (6.0, 11.0]], array([ 
 v       int64
 b    category
 dtype: object
+== astype-str
+['(-0.001, 1.0]', '(-0.001, 1.0]', '(1.0, 2.0]']
+== astype-str-missing
+
+0             NaN
+1    (0.999, 2.0]
+2    (0.999, 2.0]
+3      (2.0, 3.0]
+dtype: str
+== astype-str-frame
+
+b    str
+dtype: object
+== astype-object
+[nan, Interval(0.999, 2.0, closed='right'), Interval(0.999, 2.0, closed='right'), Interval(2.0, 3.0, closed='right')]
+== astype-float
+!! ValueError: Cannot cast interval[float64, right] dtype to float64
+== astype-int
+!! ValueError: Cannot cast interval[float64, right] dtype to int8
+== astype-int-missing
+!! ValueError: Cannot convert float NaN to integer
+== astype-categories-str
+Index(['(-0.001, 8.0]', '(8.0, 16.0]', '(16.0, 24.0]', '(24.0, 32.0]'],
+      dtype='str')
 == labels-false
 array([0, 0, 0, 1, 1, 2, 2, 3, 3])
 == labels-false-dtype

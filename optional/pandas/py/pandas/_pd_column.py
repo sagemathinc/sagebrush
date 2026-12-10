@@ -289,6 +289,15 @@ def astype_column(col, dtype):
             raise ValueError("Cannot convert float NaN to integer")
         if (target in INTS or target in FLOATS) and col.dtype.categories.dtype is STR:
             raise ValueError("Cannot cast str dtype to %s" % target)
+        from ._pd_interval import IntervalDtype
+        cats = col.dtype.categories.dtype
+        if isinstance(cats, IntervalDtype):
+            # (Interval categories (qcut's) have no column dtype to decode to: to str, each value's str(), missing
+            # kept as NaN; to a number, pandas' error)
+            if target is STR:
+                return Column(STR, [_str_of(v) for v in col.tolist()])
+            if target in INTS or target in FLOATS:
+                raise ValueError("Cannot cast %s dtype to %s" % (cats, target))
         col = col.decoded()
     want = resolve_dtype(dtype)
     d = col.dtype
