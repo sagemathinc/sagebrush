@@ -51,7 +51,8 @@ def set_theme(context="notebook", style="darkgrid", palette="deep", font="sans-s
               rc=None):
     # (seaborn's order: the context, the style, the palette, then the overrides)
     set_context(context, font_scale)
-    set_style(style)
+    # (font is the style's font.family, as seaborn's set_style(style, rc={"font.family": font}))
+    set_style(style, rc={"font.family": font})
     if palette is not None:
         set_palette(palette)
     if rc:
@@ -65,9 +66,12 @@ def set(*args, **kw):
 
 
 def set_style(style=None, rc=None):
+    # (set_style's overrides: only the style's own parameters, as seaborn's; checked before anything is applied, so
+    # a value rcParams refuses leaves the current style as it was)
+    rc = _mpl.RcParams({k: v for k, v in rc.items() if k in _STYLE_KEYS}) if rc else None
     if style is None:
         if rc:
-            plt.rcParams.update({k: v for k, v in rc.items() if k in _STYLE_KEYS})
+            plt.rcParams.update(rc)
         return
     if style not in _STYLES:
         raise ValueError("style must be one of %s" % ", ".join(_STYLES))
@@ -77,8 +81,7 @@ def set_style(style=None, rc=None):
         warnings.filterwarnings("ignore", message="Sagebrush does not draw")
         plt.style.use(_STYLES[style])
         if rc:
-            # (set_style's overrides: only the style's own parameters, as seaborn's)
-            plt.rcParams.update({k: v for k, v in rc.items() if k in _STYLE_KEYS})
+            plt.rcParams.update(rc)
 
 
 # (seaborn 0.13's plotting_context: these sizes at the notebook scale, times the context's scale, the text sizes times

@@ -118,9 +118,11 @@ print("restored", dict(mpl.rcParams) == before)
 print("kept with its plot", 'fill="#E5E5E5"' in fig._repr_svg_())
 t("bad values", lambda: [mpl.rcParams.__setitem__(k, v) for k, v in [("axes.facecolor", "nosuchcolor")]])
 for k, v in [("lines.linewidth", "abc"), ("axes.grid", "maybe"), ("grid.linestyle", "wiggly"), ("axes.axisbelow", "x"),
-             ("axes.prop_cycle", ["r"]), ("axes.prop_cycle", mpl.cycler(color=["C1"]))]:
+             ("axes.prop_cycle", ["r"]), ("axes.prop_cycle", mpl.cycler(color=["C1"])), ("font.family", 5),
+             ("font.serif", ["a", 1.5]), ("font.monospace", {"a"})]:
     t("bad %s" % k, lambda: mpl.rcParams.__setitem__(k, v))
-for k, v in [("axes.grid", "yes"), ("grid.linewidth", "1.5"), ("figure.figsize", "3,2"), ("axes.prop_cycle", "cycler('color', ['r', 'g'])")]:
+for k, v in [("axes.grid", "yes"), ("grid.linewidth", "1.5"), ("figure.figsize", "3,2"), ("axes.prop_cycle", "cycler('color', ['r', 'g'])"),
+             ("font.family", "monospace"), ("font.sans-serif", " a , b ,, "), ("font.cursive", ("x", "")), ("font.fantasy", "")]:
     t("ok %s" % k, lambda: (mpl.rcParams.__setitem__(k, v), mpl.rcParams[k])[1])
 `);
   const lines = out.trim().split("\n");
@@ -142,10 +144,17 @@ for k, v in [("axes.grid", "yes"), ("grid.linewidth", "1.5"), ("figure.figsize",
     "bad axes.axisbelow ValueError Key axes.axisbelow: 'x' cannot be interpreted as True, False, or \"line\"",
     "bad axes.prop_cycle ValueError Key axes.prop_cycle: Object is not a string or Cycler instance: ['r']",
     "bad axes.prop_cycle ValueError Key axes.prop_cycle: Cannot put cycle reference ('C1') in prop_cycler",
+    "bad font.family ValueError Key font.family: Expected str or other non-set iterable, but got 5",
+    "bad font.serif ValueError Key font.serif: Could not convert 1.5 to str",
+    "bad font.monospace ValueError Key font.monospace: Expected str or other non-set iterable, but got {'a'}",
     "ok axes.grid True []",
     "ok grid.linewidth 1.5 []",
     "ok figure.figsize [3.0, 2.0] []",
     "ok axes.prop_cycle cycler('color', ['r', 'g']) []",
+    "ok font.family ['monospace'] []",
+    "ok font.sans-serif ['a', 'b'] []",
+    "ok font.cursive ['x'] []",
+    "ok font.fantasy [] []",
   ]);
 });
 
@@ -257,5 +266,62 @@ t("string of 4096", lambda: len(mpl.rcParams.__setitem__("axes.prop_cycle", "cyc
     "list of 4097 ValueError cycler: at most 4096 colours True",
     "string over the cap ValueError Key axes.prop_cycle: a cycler string: cycler: at most 4096 colours True",
     "string of 4096 4096",
+  ]);
+});
+
+test("font lists read as matplotlib's validate_stringlist (values: matplotlib 3.11.1): __getitem__-only sequences, a str subclass's split, the key's ValueError; copy() keeps the lists themselves (#8829 review)", () => {
+  const out = run(`
+import numpy as np
+import matplotlib as mpl
+def t(label, f):
+    try:
+        print(label, repr(f()))
+    except Exception as e:
+        print(label, type(e).__name__, e)
+def put(v, k="font.family"):
+    mpl.rcParams[k] = v
+    return mpl.rcParams[k]
+class G:
+    def __getitem__(self, i):
+        return ("serif", "", "monospace")[i]
+class S(str):
+    def split(self, *a, **k):
+        return ["override", ""]
+class D:
+    def __str__(self):
+        return "display"
+    def __repr__(self):
+        return "representation"
+class BadIter:
+    def __iter__(self):
+        raise ValueError("iv")
+def gen(e):
+    yield "serif"
+    raise e
+t("getitem", lambda: put(G()))
+t("getitem fantasy", lambda: put(G(), "font.fantasy"))
+t("str subclass", lambda: put(S("source")))
+t("0-d array", lambda: put(np.array("serif")))
+t("generator ValueError", lambda: put(gen(ValueError("input stream error"))))
+t("generator TypeError", lambda: put(gen(TypeError("tt"))))
+t("iter ValueError", lambda: put(BadIter()))
+t("display", lambda: put(D()))
+t("display item", lambda: put([D()]))
+p = mpl.RcParams({"font.family": ["serif"], "figure.figsize": [3.0, 2.0]})
+q = p.copy()
+p["font.family"].append("monospace")
+print("copy", q["font.family"], type(q).__name__)
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "getitem ['serif', 'monospace']",
+    "getitem fantasy ['serif', 'monospace']",
+    "str subclass ['override']",
+    "0-d array ValueError Key font.family: Expected str or other non-set iterable, but got serif",
+    "generator ValueError ValueError Key font.family: input stream error",
+    "generator TypeError TypeError tt",
+    "iter ValueError ValueError Key font.family: iv",
+    "display ValueError Key font.family: Expected str or other non-set iterable, but got display",
+    "display item ValueError Key font.family: Could not convert representation to str",
+    "copy ['serif', 'monospace'] RcParams",
   ]);
 });

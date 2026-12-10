@@ -29,3 +29,14 @@ style rc pink
 theme rc no style pink 30.0
 style rc filtered pink True
 style rc no style pink
+theme font ['monospace']
+theme font white ['serif']
+theme font no style ['cursive']
+theme font rc ['fantasy']
+set font list ['DejaVu Sans Mono', 'monospace']
+style font rc ['serif']
+theme font default ['sans-serif']
+bad font Key font.family: Expected str or other non-set iterable, but got 5
+bad font kept ['previous'] orange False
+bad font Key font.family: Expected str or other non-set iterable, but got 5
+bad font kept ['previous'] orange False

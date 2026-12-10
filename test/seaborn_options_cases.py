@@ -155,3 +155,29 @@ print("style rc filtered", plt.rcParams["axes.facecolor"], plt.rcParams["axes.la
 sns.set_theme(style="white")
 sns.set_style(style=None, rc={"axes.facecolor": "pink"})
 print("style rc no style", plt.rcParams["axes.facecolor"])
+# set_theme's font: the style's font.family (a later rc wins)
+sns.set_theme(font="monospace")
+print("theme font", plt.rcParams["font.family"])
+sns.set_theme(style="white", font="serif")
+print("theme font white", plt.rcParams["font.family"])
+sns.set_theme(style=None, font="cursive")
+print("theme font no style", plt.rcParams["font.family"])
+sns.set_theme(font="monospace", rc={"font.family": "fantasy"})
+print("theme font rc", plt.rcParams["font.family"])
+sns.set(font=["DejaVu Sans Mono", "monospace"])
+print("set font list", plt.rcParams["font.family"])
+sns.set_style("ticks", rc={"font.family": "serif"})
+print("style font rc", plt.rcParams["font.family"])
+sns.set_theme()
+print("theme font default", plt.rcParams["font.family"])
+# a font rcParams refuses: the error, and the style as it was
+for _f in (lambda: sns.set_theme(context=None, palette=None, font=5),
+           lambda: sns.set_style("darkgrid", rc={"font.family": 5})):
+    plt.rcParams.update({"font.family": ["previous"], "axes.facecolor": "orange", "axes.grid": False})
+    try:
+        _f()
+        print("bad font accepted")
+    except ValueError as e:
+        print("bad font", e)
+    print("bad font kept", plt.rcParams["font.family"], plt.rcParams["axes.facecolor"], plt.rcParams["axes.grid"])
+sns.set_theme()

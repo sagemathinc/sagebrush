@@ -86,7 +86,10 @@ class RcParams(dict):
         return self[key]
 
     def copy(self):
-        return RcParams(self)
+        # (the values as they are, not validated again: a list in the copy is the original's, as matplotlib's)
+        c = RcParams()
+        dict.update(c, self)
+        return c
 
     def find_all(self, pattern):
         p = _re.compile(pattern)
@@ -208,6 +211,37 @@ def _v_bool(key, v):
     if b is None:
         _bad(key, "Cannot convert %r to bool" % (v,))
     return b
+
+
+def _v_stringlist(key, v):
+    """A list of names as matplotlib's validate_stringlist reads it (font.family and the font lists): a string's
+    comma-separated fields (its own split), stripped, the empty ones dropped; or any other iterable but a set (one
+    with __getitem__ alone too), its empty strings dropped and every other item a string, read one at a time; a
+    ValueError while reading it is the key's"""
+    if isinstance(v, str):
+        return [f.strip() for f in v.split(",") if f.strip()]
+    it = None
+    if not isinstance(v, (set, frozenset)):
+        try:
+            it = iter(v)
+        except TypeError:
+            pass
+        except ValueError as e:
+            _bad(key, e)
+    if it is None:
+        _bad(key, "Expected str or other non-set iterable, but got %s" % (v,))
+    out = []
+    while True:
+        try:
+            x = next(it)
+        except StopIteration:
+            return out
+        except ValueError as e:
+            _bad(key, e)
+        if not isinstance(x, str):
+            _bad(key, "Could not convert %r to str" % (x,))
+        if x:
+            out.append(str(x))
 
 
 def _v_axisbelow(key, v):
@@ -382,12 +416,16 @@ _VALIDATE = {
     "axes.linewidth": _v_float, "lines.linewidth": _v_float, "grid.linewidth": _v_float, "grid.alpha": _v_float,
     "axes.grid": _v_bool, "axes.axisbelow": _v_axisbelow, "grid.linestyle": _v_linestyle,
     "axes.prop_cycle": _v_cycle, "figure.figsize": _v_figsize, "axes.titlelocation": _v_titleloc,
+    "font.family": _v_stringlist, "font.serif": _v_stringlist, "font.sans-serif": _v_stringlist,
+    "font.monospace": _v_stringlist, "font.cursive": _v_stringlist, "font.fantasy": _v_stringlist,
 }
 
 # the keys Sagebrush draws from (the others are kept, and a style that sets
 # them says so)
-# (axes.titlelocation is validated but not drawn: a title is drawn centered, and a style that sets it says so)
-_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"}) | {
+# (axes.titlelocation and the font families are validated but not drawn: a title is drawn centered, text in the
+# page's font, and a style that sets them says so)
+_FONT_LISTS = ("font.family", "font.serif", "font.sans-serif", "font.monospace", "font.cursive", "font.fantasy")
+_DRAWN = (frozenset(_VALIDATE) - {"axes.titlelocation"} - frozenset(_FONT_LISTS)) | {
     "font.size", "xtick.labelsize", "axes.labelsize", "axes.titlesize", "figure.dpi",
     "savefig.bbox", "savefig.format", "savefig.transparent", "savefig.facecolor", "savefig.dpi", "savefig.pad_inches",
 }
