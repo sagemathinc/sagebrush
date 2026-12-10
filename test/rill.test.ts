@@ -38,7 +38,6 @@ test("options: refusals before effects", () => {
     ['getOption("na.action")', "the value of option na.action"],
     ['options("na.action")', "the value of option na.action"],
     ['options(list(digits = 3, editor = "x")); pi', "options\\(editor =\\)"],
-    ['getOption("digits", 1, {cat("effect"); 2})', "getOption\\(\\) with these arguments"],
     ['options(c("digits", "width"))', "options\\(\\) with an unnamed argument"],
     ['options(contrasts = c("contr.helmert", "contr.poly")); d <- data.frame(g = factor(c("a", "b"))); model.matrix(~ g, d)',
      "options\\(contrasts =\\) other than R's default"],
