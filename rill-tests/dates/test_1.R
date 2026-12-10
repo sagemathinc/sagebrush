@@ -526,3 +526,8 @@ print(seq(as.Date("2021-01-15"), as.Date("2020-01-15"), by = "-1 quarter"))
 print(seq(as.Date("2020-01-15"), by = "1.5 quarters", length.out = 3))
 print(seq(as.Date("2020-01-15"), as.Date("2020-12-31"), by = "quarters"))
 print(seq(to = as.Date("2020-01-15"), by = "quarter", length.out = 3))
+#-- seq-date-large-calendar-steps
+print(as.numeric(seq(as.Date("2020-01-31"), by = "715827882 quarters", length.out = 2)))
+print(seq(as.Date("2020-12-31"), by = "-715827882 quarters", length.out = 2))
+print(seq(to = as.Date("2020-01-31"), by = "715827882 quarters", length.out = 2))
+print(seq(as.Date("2020-01-31"), by = "178956970 years", length.out = 2))

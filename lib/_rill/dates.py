@@ -885,7 +885,7 @@ def seq(sess, call, args):
         else:
             by = dbl([step * (7 if unit == "week" else 1)])
     if months is not None:
-        return _calendar_seq(a, b, months, n)
+        return _calendar_seq(a, b, months, n, unit)
     if n == 0:
         return _date(dbl([]))
     if by is None:
@@ -909,10 +909,17 @@ def seq(sess, call, args):
     return _date(seqrep._seq_length(bare(a), bare(b), by, length, n, call))
 
 
-def _calendar_seq(a, b, months, n):
+def _calendar_seq(a, b, months, n, unit="month"):
     anchor = a if a is not None else b
     d, y = _parts(anchor.data[0])
     start = 12 * y + d.month - 1
+    if n:
+        # (R steps a POSIXlt field held as an integer, the month's (0-11) or, by years, the year's since 1900: an
+        # element whose field passes the integer range is NA with a coercion warning in R 4.5.3, from 2020-01-31 by
+        # "715827883 quarters" the second. Refused here, never an overflowed date)
+        field, step = (y - 1900, months // 12) if unit == "year" else (d.month - 1, months)
+        if max(abs(field + i * step) for i in ((0, n - 1) if a is not None else (1 - n, 0))) > 2147483647:
+            raise NotSupported("seq.Date() with a calendar step past the integer range")
 
     def at(i):
         year, month = divmod(start + i * months, 12)

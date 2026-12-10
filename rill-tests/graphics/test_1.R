@@ -69,3 +69,7 @@ plot(1:3, 4:6, "l"); plot(1:3, ty = "l"); plot(y = 4:6, x = 1:3, main = "t"); f 
 plot(1:3, pan = 1)
 #-- plot-default-partial-match-error-first
 plot(pan = 1, 1:3)
+#-- plot-generic-matches-before-forcing
+print(tryCatch(plot(x = stop("forced x"), y = 4:6, y = 7:9), error = conditionMessage))
+print(tryCatch(plot(x = {cat("forced x\n"); 1:3}, y = 4:6, y = 7:9), error = conditionMessage))
+print(tryCatch(plot(x = stop("X"), 1:3, y = 2, z = 1, z = 2), error = conditionMessage))

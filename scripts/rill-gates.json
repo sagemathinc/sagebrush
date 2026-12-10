@@ -526,6 +526,10 @@
    "decision": "refused",
    "why": "listing all options, unnamed arguments, an R option (?options, or set by vanilla R) outside the supported print settings, and the Jupyter R kernel's options (jupyter.* and repr.*, except jupyter.pager_classes) are refused before any argument is evaluated; jupyter.pager_classes naming any class is refused before any option is set"
   },
+  "preflight:plot": {
+   "decision": "internal",
+   "why": "matches plot()'s generic formals (x, y, ...) before any argument is evaluated, so R's matching errors come first; no effect"
+  },
   "preflight:print": {
    "decision": "refused",
    "why": "print() without x refused before any argument is evaluated (R reaches print.default's digits first, through dispatch Rill doesn't have yet)"
