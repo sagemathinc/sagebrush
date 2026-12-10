@@ -239,3 +239,30 @@ export async function verifiedWayIns(bytes: Uint8Array, ctx: FleetCtx, cert: Hos
   const list = await core.openHostCandidates(bytes, { aud: ctx.aud, fleet: ctx.fleet, cert, hostRevoked: () => revoked, now, current: null });
   return core.usableCandidates(list, { role: "browser" }).map((c: { addr: string }) => c.addr.replace(/\/+$/, "") + BROWSER_PATH);
 }
+
+/** A live binding of this page's site key, as the page's own verified chain holds it (fleet-site-key.ts). */
+export type SiteBinding = Readonly<{ id: string; device: string; at_ms: number; not_after_ms: number; request: string }>;
+
+/**
+ * The binding the verified `chain` holds for the site key `publicRaw` (its channel-sign key), live at `now`: not ended,
+ * its root device in the chain and not removed, now inside [at_ms, not_after_ms). The newest such, or null. When
+ * `request` is given (a 'done' just answered this page's own request), only a binding made for that request counts.
+ * Nothing here comes from the signer page's message: only the chain, verified from this device's pin.
+ */
+export function bindingFor(chain: Chain, publicRaw: Uint8Array, now: number, request?: string): SiteBinding | null {
+  const c = chain as unknown as { bindings: Map<string, any>; devices: Map<string, { removed: number | null }> };
+  let best: (SiteBinding & { seq: number }) | null = null;
+  for (const [id, b] of c.bindings) {
+    if (b.seq_ended !== null) continue;
+    const root = c.devices.get(b.device);
+    if (!root || root.removed !== null) continue;
+    if (!(now >= b.at_ms && now < b.not_after_ms)) continue;
+    if (request !== undefined && b.request !== request) continue;
+    const k = (b.bound as { purpose: string; raw: Uint8Array }[]).find((x) => x.purpose === "channel-sign");
+    if (!k || k.raw.length !== publicRaw.length || k.raw.some((x, i) => x !== publicRaw[i])) continue;
+    if (!best || b.seq_added > best.seq) best = { id, device: b.device, at_ms: b.at_ms, not_after_ms: b.not_after_ms, request: b.request, seq: b.seq_added };
+  }
+  if (!best) return null;
+  const { seq: _seq, ...out } = best;
+  return Object.freeze(out);
+}

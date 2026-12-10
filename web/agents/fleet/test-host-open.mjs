@@ -4,7 +4,7 @@
 // host listener's browser path. A list that doesn't verify is never partly used.
 //   bun web/agents/fleet/test-host-open.mjs
 import { fleetCore } from "../../workspace/fleet/install.ts";
-import { BROWSER_PATH, verifiedWayIns } from "../../workspace/fleet-verify.ts";
+import { BROWSER_PATH, bindingFor, verifiedWayIns } from "../../workspace/fleet-verify.ts";
 
 const core = fleetCore();
 let failures = 0, count = 0;
@@ -46,5 +46,30 @@ ok((await refusal(verifiedWayIns(await listOf(a, { cert: b.cert.hash }), ctx, a.
 ok((await refusal(verifiedWayIns(await listOf(a, { at_ms: Date.now() - 7_200_000, not_after_ms: Date.now() - 3_600_000 }), ctx, a.cert, false, now()))) === "grant_expired", "H-6: an expired list: refused (grant_expired)");
 ok((await refusal(verifiedWayIns(await listOf(a), { aud: "https://sagebrush.space", fleet }, a.cert, false, now()))) === "bad_audience", "H-7: a list read under another audience (PROD for a DEV fleet): refused (bad_audience)");
 
+// ---- this page's site key's binding, read only from the verified chain (fleet-verify.ts bindingFor)
+{
+  const T = 1_800_000_000_000, DAY = 86_400_000;
+  let reqN = 1, c = chain;
+  const bind = async (raw, { at = T - 1000, end = T + 7 * DAY, purpose = "channel-sign", supersedes } = {}) => {
+    const binding = core.newId(), request = core.b64(new Uint8Array(32).fill(reqN++));
+    const e = await core.seal("sb.device-chain.v1", sN, { fleet, aud: AUD, seq: c.seq + 1, prev: c.head, op: "bind", at_ms: at, auth_time_ms: at, binding, device: nId,
+      bound: [{ purpose, alg: purpose === "channel-sign" ? "ed25519" : "x25519", key: core.b64(raw) }], not_after_ms: end, request, ...(supersedes ? { supersedes } : {}) }, N);
+    c = (await core.applyChainEntry(c, e, { aud: AUD, fleet })).state;
+    return { binding, request };
+  };
+  const S = await key(), other = await key();
+  ok(bindingFor(c, S.raw, T) === null, "B-1: no binding in the chain: null");
+  const b1 = await bind(S.raw);
+  const got = bindingFor(c, S.raw, T);
+  ok(got && got.id === b1.binding && got.device === nId && got.at_ms === T - 1000 && got.not_after_ms === T + 7 * DAY && got.request === b1.request, "B-2: the live binding of this key, from the chain: its id, root device, window and request", got);
+  ok(bindingFor(c, other.raw, T) === null, "B-3: another key's binding isn't this key's");
+  ok(bindingFor(c, S.raw, T - 1001) === null && bindingFor(c, S.raw, T + 7 * DAY) === null && bindingFor(c, S.raw, T + 7 * DAY - 1)?.id === b1.binding, "B-4: only inside [at_ms, not_after_ms)");
+  ok(bindingFor(c, S.raw, T, b1.request)?.id === b1.binding && bindingFor(c, S.raw, T, core.b64(new Uint8Array(32).fill(99))) === null, "B-5: with a request, only the binding made for it");
+  const b2 = await bind(S.raw, { supersedes: b1.binding, at: T, end: T + 2 * DAY });
+  ok(bindingFor(c, S.raw, T)?.id === b2.binding, "B-6: a renewal supersedes: the newest live binding, the old one ended");
+  const e = await core.seal("sb.device-chain.v1", sN, { fleet, aud: AUD, seq: c.seq + 1, prev: c.head, op: "unbind", at_ms: T, auth_time_ms: T, binding: b2.binding }, N);
+  try { c = (await core.applyChainEntry(c, e, { aud: AUD, fleet })).state; ok(bindingFor(c, S.raw, T) === null, "B-7: unbound: null"); }
+  catch (err) { ok(false, "B-7: an unbind entry applies", err?.message); }
+}
 console.log(failures ? `${failures} FAILED` : `${count - failures}/${count} passed`);
 process.exit(failures ? 1 : 0);
