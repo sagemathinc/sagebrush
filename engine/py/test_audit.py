@@ -1030,3 +1030,59 @@ assert (_n < _a, _n <= _a, _n > _a, _n >= _a) == (False, False, True, True)
 assert (_a > _n, _a >= _n, _a < _n, _a <= _n) == (True, True, False, False)
 assert (26 < _a, 26 > _a, _ZZ(27) < _a, _ZZ(2) == _a) == (True, False, False, True)
 print("p-adic integer-left order: ok")
+
+# Coding-theory input contracts as Sage 10.10 (#3720): the evaluation
+# polynomial encoder takes only a univariate polynomial ring, and encodes only
+# an element of it (GF(3)['x'].gen() is not converted into GF(5)['x']); the
+# syndrome decoder's bound is an Integer or an int, and a negative one is the
+# reported radius.  The answers below are Sage 10.10's (black-box runs, the
+# PR's review): a constant is not encoded, NotImplementedError for an Integer,
+# AttributeError for an int or a field element; a power series of finite
+# precision is refused; decoding_radius() returns the bound as given (True)
+from sagebrush.sage import codes as _codes, GF as _GF, PolynomialRing as _PR, PowerSeriesRing as _PSR, QQ as _QQ, ZZ as _ZZ, matrix as _mx, vector as _vc, LinearCode as _LC
+
+_F5 = _GF(5); _pts = [_F5(i) for i in (1, 2, 3, 4)]
+_grs = _codes.GeneralizedReedSolomonCode(_pts, 2, _pts)
+for _ring in (_PR(_F5, 2, "u,v"), _PR(_F5, 1, "u"), _F5):
+    assert "univariate" in raises(ValueError, _grs.encoder, "EvaluationPolynomial", polynomial_ring=_ring)
+assert "base field" in raises(ValueError, _grs.encoder, "EvaluationPolynomial", polynomial_ring=_GF(7)["y"])
+_E = _grs.encoder("EvaluationPolynomial")
+_x = _E.message_space().gen()
+_K = _GF(25, "a")
+for _m in (_GF(3)["x"].gen(), _F5["y"].gen(), _QQ["x"].gen(), _GF(7)(1), _QQ(1) / 2, _PR(_F5, 2, "u,v").gen(0)):
+    assert "must be in" in raises(ValueError, _E.encode, _m), _m
+raises(ValueError, _E.encode, _K["x"].gen() + _K.gen())  # (does not convert)
+raises(TypeError, _E.encode, _PR(_F5, 2, "x,y").gen(0) + 1)  # (the conversion's own error, as Sage's)
+raises(NotImplementedError, _E.encode, _ZZ(3))
+for _m in (int(3), _F5(3), _K(3)):
+    raises(AttributeError, _E.encode, _m)
+_s = _PSR(_F5, "x").gen()
+raises(ValueError, _E.encode, _s.add_bigoh(3))
+assert list(_E.encode(_s)) == [1, 4, 4, 1]
+assert list(_E.encode(_PR(_F5, 1, "x").gen() + 1)) == [2, 1, 2, 0]
+assert list(_E.encode(_E.message_space()(3))) == [3, 1, 4, 2]
+assert "must be in" in raises(ValueError, _grs.encode, _GF(3)["x"].gen(), "EvaluationPolynomial")
+# (what coerces in, or into whose ring F5[x] coerces, still encodes)
+assert list(_E.encode(_x + 1)) == [2, 1, 2, 0] and list(_E.encode(_ZZ["x"].gen() + 1)) == [2, 1, 2, 0]
+assert list(_E.encode(_K["x"].gen())) == [1, 4, 4, 1]
+_Ey = _grs.encoder("EvaluationPolynomial", polynomial_ring=_F5["y"])
+assert list(_Ey.encode(_F5["y"].gen())) == [1, 4, 4, 1]
+assert "must be in" in raises(ValueError, _Ey.encode, _x)
+_rep = _LC(_mx(_GF(2), [[1, 1]]))
+_SD = _codes.decoders.LinearCodeSyndromeDecoder
+for _w in (_QQ(1), 1.0, _GF(2)(1)):
+    assert "Sage integer or a Python int" in raises(ValueError, _SD, _rep, maximum_error_weight=_w), _w
+assert [_SD(_rep, maximum_error_weight=_w).decoding_radius() for _w in (-3, -1, 0, 1, _ZZ(1))] == [-3, -1, 0, 1, 1]
+assert _SD(_rep).decoding_radius() == 1 and _rep.covering_radius() == 1
+_r = _SD(_LC(_mx(_GF(2), [[1, 1, 1]])), maximum_error_weight=True).decoding_radius()
+assert _r is True, _r
+_D = _SD(_rep, maximum_error_weight=-1)  # (weight 0 is searched: a codeword decodes)
+assert len(_D.syndrome_table()) == 1 and list(_D.decode_to_code(_vc(_GF(2), [0, 0]))) == [0, 0] and _D.decoding_radius() == -1
+try:
+    import numpy as _np
+except ImportError:
+    _np = None
+if _np is not None:
+    for _w in (_np.int64(1), _np.int32(1), _np.uint64(1)):
+        raises(ValueError, _SD, _rep, maximum_error_weight=_w)
+print("coding input contracts (#3720): ok")

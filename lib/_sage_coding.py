@@ -1106,11 +1106,13 @@ class LinearCodeSyndromeDecoder(Decoder):
         Decoder.__init__(self, code, code.ambient_space(), code._default_encoder_name)
         n, k = code._length, int(code.dimension())
         if maximum_error_weight is None:
-            maximum_error_weight = n - k
-        try:
-            self._max = int(_sa().ZZ(maximum_error_weight))
-        except (TypeError, ValueError):
-            raise ValueError("maximum_error_weight has to be a Sage integer or a Python int") from None
+            maximum_error_weight = _sa().Integer(n - k)
+        # (an Integer or an int only, as Sage: QQ(1) is refused, not converted, and so is a NumPy integer,
+        # which subclasses int in the WebAssembly engine's NumPy)
+        if not isinstance(maximum_error_weight, int) or type(maximum_error_weight).__module__.split(".")[0] == "numpy":
+            raise ValueError("maximum_error_weight has to be a Sage integer or a Python int")
+        self._max = int(maximum_error_weight)
+        self._bound = maximum_error_weight  # (decoding_radius returns it as given, True included, as Sage)
         if self._max > n - k:
             raise ValueError("maximum_error_weight has to be less than code's length minus its dimension")
         self._table = None
@@ -1125,8 +1127,10 @@ class LinearCodeSyndromeDecoder(Decoder):
             q = int(F.order())
             need = q ** H.nrows()
             table = {}
-            tmax = 0
-            for w in range(0, self._max + 1):
+            # (a negative bound searches no weight and is itself the radius, as in Sage)
+            tmax = min(self._max, 0)
+            # (weight 0 is always searched: a negative bound still decodes a codeword, as Sage)
+            for w in range(0, max(self._max, 0) + 1):
                 for pos in itertools.combinations(range(n), w):
                     for vals in itertools.product(nonzero, repeat=w):
                         e = [F(0)] * n
@@ -1142,7 +1146,7 @@ class LinearCodeSyndromeDecoder(Decoder):
                         break
                 if len(table) == need:
                     break
-            self._table, self._tmax = table, tmax
+            self._table, self._tmax = table, min(tmax, self._max)
         return self._table
 
     def _t(self):
@@ -1176,7 +1180,9 @@ class LinearCodeSyndromeDecoder(Decoder):
             sage: C = LinearCode(matrix(GF(3), [[1, 0, 0, 0, 1, 2, 1], [0, 1, 0, 0, 2, 1, 0], [0, 0, 1, 2, 2, 2, 2]])); C.decoder().decoding_radius()
             3
         """
-        return self._t()
+        t = self._t()
+        # (the bound as given unless the table filled at a lower weight, as Sage: True stays True)
+        return self._bound if t == self._max else t
 
     def syndrome_table(self):
         """The table syndrome -> coset leader.
@@ -1720,12 +1726,50 @@ class GRSEvaluationVectorEncoder(Encoder):
         return G
 
 
+def _message_poly(R, p):
+    """p in the univariate polynomial ring R, when Sage's `p in R` holds: p's
+    parent coerces into R (R itself, ZZ[x]), or R's coerces into p's
+    (polynomials in x over an extension field) and p converts.  Otherwise
+    ValueError, as Sage's encoders refuse a message outside their message
+    space: GF(3)['x'].gen() is not converted into GF(5)['x'].  A parent whose
+    coercion sagebrush cannot decide (a list, the symbolic ring) converts as
+    before."""
+    from _sage_mpoly import MPolynomialRing_, _base_coerces, _coerces_into, _ring_kind
+    from _sage_series import SeriesRing_
+    sa = _sa()
+    S = sa.parent(p)
+    try:
+        into = _coerces_into(S, R)
+        meets = into or (_base_coerces(R.base_ring(), S) if _ring_kind(S) is not None else _coerces_into(R, S))
+    except (NotImplementedError, AttributeError):
+        return R(p)
+    if not meets:
+        raise ValueError("The value to encode must be in %s" % (R,))
+    # (Sage 10.10, black-box: a member constant is not encoded, NotImplementedError for an Integer and
+    # AttributeError for an int or a finite field element; a power series of finite precision is refused
+    # with ValueError, an exact one encoded; a polynomial of a one-variable multivariate ring in R's
+    # variable is encoded; a failed conversion keeps its own error, TypeError for GF(5)[x, y]'s x + 1)
+    if _ring_kind(S) is not None:
+        # (an Integer is an int subclass under CPython; in the WebAssembly engine ZZ's elements are ints)
+        if isinstance(p, sa.Integer if isinstance(sa.Integer, type) else int):
+            raise NotImplementedError("the message to encode must be a polynomial, not the constant %s" % (p,))
+        raise AttributeError("the message to encode must be a polynomial, not the constant %s" % (p,))
+    if isinstance(S, SeriesRing_) and p.prec() != sa.infinity:
+        raise ValueError("a power series of finite precision is not a polynomial of %s" % (R,))
+    if isinstance(S, MPolynomialRing_) and list(S.variable_names()) == [R.variable_name()]:
+        p = p.univariate_polynomial()
+    return R(p)
+
+
 class GRSEvaluationPolynomialEncoder(Encoder):
     """Messages are polynomials of degree < k."""
 
     def __init__(self, code, polynomial_ring=None):
         Encoder.__init__(self, code)
         self._R = code._poly_ring() if polynomial_ring is None else polynomial_ring
+        from _sage_ff import PolynomialRing_ff_
+        if not isinstance(self._R, PolynomialRing_ff_):
+            raise ValueError("polynomial_ring has to be a univariate polynomial ring")
         if self._R.base_ring() != code.base_field():
             raise ValueError("polynomial_ring's base field has to be the same as code's")
 
@@ -1757,7 +1801,7 @@ class GRSEvaluationPolynomialEncoder(Encoder):
             (2, 3, 4, 5, 6)
         """
         F = self._code._base_field
-        coeffs = [F(c) for c in self._R(p).list()]
+        coeffs = [F(c) for c in _message_poly(self._R, p).list()]
         if len(coeffs) > self._code._dimension:
             raise ValueError("The polynomial to encode must have degree at most %d" % (self._code._dimension - 1))
         return self._code._evaluate(coeffs)
