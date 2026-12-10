@@ -97,7 +97,7 @@ const server = Bun.serve({
         ws.data.hello = m.params;
         if (R.mode === "refuse") { ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, error: { code: -32000, message: R.refusal, data: { code: "refused", message: R.refusal } } })); return ws.close(1000); }
         ws.send(JSON.stringify({ jsonrpc: "2.0", id: m.id, result: { protocol: 1, purpose: "agent", via: "relay", token: TOKEN, nonce: NONCE, maxFrameBytes: 4 * 1024 * 1024 - 4096, limits: { frame: 4 * 1024 * 1024 - 2048 }, gen: 3, incarnation: "0123456789abcdef", remote_id: "rid-laptop-01", channels: ["agent"], resumed: false } }));
-        rpc(ws, "agent.ready", { agent: { name: "Claude", client: "claude-agent-sdk", version: "0.4.0" }, features: ["notebook.edit", "permission.digest"], child: "child-laptop-1" });
+        rpc(ws, "agent.ready", { agent: { name: "Claude", client: "claude-agent-sdk", version: "0.4.0" }, features: ["notebook.edit", "permission.digest", "delegate.1"], child: "child-laptop-1" });
         return;
       }
       ws.data.msgs.push(m);
@@ -176,8 +176,16 @@ try {
   const leg = R.legs.at(-1);
   ok(leg.data.hello?.fresh === true && leg.data.hello?.purpose === "agent" && !("remember" in leg.data.hello) && !("resume" in leg.data.hello), "the hello asks a fresh agent and remembers nothing", leg.data.hello);
   ok(!(await ev(`[...document.querySelectorAll('.sbag-dlg label')].some((l) => l.textContent.startsWith('Remember'))`)), "Remember this agent isn't offered for a computer's agent");
+  // (an agent over the relay that says delegate.1 even so: tasks aren't asked for, and can't be granted, over a relay.
+  //  The relay drops delegate.1 from agent.ready (agent-relay.ts), so the Allow dialog's own !link guard is a second one
+  //  behind it, which these rows can't reach on their own; they pin what the person sees)
+  ok(!(await ev(`[...document.querySelectorAll('.sbag-dlg label')].some((l) => l.textContent === 'Tasks')`)), "over the relay, even for an agent that offers delegate.1: the Allow dialog doesn't ask for tasks");
   await ev(`[...document.querySelectorAll('.sbag-dlg button')].find((b) => b.textContent === 'Allow').click()`);
   ok(await until(`document.querySelector('#who').textContent.includes('Claude') && document.querySelector('#who').textContent.includes('on laptop')`), "allowed: \"Claude on laptop\"", await text("#who"));
+  ok(await until(`document.querySelector('#delegate-switch')?.textContent === 'Tasks: unavailable' && !!document.querySelector('#delegate-switch').offsetParent`, 5000) && !leg.data.msgs.some((m) => m.method === "grant.changed" && m.params?.delegate), "…the header says Tasks: unavailable, and no grant to it has delegate");
+  await ev(`document.querySelector('#delegate-switch').click()`);
+  ok(/Tasks need the agent running on this computer, connected directly/.test(await ev(`[...document.querySelectorAll('dialog[open]')].pop()?.textContent ?? ''`)), "…pressed, it says why: over a relay, tasks need the agent on this computer");
+  await ev(`[...document.querySelectorAll('dialog[open] button')].find((b) => b.textContent === 'OK')?.click()`);
   ok((await text("#connect")) === "Connected", "the button stays Connected");
   ok(leg.data.msgs.some((m) => m.method === "grant.changed" && m.params?.folders) && leg.data.msgs.some((m) => m.method === "page.features" && m.params.features.includes("permission.digest")), "the grant is told to the agent, and permission.digest among the page's features");
   ok(violations.length === 0, "no Content Security Policy refusal: connect-src 'self' covers the page's own wss origin", violations);
