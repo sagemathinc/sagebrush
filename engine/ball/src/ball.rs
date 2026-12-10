@@ -89,7 +89,8 @@ pub(crate) fn round(m: BigInt, e: i64, prec: u64) -> (BigInt, i64, Mag) {
         return (m >> s, e + s as i64, Mag::ZERO);
     }
     let neg = m.is_negative();
-    let a = m.abs();
+    // (|m| by value: no copy of a long midpoint)
+    let a = if neg { -m } else { m };
     let mut q = &a >> s;
     if a.bit(s - 1) {
         q += 1u32;

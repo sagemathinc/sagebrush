@@ -1337,7 +1337,10 @@ fn partitions_p_op(v: &Value) -> Result<Value, String> {
     // refused with a kept pi, the pi is dropped and the reservation asked
     // once more (the same computation, with pi computed: the kept pi only
     // saves time, so it never decides whether a call runs)
-    let _held = match op_reserve("partitions_p", peak) {
+    // a kept pi this call uses is rounded to its precision first, which
+    // copies the kept midpoint once: that copy is reserved with the call
+    let copy = PARTITIONS_PI.with(|c| c.borrow().as_ref().map_or(0, |(p, _, _)| pi_resident_bytes(*p)));
+    let _held = match op_reserve("partitions_p", peak + copy) {
         Ok(h) => h,
         Err(e) => match PARTITIONS_PI.with(|c| c.borrow_mut().take()) {
             Some(kept) => {
