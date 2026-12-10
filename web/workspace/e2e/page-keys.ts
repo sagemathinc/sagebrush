@@ -97,17 +97,28 @@ export class PageKeysImpl implements PageKeys {
   /** @internal (part 2: the relay's tap) A pending enrollment whose phase-1 keys arrived over the H1-bound channel.
    * What is kept, published and later signed is a frozen copy of its fields made here, never the caller's object: a
    * caller that changes its own object after the tap changes nothing this side vouches for (SEC B C1). Returns that
-   * copy, the only object enrollAtStart and approve() accept as H1. */
+   * copy, the only object enrollAtStart and approve() accept as H1. Each field is read once and must have its type
+   * (kind "provisioned", the session and reservation not empty): anything else is refused (bad_form), never coerced. */
   admitTapped(given: PendingEnrollment): PendingEnrollment {
-    const str = (v: unknown) => (typeof v === "string" ? v : String(v));
-    const p: PendingEnrollment = Object.freeze({
-      session: str(given.session), intent: given.intent === null ? null : str(given.intent), reservation: str(given.reservation),
-      instance: given.instance === null ? null : str(given.instance), kind: given.kind, fingerprint: str(given.fingerprint), name: str(given.name),
-    });
+    const bad = (what: string) => Object.assign(new Error(`a tapped enrollment with a bad ${what}`), { code: "bad_form" });
+    if (given === null || typeof given !== "object") throw bad("form");
+    // (each field read exactly once: a getter can't answer the check one value and the copy another)
+    const { session, intent, reservation, instance, kind, fingerprint, name } = given as Record<keyof PendingEnrollment, unknown>;
+    if (typeof session !== "string" || session === "") throw bad("session");
+    if (intent !== null && typeof intent !== "string") throw bad("intent");
+    if (typeof reservation !== "string" || reservation === "") throw bad("reservation");
+    if (instance !== null && typeof instance !== "string") throw bad("instance");
+    if (kind !== "provisioned") throw bad("kind");
+    if (typeof fingerprint !== "string") throw bad("fingerprint");
+    if (typeof name !== "string") throw bad("name");
+    const p: PendingEnrollment = Object.freeze({ session, intent: intent as string | null, reservation, instance: instance as string | null, kind, fingerprint, name });
     this.#h1.add(p);
     // (the first pending enrollment for an intent is the only one it may ever sign: r12.1 "not-first". The first
     //  TAPPED one counts even if it then fails another check (another reservation, say): a stray tap can then make
-    //  the genuine key not-first, which fails safe (nothing wrong is signed; the card path remains))
+    //  the genuine key not-first, which fails safe (nothing wrong is signed; the card path remains).
+    //  "First" is keyed on the mailbox session string, so a later tap that reuses the first one's session string
+    //  passes not-first. That is within r12.1's accepted risk: every other condition still applies to it, and N still
+    //  signs at most one key, being spent by the first signature)
     const st = p.intent === null ? undefined : this.#byId.get(p.intent);
     if (st && st.first === null) st.first = p.session;
     this.#pending.push(p);
@@ -184,7 +195,9 @@ export class PageKeysImpl implements PageKeys {
   async tokenUsed(reservation: string): Promise<TokenUsedWarning> {
     const all = await this.#keys.devices({ removed: true });
     const atStart = all.filter(({ device: d }) => d.kind === "provisioned" && d.provisioned?.approved === "start" && d.provisioned.reservation === reservation);
-    // (every current match is removed: N signs one key, so there is at most one, but more must not survive either)
+    // (every current match is removed: N signs one key, so there is at most one per intent. The chain has no rule that
+    //  a reservation is unique, and reservations come from the server, so a hostile server can give two Starts the
+    //  same one and have one report remove both: availability only, within the accepted risk; neither must survive)
     for (const { device: d } of atStart) if (d.removed === null) await this.removeDevice(d.id, { rotate: true, reason: "token-used" });
     // (a report delivered again after the removal is on the chain, to this page or another: the same words, nothing signed)
     const hit = atStart[0]?.device.id ?? null;
