@@ -258,6 +258,48 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   const r = lintPackage(pkg("def g(o):\n    return o.f(1)\n"), both);
   assert.deepEqual(r.findings, []);
   assert.equal(r.level, 2, "a same-named module function and class method: the untyped call takes the higher");
+  // an untyped receiver's attribute read without a call (issue #4124): a bound
+  // method (h = ax.get_xlabel) may be called later with any of its parameters,
+  // so it takes what the call would; an attribute read as the start of a longer
+  // reference takes the member's own level; one only stored to takes nothing
+  const members = {
+    api: 1, level: 3, prefixes: [],
+    modules: { m: { since: 1, names: {
+      C: { kind: "class", since: 1, members: {
+        meth: { kind: "function", since: 1, params: [{ name: "self", kind: "pos", default: false, since: 1 }, { name: "extra", kind: "kwonly", default: true, since: 2 }] },
+        data: { kind: "constant", since: 3 },
+      } },
+    } } },
+  };
+  const untyped = (src: string) => {
+    const r = lintPackage(pkg(src), members);
+    assert.deepEqual(r.findings, [], src);
+    return r.level;
+  };
+  assert.equal(untyped("def g(o):\n    return o.meth()\n"), 2, "the direct call");
+  assert.equal(untyped("def g(o):\n    h = o.meth\n    return h()\n"), 2, "a bound method stored, then called");
+  assert.equal(untyped("def g(o):\n    return o.meth\n"), 2, "a bound method returned");
+  assert.equal(untyped("def g(o):\n    return list(map(o.meth, [1]))\n"), 2, "a bound method passed");
+  assert.equal(untyped("def g(o):\n    return [o.meth]\n"), 2, "a bound method stored in a container");
+  assert.equal(untyped("def g(o):\n    return o.data\n"), 3, "a constant read");
+  assert.equal(untyped("def g(o):\n    return o.data.real\n"), 3, "the start of a longer reference");
+  assert.equal(untyped("def g(o):\n    o.data += 1\n"), 3, "an augmented assignment reads it");
+  assert.equal(untyped("def g(o):\n    o.data = 1\n    o.meth = None\n"), 1, "only stored to");
+  assert.equal(untyped("def g(o):\n    return o.nothere\n"), 1, "a name no core member has");
+  // with and comprehension targets are stored to, not read (PR #8294's review)
+  assert.equal(untyped("def g(cm, o):\n    with cm as o.meth:\n        pass\n"), 1, "a with target");
+  assert.equal(untyped("def g(cm, o):\n    with cm as (o.meth, b):\n        pass\n"), 1, "an unpacked with target");
+  for (const c of ["[0 for o.meth in [1]]", "{0 for o.meth in [1]}", "{0: 0 for o.meth in [1]}", "list(0 for o.meth in [1])", "[0 for (o.meth, b) in [(1, 2)]]"]) {
+    assert.equal(untyped(`def g(o):\n    return ${c}\n`), 1, `a comprehension target: ${c}`);
+  }
+  assert.equal(untyped("def g(cm, o):\n    with cm as o.data.x:\n        pass\n"), 3, "a with target's base is still read");
+  assert.equal(untyped("def g(o):\n    with o.meth as x:\n        pass\n"), 2, "a with context is read");
+  assert.equal(untyped("def g(o):\n    return [0 for x in o.meth]\n"), 2, "a comprehension's iterable is read");
+  // annotations are not evaluated by the package's code (only by __annotate__)
+  assert.equal(untyped("def g(o):\n    x: o.meth = 1\n    return x\n"), 1, "a local annotation");
+  assert.equal(untyped("def g(o):\n    o.value: o.meth = 2\n"), 1, "a non-simple annotation");
+  assert.equal(untyped("def g(o, a: o.meth) -> o.data:\n    pass\n"), 1, "parameter and return annotations");
+  assert.equal(untyped("def g(o):\n    x: o.meth = o.data\n    return x\n"), 3, "an annotated assignment's value is read");
   const dyn = (extra: any) => [{ file: "py/fixture.py", line: 2, construct: "name", target: "getattr", access: "m.f", reason: "a reviewed fixture", ...extra }];
   const src = "import m\nr = getattr(m, 'f')(1)\n";
   assert.equal(level(src, dyn({ call: [] })), 1, "a declared dynamic target in its call form");
