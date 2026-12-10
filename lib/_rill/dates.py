@@ -913,13 +913,17 @@ def _calendar_seq(a, b, months, n, unit="month"):
     anchor = a if a is not None else b
     d, y = _parts(anchor.data[0])
     start = 12 * y + d.month - 1
-    if n:
+    field, step = (y - 1900, months // 12) if unit == "year" else (d.month - 1, months)
+
+    def check(n, backward=False):
         # (R steps a POSIXlt field held as an integer, the month's (0-11) or, by years, the year's since 1900: an
         # element whose field passes the integer range is NA with a coercion warning in R 4.5.3, from 2020-01-31 by
-        # "715827883 quarters" the second. Refused here, never an overflowed date)
-        field, step = (y - 1900, months // 12) if unit == "year" else (d.month - 1, months)
-        if max(abs(field + i * step) for i in ((0, n - 1) if a is not None else (1 - n, 0))) > 2147483647:
+        # "715827883 quarters" the second, with length.out or with a to that makes two. Refused here, never an
+        # overflowed date)
+        if n and max(abs(field + i * step) for i in ((1 - n, 0) if backward else (0, n - 1))) > 2147483647:
             raise NotSupported("seq.Date() with a calendar step past the integer range")
+
+    check(n, a is None)
 
     def at(i):
         year, month = divmod(start + i * months, 12)
@@ -935,6 +939,7 @@ def _calendar_seq(a, b, months, n, unit="month"):
         # (a date per month from from's month to to's, then those past to dropped: month overflow never adds one,
         # R 4.5.3: from 2024-03-31 to 2024-03-01 by -1 month is 2024-03-31 alone)
         n = max(0, (12 * end_y + end.month - 1 - start) // months + 1)
+        check(n)
         with mem.reserve(n, "double"):
             return _date(dbl([float(d) for d in (at(i) for i in range(n)) if (d - stop) * months <= 0]))
     with mem.reserve(n, "double"):
