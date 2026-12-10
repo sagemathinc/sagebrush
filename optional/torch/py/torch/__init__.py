@@ -486,6 +486,10 @@ def _torch_index(a, key, value=None, assign=False):
     """a[key] as PyTorch indexes: integers (and 0-d integer tensors) select a view, as slices do (numpy would copy
     a scalar out); a negative step is refused; index tensors must be long, int, byte or bool, a byte tensor being a
     mask; and PyTorch's wording for its errors."""
+    # (a list shorter than 32 holding a sequence, tensor, array, None, Ellipsis or slice is a tuple, as in PyTorch)
+    if isinstance(key, list) and len(key) < 32 and _torch_any(
+            k is None or k is Ellipsis or isinstance(k, (list, tuple, slice, Tensor, np.ndarray)) for k in key):
+        key = tuple(key)
     key = key if isinstance(key, tuple) else (key,)
     items, ints = [], []
     for k in key:
@@ -514,7 +518,7 @@ def _torch_index(a, key, value=None, assign=False):
     for k in items:
         if k is None or k is Ellipsis:
             continue
-        consumed += k.ndim if isinstance(k, np.ndarray) and k.dtype == np.bool_ else 1
+        consumed += k.ndim if isinstance(k, np.ndarray) and k.dtype == np.bool_ else type(k) is not _torch_bool
     if consumed > nd:
         raise IndexError("too many indices for tensor of dimension %d" % nd)
     if not ints and _torch_all_ellipsis(items):
@@ -538,7 +542,7 @@ def _torch_index(a, key, value=None, assign=False):
             return a[tuple(items)]
         except IndexError as e:
             if assign and " is out of bounds " in str(e):
-                _torch_put_prefix(a, items, value, consumed)
+                _torch_put_prefix(a, items, value)
             raise IndexError(str(e).replace(" for axis ", " for dimension ")) from None
     # (integers as one-element slices, the result reshaped without their axes: a view)
     out, drop, axis, pos = [], [], 0, 0
@@ -570,42 +574,83 @@ def _torch_index(a, key, value=None, assign=False):
     return r
 
 
-def _torch_put_prefix(a, items, value, consumed):
+def _torch_root(x):
+    while isinstance(x.base, np.ndarray):
+        x = x.base
+    return x
+
+
+def _torch_put_prefix(a, items, value):
     """numpy checks every index before it writes, but PyTorch's CPU index_put_ writes the elements in its iteration
     order up to the first out-of-bounds index, then raises: x = torch.tensor([1, 2, 3]); x[[0, 8]] = 5 leaves
     [5, 2, 3].  Write that prefix.  The order is TensorIterator's, as observed from PyTorch 2.15 (one thread; with
     more, PyTorch splits a large write into chunks that each stop at their own bad index): the result's C order,
     its dimensions insertion-sorted by the strides of the destination, the value and the index tensors (a broadcast
-    0 stride decides nothing), the smallest innermost.  A lone nested list, bool scalars, a mask of the wrong shape and
-    indices that don't broadcast write nothing, as PyTorch refuses them first or reads them differently."""
+    0 stride decides nothing), the smallest innermost.  Nothing is written where PyTorch refuses before it writes: a
+    value of another dtype or shape, an operand sharing the destination's memory (here: any view of the same array),
+    an index with a negative stride, an out-of-bounds integer, a mask of the wrong shape, indices that don't
+    broadcast."""
+    v = np.asarray(value)
+    root = _torch_root(a)
+    if v.dtype != a.dtype or _torch_root(v) is root:
+        return
+    # (PyTorch applies integers and bool scalars first, as select and unsqueeze: so does the view b; a True then
+    # indexes its new axis with [0], a False selects nothing)
     nd = a.ndim
-    norm, adv, axis, ells = [], [], 0, 0
+    width = nd
     for k in items:
+        if isinstance(k, np.ndarray) and (_torch_root(k) is root or _torch_any(s < 0 for s in k.strides)):
+            return
+        if isinstance(k, np.ndarray) and k.dtype == np.bool_:
+            width -= k.ndim
+        elif k is not None and k is not Ellipsis and type(k) is not _torch_bool and not isinstance(k, np.bool_):
+            width -= 1
+    view, rest, axis, ells = [], [], 0, 0
+    for k in items:
+        if k is None:
+            rest.append(k)
+        elif k is Ellipsis:
+            view.append(k)
+            rest.append(k)
+            axis += width
+            ells += 1
+        elif type(k) is _torch_bool or isinstance(k, np.bool_) or (isinstance(k, np.ndarray) and k.dtype == np.bool_
+                                                                    and k.ndim == 0):
+            if not k:
+                return
+            view.append(None)
+            rest.append(np.zeros(1, np.intp))
+        elif isinstance(k, (_torch_int, np.integer)):
+            n = a.shape[axis] if axis < nd else 0
+            if not -n <= k < n:
+                return
+            view.append(k)
+            axis += 1
+        else:
+            if isinstance(k, list):
+                k = np.asarray(k)
+                if k.dtype.kind not in "iub":
+                    return
+            w = k.ndim if isinstance(k, np.ndarray) and k.dtype == np.bool_ else 1
+            view += [slice(None)] * w
+            rest.append(k)
+            axis += w
+    if ells > 1 or axis > nd:
+        return
+    b = a[tuple(view)]
+    nd = b.ndim
+    norm, adv, axis = [], [], 0
+    for k in rest:
         if k is None or isinstance(k, slice):
             norm.append(k)
             axis += k is not None
             continue
         if k is Ellipsis:
             norm.append(k)
-            axis += nd - consumed
-            ells += 1
+            axis += width
             continue
-        if type(k) is not _torch_bool and isinstance(k, (_torch_int, np.integer)):
-            n = a.shape[axis] if axis < nd else 0
-            if not -n <= k < n:
-                return
-            norm.append(k)
-            axis += 1
-            continue
-        if isinstance(k, list):
-            # (PyTorch reads a lone nested list as a tuple of indices; numpy, as one array)
-            k = np.asarray(k)
-            if k.dtype.kind not in "iu" or (len(items) == 1 and k.ndim > 1):
-                return
-        if not isinstance(k, np.ndarray) or (k.dtype.kind not in "iub") or (k.dtype.kind == "b" and k.ndim == 0):
-            return
-        if k.dtype.kind == "b":
-            if k.shape != a.shape[axis:axis + k.ndim]:
+        if k.dtype == np.bool_:
+            if k.shape != b.shape[axis:axis + k.ndim]:
                 return
             ks = k.nonzero()
         else:
@@ -614,7 +659,7 @@ def _torch_put_prefix(a, items, value, consumed):
             adv.append((len(norm), j, axis))
             norm.append(j)
             axis += 1
-    if not adv or ells > 1 or axis > nd:
+    if not adv or axis > nd:
         return
     norm += [slice(None)] * (nd - axis)
     try:
@@ -625,16 +670,16 @@ def _torch_put_prefix(a, items, value, consumed):
     bad = np.zeros(bshape, np.bool_)
     clipped, zeros = list(norm), list(norm)
     for p, j, ax in adv:
-        n = a.shape[ax]
-        out = (j < -n) | (j >= n)
+        n = b.shape[ax]
         if n == 0:
             return
+        out = (j < -n) | (j >= n)
         bad |= out
         clipped[p] = np.where(out, 0, j)
         zeros[p] = np.zeros(bshape, np.intp)
     # (each result element's flat position in the broadcast index shape, its destination, and the value it gets)
     p0, ax0 = adv[0][0], adv[0][2]
-    aux_shape = list(a.shape)
+    aux_shape = list(b.shape)
     for _, _, ax in adv:
         aux_shape[ax] = 1
     aux_shape[ax0] = nb
@@ -644,9 +689,12 @@ def _torch_put_prefix(a, items, value, consumed):
     rshape = at.shape
     if at.size == 0 or not bad.any():
         return
-    dest = np.arange(a.size).reshape(a.shape)[tuple(clipped)]
+    dest = np.arange(b.size).reshape(b.shape)[tuple(clipped)]
+    # (PyTorch drops a value's leading length-1 dimensions)
+    while v.ndim > len(rshape) and v.shape[0] == 1:
+        v = v[0]
     try:
-        vals = np.broadcast_to(np.asarray(value), rshape)
+        vals = np.broadcast_to(v, rshape)
     except ValueError:
         return
 
@@ -661,25 +709,31 @@ def _torch_put_prefix(a, items, value, consumed):
             o = o + (np.arange(n) * s).reshape([n if i == d else 1 for i in range(len(shape))])
         return o
 
-    # (the destination's strides as PyTorch's view has them: length-1 dimensions keep theirs, so they are stretched
-    # to 2 here, and a None is unsqueeze's, the next dimension's extent)
-    vshape, vst, vitems, ax = [], [], [], 0
-    for k in zeros:
+    # (the destination's strides as PyTorch's view has them: a slice's, a None's unsqueeze's (the next dimension's
+    # extent), 0 along the indexed dimensions, which go first or where the first index is, as numpy puts them)
+    first = [np.zeros((2,) + (1,) * (len(bshape) - 1), np.intp) if p == p0 else np.zeros((1,) * len(bshape), np.intp)
+             for p, _, _ in adv]
+    probe = [slice(None) if isinstance(k, slice) else k for k in norm]
+    for (p, _, _), j in zip(adv, first):
+        probe[p] = j
+    start = list(np.zeros((1,) * nd)[tuple(probe)].shape).index(2)
+    dst, ax = [], 0
+    for i, k in enumerate(norm):
         if k is None:
-            vshape.append(2)
-            vst.append(a.shape[ax] * a.strides[ax] if ax < nd else a.itemsize)
-            vitems.append(slice(None))
-            continue
-        for _ in range(nd - consumed if k is Ellipsis else 1):
-            vshape.append(_torch_max(a.shape[ax], 2))
-            vst.append(a.strides[ax])
+            dst.append(b.shape[ax] * b.strides[ax] if ax < nd else b.itemsize)
+        elif k is Ellipsis:
+            dst += b.strides[ax:ax + width]
+            ax += width
+        elif isinstance(k, slice):
+            dst.append(b.strides[ax] * k.indices(b.shape[ax])[2])
             ax += 1
-        vitems.append(k)
-    v = np.asarray(value)
+        else:
+            ax += 1
+    dst[start:start] = [0] * len(bshape)
     # (the value's as TensorIterator broadcasts it: 0 along a new or a broadcast dimension, its own elsewhere)
     vs = [0] * (len(rshape) - v.ndim) + [0 if n == 1 and m != 1 else s for n, m, s in
                                          zip(v.shape, rshape[len(rshape) - v.ndim:], v.strides)]
-    ops = [strides(offsets(vshape, vst)[tuple(vitems)]), vs]
+    ops = [dst, vs]
     for _, j, _ in adv:
         j = np.broadcast_to(j, bshape)
         ops.append(strides(offsets(j.shape, j.strides).ravel()[at]))
@@ -716,10 +770,10 @@ def _torch_put_prefix(a, items, value, consumed):
     _, last = np.unique(dest[::-1], return_index=True)
     keep = first - 1 - last
     flat, coords = dest[keep], []
-    for n in a.shape[::-1]:
+    for n in b.shape[::-1]:
         flat, i = flat // n, flat % n
         coords.append(i)
-    a[tuple(coords[::-1])] = vals[keep]
+    b[tuple(coords[::-1])] = vals[keep]
 
 
 def _torch_all_ellipsis(items):
