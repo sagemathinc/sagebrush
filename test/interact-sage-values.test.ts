@@ -273,3 +273,18 @@ test("after the sixth review: a float subclass beside RR, and a field below 53 b
     "1.00000 Real Field with 24 bits of precision",
   ]);
 });
+
+test("range_slider's default range is ipywidgets' quartiles in floats, as Sage's (#6203)", () => {
+  // (the first row is Sage 10.9's, measured black-box; the others are
+  // ipywidgets' default range, (0.75 min + 0.25 max, 0.25 min + 0.75 max) in
+  // floats, an integer range's truncated toward zero)
+  assert.deepEqual(run([
+    "val(lambda: range_slider(2^53, 2^53 + 4))",
+    "val(lambda: range_slider(-2^53 - 4, -2^53)), val(lambda: range_slider(2^53 + 1, 2^53 + 1))",
+    "val(lambda: range_slider(float(-8.422975554501972), float(-3.0449958240946167)))",
+  ]), [
+    "(9007199254740992, 9007199254740996)",
+    "(-9007199254740996, -9007199254740992) (9007199254740993, 9007199254740993)",
+    "(-7.078480621900133, -4.389490756696455)",
+  ]);
+});
