@@ -27,7 +27,7 @@ const fr = (t, b = "Some words.") => "\\begin{frame}{" + t + "}\n" + b + "\n\\en
   const c = html(deck(M("") + "\\definecolor{leaf}{HTML}{336699}\n\\setbeamercolor{frametitle}{bg=leaf,fg=white}\n", fr("One")));
   check(/<header class="slide-title" style="background:#336699;color:[^"]+">One<\/header>/.test(c), "\\setbeamercolor{frametitle}{bg=..,fg=..}: the bar's colours", c.slice(0, 500));
   const d = html(deck("\\setbeamercolor*{frametitle}{fg=red}\n", fr("One")));
-  check(/<header class="slide-title" style="color:[^"]+">One/.test(d) && !d.includes("frametitle"), "\\setbeamercolor* in the default theme: the title's colour, nothing printed", d.slice(0, 500));
+  check(/<header class="slide-title" style="(background:transparent;)?color:[^"]+">One/.test(d) && !d.includes("frametitle"), "\\setbeamercolor* in the default theme: the title's colour, nothing printed", d.slice(0, 500));
 }
 
 // ---- numbering: fraction n/N, counter n, none; the default counter
@@ -105,7 +105,7 @@ const fr = (t, b = "Some words.") => "\\begin{frame}{" + t + "}\n" + b + "\n\\en
   // (7) \setbeamercolor* starts afresh, and an empty key removes it
   for (const reset of ["\\setbeamercolor*{frametitle}{fg=blue}", "\\setbeamercolor{frametitle}{bg=}"]) {
     const r7 = sl(M("") + "\\setbeamercolor{frametitle}{bg=yellow}\n" + reset + "\n", fr("A"))[0];
-    check(!/<header[^>]*background:/.test(r7), "a colour reset (" + reset + "): no yellow fill left", /<header[^>]*>/.exec(r7)?.[0]);
+    check(/<header[^>]*background:transparent/.test(r7) && !/<header[^>]*#cc0/.test(r7), "a colour reset (" + reset + "): no fill, neither the yellow nor the theme's", /<header[^>]*>/.exec(r7)?.[0]);
   }
   // (8) xcolor mixes: red!50 half red and white; blue!50!red between them
   const m8 = sl(M("progressbar=frametitle") + "\\setbeamercolor{frametitle}{bg=red!50}\n\\setbeamercolor{progress bar}{fg=blue!50!red}\n", fr("A"))[0];
@@ -132,6 +132,31 @@ const fr = (t, b = "Some words.") => "\\begin{frame}{" + t + "}\n" + b + "\n\\en
   // (15) the sidebar theme: the title slide beside its sidebar
   const t15 = html(deck("\\usetheme{Berkeley}\n\\title{A long title}\n", "\\maketitle\n" + fr("A")));
   check(/class="slide titlesl sbar"/.test(t15), "Berkeley: the title slide makes room for the sidebar", t15.slice(t15.indexOf("<section"), t15.indexOf("<section") + 120));
+}
+
+// ---- the review's cases (round 2)
+{
+  const sl = (pre, body) => slides(html(deck(pre, body)));
+  // (1) key=true options; (6) a label whose braced value holds "standout"
+  const n1 = sl("\\usetheme{Madrid}\n\\setbeamertemplate{footline}[frame number]\n", fr("A") + "\\begin{frame}[noframenumbering=true]{B}\nX\n\\end{frame}\n" + fr("C"));
+  check(n1[0].includes(">1/2<") && n1[1].includes(">1/2<") && n1[2].includes(">2/2<"), "[noframenumbering=true]: 1/2, 1/2, 2/2", n1.map((x) => x.slice(-120)));
+  const p1 = sl("\\usetheme{Madrid}\n\\setbeamertemplate{footline}[frame number]\n", fr("A") + "\\begin{frame}[plain=true]{B}\nX\n\\end{frame}\n" + fr("C"));
+  check(!p1[1].includes("fno"), "[plain=true]: no footer", p1[1].slice(-160));
+  const l6 = sl(M("numbering=fraction"), fr("A") + "\\begin{frame}[label={foo,standout,bar}]{B}\nX\n\\end{frame}\n" + fr("C"));
+  check(!l6[1].includes("mstand") && l6[1].includes(">2/3<") && l6[2].includes(">3/3<"), "[label={foo,standout,bar}]: an ordinary frame, 2/3", l6.map((x) => x.slice(-100)));
+  // (2) metropolis with \setbeamertemplate{footline}[frame number]: beamer's n/N, no bar
+  const f2 = sl(M("progressbar=foot,numbering=fraction") + "\\setbeamertemplate{footline}[frame number]\n", fr("A") + fr("B"));
+  check(f2[0].includes('<div class="fno">1/2</div>') && f2[1].includes('<div class="fno">2/2</div>') && !f2[0].includes("mprog"), "metropolis + footline[frame number]: 1/2, 2/2, no bar", f2.map((x) => x.slice(-140)));
+  // (3) a footline set in a group around one frame: that frame's only
+  const g3 = sl(M("progressbar=foot,numbering=fraction"), fr("A") + "{\\setbeamertemplate{footline}{}\n" + fr("B") + "}\n" + fr("C"));
+  check(g3[0].includes(">1/3<") && !g3[1].includes("mfoot") && g3[2].includes(">3/3<") && /width:100\.00%/.test(g3[2]), "a grouped footline: the middle frame's only", g3.map((x) => x.slice(-160)));
+  // (5) the rule of each title page in the colour at it, \titlepage too
+  const t5 = html(deck(M("") + "\\title{T}\n\\setbeamercolor{progress bar}{fg=blue}\n", "\\begin{frame}\\titlepage\\end{frame}\n\\setbeamercolor{progress bar}{fg=red}\n\\maketitle\n"));
+  const rules = [...t5.matchAll(/class="mrule" style="background:([^"]+)"/g)].map((m) => m[1]);
+  check(rules.join() === "#00c,#d00", "title rules: blue at \\titlepage, red at the later \\maketitle", rules);
+  // (7) \begingroup ... \endgroup: a colour set inside ends there
+  const a7 = html(deck("\\setbeamercolor{alerted text}{fg=blue}\n", fr("A", "Lead \\begingroup\\setbeamercolor{alerted text}{fg=red}\\alert{A}\\endgroup\\alert{B}")));
+  check(/style="color:#d00">A<\/span>/.test(a7) && /style="color:#00c">B<\/span>/.test(a7), "\\begingroup ... \\endgroup: red A, blue B", a7.slice(a7.indexOf("slide-body"), a7.indexOf("slide-body") + 260));
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: beamer's metropolis theme and colours, ${checks} checks`);

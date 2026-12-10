@@ -364,6 +364,11 @@ export class Machine extends CoreMachine {
       this.pushArg(env);
       coreEnd.call(this, t);
     });
+    // \begingroup and \endgroup go on to the renderer too, so what is set between them there (a font switch, beamer's
+    // colours) ends with the group, as in TeX
+    const coreBG = core("begingroup"), coreEG = core("endgroup");
+    P.prim("begingroup", function (t) { coreBG.call(this, t); this.emit(t); });
+    P.prim("endgroup", function (t) { this.emit(t); coreEG.call(this, t); });
     // a user environment's end: the end macro's output comes first, then the marker
     P.prim("sb@endgroup", function () { const g = this.groups[this.groups.length - 1]; this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
     // the document class (the core reads and drops it)

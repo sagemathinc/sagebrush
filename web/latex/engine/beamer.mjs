@@ -40,9 +40,10 @@ export function install(proto, CMDS, deps) {
       }
       const n = this.frameList.length + 1;
       this.frameList.push({ n, title: title ? this.str(title).replace(/\s+/g, " ").trim() : "", at: this.lastPos });
-      // (a frame option: one of the comma-separated keys itself, not a value: [label=standout] is no standout frame)
-      const has = (k) => fopts.split(",").some((x) => x.trim() === k);
-      const plain = has("plain"), S = this.bsec ?? [], M = this.bmetro, so = !!M && has("standout"), col = ctx.bcol;
+      // (a frame option: a key of its own, or key=true (keyval's way); not a value: [label=standout] and
+      //  [label={a,standout}] are no standout frame)
+      const has = (k) => optList(fopts).some(([key, v]) => key === k && (v === null || v === "true"));
+      const plain = has("plain"), S = this.bsec ?? [], M = this.bmetro, so = !!M && has("standout"), col = ctx.bcol, tpl = ctx.btpl ?? {};
       const fc = col?.frametitle, hs = fc && (fc.bg || fc.fg) ? ' style="' + (fc.bg ? "background:" + fc.bg + ";" : "") + (fc.fg ? "color:" + fc.fg : "") + '"' : "";
       // (the frame title, if it has text: a plain frame keeps it, as beamer's [plain] drops only the head, foot and
       //  sidebars; an empty one ({}) draws no title bar)
@@ -53,9 +54,9 @@ export function install(proto, CMDS, deps) {
       // (metropolis: a standout frame isn't counted (its number not shown, its progress the frames so far); a frame
       //  after \appendix is counted in the total, its number and progress bar not shown)
       const app = !!M && this.appendix, num = so || has("noframenumbering") ? this.bnum ?? 0 : (this.bnum = (this.bnum ?? 0) + 1);
-      (this.bfr ??= [])[n - 1] = { s: S.length - 1, u: S.length ? S[S.length - 1].subs.length - 1 : -1, num, plain, app, so, head: !!head };
+      (this.bfr ??= [])[n - 1] = { s: S.length - 1, u: S.length ? S[S.length - 1].subs.length - 1 : -1, num, plain, app, so, head: !!head, tpl };
       const va = /(^|,)\s*t\s*(,|$)/.test(fopts) ? " va-t" : /(^|,)\s*b\s*(,|$)/.test(fopts) ? " va-b" : "";
-      const side = !plain && this.bth?.[0] === "sb" && !this.btpl?.["sidebar left"];
+      const side = !plain && this.bth?.[0] === "sb" && !tpl["sidebar left"];
       const b = this.slideOpen(flow, n, va + (side ? " sbar" : "") + (so ? " mstand" : ""), head, col, so);
       b.tail = "\u0001Bf" + n + "\u0002";   // (filled from furnishShown's, none for a plain frame)
       const inner = flow.open("div", ' class="slide-body"');
@@ -86,10 +87,10 @@ export function install(proto, CMDS, deps) {
     // \maketitle outside a frame: a frame of its own, the title page (beamer's user guide); under metropolis not counted
     // and without furniture, as its title page is drawn
     titleFrame(flow, ctx) {
-      const n = this.frameList.length + 1, S = this.bsec ?? [], M = !!this.bmetro, side = !M && this.bth?.[0] === "sb" && !this.btpl?.["sidebar left"];
+      const n = this.frameList.length + 1, S = this.bsec ?? [], M = !!this.bmetro, side = !M && this.bth?.[0] === "sb" && !ctx.btpl?.["sidebar left"];
       this.frameList.push({ n, title: "", at: this.lastPos, steps: 1 });
       const num = M ? this.bnum ?? 0 : (this.bnum = (this.bnum ?? 0) + 1);
-      (this.bfr ??= [])[n - 1] = { s: S.length - 1, u: S.length ? S[S.length - 1].subs.length - 1 : -1, num, plain: M };
+      (this.bfr ??= [])[n - 1] = { s: S.length - 1, u: S.length ? S[S.length - 1].subs.length - 1 : -1, num, plain: M, tpl: ctx.btpl ?? {} };
       const b = this.slideOpen(flow, n, " titlesl" + (side ? " sbar" : ""), "", ctx.bcol); b.attrs += ' data-steps="1"';
       b.tail = "\u0001Bf" + n + "\u0002";
       const inner = flow.open("div", ' class="slide-body"');
@@ -97,14 +98,16 @@ export function install(proto, CMDS, deps) {
       flow.close(inner); flow.close(b);
     },
     // (metropolis' title page: a rule between the title and the author, the progress bar's colour)
-    titleRule() { return this.cls === "beamer" && this.bmetro ? '<div class="mrule" style="background:' + (this.titleRuleCol ?? "#eb811b") + '"></div>' : ""; },
+    // (its colour each title page's own: a marker, replaced in the order the title pages come (ruleCol))
+    titleRule() { return this.cls === "beamer" && this.bmetro ? '<div class="mrule" style="background:\u0001RC\u0002"></div>' : ""; },
+    ruleCol() { const k = (this.rcAt = (this.rcAt ?? -1) + 1); return (this.ruleCols ?? [])[k] ?? "#eb811b"; },
     // metropolis' furniture: its progress bar (under the frame title, at the head or the foot, as its progressbar=
     // says), the frame number at the foot's right (numbering=counter, fraction or none); none on a standout frame,
     // the bar on none after \appendix
     metroPart(w, n) {
       // (a template the document sets itself (\setbeamertemplate{headline} or {footline}) replaces that part: none of ours)
-      const M = this.bmetro, fr = this.bfr[n - 1], N = this.bnum ?? 0, tpl = this.btpl ?? {};
-      if ((w === "h" && tpl.headline) || (w === "f" && tpl.footline)) return "";
+      const M = this.bmetro, fr = this.bfr[n - 1], N = this.bnum ?? 0, tpl = fr.tpl ?? {};
+      if (w === "h" && tpl.headline) return "";
       const pc = fr.col?.["progress bar"] ?? {}, pb = () => (fr.app ? "" : '<div class="mprog" style="background:' + (pc.bg ?? "#d6c6b7") + '"><div style="width:' + (N ? Math.min(100, (fr.num / N) * 100) : 0).toFixed(2) + "%;background:" + (pc.fg ?? "#eb811b") + '"></div></div>');
       if (w === "p") return M.bar === "frametitle" && fr.head ? pb() : "";
       if (w === "h") return M.bar === "head" ? pb() : "";
@@ -139,9 +142,10 @@ export function install(proto, CMDS, deps) {
     // the theme doesn't draw; over the budget (furnBudget), a short form. used gets the fields it shows whole (their
     // SageTeX shown); a field cut in the short form is its text only
     furnishPart(w, n, used) {
-      if (this.bmetro) return this.metroPart(w, n);
+      // (metropolis' own parts, unless the document set that template: then beamer's ([frame number]: n/N), or none)
+      if (this.bmetro && !(w === "f" && this.bfr[n - 1].tpl?.footline)) return this.metroPart(w, n);
       if (w === "p") return "";
-      const [hl, fl] = this.bth ?? [], tpl = this.btpl ?? {};
+      const [hl, fl] = this.bmetro ? [] : this.bth ?? [], tpl = this.bfr[n - 1].tpl ?? {};
       if (w === "s" ? hl !== "sb" || tpl["sidebar left"] : w === "h" ? !hl || hl === "sb" || tpl.headline : !(tpl.footline ? /number/.test(tpl.footline) : fl)) return "";
       const fr = this.bfr[n - 1];
       // (a footline of [frame number]: TeX's "n/N", beamer's counter; of [page number]: the page among all of them, each
@@ -249,10 +253,11 @@ export function install(proto, CMDS, deps) {
     return th.call(this, nodes, i);
   };
   const th = theme(THEMES); CMDS.usetheme = metro; CMDS.useoutertheme = theme(OUTER);
-  CMDS.setbeamertemplate = function (nodes, i) {
+  CMDS.setbeamertemplate = function (nodes, i, ctx) {
     const [a, j0] = this.arg(nodes, i), nm = this.str(a).trim();
     let [o, j] = this.opt(nodes, j0); if (!o) [, j] = this.arg(nodes, j0);
-    if (nm === "headline" || nm === "footline" || nm === "sidebar left") (this.btpl ??= {})[nm] = o ? this.str(o) : "own";
+    // (kept in the group's context, as colours are: a template set in a group or frame is its own)
+    if (nm === "headline" || nm === "footline" || nm === "sidebar left") ctx.btpl = Object.assign(Object.create(null), ctx.btpl, { [nm]: o ? this.str(o) : "own" });
     return j;
   };
   // \setbeamercolor*{name}{fg=..,bg=..}: kept for what the preview draws in those colours (the frame title, metropolis'
@@ -262,11 +267,12 @@ export function install(proto, CMDS, deps) {
     //  prototype, so a colour named __proto__ is only a name; the starred form starts the colour afresh; a key given
     //  empty (bg=) removes it)
     const [star, i1] = this.star(nodes, i), [a, j0] = this.arg(nodes, i1), [b, j] = this.arg(nodes, j0), name = this.str(a).trim();
-    const all = Object.assign(Object.create(null), ctx.bcol), c = star ? Object.create(null) : Object.assign(Object.create(null), all[name]);
+    // (a colour cleared (bg=, or the starred form, which starts it afresh): none, so the theme's own isn't drawn either)
+    const all = Object.assign(Object.create(null), ctx.bcol), c = star ? Object.assign(Object.create(null), { bg: "transparent" }) : Object.assign(Object.create(null), all[name]);
     for (const kv of this.str(b).split(",")) {
       const m = /^\s*(fg|bg)\s*=\s*(.*?)\s*$/.exec(kv);
       if (!m) continue;
-      if (!m[2]) delete c[m[1]];
+      if (!m[2]) c[m[1]] = m[1] === "bg" ? "transparent" : "inherit";
       else { const v = this.colorOf(m[2], null); if (v) c[m[1]] = v; }
     }
     all[name] = c; ctx.bcol = all;
@@ -282,8 +288,10 @@ export function install(proto, CMDS, deps) {
   };
   // \maketitle outside a frame: its own frame; \subtitle[short]{...}: under the title
   const mk = CMDS.maketitle;
+  const tp = CMDS.titlepage;
+  CMDS.titlepage = function (nodes, i, ctx, flow) { if (this.cls === "beamer") (this.ruleCols ??= []).push(ctx.bcol?.["progress bar"]?.fg ?? "#eb811b"); return tp.call(this, nodes, i, ctx, flow); };
   CMDS.maketitle = function (nodes, i, ctx, flow) {
-    if (this.cls === "beamer") this.titleRuleCol = ctx.bcol?.["progress bar"]?.fg;
+    if (this.cls === "beamer") (this.ruleCols ??= []).push(ctx.bcol?.["progress bar"]?.fg ?? "#eb811b");
     if (this.cls !== "beamer" || this.ov) return mk.call(this, nodes, i, ctx, flow);
     this.titleFrame(flow, ctx); return i;
   };
@@ -315,3 +323,13 @@ const THEMES = { Madrid: [0, "il"], Boadilla: [0, "il"], AnnArbor: ["il", "il"],
 export const FURN_MAX = 1 << 20;
 export const fitsFurniture = (perFrame, frames) => perFrame * frames <= FURN_MAX;
 const OUTER = { infolines: ["il", "il"], miniframes: ["ss"], smoothbars: ["ss"], split: ["sp", "a"], shadow: ["sp", "a"], tree: ["tr"], smoothtree: ["tr"], sidebar: ["sb"], default: [] };
+
+// (keyval options as written: the comma-separated items at brace depth 0, each [key, value or null], braces around a
+//  value removed)
+function optList(t) {
+  const out = []; let d = 0, cur = "";
+  const push = () => { const m = /^\s*([^=]*?)\s*(?:=\s*([\s\S]*?))?\s*$/.exec(cur); if (m && m[1]) out.push([m[1], m[2] === undefined ? null : m[2].replace(/^\{([\s\S]*)\}$/, "$1")]); cur = ""; };
+  for (const ch of String(t)) { if (ch === "{") d++; else if (ch === "}") d--; if (ch === "," && d === 0) push(); else cur += ch; }
+  push();
+  return out;
+}

@@ -215,10 +215,10 @@ export const LATEX_LAZY = {
 //  323,172 / 110,132), + 64)
 // (337,705 raw / 115,961 gzip: Dec 7 2026, R0 above on its merge with master 9e09a708, after the clean-room TikZ
 //  (#5731): 337,641 / 115,897 measured on the shipped build (+11,342 / +4,371 over master's 326,299 / 111,526), + 64)
-// (340,477 raw / 116,646 gzip: Dec 9 2026, beamer's metropolis theme (its slides' styles, the title page's subtitle and
-//  rule, \alert's text sized once): 340,413 / 116,582 measured on the shipped build of its merge with master 13f932ee
+// (341,004 raw / 116,823 gzip: Dec 9 2026, beamer's metropolis theme (its slides' styles, the title page's subtitle and
+//  rule, \alert's text sized once): 340,940 / 116,759 measured on the shipped build of its merge with master 13f932ee
 //  + 64 (the cap before: 337,705 / 115,961); the theme's own code is the beamer chunk's)
-export const LATEX_CAPS = { raw: 340477, gzip: 116646 };
+export const LATEX_CAPS = { raw: 341004, gzip: 116823 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -356,9 +356,9 @@ export const LATEX_LAZY_CAPS = {
   //  8 KiB / 3.5 KiB: Nov 4, beamer's furniture (6,107 / 2,681) plus
   //  the fixes its review required (7,566 / 3,312), about 7.6% room
   //  on each; lazy: no growth for other documents)
-  //  11,662 / 4,826: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (11,598 / 4,762
+  //  12,371 / 5,125: Dec 9, the metropolis theme, \setbeamercolor, the title frame and standout frames (12,307 / 5,061
   //  measured, + 64; lazy: a document without slides never pays for it)
-  BEAMER: { label: "the LaTeX beamer chunk", raw: 11662, gzip: 4826 },
+  BEAMER: { label: "the LaTeX beamer chunk", raw: 12371, gzip: 5125 },
   // (PythonTeX's results pass: engine/pythontex.mjs, the worker's, fetched only when a document has a PythonTeX result to
   //  read back (a valid or stale one), never for one that only has PythonTeX items (Nov 10:
   //  its own row, not in an existing chunk; 5 KiB / 2.25 KiB, the smallest rounded cap above its first build's 4,540 / 2,008; 4,799 / 2,153 with the stale fade's code; 4,892 / 2,191 with display states made afresh on a cache hit)
