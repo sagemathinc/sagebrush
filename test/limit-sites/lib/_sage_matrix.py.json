@@ -213,6 +213,11 @@
   "owner": "sage kernel",
   "reason": "a TypeError for a number and a matrix or vector that do not meet (a non-square matrix, a vector), Sage's coercion message; refuses nothing for size"
  },
+ "lib/_sage_matrix.py :: Vector._nf_lift :: raise TypeError(\"unsupported operand parent(s) for %s: '%s' and '%s'\" % (op, self.parent(), K)) #0": {
+  "class": "none",
+  "owner": "sage kernel",
+  "reason": "Sage's own coercion TypeError for a ZZ or QQ vector with a cyclotomic scalar (audit B1356); refuses nothing for size"
+ },
  "lib/_sage_matrix.py :: _allocation_allowance :: from _sage_ffmat import _heap_limit, _HEAP_SHARE #0": {
   "class": "2",
   "disposition": {
