@@ -92,6 +92,23 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("def f():\n    def g():\n        return x\n    x = 0"), []);
   assert.deepEqual(refs("def g():\n    global h\n    h = 1"), []);
   assert.deepEqual([...(analyzeCell("try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass").unbinds ?? [])], ["x"]);
+  // (a handler's name in a class body is not seen from the functions, lambdas, comprehensions and classes inside it,
+  // which read the global; nor from a function declaring it `global`, #5483)
+  const cls = "class C:\n    try: raise ValueError\n    except ValueError as x:\n";
+  assert.deepEqual(refs(cls + "        def method(self): return x\ny = C().method()"), ["ValueError", "x"]);
+  assert.deepEqual(refs(cls + "        f = lambda: x"), ["ValueError", "x"]);
+  assert.deepEqual(refs(cls + "        ys = [x for i in range(2)]"), ["ValueError", "range", "x"]);
+  assert.deepEqual(refs(cls + "        class D:\n            z = x"), ["ValueError", "x"]);
+  assert.deepEqual(refs(cls + "        def m(self):\n            x += 1"), ["ValueError", "x"]);
+  assert.deepEqual(refs(cls + "        y = x"), ["ValueError"]);
+  assert.deepEqual(refs(cls + "        ys = [i for i in x]"), ["ValueError"]);
+  assert.deepEqual(refs(cls + "        def m(self, p=x): return p"), ["ValueError"]);
+  assert.deepEqual(refs("try: raise ValueError\nexcept ValueError as x:\n    def f(): return x"), ["ValueError"]);
+  assert.deepEqual(refs("def g():\n    try: raise ValueError\n    except ValueError as x:\n        def h(): return x\n        return h()"), ["ValueError"]);
+  assert.deepEqual(refs("def g():\n    try: raise ValueError\n    except ValueError as x:\n        def h():\n            global x\n            return x\n        return h()"), ["ValueError", "x"]);
+  assert.deepEqual(refs("try: raise ValueError\nexcept ValueError as x:\n    class C:\n        try: raise KeyError\n        except KeyError as x:\n            def m(self): return x"), ["KeyError", "ValueError"]);
+  // (marimo's own analysis, strict, still drops every read of an open handler's name)
+  assert.deepEqual(sorted(analyzeCell(cls + "        def method(self): return x", "c", { strict: true }).refs), ["ValueError"]);
 });
 
 test("marimo's documented examples", () => {

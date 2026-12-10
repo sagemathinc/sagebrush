@@ -131,7 +131,8 @@ const clone = (x: any): any =>
 
 class Visitor {
   blocks: Block[] = [new Block()];
-  obscured: (string | null)[] = [];
+  // the names of the `except E as x` handlers being visited, each with the block that binds it
+  obscured: { name: string | null; block: Block }[] = [];
   refs = new Map<string, RefData[]>();
   /** the output names read and not bound (OUTPUT_NAMES): the interpreter's */
   outputReads = new Set<string>();
@@ -150,6 +151,30 @@ class Visitor {
       const b = this.blocks[i];
       if (b.defs.has(name) && !b.lazyDefs.has(name) && !(skipClasses && b.scope === Scope.Class && !b.typeParams.has(name))) return true;
       if (!b.outside && i > 0) skipClasses = true;
+    }
+    return false;
+  }
+  // whether `name` read here is an open handler's (marimo: any open handler's name is; ours: only where its block's
+  // binding is seen, by isDefined's rule: not from a function, lambda or comprehension inside a class, which reads the
+  // global, nor from a scope that declares it `global`)
+  isObscured(name: string): boolean {
+    for (let k = this.obscured.length - 1; k >= 0; k--) {
+      const o = this.obscured[k];
+      if (o.name !== name) continue;
+      if (this.strict) return true;
+      let skipClasses = false;
+      for (let i = this.blocks.length - 1; i >= 0; i--) {
+        const b = this.blocks[i];
+        if (b === o.block) {
+          if (!(skipClasses && b.scope === Scope.Class)) return true;
+          break;
+        }
+        if (b.globalNames.has(name)) {
+          if (o.block === this.blocks[0]) return true;
+          break;
+        }
+        if (!b.outside) skipClasses = true;
+      }
     }
     return false;
   }
@@ -265,7 +290,7 @@ class Visitor {
     } else if (t === "Try" || t === "TryStar") {
       for (const s of node.body) this.visit(s);
       for (const h of node.handlers) {
-        this.obscured.push(h.name ?? null);
+        this.obscured.push({ name: h.name ?? null, block: this.blocks[this.blocks.length - 1] });
         this.visit(h);
         this.obscured.pop();
       }
@@ -328,7 +353,7 @@ class Visitor {
     // definition, so a cell redefining x this way would not depend on the
     // cell it reads x from)
     const t = node.target;
-    if (!this.strict && t._type === "Name" && !this.obscured.includes(t.id) && !isLocal(t.id) && !this.isDefined(t.id)) this.addRef(t.id, false);
+    if (!this.strict && t._type === "Name" && !this.isObscured(t.id) && !isLocal(t.id) && !this.isDefined(t.id)) this.addRef(t.id, false);
     this.visit(node.target);
   }
   visit_AnnAssign(node: Node): void {
@@ -388,7 +413,7 @@ class Visitor {
     } else this.visit(node.target);
   }
   visit_Name(node: Node): void {
-    if (this.obscured.includes(node.id)) return;
+    if (this.isObscured(node.id)) return;
     const ctx = node.ctx?._type;
     // (ours: a `:=` in what is evaluated outside a block, a default or a
     // base, binds in the scope around it)
