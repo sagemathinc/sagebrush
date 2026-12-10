@@ -442,6 +442,20 @@ await section("rates: the grant's, then the account's", async () => {
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const ra = await answer(await agent(g1.token, "stat", { path: "/x" }));
   ok(ra.limit === "requests_per_minute" && ra.retry_after > 700 && ra.retry_after <= 1000, "retry_after is the time until a request refills (about 1 s here): " + ra.retry_after);
+  // (#5661) and it counts the time already passed: 2 a 4 s window (one refills in 2 s), the third 0.5 s after the
+  // first two.  The server's first request falls between t0 and t1, its third between t2 and t3, so retry_after is
+  // 2000 - elapsed with elapsed between t2 - t1 and t3 - t0; a fixed answer (1000, or the 2000 of a full refill) fails
+  await seam(RT, { perMinute: 2, perHour: 1000, minuteMs: 4000, resetRates: true });
+  const t0 = Date.now();
+  await agent(g1.token, "stat", { path: "/x" });
+  const t1 = Date.now();
+  await agent(g1.token, "stat", { path: "/x" });
+  await new Promise((res) => setTimeout(res, 500));
+  const t2 = Date.now();
+  const rw = await answer(await agent(g1.token, "stat", { path: "/x" }));
+  const t3 = Date.now();
+  ok(rw.status === 429 && rw.limit === "requests_per_minute" && rw.retry_after >= 2000 - (t3 - t0) - 20 && rw.retry_after <= 2000 - (t2 - t1) + 20 && rw.retry_after <= 1520,
+    `retry_after counts the time since the bucket was spent (2000 - elapsed, elapsed ${t2 - t1}..${t3 - t0} ms): ` + JSON.stringify(rw));
   await seam(RT, { perMinute: 100, perHour: 2, accountPerMinute: 1000, minuteMs: 60_000, resetRates: true });
   await agent(g1.token, "stat", { path: "/x" }), await agent(g1.token, "stat", { path: "/x" });
   const h = await answer(await agent(g1.token, "stat", { path: "/x" }));
