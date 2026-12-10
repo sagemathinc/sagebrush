@@ -186,16 +186,14 @@ class _Kernel:
             builtins.__pyjs_seed__ = (int(seed, 16), words, [0])
             import random
             random.seed(int(seed, 16))
-            npr = sys.modules.get("numpy.random")
-            if npr is not None:
-                try:
-                    npr.seed(words)
-                except Exception:
-                    pass
+            from sagebrush.remote.numpy_seed import seed as seed_numpy
+            seed_numpy(words)  # (now, or at NumPy's first import in this run)
             self.seeded = True
         elif self.seeded:
             import builtins
             builtins.__pyjs_seed__ = None
+            from sagebrush.remote.numpy_seed import seed as seed_numpy
+            seed_numpy(None)
             self.seeded = False
         forget = req.get("forget")
         if isinstance(forget, list):

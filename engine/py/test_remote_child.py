@@ -6,7 +6,7 @@ remote-v1 §4), driven over its pipe protocol as the gateway will drive it:
 - Sage mode (the preparser: 2^10, 1/3 exact), Python mode untouched (2^10 is xor);
 - a value with a MIME bundle sent as a display; matplotlib figures as PNG;
 - forget (the reactive engine's invalidation) and a cell's `_` names (mangle);
-- a seed: the same seed, the same random numbers;
+- a seed: the same seed, the same random numbers (NumPy's too, when the run imports it first);
 - SIGINT: interrupts a busy loop, the kernel survives and runs again;
 - completion;
 - its own session and process group (start_new_session), so the gateway's
@@ -275,6 +275,43 @@ def test_seed():
     b, _, _, _ = k.run("random.random()", seed=seed)
     c, _, _, _ = k.run("random.random()", seed="cd" * 32)
     assert a == b != c, (a, b, c)
+
+
+def numpy_seeded_draws():
+    """What explicitly seeded NumPy draws for the seed "12345678" * 8 (its words), or None without NumPy here."""
+    try:
+        import numpy as np
+    except ImportError:
+        print("  (numpy not installed here: skipped)")
+        return None
+    np.random.seed([0x12345678] * 8)
+    return "%r\n" % np.random.randint(0, 2**31, 3).tolist()
+
+
+def test_seed_numpy_at_its_first_import():
+    """#3811: a seeded run whose first act is importing NumPy gets numpy.random seeded with the run's words (an import
+    hook), as NumPy seeded explicitly gives, and so does a later run with NumPy loaded; an unseeded run's first import
+    of NumPy, after a seeded run that didn't import it, isn't seeded."""
+    want = numpy_seeded_draws()
+    if want is None:
+        return
+    code = "import numpy as np\nprint(np.random.randint(0, 2**31, 3).tolist())"
+    k = Child()  # (a kernel of its own: NumPy not imported yet)
+    try:
+        out, err, _, _ = k.run(code, seed="12345678" * 8)
+        assert out == want, (out, err, want)
+        k.run("np.random.random()")
+        out, err, _, _ = k.run(code, seed="12345678" * 8)
+        assert out == want, (out, err, want)
+    finally:
+        k.close()
+    k = Child()
+    try:
+        k.run("1", seed="12345678" * 8)
+        out, err, _, _ = k.run(code)
+        assert out.startswith("[") and out != want, (out, err)
+    finally:
+        k.close()
 
 
 def test_python_semantics():

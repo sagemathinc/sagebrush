@@ -5,7 +5,7 @@ protocol as the gateway drives it, with this Python's own python3 Jupyter kernel
   pandas is here); an error's traceback on stderr, its ename in done;
 - IPython's own syntax: a magic and a shell line;
 - Sage mode, preparsed (2^10, factor) on a Python kernel;
-- a cell's `_` names made its own (mangle), and forget;
+- a cell's `_` names made its own (mangle), and forget; a seed reaches NumPy imported first in its run;
 - completion from the kernel;
 - SIGINT to the group: the kernel's run is interrupted (KeyboardInterrupt), the child goes on and runs again;
 - the kernel is in the child's process group: the group's kill ends both;
@@ -409,6 +409,43 @@ def test_semicolon_and_first_sage_cell_with_mangle():
         k.run("__sb_cache = 42")
         out, err, _, done = k.run("print(__sb_cache)", seed="ab" * 32, forget=["nothing_here"], mangle="c3")
         assert out == "42\n" and not done.get("error"), (out, err)
+    finally:
+        k.close()
+
+
+def numpy_seeded_draws():
+    """What explicitly seeded NumPy draws for the seed "12345678" * 8 (its words), or None without NumPy here."""
+    try:
+        import numpy as np
+    except ImportError:
+        print("  (numpy not installed here: skipped)")
+        return None
+    np.random.seed([0x12345678] * 8)
+    return "%r\n" % np.random.randint(0, 2**31, 3).tolist()
+
+
+def test_seed_numpy_at_its_first_import():
+    """#3811: a seeded run whose first act is importing NumPy gets numpy.random seeded with the run's words (an import
+    hook), as NumPy seeded explicitly gives, and so does a later run with NumPy loaded; an unseeded run's first import
+    of NumPy, after a seeded run that didn't import it, isn't seeded."""
+    want = numpy_seeded_draws()
+    if want is None:
+        return
+    code = "import numpy as np\nprint(np.random.randint(0, 2**31, 3).tolist())"
+    k = Child()  # (a kernel of its own: NumPy not imported yet)
+    try:
+        out, err, _, _ = k.run(code, seed="12345678" * 8)
+        assert out == want, (out, err, want)
+        k.run("np.random.random()")
+        out, err, _, _ = k.run(code, seed="12345678" * 8)
+        assert out == want, (out, err, want)
+    finally:
+        k.close()
+    k = Child()
+    try:
+        k.run("1", seed="12345678" * 8)
+        out, err, _, _ = k.run(code)
+        assert out.startswith("[") and out != want, (out, err)
     finally:
         k.close()
 
