@@ -53,11 +53,13 @@ with tempfile.TemporaryDirectory() as d:
         print("pyjs: skipped (no %s; run pnpm run build)" % CLI)
     # the CPython package (pip install sagebrush, or a development build)
     py = os.environ.get("SAGEBRUSH_PYTHON", sys.executable)
-    probe = subprocess.run([py, "-c", "import sagebrush.sage"], capture_output=True, text=True)
+    # (bytes: an import's warnings or traceback needn't be UTF-8, and only a crash's stderr is shown)
+    probe = subprocess.run([py, "-c", "import sagebrush.sage"], capture_output=True)
     crashed = 0
     if probe.returncode < 0:
         # (killed by a signal: a crash on import, not a missing package)
-        print("CPython: import sagebrush.sage in %s killed by signal %d" % (py, -probe.returncode), probe.stderr[-300:])
+        print("CPython: import sagebrush.sage in %s killed by signal %d" % (py, -probe.returncode),
+              probe.stderr[-300:].decode(errors="replace"))
         crashed = 1
     elif probe.returncode:
         print("CPython: skipped (no sagebrush package in %s)" % py)
@@ -67,7 +69,7 @@ with tempfile.TemporaryDirectory() as d:
     bad = crashed
     results = []
     for name, cmd in runs.items():
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=600)
         if p.returncode:
             # a crash or a kill after a full transcript (a WebAssembly abort at exit) is still a failure
             how = "killed by signal %d" % -p.returncode if p.returncode < 0 else "exited with %d" % p.returncode
