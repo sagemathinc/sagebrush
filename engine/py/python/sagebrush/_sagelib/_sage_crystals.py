@@ -200,9 +200,11 @@ class _FiniteWords:
             # (no integer value found: compared with each integer, as Sage's
             # alphabet does, only for an alphabet small enough to compare)
             # (the range's size by its ends: len() overflows past 2^63)
+            # (a Python complex is no integer, even 1+0j, as in Sage)
             small = self._letters.stop - self._letters.start <= 1 << 16
-            return small and _equal_member(letter, self._letters)
-        return letter in self._ranks
+            return small and not isinstance(letter, complex) and _equal_member(letter, self._letters)
+        # (an unhashable letter is not in the alphabet: Sage says False)
+        return _equal_member(letter, self._ranks)
 
     def rank(self, letter):
         if self._ranks is not None:
@@ -223,6 +225,9 @@ class _Alphabet:
         letters = self._words._letters
         if letters is None:
             return "Set of Python objects of class 'object'"
+        if self._words._ranks is None and letters.stop - letters.start >= 6:
+            # (the integers 1..n, n >= 6, by their ends, as Sage prints {1, ..., 100})
+            return "{%d, ..., %d}" % (letters.start, letters.stop - 1)
         return "{%s}" % ", ".join(map(repr, self))
 
     def __eq__(self, other):
@@ -239,10 +244,20 @@ class _Alphabet:
     def __iter__(self):
         letters = self._words._letters
         if letters is None:
-            raise TypeError("the set of all Python objects is not iterable")
+            # (an iterator whose first next() raises AttributeError, as Sage's)
+            return self._no_letters()
         if self._words._ranks is None:
             return map(_sa().Integer, letters)
         return iter(letters)
+
+    def _no_letters(self):
+        raise AttributeError("the set of all Python objects has no list of its elements")
+        yield
+
+    def __bool__(self):
+        # (never by len(): the default alphabet has none, and len() overflows past 2^63)
+        letters = self._words._letters
+        return letters is None or (letters.stop > letters.start if self._words._ranks is None else bool(letters))
 
     def __len__(self):
         letters = self._words._letters
@@ -258,7 +273,8 @@ class _Alphabet:
         if letters is None:
             return _sa().Infinity
         # (the range's size by its ends: len() overflows past 2^63)
-        return _sa().Integer(letters.stop - letters.start if self._words._ranks is None else len(letters))
+        # (an alphabet n <= 0 is empty: 0, never negative)
+        return _sa().Integer(max(0, letters.stop - letters.start) if self._words._ranks is None else len(letters))
 
 
 def _equal_member(letter, letters):
