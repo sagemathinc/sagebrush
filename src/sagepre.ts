@@ -84,6 +84,12 @@ function preparseFString(lit: string, f: (code: string) => string): string {
       else if (d === "}" && depth === 0) break;
       else if (d === "}") depth--;
       else if ((d === ":" || d === "!") && depth === 0 && lit[j + 1] !== "=") break;
+      else if (d === "'" || d === '"') {
+        // (a string in the field is skipped whole: a :, !, { or } in it, f'{"a:b"+x}', is not the field's)
+        const q = lit.startsWith(d.repeat(3), j) ? d.repeat(3) : d;
+        for (j += q.length; j < lit.length && !lit.startsWith(q, j); j += lit[j] === "\\" ? 2 : 1);
+        j = Math.min(j + q.length, lit.length) - 1;
+      }
     }
     out += "{" + f(lit.slice(i + 1, j));
     i = j;

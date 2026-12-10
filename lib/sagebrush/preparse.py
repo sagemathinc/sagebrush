@@ -274,6 +274,14 @@ def _fstring(lit, raw=False):
                 depth -= 1
             elif d in ":!" and depth == 0 and lit[j + 1:j + 2] != "=":
                 break
+            elif d in "'\"":
+                # (a string in the field is skipped whole: a :, !, { or } in it, f'{"a:b"+x}', is not the field's)
+                q = d * 3 if lit[j:j + 3] == d * 3 else d
+                j += len(q)
+                while j < len(lit) and not lit.startswith(q, j):
+                    j += 2 if lit[j] == "\\" else 1
+                j = min(j + len(q), len(lit))
+                continue
             j += 1
         inner, ls = _strip(lit[i + 1:j])
         expr = _expression(inner)
