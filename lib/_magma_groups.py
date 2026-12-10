@@ -281,14 +281,32 @@ def equal(G, H):
     return order(G) == order(H) and contains_all(G, H)
 
 
+def _expand(gens):
+    """The generators a generator list names: a set or sequence of group
+    elements stands for its elements, as Magma's sub< G | L > and
+    PermutationGroup< n | L > take it (Magma Handbook); a sequence of
+    integers stays one generator, G![images]."""
+    out = []
+    for g in gens:
+        if isinstance(g, MSet):
+            out.extend(g.items)
+        elif isinstance(g, MSeq) and (is_group(g.universe) or any(isinstance(y, (_MPerm, _m._MCycle, _m._MCycles)) for y in g)):
+            out.extend(g)
+        else:
+            out.append(g)
+    return out
+
+
 def construct(n, gens, pos=None):
     """PermutationGroup< n | gens >: each generator a permutation (of a group
-    of degree n), cycles or a sequence of images."""
+    of degree n), cycles or a sequence of images, or a set or sequence of
+    permutations (_expand)."""
     if isinstance(n, bool) or not isinstance(n, int):
         raise MagmaError("Bad argument types", "PermutationGroup< ... >", True, pos)
     if n < 1:
         # (Magma's words: the group's universe, Sym(n), can't be made)
         raise MagmaError("Argument 1 (%d) should be >= 1" % n, "'SymmetricGroup'", True, pos)
+    gens = _expand(gens)
     # (its generators and its identity are lists of n points: admitted
     # first, as one collection, before any is made)
     _admit_points((len(gens) + 1) * n)
@@ -302,6 +320,7 @@ def sub(G, gens, pos=None):
     G (an element not in G is Magma's Illegal coercion)."""
     if not is_group(G):
         raise MagmaError("sub< ... > of this structure is not supported yet", "sub< ... >", True, pos)
+    gens = _expand(gens)
     _admit_points((len(gens) + 1) * G.n)
     ims = []
     for g in gens:
