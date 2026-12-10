@@ -193,6 +193,10 @@ if (process.argv[2] === "--serve-bound") {
     [REAL]: { email: "class@example.test", at: 60 }, [T]: { email: "other@example.test", at: 60 }, [U5]: { email: "class@example.test", at: 40 * 86400 }, [OTHER]: { email: "revoked@example.test", at: 60 },
     [U4]: { email: "tiny@example.test", at: 60 },
   }, after: async ({ ask, sameSite, cookies, db }) => {
+    // (REAL, registered with sync on, both classes active: its plan now comes from the registered account's refresh, not
+    // the unregistered answer "status" read before enable (sagebrush#4761))
+    await ask("registered status", "/api/sync/v1/status", sameSite(cookies[REAL]));
+    await ask("registered floor status", "/api/sync/v1/status", sameSite(cookies[U4]));
     // (REAL, registered with sync on, loses both its classes: read-only, as a lapsed membership)
     await db.prepare("UPDATE grants SET revoked_at = ?1, revoked_by = 'admin' WHERE id IN (?2, ?3)").bind(Math.floor(Date.now() / 1000) - 1, "c".repeat(26), "e".repeat(26)).run();
     await ask("lapsed status", "/api/sync/v1/status", sameSite(cookies[REAL]));
@@ -318,6 +322,10 @@ for (const { method, path, status, body } of answers)
   ok(a[`e5 ${REAL} status`]?.body.includes(`"limit_bytes":${3 * 1024 ** 3}`), `classes, e5: on classes of 2 and 3 GiB, its plan's storage is the larger (${a[`e5 ${REAL} status`]?.body})`);
   available(`e5 ${U4} status`);
   ok(a[`e5 ${U4} status`]?.body.includes(`"limit_bytes":${256 * 1024 * 1024}`), `classes, e5: a class of 16 bytes gives sync the free plan's 256 MiB floor, as sharing has it (${a[`e5 ${U4} status`]?.body})`);
+  is("e5 registered status", 200, '"state":"active"');
+  ok(a["e5 registered status"]?.body.includes(`"limit_bytes":${3 * 1024 ** 3}`), `classes, e5: registered with sync on, on classes of 2 and 3 GiB, its plan's storage is still the larger (${a["e5 registered status"]?.body})`);
+  is("e5 registered floor status", 200, '"state":"active"');
+  ok(a["e5 registered floor status"]?.body.includes(`"limit_bytes":${256 * 1024 * 1024}`), `classes, e5: registered with sync on, a class of 16 bytes still gives the 256 MiB floor (${a["e5 registered floor status"]?.body})`);
   is("e5 lapsed status", 200, '"state":"readonly"');
   noPlan("e5", T, "on no list, though every account may ask");
   noPlan("e5", U5, "a class-listed address WorkOS hasn't confirmed for 40 days");
