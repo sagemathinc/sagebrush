@@ -602,13 +602,30 @@ function session(opts = {}) {
   const w = fs.writeIfUnchanged("a.txt", enc("mine"), base2);
   fs.put("/a.txt", "theirs");
   const e = await w.then(() => null, (x) => x);
-  ok(e?.code === "CONFLICT" && dec(fs.get("/a.txt")) === "theirs", `a write racing someone else's: CONFLICT, theirs kept (${e?.code})`);
+  ok(e?.code === "CONFLICT" && e.version === (await fs.read("a.txt")).version && dec(fs.get("/a.txt")) === "theirs", `a write racing someone else's: CONFLICT at their version, theirs kept (${e?.code} ${e?.version})`);
   fs.put("/a.txt", "theirs");
   const base3 = await sha256Of(enc("theirs"));
   const w2 = fs.writeIfUnchanged("a.txt", enc("mine"), base3);
   await fs.trash("a.txt");
   const e2 = await w2.then(() => null, (x) => x);
-  ok(e2?.code === "CONFLICT" && fs.get("/a.txt") === undefined, `a write racing a removal: CONFLICT, not brought back (${e2?.code})`);
+  ok(e2?.code === "CONFLICT" && e2.version === undefined && fs.get("/a.txt") === undefined, `a write racing a removal: CONFLICT, no version, not brought back (${e2?.code} ${e2?.version})`);
+  // the same bytes put back meanwhile: still the base, so the write is saved
+  fs.put("/b.txt", "orig");
+  const w3 = fs.writeIfUnchanged("b.txt", enc("mine"), base);
+  fs.put("/b.txt", "orig");
+  const e3 = await w3.then(() => null, (x) => x);
+  ok(e3 === null && dec(fs.get("/b.txt")) === "mine", `a write while the same bytes were put back: saved (${e3?.code ?? "ok"}, ${dec(fs.get("/b.txt"))})`);
+  // two writers, the first saving the base's own bytes: both saved, in turn
+  fs.put("/b.txt", "orig");
+  const r2 = await Promise.allSettled([fs.writeIfUnchanged("b.txt", enc("orig"), base), fs.writeIfUnchanged("b.txt", enc("mine"), base)]);
+  ok(r2.every((x) => x.status === "fulfilled") && dec(fs.get("/b.txt")) === "mine", `two writes on one base, the first the same bytes: both saved (${r2.map((x) => x.value?.version ?? x.reason?.code)}, ${dec(fs.get("/b.txt"))})`);
+  // an edit in place meanwhile (same entry, other bytes): CONFLICT at the file's version, the edit kept
+  fs.put("/b.txt", "orig");
+  const v = (await fs.read("b.txt")).version;
+  const w4 = fs.writeIfUnchanged("b.txt", enc("mine"), base);
+  fs.get("/b.txt").set(enc("edit"));
+  const e4 = await w4.then(() => null, (x) => x);
+  ok(e4?.code === "CONFLICT" && e4.version === v && dec(fs.get("/b.txt")) === "edit", `a write while the file was edited in place: CONFLICT at ${v}, the edit kept (${e4?.code} ${e4?.version}, ${dec(fs.get("/b.txt"))})`);
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");
