@@ -2,8 +2,10 @@
 // graph()'s states (the notebook_graph agent tool) without the reactive scheduler, in headless Chromium through the
 // real notebook component and the real WorkerKernel (a stand-in worker): an R notebook (never reactive) and a Python
 // notebook with the reactive notebook off. A cell never run is "not run" (#4169: it was "ok", the prompt [ ]), and
-// a cell whose output was loaded from a file, not computed by this interpreter, too; one that ran is "ok", one that
-// raised "failed", one stopped "interrupted", as the reactive notebook's scheduler reports them.
+// a cell whose output was loaded from a file, not computed by this interpreter, too (on the full page, staleOnLoad, it
+// is "stale", as its cell is marked); one that ran is "ok", one that raised "failed", one stopped "interrupted", as the
+// reactive notebook's scheduler reports them, also after switching to another notebook and back (#8719 review); a
+// cell emptied and run (nothing sent, prompt [ ]) is "not run".
 //   CHROME=google-chrome bun web/notebook/test-graph-states.mjs
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -59,7 +61,12 @@ try {
     check(J(g?.prompts) === J(["[ ]", "[ ]", "[ ]", "[ ]", "[5]"]), `${name}: …its prompts [ ], the loaded output's [5]`, g?.prompts);
     check(J(g?.ran) === J(["ok", "failed", "interrupted", "not run", "not run"]), `${name}: run: ok, raised failed, stopped interrupted; a blank cell runs nothing, the unrun cell still not run`, g?.ran);
     check(g?.rerun === "ok", `${name}: the raised cell edited and run again: ok`, g?.rerun);
+    check(J(g?.back) === J(g?.ran), `${name}: switched to another notebook and back: the same states (failed and interrupted kept)`, { before: g?.ran, after: g?.back });
+    check(g?.late === "failed", `${name}: a run that raised while another notebook was shown: failed on return`, g?.late);
+    check(J(g?.blank) === J(["not run", "[ ]"]), `${name}: a cell that ran, emptied and run again (nothing sent): not run, its prompt [ ]`, g?.blank);
   }
+  check(J(r?.staleOnLoad) === J(["not run", "stale"]), "staleOnLoad (the full page): a loaded output is stale, as its cell is marked; a cell without one not run", r?.staleOnLoad);
+  check(J(r?.staleRun) === J(["not run", "ok"]), "…and once run, ok", r?.staleRun);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
   check(false, "the run threw: " + String(e?.stack ?? e).slice(0, 600));

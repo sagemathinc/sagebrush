@@ -894,6 +894,9 @@ export function createNotebook(root, opts = {}) {
   }
   // (a remote kernel runs only in the reactive notebook: there is nothing to check a run against otherwise)
   const REMOTE_NEEDS_REACTIVE = "(a remote kernel runs cells only in the reactive notebook)\n";
+  // (how a run ended, as the reactive notebook's scheduler says it (its outcome): kept with the interpreter, not the
+  // cell shown, so the notebook switched away from and back, or a run that ended meanwhile, still says so)
+  const ending = (info) => (info?.interrupted ? "stopped" : info?.error ? "exception" : "ok");
   function bindKernel(k) {
     kernel = k;
     if (!k) return;
@@ -902,11 +905,13 @@ export function createNotebook(root, opts = {}) {
     k.targetSink = (target) => areaSink(interactBox(target), undefined, k);
     k.execCount ??= 0;
     k.ran ??= new Set(); // the cells whose output this interpreter computed
+    k.ended ??= new Map(); // and how each one's last run in it ended (graph()'s state outside the reactive notebook)
     if (!k.__sbnbBound) {
       k.__sbnbBound = true;
       k.on("restart", () => {
         k.execCount = 0;
         k.ran = new Set();
+        k.ended = new Map();
         // (what a run kept while its notebook wasn't shown is that interpreter's: gone with it, never shown as fresh)
         k.parked?.clear();
         k.reactive?.restarted();
@@ -1308,7 +1313,6 @@ export function createNotebook(root, opts = {}) {
       cell.stoppedAfter = null;
       freshen(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
-      cell.ended = null;
     };
     if (!viaWave) clear();
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
@@ -1318,6 +1322,9 @@ export function createNotebook(root, opts = {}) {
     if (!code.trim() && !reactive() && !viaWave) {
       clear();
       cell.n.textContent = "[ ]";
+      // (its output now none this interpreter computed: graph()'s "not run", as its prompt says)
+      kernel?.ran?.delete(cell.id);
+      kernel?.ended?.delete(cell.id);
       return Promise.resolve({ ok: true, ms: 0 });
     }
     if (!kernel) {
@@ -1379,6 +1386,7 @@ export function createNotebook(root, opts = {}) {
             settle(cell);
             const n = ++k.execCount;
             k.ran?.add(cell.id);
+            k.ended?.set(cell.id, ending(info));
             (k.parked ??= new Map()).set(cell.id, { nodes: [...cell.out.childNodes], n, ms, interrupted: !!info?.interrupted, host: !!k?.remote });
             return resolve({ ok: !info?.error, ms, ...(info?.interrupted ? { stopped: true, interrupted: true } : {}), ...(info?.files ? { files: info.files } : {}), ...(typeof info?.shown === "boolean" ? { shown: info.shown } : {}) });
           }
@@ -1393,8 +1401,7 @@ export function createNotebook(root, opts = {}) {
         }
         cell.n.textContent = `[${kernel ? ++kernel.execCount : ++execCount}]`;
         kernel?.ran?.add(cell.id);
-        // (how it ended, as the scheduler's outcome says in the reactive notebook: graph()'s, outside it)
-        cell.ended = info?.interrupted ? "stopped" : info?.error ? "exception" : "ok";
+        kernel?.ended?.set(cell.id, ending(info));
         if (reactive()) refreshSkipped();
         if (!info?.interrupted) rememberTime(cell, ms);
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
@@ -3268,7 +3275,7 @@ export function createNotebook(root, opts = {}) {
       // (without a scheduler (R, the reactive notebook off, no kernel): the interpreter's record, the cells whose output
       // it computed, and how the cell's last run in it ended; not the prompt, which a loaded output's count also fills)
       const ran = !r && !!kernel?.ran?.has(c.id);
-      const end = r ? r.outcome.get(c.id) : ran ? c.ended : undefined;
+      const end = r ? r.outcome.get(c.id) : ran ? kernel.ended?.get(c.id) : undefined;
       const unrun = r ? r.submitted(c.id) === undefined : !ran;
       const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error" : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : unrun ? "not run" : "ok";
       const written = (n) => (r ? r.written(n) : n);
