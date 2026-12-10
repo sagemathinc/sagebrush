@@ -454,11 +454,12 @@ class EllipticCurvePoint_finite_field:
         ((0 : 1 : 0), 7, 8, 1)
     """
 
-    __slots__ = ("_E", "_P")
+    __slots__ = ("_E", "_P", "_order")
 
     def __init__(self, E, P):
         self._E = E
         self._P = P
+        self._order = None
 
     def __repr__(self):
         if self._P is None:
@@ -586,9 +587,13 @@ class EllipticCurvePoint_finite_field:
     def order(self, algorithm=None):
         """The order of the point in the group of points.
 
-        ``algorithm`` is one of Sage's names, ``'pari'``, ``'generic'``,
-        ``'generic_small'`` or ``'hybrid'`` (or None): each gives the same
-        order, so all are computed the same way here.
+        ``algorithm`` is one of Sage's names: None or ``'pari'`` (from the
+        curve's order), ``'generic_small'`` or ``'hybrid'`` (baby-step
+        giant-step on the point alone, without counting the curve: fast for
+        a point of small order).  As in Sage 10.10, the identity's order and
+        an order already computed for the point are returned whatever the
+        name; otherwise ``'generic'`` and an unknown name are refused (the
+        error Sage 10.10 raises).
 
         EXAMPLES::
 
@@ -597,12 +602,20 @@ class EllipticCurvePoint_finite_field:
             sage: EllipticCurve(GF(101), [2, 3])(1, 39).order(algorithm='generic_small')
             96
         """
-        _check_order_algorithm(algorithm)
         if self._P is None:
             return _sa().Integer(1)
+        if self._order is not None:
+            return self._order
         C = self._E._C
-        N = int(self._E.order())
-        return _sa().Integer(_order_from_multiple(C, self._P, N))
+        if algorithm is None or algorithm == "pari":
+            o = _order_from_multiple(C, self._P, int(self._E.order()))
+        elif algorithm in ("generic_small", "hybrid"):
+            o = _order_bsgs(C, self._P)
+        else:
+            _check_order_algorithm(algorithm)
+            raise NotImplementedError("algorithm %r is not available for a point whose order is not known" % (algorithm,))
+        self._order = _sa().Integer(o)
+        return self._order
 
     additive_order = order
 
@@ -610,12 +623,41 @@ class EllipticCurvePoint_finite_field:
         return (_rebuild_point, (self._E, self._P))
 
 
+def _order_bsgs(C, P):
+    """The order of P != O by baby-step giant-step on P alone (Shanks), the
+    bound m doubling until m^2 passes the Hasse bound: about sqrt(order)
+    additions, so a point of small order is fast even on a curve that
+    can't be counted.  With baby steps jP (0 <= j < m) and giant steps imP, the first
+    i with imP = jP gives the order im - j."""
+    H = C.p + 1 + 2 * _m.isqrt(C.p) + 2
+    m = 16
+    while True:
+        baby = {}
+        R = None
+        for j in range(m):
+            if j and R is None:
+                return j
+            baby[R] = j
+            R = C.add(R, P)
+        # (R = mP now, and no jP with 0 < j < m is O)
+        G = R
+        for i in range(1, m + 1):
+            j = baby.get(G)
+            if j is not None:
+                return i * m - j
+            G = C.add(G, R)
+        if m * m >= H:
+            raise ArithmeticError("no order found for a point within the Hasse bound")
+        m *= 2
+
+
 def _check_order_algorithm(algorithm):
     """Refuse an algorithm name a point's order() doesn't know (Sage's
-    documented choices; shared with the points over QQ)."""
+    documented choices; shared with the points over QQ), with the error
+    Sage 10.10 raises."""
     if algorithm is not None and not (isinstance(algorithm, str) and
                                       algorithm in _ORDER_ALGORITHMS):
-        raise ValueError("unknown algorithm %r" % (algorithm,))
+        raise NotImplementedError("unknown algorithm %r" % (algorithm,))
 
 
 _ORDER_ALGORITHMS = ("pari", "generic", "generic_small", "hybrid")
