@@ -89,4 +89,19 @@ fn every_allocation_of_an_order_is_reserved_first() {
     assert_eq!(n, 0, "rational basis: {} allocations without a reservation, the last of {} bytes", n, last);
     assert_eq!(audit::breaches(), 0, "rational basis: live bytes above the reserved sum");
     assert_eq!(audit::scope_breaches(), 0, "rational basis: an allocation beyond its own reservation");
+    // (and an integral order of large coefficients, x^2 - 2^65537, whose rationals' gcds are each by a denominator
+    // of a word or two, charged as such: its table, discriminant and Round 2 at 3, reserved too)
+    let f = vec![-two.pow(65537), BigInt::from(0), BigInt::from(1)];
+    audit::start(SLACK);
+    let op = Operation::enter();
+    let o = Order::equation_order(&f).unwrap();
+    let disc = o.disc().unwrap();
+    assert!(o.enlarge_at(&BigInt::from(3)).unwrap().is_none());
+    drop(o);
+    drop(op);
+    assert_eq!(disc, two.pow(65539));
+    let (n, last) = audit::violations();
+    assert_eq!(n, 0, "integral order: {} allocations without a reservation, the last of {} bytes", n, last);
+    assert_eq!(audit::breaches(), 0, "integral order: live bytes above the reserved sum");
+    assert_eq!(audit::scope_breaches(), 0, "integral order: an allocation beyond its own reservation");
 }

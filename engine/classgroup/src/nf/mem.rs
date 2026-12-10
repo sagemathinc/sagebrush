@@ -58,7 +58,15 @@ pub fn rat(num: u64, den: u64) -> u64 {
 /// 14 times the operand (its measurements), its 160 times alone, without the fixed
 /// 64 KiB that would outweigh a small order's every other reservation.
 /// Past any size, u64::MAX, which no reservation grants.
+/// And when either operand is within dashu's two inline machine words (a
+/// rational's denominator, often 1), the gcd is one remainder of the other
+/// by it (dashu's gcd of a large and a double word), with no scratch: only
+/// the facade's copies of the two absolute values, at most each operand's
+/// BigInt (twice, for its sign handling).
 pub fn gcd(a: u64, b: u64) -> u64 {
+    if sagebrush_bigint::BACKEND == "dashu" && a.min(b) <= 2 * usize::BITS as u64 {
+        return 2 * (big(a) + big(b));
+    }
     let bits = a.max(b);
     if bits >= 1 << 16 {
         sagebrush_bigint::gcd_call_peak_bytes(a, b).unwrap_or(u64::MAX)
