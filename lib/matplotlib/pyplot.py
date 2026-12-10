@@ -25,7 +25,8 @@ from _graphics import image_rgba as _image_rgba, png_url as _png_url, rgb_bytes 
 from _graphics import Primitive as _Primitive, _fmt as _svg_num
 from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polygon, Rects, Text, Arrow, AxLine, Image, Quiver, render_svg, render_frame,
                        show as _show, save_svg, TAB10, to_color as _css, colormap, describe_svg, mpl_ticks, DASHES,
-                       LEGEND_LOCS as _LEGEND_LOCS, pixel_size as _pixel_size)
+                       LEGEND_LOCS as _LEGEND_LOCS, pixel_size as _pixel_size,
+                       pixel_background as _pixel_background)
 from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
@@ -4868,9 +4869,13 @@ class Figure:
         dpi = float(dpi)
         # (the pixel marker ',' is one pixel of this PNG: 100 / dpi SVG units)
         old = _pixel_size(100.0 / dpi) if dpi > 0 and math.isfinite(dpi) else None
+        # (and the opaque colors under its axes' data, for its layers: the axes' white patch, the figure's background)
+        old_bg = _pixel_background(None if transparent else (255, 255, 255),
+                                   _rgb(background) if background.endswith("ff") else None)
         try:
             svg = self._svg(background=False, grow=tight, raster=True)
         finally:
+            _pixel_background(*old_bg)
             if old is not None:
                 _pixel_size(old)
         if not transparent:

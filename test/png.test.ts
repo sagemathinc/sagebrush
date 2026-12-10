@@ -53,6 +53,38 @@ test("translucent markers, scatter points, bars and pixel markers over each othe
   }
 });
 
+test("a hundred pixel markers at alpha 0.01 in one pixel take matplotlib's color for any color and background, each channel blended on its own (#3654)", () => {
+  // (matplotlib 3.11's colors, from #3654: Agg blends each channel from the background's value in integer steps,
+  // so no one opacity gives them all; each channel within 1, as above)
+  const got = py(`
+import io
+import matplotlib.pyplot as plt
+def drawn(color, face=None, axface=None):
+    plt.rcParams["axes.facecolor"] = axface or "white"
+    fig = plt.figure(figsize=(1, 1), dpi=100, **({"facecolor": face} if face else {}))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    if axface is None:
+        ax.axis("off")
+    ax.plot([0.505] * 100, [0.505] * 100, ",", color=color, alpha=0.01)
+    b = io.BytesIO()
+    fig.savefig(b, format="png")
+    plt.close(fig)
+    a = plt.imread(io.BytesIO(b.getvalue()))
+    bg = [round(float(x) * 255) for x in a[0, 0]]
+    print([[round(float(x) * 255) for x in px][:3] for row in a for px in row if [round(float(x) * 255) for x in px] != bg])
+for c, f, af in (("#808080", None, None), ("g", None, None), ("tab:blue", None, None), ("white", "k", None), ("white", None, "k"), ("b", None, None)):
+    drawn(c, f, af)
+`).trim().split("\n").map((l) => JSON.parse(l) as number[][]);
+  const want = [[134, 134, 134], [55, 134, 55], [76, 129, 180], [143, 143, 143], [143, 143, 143], [55, 55, 255]];
+  assert.equal(got.length, want.length);
+  for (let i = 0; i < want.length; i++) {
+    assert.equal(got[i].length, 1, `case ${i}: ${JSON.stringify(got[i])}`);
+    assert.ok(got[i][0].every((v, k) => Math.abs(v - want[i][k]) <= 1), `case ${i}: ${got[i][0]} against ${want[i]}`);
+  }
+});
+
 test("bars' edges as matplotlib draws them: edgecolor= (ec=) and linewidth= (lw=), one or one per bar, with alpha; a width alone draws none", () => {
   // (each channel within 1, as above)
   const parse = (out: string) => out.trim().split("\n").map((l) => ({
