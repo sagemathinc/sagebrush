@@ -650,7 +650,8 @@ from _rill.eval import Session
 from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 for code in ["m <- matrix(1:200000, 400)", "n <- matrix(1:200000, 400, dimnames = list(paste0('r', 1:400), paste0('c', 1:500)))", "ii <- 400:1",
-             "tiny <- matrix(1:6, 2)", "far <- -(10000:59999)", "mixed <- c(-1, rep(1, 50000))", "many <- c(rep(1, 50000), 0)"]:
+             "tiny <- matrix(1:6, 2)", "far <- -(10000:59999)", "mixed <- c(-1, rep(1, 50000))", "many <- c(rep(1, 50000), 0)",
+             "frac <- c(-0.1, rep(1, 50000))", "fracfew <- c(-0.9, 2, 0.5)"]:
     s.evaluate(parse(code)[0])
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -687,7 +688,7 @@ except Exception as e:
     out["error"] = [type(e).__name__, mem.open_bytes()]
 # (a long subscript picking little: out-of-extent exclusions keep nothing, and the sign check allocates nothing)
 out["long"] = {}
-for code in ["tiny[far, 1]", "tiny[1, far]", "tiny[mixed, 1]", "tiny[many, 1]"]:
+for code in ["tiny[far, 1]", "tiny[1, far]", "tiny[mixed, 1]", "tiny[many, 1]", "tiny[frac, 1]", "tiny[fracfew, 1]"]:
     tracemalloc.start()
     try:
         r = s.evaluate(parse(code)[0])
@@ -721,6 +722,9 @@ print(json.dumps(out))
   assert.deepEqual(long["tiny[1, far]"].slice(0, 1), [[1, 3, 5]]);
   assert.equal(long["tiny[mixed, 1]"][0], "RError");
   assert.equal(long["tiny[many, 1]"][0], "refused");
+  // (-0.1 truncates to 0, so frac is a long positive subscript: bounded by its length and refused, not by the extent)
+  assert.equal(long["tiny[frac, 1]"][0], "refused");
+  assert.deepEqual(long["tiny[fracfew, 1]"].slice(0, 1), [[2]]);
   for (const [code, [, peak, open]] of Object.entries<any>(long)) {
     assert.ok(peak < 16 << 10, `${code}: held ${peak} bytes for a 50,000-element subscript`);
     assert.equal(open, 0, `${code}: nothing left open`);

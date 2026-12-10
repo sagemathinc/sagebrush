@@ -122,3 +122,9 @@ m[c(-1, 5), 1]
 #-- mi-error-bounds-after-na
 m <- matrix(1:6, 2)
 m[c(-1, NA, 9), 1]
+#-- mi-fractional
+m <- matrix(1:6, 2)
+m[c(-0.9, 2, 0.5), 1]
+m[c(-0.1, rep(1, 5)), 2]
+m[-1.7, ]
+m[c(-1.2, 0.3), ]

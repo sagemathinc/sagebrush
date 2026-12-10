@@ -204,7 +204,9 @@ def _dim_bound(sub, extent):
 
 
 def _has_negative(sub):
-    return isinstance(sub, RVector) and sub.type in ("integer", "double") and any(e is not None and e < 0 for e in sub.data)
+    """Whether a numeric subscript excludes: an element negative once truncated toward zero, as positions are read
+    (-0.1 is 0, so it picks nothing and excludes nothing; NaN is NA; -Inf counts, and is refused later)."""
+    return isinstance(sub, RVector) and sub.type in ("integer", "double") and any(e is not None and e <= -1 for e in sub.data)
 
 
 def _dim_names(names, picks):
