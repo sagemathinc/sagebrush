@@ -166,11 +166,16 @@ class _Stubs(dict):
 
 for _src, _want in [("f'{1j=}'", "ComplexNumber(0, '1')="), ('f"{1j=}"', "ComplexNumber(0, '1')="),
                      ("f'{1.5=}'", "RealNumber('1.5')="), ("f'{ 1j = }'", " ComplexNumber(0, '1') = "),
-                     ("f'{1j=!s}'", "ComplexNumber(0, '1')="), ("f'{1j=:>4}'", "ComplexNumber(0, '1')=")]:
+                     ("f'{1j=!s}'", "ComplexNumber(0, '1')="), ("f'{1j=:>4}'", "ComplexNumber(0, '1')="),
+                     # (#5420: a raw string, which keeps the backslash of an escaped quote, and a triple-quoted one)
+                     ("rf'{1j=}'", "ComplexNumber(0, '1')="), ("Rf'{1j=:>4}'", "ComplexNumber(0, '1')="),
+                     ("fr'a\\\\{1.5=}'", "a\\\\RealNumber('1.5')="), ("f'''{1j=}'''", "ComplexNumber(0, '1')="),
+                     ("rf'''{ 1j = }'''", " ComplexNumber(0, '1') = ")]:
     _got = eval(compile(_pp.preparse(_src), "<f>", "eval"), _Stubs())
     assert _got.startswith(_want), (_src, _pp.preparse(_src), _got)
-_both = eval(compile(_pp.preparse("""(f'{1j=}' == f"{1j=}", f'{1.5=}' == f"{1.5=}")"""), "<f>", "eval"), _Stubs())
-assert _both == (True, True), _both
+_both = eval(compile(_pp.preparse("""(f'{1j=}' == f"{1j=}", f'{1.5=}' == f"{1.5=}", rf'{1j=}' == rf"{1j=}",
+                                    f'''{1j=}''' == f"{1j=}", rf'x\\{1j=}' == rf"x\\{1j=}")"""), "<f>", "eval"), _Stubs())
+assert _both == (True,) * 5, _both
 print("python floor: on %d.%d the preparser's f-string debug fields show Sage's text in either quote" % sys.version_info[:2])
 assert sys.version_info[:2] >= FLOOR
 print("python floor: ok")
