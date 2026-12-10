@@ -877,6 +877,34 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const m2 = mr("$\\ref{s}$ \\[y\\eqref{e}\\]\n\\tableofcontents\n\\section{On $z\\cite{tr}$}\\label{s}\n\\begin{equation}w\\label{e}\\end{equation}\nSee \\nameref{s}.\n\\newsavebox{\\bb}\\sbox{\\bb}{$q\\cite{tr}$}\\usebox{\\bb} \\usebox{\\bb}", "\\usepackage{amsmath}\n\\usepackage{hyperref}\n");
   check("ref-in-math-forward", /\\text\{1\}/.test(m2.t) && /y\\text\{\(1\)\}/.test(m2.t) && (m2.t.match(/z\\text\{\[1\]\}/g) || []).length === 3
     && (m2.t.match(/q\\text\{\[1\]\}/g) || []).length === 2 && !/\?|[\u0001\u0002]/.test(m2.h), m2.t.slice(0, 400));
+  // (#3607's review, with the real KaTeX: a cited operator as an unbraced argument, \frac\qop{x}, typesets (q[1] over
+  //  x); a title naming itself, or two naming each other, in their math is "??", not a crash; a \bibitem label with math
+  //  and a \ref, cited in math, is its text, x[x1], no placeholder left; a saved box of a formula with a \cite costs what
+  //  it did (71 of 75 copies, said), a Madrid short title of one shortened (said); an unused box's broken formula is
+  //  still a problem where it is; a forward \nameref in math is the title's text once, On v[1])
+  const { default: katexR } = await import("katex");
+  setKatex((src, o) => katexR.renderToString(src, o));
+  try {
+    const kt = (h) => h.replace(/<span class="katex-mathml">[\s\S]*?<\/span>/g, "").replace(/<[^>]+>/g, "").replace(/\u200b/g, "");
+    const fr = mr("$\\frac\\qop{x}$", "\\usepackage{amsmath}\\DeclareMathOperator{\\qop}{q\\cite{tr}}\n");
+    check("review-3607-operator-unbraced-argument", !fr.h.includes("katex-error") && /xq\[1\]/.test(kt(fr.h)), kt(fr.h).slice(0, 200));
+    const cy = (body) => { try { return kt(mr(body, "\\usepackage{hyperref}\n").h); } catch (e) { return "threw " + e; } };
+    const c1 = cy("\\section{On $w\\nameref{s}$}\\label{s} See \\nameref{s}."), c2 = cy("\\section{A $w\\nameref{t}$}\\label{s}\\section{B $v\\nameref{s}$}\\label{t} See \\nameref{s}.");
+    check("review-3607-title-naming-itself", /See On w\?\?\./.test(c1) && /See A wB\s?v\?\?\./.test(c2), [c1.slice(0, 120), c2.slice(0, 120)]);
+    const bl = new Engine().update("\\documentclass{article}\n\\begin{document}\nSee $x\\cite{a}$.\\section{Result}\\label{s}\n\\begin{thebibliography}{9}\n\\bibitem[\\protect\\ensuremath{x_{\\ref{s}}}]{a} A.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join("");
+    check("review-3607-bib-label-math", /See x\[x1\]\./.test(kt(bl)) && !bl.includes("katex-error") && !/[\u0001-\u0003]/.test(bl), kt(bl).slice(0, 200));
+    const q41 = Array(41).fill("q").join("+");
+    const bx = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\newsavebox{\\bb}\\sbox{\\bb}{$" + q41 + "\\cite{a}$}" + "\\usebox{\\bb} ".repeat(75) + "\n\\begin{thebibliography}{9}\n\\bibitem{a} A.\n\\end{thebibliography}\n\\end{document}\n", { cold: true });
+    const bxh = bx.chunks.join("");
+    check("review-3607-box-budget", (bxh.match(/class="katex-html"/g) || []).length === 71 && bx.problems.some((p) => p.kind === "box") && !/[\u0001-\u0003]/.test(bxh), { n: (bxh.match(/class="katex-html"/g) || []).length, p: bx.problems.map((p) => p.kind) });
+    const md = new Engine().update("\\documentclass{beamer}\n\\usetheme{Madrid}\n\\title[$" + q41 + "\\cite{a}$]{T}\n\\begin{document}\n" + "\\begin{frame}\nx\n\\end{frame}\n".repeat(81) + "\\begin{frame}\n\\begin{thebibliography}{9}\n\\bibitem{a} A.\n\\end{thebibliography}\n\\end{frame}\n\\end{document}\n", { cold: true });
+    const mdh = md.chunks.join("");
+    check("review-3607-furniture-budget", mdh.length < 200000 && md.problems.some((p) => p.kind === "furniture") && !/[\u0001-\u0003]/.test(mdh), { len: mdh.length, p: md.problems.map((p) => p.kind) });
+    const ub = new Engine().update("\\documentclass{article}\n\\begin{document}\nok\n\\newsavebox{\\bb}\\sbox{\\bb}{$x\\cite{a}\\frac{1}$}\n\\begin{thebibliography}{9}\n\\bibitem{a} A.\n\\end{thebibliography}\n\\end{document}\n", { cold: true });
+    check("review-3607-unused-box-problem", ub.problems.some((p) => p.kind === "math" && p.at > 0), ub.problems);
+    const nf = kt(mr("See $u\\text{\\nameref{s}}$.\\section{On $v\\cite{tr}$}\\label{s}", "\\usepackage{amsmath}\\usepackage{hyperref}\n").h);
+    check("review-3607-forward-nameref-in-math", /See uOn\s?v\[1\]\./.test(nf), nf.slice(0, 200));
+  } finally { setKatex((src) => '<span class="KI">' + src.replace(/[&<>]/g, "") + "</span>"); }
 }
 
 // ---- source position markers: each main-file line is marked at most once (a resume inside an \input that a main
@@ -1383,7 +1411,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const all3 = plain(liveK(K3, doc("First \\cite{b}. Then \\latercite. \\nocite{*}", "\\newcommand{\\latercite}{\\cite{a}}\n")).chunks.join(""));
   // (and used, the operator cites a: x[1] before First [2], a and b listed; a \\cite in the title's math, printed by
   //  \\maketitle, is cited: y[1] in the title, First [2], a and b listed)
+  // (KaTeX stubbed as its source with the document's macros put in, so the operator's body is seen)
+  setKatex((src, o) => src.replace(/\\[A-Za-z]+ ?/g, (m) => o.macros?.[m.trim()] ?? m));
   const opU = plain(liveK(K3, doc("$\\qop$ First \\cite{b}.", "\\usepackage{amsmath}\n\\DeclareMathOperator{\\qop}{q\\cite{a}}\n")).chunks.join(""));
+  setKatex((src) => src);
   check("bib-used-operator-cited", /^\s*\\operatorname\{q\\text\{\[1\]\}\} First \[2\]\./.test(opU) && /\[1\][^\[]*A\.[\s\S]*\[2\][^\[]*B\./.test(opU), opU.slice(0, 300));
   const ttl = plain(liveK(K3, doc("\\maketitle First \\cite{b}.", "\\title{A result $x$ from $y\\cite{a}$}\\author{Ann}\n")).chunks.join(""));
   check("bib-title-math-cited", /y\\text\{\[1\]\}/.test(ttl) && /First \[2\]\./.test(ttl) && /\[1\][^\[]*A\.[\s\S]*\[2\][^\[]*B\./.test(ttl), ttl.slice(0, 300));

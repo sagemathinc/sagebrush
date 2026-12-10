@@ -449,18 +449,39 @@ class Renderer {
   // (a label: the current target, and the current label name, \nameref's: the last section's or caption's title)
   label(key) { if (!this.labels.has(key)) this.labels.set(key, Object.assign({ name: this.labelName ?? "" }, this.target)); }
   refPh(n) { this.refs.push(n); return "\u0001R" + (this.refs.length - 1) + "\u0002"; }
-  // (a formula held for the end (math): its references resolved as text (mathRefs, as \text{} takes them), then typeset,
-  //  once; lateFill: every such formula in h)
+  // (a formula held for the end (math): \u0001M k \u0003, its HTML as typeset with what is known then (as before the
+  //  bibliography and later labels are read: what the copy budgets measure, what check reports, what is shown wherever
+  //  the region isn't filled), \u0002. lateMath: the formula with its references resolved as text (mathRefs, as \text{}
+  //  takes them) and its cited operators' bodies too, typeset once, after the walk (lateReady); a formula met again
+  //  while it is being worked out (a title naming itself) is its first HTML, and says so (lateLoop, nameText))
   lateMath(k) {
     const m = this.late[k];
+    if (!this.lateReady) return m.now;
     if (m.h !== undefined) return m.h;
-    const src = this.mathRefs(m.src);
-    m.h = texMath(src, m.display, m.macros, m.sig, this.stats);
-    if (m.h.includes("katex-error") && !m.quiet && this.problems.length < 500) this.problems.push({ kind: "math", name: src.slice(0, 120), ...m.at });
+    if (m.busy) { this.lateLoop = true; return m.now; }
+    m.busy = true;
+    try {
+      const macros = Object.assign({}, m.macros);
+      let sig = m.sig;
+      if (m.ops) for (const nm of Object.keys(m.ops)) { const v = this.mathRefs(m.ops[nm]); macros["\\" + nm] = v; sig += "\u0000" + nm + "=" + v; }
+      // (its KaTeX problems were said when first typeset: not counted again)
+      m.h = texMath(this.mathRefs(m.src), m.display, macros, sig, { katexErrors: 0, katexErrorSamples: [], katexWarnings: 0 });
+    } finally { m.busy = false; }
     return m.h;
   }
-  mathRefs(src) { return src.replace(/\u0001R(\d+)\u0002/g, (_, q) => this.resolveRef(this.refs[+q], true).replace(/[\\{}$&#^_%~]/g, "")); }
-  lateFill(h) { return this.late ? h.replace(/\u0001M(\d+)\u0002/g, (_, k) => this.lateMath(+k)) : h; }
+  lateFill(h) { return this.late ? h.replace(/\u0001M(\d+)\u0003[^\u0002]*\u0002/g, (_, k) => this.lateMath(+k)) : h; }
+  // (a formula's references as text for \text{}: a bibliography label made in HTML (\bibitem[...], its own math filled),
+  //  as its text; never a control character, so no placeholder is left in the formula)
+  mathRefs(src) {
+    return src.replace(/\u0001R(\d+)\u0002/g, (_, q) => {
+      const r = this.refs[+q];
+      let t = this.resolveRef(r, true);
+      if (/^cite/i.test(r.cmd) && /[<&\u0001]/.test(t)) t = unesc(this.lateFill(t).replace(/\u0001R(\d+)\u0002/g, (_, j) => this.resolveRef(this.refs[+j], true)).replace(/<span class="katex-mathml">[\s\S]*?<\/span>/g, "").replace(/<[^>]*>/g, ""));
+      return t.replace(/[\u0000-\u001f]/g, "").replace(/[\\{}$&#^_%~]/g, "");
+    });
+  }
+  // (a formula using a \DeclareMathOperator whose body has a reference)
+  usesOpRefs(src) { if (!this.opRefs) return false; for (const m of src.matchAll(/\\([A-Za-z]+)/g)) if (Object.hasOwn(this.opRefs, m[1])) return true; return false; }
   unk(name, flow, st) {
     if (BEAMER_CMDS.has(name)) this.needBeamer = true;
     if (this.inPreamble) return;
@@ -540,8 +561,6 @@ class Renderer {
             if (nm === "par") break;
             if (nm === "\r" || nm === "\t") { s += "\\ "; break; }   // (\<return>, \<tab>: control spaces, as in text)
             if (this.opCites && Object.hasOwn(this.opCites, nm)) for (const k of this.opCites[nm]) this.cited(null, k);
-            // (a \DeclareMathOperator whose body has a reference: the body itself, so the reference is resolved at the end)
-            if (this.opRefs && Object.hasOwn(this.opRefs, nm)) { s += this.opRefs[nm]; break; }
             s += "\\" + nm + (/^[A-Za-z@]+$/.test(nm) ? " " : "");
           } else {
             const c = catOf(n.v), k = codeOf(n.v);
@@ -592,14 +611,14 @@ class Renderer {
     // (a formula with a reference in it (\cite, \ref, ...): typeset at the end (run), when the references are resolved,
     //  as the text's are (refPh): a \cite before the bibliography, a \ref before its \label, is then its number
     //  (issue #3607))
-    let h;
-    if (/\u0001R\d+\u0002/.test(src)) {
+    const held = /\u0001R\d+\u0002/.test(src) || this.usesOpRefs(src), now = held ? this.mathRefs(src) : src;
+    let h = texMath(now, display, this.macros, this.macroSig, this.stats);
+    if (h.includes("katex-error")) this.problem("math", String(now).slice(0, 120));
+    if (held) {
       const late = (this.late ??= []);
-      late.push({ src, display, macros: Object.assign({}, this.macros), sig: this.macroSig, quiet: this.inPreamble, at: this.where() });
-      h = "\u0001M" + (late.length - 1) + "\u0002";
-    } else {
-      h = texMath(src, display, this.macros, this.macroSig, this.stats);
-      if (h.includes("katex-error")) this.problem("math", String(src).slice(0, 120));
+      h = h.replace(/[\u0001-\u0003]/g, "");
+      late.push({ src, display, macros: Object.assign({}, this.macros), sig: this.macroSig, ops: this.opRefs ? Object.assign({}, this.opRefs) : null, now: h });
+      h = "\u0001M" + (late.length - 1) + "\u0003" + h + "\u0002";
     }
     // (a region holding a stale \sage value: the whole of it marked stale, as one value can't be marked inside KaTeX)
     const marked = this.mathStale ? '<span class="sagestale" title="' + esc(this.mathStale) + '">' + h + "</span>" : h;
@@ -1295,7 +1314,13 @@ class Renderer {
       const t0 = this.nameTaint ?? 0;
       seen.add(key);
       let text = "", cycle = false, cut = false;
-      for (const part of this.lateFill(L.name).replace(/<[^>]*>/g, "").split(/(\u0001R\d+\u0002)/)) {
+      // (its formulas as their text (KaTeX's MathML copy left out); one that names this title while being worked out, a
+      //  cycle (TeX: "??"))
+      const loop0 = this.lateLoop; this.lateLoop = false;
+      const name = this.lateFill(L.name).replace(/<span class="katex-mathml">[\s\S]*?<\/span>/g, "");
+      if (this.lateLoop) cycle = true;
+      this.lateLoop = loop0;
+      if (!cycle) for (const part of name.replace(/<[^>]*>/g, "").split(/(\u0001R\d+\u0002)/)) {
         const k = /^\u0001R(\d+)\u0002$/.exec(part), q = k && this.refs[+k[1]];
         const t = !q ? unesc(part) : q.cmd === "nameref" ? this.nameText(q.key, true, seen) : this.resolveRef(q, true);
         if (t === null) { cycle = true; break; }
@@ -1305,7 +1330,9 @@ class Renderer {
       seen.delete(key);
       if (cut) this.nameSaid("a title past " + NAME_MAX + " characters, cut");
       m = cycle ? null : text;
-      if ((this.nameTaint ?? 0) === t0) memo.set(key, m);
+      // (a title with a formula held for the end, worked out before the end: not kept, its references aren't all known)
+      if (!this.lateReady && L.name.includes("\u0001M")) void 0;
+      else if ((this.nameTaint ?? 0) === t0) memo.set(key, m);
       else { let at = memoAt.get(key); if (!at) memoAt.set(key, (at = new Map())); at.set(left, m); }
     }
     // (in HTML: the title as made, its markup kept; one with references in it, as its text, escaped once)
@@ -1414,6 +1441,7 @@ class Renderer {
     this.absInTitle = titled ? (this.abstracts || []).join("") : "";
     if (this.ams() && this.meta.info?.length) { chunks.push(this.authorInfoHtml()); this.chunkPos.push(-1); }
     const toc = this.tocHtml(), title = this.titleHtml();
+    this.lateReady = true;
     // eslint-disable-next-line no-control-regex
     chunks = chunks.map((c) => c.replace(/\u0001A(\d+)\u0002/g, (_, k) => (titled ? "" : this.abstracts[+k])).replace(/\u0001TOC\u0002/g, () => toc).replace(/\u0001TITLE\u0002/g, () => title).replace(/\u0001R(\d+)\u0002/g, (_, k) => this.resolveRef(this.refs[+k], false))
       // (beamer's headline (h), footline (f) or sidebar (s) of frame k: engine/beamer.mjs, once every section is known)
@@ -1595,8 +1623,8 @@ const CMDS = {
     this.citeSink = sink;
     let body = null;
     try { if (/^\\[A-Za-z]+$/.test(cs)) body = "\\operatorname" + (star ? "*" : "") + "{" + this.mathStr(b) + "}"; } finally { this.citeSink = prev; }
-    // (a body with a reference: KaTeX's macro has it resolved now; where the operator is used, mathStr puts the body
-    //  itself, resolved at the end, as \cite in the operator is where it's used in TeX)
+    // (a body with a reference: KaTeX's macro has it resolved now; a formula using the operator is held for the end
+    //  (math, usesOpRefs) and typeset with the body resolved then, as \cite in the operator is where it's used in TeX)
     if (body !== null) {
       this.macros[cs] = this.mathRefs(body);
       if (body.includes("\u0001R")) (this.opRefs ??= Object.create(null))[cs.slice(1)] = body; else if (this.opRefs) delete this.opRefs[cs.slice(1)];
