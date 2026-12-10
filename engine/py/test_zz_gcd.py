@@ -10,8 +10,8 @@ half-gcd) above their crossovers, in the CPython package:
   Magma's Gcd, Xgcd and Modinv, its errors included;
 - the routes: each threshold's sizes reach the engine (counted), one bit
   fewer doesn't;
-- under a 32 MiB memory total for the engine (a stand-in total, as in
-  test_engine_errors.py: the engine's ledger sees 32 MiB), an xgcd, gcd or
+- under a stand-in total for the engine (a 16 GiB joint cgroup with about
+  2 MiB of room past the reserve), an xgcd, gcd or
   inverse_mod of 2^22-bit operands is refused before it allocates, as
   SagebrushMemoryError (a MemoryError), and a 2^11-bit one still answers;
   with the real total again, the 2^22-bit xgcd answers.
@@ -153,6 +153,15 @@ def types_and_subclasses():
     print("types and subclasses: ok")
 
 
+# The stand-in total: a 16 GiB joint cgroup whose usage file leaves
+# STAND_IN_AVAILABLE bytes under it, so that the engine's room past D0's
+# reserve (256 MiB + a tenth) is about 2 MiB (#8036: a cgroup row's working
+# set is its room; the share holds this process's own memory, far below
+# 16 GiB / 4 / phi).
+STAND_IN = 16 << 30
+STAND_IN_AVAILABLE = ((2 << 20) + (256 << 20)) * 10 // 9 + 1
+
+
 def refusals():
     rng = random.Random(32)
     big = [rng.getrandbits(1 << 22) | (1 << ((1 << 22) - 1)) | 1 for _ in range(2)]
@@ -161,21 +170,21 @@ def refusals():
     with tempfile.TemporaryDirectory() as d:
         usage = os.path.join(d, "memory.current")
         with open(usage, "w") as f:
-            f.write("1000000\n")
-        # (the engine's total: 32 MiB, joint, its cgroup row's usage 1 MB; the
-        # ledger asks again when its total is 100 ms old)
-        sagebrush._capacity_total = lambda: (32 << 20, 0, True, [("cgroup", usage, 32 << 20)])
+            f.write("%d\n" % (STAND_IN - STAND_IN_AVAILABLE))
+        # (the engine's total: STAND_IN, joint, its cgroup row leaving about
+        # 2 MiB of room; the ledger asks again when its total is 100 ms old)
+        sagebrush._capacity_total = lambda: (STAND_IN, 0, True, [("cgroup", usage, STAND_IN)])
         time.sleep(0.15)
         try:
             for f in (S.xgcd, S.gcd, S.inverse_mod):
                 try:
                     f(*big)
-                    raise AssertionError("%s of 2^22-bit operands under a 32 MiB total: no refusal" % f.__name__)
+                    raise AssertionError("%s of 2^22-bit operands with about 2 MiB of room: no refusal" % f.__name__)
                 except _memguard.SagebrushMemoryError as e:
-                    assert isinstance(e, MemoryError) and e.record["total"] == 32 << 20, e.record
+                    assert isinstance(e, MemoryError) and e.record["total"] == STAND_IN, e.record
                     assert e.record["what"] in ("zz_xgcd", "zz_gcd", "zz_invmod"), e.record
             g, s, t = S.xgcd(*small)
-            assert g == s * small[0] + t * small[1], "a 2^11-bit xgcd answers under 32 MiB"
+            assert g == s * small[0] + t * small[1], "a 2^11-bit xgcd answers with about 2 MiB of room"
         finally:
             sagebrush._capacity_total = source
             time.sleep(0.15)
