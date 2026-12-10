@@ -2150,8 +2150,8 @@ class _QSpace:
 
     def sturm_bound(self, M=None):
         """Sage's Sturm bound: forms in the space are determined by their
-        q-expansions to this precision (with another space M, Sage's
-        NotImplementedError).
+        q-expansions to this precision (Sage does not implement the bound
+        for a second space M).
 
         EXAMPLES::
 
