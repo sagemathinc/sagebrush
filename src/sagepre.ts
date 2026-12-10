@@ -231,7 +231,9 @@ export function preparseNumbers(code: string): string {
     // (one whose underscores Python refuses, 1__2j or 1_j, stays: its SyntaxError, as Sage's)
     if (suffix) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `ComplexNumber(0, '${num}')`;
     if (/^0[xXoObB]/.test(num)) return all;
-    if (/[.eE]/.test(num)) return `RealNumber('${num.replace(/_/g, "")}')`;
+    // (a real keeps its underscores, as Sage writes it: f"{1_000.5=}" shows RealNumber('1_000.5'); one whose
+    // underscores Python refuses, 1__0.5, stays, for its SyntaxError)
+    if (/[.eE]/.test(num)) return /__|^_|_$|_(?!\d)|(?<!\d)_/.test(num) ? all : `RealNumber('${num}')`;
     return num;
   });
 }

@@ -269,6 +269,12 @@ class RealNumber(float):
             # higher precision: RealField(100)(0.1) = 0.1000...0.  One of
             # more than 15 significant digits has more than 53 bits, as in
             # Sage: the bits of 10^digits (1.2345678901234567: 57)
+            if "_" in x:
+                # (the preparser's RealNumber('1_000.5'): its underscores
+                # where Python allows them, each between two digits, as
+                # float checks; then the digits alone)
+                float(x)
+                x = x.replace("_", "")
             d = _literal_digit_count(x)
             if d > 15:
                 import _sage_real
