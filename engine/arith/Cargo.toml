@@ -7,6 +7,7 @@ description = "Exact arithmetic for the Sagebrush engines: word-size moduli, num
 
 [dependencies]
 sagebrush-bigint = { path = "../bigint" }
+sagebrush-ball = { path = "../ball" }
 sagebrush-interrupt = { path = "../interrupt" }
 sagebrush-par = { path = "../par" }
 sagebrush-wire = { path = "../wire" }

@@ -244,6 +244,11 @@
   "owner": "engine web + finite-field matrices",
   "row": "inv-7"
  },
+ "engine/web/src/lib.rs :: partitions_p_op :: let peak = hrr::peak_bytes(n).ok_or_else(|| format!(\"partitions_p: n = {} is outside [{}, {}]\", n, hrr::N_MIN, hrr::N_MAX))?; #0": {
+  "class": "none",
+  "owner": "partitions (HRR)",
+  "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ },
  "engine/web/src/lib.rs :: zz_gcd_op :: let digits = |t: &str| u64::try_from(t.trim_start_matches('-').len()).unwrap_or(u64::MAX); #0": {
   "class": "none",
   "owner": "integer gcd ops",

@@ -1,0 +1,53 @@
+//! p(n) by Hardy-Ramanujan-Rademacher: timings (min of 3, one run past 5 s)
+//! for n = 10^4 .. 10^max and 10^e + 7, one JSON line each; with an output
+//! directory, p(n) in decimal to <dir>/p-<n>.txt for the value checks.
+//!
+//!     cargo run --release -p sagebrush-arith --example partitions_bench -- 10 [dir]
+use std::time::Instant;
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    // "cold N": one call to p(N) in this process, timed (the first call: nothing computed before it)
+    if args.get(1).map(String::as_str) == Some("cold") {
+        let n: u64 = args[2].parse().unwrap();
+        let t = Instant::now();
+        let v = sagebrush_arith::partitions_hrr::partitions_hrr(n).expect("certified");
+        let s = t.elapsed().as_secs_f64();
+        println!("{{\"n\": {n}, \"cold_sec\": {s:.6}, \"bits\": {}}}", v.bits());
+        return;
+    }
+    let max: u32 = args.get(1).map(|s| s.parse().unwrap()).unwrap_or(10);
+    let dir = args.get(2).cloned();
+    for e in 4..=max {
+        for n in [10u64.pow(e), 10u64.pow(e) + 7] {
+            let mut best = f64::INFINITY;
+            let mut v = None;
+            for _ in 0..3 {
+                let t = Instant::now();
+                let r = sagebrush_arith::partitions_hrr::partitions_hrr(n).expect("certified");
+                let s = t.elapsed().as_secs_f64();
+                best = best.min(s);
+                v = Some(r);
+                if s > 5.0 {
+                    break;
+                }
+            }
+            let v = v.unwrap().to_string();
+            if let Some(d) = &dir {
+                std::fs::write(format!("{d}/p-{n}.txt"), &v).unwrap();
+            }
+            println!("{{\"n\": {n}, \"sec\": {best:.6}, \"digits\": {}}}", v.len());
+            #[cfg(feature = "test-hooks")]
+            {
+                let p = sagebrush_arith::partitions_hrr::prof::take();
+                let runs = 3.0_f64.min(p.get("pi").map(|x| x.1 as f64).unwrap_or(1.0));
+                let parts: Vec<String> = p.iter().map(|(k, (t, c))| format!("{k}: {:.4}s/{}", t / runs, c / runs as u64)).collect();
+                println!("    {}", parts.join(", "));
+                for (k, (c, sum, min, prec)) in sagebrush_arith::partitions_hrr::prof::take_slack() {
+                    let c3 = (c as f64 / runs).max(1.0);
+                    println!("    slack {k}: {:.0} terms, mean {:.1} bits, least {:.1} bits, mean precision {:.0} bits", c as f64 / runs, sum / c as f64, min, prec / c as f64 / c3 * c3);
+                }
+            }
+        }
+    }
+}
