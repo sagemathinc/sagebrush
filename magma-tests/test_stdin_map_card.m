@@ -11,3 +11,4 @@ f := map<Integers() -> Integers() | x :-> x, y :-> y>;
 print 1 + #f;
 print 1 +
 #f;
+"done";
