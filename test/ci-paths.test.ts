@@ -1151,7 +1151,7 @@ test("latex_budget: a pull request changing the LaTeX group's inputs keeps web-a
   assert.equal(classify(["web/latex/split.ts"], "", { GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/master" }).latex_budget, "false");
 });
 
-test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' and the size gate's inputs, the modules' build, its examples, web-browser groups and engine-cpython", () => {
+test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' and the size gate's inputs, the modules' build, its examples, web-browser groups, web-runner, web-export, web-lookalike and engine-cpython", () => {
   const files = ["src/compile.ts", "web/notebook/x.ts", "engine/poly/src/lib.rs", "magma-tests/x.m"];
   const off = classify(files);
   const on = classify(files, "", { CI_PR_LIGHT: "true" });
@@ -1161,7 +1161,8 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   // (node_tests: every pull request, light or not; William, Dec 2 2026)
   // (since batch merging, Dec 7 2026: no merge_group run follows, so the affected-only examples, web-browser groups and
   // engine-cpython stay, exactly as an ordinary pull request selects them)
-  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "engine_cpython"];
+  // (and web-runner, web-export and web-lookalike, each the only job of its `ci:` suites, #6039)
+  const affected = ["examples_ids", "examples_matrix", "web_groups", "web_matrix", "web_runner", "web_export", "web_lookalike", "engine_cpython"];
   const kept = new Set(["size_inputs", "wasm_build", "pr_light", "node_tests", "census", "queue_tested", "mpmath_backends", "web_sync_shards", "files", "docs_only", "app_only", "optional_only", "long", ...affected]);
   for (const [k, v] of Object.entries(on)) if (!kept.has(k)) assert.ok(v === "false" || v === "[]" || v === "", `${k}=${v}`);
   assert.deepEqual([on.size_inputs, on.wasm_build], ["true", off.wasm_build]);
@@ -1176,6 +1177,23 @@ test("PR CI light (CI_PR_LIGHT exactly \"true\"): a pull request keeps checks' a
   assert.equal(classify(["engine/py/test_remote_fd.py"]).engine_clippy, "true");
   assert.notEqual(classify(["src/rename.ts"], "", { CI_PR_LIGHT: "true" }).examples_ids, "[]");
   assert.equal(classify(["design/x.md"], "", { CI_PR_LIGHT: "true" }).engine_cpython, "false");
+  // (#6039's case: the Gradescope print test, a web-runner suite, its sources or the build, each alone or together, keep
+  // web-runner under light, as without; a change selecting no web-runner suite still doesn't)
+  const gradescope = ["web/build.ts", "web/notebook/gradescope/test-gradescope-print.mjs", "web/notebook/gradescope/ui.ts"];
+  for (const f of [gradescope, ...gradescope.map((g) => [g])]) {
+    const o = classify(f, "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.full, o.web_runner], ["true", "false", "true"], f.join());
+    assert.equal(classify(f).web_runner, "true", f.join());
+  }
+  for (const f of ["design/x.md", "engine/py/test_remote_fd.py", "examples/x.md"])
+    assert.equal(classify([f], "", { CI_PR_LIGHT: "true" }).web_runner, classify([f]).web_runner, f);
+  assert.equal(classify(["engine/py/test_remote_fd.py"], "", { CI_PR_LIGHT: "true" }).web_runner, "false");
+  // (the same for the workspace's export and lookalike jobs: the lookalike report's suite, or a workspace source, alone)
+  for (const f of ["web/workspace/test-workspace-lookalike.mjs", "web/workspace/agent-tags.ts"]) {
+    const o = classify([f], "", { CI_PR_LIGHT: "true" });
+    assert.deepEqual([o.pr_light, o.full, o.web_runner, o.web_export, o.web_lookalike], ["true", "false", "true", "true", "true"], f);
+  }
+  assert.deepEqual(["web_export", "web_lookalike"].map((k) => classify(["web/board/x.ts"], "", { CI_PR_LIGHT: "true" })[k]), ["false", "false"]);
   // (off: unset, "false", "1" or "TRUE" are no switch)
   for (const v of ["false", "1", "TRUE", ""]) assert.deepEqual(classify(files, "", { CI_PR_LIGHT: v }), off, String(v));
   // (a full-ci label, a queue group or a push ignores it)
