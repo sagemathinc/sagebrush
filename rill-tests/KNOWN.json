@@ -595,11 +595,6 @@
    "reason": "outer() of a matrix, whose result is an array of three or more dimensions, which Rill doesn't hold or print yet (A3)",
    "sha256": "43ce9c9339278a673052c72ea808a0afc094dd0ea4e8eeb807c9c3d89104fe90"
   },
-  "rill-tests/parse/test_1.R#bracket-missing": {
-   "class": "not-implemented",
-   "reason": "lists and matrices (A1.6)",
-   "sha256": "1a2bf535b348d5a7c988f573267fbb54afb26ed66642ebb578860263ce3816cd"
-  },
   "rill-tests/parse/test_1.R#ns-double-colon": {
    "class": "not-implemented",
    "reason": "Namespace resolution for qualified calls (A2).",
