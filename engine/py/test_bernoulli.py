@@ -10,8 +10,8 @@ the CPython package:
   Sage gives Rational 0 and OverflowError);
 - the routes: from the threshold the engine is asked (counted), one below it
   isn't; an odd n never reaches it;
-- under a stand-in total for the engine (a 16 GiB joint cgroup with about
-  2 MiB of room past the reserve), a bernoulli whose table can't fit is refused before
+- under a stand-in total for the engine (a 16 GiB joint cgroup with 2.2 MB
+  of room past the reserve), a bernoulli whose table can't fit is refused before
   it allocates, as SagebrushMemoryError (a MemoryError), and one inside the
   table already made still answers.
 
@@ -96,11 +96,11 @@ def routes():
 
 # The stand-in total: a 16 GiB joint cgroup whose usage file leaves
 # STAND_IN_AVAILABLE bytes under it, so that the engine's room past D0's
-# reserve (256 MiB + a tenth) is about 2 MiB (#8036: a cgroup row's working
-# set is its room; the share holds this process's own memory, far below
-# 16 GiB / 4 / phi).
+# reserve (256 MiB + a tenth) is 2,195,660 bytes: the room the old 32 MiB
+# total with 1 MB used left (#8036: a cgroup row's working set is its room;
+# the share holds this process's own memory, far below 16 GiB / 4 / phi).
 STAND_IN = 16 << 30
-STAND_IN_AVAILABLE = ((2 << 20) + (256 << 20)) * 10 // 9 + 1
+STAND_IN_AVAILABLE = 300701240
 
 
 def refusals():
@@ -115,11 +115,11 @@ def refusals():
         try:
             try:
                 S.bernoulli(20000)
-                raise AssertionError("bernoulli(20000) with about 2 MiB of room: no refusal")
+                raise AssertionError("bernoulli(20000) with 2.2 MB of room: no refusal")
             except _memguard.SagebrushMemoryError as e:
                 assert isinstance(e, MemoryError) and e.record["total"] == STAND_IN, e.record
                 assert e.record["what"] == "bernoulli", e.record
-            assert matches(400, S.bernoulli(400)), "a value inside the table answers with about 2 MiB of room"
+            assert matches(400, S.bernoulli(400)), "a value inside the table answers with 2.2 MB of room"
         finally:
             sagebrush._capacity_total = source
             time.sleep(0.15)
