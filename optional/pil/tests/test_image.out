@@ -472,3 +472,32 @@ P channel P {'transparency': 2} True True
 P channel P {'transparency': 2} True True
 P channel P {'transparency': 2} True True
 p_dup eq True True False P {} bytes
+p_dup flipped False False
+p_dup getpixel 0 1 (2, 3) uint8 crc=3c34a5b7 head=[0, 1, 2, 2, 1, 0]
+p_dup saved: P (3, 2) {} (2, 3) uint8 crc=3c34a5b7 head=[0, 1, 2, 2, 1, 0]
+p_dup thumbnail eq False
+p_dup transparency 0: RGBA (2, 1) {} (1, 2, 4) uint8 crc=0594b335 head=[1, 2, 3, 0, 1, 2]
+p1 1x1 interlace=0 P (1, 1) (1, 1) uint8 crc=d202ef8d head=[0] (1, 1, 4) uint8 crc=02f2e801 head=[0, 10, 200, 255] True
+p1 1x1 interlace=1 P (1, 1) (1, 1) uint8 crc=d202ef8d head=[0] (1, 1, 4) uint8 crc=02f2e801 head=[0, 10, 200, 255] True
+p1 7x5 interlace=0 P (7, 5) (5, 7) uint8 crc=a016965d head=[0, 1, 0, 1, 0, 1] (5, 7, 4) uint8 crc=595caca5 head=[0, 10, 200, 255, 40, 10] True
+p1 7x5 interlace=1 P (7, 5) (5, 7) uint8 crc=a016965d head=[0, 1, 0, 1, 0, 1] (5, 7, 4) uint8 crc=595caca5 head=[0, 10, 200, 255, 40, 10] True
+p1 9x10 interlace=0 P (9, 10) (10, 9) uint8 crc=49208226 head=[0, 1, 0, 1, 0, 1] (10, 9, 4) uint8 crc=212c431e head=[0, 10, 200, 255, 40, 10] True
+p1 9x10 interlace=1 P (9, 10) (10, 9) uint8 crc=49208226 head=[0, 1, 0, 1, 0, 1] (10, 9, 4) uint8 crc=212c431e head=[0, 10, 200, 255, 40, 10] True
+p2 1x1 interlace=0 P (1, 1) (1, 1) uint8 crc=d202ef8d head=[0] (1, 1, 4) uint8 crc=02f2e801 head=[0, 10, 200, 255] True
+p2 1x1 interlace=1 P (1, 1) (1, 1) uint8 crc=d202ef8d head=[0] (1, 1, 4) uint8 crc=02f2e801 head=[0, 10, 200, 255] True
+p2 7x5 interlace=0 P (7, 5) (5, 7) uint8 crc=e71adf6d head=[0, 3, 2, 1, 0, 3] (5, 7, 4) uint8 crc=eff59ad9 head=[0, 10, 200, 255, 0, 10] False
+p2 7x5 interlace=1 P (7, 5) (5, 7) uint8 crc=e71adf6d head=[0, 3, 2, 1, 0, 3] (5, 7, 4) uint8 crc=eff59ad9 head=[0, 10, 200, 255, 0, 10] False
+p2 9x10 interlace=0 P (9, 10) (10, 9) uint8 crc=ba42edc8 head=[0, 3, 2, 1, 0, 3] (10, 9, 4) uint8 crc=7c72581d head=[0, 10, 200, 255, 0, 10] False
+p2 9x10 interlace=1 P (9, 10) (10, 9) uint8 crc=ba42edc8 head=[0, 3, 2, 1, 0, 3] (10, 9, 4) uint8 crc=7c72581d head=[0, 10, 200, 255, 0, 10] False
+p4 1x1 interlace=0 P (1, 1) (1, 1) uint8 crc=d202ef8d head=[0] (1, 1, 4) uint8 crc=02f2e801 head=[0, 10, 200, 255] True
+p4 1x1 interlace=1 P (1, 1) (1, 1) uint8 crc=d202ef8d head=[0] (1, 1, 4) uint8 crc=02f2e801 head=[0, 10, 200, 255] True
+p4 7x5 interlace=0 P (7, 5) (5, 7) uint8 crc=934a0709 head=[0, 7, 14, 5, 12, 3] (5, 7, 4) uint8 crc=e17b7e99 head=[0, 10, 200, 255, 0, 0] False
+p4 7x5 interlace=1 P (7, 5) (5, 7) uint8 crc=934a0709 head=[0, 7, 14, 5, 12, 3] (5, 7, 4) uint8 crc=e17b7e99 head=[0, 10, 200, 255, 0, 0] False
+p4 9x10 interlace=0 P (9, 10) (10, 9) uint8 crc=fe8dffb3 head=[0, 7, 14, 5, 12, 3] (10, 9, 4) uint8 crc=eb0aae5c head=[0, 10, 200, 255, 0, 0] False
+p4 9x10 interlace=1 P (9, 10) (10, 9) uint8 crc=fe8dffb3 head=[0, 7, 14, 5, 12, 3] (10, 9, 4) uint8 crc=eb0aae5c head=[0, 10, 200, 255, 0, 0] False
+p8 1x1 interlace=0 P (1, 1) (1, 1) uint8 crc=d202ef8d head=[0] (1, 1, 4) uint8 crc=02f2e801 head=[0, 10, 200, 255] True
+p8 1x1 interlace=1 P (1, 1) (1, 1) uint8 crc=d202ef8d head=[0] (1, 1, 4) uint8 crc=02f2e801 head=[0, 10, 200, 255] True
+p8 7x5 interlace=0 P (7, 5) (5, 7) uint8 crc=24af8328 head=[0, 7, 14, 21, 28, 35] (5, 7, 4) uint8 crc=25effbf3 head=[0, 10, 200, 255, 0, 0] False
+p8 7x5 interlace=1 P (7, 5) (5, 7) uint8 crc=24af8328 head=[0, 7, 14, 21, 28, 35] (5, 7, 4) uint8 crc=25effbf3 head=[0, 10, 200, 255, 0, 0] False
+p8 9x10 interlace=0 P (9, 10) (10, 9) uint8 crc=7ec7b882 head=[0, 7, 14, 21, 28, 35] (10, 9, 4) uint8 crc=2815a9b1 head=[0, 10, 200, 255, 0, 0] False
+p8 9x10 interlace=1 P (9, 10) (10, 9) uint8 crc=7ec7b882 head=[0, 7, 14, 21, 28, 35] (10, 9, 4) uint8 crc=2815a9b1 head=[0, 10, 200, 255, 0, 0] False

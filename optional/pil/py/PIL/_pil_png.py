@@ -3,7 +3,9 @@
 Reading: the chunks before and after the image data are read here (the
 header, palette, transparency and the metadata Pillow puts in ``info``); the
 pixels are decoded by Sagebrush's own PNG decoder, the one behind
-matplotlib.image.imread, and turned back into 8- or 16-bit values.
+matplotlib.image.imread, and turned back into 8- or 16-bit values; a palette
+image's indices are read here (inflated and unfiltered), as that decoder
+gives only their colors.
 
 Writing: a plain PNG encoder (zlib-compressed rows, no filtering), for the
 modes Sagebrush's PIL has.
@@ -221,14 +223,100 @@ def _pil_itxt(s, info):
     return len(v_str)
 
 
+# Adam7's passes: first column and row, column and row steps (the PNG
+# specification, section 8.2)
+_pil_adam7 = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+
+
+def _pil_unfilter(raw, pos, rows, stride):
+    """`rows` rows of `stride` bytes, each after its filter type byte, from
+    `raw` at `pos`, unfiltered with one byte per pixel (a palette image's:
+    the PNG specification, section 9); a uint8 array (rows, stride) and the
+    position after them."""
+    out = np.zeros((rows, stride), dtype=np.uint8)
+    prior = [0] * stride
+    for y in range(rows):
+        if pos + 1 + stride > len(raw):
+            raise OSError("image file is truncated")
+        f = raw[pos]
+        cur = list(raw[pos + 1:pos + 1 + stride])
+        pos += 1 + stride
+        if f == 1:
+            for i in range(1, stride):
+                cur[i] = (cur[i] + cur[i - 1]) & 255
+        elif f == 2:
+            cur = [(c + p) & 255 for c, p in zip(cur, prior)]
+        elif f == 3:
+            left = 0
+            for i in range(stride):
+                left = cur[i] = (cur[i] + ((left + prior[i]) >> 1)) & 255
+        elif f == 4:
+            left = upleft = 0
+            for i in range(stride):
+                up = prior[i]
+                pa = abs(up - upleft)
+                pb = abs(left - upleft)
+                pc = abs(left + up - 2 * upleft)
+                if pa <= pb and pa <= pc:
+                    pred = left
+                elif pb <= pc:
+                    pred = up
+                else:
+                    pred = upleft
+                left = cur[i] = (cur[i] + pred) & 255
+                upleft = up
+        elif f != 0:
+            raise SyntaxError("broken PNG file (unknown filter type %d)" % f)
+        out[y] = cur
+        prior = cur
+    return out, pos
+
+
+def _pil_indices(data, chunks):
+    """The palette indices (uint8, (h, w)) of the palette PNG file `data`
+    with the parsed `chunks`: its IDAT chunks inflated, unfiltered, unpacked
+    from 1, 2 or 4 bits and de-interlaced."""
+    w, h = chunks["size"]
+    depth = chunks["depth"]
+    idat = []
+    pos = 8
+    while pos + 8 <= len(data):
+        length, cid = struct.unpack(">I4s", data[pos:pos + 8])
+        if cid == b"IDAT":
+            idat.append(data[pos + 8:pos + 8 + length])
+        elif cid == b"IEND":
+            break
+        pos += 12 + length
+    raw = zlib.decompressobj().decompress(b"".join(idat))
+    passes = _pil_adam7 if chunks["info"].get("interlace") else ((0, 0, 1, 1),)
+    out = np.zeros((h, w), dtype=np.uint8)
+    pos = 0
+    for x0, y0, dx, dy in passes:
+        pw = (w - x0 + dx - 1) // dx if w > x0 else 0
+        ph = (h - y0 + dy - 1) // dy if h > y0 else 0
+        if pw == 0 or ph == 0:
+            continue
+        rows, pos = _pil_unfilter(raw, pos, ph, (pw * depth + 7) // 8)
+        if depth < 8:
+            # (most significant bits first)
+            per = 8 // depth
+            shifts = np.array([8 - depth * (k + 1) for k in range(per)], dtype=np.uint8)
+            v = (rows[:, :, None] >> shifts) & ((1 << depth) - 1)
+            rows = v.reshape((ph, -1))[:, :pw].astype(np.uint8)
+        out[y0::dy, x0::dx] = rows
+    return out
+
+
 def decode(data, chunks):
     """The pixels of the PNG file `data` with the parsed `chunks`: a uint8
-    array (h, w) for 1, L and P (P: the palette's RGBA, (h, w, 4), turned into
-    indices by the caller), (h, w, 2) for LA, (h, w, 3) RGB, (h, w, 4) RGBA,
-    or uint16 (h, w) for I;16."""
+    array (h, w) for 1, L and P (P: the palette indices), (h, w, 2) for LA,
+    (h, w, 3) RGB, (h, w, 4) RGBA, or uint16 (h, w) for I;16."""
     from matplotlib.image import imread
+    # (a palette file too: the decoder checks it, and refuses a broken one as for the other modes)
     a = imread(io.BytesIO(data))
     mode = chunks["mode"]
+    if mode == "P":
+        return _pil_indices(data, chunks)
     w, h = chunks["size"]
     a = np.asarray(a, dtype=np.float64)
     depth = chunks["depth"]
@@ -252,12 +340,6 @@ def decode(data, chunks):
         return np.ascontiguousarray(np.stack([v[:, :, 0], v[:, :, 3]], axis=2))
     if mode == "RGB":
         return np.ascontiguousarray(v[:, :, :3])
-    if mode == "P":
-        if v.ndim == 2:
-            v = np.stack([v, v, v, np.full(v.shape, 255, dtype=np.uint8)], axis=2)
-        elif v.shape[2] == 3:
-            v = np.concatenate([v, np.full((h, w, 1), 255, dtype=np.uint8)], axis=2)
-        return np.ascontiguousarray(v)
     return np.ascontiguousarray(v)
 
 

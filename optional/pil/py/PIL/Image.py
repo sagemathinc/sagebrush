@@ -17,7 +17,6 @@ NOTICE.md).
 """
 
 import enum
-import hashlib
 import io
 import math
 import os
@@ -588,14 +587,12 @@ class _PixelAccess:
     def __init__(self, im):
         snap = Image()
         snap._pil_mode, snap._pil_size, snap._pil_a = im._pil_mode, im._pil_size, im._pil_a
-        snap._pil_pal, snap._pil_ambig, snap._pil_pad = im._pil_pal, im._pil_ambig, im._pil_pad
+        snap._pil_pal = im._pil_pal
         snap.readonly = im.readonly
         self._pil_im = snap
 
     def __getitem__(self, xy):
-        im = self._pil_im
-        im._pil_need_indices("load()[x, y]")
-        return im._pil_get(_pil_getxy(xy))
+        return self._pil_im._pil_get(_pil_getxy(xy))
 
     def __setitem__(self, xy, value):
         im = self._pil_im
@@ -624,12 +621,6 @@ class Image:
         self._pil_a = np.zeros((0, 0), dtype=np.uint8)
         self._pil_is_closed = False
         self._pil_pal = None
-        self._pil_ambig = False
-        self._pil_pad = None
-        # (an ambiguous P image: its palette entries' alpha in the file, and
-        # which file it was read from, kept only by copy())
-        self._pil_alpha0 = None
-        self._pil_token = None
         self.info = {}
         self.readonly = 0
         self.palette = None
@@ -667,7 +658,7 @@ class Image:
             raise _pil_closed()
         return self._pil_a
 
-    def _pil_new(self, mode, a, info=None, pal=None, ambig=False):
+    def _pil_new(self, mode, a, info=None, pal=None):
         im = Image()
         im._pil_mode = mode
         im._pil_a = a
@@ -675,17 +666,8 @@ class Image:
         im.info = dict(self.info) if info is None else info
         if mode == "P":
             im._pil_pal = self._pil_pal if pal is None else pal
-            im._pil_ambig = self._pil_ambig if pal is None else ambig
-            im._pil_pad = self._pil_pad
-            im._pil_alpha0 = self._pil_alpha0
             del im.palette
         return im
-
-    def _pil_need_indices(self, what):
-        if self._pil_mode == "P" and self._pil_ambig:
-            raise _pil_absent("Image.Image.%s for this P image" % what,
-                              ": its palette repeats a color the image uses, so Sagebrush can't tell "
-                              "which index a pixel has (convert('RGB') or convert('RGBA') first)")
 
     def _pil_need_mode(self, what, modes=("1", "L", "LA", "RGB", "RGBA", "P")):
         if self._pil_mode not in modes:
@@ -706,18 +688,6 @@ class Image:
             return False
         if self.mode == "P" and self._pil_pal != other._pil_pal:
             return False
-        if self.mode == "P" and (self._pil_ambig or other._pil_ambig):
-            # (the indices of an ambiguous P image are known only as colors:
-            # different colors are different indices, and two copies of the
-            # pixels read from one file have the same indices)
-            a, b = self._pil_pixels(), other._pil_pixels()
-            if self._pil_ambig and other._pil_ambig:
-                if not np.array_equal(a, b):
-                    return False
-                if self._pil_token is not None and self._pil_token == other._pil_token:
-                    return True
-            self._pil_need_indices("__eq__")
-            other._pil_need_indices("__eq__")
         return self.tobytes() == other.tobytes()
 
     __hash__ = None
@@ -762,7 +732,6 @@ class Image:
 
     def __array__(self, dtype=None, copy=None):
         a = self._pil_pixels()
-        self._pil_need_indices("__array__")
         # (as Pillow's array interface, whose data is a bytes copy of the
         # pixels: np.asarray gives a read-only array that can't be made
         # writable, np.array a copy of its own)
@@ -779,7 +748,6 @@ class Image:
         if encoder_name != "raw" or (args and args not in ((self._pil_mode,), ((self._pil_mode,),))):
             raise _pil_absent("Image.Image.tobytes with encoder arguments", " (only the default raw form)")
         a = self._pil_pixels()
-        self._pil_need_indices("tobytes")
         if self.width == 0 or self.height == 0:
             return b""
         if self._pil_mode == "1":
@@ -799,7 +767,6 @@ class Image:
 
     def getpixel(self, xy):
         self._pil_pixels()
-        self._pil_need_indices("getpixel")
         return self._pil_get(_pil_getxy(tuple(xy)))
 
     def _pil_where(self, x, y):
@@ -836,7 +803,6 @@ class Image:
             if isinstance(value, (list, tuple)) and len(value) in (3, 4):
                 raise _pil_absent("Image.Image.putpixel with an RGB value for a P image",
                                   " (give the palette index)")
-            self._pil_need_indices("putpixel")
 
     def _pil_put(self, xy, value):
         a = self._pil_pixels()
@@ -851,10 +817,7 @@ class Image:
     # -- copies
 
     def copy(self):
-        im = self._pil_new(self._pil_mode, self._pil_pixels().copy())
-        if self._pil_mode == "P":
-            im._pil_token = self._pil_token
-        return im
+        return self._pil_new(self._pil_mode, self._pil_pixels().copy())
 
     __copy__ = copy
 
@@ -868,11 +831,8 @@ class Image:
         a = self._pil_pixels()
         x0, y0, x1, y1 = (int(round(v)) for v in box)
         _decompression_bomb_check((abs(x1 - x0), abs(y1 - y0)))
-        # (outside the image: zeros, palette index 0 for a P image, which an
-        # ambiguous P image keeps as that entry's RGBA)
+        # (outside the image: zeros, palette index 0 for a P image)
         out = np.zeros((y1 - y0, x1 - x0) + a.shape[2:], dtype=a.dtype)
-        if self._pil_mode == "P" and self._pil_ambig:
-            out[:, :] = np.array(self._pil_pad, dtype=np.uint8)
         w, h = self.size
         sx0, sy0, sx1, sy1 = max(x0, 0), max(y0, 0), min(x1, w), min(y1, h)
         if sx1 > sx0 and sy1 > sy0:
@@ -974,36 +934,6 @@ class Image:
         out = _pil_convert_pixels("L" if src == "I;16" else src, a, mode, dither != Dither.NONE)
         return self._pil_new(mode, out, info=info)
 
-    def _pil_ambig_alpha(self, alpha):
-        """The alpha band of an ambiguous P image under the entries' alpha
-        `alpha` (256 values, from info's transparency): each pixel's color
-        (RGB and the file's alpha) stands for the palette entries with that
-        color; they must all get the same alpha."""
-        pal = self._pil_pal
-        a0 = self._pil_alpha0
-        if all(int(alpha[i]) == a0[i] for i in range(len(a0))):
-            # (the file's transparency: the decoder's alpha)
-            return self._pil_a[:, :, 3].copy()
-        entries = {}
-        for i in range(len(pal) // 3):
-            key = (pal[3 * i] << 24) | (pal[3 * i + 1] << 16) | (pal[3 * i + 2] << 8) | a0[i]
-            entries.setdefault(key, set()).add(int(alpha[i]))
-        a = self._pil_a.astype(np.int64)
-        codes = ((a[:, :, 0] << 24) | (a[:, :, 1] << 16) | (a[:, :, 2] << 8) | a[:, :, 3]).ravel()
-        uniq = np.unique(codes).tolist()
-        vals = []
-        for c in uniq:
-            got = entries.get(c)
-            if got is None or len(got) != 1:
-                raise _pil_absent("Image.Image.convert of this P image with its transparency changed",
-                                  ": its palette repeats a color the image uses, and the repeats now differ "
-                                  "in transparency, so Sagebrush can't tell which index a pixel has")
-            vals.append(got.pop())
-        if not uniq:
-            return self._pil_a[:, :, 3].copy()
-        pos = np.searchsorted(np.array(uniq, dtype=np.int64), codes)
-        return np.array(vals, dtype=np.uint8)[pos].reshape(self._pil_a.shape[:2])
-
     def _pil_from_palette(self, mode, info):
         """frompalette, with Pillow's transparency handling for P images."""
         a = self._pil_a
@@ -1023,15 +953,9 @@ class Image:
             del info["transparency"]
         full = np.zeros((256, 3), dtype=np.uint8)
         full[:min(n, 256)] = pal[:256]
-        if self._pil_ambig:
-            rgba = a  # (the RGBA the PNG decoder gave)
-            r, g, b, al = rgba[:, :, 0], rgba[:, :, 1], rgba[:, :, 2], rgba[:, :, 3]
-            if mode in ("LA", "RGBA"):
-                al = self._pil_ambig_alpha(alpha if t is not None else np.full(256, 255, dtype=np.uint8))
-        else:
-            idx = a.astype(np.int64)
-            r, g, b = full[idx, 0], full[idx, 1], full[idx, 2]
-            al = alpha[idx]
+        idx = a.astype(np.int64)
+        r, g, b = full[idx, 0], full[idx, 1], full[idx, 2]
+        al = alpha[idx]
         if mode in ("L", "RGB") and t is not None:
             if isinstance(t, bytes):
                 warnings.warn("Palette images with Transparency expressed in bytes should be "
@@ -1206,8 +1130,6 @@ class Image:
             im = self.resize(final_size, resample, box=None, reducing_gap=reducing_gap)
             self._pil_a = im._pil_a
             self._pil_size = final_size
-            # (new pixels: no longer the file's, so not known to have the indices of another copy read from it)
-            self._pil_token = im._pil_token
         self.readonly = 0
 
     # -- bands
@@ -1279,7 +1201,6 @@ class Image:
     def _pil_png_bytes(self, params):
         a = self._pil_pixels()
         self._pil_need_mode("save", ("1", "L", "LA", "RGB", "RGBA", "P", "I;16"))
-        self._pil_need_indices("save")
         transparency = params.get("transparency", self.info.get("transparency"))
         if transparency is not None and self._pil_mode in ("LA", "RGBA") and params.get("transparency") is not None:
             raise OSError("cannot use transparency for this mode")
@@ -1295,10 +1216,6 @@ class Image:
 
     def _repr_png_(self):
         try:
-            if self._pil_mode == "P" and self._pil_ambig:
-                # (its colors, which is what a viewer shows of Pillow's P file)
-                im = self._pil_from_palette("RGBA", dict(self.info))
-                return _pil_png.encode("RGBA", im._pil_a, compress_level=1, icc=self.info.get("icc_profile"))
             return self._pil_png_bytes({"compress_level": 1})
         except Exception:
             return None
@@ -1470,7 +1387,6 @@ def merge(mode, bands):
         raise _pil_unsupported_mode("Image.merge", mode)
     if _pil_nbands[first.mode] != 1:
         raise ValueError("image has wrong mode")
-    first._pil_need_indices("merge")
     a0 = arrs[0]
     if first.mode == "I;16":
         # (ImagingMerge reads the band's rows as bytes: each row's first `width` bytes of I;16's little-endian
@@ -1542,45 +1458,9 @@ def _pil_open_png(data, filename):
     im.filename = filename
     if mode == "P":
         pal = chunks["palette"] or b""
-        pal = pal[:(len(pal) // 3) * 3]
-        n = len(pal) // 3
-        trns = chunks["trns"] or b""
-        lut = {}
-        dup = set()
-        for i in range(n):
-            key = (pal[3 * i], pal[3 * i + 1], pal[3 * i + 2], trns[i] if i < len(trns) else 255)
-            if key in lut:
-                dup.add(key)
-            else:
-                lut[key] = i
-        flat = a.reshape((-1, 4)).astype(np.int64)
-        codes = ((flat[:, 0] << 24) | (flat[:, 1] << 16) | (flat[:, 2] << 8) | flat[:, 3])
-        uniq = np.unique(codes).tolist()
-        ambig = False
-        table_k = []
-        table_v = []
-        for c in uniq:
-            key = ((c >> 24) & 255, (c >> 16) & 255, (c >> 8) & 255, c & 255)
-            if key in dup or key not in lut:
-                ambig = True
-                break
-            table_k.append(c)
-            table_v.append(lut[key])
-        im._pil_pal = pal
+        im._pil_pal = pal[:(len(pal) // 3) * 3]
         del im.palette
-        if ambig:
-            im._pil_ambig = True
-            im._pil_a = a
-            im._pil_pad = (pal[0], pal[1], pal[2], trns[0] if trns else 255) if n else (0, 0, 0, 255)
-            im._pil_alpha0 = [trns[i] if i < len(trns) else 255 for i in range(n)]
-            im._pil_token = hashlib.sha256(data).hexdigest()
-        else:
-            keys = np.array(table_k, dtype=np.int64)
-            vals = np.array(table_v, dtype=np.uint8)
-            pos = np.searchsorted(keys, codes)
-            im._pil_a = vals[pos].reshape((h, w))
-    else:
-        im._pil_a = a
+    im._pil_a = a
     return im
 
 

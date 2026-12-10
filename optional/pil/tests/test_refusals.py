@@ -56,11 +56,6 @@ refuse("frombytes rawmode", lambda: Image.frombytes("RGB", (1, 1), b"abc", "raw"
 p = Image.open("data/p4.png")
 refuse("P palette", lambda: p.palette)
 refuse("P putpixel rgb", lambda: p.putpixel((0, 0), (1, 2, 3)))
-d = Image.open("data/p_dup.png")
-refuse("P dup getpixel", lambda: d.getpixel((0, 0)))
-refuse("P dup asarray", lambda: np.asarray(d))
-refuse("P dup save", lambda: d.save(io.BytesIO(), "PNG"))
-print("P dup convert", np.asarray(d.convert("RGB")).tolist())
 for name in ["ImageDraw", "ImageOps", "ImageFilter", "ImageFont", "ImageEnhance"]:
     refuse("PIL." + name, lambda: getattr(PIL, name))
 refuse("from PIL import ImageDraw", lambda: exec_import("ImageDraw"))
@@ -73,16 +68,9 @@ case("im.nosuch", lambda: getattr(rgb, "nosuch"))
 print("display", rgb._repr_png_()[:8], Image.open("data/p_dup.png")._repr_png_()[:8])
 
 # a PNG larger than Sagebrush's decoder reads
-from _imgs import png, chunk
+from _imgs import png
 refuse("open 16385 x 1", lambda: Image.open(io.BytesIO(png(16385, 1, 8, 0, b"\0" + b"\5" * 16385))))
 refuse("open 1 x 16385", lambda: Image.open(io.BytesIO(png(1, 16385, 8, 0, b"\0\5" * 16385))))
-# a P image whose palette repeats a color: alpha that differs between the repeats, equality of other images
-b = png(2, 1, 8, 3, b"\0\0\1", plte=b"\1\2\3\1\2\3", extra=chunk(b"tRNS", b"\x09\x09"))
-dd = Image.open(io.BytesIO(b))
-dd.info["transparency"] = 0
-refuse("P dup transparency 0", lambda: dd.convert("RGBA"))
-dd = Image.open(io.BytesIO(b))
-refuse("P dup eq transposed", lambda: dd.copy() == dd.transpose(Image.Transpose.FLIP_LEFT_RIGHT))
 # formats Pillow reads by their contents
 tga = bytes([0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 8, 0x20]) + b"\1\2"
 sgi = (474).to_bytes(2, "big") + bytes([0, 1, 0, 1, 0, 2, 0, 1, 0, 1]) + b"\0" * 500 + b"\1\2"
@@ -90,11 +78,3 @@ pcx = bytes([10, 5, 1, 8, 0, 0, 0, 0, 1, 0, 0, 0]) + b"\0" * 53 + bytes([1, 2, 0
 for name, data in [("PPM", b"P5 2 1 255\n\1\2"), ("PGM text", b"P2 2 1 255\n1 2\n"), ("SGI", sgi), ("PCX", pcx),
                    ("TGA", tga), ("WEBP", b"RIFF\x24\0\0\0WEBPVP8 " + b"\0" * 24)]:
     refuse("open " + name, lambda: Image.open(io.BytesIO(data)))
-# a P image whose palette repeats a color, made smaller two ways: its indices may differ though its colors
-# don't (Pillow: False here), so equality refuses rather than answer True
-dup4 = png(4, 1, 8, 3, b"\0\0\1\0\1", extra=chunk(b"PLTE", b"\x0a\x14\x1e" * 2))
-t1, t2 = Image.open(io.BytesIO(dup4)), Image.open(io.BytesIO(dup4))
-t1.thumbnail((1, 1), Image.Resampling.NEAREST)
-t2.thumbnail((2, 1), Image.Resampling.NEAREST)
-t2.thumbnail((1, 1), Image.Resampling.NEAREST)
-refuse("p_dup thumbnail eq", lambda: t1 == t2)
