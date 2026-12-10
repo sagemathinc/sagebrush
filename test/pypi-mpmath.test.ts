@@ -94,6 +94,15 @@ test("mpmath's documented divergences from 1.3.0: eig and svd's correctly rounde
   ].join("\n"));
 });
 
+// The correctly rounded trig ruling (Sagebrush's math.sin/cos are correctly rounded, kept over glibc's by
+// @sagebrush's ruling; crmath.ts): fp.diff's contour quadrature sums those values, so its last bits differ from
+// CPython's glibc-based ones (B1423's fourth finding). Pinned so that a change to the trig kernels shows here.
+test("mpmath fp.diff by contour quadrature uses the correctly rounded trig ruling's sin and cos", () => {
+  const code = "from mpmath import fp\nprint(fp.diff(fp.exp, 0, method='quad'))";
+  const out = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8" });
+  assert.equal(out, "(0.9999999999999989+9.52839817187792e-17j)\n");
+});
+
 // pypi-tests/mpmath is the pinned listing of upstream's suite, but its per-PR gate is bench/mpmath/compare.py (CI's
 // numeric group; SOURCE.json's "gate"; @sagebrush's ruling, Nov 9). So that the two can't drift apart: CI must
 // still run compare.py over the same mpmath release, compare.py must still run every test_*.py of mpmath's own
