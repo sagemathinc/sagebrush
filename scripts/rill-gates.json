@@ -1157,6 +1157,14 @@
   "builtin:suppressPackageStartupMessages": {
    "decision": "internal",
    "why": "evaluates its expr, read unevaluated, with what attaching a package writes dropped: no host effect"
+  },
+  "builtin:identical": {
+   "decision": "internal",
+   "why": "compares two R values structurally: no host effect"
+  },
+  "builtin:stopifnot": {
+   "decision": "internal",
+   "why": "evaluates its arguments in the caller's frame and raises an R error for the first that isn't all TRUE: no host effect"
   }
  }
 }

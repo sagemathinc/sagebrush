@@ -29,6 +29,69 @@ function py(src: string, cwd = ROOT) {
   return JSON.parse(r.stdout.trim().split("\n").pop()!);
 }
 
+// checks.py and try (rill-tests/checks/test_1.R holds what R prints): what Rill refuses rather than answer
+// differently, refused before anything runs; and try-error's condition call, which R code can't read in Rill yet
+test("stopifnot, identical and try: refusals before effects, and try's condition call", () => {
+  for (const [source, what] of [
+    ["identical(function(x) x, function(x) x)", "two different functions"],
+    ['identical(1, 1, num.eq = {cat("effect"); TRUE})', "identical\\(num.eq =\\)"],
+    ['identical(1, {cat("effect"); 1}, 2)', "identical\\(num.eq =\\)"],
+    ["g <- stopifnot; f <- function() g(FALSE); f()", "called by another name"],
+    ["safe <- function(...) try(...); safe(1 + 1)", "try\\(\\.\\.\\.\\)"],
+    ["stopifnot(TRUE, )", "empty argument"],
+  ] as const) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.equal(result.stdout, "", source);
+    assert.match(result.stderr, new RegExp("doesn't support .*" + what), source);
+  }
+  const got = py(`
+import json
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.fmt import deparse_call_line
+from _rill.values import NULL
+out = []
+s = Session(out.append, out.append)
+r = {}
+for name, src in (("builtin", 'try(sqrt("a"), TRUE)'), ("closure", 'f <- function() stop("in f"); try(f(), TRUE)'),
+                  ("stop", 'try(stop("boom"), TRUE)'), ("return", "try(return(2), TRUE)")):
+    v = None
+    for e in parse(src):
+        v = s.evaluate(e)
+    cond = v.attrs["condition"]
+    call = cond.data[1]
+    r[name] = [list(v.attrs["class"].data), list(cond.attrs["class"].data), cond.data[0].data[0],
+               "NULL" if call is NULL else deparse_call_line(call)]
+# (identical() compares a long list's elements as it reaches them, never collecting its pairs first: two lists
+# differing in their first element are told apart after reading one element of each, under a 64 KiB allowance,
+# with no reservation left open)
+from _rill import checks, mem
+from _rill.values import RList, RVector
+class Counted(list):
+    reads = 0
+    def __iter__(self):
+        for e in list.__iter__(self):
+            Counted.reads += 1
+            yield e
+one, two = RVector("integer", [1]), RVector("integer", [2])
+saved = mem._allowance
+mem._allowance = lambda: (65536, None)
+try:
+    r["wide"] = [checks.same(RList(Counted([two] + [one] * 99999)), RList(Counted([one] * 100000))), Counted.reads,
+                 checks.same(RList([one] * 100000), RList([one] * 100000)), mem.open_bytes()]
+finally:
+    mem._allowance = saved
+print(json.dumps(r))
+`);
+  assert.deepEqual(got.wide, [false, 2, true, 0]);
+  assert.deepEqual(got.builtin, [["try-error"], ["simpleError", "error", "condition"],
+                                 "non-numeric argument to mathematical function", 'sqrt("a")']);
+  assert.deepEqual(got.closure[3], "f()");
+  assert.deepEqual(got.stop[3], "doTryCatch(return(expr), name, parentenv, handler)");
+  assert.deepEqual(got.return[3], "doTryCatch(return(expr), name, parentenv, handler)");
+});
+
 test("closure and data-environment combinations refuse before using the wrong scope", () => {
   for (const source of [
     "f <- function() with(list(x=2L),x); f()",

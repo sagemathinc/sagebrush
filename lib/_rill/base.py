@@ -1621,6 +1621,8 @@ def _lazy(module, name):
             from .equal import ENTRIES
         elif module == "workspace":
             from .workspace import ENTRIES
+        elif module == "checks":
+            from .checks import ENTRIES
         elif module == "lm":
             from .lm import ENTRIES
         elif module == "library":
@@ -1757,6 +1759,12 @@ isFALSE_ = _lazy("equal", "isFALSE")
 all_equal_ = _lazy("equal", "all.equal")
 ls_ = _lazy("workspace", "ls")
 rm_ = _lazy("workspace", "rm")
+identical_ = _lazy("checks", "identical")
+stopifnot_ = _lazy("checks", "stopifnot")
+# (stopifnot reads each argument unevaluated, as R deparses it in its message; identical refuses an argument it
+# doesn't take before evaluating any, then evaluates x and y in that order, as R forces them)
+stopifnot_.unevaluated = True
+identical_.unevaluated = True
 exists_ = _lazy("workspace", "exists")
 
 
@@ -1957,6 +1965,9 @@ FORMALS["isFALSE"] = Closure("x", required=("x",))
 FORMALS["all.equal"] = Closure("target", "current", DOTS, required=("target",))
 FORMALS["ls"] = Closure("name", "pos", "envir", "all.names", "pattern", "sorted")
 FORMALS["rm"] = Closure(DOTS, "list", "pos", "envir", "inherits")
+FORMALS["identical"] = Closure("x", "y", "num.eq", "single.NA", "attrib.as.set", "ignore.bytecode",
+                               "ignore.environment", "ignore.srcref", "extptr.as.ref")
+FORMALS["stopifnot"] = Closure(DOTS, "exprs", "exprObject", "local")
 FORMALS["exists"] = Closure("x", "where", "envir", "frame", "mode", "inherits", required=("x",))
 FORMALS["Im"] = Primitive("z")
 for _f in ("is.numeric", "is.character", "is.logical", "is.integer", "is.double", "is.complex", "is.null", "is.na",
@@ -2005,6 +2016,8 @@ BUILTINS["all.equal"] = all_equal_
 BUILTINS["ls"] = ls_
 BUILTINS["rm"] = rm_
 BUILTINS["exists"] = exists_
+BUILTINS["identical"] = identical_
+BUILTINS["stopifnot"] = stopifnot_
 # (R's packages: one registry, packages.py; library() and require() read their package unevaluated)
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
@@ -2277,6 +2290,7 @@ TABLE_BUILTINS = frozenset((
     "pexp", "pf", "pnorm", "ppois", "print", "printCoefmat", "prod", "pt", "punif", "qbinom", "qf", "qpois", "qt",
     "rep_len", "seq", "seq_along", "seq_len", "startsWith", "substr", "substring", "sum", "table", "terms",
     "tolower", "toupper", "trimws", "typeof", "unique", "unlist", "which", "which.max", "which.min", "%in%", "$",
+    "identical", "stopifnot",
     # (the mathematical functions: a table's counts, its dim, dimnames and class kept, mathfn.py)
     "sqrt", "exp", "expm1", "log", "log10", "log2", "log1p", "floor", "ceiling", "trunc", "round", "signif"))
 
@@ -2287,7 +2301,7 @@ ARRAY_BUILTINS = frozenset((
     "min", "max", "mean", "is.numeric", "is.integer", "is.double", "is.character", "is.logical", "array", "names",
     "==", "!=", "<", ">", "<=", ">=", "!", "nrow", "ncol", "any", "all", "as.numeric", "as.double", "as.integer",
     "as.logical", "as.character", "which.max", "which.min", "seq_along", "isTRUE", "isFALSE", "paste", "invisible",
-    "toupper", "order", "median", "names<-", "rev", "as.vector"))
+    "toupper", "order", "median", "names<-", "rev", "as.vector", "identical", "stopifnot"))
 
 METHODS = {"seq": ("seq", "seq.default"), "str": ("str", "str.default"), "mean": ("mean", "mean.default"),
            "diff": ("diff", "diff.default"), "cut": ("cut", "cut.default"),
