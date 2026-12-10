@@ -33,6 +33,53 @@ def _nonneg_dim(n):
     return n
 
 
+# (dtypes that numpy.dtype here does not build yet, by the name NumPy gives them in randint's refusal)
+_RANDINT_UNBUILT = (("clongdouble", "complex256"), ("longdouble", "float128"), ("float16", "float16"))
+# (integer type codes that numpy.dtype here does not read yet, by their type on a 64-bit Linux, as NumPy's)
+_RANDINT_CODES = {"b": "int8", "h": "int16", "H": "uint16", "i": "int32", "I": "uint32", "L": "uint64",
+                  "Q": "uint64", "p": "int64", "P": "uint64"}
+
+
+def _randint_dtype(dtype):
+    # (randint's dtype, as NumPy reads it: a non-native byte order is taken as native with a DeprecationWarning
+    # (a one-byte type has none), and anything but a bool or integer type is refused with a TypeError)
+    order = dtype[:1] if isinstance(dtype, str) and len(dtype) > 1 and dtype[:1] in "<>=|" else ""
+    try:
+        code = dtype[1:] if order else dtype
+        dt = _np.dtype(_RANDINT_CODES.get(code, code) if isinstance(code, str) else code)
+    except NotImplementedError as e:
+        for key, name in _RANDINT_UNBUILT:
+            if key in str(e):
+                raise TypeError("Unsupported dtype dtype('%s') for randint" % name) from None
+        raise
+    if order == ">" and dt.itemsize > 1:
+        _warnings.warn("Providing a dtype with a non-native byteorder is not supported. If you require "
+                       "platform-independent byteorder, call byteswap when required.\nIn future version, providing "
+                       "byteorder will raise a ValueError", DeprecationWarning, stacklevel=3)
+    if dt.kind not in "biu":
+        raise TypeError("Unsupported dtype %r for randint" % dt)
+    return dt
+
+
+def _empty_shape(size):
+    # (the shape of a legacy integer draw that is empty, else None: as NumPy's legacy randint, the product of the
+    # size's entries is compared with 0 before the bounds are checked, so a size of -1 or an object with only
+    # __index__ still meets the bounds' error, and a sequence such as an array or a range is a shape)
+    if size is None:
+        return None
+    if isinstance(size, (tuple, list, range, memoryview)) or (isinstance(size, _np.ndarray) and size.ndim == 1):
+        dims = size.tolist() if isinstance(size, (_np.ndarray, memoryview)) else list(size)
+        p = 1.0
+        if dims:
+            p = dims[0]
+            for d in dims[1:]:
+                p = p * d
+        return _size(dims) if p == 0 else None
+    if isinstance(size, _np.ndarray) and size.ndim > 1:
+        return None
+    return _size(size) if size == 0 else None
+
+
 def _size(size):
     if size is None:
         return None
@@ -206,18 +253,16 @@ class RandomState:
         # (Python ints for the bounds and a non-negative size, the default dtype: the draw at once, as below)
         if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0:
             return _r.bounded(self._g, low, high - 1, [size], False)
-        dt = _np.dtype(dtype)
-        if dt.kind not in "biu":
-            raise TypeError("Unsupported dtype %r for randint" % dt)
+        dt = _randint_dtype(dtype)
         if high is None:
             low, high = 0, low
         # (an empty draw is an empty array of the dtype whatever the bounds, and draws nothing, as NumPy's)
-        shape = _size(size)
-        if shape is not None and 0 in shape:
+        shape = _empty_shape(size)
+        if shape is not None:
             return _np.zeros(tuple(shape), dt)
         if high <= low:
             raise ValueError("low >= high")
-        r = _r.bounded(self._g, int(low), int(high) - 1, shape, False)
+        r = _r.bounded(self._g, int(low), int(high) - 1, _size(size), False)
         if isinstance(r, _np.ndarray):
             return r if dt == _np.int64 else r.astype(dt)
         return int(r)
@@ -225,7 +270,8 @@ class RandomState:
     def random_integers(self, low, high=None, size=None):
         if high is None:
             low, high = 1, low
-        return self.randint(low, high + 1, size)
+        # (high is read as one integer, as NumPy's: an array is refused, a float truncated)
+        return self.randint(low, int(high) + 1, size)
 
     def shuffle(self, x):
         n = len(x)
