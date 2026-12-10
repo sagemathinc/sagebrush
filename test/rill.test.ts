@@ -882,9 +882,13 @@ def spy(self):
     return r
 mem.Reservation.__enter__ = spy
 out = {}
+loaded = []
 for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 'r <- d[rep(1L, 8192)]',
              'r <- d[, rep(1L, 3), drop = TRUE]', 'r <- d[, rep(1L, 3)]', 'r <- d[1, rep(1L, 3), drop = TRUE]']:
     reserved[0] = 0
+    # (no module may be first imported inside the measured window: its import is memory no reservation counts,
+    # and whether it happens there depends on what ran before, #4231's track/r report)
+    before = set(sys.modules)
     tracemalloc.start()
     try:
         s.evaluate(parse(code)[0])
@@ -895,6 +899,8 @@ for code in ['r <- d[, rep(1L, 8192), drop = TRUE]', 'r <- d[, rep(1L, 8192)]', 
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     out[code].append(peak <= max(reserved[0], 1 << 16))
+    loaded += sorted(set(sys.modules) - before)
+out["loaded"] = loaded
 print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
@@ -906,6 +912,7 @@ print(json.dumps(out))
   assert.deepEqual(got["r <- d[, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2502, 2502], false, true]);
   assert.deepEqual(got["r <- d[, rep(1L, 3)]"], ["admitted", [2500, 2502, 2502], false, true]);
   assert.deepEqual(got["r <- d[1, rep(1L, 3), drop = TRUE]"], ["admitted", [2500, 2500, 2500], true, true]);
+  assert.deepEqual(got.loaded, [], "modules first imported inside a measured window");
 });
 
 // (review of rank: inputs well below the fixed cap are admitted, #3223's ruling) one long string among 882,999 NAs,
