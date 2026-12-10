@@ -45,3 +45,32 @@ with np.errstate(all="ignore"):
 r = np.average(a, axis=1, returned=True)[1]
 r[0] = 7.0
 print("after write", repr(r))
+
+# returned's truth is taken once, after the average and its validation: a value whose truth changes between checks
+# still gives the type the first check selected, and the check's own error comes after a refused weight sum or axis
+calls = [0]
+
+
+class Truth:
+    def __init__(self, answers):
+        self.answers = iter(answers)
+
+    def __bool__(self):
+        calls[0] += 1
+        return next(self.answers)
+
+
+class BadTruth:
+    def __bool__(self):
+        raise RuntimeError("no truth")
+
+
+for answers in [(False, True), (True, False)]:
+    for kw in [dict(axis=()), dict(axis=0), dict(), dict(weights=[1.0, 2.0]), dict(axis=0, weights=[1.0, 2.0])]:
+        calls[0] = 0
+        print("truth", answers, kw, "->", repr(np.average([1.0, 3.0], returned=Truth(answers), **kw)), "checks", calls[0])
+for kw in [dict(), dict(weights=[1.0, -1.0]), dict(axis=5)]:
+    try:
+        print("bad truth", kw, "->", repr(np.average([1.0, 3.0], returned=BadTruth(), **kw)))
+    except Exception as e:
+        print("bad truth", kw, type(e).__name__, str(e))

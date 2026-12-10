@@ -3428,10 +3428,12 @@ def average(a, axis=None, weights=None, returned=False, *, keepdims=False):
         if any(scl == 0.0):
             raise ZeroDivisionError("Weights sum to zero, can't be normalized")
         avg = sum(a.astype(rd) * w, axis, keepdims=keepdims) / scl
-    if returned and scl.shape != avg.shape:
-        # (as NumPy: the sum of weights broadcast to the average's shape, a writable copy)
-        scl = broadcast_to(scl, avg.shape).copy()
-    return (avg, scl) if returned else avg
+    if returned:
+        # (as NumPy: returned's truth taken once; the sum of weights broadcast to the average's shape, a writable copy)
+        if scl.shape != avg.shape:
+            scl = broadcast_to(scl, avg.shape).copy()
+        return avg, scl
+    return avg
 
 
 def cov(m, y=None, rowvar=True, bias=False, ddof=None):
