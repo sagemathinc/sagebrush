@@ -26,3 +26,54 @@ cb = fig.colorbar(cs)
 print(cb.ax.get_yscale(), [float(v) for v in cb.ax.get_ylim()])`]);
   assert.equal(out, "[[71, 45, 123], [44, 114, 142], [40, 174, 128], [173, 220, 48]]\nlog [0.1, 1000.0]\n");
 });
+
+const expectedNorm = "round [0.0, 2.0, 4.0] [0.0, 4.0]  []\nnorm linear [0.0, 1.0, 3.0] [0.0, 3.0] [(68, 57, 131, 255), (53, 183, 121, 255)] []\nnorm log [1.0, 10.0, 100.0] [1.0, 100.0] [(45, 113, 142, 255), (168, 219, 52, 255)] []\nboundary [0.0, 1.0, 2.0, 3.0] [0.0, 3.0] [(255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)] []\nlog neg levels [-1.0, 1.0, 100.0] [1.0, 100.0] [(0, 0, 0, 0), (33, 145, 140, 255)] []\nlog zero level [0.0, 1.0, 100.0] [1.0, 100.0] [(0, 0, 0, 0), (33, 145, 140, 255)] []\nlog masked [10.0, 100.0, 1000.0] [10.0, 1000.0] [(59, 82, 139, 255), (94, 201, 98, 255)] ['Log scale: values of z <= 0 have been masked']\nlog masked levels [1.0, 10.0, 100.0] [1.0, 100.0] [(59, 82, 139, 255), (94, 201, 98, 255)] ['Log scale: values of z <= 0 have been masked']\nlog vmin obj [0.1, 1.0, 10.0, 100.0, 1000.0] [1.0, 100.0] [(68, 1, 84, 255), (59, 82, 139, 255), (94, 201, 98, 255), (253, 231, 37, 255)] []\nlog vmin kw [0.1, 1.0, 10.0, 100.0, 1000.0] [1.0, 100.0] [(68, 1, 84, 255), (59, 82, 139, 255), (94, 201, 98, 255), (253, 231, 37, 255)] []\nlog huge [1e+303, 1e+304, 1e+305, 1e+306, 1e+307, 1e+308, inf] [1e+303, 1e+308]  []\nlog extend [1.0, 10.0, 100.0] [1.0, 100.0] [(68, 1, 84, 255), (59, 82, 139, 255), (94, 201, 98, 255), (253, 231, 37, 255)] []\nlin extend [0.25, 0.5, 0.75] [0.25, 0.75] [(68, 1, 84, 255), (59, 82, 139, 255), (94, 201, 98, 255), (253, 231, 37, 255)] []\nall nan [-1e-13, -7.500000000000001e-14, -5e-14, -2.4999999999999994e-14, 0.0, 2.4999999999999994e-14, 5.0000000000000014e-14, 7.500000000000001e-14, 1e-13] [-1e-13, 1e-13]  []\nnan level !! ValueError lower_level and upper_level cannot be NaN\nclip False\ncolors+log colorbar False\nlevels=300 257\n";
+
+test("contourf with a norm as Matplotlib's: names, BoundaryNorm, LogNorm limits, masking and extension colors (test/mpl_contour_norm_cases.py)", () => {
+  assert.equal(run([TEST + "mpl_contour_norm_cases.py"]), expectedNorm);
+});
+
+test("contourf's picture: more than 256 colors a valid PNG; masked and invalid corners left out, the rest drawn; a level's value in the band below", () => {
+  // (Matplotlib 3.11.1's Agg pixels at data points (0.25, 0.25), (0.9, 0.9), (0.5, 0.9): a LogNorm's masked corner
+  // white (nothing), the valid triangle (59, 82, 139); an inf corner left out, (94, 201, 98) beyond it; a NaN corner
+  // likewise, (132, 212, 75) and (63, 188, 115); constant 1 between levels [0, 1, 2] red, the band below)
+  const out = run(["-c", `import matplotlib.pyplot as plt, re, base64, zlib, struct, warnings
+from matplotlib.colors import LogNorm
+warnings.simplefilter("ignore")
+def picture(fig):
+    png = base64.b64decode(re.search(r'data:image/png;base64,([^"]*)', fig._svg()).group(1))
+    w, h, depth, kind = struct.unpack(">IIBB", png[16:26])
+    i, idat, plte, trns = 8, b"", b"", b""
+    while i < len(png):
+        n, t = struct.unpack(">I", png[i:i + 4])[0], png[i + 4:i + 8]
+        body = png[i + 8:i + 8 + n]
+        idat += body if t == b"IDAT" else b""
+        plte, trns = (body, trns) if t == b"PLTE" else (plte, body) if t == b"tRNS" else (plte, trns)
+        i += 12 + n
+    raw, bpp = zlib.decompress(idat), (1 if kind == 3 else 4)
+    def at(x, y):
+        c, r = round(x * (w - 1)), round((1 - y) * (h - 1))
+        px = raw[r * (w * bpp + 1) + 1 + c * bpp:r * (w * bpp + 1) + 1 + (c + 1) * bpp]
+        if kind == 3:
+            k = px[0]
+            return tuple(plte[3 * k:3 * k + 3]) + (trns[k] if k < len(trns) else 255,)
+        return tuple(px)
+    return kind, len(plte) // 3, at
+fig, ax = plt.subplots()
+cs = ax.contourf([[0, 384], [0, 384]], levels=300)
+kind, n, at = picture(fig)
+print(len(cs.levels), kind, n <= 256)
+inf, nan = float("inf"), float("nan")
+for z, kw in (([[-1, 100], [100, 100]], dict(norm=LogNorm())), ([[inf, 1], [2, 3]], dict(levels=[1, 2, 3])),
+              ([[nan, 1], [2, 3]], {}), ([[1, 1], [1, 1]], dict(levels=[0, 1, 2], colors=["#ff0000", "#0000ff"]))):
+    fig, ax = plt.subplots()
+    ax.contourf(z, **kw)
+    at = picture(fig)[2]
+    print([at(x, y) for x, y in ((0.25, 0.25), (0.9, 0.9), (0.5, 0.9))])
+    plt.close(fig)`]);
+  assert.equal(out, "257 6 True\n" +
+    "[(0, 0, 0, 0), (59, 82, 139, 255), (59, 82, 139, 255)]\n" +
+    "[(0, 0, 0, 0), (94, 201, 98, 255), (94, 201, 98, 255)]\n" +
+    "[(0, 0, 0, 0), (132, 212, 75, 255), (63, 188, 115, 255)]\n" +
+    "[(255, 0, 0, 255), (255, 0, 0, 255), (255, 0, 0, 255)]\n");
+});

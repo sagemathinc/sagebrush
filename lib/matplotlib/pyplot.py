@@ -3447,26 +3447,62 @@ class Axes:
         Z = np.asarray(Z, dtype=float)
         ny, nx = Z.shape
         norm, locator = kw.pop("norm", None), kw.pop("locator", None)
-        from matplotlib.colors import LogNorm
+        from matplotlib.colors import LogNorm, Normalize
+        # (log levels and layers for a LogNorm given, as matplotlib's isinstance test; a 'log' scale name's norm made
+        # here is not one there)
         logscale = isinstance(norm, LogNorm)
+        if isinstance(norm, str):
+            norm = _norm_for(norm, None, None)  # (a scale's name: its norm, as matplotlib's)
+        if norm is None and (vmin is not None or vmax is not None):
+            norm = Normalize()
+        if norm is not None:
+            # (vmin and vmax set on the norm, given or made, as matplotlib's ContourSet does)
+            if vmin is not None:
+                norm.vmin = vmin
+            if vmax is not None:
+                norm.vmax = vmax
+        finite = Z[np.isfinite(Z)]
+        if logscale and finite.size and float(finite.min()) <= 0:
+            # (matplotlib masks them, warning, whether the levels are given or not; nothing drawn there)
+            import warnings
+            warnings.warn("Log scale: values of z <= 0 have been masked", UserWarning, stacklevel=2)
         levels = _contour_levels(Z, levels, locator, logscale, extend, Zin.dtype == bool)
         L = [float(v) for v in levels]
-        cs = ContourSet(L, cmap, colors, extend, alpha, norm=norm)
+        if any(math.isnan(v) for v in L):
+            raise ValueError("lower_level and upper_level cannot be NaN")
+        # (colors given: matplotlib's NoNorm, the norm not kept, nor its log colorbar)
+        cs = ContourSet(L, cmap, colors, extend, alpha, norm=None if colors is not None else norm, log=logscale)
         cs.levels = levels
         x0, x1 = (float(np.min(X)), float(np.max(X))) if X is not None else (0.0, float(nx - 1))
         y0, y1 = (float(np.min(Y)), float(np.max(Y))) if Y is not None else (0.0, float(ny - 1))
+        # (an infinite value invalid, as a NaN, as matplotlib's masked_invalid; under a log norm the values at or
+        # below 0 masked too, before the bands are found: no band drawn around them)
+        valid = np.isfinite(Z)
+        if logscale:
+            valid &= ~(Z <= 0)
+        Z = np.where(valid, Z, np.nan)
         Zs = _fine(Z, X, Y, x0, x1, y0, y1)
         if Zs is None:
             # (a grid that is not rectangular: at most about 640 x 512 of its own samples)
             sx, sy = max(1, -(-nx // 640)), max(1, -(-ny // 512))
             Zs = Z[::sy, ::sx]
-        idx = np.digitize(Zs, np.array(L))
-        # the top level belongs to the top band, as in matplotlib
-        idx[Zs == L[-1]] = len(L) - 1
-        # (NaN: no band, transparent)
+        # (each band lower < z <= upper, as matplotlib's filled contours; the data's minimum, at the first level, in
+        # the first band)
+        idx = np.digitize(Zs, np.array(L), right=True)
+        if finite.size and float(finite.min()) == L[0]:
+            idx[Zs == L[0]] = 1
+        # (NaN: no band, transparent; under a log norm a value at or below 0 too, as matplotlib masks it)
         idx[np.isnan(Zs)] = len(cs._lut)
-        # (a palette picture: one byte, the band, per sample; its first row is y1's)
-        self._add(Image(_png_url(idx.astype(np.uint8)[::-1], cs._lut + [(0, 0, 0, 0)]), x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
+        if logscale:
+            idx[~np.isnan(Zs) & (Zs <= 0)] = len(cs._lut)
+        palette = cs._lut + [(0, 0, 0, 0)]
+        if len(palette) <= 256:
+            # (a palette picture: one byte, the band, per sample; its first row is y1's)
+            url = _png_url(idx.astype(np.uint8)[::-1], palette)
+        else:
+            # (more colors than a palette holds: each sample's color)
+            url = _png_url(np.array(palette, dtype=np.uint8)[idx[::-1]])
+        self._add(Image(url, x0, x1, y0, y1, first_row_y=y1, first_col_x=x0,
                         pixelated=True, what="filled contours, %d levels from %s to %s" % (len(L), _short(L[0]), _short(L[-1]))))
         self._opts.setdefault("xmin", x0)
         self._opts.setdefault("xmax", x1)
@@ -5746,7 +5782,24 @@ def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360):
     ty = (fy - i0).reshape((H, 1))
     I0 = np.tile(i0.reshape((H, 1)), (1, W))
     J0 = np.tile(j0.reshape((1, W)), (H, 1))
-    return (Z[I0, J0] * (1 - tx) + Z[I0, J0 + 1] * tx) * (1 - ty) + (Z[I0 + 1, J0] * (1 - tx) + Z[I0 + 1, J0 + 1] * tx) * ty
+    a, b, c, d = Z[I0, J0], Z[I0, J0 + 1], Z[I0 + 1, J0], Z[I0 + 1, J0 + 1]
+    out = (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty
+    na, nb, nc, nd = np.isnan(a), np.isnan(b), np.isnan(c), np.isnan(d)
+    one = (na.astype(int) + nb + nc + nd) == 1
+    if bool(one.any()):
+        # (a cell with one invalid corner: the triangle of the other three drawn, as matplotlib's corner_mask,
+        # linear across it; the invalid corner's half not drawn)
+        tx, ty = np.broadcast_to(tx, out.shape), np.broadcast_to(ty, out.shape)
+        nan = np.full(out.shape, np.nan)
+        with np.errstate(invalid="ignore"):
+            for miss, inside, plane in (
+                    (na, tx + ty >= 1, d + (1 - ty) * (b - d) + (1 - tx) * (c - d)),
+                    (nb, ty >= tx, a + ty * (c - a) + tx * (d - c)),
+                    (nc, tx >= ty, a + tx * (b - a) + ty * (d - b)),
+                    (nd, tx + ty <= 1, a + tx * (b - a) + ty * (c - a))):
+                m = one & miss
+                out = np.where(m, np.where(inside, plane, nan), out)
+    return out
 
 
 def _maxn_ticks(vmin, vmax, nbins, min_n_ticks):
@@ -5763,7 +5816,11 @@ def _maxn_ticks(vmin, vmax, nbins, min_n_ticks):
     base = np.array([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10])
     steps = np.concatenate([0.1 * base[:-1], base, [10 * base[1]]]) * scale
     raw = (_vmax - _vmin) / nbins
-    large = np.nonzero(steps >= raw)[0]
+    large = steps >= raw
+    if rcParams.get("axes.autolimit_mode") == "round_numbers":
+        # (a step whose nbins intervals from the floored start reach the end, as matplotlib's)
+        large = large & ((_vmin // steps) * steps + steps * nbins >= _vmax)
+    large = np.nonzero(large)[0]
     istep = int(large[0]) if len(large) else len(steps) - 1
 
     def closeto(ms, edge, step):
@@ -5821,15 +5878,15 @@ def _contour_levels(Z, levels, locator, logscale, extend, is_bool, filled=True):
     """matplotlib's ContourSet levels (_process_contour_level_args and _autolev): those given, as floats, or a
     count's (7 by default) from its locator (MaxNLocator(N + 1, min_n_ticks=1), LogLocator(numticks=N) for a log
     norm, or the one given) over the data's finite range, trimmed to it (one fewer each side extended)"""
-    import numpy as np, numbers, warnings
+    import numpy as np, numbers
     if levels is None and is_bool:
         levels = [0, .5, 1] if filled else [.5]
     if levels is None or isinstance(levels, numbers.Integral):
         finite = Z[np.isfinite(Z)]
-        zmin, zmax = (float(finite.min()), float(finite.max())) if finite.size else (0.0, 1.0)
+        # (no finite value: NaN bounds, as matplotlib's fully masked array gives; its locator widens them)
+        zmin, zmax = (float(finite.min()), float(finite.max())) if finite.size else (math.nan, math.nan)
         if logscale and zmin <= 0:
-            warnings.warn("Log scale: values of z <= 0 have been masked", UserWarning, stacklevel=4)
-            pos = finite[finite > 0]
+            pos = finite[finite > 0]  # (contourf warned: the values at or below 0 masked)
             zmin = float(pos.min()) if pos.size else zmin
         if locator is not None:
             # (what it returns, kept: a list stays a list, as matplotlib's)
@@ -5865,15 +5922,21 @@ def _contour_levels(Z, levels, locator, logscale, extend, is_bool, filled=True):
 class ContourSet:
     """What contourf returns: the levels and the bands' colors (a mappable for colorbar)."""
 
-    def __init__(self, levels, cmap, colors, extend, alpha, norm=None):
+    def __init__(self, levels, cmap, colors, extend, alpha, norm=None, log=None):
         import numpy as np
         # (levels: an ndarray, as matplotlib's; _L the same floats, for drawing)
         self._L = levels = [float(v) for v in levels]
         self.levels = np.asarray(levels, dtype=np.float64)
+        from matplotlib.colors import LogNorm
+        log = isinstance(norm, LogNorm) if log is None else log
         if norm is not None:
             self.norm = norm
             if hasattr(norm, "autoscale_None"):
-                norm.autoscale_None(self.levels)
+                # (a log norm scaled to the levels it can take, positive and finite, as matplotlib's)
+                norm.autoscale_None(np.array([v for v in levels if 0 < v < math.inf] or levels)
+                                    if isinstance(norm, LogNorm) else self.levels)
+            if extend not in (None, "neither") and getattr(norm, "clip", False):
+                norm.clip = False  # (extensions need the values past the ends, as matplotlib's)
         self.cmap = cmap
         if colors is not None and not isinstance(colors, str):
             colors = list(colors)  # (an iterator read once)
@@ -5893,26 +5956,50 @@ class ContourSet:
         else:
             if norm is not None:
                 # (each band at its norm's value of its middle, as matplotlib's to_rgba of the layers: for a log norm
-                # the middle in log space, sqrt(lower) * sqrt(upper))
-                from matplotlib.colors import LogNorm
-                if isinstance(norm, LogNorm):
-                    mids = [(levels[i] ** 0.5) * (levels[i + 1] ** 0.5) for i in builtin_range(n)]
-                band = [colormap(float(norm(m)), cmap or _default_cmap()) for m in mids]
+                # the middle in log space, sqrt(lower) * sqrt(upper), a band of a level at or below 0 not drawn; an
+                # integer (BoundaryNorm's) the colormap's color of that index)
+                rt = lambda v: math.sqrt(v) if v >= 0 else math.nan
+                if log:
+                    mids = [rt(levels[i]) * rt(levels[i + 1]) for i in builtin_range(n)]
+                band = []
+                for m in mids:
+                    if log and not m > 0:
+                        band.append("none")
+                        continue
+                    v = norm(m)
+                    v = v.item() if hasattr(v, "item") else v
+                    if isinstance(v, (int, np.integer)) and not isinstance(v, bool):
+                        r, g, b, _ = _cmap_object(cmap or _default_cmap())(int(v))
+                        band.append("#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255)))
+                    elif v is None or not math.isfinite(float(v)):
+                        band.append("none")
+                    else:
+                        band.append(colormap(float(v), cmap or _default_cmap()))
             else:
                 band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or _default_cmap()) for m in mids]
         self._band = band
         a = int(round(255 * (1.0 if alpha is None else float(alpha))))
-        rgb = [_rgb(c) for c in band]
         clear = (0, 0, 0, 0)
-        below = rgb[0] + (a,) if extend in ("min", "both") else clear
-        above = rgb[-1] + (a,) if extend in ("max", "both") else clear
+        rgba = [clear if c == "none" else _rgb(c) + (a,) for c in band]
+        if colors is None:
+            # (an extension's color: the colormap's under or over color, its first or last, as matplotlib's layer
+            # past the levels maps to, not the end band's)
+            lo_c, hi_c = (_rgb(colormap(f, cmap or _default_cmap())) + (a,) for f in (0.0, 1.0))
+        else:
+            lo_c, hi_c = rgba[0], rgba[-1]
+        below = lo_c if extend in ("min", "both") else clear
+        above = hi_c if extend in ("max", "both") else clear
         # digitize: 0 below the first level, 1..n the bands, n+1 above
-        self._lut = [below] + [c + (a,) for c in rgb] + [above]
+        self._lut = [below] + rgba + [above]
 
     def get_cmap(self):
         return self.cmap
 
     def get_clim(self):
+        # (its norm's limits (given, or scaled to the levels), as matplotlib's)
+        norm = getattr(self, "norm", None)
+        if norm is not None and getattr(norm, "vmin", None) is not None and getattr(norm, "vmax", None) is not None:
+            return (norm.vmin, norm.vmax)
         return (self._L[0], self._L[-1])
 
 
