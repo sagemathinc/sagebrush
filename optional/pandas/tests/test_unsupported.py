@@ -125,7 +125,6 @@ case("stats.series-corr-spearman", lambda: s.corr(s, method="spearman"))
 case("stats.series-corr-kendall", lambda: s.corr(s, method="kendall"))
 case("stats.corr-datetime", lambda: pd.DataFrame({"t": sdt, "a": [1.0, 2.0]}).corr())
 case("stats.series-corr-frame", lambda: s.corr(df))
-case("stats.series-corr-repeated-labels", lambda: pd.Series([1.0, 2.0], index=[0, 0]).corr(pd.Series([1.0, 2.0])))
 
 # groupby's refusals: several keys and lists of functions need a MultiIndex; the methods outside the subset
 gdf = pd.DataFrame({"k": ["a", "a", "b"], "j": [1, 2, 1], "n": [1, 2, 3]})

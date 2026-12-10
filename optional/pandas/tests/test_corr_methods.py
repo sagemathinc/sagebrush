@@ -185,3 +185,152 @@ case("series-cov.ddof", lambda: "%.12g" % s1.cov(s2, ddof=0))
 case("series-cov.ddof-too-big", lambda: s1.cov(s2, ddof=4))
 case("series-cov.one", lambda: pd.Series([1.0]).cov(pd.Series([2.0])))
 case("series-cov.ints", lambda: "%.12g" % pd.Series([1, 2, 4]).cov(pd.Series([3, 1, 2])))
+
+# a callable's inputs by how the frame was made: read-only where pandas' constructor consolidated the columns (a
+# dict of lists or of Series, a 2-D array, rows) or a deep copy did, and in what astype, head or a selection of
+# columns derives from such a frame; a column added or replaced, pd.concat's columns, copy=False's, read_csv's or a
+# frame of such a frame keep several blocks, and the arrays passed are writable (test_corr_divergences.py: the
+# frames other methods derive from those)
+def write7(a, b):
+    a[0] = 9.0
+    return 7
+
+
+import io
+ser_a, ser_b = pd.Series([1.0, 2.0]), pd.Series([2.0, 1.0])
+for name, make in [("dict-lists", lambda: D({"a": [1.0, 2.0], "b": [2.0, 1.0]})),
+                   ("dict-series", lambda: D({"a": ser_a, "b": ser_b})),
+                   ("array", lambda: D(np.array([[1.0, 2.0], [2.0, 1.0]]))),
+                   ("rows", lambda: D([[1.0, 2.0], [2.0, 1.0]])),
+                   ("frame-of-frame", lambda: D(D({"a": [1.0, 2.0], "b": [2.0, 1.0]}))),
+                   ("concat", lambda: pd.concat([ser_a, ser_b], axis=1)),
+                   ("dict-copy-false", lambda: D({"a": [1.0, 2.0], "b": [2.0, 1.0]}, copy=False)),
+                   ("dict-series-copy-false", lambda: D({"a": ser_a, "b": ser_b}, copy=False)),
+                   ("assign-replaced", lambda: D({"a": [1.0, 2.0], "b": [2.0, 1.0]}).assign(b=[3.0, 1.0])),
+                   ("assign-added", lambda: D({"a": [1.0, 2.0]}).assign(b=[3.0, 1.0])),
+                   ("read-csv", lambda: pd.read_csv(io.StringIO("a,b\n1.5,2.5\n3.5,1.5\n"))),
+                   ("frame-of-concat", lambda: D(pd.concat([ser_a, ser_b], axis=1))),
+                   ("frame-of-concat-copy", lambda: D(pd.concat([ser_a, ser_b], axis=1), copy=True)),
+                   ("concat-copied", lambda: pd.concat([ser_a, ser_b], axis=1).copy()),
+                   ("concat-shallow-copy", lambda: pd.concat([ser_a, ser_b], axis=1).copy(deep=False)),
+                   ("concat-astype", lambda: pd.concat([ser_a, ser_b], axis=1).astype("float32")),
+                   ("astype", lambda: D({"a": [1.0, 2.0], "b": [2.0, 1.0]}).astype("float32")),
+                   ("mixed-astype", lambda: D({"a": [1, 2], "b": [2.0, 1.0]}).astype("float64")),
+                   ("head", lambda: D({"a": [1.0, 2.0, 0.0], "b": [2.0, 1.0, 0.0]}).head(2)),
+                   ("columns", lambda: D({"a": [1.0, 2.0], "s": ["x", "y"], "b": [2.0, 1.0]})[["a", "b"]])]:
+    case("blocks.flags-" + name, lambda make=make: exact(make().corr(flags)))
+    case("blocks.write-" + name, lambda make=make: exact(make().corr(write7)))
+
+# min_periods: nancorr's int64 takes any number's __int__ (a Decimal, a Fraction, a 0-d array), not a 1-d array
+from decimal import Decimal
+from fractions import Fraction
+d3 = D({"x": [0.0, 1.0, 4.0], "y": [2.0, 0.0, 5.0]})
+for name, mp in [("decimal", Decimal("2.1")), ("0d-float", np.array(2.5)), ("0d-int-high", np.array(4)),
+                 ("fraction", Fraction(5, 2)), ("1d", np.array([2])), ("complex", 2 + 0j), ("bytes", b"2")]:
+    case("min-periods-objects.pearson-" + name, lambda mp=mp: exact(d3.corr(min_periods=mp)))
+    case("min-periods-objects.spearman-" + name, lambda mp=mp: exact(d3.corr("spearman", min_periods=mp)))
+    case("min-periods-objects.cov-missing-" + name,
+         lambda mp=mp: exact(D({"a": [1.0, 2.0, np.nan], "b": [5.0, 8.0, 3.0]}).cov(min_periods=mp)))
+    case("min-periods-objects.cov-" + name, lambda mp=mp: g12(d3.cov(min_periods=mp)))
+case("min-periods-objects.kendall-0d", lambda: exact(d3.corr("kendall", min_periods=np.array(3))))
+
+# the method compared as pandas compares it: an array of the name too
+for name, m in [("0d-pearson", np.array("pearson")), ("1d-pearson", np.array(["pearson"])), ("2d-pearson", np.array([["pearson"]])),
+                ("0d-spearman", np.array("spearman")), ("1d-spearman", np.array(["spearman"])), ("np-str-kendall", np.str_("kendall")),
+                ("0d-kendall", np.array("kendall")), ("two", np.array(["pearson", "pearson"])), ("0d-bogus", np.array("x")),
+                ("list", ["pearson"])]:
+    case("method-arrays." + name, lambda m=m: exact(d3.corr(m)))
+case("method-arrays.series", lambda: d3.x.corr(d3.y, method=np.array("pearson")))
+
+# a covariance whose sums cancel: OpenBLAS's order (in blocks of 256 rows, each in order), so pandas' value
+xc = [1.0, -1e8, 1e8, 1e8, -1e8, -1.0] + [0.0] * 4
+yc = [1.0, -1e8, 1e8, -1e8, 1e8, -1.0] + [0.0] * 4
+case("cov-order.frame", lambda: exact(D({"a": xc, "b": yc}).cov()))
+case("cov-order.series", lambda: pd.Series(xc).cov(pd.Series(yc)))
+case("cov-order.six", lambda: exact(D({"a": xc[:6], "b": yc[:6]}).cov()))
+case("cov-order.70", lambda: exact(D({"a": xc * 7, "b": yc * 7}).cov()))
+case("cov-order.300", lambda: exact(D({"a": xc * 30, "b": yc * 30}).cov()))
+case("cov-order.1000", lambda: exact(D({"a": xc * 100, "b": yc * 100, "c": yc * 100}).cov()))
+case("cov-order.series-300", lambda: pd.Series(xc * 30).cov(pd.Series(yc * 30)))
+
+# Series.cov and Series.corr align as pandas' inner join: self's labels in order, each with every match in other
+for name, (ia, ib) in [("repeated-self", (["a", "a", "b"], ["a", "b"])), ("repeated-both", (["a", "a", "b", "c"], ["b", "a", "a", "c"])),
+                       ("repeated-other", ([3, 1, 2], [1, 3, 3])), ("nan-labels", ([1, 1, np.nan], [np.nan, 1, 3])),
+                       ("disjoint", (["a", "b"], ["c", "c"]))]:
+    va = [1.0, 3.0, 5.0, 7.0][:len(ia)]
+    vb = [2.0, 5.0, 4.0, 1.0][:len(ib)]
+    case("align.cov-" + name, lambda va=va, vb=vb, ia=ia, ib=ib: "%.12g" % pd.Series(va, index=ia).cov(pd.Series(vb, index=ib)))
+    case("align.corr-" + name, lambda va=va, vb=vb, ia=ia, ib=ib: pd.Series(va, index=ia).corr(pd.Series(vb, index=ib)))
+
+# ddof as numpy's cov takes it: int() of a 0-d array only, a numpy unsigned integer wrapping around, an object refused
+for name, dd in [("1d", np.array([0])), ("0d", np.array(0)), ("0d-float", np.array(1.0)), ("uint64", np.uint64(4)),
+                 ("uint8", np.uint8(4)), ("uint64-small", np.uint64(1)), ("fraction", Fraction(2)), ("decimal", Decimal(1)),
+                 ("bool", True), ("half", Fraction(1, 2))]:
+    case("ddof-objects.frame-" + name, lambda dd=dd: g12(d3.cov(ddof=dd)))
+    case("ddof-objects.series-" + name, lambda dd=dd: (lambda r: (type(r).__name__, "%.12g" % r))(d3.x.cov(d3.y, ddof=dd)))
+
+
+# numpy's floating-point errors and warnings, under np.errstate
+def caught(f):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        r = f()
+    return r, [(x.category.__name__, str(x.message)) for x in w]
+
+
+def raising(f, **modes):
+    with np.errstate(**modes):
+        return f()
+
+
+import warnings
+inf2 = D({"a": [1.0, np.inf], "b": [2.0, 3.0]})
+case("fp.raise-subtract", lambda: raising(lambda: exact(inf2.cov()), invalid="raise"))
+case("fp.raise-subtract-series", lambda: raising(lambda: inf2.a.cov(inf2.b), invalid="raise"))
+case("fp.raise-divide", lambda: raising(lambda: exact(D({"a": [1.0], "b": [2.0]}).cov()), divide="raise"))
+case("fp.raise-invalid-multiply", lambda: raising(lambda: exact(D({"a": [1.0], "b": [2.0]}).cov()), invalid="raise"))
+case("fp.raise-over-reduce", lambda: raising(lambda: exact(D({"a": [1e308, 1e308], "b": [1.0, 2.0]}).cov()), over="raise"))
+case("fp.ignore", lambda: raising(lambda: caught(lambda: exact(inf2.cov())), all="ignore"))
+case("fp.warn-one-row", lambda: caught(lambda: exact(D({"a": [1.0], "b": [2.0]}).cov())))
+case("fp.warn-one-row-series", lambda: caught(lambda: pd.Series([1.0]).cov(pd.Series([2.0]))))
+case("fp.warn-ddof", lambda: caught(lambda: exact(d3.cov(ddof=3))))
+case("fp.warn-inf", lambda: caught(lambda: exact(inf2.cov())))
+case("fp.warn-no-rows", lambda: caught(lambda: exact(D({"a": [], "b": []}).cov())))
+case("fp.warn-empty", lambda: caught(lambda: D().cov().shape))
+case("fp.warn-mean-overflow", lambda: caught(lambda: exact(D({"a": [1e308, 1e308], "b": [1.0, 2.0]}).cov())))
+case("fp.warn-infinities", lambda: caught(lambda: exact(D({"a": [np.inf, -np.inf], "b": [1.0, 2.0]}).cov())))
+case("fp.warn-dot-overflow", lambda: caught(lambda: exact(D({"a": [1e308, -1e308, 0.0], "b": [1.0, 2.0, 3.0]}).cov())))
+case("fp.warn-uint8", lambda: caught(lambda: g12(d3.cov(ddof=np.uint8(4)))))
+
+# what a callable returns, as NumPy stores it: a NumPy complex's real part (a ComplexWarning per store), bytes parsed
+for name, value in [("complex64", np.complex64(2 + 3j)), ("0d-complex", np.array(2 + 3j)), ("complex128", np.complex128(1 + 1j)),
+                    ("bytes", b"2.5"), ("bytearray", bytearray(b"1.5")), ("bad-bytes", b"x"), ("spaced-str", " 2.5 "),
+                    ("decimal", Decimal("1.5")), ("python-complex", 2 + 3j)]:
+    case("callable.stores-" + name, lambda value=value: caught(lambda: exact(d3.corr(lambda a, b: value))))
+
+# a callable's min_periods: a numpy int64's comparison (elementwise with a list or an array, by parts with a complex)
+for name, mp in [("list", [2]), ("list-high", [4]), ("tuple", (2,)), ("1d", np.array([2])), ("complex", 2 + 0j),
+                 ("complex-imag", 3 + 1j), ("complex-low", 3 - 1j), ("list-two", [1, 2])]:
+    case("callable.min-periods-" + name, lambda mp=mp: exact(d3.corr(lambda a, b: 7, min_periods=mp)))
+
+# the columns converted to floats in pandas' block order (a dtype's columns together, the dtypes in order of first
+# appearance), so the first failure named is pandas'
+O = lambda v: pd.Series(v, dtype="object")
+for name, make in [("object-str-object", lambda: D({"a": O([1]), "b": ["a"], "c": O(["b"])})),
+                   ("str-object", lambda: D({"a": ["x"], "b": O(["y"])})),
+                   ("object-str", lambda: D({"a": O(["y"]), "b": ["x"]})),
+                   ("float-str-object", lambda: D({"a": [1.0], "b": ["x"], "c": O([object()])}))]:
+    case("convert-order.corr-" + name, lambda make=make: make().corr("invalid"))
+    case("convert-order.cov-" + name, lambda make=make: make().cov())
+
+# numeric bytes in an object column convert as NumPy converts them
+ob = D({"a": O([b"1", b"2", b"3"]), "b": [3.0, 1.0, 2.0]})
+case("bytes.cov", lambda: exact(ob.cov()))
+case("bytes.corr", lambda: exact(ob.corr()))
+case("bytes.spearman", lambda: exact(ob.corr("spearman")))
+case("bytes.kendall", lambda: exact(ob.corr("kendall")))
+case("bytes.series-cov", lambda: ob.a.cov(ob.b))
+case("bytes.series-corr", lambda: ob.a.corr(ob.b))
+case("bytes.missing", lambda: exact(D({"a": O([b"1", None, b"3"]), "b": [3.0, 1.0, 2.0]}).cov()))
+case("bytes.bad", lambda: D({"a": O([b"x"])}).cov())
+case("bytes.non-ascii", lambda: D({"a": O([b"\xb2"])}).cov())

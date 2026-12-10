@@ -226,8 +226,6 @@
 !! NotImplementedError: pandas.DataFrame.corr of a datetime64[us] column is not in Sagebrush's pandas 0.x subset
 == stats.series-corr-frame
 !! NotImplementedError: pandas.Series.corr of a DataFrame is not in Sagebrush's pandas 0.x subset
-== stats.series-corr-repeated-labels
-!! NotImplementedError: pandas.Series.corr of Series with repeated labels is not in Sagebrush's pandas 0.x subset
 == groupby.several-keys
 !! NotImplementedError: pandas.DataFrame.groupby by several keys (a MultiIndex) is not in Sagebrush's pandas 0.x subset
 == groupby.frame-agg-list

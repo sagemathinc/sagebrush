@@ -174,9 +174,28 @@ def _same_name(a, b):
 class DataFrame(object):
     """A two-dimensional table of labelled columns."""
 
-    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index")
+    __slots__ = ("_pd_cols", "_pd_columns", "_pd_index", "_pd_block")
 
     def __init__(self, data=None, index=None, columns=None, dtype=None, copy=None):
+        self._pd_build(data, index, columns, dtype, copy)
+        # (pandas' constructor consolidates the columns into one block per dtype, except a dict's with copy=False and a
+        # frame's without copy=True, which keep their arrays or blocks)
+        if isinstance(data, DataFrame):
+            one = copy is True or data._pd_one_block()
+        else:
+            one = not (isinstance(data, dict) and copy is False)
+        if one:
+            self._pd_block = tuple(self._pd_cols)
+
+    def _pd_one_block(self):
+        """Whether the columns are those the constructor consolidated, none
+        replaced or added since (so pandas holds the frame's columns of one
+        dtype in one block, whose values it passes as views). Frames other
+        methods derive answer False: pandas' are often one block too."""
+        b = self._pd_block
+        return b is not None and len(b) == len(self._pd_cols) and all(x is y for x, y in zip(b, self._pd_cols))
+
+    def _pd_build(self, data, index, columns, dtype, copy):
         if isinstance(data, np.ndarray) and copy is False:
             raise _unsupported("DataFrame(..., copy=False) with an ndarray")
         if isinstance(data, dict) and copy is False and any(isinstance(v, np.ndarray) for v in data.values()):
@@ -225,6 +244,7 @@ class DataFrame(object):
         self._pd_cols = cols
         self._pd_columns = columns
         self._pd_index = index
+        self._pd_block = None
 
     def _pd_init_checked(self, cols, columns, index, n):
         m = len(cols)
@@ -495,7 +515,9 @@ class DataFrame(object):
         raise ValueError("The truth value of a DataFrame is ambiguous. Use a.empty, a.item(), a.any() or a.all().")
 
     def copy(self, deep=True):
-        return DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
+        # (a deep copy is consolidated, a shallow one keeps the blocks)
+        out = DataFrame._pd_new([c.copy() for c in self._pd_cols], self._pd_columns.copy(), self._pd_index.copy())
+        return self._pd_same_blocks(out, bool(deep))
 
     def assign(self, **kwargs):
         """A new frame with each keyword set as a column, in order, a callable
@@ -602,10 +624,18 @@ class DataFrame(object):
         return Series._pd_new(self._pd_cols[j].copy(), self._pd_index.copy(), self._pd_columns[j] if not isinstance(self._pd_columns, RangeIndex) else int(self._pd_columns[j]))
 
     def _pd_take_rows(self, positions):
-        return DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
+        out = DataFrame._pd_new([c.take(positions) for c in self._pd_cols], self._pd_columns.copy(), self._pd_index._pd_take(positions))
+        return self._pd_same_blocks(out)
 
     def _pd_take_cols(self, positions):
-        return DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
+        out = DataFrame._pd_new([self._pd_cols[j].copy() for j in positions], self._pd_columns._pd_take(positions), self._pd_index.copy())
+        return self._pd_same_blocks(out)
+
+    def _pd_same_blocks(self, out, consolidated=False):
+        # (out, derived block by block from self: one block where self is (or where pandas consolidates it))
+        if consolidated or self._pd_one_block():
+            out._pd_block = tuple(out._pd_cols)
+        return out
 
     def _pd_row_series(self, i, cols=None):
         js = list(range(len(self._pd_cols))) if cols is None else cols
@@ -864,7 +894,10 @@ class DataFrame(object):
             cols = [_astype(c, dtype[lab]) if lab in dtype else c.copy() for c, lab in zip(self._pd_cols, labels)]
         else:
             cols = [_astype(c, dtype) for c in self._pd_cols]
-        return DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
+        out = DataFrame._pd_new(cols, self._pd_columns.copy(), self._pd_index.copy())
+        # (pandas casts block by block: one block stays one where all the columns had one dtype)
+        one = not isinstance(dtype, dict) and all(c.dtype == self._pd_cols[0].dtype for c in self._pd_cols)
+        return self._pd_same_blocks(out) if one else out
 
     def sort_values(self, by, *, axis=0, ascending=True, inplace=_INPLACE, kind="quicksort", na_position="last",
                     ignore_index=False, key=None):

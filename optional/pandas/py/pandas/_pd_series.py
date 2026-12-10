@@ -1072,11 +1072,17 @@ class Series(object):
             raise _unsupported("%s of a %s" % (what, type(other).__name__))
         a, b = self._pd_col, other._pd_col
         if not self._pd_index.equals(other._pd_index):
-            if not self._pd_index.is_unique or not other._pd_index.is_unique:
-                raise _unsupported("%s of Series with repeated labels" % what)
-            labels = [lab for lab in self._pd_index.tolist() if lab in other._pd_index]
-            a = a.take([self._pd_index._pd_positions(lab) for lab in labels])
-            b = b.take([other._pd_index._pd_positions(lab) for lab in labels])
+            # (pandas' inner join: self's labels in order, each with every position of it in other, in order)
+            pa, pb = [], []
+            for i, lab in enumerate(self._pd_index.tolist()):
+                try:
+                    q = other._pd_index._pd_positions(lab)
+                except KeyError:
+                    continue
+                for j in (q if isinstance(q, list) else [q]):
+                    pa.append(i)
+                    pb.append(j)
+            a, b = a.take(pa), b.take(pb)
         if not len(a):
             return None, None, None
         x, y = CR.float_arrays([a, b], what)

@@ -2,5 +2,5 @@
 [[0.04666666666666666, -0.004999999999999994], [-0.004999999999999994, 0.07952380952380952]]
 == cov.no-missing-dot-overflow
 [[inf, nan], [nan, inf]]
-== blocks.added-col-corr-callable
-[[1.0, 0.0], [0.0, 1.0]]
+== blocks.derived-corr-callable
+[[1.0, 1.0], [1.0, 1.0]]

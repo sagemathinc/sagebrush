@@ -415,3 +415,337 @@ np.float64(-inf)
 np.float64(nan)
 == series-cov.ints
 '-0.5'
+== blocks.flags-dict-lists
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.write-dict-lists
+!! ValueError: assignment destination is read-only
+== blocks.flags-dict-series
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.write-dict-series
+!! ValueError: assignment destination is read-only
+== blocks.flags-array
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.write-array
+!! ValueError: assignment destination is read-only
+== blocks.flags-rows
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.write-rows
+!! ValueError: assignment destination is read-only
+== blocks.flags-frame-of-frame
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.write-frame-of-frame
+!! ValueError: assignment destination is read-only
+== blocks.flags-concat
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.write-concat
+[[1.0, 7.0], [7.0, 1.0]]
+== blocks.flags-dict-copy-false
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.write-dict-copy-false
+[[1.0, 7.0], [7.0, 1.0]]
+== blocks.flags-dict-series-copy-false
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.write-dict-series-copy-false
+[[1.0, 7.0], [7.0, 1.0]]
+== blocks.flags-assign-replaced
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.write-assign-replaced
+[[1.0, 7.0], [7.0, 1.0]]
+== blocks.flags-assign-added
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.write-assign-added
+[[1.0, 7.0], [7.0, 1.0]]
+== blocks.flags-read-csv
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.write-read-csv
+[[1.0, 7.0], [7.0, 1.0]]
+== blocks.flags-frame-of-concat
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.write-frame-of-concat
+[[1.0, 7.0], [7.0, 1.0]]
+== blocks.flags-frame-of-concat-copy
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.write-frame-of-concat-copy
+!! ValueError: assignment destination is read-only
+== blocks.flags-concat-copied
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.write-concat-copied
+!! ValueError: assignment destination is read-only
+== blocks.flags-concat-shallow-copy
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.write-concat-shallow-copy
+[[1.0, 7.0], [7.0, 1.0]]
+== blocks.flags-concat-astype
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.write-concat-astype
+[[1.0, 7.0], [7.0, 1.0]]
+== blocks.flags-astype
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.write-astype
+!! ValueError: assignment destination is read-only
+== blocks.flags-mixed-astype
+[[1.0, 3.0], [3.0, 1.0]]
+== blocks.write-mixed-astype
+[[1.0, 7.0], [7.0, 1.0]]
+== blocks.flags-head
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.write-head
+!! ValueError: assignment destination is read-only
+== blocks.flags-columns
+[[1.0, 0.0], [0.0, 1.0]]
+== blocks.write-columns
+!! ValueError: assignment destination is read-only
+== min-periods-objects.pearson-decimal
+[[1.0, 0.7953559537197222], [0.7953559537197222, 1.0]]
+== min-periods-objects.spearman-decimal
+!! TypeError: 'decimal.Decimal' object cannot be interpreted as an integer
+== min-periods-objects.cov-missing-decimal
+[[0.5, 1.5], [1.5, 6.333333333333334]]
+== min-periods-objects.cov-decimal
+[['4.33333333333', '4.16666666667'], ['4.16666666667', '6.33333333333']]
+== min-periods-objects.pearson-0d-float
+[[1.0, 0.7953559537197222], [0.7953559537197222, 1.0]]
+== min-periods-objects.spearman-0d-float
+!! TypeError: only integer scalar arrays can be converted to a scalar index
+== min-periods-objects.cov-missing-0d-float
+[[0.5, 1.5], [1.5, 6.333333333333334]]
+== min-periods-objects.cov-0d-float
+[['4.33333333333', '4.16666666667'], ['4.16666666667', '6.33333333333']]
+== min-periods-objects.pearson-0d-int-high
+[[nan, nan], [nan, nan]]
+== min-periods-objects.spearman-0d-int-high
+[[nan, nan], [nan, nan]]
+== min-periods-objects.cov-missing-0d-int-high
+[[nan, nan], [nan, nan]]
+== min-periods-objects.cov-0d-int-high
+[['nan', 'nan'], ['nan', 'nan']]
+== min-periods-objects.pearson-fraction
+[[1.0, 0.7953559537197222], [0.7953559537197222, 1.0]]
+== min-periods-objects.spearman-fraction
+!! TypeError: 'Fraction' object cannot be interpreted as an integer
+== min-periods-objects.cov-missing-fraction
+[[0.5, 1.5], [1.5, 6.333333333333334]]
+== min-periods-objects.cov-fraction
+[['4.33333333333', '4.16666666667'], ['4.16666666667', '6.33333333333']]
+== min-periods-objects.pearson-1d
+!! TypeError: only 0-dimensional arrays can be converted to Python scalars
+== min-periods-objects.spearman-1d
+!! TypeError: only integer scalar arrays can be converted to a scalar index
+== min-periods-objects.cov-missing-1d
+!! TypeError: only 0-dimensional arrays can be converted to Python scalars
+== min-periods-objects.cov-1d
+[['4.33333333333', '4.16666666667'], ['4.16666666667', '6.33333333333']]
+== min-periods-objects.pearson-complex
+!! TypeError: an integer is required
+== min-periods-objects.spearman-complex
+!! TypeError: 'complex' object cannot be interpreted as an integer
+== min-periods-objects.cov-missing-complex
+!! TypeError: an integer is required
+== min-periods-objects.cov-complex
+!! TypeError: '>' not supported between instances of 'complex' and 'int'
+== min-periods-objects.pearson-bytes
+!! TypeError: an integer is required
+== min-periods-objects.spearman-bytes
+!! TypeError: 'bytes' object cannot be interpreted as an integer
+== min-periods-objects.cov-missing-bytes
+!! TypeError: an integer is required
+== min-periods-objects.cov-bytes
+!! TypeError: '>' not supported between instances of 'bytes' and 'int'
+== min-periods-objects.kendall-0d
+[[1.0, 0.3333333333333333], [0.3333333333333333, 1.0]]
+== method-arrays.0d-pearson
+[[1.0, 0.7953559537197222], [0.7953559537197222, 1.0]]
+== method-arrays.1d-pearson
+[[1.0, 0.7953559537197222], [0.7953559537197222, 1.0]]
+== method-arrays.2d-pearson
+[[1.0, 0.7953559537197222], [0.7953559537197222, 1.0]]
+== method-arrays.0d-spearman
+[[1.0, 0.5], [0.5, 1.0]]
+== method-arrays.1d-spearman
+[[1.0, 0.5], [0.5, 1.0]]
+== method-arrays.np-str-kendall
+[[1.0, 0.3333333333333333], [0.3333333333333333, 1.0]]
+== method-arrays.0d-kendall
+[[1.0, 0.3333333333333333], [0.3333333333333333, 1.0]]
+== method-arrays.two
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== method-arrays.0d-bogus
+!! ValueError: method must be either 'pearson', 'spearman', 'kendall', or a callable, 'x' was supplied
+== method-arrays.list
+!! ValueError: method must be either 'pearson', 'spearman', 'kendall', or a callable, '['pearson']' was supplied
+== method-arrays.series
+np.float64(0.7953559537197221)
+== cov-order.frame
+[[4444444444444444.0, 0.1111111111111111], [0.1111111111111111, 4444444444444444.0]]
+== cov-order.series
+np.float64(0.1111111111111111)
+== cov-order.six
+[[8000000000000000.0, 0.2], [0.2, 8000000000000000.0]]
+== cov-order.70
+[[4057971014492753.5, 0.014492753623188406], [0.014492753623188406, 4057971014492753.5]]
+== cov-order.300
+[[4013377926421404.5, 0.006688963210702341], [0.006688963210702341, 4013377926421404.5]]
+== cov-order.1000
+[[4004004004004004.0, 0.005005005005005005, 0.005005005005005005], [0.005005005005005005, 4004004004004004.0, 4004004004004004.0], [0.005005005005005005, 4004004004004004.0, 4004004004004004.0]]
+== cov-order.series-300
+np.float64(0.006688963210702341)
+== align.cov-repeated-self
+'3'
+== align.corr-repeated-self
+np.float64(0.8660254037844387)
+== align.cov-repeated-both
+'-3.4'
+== align.corr-repeated-both
+np.float64(-0.884984650702101)
+== align.cov-repeated-other
+'-1.66666666667'
+== align.corr-repeated-other
+np.float64(-0.944911182523068)
+== align.cov-nan-labels
+'-3'
+== align.corr-nan-labels
+np.float64(-0.8660254037844387)
+== align.cov-disjoint
+'nan'
+== align.corr-disjoint
+nan
+== ddof-objects.frame-1d
+!! TypeError: only 0-dimensional arrays can be converted to Python scalars
+== ddof-objects.series-1d
+!! TypeError: only 0-dimensional arrays can be converted to Python scalars
+== ddof-objects.frame-0d
+[['2.88888888889', '2.77777777778'], ['2.77777777778', '4.22222222222']]
+== ddof-objects.series-0d
+('float64', '2.77777777778')
+== ddof-objects.frame-0d-float
+[['4.33333333333', '4.16666666667'], ['4.16666666667', '6.33333333333']]
+== ddof-objects.series-0d-float
+('float64', '4.16666666667')
+== ddof-objects.frame-uint64
+[['4.6982094141e-19', '4.51750905202e-19'], ['4.51750905202e-19', '6.86661375907e-19']]
+== ddof-objects.series-uint64
+('float64', '4.51750905202e-19')
+== ddof-objects.frame-uint8
+[['0.0339869281046', '0.0326797385621'], ['0.0326797385621', '0.0496732026144']]
+== ddof-objects.series-uint8
+('float64', '0.0326797385621')
+== ddof-objects.frame-uint64-small
+[['4.33333333333', '4.16666666667'], ['4.16666666667', '6.33333333333']]
+== ddof-objects.series-uint64-small
+('float64', '4.16666666667')
+== ddof-objects.frame-fraction
+!! UFuncTypeError: Cannot cast ufunc 'multiply' output from dtype('O') to dtype('float64') with casting rule 'same_kind'
+== ddof-objects.series-fraction
+!! UFuncTypeError: Cannot cast ufunc 'multiply' output from dtype('O') to dtype('float64') with casting rule 'same_kind'
+== ddof-objects.frame-decimal
+!! UFuncTypeError: Cannot cast ufunc 'multiply' output from dtype('O') to dtype('float64') with casting rule 'same_kind'
+== ddof-objects.series-decimal
+!! UFuncTypeError: Cannot cast ufunc 'multiply' output from dtype('O') to dtype('float64') with casting rule 'same_kind'
+== ddof-objects.frame-bool
+[['4.33333333333', '4.16666666667'], ['4.16666666667', '6.33333333333']]
+== ddof-objects.series-bool
+('float64', '4.16666666667')
+== ddof-objects.frame-half
+!! ValueError: ddof must be integer
+== ddof-objects.series-half
+!! ValueError: ddof must be integer
+== fp.raise-subtract
+!! FloatingPointError: invalid value encountered in subtract
+== fp.raise-subtract-series
+!! FloatingPointError: invalid value encountered in subtract
+== fp.raise-divide
+!! FloatingPointError: divide by zero encountered in divide
+== fp.raise-invalid-multiply
+!! FloatingPointError: invalid value encountered in multiply
+== fp.raise-over-reduce
+!! FloatingPointError: overflow encountered in reduce
+== fp.ignore
+([[nan, nan], [nan, 0.5]], [])
+== fp.warn-one-row
+([[nan, nan], [nan, nan]], [('RuntimeWarning', 'Degrees of freedom <= 0 for slice'), ('RuntimeWarning', 'divide by zero encountered in divide'), ('RuntimeWarning', 'invalid value encountered in multiply')])
+== fp.warn-one-row-series
+(np.float64(nan), [('RuntimeWarning', 'Degrees of freedom <= 0 for slice'), ('RuntimeWarning', 'divide by zero encountered in divide'), ('RuntimeWarning', 'invalid value encountered in multiply')])
+== fp.warn-ddof
+([[inf, inf], [inf, inf]], [('RuntimeWarning', 'Degrees of freedom <= 0 for slice'), ('RuntimeWarning', 'divide by zero encountered in divide')])
+== fp.warn-inf
+([[nan, nan], [nan, 0.5]], [('RuntimeWarning', 'invalid value encountered in subtract')])
+== fp.warn-no-rows
+([[nan, nan], [nan, nan]], [('RuntimeWarning', 'Mean of empty slice'), ('RuntimeWarning', 'invalid value encountered in divide'), ('RuntimeWarning', 'Degrees of freedom <= 0 for slice'), ('RuntimeWarning', 'divide by zero encountered in divide'), ('RuntimeWarning', 'invalid value encountered in multiply')])
+== fp.warn-empty
+((0, 0), [])
+== fp.warn-mean-overflow
+([[inf, nan], [nan, 0.5]], [('RuntimeWarning', 'overflow encountered in reduce'), ('RuntimeWarning', 'invalid value encountered in dot')])
+== fp.warn-infinities
+([[nan, nan], [nan, 0.5]], [('RuntimeWarning', 'invalid value encountered in reduce')])
+== fp.warn-dot-overflow
+([[inf, -5e+307], [-5e+307, 1.0]], [('RuntimeWarning', 'overflow encountered in dot')])
+== fp.warn-uint8
+([['0.0339869281046', '0.0326797385621'], ['0.0326797385621', '0.0496732026144']], [('RuntimeWarning', 'overflow encountered in scalar subtract')])
+== callable.stores-complex64
+([[1.0, 2.0], [2.0, 1.0]], [('ComplexWarning', 'Casting complex values to real discards the imaginary part'), ('ComplexWarning', 'Casting complex values to real discards the imaginary part')])
+== callable.stores-0d-complex
+([[1.0, 2.0], [2.0, 1.0]], [('ComplexWarning', 'Casting complex values to real discards the imaginary part'), ('ComplexWarning', 'Casting complex values to real discards the imaginary part')])
+== callable.stores-complex128
+([[1.0, 1.0], [1.0, 1.0]], [('ComplexWarning', 'Casting complex values to real discards the imaginary part'), ('ComplexWarning', 'Casting complex values to real discards the imaginary part')])
+== callable.stores-bytes
+([[1.0, 2.5], [2.5, 1.0]], [])
+== callable.stores-bytearray
+([[1.0, 1.5], [1.5, 1.0]], [])
+== callable.stores-bad-bytes
+!! ValueError: could not convert string to float: b'x'
+== callable.stores-spaced-str
+([[1.0, 2.5], [2.5, 1.0]], [])
+== callable.stores-decimal
+([[1.0, 1.5], [1.5, 1.0]], [])
+== callable.stores-python-complex
+!! TypeError: float() argument must be a string or a real number, not 'complex'
+== callable.min-periods-list
+[[1.0, 7.0], [7.0, 1.0]]
+== callable.min-periods-list-high
+[[nan, nan], [nan, nan]]
+== callable.min-periods-tuple
+[[1.0, 7.0], [7.0, 1.0]]
+== callable.min-periods-1d
+[[1.0, 7.0], [7.0, 1.0]]
+== callable.min-periods-complex
+[[1.0, 7.0], [7.0, 1.0]]
+== callable.min-periods-complex-imag
+[[nan, nan], [nan, nan]]
+== callable.min-periods-complex-low
+[[1.0, 7.0], [7.0, 1.0]]
+== callable.min-periods-list-two
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== convert-order.corr-object-str-object
+!! ValueError: could not convert string to float: 'b'
+== convert-order.cov-object-str-object
+!! ValueError: could not convert string to float: 'b'
+== convert-order.corr-str-object
+!! ValueError: could not convert string to float: 'x'
+== convert-order.cov-str-object
+!! ValueError: could not convert string to float: 'x'
+== convert-order.corr-object-str
+!! ValueError: could not convert string to float: 'y'
+== convert-order.cov-object-str
+!! ValueError: could not convert string to float: 'y'
+== convert-order.corr-float-str-object
+!! ValueError: could not convert string to float: 'x'
+== convert-order.cov-float-str-object
+!! ValueError: could not convert string to float: 'x'
+== bytes.cov
+[[1.0, -0.5], [-0.5, 1.0]]
+== bytes.corr
+[[1.0, -0.5], [-0.5, 1.0]]
+== bytes.spearman
+[[1.0, -0.5], [-0.5, 1.0]]
+== bytes.kendall
+[[1.0, -0.3333333333333333], [-0.3333333333333333, 1.0]]
+== bytes.series-cov
+np.float64(-0.5)
+== bytes.series-corr
+np.float64(-0.5)
+== bytes.missing
+[[2.0, -1.0], [-1.0, 1.0]]
+== bytes.bad
+!! ValueError: could not convert string to float: b'x'
+== bytes.non-ascii
+!! ValueError: could not convert string to float: b'\xb2'

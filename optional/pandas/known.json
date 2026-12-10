@@ -1112,11 +1112,6 @@
       "reason": "Series.corr of a DataFrame isn't a pandas form either (pandas fails inside with numpy's shape error); Sagebrush says so plainly before any work"
     },
     {
-      "case": "stats.series-corr-repeated-labels",
-      "message": "pandas.Series.corr of Series with repeated labels is not in Sagebrush's pandas 0.x subset",
-      "reason": "Series.corr aligns the two Series on their labels; with a repeated label pandas' join repeats rows, which this subset doesn't do; it raises before any work"
-    },
-    {
       "case": "groupby.several-keys",
       "message": "pandas.DataFrame.groupby by several keys (a MultiIndex) is not in Sagebrush's pandas 0.x subset",
       "reason": "grouping by several keys gives a MultiIndex, which isn't in the subset; it raises before any work"
@@ -1535,18 +1530,18 @@
     },
     {
       "case": "cov.no-missing-dot",
-      "where": "DataFrame.cov and Series.cov without missing values: the last bits of a covariance (tests/test_corr_divergences.py pins Sagebrush's 0.07952380952380952 where pandas gives 0.07952380952380951 there)",
-      "reason": "without missing values pandas calls numpy's cov, whose sums of products are OpenBLAS's dot: fused multiply-adds in an order that depends on the machine's kernel, so pandas' own last bits change from machine to machine. Sagebrush sums each product pairwise (numpy's sum). With missing values both use pandas' nancorr, and the floats are pandas'"
+      "where": "DataFrame.cov and Series.cov without missing values: a covariance whose products aren't exact (tests/test_corr_divergences.py pins Sagebrush's 0.07952380952380952 where pandas gives 0.07952380952380951 there); usually the last bits, more where the sum cancels",
+      "reason": "without missing values pandas calls numpy's cov, whose sums of products are OpenBLAS's syrk: in k-blocks of 256 rows, each block's products added in order, then the blocks' sums. Sagebrush adds them in that order, and its values are pandas' where OpenBLAS's kernel has no fused multiply-add (OPENBLAS_CORETYPE=Sandybridge, measured on random frames of 2 to 4 columns and 2 to 2600 rows); a kernel with FMA (Haswell's, the oracle's) rounds each product into the sum instead, so pandas' own values change from machine to machine there. Where the products are exact (tests/test_corr_methods.py's cov-order cases, whose sums cancel) the values are pandas' on every kernel. A frame of one column is numpy's dot of a vector, another kernel, a sum of squares (no cancellation). With missing values both use pandas' nancorr, and the floats are pandas'"
     },
     {
       "case": "cov.no-missing-dot-overflow",
       "where": "DataFrame.cov and Series.cov without missing values whose products overflow to infinities of both signs (tests/test_corr_divergences.py pins Sagebrush's [[inf, nan], [nan, inf]] where pandas gives [[inf, inf], [inf, inf]] there)",
-      "reason": "OpenBLAS's fused multiply-add adds a product before rounding it, so a product past the largest float can be absorbed by an infinite sum where Sagebrush's rounded product is an infinity of the other sign, and their sum NaN; as for cov.no-missing-dot, pandas' result there depends on the machine's kernel"
+      "reason": "OpenBLAS's fused multiply-add adds a product before rounding it, so a product past the largest float can be absorbed by an infinite sum where Sagebrush's rounded product is an infinity of the other sign, and their sum NaN (pandas' own value with OPENBLAS_CORETYPE=Sandybridge, whose kernel has no FMA); as for cov.no-missing-dot, pandas' result there depends on the machine's kernel"
     },
     {
-      "case": "blocks.added-col-corr-callable",
-      "where": "DataFrame.corr with a callable on a frame of float columns of one dtype, one of them added after construction (df['x'] = ..., assign, insert): the arrays passed are read-only in Sagebrush, writable in pandas (tests/test_corr_divergences.py pins it)",
-      "reason": "pandas passes rows of a view of the frame's one float block (read-only) or of a new array when the columns are in several blocks (writable); an added column is its own block until pandas consolidates. Sagebrush treats a frame's columns of one float dtype as one block, as the constructor and read_csv make them. Only a callable that writes to its inputs can tell"
+      "case": "blocks.derived-corr-callable",
+      "where": "DataFrame.corr with a callable on a frame of float columns of one dtype that a method consolidated from several blocks (pd.concat(..., axis=1).head(), and the frames of other methods pandas consolidates): the arrays passed are writable in Sagebrush, read-only in pandas (tests/test_corr_divergences.py pins it)",
+      "reason": "pandas passes rows of a view of the frame's one float block (read-only) or of a new array when the columns are in several blocks (writable). Sagebrush knows the blocks of a frame as its constructor made them (one per dtype, unless copy=False), of a deep copy (one), and of what astype, a selection of rows or of columns derives from those (the same); any other frame, or one whose columns were added or replaced since, is taken as several blocks, so the arrays are never read-only where pandas' are writable. Only a callable that writes to its inputs can tell"
     }
   ]
 }

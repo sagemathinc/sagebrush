@@ -18,24 +18,32 @@ and NOTICE.md):
   inversions (n log n); 1 on the diagonal where a column has min_periods
   finite values.
 - a callable: each pair of columns over the rows where both are finite
-  (read-only arrays where pandas passes a view of its one block of floats),
+  (read-only arrays where pandas passes a view of its one block of floats,
+  as far as Sagebrush knows the frame's blocks: DataFrame._pd_one_block),
   its result stored as NumPy stores a scalar into a float64 array.
 - DataFrame.cov without missing values and Series.cov: numpy's cov (the
-  rows' means, the centred products' sums, times 1 / (n - ddof)). Each sum
-  is numpy's pairwise sum where NumPy's dot calls OpenBLAS, whose order
-  depends on the machine, so the last bits can differ (known.json's
-  value_divergences).
+  rows' means, the centred products' sums, times 1 / (n - ddof), with
+  NumPy's checks, warnings and errors). NumPy's dot of two or more rows is
+  OpenBLAS's syrk: each sum in k-blocks of 256 rows (a remainder between
+  256 and 512 halved), each block's products added in order from 0, the
+  blocks' sums added in order. Sagebrush adds them so, which is pandas' own
+  result where OpenBLAS's kernel has no fused multiply-add
+  (OPENBLAS_CORETYPE=Sandybridge); a kernel with FMA rounds each product
+  into the sum instead, so pandas' last bits, and under cancellation more,
+  depend on the machine (known.json's value_divergences).
 - Series.corr (Pearson): nanops' _pearson_corr with numpy (centred, scaled,
   np.dot).
 
 min_periods is converted as each of pandas' routines takes it: nancorr's
-int64 (any real number, truncated; None is 1), nancorr_spearman's and
-nancorr_kendall's Py_ssize_t (an index only), a callable's comparison.
+int64 (a number's __int__, truncated; None is 1), nancorr_spearman's and
+nancorr_kendall's Py_ssize_t (an index only), a callable's comparison with
+a numpy int64.
 """
 
+import decimal
 import math
-import numbers
 import operator
+import warnings
 
 import numpy as np
 
@@ -48,6 +56,14 @@ __all__ = ["check_method", "numeric_positions", "numeric_labels", "float_arrays"
 
 _NAN = float("nan")
 _METHOD_ERROR = "method must be either 'pearson', 'spearman', 'kendall', or a callable, '%s' was supplied"
+
+
+class _UFuncTypeError(TypeError):
+    """NumPy's UFuncTypeError (a TypeError) by name: the Core API has no
+    numpy class to raise."""
+
+
+_UFuncTypeError.__name__ = _UFuncTypeError.__qualname__ = "UFuncTypeError"
 
 
 def _unsupported(what):
@@ -92,32 +108,60 @@ def numeric_labels(columns, js, every):
     return columns._pd_take(js)
 
 
-def float_arrays(cols, owner):
+def _float(v):
+    # (a value as NumPy stores it into a float64 array: float(), bytes parsed as their ASCII text)
+    if isinstance(v, (bytes, bytearray)):
+        try:
+            return float(bytes(v).decode("ascii"))
+        except (UnicodeDecodeError, ValueError):
+            raise ValueError("could not convert string to float: %r" % (v,)) from None
+    return float(v)
+
+
+def _block_order(cols):
+    """The positions in the order pandas converts a frame's blocks: as its
+    constructor forms them, one per dtype in the order the dtypes first
+    appear, a dtype's columns in order."""
+    keys = {}
+    for j, c in enumerate(cols):
+        k = c.dtype if isinstance(c.dtype, str) else id(c.dtype)
+        keys.setdefault(k, []).append(j)
+    return [j for js in keys.values() for j in js]
+
+
+def float_arrays(cols, owner, blocks=False):
     """Each column as a float64 array (to_numpy(dtype=float, na_value=nan)):
-    numbers as they are, str values through float() column by column (as
-    pandas converts its blocks), so the first failure is pandas'."""
-    out = []
-    for c in cols:
+    numbers as they are, str and object values through float() column by
+    column, a frame's (blocks) in the order pandas converts its blocks, so
+    the first failure is pandas'."""
+    out = [None] * len(cols)
+    for j in (_block_order(cols) if blocks else range(len(cols))):
+        c = cols[j]
         if c.dtype is DT:
             raise _unsupported("%s of a datetime64[us] column" % owner)
         if c.is_list:
-            out.append(np.array([_NAN if is_missing(v) else float(v) for v in c._pd_values], dtype=np.float64))
+            out[j] = np.array([_NAN if is_missing(v) else _float(v) for v in c._pd_values], dtype=np.float64)
         else:
-            out.append(np.array(c._pd_values, dtype=np.float64))
+            out[j] = np.array(c._pd_values, dtype=np.float64)
     return out
 
 
 def _int64_arg(minp):
-    # (nancorr's <int64_t>minp: Cython takes any number through __int__, a str is "an integer is required")
+    # (nancorr's <int64_t>minp: Cython takes an index, else any object through its type's __int__ (a float, a
+    # Decimal, a Fraction, a 0-d array, truncated); a str or a complex is "an integer is required")
     if minp is None:
         return 1
+    _zero_dim(minp)
     try:
         v = operator.index(minp)
     except TypeError:
-        # (a float, or another real number, truncated as its __int__ does)
-        if not isinstance(minp, numbers.Real):
+        if isinstance(minp, (str, bytes, bytearray, complex)):
+            # (no __int__: int() parses a str, Cython doesn't)
             raise TypeError("an integer is required") from None
-        v = int(minp)
+        try:
+            v = int(minp)
+        except TypeError:
+            raise TypeError("an integer is required") from None
     if not -(1 << 63) <= v < (1 << 63):
         raise OverflowError("Python int too large to convert to C long")
     return v
@@ -125,16 +169,64 @@ def _int64_arg(minp):
 
 def _ssize_arg(minp):
     # (nancorr_spearman's and nancorr_kendall's Py_ssize_t minp: an index only, None too refused)
+    if isinstance(minp, np.ndarray) and (minp.ndim or minp.dtype.kind not in "iu"):
+        raise TypeError("only integer scalar arrays can be converted to a scalar index")
     try:
         v = operator.index(minp)
     except TypeError:
         if isinstance(minp, np.generic):
-            # (CPython's message names a numpy scalar's type as 'numpy.float64')
+            # (CPython's message names a numpy scalar's type as 'numpy.float64', a Decimal's as 'decimal.Decimal')
             raise TypeError("'numpy.%s' object cannot be interpreted as an integer" % type(minp).__name__) from None
+        if isinstance(minp, decimal.Decimal):
+            raise TypeError("'decimal.Decimal' object cannot be interpreted as an integer") from None
         raise
     if not -(1 << 63) <= v < (1 << 63):
         raise OverflowError("Python int too large to convert to C ssize_t")
     return v
+
+
+def _zero_dim(x):
+    # (NumPy 2.5's int() and float() of an array: only a 0-d one)
+    if isinstance(x, np.ndarray) and x.ndim:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+
+
+def _fp_error(kind, what):
+    # (a floating-point error NumPy's dot reports, as np.errstate has it reported)
+    mode = np.geterr()[kind]
+    if mode == "ignore":
+        return
+    msg = "%s encountered in %s" % ({"invalid": "invalid value", "over": "overflow", "divide": "divide by zero"}[kind], what)
+    if mode == "raise":
+        raise FloatingPointError(msg)
+    warnings.warn(msg, RuntimeWarning, stacklevel=5)
+
+
+def _checked(what, r, *xs):
+    """r, the result of NumPy's elementwise what of xs, with the errors
+    NumPy reports after it (np.errstate's modes): an overflow where finite
+    operands give an infinity, an invalid value where operands without NaN
+    give NaN."""
+    finite = nonnan = True
+    for x in xs:
+        finite = finite & np.isfinite(x)
+        nonnan = nonnan & ~np.isnan(x)
+    if bool(_scalar((np.isinf(r) & finite).any())):
+        _fp_error("over", what)
+    if bool(_scalar((np.isnan(r) & nonnan).any())):
+        _fp_error("invalid", what)
+    return r
+
+
+def _rows_ok(X, pairs=False):
+    """For _checked of a reduction over X's rows: whether each row (each
+    pair of rows if pairs) is finite, and has no NaN."""
+    finite = np.isfinite(X).all(axis=1)
+    nonnan = (~np.isnan(X)).all(axis=1)
+    if pairs:
+        finite = finite.reshape((-1, 1)) & finite.reshape((1, -1))
+        nonnan = nonnan.reshape((-1, 1)) & nonnan.reshape((1, -1))
+    return np.where(finite, 0.0, np.where(nonnan, np.inf, _NAN)),
 
 
 def _csqrt(v):
@@ -389,7 +481,8 @@ def nancorr_kendall(arrays, minp):
 
 def _stored(c):
     """c as NumPy stores it into a float64 array (None is NaN, a sequence
-    is refused)."""
+    is refused, bytes parsed, a NumPy complex's real part with a
+    ComplexWarning)."""
     if c is None:
         return _NAN
     if isinstance(c, np.ndarray):
@@ -398,7 +491,28 @@ def _stored(c):
         c = c[()]
     elif isinstance(c, (list, tuple)):
         raise ValueError("setting an array element with a sequence.")
-    return float(c)
+    if isinstance(c, np.complexfloating):
+        from numpy.exceptions import ComplexWarning
+        warnings.warn("Casting complex values to real discards the imaginary part", ComplexWarning, stacklevel=4)
+        return float(c.real)
+    return _float(c)
+
+
+def _below(count, minp):
+    """valid.sum() < min_periods: a numpy int64 compared as NumPy compares
+    it (with an array or a list elementwise, then its truth; with a complex
+    number by real, then imaginary part)."""
+    n = np.int64(count)
+    if isinstance(minp, (complex, np.complexfloating)):
+        return count < minp.real or (count == minp.real and 0 < minp.imag)
+    if isinstance(minp, (list, tuple, np.ndarray)):
+        a = np.asarray(minp)
+        if a.dtype.kind == "c":
+            r = (count < a.real) | ((count == a.real) & (0 < a.imag))
+        else:
+            r = n < a
+        return bool(r)
+    return n < minp
 
 
 def callable_corr(arrays, method, min_periods, readonly):
@@ -416,15 +530,17 @@ def callable_corr(arrays, method, min_periods, readonly):
     for i in range(k):
         for j in range(i, k):
             valid = finite[i] & finite[j]
-            if np.int64(_scalar(valid.sum())) < min_periods:
+            if _below(_scalar(valid.sum()), min_periods):
                 c = _NAN
             elif i == j:
                 c = 1.0
             elif not bool(_scalar(valid.all())):
-                c = _stored(method(arrays[i][valid], arrays[j][valid]))
+                c = method(arrays[i][valid], arrays[j][valid])
             else:
-                c = _stored(method(arrays[i], arrays[j]))
-            out[i][j] = out[j][i] = c
+                c = method(arrays[i], arrays[j])
+            # (stored twice, at [i, j] and [j, i], as pandas stores it: a ComplexWarning each time)
+            out[i][j] = _stored(c)
+            out[j][i] = _stored(c) if i != j else out[i][j]
     return out
 
 
@@ -436,67 +552,148 @@ def _data(frame, numeric_only):
     return cols, numeric_labels(frame._pd_columns, js, len(js) == len(frame._pd_cols))
 
 
+def _is(method, name):
+    # (pandas' method == name, by its truth: an array of the name compares elementwise, one of two values is
+    # ambiguous)
+    return method == name if isinstance(method, str) else bool(method == name)
+
+
 def frame_corr(frame, method, min_periods, numeric_only):
     cols, labels = _data(frame, numeric_only)
-    arrays = float_arrays(cols, "DataFrame.corr")
-    if isinstance(method, str) and method == "pearson":
+    arrays = float_arrays(cols, "DataFrame.corr", True)
+    if _is(method, "pearson"):
         out = nancorr(arrays, min_periods)
-    elif isinstance(method, str) and method == "spearman":
+    elif _is(method, "spearman"):
         out = nancorr_spearman(arrays, min_periods)
-    elif isinstance(method, str) and method == "kendall":
+    elif _is(method, "kendall"):
         out = nancorr_kendall(arrays, min_periods)
     elif callable(method):
-        # (pandas passes rows of its float64 array: read-only where the columns are floats of one dtype, one block
-        # in pandas, as measured; integers and bools, or floats of two dtypes, give a writable copy)
-        readonly = bool(cols) and cols[0].dtype in FLOATS and all(c.dtype == cols[0].dtype for c in cols)
+        # (pandas passes rows of its float64 array: read-only where it is a view of the frame's one block, its
+        # columns floats of one dtype in a frame as the constructor consolidated it; integers and bools, floats of
+        # two dtypes, or a frame whose columns are in several blocks (a column added or replaced, pd.concat's,
+        # read_csv's, copy=False's) give a writable copy. Frames other methods derive are taken as several blocks:
+        # writable, where pandas' may be read-only)
+        readonly = bool(cols) and cols[0].dtype in FLOATS and all(c.dtype == cols[0].dtype for c in cols) and \
+            frame._pd_one_block()
         out = callable_corr(arrays, method, min_periods, readonly)
     else:
         raise ValueError(_METHOD_ERROR % (method,))
     return _frame(out, labels)
 
 
-def _ddof_check(ddof):
-    if ddof is not None and ddof != int(ddof):
-        raise ValueError("ddof must be integer")
+_GEMM_Q = 256
+
+
+def _k_blocks(n):
+    # (OpenBLAS's level-3 k loop: blocks of GEMM_Q, a remainder between GEMM_Q and 2 * GEMM_Q in two halves)
+    out, ls = [], 0
+    while ls < n:
+        m = n - ls
+        if m >= 2 * _GEMM_Q:
+            m = _GEMM_Q
+        elif m > _GEMM_Q:
+            m = (m + 1) // 2
+        out.append(m)
+        ls += m
+    return out
+
+
+def _syrk_sum(p):
+    """The sum of the products p as OpenBLAS's syrk adds them without FMA:
+    each k-block's in order from 0, then the blocks' sums in order."""
+    sizes = _k_blocks(len(p))
+    full = 0
+    while full < len(sizes) and sizes[full] == _GEMM_Q:
+        full += 1
+    parts = [np.zeros(1)]
+    if full:
+        head = np.concatenate((np.zeros((full, 1)), p[:full * _GEMM_Q].reshape((full, _GEMM_Q))), axis=1)
+        parts.append(np.cumsum(head, axis=1)[:, -1])
+    at = full * _GEMM_Q
+    for m in sizes[full:]:
+        parts.append(np.cumsum(np.concatenate((np.zeros(1), p[at:at + m])))[-1:])
+        at += m
+    return float(_scalar(np.cumsum(np.concatenate(parts))[-1]))
+
+
+def _fact(n, ddof):
+    """numpy's fact = X.shape[1] - ddof, ddof's type kept (a numpy unsigned
+    integer wraps around, with NumPy's overflow warning)."""
+    if isinstance(ddof, np.unsignedinteger):
+        bits = 8 * ddof.dtype.itemsize
+        if n >= 1 << bits:
+            raise OverflowError("Python integer %d out of bounds for %s" % (n, ddof.dtype))
+        v = n - int(ddof)
+        if v < 0:
+            mode = np.geterr()["over"]
+            if mode == "raise":
+                raise FloatingPointError("overflow encountered in scalar subtract")
+            if mode != "ignore":
+                warnings.warn("overflow encountered in scalar subtract", RuntimeWarning, stacklevel=5)
+            v += 1 << bits
+        # (a value past 2**53 as float64 holds it: the reciprocal is NumPy's)
+        return float(v)
+    return n - ddof
 
 
 def _np_cov(arrays, ddof):
-    """numpy's cov of the rows (each array one variable): a K x K list."""
-    _ddof_check(ddof)
+    """numpy's cov of the rows (each array one variable): a K x K float64
+    array."""
+    if ddof is not None:
+        _zero_dim(ddof)
+        if ddof != int(ddof):
+            raise ValueError("ddof must be integer")
     if ddof is None:
         ddof = 1
     k = len(arrays)
     if not k:
-        return []
+        # (numpy's cov of no variables: an empty result, after the check of ddof)
+        return np.zeros((0, 0))
     n = len(arrays[0])
     X = np.array(arrays, dtype=np.float64).reshape((k, n))
-    fact = n - ddof
+    # (NumPy's floating-point errors and warnings, step by step: Sagebrush's numpy doesn't report them)
+    if n:
+        avg = X.mean(axis=1)
+        _checked("reduce", avg, *_rows_ok(X))
+    else:
+        warnings.warn("Mean of empty slice", RuntimeWarning, stacklevel=4)
+        _fp_error("invalid", "divide")
+        avg = np.full(k, _NAN)
+    fact = _fact(n, ddof)
     if fact <= 0:
-        import warnings
         warnings.warn("Degrees of freedom <= 0 for slice", RuntimeWarning, stacklevel=4)
         fact = 0.0
-    with np.errstate(all="ignore"):
-        avg = X.mean(axis=1)
-        X = X - avg.reshape((k, 1))
-        scale = np.inf if fact == 0 else 1.0 / fact
-        c = [[0.0] * k for _ in range(k)]
-        for i in range(k):
-            for j in range(i + 1):
-                c[i][j] = c[j][i] = float(_scalar((X[i] * X[j]).sum())) * scale
-    return c
+    avg = avg.reshape((k, 1))
+    X = _checked("subtract", X - avg, X, avg)
+    c = np.zeros((k, k))
+    for i in range(k):
+        for j in range(i + 1):
+            c[i, j] = c[j, i] = _syrk_sum(X[i] * X[j])
+    # (dot's errors, which NumPy reports after the BLAS call)
+    _checked("dot", c, *_rows_ok(X, True))
+    if not isinstance(fact, (int, float, np.integer, np.floating)) and \
+            not (isinstance(fact, np.ndarray) and fact.dtype.kind in "biuf"):
+        # (an object (a Fraction, a Decimal): np.true_divide(1, fact) is an object, which c *= refuses)
+        raise _UFuncTypeError("Cannot cast ufunc 'multiply' output from dtype('O') to dtype('float64') with casting "
+                              "rule 'same_kind'")
+    if fact == 0:
+        _fp_error("divide", "divide")
+    scale = np.true_divide(1, fact)
+    return _checked("multiply", c * scale, c, scale)
 
 
 def frame_cov(frame, min_periods, ddof, numeric_only):
     cols, labels = _data(frame, numeric_only)
     if any(c.dtype is DT for c in frame._pd_cols):
         raise TypeError("DataFrame contains columns with dtype datetime64 or timedelta64, which are not supported for cov.")
-    arrays = float_arrays(cols, "DataFrame.cov")
+    arrays = float_arrays(cols, "DataFrame.cov", True)
     if all(not bool(_scalar(np.isnan(a).any())) for a in arrays):
         n = len(arrays[0]) if arrays else len(frame)
         if min_periods is not None and min_periods > n:
             out = [[_NAN] * len(arrays) for _ in arrays]
         else:
-            out = _np_cov(arrays, ddof)
+            c = _np_cov(arrays, ddof)
+            out = [[float(_scalar(c[i, j])) for j in range(len(arrays))] for i in range(len(arrays))]
     else:
         out = nancorr(arrays, min_periods, cov=True)
     return _frame(out, labels)
@@ -560,4 +757,4 @@ def series_cov(x, y, min_periods, ddof):
     pair = _present_pairs(x, y, min_periods)
     if pair is None:
         return _NAN
-    return np.float64(_np_cov(list(pair), ddof)[0][1])
+    return np.float64(float(_scalar(_np_cov(list(pair), ddof)[0, 1])))
