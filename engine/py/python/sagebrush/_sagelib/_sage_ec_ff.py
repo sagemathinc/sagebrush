@@ -640,10 +640,12 @@ class EllipticCurvePoint_finite_field:
 
     additive_order = order
 
-    def _pairing_args(self, Q, n):
+    def _pairing_args(self, Q, n, negative=False):
         if not isinstance(Q, EllipticCurvePoint_finite_field) or not (Q._E == self._E):
             raise ValueError("points must both be on the same curve")
         k = _exact_integer(n)
+        if negative and k is not None and k < 0:
+            return k
         if k is None or k <= 0:
             raise ValueError("n must be a positive integer")
         return k
@@ -651,8 +653,9 @@ class EllipticCurvePoint_finite_field:
     def weil_pairing(self, Q, n, algorithm=None):
         """The Weil pairing e_n(P, Q) of n-torsion points P = self and Q: an
         n-th root of unity in the base field; 1 when P and Q are linearly
-        dependent.  (algorithm, 'pari' or 'sage' in Sage, picks no other
-        method here: the value is the same.)
+        dependent.  (algorithm, None, 'pari' or 'sage' as in Sage, picks no
+        other method here: the value is the same, except for a negative n,
+        which pairs as -n, inverted with 'sage' as in Sage 10.10.)
 
         e_n(P, Q) = (-1)^n f_{n,P}(Q) / f_{n,Q}(P), with f_{n,P} of divisor
         n(P) - n(O) normalized at O: Proposition 8 of V. S. Miller, "The Weil
@@ -667,8 +670,15 @@ class EllipticCurvePoint_finite_field:
             Traceback (most recent call last):
             ...
             ValueError: points must both be n-torsion
+            sage: E = EllipticCurve(GF(7), [0, 2]); P = E(0, 3); Q = E(3, 1)
+            sage: P.weil_pairing(Q, 3), P.weil_pairing(Q, -3), P.weil_pairing(Q, -3, algorithm='sage')
+            (4, 4, 2)
         """
-        n = self._pairing_args(Q, n)
+        if algorithm not in (None, "pari", "sage"):
+            raise ValueError("unknown algorithm")
+        n = self._pairing_args(Q, n, negative=True)
+        invert = n < 0 and algorithm == "sage"
+        n = abs(n)
         C = self._E._C
         if C.mul(n, self._P) is not None or C.mul(n, Q._P) is not None:
             raise ValueError("points must both be n-torsion")
@@ -681,7 +691,8 @@ class EllipticCurvePoint_finite_field:
             # (a line of the loop vanishes at Q or P: they are dependent)
             return R(1)
         p = self._E._p
-        return R((-1) ** n * fp * pow(fq, -1, p) % p)
+        w = (-1) ** n * fp * pow(fq, -1, p) % p
+        return R(pow(w, -1, p) if invert else w)
 
     def tate_pairing(self, Q, n, k, q=None):
         """The reduced Tate pairing of the n-torsion point P = self with Q:

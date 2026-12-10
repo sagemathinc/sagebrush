@@ -73,11 +73,26 @@ test("tate_pairing: Sage's GF(103) example, and 1 when p - 1 divides (q^k - 1)/n
   assert.equal(r.stdout.trim(), "19 6 1 1\n4 {1}");
 });
 
+test("weil_pairing: a negative n pairs as -n, inverted with algorithm='sage', as in Sage 10.10 (#5342)", () => {
+  // (Sage 10.10, per the PR's review: 4 by default and with 'pari', 2 with 'sage')
+  const r = run(
+    "E = EllipticCurve(GF(7), [0, 2]); P = E(0, 3); Q = E(3, 1)\n" +
+    "print(P.weil_pairing(Q, Integer(-3)), P.weil_pairing(Q, -3, algorithm='pari'), P.weil_pairing(Q, -3, algorithm='sage'))\n" +
+    "T = [X for X in E.points() if 3 * X == E(0)]\n" +
+    "print(all(A.weil_pairing(B, -3) == A.weil_pairing(B, 3) == A.weil_pairing(B, -3, algorithm='sage') ** -1 for A in T for B in T))\n" +
+    "try:\n" +
+    "    P.weil_pairing(Q, -2)\n" +
+    "except ValueError as e:\n" +
+    "    print(e)\n");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), "4 4 2\nTrue\npoints must both be n-torsion");
+});
+
 test("weil_pairing and tate_pairing: the errors (#5342)", () => {
   const r = run(
     "E = EllipticCurve(GF(5), [-1, 0]); P = E(0, 0); Q = E(1, 0); E2 = EllipticCurve(GF(5), [1, 0])\n" +
     "for f in [lambda: P.weil_pairing(E(2, 1), 2), lambda: E(2, 1).weil_pairing(P, 2), lambda: P.weil_pairing(E2(0, 0), 2),\n" +
-    "          lambda: P.weil_pairing(Q, 0), lambda: P.weil_pairing(Q, -2), lambda: E(2, 1).tate_pairing(Q, 2, 1),\n" +
+    "          lambda: P.weil_pairing(Q, 0), lambda: P.weil_pairing(Q, 2, algorithm='_invalid_'), lambda: E(2, 1).tate_pairing(Q, 2, 1),\n" +
     "          lambda: P.tate_pairing(Q, 2, 0), lambda: P.tate_pairing(Q, 3, 1), lambda: P.weil_pairing(Q, 1/2)]:\n" +
     "    try:\n" +
     "        print(f())\n" +
@@ -86,7 +101,7 @@ test("weil_pairing and tate_pairing: the errors (#5342)", () => {
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), [
     "points must both be n-torsion", "points must both be n-torsion", "points must both be on the same curve",
-    "n must be a positive integer", "n must be a positive integer", "The point P must be n-torsion",
+    "n must be a positive integer", "unknown algorithm", "The point P must be n-torsion",
     "k must be a positive integer", "The point P must be n-torsion", "n must be a positive integer",
   ].join("\n"));
 });
