@@ -132,6 +132,16 @@ export class Emitter {
     this.fn.inUse.push(t);
     return t;
   }
+  // A function's `return X;`, a call in X kept out of tail position:
+  // JavaScriptCore (Bun, Safari) runs a strict `return f();` as a proper tail
+  // call, which removes the returning frame from the stack its traceback is
+  // read from (#3918).  (A generator's or async function's return is never a
+  // tail call; without a parenthesis X has no call.)
+  returnCode(x: string): string {
+    if (this.fn.scope.isGenerator || !x.includes("(")) return `return ${x};`;
+    const t = this.temp();
+    return `return (${t} = ${x}, ${t});`;
+  }
   hoist(expr: string): string {
     const name = "$K" + this.hoisted.length;
     this.hoisted.push(`const ${name} = ${expr};`);
@@ -967,6 +977,7 @@ export class Emitter {
     if (e.args.vararg) this.fn.assigned.add(e.args.vararg);
     if (e.args.kwarg) this.fn.assigned.add(e.args.kwarg);
     const body = this.ex(e.body);
+    const ret = live ? `const $live = R.frameEnter(); try { return ${body}; } finally { R.frameLeave($live); }` : this.returnCode(body);
     const locals = [...scope.bound].filter((n) => !this.isParam(e.args, n) && resolve(scope, n).kind === "local").map(js);
     const decls = [...locals, ...this.fn.temps];
     const star = scope.isGenerator ? "*" : "";
@@ -974,11 +985,11 @@ export class Emitter {
     this.fn = saved;
     // (its class cell, as a def's: sys._sagebrush_class_cell)
     const cell = usesClass ? this.classCellOf(scope) : null;
-    if (cell !== null) return `withClassCell(${this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig)}, ${cell})`;
-    return this.lambdaCode(star, self, ps, pro, decls, live, body, scope, defaults, kwdefaults, sig);
+    if (cell !== null) return `withClassCell(${this.lambdaCode(star, self, ps, pro, decls, ret, scope, defaults, kwdefaults, sig)}, ${cell})`;
+    return this.lambdaCode(star, self, ps, pro, decls, ret, scope, defaults, kwdefaults, sig);
   }
-  lambdaCode(star: string, self: string, ps: string, pro: string[], decls: string[], live: boolean, body: string, scope: Scope, defaults: string, kwdefaults: string, sig: string): string {
-    return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}${live ? `const $live = R.frameEnter(); try { return ${body}; } finally { R.frameLeave($live); }` : `return ${body};`} }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
+  lambdaCode(star: string, self: string, ps: string, pro: string[], decls: string[], ret: string, scope: Scope, defaults: string, kwdefaults: string, sig: string): string {
+    return `defn(function${star} ${self}(${ps}) { ${pro.join(" ")} ${decls.length ? `let ${decls.join(", ")}; ` : ""}${ret} }, "<lambda>", ${q(scope.qualname)}, $G.__name__, ${defaults}, ${kwdefaults}, ${sig}, null, $g)`;
   }
 
   isParam(p: A.Params, n: string): boolean {
@@ -1070,7 +1081,7 @@ export class Emitter {
       case "Return":
         if (this.fn.scope.kind !== "function") this.fail("'return' outside function");
         if (st.value !== null && this.fileOnceStmt(st.value, (r) => this.w(`return ${r};`))) return;
-        return this.w(`return ${st.value === null ? "null" : this.ex(st.value)};`);
+        return this.w(st.value === null ? "return null;" : this.returnCode(this.ex(st.value)));
       case "If": {
         this.w(`if (${this.bool(st.test)}) {`);
         this.branches(
@@ -1535,7 +1546,7 @@ export class Emitter {
     if (evalMode) {
       if (body.length !== 1 || body[0].k !== "Expr") this.fail("invalid syntax", body[0]?.line ?? 1);
       this.line = body[0].line;
-      this.w(`return ${this.ex((body[0] as Extract<A.Stmt, { k: "Expr" }>).value)};`);
+      this.w(this.returnCode(this.ex((body[0] as Extract<A.Stmt, { k: "Expr" }>).value)));
     } else {
       // (a module's annotated names, as CPython 3.14's: its __annotate__
       // first, and __conditional_annotations__, the indexes of those
