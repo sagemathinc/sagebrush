@@ -10,7 +10,7 @@ option names, so a pattern pandas finds ambiguous is ambiguous here too; one
 that names any other pandas option raises NotImplementedError.
 """
 
-import functools
+import contextlib
 import re
 
 import numpy as np
@@ -164,55 +164,32 @@ def describe_option(pat="", _print_desc=True):
     raise NotImplementedError("pandas.describe_option is not in Sagebrush's pandas 0.x subset")
 
 
-class option_context(object):
+@contextlib.contextmanager
+def option_context(*args):
     """with pd.option_context(pat, val, ...): set options, restore on exit;
     or @pd.option_context(pat, val, ...) on a function, each call in its own
-    context (pandas' @contextmanager generator, a ContextDecorator)."""
-
-    __slots__ = ("_pd_args", "_pd_undo")
-
-    def __init__(self, *args):
-        # (checked on entering, as pandas' generator-based context does)
-        self._pd_args = args
-        self._pd_undo = ()
-
-    def __enter__(self):
-        args = self._pd_args
-        if len(args) == 1 and isinstance(args[0], dict):
-            args = tuple(kv for item in args[0].items() for kv in item)
-        if len(args) % 2 != 0 or len(args) < 2:
-            raise ValueError(
-                "Provide an even amount of arguments as "
-                "option_context(pat, val, pat, val...)."
-            )
-        ops = tuple(zip(args[::2], args[1::2]))
-        undo = ()
-        try:
-            # (pandas: the old values are read first, then each pair set in
-            # turn; when one fails, its finally restores every value read)
-            undo = tuple((pat, get_option(pat)) for pat, val in ops)
-            for pat, val in ops:
-                _set((pat, val))
-        except BaseException:
-            for pat, val in undo:
-                _set((pat, val))
-            raise
-        self._pd_undo = undo
-
-    def __exit__(self, *exc):
-        for pat, val in self._pd_undo:
+    context.  pandas' @contextmanager generator, so one context object is
+    entered once: entering it again (nested or after it ended) raises
+    contextlib's AttributeError and leaves the options alone."""
+    if len(args) == 1 and isinstance(args[0], dict):
+        args = tuple(kv for item in args[0].items() for kv in item)
+    if len(args) % 2 != 0 or len(args) < 2:
+        raise ValueError(
+            "Provide an even amount of arguments as "
+            "option_context(pat, val, pat, val...)."
+        )
+    ops = tuple(zip(args[::2], args[1::2]))
+    undo = ()
+    try:
+        # (pandas: the old values are read first, then each pair set in turn;
+        # when one fails, or the body raises, the finally restores every value read)
+        undo = tuple((pat, get_option(pat)) for pat, val in ops)
+        for pat, val in ops:
             _set((pat, val))
-        return False
-
-    def __call__(self, func):
-        # (contextlib.ContextDecorator: a fresh context per call, from the same arguments)
-        args = self._pd_args
-
-        @functools.wraps(func)
-        def inner(*a, **kw):
-            with option_context(*args):
-                return func(*a, **kw)
-        return inner
+        yield
+    finally:
+        for pat, val in undo:
+            _set((pat, val))
 
 
 def _options(prefix):

@@ -170,3 +170,59 @@ None
 '\n0    1\n1    2\ndtype: int64'
 == float_format.after
 (None, '0    1.25\ndtype: float64')
+== context.reenter-nested
+[2, "AttributeError: '_GeneratorContextManager' object has no attribute 'args'", 6]
+== context.reenter-after
+[2, 6, "AttributeError: '_GeneratorContextManager' object has no attribute 'args'", 6]
+== context.reenter-failed
+(['ValueError: Value must be a nonnegative integer or None', "AttributeError: '_GeneratorContextManager' object has no attribute 'args'"], 6)
+== context.decorator-recursive
+(3, 3, 6)
+== category.float32-2
+'\n0    9.77e-04\n1    2.50e+00\n2         NaN\ndtype: category\nCategories (2, float32): [9.77e-04, 2.50e+00]\n[9.77e-04, 2.50e+00, NaN]\nCategories (2, float32): [9.77e-04, 2.50e+00]'
+== category.float32-6
+'\n0    0.000977\n1    2.500000\n2         NaN\ndtype: category\nCategories (2, float32): [0.000977, 2.500000]\n[0.000977, 2.500000, NaN]\nCategories (2, float32): [0.000977, 2.500000]'
+== category.float32-html
+'\n<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>a</th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>9.77e-04</td>\n    </tr>\n    <tr>\n      <th>1</th>\n      <td>2.50e+00</td>\n    </tr>\n    <tr>\n      <th>2</th>\n      <td>NaN</td>\n    </tr>\n  </tbody>\n</table>\n</div>'
+== category.float32-types
+'\n0   float32\n1   float32\n2       NaN\ndtype: category\nCategories (2, float32): [float32, float32]\n[float32, float32, NaN]\nCategories (2, float32): [float32, float32]'
+== category.float32-small
+'\n[7.81e-03]\nCategories (1, float32): [7.81e-03]'
+== category.object-callback
+"\n[F, 'x', NaN]\nCategories (2, object): [F, 'x']\n0      F\n1      x\n2    NaN\ndtype: category\nCategories (2, object): [F, 'x']"
+== category.object-types
+"\n[float, 'x', NaN]\nCategories (2, object): [float, 'x']"
+== category.object-precision
+"\n0    0.0\n1    hey\ndtype: category\nCategories (2, object): [0.0, 'hey']"
+== float_format.name-float32
+'\n0    1\nName: float32, dtype: int64\n0    1\nName: float64, dtype: int64\n0    1\nName: float64, dtype: int64\n         a\nfloat32   \n0        1'
+== float_format.name-float32-html
+'\n<div>\n<style scoped>\n    .dataframe tbody tr th:only-of-type {\n        vertical-align: middle;\n    }\n\n    .dataframe tbody tr th {\n        vertical-align: top;\n    }\n\n    .dataframe thead th {\n        text-align: right;\n    }\n</style>\n<table border="1" class="dataframe">\n  <thead>\n    <tr style="text-align: right;">\n      <th></th>\n      <th>a</th>\n    </tr>\n    <tr>\n      <th>float32</th>\n      <th></th>\n    </tr>\n  </thead>\n  <tbody>\n    <tr>\n      <th>0</th>\n      <td>1</td>\n    </tr>\n  </tbody>\n</table>\n</div>'
+== name.float32-cutoff
+'\n0    1\nName: 9.77e-04, dtype: int64'
+== categorical.max_colwidth-5
+"\n[1..., NaN]\nCategories (1, float64): [1...]\n[1...]\nCategories (1, int64): [1...]\n[1..., NaN]\nCategories (1, int64): [1...]\n['..., NaN, 'x']\nCategories (2, str): ['a..., 'x']\n[True, F..., NaN]\nCategories (2, bool): [F..., True]\n[1.5, '..., 3, NaN]\nCategories (3, object): [1.5, 3, '...]\n0     1.5\n1    a...\n2       3\n3     NaN\ndtype: category\nCategories (3, object): [1.5, 3, '...]\n[0..., 1..., 2..., 3..., 4..., ..., 1..., 1..., 1..., 1..., 1...]\nLength: 14\nCategories (14, float64): [0..., 1..., 2..., 3..., ..., 1..., 1..., 1..., 1...]\n['..., '..., '..., '..., '..., ..., '..., '..., '..., '..., '...]\nLength: 14\nCategories (14, str): ['w... < 'w... < 'w... < 'w... ... 'w... < 'w... <\n                       'w... < 'w...]"
+== categorical.max_colwidth-8
+"\n[1.12..., NaN]\nCategories (1, float64): [1.12...]\n[1234...]\nCategories (1, int64): [1234...]\n[1234..., NaN]\nCategories (1, int64): [1234...]\n['abc..., NaN, 'x']\nCategories (2, str): ['abcd..., 'x']\n[True, False, NaN]\nCategories (2, bool): [False, True]\n[1.5, 'abc..., 3, NaN]\nCategories (3, object): [1.5, 3, 'abc...]\n0        1.5\n1    abcd...\n2          3\n3        NaN\ndtype: category\nCategories (3, object): [1.5, 3, 'abc...]\n[0.00..., 1.12..., 2.24..., 3.37..., 4.49..., ..., 10.1..., 11.2..., 12.3...,\n 13.4..., 14.6...]\nLength: 14\nCategories (14, float64): [0.00..., 1.12..., 2.24..., 3.37..., ..., 11.2...,\n                           12.3..., 13.4..., 14.6...]\n['wor..., 'wor..., 'wor..., 'wor..., 'wor..., ..., 'wor..., 'wor..., 'wor...,\n 'wor..., 'wor...]\nLength: 14\nCategories (14, str): ['word... < 'word... < 'word... < 'word... ... 'word... <\n                       'word... < 'word... < 'word...]"
+== categorical.max_colwidth-callback
+"\n[ab...]\nCategories (1, float64): [ab...]\n[ab..., NaN]\nCategories (1, float64): [ab...]\n0   ab...\ndtype: category\nCategories (1, float64): [ab...]\n[ab..., 'x']\nCategories (2, object): [ab..., 'x']"
+== categorical.max_colwidth-qcut
+'\n0    (1.4...\n1    (1.4...\n2    (4.8...\n3    (4.8...\ndtype: category\nCategories (2, interval[float64, right]): [(1.4... < (4.8...]'
+== precision-none.all-missing
+!! TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+== precision-none.all-missing-float32
+!! TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+== precision-none.all-missing-html
+!! TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+== precision-none.empty-categories
+!! TypeError: bad operand type for unary -: 'NoneType'
+== precision-none.empty-categories-missing
+!! TypeError: bad operand type for unary -: 'NoneType'
+== precision-none.missing-value-category
+!! TypeError: unsupported format string passed to NoneType.__format__
+== precision-none.name
+!! TypeError: unsupported format string passed to NoneType.__format__
+== precision-none.int-category-missing
+'\n[1, NaN]\nCategories (1, int64): [1]'
+== precision-none.after
+(6, '0    1.25\ndtype: float64')

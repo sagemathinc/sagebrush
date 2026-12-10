@@ -220,22 +220,24 @@ def column_to_category(col, dtype=None):
 # --- printing --------------------------------------------------------------------
 
 
-def _quoted_strings(values, dtype):
-    """format_array with QUOTE_NONNUMERIC, stripped: str values quoted,
-    numbers as pandas prints them, missing values NaN."""
-    from ._pd_repr import _float_strings, _opt, _ESCAPES, pprint_thing
+def _quoted_strings(values, dtype, legend=False):
+    """format_array with QUOTE_NONNUMERIC, stripped: values of the categories'
+    dtype as pandas formats them (floats in that dtype; str values quoted;
+    the rest, and int values with a missing one, as objects), each cut to
+    display.max_colwidth by _make_fixed_width before the strip.  legend: the
+    categories, whose str formatter adds no leading space."""
+    from ._pd_repr import _float_strings, _generic_strings, _make_fixed_width, _opt, _ESCAPES, pprint_thing
     if dtype in FLOATS:
-        return [x.strip() for x in _float_strings([float("nan") if is_missing(v) else v for v in values], "NaN", True,
-                                                  "right", _opt("precision"))]
-    out = []
-    for v in values:
-        if is_missing(v):
-            out.append("NaN")
-        elif isinstance(v, str):
-            out.append(str(pprint_thing(v, escape_chars=_ESCAPES, quote_strings=True)))
-        else:
-            out.append(str(pprint_thing(v)))
-    return out
+        arr = np.array([float("nan") if is_missing(v) else v for v in values], dtype=str(dtype))
+        strs = _float_strings(arr, "NaN", True, "right", _opt("precision"))
+    elif dtype in INTS and not any(is_missing(v) for v in values):
+        strs = [format(v, " d") for v in values]
+    elif legend and dtype == STR:
+        strs = ["NaN" if is_missing(v) else str(pprint_thing(v, escape_chars=_ESCAPES, quote_strings=True))
+                for v in values]
+    else:
+        strs = _generic_strings(values, "NaN", True, quote=True)
+    return [x.strip() for x in _make_fixed_width(strs, "right")[0]]
 
 
 def _max_width():
@@ -255,9 +257,9 @@ def categories_line(dtype):
     vals = cats.tolist()
     if len(vals) > max_categories:
         num = max_categories // 2
-        strs = _quoted_strings(vals[:num], cats.dtype) + ["..."] + _quoted_strings(vals[-num:], cats.dtype)
+        strs = _quoted_strings(vals[:num], cats.dtype, True) + ["..."] + _quoted_strings(vals[-num:], cats.dtype, True)
     else:
-        strs = _quoted_strings(vals, cats.dtype)
+        strs = _quoted_strings(vals, cats.dtype, True)
     levheader = "Categories (%d, %s): " % (len(vals), cats.dtype)
     max_width = _max_width()
     parts = []

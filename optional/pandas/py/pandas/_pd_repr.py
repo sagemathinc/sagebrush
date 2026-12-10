@@ -30,7 +30,7 @@ import re
 import numpy as np
 
 from . import _pd_options
-from ._pd_dtypes import STR, INTS, is_missing
+from ._pd_dtypes import STR, INTS, FLOATS, is_missing
 from ._pd_datetime import DT, fmt_times
 
 __all__ = ["series_repr", "frame_repr", "frame_repr_html", "index_repr", "pprint_thing"]
@@ -313,13 +313,15 @@ def _float_strings(values, na_rep, leading_space, justify, digits):
         return out
     na = " " + na_rep if justify == "left" else na_rep
 
-    def with_format(spec):
-        out = [na if v != v else format(v, spec) for v in vals]
+    def with_format(kind):
+        # (pandas' "{value: .{digits:d}f}", formatted for each value that is
+        # not missing: a precision of None fails there, or, when every value
+        # is missing, at digits + 6 below, or for no values at -digits)
+        tpl = " .%s" if leading_space is True else ".%s"
+        out = [na if v != v else format(v, tpl % (format(digits, "d") + kind)) for v in vals]
         return _trim_zeros_float(out)
 
-    # (pandas' "{value: .{digits:d}f}")
-    spec = (" .%sf" if leading_space is True else ".%sf") % format(digits, "d")
-    formatted = with_format(spec)
+    formatted = with_format("f")
     too_long = max(len(x) for x in formatted) > digits + 6 if formatted else False
     # (the cutoffs compared in the values' own dtype, as NumPy compares a
     # float32 array with a Python float)
@@ -330,8 +332,7 @@ def _float_strings(values, na_rep, leading_space, justify, digits):
     has_large = bool((absv > big).any()) if len(vals) else False
     has_small = bool(((absv < small) & (absv > 0)).any()) if len(vals) else False
     if has_small or (too_long and has_large):
-        spec = (" .%se" if leading_space is True else ".%se") % format(digits, "d")
-        formatted = with_format(spec)
+        formatted = with_format("e")
     return formatted
 
 
@@ -345,7 +346,7 @@ def format_column(col, na_rep="NaN", justify="right", leading_space=True, max_co
         # the values as an array of the categories' dtype, formatted as such;
         # integer categories with a missing value as objects, as are the rest)
         cd = col.dtype.categories.dtype
-        if cd == "float64" or (cd in INTS and not bool(col.isna().any())):
+        if cd in FLOATS or (cd in INTS and not bool(col.isna().any())):
             return format_column(col.decoded(), na_rep, justify, leading_space, max_colwidth)
         return _make_fixed_width(_generic_strings(col.tolist(), na_rep, leading_space), justify,
                                  max_colwidth=max_colwidth)[0]
@@ -369,8 +370,10 @@ def format_name(name):
     if name is None:
         return ""
     if _is_float(name) and not is_missing(name):
+        # (pandas formats the name as a one-value array: a float32 name keeps its dtype)
         from ._pd_column import column_from
-        return format_column(column_from([float(name)], "float64"), leading_space=False)[0]
+        d = "float32" if isinstance(name, np.float32) else "float64"
+        return format_column(column_from([float(name)], d), leading_space=False)[0]
     return pprint_thing(name, escape_chars=_ESCAPES)
 
 

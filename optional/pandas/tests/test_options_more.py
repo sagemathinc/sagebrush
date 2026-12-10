@@ -151,3 +151,102 @@ case("float_format.width", lambda: ff(lambda x: "<%s>" % ("#" * int(x)), lambda:
 case("float_format.raises", lambda: ff(lambda x: 1 / 0, lambda: repr(pd.Series([1.0]))))
 case("float_format.int-column", lambda: ff(lambda x: "x", lambda: repr(pd.Series([1, 2]))))
 case("float_format.after", lambda: (pd.get_option("display.float_format"), repr(pd.Series([1.25]))))
+
+
+# One option_context object is a one-shot generator context (contextlib's):
+# entering it again, nested or after it ended, raises and changes nothing;
+# as a decorator each call gets a fresh one.
+def reenter(nested):
+    ctx = pd.option_context("display.precision", 2)
+    seen = []
+    try:
+        with ctx:
+            seen.append(pd.get_option("display.precision"))
+            if nested:
+                with ctx:
+                    seen.append("inner")
+    except AttributeError as e:
+        seen.append("AttributeError: %s" % e)
+    seen.append(pd.get_option("display.precision"))
+    if not nested:
+        try:
+            with ctx:
+                seen.append("again")
+        except AttributeError as e:
+            seen.append("AttributeError: %s" % e)
+        seen.append(pd.get_option("display.precision"))
+    return seen
+
+
+case("context.reenter-nested", lambda: reenter(True))
+case("context.reenter-after", lambda: reenter(False))
+
+
+def reenter_failed():
+    ctx = pd.option_context("display.precision", -1)
+    seen = []
+    for _ in range(2):
+        try:
+            with ctx:
+                pass
+        except Exception as e:
+            seen.append("%s: %s" % (type(e).__name__, e))
+    return seen, pd.get_option("display.precision")
+
+
+case("context.reenter-failed", reenter_failed)
+
+
+@pd.option_context("display.precision", 3)
+def recursive(n):
+    return pd.get_option("display.precision") if n == 0 else recursive(n - 1)
+
+
+case("context.decorator-recursive", lambda: (recursive(2), recursive(0), pd.get_option("display.precision")))
+
+# float32 categories format as float32 values (notation cutoffs, the callback's scalar type), in the body, the
+# standalone values and the legend; object categories' floats go through the precision or the callback there too
+f32cat = pd.Categorical([0.0009765625, 2.5, None], categories=pd.Index([0.0009765625, 2.5], dtype="float32"))
+tname = lambda x: type(x).__name__  # noqa: E731
+for p in (2, 6):
+    case("category.float32-%d" % p, lambda p=p: at(("display.precision", p), lambda: repr(pd.Series(f32cat)) + "\n" + repr(f32cat)))
+case("category.float32-html", lambda: at(("display.precision", 2), lambda: pd.DataFrame({"a": f32cat})._repr_html_()))
+case("category.float32-types", lambda: ff(tname, lambda: repr(pd.Series(f32cat)) + "\n" + repr(f32cat)))
+case("category.float32-small", lambda: at(("display.precision", 2), lambda: repr(pd.Categorical([2.0 ** -7], categories=pd.Index([2.0 ** -7], dtype="float32")))))
+objcat = pd.Categorical([1.25, "x", None], categories=pd.Index([1.25, "x"], dtype=object))
+case("category.object-callback", lambda: ff(lambda _: "F", lambda: repr(objcat) + "\n" + repr(pd.Series(objcat))))
+case("category.object-types", lambda: ff(tname, lambda: repr(objcat)))
+case("category.object-precision", lambda: at(("display.precision", 2), lambda: repr(pd.Series(pd.Categorical([0.001, "hey"], categories=pd.Index([0.001, "hey"], dtype=object))))))
+
+# a float32 name reaches the callback as a float32 (pandas formats it as a one-value array)
+case("float_format.name-float32", lambda: ff(tname, lambda: "\n".join([
+    repr(pd.Series([1], name=np.float32(1.25))), repr(pd.Series([1], name=np.float64(1.25))), repr(pd.Series([1], name=1.25)),
+    repr(pd.DataFrame({"a": [1]}, index=pd.Index([0], name=np.float32(1.25))))])))
+case("float_format.name-float32-html", lambda: ff(tname, lambda: pd.DataFrame({"a": [1]}, index=pd.Index([0], name=np.float32(1.25)))._repr_html_()))
+case("name.float32-cutoff", lambda: at(("display.precision", 2), lambda: repr(pd.Series([1], name=np.float32(0.0009765625)))))
+
+# the standalone Categorical repr cuts each value and category to display.max_colwidth, as format_array does
+for mc in (5, 8):
+    case("categorical.max_colwidth-%d" % mc, lambda mc=mc: at(("display.max_colwidth", mc), lambda: "\n".join([
+        repr(pd.Categorical([1.123456789, None])), repr(pd.Categorical([123456789])), repr(pd.Categorical([123456789, None])),
+        repr(pd.Categorical(["abcdefghij", None, "x"])), repr(pd.Categorical([True, False, None])),
+        repr(pd.Categorical([1.5, "abcdefgh", 3, None])), repr(pd.Series(pd.Categorical([1.5, "abcdefgh", 3, None]))),
+        repr(pd.Categorical([1.123456789 * i for i in range(14)])),
+        repr(pd.Categorical(["word%d-long" % i for i in range(14)], ordered=True))])))
+case("categorical.max_colwidth-callback", lambda: at(("display.max_colwidth", 5, "display.float_format", lambda _: "abcdefgh"),
+                                                    lambda: "\n".join([repr(pd.Categorical([1.0])), repr(pd.Categorical([1.0, None])),
+                                                                       repr(pd.Series(pd.Categorical([1.0]))), repr(pd.Categorical([1.0, "x"]))])))
+case("categorical.max_colwidth-qcut", lambda: at(("display.max_colwidth", 8), lambda: repr(pd.qcut(pd.Series([1.5, 2.5, 7.25, 9.0]), 2))))
+
+# a None precision fails where pandas' formatter does: formatting a value, else digits + 6 (every value missing),
+# else -digits (no values)
+for name, fn in [("all-missing", lambda: repr(pd.Series([float("nan")]))),
+                 ("all-missing-float32", lambda: repr(pd.Series([float("nan")], dtype="float32"))),
+                 ("all-missing-html", lambda: pd.DataFrame({"a": [float("nan")]})._repr_html_()),
+                 ("empty-categories", lambda: repr(pd.Categorical([], categories=pd.Index([], dtype="float64")))),
+                 ("empty-categories-missing", lambda: repr(pd.Categorical([None], categories=pd.Index([], dtype="float64")))),
+                 ("missing-value-category", lambda: repr(pd.Series(pd.Categorical([None], categories=pd.Index([1.5]))))),
+                 ("name", lambda: repr(pd.Series([1], name=1.5))),
+                 ("int-category-missing", lambda: repr(pd.Categorical([1, None])))]:
+    case("precision-none." + name, lambda fn=fn: at(("display.precision", None), fn))
+case("precision-none.after", lambda: (pd.get_option("display.precision"), repr(pd.Series([1.25]))))
