@@ -25,7 +25,10 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   - tolerance and scale may be given by a partial name (tol = 0.01), as R's numeric method matches them: exact
     names first, and one formal matched twice (tol = 1, toler = 0) is 'formal argument "tolerance" matched by
     multiple actual arguments' in all.equal.numeric(...).
-- Lists, factors, matrices and other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
+- Data frames with the same names, row names and class "data.frame": each column compared as above, its
+  messages prefixed with 'Component “a”: ' in column order (all.equal(data.frame(a = 1), data.frame(a = 2)) is
+  "Component “a”: Mean relative difference: 1").
+- Other lists, data frames that differ in names or row names, factors, matrices and other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
   finite numbers whose summed differences overflow, and a missing current are refused, not guessed.
 
 Memory (design section 8.5): the comparisons stream over the vectors without copies; the result's few strings
@@ -201,13 +204,51 @@ def _numeric(t, c, tol, scale):
     return []
 
 
+def _is_frame(v):
+    return (isinstance(v, RList) and v.attrs is not None and set(v.attrs) == {"names", "class", "row.names"}
+            and v.attrs["class"].data == ["data.frame"])
+
+
+def _same(a, b):
+    return a.type == b.type and a.data == b.data
+
+
+def _frames(target, current, tol, scale):
+    """Two data frames with the same names, row names and class: each column compared as all.equal compares
+    vectors, its messages prefixed with 'Component “a”: '.  Frames that differ in those are refused."""
+    if not (_is_frame(target) and _is_frame(current)):
+        raise NotSupported("all.equal() of this kind of value")
+    if not all(_same(target.attrs[a], current.attrs[a]) for a in ("names", "row.names")):
+        raise NotSupported("all.equal() of data frames with different names or row names")
+    msgs = []
+    for name, t, c in zip(target.attrs["names"].data, target.data, current.data):
+        if name is None:
+            raise NotSupported("all.equal() of a data frame with an NA name")
+        prefix = "Component \u201c%s\u201d: " % name
+        msgs += [prefix + m for m in _vectors(_checked(t, "target"), _checked(c, "current"), tol, scale)]
+    return msgs
+
+
 def all_equal(sess, call, args):
     target = _arg(args, "target")
     current = _arg(args, "current")
     if target is None or current is None:
         raise NotSupported("all.equal() without both a target and a current")
-    target, current = _checked(target, "target"), _checked(current, "current")
-    tol, scale = _options(call, args, _mode(target) == "numeric")
+    if isinstance(target, RList) or isinstance(current, RList):
+        tol, scale = _options(call, args, False)
+        msgs = _frames(target, current, tol, scale)
+    else:
+        target, current = _checked(target, "target"), _checked(current, "current")
+        tol, scale = _options(call, args, _mode(target) == "numeric")
+        msgs = _vectors(target, current, tol, scale)
+    if not msgs:
+        return RVector("logical", [True])
+    with mem.reserve(len(msgs), "character"):
+        return RVector("character", msgs)
+
+
+def _vectors(target, current, tol, scale):
+    """all.equal's messages for two vectors (or NULL) that _checked accepts."""
     mt, mc = _mode(target), _mode(current)
     nt = 0 if target is NULL else len(target.data)
     nc = 0 if current is NULL else len(current.data)
@@ -258,10 +299,7 @@ def all_equal(sess, call, args):
                 if k:
                     msgs.append(_plural(k, "string mismatch", "string mismatches") if mt == "character"
                                 else _plural(k, "element mismatch", "element mismatches"))
-    if not msgs:
-        return RVector("logical", [True])
-    with mem.reserve(len(msgs), "character"):
-        return RVector("character", msgs)
+    return msgs
 
 
 ENTRIES = {"isTRUE": isTRUE, "isFALSE": isFALSE, "all.equal": all_equal}

@@ -3930,3 +3930,28 @@ print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
 });
+
+test("all.equal() compares data frames column by column (#3530)", () => {
+  for (const [source, expected] of [
+    ['all.equal(read.csv(text = "a\\n1"), data.frame(a = 1L))', "[1] TRUE\n"],
+    ['all.equal(data.frame(a=1:2, b=c("x","y")), data.frame(a=c(1,2.5), b=c("x","z")))',
+      '[1] "Component “a”: Mean relative difference: 0.25"\n[2] "Component “b”: 1 string mismatch"             \n'],
+    ['all.equal(data.frame(a=1), data.frame(a="1"))',
+      '[1] "Component “a”: Modes: numeric, character"              \n[2] "Component “a”: target is numeric, current is character"\n'],
+    ["all.equal(data.frame(a=c(1,NA)), data.frame(a=c(1,2)))", "[1] \"Component “a”: 'is.NA' value mismatch: 0 in current 1 in target\"\n"],
+    ["all.equal(data.frame(a=1, b=TRUE), data.frame(a=1.001, b=FALSE), tolerance=0.01)", '[1] "Component “b”: 1 element mismatch"\n'],
+    ["all.equal(data.frame(a=1, b=TRUE), data.frame(a=1.1, b=TRUE), scale=1)", '[1] "Component “a”: Mean absolute difference: 0.1"\n'],
+    ["all.equal(data.frame(), data.frame())", "[1] TRUE\n"],
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, expected, source);
+  }
+  // (frames that differ in their names or row names, and other lists, are still refused)
+  for (const source of ["all.equal(data.frame(a=1:2), data.frame(a=1:2, b=1:2))", "all.equal(data.frame(a=1:3), data.frame(a=1:2))",
+    "all.equal(list(1), list(1))", "all.equal(data.frame(a=1), 1)"]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.match(result.stderr, /^Error: Sagebrush's R doesn't support all\.equal\(\) of /, source);
+  }
+});
