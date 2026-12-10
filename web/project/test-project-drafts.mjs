@@ -8,7 +8,7 @@
 import { FakeFileSync } from "./file-sync.ts";
 import { attachProjectFiles } from "./notebook-files.ts";
 import { readFileSync } from "node:fs";
-import { memoryDrafts, clearDrafts, resetSignOut, safeBasename, downloadButton, holdDraftLock, MAX_AGE_MS } from "./drafts.ts";
+import { memoryDrafts, clearDrafts, resetSignOut, isSigningOut, safeBasename, downloadButton, holdDraftLock, MAX_AGE_MS } from "./drafts.ts";
 
 let failures = 0;
 const ok = (c, msg) => {
@@ -66,7 +66,13 @@ function attachWith(fs, store, o = {}) {
     const b = enc(text);
     return r.ask(a, { op: "write", args: { path, fid: o2.fid, mode: "at", rev: o2.rev, pos: 0 }, length: b.length }, b);
   };
-  return { a, events, writeText };
+  const readText = async (path) => {
+    const op = await r.ask(a, { op: "open", args: { path } });
+    const o2 = JSON.parse(dec(op.bytes));
+    const rd = await r.ask(a, { op: "read", args: { path, fid: o2.fid, pos: 0, max: 1 << 16 } });
+    return dec(rd.bytes);
+  };
+  return { a, events, writeText, readText };
 }
 
 // 0. Kept as it changes, dropped once in the project
@@ -384,6 +390,110 @@ function attachWith(fs, store, o = {}) {
   const src = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   ok(/const at = typeof owner === "string" && owner\.startsWith\("cocalc:"\) \? "\/" \+ owner\.slice\("cocalc:"\.length\)/.test(src) && /folder = at \? at\.slice\(0, at\.lastIndexOf\("\/"\)\) \|\| "\/" : "\/";/.test(src), "a cocalc.ai project's notebook: its folder in the project is its working folder and the only one it writes in");
   ok(/signedOutAt: \(pid\) => Number\(globalThis\.__sagebrushProject\?\.signedOutAt\?\.\(pid\)\)/.test(src), "the page asks the session for the project's own last sign-out");
+}
+
+// 7. The bytes this page kept, its later write not kept: the older draft removed (never replayed over what was saved)
+{
+  const fs = new FakeFileSync();
+  fs.put("/course/hw1/f.txt", "0");
+  const store = memoryDrafts();
+  let release;
+  const held = new Promise((r) => (release = r));
+  const wiu = fs.writeIfUnchanged.bind(fs);
+  fs.writeIfUnchanged = async (...x) => { await held; return wiu(...x); };
+  const t = attachWith(fs, store);
+  await t.a.replayed;
+  await t.writeText("/course/hw1/f.txt", "A");
+  ok(await until(() => dec(store.all()[0]?.bytes ?? enc("")) === "A"), "(the first write kept)");
+  store.failPut = true;
+  await t.writeText("/course/hw1/f.txt", "0");
+  release();
+  await t.a.settle();
+  await sleep(20);
+  ok(dec(fs.get("/course/hw1/f.txt")) === "0" && store.all().length === 0, `a later write not kept, then saved: the older kept bytes are gone, not replayed over it (${store.all().map((d) => dec(d.bytes))})`);
+}
+
+// 8. Neither kept here nor in the project: said so, never as "kept in this browser"
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1");
+  fs.create = async () => { throw { code: "OFFLINE" }; };
+  const store = memoryDrafts();
+  store.failPut = true;
+  const t = attachWith(fs, store);
+  await t.a.replayed;
+  await t.writeText("/course/hw1/n.txt", "nowhere");
+  await t.a.settle();
+  ok(t.events.unkept.includes("/course/hw1/n.txt") && t.events.failed.length === 1 && !/kept in this browser/.test(t.events.failed[0][1]), `a write this browser couldn't keep, which the project can't take now: said as not saved, not as kept (${t.events.failed[0]?.[1]})`);
+
+  // a put that doesn't finish while the project asks to wait: said once the write is answered
+  const fs2 = new FakeFileSync();
+  fs2.addFolder("/course/hw1");
+  const create2 = fs2.create.bind(fs2);
+  let paused = true;
+  fs2.create = async (p, b) => { if (paused) throw { code: "RATE_LIMITED", retryMs: 50 }; return create2(p, b); };
+  const inner = memoryDrafts();
+  const stuck = { ...inner, put: () => new Promise(() => {}), all: inner.all };
+  const t2 = attachWith(fs2, stuck);
+  await t2.a.replayed;
+  await t2.writeText("/course/hw1/slow.txt", "abcdef");
+  ok(t2.events.unkept.includes("/course/hw1/slow.txt"), "a write answered before this browser could keep it (storage stuck, the project asking to wait): said as not kept");
+  paused = false;
+  await t2.a.settle();
+}
+
+// 9. A Python read of a kept draft's path waits for its replay: appending to it keeps the draft's bytes
+{
+  const fs = new FakeFileSync();
+  fs.put("/course/hw1/log.txt", "0");
+  const base = (await fs.read("course/hw1/log.txt")).sha256;
+  const inner = memoryDrafts();
+  await inner.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/log.txt", p: "/course/hw1/log.txt", bytes: enc("0A"), base, at: Date.now(), id: "k" });
+  let listGo;
+  const listHeld = new Promise((r) => (listGo = r));
+  const store = { ...inner, list: async (...x) => { await listHeld; return inner.list(...x); }, all: inner.all };
+  const t = attachWith(fs, store);
+  const seen = t.readText("/course/hw1/log.txt");
+  await sleep(30);
+  listGo();
+  const before = await seen;
+  await t.writeText("/course/hw1/log.txt", before + "B");
+  await t.a.settle();
+  ok(before === "0A" && dec(fs.get("/course/hw1/log.txt")) === "0AB", `a read while the page's drafts are still being listed sees the replayed draft (${before}), so an append keeps it (${dec(fs.get("/course/hw1/log.txt"))})`);
+}
+
+// 10. A sign-out seen while a replay waits for its lock: the draft dropped, not pushed; one under way when the page
+//     signs out offers nothing
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1");
+  const store = memoryDrafts();
+  const locks = fakeLocks();
+  const t0 = Date.now();
+  await store.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/w.txt", p: "/course/hw1/w.txt", bytes: enc("stale"), base: null, at: t0, id: "w" });
+  let out = 0;
+  const release = holdDraftLock(["P1", "A1", "/course/hw1/w.txt"], locks);
+  const t = attachWith(fs, store, { locks, signedOutAt: () => out });
+  await sleep(30);
+  out = t0 + 1;
+  release();
+  await t.a.replayed;
+  ok(fs.get("/course/hw1/w.txt") === undefined && store.all().length === 0, "a sign-out that came while the replay waited for its lock: the draft dropped, never pushed");
+
+  const fs2 = new FakeFileSync();
+  fs2.addFolder("/course/hw1");
+  let go;
+  const gate = new Promise((r) => (go = r));
+  fs2.create = async () => { await gate; throw { code: "AUTH_LAPSED" }; };
+  const s2 = memoryDrafts();
+  await s2.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/x.txt", p: "/course/hw1/x.txt", bytes: enc("secret"), base: null, at: Date.now(), id: "x" });
+  const t2 = attachWith(fs2, s2);
+  await sleep(30);
+  await clearDrafts(null, "A1", s2);
+  go();
+  await t2.a.replayed;
+  ok(isSigningOut() && t2.events.lost.length === 0, "a replay refused after this page signed out: nothing offered (no bytes of the account left on the page)");
+  resetSignOut();
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");

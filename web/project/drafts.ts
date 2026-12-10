@@ -156,6 +156,10 @@ export function clearDrafts(projectId: string | null, accountId: string, store: 
   signingOut = true;
   return store.clear(projectId, accountId);
 }
+/** whether a sign-out is under way in this page (nothing of the account is kept, replayed or offered then) */
+export function isSigningOut(): boolean {
+  return signingOut;
+}
 /** (tests) a new page: sign-out not under way */
 export function resetSignOut() {
   signingOut = false;

@@ -55,7 +55,7 @@ export interface ProjectPortOptions {
    * answered to Python only after that, or KEEP_MS), and dropped (`drop`) once it is in the project or refused for good;
    * `leave`: not pending here any more, but kept for a later page (the project couldn't be reached now)
    * (web/project/drafts.ts); project paths */
-  keep?: { put(pp: string, p: string, bytes: Uint8Array, base: string | null): Promise<unknown> | void; drop(pp: string): void; leave(pp: string): void };
+  keep?: { put(pp: string, p: string, bytes: Uint8Array, base: string | null): Promise<unknown> | void; drop(pp: string): void; leave(pp: string): void; kept(pp: string): boolean };
   /** a write the project refused that a reload brought back (replay): its bytes, to offer the person as a download */
   lost?: (path: string, bytes: Uint8Array) => void;
   /** (tests) the clock */
@@ -279,9 +279,23 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (may !== true) throw refuse("EACCES", p, may);
   }
 
+  // (gates: until the drafts an earlier page kept are known (all), and each one's replay has ended (by project path),
+  // an operation on its path waits: Python reads and writes what the replay leaves, never the project's older file
+  // under a kept draft; operations on other paths go on)
+  let gateAll: Promise<unknown> | null = null;
+  const gates = new Map<string, Promise<unknown>>();
+  const gateOf = (p: string): Promise<unknown> | null => {
+    if (gateAll) return gateAll;
+    if (!gates.size) return null;
+    let pp: string;
+    try { pp = proj(canonPath(p)); } catch { return null; }
+    return gates.get(pp) ?? null;
+  };
   // One queue: each operation's turn, its value or its refusal answered as the shell's are
   let queue: Promise<unknown> = Promise.resolve();
   function turn<T>(p: string, fn: () => Promise<T>): Promise<{ ok: T } | { err: { code: string; message: string } }> {
+    const gate = gateOf(p);
+    if (gate) return gate.then(() => turn(p, fn), () => turn(p, fn));
     const next = queue.then(async () => {
       if (!open) return { err: { code: "EBADF", message: "this session has ended" } };
       try {
@@ -398,7 +412,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   function pushLost(pp: string, w: Pending, e: unknown): string {
     const code = failureCode(e);
     const forGood = REFUSED_FOR_GOOD.has(code ?? "");
-    const kept = !forGood && !!o.keep;
+    // (said as kept for the next page only if this browser has its latest bytes)
+    const kept = !forGood && !!o.keep?.kept(pp);
     if (pending.get(pp) === w) {
       pending.delete(pp);
       o.pending?.(pending.size);
@@ -636,6 +651,15 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       o.pending?.(pending.size);
       await push(pp);
       return true;
+    },
+    /** every operation waits for `until` (the kept drafts listed); then those on project path `pp` for `gate(pp, …)`'s */
+    gateAll(until: Promise<unknown>) {
+      const g = (gateAll = until.then(() => {}, () => {}).then(() => { if (gateAll === g) gateAll = null; }));
+    },
+    gate(pp: string, until: Promise<unknown>) {
+      const k = canonPath(pp);
+      const g = until.then(() => {}, () => {}).then(() => { if (gates.get(k) === g) gates.delete(k); });
+      gates.set(k, g);
     },
     /** whether a write to project path `pp` is pending here */
     isPending: (pp: string) => pending.has(canonPath(pp)),
