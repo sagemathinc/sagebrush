@@ -3509,8 +3509,36 @@ def _m_reshape(self, *shape, order="C", copy=None):
     return _reshape(self, shape[0] if len(shape) == 1 else shape, order, copy)
 
 
+def _ravel_order(a, order):
+    # (the axis order NumPy's ravel/flatten read the elements in: 'C' as is; 'F' reversed; 'A' as 'F' for a
+    # Fortran-contiguous array that isn't C-contiguous; 'K' memory order: axes by decreasing |stride|, each still read
+    # in its own direction, as NumPy's ravel; anything else NumPy's errors)
+    if order is None:
+        order = "C"
+    if isinstance(order, bytes):
+        order = order.decode("latin-1")
+    if not isinstance(order, str):
+        t = type(order)
+        raise TypeError("order must be str, not %s" % (t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__qualname__))
+    if order.upper() not in ("C", "F", "A", "K"):
+        raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (order,))
+    order = order.upper()
+    if a.ndim <= 1 or order == "C":
+        return a
+    if order == "A":
+        order = "F" if (a.flags.f_contiguous and not a.flags.c_contiguous) else "C"
+        if order == "C":
+            return a
+    if order == "F":
+        return a.transpose()
+    st = a.strides
+    perm = sorted(range(a.ndim), key=lambda i: (-abs(st[i]) if a.shape[i] > 1 else 0, i))
+    return a.transpose(perm)
+
+
 def ravel(a, order="C"):
-    return _np.ravel(asarray(a))
+    a = asarray(a)
+    return _np.ravel(_ravel_order(a, order))
 
 
 def transpose(a, axes=None):
@@ -5472,11 +5500,11 @@ def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def _m_flatten(self, order="C"):
-    return _np.copy(_np.ravel(self))
+    return _np.copy(_np.ravel(_ravel_order(self, order)))
 
 
 def _m_ravel(self, order="C"):
-    return _np.ravel(self)
+    return _np.ravel(_ravel_order(self, order))
 
 
 def frombuffer(buffer, dtype=float, count=-1, offset=0):

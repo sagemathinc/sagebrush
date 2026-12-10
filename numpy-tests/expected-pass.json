@@ -57,6 +57,7 @@
   "test_random_gamma.py",
   "test_random_size.py",
   "test_random_small_fills.py",
+  "test_ravel_order.py",
   "test_real_if_close.py",
   "test_reduce.py",
   "test_reduce_order.py",
