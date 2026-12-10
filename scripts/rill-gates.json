@@ -1087,12 +1087,12 @@
    "why": "computes on R values only: no host effect"
   },
   "builtin:Sys.Date": {
-   "decision": "refused",
-   "why": "reading the current clock is nondeterministic"
+   "decision": "gated",
+   "why": "reads only the host's wall clock (time.time, through dates.CLOCK, which tests replace with a fixed clock) for today's date, with one stderr note per session; no file, process or network"
   },
   "builtin:Sys.time": {
    "decision": "refused",
-   "why": "reading the current clock is nondeterministic"
+   "why": "the current time would be a POSIXct, which Rill doesn't format yet"
   },
   "builtin:as.Date": {
    "decision": "internal",
@@ -1126,10 +1126,6 @@
    "decision": "internal",
    "why": "computes Date and difftime values in the pinned locale and UTC"
   },
-  "gate:current date and time": {
-   "decision": "refused",
-   "why": "no access to the current clock"
-  },
   "import:datetime": {
    "decision": "internal",
    "why": "Gregorian calendar arithmetic on supplied day counts"
@@ -1161,6 +1157,14 @@
   "builtin:suppressPackageStartupMessages": {
    "decision": "internal",
    "why": "evaluates its expr, read unevaluated, with what attaching a package writes dropped: no host effect"
+  },
+  "import:time": {
+   "decision": "gated",
+   "why": "dates.clock reads time.time (or a test's fixed dates.CLOCK) and time.localtime for Sys.Date() only; nothing else in the module"
+  },
+  "gate:current time": {
+   "decision": "refused",
+   "why": "Sys.time() is refused: a POSIXct, which Rill doesn't format yet"
   }
  }
 }
