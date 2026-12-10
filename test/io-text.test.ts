@@ -32,7 +32,9 @@ test("_io_text loads only when a program first uses one of its classes", () => {
     "print('_io_text' in sys.modules, hasattr(io, 'StringIO'))",
     "T = io.TextIOWrapper",
     "print('_io_text' in sys.modules, T is io.TextIOWrapper, io.BufferedWriter.__module__, T.__module__)",
+    // (#6378: BufferedReader's too, which its repr shows)
+    "print(io.BufferedReader.__module__, io.IncrementalNewlineDecoder.__module__, repr(io.BufferedReader(io.BytesIO(b'x'))))",
   ].join("\n");
   const got = execFileSync(process.execPath, [CLI, "-c", program], { encoding: "utf8" });
-  assert.equal(got, "False True\nTrue True _io _io\n");
+  assert.equal(got, "False True\nTrue True _io _io\n_io _io <_io.BufferedReader>\n");
 });
