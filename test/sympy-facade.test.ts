@@ -577,6 +577,17 @@ for a in (("1/0",), ("0/0",), ("-1/0",), (" 1 / 00 ",), ("1/0", 2), (1, "1/0")):
         Rational(*a)
     except ZeroDivisionError as e:
         print("ZeroDivisionError", e)
+class S1(str):
+    def rsplit(self, sep=None, maxsplit=-1): return ("1", "2")
+class S2(str):
+    def as_integer_ratio(self): raise ZeroDivisionError("custom ratio")
+class F(float):
+    def as_integer_ratio(self): raise ZeroDivisionError("custom ratio")
+for f in (lambda: Rational(S1("1/0")), lambda: Rational(1, S1("1/0")), lambda: Rational(S2("3/2/1")), lambda: Rational(F(1.0)), lambda: Rational(F(0.5), 3)):
+    try:
+        print(f())
+    except (TypeError, ZeroDivisionError) as e:
+        print(type(e).__name__, e)
 `);
   assert.equal(out, [
     "x (x,) (x, y) (x, y, z) [x, y]",
@@ -601,6 +612,11 @@ for a in (("1/0",), ("0/0",), ("-1/0",), (" 1 / 00 ",), ("1/0", 2), (1, "1/0")):
     "ZeroDivisionError Fraction(1, 0)",
     "ZeroDivisionError Fraction(1, 0)",
     "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "TypeError Rational: invalid numerator '3/2/1'",
+    "1",
+    "1/6",
     "",
   ].join("\n"));
 });

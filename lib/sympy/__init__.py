@@ -1100,16 +1100,17 @@ def Rational(p, q=None):
             if f is not None:
                 return f
         elif isinstance(v, (bool, int, float, str, Fraction)):
+            # (a str or float subclass as its plain value, so its own rsplit or as_integer_ratio isn't used)
+            s = str.__str__(v) if isinstance(v, str) else float.__float__(v) if isinstance(v, float) else v
             try:
-                return Fraction(v)
+                return Fraction(s)
             except ValueError:
                 pass
             except ZeroDivisionError:
-                if not isinstance(v, str):
-                    raise
-                # (a string n/0: SymPy divides Fraction(n) by Fraction(0), which raises ZeroDivisionError)
-                n, d = v.rsplit("/", 1)
-                return Fraction(n) / Fraction(d)
+                if isinstance(s, str):
+                    # (a string n/0: SymPy divides Fraction(n) by Fraction(0), which raises ZeroDivisionError)
+                    n, d = s.rsplit("/", 1)
+                    return Fraction(n) / Fraction(d)
         else:
             n = _number(v)
             if n is not None:
