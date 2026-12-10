@@ -119,6 +119,45 @@ test("resolved callable data bindings and local functions named with are honored
   }
 });
 
+test("a long Calls: line is shortened as R shortens it, inside with() too (#3531, #3561)", () => {
+  // (R's lines, as a black box: the frames from the innermost out while they take up at most 50 bytes, then
+  // "outermost ... tail")
+  for (const [source, calls] of [
+    ['with(list(x = ""), read.csv(text = x))', "with ... with.default -> eval -> eval -> read.csv -> read.table"],
+    ['with(list(), outer(1:2, 1, "rank"))', "with ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
+    ['with(list(), as.Date(1, origin = "bad"))', "with ... as.Date.numeric -> as.Date -> as.Date.character -> charToDate"],
+    ['with(list(), aggregate(data.frame(x=1), list(g=1), FUN = "nosuch"))',
+      "with ... aggregate -> aggregate.data.frame -> match.fun -> get"],
+    ["with(list(x=1:3), seq(1, 2, by = -1))", "with -> with.default -> eval -> eval -> seq -> seq.default"],
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.match(result.stderr, new RegExp(`\nCalls: ${calls.replace(/[.()]/g, "\\$&")}\n`), source);
+  }
+  const lines = py(`
+import json
+from _rill import _calls_line
+names = lambda n, k: [chr(97 + i) * k for i in range(n)]
+print(json.dumps([_calls_line(f) for f in [
+    ["zz", "b" * 45, "c"], ["zz", "b" * 46, "c"], ["zz", "\\u00e9" * 22, "c"], ["zz", "\\u00e9" * 23, "c"],
+    ["zz", "b" * 60], ["b" * 60, "zz"], ["f"], names(8, 1), names(9, 3), names(10, 3), names(4, 20),
+    ["aggregate ... aggregate.default", "aggregate.data.frame", "match.fun"],
+    ["aggregate ... aggregate.data.frame", "lapply", "FUN", "lapply", "FUN", "quantile.default", "stopifnot"],
+    ["with", "with.default", "eval", "eval", "a ... b", "c"]]]))
+`);
+  assert.deepEqual(lines, [
+    "zz -> " + "b".repeat(45) + " -> c", "zz ... " + "b".repeat(46) + " -> c",
+    "zz -> " + "é".repeat(22) + " -> c", "zz ... " + "é".repeat(23) + " -> c",
+    "zz ... " + "b".repeat(60), "b".repeat(60) + " -> zz", "f", "a -> b -> c -> d -> e -> f -> g -> h",
+    "aaa ... bbb -> ccc -> ddd -> eee -> fff -> ggg -> hhh -> iii",
+    "aaa ... ccc -> ddd -> eee -> fff -> ggg -> hhh -> iii -> jjj",
+    "a".repeat(20) + " ... " + "b".repeat(20) + " -> " + "c".repeat(20) + " -> " + "d".repeat(20),
+    "aggregate ... aggregate.default -> aggregate.data.frame -> match.fun",
+    "aggregate ... FUN -> lapply -> FUN -> quantile.default -> stopifnot",
+    null,
+  ]);
+});
+
 test("deferred callback arguments retain the table refusal policy", () => {
   const rows = py(`
 import json, _rill
