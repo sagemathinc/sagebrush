@@ -1282,7 +1282,9 @@ class Expr(object):
         o = _engine(other)
         if o is None:
             return False
-        return str(self._e) == str(o)
+        # (by the engine's serialization, not the printed form: Symbol("x + y") prints as x + y does, and
+        # Symbol("1") as 1, but neither is equal to it in SymPy)
+        return self._e._s == o._s
 
     def __ne__(self, other):
         return not self.__eq__(other)
@@ -1373,8 +1375,17 @@ class Symbol(Expr):
 
     def __init__(self, name):
         # (the engine's symbol itself: _E.var would also bind the name in the user's globals, as Sage's var does,
-        # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3))
-        _E._check_var_names((name,))
+        # so "a = 5; from sympy.abc import X" overwrote a (TESTS review of e8e719b3)); SymPy's Symbol takes any
+        # str, not only a Python identifier as Sage's var does: symbols(r"x\:3") is the symbol x:3 (#5167)
+        if not isinstance(name, str):
+            raise TypeError("name should be a string, not %s" % repr(type(name)))
+        import unicodedata
+        if not name or any(unicodedata.category(c) in ("Cc", "Cs") for c in name):
+            # (the engine's symbols need a nonempty name without control characters or lone surrogates: "" lost
+            # its variable, a control character made a malformed expression and a surrogate couldn't be encoded;
+            # a format character such as the joiner U+200D is fine, as on master)
+            raise NotImplementedError("Symbol(%r): an empty name, or one with a control character or a lone "
+                                      "surrogate, is not part of Sagebrush's sympy, which covers %s" % (name, _COVERED))
         Expr.__init__(self, _E.Expression(_E._sym_s(name)))
         self.name = name
 
@@ -2161,6 +2172,20 @@ def _single_negative(t):
 PREC_ADD, PREC_MUL, PREC_POW, PREC_ATOM = 40, 50, 60, 1000
 
 
+def _term_negative(t):
+    """Whether term t prints with a leading minus sign of its own: a
+    negative number, or a product with a negative coefficient."""
+    if t.is_numeric():
+        return _sign(_num(t)) < 0
+    if _opname(t) == "mul":
+        c = 1
+        for f in t.operands():
+            if f.is_numeric():
+                c = _num(f)
+        return _sign(c) < 0
+    return False
+
+
 class _Printer(object):
 
     def __init__(self, latex):
@@ -2240,7 +2265,8 @@ class _Printer(object):
         out = []
         for t in _ordered_terms(e):
             s = self.expr(t)
-            if s.startswith("-"):
+            # (a negative term by its value, not its printed form: a symbol named "- name" is not negated)
+            if _term_negative(t):
                 neg, s = True, s[1:].lstrip()
             else:
                 neg = False

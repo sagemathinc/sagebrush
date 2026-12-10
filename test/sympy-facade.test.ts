@@ -594,6 +594,45 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
   ].join("\n"));
 });
 
+test("sympy: symbols() with escaped literal separators names Symbols that are not Python identifiers, as SymPy 1.14 (#5167)", () => {
+  const out = py(String.raw`
+from sympy import symbols, Symbol, diff
+x = symbols(r"x\:3")
+print(x, x.name, symbols(r"x\,y").name, symbols(r"a\ b").name, symbols(r"x\:3, y"), Symbol("for"))
+print(x == Symbol("x:3"), diff(x**2, x), (x**2).subs(x, 3), (x + 1).free_symbols == {x})
+try:
+    Symbol(3)
+except TypeError as e:
+    print("TypeError", e)
+u, v = symbols("u v")
+w = symbols(r"u\ +\ v")
+print(w, w == u + v, len({w: 0, u + v: 1}), Symbol("1") == 1, 1 == Symbol("1"), u + v == v + u)
+print(symbols(r"-\ name") + Symbol("A"), -u - 2*v - 1)
+for bad in ("", "a\x1fb", "\ud800"):
+    try:
+        Symbol(bad)
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(" is not part")[0])
+for n in ("a\u200db", "a\u200cb", "\u0915\u094d\u200d\u0937"):
+    z = Symbol(n)
+    print(z.name == n, diff(z**2, z) == 2*z, (z + 1).subs(z, 4))
+`);
+  assert.equal(out, [
+    "x:3 x:3 x,y a b (x:3, y) for",
+    "True 2*x:3 9 True",
+    "TypeError name should be a string, not <class 'int'>",
+    "u + v False 2 False False True",
+    "- name + A -u - 2*v - 1",
+    "NotImplementedError Symbol(''): an empty name, or one with a control character or a lone surrogate,",
+    "NotImplementedError Symbol('a\\x1fb'): an empty name, or one with a control character or a lone surrogate,",
+    "NotImplementedError Symbol('\\ud800'): an empty name, or one with a control character or a lone surrogate,",
+    "True True 5",
+    "True True 5",
+    "True True 5",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: sympify of a string (numbers, symbols, + - * / ** ^, parentheses; rational=True) and comparisons of numbers, as SymPy 1.14", () => {
   const out = py(`
 from sympy import sympify, Rational, Float, Integer, Symbol, diff
