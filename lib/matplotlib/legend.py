@@ -24,7 +24,7 @@ def _title_size(prop, default):
     from matplotlib.font_manager import FontProperties
     if isinstance(prop, FontProperties):
         # (its own size, rcParams["font.size"] as it was made when none was given, never default: as matplotlib's)
-        return prop.get_size()
+        return FontProperties.get_size(prop)  # (not a subclass's get_size: as matplotlib's)
     if not isinstance(prop, dict):
         raise NotImplementedError("a legend title's font properties other than a dict or FontProperties are not in "
                                   "Sagebrush yet")

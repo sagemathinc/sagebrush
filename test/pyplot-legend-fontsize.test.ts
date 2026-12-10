@@ -137,3 +137,42 @@ test("FontProperties' other properties are refused rather than drawn without the
     "NotImplementedError a legend title's font properties other than a dict or FontProperties are not in Sagebrush yet\n" +
     "['a']\n");
 });
+
+test("FontProperties as matplotlib's (#8549 review): a legend reads FontProperties' own size, not a subclass's get_size; == takes the other's hash (an unhashable other a TypeError), a NaN size equal to itself and its copies only; a bytes-like size read as its ASCII text, in legend(fontsize=), title_fontsize= and set_fontsize too", () => {
+  // (the expected lines are what CPython 3.14.10's Matplotlib 3.11.1 prints for the same program)
+  const out = run("import matplotlib.pyplot as plt\nfrom matplotlib.font_manager import FontProperties as FP\nclass S(FP):\n    def get_size(self): return 18.0\n    def get_size_in_points(self): return 19.0\nfig, ax = plt.subplots(); ax.plot([1], label='a')\nL = ax.legend(prop=S(size=15), title='T', title_fontproperties=S(size=16))\nprint('subclass', L.get_texts()[0].get_fontsize(), L.get_title().get_fontsize())\nL.set_title('U', prop=S(size=17)); print('set_title', L.get_title().get_fontsize())\nprint('fig', fig.legend(prop=S(size=15)).get_texts()[0].get_fontsize())\nplt.close('all')\np = FP(size=float('nan'))\nprint('nan eq', p == p, p == p.copy(), p == FP(size=float('nan')), p != p, p != p.copy())\nfor o in ({}, [], 5, 'x', None, 10.0, FP(size=10)):\n    try: print('eq', repr(o)[:20], FP(size=10) == o, FP(size=10) != o)\n    except Exception as e: print('eq', repr(o)[:20], type(e).__name__, e)\nfor v in (b'9.25', bytearray(b'9.25'), memoryview(b'9.25'), b'large', b'x'):\n    try: print('ctor', type(v).__name__, FP(size=v).get_size())\n    except Exception as e: print('ctor', type(v).__name__, type(e).__name__, e)\n    q = FP(size=3)\n    try: q.set_size(v); print('set', type(v).__name__, q.get_size())\n    except Exception as e: print('set', type(v).__name__, type(e).__name__, e, q.get_size())\nq = p.copy(); q.set_size(float('nan')); print('nan reset', p == q, q == q.copy(), FP(size=10) == FP(size=10.0), FP(size=10) == FP(size=11))\nfor v in (bytearray(b'x'), memoryview(b'large'), b' 7 ', b'\\xff'):\n    try: print('ctor', repr(v)[:24], FP(size=v).get_size())\n    except Exception as e: print('ctor', type(v).__name__, type(e).__name__, e)\nplt.plot([1], label='a')\nfor v in (b'9.25', bytearray(b'11'), memoryview(b'12')):\n    L = plt.legend(fontsize=v, title='T', title_fontsize=v); print('legend', L.get_texts()[0].get_fontsize(), L.get_title().get_fontsize())\n    L.get_title().set_fontsize(v); print('text', L.get_title().get_fontsize())\np = FP(size=float('nan')); q = p.copy(); print(p == q, hash(p) == hash(q))");
+  assert.equal(out,
+    "subclass 15.0 16.0\n" +
+    "set_title 17.0\n" +
+    "fig 15.0\n" +
+    "nan eq True True False False False\n" +
+    "eq {} TypeError unhashable type: 'dict'\n" +
+    "eq [] TypeError unhashable type: 'list'\n" +
+    "eq 5 False True\n" +
+    "eq 'x' False True\n" +
+    "eq None False True\n" +
+    "eq 10.0 False True\n" +
+    "eq <matplotlib.font_man True False\n" +
+    "ctor bytes 9.25\n" +
+    "set bytes 9.25\n" +
+    "ctor bytearray 9.25\n" +
+    "set bytearray 9.25\n" +
+    "ctor memoryview 9.25\n" +
+    "set memoryview 9.25\n" +
+    "ctor bytes ValueError Size is invalid. Valid font size are xx-small, x-small, small, medium, large, x-large, xx-large, larger, smaller, None\n" +
+    "set bytes ValueError Size is invalid. Valid font size are xx-small, x-small, small, medium, large, x-large, xx-large, larger, smaller, None 3.0\n" +
+    "ctor bytes ValueError Size is invalid. Valid font size are xx-small, x-small, small, medium, large, x-large, xx-large, larger, smaller, None\n" +
+    "set bytes ValueError Size is invalid. Valid font size are xx-small, x-small, small, medium, large, x-large, xx-large, larger, smaller, None 3.0\n" +
+    "nan reset False True True False\n" +
+    "ctor bytearray TypeError cannot use 'bytearray' as a dict key (unhashable type: 'bytearray')\n" +
+    "ctor memoryview ValueError Size is invalid. Valid font size are xx-small, x-small, small, medium, large, x-large, xx-large, larger, smaller, None\n" +
+    "ctor b' 7 ' 7.0\n" +
+    "ctor bytes ValueError Size is invalid. Valid font size are xx-small, x-small, small, medium, large, x-large, xx-large, larger, smaller, None\n" +
+    "legend 9.25 9.25\n" +
+    "text 9.25\n" +
+    "legend 11.0 11.0\n" +
+    "text 11.0\n" +
+    "legend 12.0 12.0\n" +
+    "text 12.0\n" +
+    "True True\n");
+});

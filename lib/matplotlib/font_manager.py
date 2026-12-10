@@ -44,14 +44,22 @@ class FontProperties:
         """Points or a named size ('large': 1.2 times rcParams["font.size"]
         now); None rcParams["font.size"]; at least 1."""
         self._size = _font_size(size)
+        # (a NaN size its own: equal to itself and its copies, not to another NaN size, as CPython's NaN floats are
+        # each their own object, which Sagebrush's floats are not)
+        self._nan = object() if self._size != self._size else None
 
     def copy(self):
         c = FontProperties.__new__(FontProperties)
-        c._size = self._size
+        c._size, c._nan = self._size, self._nan
         return c
 
     def __eq__(self, other):
-        return isinstance(other, FontProperties) and self._size == other._size
+        # (as matplotlib's, which compares hashes: the other's hash taken, an unhashable other a TypeError; a NaN size
+        # equal only to itself and its copies)
+        hash(other)
+        if not isinstance(other, FontProperties):
+            return False
+        return self._nan is other._nan if self._nan is not None or other._nan is not None else self._size == other._size
 
     def __hash__(self):
         return hash(("FontProperties", self._size))

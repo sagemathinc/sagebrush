@@ -27,7 +27,12 @@ def _font_size(size):
     if size is None:
         size = rcParams["font.size"]
     try:
-        size = float(size)
+        # (as CPython's float(): a value's own __float__ first; then bytes-like values as their ASCII text, b'9.25'
+        # and memoryview(b'9.25') 9.25)
+        if isinstance(size, (bytes, bytearray, memoryview)) and not hasattr(type(size), "__float__"):
+            size = float(bytes(size).decode("ascii"))
+        else:
+            size = float(size)
     except ValueError:
         try:
             scale = _SCALINGS[size]

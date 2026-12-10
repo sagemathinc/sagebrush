@@ -3891,8 +3891,9 @@ class Axes:
                              "Only use one of them. ")
         from matplotlib.font_manager import FontProperties
         if isinstance(prop, FontProperties):
-            # (its size as it is now, as matplotlib's Legend takes a copy)
-            prop = {"size": prop.get_size()}
+            # (its size as it is now, as matplotlib's Legend takes a copy; read as FontProperties' own, not through a
+            # subclass's get_size, as matplotlib's Legend reads it)
+            prop = {"size": FontProperties.get_size(prop)}
         elif prop is not None and not (isinstance(prop, dict) and set(prop) <= {"size"}):
             # (font properties other than the size: refused, rather than drawn without them)
             kw["prop" if not isinstance(prop, dict) else "prop " + ", ".join(sorted(set(prop) - {"size"}))] = prop
