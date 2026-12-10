@@ -2393,17 +2393,27 @@ p, l = from_list("integer", [1, 2, 1]), [1, 2, 1]
 class Bound:
     def __index__(self):
         return 1
+class Sub(int):
+    def __index__(self):
+        return 2
+class NoneIndex:
+    def __index__(self):
+        return None
+class Chained:
+    def __index__(self):
+        return Bound()
 def call(seq, *bounds):
     try:
         return seq.index(1, *bounds)
     except TypeError:
         return "TypeError"
 # (list.index's bounds: None is a TypeError, an object with __index__ a bound)
-r.append([[call(seq, *b) for b in ((None,), (0, None), (Bound(),), (0, Bound()), ("1",))] for seq in (p, l)])
+r.append([[call(seq, *b) for b in ((None,), (0, None), (Bound(),), (0, Bound()), ("1",), (Sub(0),), (NoneIndex(),),
+                                    (Chained(),), (True,), (0, NoneIndex()), (0, Chained()), (0, Sub(1)))] for seq in (p, l)])
 print(json.dumps(r))
 `);
   assert.deepEqual(got.slice(0, 2), [["refused", null, 0], ["ok", 0, 0]]);
-  assert.deepEqual(got[2][0], ["TypeError", "TypeError", 2, 0, "TypeError"]);
+  assert.deepEqual(got[2][0], ["TypeError", "TypeError", 2, 0, "TypeError", 0, "TypeError", "TypeError", 2, "TypeError", "TypeError", 0]);
   assert.deepEqual(got[2][0], got[2][1]);
 });
 

@@ -121,9 +121,16 @@ class Packed:
 
 def _bound(b):
     """A list.index bound as an int: an int or an object with __index__ (None, a float or a string is a TypeError)."""
+    # (as CPython's integer-index protocol: an int, a subclass too, is its own value, whatever __index__ it overrides;
+    # another object's __index__ must return an int, never None or another index object)
+    if isinstance(b, int):
+        return int.__index__(b)
     if b is None or not hasattr(type(b), "__index__"):
         raise TypeError("slice indices must be integers or have an __index__ method")
-    return type(b).__index__(b)
+    r = type(b).__index__(b)
+    if not isinstance(r, int):
+        raise TypeError("__index__ returned non-int (type %s)" % type(r).__name__)
+    return int.__index__(r)
 
 
 def _zeros(code, n):
