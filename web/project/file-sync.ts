@@ -159,7 +159,10 @@ export class FakeFileSync implements FileSync {
     this.count("writeIfUnchanged");
     const p = norm(path);
     const f = this.files.get(p);
-    if (!f || (await sha256Of(f.bytes)) !== baseSha) throw new FileSyncError("CONFLICT", `${p}: changed elsewhere`, f ? `v${f.n}` : undefined);
+    const same = f !== undefined && (await sha256Of(f.bytes)) === baseSha;
+    // (the hash awaits: the file may have changed meanwhile, so the swap is of that very entry, else CONFLICT)
+    const now = this.files.get(p);
+    if (!same || now !== f) throw new FileSyncError("CONFLICT", `${p}: changed elsewhere`, now ? `v${now.n}` : undefined);
     this.files.set(p, { bytes: bytes.slice(), n: ++this.n, ino: f.ino });
     return { version: `v${this.n}`, sha256: await sha256Of(bytes) };
   }
