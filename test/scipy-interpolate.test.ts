@@ -153,16 +153,21 @@ asked = []
 points = interp1d._evaluate_points
 interp1d._evaluate_points = lambda self, vs, shape: (asked.append(len(vs)), points(self, vs, shape))[1]
 try:
-    for k in kinds:
-        interp1d(np.linspace(0., 1., 8), y, axis=0, kind=k, bounds_error=False)([0.37, 0.58])
-        interp1d(np.linspace(0., 1., 8), y[:, :16], axis=0, kind=k, bounds_error=False)([0.37, 0.58])
+    for cols in (16, 17, 8192):
+        yw = np.arange(8. * cols).reshape(8, cols)
+        calls = []
+        for k in kinds:
+            del asked[:]
+            interp1d(np.linspace(0., 1., 8), yw, axis=0, kind=k, bounds_error=False)([0.37, 0.58])
+            calls.append(list(asked))
+        print(cols, calls)
 finally:
     interp1d._evaluate_points = points
-print(asked)
 `);
   assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)",
     "16 [True, True, True, True, True]", "17 [False, False, False, False, False]",
-    "8192 [False, False, False, False, False]", "[2, 2, 2, 2, 2]", ""].join("\n"));
+    "8192 [False, False, False, False, False]",
+    "16 [[2], [2], [2], [2], [2]]", "17 [[], [], [], [], []]", "8192 [[], [], [], [], []]", ""].join("\n"));
 });
 
 test("interp1d's linear points on 1-d data in one runtime call: the general path's result, view, bytes and errors", () => {
