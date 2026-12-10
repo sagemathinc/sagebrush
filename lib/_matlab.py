@@ -2982,6 +2982,9 @@ def field_cs(obj, name, ctx=None):
         if name in ("identifier", "message", "stack", "cause"):
             v = getattr(obj, name)
             return [Char(v) if type(v) is str else v]
+        if name == "Correction":
+            # (listed by properties; no error here suggests a fix, so it is empty)
+            return [np.zeros((0, 0))]
         raise _err("Unrecognized property \"%s\" for class \"MException\"." % name)
     if isinstance(obj, Undef):
         raise _undefined(obj.name)

@@ -866,3 +866,11 @@ test("rcond of a single matrix is single (audit B1861)", () => {
   ].join("\n"))).map((l) => l.trim());
   assert.deepEqual(out, ["{'single'}    {'single'}    {'single'}    {'single'}    {'double'}", "0.5000"], out.join("\n"));
 });
+
+test("an MException's Correction, which properties lists, reads as empty (audit B1890 #11)", () => {
+  const out = lines(run([
+    "e = MException('A:b','m'); disp([isempty(e.Correction) size(e.Correction)])",
+    "try, error('X:y','z'), catch err, disp(isempty(err.Correction)), end",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, ["1     0     0", "1"], out.join("\n"));
+});
