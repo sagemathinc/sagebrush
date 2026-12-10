@@ -119,6 +119,61 @@ test("resolved callable data bindings and local functions named with are honored
   }
 });
 
+test("a long Calls: line is shortened as R shortens it, inside with() too (#3531, #3561)", () => {
+  // (R's lines, as a black box: the frames from the innermost out while they take up at most 50 bytes, then
+  // "outermost ... tail")
+  for (const [source, calls] of [
+    ['with(list(x = ""), read.csv(text = x))', "with ... with.default -> eval -> eval -> read.csv -> read.table"],
+    ['with(list(), outer(1:2, 1, "rank"))', "with ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
+    ['with(list(), as.Date(1, origin = "bad"))', "with ... as.Date.numeric -> as.Date -> as.Date.character -> charToDate"],
+    ['with(list(), aggregate(data.frame(x=1), list(g=1), FUN = "nosuch"))',
+      "with ... aggregate -> aggregate.data.frame -> match.fun -> get"],
+    ["with(list(x=1:3), seq(1, 2, by = -1))", "with -> with.default -> eval -> eval -> seq -> seq.default"],
+    // (a builtin called through another name is that name's frame, which counts towards the 50 bytes)
+    ['r <- read.csv; with(list(), r(text=""))', "with -> with.default -> eval -> eval -> r -> read.table"],
+    ['r <- read.csv; f <- function() r(text=""); f()', "f -> r -> read.table"],
+    ["s <- seq; s(1, 2, by = -1)", "s -> seq.default"],
+    ["p <- prop.table; p(table(1:4), 2)", "p -> sweep -> aperm -> array -> marginSums -> apply"],
+    ['o <- outer; o(1:2, 1, "rank")', "o -> FUN -> stopifnot"],
+    ['w <- with; w(list(), outer(1:2, 1, "rank"))', "w ... with.default -> eval -> eval -> outer -> FUN -> stopifnot"],
+    ["w <- with; w(list(x=1:3), seq(1, 2, by = -1))", "w -> with.default -> eval -> eval -> seq -> seq.default"],
+    ["w <- with; w(list())", "w -> with.default -> eval -> eval"],
+    // (" ... " in a function's own name is no shortening)
+    ["`a ... b` <- function() prop.table(table(1:4), 2); `a ... b`()",
+      "a ... b ... prop.table -> sweep -> aperm -> array -> marginSums -> apply"],
+    ['a <- function(i) if(i) a(i-1) else stop("x"); `x ... y` <- function() a(8); z <- function() `x ... y`(); z()',
+      "z ... x ... y -> a -> a -> a -> a -> a -> a -> a -> a -> a"],
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.match(result.stderr, new RegExp(`\nCalls: ${calls.replace(/[.()]/g, "\\$&")}\n`), source);
+  }
+  const lines = py(`
+import json
+from _rill import _calls_line
+from _rill.eval import Shortened as S
+names = lambda n, k: [chr(97 + i) * k for i in range(n)]
+print(json.dumps([_calls_line(f) for f in [
+    ["zz", "b" * 45, "c"], ["zz", "b" * 46, "c"], ["zz", "\\u00e9" * 22, "c"], ["zz", "\\u00e9" * 23, "c"],
+    ["zz", "b" * 60], ["b" * 60, "zz"], ["f"], names(8, 1), names(9, 3), names(10, 3), names(4, 20),
+    [S("aggregate ... aggregate.default"), "aggregate.data.frame", "match.fun"],
+    [S("aggregate ... aggregate.data.frame"), "lapply", "FUN", "lapply", "FUN", "quantile.default", "stopifnot"],
+    ["with", "with.default", "eval", "eval", S("a ... b"), "c"], ["with", "with.default", "eval", "eval", "a ... b", "c"],
+    ["a ... b", "c" * 51]]]))
+`);
+  assert.deepEqual(lines, [
+    "zz -> " + "b".repeat(45) + " -> c", "zz ... " + "b".repeat(46) + " -> c",
+    "zz -> " + "é".repeat(22) + " -> c", "zz ... " + "é".repeat(23) + " -> c",
+    "zz ... " + "b".repeat(60), "b".repeat(60) + " -> zz", "f", "a -> b -> c -> d -> e -> f -> g -> h",
+    "aaa ... bbb -> ccc -> ddd -> eee -> fff -> ggg -> hhh -> iii",
+    "aaa ... ccc -> ddd -> eee -> fff -> ggg -> hhh -> iii -> jjj",
+    "a".repeat(20) + " ... " + "b".repeat(20) + " -> " + "c".repeat(20) + " -> " + "d".repeat(20),
+    "aggregate ... aggregate.default -> aggregate.data.frame -> match.fun",
+    "aggregate ... FUN -> lapply -> FUN -> quantile.default -> stopifnot",
+    null, "with -> with.default -> eval -> eval -> a ... b -> c", "a ... b ... " + "c".repeat(51),
+  ]);
+});
+
 test("deferred callback arguments retain the table refusal policy", () => {
   const rows = py(`
 import json, _rill

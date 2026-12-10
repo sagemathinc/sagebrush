@@ -11,7 +11,7 @@ import math
 import re
 
 from . import fmt, mem, seqrep, strings, vecops
-from .eval import NotSupported, RError
+from .eval import NotSupported, RError, Shortened
 from .values import NULL, Lang, RList, RVector, chr_, dbl, has_class, sym
 
 EPOCH = datetime.date(1970, 1, 1)
@@ -243,7 +243,7 @@ def _patterns(v, what, allow_na=False):
 
 
 def _bad_date(origin=False):
-    frames = ("as.Date ... as.Date.numeric",) if origin else ()
+    frames = (Shortened("as.Date ... as.Date.numeric"),) if origin else ()
     err = RError("character string is not in a standard unambiguous format", Lang(sym("charToDate"), [(None, sym("x"))]))
     err.frames = (*frames, "as.Date", "as.Date.character", "charToDate")
     return err

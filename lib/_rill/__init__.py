@@ -20,7 +20,7 @@ import sys
 import _memguard
 
 from . import mem
-from .eval import NotSupported, RError, Session
+from .eval import NotSupported, RError, Session, Shortened
 from .parse import ParseError, Parser
 
 # "Error in <call> : <message>" stays on one line up to this many characters (R 4.5.3,
@@ -28,6 +28,12 @@ from .parse import ParseError, Parser
 ERROR_LINE = 73
 # "In <call> : <message>", a warning's line, the same up to this many (rill-tests/errfmt/test_2.R)
 WARNING_LINE = 75
+# A "Calls:" line lists the frames from the innermost out while those listed take up at most this many bytes (with
+# their " -> "); past it the rest but the outermost frame are left out, as "outermost ... tail", even when nothing
+# is left out ("with ... with.default -> eval -> eval -> read.csv -> read.table", a 54-byte tail; "with -> with.default
+# -> eval -> eval -> seq -> seq.default" has a 50-byte one).  Fitted, as a black box, to nested closures with names of
+# every length (ASCII and UTF-8), and agrees with all 454 "Calls:" lines of rill-tests' R 4.5.3 outputs
+CALLS_TAIL = 50
 
 
 def _error_text(message, call, frames=None):
@@ -40,8 +46,30 @@ def _error_text(message, call, frames=None):
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
     if frames and not (len(frames) == 1 and getattr(call.fn, "name", None) == frames[0]):
-        text += "\nCalls: " + " -> ".join(frames)
+        text += "\nCalls: " + (_calls_line(frames) or " -> ".join(frames))
     return text
+
+
+def _calls_line(frames):
+    """The frames of a "Calls:" line, outermost first, shortened as R shortens a long one (CALLS_TAIL).  A frame
+    already shortened by the code that raised the error (a Shortened, "as.Date ... as.Date.numeric", which knew the
+    frames it leaves out) begins the line whole when it is the outermost; under other frames (with()'s) only its
+    inner name is listed, and None when the line would need the frames it left out.  Any other name is one frame,
+    " ... " in it or not (`a ... b`)."""
+    tail = []
+    size = -4
+    for i in range(len(frames) - 1, -1, -1):
+        if size > CALLS_TAIL:
+            outer = frames[0].split(" ... ", 1)[0] if isinstance(frames[0], Shortened) else frames[0]
+            return outer + " ... " + " -> ".join(reversed(tail))
+        name = frames[i]
+        if i and isinstance(name, Shortened):
+            name = name.split(" ... ", 1)[1]
+            if size + 4 + len(name.encode("utf-8")) <= CALLS_TAIL:
+                return None
+        tail.append(name)
+        size += 4 + len(name.encode("utf-8"))
+    return " -> ".join(frames)
 
 
 def _warning_lines(warnings, scipen=None):

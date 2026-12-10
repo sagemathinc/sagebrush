@@ -609,6 +609,8 @@ class Session:
         if isinstance(target, RBuiltin):
             if target.name == "ifelse":
                 return self._closure_special(target.name, Lang(sym(target.name), call.args), konts)
+            if isinstance(call.fn, Sym) and call.fn.name != target.name:
+                return self._enter_builtin(target.name, _AliasCall(target.name, call.args, call.fn.name), konts)
             return self._enter_builtin(target.name, Lang(sym(target.name), call.args), konts)
         raise RError("attempt to apply non-function")
 
@@ -842,7 +844,8 @@ class Session:
                     frames.append("Recall")
                 frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
-                frames.extend(k[1].frame_names or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),))
+                frames.extend(_aliased(k[1].frame_call, k[1].frame_names
+                                       or (getattr(k[1].frame_call.fn, "name", "<Anonymous>"),)))
         if frames:
             err.frames = frames + list(err.frames or ())
 
@@ -1157,6 +1160,7 @@ class Session:
                 check_required(e, sig, plan)
         except RError as err:
             _as_method(e, err)
+            _alias_frames(e, err)
             raise
         if not args:
             return self._apply_now(f, e, [], konts)
@@ -1330,6 +1334,7 @@ class Session:
             return f(self, e, args)
         except RError as err:
             _as_method(e, err)
+            _alias_frames(e, err)
             raise
         finally:
             method = _method_of(e)
@@ -1436,6 +1441,37 @@ def _method_of(e):
     fn = getattr(e, "fn", None)
     frames = METHODS.get(getattr(fn, "name", None))
     return frames[-1] if frames else None
+
+
+class Shortened(str):
+    """A frame of a "Calls:" line that the code raising the error has already shortened as R does,
+    "outermost ... inner", standing for the frames between them, which it knew (_calls_line).  A function's own
+    name may hold " ... " too (`a ... b`), and is a single frame."""
+    __slots__ = ()
+
+
+class _AliasCall(Lang):
+    """A builtin's call made through another name (r <- read.csv; r(text = "")): the builtin's own call, and the
+    name it was called by, which R writes for the builtin's frame on the "Calls:" line (R 4.5.3, a black box:
+    "Calls: r -> read.table", "Calls: s -> seq.default")."""
+    __slots__ = ("alias",)
+
+    def __init__(self, name, args, alias):
+        Lang.__init__(self, sym(name), args)
+        self.alias = alias
+
+
+def _aliased(e, names):
+    """names, a builtin's frames, with the builtin's own first one named as its call was (_AliasCall)."""
+    alias = getattr(e, "alias", None)
+    if alias is None or not names or names[0] != e.fn.name:
+        return names
+    return type(names)([alias, *names[1:]]) if isinstance(names, (list, tuple)) else names
+
+
+def _alias_frames(e, err):
+    if err.frames:
+        err.frames = _aliased(e, err.frames)
 
 
 def _method_call(e, method):
