@@ -334,6 +334,27 @@ test("formatting a complex Date is refused", () => {
   }
 });
 
+// #3544: format.AsIs formats a character vector without dim by the default method without width (R 4.5.3, the
+// outputs below); anything else it formats element by element with toString, which is refused
+test("#3544: format() of an AsIs character vector ignores width; other AsIs values are refused", () => {
+  for (const [src, out] of [
+    ['format(I(c("a", "long")), width = 6)', '[1] "a   " "long"\n'],
+    ['format(I(c("a", "long")), width = NA)', '[1] "a   " "long"\n'],
+    ['format(I(c(a = "a", b = NA)), width = 6)', '   a    b \n"a " "NA" \n'],
+    ['format(c("a", "long"), width = 6)', '[1] "a     " "long  "\n'],
+  ]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.stderr, "", src);
+    assert.equal(r.stdout, out, src);
+  }
+  for (const src of ["format(I(c(1.5, 10)))", 'format(I(matrix(c("a", "long"), 1)), width = 6)']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support format\(\) of an AsIs value yet/, src);
+  }
+});
+
 // (the automatic Codex review of #3580 at 0e75aac8, and the second review at fb33895a) a classed value and a complex array give a
 // complex Date, which the Date functions don't take: a host error before; refused
 test("an operator on a classed value and a complex array is refused", () => {

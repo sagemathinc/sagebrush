@@ -878,6 +878,13 @@ def format_(sess, call, args):
         return format_date(sess, call, args)
     if has_class(_arg(args, "x"), "difftime"):
         raise NotSupported("format() of a difftime value")
+    if isinstance(x, RVector) and x.attrs and "class" in x.attrs and x.attrs["class"].data[:1] == ["AsIs"]:
+        # format.AsIs: a character vector without dim is formatted by the default method without width (R 4.5.3:
+        # format(I(c("a", "long")), width = 6) is "a   " "long", and width = NA is no error); anything else is
+        # formatted element by element with toString (format(I(c(1.5, 10))) is "1.5" " 10"), not fitted yet
+        if x.type != "character" or "dim" in x.attrs or "levels" in x.attrs:
+            raise NotSupported("format() of an AsIs value")
+        args = [(name, v) for name, v in args if name != "width"]
     if not _FORMAT_CALL:
         from .parse import parse
         _FORMAT_CALL.append(parse("prettyNum(.Internal(format(x, trim, digits, nsmall, width, 3L, na.encode)))")[0])
