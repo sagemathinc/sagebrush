@@ -570,6 +570,12 @@ test('a stale release tarball is kept on the agents host only; elsewhere, and an
   const other = fakeHost(listed('latex'));
   await upload(other, 'latex', { files }, new AbortController().signal);
   assert.deepEqual(other.ops.filter((o) => o.startsWith('delete:')).length, 6);
+  // (and the deploy guide says so: the retention and its listing room are the agents preview's only, #6160)
+  const readme = readFileSync(new URL('./README.md', import.meta.url), 'utf8').replace(/\s+/g, ' ');
+  assert.match(readme, /On the `agents` preview only, a sagebrush-agent release tarball \(`agents\/sagebrush-agent-X\.Y\.Z\.tgz`\) is never in the stale deletion/);
+  assert.match(readme, /On any other preview such a tarball is an ordinary object: it counts toward the 6,000-object listing limit and is deleted as stale/);
+  assert.match(readme, /\| Previous listing \| At most 6,000 objects \(the `agents` preview: plus 1,000 kept release tarballs\)/);
+  assert.doesNotMatch(readme, /once on a host it stays/);
   assert.ok(RELEASE_TARBALL.test(tgz('10.20.30')) && !RELEASE_TARBALL.test('agents/sagebrush-agent-0.8.tgz') && !RELEASE_TARBALL.test('agents/sagebrush-agent-0.8.16.tgz/x') && !RELEASE_TARBALL.test('/agents/sagebrush-agent-0.8.16.tgz'));
 });
 
