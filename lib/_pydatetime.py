@@ -664,7 +664,8 @@ def _check_time_fields(hour, minute, second, microsecond, fold):
     return hour, minute, second, microsecond, fold
 
 def _check_tzinfo_arg(tz):
-    if tz is not None and not isinstance(tz, tzinfo):
+    # (by the type, as C _datetime's PyTZInfo_Check: an object's __class__ attribute doesn't count)
+    if tz is not None and not issubclass(type(tz), tzinfo):
         raise TypeError(
             # Sagebrush: as C _datetime ("not type 'int'")
             "tzinfo argument must be None or of a tzinfo subclass, "
@@ -1749,16 +1750,17 @@ class time:
     def replace(self, hour=_UNCHANGED, minute=_UNCHANGED, second=_UNCHANGED, microsecond=_UNCHANGED,
                 tzinfo=_UNCHANGED, *, fold=_UNCHANGED):
         """Return a new time with new values for the specified fields."""
+        # Sagebrush: as C _datetime, the stored fields, not a subclass's attributes
         if hour is _UNCHANGED:
-            hour = self.hour
+            hour = self._hour
         if minute is _UNCHANGED:
-            minute = self.minute
+            minute = self._minute
         if second is _UNCHANGED:
-            second = self.second
+            second = self._second
         if microsecond is _UNCHANGED:
-            microsecond = self.microsecond
+            microsecond = self._microsecond
         if tzinfo is _UNCHANGED:
-            tzinfo = self.tzinfo
+            tzinfo = self._tzinfo
         if fold is _UNCHANGED:
             fold = self._fold
         return type(self)(hour, minute, second, microsecond, tzinfo, fold=fold)
@@ -1908,8 +1910,12 @@ class datetime(date):
                 raise TypeError(f"argument must be int or float, not {type(t).__name__}") from None
             if type(t) is not int:
                 t = int.__pos__(t)
-        frac, t = _math.modf(t)
-        us = round(frac * 1e6)
+        # Sagebrush: as C _datetime, an int's value as it is (2**63 - 1 stays an int, never rounded to a float)
+        if type(t) is int:
+            frac, us = 0, 0
+        else:
+            frac, t = _math.modf(t)
+            us = round(frac * 1e6)
         if us >= 1000000:
             t += 1
             us -= 1000000
@@ -1954,7 +1960,8 @@ class datetime(date):
         """
         _check_tzinfo_arg(tz)
 
-        return cls._fromtimestamp(timestamp, tz is not None, tz)
+        # Sagebrush: as C _datetime, its own conversion, not a subclass's _fromtimestamp
+        return datetime._fromtimestamp.__func__(cls, timestamp, tz is not None, tz)
 
     @classmethod
     def utcfromtimestamp(cls, t):
@@ -1966,7 +1973,7 @@ class datetime(date):
                       "datetime.datetime.fromtimestamp(t, datetime.UTC).",
                       DeprecationWarning,
                       stacklevel=2)
-        return cls._fromtimestamp(t, True, None)
+        return datetime._fromtimestamp.__func__(cls, t, True, None)
 
     @classmethod
     def now(cls, tz=None):
@@ -1985,7 +1992,7 @@ class datetime(date):
                       DeprecationWarning,
                       stacklevel=2)
         t = _time.time()
-        return cls._fromtimestamp(t, True, None)
+        return datetime._fromtimestamp.__func__(cls, t, True, None)
 
     @classmethod
     # Sagebrush: as C _datetime, True a value, not an omission
@@ -2106,11 +2113,12 @@ class datetime(date):
 
     def timestamp(self):
         "Return POSIX timestamp as float"
+        # Sagebrush: as C _datetime, the stored microsecond and datetime's own subtraction, not a subclass's
         if self._tzinfo is None:
             s = self._mktime()
-            return s + self.microsecond / 1e6
+            return s + self._microsecond / 1e6
         else:
-            return (self - _EPOCH).total_seconds()
+            return datetime.__sub__(self, _EPOCH).total_seconds()
 
     def utctimetuple(self):
         "Return UTC time tuple compatible with time.gmtime()."
@@ -2139,24 +2147,25 @@ class datetime(date):
                 minute=_UNCHANGED, second=_UNCHANGED, microsecond=_UNCHANGED, tzinfo=_UNCHANGED,
                 *, fold=_UNCHANGED):
         """Return a new datetime with new values for the specified fields."""
+        # Sagebrush: as C _datetime, the stored fields, not a subclass's attributes
         if year is _UNCHANGED:
-            year = self.year
+            year = self._year
         if month is _UNCHANGED:
-            month = self.month
+            month = self._month
         if day is _UNCHANGED:
-            day = self.day
+            day = self._day
         if hour is _UNCHANGED:
-            hour = self.hour
+            hour = self._hour
         if minute is _UNCHANGED:
-            minute = self.minute
+            minute = self._minute
         if second is _UNCHANGED:
-            second = self.second
+            second = self._second
         if microsecond is _UNCHANGED:
-            microsecond = self.microsecond
+            microsecond = self._microsecond
         if tzinfo is _UNCHANGED:
-            tzinfo = self.tzinfo
+            tzinfo = self._tzinfo
         if fold is _UNCHANGED:
-            fold = self.fold
+            fold = self._fold
         return type(self)(year, month, day, hour, minute, second,
                           microsecond, tzinfo, fold=fold)
 

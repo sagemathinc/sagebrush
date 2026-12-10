@@ -1,0 +1,12 @@
+sub timestamp 1730615400.0 1704067200.0
+fold 2024-11-03T01:30:00.250000-05:00 0
+replace 2024-03-09T05:06:07.250000-05:00 2024-03-04T05:06:07.250000-05:00 1709546767.25
+naive timestamp 0.25
+time replace 05:02:03.400000+00:00
+helper OwnHelper 2024-11-03T01:30:00-05:00 1
+helper utc OwnHelper 1970-01-01 00:00:00
+TypeError tzinfo argument must be None or of a tzinfo subclass, not type 'NotAZone'
+OSError [Errno 75] Value too large for defined data type
+OverflowError timestamp out of range for platform time_t
+OSError [Errno 75] Value too large for defined data type
+int 2024-11-03T01:30:00-05:00 2024-11-03T01:30:00.500000-05:00

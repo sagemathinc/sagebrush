@@ -1,0 +1,67 @@
+# datetime's own fields and conversions, as CPython's C _datetime, whatever a subclass overrides: timestamp() with a
+# subclass's __sub__, replace() and zoneinfo's fold with a subclass's field attributes, fromtimestamp() with a
+# subclass's _fromtimestamp, the tzinfo check by type, and an int timestamp kept an int.
+# test/datetime-subclass.test.ts; the .out is CPython 3.14.10's.
+import time
+from datetime import datetime as D, time as T, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+z = ZoneInfo("America/New_York")
+
+
+class Sub(D):
+    def __sub__(self, o):
+        return timedelta(0)
+
+
+print("sub timestamp", Sub(2024, 11, 3, 1, 30, tzinfo=z, fold=1).timestamp(), Sub(2024, 1, 1, tzinfo=timezone.utc).timestamp())
+
+
+class Display(D):
+    microsecond = 0
+    hour = 7
+
+
+print("fold", Display.fromtimestamp(1730615400.25, z).isoformat(), Display.fromtimestamp(1730615400.25, z).fold)
+d = Display(2024, 3, 4, 5, 6, 7, 250000, tzinfo=z)
+print("replace", d.replace(day=9).isoformat(), d.replace(fold=1).isoformat(), d.timestamp())
+print("naive timestamp", Display(2024, 3, 4, 5, 6, 7, 250000).timestamp() - D(2024, 3, 4, 5, 6, 7).timestamp())
+
+
+class TDisplay(T):
+    microsecond = 0
+    tzinfo = None
+
+
+print("time replace", TDisplay(1, 2, 3, 400000, tzinfo=timezone.utc).replace(hour=5).isoformat())
+
+
+class OwnHelper(D):
+    @classmethod
+    def _fromtimestamp(cls, *a):
+        return 0
+
+
+r = OwnHelper.fromtimestamp(1730615400, z)
+print("helper", type(r).__name__, r.isoformat(), r.fold)
+u = OwnHelper.utcfromtimestamp(0) if hasattr(OwnHelper, "utcfromtimestamp") else None
+print("helper utc", type(u).__name__, u)
+
+
+class NotAZone:
+    __class__ = ZoneInfo
+
+    def fromutc(self, dt):
+        return 42
+
+
+try:
+    print(D.fromtimestamp(1730615400, NotAZone()))
+except TypeError as e:
+    print("TypeError", e)
+for v in (2**63 - 1, 2**63, -(2**63)):
+    try:
+        print(D.fromtimestamp(v, z))
+    except (OSError, OverflowError, ValueError) as e:
+        print(type(e).__name__, e)
+print("int", D.fromtimestamp(1730615400, z).isoformat(), D.fromtimestamp(1730615400.5, z).isoformat())
