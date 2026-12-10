@@ -284,14 +284,33 @@ def _flag(v, what):
     raise NotSupported("read.csv() with this %s" % what)
 
 
+class _NALines:
+    """The elements of a text = vector with a missing one read as "NA", in place: indexed, measured and iterated
+    without a copy."""
+
+    def __init__(self, data):
+        self.data = data
+
+    def __len__(self):
+        return len(self.data)
+
+    def __getitem__(self, i):
+        e = self.data[i]
+        return "NA" if e is None else e
+
+    def __iter__(self):
+        return ("NA" if e is None else e for e in self.data)
+
+
 def read_csv(sess, call, args):
     from .frames import _auto_rows, make_df
     got = dict(args)
     text = got.get("text")
     if not (isinstance(text, RVector) and text.type == "character"):
         raise NotSupported("read.csv() of text = other than strings")
-    # (a missing element is read as the line NA, as R's text connection writes it; the elements are copied only then)
-    lines = ["NA" if e is None else e for e in text.data] if None in text.data else text.data
+    # (a missing element is read as the line NA, as R's text connection writes it: read through a view, never a
+    # copy made before the reservation below)
+    lines = _NALines(text.data) if None in text.data else text.data
     header = True if got.get("header") is None else _flag(got["header"], "header")
     sep = ","
     if got.get("sep") is not None:

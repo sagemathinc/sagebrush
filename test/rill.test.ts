@@ -1430,7 +1430,8 @@ print(json.dumps({"peaks": out, "rankGuard": guard}))
 
 // (the SEC and Codex reviews of #3354) read.csv's measured peak stays within its reservation, taken before the text is
 // joined or split: one long quoted field of "" fragments, wide characters, text vectors of many short elements, and
-// short records under a wide header (their NA cells reserved before the columns are built); one byte
+// short records under a wide header (their NA cells reserved before the columns are built), and missing elements
+// (read as the line NA); one byte
 // short, it is refused before it builds anything, with nothing left reserved
 test("§8.5: read.csv's measured peak stays within its reservation, and a refusal comes before the join", () => {
   const src = `
@@ -1450,6 +1451,9 @@ s.globals["many"] = RVector("character", ["x"] + ["1.5"] * (L // 2))
 s.globals["pairs"] = RVector("character", ["a,b"] + ["xy,zw"] * (L // 4))
 # (the Codex review: short records filled with NA cells the separators don't count)
 s.globals["ragged"] = RVector("character", [",".join("c%d" % k for k in range(500))] + ["1"] * 500)
+# (the Codex review of #8031: missing elements, read as the line NA, are not copied before the reservation)
+s.globals["missing"] = RVector("character", ["x"] + [None] * (L // 2))
+s.globals["mixed"] = RVector("character", ["a,b"] + [None, "xy,zw"] * (L // 8))
 mem.SMALL_BYTES = 0
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -1469,7 +1473,7 @@ def measured(sess, call, args):
         tracemalloc.stop()
 C.ENTRIES["read.csv"] = measured
 out = {}
-for v in ["quoted", "wide", "many", "pairs", "ragged"]:
+for v in ["quoted", "wide", "many", "pairs", "ragged", "missing", "mixed"]:
     code = "d <- read.csv(text = %s)" % v
     reserved[0] = peak[0] = 0
     s.evaluate(parse(code)[0])
