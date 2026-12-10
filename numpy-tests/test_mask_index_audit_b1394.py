@@ -131,3 +131,144 @@ show("result, (0,2,3)", lambda: setv((2, 3), [0, 1], np.empty((0, 2, 3)))().shap
 m = np.frombuffer(bytes([0, 2, 1, 255]), dtype=bool)
 show("bytes mask", lambda: np.arange(4)[m])
 show("bytes mask 2-d", lambda: np.arange(8).reshape(4, 2)[m])
+
+
+# an object's __index__ read as operator.index reads it: a result that is no int (None, Ellipsis, a slice, a
+# float), an error raised in it, or a result past int64 makes the index invalid, nothing assigned; True is 1
+class Idx:
+    def __init__(self, f):
+        self.f = f
+
+    def __index__(self):
+        return self.f()
+
+
+def boom():
+    raise ValueError("boom")
+
+
+for name, f in [("None", lambda: None), ("Ellipsis", lambda: ...), ("slice", lambda: slice(None)), ("float", lambda: 1.5),
+                ("list", lambda: [0]), ("2**70", lambda: 2**70), ("raises", boom), ("1", lambda: 1), ("-1", lambda: -1)]:
+    show(f"__index__ {name}, read", lambda: np.arange(3)[Idx(f)])
+    show(f"__index__ {name}, set", setv((3,), Idx(f), 77, int))
+    show(f"__index__ {name}, row set", setv((2, 3), (0, Idx(f)), 77, int))
+    show(f"__index__ {name}, string set", setv((3,), Idx(f), "z", "U1"))
+    show(f"__index__ {name}, object set", setv((3,), Idx(f), 9, object))
+    show(f"__index__ {name}, mismatched mask", lambda: np.zeros((2, 2))[np.array([True]), Idx(f)])
+import warnings
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore", DeprecationWarning)
+    show("__index__ True, read", lambda: np.arange(3)[Idx(lambda: True)])
+    show("__index__ True, set", setv((3,), Idx(lambda: True), 77, int))
+    show("__index__ True, string set", setv((3,), Idx(lambda: True), "z", "U1"))
+
+# integers past int64: a Python int or a uint64 below 2**64 overflows, any other is no valid index
+show("2**63", lambda: np.zeros(2)[2**63])
+show("2**63 set", setv((2,), 2**63, 1))
+show("2**64", lambda: np.zeros(2)[2**64])
+show("-2**63", lambda: np.zeros(2)[-2**63])
+show("-2**63-1", lambda: np.zeros(2)[-2**63 - 1])
+show("uint64 2**63", lambda: np.zeros(2)[np.uint64(2**63)])
+show("mismatched mask, 2**63", lambda: np.zeros((2, 2))[np.array([True]), 2**63])
+show("mismatched mask, 2**64", lambda: np.zeros((2, 2))[np.array([True]), 2**64])
+
+# a list of anything but integers and booleans is no valid index, before too many indices
+show("string list, too many", lambda: np.zeros((1, 0))[[["a"]], 0, 0])
+show("string list", lambda: np.zeros(1)[["a"]])
+show("float list", lambda: np.zeros(3)[[1.0]])
+show("None list", lambda: np.zeros(3)[[None]])
+show("int and float list", lambda: np.zeros(3)[[0, 1.5]])
+show("row, float list", lambda: np.zeros((3, 3))[0, [1.5]])
+show("float array (control)", lambda: np.zeros(3)[np.array([1.5])])
+show("int and bool list", lambda: np.zeros(3)[[0, True]])
+
+# a 0-d integer array is an integer: a basic index, a scalar read, a view assigned
+show("0-d read", lambda: np.arange(3)[np.array(1)])
+show("0-d read, int", lambda: np.arange(6).reshape(2, 3)[np.array(1), 2])
+show("0-d read, string", lambda: np.array(["a", "b"])[np.array(1)])
+show("0-d read, object", lambda: np.array([1, "b"], dtype=object)[np.array(1)])
+show("0-d set, empty row (2,0)", setv((2, 0), np.array(0), np.empty((2, 0))))
+show("0-d set, empty row (1,0)", setv((2, 0), np.array(0), np.empty((1, 0))))
+show("0-d set, (2,0,3)", setv((2, 0, 3), np.array(0), np.empty((2, 0, 3))))
+show("0-d and list set", setv((2, 0), (np.array(0), [0]), np.empty((2,))))
+show("0-d out of bounds set", setv((2, 0), np.array(5), np.empty((0,))))
+
+
+def obj_identity():
+    a = np.empty(2, dtype=object)
+    v = [1]
+    a[np.array(0)] = v
+    return a[0] is v
+
+
+show("0-d object set keeps the value", obj_identity)
+
+# the result's rank is checked before each mask's shape
+show("mismatched mask, 64 newaxes", lambda: np.zeros(2)[(np.array([True]),) + (None,) * 64])
+show("mismatched mask, 63 newaxes", lambda: np.zeros(2)[(np.array([True]),) + (None,) * 63])
+show("two masks, 64 newaxes", lambda: np.zeros(2)[(np.array([True]), np.array([True])) + (None,) * 64])
+
+# a mask of another shape than the array's (an empty one too) takes the broadcast rules, not the full mask's
+show("empty mask set (1,0)", setv((2,), np.empty(0, bool), np.empty((1, 0))))
+show("empty mask on (1,) set (1,1)", setv((1,), np.array([], bool), np.array([[1.0]])))
+show("empty mask on (1,) set (1,1,1)", setv((1,), np.array([], bool), np.ones((1, 1, 1))))
+show("empty mask on (2,) set (1,1)", setv((2,), np.array([], bool), np.array([[1.0]])))
+show("empty mask on (2,) set (1,2)", setv((2,), np.array([], bool), np.ones((1, 2))))
+show("empty mask on (1,) set (2,)", setv((1,), np.array([], bool), np.ones(2)))
+show("empty mask on (1,) set (2,2)", setv((1,), np.array([], bool), np.ones((2, 2))))
+show("empty mask (0,1) on (1,1) set (1,1,1)", setv((1, 1), np.zeros((0, 1), bool), np.ones((1, 1, 1))))
+show("empty mask (0,1) on (2,1) set (2,2)", setv((2, 1), np.zeros((0, 1), bool), np.ones((2, 2))))
+show("empty mask (0,2) on (2,2) set (3,)", setv((2, 2), np.zeros((0, 2), bool), np.ones(3)))
+show("False mask on (1,) set (1,1)", setv((1,), np.array([False]), np.array([[1.0]])))
+show("all-False mask set (1,0)", setv((3,), np.zeros(3, bool), np.ones((1, 0))))
+show("empty mask, string set (1,0)", setv((2,), np.empty(0, bool), np.empty((1, 0), "U1"), "U1"))
+show("empty mask, object set (1,0)", setv((2,), np.empty(0, bool), np.empty((1, 0), object), object))
+
+# a full mask given as a tuple of booleans, or a boolean scalar on a 0-d array, takes the full mask's rules
+show("tuple of bools set (1,1)", setv((2,), ((True, False),), np.ones((1, 1))))
+show("nested list mask set (1,2)", setv((2, 2), [[True, False], [False, True]], np.ones((1, 2))))
+show("True on 0-d set (1,1)", setv((), True, np.ones((1, 1))))
+show("False on 0-d set (1,1)", setv((), False, np.ones((1, 1))))
+show("np.True_ on 0-d set (1,1)", setv((), np.True_, np.ones((1, 1))))
+show("(True,) on 0-d set (1,1)", setv((), (True,), np.ones((1, 1))))
+show("True on 0-d set (2,)", setv((), True, np.ones(2)))
+show("True on 0-d set (1,)", setv((), True, np.ones(1)))
+show("(True, True) on 0-d set (1,1)", setv((), (True, True), np.ones((1, 1))))
+show("True on 1-d set (1,1)", setv((2,), True, np.ones((1, 1))))
+
+# a value of more dimensions than the result is reshaped to its trailing ones: its size must not change
+show("empty list set (0,1)", setv((2,), [], np.empty((0, 1))))
+show("empty list set (0,)", setv((2,), [], np.empty((0,))))
+show("empty list set (5,0)", setv((2,), [], np.empty((5, 0))))
+show("empty list set (0,0,1)", setv((2,), [], np.empty((0, 0, 1))))
+show("empty list on (2,3) set (0,2)", setv((2, 3), [], np.empty((0, 2))))
+show("empty list on (2,3) set (4,0,3)", setv((2, 3), [], np.empty((4, 0, 3))))
+show("empty list on (2,3) set (4,0,2)", setv((2, 3), [], np.empty((4, 0, 2))))
+
+# an array value is cast as it is stored, after the indices are bounded; a list is converted first
+show("string value, out-of-bounds list", setv((2,), [5], np.array(["1"])))
+show("object value, out-of-bounds list", setv((2,), [5], np.array([1], dtype=object)))
+show("string value (2,), out-of-bounds list", setv((2,), [5], np.array(["1", "2"])))
+show("string value, mismatched mask", setv((2,), np.array([True, True, False]), np.array(["1"])))
+show("string value, out-of-bounds int", setv((2,), 5, np.array("1")))
+show("NaN list into int32, out-of-bounds list", setv((2,), [8], [np.nan], np.int32))
+show("NaN into int32, out-of-bounds list", setv((2,), [8], np.nan, np.int32))
+show("NaN array into int32, out-of-bounds list", setv((2,), [8], np.array([np.nan]), np.int32))
+show("1.5 list into int32, out-of-bounds list", setv((2,), [8], [1.5], np.int32))
+show("2**40 list into int32, out-of-bounds list", setv((2,), [8], [2**40], np.int32))
+show("NaN list into int32, out-of-bounds int", setv((2,), 8, [np.nan], np.int32))
+show("NaN list into int32", setv((2,), [0], [np.nan], np.int32))
+show("NaN list into int32, slice", setv((2,), slice(0, 1), [np.nan], np.int32))
+show("NaN list into int32, mask", setv((2,), np.array([True, False]), [np.nan], np.int32))
+show("2**40 list into int32", setv((2,), [0], [2**40], np.int32))
+show("inf list into int64, out-of-bounds list", setv((2,), [8], [np.inf], np.int64))
+
+# the mismatch names a long mask axis exactly
+show("long mask axis", lambda: np.empty((2**61, 0), np.int8)[np.empty((2**60, 0), bool)])
+
+# a value that does not broadcast to a view is refused in NumPy's words
+show("slice set (2,2) into (2,)", setv((3,), slice(0, 2), np.ones((2, 2))))
+show("row set (3,1) into (3,)", setv((2, 3), 0, np.ones((3, 1))))
+show("slice set (1,1,2) into (2,)", setv((3,), slice(0, 2), np.ones((1, 1, 2))))
+show("list into slice, too long", setv((3,), slice(None), [1, 2]))
+show("string slice set (3,) into (2,)", setv((2,), slice(None), np.array(["a", "b", "c"]), "U1"))
