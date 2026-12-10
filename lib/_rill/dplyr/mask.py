@@ -18,11 +18,13 @@ from .rlang import RlangError
 class Mask:
     """The columns an argument sees: the data's, then those an earlier argument of the same call made."""
 
-    def __init__(self, cols):
+    def __init__(self, cols, size=None):
         self.cols = dict()
         self.order = []
         for name, col in cols:
             self.set(name, col)
+        # (the rows the expression sees, which n() gives: the data's, or a group's)
+        self.size = size if size is not None or not cols else len(cols[0][1].data)
 
     def set(self, name, col):
         if name not in self.cols:
@@ -136,16 +138,23 @@ def pronoun_get(sess, call, args):
     raise _NoColumn("Column `%s` not found in `.data`." % name, shown)
 
 
-def evaluate(sess, mask, expr, verb=None, call=None, argname=None):
+# (the size of the mask each running expression sees, innermost last: n()'s answer)
+SIZES = []
+
+
+def evaluate(sess, mask, expr, verb=None, call=None, argname=None, group=None):
     """expr's value with the mask's columns as variables.  An error in it is dplyr's: "ℹ In argument: `expr`.",
-    then "Caused by error in `call`:" (or "Caused by error:" without one) and the error's own message."""
+    for a group "ℹ In group i: `g = key`.", then "Caused by error in `call`:" (or "Caused by error:" without one)
+    and the error's own message."""
     shown = _injected(sess, expr)
     try:
         run = _prepared(mask, shown)
         sess.scopes.append((mask.scope(), len(sess.stacks)))
+        SIZES.append(mask.size)
         try:
             return sess.evaluate(run)
         finally:
+            SIZES.pop()
             sess.scopes.pop()
     except RlangError:
         raise
@@ -156,4 +165,6 @@ def evaluate(sess, mask, expr, verb=None, call=None, argname=None):
             raise
         arg = deparse_arg(shown) if argname is None else "%s = %s" % (argname, deparse_arg(shown))
         where = " in `%s`" % deparse_call_line(err.call) if err.call is not None else ""
-        raise RlangError("\u2139 In argument: `%s`.\nCaused by error%s:\n! %s" % (arg, where, err.message), call, verb)
+        within = "" if group is None else "\u2139 In group %s.\n" % group
+        raise RlangError("\u2139 In argument: `%s`.\n%sCaused by error%s:\n! %s" % (arg, within, where, err.message),
+                         call, verb)

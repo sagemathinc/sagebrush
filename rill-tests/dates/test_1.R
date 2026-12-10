@@ -509,3 +509,12 @@ d <- as.Date(1:2); `[<-`(d, 2, 5)
 d <- as.Date(1:2); as.integer(`[[<-`(d, 1, 9)); `[[<-`(d, 1, 9)
 dt <- as.Date(c(5, 9)) - as.Date(c(1, 1)); `[[<-`(dt, 1, 9)
 d <- as.Date(1:2); `[<-`(d, 2, value = 5)
+#-- difftime-assign-units-overflow
+x <- difftime(as.Date(1), as.Date(0), units = "days"); y <- difftime(as.Date(1), as.Date(0), units = "hours")
+y[[1]] <- 1e308; x[1] <- y; as.numeric(x)
+#-- difftime-assign-units-every-pair
+u <- c("secs", "mins", "hours", "days", "weeks")
+for (fr in u) for (to in u) if (fr != to) for (v in c(1e308, 0.1, 1/3, 123456.789, 7)) {
+  x <- difftime(as.Date(1), as.Date(0), units = to); y <- difftime(as.Date(1), as.Date(0), units = fr)
+  y[[1]] <- v; x[1] <- y; cat(fr, to, sprintf("%.17g", as.numeric(x)), "\n")
+}

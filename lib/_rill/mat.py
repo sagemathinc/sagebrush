@@ -1064,28 +1064,108 @@ def chol2inv(sess, call, args):
     if size > nr:
         raise RError("'size' cannot exceed nrow(x) = %d" % nr, call)
     k = size
-    # (the result; the block's copy; R's inverse, by back-substitution on the triangle, and its array: inverting
-    # R, not t(R) %*% R, keeps an ill-conditioned but nonsingular factor finite, as LAPACK's inverse from the
-    # factor does)
+    # (the result; the block's copy; R's inverse and its array; their product's.  Inverting R, not t(R) %*% R,
+    # keeps an ill-conditioned but nonsingular factor finite, as LAPACK's inverse from the factor does)
     with mem.reserve(k * k, "double", (k * k, "double"), (k * k, "double"), (k * k, "double")):
         block = [x.data[j * nr + i] for j in range(k) for i in range(k)]
-        if any(e is None or e != e or e in (float("inf"), float("-inf")) for e in block):
+        # (only the upper triangle is R: what is below the diagonal is never read, NA included, R 4.5.3)
+        if any(e is None or e != e or e in (float("inf"), float("-inf"))
+               for j in range(k) for e in block[j * k:j * k + j + 1]):
             raise NotSupported("chol2inv of a matrix with NA, NaN or Inf")
         for i in range(k):
             if block[i * k + i] == 0:
                 raise RError("element (%d, %d) is zero, so the inverse cannot be computed" % (i + 1, i + 1), call)
-        u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
-        inv = [[0.0] * k for _ in range(k)]
-        for c in range(k):
-            for i in range(c, -1, -1):
-                acc = 1.0 if i == c else 0.0
-                for j in range(i + 1, c + 1):
-                    acc -= u[i][j] * inv[j][c]
-                inv[i][c] = acc / u[i][i]
-        w = _array([inv[i][j] for j in range(k) for i in range(k)], k, k)
+        if k >= CHOL2INV_ND and _nplinalg_upper_inverse() is not None:
+            w = _upper_inverse([float(block[j * k + i]) if i <= j else 0.0 for j in range(k) for i in range(k)], k)
+        else:
+            u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
+            inv = [[0.0] * k for _ in range(k)]
+            for c in range(k):
+                for i in range(c, -1, -1):
+                    acc = 1.0 if i == c else 0.0
+                    for j in range(i + 1, c + 1):
+                        acc -= u[i][j] * inv[j][c]
+                    inv[i][c] = acc / u[i][i]
+            w = _array([inv[i][j] for j in range(k) for i in range(k)], k, k)
         # (the inverse of t(R) %*% R is inv(R) %*% t(inv(R)))
-        out = _numpy.matmul(w, w.T).T.ravel().tolist()
+        p = _numpy.matmul(w, w.T).T
+        out = p.ravel().tolist()
+        if k <= 64 and not bool(_numpy.all(_numpy.u_isfinite(p))):
+            # (it overflowed: R's values are LAPACK's, whose order of operations decides where an Inf meets a zero
+            # and makes a NaN; that order, unblocked as R runs it up to 64 columns, LAPACK's block size.  Past it R's
+            # blocked order isn't fitted, and the product's values stand, as before.  The engine's route, from 64
+            # columns, has no rows of R yet)
+            u = [[float(block[j * k + i]) if j >= i else 0.0 for j in range(k)] for i in range(k)]
+            out = _lapack_chol2inv(u, k)
         return _make("double", out, k, k)
+
+
+# (chol2inv of this many columns inverts its factor on the runtime's upper_inverse (engine/nd's trinv: the loops
+# above, unblocked, in the same order, so the same bits); below it the Python loops are as fast)
+CHOL2INV_ND = 64
+
+
+def _nplinalg_upper_inverse():
+    """The runtime's _nplinalg.upper_inverse; None on a host CPython (Rill's memory measurements), which has no
+    runtime: the Python loops then, the same bits."""
+    try:
+        import _nplinalg
+    except ImportError:
+        return None
+    return _nplinalg.upper_inverse
+
+
+def _upper_inverse(data, k):
+    """inv(R) for the k x k upper triangular R (column-major floats, zero below the diagonal, finite, no zero on the
+    diagonal: checked by the caller), as an array, on the runtime's upper_inverse.  Memory decides only whether it
+    runs: past the runtime's limit it is Rill's allocation error, never the Python loops."""
+    import _memguard
+    try:
+        w = _nplinalg_upper_inverse()(_array(data, k, k))
+    except _memguard.SagebrushMemoryError:
+        raise
+    except MemoryError as e:
+        err = _memguard.SagebrushMemoryError(str(e), "A %d x %d matrix" % (k, k), 32 * k * k, 0, "one array",
+                                             fixed=True)
+        err.r_bytes = 8 * k * k
+        raise err from None
+    if w is None:
+        # (an Inf, NaN or zero diagonal element, refused before: never reached)
+        raise NotSupported("chol2inv of this factor")
+    return w
+
+
+def _lapack_chol2inv(u, k):
+    """inv(R) %*% t(inv(R)) for an upper triangular R in LAPACK's reference order (dtrti2, then dlauu2, the BLAS
+    loops as R's own BLAS runs them), column-major: R's values where the result overflows."""
+    a = [row[:] for row in u]
+    for j in range(k):
+        a[j][j] = 1.0 / a[j][j]
+        ajj = -a[j][j]
+        for jj in range(j):
+            temp = a[jj][j]
+            for i in range(jj):
+                a[i][j] = a[i][j] + temp * a[i][jj]
+            a[jj][j] = a[jj][j] * a[jj][jj]
+        for i in range(j):
+            a[i][j] = ajj * a[i][j]
+    for i in range(k):
+        aii = a[i][i]
+        if i < k - 1:
+            s = 0.0
+            for c in range(i, k):
+                s = s + a[i][c] * a[i][c]
+            a[i][i] = s
+            for r in range(i):
+                a[r][i] = aii * a[r][i]
+            for c in range(i + 1, k):
+                temp = a[i][c]
+                for r in range(i):
+                    a[r][i] = a[r][i] + temp * a[r][c]
+        else:
+            for r in range(i + 1):
+                a[r][i] = aii * a[r][i]
+    return [a[min(i, j)][max(i, j)] for j in range(k) for i in range(k)]
 
 
 # ---------------------------------------------------------------- diag, outer
