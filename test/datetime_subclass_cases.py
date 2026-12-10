@@ -65,3 +65,53 @@ for v in (2**63 - 1, 2**63, -(2**63)):
     except (OSError, OverflowError, ValueError) as e:
         print(type(e).__name__, e)
 print("int", D.fromtimestamp(1730615400, z).isoformat(), D.fromtimestamp(1730615400.5, z).isoformat())
+
+
+# (round 2: only microsecond overridden, so zoneinfo's fold keeps the stored fraction; stored fields read past a
+# subclass's __getattribute__; a subclass given fold only when it is 1; now() through datetime's own conversion)
+class MicroOnly(D):
+    microsecond = 0
+
+
+m = MicroOnly.fromtimestamp(1730615400.25, z)
+print("fold micro", m.isoformat(), m.fold)
+
+
+class GT(T):
+    microsecond = 250000
+
+    def __getattribute__(self, n):
+        return 0 if n == "_microsecond" else super().__getattribute__(n)
+
+
+class GD(D):
+    microsecond = 250000
+
+    def __getattribute__(self, n):
+        return 0 if n == "_microsecond" else super().__getattribute__(n)
+
+
+print("getattribute", GT(1, 2, 3, 250000).replace(hour=5).isoformat(), GD(1970, 1, 1, 0, 0, 0, 250000).replace(day=2).isoformat(),
+      GD(2024, 1, 1, 0, 0, 0, 250000, tzinfo=timezone.utc).timestamp())
+
+
+class Pos(D):
+    def __new__(cls, *a):
+        return super().__new__(cls, *a)
+
+
+class PosT(T):
+    def __new__(cls, *a):
+        return super().__new__(cls, *a)
+
+
+print("positional", Pos(2024, 1, 2).replace(day=5), PosT(1).replace(hour=5))
+
+
+class N(D):
+    @classmethod
+    def fromtimestamp(cls, *a):
+        return 42
+
+
+print("now", type(N.now(timezone.utc)).__name__)

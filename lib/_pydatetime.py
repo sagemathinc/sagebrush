@@ -672,6 +672,22 @@ def _check_tzinfo_arg(tz):
             f"not type {type(tz).__name__!r}"
         )
 
+# Sagebrush: as C _datetime, which reads its struct's fields: a stored field read past a subclass's
+# __getattribute__, a plain datetime of the same fields for its own arithmetic, and a subclass made as C's
+# call_subclass_fold makes it (fold passed, as a keyword, only when it is 1)
+_field = object.__getattribute__
+
+
+def _plain_datetime(dt):
+    f = lambda n: _field(dt, n)
+    return datetime(f("_year"), f("_month"), f("_day"), f("_hour"), f("_minute"), f("_second"),
+                    f("_microsecond"), f("_tzinfo"), fold=f("_fold"))
+
+
+def _new_subclass_fold(cls, args, fold):
+    return cls(*args, fold=1) if fold else cls(*args)
+
+
 def _divide_and_round(a, b):
     """divide a by b and round result to the nearest integer
 
@@ -1750,20 +1766,23 @@ class time:
     def replace(self, hour=_UNCHANGED, minute=_UNCHANGED, second=_UNCHANGED, microsecond=_UNCHANGED,
                 tzinfo=_UNCHANGED, *, fold=_UNCHANGED):
         """Return a new time with new values for the specified fields."""
-        # Sagebrush: as C _datetime, the stored fields, not a subclass's attributes
+        # Sagebrush: as C _datetime, the stored fields, not a subclass's attributes or __getattribute__, and a
+        # subclass given fold only when it is 1
         if hour is _UNCHANGED:
-            hour = self._hour
+            hour = _field(self, "_hour")
         if minute is _UNCHANGED:
-            minute = self._minute
+            minute = _field(self, "_minute")
         if second is _UNCHANGED:
-            second = self._second
+            second = _field(self, "_second")
         if microsecond is _UNCHANGED:
-            microsecond = self._microsecond
+            microsecond = _field(self, "_microsecond")
         if tzinfo is _UNCHANGED:
-            tzinfo = self._tzinfo
+            tzinfo = _field(self, "_tzinfo")
         if fold is _UNCHANGED:
-            fold = self._fold
-        return type(self)(hour, minute, second, microsecond, tzinfo, fold=fold)
+            fold = _field(self, "_fold")
+        if type(self) is time:
+            return time(hour, minute, second, microsecond, tzinfo, fold=fold)
+        return _new_subclass_fold(type(self), (hour, minute, second, microsecond, tzinfo), fold)
 
     __replace__ = replace
 
@@ -1926,7 +1945,14 @@ class datetime(date):
         converter = _time.gmtime if utc else _time.localtime
         y, m, d, hh, mm, ss, weekday, jday, dst = converter(t)
         ss = min(ss, 59)    # clamp out leap seconds if the platform has them
-        result = cls(y, m, d, hh, mm, ss, us, tz)
+        if tz is not None:
+            result = cls(y, m, d, hh, mm, ss, us, tz)
+            return tz.fromutc(result)
+        # Sagebrush: as C _datetime, the fold found on plain datetimes (no subclass constructor, arithmetic or
+        # comparison runs), then the subclass made once
+        fields = (y, m, d, hh, mm, ss, us, tz)
+        result = datetime(*fields)
+        fold = 0
         if tz is None and not utc:
             # As of version 2015f max fold in IANA database is
             # 23 hours at 1969-09-30 13:00:00 in Kwajalein.
@@ -1938,19 +1964,19 @@ class datetime(date):
             # than the max time fold. See comments in _datetimemodule's
             # version of this method for more details.
             if t < max_fold_seconds and sys.platform.startswith("win"):
-                return result
+                return datetime(*fields) if cls is datetime else _new_subclass_fold(cls, fields, 0)
 
             y, m, d, hh, mm, ss = converter(t - max_fold_seconds)[:6]
-            probe1 = cls(y, m, d, hh, mm, ss, us, tz)
+            probe1 = datetime(y, m, d, hh, mm, ss, us, tz)
             trans = result - probe1 - timedelta(0, max_fold_seconds)
             if trans.days < 0:
                 y, m, d, hh, mm, ss = converter(t + trans // timedelta(0, 1))[:6]
-                probe2 = cls(y, m, d, hh, mm, ss, us, tz)
+                probe2 = datetime(y, m, d, hh, mm, ss, us, tz)
                 if probe2 == result:
-                    result._fold = 1
-        elif tz is not None:
-            result = tz.fromutc(result)
-        return result
+                    fold = 1
+        if cls is datetime:
+            return datetime(*fields, fold=fold)
+        return _new_subclass_fold(cls, fields, fold)
 
     @classmethod
     def fromtimestamp(cls, timestamp, tz=None):
@@ -1979,7 +2005,8 @@ class datetime(date):
     def now(cls, tz=None):
         "Construct a datetime from time.time() and optional time zone info."
         t = _time.time()
-        return cls.fromtimestamp(t, tz)
+        # Sagebrush: as C _datetime, its own conversion, not a subclass's fromtimestamp
+        return datetime.fromtimestamp.__func__(cls, t, tz)
 
     @classmethod
     def utcnow(cls):
@@ -2113,12 +2140,14 @@ class datetime(date):
 
     def timestamp(self):
         "Return POSIX timestamp as float"
-        # Sagebrush: as C _datetime, the stored microsecond and datetime's own subtraction, not a subclass's
-        if self._tzinfo is None:
-            s = self._mktime()
-            return s + self._microsecond / 1e6
+        # Sagebrush: as C _datetime, on the stored fields with datetime's own arithmetic: no subclass method,
+        # attribute or __getattribute__ runs
+        p = _plain_datetime(self)
+        if p._tzinfo is None:
+            s = p._mktime()
+            return s + p._microsecond / 1e6
         else:
-            return datetime.__sub__(self, _EPOCH).total_seconds()
+            return (p - _EPOCH).total_seconds()
 
     def utctimetuple(self):
         "Return UTC time tuple compatible with time.gmtime()."
@@ -2147,27 +2176,31 @@ class datetime(date):
                 minute=_UNCHANGED, second=_UNCHANGED, microsecond=_UNCHANGED, tzinfo=_UNCHANGED,
                 *, fold=_UNCHANGED):
         """Return a new datetime with new values for the specified fields."""
-        # Sagebrush: as C _datetime, the stored fields, not a subclass's attributes
+        # Sagebrush: as C _datetime, the stored fields, not a subclass's attributes or __getattribute__, and a
+        # subclass given fold only when it is 1
+        f = lambda n: _field(self, n)
         if year is _UNCHANGED:
-            year = self._year
+            year = f("_year")
         if month is _UNCHANGED:
-            month = self._month
+            month = f("_month")
         if day is _UNCHANGED:
-            day = self._day
+            day = f("_day")
         if hour is _UNCHANGED:
-            hour = self._hour
+            hour = f("_hour")
         if minute is _UNCHANGED:
-            minute = self._minute
+            minute = f("_minute")
         if second is _UNCHANGED:
-            second = self._second
+            second = f("_second")
         if microsecond is _UNCHANGED:
-            microsecond = self._microsecond
+            microsecond = f("_microsecond")
         if tzinfo is _UNCHANGED:
-            tzinfo = self._tzinfo
+            tzinfo = f("_tzinfo")
         if fold is _UNCHANGED:
-            fold = self._fold
-        return type(self)(year, month, day, hour, minute, second,
-                          microsecond, tzinfo, fold=fold)
+            fold = f("_fold")
+        args = (year, month, day, hour, minute, second, microsecond, tzinfo)
+        if type(self) is datetime:
+            return datetime(*args, fold=fold)
+        return _new_subclass_fold(type(self), args, fold)
 
     __replace__ = replace
 
