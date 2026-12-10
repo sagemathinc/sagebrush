@@ -1,0 +1,137 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { render } from "../web/markdown";
+import { buildIndex, hook } from "../web/myst";
+import { buildBook, parseToc, type BookCap, type Book } from "../web/myst/book";
+
+// MyST notebooks and books against jupyter-book 1.0.4 (MyST-Parser 3.0.1, sphinx-proof 0.2.1): the silent wrong
+// results of audit B1370, one test each, and the {ref} rule found beside them.
+
+const enc = (s: string) => new TextEncoder().encode(s);
+// one cell rendered as the notebook renders it
+const one = (text: string, chapter = 0) => {
+  const idx = buildIndex([{ id: "a", text }], chapter);
+  return { idx, html: render(text, { myst: hook(idx, "a") }) };
+};
+let books = 0;
+function cap(files: Record<string, string>, self: string): BookCap & { reads: string[] } {
+  const m = new Map(Object.entries(files).map(([k, v]) => [k, enc(v)]));
+  const reads: string[] = [];
+  return {
+    book: `/b1370-${++books}`, self, live: () => true, reads,
+    has: async (x) => m.has(x),
+    read: async (x) => { reads.push(x); return m.has(x) ? { bytes: m.get(x)! } : { refused: "missing" }; },
+    open: async () => "opened", take: () => null,
+  };
+}
+const bookOf = async (c: BookCap): Promise<Book> => {
+  const r = await buildBook(c, new AbortController().signal);
+  assert.ok(r && "book" in r, JSON.stringify(r));
+  return r.book;
+};
+const MYST_FM = "---\njupytext:\n  text_representation:\n    extension: .md\n    format_name: myst\nkernelspec:\n  language: python\n  name: python3\n---\n";
+const fence = (name: string, lab: string, ind = "") => [`\`\`\`{${name}}`, `:label: ${lab}`, "B.", "```"].map((l) => ind + l).join("\n") + "\n";
+const lemma = (lab: string, ind = "") => fence("prf:lemma", lab, ind);
+const boxes = (html: string) => [...html.matchAll(/<p class="myst-title">([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").replace(/ \(.*$/, "").trim());
+const refs = (html: string) => [...html.matchAll(/class="myst-ref(?:-other)?"[^>]*>([^<]*)</g)].map((m) => m[1]);
+
+test("B1370 #1: a document listed twice is refused, as jupyter-book refuses it; 'a' and 'a.md' are two", () => {
+  for (const [toc, why] of [
+    ["format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: a\n", "a document listed twice (a)"],
+    ["format: jb-book\nroot: a\nchapters:\n- file: a\n", "a document listed twice (a)"],
+    ["format: jb-book\nroot: intro\nparts:\n- caption: P\n  chapters:\n  - file: a\n- caption: Q\n  chapters:\n  - file: a\n", "a document listed twice (a)"],
+  ]) assert.deepEqual(parseToc(toc), { refused: why }, toc);
+  for (const toc of ["format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: a.md\n", "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: A\n", "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: a.ipynb\n"])
+    assert.ok("toc" in parseToc(toc), toc);
+});
+
+test("B1370 #2: a notebook the TOC names as itself (a.ipynb) is the open chapter, with its number; never read", async () => {
+  const c = cap({ "_toc.yml": "format: jb-book\nroot: intro\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: a.ipynb\n  - file: b\n", "intro.md": "# I\n", "b.md": MYST_FM + "# B\n" }, "a.ipynb");
+  const book = await bookOf(c);
+  assert.equal(book.own, 1);
+  assert.deepEqual([book.chapters[1].number, book.chapters[1].present, book.chapters[1].file], [1, true, null]);
+  assert.deepEqual(book.chapters[2].number, 2);
+  assert.deepEqual(c.reads, ["_toc.yml", "intro.md", "b.md"]);
+  // (another notebook than the one listed: not that chapter)
+  const other = await bookOf(cap({ "_toc.yml": "format: jb-book\nroot: intro\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: a.ipynb\n", "intro.md": "# I\n" }, "z.ipynb"));
+  assert.equal(other.own, -1);
+});
+
+test("B1370 #3: directives in list items are numbered and reached, as the renderer draws them", () => {
+  const text = `- ${lemma("in-list").trimEnd().split("\n").join("\n  ")}\n\n1. Item\n\n${fence("prf:theorem", "in-ol", "   ")}\n${lemma("after")}\n{prf:ref}\`in-list\` {prf:ref}\`in-ol\` {prf:ref}\`after\`\n`;
+  const { idx, html } = one(text, 1);
+  assert.deepEqual(["in-list", "in-ol", "after"].map((l) => idx.labels.get(l)?.display), ["Lemma 1.1", "Theorem 1.1", "Lemma 1.2"]);
+  assert.deepEqual(boxes(html), ["Lemma 1.1", "Theorem 1.1", "Lemma 1.2"]);
+  assert.deepEqual(refs(html), ["Lemma 1.1", "Theorem 1.1", "Lemma 1.2"]);
+  // (each box carries its own label's anchor)
+  const anchors = [...html.matchAll(/aria-label="[^"]*" data-myst-anchor="(\d+)"/g)].map((m) => +m[1]);
+  assert.deepEqual(anchors, ["in-list", "in-ol", "after"].map((l) => idx.labels.get(l)!.anchor));
+});
+
+test("B1370 #3, neighbours: nesting, tabs, lazy lines, an indented code block and an under-indented fence", () => {
+  const cases: [string, string[]][] = [
+    // nested list
+    [`- outer\n\n  - inner\n\n${lemma("a", "    ")}`, ["Lemma 1"]],
+    // a tab after the marker: content at column 4
+    [`-\tx\n\n\t${lemma("a").trimEnd().split("\n").join("\n\t")}\n`, ["Lemma 1"]],
+    // five spaces after the marker: indented code, then a lemma after the list
+    [`-     \`\`\`{prf:lemma}\n      :label: a\n      B.\n      \`\`\`\n\n${lemma("b")}`, ["Lemma 1"]],
+    // a lazy line, then a lemma at the margin
+    [`- para\nlazy line\n${lemma("a")}`, ["Lemma 1"]],
+    // a list inside a quote, a quote inside a list
+    [`> - x\n>\n${lemma("a", "  ").trimEnd().split("\n").map((l) => "> " + l).join("\n")}\n\n- x\n\n${lemma("b").trimEnd().split("\n").map((l) => "  > " + l).join("\n")}\n`, ["Lemma 1", "Lemma 2"]],
+    // a thematic break is no list
+    [`- - -\n\n${lemma("a")}`, ["Lemma 1"]],
+  ];
+  for (const [t, want] of cases) assert.deepEqual(boxes(one(t).html), want, t);
+  // (the five-space case: the code block's text kept, no box drawn for it)
+  assert.match(one(cases[2][0]).html, /<li><pre class="code"><code>```\{prf:lemma\}/);
+});
+
+test("B1370 #4: a processing instruction, a declaration and a CDATA block are raw HTML: nothing in them counts", () => {
+  for (const [open, close] of [["<?php", "?>"], ["<!DOCTYPE", ">"], ["<![CDATA[", "]]>"]]) {
+    const text = `${open}\n${lemma("fake")}${close}\n\n${lemma("real")}\n{prf:ref}\`real\`\n`;
+    const { idx, html } = one(text, 2);
+    assert.equal(idx.labels.has("fake"), false, open);
+    assert.equal(idx.labels.get("real")?.display, "Lemma 2.1", open);
+    assert.deepEqual(refs(html), ["Lemma 2.1"], open);
+    assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("real")!.anchor}"`), open);
+  }
+  // (one closing on its own first line ends there)
+  assert.equal(one(`<?x y ?>\n\n${lemma("a")}`).idx.labels.get("a")?.display, "Lemma 1");
+});
+
+test("B1370 #5: a target before a setext heading names the heading's text", () => {
+  const { html } = one("(sec)=\nSection title\n-------------\n\n(two)=\nTwo line\ntitle\n=====\n\n(lst)=\n- item\n---\n\n{ref}`sec` {ref}`two` {ref}`lst`\n");
+  assert.deepEqual(refs(html), ["Section title", "Two line title", "lst"]);
+});
+
+test("B1370 #6: directive and role names in any case, as docutils reads them", () => {
+  const { idx, html } = one("```{Note}\nNoted.\n```\n\n```{PRF:Lemma}\n:label: up\nZ\n```\n\n{Math}`x+1` {PRF:REF}`up`\n", 4);
+  assert.match(html, /<aside class="myst-box myst-info"[^>]*><p class="myst-title"><b class="myst-kind">Note<\/b><\/p><p>Noted\.<\/p>/);
+  assert.equal(idx.labels.get("up")?.display, "Lemma 4.1");
+  assert.match(html, /<span class="math" data-tex="x\+1">x\+1<\/span>/);
+  assert.deepEqual(refs(html), ["Lemma 4.1"]);
+});
+
+test("B1370: {ref} reaches only what Sphinx can title; with a title, any standard label but a box's or an equation's", () => {
+  const text = "```{prf:lemma}\n:label: lem\nZ\n```\n\n```{math}\n:label: eqa\nx=1\n```\n\n:::{note}\n:name: nt\nN.\n:::\n\n```{figure} x.png\n:name: fig\nCap fig.\n```\n\n```{figure} y.png\n:name: fignocap\n```\n\n(bare)=\nPara.\n\n" +
+    "{ref}`lem` {ref}`eqa` {ref}`nt` {ref}`fig` {ref}`fignocap` {ref}`bare` {ref}`L <lem>` {ref}`E <eqa>` {ref}`N <nt>` {ref}`F <fignocap>` {ref}`B <bare>`\n";
+  const html = one(text).html, tail = html.slice(html.lastIndexOf("<p>"));
+  // (Jupyter Book 1.0.4: a link for fig, and for each titled reference to a standard label; else the text alone)
+  const got = [...tail.matchAll(/<(a|span) [^>]*class="(myst-ref|myst-ref-other)"[^>]*>([^<]*)</g)].map((m) => `${m[2] === "myst-ref" ? "link" : "text"}:${m[3]}`);
+  assert.deepEqual(got, ["text:lem", "text:eqa", "text:nt", "link:Cap fig.", "text:fignocap", "text:bare", "text:L", "text:E", "link:N", "link:F", "link:B"]);
+});
+
+test("B1370 review: list items at the chapter bound stay within the time of quotes", () => {
+  const MB = 2 * 1024 * 1024;
+  for (const text of [
+    "- x\n".repeat(MB / 4),
+    "- ".repeat(MB / 2 - 2) + "x\n",
+    Array.from({ length: 70 }, (_, k) => "  ".repeat(k) + "- x\n").join("") + ("  ".repeat(70) + "```{note}\n" + "  ".repeat(70) + "y\n" + "  ".repeat(70) + "```\n").repeat(Math.floor(MB / 450)),
+  ]) {
+    const t = Date.now();
+    buildIndex([{ id: "a", text }], 1);
+    assert.ok(Date.now() - t < 20000, `${Date.now() - t} ms`);
+  }
+});

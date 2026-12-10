@@ -130,7 +130,8 @@ export const fold = (lab: string) => lab.toLowerCase().replace(/\s+/g, " ");
 export function matchDirective(src: string): Directive | null {
   const m = OPEN.exec(src);
   if (!m) return null;
-  const ch = m[2][0], n = m[2].length, name = m[3], arg = m[4].trim();
+  // (its name in any case, as docutils reads directive names: {Note} is {note})
+  const ch = m[2][0], n = m[2].length, name = m[3].toLowerCase(), arg = m[4].trim();
   let pos = m[0].length, end = src.length, bodyEnd = src.length, depth = 0;
   const closeTicks = new RegExp(`^ {0,3}${ch === "~" ? "~" : "\`"}{${n},}[ \\t]*$`);
   while (pos < src.length) {
@@ -198,8 +199,47 @@ const texOf = (d: Directive) => {
 // a CommonMark HTML block's start (its kinds 1, 2 and 6; 7, an element alone on its line, only after a blank line or
 // at the start), and its end: kind 1 and 2 at their closers, the others at a blank line
 const HTML_RAW = /^ {0,3}<(?:script|pre|style|textarea)(?:\s|>|$)/i, HTML_COMMENT = /^ {0,3}<!--/;
+// (kinds 3, 4 and 5: a processing instruction, a declaration, a CDATA section, each to its own closer)
+const HTML_OTHER: [RegExp, RegExp][] = [[/^ {0,3}<\?/, /\?>/], [/^ {0,3}<![A-Za-z]/, />/], [/^ {0,3}<!\[CDATA\[/, /\]\]>/]];
 const HTML_BLOCK = /^ {0,3}<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i;
 const HTML_ALONE = /^ {0,3}(?:<[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][\w.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>|<\/[A-Za-z][A-Za-z0-9-]*\s*>)\s*$/;
+
+// a line's indentation in columns (tabs to stops of 4), counted to `cap` at most: no copy of the line
+function indent(line: string, cap: number): number {
+  let col = 0;
+  for (let i = 0; i < line.length && col < cap; i++) {
+    const c = line.charCodeAt(i);
+    if (c === 32) col++;
+    else if (c === 9) col += 4 - (col % 4);
+    else break;
+  }
+  return col;
+}
+
+// a line's tabs before its text (around a list marker too) as spaces, to tab stops of 4 (CommonMark's), for its
+// indentation
+function tabs(line: string): string {
+  const m = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?/.exec(line)![0];
+  if (!m.includes("\t")) return line;
+  let out = "";
+  for (const c of m) out += c === "\t" ? " ".repeat(4 - (out.length % 4)) : c;
+  return out + line.slice(m.length);
+}
+
+// a setext heading at the start of `text`: its lines of text (a paragraph's, none starting another block) up to an
+// underline of = or -, as one line; null if the paragraph isn't one (so [, text] as an ATX match is)
+function setext(text: string): [string, string] | null {
+  // (line by line, to the paragraph's end only: a target before every line of a long text stays linear)
+  const lines: string[] = [];
+  for (let pos = 0; pos < text.length;) {
+    const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
+    if (lines.length && /^ {0,3}(?:=+|-+)[ \t]*$/.test(line)) return [line, lines.join(" ")];
+    if (!line.trim() || /^(?: {4}|\t| {0,3}(?:[>#<(]|`{3}|~{3}|:{3}|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$))/.test(line)) return null;
+    lines.push(line.trim());
+    pos = nl < 0 ? text.length : nl + 1;
+  }
+  return null;
+}
 
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
  * directive's number and anchor, each (label)= target's anchor.  `start`: each kind's count before this notebook
@@ -221,6 +261,8 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
   const scan = (text: string, cell: string, depth: number, quote = 0) => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
     let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true;
+    // (where the last thing that may be indexed starts: past it, a list item is read as lines)
+    const last = Math.max(text.lastIndexOf("```"), text.lastIndexOf("~~~"), text.lastIndexOf(":::"), text.lastIndexOf(")="));
     while (pos < text.length) {
       const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
       const next = nl < 0 ? text.length : nl + 1;
@@ -234,6 +276,14 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         if (html.source === "^$" ? !line.trim() : html.test(line)) html = null;
         pos = next;
         blank = !line.trim();
+        continue;
+      }
+      const other = HTML_OTHER.find(([open]) => open.test(line));
+      if (other) {
+        // (its closer may be on its first line, past the opener)
+        if (!other[1].test(line.replace(other[0], ""))) html = other[1];
+        pos = next;
+        blank = false;
         continue;
       }
       if (HTML_RAW.test(line) || HTML_COMMENT.test(line) || HTML_BLOCK.test(line) || (blank && HTML_ALONE.test(line))) {
@@ -295,6 +345,47 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         pos = end;
         continue;
       }
+      // (a list item: its content, the item's indent taken off, scanned as the renderer lexes it, so a directive or a
+      // target in it counts; past MAX_QUOTES levels of lists and quotes, read as lines)
+      // (a list item: its content, the item's indent taken off, scanned as the renderer lexes it, so a directive or a
+      // target in it counts; only while something after this line may be indexed (a fence, a ")="), and past
+      // MAX_QUOTES levels of lists and quotes read as lines)
+      const li = pos <= last && quote < MAX_QUOTES && /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(line) && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line) ? /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)/.exec(tabs(line)) : null;
+      if (li) {
+        const xl = tabs(line), gap = li[3].length;
+        // (its content's column: after the marker and its spaces, or one past the marker when they are 5 or more, an
+        // indented code block's)
+        const w = li[1].length + li[2].length + (gap >= 1 && gap <= 4 && xl.length > li[0].length ? gap : 1);
+        // (its lines: indented to its content, blank, or a lazy continuation of its paragraph (a line not starting
+        // another block, right after text); its end found first, its content built only if it may hold something)
+        let end = next, last2 = next, prevBlank = !xl.slice(li[0].length).trim(), inFence = false;
+        while (end < text.length) {
+          const nl2 = text.indexOf("\n", end), l2 = text.slice(end, nl2 < 0 ? text.length : nl2);
+          if (!l2.trim()) prevBlank = true;
+          else {
+            if (indent(l2, w) >= w) { if (/^[ \t]*(?:`{3,}|~{3,}|:{3,})/.test(l2)) inFence = !inFence; }
+            else if (prevBlank || inFence || /^ {0,3}(?:[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|[>#<]|`{3}|~{3}|:{3}|\([^()\s]+\)=)/.test(l2)) break;
+            prevBlank = false;
+            last2 = nl2 < 0 ? text.length : nl2 + 1;
+          }
+          end = nl2 < 0 ? text.length : nl2 + 1;
+        }
+        // (the blank lines after its last text are the list's, not its content)
+        const span = text.slice(pos, last2);
+        if (/`{3}|~{3}|:{3}|\)=/.test(span)) {
+          // (each line with its first w columns taken off: as is when no tab is in them, else its tabs expanded)
+          const inner = span.replace(/\n$/, "").split("\n").map((l, k) => {
+            if (!k) return xl.slice(w);
+            if (!l.trim()) return "";
+            if (indent(l, w) < w) return l.trim();
+            return l.slice(0, w).includes("\t") ? tabs(l).slice(w) : l.slice(w);
+          }).join("\n");
+          scan(inner, cell, depth, quote + 1);
+        }
+        pos = end;
+        blank = prevBlank;
+        continue;
+      }
       const t = /^ {0,3}\(([^()\s]+)\)=[ \t]*$/.exec(line);
       if (t) {
         const o: Occurrence = { name: "target" };
@@ -302,11 +393,13 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         // (what it names: the heading after it, a table or figure right after it (labelled when it is read), else the
         // label)
         const rest = text.slice(next).replace(/^\s*\n/, "");
-        const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest);
+        const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest) ?? setext(rest);
         const obj = !h && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/.test(rest) ? matchDirective(rest) : null;
         // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)
         if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) pending = { lab: fold(t[1]), o };
-        else label(fold(t[1]), "target", h ? headingText(h[1]) : t[1], cell, o);
+        // (one naming no heading is a bare label: a {ref} to it without a title is its text, no link, as Sphinx has it
+        // ("a title or caption not found"))
+        else label(fold(t[1]), h ? "target" : "label", h ? headingText(h[1]) : t[1], cell, o);
       }
       pos = next;
     }
@@ -376,7 +469,8 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
               if (!m || /\n[ \t]*\n/.test(m[3])) return undefined;
               const c = m[3].replace(/\n/g, " ");
               const t = c.length > 2 && c.startsWith(" ") && c.endsWith(" ") && c.trim() ? c.slice(1, -1) : c;
-              return { type: "mystRole", raw: m[0], role: m[1], text: t };
+              // (its name in any case, as docutils reads role names: {Math} is {math})
+              return { type: "mystRole", raw: m[0], role: m[1].toLowerCase(), text: t };
             },
             renderer: (tok: any) => role(tok.role, tok.text),
           },
@@ -404,6 +498,12 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
         // (one pass, each placeholder replaced by a function: a caption's own "$&" or "{number}" stays as it is; %% is %)
         return w.replace(/%%|%s|\{number\}|\{name\}/g, (p) => (p === "%%" ? "%" : p === "{name}" ? x.display : x.number!));
       };
+      // ({ref} as Sphinx resolves it: without a title, only what it can title (a heading, a table or figure with its
+      // caption); with one, any of its own labels (a heading, a bare label, a named admonition, a table, a figure),
+      // never a proof box's or an equation's; else its text (its own, else the label), no link)
+      const x = e ?? book?.labels.get(lab) ?? book?.labels.get(fold(lab));
+      const std = !!x && (x.kind === "target" || x.kind === "label" || x.kind === "admonition" || has(NUMREF, x.kind));
+      if (name === "ref" && x && !(shown ? std : x.kind === "target" || (has(NUMREF, x.kind) && !!x.number))) return `<span class="myst-ref-other">${esc(shown || lab)}</span>`;
       // (not in this notebook: another chapter's, P2 links it; its own text as text, else its label said so, no dead link)
       if (!e) {
         // (another chapter's, in this notebook's book (P2): a link that reads as that chapter numbers it, followed by
