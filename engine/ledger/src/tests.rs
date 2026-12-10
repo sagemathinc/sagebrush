@@ -1046,6 +1046,18 @@ fn a_cgroup_rows_working_set_is_room_not_the_engines_share() {
 }
 
 #[test]
+fn a_cgroup_row_without_the_status_keeps_its_working_set() {
+    // the process's own anonymous memory for the share and the room under the
+    // figure; without the status (denied, or a forked child's parent gone),
+    // the working set stands as live with no room check (the stricter reading
+    // of before, never an admission the old reading would refuse)
+    use crate::measure::cgroup_reading;
+    assert_eq!(cgroup_reading(1000, 300, Some(50)), (50, Some(700)));
+    assert_eq!(cgroup_reading(1000, 1300, Some(50)), (50, Some(0)), "over the figure: no room");
+    assert_eq!(cgroup_reading(1000, 300, None), (300, None));
+}
+
+#[test]
 fn memory_stat_fields_by_whole_key() {
     use crate::measure::stat_field;
     let t = b"active_file 5\ninactive_filex 7\ninactive_file 1220\ntotal_inactive_file 99\n";

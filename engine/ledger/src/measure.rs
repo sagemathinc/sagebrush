@@ -23,7 +23,11 @@
 //! a container's other processes are in it, and the working set once stood
 //! as the engine's own live, so that 1.6-1.9 GB used by others in a 16 GB
 //! container (9.5% of it, E / phi) refused every engine call, a 1.5 kB
-//! parse included.  A full cgroup still refuses, by its room.
+//! parse included.  A full cgroup still refuses, by its room.  When the
+//! process's status can't be read (a sandbox denying /proc/self/status, a
+//! forked child whose parent's status is gone), a cgroup row keeps the
+//! working set as live with no room check, as before (cgroup_reading); a
+//! cgroup-only measure never needs /proc/meminfo.
 //!
 //! A cgroup's usage file counts the page cache charged to it, which the kernel
 //! reclaims before it would refuse an allocation: a job that has just built
@@ -128,7 +132,7 @@ impl Measure {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open(rows: &[Row]) -> Measure {
         let mut m = Measure { cgroups: Vec::new(), rows: Vec::with_capacity(rows.len()), scratch: Vec::with_capacity(rows.len()), unmeasured: false, none: rows.is_empty() };
-        let mut proc = false;
+        let (mut proc, mut meminfo) = (false, false);
         for r in rows {
             let src = match &r.kind {
                 MeasureKind::Cgroup(path) if cfg!(target_os = "linux") => match File::open(path) {
@@ -150,12 +154,14 @@ impl Measure {
                     continue;
                 }
             };
-            // (every row reads /proc/self/status: a cgroup row's live is
-            // the process's own anonymous memory, as the physical row's)
-            proc = true;
+            // (the process rows need /proc/self/status, the physical row
+            // /proc/meminfo too; a cgroup row reads the status when it can,
+            // and without it keeps its working set as live: cgroup_reading)
+            proc |= !matches!(src, Src::Cgroup(_));
+            meminfo |= src == Src::Physical;
             m.rows.push((src, r.figure));
         }
-        if proc && !proc_files_ready() {
+        if (proc && status_file().is_none()) || (meminfo && meminfo_file().is_none()) {
             m.unmeasured = true;
         }
         m
@@ -180,14 +186,21 @@ impl Measure {
         }
         let mut buf = [0u8; 8192];
         let (mut vm_size, mut vm_data, mut anon, mut mem_available) = (None, None, None, None);
+        // the status: needed by the process rows (unreadable, nothing is
+        // measured); a cgroup row uses it when it can be read
+        let needs_status = self.rows.iter().any(|(s, _)| !matches!(s, Src::Cgroup(_)));
         if !self.rows.is_empty() {
-            let Some((sf, mf)) = proc_files() else { return false };
-            let Some(status) = pread(sf, &mut buf) else { return false };
-            vm_size = kb_field(status, b"VmSize:");
-            vm_data = kb_field(status, b"VmData:");
-            anon = kb_field(status, b"RssAnon:").and_then(|a| a.checked_add(kb_field(status, b"VmSwap:").unwrap_or(0)));
+            match status_file().and_then(|f| pread(f, &mut buf)) {
+                Some(status) => {
+                    vm_size = kb_field(status, b"VmSize:");
+                    vm_data = kb_field(status, b"VmData:");
+                    anon = kb_field(status, b"RssAnon:").and_then(|a| a.checked_add(kb_field(status, b"VmSwap:").unwrap_or(0)));
+                }
+                None if needs_status => return false,
+                None => {}
+            }
             if self.rows.iter().any(|(s, _)| *s == Src::Physical) {
-                let Some(meminfo) = pread(mf, &mut buf) else { return false };
+                let Some(meminfo) = meminfo_file().and_then(|f| pread(f, &mut buf)) else { return false };
                 mem_available = kb_field(meminfo, b"MemAvailable:");
             }
         }
@@ -206,8 +219,7 @@ impl Measure {
                         between_reads(2);
                         pread(usage_file, &mut buf).and_then(parse_uint).map(|u2| cgroup_live(u1, cache, u2))
                     })
-                    .zip(anon)
-                    .map(|(set, own)| (own, Some(figure.saturating_sub(set))))
+                    .map(|set| cgroup_reading(figure, set, anon))
                 }
                 Src::AddressSpace => vm_size.map(|u| (u, None)),
                 Src::DataSegment => vm_data.map(|u| (u, None)),
@@ -224,29 +236,45 @@ impl Measure {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-static PROC: std::sync::OnceLock<Option<(File, File)>> = std::sync::OnceLock::new();
+static STATUS: std::sync::OnceLock<Option<File>> = std::sync::OnceLock::new();
+#[cfg(not(target_arch = "wasm32"))]
+static MEMINFO: std::sync::OnceLock<Option<File>> = std::sync::OnceLock::new();
 
 /// Open /proc/self/status and /proc/meminfo once (before taking the lock:
 /// opening allocates).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn prepare() {
-    let _ = proc_files_ready();
+    let _ = (status_file(), meminfo_file());
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn proc_files_ready() -> bool {
-    proc_files().is_some()
+fn proc_file(cell: &'static std::sync::OnceLock<Option<File>>, path: &str) -> Option<&'static File> {
+    cell.get_or_init(|| if cfg!(target_os = "linux") { File::open(path).ok() } else { None }).as_ref()
+}
+
+/// /proc/self/status, opened once (each file on its own: a cgroup-only
+/// measure never needs /proc/meminfo).
+#[cfg(not(target_arch = "wasm32"))]
+fn status_file() -> Option<&'static File> {
+    proc_file(&STATUS, "/proc/self/status")
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn proc_files() -> Option<&'static (File, File)> {
-    PROC.get_or_init(|| {
-        if !cfg!(target_os = "linux") {
-            return None;
-        }
-        Some((File::open("/proc/self/status").ok()?, File::open("/proc/meminfo").ok()?))
-    })
-    .as_ref()
+fn meminfo_file() -> Option<&'static File> {
+    proc_file(&MEMINFO, "/proc/meminfo")
+}
+
+/// A cgroup row's reading from its working set `set` (cgroup_live) and the
+/// process's own anonymous memory: (own, Some(figure - set)), the share
+/// holding the process's memory and the room the cgroup's; or, when the
+/// process's status can't be read (a sandbox, a forked child whose parent's
+/// status is gone), (set, None): the working set as live, with no room check,
+/// the stricter reading of before.
+pub(crate) fn cgroup_reading(figure: u64, set: u64, own: Option<u64>) -> (u64, Option<u64>) {
+    match own {
+        Some(own) => (own, Some(figure.saturating_sub(set))),
+        None => (set, None),
+    }
 }
 
 /// The whole file from offset 0 into buf (a /proc or cgroup file is
