@@ -26,7 +26,8 @@ export { createImmerDbCodec, decodePatchId };
 // - a rebuild is of one generation of the session: init(), clear() and close() start the next, and a rebuild of
 //   an earlier one is let go whole, no session swapped in, nothing subscribed (astra's CORR-BE4-2).
 // A synced document's paused history also resumes, without an edit, when the server's acknowledgement frees the
-// room (init(), from journal/store.js's resumeAfterAck).
+// room (init(), from journal/store.js's resumeAfterAck) or when another device's change arrives (init(), from its
+// remoteArrived).
 // The versions before the refusal stay as they were; the refused ones are never offered, here or after a reload.
 /** The base of a history's first version (a version's record(doc, base)): no records at all, not an empty document. */
 export const NO_VERSIONS = Object.freeze({ noVersions: true });

@@ -51,7 +51,7 @@ Source: [`web/board/board.ts, lines 1–11`](https://github.com/sagemathinc/sage
 
 ### One workspace, kept in this browser
 
-Notebooks (`.ipynb`), boards (`.board.json`) and data files live in one tree in IndexedDB, with one file browser and one File menu. An edit to a notebook or board is also a patchflow patch in a history database: that's TimeTravel, and for notebooks it's what sync sends. If the store refuses a patch (too large, or too many waiting), that version is left out and the history pauses until a later edit is stored, as a new start, or, for a synced document, until the server acknowledges the waiting patches and so frees the room.
+Notebooks (`.ipynb`), boards (`.board.json`) and data files live in one tree in IndexedDB, with one file browser and one File menu. An edit to a notebook or board is also a patchflow patch in a history database: that's TimeTravel, and for notebooks it's what sync sends. If the store refuses a patch (too large, or too many waiting), that version is left out and the history pauses until a later edit is stored, as a new start, or, for a synced document, until the server acknowledges the waiting patches and so frees the room, or another device's change arrives.
 
 patchflow is CoCalc's patch library. A document is a set of records with primary keys, and each change is a patch with its parents, so any version can be rebuilt and two histories merge. Notebooks and boards share this code (`patch-history.js`). A notebook's save is compare-and-swap on a revision, and a conflict is merged three ways; a board's conflicting save is kept as a copy.
 
