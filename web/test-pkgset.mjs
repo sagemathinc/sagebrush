@@ -32,6 +32,10 @@ let poison = false;
 let indexMode = "ok"; // (the sets' indexes: "503", as offline; "over", past PKGSET_LIMITS.indexBytes; "wrong", bytes
 // that aren't the pinned id's; /refetch makes them "ok" again)
 let indexAsked = 0;
+// (a chunk's scripted answers, one per request, before its bytes: "503", "429", "drop" (the connection closed, no
+// answer), "302" (to /moved), "404" or "wrong" (bytes that aren't its digest's); its requests counted, and /moved's)
+const scripted = new Map(), chunkAsked = new Map();
+let movedAsked = 0;
 const types = { ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".html": "text/html" };
 const server = createServer((req, res) => {
   const url = new URL(req.url, "http://x");
@@ -39,6 +43,15 @@ const server = createServer((req, res) => {
   if (url.pathname === "/refetch") return (indexMode = "ok"), res.writeHead(204).end();
   const m = /^\/(pkgset|pkg)\/([0-9a-f]{64})\.json$/.exec(url.pathname);
   if (m && m[1] === "pkgset") indexAsked++;
+  if (url.pathname === "/moved") return movedAsked++, res.writeHead(200, { "Content-Type": "application/json" }).end("{}");
+  if (m && scripted.has(m[2])) {
+    chunkAsked.set(m[2], (chunkAsked.get(m[2]) ?? 0) + 1);
+    const a = scripted.get(m[2]).shift();
+    if (a === "drop") return req.socket.destroy();
+    if (a === "302") return res.writeHead(302, { Location: "/moved" }).end();
+    if (a === "wrong") return res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end("{}");
+    if (a) return res.writeHead(Number(a)).end();
+  }
   if (m && m[1] === "pkgset" && indexMode === "503") return res.writeHead(503).end();
   if (m && m[1] === "pkgset" && indexMode === "over") return res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(Buffer.alloc(262145, 32));
   if (m) {
@@ -173,15 +186,37 @@ try {
   ok(g.out === "refused\n", `a rewritten kept copy is dropped, and the lying network refused (${JSON.stringify(g)})`);
   poison = false;
 
-  // LIMIT-PR68-3: many first opens at once, and a service worker stopped in
-  // the middle: the physical cache stays within its caps, and every entry in
-  // it has its ledger row (web/sw.js's queue and reconciliation)
+  // #5853: the page's fetch for the runner (web/stall-fetch.js fetchMovingRetried, as web/notebook/runner-worker.js
+  // fetchFor calls it), under the service worker, which fetches a package file itself: a passing failure (a 503, a
+  // 429, no answer) is tried again and gets the verified bytes; a redirect is refused after one request, and its
+  // target never asked; a 404 and the wrong bytes are said at once
   const blob = (i) => {
     const b = Buffer.from(JSON.stringify({ filler: i, pad: "x".repeat(64) }));
     const h = createHash("sha256").update(b).digest("hex");
     writeFileSync(join(setDir, "pkg", h + ".json"), b);
     return h;
   };
+  const stall = readFileSync(join(here, "stall-fetch.js"), "utf8").replace(/^export /gm, "");
+  const viaPage = (h) => ev(`(async () => { ${stall}
+    try {
+      const u = await fetchMovingRetried("pkg/${h}.json", { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
+      return { text: new TextDecoder().decode(u) };
+    } catch (e) { return { status: e.status ?? null, error: String(e.message) }; }
+  })()`);
+  for (const [i, answers, want] of [[0, ["503"], "bytes"], [1, ["429"], "bytes"], [2, ["drop"], "bytes"], [3, ["503", "503"], "bytes"], [4, ["302"], 403], [5, ["404"], 404], [6, ["wrong"], 403]]) {
+    const h = blob(9000 + i);
+    scripted.set(h, [...answers]);
+    movedAsked = 0;
+    const r = await viaPage(h);
+    const asked = chunkAsked.get(h);
+    const what = `a package chunk answered ${answers.join(", ")} first, under the service worker (${JSON.stringify({ ...r, asked, movedAsked })})`;
+    if (want === "bytes") ok(r.text === readFileSync(join(setDir, "pkg", h + ".json"), "utf8") && asked === answers.length + 1, `${what}: tried again, the verified bytes`);
+    else ok(r.status === want && asked === 1 && movedAsked === 0, `${what}: HTTP ${want} after one request${answers[0] === "302" ? ", its target never asked" : ""}`);
+  }
+
+  // LIMIT-PR68-3: many first opens at once, and a service worker stopped in
+  // the middle: the physical cache stays within its caps, and every entry in
+  // it has its ledger row (web/sw.js's queue and reconciliation)
   // (one snapshot: the ledger read before and after the cache, and kept only if the two agree.  web/sw.js's
   // queue writes an entry's row before the entry and drops it after, so a single read of each can straddle one
   // keep; at the cap every admission evicts one and adds one, so that torn read is the same every time
