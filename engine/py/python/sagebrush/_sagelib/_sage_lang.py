@@ -269,13 +269,12 @@ class RealNumber(float):
             # higher precision: RealField(100)(0.1) = 0.1000...0.  One of
             # more than 15 significant digits has more than 53 bits, as in
             # Sage: the bits of 10^digits (1.2345678901234567: 57)
-            if "_" in x:
-                # (the preparser's RealNumber('1_000.5'): its underscores
-                # where Python allows them, each between two digits, as
-                # float checks; then the digits alone)
-                float(x)
-                x = x.replace("_", "")
+            # (an underscore, the preparser's RealNumber('1_000.5'), counts
+            # as a digit there, and is then dropped wherever it is, as in
+            # Sage 10.10: 1.234_56789012345 has 54 bits, RealNumber('1__0.5')
+            # is 10.5)
             d = _literal_digit_count(x)
+            x = x.replace("_", "")
             if d > 15:
                 import _sage_real
                 return _sage_real._literal_mp(x, (10 ** d).bit_length())
@@ -932,8 +931,9 @@ class RealNumber(float):
 def _literal_digit_count(lit):
     """The significant digits of a decimal literal as Sage counts them for
     its precision: the digits before any exponent, without the point and
-    the leading zeros (trailing zeros count)."""
-    s = lit.strip().lstrip("+-").replace("_", "")
+    the leading zeros (trailing zeros count, and so do underscores, as Sage
+    10.10 counts them: 1_234_567.890_123_456_789_1 has 87 bits)."""
+    s = lit.strip().lstrip("+-")
     for c in "eE":
         s = s.split(c)[0]
     return len(s.replace(".", "").lstrip("0"))
