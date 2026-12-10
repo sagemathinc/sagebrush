@@ -31,3 +31,8 @@ test("a class lives as long as its bases: a deleted subclass stays in its base's
 test("no default limit on int and str conversions: 0, and 4301 digits convert both ways; a set limit is CPython's", () => {
   assert.equal(run("import sys\nprint(sys.get_int_max_str_digits(), sys.flags.int_max_str_digits, sys.int_info.default_max_str_digits, len(str(10**4300)), int('1' * 4301) % 7)"), `0 0 0 4301 ${(BigInt("1".repeat(4301)) % 7n).toString()}`);
 });
+
+test("a variable named __classdict__ inside an inlined comprehension in a class body: the user's binding", () => {
+  assert.equal(run("__classdict__ = {'x': 2}\nclass C:\n    x = 1\n    print([(lambda: __classdict__['x'])() for i in (0,)])"), "[2]");
+  assert.equal(run("__classdict__ = 1\ndef f():\n    __classdict__ = 2\n    class C:\n        print([__classdict__ for i in (0,)])\nf()"), "[2]");
+});

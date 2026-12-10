@@ -81,3 +81,17 @@ size, Stop interrupting it.  A limit set with `sys.set_int_max_str_digits(n)` is
 | `int('1' * 4301)` | `ValueError` | the int |
 
 Pinned by `test/python-deviations.test.ts`.
+
+## A variable named `__classdict__` inside an inlined comprehension
+
+`__classdict__` is the name of a class body's implicit class-dictionary cell, and Sagebrush's compiler uses the same
+spelling, so a user variable of that name read from inside an inlined (list, set or dict) comprehension in a class
+body resolves to the user's binding.  Fixing it needs a compiler-level rename; user code essentially never names the
+variable.
+
+| Input | CPython | Sagebrush |
+|---|---|---|
+| `__classdict__ = {'x': 2}` then `class C:` with `x = 1` and `print([(lambda: __classdict__['x'])() for i in (0,)])` | `[1]` | `[2]` |
+| `__classdict__ = 1`, then in `f()`: `__classdict__ = 2` and `class C:` with `print([__classdict__ for i in (0,)])` | `[1]` | `[2]` |
+
+Ruling: December 10, 2026 (audit B1396 P1 #4 and #5; backlog issue #10760).  Pinned by `test/python-deviations.test.ts`.
