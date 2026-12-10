@@ -116,6 +116,25 @@ export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}
   }
 }
 
+/** Chrome's first page target (from http://127.0.0.1:port/json), asked again every 100 ms until one is there,
+ * within `ms`.  Chrome writes DevToolsActivePort before its DevTools listener takes connections, so the first
+ * ask can be refused (ECONNREFUSED) or answered before the page exists (#3576); a timeout says the last reason.
+ * @param {number} port
+ * @param {number} [ms] */
+export async function devtoolsPage(port, ms = 10_000) {
+  const end = Date.now() + ms;
+  let last = "no answer";
+  for (;;) {
+    try {
+      const page = (await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(Math.max(100, Math.min(2000, end - Date.now()))) })).json()).find((/** @type {{ type: string }} */ t) => t.type === "page");
+      if (page) return page;
+      last = "no page target yet";
+    } catch (e) { last = String(/** @type {Error} */ (e)?.message ?? e); }
+    if (Date.now() >= end) throw new Error(`devtoolsPage: Chrome's DevTools on port ${port} showed no page within ${ms / 1000} s (last: ${last})`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
 // (one watcher a process, kept for its life: its stderr is drained into the tail, so a chatty Chrome never blocks on
 // a full pipe, and a spawn error is held rather than thrown unhandled)
 /** @typedef {{ tail: Buffer, error: (NodeJS.ErrnoException | null), closed: Promise<unknown> }} ChromeWatch */

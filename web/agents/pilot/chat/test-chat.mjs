@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { devtoolsPage, startChrome } from "../../../test-port.mjs";
 
 const here = new URL(".", import.meta.url).pathname;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -32,10 +33,13 @@ let checks = 0; const fails = [];
 const check = (ok, what, d) => { checks++; if (!ok) fails.push(what + (d === undefined ? "" : " " + J(d).slice(0, 300))); };
 let chrome, ws;
 try {
-  chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=900,1100", "about:blank"], { stdio: "ignore", detached: true });
-  let port; for (let i = 0; i < 200 && !port; i++) { try { port = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]; } catch { await sleep(50); } }
-  const targets = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json();
-  ws = new WebSocket(targets.find((t) => t.type === "page").webSocketDebuggerUrl);
+  // (Chrome's start, shared: its DevTools port once announced, one retry, and a failure that says why: web/test-port.mjs)
+  const started = await startChrome(profile, () => (chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--window-size=900,1100", "about:blank"], { stdio: ["ignore", "ignore", "pipe"], detached: true })),
+    undefined, { kill: (c) => { try { process.kill(-c.pid, "SIGKILL"); } catch {} } });
+  chrome = started.child;
+  // (Chrome writes DevToolsActivePort before its listener takes connections: /json is asked until it shows a page)
+  const page = await devtoolsPage(started.port);
+  ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; setTimeout(() => no(new Error("socket")), 5000); });
   let n = 0; const pending = new Map(), errors = [];
   ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id) pending.get(m.id)?.(m); if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text); };

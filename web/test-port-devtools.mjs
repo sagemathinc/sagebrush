@@ -3,12 +3,14 @@
 // and #579's checks.3): fake Chromes, no browser.  A timeout lists the profile (none, empty, populated); given the
 // process, one that exits fails at once with its code and the tail of its stderr, one that can't be started fails at
 // once in words, a chatty one's stderr is drained and cut to its last CHROME_STDERR_TAIL bytes, and one that says its
-// port still gives it.  Each check against its own fake.
+// port still gives it.  devtoolsPage asks /json again while it is refused or shows no page yet, and fails at its
+// deadline in words (#3576).  Each check against its own fake.
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPort, startChrome } from "./test-port.mjs";
+import { createServer } from "node:http";
+import { CHROME_START_MS, CHROME_STDERR_TAIL, PROFILE_LIST_MAX, devtoolsPage, devtoolsPort, freePort, startChrome } from "./test-port.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "sb-devtools-port-"));
 let failed = 0, passed = 0;
@@ -216,6 +218,24 @@ try {
     const r = await failure(devtoolsPort(profile, 30_000, { child }));
     check(r.port === 43210, "a Chrome that says its port gives it", r);
     child.kill("SIGKILL");
+  }
+  // (8) devtoolsPage (#3576): Chrome announces its port before its DevTools listener takes connections, so a
+  // /json refused at first (ECONNREFUSED), then answered with no page, then with one, still gives the page
+  {
+    const port = await freePort();
+    let asked = 0;
+    const server = createServer((_, res) => { asked++; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(asked < 3 ? [] : [{ type: "page", webSocketDebuggerUrl: "ws://127.0.0.1:1/page" }])); });
+    const later = setTimeout(() => server.listen(port, "127.0.0.1"), 700);
+    try {
+      const r = await failure(devtoolsPage(port, 10_000));
+      check(r.port?.webSocketDebuggerUrl === "ws://127.0.0.1:1/page" && asked === 3 && r.ms >= 600, "a /json refused, then without a page, is asked again until it shows one", { ...r, asked });
+    } finally { clearTimeout(later); server.close(); }
+  }
+  // (9) devtoolsPage on a port nothing listens on: fails at its deadline, saying the last reason
+  {
+    const port = await freePort();
+    const r = await failure(devtoolsPage(port, 1000));
+    check(/showed no page within 1 s \(last: .+\)/.test(r.message ?? "") && r.ms >= 900 && r.ms < 5000, "a /json that never answers fails at its deadline, in words", r);
   }
 } finally {
   rmSync(dir, { recursive: true, force: true });
