@@ -1660,6 +1660,10 @@ class _Unpickler:
         kwargs = self.stack.pop()
         args = self.stack.pop()
         cls = self.stack.pop()
+        if type(kwargs) is not dict and isinstance(kwargs, dict):
+            # (CPython's _pickle passes the dict by its stored entries: a subclass's own __iter__ or keys() isn't
+            # consulted and no key is hashed again; dict.copy keeps each entry's stored hash, issue #3663)
+            kwargs = dict.copy(kwargs)
         obj = cls.__new__(cls, *args, **kwargs)
         self.append(obj)
     dispatch[NEWOBJ_EX[0]] = load_newobj_ex

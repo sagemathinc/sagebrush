@@ -5,7 +5,7 @@
 import * as SP from "./strpos";
 import {
   T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
-  dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
+  dictGet, dictSet, dictDelete, dictKeyOf, dictStoredHash, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
 import { takeCtrlC } from "./interrupt";
@@ -2516,12 +2516,12 @@ export function setInplace(a: PySet, b: PySet, op: string): PySet {
 
 export function dictCopy(d: PyDict): PyDict {
   const r = new PyDict();
-  for (const [k, v] of d.$m) dictSet(r, dictKeyOf(d, k), v);
+  for (const [k, v] of d.$m) dictSet(r, dictKeyOf(d, k), v, dictStoredHash(k));
   return r;
 }
 export function dictUpdate(d: PyDict, other: any) {
   if (other instanceof PyDict) {
-    for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v);
+    for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v, dictStoredHash(k));
     return;
   }
   const keys = special(other, "keys");

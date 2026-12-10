@@ -2144,6 +2144,12 @@ export function dictKeyOf(d: PyDict, mk: any): any {
   return mk;
 }
 
+// (the hash a key was stored with, from its Map key, when it is an object key; a copy or merge passes it to
+// dictGet/dictSet so the key's __hash__ isn't called again, as CPython reuses a dict entry's stored hash)
+export function dictStoredHash(mk: any): number | undefined {
+  return mk !== null && typeof mk === "object" ? mk.h : undefined;
+}
+
 export function dictClear(d: PyDict) {
   d.$nidx = null;
   d.$m.clear();
