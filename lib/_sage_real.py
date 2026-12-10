@@ -5829,6 +5829,16 @@ class RealIntervalElement:
         sage: I = RIF(1/3); I, I.lower(), I.upper(), I.endpoints()
         (0.3333333333333334?, 0.333333333333333, 0.333333333333334, (0.333333333333333, 0.333333333333334))
 
+    Membership of an algebraic real is decided from its exact value, refined
+    as far as needed. Known difference from Sage, by ruling (correctness over
+    bug-compatibility, #9255): Sage decides from whatever interval the number
+    holds at that moment, so a fresh ``AA(2).sqrt()^2 in RIF(2)`` is False
+    there and becomes True once the value has been compared with 2. The
+    value is exactly 2, so here it is True from the start:
+
+        sage: AA(1) in RIF(0, 2), AA(3) in RIF(0, 2), AA(2).sqrt()^2 in RIF(2)
+        (True, False, True)
+
     Powers are tight (an even power of an interval containing 0 starts at 0),
     and the printing follows sage.rings.real_mpfi.printing_style:
 
@@ -5997,6 +6007,8 @@ class RealIntervalElement:
         return self._lo <= 0 <= self._hi
 
     def __contains__(self, x):
+        # (whether x lies in the interval; an algebraic real by its exact value:
+        # see the class's examples for the known difference from Sage)
         if _is_algebraic(x):
             # (an algebraic real by its enclosure: AA(1) in RIF(0, 2) was False, audit B1876)
             try:
