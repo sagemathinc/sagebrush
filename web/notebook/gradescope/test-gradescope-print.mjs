@@ -611,6 +611,80 @@ try {
     }
   }
 
+  // (#5971) an outline this page can't read (an unknown version): Remove outline isn't offered while the exercises are
+  // first measured, before the dialog says it can't be read; clicked then, it deletes nothing
+  {
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    await load(notebook({ gradescope: { v: 2 } }));
+    const during = await ev(`(async () => {
+      const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
+      void m.openTemplate({ nb: sagebrush.notebook, title: "Homework 0" });
+      const d = ${tpl};
+      const b = [...d.querySelectorAll("button")].find((x) => x.textContent === "Remove outline");
+      const r = { measuring: /Measuring/.test(d.textContent), hidden: b.hidden, disabled: b.disabled };
+      b.click();
+      return r;
+    })()`);
+    ok(during?.measuring && during.hidden && during.disabled && (await saved()) === `{"v":2}`, `an unreadable outline: no Remove outline while the exercises are first measured, and the outline stays (${JSON.stringify(during)}, ${await saved()})`);
+    ok(await until(`!/Measuring/.test(${tpl}.innerText) && /The saved outline couldn't be read/.test(${tpl}.innerText)`, 20000) && (await saved()) === `{"v":2}`, "...until the dialog says it can't be read");
+    await ev(`${tpl}?.remove()`);
+  }
+
+  // (#5971) A's write of a 7-page Exercise 2 under way, B shown, A opened again over its older copy (2 pages): once the
+  // write is made, A's template shows the outline saved, 7 pages, "Saved", not the older one "Changed since it was
+  // saved", also when it is made while the exercises are first measured; an outline changed in the dialog meanwhile
+  // is kept, and said changed
+  {
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const settled = `${tpl}.querySelectorAll("tr").length === 4 && !/Measuring|Saving…/.test(${tpl}.innerText)`;
+    const budgets = () => ev(`[...${tpl}.querySelectorAll("tr")].slice(1).map((r) => Number(r.querySelector("input[type=number]").value))`);
+    const budget = (n) => ev(`(() => { const i = [...${tpl}.querySelectorAll("tr")][2].querySelector("input[type=number]"); i.value = "${n}"; i.dispatchEvent(new Event("input")); return 1; })()`);
+    const docA = { ...notebook(outline([1, 2, 1])), name: "Homework A" }, docB = { ...notebook({}), name: "Homework B" };
+    await ev(`(() => {
+      window.__gsRs = {};
+      window.__gsMkR = (id, doc) => (window.__gsRs[id] = { id, readOnly: false, doc, hold: false, held: [], subs: new Set(),
+        load() { return JSON.parse(JSON.stringify(this.doc)); },
+        subscribe(f) { this.subs.add(f); return () => this.subs.delete(f); },
+        save(d) {
+          const write = (ok) => { this.doc = JSON.parse(JSON.stringify(d)); ok(undefined); for (const f of this.subs) f(this.load()); };
+          return this.hold ? new Promise((ok) => this.held.push(() => write(ok))) : new Promise(write);
+        },
+        release() { this.hold = false; for (const w of this.held.splice(0)) w(); } });
+      return 1;
+    })()`);
+    for (const mode of ["after", "measuring", "edit"]) {
+      const edit = mode === "edit";
+      await ev(`(async () => { const s = window.__gsMkR("r${mode}", ${JSON.stringify(docA)}); await sagebrush.notebook.attach(s); s.hold = true; return 1; })()`);
+      await openT();
+      await until(settled, 20000);
+      await budget(7);
+      await click("Save outline");
+      await until(`/Saving…/.test(${tpl}.innerText)`, 5000);
+      await ev(`${tpl}?.remove()`);
+      await ev(`(async () => { await sagebrush.notebook.attach(window.__gsMkR("r${mode}B", ${JSON.stringify(docB)})); return 1; })()`);
+      await ev(`(async () => { await sagebrush.notebook.attach(window.__gsRs["r${mode}"]); return 1; })()`);
+      if (mode === "measuring") await ev(`(async () => {
+        const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
+        void m.openTemplate({ nb: sagebrush.notebook, title: "Homework 0" });
+        window.__gsRs["r${mode}"].release();
+        return 1;
+      })()`);
+      else await openT();
+      await until(`${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`, 20000);
+      const before = mode === "measuring" ? [1, 2, 1] : await budgets();
+      if (edit) await budget(5);
+      if (mode !== "measuring") await ev(`(window.__gsRs["r${mode}"].release(), 1)`);
+      const written = await until(`window.__gsRs["r${mode}"].doc.metadata?.gradescope?.exercises?.[1]?.pages === 7`, 5000);
+      await until(settled, 20000);
+      const t = (await ev(`${tpl}.innerText`)).replace(/\s+/g, " ");
+      const after = await budgets();
+      if (!edit) ok(before[1] === 2 && written && after[1] === 7 && /Saved in this notebook/.test(t) && !/Changed since it was saved/.test(t), `a template opened over an older copy while its write is made shows the outline written once it is (${mode}): ${JSON.stringify(before)} -> ${JSON.stringify(after)}: ${t.slice(0, 200)}`);
+      else ok(written && after[1] === 5 && /Changed since it was saved/.test(t), `...and keeps an outline changed in it meanwhile, said changed: ${JSON.stringify(after)}: ${t.slice(0, 200)}`);
+      await ev(`${tpl}?.remove()`);
+    }
+    await ev(`(() => { const nb = sagebrush.notebook; nb.detach(); nb.discardUnsaved(); return 1; })()`);
+  }
+
   // nothing to lay out
   await load({ mode: "python", cells: [md("m", "# Notes"), { id: "c", code: "1", outputs: [] }] });
   await open();

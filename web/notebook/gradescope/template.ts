@@ -250,24 +250,45 @@ export async function openTemplate(host: Host): Promise<void> {
   });
 
   if (found.error) status.textContent = `${found.error[0].toUpperCase()}${found.error.slice(1)}: it is shown as found from the headings.`;
-  // (while the exercises are first measured: Saving… and the buttons held if a write is under way, and Save outline held
-  // until there is an outline to save)
+  // (while the exercises are first measured: Saving… and the buttons held if a write is under way, Save outline held
+  // until there is an outline to save, and Remove outline only for a saved outline this page reads, as draw() has it:
+  // one it can't read stays until the dialog has said so)
   saveBtn.disabled = true;
-  removeBtn.disabled = busy;
+  removeBtn.hidden = !saved;
+  removeBtn.disabled = busy || !saved;
   note.textContent = busy ? "Saving…" : "";
   // (a write under way as the dialog opens followed as soon as it settles, the exercises measured or not: Saved or
   // why not then, not once they are)
   let measured = false;
+  // (the outline as first shown, and the one saved as the dialog opened: a write under way then that is written
+  // changes the saved outline, and the dialog, unchanged here meanwhile, shows the outline now saved, not the older
+  // one it was opened over)
+  const opened = saved;
+  const view = () => JSON.stringify([paper, rows]);
+  let shown: string | null = null, reload = false;
+  const reloadSaved = () => {
+    reload = false;
+    if (view() !== shown) return;
+    const f = outlineFor(doc());
+    paper = f.outline?.paper ?? "letter";
+    paperSel.value = paper;
+    rows = (f.outline?.exercises ?? []).map((e) => ({ ...e }));
+    fresh = f.source !== "saved";
+    void redraw();
+  };
   if (pending) {
     void pending.then(() => {
       busy = false;
       saved = savedNow();
       problem = failedHere();
-      if (measured) draw();
+      reload = !problem && !same(saved, opened);
+      if (measured) { draw(); if (reload) reloadSaved(); }
       else { drawNote(); removeBtn.hidden = !saved; removeBtn.disabled = false; }
     });
   }
   await redraw();
   measured = true;
+  shown = view();
   if (found.error) note.textContent = `The saved outline couldn't be read (${found.error}); Save outline replaces it.`;
+  if (reload) reloadSaved();
 }
