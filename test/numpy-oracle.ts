@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { delimiter, join } from "node:path";
 
 // CPython's NumPy as the oracle of the bit-exact tests of float loops
 // (power, powf, complex power): NumPy's loops without AVX-512, whose exp,
@@ -12,7 +13,17 @@ import { execFileSync } from "node:child_process";
 // float ** float's (glibc's) element for element. A NumPy that doesn't is
 // refused with that reason, not reported as a digest mismatch.
 export const NO_AVX512 = "X86_V4 AVX512_ICL AVX512_SPR";
-const env = { ...process.env, NPY_DISABLE_CPU_FEATURES: NO_AVX512 };
+// Python's stock warning format prints, under each warning's "file:line: Category: message", the
+// source line that warned: under the oracle, a line of NumPy's implementation, echoed into the test
+// log (#4228). numpy-oracle-site/sitecustomize.py, on PYTHONPATH, keeps the location, category and
+// message and drops that line, in the probe and the script alike; the script still runs as
+// `python3 script` (its __file__, sys.argv, exit status, a missing file's diagnostic).
+export const ORACLE_SITE = join(__dirname, "../../test/numpy-oracle-site");
+export const oracleEnv = {
+  ...process.env,
+  NPY_DISABLE_CPU_FEATURES: NO_AVX512,
+  PYTHONPATH: process.env.PYTHONPATH ? ORACLE_SITE + delimiter + process.env.PYTHONPATH : ORACLE_SITE,
+};
 let checked = false;
 export function numpyOracle(script: string): string[] {
   if (!checked) {
@@ -29,7 +40,7 @@ export function numpyOracle(script: string): string[] {
           "        and (10.0 ** u).tolist() == [10.0 ** t for t in u.tolist()])\n" +
           "print(np.__version__, same, ','.join(k for k, v in f.items() if v and k.startswith('AVX512')) or '-')",
       ],
-      { encoding: "utf8", env },
+      { encoding: "utf8", env: oracleEnv },
     ).trim();
     const [version, glibc, avx512] = probe.split(" ");
     if (glibc !== "True")
@@ -39,5 +50,5 @@ export function numpyOracle(script: string): string[] {
       );
     checked = true;
   }
-  return execFileSync("python3", [script], { encoding: "utf8", env }).split("\n");
+  return execFileSync("python3", [script], { encoding: "utf8", env: oracleEnv }).split("\n");
 }
