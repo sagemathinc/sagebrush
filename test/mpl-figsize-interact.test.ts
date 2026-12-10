@@ -209,12 +209,29 @@ interact(m)
     "1.0", "0.25", "0.5", "0.5", "1.0", "0.44", "3", "4", ""].join("\n"));
 });
 
-test("interact: a float slider's NaN string default is refused, as a Decimal's", () => {
-  assert.throws(() => execFileSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+// (#8135 review) Each value below is what ipywidgets 8.1.8 / 8.1.9 under CPython 3.14 with NumPy 2.5.1 gives, as the
+// review reports it.
+test("interact: a NaN string, bytes and exact big-int starts, and an out-of-range start, as ipywidgets 8.1", () => {
+  const out = py(`
 from ipywidgets import interact
-def f(x="nan"): print(x)
+def f(x="nan"): print(repr(x))
 interact(f, x=(0.0, 1.0))
-`], { encoding: "utf8", stdio: "pipe" }), /NotImplementedError: interact: a float slider's NaN default 'nan'/);
+for d in [b"0.25", bytearray(b"0.25"), memoryview(b"0.25")]:
+    def g(x=d): print(repr(x))
+    interact(g, x=(0.0, 1.0))
+def big(x="9007199254740993"): print(x)
+interact(big, x=(0, 2**53 + 2))
+def p(x): print(x)
+interact(p, x=(2**53, 2**53 + 6, 3))
+interact(p, x=(0, 2*(3*2**53 - 1), 3))
+for t in [(-1e308, 1e308), (10, 0)]:
+    try:
+        interact(p, x=t)
+    except ValueError as e:
+        print("ValueError")
+`);
+  assert.equal(out, ["nan", "0.25", "0.25", "0.25", "9007199254740993", "9007199254740995",
+    "27021597764222976", "ValueError", "ValueError", ""].join("\n"));
 });
 
 test("scipy.stats.linregress: a near-perfect fit's r one ulp below 1, as SciPy 1.18.1's (correctly rounded sums)", () => {
