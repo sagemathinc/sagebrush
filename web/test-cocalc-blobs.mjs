@@ -65,6 +65,19 @@ for (const name of ["%2E%2E", ".%2e", "%2E", "%2e%2E%2e", "a%2Fb.png", "%2F", "a
   const h = render(`![q](/blobs/${name}?uuid=${U})`, entry) + safeHtml(`<img src="/blobs/${name}?uuid=${U}" alt="q">`, entry);
   ok(!h.includes(CC) && !/class="cocalc-blob"/.test(h), `not CoCalc's form, nothing from CoCalc: /blobs/${name.slice(0, 40)}`);
 }
+// (Codex review round 1) a name as encodeURIComponent writes it keeps its unescaped `!~*'()`: one, the same address;
+// and a C1 control (U+0080–U+009F, Unicode's Cc like C0 and DEL) decoded into the name makes it not one
+for (const name of ["my~plot%20v2.png", "plot(1)%20v2.png", "it's!*.png", "a%7Eb.png"]) {
+  const want = encodeURIComponent(decodeURIComponent(name));
+  for (const [what, h] of [["Markdown", render(`![plot](/blobs/${name}?uuid=${U})`, entry)], ["HTML", safeHtml(`<img src="/blobs/${name}?uuid=${U}" alt="plot">`, entry)]])
+    ok(imgs(h).length === 1 && imgs(h)[0].includes(`src="${CC}/blobs/${want}?uuid=${U}"`), `${what} /blobs/${name}: the picture ${want} from CoCalc's site`);
+  ok(/class="cocalc-blob"/.test(render(`![plot](/blobs/${name}?uuid=${U})`, {})) && /class="cocalc-blob"/.test(safeHtml(`<img src="/blobs/${name}?uuid=${U}" alt="plot">`, {})), `…and off the entry: the placeholder (${name})`);
+}
+for (const name of ["a%C2%80.png", "a%C2%85.png", "a%C2%9F.png"]) {
+  const h = render(`![q](/blobs/${name}?uuid=${U})`, entry) + safeHtml(`<img src="/blobs/${name}?uuid=${U}" alt="q">`, entry);
+  ok(!h.includes(CC) && !/class="cocalc-blob"/.test(h), `a C1 control in the name, not CoCalc's form, nothing from CoCalc: /blobs/${name}`);
+}
+ok(cocalcBlobUrl(`/blobs/a%C2%A0.png?uuid=${U}`, CC) === `${CC}/blobs/a%C2%A0.png?uuid=${U}`, "…a no-break space (U+00A0, just past C1) is one");
 ok(cocalcBlobUrl(`/blobs/a%2E%2E?uuid=${U}`, CC) === `${CC}/blobs/a..?uuid=${U}` && cocalcBlobUrl(`/blobs/%2E%2E?uuid=${U}`, CC) === null, "a name with dots and more is one; only dots, however written, is not");
 
 // read as the browser reads an attribute value (the HTML spec's decoding), and nothing more: the final review's rows
