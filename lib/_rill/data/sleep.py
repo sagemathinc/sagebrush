@@ -1,0 +1,3 @@
+"""R 4.5.3's sleep, recorded by scripts/rill-datasets.py (its source: lib/_rill/DATASETS.md)."""
+
+VALUE = ("list", (("double", (0.7,-1.6,-0.2,-1.2,-0.1,3.4,3.7,0.8,0,2,1.9,0.8,1.1,0.1,-0.1,4.4,5.5,1.6,4.6,3.4,), ()),("integer", (1,1,1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2,2,2,), (("levels", ("character", ("1","2",), ())),("class", ("character", ("factor",), ())),)),("integer", (1,2,3,4,5,6,7,8,9,10,1,2,3,4,5,6,7,8,9,10,), (("levels", ("character", ("1","2","3","4","5","6","7","8","9","10",), ())),("class", ("character", ("factor",), ())),)),), (("names", ("character", ("extra","group","ID",), ())),("class", ("character", ("data.frame",), ())),("row.names", ("auto", 20)),))
