@@ -6,7 +6,7 @@
 //   node scripts/test-pretest-github.mjs
 import { spawnSync } from "node:child_process";
 import { constants, createHash, generateKeyPairSync, privateEncrypt, verify } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as G from "../ci/pretest/github.mjs";
@@ -288,11 +288,13 @@ for (const [extra, want] of [[[], "failure"], [["--shadow"], "neutral"]]) {
     //  merges cleanly, then master's plan fails (no master checkout): an error line that keeps the resolved head and
     //  master, and its check goes to that head: Codex on #3717)
     await C.main({ prs: [9, 10, 11], bare, masterCheckout: join(dir, "m"), out, shards: 1, repo: origin, long: false }, {}, () => {}, Date.now, undefined, () => true,
-      async (l) => { posted.push({ pr: l.pr, head: l.head, master: l.master, outcome: l.outcome, written: readFileSync(out, "utf8").includes(`"pr":${l.pr}`) }); return false; });
-    ok(posted.length === 2 && posted[0].pr === 9 && posted[0].head === head && posted[0].written, "a measured head is posted once, after its line is written; a line with no head isn't posted");
-    ok(posted[1].pr === 11 && posted[1].outcome === "error" && posted[1].head === head11 && /^[0-9a-f]{40}$/.test(posted[1].master) && posted[1].written,
+      async (l) => { posted.push({ pr: l.pr, head: l.head, master: l.master, outcome: l.outcome, written: existsSync(out) && readFileSync(out, "utf8").includes(`"pr":${l.pr}`) }); return false; });
+    ok(posted.length === 2 && posted[0].pr === 9 && posted[0].head === head && !posted[0].written, "a measured head is posted once, before its line is written; a line with no head isn't posted");
+    ok(posted[1].pr === 11 && posted[1].outcome === "error" && posted[1].head === head11 && /^[0-9a-f]{40}$/.test(posted[1].master) && !posted[1].written,
       "a failure after the fetch: the error line keeps the resolved head and master, and its check is posted on that head");
-    ok(readFileSync(out, "utf8").trim().split("\n").length === 3, "a post that fails changes nothing else: every PR still gets its line");
+    const ls = readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    ok(ls.length === 3 && ls.map((l) => l.posted).join() === "false,,false",
+      "a post that fails: every PR still gets its line, and a posted head's line says posted: false (#4438)");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

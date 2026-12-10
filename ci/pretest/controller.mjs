@@ -7,7 +7,8 @@
 //       [--shards K] [--vm ci/pretest/vm.mjs] [--repo URL] [--long] [--post --app-id N] [--ledger FILE]
 //
 // With --post, each measured head also gets a neutral `pretest` check run with the measurement (ci/pretest/github.mjs);
-// the line is written first, and a post that fails changes nothing else.
+// the check is posted first, then the line written; a post GitHub refused is written posted: false, so the service
+// measures that head again on a later pass (at most MAX_TRIES times in all) and posts its check then.
 //
 // Before anything else it runs the §4 preflight (ci/pretest/preflight.mjs), and starts no run unless it passes.
 //
@@ -635,9 +636,16 @@ export async function main(a, vm, log = console.log, now = Date.now, sleep = sle
       const chosen = !got.head && a.expect?.has(pr) ? { head: a.expect.get(pr), chosen: true } : {};
       line = { v: 1, run, pr, ...(got.master ? { master: got.master } : {}), ...(got.head ? { head: got.head } : {}), ...chosen, outcome: "error", detail: String(e?.message ?? e).slice(0, 300) };
     }
+    // (the check posted before the line is written: one GitHub refused is written posted: false, which doesn't make the
+    //  head done, so a later pass measures it again and posts its check, as a train's: #4438)
+    //  (a poster that throws: the line is still written, then the error goes on as before)
+    let postError = null;
+    if (post && line.head && !line.chosen) {
+      try { if ((await post(line)) === false) line.posted = false; } catch (e) { line.posted = false; postError = e; }
+    }
     appendFileSync(a.out, JSON.stringify(recorded(line)) + "\n");
     wrote++;
-    if (post && line.head && !line.chosen) await post(line);
+    if (postError) throw postError;
     log(`PR ${pr}: ${line.outcome}${line.wall_seconds != null ? `, ${Math.round(line.wall_seconds / 60)} min, ${line.vm_minutes} VM-min` : ""}`);
     for (const d of detailsOf(line)) log(`PR ${pr}: ${d}`);
     // (a refusal of rights means the project isn't as set up: stop, for a person to look, with GCP's words when it said any)
