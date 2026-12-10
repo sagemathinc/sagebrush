@@ -245,6 +245,8 @@ Categories (2, str): ['b' < 'a']
 == categorical-getitem-ellipsis-qcut
 [(-0.001, 1.5], (-0.001, 1.5], (1.5, 3.0], (1.5, 3.0]]
 Categories (2, interval[float64, right]): [(-0.001, 1.5] < (1.5, 3.0]]
+== categorical-getitem-ellipsis-is
+False
 == categorical-getitem-empty-tuple
 ['b', NaN, 'a']
 Categories (2, str): ['b' < 'a']
@@ -253,6 +255,19 @@ Categories (2, str): ['b' < 'a']
 == categorical-getitem-empty-tuple-qcut
 [(-0.001, 1.5], (-0.001, 1.5], (1.5, 3.0], (1.5, 3.0]]
 Categories (2, interval[float64, right]): [(-0.001, 1.5] < (1.5, 3.0]]
+== categorical-getitem-empty-tuple-is
+False
+== categorical-getitem-ellipsis-subclass
+'SubCategorical'
+== categorical-getitem-empty-tuple-subclass
+'SubCategorical'
+== categorical-getitem-slice-subclass
+'SubCategorical'
+== categorical-getitem-slice-step-subclass
+'SubCategorical'
+== categorical-getitem-truthy-empty-tuple
+['a', 'b']
+Categories (2, str): ['a', 'b']
 == categorical-wide-categories
 
 0     value-00

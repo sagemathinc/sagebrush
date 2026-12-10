@@ -622,3 +622,5 @@
 !! NotImplementedError: pandas: Categorical[True], a 2-D Categorical, is not in Sagebrush's pandas 0.x subset
 == categorical.getitem-none
 !! NotImplementedError: pandas: Categorical[None], a 2-D Categorical, is not in Sagebrush's pandas 0.x subset
+== categorical.getitem-tuple
+!! NotImplementedError: pandas: Categorical[FalsyTuple] is not in Sagebrush's pandas 0.x subset

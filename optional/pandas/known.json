@@ -1545,6 +1545,11 @@
       "case": "categorical.getitem-none",
       "message": "pandas: Categorical[None], a 2-D Categorical, is not in Sagebrush's pandas 0.x subset",
       "reason": "a Categorical indexed by None (numpy's newaxis): pandas adds an axis, as numpy does, giving a 2-D Categorical of shape (1, n); Sagebrush's Categorical is 1-D, so it raises before any work"
+    },
+    {
+      "case": "categorical.getitem-tuple",
+      "message": "pandas: Categorical[FalsyTuple] is not in Sagebrush's pandas 0.x subset",
+      "reason": "a Categorical indexed by a nonempty tuple (pandas indexes by its items, (0,) giving position 0's category): only a position, a slice, Ellipsis and the empty tuple are in the subset; it raises before any work"
     }
   ],
   "value_divergences": [

@@ -65,6 +65,23 @@ for key_name, key in [("ellipsis", Ellipsis), ("empty-tuple", ())]:
     case("categorical-getitem-" + key_name, lambda key=key: pd.Categorical(["b", None, "a"], categories=["b", "a"], ordered=True)[key])
     case("categorical-getitem-%s-empty" % key_name, lambda key=key: pd.Categorical([], categories=["x"])[key])
     case("categorical-getitem-%s-qcut" % key_name, lambda key=key: pd.qcut([0, 1, 2, 3], 2)[key])
+    # (a new Categorical, not the same object, of the subclass indexed)
+    case("categorical-getitem-%s-is" % key_name, lambda key=key: (lambda c: c[key] is c)(pd.Categorical(["a", "b"])))
+
+
+class SubCategorical(pd.Categorical):
+    pass
+
+
+class TruthyTuple(tuple):
+    def __bool__(self):
+        return True
+
+
+for key_name, key in [("ellipsis", Ellipsis), ("empty-tuple", ()), ("slice", slice(None)), ("slice-step", slice(1, None, 2))]:
+    case("categorical-getitem-%s-subclass" % key_name, lambda key=key: type(SubCategorical(["a", "b", "c"])[key]).__name__)
+# (an empty tuple selects every position whatever its truth value says)
+case("categorical-getitem-truthy-empty-tuple", lambda: pd.Categorical(["a", "b"])[TruthyTuple()])
 case("categorical-wide-categories", lambda: pd.Series(["value-%02d" % i for i in range(12)]).astype("category"))
 case("series-of-categorical", lambda: pd.Series(pd.Categorical(["x", "y", "x"])))
 case("series-dtype-category", lambda: pd.Series(["x", "y", "x"], dtype="category"))
