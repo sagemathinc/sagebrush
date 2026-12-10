@@ -141,7 +141,7 @@ test("safe HTML: what Jupyter notebooks use survives", () => {
 
 // A number attribute is read as HTML reads an integer: an optional sign, then digits, leading zeros allowed; kept
 // within a 32-bit long, written without leading zeros. A font's size keeps its sign ("+1" is relative). (#5748)
-test("safe HTML: an <ol start>, <li value>, colspan or font size with a sign, leading zeros or over 4 digits is kept", () => {
+test("safe HTML: an <ol start>, <li value>, colspan or font size with a sign, leading zeros or over 4 digits is kept, as the browser reads it", () => {
   assert.equal(safeHtml('<ol start="+10000"><li>a</li></ol>'), '<ol start="10000"><li>a</li></ol>');
   assert.equal(safeHtml('<ol start="00000000001"><li>a</li></ol>'), '<ol start="1"><li>a</li></ol>');
   assert.equal(safeHtml('<ol start=" -42 "><li>a</li></ol>'), '<ol start="-42"><li>a</li></ol>');
@@ -155,6 +155,28 @@ test("safe HTML: an <ol start>, <li value>, colspan or font size with a sign, le
   for (const v of ["", "+", "-", "1.5", "1e3", "0x10", "+-1", "1 2", "2147483648", "-2147483649", "99999999999"])
     assert.equal(safeHtml(`<ol start="${v}"><li>a</li></ol>`), "<ol><li>a</li></ol>", JSON.stringify(v));
   assert.equal(render('<ol start="+10000"><li>a</li></ol>'), '<ol start="10000"><li>a</li></ol>');
+  // (only ASCII whitespace around it, as the browser reads it: a no-break space, vertical tab or U+FEFF before it,
+  //  however written, leaves the attribute meaningless, so the list starts at 1, as in the browser)
+  for (const v of ["&nbsp;+10000", "\u00a0+10000", "\u000b+10000", "&#xb;+10000", "\ufeff+10000", "&#xfeff;+10000", "+10000\u00a0"])
+    assert.equal(safeHtml(`<ol start="${v}"><li>a</li></ol>`), "<ol><li>a</li></ol>", JSON.stringify(v));
+  assert.equal(safeHtml('<ol start="\t\n\f\r +10000 \t"><li>a</li></ol>'), '<ol start="10000"><li>a</li></ol>');
+  // (its references decoded as the browser decodes an attribute: "&Tab" without ";" is text and "&#0;" is U+FFFD,
+  //  so neither starts the list at 10000; "&Tab;", "&#49;" and "&#x2b;" are what they name)
+  for (const v of ["&Tab+10000", "&tab;+10000", "&#0;+10000", "&#xd800;+5", "&#x110000;+5"])
+    assert.equal(safeHtml(`<ol start="${v}"><li>a</li></ol>`), "<ol><li>a</li></ol>", JSON.stringify(v));
+  assert.equal(safeHtml('<ol start="&Tab;+10000"><li>a</li><li value="&#49;0">b</li><li value="&#x2b;5">c</li></ol>'), '<ol start="10000"><li>a</li><li value="10">b</li><li value="5">c</li></ol>');
+  assert.equal(safeHtml('<font size="&Tab+1">a</font><table><tr><td colspan="&#0;2">x</td></tr></table>'), "<font>a</font><table><tr><td>x</td></tr></table>");
+  // (a span over the browser's limit is the limit, as the browser clamps it, not dropped: 1000 columns, 65534 rows;
+  //  a font's size as written, however large, the browser clamping it to 1 to 7)
+  assert.equal(safeHtml('<table><tr><td colspan="2147483648" rowspan="2147483648">x</td><td colspan="1001" rowspan="0065535">y</td></tr></table>'),
+    '<table><tr><td colspan="1000" rowspan="65534">x</td><td colspan="1000" rowspan="65534">y</td></tr></table>');
+  assert.equal(safeHtml(`<table><tr><td colspan="${"9".repeat(400)}">x</td></tr></table>`), '<table><tr><td colspan="1000">x</td></tr></table>');
+  assert.equal(safeHtml('<table><colgroup span="+5000"><col span="1000"></colgroup></table>'), '<table><colgroup span="1000"><col span="1000"></colgroup></table>');
+  assert.equal(safeHtml('<font size="2147483648">a</font><font size="+00002">b</font>'), '<font size="2147483648">a</font><font size="+00002">b</font>');
+  // (a long run of zeros before junk is read in linear time)
+  const t = Date.now();
+  assert.equal(safeHtml(`<td colspan="${"0".repeat(200000)}x">x</td>`), "<td>x</td>");
+  assert.ok(Date.now() - t < 2000, `${Date.now() - t} ms`);
 });
 
 // An <iframe> (IPython's IFrame, YouTubeVideo and VimeoVideo; one in a
