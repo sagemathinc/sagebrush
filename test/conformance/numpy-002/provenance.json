@@ -39,8 +39,15 @@
   "sha256": {
     "cases.json": "052150e43341e383bf1a917eebe791f782c856dd4a4ae2fea27b4002db3e1a73",
     "observe.py": "a4038b4ee1a7c3690b0793115a8ddd2c6e9073d5ae1ffb0da41492c6709af056",
+    "record.py": "6d2743a4cf26c976361e8127f487b5cb49859ae3cb6f5593a9de060ff7add6ee",
+    "expected.json": "31592fda64e27f56dfd124b3e45f4e629b257d260face93211d68d3d33077beb"
+  },
+  "clean_room": "CLEAN-ROOM: no reference source read.",
+  "historical_generating_sha256": {
+    "cases.json": "052150e43341e383bf1a917eebe791f782c856dd4a4ae2fea27b4002db3e1a73",
+    "observe.py": "a4038b4ee1a7c3690b0793115a8ddd2c6e9073d5ae1ffb0da41492c6709af056",
     "record.py": "c11bbb00fb40ae4512959badf8898a0488cae14985333f2b908dcba4765839be",
     "expected.json": "31592fda64e27f56dfd124b3e45f4e629b257d260face93211d68d3d33077beb"
   },
-  "clean_room": "CLEAN-ROOM: no reference source read."
+  "metadata_annotation": "historical_generating_sha256 records the sources that generated these observations; sha256 binds the current scripts. Recorder repair (#3906): runtime-report path redaction now covers paths with spaces; this changes record.py only. The recorded observations and the redacted runtime report were not re-recorded; the repair is checked by test/conformance/test_recorder_redaction.py."
 }

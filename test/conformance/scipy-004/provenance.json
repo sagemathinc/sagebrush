@@ -48,7 +48,7 @@
   "sha256": {
     "cases.json": "4e076d1db10221117d8ed9454e4703d6c26191afdd05c31b1fe8dd7d2983103e",
     "observe.py": "b28cc874a31052b426739d3aaa249c59941d3aece0059f6ebd6a1bc723c74018",
-    "record.py": "47602615b8f96edfe81ad4c712ca058d7b71bc82071770b01a8206a832dbd753",
+    "record.py": "335048cda0d15da77224c3431239ff47baeb2af81f3cfaf049b8a993a2b216f3",
     "expected.json": "b60581b81381d9abf2261d3ec61fe7ccf954fa43507e1db23c3472eea8b3f102"
   },
   "clean_room": "A routine NumPy configuration warning automatically displayed one internal warning-emission source line in private diagnostics. No reference implementation file was intentionally opened or searched, and no numerical algorithm implementation was inspected or used. This exception needs coordinator disposition; strict no-source-read compliance is not self-certified.",
@@ -69,7 +69,7 @@
     "numerical_agreements": 0
   },
   "blas_capture_scope": "The recorded runtime pool snapshot precedes case execution and contains NumPy OpenBLAS (measured Haswell, one thread). SciPy linalg loads lazily; its later-loaded BLAS pool was not separately sampled. The same Haswell and single-thread environment was enforced throughout both recordings. No broader measured-pool claim is made.",
-  "metadata_annotation": "Original captures, generating-script hashes and observations are immutable. historical_generating_sha256 records their generating sources; sha256 binds the current guarded scripts. The recorder repair has only simulated guard validation, not new real-reference recordings. Existing measured-pool and clean-room disclosures remain applicable.",
+  "metadata_annotation": "Original captures, generating-script hashes and observations are immutable. historical_generating_sha256 records their generating sources; sha256 binds the current guarded scripts. The recorder repair has only simulated guard validation, not new real-reference recordings. Existing measured-pool and clean-room disclosures remain applicable. Recorder repair (#3906): runtime-report path redaction now covers paths with spaces; this changes record.py only. The recorded observations and the redacted runtime report were not re-recorded; the repair is checked by test/conformance/test_recorder_redaction.py.",
   "historical_generating_sha256": {
     "cases.json": "4e076d1db10221117d8ed9454e4703d6c26191afdd05c31b1fe8dd7d2983103e",
     "observe.py": "b28cc874a31052b426739d3aaa249c59941d3aece0059f6ebd6a1bc723c74018",

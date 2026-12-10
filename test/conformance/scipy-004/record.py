@@ -47,7 +47,41 @@ features_raw = json.dumps(__cpu_features__, sort_keys=True, separators=(',', ':'
 raw = {'cpu': cpu, 'features': __cpu_features__, 'runtime': runtime.getvalue(), 'threadpools': pools}
 
 def redact(text):
-    text = re.sub(r"/(?:[A-Za-z0-9_.+~-]+/?)+", '<absolute-path>', text)
+    """Remove machine-specific paths and hostnames from a runtime report.
+
+    A path may contain spaces, quotes and escapes. A string literal holding a path
+    (with any pieces pprint splits a long one into) is decoded, redacted and quoted
+    again, so the report keeps its syntax. A value that starts with / is a path as a
+    whole; elsewhere a path runs on over spaces to the last word containing a / before
+    a -flag or the end of the line. Outside literals a quote also ends it."""
+    import ast
+    import json
+    string = r"""(['"])((?:\\.|(?!\1)[^\\\n])*)\1"""
+
+    def path(stop):
+        word = r"(?:\\.|[^\s\\" + stop + "])"
+        return "/" + word + "*(?:(?:[ \t]+(?!-)" + word + "+)*[ \t]+(?!-)" + word + "*/" + word + "*)?"
+
+    def decode(piece):
+        try:
+            return json.loads(piece)
+        except ValueError:
+            return ast.literal_eval(piece)
+
+    def literal(match):
+        whole = match.group()
+        if whole[0] == '/':
+            return '<absolute-path>'
+        try:
+            value = ''.join(decode(q + body + q) for q, body in re.findall(string, whole))
+        except (ValueError, SyntaxError):
+            return re.sub(path('\'"'), '<absolute-path>', whole)
+        new = '<absolute-path>' if value.startswith('/') else re.sub(path(''), '<absolute-path>', value)
+        if new == value:
+            return whole
+        return json.dumps(new) if whole[0] == '"' else repr(new + '"')[:-2] + "'"
+
+    text = re.sub(string + r"(?:\s*" + string.replace(r'\1', r'\3') + ")*|" + path('\'"'), literal, text)
     return re.sub(r"node='[^']*'", "node='<host>'", text)
 
 parser = argparse.ArgumentParser()
@@ -76,6 +110,7 @@ provenance = {
     'cpu_features_digest': {'format': 'canonical-json-sha256', 'sha256': hashlib.sha256(features_raw).hexdigest()},
     'numpy_config_and_runtime': redact(runtime.getvalue()), 'threadpools': public_pools,
     'runtime_raw_sha256': hashlib.sha256(runtime.getvalue().encode()).hexdigest(),
+    'runtime_redaction': {'format': 'absolute-path-and-host-redacted-v2'},
     'source_commit': os.environ['SAGEBRUSH_SOURCE_COMMIT'],
     'sha256': {name: hashlib.sha256((root/name).read_bytes()).hexdigest() for name in ['cases.json', 'observe.py', 'record.py']},
     'clean_room': 'No reference implementation source read; only public API execution.',

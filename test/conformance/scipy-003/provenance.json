@@ -26,7 +26,7 @@
   "sha256": {
     "cases.json": "3cc73654437b119d86d6addaeb54a66472a600fd5a6462074e9d2b1ac42eba02",
     "observe.py": "dfadc0356d9f323210a45dd2cb26d36ac6d427cbb73ed2ed0b2b5ee3cd71120d",
-    "record.py": "63ffc299d30b60f4b51f8f7e0f33430533a18e6c5a2f4dff234a1ba0e9e23ae1",
+    "record.py": "6bcbfe4ca4e9e43de9653eebbeae3cc87c5b8b6809a4fbd6882c46d53799b085",
     "expected.json": "5ed19c4c9c2656b435099744223969d90c75e5067a5edf38175c9f6e459e1233"
   },
   "clean_room": "CLEAN-ROOM: no reference source read.",
@@ -55,5 +55,12 @@
     "format": "canonical-json-sha256",
     "sha256": "022995ff990948322593539f9bd723cd9d41d7fdd65133300a596ca94c3b6107",
     "note": "Feature names omitted; active dispatch and CPU identity retained."
-  }
+  },
+  "historical_generating_sha256": {
+    "cases.json": "3cc73654437b119d86d6addaeb54a66472a600fd5a6462074e9d2b1ac42eba02",
+    "observe.py": "dfadc0356d9f323210a45dd2cb26d36ac6d427cbb73ed2ed0b2b5ee3cd71120d",
+    "record.py": "63ffc299d30b60f4b51f8f7e0f33430533a18e6c5a2f4dff234a1ba0e9e23ae1",
+    "expected.json": "5ed19c4c9c2656b435099744223969d90c75e5067a5edf38175c9f6e459e1233"
+  },
+  "metadata_annotation": "historical_generating_sha256 records the sources that generated these observations; sha256 binds the current scripts. Recorder repair (#3906): runtime-report path redaction now covers paths with spaces; this changes record.py only. The recorded observations and the redacted runtime report were not re-recorded; the repair is checked by test/conformance/test_recorder_redaction.py."
 }
