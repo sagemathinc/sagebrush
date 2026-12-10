@@ -9,8 +9,10 @@ import { openBytes, EDIT_MAX } from "./save";
 /** At most this many included files, of at most EDIT_MAX bytes each and INPUT_BOUNDS.total in all. */
 export const INPUT_BOUNDS = { files: 64, perFile: EDIT_MAX, total: 16 * 2 ** 20 };
 
-/** What the host knows of a candidate path: its text, why it isn't read (refused, too large, not text), or absent. */
-export type Known = { text: string } | { why: string } | { absent: true };
+/** What the host knows of a candidate path: its text, why it isn't read (refused, too large, not text), or absent.
+ * `crlfEnd`: the file's bytes end with CRLF, which its text (LF only) doesn't show; BibTeX reads the LF after the last CR
+ * as a line of its own, so a .bib's last line isn't the one the CR ends (bib.ts parseBib). */
+export type Known = { text: string; crlfEnd?: boolean } | { why: string } | { absent: true };
 
 /** The engine's inputs, for the .tex at `docPath`, from what the host has read (`known`, by workspace path):
  * `files` (key -> text: the read ones), `resolve(name)` (the key, or why there is none) and `wanted(names)` (the
@@ -18,7 +20,7 @@ export type Known = { text: string } | { why: string } | { absent: true };
  * be it). The .tex itself is the engine's main.tex; `jobname` is its name, as TeX's \jobname, and `jobname`.bbl is looked
  * for by that exact name. `relativeToFile`: the folders named from the file's (the CLI). */
 type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
-export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => string | undefined, cited?: Cited) => { bbl: string; cited: Cited } | null, cited?: Cited) {
+export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => { text: string; crlfEnd?: boolean } | undefined, cited?: Cited) => { bbl: string; cited: Cited } | null, cited?: Cited) {
   const files = new Map<string, string>();
   for (const [p, k] of known) if ("text" in k && p !== docPath) files.set(p, k.text);
   // (TeX's \jobname: the .tex's name without its folder and ".tex"; \bibliography reads \jobname.bbl by that exact name,
@@ -64,7 +66,8 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
   const k0 = known.get(bblPath);
   if (main !== undefined && makeBbl && k0 !== undefined && "absent" in k0) {
     const texts = [main, ...[...files].filter(([p]) => !/\.bib$/i.test(p)).map(([, t]) => t)];
-    const m = makeBbl(texts, (nm) => { const r = resolve(nm); return r.key ? files.get(r.key) : undefined; }, cited);
+    // (each .bib as the host read it, its text and whether its bytes end with CRLF: bblFor reads it as BibTeX does)
+    const m = makeBbl(texts, (nm) => { const k = known.get(resolve(nm).key!); return k && "text" in k ? k : undefined; }, cited);
     if (m !== null) { files.set(bblPath, m.bbl); made = true; return { files, resolve, wanted, jobname, bbl: m.bbl, cited: m.cited }; }
   }
   return { files, resolve, wanted, jobname, bbl: undefined as string | undefined, cited: undefined as Cited | undefined };
@@ -113,5 +116,6 @@ export function admitInput(bytes: Uint8Array, kept: number, count: number, b = I
   if (bytes.length > b.perFile || kept + bytes.length > b.total) return { why: "too large" };
   const o = openBytes(bytes);
   if (o.kind === "binary") return { why: o.why };
-  return { text: o.text };
+  // (the text's own line ends are LF; whether the bytes ended with CRLF, kept for a .bib's reading)
+  return { text: o.text, crlfEnd: bytes.at(-2) === 13 && bytes.at(-1) === 10 };
 }

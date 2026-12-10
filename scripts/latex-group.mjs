@@ -371,7 +371,9 @@ export const LATEX_LAZY_CAPS = {
   //  clean-room from TeX Live's output (bench/latex/cleanroom) and the review's fixes, + 64)
   // (13,930 / 5,664: Dec 10 2026, 13,866 / 5,600 measured on master f056e234 with BibTeX's stop after a .bib's last
   //  line (#5734), + 64)
-  BIB: { label: "the LaTeX .bib chunk", raw: 13930, gzip: 5664 },
+  // (13,996 / 5,704: Dec 10 2026, 13,932 / 5,640 measured on that change's review fixes (a command gone wrong on the
+  //  last line; a .bib whose bytes end with CRLF), + 64)
+  BIB: { label: "the LaTeX .bib chunk", raw: 13996, gzip: 5704 },
   // (Run's code: web/latex/run-core.mjs, fetched on the first Run (first-use code: the editor opens without it). Out of
   //  the group so save-as-you-type (eager by nature) fits under the group's cap without a raise (Nov 7:
   //  a lazy split, not a raise). 12 KiB / 5.25 KiB: Nov 7, on 11,330 / 4,804 measured at master
