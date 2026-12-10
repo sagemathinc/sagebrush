@@ -394,7 +394,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
     // (another account than the one this view was read for: its fleet isn't this one, so the view is read again)
     if (sess && sess.account !== viewSess?.account) { loaded = null; flash = T.accountChanged; return void route(); }
     let s: Submittable;
-    try { s = await checkEntry(readLine(text), aud, submitted ? await chainNow() : mineOf(l), ageClock()); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
+    try { s = await checkEntry(readLine(text), aud, submitted ? await chainNow() : mineOf(l), ageClock(), clock()); } catch (e) { return current() ? say(whyText(e instanceof NotSubmittable ? e.code : codeOf(e)), "warn") : undefined; }
     if (!current()) return;
     // (an entry goes only to the account and login it was made for: anything else is refused here, and the service
     //  compares the same two with the session of the posting request itself)
@@ -413,7 +413,7 @@ async function submitView(l: Loaded, ticket: { n: number; key: string }) {
         //  is now)
         // (the chain only: hosts and grants aren't read again, so a Submit costs a few requests, not two per host)
         loaded = null;
-        const again = await checkEntry(s.bytes, aud, await chainNow(), ageClock());
+        const again = await checkEntry(s.bytes, aud, await chainNow(), ageClock(), clock());
         if (again.op !== s.op || (again.op === "lease-key" && s.op === "lease-key" && again.seq !== s.seq)) throw new NotSubmittable("changed");
         // (the login isn't read again here: the post names the account and login it was checked for, and the service
         //  compares them with the posting request's own session, refusing with session_changed. One request fewer)

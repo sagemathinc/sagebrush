@@ -557,6 +557,18 @@ try {
       ok(shown ? r.entry && /may expire/.test(r.msg) : !r.entry && /made more than 5 minutes ago/.test(r.msg),
         `U-24c: an entry made ${age / 1000} s ago with a slow answer: ${shown ? "previews, with the warning" : "refused at Check"}`, r);
     }
+    // (and ahead of the service's clock (Codex r2): with a slow answer, an entry made after the read started but before
+    //  the answer arrived is judged against the latest the service's clock can be: 302 s ahead of the sample, read 3.4 s
+    //  late, previews (the Worker takes it, 298.6 s ahead); 307 s ahead is refused at Check, never posted)
+    for (const [ahead, shown] of [[302_000, true], [307_000, false]]) {
+      fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 900_000 } };
+      P = await fresh();
+      await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+      await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
+      r = await paste(P, line((await genesis({ at: NOW + ahead, auth: NOW - 60_000 })).g));
+      ok(shown ? !!r.entry : !r.entry && /ahead of the service's clock/.test(r.msg),
+        `U-24d: an entry made ${ahead / 1000} s ahead of the session's sample, with a slow answer: ${shown ? "previews" : "refused at Check"}`, r);
+    }
     // (another account since the view was read: its fleet isn't this view's, so the view is read again for it)
     fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {}, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
     P = await fresh();

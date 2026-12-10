@@ -52,7 +52,7 @@ for (const file of ["cloud/fleet/person.ts", "cloud/fleet/pairing.ts"]) {
 // is the 15-minute sign-in window
 ok(value("cloud/fleet/writers.ts", def("export const ", "ENTRY_SKEW_MS")) === SKEW_MS, "A-1b: writers.ts ENTRY_SKEW_MS is 5 minutes");
 ok(value("workspace/fleet-verify.ts", def("export const ", "ENTRY_SKEW_MS")) === SKEW_MS, "A-1b: fleet-verify.ts ENTRY_SKEW_MS is 5 minutes");
-ok(/Math\.abs\(now - body\.at_ms\) > ENTRY_SKEW_MS\) refuseEntry\("entry_time"\)/.test(read("workspace/fleet-verify.ts")), "A-1b: checkEntry refuses an entry outside ENTRY_SKEW_MS (entry_time)");
+ok(/now - body\.at_ms > ENTRY_SKEW_MS \|\| body\.at_ms - Math\.max\(now, latest\) > ENTRY_SKEW_MS\) refuseEntry\("entry_time"\)/.test(read("workspace/fleet-verify.ts")), "A-1b: checkEntry refuses an entry outside ENTRY_SKEW_MS on either side (entry_time)");
 ok(value("agents/fleet/page.ts", def("const ", "ENTRY_AGE_MS")) === AGE_MS, "A-1b: the agents page's ENTRY_AGE_MS is 15 minutes");
 
 // A-2: the page's check is fresh_ms as served, less its 30 s margin, and no constant of its own
