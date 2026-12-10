@@ -751,9 +751,9 @@ class Parser {
   // the scope depth (capturing) of each quantifier with witnesses parsed so far: its code binds names with :=
   // (quantifier) in that scope, which a lambda would make its own (the "!" operand's lazy evaluation checks it)
   private witnessDepths: number[] = [];
-  // the [ ... ] comprehension about to be parsed is the whole operand of # or of a commutative &-reduction, which
-  // don't show the order of its elements (anyOrderSeqAhead; read and cleared as the collection begins)
-  private anyOrder = false;
+  // the token indices of the collections that make up all of an operand of # or of an &-reduction, whose order
+  // doesn't show there (orderFreeOperand; each read and cleared as its collection begins)
+  private anyOrderAt = new Set<number>();
   // the function literal an assignment names (its token's index and the variable's Magma name)
   private fnLabel: { i: number; name: string } | null = null;
   // the calls parsed so far (a call's "(", an application's @ or a preimage's @@): Parser.chain
@@ -1739,18 +1739,40 @@ class Parser {
     return this.postfix(stop);
   }
 
-  /** At a [ ... ] that is all of an operand (nothing indexes, calls or raises it after its "]"), so that # or a
-   * commutative &-reduction of it doesn't show the order of its elements: &+[ Order(x) : x in Sym(4) ]. */
-  anyOrderSeqAhead(): boolean {
-    if (!this.at("[")) return false;
-    let depth = 0;
-    for (let k = this.i; k < this.toks.length; k++) {
-      const t = this.toks[k];
-      if (t.t === "str") continue;
-      if (t.v === "[") depth++;
-      else if (t.v === "]" && --depth === 0) return !["(", "[", ".", "`", "!", "@", "@@", "^"].includes(this.toks[k + 1]?.v);
-    }
-    return false;
+  /** The token indices of the collections that make up all of the operand ahead, through parentheses and, inside
+   * them, cat ([...], {@...@}, [*...*], ([...] cat [1])), when nothing indexes or calls it after its last bracket (nor,
+   * for an &-reduction, raises, coerces or applies it: for #, those apply to the count): their order can't show in a
+   * count, nor in a commutative reduction of exact elements (checked at run time, lib/_magma.py _reduce_any), so that
+   * #[x : x in Sym(4)] and &+[ Order(x) : x in Sym(4) ] needn't Magma's order. Empty for any other operand. */
+  orderFreeOperand(card: boolean): number[] {
+    const OPEN = ["(", "[", "{", "{@", "{*", "[*"], CLOSE = [")", "]", "}", "@}", "*}", "*]"];
+    const T = this.toks;
+    const starts: number[] = [];
+    const after = (k: number): number => {
+      // (the index after the bracket matching T[k])
+      let depth = 0;
+      for (let j = k; j < T.length; j++) {
+        if (T[j].t === "str") continue;
+        if (OPEN.includes(T[j].v)) depth++;
+        else if (CLOSE.includes(T[j].v) && --depth === 0) return j + 1;
+      }
+      return -1;
+    };
+    const term = (k: number): number => {
+      const t = T[k];
+      if (!t || t.t === "str" || !OPEN.includes(t.v)) return -1;
+      if (t.v !== "(") {
+        starts.push(k);
+        return after(k);
+      }
+      let j = term(k + 1);
+      while (j >= 0 && T[j]?.v === "cat") j = term(j + 1);
+      return j >= 0 && T[j]?.v === ")" ? j + 1 : -1;
+    };
+    const end = term(this.i);
+    const next = T[end]?.v;
+    if (end < 0 || ["(", "[", ".", "`"].includes(next) || (!card && ["!", "@", "@@", "^"].includes(next))) return [];
+    return starts;
   }
 
   /** #x and what applies to it: # takes the operand right after it, a postfix expression up to its !, @ and @@,
@@ -1760,7 +1782,7 @@ class Parser {
     const h = this.peek();
     this.expect("#");
     // (a # in #'s operand counts its own operand only: ##S @ F is #(#S) @ F, the outer # of an integer, as Magma's)
-    this.anyOrder = this.anyOrderSeqAhead();
+    for (const k of this.orderFreeOperand(true)) this.anyOrderAt.add(k);
     const inner = this.at("#") ? this.deeper(() => this.cardExpr(false)) : this.at("-") || this.at("+") ? this.unary() : this.postfix(true);
     let e = `_m._card(${inner}, (${h.line}, ${h.col}))`;
     if (!apply) return e;
@@ -1976,9 +1998,13 @@ class Parser {
       // (Magma's error when no reduction operator follows, at the &; a lexical error there too)
       if (!REDUCE_OPS.has(this.peek().v) || this.peek().t === "bad") throw new MagmaSyntaxError("Bad reduction operator", amp.line, amp.col, true);
       const op = this.next();
-      this.anyOrder = !["*", "cat"].includes(op.v) && this.anyOrderSeqAhead();
+      // (a collection whose order can't show, reduced by a commutative operation: _reduce_any checks its elements
+      // are exact, if making it took an order of Sagebrush's)
+      const free = op.v === "cat" ? [] : this.orderFreeOperand(false);
+      for (const k of free) this.anyOrderAt.add(k);
+      const mark = free.length ? "_m._sym_mark(), " : "";
       const s = this.unary();
-      return `_m._reduce(${JSON.stringify(op.v)}, ${s}, (${amp.line}, ${amp.col}))`;
+      return `_m._reduce${mark ? "_any" : ""}(${JSON.stringify(op.v)}, ${mark}${s}, (${amp.line}, ${amp.col}))`;
     }
     if (this.at("func") || this.at("proc")) {
       const frame: Frame = { label: this.fnLabel?.i === this.i ? this.fnLabel.name : null, line: this.peek().line };
@@ -2404,12 +2430,13 @@ class Parser {
   /** [* ... *]: a list, its elements or a comprehension [* e : x in S | cond *] (no universe and no range, as
    * Magma's). */
   listLiteral(): string {
+    const ordered = !this.anyOrderAt.delete(this.i);
     this.expect("[*");
     if (this.eat("*]")) return "_m._list([])";
     const h0 = this.uses.length;
     const first = this.expr();
     if (this.eat(":")) {
-      const { loops, cond } = this.comprehension(h0, "*]", true, true);
+      const { loops, cond } = this.comprehension(h0, "*]", true, ordered);
       return `_m._list(_m._collect((${first} ${loops}${cond ? ` if _m._bool(${cond})` : ""})))`;
     }
     const elems = [first];
@@ -2421,9 +2448,9 @@ class Parser {
   /** [ ... ], { ... }: elements, a range a..b [by c], or a comprehension. */
   collection(open: string, close: string, ctor: string): string {
     // (a sequence's or an indexed set's comprehension shows the order of its elements, unless all of it is the operand
-    // of # or of a commutative reduction; a set's and a multiset's are in an order of their own)
-    const ordered = (open === "[" || open === "{@") && !this.anyOrder;
-    this.anyOrder = false;
+    // of # or of a commutative reduction (orderFreeOperand); a set's and a multiset's are in an order of their own)
+    const free = this.anyOrderAt.delete(this.i);
+    const ordered = (open === "[" || open === "{@") && !free;
     const ot = this.peek();
     this.expect(open);
     if (this.eat(close)) return `${ctor}([])`;

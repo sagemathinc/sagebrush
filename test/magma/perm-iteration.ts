@@ -34,3 +34,18 @@ test("iterating over Sym(n), n > 3, is refused where Magma's order would show, a
     "#Set(Sym(4)); &join[{Order(x)} : x in Sym(5)];\n"),
     "67\n12\n9\ntrue\ntrue\n{ 1, 2, 3, 4 }\ntrue\n24\n{ 1, 2, 3, 4, 5, 6 }\n");
 });
+
+test("# and commutative &-reductions over Sym(n), n > 3, work through parentheses, cat and the count's own operators; inexact or ordered elements are refused (#3454 review)", () => {
+  // (a count of any comprehension, parenthesized or not, and what applies to the count: #x^2 is (#x)^2, #x @ f is (#x) @ f)
+  assert.equal(magma("#([x : x in Sym(4)]); #{@ x : x in Sym(4) @}; #[* x : x in Sym(4) *]; #[x : x in Sym(4)]^2;\n" +
+    "f := map<Integers() -> Integers() | a :-> a+1>; #[x : x in Sym(4)] @ f;\n" +
+    // (a sum or product of integers or rationals, through parentheses and cat)
+    "&+([Order(x) : x in Sym(4)]); &+([Order(x) : x in Sym(4)] cat [1]); &*[Order(x) : x in Sym(4)]; &+[1/Order(x) : x in Sym(4)];\n"),
+    "24\n24\n24\n576\n25\n67\n68\n13759414272\n29/3\n");
+  // (an indexed union's index, a sum of reals' rounding and a product of permutations would show the order)
+  const refused = ["U := &join[{@ x @} : x in Sym(4)];", "&+[Order(x) * 1.0 : x in Sym(4)];", "&*([x : x in Sym(4)]);", "&*[x : x in Sym(4)];",
+    "&cat[[x] : x in Sym(4)];", "&+([Order(x) : x in Sym(4)][1..3]);"];
+  const out = magma(refused.join("\n") + '\nprint "AFTER";\n');
+  assert.equal(out.replace(/\s+/g, " ").match(/iterating over Sym\(4\) in Magma's order is not supported yet/g)?.length, refused.length, out);
+  assert.match(out, /AFTER\n$/);
+});

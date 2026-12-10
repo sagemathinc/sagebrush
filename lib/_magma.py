@@ -1799,8 +1799,13 @@ def _iter(s, ordered=False):
         # (an element (a number, a polynomial, a finite field's or a residue ring's), or an infinite structure: Magma's
         # words, as Magma 2.18-5 says them)
         raise MagmaError("Iteration is not possible over this object", "for")
-    if ordered and isinstance(s, _MSymGroup):
-        return s._magma_ordered("for")
+    if isinstance(s, _MSymGroup):
+        if ordered:
+            return s._magma_ordered("for")
+        if s.n > 3:
+            # (in an order of Sagebrush's, where it can't show, but for a reduction's elements: _reduce_any)
+            _SYM_TAINT[0] += 1
+            _SYM_TAINT[1] = s.n
     if hasattr(s, "__iter__"):
         return iter(s)
     # (a group and other structures Magma enumerates, in an order not modelled)
@@ -5044,6 +5049,32 @@ def _logic(op, a, b, pos):
     if not isinstance(a, bool) or not isinstance(b, bool):
         raise MagmaError("Bad argument types", "'%s'" % op, True, pos)
     return a
+
+
+# iterations over Sym(n), n > 3, in an order of Sagebrush's (where the order can't show), and the last one's n
+_SYM_TAINT = [0, 0]
+
+
+def _sym_mark():
+    return _SYM_TAINT[0]
+
+
+def _reduce_any(op, mark, s, pos=None):
+    """&op of a collection made where its order can't show (src/magma.ts orderFreeOperand), mark taken before it was
+    made: if making it went over Sym(n), n > 3, in Sagebrush's order, the result mustn't depend on that order, so its
+    elements are exact numbers for + and * (not reals, permutations or matrices), sets or multisets for join and meet
+    (not indexed sets)."""
+    if _SYM_TAINT[0] != mark:
+        items = s.items if isinstance(s, MSet) else list(s)
+        if op in ("+", "*"):
+            ok = all(isinstance(x, (int, _Fraction)) and not isinstance(x, bool) for x in items)
+        elif op in ("join", "meet"):
+            ok = all(isinstance(x, MSet) and x.kind != "indexed" for x in items)
+        else:
+            ok = True  # (and, or: booleans, or _reduce's error)
+        if not ok:
+            raise MagmaError("iterating over Sym(%d) in Magma's order is not supported yet" % _SYM_TAINT[1], "'&%s'" % op)
+    return _reduce(op, s, pos)
 
 
 def _reduce(op, s, pos=None):
