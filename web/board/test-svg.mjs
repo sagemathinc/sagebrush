@@ -141,6 +141,16 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   const q = boardSvg({ images: { tile: { w: 300, h: 300, src: png } }, nodes: [{ id: "pic", shape: "circle", w: 300, image: "tile" }, { id: "code", shape: "stadium", w: 240, h: 75, detail: "```\na\nb\nc\n```" }] });
   const qclips = [...q.svg.matchAll(/<clipPath id="c\d+">(.*?)<\/clipPath>/g)].map((m) => rx(m[1]));
   check(qclips[0] === "8" && !q.overflow.includes("code"), "a picture alone keeps the 8 px clip; a detail of code that fits isn't said to be cut: " + JSON.stringify({ qclips, overflow: q.overflow }));
+  // (a picture alone drawn as the board's .board-picture draws it: the whole box, unpadded, stretched to a given
+  //  height, whatever its outline, and never said to be cut (#6157); its box when its bytes aren't in the file)
+  const alone = [undefined, "circle", "stadium", "cylinder", "diamond"].flatMap((shape) => [undefined, 200].map((h) => ({ id: `${shape ?? "rect"}-${h ?? "auto"}`, x: 0, y: 0, ...(shape ? { shape } : {}), w: 300, ...(h ? { h } : {}), image: "tile" })));
+  for (const n of alone) {
+    const a = boardSvg({ images: { tile: { w: 300, h: 300, src: png } }, nodes: [n] }), im = a.svg.match(/<image [^>]*\/>/)?.[0] ?? "";
+    const at = ["x", "y", "width", "height", "preserveAspectRatio"].map((k) => (im.match(new RegExp(` ${k}="([^"]*)"`)) ?? [])[1]).join(" ");
+    check(at === `0 0 300 ${n.h ?? 300} none` && !a.overflow.length, `a picture alone (${n.id}) fills its box and isn't said to be cut: ` + JSON.stringify({ at, overflow: a.overflow }));
+  }
+  const nobytes = boardSvg({ images: { tile: { w: 300, h: 300 } }, nodes: [{ id: "p", x: 0, y: 0, w: 300, image: "tile" }] });
+  check(/<rect x="0" y="0" width="300" height="300" rx="4"/.test(nobytes.svg) && !nobytes.overflow.length, "a picture alone with no bytes: its box the whole note's: " + nobytes.overflow.join(", "));
   // (a circle's code block with a line of wide (CJK) characters reaching its round ends: said to be cut, a wide
   //  character counting two of the font's widths)
   const cjk = boardSvg({ nodes: [{ id: "cjk", shape: "circle", w: 140, h: 140, text: "```\nfirst\n2\n3\n4\n5\n日本語の表示例文\n```" }] });
