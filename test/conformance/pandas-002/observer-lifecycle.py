@@ -291,7 +291,7 @@ def restore_owned():
 @contextmanager
 def fixture_run(fixture, evidence):
     """Lock before snapshots; supervise descendants before conditional restoration."""
-    global _closing, _state
+    global _closing, _pending, _state
     require(Path('/proc/self/stat').is_file(), 'safe observer process cleanup requires Linux /proc')
     fixture, evidence = Path(fixture).resolve(), Path(evidence).resolve()
     lock_fd, joined = acquire_lock(fixture)
@@ -321,9 +321,8 @@ def fixture_run(fixture, evidence):
         previous = {number: signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGINT)}
         def terminate(number, frame):
             global _pending
-            if _closing:
-                return
-            if _critical:
+            if _closing or _critical:
+                # Cleanup and critical sections finish first; the signal is raised after.
                 _pending = number
             else:
                 raise SignalInterrupt('observer controls received signal '+str(number))
@@ -364,3 +363,11 @@ def fixture_run(fixture, evidence):
                 os.environ[key] = value
         os.close(lock_fd)
         _closing = False
+        if previous:
+            # A signal received during cleanup/restoration (or left by a failed
+            # critical section) belongs to this scope; never carry it into the next.
+            number, _pending = _pending, None
+            if number is not None:
+                if sys.exception() is None:
+                    raise SignalInterrupt('observer controls received signal '+str(number))
+                sys.exception().add_note('observer controls received signal '+str(number)+' during cleanup')

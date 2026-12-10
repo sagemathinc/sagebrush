@@ -37,4 +37,4 @@ Signal controls for the shared lifecycle module (issue #4522; any Linux CPython 
 python test/conformance/pandas-002/observer-signal-controls.py
 ```
 
-SIGTERM and SIGINT sent to a supervisor waiting in `run_owned` must raise `SignalInterrupt` promptly and stop the owned child, and a signal deferred by a fixture write's critical section must be raised when the write ends.
+SIGTERM and SIGINT sent to a supervisor waiting in `run_owned` must raise `SignalInterrupt` promptly and stop the owned child, a signal deferred by a fixture write's critical section must be raised when the write ends, and a signal received during `fixture_run`'s automatic cleanup and restoration must be raised (or noted on the exception already propagating) after both are complete, never carried into a later scope.

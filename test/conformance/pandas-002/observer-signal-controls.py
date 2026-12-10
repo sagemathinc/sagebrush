@@ -113,6 +113,81 @@ def deferred_write(root):
     require(life['write_fixture'].__globals__['_pending'] is None, 'deferred signal still pending')
 
 
+def restoring(root, number, body_failure=False):
+    """A signal during fixture_run's automatic restoration is raised after it."""
+    fixture, evidence = root/'fixture', root/'evidence'
+    fixture.mkdir()
+    evidence.mkdir()
+    names = ('cases.json', 'KNOWN.json')
+    for name in names:
+        (fixture/name).write_bytes(b'before '+name.encode()+b'\n')
+    life = runpy.run_path(str(HERE/'observer-lifecycle.py'))
+    module = life['write_fixture'].__globals__
+    original = module['atomic_bytes']
+    sent = []
+
+    def signalled(path, data):
+        if not sent:  # the first restore operation's critical section
+            sent.append(path.name)
+            os.kill(os.getpid(), number)
+        original(path, data)
+    outcome = None
+    try:
+        with life['fixture_run'](fixture, evidence):
+            for name in names:
+                life['write_fixture'](name, b'after\n')
+            module['atomic_bytes'] = signalled
+            if body_failure:
+                raise KeyError('body failure')
+        outcome = 'returned'
+    except life['SignalInterrupt'] as failure:
+        outcome = str(failure)
+    except KeyError as failure:
+        outcome = 'KeyError '+' | '.join(getattr(failure, '__notes__', []))
+    finally:
+        module['atomic_bytes'] = original
+    require(sent, 'restoration never replaced a fixture')
+    for name in names:
+        require((fixture/name).read_bytes() == b'before '+name.encode()+b'\n',
+                name+' not restored after '+number.name)
+    expected = ('KeyError observer controls received signal %d during cleanup' if body_failure
+                else 'observer controls received signal %d') % number
+    require(outcome == expected, number.name+' during restoration: '+str(outcome))
+    require(module['_pending'] is None, number.name+' still pending after its scope')
+
+
+def carried(root):
+    """A signal left by a failed critical write ends its scope, not the next one."""
+    fixture, evidence = root/'fixture', root/'evidence'
+    fixture.mkdir()
+    evidence.mkdir()
+    (fixture/'cases.json').write_bytes(b'before\n')
+    life = runpy.run_path(str(HERE/'observer-lifecycle.py'))
+    module = life['write_fixture'].__globals__
+    original = module['atomic_bytes']
+
+    def failing(path, data):
+        os.kill(os.getpid(), signal.SIGTERM)
+        raise OSError(28, 'No space left on device')
+    outcome = None
+    try:
+        with life['fixture_run'](fixture, evidence):
+            module['atomic_bytes'] = failing
+            try:
+                life['write_fixture']('cases.json', b'after\n')
+            except OSError:
+                pass
+            finally:
+                module['atomic_bytes'] = original
+        outcome = 'returned'
+    except life['SignalInterrupt'] as failure:
+        outcome = str(failure)
+    require(outcome == 'observer controls received signal 15', 'signal behind a failed write: '+str(outcome))
+    with life['fixture_run'](fixture, evidence):
+        result = life['run_owned']([sys.executable, '-c', 'print(7)'], timeout=30)
+    require(result.stdout == '7\n', 'next scope did not run normally')
+
+
 def main():
     if sys.argv[1:2] == ['--supervise']:
         supervise(*sys.argv[2:5])
@@ -130,6 +205,16 @@ def main():
         root.mkdir()
         deferred_write(root)
         print('deferred SIGTERM raised after write_fixture')
+        for number in (signal.SIGTERM, signal.SIGINT):
+            for body_failure in (False, True):
+                root = Path(temporary)/(number.name+'-restore'+('-failed' if body_failure else ''))
+                root.mkdir()
+                restoring(root, number, body_failure)
+            print(number.name, 'during automatic restoration raised after both files were restored')
+        root = Path(temporary)/'carried'
+        root.mkdir()
+        carried(root)
+        print('a signal behind a failed write ends its own scope only')
     print('observer signal controls: ok')
 
 
