@@ -51,7 +51,7 @@ export const TEXT = {
   restore: {
     restoring: "restoring",
     checking: "restored, checking",
-    filesChecked: "restored, files checked, checking the rest",
+    filesChecked: "restore files checked, further validation pending",
     waiting: "restored, waiting to resume",
     resumed: "restored and resumed",
     notFitting: "doesn't fit: needs more space",
