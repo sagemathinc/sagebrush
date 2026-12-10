@@ -14,7 +14,11 @@ caller. `local` has files only. `remote` may include folder entries (kind "folde
 or documents, only used to find a file on one side where the other side has a folder (listed as a clash, neither side
 touched). Folders themselves aren't planned here: an upload or download makes the folders its path needs when it is
 applied. With `case_insensitive` (this computer's filesystem, detected by the scan, §4.4), workspace names that differ
-only in case can't both exist here: all of them are listed as a clash and none is downloaded or acted on."""
+only in case can't both exist here: all of them are listed as a clash and none is downloaded or acted on. That holds
+for folders too (named in the workspace, or implied by a path under them): two folders `A/` and `a/` would be one
+folder here, so each is listed (`why="folder"`, at the topmost such folder) and nothing at or under either is acted on,
+on any side (audit B1314: downloading both moved `a/y` into `A/` here, and the next run uploaded `A/y` and deleted
+`a/y` in the workspace)."""
 
 import unicodedata
 from dataclasses import dataclass, field, replace
@@ -267,14 +271,19 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
     out = Plan(mode=mode, first=not base)
     taken_keys = {p.casefold() for p in list(local) + list(remote)}
     folders = {p for p, r in remote.items() if r.kind == "folder"}
+    folders_fid = {p: remote[p].fid for p in folders}
     remote = {p: r for p, r in remote.items() if r.kind != "folder"}
     local_dirs, remote_dirs = _parents(local), _parents(remote) | folders
-    case_clash = set()
+    case_clash, case_dirs = set(), set()
     if case_insensitive:
+        # (files and folders alike, every workspace path that names something: a folder implied by a file under it
+        # counts as much as one with its own entry)
         groups = {}
-        for p in remote:
-            groups.setdefault(p.casefold(), []).append(p)
-        case_clash = {p for g in groups.values() if len(g) > 1 for p in g}
+        for p in set(remote) | remote_dirs:
+            groups.setdefault(p.casefold(), set()).add(p)
+        clashed = {p for g in groups.values() if len(g) > 1 for p in g}
+        case_clash = clashed & set(remote)
+        case_dirs = clashed - case_clash
     # (a file on one side where the other has a folder: that path is a clash root, listed, and nothing at or under it
     # is acted on, since every action there would go through a parent that is a file on one side)
     clash_roots = {p for p in local if p in remote_dirs} | {p for p in remote if p in local_dirs}
@@ -283,13 +292,17 @@ def plan(local, remote, base, mode=BOTH, computer=None, case_insensitive=False, 
         q = p
         while "/" in q:
             q = q.rsplit("/", 1)[0]
-            if q in clash_roots:
+            if q in clash_roots or q in case_dirs:
                 return True
         return False
 
-    for p in sorted(set(local) | set(remote) | set(base) | (folders & set(local))):
+    for p in sorted(set(local) | set(remote) | set(base) | (folders & set(local)) | case_dirs):
         loc, rem, row = local.get(p), remote.get(p), base.get(p)
         if under_clash(p):
+            continue
+        if p in case_dirs:
+            f = folders_fid.get(p)
+            out.steps.append(Step(CASE_CLASH, p, fid=f, why="folder"))
             continue
         if p in case_clash:
             out.steps.append(Step(CASE_CLASH, p, local=loc.sha256 if loc else None, fid=rem.fid if rem else None))

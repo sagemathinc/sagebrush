@@ -308,6 +308,36 @@ def test_case_clash():
     assert [s.kind for s in pl.steps] == [P.DOWNLOAD] * 3
 
 
+def test_case_clash_folders():
+    # audit B1314: workspace folders whose names differ only in case collapse into one folder here, so both are listed
+    # (as folders) and nothing under either is downloaded; a download of both once moved a/y into A/ here, and the
+    # next run uploaded A/y and deleted a/y in the workspace (a silent move there)
+    folder = Remote("folder", F2)
+    for rem in ({"A/x": Remote("file", F1, A), "a/y": Remote("file", F2, B_)},
+                {"A": folder, "a": Remote("folder", F1), "A/x": Remote("file", F1, A), "a/y": Remote("file", F2, B_)}):
+        pl = P.plan({}, dict(rem, **{"b.txt": Remote("file", F1, C)}), {}, P.BOTH, "lap", case_insensitive=True)
+        assert [(s.kind, s.path, s.why) for s in pl.steps] == [
+            (P.CASE_CLASH, "A", "folder"), (P.CASE_CLASH, "a", "folder"), (P.DOWNLOAD, "b.txt", None)], pl.steps
+        # the folder's own entry is named when the workspace has one
+        assert [s.fid for s in pl.steps[:2]] == ([F2, F1] if "A" in rem else [None, None]), pl.steps
+    rem = {"A/x": Remote("file", F1, A), "a/y": Remote("file", F2, B_)}
+    # the audit's second run: both files here (in the one folder), the base from the bad first run: no upload of A/y
+    # and no delete of a/y; nothing under either folder is acted on, on any side
+    pl = P.plan({"A/x": Local(A), "A/y": Local(B_)}, rem, {"A/x": Base(A, F1), "a/y": Base(B_, F2)}, P.BOTH, "lap",
+                case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "A"), (P.CASE_CLASH, "a")], pl.steps
+    # deeper: the clash is named at its top folder only
+    pl = P.plan({}, {"d/A/B/x": Remote("file", F1, A), "d/a/B/y": Remote("file", F2, B_), "d/z": Remote("file", F1, C)},
+                {}, P.BOTH, "lap", case_insensitive=True)
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.CASE_CLASH, "d/A"), (P.CASE_CLASH, "d/a"), (P.DOWNLOAD, "d/z")], pl.steps
+    # a file and a folder whose names differ only in case: both listed, nothing under the folder acted on
+    pl = P.plan({}, {"A": Remote("file", F1, A), "a/y": Remote("file", F2, B_)}, {}, P.BOTH, "lap", case_insensitive=True)
+    assert [(s.kind, s.path, s.why) for s in pl.steps] == [(P.CASE_CLASH, "A", None), (P.CASE_CLASH, "a", "folder")], pl.steps
+    # a case-sensitive filesystem: ordinary downloads
+    pl = P.plan({}, rem, {}, P.BOTH, "lap")
+    assert [(s.kind, s.path) for s in pl.steps] == [(P.DOWNLOAD, "A/x"), (P.DOWNLOAD, "a/y")], pl.steps
+
+
 def test_delete_guard():
     def guard(n_here, n_there, base_files):
         loc, rem, base = {}, {}, {}
