@@ -100,9 +100,9 @@ const KERNEL = { python: "python3", sage: "sagemath", magma: "magma", matlab: "m
 const MODE = { python3: "python", sagemath: "sage", magma: "magma", matlab: "matlab", ir: "r" };
 
 function cellRecord(c, i) {
-  // (a Markdown cell's attachments are part of its content: restored with it)
+  // (a Markdown or raw cell's attachments are part of its content: restored with it)
   return { type: "cell", id: c.id, pos: i, input: c.code ?? "", cell_type: c.type === "markdown" || c.type === "raw" ? c.type : "code",
-           ...(c.type === "markdown" && c.attachments ? { attachments: c.attachments } : {}) };
+           ...((c.type === "markdown" || c.type === "raw") && c.attachments ? { attachments: c.attachments } : {}) };
 }
 /** A notebook document (web/notebook/types.ts) as records. */
 export function toRecords(doc) {

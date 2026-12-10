@@ -37,6 +37,27 @@ window.run = async () => {
     await st.release();
     out.push({ what, answer: answer?.saved ?? answer, want: to, saved: saved.cells[0].attachments, reloaded: reloaded.cells[0].attachments });
   }
+  // (a raw cell's attachments, kept as a Markdown cell's are (audit B1438): saved and reloaded, and kept across an edit
+  //  of the raw cell's text alone, the sync path)
+  const raw = (code, att) => ({ id: "r", type: "raw", code, attachments: att });
+  const bin = { "a.bin": { "application/octet-stream": "AAECAwQFBgc=" } };
+  for (const [what, from, to] of [
+    ["a raw cell's attachments, an attachment added", raw("data", bin), raw("data", { ...bin, "b.bin": { "application/octet-stream": "CAkK" } })],
+    ["a raw cell's text edited, its attachments kept", raw("data", bin), raw("data, edited", bin)],
+  ]) {
+    const id = crypto.randomUUID();
+    let st = new Kit.JournalStore(w.main, hdb, id, { name: "attachments", mode: "python", cells: [from] }, H);
+    await st.load();
+    const before = await get(w.main, "notebooks", id);
+    const answer = await st.save({ ...before, cells: [to], baseRev: before.rev });
+    const saved = await get(w.main, "notebooks", id);
+    await st.release();
+    st = new Kit.JournalStore(w.main, hdb, id, null, H);
+    const reloaded = await st.load();
+    await st.release();
+    out.push({ what, answer: answer?.saved ?? answer, want: to.attachments, saved: saved.cells[0].attachments, reloaded: reloaded.cells[0].attachments,
+               text: [saved.cells[0].code, reloaded.cells[0].code, to.code] });
+  }
   return out;
 };
 window.ready = true;
