@@ -43,6 +43,20 @@ test("seaborn 001 matcher: values, counts, structure, warnings and KNOWN control
   assert.equal(check(want, want, known), "match", "a corrected observation goes green");
 });
 
+test("seaborn 001 driver: its path-patch observation runs on Sagebrush's matplotlib (an arrow)", () => {
+  // The corpus run stops at Axes.lines before any patch, so call the driver's patch() directly: Sagebrush's Path has
+  // no transformed() (#8217's review). An arrow is drawn in transData, so its data-coordinate path is its raw vertices.
+  const program = "import sys, json\nns = {'__name__': 'seaborn_driver'}\nexec(open(sys.argv[1]).read(), ns)\n" +
+    "import matplotlib.pyplot as plt\nfig, ax = plt.subplots()\na = ax.arrow(0, 0, 1, 0, width=0.1)\n" +
+    "print(json.dumps({'observed': ns['patch'](a, ax), 'raw': ns['nested'](a.get_path().vertices)}))\n";
+  const r = spawnSync(process.execPath, [join(__dirname, "..", "src", "cli.js"), "-c", program, join(dir, "driver.py")], { cwd: root, encoding: "utf8", timeout: 120000 });
+  assert.ifError(r.error); assert.equal(r.status, 0, r.stderr);
+  const { observed, raw } = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(Object.keys(observed).sort(), ["codes", "path"]);
+  assert.deepEqual(observed.codes, [1, 2, 2, 2, 2, 2, 2, 79], "MOVETO, six LINETOs, CLOSEPOLY");
+  assert.equal(observed.path.length, 8); assert.deepEqual(observed.path, raw);
+});
+
 test("seaborn 0.13.2: 100 real-reference artist-data observations", { timeout: 180000 }, async t => {
   const input = read("cases.json"), golden = read("golden.json"), known = read("KNOWN.json"), provenance = read("provenance.json"), pins = read("pins.json");
   for (const file of ["cases.json", "driver.py", "pins.json", "record.py", "golden.json"]) assert.equal(sha(file), provenance[file], `${file} changed without a reviewed recording`);
@@ -53,6 +67,19 @@ test("seaborn 0.13.2: 100 real-reference artist-data observations", { timeout: 1
   assert.equal(golden.oracle.matplotlib, "3.11.1"); assert.equal(golden.oracle.pandas, "3.1.0"); assert.equal(golden.oracle.scipy, "1.18.0");
   assert.equal(golden.oracle.cases_sha256, sha("cases.json")); assert.equal(golden.oracle.driver_sha256, sha("driver.py")); assert.equal(golden.oracle.pins_sha256, sha("pins.json"));
   assert.equal(input.cases.length, 100);
+  // A path patch is observed in data coordinates with its codes (#3922): raw vertices alone let a moved box or a changed close command pass.
+  const paths = golden.cases.flatMap((c: any) => (c.value?.patches ?? []).filter((p: any) => !("rectangle" in p)));
+  assert.ok(paths.length > 0, "no path patches recorded");
+  for (const p of paths) {
+    assert.deepEqual(Object.keys(p).sort(), ["codes", "path"]);
+    assert.ok(p.codes === null || (Array.isArray(p.codes) && p.codes.length === p.path.length && p.codes.every((k: any) => Number.isInteger(k))), "path codes recorded per vertex (null: a path without codes)");
+  }
+  const box = golden.cases.find((c: any) => c.id === "SNS-box-000").value.patches[0];
+  assert.deepEqual(box.codes, [1, 2, 2, 2, 2, 79], "first box: MOVETO, LINETOs, CLOSEPOLY");
+  assert.deepEqual(box.path[0].map((x: any) => Buffer.from(x.float64, "hex").readDoubleBE()), [-0.4, 1], "first box corner in data coordinates");
+  const moved = { ...box, path: box.path.map(([x, y]: any) => [number(Buffer.from(x.float64, "hex").readDoubleBE() + 1), y]) };
+  assert.ok(!equal(moved, box), "a box moved by one x unit is a mismatch");
+  assert.ok(!equal({ ...box, codes: [1, 2, 2, 2, 2, 2] }, box), "a close command replaced by a line segment is a mismatch");
   const ids = input.cases.map((c: any) => c.id);
   assert.equal(new Set(ids).size, 100); assert.equal(new Set(input.cases.map((c: any) => c.setup)).size, 100, "duplicate input programs"); assert.deepEqual(golden.cases.map((c: any) => c.id), ids);
   for (const [id, entry] of Object.entries(known.cases) as [string, any][]) {
