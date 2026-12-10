@@ -2546,6 +2546,17 @@ class Panel:
             return list(zip(ticks, labs))
         return [(v, _num(v, step)) for v in ticks]
 
+    def _top_labels_room(self, xt):
+        """the height above the plot area x tick labels drawn above it take (labeltop), as drawn: 0 for none"""
+        o = self.options
+        ts = float(o.get("tick_size", 10.5))
+        xrot = float(o.get("xtick_rotation") or 0) % 360
+        if not o.get("xtick_labels_top") or not xt or not math.isfinite(xrot):
+            return 0
+        t = math.radians(xrot)
+        n = max(len(_strip_tags(s)) for _, s in xt)
+        return 0.7 * ts + 0.6 * ts * n * abs(math.sin(t)) + 1.03 * ts * abs(math.cos(t))
+
     def _margins(self, x, y, w, h):
         """The panel's margins before its plot area is placed, inside the box (x, y, w, h): (top, bottom, guess,
         y ticks, room), room the top margin a y offset text needs (0 for none), which the panels of its row share"""
@@ -2590,9 +2601,10 @@ class Panel:
         if o.get("exact"):
             return 0, (tts + 4 if o.get("title") and o.get("subtitle") else 0), 0, 0
         top, bottom, guess, yt, room = self._margins(x, y, w, h)
-        if o.get("xtick_labels_top") and o.get("axes", True):
+        if o.get("axes", True):
             # (labeltop: the room above the plot its x tick labels take, as a top axis's)
-            top += ts * 1.5
+            top += self._top_labels_room(self.ticks(guess[0], guess[1], guess[4], o.get("xticks"), o.get("xticklabels"), 5)
+                                         if o.get("xtick_labels_top") else [])
         lw = self._left_room(yt, guess[2], guess[3], guess[5])
         left = (lw + (ls + 6 if o.get("ylabel") and not self._ylabel_lost(yt, guess[2], guess[3], guess[5]) else 0)) \
             if o.get("axes", True) else 8
@@ -2963,6 +2975,10 @@ class Panel:
                     _fmt(cx), _fmt(cy), _fmt(ls), rot, _fmt(cx), _fmt(cy), _fill(o.get("label_color")), rich(ylabel, ls)))
         if title:
             ty = P.top - max(8, tts * 0.6 + 4)
+            # (above x tick labels drawn above the plot, as matplotlib's title clears them)
+            room = self._top_labels_room(xt)
+            if room:
+                ty -= room - 0.3 * ts
             out.append('<text x="%s" y="%s" text-anchor="middle" font-size="%s"%s%s>%s</text>' % (
                 _fmt(P.left + pw / 2), _fmt(ty - sub_h), _fmt(tts),
                 ' font-weight="%s"' % _esc(o.get("title_weight", "600")) if o.get("title_weight", "600") != "normal" else "",
@@ -3009,13 +3025,21 @@ class Panel:
             if top_x:
                 # (the x axis above the panel, as a colorbar above its Axes has it: the ticks up, their labels above)
                 tick.append("M%s %sv-4" % (_fmt(p[0]), _fmt(P.top)))
-                if o.get("xtick_labels") is not False:
+                if (o.get("xtick_label2") if o.get("xtick_label2") is not None else o.get("xtick_labels") is not False):
                     labels.append('<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(P.top - ts * 0.6), s))
                 continue
             tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "4" if frame else "3"))
             if o.get("xtick_labels_top") and math.isfinite(xrot):
-                # (labeltop: the label above the panel too, where a top axis's label is, as matplotlib's label2)
-                labels.append('<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(P.top - ts * 0.6), s))
+                # (labeltop: the label above the panel too, as matplotlib's label2: its box from 7 points (0.7 tick
+                # sizes) above the axes, turned as a bottom label is, the turned box's bottom there)
+                if xrot:
+                    t = math.radians(xrot)
+                    H = 0.6 * ts * len(_strip_tags(s)) * abs(math.sin(t)) + 1.03 * ts * abs(math.cos(t))
+                    cy = P.top - 0.7 * ts - H / 2
+                    labels.append('<text x="%s" y="%s" text-anchor="middle" dominant-baseline="central" transform="rotate(%s %s %s)">%s</text>' % (
+                        _fmt(p[0]), _fmt(cy), _fmt(-xrot), _fmt(p[0]), _fmt(cy), s))
+                else:
+                    labels.append('<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(P.top - 0.94 * ts), s))
             if skip_x is not None and abs(v - skip_x) < 1e-12:
                 continue
             # (matplotlib's labelbottom=False: the tick, no label; nor one turned a non-finite angle, drawn nowhere)
@@ -3068,6 +3092,11 @@ class Panel:
                     continue
                 if a == "x":
                     tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "2.3" if frame else "1.7"))
+                    if lab and o.get("xminor_labels_top") and mangle is not None:
+                        # (labeltop for the minor ticks: their labels above the panel too, as matplotlib's label2)
+                        rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(P.top - 0.94 * ts)) if mrot else ""
+                        labels.append('<text x="%s" y="%s" text-anchor="middle"%s>%s</text>' % (
+                            _fmt(p[0]), _fmt(P.top - 0.94 * ts), rot, lab))
                     if lab and o.get("xminor_labels") is not False and mangle is not None:
                         ly = (P.top + P.h if frame else min(max(ax_y, P.top), P.top + P.h)) + ts * 1.43
                         rot = ' transform="rotate(%s %s %s)"' % (_fmt(-mrot), _fmt(p[0]), _fmt(ly - ts * 0.35)) if mrot else ""
@@ -3088,7 +3117,8 @@ class Panel:
         # (matplotlib's offset texts: x at the right end below the tick labels, or above them when the x axis
         # is on top, as a top colorbar's; y above the axis's top)
         offs = getattr(self, "_offset_text", {})
-        if offs.get("x") and o.get("xtick_labels") is not False:
+        if offs.get("x") and (o.get("xtick_labels") is not False or o.get("xtick_labels_top")):
+            # (shown with the labels above only too, below the axis, as matplotlib's)
             oy = P.top - ts * 1.9 if o.get("xaxis_side") == "top" else P.top + P.h + ts * 2.9
             labels.append('<text x="%s" y="%s" text-anchor="end">%s</text>' % (
                 _fmt(P.left + P.w), _fmt(oy), offs["x"]))

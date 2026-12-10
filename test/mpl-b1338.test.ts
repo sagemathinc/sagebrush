@@ -67,3 +67,77 @@ for style in ("->", "<->", "-|>", "-"):
     plt.close(fig)`]);
   assert.equal(out, "-> ['M80 60Q80 60 80 60']\n<-> ['M80 60Q80 60 80 60']\n-|> ['M80 60Q80 60 80 60']\n- ['M80 60Q80 60 80 60']\n");
 });
+
+test("a short arrow (ends 1e-13 apart in data) keeps its head; coincident ends with 'simple' draw nothing to see", () => {
+  // (Matplotlib 3.11.1: the short arrow a shaft and a head; the 'simple' one every vertex at the point)
+  const out = run(["-c", `import matplotlib.pyplot as plt, re
+f = plt.figure(figsize=(4, 3))
+ax = f.add_axes([0, 0, 1, 1])
+ax.annotate("", xy=(.2, .8), xytext=(.2 + 1e-13, .8), arrowprops=dict(arrowstyle="->", shrinkA=0, shrinkB=0))
+print(len(re.findall(r'<path d="M[^"]*"[^>]*stroke-linecap="round"', f._svg(background=False))))
+f = plt.figure(figsize=(4, 3))
+ax = f.add_axes([0, 0, 1, 1])
+ax.annotate("", xy=(.2, .8), xytext=(.2, .8), xycoords="figure fraction", textcoords="data", arrowprops=dict(arrowstyle="simple"))
+print(re.findall(r'<path d="(M[^"]*)"[^>]*fill="#', f._svg(background=False)))`]);
+  assert.equal(out, "2\n['M80 60Q80 60 80 60Z']\n");
+});
+
+test("top-only tick labels: turned by labelrotation, under the title, minor ones too, a top colorbar's, the offset text kept", () => {
+  // (Matplotlib 3.11.1: the label turned 45 degrees; the title clear above the labels; a minor label at (0.5, 1) and
+  // drawn; a top colorbar's labeltop label drawn; '+1e8' drawn)
+  const out = run(["-c", `import matplotlib.pyplot as plt, re
+fig, ax = plt.subplots()
+ax.set_xticks([.5], ["ProbeTick"])
+ax.tick_params(labeltop=True, labelbottom=False, labelrotation=45)
+print(len(re.findall(r'<text[^>]*rotate\\(-45 [^)]*\\)[^>]*>ProbeTick<', fig._svg())))
+fig, ax = plt.subplots()
+ax.set_xticks([.5], ["Wide tick same x"])
+ax.tick_params(labeltop=True, labelbottom=False)
+ax.set_title("Wide title same x")
+s = fig._svg()
+ly = float(re.search(r'<text[^>]*y="([0-9.]+)"[^>]*>Wide tick same x<', s).group(1))
+ty = float(re.search(r'<text[^>]*y="([0-9.]+)"[^>]*>Wide title same x<', s).group(1))
+ts, tts = 10 / 0.72, 12 / 0.72
+print(ty + 0.24 * tts < ly - 0.76 * ts)
+fig, ax = plt.subplots()
+ax.set_xticks([.5], ["ProbeTick"], minor=True)
+ax.tick_params(which="minor", labeltop=True, labelbottom=False)
+print(">ProbeTick<" in fig._svg(), [tuple(float(v) for v in t.get_position()) for t in ax.get_xticklabels(minor=True)])
+fig, ax = plt.subplots()
+cb = fig.colorbar(ax.imshow([[0, 1]]), location="top", ticks=[.5])
+cb.ax.set_xticklabels(["Midpoint"])
+cb.ax.tick_params(labeltop=True, labelbottom=False)
+print(">Midpoint<" in fig._svg())
+fig, ax = plt.subplots()
+ax.set_xlim(1e8, 1e8 + 2)
+ax.set_xticks([1e8, 1e8 + 1, 1e8 + 2])
+ax.tick_params(labeltop=True, labelbottom=False)
+print(">+1e8<" in fig._svg())`]);
+  assert.equal(out, "1\nTrue\nTrue [(0.5, 1.0)]\nTrue\nTrue\n");
+});
+
+test("a 512-color colorbar has a cell per color (a transparent one kept); in_layout=np.False_ is excluded from a tight box", () => {
+  // (Matplotlib 3.11.1: the colorbar's face alphas [0, 1]; the tight SVG as wide as without the text)
+  const out = run(["-c", `import matplotlib.pyplot as plt, numpy as np, base64, zlib, struct, io, re
+from matplotlib.colors import ListedColormap
+fig, ax = plt.subplots()
+cb = fig.colorbar(ax.imshow([[0, 1]], cmap=ListedColormap(["red", "#ff000000"] + ["red"] * 510)))
+png = base64.b64decode(cb.ax._prims[0].href.split(",", 1)[1])
+w, h = struct.unpack(">II", png[16:24])
+i, idat = 8, b""
+while i < len(png):
+    n, k = struct.unpack(">I", png[i:i + 4])[0], png[i + 4:i + 8]
+    idat += png[i + 8:i + 8 + n] if k == b"IDAT" else b""
+    i += 12 + n
+raw = zlib.decompress(idat)
+print(h, sorted(set(raw[r * (4 * w + 1) + 4] for r in range(h))))
+def width(**kw):
+    fig, ax = plt.subplots()
+    if kw:
+        ax.text(2, .5, "ProbeText", **kw)
+    b = io.StringIO()
+    fig.savefig(b, format="svg", bbox_inches="tight")
+    return re.search(r'viewBox="[-0-9.]+ [-0-9.]+ ([0-9.]+)', b.getvalue()).group(1)
+print(width() == width(in_layout=np.bool_(False)))`]);
+  assert.equal(out, "512 [0, 255]\nTrue\n");
+});

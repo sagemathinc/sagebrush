@@ -307,11 +307,13 @@ def _arrow_paths(a, P, ext, rect, string):
     bez = [(X0, Y0), ((X0 + X1) / 2 + a["rad"] * (Y1 - Y0), (Y0 + Y1) / 2 - a["rad"] * (X1 - X0)), (X1, Y1)]
     if not all(math.isfinite(v) for q in bez for v in q):
         return _no_arrow(a)  # (an infinite or NaN point)
-    if abs(X1 - X0) <= 1e-12 * (1 + abs(X0)) and abs(Y1 - Y0) <= 1e-12 * (1 + abs(Y0)) and a["style"] != "simple":
-        # coincident ends (to rounding: the two coordinate systems' transforms
-        # differ in the last bits): matplotlib's path is one zero-length curve,
-        # no head
+    tol = 8 * 2.220446049250313e-16  # (eight units in the last place: two coordinate systems' transforms differ there)
+    if abs(X1 - X0) <= tol * max(1.0, abs(X0)) and abs(Y1 - Y0) <= tol * max(1.0, abs(Y0)):
+        # coincident ends: matplotlib's path is one zero-length curve, no head (a "simple" arrow's, every vertex
+        # at the point, nothing to see)
         line = "M%s %sQ%s %s %s %s" % ((_fmt(X0), _fmt(-Y0)) * 3)
+        if a["style"] == "simple":
+            return '<path d="%sZ"%s stroke-linejoin="round"/>' % (line, _paint_svg(a, True))
         return '<path d="%s"%s stroke-linejoin="round" stroke-linecap="round"/>' % (line, _paint_svg(a, False))
     # clipped at the text's box (the bbox, or the text padded 2 points), then shrunk
     if rect is None and string:
