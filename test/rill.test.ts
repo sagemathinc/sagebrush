@@ -3930,3 +3930,29 @@ print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
 });
+
+test("sprintf's errors quote a conversion without its position and with its asterisk's value (#3852)", () => {
+  // (R 4.5.3, black box: the quoted text drops "n$", writes "*" or "*n$" as its argument's value and keeps the rest)
+  const cases: [string, string][] = [
+    ['sprintf("%1$s %1$d", as.Date(0:1))', "'%d'; use format %s for character objects"],
+    ['sprintf("%1$5d", 1.5)', "'%5d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%1$*2$d", 1.5, 3L)', "'%3d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%*d", 3L, 1.5)', "'%3d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%*d", -3L, 1.5)', "'%-3d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%-*d", -3L, 1.5)', "'%--3d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%5.*d", 2L, 1.5)', "'%5.2d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%*d", 3.7, 1.5)', "'%3d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%1$005d", 1.5)', "'%005d'; use format %f, %e, %g or %a for numeric objects"],
+    ['sprintf("%2$-+05.3f", 3L, "a")', "'%-+05.3f'; use format %s for character objects"],
+    ['sprintf("%1$x", TRUE)', "'%x'; use format %d or %i for logical objects"],
+    ['sprintf("%1$.*2$f", "x", -1L)', "'%.-1f'; use format %s for character objects"],
+    ['sprintf(c("%2$s", "%2$*1$d"), c(3L, 4L), "a")', "'%4d'; use format %s for character objects"],
+    ['sprintf(c("%2$s", "%2$.*1$d"), c(3L, -4L), "a")', "'%.-4d'; use format %s for character objects"],
+  ];
+  const src = cases
+    .map(([c]) => `cat(tryCatch(${c}, error = function(e) conditionMessage(e)), "\\n", sep = "")`)
+    .join("\n");
+  const result = rill(src, ROOT);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.split("\n").slice(0, -1), cases.map(([, m]) => "invalid format " + m));
+});
