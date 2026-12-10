@@ -1505,6 +1505,26 @@ class BCHCode(AbstractLinearCode):
         immutable
         sage: C.encode(vector(GF(2), [1]))
         (1, 1, 1)
+
+    The supplied primitive root is used as given, in every field. Known
+    difference from Sage, by ruling (correctness over bug-compatibility,
+    #9431): Sage's default fields of odd characteristic and degree 2 below
+    2^16 elements (its Givaro backend) use the root's conjugate instead, so
+    over GF(9) Sage gives x + b + 2 where its PARI fields, GF(9, impl='pari_ffelt'),
+    and every larger field give x + 2*b, the generator here::
+
+        sage: F = GF(9, 'b'); codes.BCHCode(F, 8, 2, primitive_root=F.gen()).generator_polynomial()
+        x + 2*b
+
+    Sage conjugates the root in the same way, with either backend, over a
+    field whose modulus is not primitive: with a^2 = -1 and the root a, its
+    generator is x + a (the root -a); here it is x - a::
+
+        sage: K = GF(9, 'a', modulus=PolynomialRing(GF(3), 't')([1, 0, 1]))
+        sage: codes.BCHCode(K, 4, 2, primitive_root=K.gen()).generator_polynomial()
+        x + 2*a
+        sage: codes.BCHCode(F, 8, 2) == codes.BCHCode(F, 8, 2, primitive_root=F.gen())
+        True
     """
 
     _registered_encoders = {"Vector": LinearCodeGeneratorMatrixEncoder, "Systematic": LinearCodeSystematicEncoder}
@@ -1540,13 +1560,6 @@ class BCHCode(AbstractLinearCode):
         self._given_root = root
         self._offset, self._jump_size = offset, jump
         self._grs = None
-        if primitive_root is not None and K.degree() == 2 and int(K.characteristic()) != 2:
-            # (Sage's generator polynomial over an explicit root in a quadratic extension of an odd prime
-            # field is the Frobenius conjugate's, root^p: observed in Sage over GF(9), GF(25), GF(49) and
-            # GF(121), with every other field (GF(4), GF(8), GF(16), GF(27), GF(81), GF(343)) the root's own;
-            # audit B1350 item 1, B1337 item 1)
-            root = root ** int(K.characteristic())
-
         # The Frobenius closure gives all conjugate roots over F. The product
         # of their distinct linear factors is the monic generator polynomial.
         _admit_vector(K, n + 1)
