@@ -69,6 +69,13 @@ test("a figure legend's second remove() raises ValueError, as matplotlib's fig.l
     "l2 = fig.legend(); fig.legends.remove(l2); rm(l2); print(len(fig.legends))",
     "fl = plt.figlegend(); rm(fl); rm(fl)",
     "al = ax.legend(); rm(al); rm(al); print(ax.get_legend())",
+    // (a labels iterator that clears the figure: the legend goes in the new fig.legends, and remove() takes it from
+    // there, as matplotlib's (Codex on #8568))
+    "fig, ax = plt.subplots(); line, = ax.plot([0, 1], label='a')",
+    "def labels():",
+    "    fig.clear()",
+    "    yield 'a'",
+    "it = fig.legend([line], labels()); print(fig.legends == [it]); rm(it); print(fig.legends, fig._svg().count('class=\"sb-legend\"'))",
   ].join("\n"));
-  assert.equal(out, "ok\nValueError list.remove(x): x not in list\nTrue\nValueError list.remove(x): x not in list\n1\nok\nValueError list.remove(x): x not in list\nok\nok\nNone\n");
+  assert.equal(out, "ok\nValueError list.remove(x): x not in list\nTrue\nValueError list.remove(x): x not in list\n1\nok\nValueError list.remove(x): x not in list\nok\nok\nNone\nTrue\nok\n[] 0\n");
 });
