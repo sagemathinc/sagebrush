@@ -40,9 +40,9 @@ class StringDtype(object):
     """pandas' StringDtype, its default str dtype: storage 'python', missing
     values NaN (there is no pyarrow here)."""
 
-    __slots__ = ()
+    # (_storage: the storage given, kept as pandas keeps it, a str subclass's (np.str_) too; None gives 'python')
+    __slots__ = ("_storage",)
     name = "str"
-    storage = "python"
     kind = "O"
 
     def __new__(cls, storage=None, na_value=_NA_DEFAULT):
@@ -56,14 +56,18 @@ class StringDtype(object):
                                       "subset (there is no pyarrow here)")
         if storage not in (None, "python"):
             raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
-        if na_value is _NA_DEFAULT:
-            return object.__new__(cls)
-        if not (isinstance(na_value, float) and na_value != na_value):
+        if na_value is not _NA_DEFAULT and not (isinstance(na_value, float) and na_value != na_value):
             raise ValueError("'na_value' must be np.nan or pd.NA, got %r" % (na_value,))
-        return object.__new__(cls)
+        self = object.__new__(cls)
+        self._storage = "python" if storage is None else storage
+        return self
 
     def __getnewargs__(self):
-        return ("python", float("nan"))
+        return (self._storage, float("nan"))
+
+    @property
+    def storage(self):
+        return self._storage
 
     @property
     def na_value(self):
@@ -89,7 +93,9 @@ class StringDtype(object):
         # or a subclass's with its attributes, as any object: a new one of its class)
         if self is STR:
             return (_string_dtype, ())
-        return object.__reduce_ex__(self, protocol)
+        # (protocols 0 and 1 as 2: through __new__, with the storage; copyreg's for them would make the instance
+        # without it, and refuses a class with __slots__ and no __getstate__)
+        return object.__reduce_ex__(self, max(protocol, 2))
 
 
 STR = StringDtype(na_value=float("nan"))

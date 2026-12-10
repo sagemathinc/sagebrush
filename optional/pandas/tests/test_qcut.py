@@ -1,6 +1,8 @@
 # pd.qcut: quantile bins (int q and lists of quantiles), the Interval categories and their printing, labels (None,
 # a list, False), retbins, precision, duplicates, missing values, the input containers (list, tuple, range, array,
 # Series, Index) and pandas' errors; Interval, IntervalIndex and IntervalDtype as qcut makes them.
+import copy
+
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -185,6 +187,21 @@ case("str-dtype-constructor", lambda: (pd.StringDtype(na_value=np.nan) == pd.Ser
                                        pd.StringDtype("python", np.nan) == "str", type(pd.Series(["x"]).dtype) is pd.StringDtype))
 case("str-dtype-bad-storage", lambda: pd.StringDtype("disk", np.nan))
 case("str-dtype-bad-na", lambda: pd.StringDtype(na_value=0))
+# (the storage given is kept, a str subclass's too, through equality, hash, repr, pickling and copying: #4855)
+
+
+def storage(d):
+    return type(d.storage).__name__, repr(d.storage)
+
+
+np_str = pd.StringDtype(np.str_("python"), np.nan)
+case("str-dtype-np-str-storage", lambda: (storage(np_str), np_str == pd.StringDtype("python", np.nan), np_str == "str",
+                                          hash(np_str) == hash(pd.StringDtype("python", np.nan)), repr(np_str), str(np_str)))
+case("str-dtype-storage-default", lambda: (storage(pd.StringDtype(None, np.nan)), storage(pd.StringDtype("python", np.nan)),
+                                           storage(pd.Series(["x"]).dtype)))
+case("str-dtype-np-str-storage-pickle", lambda: [storage(pickle.loads(pickle.dumps(np_str, p))) for p in (0, 1, 2, 5)])
+case("str-dtype-np-str-storage-copy", lambda: (storage(copy.copy(np_str)), storage(copy.deepcopy(np_str))))
+case("str-dtype-np-str-bad-storage", lambda: pd.StringDtype(np.str_("disk"), np.nan))
 # (the dtype's class called with no arguments, and a subclass of it with an ABC mixin: usable as a Series' dtype)
 case("str-dtype-no-args", lambda: (lambda T: (pd.Series(["x"], dtype=T()).tolist(),
                                               isinstance(type("Mixed", (T, __import__("abc").ABC), {})(), T)))(
