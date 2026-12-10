@@ -56,3 +56,49 @@ print(all(same), len({placed(s, True) for s in range(60)}) > 5)
 `);
   assert.equal(out, "True True\n");
 });
+
+// (Codex round 1 on #8077: a line whose x and y lists differ in length pairs them as zip() does, as the scalar loop;
+// coordinates whose products overflow give inf and nan as Python's floats, never a warning or a FloatingPointError;
+// many short lines are converted once)
+test("'best' as arrays: unequal x and y lengths, overflowing coordinates, many short lines, as the scalar loop", () => {
+  const out = py(`
+import re, warnings
+import numpy as np
+import matplotlib.pyplot as plt
+import _graphics
+def loc(fig):
+    return re.search(r'class="sb-legend"><rect x="([^"]+)" y="([^"]+)"', fig._repr_svg_()).groups()
+def both(make):
+    r = []
+    for big in (0, 10**12):
+        _graphics._BEST_VECTOR = big
+        fig = make()
+        r.append(loc(fig))
+        plt.close(fig)
+    return r[0] == r[1], r[0]
+def unequal():
+    fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    line, = ax.plot([], [], label="a")
+    line.set_data([.45] + ([-.5, 1.5] * 494)[:987], [.96])
+    ax.scatter([.04, .5, .96] * 4, [.04] * 6 + [.5] * 6)
+    ax.legend(loc="best")
+    return fig
+def overflow():
+    fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    pts = [(.4, .4)] * 998 + [(1e160, -1e160), (-1e160, 1e160)]
+    ax.plot([p[0] for p in pts], [p[1] for p in pts], label="a")
+    ax.legend(loc="best")
+    return fig
+def short():
+    fig, ax = plt.subplots(); ax.set_xlim(0, 1); ax.set_ylim(0, 1)
+    ax.hlines([.1 + i / 20000 for i in range(2000)], .1, .2, label="a")
+    ax.legend(loc="best")
+    return fig
+print(both(unequal))
+with np.errstate(over="raise", invalid="raise"), warnings.catch_warnings():
+    warnings.simplefilter("error")
+    print(both(overflow))
+print(both(short)[0])
+`);
+  assert.equal(out, "(True, ('566.88', '20'))\n(True, ('566.88', '20'))\nTrue\n");
+});

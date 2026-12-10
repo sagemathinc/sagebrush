@@ -223,6 +223,14 @@ def _finite(v):
 _BEST_VECTOR = 1000
 
 
+def _quiet(np, f):
+    """f under np.errstate(all="ignore"): its float overflow and invalid values as Python's floats have them"""
+    def g(*a):
+        with np.errstate(all="ignore"):
+            return f(*a)
+    return g
+
+
 def _map_arrays(np, P, xs, ys):
     """P.map(x, y, clamp=False) of each point as arrays (px, py, ok): ok where both coordinates map (not None, and
     above 0 on a log axis), with P.map's operations in its order, so the same floats"""
@@ -3103,7 +3111,10 @@ class Panel:
                 import numpy as np
             except ImportError:
                 np = None
-        vx, vy, sa, sb = [], [], [], []
+        # (every line's and point set's points in one list, mapped and converted once: a plot of many short lines
+        # converts once, not per line; nxt marks a point whose next is the same line's)
+        allx, ally, nxt = [], [], []
+        vx, sa = [], False
         for p in self.primitives:
             if p.options.get("hidden"):
                 continue
@@ -3133,13 +3144,11 @@ class Panel:
                 boxes.append((x0, y0, x1, y1))
                 continue
             if isinstance(p, (Line, Points)) and np is not None:
-                px, py, ok = _map_arrays(np, P, p.xs, p.ys)
-                vx.append(px[ok])
-                vy.append(py[ok])
-                if isinstance(p, Line) and len(px) > 1:
-                    both = ok[:-1] & ok[1:]
-                    sa.append((px[:-1][both], py[:-1][both]))
-                    sb.append((px[1:][both], py[1:][both]))
+                # (the points zip(xs, ys) pairs, as the scalar loop's: the shorter list's length)
+                n = min(len(p.xs), len(p.ys))
+                allx += p.xs[:n]
+                ally += p.ys[:n]
+                nxt += [True] * (n - 1) + [False] if isinstance(p, Line) and n else [False] * n
             elif isinstance(p, (Line, Points)):
                 pts = [P.map(x, y, clamp=False) for x, y in zip(p.xs, p.ys)]
                 verts += [q for q in pts if q is not None]
@@ -3197,11 +3206,14 @@ class Panel:
                 return 0 <= t <= 1 and 0 <= u <= 1
             corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
             return any(cut(a, b, corners[i], corners[(i + 1) % 4]) for i in range(4))
-        if vx:
-            vx, vy = np.concatenate(vx), np.concatenate(vy)
-        if sa:
-            ax_, ay_ = np.concatenate([a[0] for a in sa]), np.concatenate([a[1] for a in sa])
-            bx_, by_ = np.concatenate([b[0] for b in sb]), np.concatenate([b[1] for b in sb])
+        if allx:
+            # (overflow and invalid values as Python's floats have them, inf and nan, never a warning or an error)
+            with np.errstate(all="ignore"):
+                px, py, ok = _map_arrays(np, P, allx, ally)
+            vx, vy = px[ok], py[ok]
+            both = ok[:-1] & ok[1:] & np.array(nxt[:-1], dtype=bool)
+            sa = bool(both.any())
+            ax_, ay_, bx_, by_ = px[:-1][both], py[:-1][both], px[1:][both], py[1:][both]
 
         def crosses_count(x0, y0, x1, y1):
             # (crosses() of each segment, as arrays: an end inside, or crossing a side; a side parallel to it never)
@@ -3216,6 +3228,8 @@ class Panel:
                 u = ((rx - ax_) * (by_ - ay_) - (ry - ay_) * (bx_ - ax_)) / dd
                 hit = hit | nz & (0 <= t) & (t <= 1) & (0 <= u) & (u <= 1)
             return int(np.count_nonzero(hit))
+        if sa:
+            crosses_count = _quiet(np, crosses_count)
         best, best_bad = "upper right", None
         for loc in LEGEND_LOCS[1:]:
             x0, y0 = place(loc)
