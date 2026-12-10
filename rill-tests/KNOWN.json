@@ -665,11 +665,6 @@
    "reason": "format() of I(d) is R's format.AsIs, which formats element by element with toString (R 4.5.3 gives the full dates and ignores format =); refused until that method is fitted (B)",
    "sha256": "080521ffe50102f16e9a1462642bdc50bb6f1a2c9cdf4667016c66e2b46ab15c"
   },
-  "rill-tests/dates/test_1.R#date-factor-arith-refused": {
-   "class": "not-implemented",
-   "reason": "R finds both -.Date and Ops.factor, warns of incompatible methods and does the internal arithmetic keeping both operands' attributes; refused until that is fitted (B)",
-   "sha256": "4a2cedf0893adb814eea46b47704ea617a005f155b9d73ed62da81103f079947"
-  },
   "rill-tests/dates/test_1.R#pretty-date-refused": {
    "class": "not-implemented",
    "reason": "pretty() of a Date is R's pretty.Date, calendar breaks returned as Dates; refused until fitted rather than answered in days (B)",

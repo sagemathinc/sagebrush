@@ -609,6 +609,8 @@ def arithmetic(sess, call, args):
     op = call.fn.name
     name = op + ".Date"
     x = args[0][1]
+    if len(args) == 2 and any(has_class(v, "factor") for _, v in args):
+        return _with_factor(sess, call, op, x, args[1][1])
     if op not in ("+", "-"):
         # (Ops.Date's error, R 4.5.3: as.Date(0) * 2 is "* not defined for "Date" objects")
         raise _method(call, "Ops.Date", '%s%s not defined for "Date" objects' % ("unary " if len(args) == 1 else "", op))
@@ -624,10 +626,6 @@ def arithmetic(sess, call, args):
         raise _method(call, name, 'binary %s is not defined for "Date" objects' % op)
     if op == "-" and not _is_date(x):
         raise _method(call, name, 'can only subtract from "Date" objects')
-    if any(has_class(v, "factor") for v in (x, y)):
-        # (R 4.5.3 finds both -.Date and Ops.factor, warns of incompatible methods and does the internal arithmetic,
-        # keeping both operands' attributes: as.Date(0) - factor("a") is "1969-12-31"; refused until that is fitted)
-        raise NotSupported("Date arithmetic with a factor")
     if op == "-" and not _is_date(y) and isinstance(y, RVector) and y.attrs and "class" in y.attrs:
         # (-.Date subtracts only plain numbers: a table or I(1) is its error, R 4.5.3)
         raise _method(call, name, 'can only subtract numbers from "Date" objects')
@@ -647,6 +645,26 @@ def arithmetic(sess, call, args):
             err.call = Lang(sym(".Date"), [(None, inner)])
         raise _framed(err, name, ".Date")
     return _date(_recycled_names(out, x, y))
+
+
+def _with_factor(sess, call, op, x, y):
+    """A Date and a factor, on either side: R 4.5.3 finds two methods, the Date's (+.Date, -.Date, else Ops.Date)
+    and Ops.factor (Ops.ordered), warns that they are incompatible and does the internal arithmetic on the days and
+    the codes, with arithmetic's attributes: as.Date(0) - factor("a") is the Date "1969-12-31" (keeping the
+    levels), while as.Date(5) - factor(c("a", "b")) and factor("a") - as.Date(0) are factors with double codes,
+    malformed when printed."""
+    from .base import _factor_kind, _incompatible_ops
+    kinds = [_factor_kind(v) for v in (x, y)]
+    dates = [_is_date(v) for v in (x, y)]
+    if sorted(k is None for k in kinds) != [False, True] or dates != [k is None for k in kinds]:
+        raise NotSupported("Date arithmetic with a factor")
+    if not x.data or not y.data:
+        # (R 4.5.3's attributes with an empty operand can depend on whether an operand is a temporary, as for two
+        # factors; not fitted)
+        raise NotSupported("Date arithmetic with a factor and an empty operand")
+    date = op + ".Date" if op in ("+", "-") else "Ops.Date"
+    methods = [date if k is None else "Ops." + k for k in kinds]
+    return _incompatible_ops(sess, call, op, methods, x, y)
 
 
 def _recycled_names(out, x, y):
