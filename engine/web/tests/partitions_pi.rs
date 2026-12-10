@@ -78,16 +78,14 @@ fn partitions_keeps_reuses_and_charges_its_pi() {
     total(1 << 40);
     let r0 = resident_bytes();
     let c0 = hrr::pi_computations();
-    // the first call computes pi and keeps it: one resident, charged at least
-    // what stays allocated (the reply is dropped before the count)
+    // the first call computes pi and keeps it: one resident, at least pi's bytes
     let n1 = 1_000_000_000u64;
-    let (ok, r, _, left1) = p(n1);
+    let (ok, r, _, left) = p(n1);
     assert!(ok, "{r}");
-    let left = left1;
     assert!(hrr::pi_computations() > c0);
     let held = resident_bytes() - r0;
     assert!(held >= hrr::pi_precision(n1).unwrap() / 8, "the resident is below pi's bits: {held}");
-    assert!(left > 0 && held >= left as u64, "the resident ({held}) is below what the call left allocated ({left})");
+    assert!(left > 0);
     // a smaller n reuses it: no pi computed, the resident and live bytes unchanged,
     // and its own peak within its own reservation (the cached pi is not copied whole)
     for n in [100u64, 400, 10_000, 1_000_000] {
@@ -99,14 +97,14 @@ fn partitions_keeps_reuses_and_charges_its_pi() {
         assert_eq!(left, 0, "n={n}: left {left} bytes");
         assert!(grew as u64 <= hrr::peak_bytes(n).unwrap(), "n={n}: grew {grew} > its reservation");
     }
-    // a larger n replaces it: one resident, the new pi's
+    // a larger n replaces it: one resident, the new pi's, which grows by at
+    // least what the call left allocated (its pi less the old one: the first
+    // call's own count also holds the process's one-time setup)
     let n2 = 3_000_000_000u64;
     let (ok, r, _, left2) = p(n2);
     assert!(ok, "{r}");
     let held2 = resident_bytes() - r0;
-    // (what this thread holds now is what the two calls left: the new pi)
-    let kept = left1 + left2;
-    assert!(held2 > held && held2 >= kept as u64, "one resident, the larger pi's: {held2} (was {held}; the thread holds {kept})");
+    assert!(left2 > 0 && held2 >= held + left2 as u64, "the resident grew {} bytes, the call left {left2}", held2 - held);
     // a small cached pi never blocks a call: find the least total that admits
     // p(400) on a fresh thread (no pi kept), then on another fresh thread p(100)
     // (which keeps its small pi) and p(400) under that same total
