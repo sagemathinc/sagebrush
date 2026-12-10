@@ -1,6 +1,8 @@
 # .loc as pandas 3.1: a new row label (setting with enlargement) casts each column as pandas does, with its
 # Pandas4Warning where the column's dtype can't hold the value (a frame's bool column with an int becomes int64, a
-# Series' object; an empty column keeps its dtype where it holds the value, a smaller integer where the value fits); a
+# Series' object; an empty column keeps its dtype where it holds the value, a smaller integer where the value fits, a
+# float32 NaN or a smaller numpy integer by pandas' own rules); a new row with a column key, ":" too, is a row of
+# missing values whose cells are then set as setting does (pandas' TypeError for True into a number column); a
 # NaN slice bound absent from a monotonic numeric index sorts after every number (so it selects nothing from an
 # increasing index, and setting through it changes nothing), an object or str index refuses a number it lacks, and []
 # on an integer index refuses a float bound; a number looks up the interval that holds it in qcut's IntervalIndex.
@@ -191,3 +193,66 @@ for dt in ("int8", "uint8", "int16", "uint16", "int32", "uint32"):
         case("small-series-%s %r" % (dt, v), lambda dt=dt, v=v: recorded(lambda: se_empty(S([1]).astype(dt), v)))
         case("small-frame-%s %r" % (dt, v), lambda dt=dt, v=v: recorded(lambda: fr_empty(D({"x": S([1]).astype(dt)}), [v])))
 case("small-frame-two", lambda: recorded(lambda: fr_empty(D({"x": S([1]).astype("int8"), "y": [2]}), [None, 3])))
+
+# --- an empty column's first value as a numpy float32 NaN or a smaller numpy integer ---------------------------------
+F32N = np.float32("nan")
+numpy_values = [F32N, np.float64("nan"), np.int8(1), np.int8(-1), np.uint8(1), np.uint8(200), np.int16(1), np.int16(300),
+                np.uint16(300), np.int32(1), np.int32(70000), np.uint32(1), np.uint32(70000), np.uint64(1)]
+for dt in ("float32", "float64", "int64", "bool", "str", "object", "int8", "uint8", "int16", "uint16", "int32", "uint32"):
+    def empty(dt=dt):
+        return S([], dtype="int64").astype(dt) if dt.startswith(("int", "uint")) and dt != "int64" else S([], dtype=dt)
+    for v in numpy_values:
+        if isinstance(v, np.uint64) and not dt.startswith(("int", "uint")):
+            continue
+        case("empty-numpy-series-%s %r" % (dt, v), lambda empty=empty, v=v: recorded(lambda: se_empty(empty(), v)))
+        case("empty-numpy-frame-%s %r" % (dt, v), lambda empty=empty, v=v: recorded(lambda: fr_empty(D({"x": empty()}), [v])))
+for v in (F32N, np.int8(1), np.uint8(200), np.int32(1)):
+    case("empty-numpy-series-datetime %r" % v, lambda v=v: recorded(lambda: se_empty(S(pd.to_datetime(["2020-01-01"])).iloc[:0], v)))
+    case("empty-numpy-frame-datetime %r" % v, lambda v=v: recorded(lambda: fr_empty(D({"t": pd.to_datetime(["2020-01-01"])}).iloc[:0], [v])))
+case("empty-f32nan-witness", lambda: recorded(lambda: se_empty(S([], dtype=object), np.float32(float("nan")))))
+case("empty-f32nan-frame-int64-witness", lambda: recorded(lambda: fr_empty(D({"x": S([], dtype="int64")}), [np.float32(float("nan"))])))
+case("empty-int8-witness", lambda: recorded(lambda: se_empty(S([], dtype="int64"), np.int8(1))))
+
+
+# --- a new row with a column key (":" too): a row of missing values first, then the cells set as setting does --------
+def fz(data, key, value):
+    d = D(data)
+    try:
+        d.loc[key] = value
+    except Exception as e:
+        return ("raised", type(e).__name__, str(e), frame(d))
+    return frame(d)
+
+
+ALL = ("z", slice(None))
+zframes = {"i": {"a": [1, 2]}, "f": {"b": [1.5, 2.5]}, "ab": {"a": [1, 2], "b": [1.5, 2.5]}, "ba": {"b": [1.5, 2.5], "a": [1, 2]},
+           "ff": {"a": [1.5, 2.5], "b": [3.5, 4.5]}, "f32": {"f": np.array([1.5], dtype="float32")}, "bool": {"c": [True, False]},
+           "s": {"s": ["x", "y"]}, "o": {"o": [1, "a"]}, "i8": {"a": S([1, 2]).astype("int8")}, "u8": {"a": S([1, 2]).astype("uint8")},
+           "ib": {"a": [1, 2], "c": [True, False]}, "bi": {"c": [True, False], "a": [1, 2]}, "t": {"t": pd.to_datetime(["2020-01-01"])}}
+zvalues = [True, np.True_, False, "q", 5, 2.5, 1.0, None, N, pd.NaT, 300, -1, 2 ** 63, np.int8(3)]
+for name, data in zframes.items():
+    for v in zvalues:
+        if name in ("bool", "ib", "bi", "o") and isinstance(v, np.generic):
+            continue
+        case("cells-%s %r" % (name, v), lambda data=data, v=v: recorded(lambda: fz(data, ALL, v)))
+case("cells-ts", lambda: recorded(lambda: fz(zframes["t"], ALL, pd.Timestamp("2021-01-01"))))
+case("cells-ts-float", lambda: recorded(lambda: fz(zframes["f"], ALL, pd.Timestamp("2021-01-01"))))
+for name, row in [("ab", [True, 1.5]), ("ab", [1, "q"]), ("ab", [1.5, 2]), ("ab", [None, None]), ("ab", (3, 4.5)),
+                  ("ab", np.array([1, 2])), ("ab", np.array([1.5, 2])), ("ab", [1]), ("ab", [1, 2, 3]), ("ab", {"a": 3, "b": 4.5}),
+                  ("ab", {"a": 3}), ("ib", [3, False]), ("ib", [3, 1]), ("ib", [3.5, True]), ("bi", [1, 2]), ("bi", ["q", True]),
+                  ("i", [3]), ("bool", [1]), ("s", [1])]:
+    case("cells-row-%s %r" % (name, row), lambda name=name, row=row: recorded(lambda: fz(zframes[name], ALL, row)))
+case("cells-row-series", lambda: recorded(lambda: fz(zframes["ab"], ALL, S({"b": 7.5, "a": 3}))))
+case("cells-row-series-partial", lambda: recorded(lambda: fz(zframes["ab"], ALL, S({"a": 3}))))
+for name, key, v in [("ab", ("z", "a"), 5), ("ab", ("z", "a"), 2.5), ("ab", ("z", "a"), True), ("ab", ("z", "b"), 2.5),
+                     ("ab", ("z", ["a"]), 5), ("ab", ("z", ["b", "a"]), [1.5, 3]), ("ab", ("z", ["a", "b"]), 5), ("ab", ("z", "a"), None),
+                     ("ib", ("z", "a"), 5), ("ib", ("z", "c"), True), ("bool", ("z", "c"), True), ("i", ("z", "a"), 5),
+                     ("i8", ("z", "a"), 300), ("s", ("z", "s"), "q"), ("ab", ("z", slice("a", "a")), 5),
+                     ("ab", ("z", slice("b", None)), 2.5), ("ab", ("z", [True, False]), 5)]:
+    case("cells-cols-%s %r %r" % (name, key, v), lambda name=name, key=key, v=v: recorded(lambda: fz(zframes[name], key, v)))
+for dt in ("int64", "float64", "bool", "object", "str", "float32", "int8"):
+    for v in (1, 2.5, True, None, "q"):
+        case("cells-empty-%s %r" % (dt, v), lambda dt=dt, v=v: recorded(lambda: fz({"x": S([], dtype="int64").astype(dt) if dt == "int8" else S([], dtype=dt)}, ALL, v)))
+case("cells-witness", lambda: fz({"a": [1, 2], "b": [1.5, 2.5]}, ALL, True))
+case("cells-witness-q", lambda: fz({"a": [1.5, 2.5]}, ALL, "q"))
+case("cells-row-key-control", lambda: recorded(lambda: fz({"a": [1, 2], "b": [1.5, 2.5]}, "z", True)))

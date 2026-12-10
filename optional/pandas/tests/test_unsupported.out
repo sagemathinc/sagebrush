@@ -338,8 +338,8 @@
 !! NotImplementedError: pandas.Series comparison with a Categorical is not in Sagebrush's pandas 0.x subset
 == category.enlarge
 !! NotImplementedError: pandas: setting with enlargement into a category column is not in Sagebrush's pandas 0.x subset
-== cast.enlarge-empty-numpy-int8
-!! NotImplementedError: pandas: setting a numpy int8 scalar with enlargement into an empty column is not in Sagebrush's pandas 0.x subset
+== cast.enlarge-empty-numpy-uint64
+!! NotImplementedError: pandas: setting a numpy uint64 scalar with enlargement into an empty float64 column is not in Sagebrush's pandas 0.x subset
 == cast.enlarge-empty-nat
 !! NotImplementedError: pandas: setting NaT with enlargement into an empty column is not in Sagebrush's pandas 0.x subset
 == get_dummies.sparse

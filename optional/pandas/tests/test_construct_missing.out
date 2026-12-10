@@ -290,3 +290,633 @@ nan
 [('0', 'float64', [1.0]), [0]]
 == series-set-control
 !! TypeError: 'set' type is unordered
+== rows-int8 127
+('int8', [127])
+== rows-two-int8 127
+('int8', [127])
+== records-int8 127
+('int8', [127])
+== rows-int8 128
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-two-int8 128
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== records-int8 128
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-int8 -1
+('int8', [-1])
+== rows-two-int8 -1
+('int8', [-1])
+== records-int8 -1
+('int8', [-1])
+== rows-int8 -129
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-two-int8 -129
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== records-int8 -129
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-int8 255
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-two-int8 255
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== records-int8 255
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-int8 256
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-two-int8 256
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== records-int8 256
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-int8 65535
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-two-int8 65535
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== records-int8 65535
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-int8 65536
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-two-int8 65536
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== records-int8 65536
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-int8 2147483648
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-two-int8 2147483648
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== records-int8 2147483648
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-int8 4294967296
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-two-int8 4294967296
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== records-int8 4294967296
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-int8 1.0
+('int8', [1])
+== rows-two-int8 1.0
+('int8', [1])
+== records-int8 1.0
+('int8', [1])
+== rows-int8 128.0
+!! ValueError: Trying to coerce float values to integers
+== rows-two-int8 128.0
+!! ValueError: Trying to coerce float values to integers
+== records-int8 128.0
+!! ValueError: Trying to coerce float values to integers
+== rows-int8 -1.0
+('int8', [-1])
+== rows-two-int8 -1.0
+('int8', [-1])
+== records-int8 -1.0
+('int8', [-1])
+== rows-int8 300.0
+!! ValueError: Trying to coerce float values to integers
+== rows-two-int8 300.0
+!! ValueError: Trying to coerce float values to integers
+== records-int8 300.0
+!! ValueError: Trying to coerce float values to integers
+== rows-int8 -1.5
+!! ValueError: Trying to coerce float values to integers
+== rows-two-int8 -1.5
+!! ValueError: Trying to coerce float values to integers
+== records-int8 -1.5
+!! ValueError: Trying to coerce float values to integers
+== rows-int8 True
+('int8', [1])
+== rows-two-int8 True
+('int8', [1])
+== records-int8 True
+('int8', [1])
+== rows-int8 mixed
+!! ValueError: Trying to coerce float values to integers
+== rows-int8 nan-negative
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== rows-int8 -inf
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== rows-int8 int16-300
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-uint8 127
+('uint8', [127])
+== rows-two-uint8 127
+('uint8', [127])
+== records-uint8 127
+('uint8', [127])
+== rows-uint8 128
+('uint8', [128])
+== rows-two-uint8 128
+('uint8', [128])
+== records-uint8 128
+('uint8', [128])
+== rows-uint8 -1
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint8 -1
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint8 -1
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint8 -129
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint8 -129
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint8 -129
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint8 255
+('uint8', [255])
+== rows-two-uint8 255
+('uint8', [255])
+== records-uint8 255
+('uint8', [255])
+== rows-uint8 256
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-two-uint8 256
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== records-uint8 256
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-uint8 65535
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-two-uint8 65535
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== records-uint8 65535
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-uint8 65536
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-two-uint8 65536
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== records-uint8 65536
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-uint8 2147483648
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-two-uint8 2147483648
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== records-uint8 2147483648
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-uint8 4294967296
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-two-uint8 4294967296
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== records-uint8 4294967296
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-uint8 1.0
+('uint8', [1])
+== rows-two-uint8 1.0
+('uint8', [1])
+== records-uint8 1.0
+('uint8', [1])
+== rows-uint8 128.0
+('uint8', [128])
+== rows-two-uint8 128.0
+('uint8', [128])
+== records-uint8 128.0
+('uint8', [128])
+== rows-uint8 -1.0
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint8 -1.0
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint8 -1.0
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint8 300.0
+!! ValueError: Trying to coerce float values to integers
+== rows-two-uint8 300.0
+!! ValueError: Trying to coerce float values to integers
+== records-uint8 300.0
+!! ValueError: Trying to coerce float values to integers
+== rows-uint8 -1.5
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint8 -1.5
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint8 -1.5
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint8 True
+('uint8', [1])
+== rows-two-uint8 True
+('uint8', [1])
+== records-uint8 True
+('uint8', [1])
+== rows-uint8 mixed
+!! ValueError: Trying to coerce float values to integers
+== rows-uint8 nan-negative
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint8 -inf
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint8 int16-300
+!! ValueError: Values are too large to be losslessly converted to uint8. To cast anyway, use pd.Series(values).astype(uint8)
+== rows-int16 127
+('int16', [127])
+== rows-two-int16 127
+('int16', [127])
+== records-int16 127
+('int16', [127])
+== rows-int16 128
+('int16', [128])
+== rows-two-int16 128
+('int16', [128])
+== records-int16 128
+('int16', [128])
+== rows-int16 -1
+('int16', [-1])
+== rows-two-int16 -1
+('int16', [-1])
+== records-int16 -1
+('int16', [-1])
+== rows-int16 -129
+('int16', [-129])
+== rows-two-int16 -129
+('int16', [-129])
+== records-int16 -129
+('int16', [-129])
+== rows-int16 255
+('int16', [255])
+== rows-two-int16 255
+('int16', [255])
+== records-int16 255
+('int16', [255])
+== rows-int16 256
+('int16', [256])
+== rows-two-int16 256
+('int16', [256])
+== records-int16 256
+('int16', [256])
+== rows-int16 65535
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== rows-two-int16 65535
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== records-int16 65535
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== rows-int16 65536
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== rows-two-int16 65536
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== records-int16 65536
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== rows-int16 2147483648
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== rows-two-int16 2147483648
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== records-int16 2147483648
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== rows-int16 4294967296
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== rows-two-int16 4294967296
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== records-int16 4294967296
+!! ValueError: Values are too large to be losslessly converted to int16. To cast anyway, use pd.Series(values).astype(int16)
+== rows-int16 1.0
+('int16', [1])
+== rows-two-int16 1.0
+('int16', [1])
+== records-int16 1.0
+('int16', [1])
+== rows-int16 128.0
+('int16', [128])
+== rows-two-int16 128.0
+('int16', [128])
+== records-int16 128.0
+('int16', [128])
+== rows-int16 -1.0
+('int16', [-1])
+== rows-two-int16 -1.0
+('int16', [-1])
+== records-int16 -1.0
+('int16', [-1])
+== rows-int16 300.0
+('int16', [300])
+== rows-two-int16 300.0
+('int16', [300])
+== records-int16 300.0
+('int16', [300])
+== rows-int16 -1.5
+!! ValueError: Trying to coerce float values to integers
+== rows-two-int16 -1.5
+!! ValueError: Trying to coerce float values to integers
+== records-int16 -1.5
+!! ValueError: Trying to coerce float values to integers
+== rows-int16 True
+('int16', [1])
+== rows-two-int16 True
+('int16', [1])
+== records-int16 True
+('int16', [1])
+== rows-int16 mixed
+('int16', [1, 2, 300])
+== rows-int16 nan-negative
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== rows-int16 -inf
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== rows-int16 int16-300
+('int16', [300])
+== rows-uint16 127
+('uint16', [127])
+== rows-two-uint16 127
+('uint16', [127])
+== records-uint16 127
+('uint16', [127])
+== rows-uint16 128
+('uint16', [128])
+== rows-two-uint16 128
+('uint16', [128])
+== records-uint16 128
+('uint16', [128])
+== rows-uint16 -1
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint16 -1
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint16 -1
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint16 -129
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint16 -129
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint16 -129
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint16 255
+('uint16', [255])
+== rows-two-uint16 255
+('uint16', [255])
+== records-uint16 255
+('uint16', [255])
+== rows-uint16 256
+('uint16', [256])
+== rows-two-uint16 256
+('uint16', [256])
+== records-uint16 256
+('uint16', [256])
+== rows-uint16 65535
+('uint16', [65535])
+== rows-two-uint16 65535
+('uint16', [65535])
+== records-uint16 65535
+('uint16', [65535])
+== rows-uint16 65536
+!! ValueError: Values are too large to be losslessly converted to uint16. To cast anyway, use pd.Series(values).astype(uint16)
+== rows-two-uint16 65536
+!! ValueError: Values are too large to be losslessly converted to uint16. To cast anyway, use pd.Series(values).astype(uint16)
+== records-uint16 65536
+!! ValueError: Values are too large to be losslessly converted to uint16. To cast anyway, use pd.Series(values).astype(uint16)
+== rows-uint16 2147483648
+!! ValueError: Values are too large to be losslessly converted to uint16. To cast anyway, use pd.Series(values).astype(uint16)
+== rows-two-uint16 2147483648
+!! ValueError: Values are too large to be losslessly converted to uint16. To cast anyway, use pd.Series(values).astype(uint16)
+== records-uint16 2147483648
+!! ValueError: Values are too large to be losslessly converted to uint16. To cast anyway, use pd.Series(values).astype(uint16)
+== rows-uint16 4294967296
+!! ValueError: Values are too large to be losslessly converted to uint16. To cast anyway, use pd.Series(values).astype(uint16)
+== rows-two-uint16 4294967296
+!! ValueError: Values are too large to be losslessly converted to uint16. To cast anyway, use pd.Series(values).astype(uint16)
+== records-uint16 4294967296
+!! ValueError: Values are too large to be losslessly converted to uint16. To cast anyway, use pd.Series(values).astype(uint16)
+== rows-uint16 1.0
+('uint16', [1])
+== rows-two-uint16 1.0
+('uint16', [1])
+== records-uint16 1.0
+('uint16', [1])
+== rows-uint16 128.0
+('uint16', [128])
+== rows-two-uint16 128.0
+('uint16', [128])
+== records-uint16 128.0
+('uint16', [128])
+== rows-uint16 -1.0
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint16 -1.0
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint16 -1.0
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint16 300.0
+('uint16', [300])
+== rows-two-uint16 300.0
+('uint16', [300])
+== records-uint16 300.0
+('uint16', [300])
+== rows-uint16 -1.5
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint16 -1.5
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint16 -1.5
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint16 True
+('uint16', [1])
+== rows-two-uint16 True
+('uint16', [1])
+== records-uint16 True
+('uint16', [1])
+== rows-uint16 mixed
+('uint16', [1, 2, 300])
+== rows-uint16 nan-negative
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint16 -inf
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint16 int16-300
+('uint16', [300])
+== rows-int32 127
+('int32', [127])
+== rows-two-int32 127
+('int32', [127])
+== records-int32 127
+('int32', [127])
+== rows-int32 128
+('int32', [128])
+== rows-two-int32 128
+('int32', [128])
+== records-int32 128
+('int32', [128])
+== rows-int32 -1
+('int32', [-1])
+== rows-two-int32 -1
+('int32', [-1])
+== records-int32 -1
+('int32', [-1])
+== rows-int32 -129
+('int32', [-129])
+== rows-two-int32 -129
+('int32', [-129])
+== records-int32 -129
+('int32', [-129])
+== rows-int32 255
+('int32', [255])
+== rows-two-int32 255
+('int32', [255])
+== records-int32 255
+('int32', [255])
+== rows-int32 256
+('int32', [256])
+== rows-two-int32 256
+('int32', [256])
+== records-int32 256
+('int32', [256])
+== rows-int32 65535
+('int32', [65535])
+== rows-two-int32 65535
+('int32', [65535])
+== records-int32 65535
+('int32', [65535])
+== rows-int32 65536
+('int32', [65536])
+== rows-two-int32 65536
+('int32', [65536])
+== records-int32 65536
+('int32', [65536])
+== rows-int32 2147483648
+!! ValueError: Values are too large to be losslessly converted to int32. To cast anyway, use pd.Series(values).astype(int32)
+== rows-two-int32 2147483648
+!! ValueError: Values are too large to be losslessly converted to int32. To cast anyway, use pd.Series(values).astype(int32)
+== records-int32 2147483648
+!! ValueError: Values are too large to be losslessly converted to int32. To cast anyway, use pd.Series(values).astype(int32)
+== rows-int32 4294967296
+!! ValueError: Values are too large to be losslessly converted to int32. To cast anyway, use pd.Series(values).astype(int32)
+== rows-two-int32 4294967296
+!! ValueError: Values are too large to be losslessly converted to int32. To cast anyway, use pd.Series(values).astype(int32)
+== records-int32 4294967296
+!! ValueError: Values are too large to be losslessly converted to int32. To cast anyway, use pd.Series(values).astype(int32)
+== rows-int32 1.0
+('int32', [1])
+== rows-two-int32 1.0
+('int32', [1])
+== records-int32 1.0
+('int32', [1])
+== rows-int32 128.0
+('int32', [128])
+== rows-two-int32 128.0
+('int32', [128])
+== records-int32 128.0
+('int32', [128])
+== rows-int32 -1.0
+('int32', [-1])
+== rows-two-int32 -1.0
+('int32', [-1])
+== records-int32 -1.0
+('int32', [-1])
+== rows-int32 300.0
+('int32', [300])
+== rows-two-int32 300.0
+('int32', [300])
+== records-int32 300.0
+('int32', [300])
+== rows-int32 -1.5
+!! ValueError: Trying to coerce float values to integers
+== rows-two-int32 -1.5
+!! ValueError: Trying to coerce float values to integers
+== records-int32 -1.5
+!! ValueError: Trying to coerce float values to integers
+== rows-int32 True
+('int32', [1])
+== rows-two-int32 True
+('int32', [1])
+== records-int32 True
+('int32', [1])
+== rows-int32 mixed
+('int32', [1, 2, 300])
+== rows-int32 nan-negative
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== rows-int32 -inf
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== rows-int32 int16-300
+('int32', [300])
+== rows-uint32 127
+('uint32', [127])
+== rows-two-uint32 127
+('uint32', [127])
+== records-uint32 127
+('uint32', [127])
+== rows-uint32 128
+('uint32', [128])
+== rows-two-uint32 128
+('uint32', [128])
+== records-uint32 128
+('uint32', [128])
+== rows-uint32 -1
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint32 -1
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint32 -1
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint32 -129
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint32 -129
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint32 -129
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint32 255
+('uint32', [255])
+== rows-two-uint32 255
+('uint32', [255])
+== records-uint32 255
+('uint32', [255])
+== rows-uint32 256
+('uint32', [256])
+== rows-two-uint32 256
+('uint32', [256])
+== records-uint32 256
+('uint32', [256])
+== rows-uint32 65535
+('uint32', [65535])
+== rows-two-uint32 65535
+('uint32', [65535])
+== records-uint32 65535
+('uint32', [65535])
+== rows-uint32 65536
+('uint32', [65536])
+== rows-two-uint32 65536
+('uint32', [65536])
+== records-uint32 65536
+('uint32', [65536])
+== rows-uint32 2147483648
+('uint32', [2147483648])
+== rows-two-uint32 2147483648
+('uint32', [2147483648])
+== records-uint32 2147483648
+('uint32', [2147483648])
+== rows-uint32 4294967296
+!! ValueError: Values are too large to be losslessly converted to uint32. To cast anyway, use pd.Series(values).astype(uint32)
+== rows-two-uint32 4294967296
+!! ValueError: Values are too large to be losslessly converted to uint32. To cast anyway, use pd.Series(values).astype(uint32)
+== records-uint32 4294967296
+!! ValueError: Values are too large to be losslessly converted to uint32. To cast anyway, use pd.Series(values).astype(uint32)
+== rows-uint32 1.0
+('uint32', [1])
+== rows-two-uint32 1.0
+('uint32', [1])
+== records-uint32 1.0
+('uint32', [1])
+== rows-uint32 128.0
+('uint32', [128])
+== rows-two-uint32 128.0
+('uint32', [128])
+== records-uint32 128.0
+('uint32', [128])
+== rows-uint32 -1.0
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint32 -1.0
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint32 -1.0
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint32 300.0
+('uint32', [300])
+== rows-two-uint32 300.0
+('uint32', [300])
+== records-uint32 300.0
+('uint32', [300])
+== rows-uint32 -1.5
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-two-uint32 -1.5
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== records-uint32 -1.5
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint32 True
+('uint32', [1])
+== rows-two-uint32 True
+('uint32', [1])
+== records-uint32 True
+('uint32', [1])
+== rows-uint32 mixed
+('uint32', [1, 2, 300])
+== rows-uint32 nan-negative
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint32 -inf
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-uint32 int16-300
+('uint32', [300])
+== rows-int8-witness
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)
+== rows-uint8-witness
+!! OverflowError: Trying to coerce negative values to unsigned integers
+== rows-tuple-int8
+!! ValueError: Values are too large to be losslessly converted to int8. To cast anyway, use pd.Series(values).astype(int8)

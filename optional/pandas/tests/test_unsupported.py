@@ -193,7 +193,7 @@ case("category.compare-categorical", lambda: pd.Series(["u", "x"]) == pd.Categor
 # (a new row into a category column, and a smaller numpy integer or NaT into an empty column: pandas keeps those
 # dtypes by rules of its own, or makes datetime64[s])
 case("category.enlarge", lambda: (lambda f: f.loc.__setitem__(1, ["a"]))(pd.DataFrame({"c": pd.Categorical(["a"])})))
-case("cast.enlarge-empty-numpy-int8", lambda: (lambda s: s.loc.__setitem__(1, np.int8(2)))(pd.Series([], dtype="float64")))
+case("cast.enlarge-empty-numpy-uint64", lambda: (lambda s: s.loc.__setitem__(1, np.uint64(2)))(pd.Series([], dtype="float64")))
 case("cast.enlarge-empty-nat", lambda: (lambda s: s.loc.__setitem__(1, pd.NaT))(pd.Series([], dtype="float64")))
 case("get_dummies.sparse", lambda: pd.get_dummies(pd.Series(["a"]), sparse=True))
 case("get_dummies.series-list-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix=["p"]))

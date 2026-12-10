@@ -369,14 +369,20 @@ def enlarge_empty(col, v, frame):
     k = _value_kind(v)
     nan = float("nan")
     if k == "missing":
+        f32 = isinstance(v, np.float32)
         if frame and v is None:
             return Column("object", [None]), (None if d == "object" or d is STR else "object")
         if d == "object":
-            return (Column("object", [None]), None) if v is None else (Column("float64", np.array([nan])), None)
+            if v is None:
+                return Column("object", [None]), None
+            return Column("float32" if f32 else "float64", np.array([nan], dtype=np.float32 if f32 else np.float64)), None
         if d is DT and not frame:
             return Column(DT, np.array([NAT_INT], dtype=np.int64)), None
-        if d == "float32":
-            return Column("float32", np.array([nan], dtype=np.float32)), None
+        if d == "float32" or (f32 and frame):
+            # (a float32 NaN keeps its dtype in a frame's row, whatever the column; a Series' integer or float64
+            # column makes it float64, its bool or str one too with the warning)
+            return Column("float32", np.array([nan], dtype=np.float32)), \
+                (None if d == "float32" or d == "float64" or d in INTS else "float32")
         if d == "float64" or d in INTS:
             return Column("float64", np.array([nan])), None
         return Column("float64", np.array([nan])), "float64"
@@ -388,14 +394,43 @@ def enlarge_empty(col, v, frame):
     if k == "int" and not _I64[0] <= int(v) <= _I64[1]:
         raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % int(v))
     if isinstance(v, np.integer) and v.dtype != np.int64:
-        # (pandas mostly keeps the value's own smaller integer dtype, by rules of its own)
-        raise NotImplementedError("pandas: setting a numpy %s scalar with enlargement into an empty column is not in Sagebrush's pandas 0.x subset" % v.dtype)
+        return _enlarge_empty_numpy_int(d, v)
     holds = _holds(d, v, k)
     if holds and ((k == "int" and d in INTS) or (k == "float" and (d in INTS or d == "float32"))):
         return Column(d, np.array([float(v) if k == "float" else int(v)]).astype(d)), None
     own = column_from([v])
     from ._pd_series import dtype_object
     return own, (None if holds else str(dtype_object(own.dtype)))
+
+
+def _enlarge_empty_numpy_int(d, v):
+    # (a numpy integer smaller than int64, or uint64, as an empty column's first value: pandas' downcast of the
+    # value's own array to the column's dtype. An integer column keeps the value's dtype where it is of the
+    # column's signedness and no wider, else its own dtype where the value fits; otherwise, and for every other
+    # column, the value's dtype, with the warning where the column can't hold an array of it: an integer column
+    # one no wider, an unsigned one a signed value in its range, a float or object column any)
+    t = str(v.dtype)
+    if d in INTS:
+        if t.startswith("u") == d.startswith("u") and v.dtype.itemsize <= np.dtype(d).itemsize:
+            to = t
+        else:
+            lo, hi = _int_range(d) if d in SMALL_INTS else _I64
+            to = d if lo <= int(v) <= hi else t
+    else:
+        to = t
+    if to not in INTS:
+        raise NotImplementedError("pandas: setting a numpy %s scalar with enlargement into an empty %s column is not in Sagebrush's pandas 0.x subset" % (t, d))
+    if to == d:
+        holds = True
+    elif d in INTS:
+        if d.startswith("u") and not to.startswith("u"):
+            lo, hi = _int_range(d)
+            holds = lo <= int(v) <= hi
+        else:
+            holds = np.dtype(d).itemsize >= np.dtype(to).itemsize
+    else:
+        holds = _holds(d, v, "int")
+    return Column(to, np.array([int(v)], dtype=to)), (None if holds else str(to))
 
 
 def enlarge_warn(dtype, to):

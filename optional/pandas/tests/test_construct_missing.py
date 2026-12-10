@@ -1,8 +1,8 @@
 # Construction where values are missing or come lazily, as pandas 3.1 builds them: a Series or dict of values given
 # with index= and dtype= is cast first, then aligned (a label it lacks is missing in the cast dtype's way: bool
 # becomes object, int64 float64, an int cast to str stays '1'); records and rows are inferred column by column, then
-# cast (1 with a missing value is 1.0, so '1.0' as str; a fraction or None to an integer pandas' error, an integer past
-# 2**53 its own cast); iterators and dict views are consumed (not those of a column columns= leaves out), a set refused
+# cast (1 with a missing value is 1.0, so '1.0' as str; a fraction or None to an integer pandas' error, as is a value
+# outside a smaller integer dtype, never wrapped; an integer past 2**53 its own cast); iterators and dict views are consumed (not those of a column columns= leaves out), a set refused
 # by a Series but a frame's one column; and a label the data lacks (an empty list, None or {} with index= and columns=)
 # is a column of missing values.
 import numpy as np
@@ -149,3 +149,17 @@ case("frame-set-str", lambda: cols(D({"a"})))
 case("frame-set-columns", lambda: cols(D({1}, columns=["c"])))
 case("frame-set-dtype", lambda: cols(D({1}, dtype=float)))
 case("series-set-control", lambda: S({1, 2}))
+
+# --- rows and records cast to a smaller integer dtype: a value out of its range is pandas' error, never wrapped -------
+for dt in ("int8", "uint8", "int16", "uint16", "int32", "uint32"):
+    for v in (127, 128, -1, -129, 255, 256, 65535, 65536, 2 ** 31, 2 ** 32, 1.0, 128.0, -1.0, 300.0, -1.5, True):
+        case("rows-%s %r" % (dt, v), lambda dt=dt, v=v: col(D([[v]], dtype=dt)[0]))
+        case("rows-two-%s %r" % (dt, v), lambda dt=dt, v=v: col(D([[1, v]], dtype=dt)[1]))
+        case("records-%s %r" % (dt, v), lambda dt=dt, v=v: col(D([{"x": v}], dtype=dt)["x"]))
+    case("rows-%s mixed" % dt, lambda dt=dt: col(D([[1], [2.0], [300]], dtype=dt)[0]))
+    case("rows-%s nan-negative" % dt, lambda dt=dt: col(D([[N], [-1]], dtype=dt)[0]))
+    case("rows-%s -inf" % dt, lambda dt=dt: col(D([[-float("inf")]], dtype=dt)[0]))
+    case("rows-%s int16-300" % dt, lambda dt=dt: col(D([[np.int16(300)]], dtype=dt)[0]))
+case("rows-int8-witness", lambda: col(D([[128]], dtype="int8")[0]))
+case("rows-uint8-witness", lambda: col(D([[-1]], dtype="uint8")[0]))
+case("rows-tuple-int8", lambda: col(D([(128,)], dtype="int8")[0]))

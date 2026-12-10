@@ -12,7 +12,7 @@ import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
 from ._pd_column import Column, column_from, set_values, enlarge_column, enlarge_empty, enlarge_warn
-from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype, listed
+from ._pd_dtypes import STR, INTS, SMALL_INTS, FLOATS, infer, is_missing, resolve_dtype, listed
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
     with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
@@ -74,6 +74,13 @@ def _row_values(cols, i, dtype):
     return [c.value(i) for c in cols]
 
 
+def _fits(a, want):
+    # (every value of the array a within the integer dtype want's range)
+    from ._pd_column import _int_range
+    lo, hi = _int_range(want)
+    return not len(a) or (int(a.min()) >= lo and int(a.max()) <= hi)
+
+
 def _rows_column(values, want):
     """One column of records or rows: pandas makes the rows an object
     array, infers each column's dtype, then casts it to the dtype given (so
@@ -89,6 +96,10 @@ def _rows_column(values, want):
         if any(is_missing(v) for v in values):
             raise
         return column_from(values, want)
+    if want in SMALL_INTS and want.startswith("u") and (col.dtype in INTS or col.dtype in FLOATS) \
+            and bool((col._pd_values < 0).any()):
+        # (pandas' cast to an unsigned dtype checks the sign first, before NaN, inf or a fraction)
+        raise OverflowError("Trying to coerce negative values to unsigned integers")
     if want in INTS and col.dtype in FLOATS:
         if not bool(np.isfinite(col._pd_values).all()):
             from .errors import IntCastingNaNError
@@ -96,6 +107,13 @@ def _rows_column(values, want):
         if not bool((col._pd_values == np.floor(col._pd_values)).all()):
             # (pandas' cast of a fractional float: no truncation)
             raise ValueError("Trying to coerce float values to integers")
+        if want in SMALL_INTS and not _fits(col._pd_values, want):
+            # (an integral float outside the dtype: the same error, never wrapped)
+            raise ValueError("Trying to coerce float values to integers")
+    if want in SMALL_INTS and col.dtype in INTS and not _fits(col._pd_values, want):
+        # (an integer outside a smaller integer dtype: pandas' error, never wrapped)
+        raise ValueError("Values are too large to be losslessly converted to %s. To cast anyway, use "
+                         "pd.Series(values).astype(%s)" % (want, want))
     if want == "int64" and col.dtype not in INTS and col.dtype not in FLOATS:
         # (an object column (None): the values' own cast, with its errors, as before inference)
         return column_from(values, want)
@@ -1504,6 +1522,79 @@ class DataFrame(object):
             if warn:
                 enlarge_warn(str(dtype_object(d)), warn)
 
+    def _pd_enlarge_cells(self, label, cols, value):
+        """df.loc[new_label, columns] = value, as pandas 3.1: the frame gains
+        a row of missing values (an integer column becomes float64, a bool
+        one object), the cells at cols are set as setting does (pandas'
+        TypeError where a column can't hold a value, the frame keeping the
+        new row and whatever was set before it), then a column whose dtype
+        the new row changed is cast back where its values allow: an integer
+        one to its dtype when no value is missing and every value is a whole
+        number in its range, else float64 (with the Pandas4Warning where no
+        value is missing); a bool one to the values' own dtype (bool where
+        all are, with the warning otherwise)."""
+        from ._pd_category import CatColumn, refuse
+        from ._pd_column import _int_range
+        from ._pd_datetime import NAT_INT
+        if any(isinstance(c, CatColumn) for c in self._pd_cols):
+            raise refuse("setting with enlargement into a category column")
+        if isinstance(value, DataFrame):
+            raise _unsupported("setting cells from a DataFrame")
+        n, nan = len(self), float("nan")
+        origs = [c.dtype for c in self._pd_cols]
+        grown = []
+        for c in self._pd_cols:
+            d = c.dtype
+            if d in INTS:
+                grown.append(Column("float64", np.append(c._pd_values.astype(np.float64), nan)))
+            elif d in FLOATS:
+                grown.append(Column(d, np.append(c._pd_values, np.array([nan], dtype=d))))
+            elif d is DT:
+                grown.append(Column(DT, np.append(c._pd_values, np.int64(NAT_INT))))
+            elif d == "bool" or d == "object" or d is STR:
+                grown.append(Column("object" if d == "bool" else d, c.tolist() + [nan]))
+            else:
+                raise _unsupported("DataFrame.loc[new_label, columns] = value with a %s column" % d)
+        self._pd_cols = grown
+        self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+        labels = self._pd_columns.tolist()
+        if isinstance(value, dict):
+            vals = [value.get(labels[j], nan) for j in cols]
+        elif isinstance(value, Series):
+            vals = value._pd_reindex(Index([labels[j] for j in cols]))._pd_col.tolist()
+        elif isinstance(value, (list, tuple, range, np.ndarray)):
+            vals = value.tolist() if isinstance(value, np.ndarray) else list(value)
+            if len(vals) != len(cols):
+                raise ValueError("Must have equal len keys and value when setting with an iterable")
+            if any(isinstance(v, (list, tuple, np.ndarray)) for v in vals):
+                raise ValueError("setting an array element with a sequence.")
+        elif _is_scalar(value):
+            vals = [value] * len(cols)
+        else:
+            raise _unsupported("DataFrame.loc[new_label, columns] = %s" % type(value).__name__)
+        for j, v in zip(cols, vals):
+            self._pd_cols[j] = set_values(self._pd_cols[j], [n], [v])
+        for j, d in enumerate(origs):
+            c = self._pd_cols[j]
+            if d in INTS:
+                a = c._pd_values
+                if bool(np.isnan(a).any()):
+                    continue
+                lo, hi = _int_range(d) if d in SMALL_INTS else (-2.0 ** 63, 2.0 ** 63 - 1)
+                if bool((a == np.floor(a)).all()) and float(a.min()) >= lo and float(a.max()) <= hi \
+                        and (d != "int64" or float(a.max()) < 2.0 ** 63):
+                    self._pd_cols[j] = Column(d, a.astype(d))
+                else:
+                    enlarge_warn(str(dtype_object(d)), "float64")
+            elif d == "bool":
+                vals = c.tolist()
+                bools = [isinstance(v, (bool, np.bool_)) for v in vals]
+                # (bools mixed with anything else stay object; values none of which is a bool are inferred)
+                col = Column("bool", np.array(vals, dtype=bool)) if all(bools) else c if any(bools) else column_from(vals)
+                self._pd_cols[j] = col
+                if col.dtype != "bool":
+                    enlarge_warn("bool", str(dtype_object(col.dtype)))
+
     @property
     def loc(self):
         return _FrameLoc(self)
@@ -1593,10 +1684,13 @@ class _FrameLoc(object):
                 return
             raise _unsupported("DataFrame.loc[rows, new_label] = value")
         if X.is_scalar_key(rk) and rk not in f._pd_index:
-            if _is_all(ck):
+            if not isinstance(key, tuple):
                 f._pd_enlarge_row(rk, value)
                 return
-            raise _unsupported("DataFrame.loc[new_label, columns] = value")
+            # (df.loc[new_label, columns] = value, ":" too: pandas adds a missing row first, then sets the cells)
+            cols, _ = X.loc_positions(f._pd_columns, ck)
+            f._pd_enlarge_cells(rk, cols, value)
+            return
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
         f._pd_set(rows, cols, value)

@@ -382,9 +382,9 @@
       "reason": "a new row into a category column: pandas keeps the category where the value is one of its categories, by rules of its own; refused rather than guessed"
     },
     {
-      "case": "cast.enlarge-empty-numpy-int8",
-      "message": "pandas: setting a numpy int8 scalar with enlargement into an empty column is not in Sagebrush's pandas 0.x subset",
-      "reason": "an empty column's first value as a numpy integer smaller than int64: pandas mostly keeps the value's own dtype, by rules of its own (an int32 column with an int8 becomes int8, an int16 one with a uint8 stays int16); refused rather than guessed"
+      "case": "cast.enlarge-empty-numpy-uint64",
+      "message": "pandas: setting a numpy uint64 scalar with enlargement into an empty float64 column is not in Sagebrush's pandas 0.x subset",
+      "reason": "an empty column's first value as a numpy uint64 the column doesn't take as its own integer dtype: pandas makes a uint64 column, a dtype Sagebrush's pandas doesn't have"
     },
     {
       "case": "cast.enlarge-empty-nat",
