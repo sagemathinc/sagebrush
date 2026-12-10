@@ -1,5 +1,6 @@
-"""numpy.fft: radix-2 and Bluestein transforms (src/runtime/numpy_fft.ts)
-with numpy's API.  Results agree with NumPy's pocketfft to rounding error."""
+"""numpy.fft: NumPy 2.x's pocketfft transforms (src/runtime/pocketfft.ts, run row by row by
+src/runtime/numpy_fft.ts) with numpy's API: results as NumPy's, bit for bit, but where a twiddle
+factor differs in its last bit (pocketfft takes them from the C library's cos and sin)."""
 
 import numpy as _np
 import operator as _operator
@@ -9,6 +10,26 @@ import _npfft
 
 __all__ = ["fft", "ifft", "rfft", "irfft", "fft2", "ifft2", "fftn", "ifftn", "rfft2", "irfft2", "rfftn", "irfftn",
            "hfft", "ihfft", "fftfreq", "rfftfreq", "fftshift", "ifftshift"]
+
+
+# NumPy's _swap_direction, a dict lookup (an unhashable norm is refused by it)
+_SWAP_DIRECTION_MAP = {"backward": "forward", None: "forward", "ortho": "ortho", "forward": "backward"}
+
+
+def _swap_direction(norm):
+    try:
+        return _SWAP_DIRECTION_MAP[norm]
+    except KeyError:
+        raise _bad_norm(norm, True) from None
+
+
+def _asarray(a):
+    # (a buffer: its items as NumPy reads them through the buffer protocol, which this runtime's asarray doesn't)
+    if isinstance(a, (memoryview, bytearray)):
+        m = memoryview(a)
+        fmt = {"c": "S1"}.get(m.format, m.format)
+        return _np.frombuffer(m.tobytes(), fmt).reshape(m.shape)
+    return _np.asarray(a)
 
 
 def _bad_norm(norm, inverse):
@@ -22,11 +43,14 @@ def _check_norm(norm, inverse):
 
 
 def _scale(norm, n, inverse, round_real):
-    if norm in (None, "backward"):
-        return round_real(1.0 / round_real(n)) if inverse else 1.0
+    # NumPy's fct, from the requested length n (fractional too, as NumPy takes it), in the input's real type
+    if inverse:
+        norm = _swap_direction(norm)
+    if norm is None or norm == "backward":
+        return 1.0
     if norm == "ortho":
         return round_real(1.0 / round_real(_np.sqrt(round_real(n))))
-    return 1.0 if inverse else round_real(1.0 / round_real(n))
+    return round_real(1.0 / round_real(n))
 
 
 def _length(n):
@@ -57,6 +81,19 @@ def _resize(a, n, axis):
     return _np.concatenate([a, _np.zeros(pad, a.dtype)], axis=axis)
 
 
+def _out_arg(out):
+    # (a ufunc's out=: an array, or a tuple of one)
+    if isinstance(out, tuple):
+        if len(out) != 1:
+            raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
+        out = out[0]
+    return out
+
+
+def _shape_text(shape):
+    return "(" + ",".join(str(k) for k in shape) + ")"
+
+
 def _check_out(out, a, axis, m):
     if out is None:
         return
@@ -64,9 +101,18 @@ def _check_out(out, a, axis, m):
         raise TypeError("return arrays must be of ArrayType")
     if out.ndim != a.ndim or out.shape[axis] != m:
         raise ValueError("output array has wrong shape.")
-    for i, (k, j) in enumerate(zip(a.shape, out.shape)):
-        if i != axis and k != 1 and k != j:
-            raise ValueError("FFT input cannot be broadcast to the output shape")
+    # (NumPy's iterator: the loop dimensions, the core axis moved last; out's shape remapped is printed reversed)
+    loop_a = [k for i, k in enumerate(a.shape) if i != axis]
+    loop_o = [k for i, k in enumerate(out.shape) if i != axis]
+    if any(k != 1 and j != 1 and k != j for k, j in zip(loop_a, loop_o)):
+        raise ValueError("operands could not be broadcast together with remapped shapes [original->remapped]: "
+                         "%s->%s ()->() %s->%s  and requested shape (%d)"
+                         % (_shape_text(a.shape), _shape_text(loop_a + ["newaxis"]), _shape_text(out.shape),
+                            _shape_text(loop_o + [m]), m))
+    if any(k != 1 and j == 1 for k, j in zip(loop_a, loop_o)):
+        raise ValueError("non-broadcastable output operand with shape %s [remapped to %s] doesn't match the "
+                         "broadcast shape %s" % (_shape_text(out.shape), _shape_text((loop_o + [m])[::-1]),
+                                                 _shape_text(loop_a + [m])))
 
 
 def _out(r, out, dtype, like):
@@ -125,9 +171,20 @@ def _check_input(a, name, real_forward):
                         "be safely coerced to any supported types according to the casting rule ''safe''" % name)
 
 
+def _report_flags(name, flags):
+    # (the IEEE flags a transform raised, bit 0 overflow, 1 underflow, 2 invalid, reported in NumPy's order)
+    for bit, kind in ((1, "over"), (2, "under"), (4, "invalid")):
+        if flags & bit:
+            _report_error(name, kind)
+
+
 def _report_overflow(name):
-    mode = _np.geterr()["over"]
-    msg = "overflow encountered in " + name
+    _report_error(name, "over")
+
+
+def _report_error(name, kind):
+    mode = _np.geterr()[kind]
+    msg = {"over": "overflow", "under": "underflow", "invalid": "invalid value"}[kind] + " encountered in " + name
     if mode == "warn":
         _warnings.warn(msg, RuntimeWarning, stacklevel=3)
     elif mode == "raise":
@@ -136,14 +193,19 @@ def _report_overflow(name):
         import sys
         print("Warning: " + msg, file=sys.stderr)
     elif mode == "call":
-        raise NameError("python callback specified for overflow (in  %s) but no function found." % name)
+        raise NameError("python callback specified for %s (in  %s) but no function found." % (_kind_word(kind), name))
     elif mode == "log":
-        raise NameError("log specified for overflow (in %s) but no object with write method found." % name)
+        raise NameError("log specified for %s (in %s) but no object with write method found." % (_kind_word(kind), name))
+
+
+def _kind_word(kind):
+    return {"over": "overflow", "under": "underflow", "invalid": "invalid value"}[kind]
 
 
 def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False, like=None):
-    a = _np.asarray(a)
+    a = _asarray(a)
     like = a if like is None else like
+    out = _out_arg(out)
     if n is None:
         n = a.shape[axis]
         if real and inverse:
@@ -151,7 +213,7 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     _length(n)
     # (in NumPy's order: an inverse transform's norm, the input's real dtype, a forward transform's norm)
     if inverse:
-        _check_norm(norm, inverse)
+        _swap_direction(norm)
     _check_text(a)
     if not inverse:
         _check_norm(norm, inverse)
@@ -165,73 +227,72 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
         name = "irfft" if inverse else ("rfft_n_even" if N % 2 == 0 else "rfft_n_odd")
     else:
         name = "ifft" if inverse else "fft"
+    # The input's real type (NumPy's result_type(a.real.dtype, 1.0)) gives the norm factor's type and the result's.
     # NumPy computes in single precision only for float32 input to rfft or complex64 input to the complex
-    # transforms, and only with a norm factor (a float32 one: without one, the double loop is chosen); float32 or
-    # complex64 input gives a single-precision result, cast from double where it computes in double.
-    source_single = a.dtype in (_np.dtype("float32"), _np.dtype("complex64"))
-    unit = norm == "forward" if inverse else norm is None or norm == "backward"
+    # transforms, and only with a norm factor (a float32 one: without one, the double loop is chosen); float16 input
+    # is computed in double. A float32, complex64 or float16 input gives a single-precision (complex) result, cast
+    # from double where it computes in double, as an irfft of float16 input gives float16.
+    if a.dtype in (_np.dtype("float32"), _np.dtype("complex64")):
+        real_type = _np.dtype("float32")
+    elif a.dtype.name == "float16":
+        real_type = a.dtype
+    else:
+        real_type = _np.dtype("float64")
+    unit = (norm == "forward") if inverse else (norm is None or norm == "backward")
     single = not unit and a.dtype == _np.dtype("float32" if real and not inverse else "complex64")
     if real and inverse:
         loop = _np.dtype("float32" if single else "float64")
-        dtype = _np.dtype("float32" if source_single else "float64")
+        dtype = real_type
     else:
         loop = _np.dtype("complex64" if single else "complex128")
-        dtype = _np.dtype("complex64" if source_single else "complex128")
+        dtype = _np.dtype("complex128" if real_type == _np.dtype("float64") else "complex64")
+    round_real = real_type.type if real_type != _np.dtype("float64") else float
+    s = float(_scale(norm, n, inverse, round_real))
+    # (the ufunc's checks, in NumPy's order: out writeable, the input's type, then the result's cast to out)
+    if out is not None:
+        _np._out_writeable(out)
+    _check_input(a, name, real and not inverse)
     if out is not None:
         dtype = out.dtype
         if out.dtype.kind not in "OUS":
             # (NumPy names the double loop when a complex result cannot be cast to out)
             _np._out_cast(name, loop if real and inverse else _np.dtype("complex128"), out, "same_kind")
-        _np._out_writeable(out)
-    round_real = _np.float32 if source_single else float
-    s = float(_scale(norm, N, inverse, round_real))
-    _check_input(a, name, real and not inverse)
+        if 0 in out.shape[:axis] + out.shape[axis + 1:]:
+            # (an empty batch, the input broadcast to it: nothing computed, nothing written)
+            return out
     a = _np.moveaxis(a, axis, -1)
-    packed = False
+    flags = 0
+    under = _np.geterr()["under"] != "ignore"
     if 0 in a.shape[:-1]:
         # (no rows: NumPy's empty result, with no transform planned)
         r = _np.zeros(a.shape[:-1] + (N // 2 + 1 if real and not inverse else N,),
                       _np.float64 if real and inverse else _np.complex128)
-        overflow = False
-    elif real and not inverse and N % 2 == 0:
-        # (the length admitted by the resize first; then a length NumPy transforms by Bluestein's algorithm takes the
-        # complex kernel, as NumPy's real transform takes its complex one there)
+    elif real and not inverse:
+        # (the length admitted by the resize first: contiguous rows of N reals)
         x = _resize(_np.asarray(a, _np.float64), N, -1).copy()
-        packed = not _npfft.bluestein(N)
-        a = x
-    if packed:
         r = _np.empty(x.shape[:-1] + (N // 2 + 1,), _np.complex128)
-        overflow = _npfft.rfft_rows(x, x.size // N, N, r, s, single)
-    elif 0 not in a.shape[:-1]:
-        a = _np.asarray(a, _np.complex128)
-        if real and inverse:
-            # Rebuild the Hermitian spectrum, ignoring imaginary endpoints.
-            k = N // 2 + 1
-            head = _resize(a, k, -1).copy()
-            head[..., 0] = head[..., 0].real
-            if N % 2 == 0:
-                head[..., -1] = head[..., -1].real
-            tail = _np.flip(head[..., 1:1 + N - k], -1).conj()
-            x = _np.concatenate([head, tail], axis=-1)
-        else:
-            # The kernel overwrites its contiguous input.
-            x = _resize(a, N, -1).copy()
-        overflow = _npfft.rows(x, x.size // N, N, inverse, s, single, real)
-        if real and inverse:
-            r = x.real
-        elif real:
-            r = x[..., :N // 2 + 1]
-        else:
-            r = x
+        flags = _npfft.rfft_rows(x, x.size // N, N, r, s, single, under)
+    elif real:
+        # (the spectrum's first N // 2 + 1 bins, as NumPy's loop reads them: zeros past the input's end)
+        k = N // 2 + 1
+        x = _resize(_np.asarray(a, _np.complex128), k, -1).copy()
+        r = _np.empty(x.shape[:-1] + (N,), _np.float64)
+        flags = _npfft.irfft_rows(x, x.size // k, N, r, s, single, under)
+    else:
+        # (the kernel transforms its contiguous rows in place)
+        r = _resize(_np.asarray(a, _np.complex128), N, -1).copy()
+        flags = _npfft.rows(r, r.size // N, N, inverse, s, single, under)
+    if single:
+        # (the single-precision loop's result, exactly)
+        r = r.astype(loop)
     r = _np.moveaxis(r, -1, axis)
-    if overflow and dtype != loop:
+    if flags and dtype != loop:
         # (NumPy computes into a buffer when the result is cast, and reports before anything is written)
-        _report_overflow(name)
-        overflow = False
+        _report_flags(name, flags)
+        flags = 0
     cast = not single and _cast_overflow(r, dtype)
     result = _out(r, out, dtype, like)
-    if overflow:
-        _report_overflow(name)
+    _report_flags(name, flags)
     if cast:
         _report_overflow("cast")
     if conjugate:
@@ -263,52 +324,63 @@ def irfft(a, n=None, axis=-1, norm=None, out=None):
     return _transform(a, n, axis, norm, out, inverse=True, real=True)
 
 
-def _swap_norm(norm):
-    # (hfft and ihfft: both inverse transforms in NumPy's message, though ihfft runs the forward rfft)
-    if norm in (None, "backward"):
-        return "forward"
-    if norm == "forward":
-        return "backward"
-    if norm != "ortho":
-        raise _bad_norm(norm, True)
-    return norm
-
-
 @_npfft.dispatch
 def hfft(a, n=None, axis=-1, norm=None, out=None):
-    a = _np.asarray(a)
+    a = _asarray(a)
     # (the default length before the norm, as NumPy's: a missing axis is reported first)
     if n is None:
         n = (a.shape[axis] - 1) * 2
     # (laid out as the input, as NumPy's conjugate leaves it, but a broadcast one, which it lays out in C order)
-    return _transform(a.conj(), n, axis, _swap_norm(norm), out, inverse=True, real=True,
+    return _transform(a.conj(), n, axis, _swap_direction(norm), out, inverse=True, real=True,
                       like=None if 0 in a.strides else a)
 
 
 @_npfft.dispatch
 def ihfft(a, n=None, axis=-1, norm=None, out=None):
-    a = _np.asarray(a)
+    a = _asarray(a)
     if n is None:
         n = a.shape[axis]
-    return _transform(a, n, axis, _swap_norm(norm), out, real=True, conjugate=True)
+    return _transform(a, n, axis, _swap_direction(norm), out, real=True, conjugate=True)
 
 
 def _axes(a, s, axes, inverse_real=False):
-    if axes is None:
-        axes = list(range(-len(s), 0)) if s is not None else list(range(a.ndim))
-    else:
-        axes = list(axes)
+    # NumPy's _cook_nd_args
     if s is None:
-        s = [a.shape[ax] for ax in axes]
-        if inverse_real:
-            s[-1] = 2 * (s[-1] - 1)
+        shapeless = True
+        if axes is None:
+            s = list(a.shape)
+        elif isinstance(axes, (tuple, list)) and not axes:
+            s = []
+        elif hasattr(type(axes), "__next__"):
+            # (NumPy's take, converting an iterator as an index)
+            raise TypeError("int() argument must be a string, a bytes-like object or a real number, not '%s'"
+                            % type(axes).__name__)
+        else:
+            s = _np.take(a.shape, axes)
+    else:
+        shapeless = False
+    s = list(s)
+    if axes is None:
+        if not shapeless:
+            _warnings.warn("`axes` should not be `None` if `s` is not `None` (Deprecated in NumPy 2.0). In a future "
+                           "version of NumPy, this will raise an error and `s[i]` will correspond to the size along "
+                           "the transformed axis specified by `axes[i]`. To retain current behaviour, pass a sequence "
+                           "[0, ..., k-1] to `axes` for an array of dimension k.", DeprecationWarning, stacklevel=4)
+        axes = list(range(-len(s), 0))
     if len(s) != len(axes):
         raise ValueError("Shape and axes have different lengths.")
+    if inverse_real and shapeless:
+        s[-1] = (a.shape[axes[-1]] - 1) * 2
+    if None in s:
+        _warnings.warn("Passing an array containing `None` values to `s` is deprecated in NumPy 2.0 and will raise "
+                       "an error in a future version of NumPy. To use the default behaviour of the corresponding 1-D "
+                       "transform, pass the value matching the default for its `n` parameter. To use the default "
+                       "behaviour for every axis, the `s` argument can be omitted.", DeprecationWarning, stacklevel=4)
     return [a.shape[ax] if n == -1 else n for n, ax in zip(s, axes)], axes
 
 
 def _complex_nd(transform, a, s, axes, norm, out):
-    a = _np.asarray(a)
+    a = _asarray(a)
     s, axes = _axes(a, s, axes)
     for n, ax in reversed(list(zip(s, axes))):
         a = transform(a, n, ax, norm, out)
@@ -337,7 +409,7 @@ def ifft2(a, s=None, axes=(-2, -1), norm=None, out=None):
 
 @_npfft.dispatch
 def rfftn(a, s=None, axes=None, norm=None, out=None):
-    a = _np.asarray(a)
+    a = _asarray(a)
     s, axes = _axes(a, s, axes)
     a = rfft(a, s[-1], axes[-1], norm, out)
     for n, ax in reversed(list(zip(s[:-1], axes[:-1]))):
@@ -347,7 +419,7 @@ def rfftn(a, s=None, axes=None, norm=None, out=None):
 
 @_npfft.dispatch
 def irfftn(a, s=None, axes=None, norm=None, out=None):
-    a = _np.asarray(a)
+    a = _asarray(a)
     s, axes = _axes(a, s, axes, inverse_real=True)
     for n, ax in zip(s[:-1], axes[:-1]):
         a = ifft(a, n, ax, norm)
@@ -364,7 +436,12 @@ def irfft2(a, s=None, axes=(-2, -1), norm=None, out=None):
     return irfftn(a, s, axes, norm, out)
 
 
+_integer_types = (int, _np.integer)
+
+
 def fftfreq(n, d=1.0, device=None):
+    if not isinstance(n, _integer_types):
+        raise ValueError("n should be an integer")
     val = 1.0 / (n * d)
     results = _np.empty(n, int)
     N = (n - 1) // 2 + 1
@@ -374,6 +451,8 @@ def fftfreq(n, d=1.0, device=None):
 
 
 def rfftfreq(n, d=1.0, device=None):
+    if not isinstance(n, _integer_types):
+        raise ValueError("n should be an integer")
     val = 1.0 / (n * d)
     return _np.arange(0, n // 2 + 1, dtype=int) * val
 
@@ -384,12 +463,12 @@ def _shift(x, axes, direction):
         axes = tuple(range(x.ndim))
     elif isinstance(axes, (int, _np.integer)):
         return _np.roll(x, direction * (x.shape[axes] // 2), axes)
-    else:
-        # (any other axes, an array too, is iterated, as NumPy's)
-        axes = tuple(axes)
+    # (any other axes, an array too, is iterated once for the shifts, and then passed to roll as it is, as NumPy's:
+    # a one-shot iterator reaches roll empty)
     shift = [direction * (x.shape[ax] // 2) for ax in axes]
     if x.ndim == 0:
         raise ValueError("not enough values to unpack (expected 2, got 0)")
+    axes = () if hasattr(type(axes), "__next__") else tuple(axes)
     return _np.roll(x, shift, axes)
 
 

@@ -35,6 +35,7 @@ n = 20000000
 b = np.arange(float(n))[::-1].copy()
 step("sort", lambda: bool(np.sort(b)[0] == 0.0 and np.sort(b)[-1] == n - 1))
 step("sin", lambda: bool(np.sin(b)[1] == math.sin(n - 2)))
+# (the FFT runs in JavaScript, pocketfft as NumPy's: no WebAssembly workspace to refuse)
 step("fft", lambda: bool(np.fft.fft(b[:2**23])[0].real == float(b[:2**23].sum())))
 step("matmul", lambda: bool((np.ones((3000, 256)) @ np.ones((256, 3000)) == 256.0).all()))
 step("nd", lambda: np.linalg._kernels()["solve"]["path"])
@@ -44,7 +45,7 @@ step("small matmul", lambda: float((np.ones((700, 700)) @ np.ones((700, 700)))[0
 `], { encoding: "utf8" });
     const out = r.stdout.trim().split("\n");
     const past = /^(\w+) EXC MemoryError WebAssembly kernel workspace: needs \d+ bytes, past its memory's maximum of 67108864 bytes; use the native app on a computer with more memory$/;
-    assert.deepEqual(out.map((l) => l.replace(past, "$1 REFUSED")), ["sort REFUSED", "sin REFUSED", "fft REFUSED", "matmul REFUSED", "nd engine/nd", "argsort REFUSED",
+    assert.deepEqual(out.map((l) => l.replace(past, "$1 REFUSED")), ["sort REFUSED", "sin REFUSED", "fft True", "matmul REFUSED", "nd engine/nd", "argsort REFUSED",
       "small sort [19999000.0, 19999001.0]", "small matmul 700.0"], out.join("\n") + r.stderr);
     assert.match(r.stderr, /grows past the maximum: 0\n/);
   } finally {
