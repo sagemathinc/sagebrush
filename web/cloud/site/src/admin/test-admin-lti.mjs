@@ -347,8 +347,8 @@ async function cases() {
   {
     const before = await siteAudits();
     const r = await act(a, "codes", { owner_ref: "ownerW5", owner_kind: "license", preset: "moodle", bootstrap_hosts: "lms.vmtest" });
-    const row = await R.db.prepare("SELECT admin_id, detail FROM admin_views WHERE view = 'lti' ORDER BY id DESC").first();
-    c("W5.site", r.status === 200 && (await siteAudits()) === before + 2 && row?.admin_id === ADMIN && /^op=codes&request=[0-9a-f]{32}$/.test(row?.detail ?? ""), `the site's rows (the page, the operation): ${JSON.stringify(row)}`);
+    const row = await R.db.prepare("SELECT admin_id, detail, factor_at, fresh_until FROM admin_views WHERE view = 'lti' ORDER BY id DESC").first();
+    c("W5.site", r.status === 200 && (await siteAudits()) === before + 2 && row?.admin_id === ADMIN && /^op=codes&request=[0-9a-f]{32}$/.test(row?.detail ?? "") && row.factor_at === null && row.fresh_until === null, `the site's rows (the page, the operation): ${JSON.stringify(row)}`);
     const l = await ltiAudit("code.issue");
     c("W5.tool", l?.actor_ref === ADMIN && l.owner_ref === "ownerW5", `the tool's row names the admin: ${JSON.stringify(l)}`);
     const er = await ltiAudit("person.erase");
@@ -451,6 +451,7 @@ const CONTROLS = [
   ["K8", [[S, "who.kind !== adminKind(env) || ", ""]], ["W1.dev-session"]],
   ["K9", [[L, "  if (!taken) return g.refuse(403, \"this form is no longer valid: open the page again\");\n", ""]], ["W3.no-token", "W3.other-session", "W3.other-form", "W3.expired", "W3.reused", "W3.nothing"]],
   ["K10", [[L, "body: (f, a) => ({ owner_ref: f.owner_ref, owner_kind: f.owner_kind, preset: f.preset, bootstrap_hosts: lines(f.bootstrap_hosts), ...opt(\"expected_issuer\", f.expected_issuer), actor_ref: a })", "body: (f, a) => ({ owner_ref: f.owner_ref, owner_kind: f.owner_kind, preset: f.preset, bootstrap_hosts: lines(f.bootstrap_hosts), ...opt(\"expected_issuer\", f.expected_issuer), actor_ref: \"someone\" })"]], ["W5.tool"]],
+  ["K19", [[L, '"lti", null, detail, null, null)', '"lti", null, detail, 0, 0)']], ["W5.site"]],
   ["K11", [[L, " : a.status >= 500 ? 502 : a.status", " : a.status >= 500 ? 502 : 200"]], ["W4.codes", "W4.bundle", "W4.manual", "W4.policy", "W4.staff-approve", "W4.approve", "W4.erase", "W4.mapping-hold", "W4.lost-handle", "W4.mapping-release", "W4.assignment", "W4.content-gate", "W7.verbatim", "W9.passthrough"]],
 ];
 
