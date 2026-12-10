@@ -63,10 +63,11 @@ assert N._rk_stage(L([1.0]), [[2.0]], [(0, 0.5)], 0.5) is None
 assert N._rk_bcomb([1.0], [L([2.0])], [0.5], 0.5) is None
 assert N._rk_bcomb([1.0], [[2.0]], L([0.5]), 0.5) is None
 
-# the public API reaches the fallback: count the None returns while solving with a NaN payload and an inf
+# the public API reaches the fallback with every method: count the None returns while solving with a NaN
+# payload, an inf and a complex right-hand side
 import struct
 counts = {"none": 0}
-for name in ("_rk_stage", "_rk_bcomb", "_rk_scale", "_rk_error_norm"):
+for name in ("_rk_stage", "_rk_bcomb", "_rk_scale", "_rk_error_norm", "_rk_interp_q"):
     real = getattr(I, name)
     def wrapped(*a, _real=real):
         r = _real(*a)
@@ -75,9 +76,13 @@ for name in ("_rk_stage", "_rk_bcomb", "_rk_scale", "_rk_error_norm"):
         return r
     setattr(I, name, wrapped)
 payload = struct.unpack("<d", struct.pack("<Q", 0x7FF8000000000123))[0]
-solve_ivp(lambda t, y: [payload if t > 0.3 else 1.0, -y[1]], (0, 1), [0.0, 1.0], method="RK45")
-assert counts["none"] > 0, counts
-counts["none"] = 0
-solve_ivp(lambda t, y: [math.inf if t > 0.3 else 1.0], (0, 1), [0.0], method="RK45")
-assert counts["none"] > 0, counts
+for method in ("RK23", "RK45", "DOP853"):
+    for tag, f, y0 in [
+        ("payload-nan", lambda t, y: [payload if t > 0.3 else 1.0, -y[1]], [0.0, 1.0]),
+        ("rhs-inf", lambda t, y: [math.inf if t > 0.3 else 1.0], [0.0]),
+        ("complex", lambda t, y: 1j * y, [1 + 0j, 0.5j]),   # scipy_rk_native_cases.py's complex-noev
+    ]:
+        counts["none"] = 0
+        solve_ivp(f, (0, 1), y0, method=method, dense_output=True)
+        assert counts["none"] > 0, (method, tag, counts)
 print("rk native contract: ok")
