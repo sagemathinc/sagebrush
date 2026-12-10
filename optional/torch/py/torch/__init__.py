@@ -657,11 +657,49 @@ def numel(t):
     return t.numel()
 
 
-def _torch_fill(size, fill, dtype, device, requires_grad, fn):
+def _torch_out_dtype(out, dtype, fn):
+    # (a factory's out=: a tensor whose dtype is the result's, which an explicit dtype must match)
+    if not isinstance(out, Tensor):
+        t = type(out)
+        raise TypeError("%s(): argument 'out' must be Tensor, not %s"
+                        % (fn, t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__qualname__))
+    if dtype is not None and dtype is not out.dtype:
+        raise RuntimeError("dtype %s does not match dtype of out parameter (%s)"
+                           % (_torch_TYPENAME[dtype._torch_name], _torch_TYPENAME[out.dtype._torch_name]))
+    return out.dtype
+
+
+def _torch_into(out, shape, a=None):
+    # (out resized in place to the result's shape, as PyTorch does, then a written into it; out returned)
+    o = out._torch_a
+    if o.shape != shape:
+        n = _torch_math.prod(shape)
+        if o.flags.c_contiguous and n <= o.size:
+            # (PyTorch keeps the storage of a tensor that shrinks: the result fills the start of out's data,
+            # where out's views and its NumPy array see it)
+            o = o.reshape(-1)[:n].reshape(shape)
+        elif o.base is None:
+            # (a larger result in new data, as PyTorch grows out's storage; views of out taken before keep the old
+            # data, where PyTorch's share the grown storage)
+            o = np.zeros(shape, dtype=o.dtype)
+        else:
+            _torch_refuse("out= a view or a NumPy array's tensor that the result doesn't fit (resizing its storage)")
+        out._torch_a = o
+    if a is not None:
+        o[...] = a
+    return out
+
+
+def _torch_fill(size, fill, dtype, device, requires_grad, fn, out=None):
     _torch_dtype_arg(dtype, fn)
     _torch_check(device, requires_grad)
-    d = dtype or get_default_dtype()
-    return _torch_wrap(np.full(_torch_size(size, fn), _torch_cast(fill, d), dtype=d._torch_np))
+    d = (dtype or get_default_dtype()) if out is None else _torch_out_dtype(out, dtype, fn)
+    shape = _torch_size(size, fn)
+    if out is not None and fn == "empty":
+        # (empty leaves out's data as it is)
+        return _torch_into(out, shape)
+    a = np.full(shape, _torch_cast(fill, d), dtype=d._torch_np)
+    return _torch_wrap(a) if out is None else _torch_into(out, shape, a)
 
 
 def _torch_sizes(size, kw, fn):
@@ -678,16 +716,16 @@ def _torch_sizes(size, kw, fn):
     return size
 
 
-def zeros(*size, dtype=None, device=None, requires_grad=False, **kw):
-    return _torch_fill(_torch_sizes(size, kw, "zeros"), 0, dtype, device, requires_grad, "zeros")
+def zeros(*size, out=None, dtype=None, device=None, requires_grad=False, **kw):
+    return _torch_fill(_torch_sizes(size, kw, "zeros"), 0, dtype, device, requires_grad, "zeros", out)
 
 
-def ones(*size, dtype=None, device=None, requires_grad=False, **kw):
-    return _torch_fill(_torch_sizes(size, kw, "ones"), 1, dtype, device, requires_grad, "ones")
+def ones(*size, out=None, dtype=None, device=None, requires_grad=False, **kw):
+    return _torch_fill(_torch_sizes(size, kw, "ones"), 1, dtype, device, requires_grad, "ones", out)
 
 
-def empty(*size, dtype=None, device=None, requires_grad=False, **kw):
-    return _torch_fill(_torch_sizes(size, kw, "empty"), 0, dtype, device, requires_grad, "empty")
+def empty(*size, out=None, dtype=None, device=None, requires_grad=False, **kw):
+    return _torch_fill(_torch_sizes(size, kw, "empty"), 0, dtype, device, requires_grad, "empty", out)
 
 
 def _torch_fill_value(fill_value, d, fn):
@@ -700,7 +738,7 @@ def _torch_fill_value(fill_value, d, fn):
     return fill_value
 
 
-def full(size, fill_value, dtype=None, device=None, requires_grad=False):
+def full(size, fill_value, dtype=None, device=None, requires_grad=False, *, out=None):
     if not isinstance(size, (list, tuple)):
         raise TypeError("full(): argument 'size' (position 1) must be tuple of ints, not %s" % type(size).__name__)
     _torch_dtype_arg(dtype, "full")
@@ -709,8 +747,9 @@ def full(size, fill_value, dtype=None, device=None, requires_grad=False):
     if isinstance(v, np.generic) and not isinstance(fill_value, Tensor):
         # (a NumPy bool as PyTorch reads it here: a number, the default float)
         v = _torch_float(v) if isinstance(v, np.bool_) else v.item()
-    d = dtype or _torch_scalar_dtype(v) or get_default_dtype()
-    return _torch_fill((size,), _torch_fill_value(fill_value, d, "full"), d, device, requires_grad, "full")
+    # (into out=, the fill in out's dtype)
+    d = (dtype or _torch_scalar_dtype(v) or get_default_dtype()) if out is None else _torch_out_dtype(out, dtype, "full")
+    return _torch_fill((size,), _torch_fill_value(fill_value, d, "full"), d, device, requires_grad, "full", out)
 
 
 def zeros_like(t, dtype=None, device=None, requires_grad=False):
@@ -730,10 +769,12 @@ def full_like(t, fill_value, dtype=None, device=None, requires_grad=False):
     return _torch_fill((t.shape,), _torch_fill_value(fill_value, d, "full_like"), d, device, requires_grad, "full_like")
 
 
-def eye(n, m=None, dtype=None, device=None, requires_grad=False):
+def eye(n, m=None, dtype=None, device=None, requires_grad=False, *, out=None):
     _torch_dtype_arg(dtype, "eye")
     _torch_check(device, requires_grad)
-    return _torch_wrap(np.eye(n, n if m is None else m, dtype=(dtype or get_default_dtype())._torch_np))
+    d = (dtype or get_default_dtype()) if out is None else _torch_out_dtype(out, dtype, "eye")
+    a = np.eye(n, n if m is None else m, dtype=d._torch_np)
+    return _torch_wrap(a) if out is None else _torch_into(out, a.shape, a)
 
 
 class _torch_NoGrad:

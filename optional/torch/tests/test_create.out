@@ -63,3 +63,50 @@ torch.float32 True True True
 True False True 8
 torch.float32 torch.Size([3, 4]) True 6
 device(type='cpu') cpu False
+True tensor([3., 3.])
+True tensor([[1., 0.],
+        [0., 1.]])
+True tensor([0., 0.])
+True tensor([[1., 1.],
+        [1., 1.]])
+tensor([2, 2]) torch.int64 torch.Size([2])
+tensor([-3, -3], dtype=torch.int32) torch.int32 torch.Size([2])
+tensor([255, 255], dtype=torch.uint8) torch.uint8 torch.Size([2])
+tensor([1., 1.]) torch.float32 torch.Size([2])
+tensor([2.5000+0.j, 2.5000+0.j], dtype=torch.complex128) torch.complex128 torch.Size([2])
+tensor([5., 5.]) torch.float32 torch.Size([2])
+tensor([2, 2], dtype=torch.int32) torch.int32 torch.Size([2])
+tensor([2.5000, 2.5000]) torch.float32 torch.Size([2])
+RuntimeError value cannot be converted to type uint8_t without overflow
+RuntimeError value cannot be converted to type int64_t without overflow
+RuntimeError value cannot be converted to type float without overflow
+RuntimeError dtype Double does not match dtype of out parameter (Byte)
+RuntimeError dtype Double does not match dtype of out parameter (Float)
+RuntimeError dtype Long does not match dtype of out parameter (Float)
+RuntimeError dtype Float does not match dtype of out parameter (UInt16)
+tensor([1, 1, 1]) torch.int64 torch.Size([3])
+tensor([1., 1., 1.]) torch.float32 torch.Size([3])
+tensor([[1., 1., 1.],
+        [1., 1., 1.]]) torch.float32 torch.Size([2, 3])
+tensor([True, True]) torch.bool torch.Size([2])
+tensor([[1., 0., 0.],
+        [0., 1., 0.]]) torch.float32 torch.Size([2, 3])
+tensor([[1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1]]) torch.int64 torch.Size([3, 3])
+tensor([[ True, False],
+        [False,  True]]) torch.bool torch.Size([2, 2])
+tensor([], size=(2, 0)) torch.float32 torch.Size([2, 0])
+tensor([5., 6.]) torch.float32 torch.Size([2])
+tensor([0., 0.]) torch.float32 torch.Size([2])
+tensor(2.) torch.float32 torch.Size([])
+TypeError zeros(): argument 'out' must be Tensor, not list
+TypeError full(): argument 'out' must be Tensor, not numpy.ndarray
+True tensor([0., 5., 5., 0.])
+tensor([9., 9.]) tensor([[0., 9., 0.],
+        [0., 9., 0.]])
+tensor([9., 9., 9.]) tensor([9., 0.]) torch.Size([3])
+tensor([4., 4.], dtype=torch.float64) [4. 4. 0. 0.]
+tensor([[4., 4.],
+        [4., 4.]], dtype=torch.float64) [4. 4. 4. 4.]
+tensor([0., 0., 0., 0., 0.]) torch.Size([5])
