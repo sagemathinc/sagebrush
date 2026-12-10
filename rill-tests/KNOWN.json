@@ -70,11 +70,6 @@
    "reason": "raw vectors, refused before any argument runs; deferred by A1.2's scope (A1.6)",
    "sha256": "b8379960d0c5edf057ff9128fc00ef2d906363154f85b7e4cdf81d15752407bf"
   },
-  "rill-tests/args/test_1.R#options-old-visible": {
-   "class": "not-implemented",
-   "reason": "lists: options()'s value printed (A1.6)",
-   "sha256": "e996e7bc861af8a4c5b1ec3140fc965f8d8093f19fde737a6826e2bebf0dd3c2"
-  },
   "rill-tests/arith/test_3.R#as-character-15-digits-correctly-rounded": {
    "class": "r-inexact",
    "reason": "R's 15-digit as.character is not correctly rounded here; Rill's is (documented deviation, design/rill.md section 14)",

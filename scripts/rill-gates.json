@@ -350,6 +350,10 @@
    "decision": "internal",
    "why": "computes on R values only: no host effect"
   },
+  "builtin:getOption": {
+   "decision": "internal",
+   "why": "reads the session's own options; one of R's that the session doesn't hold is refused (no host lookup)"
+  },
   "builtin:options": {
    "decision": "internal",
    "why": "sets the session's own print options (digits, scipen), checked as R checks them, checks stringsAsFactors and par.ask.default as R does, and stores any name R and the display don't use (a user's or a package's) in the session's option table, read by nothing: no host effect"

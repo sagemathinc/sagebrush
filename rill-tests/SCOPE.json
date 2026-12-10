@@ -1,6 +1,7 @@
 {
  "files": [
   "rill-tests/access/test_1.R",
+  "rill-tests/opts/test_1.R",
   "rill-tests/arr/test_1.R",
   "rill-tests/access/test_3.R",
   "rill-tests/pkgs/test_1.R",

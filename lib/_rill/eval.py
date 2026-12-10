@@ -54,6 +54,11 @@ UNFORCED = object()
 EMPTY_DOT = object()
 
 
+# R's default contrasts option, options("contrasts")
+DEFAULT_CONTRASTS = RVector("character", ["contr.treatment", "contr.poly"],
+                            {"names": RVector("character", ["unordered", "ordered"])})
+
+
 class _Frame:
     """A closure invocation. The lexical parent can outlive its invocation."""
     __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall")
@@ -210,7 +215,9 @@ class Session:
         self.s3_methods = {}
         self.suppress_startup = 0       # (suppressPackageStartupMessages() running: packages.py)
         self.options = {"expressions": 5000, "digits": 7, "scipen": 0, "width": 80, "max.print": 99999, "OutDec": ".",
-                        "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True}
+                        "show.signif.stars": True, "show.coef.Pvalues": True, "useFancyQuotes": True, "warn": 0,
+                        "warnPartialMatchArgs": False,
+                        "contrasts": DEFAULT_CONTRASTS}
         self.warnings = []      # (call or None, message), printed after the statement
         self.write_out = write_out
         self.write_err = write_err
@@ -238,6 +245,24 @@ class Session:
             kept = message.encode("utf-8")[:1000].decode("utf-8", "ignore")
             cut = 1000 - len(kept.encode("utf-8"))
             message = kept + " [... truncated]"[:cut] + " [... truncated]"
+        level = self.options.get("warn", 0)
+        if level < 0:
+            return
+        if level >= 2:
+            raise RError("(converted from warning) " + message, call)
+        if level == 1:
+            # (shown as it happens, R 4.5.3: "Warning in <call> : message", the message on its own line past 70
+            # columns, or "Warning: message")
+            from . import fmt
+            if call is None:
+                self.write_err("Warning: %s\n" % message)
+            else:
+                head = "Warning in %s : " % fmt.deparse_call_line(call, scipen=self.options["scipen"])
+                if fmt.width(head) + fmt.width(message.split("\n", 1)[0]) > 70:
+                    self.write_err("%s\n  %s\n" % (head.rstrip(), message))
+                else:
+                    self.write_err(head + message + "\n")
+            return
         self.warnings.append((call, message))
 
     def _bind_scoped(self, name, val, superassign=False):

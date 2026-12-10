@@ -363,10 +363,13 @@ def model_matrix(sess, call, args):
     # matrix is built, and the terms' plans; a term's picks of the levels are ranges, built as the columns are)
     with mem.reserve(0, "list", (n * nv, "integer"), (n * nv + levels, "character"),
                      (8 * len(terms) + 24 * entries, "list")):
-        return _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped, response)
+        contrasts = sess.options.get("contrasts")
+        default = isinstance(contrasts, RVector) and list(contrasts.data) == ["contr.treatment", "contr.poly"]
+        return _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped, response, default)
 
 
-def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped, response):
+def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped, response,
+                  default_contrasts=True):
     # (each variable's columns: numbers as one, factors as (codes, levels), read from the frame by label)
     kinds = {}
     for j in range(len(terms)):
@@ -436,6 +439,9 @@ def _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, 
     # (an ordered factor's contrasts are contr.poly, R 4.5.3; one in no term is only named.  A factor or strings of
     # one level in no term is R's contrasts error, refused as one in a term is)
     contrast_names = []
+    if factor_vars and not default_contrasts:
+        # (the columns and contrasts here are R's default pair's, contr.treatment and contr.poly)
+        raise NotSupported("model.matrix() of a factor with options(contrasts =) other than R's default")
     for i in factor_vars:
         v = columns[labels[i]]
         if i not in kinds and v.type != "logical":
