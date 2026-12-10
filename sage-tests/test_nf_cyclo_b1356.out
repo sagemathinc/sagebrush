@@ -1,0 +1,56 @@
+has 3->6 | True
+gen 3->6 | w - 1
+has 6->3 | True
+gen 6->3 | w + 1
+has 3->12 | True
+gen 3->12 | w^2 - 1
+has 4->12 | True
+gen 4->12 | w^3
+has 5->10 | True
+gen 5->10 | w^2
+has 10->5 | True
+gen 10->5 | -w^3
+has 2->4 | True
+gen 2->4 | -1
+has 1->5 | True
+gen 1->5 | 1
+has 4->8 | True
+gen 4->8 | w^2
+has 3->9 | True
+gen 3->9 | w^3
+has 9->3 | False
+gen 9->3 | ERR TypeError
+has 3->5 | False
+gen 3->5 | ERR TypeError
+has 12->4 | False
+gen 12->4 | ERR TypeError
+has 6->12 | True
+gen 6->12 | w^2
+has 2->1 | True
+gen 2->1 | -1
+has 1->2 | True
+gen 1->2 | 1
+has 5->15 | True
+gen 5->15 | w^3
+has 15->30 | True
+gen 15->30 | w^2
+has 30->15 | True
+gen 30->15 | -w^7 + w^5 - w^4 + w^3 - w + 1
+elt 3->6 | -w + 5
+mixed sum | 2*w - 1
+mixed sum parent | Cyclotomic Field of order 6 and degree 2
+mixed sum 4 12 | w^3 + w
+mixed prod 3 12 | Cyclotomic Field of order 12 and degree 4
+mixed 3 4 | zeta12^3 + zeta12^2 - 1
+conv 6->3 | z + 1
+eq | True
+vec/a | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+vec/a val | (1/2*a, a)
+vec*a | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+a*vec | Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
+vecZZ/a | (1/2*a, 3/2*a)
+vecK/2 | (1/2*a, 1/2)
+vecQQ/(1/2) | Rational Field
+vecZZ/2 | Rational Field
+vecQQ/zeta | ERR TypeError
+vecQQ/a parent | Vector space of dimension 1 over Number Field in a with defining polynomial x^2 - 2 with a = 1.414213562373095?
