@@ -395,3 +395,56 @@ def union_eq_calls():
 
 
 union_eq_calls()
+
+
+# (union equality's member count first: unions of different sizes, either way, never equal; a hashed pair of equal
+# size and different hashes unequal without a comparison; members whose hashes differ only in high bits, so the
+# probe's perturbation decides the order of comparisons)
+def union_eq_sizes_and_probe():
+    print(int | str == int | str | float, int | str | float == int | str, (int | str) != (int | str | float))
+    print(int | str | None == str | None | int, (list[int] | int) == (int | list[int]))
+    calls = []
+
+    class M(type):
+        def __hash__(cls): return cls.h
+
+        def __eq__(cls, o):
+            calls.append((cls.__name__, o.__name__)); return cls is o
+    A, B, C = (M(n, (), {"h": 5 + (k << 40)}) for k, n in enumerate("ABC"))
+    D, E = (M(n, (), {"h": 5 + (k << 40)}) for k, n in enumerate("DE", 3))
+    u, v = A | B | C, C | B | A
+    calls.clear(); print(u == v, calls)
+    w = A | B | D
+    hash(u); hash(w)
+    calls.clear(); print(u == w, calls)
+    calls.clear(); x = D | E | A | B; print(len(x.__args__), calls)
+    P, Q, R, S, T = (M(n, (), {"h": h}) for n, h in zip("PQRST", (5, 5 + (1 << 40), 5, 5 + (1 << 41), 5)))
+    calls.clear(); p1 = P | Q | R | S | T; print(len(p1.__args__), calls)
+    calls.clear(); p2 = T | S | R | Q | P; print(p1 == p2, calls)
+    big = [M("Y%d" % i, (), {"h": 9 + (i % 3 << 33)}) for i in range(7)]
+    import typing
+    calls.clear(); y1 = typing.Union[tuple(big)]; n1 = len(calls)
+    calls.clear(); y2 = typing.Union[tuple(big[::-1])]; n2 = len(calls)
+    calls.clear(); print(n1, n2, y1 == y2, len(calls))
+
+    # (hashed unions whose hashes differ are unequal without an __eq__ call; members whose hashes differ only above
+    # bit 32 meet in the probe's perturbed order; a seven-member union's set rebuilt after its table grows)
+    class K(type):
+        def __hash__(cls): return cls.h
+
+        def __eq__(cls, o):
+            calls.append((cls.__name__, o.__name__)); return cls.key == getattr(o, "key", None)
+    A2, B2 = K("A", (), {"h": 1, "key": 0}), K("B", (), {"h": 1, "key": 0})
+    X2, Y2 = K("X", (), {"h": 6, "key": 1}), K("Y", (), {"h": 7, "key": 2})
+    s1, s2 = A2 | X2, B2 | Y2
+    hash(s1); hash(s2)
+    calls.clear(); print(s1 == s2, calls)
+    four = [K(n, (), {"h": h, "key": n}) for n, h in zip("ABCD", (-11, -11 + 2**35, -11 + 2**36, -11))]
+    f1 = typing.Union[tuple(four)]; f2 = typing.Union[tuple(four[::-1])]
+    calls.clear(); print(f1 == f2, calls)
+    seven = [K(n, (), {"h": h, "key": n}) for n, h in zip("ABCDEFG", (24, 24, 8, 16, 12, 20, 12))]
+    g1 = typing.Union[tuple(seven)]; g2 = typing.Union[tuple(seven[::-1])]
+    calls.clear(); print(g1 == g2, calls)
+
+
+union_eq_sizes_and_probe()
