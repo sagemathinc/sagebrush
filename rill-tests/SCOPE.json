@@ -66,6 +66,7 @@
   "rill-tests/mat/test_7.R",
   "rill-tests/mat/test_8.R",
   "rill-tests/mat/test_9.R",
+  "rill-tests/mat/test_10.R",
   "rill-tests/na/test_1.R",
   "rill-tests/parse/test_1.R",
   "rill-tests/parse/test_2.R",

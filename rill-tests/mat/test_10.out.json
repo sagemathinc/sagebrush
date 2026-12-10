@@ -1,0 +1,115 @@
+{
+ "cases": [
+  {
+   "id": "mi-rows-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 3\nA B C \n1 3 5 \na b \n3 4 \n  B C\na 3 5\nb 4 6\n  A B C\na 1 3 5\n  A\na 1\nb 2\n"
+  },
+  {
+   "id": "mi-negative-logical",
+   "status": 0,
+   "stderr": "",
+   "stdout": "A B C \n2 4 6 \nA B C \n1 3 5 \n  A C\na 1 5\nb 2 6\nA B C \n2 4 6 \nA B C \n1 3 5 \n"
+  },
+  {
+   "id": "mi-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<NA> <NA> \n  NA   NA \n   a <NA> \n   3   NA \n      A  B  C\n<NA> NA NA NA\n<NA> NA NA NA\n      A  B  C\n<NA> NA NA NA\nb     2  4  6\n[1]  NA NaN\n[1] NaN   4\n"
+  },
+  {
+   "id": "mi-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "     A B C\ninteger(0)\n \na\nb\n<0 x 0 matrix>\n \na\nb\ninteger(0)\n     [,1] [,2] [,3]\ninteger(0)\n"
+  },
+  {
+   "id": "mi-repeat-order-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n  A B C\nb 2 4 6\nb 2 4 6\na 1 3 5\n[1] 6\nA C \n2 6 \n  B C\nb 4 6\na 3 5\n[1] 3 4\np q r \n2 4 6 \n     r p\n[1,] 5 1\n[2,] 6 2\n<0 x 0 matrix>\n[1] 1 3 5\n"
+  },
+  {
+   "id": "mi-no-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  1  4  7 10\n     [,1] [,2]\n[1,]    1    4\n[2,]    2    5\n[3,]    3    6\n[1] 8\n     [,1] [,2] [,3] [,4]\n[1,]    1    4    7   10\n[2,]    2    5    8   11\n[3,]    3    6    9   12\n     [,1] [,2] [,3]\n[1,]    3    9   12\n[2,]    1    7   10\n[1]  4 NA\n     [,1] [,2] [,3]\n[1,]    5    8   11\n[2,]    6    9   12\n     [,1] [,2] [,3] [,4]\n[1,]    1    4    7   10\n"
+  },
+  {
+   "id": "mi-types",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 4\n[1] \"c\" \"d\"\n[1]  TRUE FALSE\n[1] 1+2i 0+3i\n r1  r2 \n2.5  NA \nc1 c2 \nNA  0 \n"
+  },
+  {
+   "id": "mi-uses",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n     [,1] [,2] [,3]\n[1,]    1    8    1\n[2,]    1    9    2\n[3,]    1   10    3\n[4,]    1   11    4\n[5,]    1   12    5\n[6,]    1   13    6\n[7,]    1   14    7\n  [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10]\nx    1    1    1    1    2    2    3    3    3     4\ny    5    6    9    9    4    7    1    3    8     2\nz    5    4    1    2    6    3    9    7    2     8\n     [,1] [,2] [,3]\n[1,]    1    1    4\n[2,]    2    4   14\n[3,]    3    9   30\n[4,]    4   16   52\n[5,]    5   25   80\n"
+  },
+  {
+   "id": "mi-error-row-bounds",
+   "status": 1,
+   "stderr": "Error in m[3, 1] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-col-bounds",
+   "status": 1,
+   "stderr": "Error in m[1, 4] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-name-missing",
+   "status": 1,
+   "stderr": "Error in m[\"z\", 1] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-name-na",
+   "status": 1,
+   "stderr": "Error in m[NA_character_, 1] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-name-empty",
+   "status": 1,
+   "stderr": "Error in m[\"\", 1] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-no-dimnames",
+   "status": 1,
+   "stderr": "Error in m[\"a\", 1] : no 'dimnames' attribute for array\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-logical-long",
+   "status": 1,
+   "stderr": "Error in m[c(TRUE, FALSE, TRUE), 1] : \n  (subscript) logical subscript too long\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-mixed-signs",
+   "status": 1,
+   "stderr": "Error in m[c(-1, 1), 1] : only 0's may be mixed with negative subscripts\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-negative-na",
+   "status": 1,
+   "stderr": "Error in m[c(-1, NA), 1] : only 0's may be mixed with negative subscripts\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-three-subscripts",
+   "status": 1,
+   "stderr": "Error in m[1, 2, 3] : incorrect number of dimensions\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/mat/test_10.R",
+ "format": "rill-out",
+ "v": 1
+}
