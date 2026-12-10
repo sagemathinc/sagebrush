@@ -3584,7 +3584,20 @@ class FFVectorSpace:
             except (TypeError, ValueError, AttributeError):
                 return False
         try:
-            return bool(self._base.has_coerce_map_from(R))
+            K = self._base
+            if K.has_coerce_map_from(R):
+                return True
+            # (down the coercion, by value, as Sage's: a GF(4) vector whose entries lie in GF(2) is in
+            # GF(2)^n, one with a generator entry is not; TESTS review of #9918)
+            if R.has_coerce_map_from(K):
+                for c in v:
+                    try:
+                        if R(K(c)) != c:
+                            return False
+                    except (TypeError, ValueError, ArithmeticError):
+                        return False
+                return True
+            return False
         except (TypeError, NotImplementedError, AttributeError):
             return False
 
