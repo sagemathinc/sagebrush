@@ -54,7 +54,19 @@ def _is_list_like(v):
 
 def _object_numbers(items, boxed):
     """An object column's bools and real numbers as float64 (None, complex
-    numbers, ints past 2**53, and NaN other than in a list's refused)."""
+    numbers, ints past 2**53, and NaN other than in a list's refused; in
+    another object column, numpy scalars other than int64, float64 and bool,
+    and numpy bools with no number, which pandas computes on as their own
+    type)."""
+    if boxed:
+        for v in items:
+            if isinstance(v, (np.integer, np.floating)) and not isinstance(v, (np.int64, np.float64)):
+                raise _refuse("qcut of an object column holding numpy %s values" % type(v).__name__)
+        if any(isinstance(v, np.bool_) for v in items) and all(isinstance(v, (bool, np.bool_)) for v in items):
+            if all(isinstance(v, np.bool_) for v in items):
+                raise TypeError("numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, "
+                                "the `^` operator, or the logical_xor function instead.")
+            raise _refuse("qcut of an object column of Python and numpy bools")
     for v in items:
         if boxed and v != v:
             # (pandas bins an object Series' values past a NaN as it doesn't a float64 one's)
@@ -107,7 +119,8 @@ def _values(x):
             return None, False
         if col.dtype == "object":
             # (numpy's array of a list of bools and numbers is numeric: only another object column is boxed)
-            boxed = not isinstance(x, (list, tuple))
+            # (an empty one's edges are float64, as a list's)
+            boxed = not isinstance(x, (list, tuple)) and len(col) > 0
             return _object_numbers(col.tolist(), boxed), boxed
         if col.dtype not in ("int64", "float64", "bool"):
             raise _refuse("qcut of %s values" % col.dtype)
@@ -116,7 +129,7 @@ def _values(x):
     if kind == "U":
         return None, False
     if kind == "O":
-        return _object_numbers(arr.tolist(), True), True
+        return _object_numbers(arr.tolist(), len(arr) > 0), len(arr) > 0
     if kind == "b":
         return arr.astype(np.int64), False
     if str(arr.dtype) not in ("int64", "float64"):
@@ -139,27 +152,47 @@ def _quantiles(q):
         raise ValueError("`q` should be a positive integer or list-like of quantiles.")
     from ._pd_index import Index
     from ._pd_series import Series
+    if isinstance(q, (Index, Series)):
+        # (an Index's or Series' quantiles are compared as its values: a str is Python's)
+        vals = q.tolist()
+        for v in vals:
+            if not (0 <= v <= 1):
+                raise ValueError("percentiles should all be in the interval [0, 1]")
+        return np.array([float(v) for v in vals], dtype=np.float64)
     # (pandas checks numpy's array of the quantiles: a list's numbers and strs are numpy's)
-    arr = q if isinstance(q, np.ndarray) else np.asarray(q.tolist() if isinstance(q, (Index, Series)) else list(q))
-    if arr.ndim == 1 and arr.dtype.kind == "U":
+    items = None if isinstance(q, np.ndarray) else list(q)
+    arr = q if items is None else np.asarray(items)
+    if arr.ndim == 1 and arr.size and arr.dtype.kind == "U":
         raise TypeError("'<=' not supported between instances of 'int' and 'numpy.str_'")
-    if arr.dtype.kind == "c":
-        if isinstance(q, (np.ndarray, Index, Series)):
-            # (an array's complex quantiles are cast to float64: their real parts)
-            arr = arr.real
-        else:
-            # (numpy orders complex numbers by real, then imaginary part; float() of one then fails)
-            for z in arr.tolist():
-                if not ((0, 0) <= (z.real, z.imag) <= (1, 0)):
-                    raise ValueError("percentiles should all be in the interval [0, 1]")
-            raise TypeError("float() argument must be a string or a real number, not 'complex'")
-    # (a 2-D array's rows are compared: numpy's error for the truth value of one of more than one element)
+    # (a 2-D array's rows are compared: numpy's error for the truth value of one of other than one element)
     for v in arr:
-        if not (0 <= v <= 1):
+        if isinstance(v, np.ndarray):
+            if v.size == 0:
+                raise ValueError("The truth value of an empty array is ambiguous. "
+                                 "Use `array.size > 0` to check that an array is not empty.")
+            if v.size > 1:
+                raise ValueError("The truth value of an array with more than one element is ambiguous. "
+                                 "Use a.any() or a.all()")
+            v = v.reshape(-1)[0]
+        if not (_le(0, v) and _le(v, 1)):
             raise ValueError("percentiles should all be in the interval [0, 1]")
     if arr.ndim != 1:
         raise ValueError("Index data must be 1-dimensional")
+    if arr.dtype.kind == "c":
+        # (then each is float() of it: a numpy complex gives its real part, a Python one fails)
+        if items is not None and any(isinstance(v, complex) and not isinstance(v, np.complexfloating) for v in items):
+            raise TypeError("float() argument must be a string or a real number, not 'complex'")
+        return np.array(arr.real, dtype=np.float64)
     return np.array([float(v) for v in arr.tolist()], dtype=np.float64)
+
+
+def _le(a, b):
+    """a <= b, complex numbers ordered as numpy orders them: by real part,
+    then imaginary part (a NaN part compares false)."""
+    if isinstance(a, (complex, np.complexfloating)) or isinstance(b, (complex, np.complexfloating)):
+        a, b = complex(a), complex(b)
+        return a.real < b.real or (a.real == b.real and a.imag <= b.imag)
+    return a <= b
 
 
 def _unique(values):
@@ -225,8 +258,10 @@ def _format_labels(bins, precision):
     return cats, np.array([-1 if k is None else where[k] for k in keys], dtype=np.int64)
 
 
-def _bins_repr(bins):
+def _bins_repr(bins, boxed):
     from ._pd_index import Index
+    if boxed:
+        return repr(Index(Column("object", list(bins))))
     return repr(Index(np.array(bins, dtype=np.float64)))
 
 
@@ -260,7 +295,7 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     if len(unique) < len(bins) and len(bins) != 2:
         if duplicates == "raise":
             raise ValueError("Bin edges must be unique: %s.\nYou can drop duplicate edges by setting the 'duplicates' kwarg"
-                             % _bins_repr(bins))
+                             % _bins_repr(bins, boxed))
         bins = unique
     edge_arr = np.array(bins, dtype=np.float64)
     # (right-closed bins: a value equal to an edge falls in the bin that edge closes)

@@ -1492,6 +1492,21 @@
       "reason": "qcut of an object column holding other than bools and numbers (None, complex, str among numbers, ints past 2**53, or NaN in a Series, array or Index): pandas sorts or computes numpy's quantiles of the object array, failing or binning by the values' types; it raises before any work"
     },
     {
+      "case": "qcut.object-float32",
+      "message": "pandas.qcut of an object column holding numpy float32 values is not in Sagebrush's pandas 0.x subset",
+      "reason": "qcut of an object column holding numpy scalars other than int64 and float64: pandas computes in their own type (float32 bins and interval[float32] categories, a uint8's overflow); it raises before any work"
+    },
+    {
+      "case": "qcut.object-uint8",
+      "message": "pandas.qcut of an object column holding numpy uint8 values is not in Sagebrush's pandas 0.x subset",
+      "reason": "qcut of an object column holding numpy scalars other than int64 and float64: pandas computes in their own type (float32 bins and interval[float32] categories, a uint8's overflow); it raises before any work"
+    },
+    {
+      "case": "qcut.object-mixed-bools",
+      "message": "pandas.qcut of an object column of Python and numpy bools is not in Sagebrush's pandas 0.x subset",
+      "reason": "qcut of an object column of bools only, some of them numpy's: pandas fails on numpy bools alone (boolean subtract) and bins Python ones; a mix is untested; it raises before any work"
+    },
+    {
       "case": "qcut.float32",
       "message": "pandas.qcut of float32 values is not in Sagebrush's pandas 0.x subset",
       "reason": "qcut of float32 values: pandas' quantiles and bins stay float32, making Intervals of float32 ends the subset's IntervalIndex (float64 ends) doesn't hold; it raises before any work"

@@ -480,3 +480,56 @@ True
 !! ValueError: 'na_value' must be np.nan or pd.NA, got 0
 == str-dtype-no-args
 (['x'], True)
+== object-numpy-bools
+!! TypeError: numpy boolean subtract, the `-` operator, is not supported, use the bitwise_xor, the `^` operator, or the logical_xor function instead.
+== object-numpy-bool-ints
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
+== object-numpy-int64
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
+== object-numpy-float64
+([(-0.001, 1.5], (-0.001, 1.5], (1.5, 2.0]]
+Categories (2, interval[float64, right]): [(-0.001, 1.5] < (1.5, 2.0]], Index([0.0, 1.5, 2.0], dtype='object'))
+== object-empty-array
+(array([], dtype=int64), array([nan]))
+== object-empty-series
+(Series([], dtype: category
+Categories (0, interval[float64, right]): []), array([nan]))
+== object-index-dup-raise
+!! ValueError: Bin edges must be unique: Index([0.0, 0.0, 0.0, 0.75, 3.0], dtype='object').
+You can drop duplicate edges by setting the 'duplicates' kwarg
+== quantile-complex-array-range
+!! ValueError: percentiles should all be in the interval [0, 1]
+== quantile-complex-array-low
+!! ValueError: percentiles should all be in the interval [0, 1]
+== quantile-complex-array-nan-imag
+!! ValueError: percentiles should all be in the interval [0, 1]
+== quantile-complex-array-nan-imag-inside
+([0, 0, -1], ['(-0.001, 1.0]'], True, 'int8')
+== quantile-complex-array-nan-real
+!! ValueError: percentiles should all be in the interval [0, 1]
+== quantile-complex-array-top
+([0, 0, 0], ['(-0.001, 2.0]'], True, 'int8')
+== quantile-numpy-complex-list
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
+== quantile-numpy-complex-tuple
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
+== bad-quantile-python-complex-list
+!! TypeError: float() argument must be a string or a real number, not 'complex'
+== bad-quantile-nested-complex
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== bad-quantile-2d-complex-range
+!! ValueError: percentiles should all be in the interval [0, 1]
+== bad-quantile-2d-complex
+!! ValueError: Index data must be 1-dimensional
+== bad-quantile-2d-empty
+!! ValueError: The truth value of an empty array is ambiguous. Use `array.size > 0` to check that an array is not empty.
+== bad-quantile-index-str
+!! TypeError: '<=' not supported between instances of 'int' and 'str'
+== bad-quantile-series-str
+!! TypeError: '<=' not supported between instances of 'int' and 'str'
+== bad-quantile-series-strs
+!! TypeError: '<=' not supported between instances of 'int' and 'str'
+== bad-quantile-empty-str-array
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== bad-quantile-empty-str-array-duplicates
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
