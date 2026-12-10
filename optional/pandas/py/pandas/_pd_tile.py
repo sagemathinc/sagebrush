@@ -27,6 +27,7 @@ array, Index or Series.
 
 import collections.abc
 import math
+import types
 
 import numpy as np
 
@@ -52,10 +53,45 @@ def _is_list_like(v):
 
 
 def _is_iterable(v):
-    """pandas' is_list_like: any iterable but a str, bytes or 0-d array."""
-    if isinstance(v, np.ndarray):
+    """pandas' is_list_like: any iterable but a str, bytes or 0-d object
+    (one whose ndim is 0)."""
+    if not isinstance(v, collections.abc.Iterable) or isinstance(v, (str, bytes)):
+        return False
+    try:
         return v.ndim != 0
-    return isinstance(v, collections.abc.Iterable) and not isinstance(v, (str, bytes))
+    except AttributeError:
+        return True
+
+
+def _is_sequence(v):
+    """Whether numpy takes v as a sequence of values, not a 0-d object array:
+    it is sized and indexable, and neither a dict nor a mappingproxy (whose
+    indexing is a mapping's alone)."""
+    if isinstance(v, (dict, types.MappingProxyType)) or not isinstance(v, collections.abc.Sized):
+        return False
+    try:
+        type(v).__getitem__
+    except AttributeError:
+        return False
+    return True
+
+
+# (CPython's types that its errors name with their module)
+_QUALIFIED = {"collections": ("OrderedDict", "defaultdict", "deque"),
+              "itertools": ("accumulate", "batched", "chain", "combinations", "combinations_with_replacement",
+                            "compress", "count", "cycle", "dropwhile", "filterfalse", "groupby", "islice",
+                            "pairwise", "permutations", "product", "repeat", "starmap", "takewhile", "zip_longest")}
+
+
+def _type_name(v):
+    """v's type as CPython's errors name it."""
+    if isinstance(v, types.MappingProxyType):
+        # (a mappingproxy compares as the mapping it holds)
+        return _type_name(v.copy())
+    t = type(v)
+    if t.__name__ in _QUALIFIED.get(t.__module__, ()):
+        return "%s.%s" % (t.__module__, t.__name__)
+    return t.__name__
 
 
 def _values(x):
@@ -121,12 +157,14 @@ def _quantiles(q):
         return np.where(q * qs != np.arange(q + 1), np.nextafter(qs, 1), qs)
     if not _is_iterable(q):
         raise ValueError("`q` should be a positive integer or list-like of quantiles.")
-    if (isinstance(q, (collections.abc.Set, collections.abc.Mapping, collections.abc.MappingView))
-            or not isinstance(q, collections.abc.Sized)):
-        # (numpy makes a 0-d object array of a set, a mapping, a dict view or an iterator, which pandas then compares with 0)
-        raise TypeError("'>=' not supported between instances of '%s' and 'int'" % type(q).__name__)
     from ._pd_index import Index
     from ._pd_series import Series
+    from ._pd_frame import DataFrame
+    if isinstance(q, DataFrame):
+        raise ValueError("Index data must be 1-dimensional")
+    if not ((_is_list_like(q) and not isinstance(q, (set, frozenset, dict))) or _is_sequence(q)):
+        # (numpy makes a 0-d object array of a set, a dict, a dict view or an iterator, which pandas then compares with 0)
+        raise TypeError("'>=' not supported between instances of '%s' and 'int'" % _type_name(q))
     vals = q.tolist() if isinstance(q, (np.ndarray, Index, Series)) else list(q)
     for v in vals:
         if not (0 <= v <= 1):
@@ -194,6 +232,11 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     from ._pd_category import Categorical, CategoricalDtype, CatColumn, _codes_dtype
     values = _values(x)
     qs = _quantiles(q)
+    if not len(qs):
+        # (pandas takes the first edge of no quantiles, after checking duplicates)
+        if duplicates not in ("raise", "drop"):
+            raise ValueError("invalid value for 'duplicates' parameter, valid options are: raise, drop")
+        raise IndexError("index 0 is out of bounds for axis 0 with size 0")
     if values is None:
         raise TypeError("unsupported operand type(s) for -: 'str' and 'str'")
     missing = values != values if values.dtype.kind == "f" else np.zeros(len(values), dtype=bool)
@@ -222,18 +265,24 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     if labels is not False:
         if not (labels is None or _is_iterable(labels)):
             raise ValueError("Bin labels must either be False, None or passed in as a list-like argument")
-        if labels is not None and not isinstance(labels, collections.abc.Sized):
-            # (pandas takes the labels' len(): a generator or an iterator has none)
-            raise TypeError("object of type '%s' has no len()" % type(labels).__name__)
         if labels is None:
             cats = _format_labels(bins, precision)
             source_codes = None
         else:
+            from ._pd_frame import DataFrame
             items = labels.tolist() if isinstance(labels, (np.ndarray, Index, Series, Categorical)) else list(labels)
-            if len(set(items)) != len(items):
+            n_unique = len(set(items))
+            if not isinstance(labels, collections.abc.Sized):
+                # (pandas takes the labels' len(), after iterating them: a generator or an iterator has none)
+                raise TypeError("object of type '%s' has no len()" % _type_name(labels))
+            # (len() taken again after the iteration, as pandas does: an iterator with a len() reports what is left;
+            # a DataFrame iterates its column names and has its rows' count)
+            if n_unique != len(labels):
                 raise ValueError("labels must be unique if ordered=True; pass ordered=False for duplicate labels")
-            if len(items) != len(bins) - 1:
+            if len(labels) != len(bins) - 1:
                 raise ValueError("Bin labels must be one fewer than the number of bin edges")
+            if isinstance(labels, DataFrame):
+                raise ValueError("Index data must be 1-dimensional")
             if isinstance(labels, Categorical):
                 # (a Categorical's values are taken: its own categories stay)
                 cats = labels.categories

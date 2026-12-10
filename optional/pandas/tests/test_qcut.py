@@ -1,7 +1,11 @@
 # pd.qcut: quantile bins (int q and lists of quantiles), the Interval categories and their printing, labels (None,
 # a list, False), retbins, precision, duplicates, missing values, the input containers (list, tuple, range, array,
 # Series, Index) and pandas' errors; Interval, IntervalIndex and IntervalDtype as qcut makes them.
+import array
 import collections
+import collections.abc
+import itertools
+import types
 
 import numpy as np
 import pandas as pd
@@ -174,6 +178,95 @@ case("labels-deque", lambda: parts(pd.qcut([0, 1, 2], 2, labels=collections.dequ
 case("labels-dict-keys-count", lambda: pd.qcut([0, 1, 2], 3, labels={"a": 1, "b": 2}.keys()))
 case("labels-0d-array", lambda: pd.qcut([0, 1, 2], 2, labels=np.array(2)))
 case("x-generator", lambda: pd.qcut((v for v in [0, 1, 2]), 2))
+
+
+
+class SizedIterator:
+    """An iterator whose len() is what it has left to yield."""
+    def __init__(self, values):
+        self.values = list(values)
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if not self.values:
+            raise StopIteration
+        return self.values.pop(0)
+
+    def __len__(self):
+        return len(self.values)
+
+
+class SizedIterable:
+    """Iterable again and sized, but not indexable."""
+    def __init__(self, values):
+        self.values = list(values)
+
+    def __iter__(self):
+        return iter(self.values)
+
+    def __len__(self):
+        return len(self.values)
+
+
+class IndexableSet(collections.abc.Set):
+    def __init__(self, values):
+        self.values = list(values)
+
+    def __iter__(self):
+        return iter(self.values)
+
+    def __len__(self):
+        return len(self.values)
+
+    def __contains__(self, v):
+        return v in self.values
+
+    def __getitem__(self, i):
+        return self.values[i]
+
+
+class ZeroDimDeque(collections.deque):
+    ndim = 0
+
+
+# (q as numpy takes it: a sized, indexable q is a sequence of quantiles, its iteration's values, whatever its abstract
+# base; any other is one object pandas compares with 0, named as CPython names its type; no quantiles at all has no
+# first edge. Labels are iterated, then their len() taken. A DataFrame is not 1-dimensional; an object whose ndim is 0
+# is not list-like.)
+case("q-empty-list", lambda: pd.qcut([0, 1, 2], [], retbins=True))
+case("q-empty-deque", lambda: pd.qcut([0, 1, 2], collections.deque(), retbins=True))
+case("q-empty-array", lambda: pd.qcut([0, 1, 2], array.array("d"), retbins=True))
+case("q-empty-ndarray", lambda: pd.qcut([0, 1, 2], np.array([])))
+case("q-empty-str-x", lambda: pd.qcut(["a", "b"], []))
+case("q-empty-bad-duplicates", lambda: pd.qcut([0, 1, 2], [], duplicates="keep"))
+case("q-empty-str-x-bad-duplicates", lambda: pd.qcut(["a", "b"], [], duplicates="keep"))
+case("q-empty-bad-labels", lambda: pd.qcut([0, 1, 2], [], labels=True))
+case("q-empty-scalar-x", lambda: pd.qcut(5, []))
+case("q-sized-iterator", lambda: pd.qcut([0, 1, 2], SizedIterator([0, 1])))
+case("q-sized-iterable", lambda: pd.qcut([0, 1, 2], SizedIterable([0, 1])))
+case("q-userdict", lambda: edges(pd.qcut([0, 1, 2], collections.UserDict({0: 0.5, 1: 1}), retbins=True)))
+case("q-chainmap", lambda: edges(pd.qcut([0, 1, 2], collections.ChainMap({0: 0, 1: 1}), retbins=True)))
+case("q-indexable-set", lambda: edges(pd.qcut([0, 1, 2], IndexableSet([0, 1]), retbins=True)))
+case("q-counter", lambda: pd.qcut([0, 1, 2], collections.Counter([0, 1])))
+case("q-ordereddict", lambda: pd.qcut([0, 1, 2], collections.OrderedDict([(0, 0), (1, 1)])))
+case("q-defaultdict", lambda: pd.qcut([0, 1, 2], collections.defaultdict(int, {0: 0, 1: 1})))
+case("q-mappingproxy", lambda: pd.qcut([0, 1, 2], types.MappingProxyType({0: 0, 1: 1})))
+case("q-repeat", lambda: pd.qcut([0, 1, 2], itertools.repeat(1, 2)))
+case("q-chain", lambda: pd.qcut([0, 1, 2], itertools.chain([0], [1])))
+case("q-zero-dim", lambda: pd.qcut([0, 1, 2], ZeroDimDeque([0, 1])))
+case("q-dataframe", lambda: pd.qcut([0, 1, 2], pd.DataFrame([[0], [1]])))
+case("q-dataframe-bad-duplicates", lambda: pd.qcut([0, 1, 2], pd.DataFrame([[0], [1]]), duplicates="keep"))
+case("labels-sized-iterator", lambda: pd.qcut([0, 1, 2], 2, labels=SizedIterator(["a", "b"])))
+case("labels-sized-iterator-count", lambda: pd.qcut([0, 1, 2], 3, labels=SizedIterator(["a", "b"])))
+case("labels-sized-iterable", lambda: parts(pd.qcut([0, 1, 2], 2, labels=SizedIterable(["a", "b"]))))
+case("labels-userdict", lambda: parts(pd.qcut([0, 1, 2], 2, labels=collections.UserDict({"a": 0, "b": 1}))))
+case("labels-ordereddict", lambda: parts(pd.qcut([0, 1, 2], 2, labels=collections.OrderedDict([("a", 0), ("b", 1)]))))
+case("labels-repeat", lambda: pd.qcut([0, 1, 2], 2, labels=itertools.repeat("a", 2)))
+case("labels-zero-dim", lambda: pd.qcut([0, 1, 2], 2, labels=ZeroDimDeque(["a", "b"])))
+case("labels-dataframe", lambda: pd.qcut([0, 1, 2], 2, labels=pd.DataFrame({"a": [1, 2], "b": [3, 4]})))
+case("labels-dataframe-one-column", lambda: pd.qcut([0, 1, 2], 2, labels=pd.DataFrame({"a": [1, 2]})))
 
 # (pickle round trips the classes this change gave a module: a str Series, Series.cat's class, a numpy dtype's class)
 import pickle
