@@ -53,3 +53,29 @@ test("a figure's legend draws the legend alone, fig.legends is a live list, and 
   assert.match(out, /^'<g class="sb-overlay"><clipPath id="sbclip\d+"><rect x="0" y="0" width="640" height="480"\/><\/clipPath><g clip-path="url\(#sbclip\d+\)"><\/g>'\n/);
   assert.equal(out.split("\n").slice(1).join("\n"), "False\n1 True\nFalse\n2 2\n633.05 6.94\n");
 });
+
+test("a figure legend's second remove() raises ValueError, as matplotlib's fig.legends.remove; an Axes legend's stays silent (#5632)", () => {
+  // (Matplotlib 3.11.1 raises ValueError: list.remove(x): x not in list for a figure legend removed already, or taken
+  // out of fig.legends by hand; an Axes legend's second remove() only clears the Axes' legend again)
+  const out = run([
+    "import matplotlib.pyplot as plt",
+    "def rm(leg):",
+    "    try:",
+    "        leg.remove(); print('ok')",
+    "    except Exception as e:",
+    "        print(type(e).__name__, e)",
+    "fig, ax = plt.subplots(); ax.plot([0, 1], label='a')",
+    "leg = fig.legend(); keep = fig.legend(); rm(leg); rm(leg); print(fig.legends == [keep])",
+    "l2 = fig.legend(); fig.legends.remove(l2); rm(l2); print(len(fig.legends))",
+    "fl = plt.figlegend(); rm(fl); rm(fl)",
+    "al = ax.legend(); rm(al); rm(al); print(ax.get_legend())",
+    // (a labels iterator that clears the figure: the legend goes in the new fig.legends, and remove() takes it from
+    // there, as matplotlib's (Codex on #8568))
+    "fig, ax = plt.subplots(); line, = ax.plot([0, 1], label='a')",
+    "def labels():",
+    "    fig.clear()",
+    "    yield 'a'",
+    "it = fig.legend([line], labels()); print(fig.legends == [it]); rm(it); print(fig.legends, fig._svg().count('class=\"sb-legend\"'))",
+  ].join("\n"));
+  assert.equal(out, "ok\nValueError list.remove(x): x not in list\nTrue\nValueError list.remove(x): x not in list\n1\nok\nValueError list.remove(x): x not in list\nok\nok\nNone\nTrue\nok\n[] 0\n");
+});
