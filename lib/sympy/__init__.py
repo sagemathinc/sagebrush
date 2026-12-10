@@ -1081,12 +1081,16 @@ def _has_complex(e):
     return any(_has_complex(o) for o in e.operands())
 
 
-def Rational(p, q=1):
+def Rational(p, q=None):
     """The exact rational number p/q, as SymPy's Rational: p and q may be
     integers, floats (taken exactly, so Rational(0.1) is
-    3602879701896397/36028797018963968) or strings ("1/3", "0.1").  An integer
-    value is an Integer, as in SymPy."""
+    3602879701896397/36028797018963968) or strings ("1/3", "0.1"); q=None
+    (the default) is the one-argument form.  An integer value is an Integer,
+    as in SymPy."""
     from fractions import Fraction
+
+    if q is None:
+        q = 1
 
     def exact(v, what):
         if isinstance(v, _Float53):

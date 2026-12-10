@@ -9,6 +9,16 @@
   "owner": "engine interrupt",
   "reason": "the WebAssembly host's tick (the longest period between two questions to the host, the clock slot's sentinel, the simulated clock's saturation) and the panic record's fixed size (its first 512 bytes are kept for the host's error), with their tests: matched text that refuses nothing"
  },
+ "engine/web/src/lib.rs :: bernoulli_op :: let n = usize::try_from(n).map_err(|_| \"bernoulli: 'n' too large\".to_string())?; #0": {
+  "class": "none",
+  "owner": "bernoulli op",
+  "reason": "n as an index: past usize (n >= 2^32 on wasm32) the table can't be indexed at all; every reachable n is admitted or refused by the memory ledger, the typed memory reply"
+ },
+ "engine/web/src/lib.rs :: bernoulli_op :: let too_large = || \"bernoulli: n too large to bound\".to_string(); #0": {
+  "class": "none",
+  "owner": "bernoulli op",
+  "reason": "the table's byte bound (exact::table_bytes, make_extra_bytes) overflowing u64: n far past any table memory could hold; every reachable n is admitted or refused by the memory ledger, the typed memory reply"
+ },
  "engine/web/src/lib.rs :: call :: if req.len() > op.max_request { #1": {
   "class": "1+3",
   "disposition": {
@@ -233,5 +243,15 @@
   "class": "1+3",
   "owner": "engine web + finite-field matrices",
   "row": "inv-7"
+ },
+ "engine/web/src/lib.rs :: zz_gcd_op :: let digits = |t: &str| u64::try_from(t.trim_start_matches('-').len()).unwrap_or(u64::MAX); #0": {
+  "class": "none",
+  "owner": "integer gcd ops",
+  "reason": "a length as u64, exact on every target (usize has at most 64 bits); refuses nothing"
+ },
+ "engine/web/src/lib.rs :: zz_gcd_op :: let need = zz_gcd_reservation(digits(ta), digits(tb)).ok_or_else(|| format!(\"{}: operands too large to bound\", f))?; #0": {
+  "class": "none",
+  "owner": "integer gcd ops",
+  "reason": "the call's memory bound (zz_gcd_reservation) overflowing u64: operands of about 2^58 bits, which no request can carry (its text is bounded far below); every reachable size is admitted or refused by the memory ledger, the typed memory reply"
  }
 }

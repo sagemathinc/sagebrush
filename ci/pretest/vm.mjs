@@ -90,6 +90,10 @@ export function gcpWhy(r) {
 const OWN_IMAGE = /^global\/images\/([a-z](?:[-a-z0-9]{0,61}[a-z0-9])?)$/;
 export const ownImage = (sourceImage) => typeof sourceImage === "string" && OWN_IMAGE.exec(sourceImage)?.[1].startsWith("pretest-img-") === true;
 
+// (check-rules.sh's own names for its checks, as ssh-entry.py relays them: nothing else is believed)
+export const CHECK_ITEMS = Object.freeze(["resolver query failed", "v4 udp 53 drop missing", "v4 tcp 53 drop missing", "v4 reject missing", "v6 reject missing",
+  "resolv.conf isn't the stub", "resolv.conf names the metadata address", "a link's DNS is the metadata address", "resolved.conf isn't root's"]);
+export const checkItems = (out) => [...new Set(String(out ?? "").split("\n").map((l) => l.replace(/^check-rules: /, "").trim()).filter((l) => CHECK_ITEMS.includes(l)))];
 export class VmError extends Error {
   constructor(code, message) { super(`${code}: ${message}`); this.code = code; }
 }
@@ -423,11 +427,17 @@ export function pretestVm(opts = {}) {
   }
 
   /** SEC D2 before each run: the image's rules are all present (check-rules.sh as root). true, or false for anything else. */
-  async function check(name) {
+  // (the primitive true when every check holds, else the primitive false: never an object, which would be truthy (sec2).
+  //  On a failure, onItems gets the names check-rules.sh gives each failed check, fixed text the worker relays
+  //  (ssh-entry.py) and only from CHECK_ITEMS, so the run's record says which step failed)
+  async function check(name, { onItems = null } = {}) {
     const v = vms.get(name);
     if (!v?.ip) return false;
-    const r = await run("ssh", sshArgs(v, ["check"]), 60_000);
-    return r.code === 0 && !r.timedOut;
+    // (its stdout read, at most 4 KB: the failed checks' names, which ssh-entry.py relays (Codex on #6509: ignored before))
+    const r = await run("ssh", sshArgs(v, ["check"]), 60_000, { maxOut: 4096 });
+    if (r.code === 0 && !r.timedOut) return true;
+    try { onItems?.(checkItems(r.out)); } catch { /* (a record never changes the check's answer) */ }
+    return false;
   }
 
   async function fetchFile(name, file, maxBytes) {

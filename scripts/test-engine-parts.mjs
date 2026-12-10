@@ -76,11 +76,13 @@ const expectedPython = {
     "python3 engine/py/test_sage_names.py",
     "python3 engine/py/test_limits.py",
     "python3 engine/py/test_engine_errors.py",
+    "python3 engine/py/test_bernoulli.py",
     "python3 engine/py/test_series_ops.py",
     "python3 engine/py/test_partitions.py",
     "python3 engine/py/test_poly_mul.py",
     "python3 engine/py/test_modular_forms.py",
     "python3 engine/py/test_cusp_hecke.py",
+    "python3 engine/py/test_zz_gcd.py",
   ],
   b: [
     "python3 engine/py/test_factor_callback.py",

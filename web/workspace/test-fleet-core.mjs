@@ -227,7 +227,7 @@ const verifierUsersIn = (webDir) => {
   return out;
 };
 const verifierUsers = verifierUsersIn(web);
-ok(JSON.stringify(verifierUsers) === JSON.stringify([join("agents", "fleet", "page.ts")]), "N-2: only the fleet pages (agents/fleet/page.ts) name the verifier; no other page module does", verifierUsers);
+ok(JSON.stringify([...verifierUsers].sort()) === JSON.stringify([join("agents", "fleet", "host-session.ts"), join("agents", "fleet", "page.ts")]), "N-2: only the fleet pages (agents/fleet/page.ts, and host-session.ts: one host's channel for the notebook, Dec 12 path) name the verifier; no other page module does", verifierUsers);
 {
   // (its control, on real files: the page's own installer importing the verifier is reported, while a pinned mirror
   //  file is left out of the scan)
@@ -273,7 +273,7 @@ const channelUsersIn = (webDir) => {
   const core = existsSync(join(webDir, own)) && /fleet\/core/.test(readFileSync(join(webDir, own), "utf8"));
   return { namers, core, users, noble };
 };
-const CHANNEL_USERS = []; // (the pages that load fleet-channel.ts, each reviewed with it)
+const CHANNEL_USERS = [join("agents", "fleet", "host-session.ts")]; // (the pages that load fleet-channel.ts, each reviewed with it: the notebook's host channel, Dec 12 path)
 {
   const r = channelUsersIn(web);
   ok(JSON.stringify(r.namers) === JSON.stringify([join("workspace", "fleet-channel.ts")]) && !r.core, "N-3: only fleet-channel.ts names fleet/channel or fleet/client, and it never names fleet/core (the core only through fleet/install.ts)", r);
