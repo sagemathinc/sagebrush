@@ -58,8 +58,11 @@ class StringDtype(object):
             raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
         if na_value is _NA_DEFAULT:
             return object.__new__(cls)
-        if not (isinstance(na_value, float) and na_value != na_value):
-            raise ValueError("'na_value' must be np.nan or pd.NA, got %r" % (na_value,))
+        # (a float NaN, np.float64's too; NumPy's other floating scalars are refused, as pandas refuses them: here
+        # np.float32 is a float subclass, so it is excluded by name. The value in the message as str() gives it)
+        if (not (isinstance(na_value, float) and na_value != na_value)
+                or isinstance(na_value, np.floating) and not isinstance(na_value, np.float64)):
+            raise ValueError("'na_value' must be np.nan or pd.NA, got %s" % (na_value,))
         return object.__new__(cls)
 
     def __getnewargs__(self):

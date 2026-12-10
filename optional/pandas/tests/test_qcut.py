@@ -185,6 +185,15 @@ case("str-dtype-constructor", lambda: (pd.StringDtype(na_value=np.nan) == pd.Ser
                                        pd.StringDtype("python", np.nan) == "str", type(pd.Series(["x"]).dtype) is pd.StringDtype))
 case("str-dtype-bad-storage", lambda: pd.StringDtype("disk", np.nan))
 case("str-dtype-bad-na", lambda: pd.StringDtype(na_value=0))
+# (a NaN of NumPy's other floating types is refused, np.float64's and a float subclass's accepted; the refusal names
+# the value as str() gives it)
+case("str-dtype-float32-nan", lambda: pd.StringDtype(na_value=np.float32("nan")))
+case("str-dtype-float32-one", lambda: pd.StringDtype(na_value=np.float32(1.0)))
+case("str-dtype-float64-nan", lambda: pd.StringDtype(na_value=np.float64("nan")) == "str")
+case("str-dtype-float-subclass-nan", lambda: pd.StringDtype(na_value=type("F", (float,), {})("nan")) == "str")
+case("str-dtype-bad-na-str", lambda: pd.StringDtype(na_value="x"))
+case("str-dtype-bad-na-none", lambda: pd.StringDtype(na_value=None))
+case("str-dtype-bad-na-complex", lambda: pd.StringDtype(na_value=complex("nan")))
 # (the dtype's class called with no arguments, and a subclass of it with an ABC mixin: usable as a Series' dtype)
 case("str-dtype-no-args", lambda: (lambda T: (pd.Series(["x"], dtype=T()).tolist(),
                                               isinstance(type("Mixed", (T, __import__("abc").ABC), {})(), T)))(

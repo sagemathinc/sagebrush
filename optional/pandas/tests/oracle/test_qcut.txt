@@ -357,5 +357,19 @@ True
 !! ValueError: Storage must be 'python' or 'pyarrow'. Got disk instead.
 == str-dtype-bad-na
 !! ValueError: 'na_value' must be np.nan or pd.NA, got 0
+== str-dtype-float32-nan
+!! ValueError: 'na_value' must be np.nan or pd.NA, got nan
+== str-dtype-float32-one
+!! ValueError: 'na_value' must be np.nan or pd.NA, got 1.0
+== str-dtype-float64-nan
+True
+== str-dtype-float-subclass-nan
+True
+== str-dtype-bad-na-str
+!! ValueError: 'na_value' must be np.nan or pd.NA, got x
+== str-dtype-bad-na-none
+!! ValueError: 'na_value' must be np.nan or pd.NA, got None
+== str-dtype-bad-na-complex
+!! ValueError: 'na_value' must be np.nan or pd.NA, got (nan+0j)
 == str-dtype-no-args
 (['x'], True)
