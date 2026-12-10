@@ -1048,17 +1048,40 @@ for (const [code, sameRev] of [["OFFLINE", false], ["CONFLICT", false], ["OFFLIN
   ok(!!(await kv.get(t.drafts.recoveryKey)) && t.offers.at(-1)?.recovery.length === 1, "then on the new revision, the backup lacks it: offered");
   t.store.close();
 }
-// a settled move still confirms: both orders, a matching read on the new revision after 24 h deletes the copy
-for (const eventFirst of [false, true]) {
+// a settled move still confirms: every order, a matching read on the new revision after 24 h deletes the copy
+// (#5559: the event arriving after a poll already read, or version-checked, on the new revision settles it at once)
+for (const order of ["revision first", "event first", "read, then event", "version check, then event"]) {
   const kv = memKv();
   const t = await openWithDrafts(kv);
   t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
-  if (eventFirst) { t.s.emit("placementChanged"); t.s.rev = "r2"; } else { t.s.rev = "r2"; t.s.emit("placementChanged"); }
+  if (order === "event first") { t.s.emit("placementChanged"); t.s.rev = "r2"; }
+  else if (order === "revision first") { t.s.rev = "r2"; t.s.emit("placementChanged"); }
+  else {
+    t.s.rev = "r2";
+    if (order === "read, then event") t.p.touch();
+    await t.store.check(); await t.c.settle();       // (a poll on r2: a read of the matching file, or a version check)
+    t.s.emit("placementChanged");                    // (the move's event arrives late)
+  }
   t.p.touch(); await t.store.check(); await t.c.settle();
-  ok(!!(await kv.get(t.drafts.recoveryKey)), `${eventFirst ? "event first" : "revision first"}: kept before 24 h`);
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.store.pendingMoves === 0, `${order}: the move settled; kept before 24 h`);
   t.c.now += 25 * H;
   t.p.touch(); await t.store.check(); await t.c.settle();
-  ok(!(await kv.get(t.drafts.recoveryKey)), `${eventFirst ? "event first" : "revision first"}: a match on the new revision after 24 h confirms it`);
+  ok(!(await kv.get(t.drafts.recoveryKey)), `${order}: a match on the new revision after 24 h confirms it`);
+  t.store.close();
+}
+// ... but a late event settles only the move whose revision was seen: a second move's event, its revision not seen
+// yet, still confirms nothing on that revision
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.s.rev = "r2"; t.p.touch(); await t.store.check(); await t.c.settle();
+  t.s.emit("placementChanged"); t.s.emit("placementChanged");     // (the first move's late event, then the second's)
+  t.c.now += 25 * H;
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)) && t.store.pendingMoves === 1, "read on r2, then two events: a match on r2, the second move pending, keeps the copy");
+  t.s.rev = "r3"; t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(t.store.pendingMoves === 0 && !(await kv.get(t.drafts.recoveryKey)), "then a match on r3: both moves settled, it confirms the copy");
   t.store.close();
 }
 

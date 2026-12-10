@@ -70,7 +70,8 @@ export class CocalcProjectStore {
     // (placement changes seen so far: a read or a write reply that began before one confirms nothing.  pendingMoves:
     //  move events whose new revision isn't seen yet (an event can come first, and a second move can follow before the
     //  first's revision is read on): each new revision seen settles one; until all are, nothing is confirmed, and the
-    //  drafts are told of the moves only with the last revision; lastRev, the revision last seen)
+    //  drafts are told of the moves only with the last revision; lastRev, the revision the last settled move (or the
+    //  open) was on)
     this.moves = 0; this.pendingMoves = 0; this.lastRev = null;
     // (when this tab's recovery copy can first be confirmed by a read: 24 h after its save, and with no move pending;
     //  a file left unchanged is then read once, so the copy is confirmed without an outside change)
@@ -269,14 +270,15 @@ export class CocalcProjectStore {
   }
 
   // (a new revision seen settles one pending move; the last one settled tells the drafts, with that revision)
-  //  (`seen` false: from a version check with no read, which settles a pending move but doesn't take the revision as
-  //  seen otherwise, so a move event arriving just after it still settles: a Codex review)
-  settleMove(seen = true) {
+  //  (a new revision seen, by a read or a version check, with no move pending isn't taken as settled: its move's event
+  //  is still to come (the session emits one for every change of host), and settles at once when it arrives, so a
+  //  later matching read confirms: a Codex review, #5559)
+  settleMove() {
     const rev = this.placement();
     if (this.pendingMoves > 0 && rev !== this.lastRev) {
       this.pendingMoves--; this.lastRev = rev;
       if (this.pendingMoves === 0) this.drafts?.placementChanged(rev).catch(() => {});
-    } else if (seen && this.pendingMoves === 0) this.lastRev = rev;
+    }
   }
 
   // (whether the project's placement changed since `at` / `moves` were taken)
@@ -533,7 +535,7 @@ export class CocalcProjectStore {
       // (the file back after a deletion: the kept edit is sent again, a compare-and-swap against the version it was
       //  made on, so a different file there asks first)
       if (this.state === "missing") { this.restoreState(); this.pump(); }
-      this.settleMove(false); // (a pending move's new revision is seen here too, with no read)
+      this.settleMove(); // (a pending move's new revision is seen here too, with no read)
       if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.pendingMoves === 0 && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
       return;
