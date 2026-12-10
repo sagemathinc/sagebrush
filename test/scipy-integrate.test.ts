@@ -355,3 +355,22 @@ for name,run,y0,lo,hi,other in (("odeint",ode,[100.,10000.],1e-6,1e-11,0.),
   const rows = ["odeint", "RK45", "RK23", "DOP853"].flatMap((m) => [`${m} rtol True True True`, `${m} atol True True True`]);
   assert.equal(out, ["True", ...rows, ""].join("\n"));
 });
+
+// Unequal rates hold each tolerance to its own component against SciPy 1.18.0's values (black-box runs from the
+// review of #8656): RK45 with the loosest rtol used for every step, odeint with the atol vector reversed, and odeint
+// losing the rtol-vector mode when atol is a vector too (more than mxstep=22 steps, a warning) all move them.
+test("odeint and solve_ivp: per-component tolerances match SciPy with unequal rates (#3924)", () => {
+  const out = py(`
+import warnings
+from scipy.integrate import odeint, solve_ivp
+near=lambda v,ref: abs(float(v)/ref-1) < 1e-9
+print(near(solve_ivp(lambda t,y: [-0.2*y[0],-2*y[1]],[0.,3.],[1.,2.],rtol=[1e-2,1e-9],atol=0.).y[1,-1],0.00495750436252769))
+print(near(odeint(lambda y,t: [-0.2*y[0],-2*y[1]],[1.,2.],[0.,3.],rtol=1e-12,atol=[1e-2,1e-9])[-1,1],0.00495750431856373))
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    y,info=odeint(lambda y,t: [-0.2*y[0],-2*y[1],-0.03*y[2]],[1.,2.,3.],[0.,3.],rtol=[1e-4,1e-3,1e-9],
+                  atol=[1e-2,1e-10,1e-4],mxstep=22,full_output=True)
+print(near(y[-1,1],0.004972899795325013),info["nst"].tolist(),info["message"],len(w))
+`);
+  assert.equal(out, "True\nTrue\nTrue [22] Integration successful. 0\n");
+});
