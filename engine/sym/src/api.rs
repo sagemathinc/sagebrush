@@ -35,9 +35,14 @@ fn enc_q(q: &Q, s: &mut String) {
     let _ = write!(s, "{}/{}", q.numer(), q.denom());
 }
 
-/// A decimal integer, refused by its length before parsing when it is
-/// past the symbolic ring's size limit.
+/// A decimal integer (one optional sign, then ASCII digits: no '_'
+/// separators, which BigInt's parser takes), refused by its length before
+/// parsing when it is past the symbolic ring's size limit.
 pub fn parse_int(t: &str) -> Option<BigInt> {
+    let body = t.strip_prefix(['-', '+']).unwrap_or(t);
+    if body.is_empty() || !body.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
     let digits = t.trim_start_matches(['-', '+']).trim_start_matches('0').len() as u64;
     // 10^(d-1) >= 2^((d-1) log2 10)
     crate::num::check_int_bits_at_least((digits.saturating_sub(1) as f64 * std::f64::consts::LOG2_10) as u64);
@@ -788,5 +793,23 @@ mod tests {
         assert_eq!(call(&format!("str\x1f{}", p)), "ok\x1fx^2");
         assert_eq!(call(&format!("diff\x1f{}\x1fx", p)).split('\x1f').nth(1).map(|s| to_string(&decode(s))), Some("2*x".into()));
         assert!(call(&format!("div\x1f{}\x1f{}", xs, encode(&zero()))).starts_with("err\x1fZeroDivisionError"));
+    }
+
+    #[test]
+    fn parse_int_takes_only_a_sign_and_digits() {
+        for (t, v) in [("12", 12i64), ("-12", -12), ("+12", 12), ("007", 7), ("-0", 0), ("0", 0)] {
+            assert_eq!(parse_int(t), Some(BigInt::from(v)), "{t:?}");
+        }
+        for t in ["1_2", "1__2", "12_", "_12", "-1_2", "+1_2", "-_12", "", "-", "+", "--1", "+-1", "-+1", " 12", "12 ", "1.0", "0x1f", "١٢", "1e3"] {
+            assert_eq!(parse_int(t), None, "{t:?}");
+        }
+        assert_eq!(call("int\x1f12"), format!("ok\x1f{}", encode(&int(12))));
+        assert_eq!(call("int\x1f-12"), format!("ok\x1f{}", encode(&int(-12))));
+        for t in ["1_2", "1__2", "12_", "-1_2"] {
+            assert!(call(&format!("int\x1f{t}")).starts_with("err\x1fValueError"), "int {t:?}");
+            assert!(call(&format!("rat\x1f{t}/3")).starts_with("err\x1f"), "rat {t:?}/3");
+            assert!(call(&format!("rat\x1f3/{t}")).starts_with("err\x1f"), "rat 3/{t:?}");
+        }
+        assert!(call("rat\x1f-3/12").starts_with("ok\x1f"));
     }
 }
