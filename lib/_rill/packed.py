@@ -65,8 +65,11 @@ class Packed:
     def count(self, value):
         return sum(1 for e in self if e is value or e == value)
 
-    def index(self, value):
-        for i, e in enumerate(self):
+    def index(self, value, start=0, stop=None):
+        # (list.index's bounds: negative ones count from the end, out-of-range ones are clipped)
+        start, stop, _ = slice(start, stop).indices(len(self))
+        for i in range(start, stop):
+            e = self[i]
             if e is value or e == value:
                 return i
         raise ValueError("%r is not in packed data" % (value,))
@@ -78,7 +81,9 @@ class Packed:
         """(values, na) for a kernel that reads the data without unpacking it: values a read-only memoryview of the
         array (format "i" for integer, logical and character codes, "d" for double); na a read-only memoryview of
         the double NA mask (1 where NA), or None when there is none.  Integer and logical NA is INT_NA in values,
-        a string's NA is code -1; a double's NA has an unspecified value in values (read the mask)."""
+        a string's NA is code -1; a double's NA has an unspecified value in values (read the mask).  The views are
+        read-only, with no copy made; like any memoryview's, their .obj is the storage itself, which a kernel
+        must not write (the views are for reading only: nothing in Rill writes through .obj)."""
         return (memoryview(self.values).toreadonly(),
                 None if self.na is None else memoryview(self.na).toreadonly())
 
@@ -91,7 +96,7 @@ class Packed:
         n = len(self.values)
         vals = self.values
         if self.kind == "d":
-            out = array.array("d", bytes(8 * len(positions)))
+            out = _zeros("d", len(positions))
             na = bytearray(len(positions))
             src = self.na
             for j, p in enumerate(positions):
@@ -101,17 +106,22 @@ class Packed:
                     out[j] = vals[p]
             return Packed("d", out, na if any(na) else None)
         na_code = -1 if self.kind == "s" else INT_NA
-        out = array.array("i", bytes(4 * len(positions)))
+        out = _zeros("i", len(positions))
         for j, p in enumerate(positions):
             out[j] = na_code if p is None or p >= n else vals[p]
         return Packed(self.kind, out, None, self.pool)
+
+
+def _zeros(code, n):
+    """An n-element array of zeros, made at its own size (no n-byte temporary, which mem's packed sizes don't count)."""
+    return array.array(code, [0]) * n
 
 
 def from_list(rtype, data):
     """data (a list of Rill elements, None for NA) packed for an RVector of type rtype."""
     kind = _KIND[rtype]
     if kind == "s":
-        codes, pool, seen = array.array("i", bytes(4 * len(data))), [], {}
+        codes, pool, seen = _zeros("i", len(data)), [], {}
         for j, e in enumerate(data):
             if e is None:
                 codes[j] = -1
@@ -121,17 +131,18 @@ def from_list(rtype, data):
                     k = seen[e] = len(pool)
                     pool.append(e)
                 codes[j] = k
-        return Packed("s", codes, None, pool)
+        # (a tuple: the pool is shared by every slice and take, so nothing may change it)
+        return Packed("s", codes, None, tuple(pool))
     if kind == "d":
         na = bytearray(len(data))
-        out = array.array("d", bytes(8 * len(data)))
+        out = _zeros("d", len(data))
         for j, e in enumerate(data):
             if e is None:
                 na[j] = 1
             else:
                 out[j] = e
         return Packed("d", out, na if any(na) else None)
-    out = array.array("i", bytes(4 * len(data)))
+    out = _zeros("i", len(data))
     for j, e in enumerate(data):
         out[j] = INT_NA if e is None else int(e)
     return Packed(kind, out)

@@ -157,7 +157,7 @@ def _iterate(sess, call, args, name):
 
 def _simplify_flag(vals, key, call):
     value = vals.get(key)
-    return (value is None or isinstance(value, RVector) and value.type == "character" and list(value.data) == ["array"]
+    return (value is None or isinstance(value, RVector) and value.type == "character" and (len(value.data) == 1 and list(value.data) == ["array"])
             or _condition(value, call))
 
 
@@ -404,7 +404,7 @@ def _apply(sess, call, vals, extra):
                 part = RVector(x.type, [x.data[j] for j in indices], _names(slice_names))
             out.append((yield _invoke(target, [(None, part)], extra)))
         setting = vals.get("simplify")
-        simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and list(setting.data) == [True]
+        simplified = setting is None or isinstance(setting, RVector) and setting.type == "logical" and (len(setting.data) == 1 and list(setting.data) == [True])
         result = _simplify(RList(out, _names(names)), scalar_names=False) if simplified else RList(out, _names(names))
         if len(margin) == 2:
             if len(result) != n or dims(result):

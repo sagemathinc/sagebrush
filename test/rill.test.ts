@@ -2244,6 +2244,12 @@ r["take"] = [type(tk).__name__, list(tk)]
 ps = packed.from_list("character", ["x", "y", None, "x"])
 tks = ps.take([3, 2, None, 1])
 r["take-s"] = [type(tks).__name__, list(tks), tks.pool is ps.pool, ps.pool]
+try:
+    tks.pool[1] = "z"; r["pool-write"] = "ok"
+except TypeError:
+    r["pool-write"] = "TypeError"
+pi, li = packed.from_list("integer", [1, 2, 1]), [1, 2, 1]
+r["index-bounds"] = [[pi.index(1, *b) for b in ((1,), (1, 3), (-1,))], [li.index(1, *b) for b in ((1,), (1, 3), (-1,))]]
 out = []
 s = Session(out.append, out.append)
 def run(src):
@@ -2265,6 +2271,13 @@ for name, src in cases.items():
     plain = (run("print(" + src.replace("px", "lx").replace("pd", "ld") + ")"), "".join(out))[1]
     kinds = [type(c.data).__name__ for c in v.data] if name == "rows" else type(v.data).__name__
     r[name] = [kinds, printed == plain, printed]
+# (a factor column: its codes packed, its levels and class kept; shared when no row subscript, packed rows otherwise)
+fd = run("data.frame(f = factor(c('a', 'b', 'a')), g = 3:1)")
+s.globals["fd"] = type(fd)([packed.pack(c) for c in fd.data], fd.attrs)
+fs = run("fd[, c('f', 'g')]")
+r["factor-shared"] = [fs.data[0] is s.globals["fd"].data[0], fs.data[1] is s.globals["fd"].data[1]]
+fr = run("fd[c(3, 1), ]")
+r["factor-rows"] = [type(fr.data[0].data).__name__, (run("print(fd[c(3, 1), ])"), "".join(out))[1]]
 s.globals["pd2"] = run("pd[, c('a', 'b')]")
 r["shared"] = s.globals["pd2"].data[0].data is s.globals["pd"].data[0].data
 r["bytes-1e6"] = packed.from_list("double", [None] + [0.5] * 999999).nbytes
@@ -2289,10 +2302,31 @@ print(json.dumps(r))
   // (and the rows themselves, so a wrong row order in both backends fails too)
   assert.equal(got.rows[2], "   a   b c\n1  1 0.5 u\n3 NA 2.5 w\n4  4 3.5 u\n");
   assert.equal(got.shared, true);
+  assert.deepEqual(got["factor-shared"], [true, true]);
+  assert.deepEqual(got["factor-rows"], ["Packed", "  f g\n3 a 1\n1 a 3\n"]);
+  // (the string pool is shared by every take and slice: immutable; index() takes list.index's bounds)
+  assert.equal(got["pool-write"], "TypeError");
+  assert.deepEqual(got["index-bounds"][0], got["index-bounds"][1]);
   // (8 bytes a double and 1 a mask byte: a million NA-bearing doubles hold 9 MB, not ~64 MB of list and objects)
   assert.equal(got["bytes-1e6"], 9000000);
   // (kernels read packed data through read-only views: the NA mask for doubles, INT_NA in an integer's values)
   assert.deepEqual(got.buffers, ["d", true, [0, 1, 0], 1.5, 2, "i", [7, -2147483648], null]);
+});
+
+// packed.py is rill-more, imported on a packed vector's first use only: sorting a plain vector long enough for the
+// kernels (256 elements and more) leaves it unimported
+test("packed: a plain vector's kernel call doesn't import packed.py", () => {
+  const got = py(`
+import json, sys
+from _rill.eval import Session
+from _rill.parse import parse
+out = []
+s = Session(out.append, out.append)
+for e in parse("x <- sort(c(300:1, 0.5)); y <- order(rev(seq(0, 1, length.out = 600))); z <- exp(seq(0, 1, length.out = 600))"):
+    s.evaluate(e)
+print(json.dumps(["_rill.packed" in sys.modules, "_rill.kernels" in sys.modules]))
+`);
+  assert.deepEqual(got, [false, true]);
 });
 
 // packages.py's registry (design/rill.md §5.8), on two synthetic packages: library() imports a package's module only

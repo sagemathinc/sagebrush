@@ -521,13 +521,16 @@ def _rows_index(df, i, call):
 def _take(col, rows, every=False):
     # (every row of a column with no attributes to drop: the column itself, shared, as Rill never writes a vector in
     # place; a selection of columns copies none of them)
-    if every and not col.attrs:
-        return col
     f = _factors()
-    if f.is_factor(col):
-        return f.make([col.data[r] for r in rows], list(f.levels_of(col)), "ordered" in col.attrs["class"].data)
-    # (a packed column's rows stay packed: packed.py)
-    return RVector(col.type, col.data.take(rows) if hasattr(col.data, "take") else [col.data[r] for r in rows])
+    factor = f.is_factor(col)
+    if every and (not col.attrs or factor and set(col.attrs) == {"levels", "class"}
+                  and list(col.attrs["class"].data) in (["factor"], ["ordered", "factor"])):
+        return col
+    # (a packed column's rows, or a factor's packed codes, stay packed: packed.py)
+    data = col.data.take(rows) if hasattr(col.data, "take") else [col.data[r] for r in rows]
+    if factor:
+        return f.make(data, list(f.levels_of(col)), "ordered" in col.attrs["class"].data)
+    return RVector(col.type, data)
 
 
 def index_df(df, args, call):

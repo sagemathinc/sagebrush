@@ -5,12 +5,17 @@ Each call reserves its own scratch (scratch_bytes(n)) while it runs: refused, or
 limit, it is Rill's allocation error (free memory decides only whether a call runs, never which path).  Given a NaN to
 order, a call returns None and its caller takes its Python path: chosen by the input."""
 import array
+import sys
 
-try:
-    # (cli's packed vectors: read without unpacking when a vector is one)
-    from .packed import INT_NA, Packed
-except ImportError:
-    INT_NA, Packed = None, ()
+# (packed.py's NA for integers and logicals)
+INT_NA = -2147483648
+
+
+def _packed_class():
+    """packed.py's Packed, or () when nothing has imported packed.py: then no vector is packed, and a plain vector's
+    kernel call doesn't import it (packed.py is loaded on a packed vector's first use only)."""
+    m = sys.modules.get(__package__ + ".packed")
+    return m.Packed if m is not None else ()
 
 try:
     import _numpy
@@ -56,7 +61,7 @@ def _floats(vals):
 def _packed_numbers(data):
     """A packed integer, logical or double vector's values as an array and whether any is NA or NaN; None for any other
     data."""
-    if not isinstance(data, Packed) or data.kind not in ("d", "i", "l"):
+    if not isinstance(data, _packed_class()) or data.kind not in ("d", "i", "l"):
         return None
     values, na = data.buffers()
     if data.kind == "d":
@@ -95,7 +100,7 @@ def stable_sorted(vals):
 def packed_double(data):
     """Whether data is a packed double vector: exp and log run on the kernels only then, since a list's conversion to
     an array and back costs what the kernel saves."""
-    return ON and isinstance(data, Packed) and data.kind == "d"
+    return ON and isinstance(data, _packed_class()) and data.kind == "d"
 
 
 def unary(op, xs):
@@ -116,4 +121,5 @@ def _unary(op, xs):
         made = _numpy.u_logical_and(made, _numpy.u_equal(_numpy.frombuffer(na, "uint8"), 0))
     out = array.array("d")
     out.frombytes(_numpy._tobytes(r))
+    from .packed import Packed
     return Packed("d", out, None if na is None else bytearray(na)), bool(_numpy.any(made))

@@ -136,8 +136,11 @@ def index(sess, call, args):
     # and the result and its names are as long; §8.5, astra's subset masks)
     bound = max(n, len(i.data)) if isinstance(i, RVector) else 0
     extra = [(bound, "character")] if names is not None else []
-    # (a packed vector's result is packed, reserved at its packed size)
-    with mem.reserve(bound, ("packed " + x.type) if hasattr(x.data, "take") else x.type, (bound, "integer"), *extra):
+    # (a packed vector's result is packed, reserved at its packed size; that is small enough that the positions
+    # list's own slots count too: a pointer each, and up to an eighth more as append grows it)
+    packed = hasattr(x.data, "take")
+    with mem.reserve(bound, ("packed " + x.type) if packed else x.type, (bound, "integer"), *extra,
+                     extra_bytes=16 * bound if packed else 0):
         picks = _positions(i, x, call)
         # (a packed vector's elements stay packed: packed.py)
         data = x.data.take(picks) if hasattr(x.data, "take") else [x.data[p] if p is not None and p < n else None

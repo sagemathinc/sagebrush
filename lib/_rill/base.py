@@ -1136,7 +1136,7 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
                 raise NotSupported("printing this value")
         return
     if isinstance(v, RVector) and v.attrs and "class" in v.attrs and "dim" in v.attrs \
-            and list(v.attrs["class"].data) == ["AsIs"]:
+            and (len(v.attrs["class"].data) == 1 and list(v.attrs["class"].data) == ["AsIs"]):
         # (an AsIs matrix prints as the matrix, R 4.5.3)
         print_value(sess, RVector(v.type, v.data, {k: a for k, a in v.attrs.items() if k != "class"}), digits)
         return
@@ -1970,8 +1970,12 @@ def _packed_kept(f):
     def run(sess, call, args):
         result = f(sess, call, args)
         if any(hasattr(getattr(v, "data", None), "take") for _, v in args):
-            from .packed import pack_like
-            return pack_like(result, *(v for _, v in args))
+            from .packed import pack_like, packable
+            if not (isinstance(result, RVector) and packable(result.type)):
+                return result
+            # (the packed copy is made while the list result is still alive: reserved on top of it)
+            with mem.reserve(len(result.data), "packed " + result.type):
+                return pack_like(result, *(v for _, v in args))
         return result
     return run
 

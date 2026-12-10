@@ -180,7 +180,7 @@ def _paste(sess, call, args, sep):
                 collapse = _string1(v, "paste(collapse =)", call)
             continue
         if name == "recycle0":
-            if not (isinstance(v, RVector) and v.type == "logical" and list(v.data) == [False]):
+            if not (isinstance(v, RVector) and v.type == "logical" and (len(v.data) == 1 and list(v.data) == [False])):
                 raise NotSupported("paste(recycle0 = TRUE)")
             continue
         # (an NA element is "NA": R 4.5.3)
