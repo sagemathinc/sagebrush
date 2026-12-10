@@ -35,7 +35,9 @@ export function diskChangedDialog({ store, notebook, root, doc = globalThis.docu
     const d = store.lastDisk;
     const p = store.problem ?? "";
     text.textContent = d?.missing ? MESSAGES.missing : /moved or restored/.test(p) ? MESSAGES.host : d && d.doc === null ? MESSAGES.unreadable : /again/.test(p) ? `${MESSAGES.changed} It changed again.` : MESSAGES.changed;
-    detail.textContent = store.state === "held" ? "Saving is paused for this file until you choose." : "Your changes since then are kept until you choose.";
+    // (a draft this browser couldn't keep stays said here too, until one is kept: the dialog covers the page's bar)
+    const kept = store.draftProblem ? ` ${store.draftProblem}` : "";
+    detail.textContent = (store.state === "held" ? "Saving is paused for this file until you choose." : "Your changes since then are kept until you choose.") + kept;
     reload.disabled = !d || d.doc === null; // (never "reload" a file that isn't a notebook, or one that's gone)
     overwrite.disabled = !d || !!d.missing;
   };

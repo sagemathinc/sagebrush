@@ -4,6 +4,7 @@
 //   bun web/cocalc/test-dialog.mjs
 import { CocalcProjectStore } from "./store.js";
 import { watchDiskChanged } from "./dialog.js";
+import { Drafts, SESSION_MARKER } from "./drafts.js";
 
 let checks = 0;
 const fails = [];
@@ -27,7 +28,7 @@ const buttons = (root) => all(root).filter((e) => e.tag === "button");
 const click = async (root, label) => { const b = buttons(root).find((x) => x.textContent.startsWith(label)); await b.onclick(); for (let i = 0; i < 30; i++) await Promise.resolve(); };
 
 const nb = (src) => JSON.stringify({ nbformat: 4, nbformat_minor: 5, metadata: {}, cells: [{ id: "c1", cell_type: "code", source: src, metadata: {}, outputs: [], execution_count: null }] }, null, 1);
-function setup() {
+function setup({ drafts = null } = {}) {
   let text = nb("x = 1"), ver = 1, failWrite = null, gone = false;
   const created = new Map();
   const sha = (s) => "h" + s.length + ":" + s.slice(-12);
@@ -39,7 +40,7 @@ function setup() {
     create: async (p, b) => { if (created.has(p)) throw Object.assign(new Error("e"), { code: "EEXIST" }); created.set(p, new TextDecoder().decode(b)); return { version: { size: 1, mtime_ns: "1", ino: 2 }, sha256: "x" }; },
   };
   const env = { now: () => 0, setTimeout: () => ({}), clearTimeout: () => {}, hidden: () => false, onVisibility: () => () => {} };
-  const store = new CocalcProjectStore({ files, session: { caps: { write: true }, on: () => () => {}, placementRevision: () => "r" }, path: "hw/lab1.ipynb", env });
+  const store = new CocalcProjectStore({ files, session: { caps: { write: true }, on: () => () => {}, placementRevision: () => "r" }, path: "hw/lab1.ipynb", env, drafts });
   let current = { name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: "mine" }] };
   const applied = [];
   const notebook = { snapshot: () => current, applyRemote: (d, keep) => { applied.push({ d, keep }); current = d; } };
@@ -158,6 +159,27 @@ async function conflicted(t) {
   t.text = nb("theirs again");
   await t.store.check();
   ok(t.root.children.length === 1, "a later change on disk shows the choices again");
+}
+
+// #5475: draft storage refusing writes (quota): the dialog says so, before and after Cancel, until a draft is kept
+{
+  let full = true;
+  const m = new Map([[SESSION_MARKER, { at: 0 }]]);
+  const kv = { get: async (k) => structuredClone(m.get(k)), put: async (k, v) => { if (full) throw new Error("QuotaExceededError"); m.set(k, structuredClone(v)); }, del: async (k) => { m.delete(k); },
+    keys: async (pre) => [...m.keys()].filter((k) => k.startsWith(pre)),
+    update: async (k, f) => { const r = f(structuredClone(m.get(k))); if (r === null) m.delete(k); else if (r !== undefined) m.set(k, structuredClone(r)); return r; } };
+  const t = setup({ drafts: new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab: "t1", now: () => 0 }) });
+  await conflicted(t);
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+  const said = () => all(t.root).map((e) => e.textContent).join(" ");
+  ok(t.root.children.length === 1 && /changed on disk/.test(said()) && /can't be kept in this browser/.test(said()), "#5475: a conflict with a draft not kept: the dialog says both");
+  await click(t.root, "Cancel");
+  ok(t.store.state === "held" && /paused/.test(said()) && /can't be kept in this browser: download a copy/.test(said()), "#5475: after Cancel the storage warning stays beside the pause");
+  full = false;
+  t.store.markEdited();
+  await t.store.save({ ...t.notebook.snapshot(), cells: [{ id: "c1", type: "code", code: "mine 2" }] });
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+  ok(t.store.state === "held" && /paused/.test(said()) && !/can't be kept/.test(said()) && !/can't be kept/.test(t.store.problem ?? ""), "#5475: once a draft is kept, the warning goes (dialog and store)");
 }
 
 console.log(`${checks - fails.length}/${checks} passed`);

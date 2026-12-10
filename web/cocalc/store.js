@@ -168,7 +168,12 @@ export class CocalcProjectStore {
   keepDraft(doc) {
     this.lastDoc = doc;
     if (!this.drafts) return;
-    this.drafts.writeDraft(doc, this.diskSha, this.editGen).then(() => { this.draftProblem = null; }, () => {
+    // (kept again after a failure: no longer said, at once)
+    this.drafts.writeDraft(doc, this.diskSha, this.editGen).then(() => {
+      if (!this.draftProblem) return;
+      this.draftProblem = null;
+      this.setState(this.state, this.baseProblem);
+    }, () => {
       this.draftProblem = "Your unsaved changes can't be kept in this browser: download a copy.";
       this.setState(this.state, this.baseProblem);
     });
