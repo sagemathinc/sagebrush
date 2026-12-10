@@ -133,3 +133,13 @@ test("set_xlabel, set_ylabel and set_zlabel return the label's Text, the same on
     "True True a b red black\n" +
     "True '' True ''\n");
 });
+
+test("a 3-D label's Text pickles and deep-copies with its Axes (each copy's Text changes only that copy's label); its color, font size and alignments are the label's defaults when the Axes was made, as matplotlib's (#4414)", () => {
+  const out = run("import pickle, copy\nimport matplotlib as mpl, matplotlib.pyplot as plt\nax = plt.figure().add_subplot(projection='3d'); ax.set_zlabel('original')\nprint('pickle', pickle.loads(pickle.dumps(ax.figure)).axes[0].get_zlabel())\ncloned = copy.deepcopy(ax); t = cloned.set_zlabel('copy'); print('deepcopy', t.get_text())\nt.set_text('mutated'); print(repr(cloned.get_zlabel()), repr(ax.get_zlabel()))\nax = plt.figure().add_subplot(projection='3d')\nwith mpl.rc_context({'axes.labelcolor': '#008000'}):\n    print('color', ax.set_zlabel('z').get_color())\nwith mpl.rc_context({'axes.labelsize': 23}):\n    ax = plt.figure().add_subplot(projection='3d')\nt = ax.set_xlabel('x'); print('props', (t.get_fontsize(), t.get_ha(), t.get_va()))");
+  assert.equal(out,
+    "pickle original\n" +
+    "deepcopy copy\n" +
+    "'mutated' 'original'\n" +
+    "color black\n" +
+    "props (23.0, 'center', 'top')\n");
+});

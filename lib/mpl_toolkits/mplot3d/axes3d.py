@@ -11,6 +11,7 @@ import math
 
 from matplotlib import rcParams
 from matplotlib.pyplot import Axes, PT
+from matplotlib.text import Text as _Text, _font_size
 from _graphics import Primitive, Text, mpl_ticks, _mpl_labels, _mpl_nonsingular, _fmt
 from mpl_toolkits.mplot3d import _proj
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection, Line3DCollection
@@ -76,6 +77,33 @@ class _Scene(Primitive):
         return self.ax._describe3d()
 
 
+class _Label3(_Text):
+    """A 3-D axis's label as Matplotlib's Text: get_text() and set_text(s) read and change the label of axis a of
+    the Axes ax (an attribute, not a closure, so the Axes pickles and deep-copies with it); its color, font size and
+    alignments are the label's defaults (_reset, when the Axes is made or cleared) or the color= given"""
+
+    def __init__(self, ax, a):
+        super().__init__()
+        self._ax, self._a = ax, a
+        self._reset()
+
+    def _reset(self):
+        # (as Matplotlib's 3-D axis label before a draw: rcParams' axes.labelcolor and axes.labelsize, centered
+        # above, as its XAxis label)
+        self._color = rcParams["axes.labelcolor"]
+        self._size = _font_size(rcParams["axes.labelsize"])
+        self._ha, self._va = "center", "top"
+
+    def get_text(self):
+        return self._ax._labels3[self._a]
+
+    def set_text(self, s):
+        self._ax._labels3[self._a] = "" if s is None else str(s)
+
+    def _own(self, what):
+        raise NotImplementedError("set_%s of a 3-D axis label's text is not in Sagebrush yet" % what)
+
+
 class Axes3D(Axes):
     """A 3-D Axes, as Matplotlib 3.11.1's: limits autoscaled with a 5% margin on x and y and none on z, then
     1/48 more on each side; the view from elev 30, azim -60, roll 0 (view_init)."""
@@ -109,8 +137,11 @@ class Axes3D(Axes):
         # (a label's pad in points, and its color: None, the theme's)
         self._labelpad = {a: float(rcParams.get("axes.labelpad", 4.0)) for a in _AXES}
         self._labelcolor = {a: None for a in _AXES}
-        for t in getattr(self, "_label_texts3", {}).values():
-            t._color = rcParams["axes.labelcolor"]
+        # (each axis's label as a Text, the same one after a clear, as Matplotlib's)
+        if not hasattr(self, "_label_texts3"):
+            self._label_texts3 = {a: _Label3(self, a) for a in _AXES}
+        for t in self._label_texts3.values():
+            t._reset()
         self._fixed, self._fixed_labels, self._minor = {}, {}, {}
         self._grid3 = bool(rcParams.get("axes3d.grid", True))
         # (each axis's view limits and autoscaling; the Axes sharing that axis, one list for all of them
@@ -419,25 +450,13 @@ class Axes3D(Axes):
         self._labels3[a] = "" if label is None else str(label)
         if labelpad is not None:
             self._labelpad[a] = float(labelpad)
-        t = self._label_text3(a)
+        t = self._label_texts3[a]
         c = kw.get("color", kw.get("c"))
         if c is not None:
             from _graphics import to_color
             self._labelcolor[a] = to_color(c)
             t._color = c
         return t
-
-    def _label_text3(self, a):
-        """axis a's label as a Text: its get_text() and set_text(s) read and change the label"""
-        texts = self.__dict__.setdefault("_label_texts3", {})
-        if a not in texts:
-            from matplotlib.text import Text as _Text
-
-            def set_(s):
-                self._labels3[a] = s
-            texts[a] = _Text._bound(lambda: self._labels3[a], set_)
-            texts[a]._color = rcParams["axes.labelcolor"]
-        return texts[a]
 
     def _visible_ticks(self, a):
         """the ticks drawn on axis a, (location, label, major): the major ticks and the minor ones set (unlabeled
