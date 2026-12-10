@@ -2009,14 +2009,19 @@ BUILTINS["exists"] = exists_
 library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
 suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
+require_namespace_ = _lazy("library", "requireNamespace")
+# (its arguments unevaluated: library._require_namespace evaluates package alone)
+require_namespace_.unevaluated = True
 BUILTINS["library"] = library_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search
+BUILTINS["requireNamespace"] = require_namespace_
 BUILTINS["suppressPackageStartupMessages"] = suppress_startup_
 FORMALS["library"] = Closure("package", "help", "pos", "lib.loc", "character.only", "logical.return", "warn.conflicts",
                              "quietly", "verbose", "mask.ok", "exclude", "include.only", "attach.required")
 FORMALS["require"] = Closure("package", "lib.loc", "quietly", "warn.conflicts", "character.only")
 FORMALS["search"] = Closure()
+FORMALS["requireNamespace"] = Closure("package", DOTS, "quietly")
 FORMALS["suppressPackageStartupMessages"] = Closure("expr")
 PREFLIGHT["library"] = preflight_library
 PREFLIGHT["require"] = preflight_library

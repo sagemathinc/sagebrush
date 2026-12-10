@@ -29,6 +29,31 @@ function py(src: string, cwd = ROOT) {
   return JSON.parse(r.stdout.trim().split("\n").pop()!);
 }
 
+// pkg::name (rill-tests/ns/test_1.R holds what R prints): base R's packages' names Rill has, and an attached
+// package's; refused, before anything runs, for another package (R's answer depends on what is installed where it
+// runs), a name the package doesn't have, a name Rill doesn't have yet, a special form, and a package's
+// requireNamespace() other than base R's
+test("pkg::name: refusals before effects", () => {
+  for (const [source, what] of [
+    ['stats::sum({cat("effect"); 1})', "stats::sum"],
+    ['nopkg::f({cat("effect"); 1})', "nopkg::f"],
+    ['base::nosuch({cat("effect"); 1})', "base::nosuch"],
+    ["base::quote(x)", "base::quote"],
+    ['base::"if"(TRUE, 1)', "base::if"],
+    ['dplyr::filter({cat("effect"); 1})', "dplyr::filter"],
+    ["x <- datasets::iris", "datasets::iris"],
+    ['requireNamespace("MASS", quietly = TRUE)', 'requireNamespace\\("MASS"\\)'],
+    ['requireNamespace("MASS", quietly = {cat("effect"); TRUE})', 'requireNamespace\\("MASS"\\)'],
+    ['requireNamespace("stats", lib.loc = {cat("effect"); "x"})', "requireNamespace\\(lib.loc =\\)"],
+    ['requireNamespace("stats", {cat("effect"); TRUE}, {cat("effect"); 1})', "requireNamespace\\(\\) with these"],
+  ] as const) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.equal(result.stdout, "", source);
+    assert.match(result.stderr, new RegExp("doesn't support " + what), source);
+  }
+});
+
 test("closure and data-environment combinations refuse before using the wrong scope", () => {
   for (const source of [
     "f <- function() with(list(x=2L),x); f()",

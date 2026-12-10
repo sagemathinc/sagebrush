@@ -121,6 +121,24 @@ class Lang:
         return "Lang(%r, %r)" % (self.fn, self.args)
 
 
+class ShownLang(Lang):
+    """A call as the evaluator runs it, deparsed as it was written (shown): pkg::f(...) runs with fn f's own symbol,
+    so a builtin reads it as it reads f(...), and a forwarded `...` runs expanded; an error's "Error in base::sum(...)"
+    and a warning's "In ..." show the call as written, as R's do."""
+    __slots__ = ("shown",)
+
+    def __init__(self, fn, args, shown):
+        Lang.__init__(self, fn, args)
+        self.shown = shown
+
+
+def is_qualified(e):
+    """Whether call e was written pkg::f(...) or pkg:::f(...) (R names its frame "<Anonymous>" on "Calls:")."""
+    shown = e.shown if isinstance(e, ShownLang) else e
+    return isinstance(shown, Lang) and isinstance(shown.fn, Lang) and isinstance(shown.fn.fn, Sym) \
+        and shown.fn.fn.name in ("::", ":::")
+
+
 def call(name, *args):
     return Lang(sym(name), [(None, a) for a in args])
 
