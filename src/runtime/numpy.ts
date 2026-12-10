@@ -3443,53 +3443,110 @@ function flatOf(a: NDArray): NDArray {
   return c;
 }
 // (an assignment through an array's .flat (c) at k (null: every element), as NumPy's flatiter assigns (B1429): the
-// value's elements in C order, repeated to fill the positions k selects (the first ones where it has more); on a
-// copy of a noncontiguous array, each selected position written back to the array alone, so that another .flat taken
-// before keeps the elements written since)
+// value's elements in C order, repeated to fill the positions k selects (the first ones where it has more), each
+// written through its position alone: into c, and, on a copy of a noncontiguous array, into the array (flatOf), so
+// that another .flat taken before keeps the elements written since. The positions are read from k itself where it is
+// a slice, an integer array or a boolean mask of c's length; any other index selects them from a position array. Its
+// working memory (that array, the value cast to c's dtype) admitted before any of it is allocated)
 function flatSet(c: NDArray, k: any, value: any): void {
   if (c.ro) raise(T.ValueError, "underlying array is read-only");
   const n = c.size;
-  let pos: number[];
+  const oob = (i: number): never => raise(T.IndexError, `index ${i} is out of bounds for size ${n}`) as never;
+  // (a tuple of one index as that index; a NumPy integer scalar as the int it holds)
+  if (Array.isArray(k) && (k as any).$t && k.length === 1) k = k[0];
+  if (k instanceof Obj.PrimBox) {
+    const w = pyScalar(k);
+    if (w !== null && w.kind === "i" && w.dt !== null && w.dt.isInt && !w.inexact) k = w.v;
+  }
   if (typeof k === "number" && Number.isInteger(k)) {
-    // (one element, written alone; a sequence refused, NumPy's flatiter's single-item words)
-    if (k < -n || k >= n) raise(T.IndexError, `index ${k} is out of bounds for size ${n}`);
+    // (one element; a sequence refused, NumPy's flatiter's single-item words)
+    if (k < -n || k >= n) oob(k);
     if (isSeq(value) || (anyArray(value) && value.ndim > 0)) raise(T.ValueError, "Error setting single item of array.");
-    pos = [k < 0 ? k + n : k];
-    setitem(c, pos[0], value);
+  }
+  if (k === Obj.Ellipsis) k = null;
+  if (isSeq(k)) {
+    const K = operand(k).arr;
+    if (K.dt.kind === "b") raise(T.IndexError, "boolean indices for iterators are not supported because of previous behavior that was confusing (valid boolean indices are expected to work in the future)");
+    if (K.dt.isInt) k = K;
+  }
+  // (the positions: each, in order, to visit(p, j), j counting them)
+  let count: number, each: (visit: (p: number, j: number) => void) => void;
+  let general = false;
+  if (k === null) {
+    count = n;
+    each = (visit) => {
+      for (let p = 0; p < n; p++) visit(p, p);
+    };
+  } else if (typeof k === "number" && Number.isInteger(k)) {
+    count = 1;
+    each = (visit) => visit(k < 0 ? k + n : k, 0);
+  } else if (k instanceof O.PySlice) {
+    const [start, step, m] = O.sliceIndices(k, n);
+    count = m;
+    each = (visit) => {
+      for (let j = 0, p = start; j < m; j++, p += step) visit(p, j);
+    };
+  } else if (k instanceof NDArray && k.dt.kind === "b" && k.ndim === 1 && k.shape[0] === n) {
+    let m = 0;
+    loop1(k.shape, k.strides, k.offset, (q) => {
+      if (k.data[q]) m++;
+    });
+    count = m;
+    each = (visit) => {
+      let j = 0;
+      loop1(k.shape, k.strides, k.offset, (q, p) => {
+        if (k.data[q]) visit(p, j++);
+      });
+    };
+  } else if (k instanceof NDArray && k.dt.isInt && !k.dt.cplx) {
+    count = k.size;
+    loop1(k.shape, k.strides, k.offset, (q) => {
+      const i = Number(k.data[q]);
+      if (i < -n || i >= n) oob(i);
+    });
+    each = (visit) => {
+      let j = 0;
+      loop1(k.shape, k.strides, k.offset, (q) => {
+        const i = Number(k.data[q]);
+        visit(i < 0 ? i + n : i, j++);
+      });
+    };
   } else {
-    admitWork(2 * n * 8, "flat assignment");
+    general = true;
+    count = 0;
+    each = () => {};
+  }
+  const v = asarray(value), w = c.dt.cplx ? 2 : 1;
+  // (the value cast to c's dtype, and for any other index a position array of c's length)
+  admitWork(v.size * c.dt.itemsize + (general ? 8 * n : 0), "flat assignment");
+  if (general) {
     const ix = new NDArray(D.int64, new D.int64.ctor(n), [n], [1]);
     for (let i = 0; i < n; i++) ix.data[i] = i;
-    const s: NDArray = k === null ? ix : asarray(getitem(ix, k));
-    const m = s.size;
-    pos = [];
-    loop1(s.shape, s.strides, s.offset, (p) => pos.push(s.data[p]));
-    if (m === 0) return;
-    const v = ravel(asarray(value));
-    if (v.size === 0) return;
-    const w = v.dt.cplx ? 2 : 1;
-    const t = new NDArray(v.dt, new v.dt.ctor(m * w), [m], [1]);
-    const vd = f32Bits(v.data), td = f32Bits(t.data);
-    for (let j = 0; j < m; j++) {
-      const q = v.offset + (j % v.size) * v.strides[0];
-      for (let e = 0; e < w; e++) td[w * j + e] = vd[w * q + e];
-    }
-    if (k === null) assign(c, t);
-    else setitem(c, k, reshape(t, s.shape));
+    const sel = asarray(getitem(ix, k));
+    count = sel.size;
+    each = (visit) => {
+      let j = 0;
+      loop1(sel.shape, sel.strides, sel.offset, (q) => visit(sel.data[q], j++));
+    };
   }
+  if (count === 0 || v.size === 0) return;
+  // (the value in c's dtype, in C order, as NumPy's flatiter casts it)
+  const vc = copy(v, c.dt);
   const a = c.flatOf;
-  if (a === null) return;
-  writable(a);
-  const nd = a.ndim, wa = a.dt.cplx ? 2 : 1, ad = f32Bits(a.data), cd = f32Bits(c.data);
-  for (const p of pos) {
+  if (a !== null) writable(a);
+  const cd = f32Bits(c.data), vd = f32Bits(vc.data), ad = a === null ? null : f32Bits(a.data);
+  const vn = vc.size, vo = vc.offset, nd = a === null ? 0 : a.ndim;
+  each((p, j) => {
+    const q = vo + (j % vn), cq = c.offset + p * c.strides[0];
+    for (let e = 0; e < w; e++) cd[w * cq + e] = vd[w * q + e];
+    if (a === null || ad === null) return;
     let r = p, off = a.offset;
     for (let d = nd - 1; d >= 0; d--) {
       off += (r % a.shape[d]) * a.strides[d];
       r = Math.floor(r / a.shape[d]);
     }
-    const q = c.offset + p * c.strides[0];
-    for (let e = 0; e < wa; e++) ad[wa * off + e] = cd[wa * q + e];
-  }
+    for (let e = 0; e < w; e++) ad[w * off + e] = cd[w * cq + e];
+  });
 }
 interface IterReduce {
   out: NDArray | null; // (a given out=, of a real float dtype)

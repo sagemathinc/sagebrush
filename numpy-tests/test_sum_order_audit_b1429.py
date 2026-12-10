@@ -410,3 +410,8 @@ def realign():
     b.flags.aligned = True
     return [a.flags.aligned, b.flags.aligned]
 show("r1 realign", realign)
+show("r1 flat index kinds", lambda: [flat_set((np.array([0, 5]),), 4).tolist(), flat_set((slice(1, 3),), 4).tolist(), flat_set(..., [1, 2]).tolist(),
+                                     flat_set(np.zeros(1000, np.int64), np.ones(1)).tolist(), flat_set([[0, 1], [2, 3]], [5, 6, 7, 8]).tolist(),
+                                     flat_set(np.array([-1, -6]), [3, 4]).tolist()])
+show("r1 flat bool list", lambda: flat_set([True, False] * 3, [5, 6]))
+show("r1 flat index errors", lambda: flat_set(np.array([0, 6]), 1))

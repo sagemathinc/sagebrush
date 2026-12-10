@@ -56,6 +56,10 @@ test("each widening operation is refused one byte under the typed buffers it all
       "S6 = rng.standard_normal((60, 60)); L.cholesky(S6 @ S6.T + 60 * np.eye(60))",
       "SPDI = 2 * np.eye(1024, dtype=np.int64)",
       "SPDT = (2.0 * np.eye(900))[::-1, ::-1].T",
+      // (assignments through a noncontiguous array's .flat, its copy's positions written back: a review of #10092)
+      "FLATA = np.arange(6.0).reshape(2, 3).T; FLAT = FLATA.flat",
+      "FIX = np.zeros(1000, dtype=np.int64); FV = np.ones(1); FV3 = np.arange(3.0)",
+      "FSL = slice(None, None, 2); FMASK = np.array([True, False] * 3); FTUP = (np.array([0, 5]),)",
     ].join("\n"),
   });
   const main = Obj.getattr(require("../src/runtime").R.importModule("__main__"), "__dict__");
@@ -97,6 +101,10 @@ test("each widening operation is refused one byte under the typed buffers it all
     ["svd tall", () => call("L", "svd", [g("TALL"), false, true])],
     ["svd tall full", () => call("L", "svd", [g("TALL"), true, true])],
     ["svd wide full", () => call("L", "svd", [g("WIDE"), true, true])],
+    ["flat fancy assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FIX"), g("FV")])],
+    ["flat slice assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FSL"), g("FV3")])],
+    ["flat mask assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FMASK"), g("FV3")])],
+    ["flat tuple-index assignment", () => Obj.callObj(Obj.getattr(g("FLAT"), "__setitem__"), [g("FTUP"), g("FV")])],
   ];
   const saved = { ...np.ARRAY_LIMITS };
   try {
@@ -123,6 +131,9 @@ test("each widening operation is refused one byte under the typed buffers it all
         }
       }
       assert.ok(A > 0, `${name}: allocates something`);
+      // (a .flat assignment writes through its positions: no position or value array the index's length, at most the
+      // 8,000 bytes the earlier runtime's copy took for 1,000 positions)
+      if (name === "flat fancy assignment") assert.ok(A <= 8000, `${name}: ${A} bytes allocated, over 8000`);
       np.ARRAY_LIMITS.bytes = A - 1;
       counter.bytes = 0;
       let refused: any = null;
