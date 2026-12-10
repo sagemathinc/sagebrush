@@ -106,6 +106,49 @@ def e(x=(1, 9)): print('e', x)
   assert.equal(cli("--sage", "-c", prog("")), sage);
 });
 
+test("interact: an ipywidgets integer slider passes its exact default past 2^53 (#6169)", () => {
+  // (as ipywidgets: an IntSlider's value is an exact int; the page's numbers are doubles, so its unchanged value, sent
+  // back as the default's double, is the exact default too, while a moved one is the page's number rounded)
+  const out = cli("-c", `from ipywidgets import interact, IntSlider, IntRangeSlider
+import _interact
+def last(k): return _interact._interacts[max(_interact._interacts)].controls[k]
+@interact(n=IntSlider(value=2**53 + 1, min=0, max=2**54))
+def f(n): print(repr(n))
+c = last('n')
+print(c.convert(float(2**53 + 1)), c.convert(9007199254740992), c.convert(1152921504606847000), c.convert(4.6))
+@interact(n=IntRangeSlider(value=(2**53 + 1, 2**53 + 3), min=0, max=2**54))
+def g(n): print(repr(n))
+c = last('n')
+print(c.convert([float(2**53 + 1), 9007199254741000]), c.convert([2.4, float(2**53 + 3)]))
+@interact(n=2**53 + 1)
+def h(n): print(repr(n))
+@interact(n=-2**53 - 1)
+def h2(n): print(repr(n))
+@interact(n=(1, 2**54 + 2))
+def k(n): print(repr(n))
+def m(n=2**53 + 1): print(repr(n))
+interact(m, n=(0, 2**54))
+@interact(n=IntSlider(value=7, min=0, max=10))
+def small(n): print(repr(n))
+print(last('n').convert(3.0), last('n').convert(7))
+@interact(x=(0.0, 1.0))
+def fl(x=0.3): print(repr(x))
+`);
+  assert.deepEqual(out.trim().split("\n"), [
+    "9007199254740993",
+    "9007199254740993 9007199254740993 1152921504606846976 5",
+    "(9007199254740993, 9007199254740995)",
+    "(9007199254740993, 9007199254741000) (2, 9007199254740995)",
+    "9007199254740993",
+    "-9007199254740993",
+    "9007199254740993",
+    "9007199254740993",
+    "7",
+    "3 7",
+    "0.3",
+  ]);
+});
+
 test("animations: Sage animate and matplotlib FuncAnimation give animated SVG", () => {
   const out = cli("--sage", "-c", `
 a = animate([plot(sin(x + k), (x, 0, 2*pi)) for k in srange(0, 2*pi, 0.5)])

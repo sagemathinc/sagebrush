@@ -102,6 +102,21 @@ def _wide(n):
     return abs(int(n)) > 2**53
 
 
+def _exact(v, default):
+    """An integer slider's value for the page's number v: the exact default when v is the default's number (an
+    unchanged slider, which the page's numbers can't hold past 2^53), else v rounded to an integer.
+
+    EXAMPLES::
+
+        sage: from _interact import _exact  # sagebrush only
+        sage: _exact(float(2^53 + 1), 2^53 + 1), _exact(4.6, 2^53 + 1), _exact(4.0, 4.5)  # sagebrush only
+        (9007199254740993, 5, 4)
+    """
+    if isinstance(default, int) and not isinstance(default, bool) and _num(v) == _num(default):
+        return int(default)
+    return int(round(float(v)))
+
+
 class _Slider(Control):
     """A slider as ipywidgets' IntSlider, FloatSlider or SelectionSlider
     (the base of Sage's slider).
@@ -156,8 +171,20 @@ class _Slider(Control):
         if self.values is not None:
             return self.values[int(v)]
         if self.ints:
-            return int(round(float(v)))
+            return _exact(v, self.default)
         return float(v)
+
+    def _initial(self):
+        """The argument value before any change: an integer slider's exact default.
+
+        EXAMPLES::
+
+            sage: __import__('_interact')._Slider(0, 2^54, 1, 2^53 + 1)._initial()  # sagebrush only
+            9007199254740993
+        """
+        if self.values is None and self.ints:
+            return _exact(_num(self.default), self.default)
+        return super()._initial()
 
 
 class _RangeSlider(_Slider):
@@ -195,8 +222,21 @@ class _RangeSlider(_Slider):
             sage: __import__('_interact')._RangeSlider(0, 10, 1, (2, 5)).convert([2, 6])  # sagebrush only
             (2, 6)
         """
-        conv = (lambda t: int(round(float(t)))) if self.ints else float
-        return (conv(v[0]), conv(v[1]))
+        if self.ints:
+            return (_exact(v[0], self.default[0]), _exact(v[1], self.default[1]))
+        return (float(v[0]), float(v[1]))
+
+    def _initial(self):
+        """The argument value before any change: an integer range's exact default.
+
+        EXAMPLES::
+
+            sage: __import__('_interact')._RangeSlider(0, 2^54, 1, (2^53 + 1, 2^53 + 3))._initial()  # sagebrush only
+            (9007199254740993, 9007199254740995)
+        """
+        if self.ints:
+            return self.convert([_num(d) for d in self.default])
+        return super()._initial()
 
 
 class _Selector(Control):
