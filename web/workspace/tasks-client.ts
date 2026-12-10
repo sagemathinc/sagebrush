@@ -50,18 +50,18 @@ export class TaskClient {
    * "too_large" (the message over TASK_REQUESTS.frameBytes or the connection's bound), "timeout". */
   request(method: string, params: Record<string, unknown>, o: { timeoutMs?: number } = {}): Promise<unknown> {
     const no = (code: string, why: string) => Promise.reject(new AgentError(code, why));
-    if (this.p.link) return no("unavailable", "Delegate works only with an agent on this computer for now");
+    if (this.p.link) return no("unavailable", "Tasks work only with an agent on this computer for now");
     if (this.p.state !== "granted") return no("closed", "the agent isn't connected");
-    if (!this.offered()) return no("forbidden", "this agent doesn't offer Delegate");
-    if (this.p.grant?.delegate !== true) return no("forbidden", "Delegate tasks aren't turned on for this agent");
-    if (!TASK_METHODS.includes(method) && !(method === BRIEF_FEATURE && this.p.hello?.features?.includes(BRIEF_FEATURE))) return no("bad_request", "not a Delegate request");
+    if (!this.offered()) return no("forbidden", "this agent doesn't offer tasks");
+    if (this.p.grant?.delegate !== true) return no("forbidden", "Tasks aren't turned on for this agent");
+    if (!TASK_METHODS.includes(method) && !(method === BRIEF_FEATURE && this.p.hello?.features?.includes(BRIEF_FEATURE))) return no("bad_request", "not a task request");
     if (this.pending.size >= TASK_REQUESTS.pending) return no("busy", "too many requests to the agent at once");
     const id = "p" + ++this.next;
     const m = { jsonrpc: "2.0", id, method, params };
     const text = JSON.stringify(m);
     if (text.length > TASK_REQUESTS.frameBytes || enc.encode(text).length > TASK_REQUESTS.frameBytes) return no("too_large", "the request is over the connection's limit");
     const sent = this.out.send(m);
-    if (sent !== "ok") return sent === "over" ? no("too_large", "the request is over the connection's limit") : sent === "link" ? no("unavailable", "Delegate works only with an agent on this computer for now") : no("closed", "the agent isn't connected");
+    if (sent !== "ok") return sent === "over" ? no("too_large", "the request is over the connection's limit") : sent === "link" ? no("unavailable", "Tasks work only with an agent on this computer for now") : no("closed", "the agent isn't connected");
     const ms = o.timeoutMs ?? (TASK_REQUESTS.long.includes(method) ? TASK_REQUESTS.longMs : TASK_REQUESTS.timeoutMs);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { if (this.pending.delete(id)) reject(new AgentError("timeout", "the agent didn't answer in time")); }, ms);

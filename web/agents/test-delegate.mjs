@@ -85,7 +85,7 @@ ok(H.pageFeatures?.includes("tasks.reason"), "the page announces tasks.reason in
 H.emit(C.task, { type: "task_status", status: "interrupted", reason: "the agent's turn ended without a proposal", code: "no_proposal" });
 await until(() => D.task(C.task).entry.status === "interrupted");
 ok(chipOf(D.task(C.task).entry, D.task(C.task).code) === "Ended without a proposal" && D.task(C.task).reason === "the agent's turn ended without a proposal", "a turn that ended without a proposal: the chip says so, its reason kept", { chip: chipOf(D.task(C.task).entry, D.task(C.task).code), reason: D.task(C.task).reason });
-for (const [code, want] of [["stopped", "Stopped"], ["switched_off", "Stopped: Delegate turned off"], ["limit", "Stopped at a limit"], ["failed", "Ended with an error"], ["restarted", "Stopped: the agent restarted"], ["unproposable", "Couldn't propose"], ["brand_new", "Interrupted"]]) {
+for (const [code, want] of [["stopped", "Stopped"], ["switched_off", "Stopped: tasks turned off"], ["limit", "Stopped at a limit"], ["failed", "Ended with an error"], ["restarted", "Stopped: the agent restarted"], ["unproposable", "Couldn't propose"], ["brand_new", "Interrupted"]]) {
   ok(chipOf({ status: "interrupted", question: false }, code) === want, `an interrupted task with code ${code}: ${want}`);
 }
 ok(chipOf({ status: "interrupted", question: false }) === "Interrupted" && chipOf({ status: "working", question: false }, "stopped") === "Working", "no code: Interrupted; a code on a task not interrupted changes nothing");
@@ -504,7 +504,7 @@ ok(DELEGATE_TEXT.chip.question === "Question" && chipOf({ status: "working", que
   ok(D7.missing() === null, "an agent that doesn't offer Delegate, not granted yet: nothing said");
   await P7.allow({ folders: ["/"], write: true, expires: null }, false);
   ok(D7.state() === "unoffered" && D7.missing() === "agent", "granted, an agent that doesn't offer delegate.1: unoffered, and why: the agent", D7.missing());
-  ok(/doesn't offer Delegate: start the latest sagebrush-agent/.test(DELEGATE_MISSING_TEXT.agent("Claude Code")) && /^Delegate works with Claude for now: Codex can chat here/.test(DELEGATE_MISSING_TEXT.agent("Codex")), "the agent's reason: an older Claude agent told to update; another agent told Delegate is Claude's for now");
+  ok(/doesn't offer tasks: start the latest sagebrush-agent/.test(DELEGATE_MISSING_TEXT.agent("Claude Code")) && /^Tasks work with Claude for now: Codex can chat here/.test(DELEGATE_MISSING_TEXT.agent("Codex")), "the agent's reason: an older Claude agent told to update; another agent told Delegate is Claude's for now");
   P7.revoke();
   ok(D7.missing() === null, "revoked: nothing said");
   H7.stop();

@@ -47,9 +47,9 @@ export const DELEGATE_LIMITS = Object.freeze({ briefMs: 70_000, pages: 1000, clo
 export const DELEGATE_TEXT = {
   chip: { working: "Working", question: "Question", proposal: "Proposal ready", merged: "Merged", closed: "Closed", failed: "Failed", interrupted: "Interrupted" } as Record<string, string>,
   // (an interrupted task's chip by why it stopped, where the agent says (#1621): never "Interrupted" unless it was)
-  stopped: { no_proposal: "Ended without a proposal", unproposable: "Couldn't propose", stopped: "Stopped", switched_off: "Stopped: Delegate turned off", limit: "Stopped at a limit", failed: "Ended with an error", restarted: "Stopped: the agent restarted" } as Record<string, string>,
-  turningOff: "Delegate is turning off",
-  off: "Delegate tasks aren't turned on for this agent",
+  stopped: { no_proposal: "Ended without a proposal", unproposable: "Couldn't propose", stopped: "Stopped", switched_off: "Stopped: tasks turned off", limit: "Stopped at a limit", failed: "Ended with an error", restarted: "Stopped: the agent restarted" } as Record<string, string>,
+  turningOff: "Tasks are turning off",
+  off: "Tasks aren't turned on for this agent",
   changed: "The proposal changed while you were reading it",
   binary: "This file isn't text",
   notThis: "That file isn't part of this proposal",
@@ -83,12 +83,12 @@ export const chipOf = (e: TaskEntry, code = e.reason_code) => (e.status === "int
  * (Codex, opencode, an older sagebrush-agent). Null when it is offered, or nothing is connected. */
 export type DelegateMissing = "relay" | "agent" | null;
 export const DELEGATE_MISSING_TEXT = {
-  label: "Delegate: unavailable",
-  title: "Why isn't Delegate available?",
-  relay: "Delegate needs the agent running on this computer, connected directly: start sagebrush-agent in a terminal here and open the link it prints. Over Chat here, a remote computer or the desktop app, Delegate isn't available yet.",
+  label: "Tasks: unavailable",
+  title: "Why aren't tasks available?",
+  relay: "Tasks need the agent running on this computer, connected directly: start sagebrush-agent in a terminal here and open the link it prints. Over Chat here, a remote computer or the desktop app, tasks aren't available yet.",
   agent: (name: string) => (/^claude\b/i.test(name.trim())
-    ? "This version of sagebrush-agent doesn't offer Delegate: start the latest sagebrush-agent and connect again."
-    : `Delegate works with Claude for now: ${name.trim().slice(0, 40) || "this agent"} can chat here, but can't take Delegate tasks yet.`),
+    ? "This version of sagebrush-agent doesn't offer tasks: start the latest sagebrush-agent and connect again."
+    : `Tasks work with Claude for now: ${name.trim().slice(0, 40) || "this agent"} can chat here, but can't take tasks yet.`),
 } as const;
 
 /** This browser's last choice of Delegate tasks for an agent (its name and client), kept so the Allow dialog of the next
