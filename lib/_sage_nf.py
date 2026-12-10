@@ -319,6 +319,11 @@ class NumberField_absolute:
                 return x
             raise TypeError("no canonical coercion from %s to %s" % (x._K, self))
         sa = _sa()
+        if isinstance(x, bool):
+            # (before the parent check: True.parent() is ZZ in Sage mode, yet
+            # K.coerce(True) is a TypeError, as Sage; has_coerce_map_from(bool)
+            # is False)
+            raise TypeError("no canonical coercion from %s to %s" % (type(x), self))
         par = None
         if hasattr(x, "parent"):
             try:
@@ -1141,7 +1146,13 @@ class NumberFieldElement:
             if other._K is self._K or other._K == self._K:
                 return other._c == self._c
             # in different fields only rational numbers compare, as the
-            # rationals they are (K(1) == 1 == L(1); hashes agree)
+            # rationals they are, and only when both fields are embedded
+            # (CyclotomicField(3)(1) == CyclotomicField(4)(1): Sage meets them
+            # in a common field); two fields without a common one are unequal
+            # whatever the values, as Sage's K(3) == L(3) is False (#3761)
+            emb = lambda K: getattr(K, "_emb", None) or getattr(K, "_cyclotomic_order", None)
+            if not emb(self._K) or not emb(other._K):
+                return False
             if all(c == 0 for c in self._c[1:]) and all(c == 0 for c in other._c[1:]):
                 return self._c[0] == other._c[0]
             return False

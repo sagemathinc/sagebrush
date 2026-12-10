@@ -302,6 +302,14 @@ def _is_zero_elt(b):
         return False
 
 
+def _is_zero_modulus(m):
+    """Whether the modulus m of pow is zero (0, K(0), L(0), a zero polynomial)."""
+    try:
+        return not isinstance(m, (str, bytes)) and not bool(m)
+    except Exception:
+        return False
+
+
 def _parent_of(b):
     """b's parent for a message (its type when it has none)."""
     try:
@@ -607,6 +615,20 @@ class Polynomial_nf:
         except (TypeError, ValueError, ZeroDivisionError):
             return None
 
+    def _convert_foreign(self, b):
+        """b converted into this ring when it is an element of another number
+        field, or a polynomial in this variable over one, with rational
+        coefficients (else unchanged): Sage's t // L(3), t // L['t'](3) and
+        t.inverse_mod(L['t'](3)) convert their argument, as K(x) does, where
+        the other operations refuse it (#3761)."""
+        import _sage_nf
+        K = self._ring._base
+        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not K:
+            return K(b)
+        if isinstance(b, Polynomial_nf) and b._ring is not self._ring and b._ring != self._ring and b._ring._name == self._ring._name:
+            return Polynomial_nf(self._ring, [K(c) for c in b._c])
+        return b
+
     def _coerce_strict(self, b, op):
         """b coerced into this ring, for the named methods (gcd, xgcd, quo_rem,
         ...): a TypeError, as Sage's, where the operators return NotImplemented."""
@@ -673,6 +695,10 @@ class Polynomial_nf:
             raise ValueError("negative exponent")
         r = Polynomial_nf(self._ring, [1])
         b = self
+        if mod is not None and _is_zero_modulus(mod):
+            # (a zero modulus reduces nothing, of any parent, as Sage's
+            # pow(t, 2, L(0)) = t^2; pow(t, 2, L(3)) is still refused)
+            mod = None
         if mod is not None:
             mod = self._coerce_strict(mod, "pow")
             b = b % mod
@@ -717,11 +743,10 @@ class Polynomial_nf:
         return Polynomial_nf(self._ring, q), Polynomial_nf(self._ring, a[:db])
 
     def __floordiv__(self, b):
-        # (Sage's t // L(3) converts a rational element of another number
-        # field, unlike +, -, *, / and %; as Sage)
-        import _sage_nf
-        if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not self._ring._base:
-            b = self._ring._base(b)
+        # (Sage's t // L(3) and t // L['t'](3) convert a rational element of
+        # another number field, or a polynomial over one, unlike +, -, *, /
+        # and %; as Sage)
+        b = self._convert_foreign(b)
         if self._coerce(b) is None:
             return NotImplemented
         return self.quo_rem(b)[0]
@@ -995,16 +1020,15 @@ class Polynomial_nf:
             sage: R.<y> = K[]; (y + 1).inverse_mod(y^2 - a)
             (1/4*a + 1/4)*y - 1/4*a - 1/4
         """
-        # (Sage converts a rational element of another number field here,
-        # t.inverse_mod(L(3)) = 0, unlike gcd and xgcd)
-        import _sage_nf
-        if isinstance(m, _sage_nf.NumberFieldElement) and m._K is not self._ring._base:
-            m = self._ring._base(m)
-        m = self._coerce_strict(m, "inverse_mod")
+        # (Sage converts a rational element of another number field, or a
+        # polynomial over one, here: t.inverse_mod(L(3)) = 0, unlike gcd and
+        # xgcd)
+        m = self._coerce_strict(self._convert_foreign(m), "inverse_mod")
         g, s, t = self.xgcd(m)
         if g.degree() != 0:
             raise ValueError("the polynomials are not coprime")
-        return s % m
+        # (modulo 0 the inverse itself: R(2).inverse_mod(0) is 1/2, as Sage)
+        return s % m if m else s
 
     def divides(self, b):
         """Whether self divides b.
