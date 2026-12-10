@@ -137,6 +137,7 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "True True",
     "True True",
     "False",
+    "True False",
     "TypeError: same_permutation: the answer: '(1,\\t,2)' is not a permutation (cannot read '(1,\\t,2)' as cycles: an empty point)",
     "TypeError: same_permutation: the answer: '(\\t)' is not a permutation (cannot read '(\\t)' as cycles: an empty point)",
     "TypeError: same_permutation: the answer: '(1,2,)' is not a permutation (cannot read '(1,2,)' as cycles: an empty point)",

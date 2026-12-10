@@ -610,9 +610,9 @@ def _infinite_parts(v):
     def dyadic(m, e):
         if m == 0:
             return (0, 0)
-        while m % 2 == 0:  # (m's trailing zero bits, at most its precision)
-            m, e = m // 2, e + 1
-        return (m, e)
+        # (m's trailing zero bits, counted at once: at ComplexField(1048576) a bit at a time ran out of time, B1320)
+        z = (m & -m).bit_length() - 1
+        return (m >> z, e + z)
 
     def part(p):
         if p is None:

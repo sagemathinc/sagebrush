@@ -122,6 +122,9 @@ show(close(RR(n), n + 1, abs=0)); show(close(RR(n), n + 1, abs=1))
 r = RealField(100)(2)^1048680
 show(close(ComplexField(100)(float("inf"), r), ComplexField(100)(float("inf"), r), abs=0))
 print(close(ComplexField(100)(float("inf"), r), ComplexField(100)(float("inf"), 2*r), abs=0).ok)
+# (at a million bits of precision too, at once: equal complex infinities are equal, unequal ones are not)
+C2 = ComplexField(1048576)
+print(close(C2(float("inf"), 1), C2(float("inf"), 1), abs=0).ok, close(C2(float("inf"), 1), C2(float("inf"), 2), abs=0).ok)
 # (an empty cycle point is an error, never dropped)
 for s in ["(1,\t,2)", "(\t)", "(1,2,)", "( )"]:
     try: same_permutation(s, "(1,2)")
