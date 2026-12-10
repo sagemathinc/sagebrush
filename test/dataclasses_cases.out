@@ -109,3 +109,9 @@ r2 {'x': 'int'} {'x': <class 'int'>}
 r3 (True, 1, <class 'int'>, <class 'int'>)
 r4 Missing Other {'a': 'list[Missing]', 'b': 'Other'}
 r5 ((True, 1, <class 'int'>), (True, 1, <class 'int'>))
+h1 {'x': 42}
+h2 {'x': 42}
+h3 {'x': 42}
+h4 {'x': 42}
+h5 {'b': ForwardRef('u2'), 'c': 42, 'd': ForwardRef('u4'), 'e': 42, 'f': [ForwardRef('u5')], 'h': 42}
+h6 {'x': 42, 'y': ForwardRef('u8')}

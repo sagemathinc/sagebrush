@@ -68,6 +68,7 @@ export function defn(impl: any, name: string, qualname: string, module: string, 
     f.$kw = (pos: any[], names: string[], values: any[]) => impl(...bindArgs(f.__name__, sig, pos, names, values, f));
     f.$kwPos = true; // (bindArgs checks the count and makes *args one tuple: BIG_CALL)
     impl.$public = f;
+    f.$impl = impl; // (the compiled code, whose frames are its calls': fakeOwnMiss)
   }
   // (code.co_flags: CO_GENERATOR, or CO_COROUTINE for async def, whose generators are coroutines)
   if (isGen) impl.prototype.$cls === T.coroutine ? (f.$isCoro = true) : (f.$isGen = true);
@@ -1553,6 +1554,47 @@ function capture(fn: string): Capture {
   if (!engineVerified()) raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
   return withSites((s) => (isCallSites(s) ? readFrames(s) : null), true) ?? raise(T.AttributeError, `sys.${fn} is not available on this JavaScript engine (frames can't be verified)`);
 }
+// Is a global name's miss here in the own code of the function annotationlib's fake-globals run calls (CPython runs
+// that code, and the functions and exec/eval code it makes, with the fake globals; a function it calls has its own)?
+// Of the Python frames between here and the run's marker (Ty.fakeRunCall), the outermost is the function's; the miss
+// is its own when the innermost, past exec/eval code (which reads its caller's globals), is that frame or a function
+// whose text is inside its text (a nested def, lambda, comprehension or generator expression); a helper, a sibling
+// lambda of any script or line, or the function called again is not. Null where the stack can't be read (an engine
+// whose frames can't be verified, no marker, an async frame)
+function fakeOwnMiss(fake: Ty.FakeRun): boolean | null {
+  if (!engineVerified()) return null;
+  const f = fake.fn.$impl ?? fake.fn;
+  return withSites((sites) => {
+    if (!isCallSites(sites)) return null;
+    const inner: { cs: any; fr: Frame }[] = [];
+    for (const cs of sites) {
+      if (cs.getFunctionName() === Ty.FAKE_RUN_NAME) {
+        const own = inner.pop();
+        // (the outermost: the function itself)
+        if (own === undefined || String(own.cs.getFunctionName() ?? "") !== f.name) return null;
+        const line = own.cs.getEnclosingLineNumber?.(), col = own.cs.getEnclosingColumnNumber?.();
+        if (typeof line !== "number" || typeof col !== "number") return null;
+        const file = siteFile(own.cs);
+        // (where its text ends: V8's positions are 1-based, in UTF-16 units, and its lines end as ECMAScript's do)
+        const text = Function.prototype.toString.call(f).split(/\r\n|[\n\r\u2028\u2029]/);
+        const endLine = line + text.length - 1, endCol = (text.length === 1 ? col : 1) + text[text.length - 1].length - 1;
+        const within = (cs: any): boolean => {
+          const l = cs.getEnclosingLineNumber?.(), c = cs.getEnclosingColumnNumber?.();
+          if (typeof l !== "number" || typeof c !== "number" || siteFile(cs) !== file) return false;
+          return (l > line || (l === line && c > col)) && (l < endLine || (l === endLine && c <= endCol));
+        };
+        const at = inner.find(({ fr }) => fr.kind !== "module");
+        return at === undefined || within(at.cs);
+      }
+      if (cs.isAsync()) return null;
+      const [fr] = pyFrames([cs]);
+      if (fr !== undefined) inner.push({ cs, fr });
+    }
+    return null;
+  }, false);
+}
+const siteFile = (cs: any) => String(cs.getFileName() ?? "") || String(cs.getScriptNameOrSourceURL() ?? "");
+Ty.annotateState.own = fakeOwnMiss;
 function frameIn(fn: string, c: Capture, d: number): PyFrame | null {
   if (d < c.frames.length) return frameOf(c, d);
   if (c.complete) return null;
