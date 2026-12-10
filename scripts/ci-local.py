@@ -111,37 +111,72 @@ GENERATED = ["build/cli", "web/dist", "engine/py/dist"]
 #  the engine restore at the end owns), cargo's target cache), so no job sees an earlier job's or the image bake's
 #  build output, which a fresh runner never has (#7922: a census of callers in web/ counted copies in web/dist-cocalc/).
 #  --list-clean prints what would be removed and removes nothing)
-KEEP_IGNORED = re.compile(r"^(?:.+/)?node_modules/?$|^wasm/.|^engine/target/$")
+KEEP_IGNORED = re.compile(r"(?:^|/)node_modules(?:/|\Z)|^wasm/.|^engine/target(?:/|\Z)", re.S)
+# (paths are git's own, never pathspecs: a directory named :cache or :(cache) is a name; and every path is matched whole
+#  (\Z, re.S), so a name with a newline in it is judged as itself: Codex on #7931)
+
+
+def _git(*args, data=None):
+    r = subprocess.run(["git", "--literal-pathspecs", *args], cwd=ROOT, input=data, capture_output=True)
+    return r
+
+
+def _ignored(paths):
+    """The subset of paths (relative, a directory with its trailing /) that git ignores. Raises if git can't say."""
+    if not paths:
+        return set()
+    # (check-ignore takes no --literal-pathspecs: each path is asked as ./path, which git never reads as pathspec magic,
+    #  and answered as asked)
+    r = subprocess.run(["git", "check-ignore", "--stdin", "-z"], cwd=ROOT, capture_output=True,
+                       input="\0".join("./" + p for p in paths).encode("utf-8", "surrogateescape") + b"\0")
+    if r.returncode not in (0, 1):
+        raise RuntimeError(f"git check-ignore exited {r.returncode}")
+    return {x[2:] for x in r.stdout.decode("utf-8", "surrogateescape").split("\0") if x.startswith("./")}
+
+
+def _holds_kept(rel):
+    """Whether anything under the directory rel (trailing /) is a kept path (symlinks not followed)."""
+    for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, rel.rstrip("/"))):
+        base = os.path.relpath(dirpath, ROOT)
+        for name in dirnames + filenames:
+            if KEEP_IGNORED.search(name if base == "." else f"{base}/{name}"):
+                return True
+    return False
 
 
 def ignored_to_clean():
-    """The git-ignored paths under ROOT not in KEEP_IGNORED (a directory once, with its trailing /). git lists an untracked
-    directory whole even when only part of it is ignored, so such a directory is walked, and only its ignored entries
-    taken: what isn't ignored is never removed, and a kept path inside it stays. Raises if git can't say."""
-    r = subprocess.run(["git", "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"], cwd=ROOT, capture_output=True)
+    """The git-ignored paths under ROOT not kept (KEEP_IGNORED), a directory once with its trailing /. git lists an
+    untracked directory whole even when only part of it is ignored, and an ignored directory may hold a kept path
+    (a node_modules inside an ignored cache/): such a directory is walked instead, and only what is ignored and not kept
+    is taken, so nothing that isn't ignored is removed and nothing kept is. Raises if git can't say."""
+    r = _git("ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
     if r.returncode != 0:
         raise RuntimeError(f"git ls-files exited {r.returncode}")
-
-    def ignored(p):
-        c = subprocess.run(["git", "check-ignore", "-q", "--", p], cwd=ROOT, capture_output=True)
-        if c.returncode not in (0, 1):
-            raise RuntimeError(f"git check-ignore exited {c.returncode}")
-        return c.returncode == 0
-
-    out, todo = [], [p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
+    # (each with whether git already said it's ignored: everything inside an ignored directory is)
+    listed = [p for p in r.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
+    todo = [(p, None) for p in listed]
+    out = []
     while todo:
-        p = todo.pop()
-        if KEEP_IGNORED.match(p):
+        p, ign = todo.pop()
+        if KEEP_IGNORED.search(p):
             continue
         full = os.path.join(ROOT, p.rstrip("/"))
-        if p.endswith("/") and not os.path.islink(full) and not ignored(p):
-            for e in os.listdir(full):
-                q = p + e
-                isdir = os.path.isdir(os.path.join(full, e)) and not os.path.islink(os.path.join(full, e))
-                q = q + "/" if isdir else q
-                if isdir or ignored(q):
-                    todo.append(q)
-        else:
+        isdir = p.endswith("/") and os.path.isdir(full) and not os.path.islink(full)
+        if ign is None:
+            ign = p in _ignored([p])
+        if isdir and (not ign or _holds_kept(p)):
+            kids = []
+            for e in sorted(os.listdir(full)):
+                q = os.path.join(full, e)
+                kids.append(p + e + ("/" if os.path.isdir(q) and not os.path.islink(q) else ""))
+            hits = set(kids) if ign else _ignored(kids)
+            for q in kids:
+                # (an ignored entry is taken or walked; a directory that isn't is walked for what in it is)
+                if q in hits:
+                    todo.append((q, True))
+                elif q.endswith("/"):
+                    todo.append((q, False))
+        elif ign:
             out.append(p)
     # (once each, and nothing inside a directory that is itself removed)
     out = sorted(set(out))
@@ -149,19 +184,25 @@ def ignored_to_clean():
 
 
 def clean_ignored():
-    """Removes ignored_to_clean()'s paths: a file or a symlink is unlinked (never followed), a directory removed whole."""
+    """Removes ignored_to_clean()'s paths: a file or a symlink is unlinked (never followed), a directory removed whole.
+    Each is checked gone afterwards; one that couldn't be removed raises, so no job runs beside stale output (Codex on
+    #7931: a read-only directory)."""
     root = os.path.realpath(ROOT)
     for p in ignored_to_clean():
         full = os.path.join(root, p.rstrip("/"))
         if os.path.commonpath([root, os.path.realpath(os.path.dirname(full))]) != root:
             continue
-        if os.path.islink(full) or not os.path.isdir(full):
-            try:
+        try:
+            if os.path.islink(full) or not os.path.isdir(full):
                 os.unlink(full)
-            except FileNotFoundError:
-                pass
-        else:
-            shutil.rmtree(full, ignore_errors=True)
+            else:
+                shutil.rmtree(full)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            raise RuntimeError(f"ci-local: couldn't remove the ignored {p!r} before the job: {e.strerror}") from None
+        if os.path.lexists(full):
+            raise RuntimeError(f"ci-local: the ignored {p!r} is still there after its removal")
 
 
 # (GitHub-only contexts: empty in an env value here, as on a run with no such event)
@@ -887,6 +928,9 @@ def run_job(name, job, combo, args, state, index=0, total=1):
         open(p, "w").close()
     ctx = {"matrix": combo, "temp": temp, "sha": state["sha"], "steps": {}, "job_index": index, "job_total": total}
     env = dict(os.environ)
+    # (the scheduler's request is for this run, not for a ci-local a step runs (checks runs test-ci-local-json.mjs:
+    #  Codex on #7931))
+    env.pop("CI_LOCAL_CLEAN_IGNORED", None)
     # (as a runner gives every job: its env and output files, a step summary file, the workspace, and the event)
     env.update({"RUNNER_TEMP": temp, "GITHUB_ENV": genv, "GITHUB_OUTPUT": gout, "GITHUB_STEP_SUMMARY": gsum, "GITHUB_WORKSPACE": ROOT, "GITHUB_REPOSITORY": "sagemathinc/sagebrush",
                 "GITHUB_SHA": state["sha"], "GITHUB_EVENT_NAME": "local", "CI": "true"})
@@ -1069,8 +1113,9 @@ def main():
     ap.add_argument("--list-clean", action="store_true", help="print the git-ignored paths CI_LOCAL_CLEAN_IGNORED=1 would remove before each job, remove nothing")
     args = ap.parse_args()
     if args.list_clean:
+        # (one JSON string a line: a name with a newline in it is still one line)
         for p in ignored_to_clean():
-            print(p)
+            print(json.dumps(p))
         return
     global LONG
     LONG = args.long

@@ -15,8 +15,10 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 let failures = 0;
 const ok = (c, what) => (c ? console.log("ok  ", what) : (failures++, console.log("FAIL", what)));
+// (the scheduler's variables never inherited: this suite runs inside pretest's jobs too (Codex on #7931))
+const baseEnv = () => { const e = { ...process.env }; delete e.CI_LOCAL_CLEAN_IGNORED; delete e.CI_LOCAL_JOB_MARKERS; return e; };
 const run = (cwd, script, args, env = {}) =>
-  spawnSync("python3", [script, ...args], { cwd, encoding: "utf8", env: { ...process.env, ...env }, timeout: 120_000 });
+  spawnSync("python3", [script, ...args], { cwd, encoding: "utf8", env: { ...baseEnv(), ...env }, timeout: 120_000 });
 
 // ---- --list-json on this repository's own workflow (plans only: nothing runs)
 {
@@ -76,12 +78,14 @@ try {
     const cw = scratch("name: t\non: push\njobs:\n  look:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: ls -d web/dist-cocalc app.tmp.js node_modules web/x/node_modules wasm/m.wasm wasm/.installed.json engine/target notes.txt keep.txt 2>/dev/null | sort | tr '\\n' ' '; echo\n");
     writeFileSync(join(cw, ".gitignore"), "web/dist-cocalc/\napp.tmp.js\nnode_modules/\nnode_modules\nwasm/*.wasm\nwasm/.installed.json\nengine/target/\nlink-out\n");
     for (const d of ["web/dist-cocalc", "node_modules", "web/x/node_modules", "wasm", "engine/target", "outside"]) mkdirSync(join(cw, d), { recursive: true });
-    for (const f of ["web/dist-cocalc/index.html", "app.tmp.js", "node_modules/p.js", "web/x/node_modules/q.js", "wasm/m.wasm", "wasm/.installed.json", "engine/target/t.o", "notes.txt", "keep.txt", "outside/precious.txt"]) writeFileSync(join(cw, f), "x");
+    for (const f of ["web/dist-cocalc/index.html", "app.tmp.js", "node_modules/p.js", "web/x/node_modules/q.js", "wasm/m.wasm", "wasm/.installed.json", "engine/target/t.o", "notes.txt", "keep.txt", "outside/precious.txt", "web/new-notes.txt"]) writeFileSync(join(cw, f), "x");
     spawnSync("git", ["add", "keep.txt", ".gitignore"], { cwd: cw });
     spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "k"], { cwd: cw });
     // (an ignored symlink to a directory outside: unlinked, never followed)
     symlinkSync(join(cw, "outside"), join(cw, "link-out"));
-    const listed = run(cw, join(cw, "scripts", "ci-local.py"), ["--list-clean"]).stdout.trim().split("\n").sort();
+    const lr = run(cw, join(cw, "scripts", "ci-local.py"), ["--list-clean"]);
+    let listed = [];
+    try { listed = lr.stdout.trim().split("\n").map((l) => JSON.parse(l)).sort(); } catch { listed = [`(not one JSON name a line: ${lr.stdout.slice(0, 80)} ${lr.stderr.trim().split("\n").pop()})`]; }
     ok(listed.join() === "app.tmp.js,link-out,web/dist-cocalc/", `--list-clean names the build output and nothing kept (${listed.join()})`);
     ok(existsSync(join(cw, "app.tmp.js")) && existsSync(join(cw, "web/dist-cocalc/index.html")), "--list-clean removes nothing");
     const without = run(cw, join(cw, "scripts", "ci-local.py"), ["--keep-going"]);
@@ -90,6 +94,52 @@ try {
     const seen = (withIt.stdout.split("\n").find((l) => /keep\.txt/.test(l)) ?? "").trim();
     ok(withIt.status === 0 && seen === "engine/target keep.txt node_modules notes.txt wasm/.installed.json wasm/m.wasm web/x/node_modules", `with it, the job sees only what a fresh runner's setup gives (${seen})`);
     ok(!existsSync(join(cw, "link-out")) && existsSync(join(cw, "outside/precious.txt")), "an ignored symlink is unlinked, its target untouched");
+    // (an untracked file that isn't ignored, beside ignored output in a directory git lists whole (web/ is untracked
+    //  here): uncommitted source, never listed or removed: tests4 on #7931)
+    ok(!listed.some((p) => p.startsWith("web/new-notes")) && existsSync(join(cw, "web/new-notes.txt")) && !existsSync(join(cw, "web/dist-cocalc")), "an untracked file that isn't ignored, beside ignored output in the same directory, is kept (and the output beside it goes)");
+    // (and when git does list such a directory whole (its --directory form for an untracked directory), the walk takes
+    //  only what is ignored: the listing given as web/, the call made directly: tests4 on #7931)
+    mkdirSync(join(cw, "web", "dist-cocalc"), { recursive: true });
+    writeFileSync(join(cw, "web", "dist-cocalc", "index.html"), "x");
+    const wr = spawnSync("python3", ["-c", `import importlib.util, json, subprocess
+spec = importlib.util.spec_from_file_location("cl", ${JSON.stringify(join(cw, "scripts", "ci-local.py"))})
+cl = importlib.util.module_from_spec(spec); spec.loader.exec_module(cl)
+real = cl._git
+cl._git = lambda *a, data=None: subprocess.CompletedProcess(a, 0, b"web/\\0", b"") if a[0] == "ls-files" else real(*a, data=data)
+print(json.dumps(cl.ignored_to_clean()))`], { cwd: cw, encoding: "utf8", env: baseEnv() });
+    let walked = null;
+    try { walked = JSON.parse(wr.stdout); } catch { /* checked below */ }
+    ok(walked && JSON.stringify(walked) === JSON.stringify(["web/dist-cocalc/"]), `a directory listed whole is walked: its ignored output taken, its untracked source not (${wr.stdout.trim()} ${wr.stderr.trim().split("\n").pop()})`);
+  }
+  // (Codex on #7931: a kept path inside an ignored directory, ignored files beside tracked ones in node_modules/ and
+  //  engine/target/, names git would read as pathspecs, names with a newline, a step's own ci-local, a removal that fails)
+  {
+    const k = scratch("name: t\non: push\njobs:\n  look:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo \"inherited=${CI_LOCAL_CLEAN_IGNORED:-none}\"; touch ran.txt\n");
+    writeFileSync(join(k, ".gitignore"), "/cache/\nnode_modules/\nengine/target/\n/:cache/\n/:(cache)/\nnode_modules?\nwasm/*\n!wasm/.keep\n/out/\nran.txt\n");
+    for (const d of ["cache/node_modules/pkg", "node_modules/pkg", "engine/target/release", ":cache", ":(cache)", "wasm"]) mkdirSync(join(k, d), { recursive: true });
+    for (const f of ["cache/stale.js", "cache/node_modules/pkg/index.js", "node_modules/.keep", "node_modules/pkg/index.js", "engine/target/.keep", "engine/target/release/lib.rlib", ":cache/stale.tmp", ":(cache)/stale.tmp", "wasm/.keep", "node_modules\n", "wasm/\nengine.wasm"]) writeFileSync(join(k, f), "x");
+    spawnSync("git", ["add", "-f", ".gitignore", "node_modules/.keep", "engine/target/.keep", "wasm/.keep"], { cwd: k });
+    spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "k"], { cwd: k });
+    const lc = run(k, join(k, "scripts", "ci-local.py"), ["--list-clean"]);
+    const lines = lc.stdout.trim().split("\n");
+    let names = null;
+    try { names = lines.map((l) => JSON.parse(l)).sort(); } catch { /* checked below */ }
+    ok(lc.status === 0 && names && JSON.stringify(names) === JSON.stringify([":(cache)/", ":cache/", "cache/stale.js", "node_modules\n"]), `--list-clean: one JSON name a line; a kept node_modules inside an ignored cache/ stays, pathspec-like names are names, a name with a newline is itself (${lc.stdout.trim()} ${lc.stderr.trim().split("\n").pop()})`);
+    const w = run(k, join(k, "scripts", "ci-local.py"), ["--keep-going"], { CI_LOCAL_CLEAN_IGNORED: "1" });
+    const gone = (f) => !existsSync(join(k, f));
+    ok(w.status === 0 && gone("cache/stale.js") && gone(":cache") && gone(":(cache)") && gone("node_modules\n"), `the ignored output goes (${w.status} ${w.stderr.trim().split("\n").pop()})`);
+    ok(["cache/node_modules/pkg/index.js", "node_modules/pkg/index.js", "engine/target/release/lib.rlib", "wasm/\nengine.wasm", "node_modules/.keep", "wasm/.keep"].every((f) => existsSync(join(k, f))), "kept: node_modules anywhere (inside an ignored directory too, and beside a tracked file), cargo's target, wasm/'s ignored contents");
+    ok(/inherited=none/.test(w.stdout), "a step's environment doesn't carry CI_LOCAL_CLEAN_IGNORED (a ci-local it runs isn't told to clean)");
+    // (a removal that fails: the run stops before the job, never runs beside the stale output)
+    if (process.getuid?.() !== 0) {
+      mkdirSync(join(k, "out"), { recursive: true });
+      writeFileSync(join(k, "out", "stale.js"), "x");
+      spawnSync("chmod", ["0555", join(k, "out")]);
+      rmSync(join(k, "ran.txt"), { force: true });
+      const f = run(k, join(k, "scripts", "ci-local.py"), ["--keep-going"], { CI_LOCAL_CLEAN_IGNORED: "1" });
+      spawnSync("chmod", ["0755", join(k, "out")]);
+      ok(f.status !== 0 && !existsSync(join(k, "ran.txt")) && /couldn't remove the ignored 'out\/'/.test(f.stdout + f.stderr), `a removal that fails stops the run before the job (${f.status})`);
+    }
   }
   // (an include that is a literal list, and an exclude, are still refused, not guessed at)
   const lit = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        include: [{a: 1}]\n    steps:\n      - run: echo ${{ matrix.a }}\n");
