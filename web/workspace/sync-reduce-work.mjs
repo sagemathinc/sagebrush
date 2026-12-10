@@ -10,10 +10,10 @@
 // measurements must not run under.)
 import { reduce, reduceAll } from "./sync-reduce.ts";
 
-// The bounds, in steps: per op of the build, and per entry for each of the four.  Measured: 31.0 per op
+// The bounds, in steps: per op of the build, and per entry for each of the four.  Measured: 40.0 per op
 // built; 17.0 per entry for a rename and for Trash, 11.0 for forget, 3.0 for the move skipped.  Twice
 // that: a refactor's room, while an op doing work per entry for each entry takes ~50,000 per entry here.
-export const BUILD_PER_OP = 62, OP_PER_ENTRY = 34;
+export const BUILD_PER_OP = 80, OP_PER_ENTRY = 34;
 
 /** All of an index, as test-sync-reduce.mjs's state: every field of every entry, its maps, what it forgot. */
 export const indexState = (ix) => JSON.stringify([ix.entries(), [...ix.byKey].sort(), [...ix.children].map(([k, v]) => [k, [...v].sort()]).sort(), [...ix.gone].sort()]);
@@ -70,7 +70,22 @@ if (import.meta.main) {
     swap(C.prototype, "forEach", (f) => function (...a) { tick(this.size); return f.apply(this, a); });
   }
   for (const m of [Symbol.iterator, "entries", "keys", "values"]) swap(Array.prototype, m, (f) => function () { return yields(f.call(this)); });
-  for (const m of ["forEach", "map", "filter", "some", "every", "find", "findIndex", "includes", "indexOf", "lastIndexOf", "reduce", "splice", "slice"]) swap(Array.prototype, m, (f) => function (...a) { tick(this.length); return f.apply(this, a); });
+  // (every other array method costs up to its length: each counted so, whatever its name, so a search or copy added
+  //  later (findLastIndex, toSorted, flat, ...) is counted too; only the O(1) ones are not)
+  const O1 = new Set(["constructor", "push", "pop", "at", Symbol.iterator, "entries", "keys", "values"]);
+  for (const m of Reflect.ownKeys(Array.prototype)) {
+    if (O1.has(m) || typeof Object.getOwnPropertyDescriptor(Array.prototype, m)?.value !== "function") continue;
+    swap(Array.prototype, m, (f) => function (...a) { tick(this.length); return f.apply(this, a); });
+  }
+  // (the counter itself checked: each metered array method on 1,000 elements counts at least 1,000)
+  for (const m of Reflect.ownKeys(Array.prototype)) {
+    if (O1.has(m) || typeof Array.prototype[m] !== "function") continue;
+    const table = { join: [","], indexOf: [1], lastIndexOf: [1], includes: [1], fill: [0], copyWithin: [0, 1], with: [0, 0], concat: [[]], slice: [], splice: [0, 0], toSpliced: [0, 0], flat: [], toString: [], toLocaleString: [] };
+    const xs = new Array(1000).fill(0), args = Object.hasOwn(table, m) ? table[m] : [() => false];
+    n = 0; limit = Infinity; where = "";
+    try { xs[m](...args); } catch { /* (a method refusing these arguments still ticked first) */ }
+    if (n < 1000) (out.uncounted ??= []).push(String(m));
+  }
   const [ix, built] = counted("the build", BUILD_PER_OP * ops.length, () => reduceAll(ops));
   Object.assign(out, { ops: ops.length, built, entries: ix.byId.size });
   for (const [k, o] of four.entries()) {

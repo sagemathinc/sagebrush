@@ -136,6 +136,7 @@ check(applied > 10000 && skippedN > 1000, `random logs exercise both: ${applied}
   const per = (k) => (w.steps[k] / w.entries).toFixed(1);
   const counts = w.over === undefined ? `${(w.built / w.ops).toFixed(1)} steps per op built; the move skipped ${per(0)}, rename ${per(1)}, Trash ${per(2)}, forget ${per(3)} per entry` : `past ${w.limit} steps in ${w.over} (${JSON.stringify(w.steps)} before)`;
   console.log(counts);
+  check(w.uncounted === undefined, `the step counter counts every array method but the O(1) ones: uncounted ${JSON.stringify(w.uncounted)}`);
   check(w.over === undefined && w.built <= BUILD_PER_OP * w.ops && w.steps.length === 4 && w.steps.every((n) => n <= OP_PER_ENTRY * w.entries), `the largest workspace's work: built in at most ${BUILD_PER_OP} steps per op, each op at most ${OP_PER_ENTRY} per entry: ${counts}`);
   // (a superlinear op would run here for hours: not run after a count past its bound)
   if (w.over === undefined) {
