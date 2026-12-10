@@ -3,6 +3,8 @@
 # is missing), ascending as Series.sort_values checks it (a list-like of exactly one flag); and the values of an
 # object column counted as pandas' hashtable counts them, so a float and an equal np.float32 (NumPy 2's comparison)
 # share a bucket only where one's probe passes the other.
+from decimal import Decimal
+
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -66,3 +68,28 @@ case("np-ints", lambda: pairs(pd.Series([np.int64(3), 3, np.int32(3), 3.0], dtyp
 # keeps both keys, and fails building its result)
 case("f32-growth-error", lambda: pd.Series([0.6, 0.8, 2.3, f32(2.3)], dtype=object).value_counts())
 case("f32-growth-dropped", lambda: pairs(pd.Series([0.6, 0.8, 2.3, None, f32(2.3)], dtype=object).value_counts()))
+# (with dropna=False the missing values are keys of pandas' table too: None and NaN two buckets, and their puts grow
+# the table, so here 2.3 and np.float32(2.3) meet in one bucket, or, None put earlier, stay apart)
+gm = pd.Series([0.6, 0.8, 2.3, None, f32(2.3)], dtype=object)
+case("missing-key-growth", lambda: pairs(gm.value_counts(sort=False, dropna=False)))
+case("missing-key-growth-sorted", lambda: pairs(gm.value_counts(dropna=False, normalize=True)))
+case("missing-key-early", lambda: pairs(pd.Series([0.6, None, 0.8, 2.3, f32(2.3)], dtype=object).value_counts(
+    dropna=False)))
+case("missing-key-many", lambda: pairs(pd.Series([None] * 25 + [0.6, 0.8, 2.3, f32(2.3)], dtype=object).value_counts(
+    dropna=False)))
+case("missing-key-error", lambda: pd.Series([0.6, 0.8, 2.3, f32(2.3), None], dtype=object).value_counts(dropna=False))
+case("none-nan-apart", lambda: pairs(pd.Series([np.nan, None, np.nan, None, 1], dtype=object).value_counts(
+    dropna=False)))
+case("none-nan-nat", lambda: pairs(pd.Series([None, np.nan, pd.NaT, None], dtype=object).value_counts(dropna=False)))
+case("str-none-nan", lambda: pairs(pd.Series(["a", None, "a", np.nan, "b"], dtype=object).value_counts(dropna=False)))
+# (pandas' checknull: a Decimal NaN and a complex NaN are missing values)
+case("decimal-nan-dropped", lambda: pairs(pd.Series([Decimal("2"), Decimal("NaN"), Decimal("1")],
+                                                    dtype=object).value_counts()))
+case("complex-nan-dropped", lambda: pairs(pd.Series([complex("nan"), 1 + 0j], dtype=object).value_counts()))
+case("complex-nan-kept", lambda: pairs(pd.Series([complex("nan"), 1 + 0j, complex("nan")], dtype=object).value_counts(
+    dropna=False)))
+# (sort's truth is read before pandas builds the counts' Series, ascending's after)
+case("sort-index-before-error", lambda: gm.value_counts(sort=pd.Index([False])))
+case("sort-index-before-error-dropna", lambda: gm.value_counts(sort=pd.Index([False]), dropna=False))
+case("ascending-after-error", lambda: gm.value_counts(ascending=pd.Index([False])))
+case("ascending-two-after-error", lambda: gm.value_counts(ascending=[True, False]))

@@ -998,9 +998,12 @@ class Series(object):
         if bins is not None:
             raise _unsupported("Series.value_counts(bins=) (an IntervalIndex)")
         CB.truth(normalize)
-        first, counts = CB.count_values(self._pd_col, CB.truth(dropna))
+        # (sort's truth is read before pandas builds the counts' Series, which raises where the table's keys and
+        # counts differ in length)
+        flags = []
+        first, counts = CB.count_values(self._pd_col, CB.truth(dropna), then=lambda: flags.append(CB.truth(sort)))
         order = list(range(len(counts)))
-        if CB.truth(sort):
+        if flags[0]:
             if CB.is_list_like(ascending):
                 if len(ascending) != 1:
                     raise ValueError("Length of ascending (%d) must be 1 for Series" % len(ascending))
@@ -1019,8 +1022,7 @@ class Series(object):
         'dense'), missing values kept missing or ranked first or last
         (na_option), pct dividing by the number ranked."""
         from . import _pd_rank as RK
-        if axis not in (0, "index", "rows"):
-            raise ValueError("No axis named %s for object type Series" % (axis,))
+        RK.axis_number(axis, "Series")
         RK.check_na_option(na_option)
         if CB.truth(numeric_only) and not RK.is_numeric(self._pd_col):
             raise TypeError("Series.rank does not allow numeric_only=True with non-numeric dtype.")

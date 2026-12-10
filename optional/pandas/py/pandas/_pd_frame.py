@@ -1027,12 +1027,7 @@ class DataFrame(object):
         """Each column's ranks (axis 0) or each row's (axis 1), float64, as
         pandas' rank_2d ranks the frame's values (see _pd_rank)."""
         from . import _pd_rank as RK
-        if axis in (0, "index", "rows"):
-            axis = 0
-        elif axis in (1, "columns"):
-            axis = 1
-        else:
-            raise ValueError("No axis named %s for object type DataFrame" % (axis,))
+        axis = RK.axis_number(axis, "DataFrame")
         RK.check_na_option(na_option)
         if CB.truth(numeric_only):
             # (pandas' _get_numeric_data: the integer, float and bool columns)

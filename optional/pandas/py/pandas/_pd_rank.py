@@ -27,15 +27,33 @@ category column is refused.
 import numpy as np
 
 from ._pd_column import Column
-from ._pd_dtypes import STR, INTS, FLOATS, is_missing
+from ._pd_dtypes import STR, INTS, FLOATS, checknull
 from ._pd_datetime import DT, NAT_INT
 from ._pd_combine import truth
 
-__all__ = ["check_na_option", "is_numeric", "rank_column", "rank_frame", "rank_groups"]
+__all__ = ["axis_number", "check_na_option", "is_numeric", "rank_column", "rank_frame", "rank_groups"]
 
 _AVERAGE, _MIN, _MAX, _FIRST, _DENSE, _FIRST_DESCENDING = range(6)
 # (pandas' tiebreakers dict: an unknown method is its KeyError)
 _TIEBREAKERS = {"average": _AVERAGE, "min": _MIN, "max": _MAX, "first": _FIRST, "dense": _DENSE}
+
+
+# (pandas' _AXIS_TO_AXIS_NUMBER: _get_axis_number looks the axis up, so an unhashable one is the dict's TypeError)
+_AXES = {"Series": {0: 0, "index": 0, "rows": 0},
+         "DataFrame": {0: 0, "index": 0, "rows": 0, 1: 1, "columns": 1}}
+
+
+def axis_number(axis, owner):
+    """axis as pandas' _get_axis_number reads it for a Series or DataFrame."""
+    try:
+        hash(axis)
+    except TypeError:
+        n = _tp_name(axis)
+        raise TypeError("cannot use '%s' as a dict key (unhashable type: '%s')" % (n, n)) from None
+    try:
+        return _AXES[owner][axis]
+    except KeyError:
+        raise ValueError("No axis named %s for object type %s" % (axis, owner)) from None
 
 
 def check_na_option(na_option):
@@ -73,10 +91,10 @@ class _Infinity(object):
         return not isinstance(other, _Infinity)
 
     def __gt__(self, other):
-        return not isinstance(other, _Infinity) and not is_missing(other)
+        return not isinstance(other, _Infinity) and not checknull(other)
 
     def __ge__(self, other):
-        return not is_missing(other)
+        return not checknull(other)
 
     __hash__ = object.__hash__
 
@@ -87,10 +105,10 @@ class _NegInfinity(object):
     __slots__ = ()
 
     def __lt__(self, other):
-        return not isinstance(other, _NegInfinity) and not is_missing(other)
+        return not isinstance(other, _NegInfinity) and not checknull(other)
 
     def __le__(self, other):
-        return not is_missing(other)
+        return not checknull(other)
 
     def __eq__(self, other):
         return isinstance(other, _NegInfinity)
@@ -348,7 +366,7 @@ def _values(col, as_float=False):
         vals = v.tolist()
         return vals, [x == NAT_INT for x in vals], True
     vals = list(v)
-    return vals, [is_missing(x) for x in vals], True
+    return vals, [checknull(x) for x in vals], True
 
 
 def _kind(col):
@@ -363,17 +381,30 @@ def _object_values(col):
     holds them (Python ints, floats and bools, Timestamps, str), and which
     are missing."""
     vals = col.tolist()
-    return vals, col.isna().tolist()
+    return vals, [checknull(x) for x in vals]
 
 
-def _flags(method, ascending, pct):
-    # (rank_1d's bint arguments read first, as Cython converts them on the call; then its tiebreakers lookup)
+def _flags(method, ascending, pct, na_option=None, group=False):
+    # (rank_1d's bint arguments read first, as Cython converts them on the call; then its tiebreakers lookup.
+    # group_rank also types ties_method and na_option as str: exactly a str, or None, else Cython's TypeError)
     up = truth(ascending)
     pct = truth(pct)
+    if group:
+        for name, v in (("ties_method", method), ("na_option", na_option)):
+            if v is not None and type(v) is not str:
+                raise TypeError("Argument '%s' has incorrect type (expected str, got %s)"
+                                % (name, _tp_name(v)))
     tie = _TIEBREAKERS[method]
     if tie == _FIRST and not up:
         tie = _FIRST_DESCENDING
     return up, pct, tie
+
+
+def _tp_name(v):
+    # (the type's tp_name, as Cython's ArgTypeTest and a dict's unhashable key print it: numpy's scalar and array
+    # types with their module, numpy.str_; builtin and Python-defined ones bare)
+    t = type(v).__name__
+    return "numpy." + t if isinstance(v, (np.generic, np.ndarray)) else t
 
 
 def _order(vals, mask, labels, kind, up, na_option):
@@ -523,7 +554,7 @@ def rank_groups(col, groups, method, ascending, na_option, pct, owner):
     for g, p in enumerate(groups.positions):
         for i in p:
             labels[i] = g
-    flags = _flags(method, ascending, pct)
+    flags = _flags(method, ascending, pct, na_option, group=True)
     vals, mask, _ = _values(col)
     out = _rank_values(vals, mask, _kind(col), labels, flags, na_option)
     nan = float("nan")

@@ -11,8 +11,8 @@ khash.h is MIT, Copyright (c) 2008- Attractive Chaos)."""
 import numpy as np
 
 from ._pd_column import Column
-from ._pd_dtypes import INTS, FLOATS
-from ._pd_datetime import DT, NAT_INT
+from ._pd_dtypes import INTS, FLOATS, checknull
+from ._pd_datetime import DT, NAT_INT, NaT
 from . import _pd_indexing as X
 
 __all__ = ["join_dtype", "join_columns", "join_indexes", "join_labels", "keep_positions", "kept_index", "count_values",
@@ -241,16 +241,23 @@ def validate_ascending(ascending):
     return [_bool_kwarg(a, "ascending") for a in ascending]
 
 
-def count_values(col, dropna):
+def count_values(col, dropna, then=None):
     """Each distinct value's first position and count, in order of first
     appearance; the missing values counted as one (where dropna is False).
-    An object column holding values whose equality doesn't follow their
-    hashes (a float32 equal to a float under NumPy 2's rules, say) counts
-    them as pandas' hashtable does (_khash_buckets)."""
+    An object column counts as pandas' hashtable does (_khash_buckets)
+    where it holds values whose equality doesn't follow their hashes (a
+    float32 equal to a float under NumPy 2's rules, say), or, with dropna
+    False, missing values (each kind its own key: None, NaN, a Decimal
+    NaN...); its missing values are pandas' checknull ones. then: called
+    once the values are counted, before pandas' error where its table's
+    keys and counts differ in length."""
     raw = col._pd_values if col.is_list else col._pd_values.tolist()
-    missing = col.isna().tolist()
-    if col.dtype == "object" and not all(m or type(v) in _HASH_EQ_TYPES for v, m in zip(raw, missing)):
-        return _khash_buckets(raw, missing, dropna)
+    if col.dtype == "object":
+        missing = [checknull(v) for v in raw]
+        if (not dropna and any(missing)) or not all(m or type(v) in _HASH_EQ_TYPES for v, m in zip(raw, missing)):
+            return _khash_buckets(raw, missing, dropna, then)
+    else:
+        missing = col.isna().tolist()
     first, counts, slot = [], [], {}
     na_slot = None
     for i, (v, m) in enumerate(zip(raw, missing)):
@@ -269,6 +276,8 @@ def count_values(col, dropna):
             first.append(i)
             counts.append(0)
         counts[k] += 1
+    if then is not None:
+        then()
     return first, counts
 
 
@@ -298,6 +307,9 @@ def _py_hash(v):
     0, a complex one's from those, a tuple's from its items' folded hashes,
     else hash() (an unhashable value -1)."""
     t = type(v)
+    if v is None:
+        # (CPython 3.14's constant hash of None; pandas' NaT hashes as NPY_NAT)
+        return 0xFCA86420
     if t is float:
         return 0 if v != v else hash(v)
     if t is complex:
@@ -317,6 +329,8 @@ def _py_hash(v):
             acc = (acc * 11400714785074694791) & 0xFFFFFFFFFFFFFFFF
         acc = (acc + (len(v) ^ (2870177450012600261 ^ 3527539))) & 0xFFFFFFFFFFFFFFFF
         return 1546275796 if acc == 0xFFFFFFFFFFFFFFFF else acc
+    if v is NaT:
+        return -(1 << 63)
     try:
         return hash(v)
     except Exception:
@@ -401,7 +415,7 @@ def _kh_probe(t, v, h):
     return i
 
 
-def _khash_buckets(raw, missing, dropna):
+def _khash_buckets(raw, missing, dropna, then=None):
     """count_values as pandas' value_count_object counts, step by step: its
     khash table (klib's khash.h 0.2.6, MIT, as vendored in pandas 3.1.0 at
     pandas/_libs/include/pandas/vendored/klib/khash.h) of n // 10 buckets, doubled when 77% full, probed by
@@ -410,26 +424,19 @@ def _khash_buckets(raw, missing, dropna):
     So equal values with different hashes (0.01 and np.float32(0.01))
     share a bucket only where one's probe passes the other, and each value
     first seen reports the count of the bucket a last lookup finds, as
-    pandas reports them. (pandas' table also holds None and NaN as values
-    with dropna=False, in two buckets; here the missing values stay one
-    bucket, as for the other dtypes. A str's hash is Sagebrush's, not
+    pandas reports them. With dropna=False the missing values are keys of
+    the table like the others (None, the float NaNs, a Decimal NaN apart),
+    so they also take part in its growth. (A str's hash is Sagebrush's, not
     CPython's randomized one: where pandas' answer turns on it, it differs
     from run to run.) pandas' own failure where a value's probe finds an
-    equal one only after the table grows is pandas' ValueError too.)"""
-    first, firsts = [], []
+    equal one only after the table grows is pandas' ValueError too, raised
+    after then()."""
+    first, keys = [], []
     t = [[], [], [], [], 0]
     _kh_resize(t, len(raw) // 10)
     size = 0
-    na_count = 0
-    na_at = None
     for p, (v, m) in enumerate(zip(raw, missing)):
-        if m:
-            if not dropna:
-                if na_at is None:
-                    na_at = len(first)
-                    first.append(p)
-                    firsts.append(None)
-                na_count += 1
+        if m and dropna:
             continue
         h = _kh_hash(v)
         k = _kh_probe(t, v, h)
@@ -445,17 +452,15 @@ def _khash_buckets(raw, missing, dropna):
             size += 1
         t[2][k] = 1
         first.append(p)
-        firsts.append(v)
-    if size + (na_at is not None) != len(first):
+        keys.append(v)
+    if then is not None:
+        then()
+    if size != len(first):
         # (a probe after a growth found an equal value kh_get had missed: pandas resets that bucket's count, keeps
         # the value as a new key, and then builds its result from more keys than counts)
-        raise ValueError("Length of values (%d) does not match length of index (%d)"
-                         % (size + (na_at is not None), len(first)))
+        raise ValueError("Length of values (%d) does not match length of index (%d)" % (size, len(first)))
     counts = []
-    for v in firsts:
-        if v is None:
-            counts.append(na_count)
-        else:
-            k = _kh_probe(t, v, _kh_hash(v))
-            counts.append(t[2][k] if k is not None and t[3][k] else 0)
+    for v in keys:
+        k = _kh_probe(t, v, _kh_hash(v))
+        counts.append(t[2][k] if k is not None and t[3][k] else 0)
     return first, counts

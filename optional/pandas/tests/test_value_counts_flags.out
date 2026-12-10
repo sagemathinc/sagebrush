@@ -192,3 +192,33 @@ Name: count, dtype: int64
 !! ValueError: Length of values (3) does not match length of index (4)
 == f32-growth-dropped
 !! ValueError: Length of values (3) does not match length of index (4)
+== missing-key-growth
+([('0.6', 'float', 1), ('0.8', 'float', 1), ('2.3', 'float', 2), ('None', 'NoneType', 1)], 'count', None)
+== missing-key-growth-sorted
+([('2.3', 'float', 0.4), ('0.6', 'float', 0.2), ('0.8', 'float', 0.2), ('None', 'NoneType', 0.2)], 'proportion', None)
+== missing-key-early
+([('0.6', 'float', 1), ('None', 'NoneType', 1), ('0.8', 'float', 1), ('2.3', 'float', 1), ('np.float32(2.3)', 'float32', 1)], 'count', None)
+== missing-key-many
+([('None', 'NoneType', 25), ('0.6', 'float', 1), ('0.8', 'float', 1), ('2.3', 'float', 1), ('np.float32(2.3)', 'float32', 1)], 'count', None)
+== missing-key-error
+!! ValueError: Length of values (4) does not match length of index (5)
+== none-nan-apart
+([('nan', 'float', 2), ('None', 'NoneType', 2), ('1', 'int', 1)], 'count', None)
+== none-nan-nat
+([('None', 'NoneType', 2), ('nan', 'float', 1), ('NaT', 'NaTType', 1)], 'count', None)
+== str-none-nan
+([("'a'", 'str', 2), ('None', 'NoneType', 1), ('nan', 'float', 1), ("'b'", 'str', 1)], 'count', None)
+== decimal-nan-dropped
+([("Decimal('2')", 'Decimal', 1), ("Decimal('1')", 'Decimal', 1)], 'count', None)
+== complex-nan-dropped
+([('(1+0j)', 'complex', 1)], 'count', None)
+== complex-nan-kept
+([('(nan+0j)', 'complex', 2), ('(1+0j)', 'complex', 1)], 'count', None)
+== sort-index-before-error
+!! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+== sort-index-before-error-dropna
+!! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+== ascending-after-error
+!! ValueError: Length of values (3) does not match length of index (4)
+== ascending-two-after-error
+!! ValueError: Length of values (3) does not match length of index (4)

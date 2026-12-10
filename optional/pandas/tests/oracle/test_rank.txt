@@ -812,3 +812,217 @@ dtype: float64
 (['2.5', '1.5', '2.5', 'nan', 'nan', '1.0', '1.5'], 'float64')
 == dgb-object-mixed
 !! TypeError: '<' not supported between instances of 'int' and 'str'
+== decimal-nan
+(['2.0', 'nan', '1.0'], 'float64')
+== decimal-nan-frame
+(['2.0', 'nan', '1.0'], 'float64')
+== decimal-nan-sgb
+(['2.0', 'nan', '1.0'], 'float64')
+== decimal-nan-axis1
+
+     x    y
+0  2.0  1.0
+1  NaN  1.0
+2  1.0  2.0
+== decimal-nan-kw0
+(['3.0', '1.0', '2.0'], 'float64')
+== decimal-nan-sgb-kw0
+(['2.0', '1.0', '1.0'], 'float64')
+== decimal-nan-kw1
+(['0.6666666666666666', '1.0', '0.3333333333333333'], 'float64')
+== decimal-nan-sgb-kw1
+(['1.0', '1.0', '0.5'], 'float64')
+== decimal-nan-kw2
+(['1.0', 'nan', '2.0'], 'float64')
+== decimal-nan-sgb-kw2
+(['1.0', 'nan', '2.0'], 'float64')
+== decimal-nan-kw3
+(['2.0', '3.0', '1.0'], 'float64')
+== decimal-nan-sgb-kw3
+(['2.0', '1.0', '1.0'], 'float64')
+== decimal-nan-mixed-top
+(['2.0', '2.0', '2.0', '5.0', '4.0'], 'float64')
+== decimal-snan
+!! InvalidOperation: [<class 'decimal.InvalidOperation'>]
+== complex-nan
+
+0    NaN
+1    1.0
+dtype: float64
+== axis-lookup-0-series
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
+== axis-lookup-0-frame
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
+== axis-lookup-1-series
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
+== axis-lookup-1-frame
+!! TypeError: cannot use 'numpy.ndarray' as a dict key (unhashable type: 'numpy.ndarray')
+== axis-lookup-2-series
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== axis-lookup-2-frame
+!! TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+== axis-lookup-3-series
+(['2.0', '1.0'], 'float64')
+== axis-lookup-3-frame
+
+     x
+0  2.0
+1  1.0
+== axis-lookup-4-series
+!! ValueError: No axis named 1 for object type Series
+== axis-lookup-4-frame
+
+     x
+0  1.0
+1  1.0
+== axis-lookup-5-series
+(['2.0', '1.0'], 'float64')
+== axis-lookup-5-frame
+
+     x
+0  2.0
+1  1.0
+== axis-lookup-6-series
+!! ValueError: No axis named True for object type Series
+== axis-lookup-6-frame
+
+     x
+0  1.0
+1  1.0
+== axis-lookup-7-series
+!! ValueError: No axis named columns for object type Series
+== axis-lookup-7-frame
+
+     x
+0  1.0
+1  1.0
+== axis-lookup-8-series
+(['2.0', '1.0'], 'float64')
+== axis-lookup-8-frame
+
+     x
+0  2.0
+1  1.0
+== axis-lookup-9-series
+!! ValueError: No axis named None for object type Series
+== axis-lookup-9-frame
+!! ValueError: No axis named None for object type DataFrame
+== str-flags-0-series
+(['2.0', '1.0'], 'float64')
+== str-flags-0-frame
+
+     x
+0  2.0
+1  1.0
+== str-flags-0-sgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-0-dgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-1-series
+(['2.0', '1.0'], 'float64')
+== str-flags-1-frame
+
+     x
+0  2.0
+1  1.0
+== str-flags-1-sgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got numpy.str_)
+== str-flags-1-dgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got numpy.str_)
+== str-flags-2-series
+(['2.0', '1.0'], 'float64')
+== str-flags-2-frame
+
+     x
+0  2.0
+1  1.0
+== str-flags-2-sgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got StrSub)
+== str-flags-2-dgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got StrSub)
+== str-flags-3-series
+(['2.0', '1.0'], 'float64')
+== str-flags-3-frame
+
+     x
+0  2.0
+1  1.0
+== str-flags-3-sgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got StrSub)
+== str-flags-3-dgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got StrSub)
+== str-flags-4-series
+!! KeyError: np.str_('bad')
+== str-flags-4-frame
+!! KeyError: np.str_('bad')
+== str-flags-4-sgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-4-dgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-5-series
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-5-frame
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-5-sgb
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-5-dgb
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-6-series
+(['2.0', '1.0'], 'float64')
+== str-flags-6-frame
+
+     x
+0  2.0
+1  1.0
+== str-flags-6-sgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-6-dgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got numpy.str_)
+== str-flags-7-series
+!! KeyError: 1
+== str-flags-7-frame
+!! KeyError: 1
+== str-flags-7-sgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got int)
+== str-flags-7-dgb
+!! TypeError: Argument 'ties_method' has incorrect type (expected str, got int)
+== str-flags-8-series
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-8-frame
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-8-sgb
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-8-dgb
+!! ValueError: na_option must be one of 'keep', 'top', or 'bottom'
+== str-flags-9-series
+!! KeyError: 'bad'
+== str-flags-9-frame
+!! KeyError: 'bad'
+== str-flags-9-sgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got numpy.str_)
+== str-flags-9-dgb
+!! TypeError: Argument 'na_option' has incorrect type (expected str, got numpy.str_)
+== str-flags-10-series
+!! KeyError: None
+== str-flags-10-frame
+!! KeyError: None
+== str-flags-10-sgb
+!! KeyError: None
+== str-flags-10-dgb
+!! KeyError: None
+== str-flags-11-series
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== str-flags-11-frame
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== str-flags-11-sgb
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== str-flags-11-dgb
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== str-flags-12-series
+!! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+== str-flags-12-frame
+!! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+== str-flags-12-sgb
+!! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().
+== str-flags-12-dgb
+!! ValueError: The truth value of a Index is ambiguous. Use a.empty, a.item(), a.any() or a.all().
