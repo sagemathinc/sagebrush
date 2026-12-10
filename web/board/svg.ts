@@ -63,19 +63,26 @@ function width(r: Run, size: number): number {
   }
   return (w * size) / 1000;
 }
-// (the width a run's glyphs take as drawn: a wide character in a monospace run a full em, its fallback font's, where
-//  the layout's measure counts it at the monospace advance; one joined to the one before (a skin tone, after a
-//  zero-width joiner, a flag's second letter) nothing more)
-function inkWidth(r: Run, size: number): number {
-  if (!r.m || r.math) return width(r, size);
-  let w = 0, prev = 0, flag = false;
+// (a run's glyphs as drawn: its advance, and where its last glyph with ink ends (not a blank's): a wide character in a
+//  monospace run a full em, its fallback font's, where the layout's measure counts it at the monospace advance (the
+//  fullwidth signs, U+FFE0 to U+FFE6, too), its ink a twentieth of an em in from its side; a mark, a format character
+//  (a zero-width joiner, a variation selector) or one joined to the one before (a skin tone, after a zero-width
+//  joiner, a flag's second letter) nothing more)
+const NO_ADVANCE = /[\p{M}\p{Cf}]/u;
+function inkRun(r: Run, size: number): [number, number] {
+  if (r.math) return [r.math.w, r.math.w];
+  if (!r.m) return [width(r, size), width({ ...r, t: r.t.trimEnd() }, size)];
+  let w = 0, end = 0, prev = 0, flag = false;
   for (const ch of r.t) {
-    const c = ch.codePointAt(0)!, ri = c >= 0x1f1e6 && c <= 0x1f1ff;
-    w += (prev && c >= 0x1f3fb && c <= 0x1f3ff) || prev === 0x200d || (ri && flag) ? 0 : wide(c) ? 1000 : MONO;
+    const c = ch.codePointAt(0)!, ri = c >= 0x1f1e6 && c <= 0x1f1ff, big = wide(c) || (c >= 0xffe0 && c <= 0xffe6);
+    if (!((prev && c >= 0x1f3fb && c <= 0x1f3ff) || prev === 0x200d || (ri && flag) || NO_ADVANCE.test(ch))) {
+      w += big ? 1000 : MONO;
+      if (!/\s/u.test(ch)) end = w - (big ? 50 : 0);
+    }
     flag = ri && !flag;
     prev = c;
   }
-  return (w * size) / 1000;
+  return [(w * size) / 1000, (end * size) / 1000];
 }
 
 // ---- text: Markdown as lines -----------------------------------------------
@@ -478,8 +485,28 @@ function previewsOf(v: BoardDoc): Map<string, Preview> {
 // (a note's side padding: the layout's for a stadium or circle it sized to fit, else its outline's, as board.css's)
 const notePad = (it: Item) => (it.kind === "note" && it.pad ? it.pad : sidePad(it.shape));
 // (how far a line's glyphs reach, as drawn from where its measure puts its start: its runs' ink from its indent, or,
-//  centered, from half its measured width left of the center, as far as that start at least)
-const inkOf = (l: Line) => (l.grid ? lineWidth(l) - l.indent : l.runs.reduce((w, r) => w + inkWidth(r, l.size), 0));
+//  centered, from half its measured width left of the center, as far as that start at least; as drawRuns draws them,
+//  the text after a formula from where the measure puts it; a table's grid, or its cells' glyphs, if further)
+function inkOf(l: Line): number {
+  let reach = 0;
+  if (l.grid) {
+    reach = lineWidth(l) - l.indent;
+    for (const c of l.cells ?? []) for (const cl of c.lines) {
+      const room = c.w - 2 * CELL_X, used = lineWidth(cl);
+      reach = Math.max(reach, c.x + CELL_X + (c.align === "center" ? (room - used) / 2 : c.align === "right" ? room - used : 0) + inkOf(cl));
+    }
+    return reach;
+  }
+  let x = 0, sx = 0, p = 0;
+  for (const r of l.runs) {
+    const [adv, end] = inkRun(r, l.size);
+    if (r.math) { x += adv; reach = Math.max(reach, x); sx = x; p = 0; continue; }
+    reach = Math.max(reach, sx + p + end);
+    p += adv;
+    x += width(r, l.size);
+  }
+  return reach;
+}
 const inkHalf = (l: Line) => { const lw = lineWidth(l) - l.indent; return Math.max(lw / 2, inkOf(l) - lw / 2); };
 const noteContent = (it: Item, preview?: Preview) => content({ title: it.title, text: it.text, code: it.code, hideCode: it.hideCode, detail: it.detail, ref: it.ref, img: it.image, preview }, it.w - 2 * notePad(it) - 2);
 // (whether a note's content is cut by its box: too tall or too wide for it, or, a stadium or circle, out past its round
@@ -494,7 +521,8 @@ function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
 const asciiCode = (l: Line) => l.box === "code" && !l.pic && l.runs.every((r) => r.m && !r.math && /^[\x20-\x7e]*$/.test(r.t));
 // (whether a stadium's or circle's content, centered as drawn, has a corner out past its corners of radius half its
 //  shorter side (board.css's 999px): each text line its own width, an ASCII code line its glyphs', a picture the whole
-//  text width, another code line the whole text width or its glyphs' reach from its drawn start, if further)
+//  text width, another code line the whole text width; and any line but a picture its glyphs' reach from its drawn
+//  start, from above its baseline by more than a capital's height to below it by a descender's (a table's, its height))
 function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolean {
   const w = it.w - 2 * sp - 2, r = Math.min(it.w, it.h) / 2, t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
   const out = (half: number, y0: number, y1: number) => {
@@ -512,7 +540,11 @@ function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolea
     if (asciiCode(l)) {
       const b = at + (l.base ?? l.lh * 0.74);
       if (out((lineWidth(l) - l.indent) / 2, b - 0.88 * l.size, b + 0.24 * l.size)) return true;
-    } else if (out(l.pic ? w / 2 : l.box === "code" ? Math.max(w / 2, inkHalf(l)) : inkHalf(l), at, at + l.lh)) return true;
+    } else {
+      const b = at + (l.base ?? l.lh * 0.74);
+      if (out(l.pic || l.box === "code" ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;
+      if (!l.pic && (l.grid ? out(inkHalf(l), at, at + l.lh) : out(inkHalf(l), b - 0.88 * l.size, b + 0.24 * l.size))) return true;
+    }
     at += l.lh;
   }
   return false;

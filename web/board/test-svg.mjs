@@ -173,6 +173,16 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   ];
   const wideInk = boardSvg({ nodes: ink }), wideCut = cutNotes(cleanDoc({ nodes: ink }), 0).map((n) => n.id);
   check(JSON.stringify(wideInk.overflow) === JSON.stringify(["j7", "sq12", "span7"]) && JSON.stringify(wideCut) === JSON.stringify(["j7", "sq12", "span7"]), "monospace CJK past a circle's end or a square's side said to be cut (#6233): " + JSON.stringify({ overflow: wideInk.overflow, check: wideCut }));
+  // (the PR's review: inline code of seven in a circle's table cell, and nine fullwidth yen signs (U+FFE5) in a
+  //  square's code, cut and said to be; text after a formula drawn from where the measure puts it, a dakuten (a
+  //  combining mark), trailing blanks, and six CJK whose glyphs' ink stays inside a 100 circle's round ends, not)
+  const review = [
+    { id: "table", shape: "circle", w: 110, h: 110, text: "| `" + "日".repeat(7) + "` |\n|---|\n| a |" }, { id: "yen", w: 110, h: 110, text: "```\n" + "￥".repeat(9) + "\n```" },
+    { id: "math", shape: "circle", w: 168, h: 168, text: "`" + "日".repeat(8) + "` $x$ WWW" }, { id: "kana", shape: "circle", w: 140, h: 140, text: "```\n" + "か\u3099".repeat(6) + "\n```" },
+    { id: "blank", shape: "circle", w: 145, h: 145, text: "```\n" + "日".repeat(6) + "       \n```" }, { id: "six", shape: "circle", w: 100, h: 100, text: "```\n" + "日".repeat(6) + "\n```" },
+  ];
+  const reviewInk = boardSvg({ nodes: review }, { math: texSvg }), reviewCut = cutNotes(cleanDoc({ nodes: review }), 0, { math: texSvg }).map((n) => n.id);
+  check(JSON.stringify(reviewInk.overflow) === JSON.stringify(["table", "yen"]) && JSON.stringify(reviewCut) === JSON.stringify(["table", "yen"]), "wide inline code in a table cell and fullwidth signs said to be cut; text after a formula, a dakuten, trailing blanks and glyphs inside a round end not (#6233): " + JSON.stringify({ overflow: reviewInk.overflow, check: reviewCut }));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------
