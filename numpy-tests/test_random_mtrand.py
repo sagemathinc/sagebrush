@@ -1,5 +1,6 @@
 # numpy.random.mtrand: the legacy module; its _rand is the global RandomState behind np.random's legacy functions
 import importlib
+import warnings
 import numpy as np
 import numpy.random.mtrand as mt
 from numpy.random import mtrand
@@ -46,3 +47,15 @@ for L in (np.uint8(0), np.uint64(0), np.int8(-128), np.int16(5), np.uint32(3), n
             b = "ValueError"
         n = r.randint(0, 2**32, size=1, dtype=np.uint32) if hasattr(r, "randint") else r.integers(0, 2**32, size=1, dtype=np.uint32)
         print(repr(L), b, n.tolist())
+# lengths converted as NumPy's C long: an int as it is, else its type's __int__ (never __index__ alone), past a C long OverflowError
+L1 = type("L", (), {"__int__": lambda self: 2, "__index__": lambda self: 5})
+L2 = type("L", (), {"__int__": lambda self: 5})
+L3 = type("L", (), {"__index__": lambda self: 5})
+for L in (L1(), L2(), L3(), np.bool_(True), np.array(3.2), np.array([3]), -2**63 - 1, -1e100, 2**63, object(), 3, 2.9, np.int8(-128)):
+    for r in (np.random.RandomState(1), np.random.default_rng(1)):
+        try:
+            b = r.bytes(L).hex()
+        except Exception as e:
+            b = type(e).__name__ + " " + str(e)
+        n = r.randint(0, 2**32, size=1, dtype=np.uint32) if hasattr(r, "randint") else r.integers(0, 2**32, size=1, dtype=np.uint32)
+        print(type(L).__name__, b, n.tolist())

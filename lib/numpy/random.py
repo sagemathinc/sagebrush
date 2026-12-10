@@ -290,12 +290,31 @@ class RandomState:
     def bytes(self, length):
         # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
         # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
-        # (the length a C npy_intp, as NumPy's signature takes it: a float truncated, any other an index)
-        length = int(length) if isinstance(length, float) else int(_operator.index(length))
+        length = _bytes_length(length)
         q = length - 1
         n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
         words = self.randint(0, 4294967296, size=n, dtype=_np.uint32).tolist()
         return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
+
+
+def _bytes_length(length):
+    # (bytes' length a C long, as NumPy's signature converts it: an int as it is, anything else through its type's
+    # __int__ (a float truncated, a 0-d array's item), never __index__ alone; past a C long, OverflowError)
+    if isinstance(length, int):
+        n = int(length)
+    elif isinstance(length, _np.ndarray) and length.ndim != 0:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    else:
+        f = getattr(type(length), "__int__", None)
+        if f is None:
+            raise TypeError("an integer is required")
+        n = f(length)
+        if not isinstance(n, int):
+            raise TypeError("__int__ returned non-int (type %s)" % type(n).__name__)
+        n = int(n)
+    if not -2 ** 63 <= n < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C long")
+    return n
 
 
 def _cell_seed():
@@ -811,8 +830,7 @@ class Generator:
     def bytes(self, length):
         # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
         # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
-        # (the length a C npy_intp, as NumPy's signature takes it: a float truncated, any other an index)
-        length = int(length) if isinstance(length, float) else int(_operator.index(length))
+        length = _bytes_length(length)
         q = length - 1
         n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
         words = self.integers(0, 4294967296, size=n, dtype=_np.uint32).tolist()
