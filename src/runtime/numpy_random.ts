@@ -689,22 +689,24 @@ newBuiltinModule("_nprandom", (m) => {
   });
   // integers in [low, high] (inclusive) by the legacy masked method or Lemire's
   // (the range and the offset exact: past 2**53 a double rounds them, which once drew nothing for randint(2**53,
-  //  2**53 + 2) and shifted the stream, #6426. A scalar is the exact Python int; an array is int64 storage, which holds
-  //  a value past 2**53 only where a double does, so a range with any other value in it is refused before a draw (an
-  //  empty array is made).)
+  //  2**53 + 2) and shifted the stream, #6426. A scalar is the exact Python int. An array is int64 storage, which holds
+  //  a value past 2**53 only where a double does: a range within +-2**53 and at most 32 bits wide is drawn in doubles
+  //  (and by the kernel), any other one each value in BigInt, a value a double doesn't hold refused when it is drawn.)
   fn("bounded", (g: Gen, low: any, high: any, size: any, lemire: any) => {
     const loB = BigInt(low), rngB = BigInt(high) - loB;
     if (rngB < 0n) raise(T.ValueError, "low >= high");
-    const sh = shape(size);
-    if (sh === null) {
-      const r = Number(rngB);
-      const d = rngB <= 0xffffffffn ? BigInt(lemire ? lemireBounded(g, r) : maskedBounded(g, r)) : lemire ? lemireBounded64(g, rngB) : maskedBounded64(g, rngB);
-      return O.normBig(loB + d);
+    const r = Number(rngB);
+    const draw = (): bigint => rngB <= 0xffffffffn ? BigInt(lemire ? lemireBounded(g, r) : maskedBounded(g, r)) : lemire ? lemireBounded64(g, rngB) : maskedBounded64(g, rngB);
+    if (shape(size) === null) return O.normBig(loB + draw());
+    const lo = Number(loB);
+    if (rngB <= 0xffffffffn && loB >= -(2n ** 53n) && loB + rngB <= 2n ** 53n) {
+      const f = lemire ? () => lo + lemireBounded(g, r) : () => lo + maskedBounded(g, r);
+      return fill(size, "int64", f, g, lemire ? 4 : 3, lo, r);
     }
-    const lo = Number(loB), rng = Number(rngB);
-    if (sh.every((d) => d > 0) && (rngB === 0n ? BigInt(lo) !== loB : loB < -(2n ** 53n) || loB + rngB > 2n ** 53n)) raise(T.NotImplementedError, "int64 values beyond 2**53 are not supported yet");
-    const f = lemire ? () => lo + lemireBounded(g, rng) : () => lo + maskedBounded(g, rng);
-    return rng <= 0xffffffff ? fill(size, "int64", f, g, lemire ? 4 : 3, lo, rng) : fill(size, "int64", f);
+    return fill(size, "int64", () => {
+      const v = loB + draw(), n = Number(v);
+      return BigInt(n) === v ? n : raise(T.NotImplementedError, "int64 values beyond 2**53 are not supported yet");
+    });
   });
   // in-place Fisher-Yates shuffle of an array's first axis, as NumPy (legacy: masked; Generator: Lemire)
   fn("shuffle_order", (g: Gen, n: any, lemire: any) => {
