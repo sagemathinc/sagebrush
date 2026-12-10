@@ -1423,6 +1423,8 @@ class ufunc:
         return res
 
     def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
+        if self.nin != 2:
+            raise ValueError("reduce only supported for binary functions")  # (before any argument, as NumPy's)
         axis = _axis_ints(axis)
         dtype_given = dtype is not None
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
@@ -1430,6 +1432,7 @@ class ufunc:
         where = _where_once(where)
         first = initial is None
         if first and out is None:
+            self._reduce_loop_first(asarray(a), axis, dtype)
             _no_identity(asarray(a), axis, where, self.__name__)
         if out is not None:
             out = _one_out(out)
@@ -1458,6 +1461,12 @@ class ufunc:
                 except NotImplementedError:
                     pass  # (a loop the runtime lacks (float16) is refused after out's checks, below)
             if self._op not in _REORDERABLE and len(_reduce_axes(asarray(a), axis)) > 1:
+                if dtype_given:
+                    # (dtype's loop resolved first, as NumPy's: a bool subtract's TypeError before the axes' error, #3726)
+                    try:
+                        self._acc_loop(_dtype_of(dtype), _dtype_of(dtype))
+                    except NotImplementedError:
+                        pass
                 raise ValueError("reduction operation '%s' is not reorderable, so at most one axis may be specified" % self.__name__)
             _reduce_out_check(self.__name__, asarray(a), axis, keepdims, out, where)
             if first:
@@ -1568,6 +1577,12 @@ class ufunc:
             # (a comparison's reduction needs its output in its operand's dtype: only bools have that loop, B74)
             raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
         if self._op not in _REORDERABLE and len(_reduce_axes(a, axis)) > 1:
+            # (the loop is resolved first, as NumPy's: a bool subtract's or a complex floor_divide's TypeError before
+            # the axes' ValueError, #3726)
+            try:
+                self._acc_loop(a.dtype, a.dtype)
+            except NotImplementedError:
+                pass  # (a loop NumPy has and the runtime lacks (float16): the axes' error)
             raise ValueError("reduction operation '%s' is not reorderable, so at most one axis may be specified" % self.__name__)
         if where is not True and self._op in ("fmax", "fmin"):
             # (a masked fmax or fmin: nanmax's or nanmin's, a NaN skipped as fmax skips it, from initial, which a mask
@@ -1822,6 +1837,21 @@ class ufunc:
             acc = a[i].astype(rdt) if acc is None else self(acc, a[i])
             res.append(acc)
         return moveaxis(array(res, dtype=rdt), 0, axis)
+
+    def _reduce_loop_first(self, a, axis, dtype):
+        """NumPy's order before a reduction's own checks (its identity's): the loop resolved, its TypeError where the
+        ufunc has none (a bool subtract's, a comparison's of non-bools), then the axes a reduction that isn't
+        reorderable may take (#3726); a loop NumPy has and the runtime lacks (float16) passes"""
+        dt = a.dtype if dtype is None else self._loop(dtype)
+        if self._op in _BOOL_OUT and self._op not in ("logical_and", "logical_or", "logical_xor") and dt.kind != "b":
+            raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
+        if self._op not in ("logical_and", "logical_or", "logical_xor"):
+            try:
+                self._acc_loop(dt, dt)
+            except NotImplementedError:
+                pass
+        if self._op not in _REORDERABLE and len(_reduce_axes(a, axis)) > 1:
+            raise ValueError("reduction operation '%s' is not reorderable, so at most one axis may be specified" % self.__name__)
 
     def _acc_loop(self, dt1, dt2):
         """accumulate's loop dtype for operands of dt1 and dt2, as NumPy resolves it, no value computed: the ufunc's on
