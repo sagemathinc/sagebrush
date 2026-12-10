@@ -117,11 +117,14 @@ def _index_drop(sess, call, args):
     from .factors import is_factor, make
     if not (d.data[0] and is_factor(out)):
         return out
-    levels = list(out.attrs["levels"].data)
-    used = sorted({c for c in out.data if c is not None})
-    recode = {old: new + 1 for new, old in enumerate(used)}
-    return make([None if c is None else recode[c] for c in out.data], [levels[c - 1] for c in used],
-                "ordered" in out.attrs["class"].data, out.attrs.get("names"))
+    n, k = len(out.data), len(out.attrs["levels"].data)
+    # (the new codes, and the used levels' set, order, map and names, each at most as long as the levels)
+    with mem.reserve(n, "integer", (k, "character"), (3 * k, "integer")):
+        levels = list(out.attrs["levels"].data)
+        used = sorted({c for c in out.data if c is not None})
+        recode = {old: new + 1 for new, old in enumerate(used)}
+        return make([None if c is None else recode[c] for c in out.data], [levels[c - 1] for c in used],
+                    "ordered" in out.attrs["class"].data, out.attrs.get("names"))
 
 
 def index(sess, call, args):
