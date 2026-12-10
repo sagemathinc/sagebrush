@@ -114,3 +114,55 @@ for bad in [dict(t_eval=[0, 20]), dict(t_eval=[[0, 1]]), dict(first_step=-1), di
         solve_ivp(lambda t, y: -y, [0, 10], [1.0], **bad)
     except ValueError as e:
         print("ValueError", str(e)[:24])
+
+# what fun returns is stored into a row of shape (n,), so NumPy's assignment broadcasting applies (#5548): a (1, n)
+# row, more leading length-one axes, a one-value array or a nested list are accepted, (n, 1) and (1, m) are refused
+A = np.array([[0.0, 1.0], [-1.0, 0.0]])
+for name, f in [("row", lambda t, y: (A @ np.reshape(y, (-1, 1))).T), ("row 3-d", lambda t, y: np.array([[[1.0, -2.0]]])),
+                ("one-value", lambda t, y: np.array([1.5])), ("1x1", lambda t, y: np.array([[1.5]])),
+                ("list row", lambda t, y: [[1.0, -2.0]]), ("int row", lambda t, y: np.array([[1, -2]]))]:
+    for method in ["RK45", "RK23", "DOP853"]:
+        summary(method + " " + name, solve_ivp(f, [0, 1], [10.0, 20.0], method=method))
+summary("RK45 complex row", solve_ivp(lambda t, y: np.array([[1j, -2.0]]), [0, 1], [10.0 + 0j, 20.0]))
+summary("RK45 n1 1x1", solve_ivp(lambda t, y: np.array([[-1.0]]), [0, 0.25], [1.0]))
+for name, f, y0 in [("column", lambda t, y: np.array([[1.0], [-2.0]]), [10.0, 20.0]),
+                    ("n1 1x2", lambda t, y: np.array([[-1.0, 2.0]]), [1.0]), ("2x2", lambda t, y: np.ones((2, 2)), [1.0, 2.0])]:
+    for method in ["RK45", "RK23", "DOP853"]:
+        try:
+            solve_ivp(f, [0, 1], y0, method=method)
+        except ValueError:
+            print(method, name, "ValueError")
+
+# fun's first value's leading length-one axes are in y0 + h0 f0, so the initial step's second call gets y in that
+# shape (unless first_step is given), and ode's integrators keep their own rules: dopri5 and dop853 take a real
+# array of y0's size in any shape, vode only y0's shape (#5548)
+import warnings
+from scipy.integrate import ode
+for name, r, y0 in [("row 3-d", np.array([[[1.0, -2.0]]]), [10.0, 20.0]), ("1x1", np.array([[1.0]]), [10.0, 20.0]),
+                    ("n1 1x1", np.array([[-1.0]]), [1.0])]:
+    seen = []
+    solve_ivp(lambda t, y: (seen.append(y.shape), r)[1], [0, 1], y0)
+    print("y shapes", name, seen[:4])
+for method in ["RK45", "RK23", "DOP853"]:
+    for first_step in [None, 0.1]:
+        try:
+            r = solve_ivp(lambda t, y: np.array([[float(y[1]), -float(y[0])]]), [0, 1], [10.0, 20.0], method=method,
+                          first_step=first_step)
+            summary("%s y-dependent row first_step=%s" % (method, first_step), r)
+        except IndexError:
+            print(method, "y-dependent row IndexError")
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    summary("RK45 _who option", solve_ivp(lambda t, y: 1.0, [0, 1], [10.0, 20.0], _who="odeint"))
+    print([str(x.message) for x in w])
+for integrator in ["dopri5", "dop853", "vode"]:
+    for name, r in [("row", np.array([[1.0, -2.0]])), ("column", np.array([[1.0], [-2.0]])),
+                    ("int row", np.array([[1, -2]])), ("list row", [[1.0, -2.0]]), ("complex row", np.array([[1j, -2.0]])),
+                    ("object row", np.array([[1.0, -2.0]], dtype=object)), ("str row", np.array([["1", "-2"]]))]:
+        o = ode(lambda t, y, r=r: r).set_integrator(integrator)
+        o.set_initial_value([10.0, 20.0], 0.0)
+        try:
+            check("ode %s %s" % (integrator, name), o.integrate(1.0), 1e-9, 1e-12)
+        except (TypeError, ValueError) as e:
+            # (vode's error is SciPy's ValueError or TypeError; Sagebrush's always a ValueError, as before #5548)
+            print("ode", integrator, name, "refused" if integrator == "vode" else type(e).__name__)
