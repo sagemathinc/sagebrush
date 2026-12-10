@@ -109,6 +109,8 @@ class Axes3D(Axes):
         # (a label's pad in points, and its color: None, the theme's)
         self._labelpad = {a: float(rcParams.get("axes.labelpad", 4.0)) for a in _AXES}
         self._labelcolor = {a: None for a in _AXES}
+        for t in getattr(self, "_label_texts3", {}).values():
+            t._color = rcParams["axes.labelcolor"]
         self._fixed, self._fixed_labels, self._minor = {}, {}, {}
         self._grid3 = bool(rcParams.get("axes3d.grid", True))
         # (each axis's view limits and autoscaling; the Axes sharing that axis, one list for all of them
@@ -412,14 +414,30 @@ class Axes3D(Axes):
         return _mpl_labels(locs, lo, hi)
 
     def _set_label3(self, a, label, labelpad, kw):
-        # (None clears it, as Matplotlib's; labelpad in points; color= the label's color)
+        # (None clears it, as Matplotlib's; labelpad in points; color= the label's color; the label's Text, as
+        # Matplotlib's set_xlabel returns, the same one each time)
         self._labels3[a] = "" if label is None else str(label)
         if labelpad is not None:
             self._labelpad[a] = float(labelpad)
+        t = self._label_text3(a)
         c = kw.get("color", kw.get("c"))
         if c is not None:
             from _graphics import to_color
             self._labelcolor[a] = to_color(c)
+            t._color = c
+        return t
+
+    def _label_text3(self, a):
+        """axis a's label as a Text: its get_text() and set_text(s) read and change the label"""
+        texts = self.__dict__.setdefault("_label_texts3", {})
+        if a not in texts:
+            from matplotlib.text import Text as _Text
+
+            def set_(s):
+                self._labels3[a] = s
+            texts[a] = _Text._bound(lambda: self._labels3[a], set_)
+            texts[a]._color = rcParams["axes.labelcolor"]
+        return texts[a]
 
     def _visible_ticks(self, a):
         """the ticks drawn on axis a, (location, label, major): the major ticks and the minor ones set (unlabeled
@@ -446,13 +464,13 @@ class Axes3D(Axes):
         return self._ticklabels3("z", minor)
 
     def set_xlabel(self, xlabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("x", xlabel, labelpad, kw)
+        return self._set_label3("x", xlabel, labelpad, kw)
 
     def set_ylabel(self, ylabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("y", ylabel, labelpad, kw)
+        return self._set_label3("y", ylabel, labelpad, kw)
 
     def set_zlabel(self, zlabel, fontdict=None, labelpad=None, **kw):
-        self._set_label3("z", zlabel, labelpad, kw)
+        return self._set_label3("z", zlabel, labelpad, kw)
 
     def get_xlabel(self):
         return self._labels3["x"]
