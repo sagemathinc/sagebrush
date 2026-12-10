@@ -21,7 +21,10 @@ export interface TurnHooks {
 export function steerTag(e: UserEntry): string {
   if (e.receipt === "delivered") return "Delivered to the running turn";
   if (e.receipt === "rejected") return e.receipt_reason === "busy" ? "Not delivered: the agent had too many messages waiting" : "Not delivered: the agent dropped it when the turn ended";
-  if (e.receipt === "queued") return e.receipt_reason === "codex" ? "Queued, runs next: this agent takes it after the turn" : e.receipt_reason === "ended" ? "Queued, runs next: the turn ended first" : "Queued, runs next";
+  // (why the agent queued it, in words of no vendor's: "no_steer", an agent that can't take guidance mid-turn (and
+  //  "codex", what agents before it said); "not_steerable", a turn that refuses it (a review or a compaction), it runs
+  //  next; "ended", the turn ended first)
+  if (e.receipt === "queued") return e.receipt_reason === "no_steer" || e.receipt_reason === "codex" ? "Queued until this turn ends: this agent can't take guidance mid-turn" : e.receipt_reason === "not_steerable" ? "Queued until this turn ends: this turn can't take guidance" : e.receipt_reason === "ended" ? "Queued, runs next: the turn ended first" : "Queued, runs next";
   if (e.settled && (!e.receipt || e.receipt === "steering")) return "Sent during the turn";
   return "Steering: Claude reads it at its next step";
 }
