@@ -800,3 +800,40 @@ print(expand(3), expand(0.5), ((x + 1)**2).expand())
     "",
   ].join("\n"));
 });
+
+test("sympy: solve keeps a real symbol it finds by name, reads each Float before expanding, keeps tiny Float roots; expand joins nested denominators and keeps a Symbol (#8522 review)", () => {
+  const out = py(`
+from sympy import Symbol, solve, expand, Integer, Float
+from sympy.abc import x
+r = Symbol("r", real=True)
+def t(f):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(",")[0])
+t(lambda: solve(r**4 - 1)); t(lambda: solve(r**2 + 1, next(iter((r + 1).free_symbols)))); t(lambda: solve(r**2 + 1, expand(r)))
+t(lambda: solve((x - 0.123456789)**2, x)); t(lambda: solve(0.1*(x - 3)*(x + 7)**2, x))
+t(lambda: solve((x - 1.000000000000001)*(x - 1.000000000000004), x)); t(lambda: solve((x - 1.0)*(x + 1.0) + 1.0, x))
+t(lambda: solve(10**200*x - 1e-200, x)); t(lambda: solve(x**2 - 1e-200, x)); t(lambda: solve(1e-200*x - 10**200, x))
+t(lambda: expand((1/x + 1)/(x + 1))); t(lambda: expand(((1/x + 1)/(x + 1) + 1)/(x + 2))); t(lambda: expand((2/x + 3)/(x - 1)))
+t(lambda: (type(expand(x)).__name__, solve(x - 2, expand(x)))); t(lambda: (Integer(3).expand(), Float(0.5).expand()))
+`);
+  assert.equal(out, [
+    "[-1, 1]",
+    "[]",
+    "[]",
+    "[0.123456789000000]",
+    "[-7.00000000000000, 3.00000000000000]",
+    "[1.00000000000000]",
+    "[0.0]",
+    "[1.00000000000000e-400]",
+    "[-1.00000000000000e-100, 1.00000000000000e-100]",
+    "NotImplementedError a Float result of 1.00000000000000e+400",
+    "1/(x**2 + x) + 1/(x + 1)",
+    "1/(x**3 + 3*x**2 + 2*x) + 1/(x**2 + 3*x + 2) + 1/(x + 2)",
+    "2/(x**2 - x) + 3/(x - 1)",
+    "('Symbol', [2])",
+    "(3, 0.500000000000000)",
+    "",
+  ].join("\n"));
+});
