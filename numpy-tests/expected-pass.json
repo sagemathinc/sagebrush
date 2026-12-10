@@ -13,6 +13,7 @@
   "test_b86_lstsq_complex.py",
   "test_b86_poly.py",
   "test_b86_roots_known.py",
+  "test_catalog_untested_audit.py",
   "test_complex_reductions.py",
   "test_complex_reductions_more.py",
   "test_creation.py",
@@ -83,6 +84,7 @@
   "test_uint64_discovery_object.py",
   "test_uint64_full_str.py",
   "test_unique_axis.py",
+  "test_unique_axis_audit.py",
   "test_wide_scalar_warn_caller.py",
   "test_zlib_stream.py"
 ]

@@ -2581,8 +2581,9 @@ const UN: Record<string, { f: Un; c?: CUn; float?: boolean; keepInt?: boolean; o
   arcsinh: { f: CR.asinh, float: true },
   arccosh: { f: CR.acosh, float: true },
   arctanh: { f: CR.atanh, float: true },
-  deg2rad: { f: (x) => (x * Math.PI) / 180, float: true },
-  rad2deg: { f: (x) => (x * 180) / Math.PI, float: true },
+  // (as NumPy's npy_radians and npy_degrees: x times one constant, 0-d operands too; float32 below)
+  deg2rad: { f: (x) => x * (Math.PI / 180), float: true },
+  rad2deg: { f: (x) => x * (180 / Math.PI), float: true },
   floor: { f: Math.floor, keepInt: true },
   ceil: { f: Math.ceil, keepInt: true },
   trunc: { f: Math.trunc, keepInt: true },
@@ -2812,6 +2813,7 @@ export function unary(op: string, x: any): any {
   }
   return r;
 }
+const DEG_F32 = Math.fround(Math.fround(180) / Math.fround(Math.PI)), RAD_F32 = Math.fround(Math.fround(Math.PI) / 180);
 function unaryRaw(op: string, x: any): any {
   const spec = UN[op];
   const a = operand(x).arr;
@@ -2854,6 +2856,14 @@ function unaryRaw(op: string, x: any): any {
   // (an int32 or uint32 square modulo 2^32, as NumPy's wraps it: v * v past 2^53 loses its low bits)
   if (op === "square" && (rt === D.int32 || rt === D.uint32)) {
     loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = Math.imul(ad[p], ad[p])));
+    return out;
+  }
+  // (float32, as NumPy's npy_radiansf and npy_degreesf: x times the constant NPY_PIf / 180.0f or
+  // 180.0f / NPY_PIf, each rounded to float32, and the product rounded once (a float32 product is exact in a
+  // double): degrees(float32(5.939047643243774e36)) is the largest float32, not inf)
+  if ((op === "rad2deg" || op === "deg2rad") && rt === D.float32) {
+    const c = op === "rad2deg" ? DEG_F32 : RAD_F32;
+    loop1(a.shape, a.strides, a.offset, (p, k) => (od[k] = Math.fround(ad[p]) * c));
     return out;
   }
   if (UN_EXPR[op] && a.ndim > 0 && a.size > 0) {

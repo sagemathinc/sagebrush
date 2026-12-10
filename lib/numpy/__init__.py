@@ -605,7 +605,14 @@ class finfo:
 
 class iinfo:
     def __init__(self, dt=int64):
-        dt = dtype(dt)
+        # (as NumPy's: a type, a dtype or a dtype's name, else the type of what was given (an array's is no integer
+        # type); only an integer kind)
+        try:
+            dt = dtype(object if isinstance(dt, ndarray) else dt)
+        except TypeError:
+            dt = dtype(type(dt))
+        if dt.kind not in "iu":
+            raise ValueError("Invalid integer data type %r." % (dt.kind,))
         self.dtype = dt
         self.bits = dt.itemsize * 8
         if dt.kind == "u":
@@ -901,14 +908,20 @@ def meshgrid(*xi, indexing="xy", sparse=False, copy=True):
     return out
 
 
-def indices(dimensions, dtype=int):
-    out = []
+def indices(dimensions, dtype=int, sparse=False):
+    # (as NumPy's: an array of shape (N,) + dimensions in dtype, no dimensions too (an empty one); sparse=True gives a
+    # tuple of N arrays, each of one axis's length there and 1 elsewhere)
+    dimensions = tuple(dimensions)
     n = len(dimensions)
-    for i, d in enumerate(dimensions):
-        s = [1] * n
-        s[i] = d
-        out.append(broadcast_to(arange(d, dtype=dtype).reshape(s), tuple(dimensions)).copy())
-    return array(out)
+    shape = (1,) * n
+    res = () if sparse else empty((n,) + dimensions, dtype=dtype)
+    for i, dim in enumerate(dimensions):
+        idx = arange(dim, dtype=dtype).reshape(shape[:i] + (dim,) + shape[i + 1:])
+        if sparse:
+            res = res + (idx,)
+        else:
+            res[i] = idx
+    return res
 
 
 def fromfunction(function, shape, *, dtype=float, **kwargs):
@@ -917,7 +930,10 @@ def fromfunction(function, shape, *, dtype=float, **kwargs):
 
 
 def fromiter(iterable, dtype, count=-1):
-    return array(list(iterable), dtype=dtype)
+    r = array(list(iterable), dtype=dtype)
+    # (an empty result keeps C strides, as NumPy's fromiter allocates it: np.fromiter([], int).strides is (8,), not a
+    # fresh empty array's (0,); reshape(-1) gives an empty array those strides)
+    return r.reshape(-1) if r.size == 0 and r.ndim == 1 else r
 
 
 # ------------------------------------------------------------------ ufuncs
@@ -2082,14 +2098,22 @@ def clip(a, a_min=None, a_max=None, out=None, **kw):
 
 
 def nan_to_num(x, copy=True, nan=0.0, posinf=None, neginf=None):
-    x = asarray(x).copy()
-    if x.dtype.kind != "f":
-        return x
-    big = finfo(x.dtype).max
-    x[isnan(x)] = nan
-    x[isposinf(x)] = big if posinf is None else posinf
-    x[isneginf(x)] = -big if neginf is None else neginf
-    return x
+    # (as NumPy's: copy=False works in place, an array given back itself; a complex array's real and imaginary parts
+    # each replaced; a 0-d input, a Python number too, given back as a scalar)
+    x = array(x, copy=copy)
+    isscalar = x.ndim == 0
+    if x.dtype.kind not in "fc":
+        return x[()] if isscalar else x
+    dest = (x.real, x.imag) if x.dtype.kind == "c" else (x,)
+    big = finfo(x.real.dtype).max
+    maxf = big if posinf is None else posinf
+    minf = -big if neginf is None else neginf
+    for d in dest:
+        idx_nan, idx_posinf, idx_neginf = isnan(d), isposinf(d), isneginf(d)
+        d[idx_nan] = nan
+        d[idx_posinf] = maxf
+        d[idx_neginf] = minf
+    return x[()] if isscalar else x
 
 
 def isposinf(x):
@@ -2101,8 +2125,14 @@ def isneginf(x):
 
 
 def heaviside(x1, x2):
+    # (0 below zero, 1 above, x2 at zero, and NaN at a NaN, as NumPy's loop)
+    # (in the operands' float type when they promote to one, float32 with a float32 x2 too)
+    rt = result_type(x1 if isinstance(x1, (int, float, complex)) else asarray(x1),
+                     x2 if isinstance(x2, (int, float, complex)) else asarray(x2))
     x1 = _floats(x1)
-    return where(x1 < 0, 0.0, where(x1 > 0, 1.0, x2))
+    r = where(isnan(x1), x1, where(x1 < 0, 0.0, where(x1 > 0, 1.0, x2)))
+    r = r.astype(rt) if rt.kind == "f" and r.dtype != rt else r
+    return r[()] if r.ndim == 0 else r
 
 
 def sinc(x):
@@ -2111,19 +2141,39 @@ def sinc(x):
     return sin(y) / y
 
 
+def _int_loop(name, x, y, a, b):
+    # (gcd and lcm have integer and object loops only, as NumPy's: a float, a complex or two bools refused, each
+    # operand named by its DType class, a Python scalar's by its abstract one)
+    rt = result_type(a, b)
+    if rt.kind in "iuO" and not (a.dtype.kind == "b" and b.dtype.kind == "b"):
+        return rt
+    py = {int: "_PyLong", float: "_PyFloat", complex: "_PyComplex"}
+
+    def cls(v, arr):
+        t = py.get(type(v))
+        return "<class 'numpy.dtypes.%sDType'>" % t if t else _dtype_class(arr.dtype)
+
+    raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s, %s) -> None"
+                          % (name, cls(x, a), cls(y, b)))
+
+
 def gcd(a, b):
+    x, y = a, b
     a, b = asarray(a), asarray(b)
+    rt = _int_loop("gcd", x, y, a, b)
     shape = broadcast_shapes(a.shape, b.shape)
     av, bv = broadcast_to(a, shape).ravel().tolist(), broadcast_to(b, shape).ravel().tolist()
-    out = array([_math.gcd(int(x), int(y)) for x, y in zip(av, bv)], dtype=result_type(a, b))
+    out = array([_math.gcd(int(x), int(y)) for x, y in zip(av, bv)], dtype=rt)
     return out.reshape(shape) if shape else out[0]
 
 
 def lcm(a, b):
+    x, y = a, b
     a, b = asarray(a), asarray(b)
+    rt = _int_loop("lcm", x, y, a, b)
     shape = broadcast_shapes(a.shape, b.shape)
     av, bv = broadcast_to(a, shape).ravel().tolist(), broadcast_to(b, shape).ravel().tolist()
-    out = array([_math.lcm(int(x), int(y)) for x, y in zip(av, bv)], dtype=result_type(a, b))
+    out = array([_math.lcm(int(x), int(y)) for x, y in zip(av, bv)], dtype=rt)
     return out.reshape(shape) if shape else out[0]
 
 
@@ -3936,7 +3986,18 @@ def _repeat_fit(counts, n):
 
 
 def repeat(a, repeats, axis=None):
+    # (as NumPy's _wrapfunc: an object with its own repeat method answers through it, a list subclass's too; one
+    # whose method refuses these arguments with a TypeError is taken as an array)
+    if not isinstance(a, (ndarray, generic)):
+        bound = getattr(a, "repeat", None)
+        if bound is not None:
+            try:
+                return bound(repeats, axis=axis)
+            except TypeError:
+                pass
     a = asarray(a)
+    # (the axis read as ndarray.repeat's argument parser reads it, before the counts: its __index__ runs first)
+    axis = _axis_arg(axis)
     counts = _repeat_counts(repeats)
     if axis is None:
         a, axis = a.ravel(), 0
@@ -3944,7 +4005,7 @@ def repeat(a, repeats, axis=None):
         # (as NumPy's PyArray_CheckAxis: a 0-d array is taken as one element)
         if a.ndim == 0:
             a = a.reshape(1)
-        axis = _normalize_axis_index(_axis_arg(axis), a.ndim)
+        axis = _normalize_axis_index(axis, a.ndim)
     idx = []
     for i, r in enumerate(_repeat_fit(counts, a.shape[axis])):
         idx.extend([i] * r)
@@ -4240,9 +4301,20 @@ def argsort(a, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def lexsort(keys, axis=-1):
-    keys = [asarray(k).tolist() for k in keys]
-    n = len(keys[0])
-    return array(sorted(range(n), key=lambda i: tuple(k[i] for k in reversed(keys))), dtype=int64)
+    # (as NumPy's: a stable sort by each key along the axis, the first key first, so the last key is the primary one;
+    # each key in its own sort order, NaN last; a 2-D array's rows are the keys)
+    axis = _axis_arg(axis)
+    ks = [asarray(k) for k in keys]
+    if not ks:
+        raise TypeError("need sequence of keys with len > 0 in lexsort")
+    if _builtins.any(k.shape != ks[0].shape for k in ks):
+        raise ValueError("all keys need to be the same shape")
+    if ks[0].ndim == 0:
+        return array(0, dtype=int64)
+    order = argsort(ks[0], axis=axis, kind="stable")
+    for k in ks[1:]:
+        order = take_along_axis(order, argsort(take_along_axis(k, order, axis), axis=axis, kind="stable"), axis)
+    return order
 
 
 def searchsorted(a, v, side="left", sorter=None):
@@ -4260,50 +4332,62 @@ def searchsorted(a, v, side="left", sorter=None):
     return array(res, dtype=int64).reshape(vv.shape) if vv.ndim else int64(res[0])
 
 
-def _unique_axis(ar, axis, return_index, return_inverse, return_counts):
-    # (as NumPy's: the sub-arrays along the axis, each flattened to a row; the rows sorted lexicographically and
-    # stably (a stable argsort of each column, the last first; NumPy's order, NaN last), and adjacent equal rows
-    # merged. A row holding a NaN equals no other, NaN != NaN, whatever equal_nan says)
-    if ar.dtype.kind == "O":
-        raise TypeError(f"The axis argument to unique is not supported for dtype {ar.dtype}")
-    a = ascontiguousarray(moveaxis(ar, axis, 0))
-    shape = a.shape
+def _unique_keys(ar):
+    # (a bool array compared by truth, as NumPy's bool loops compare it: a raw byte 2, from np.frombuffer, is True and
+    # equals a 1, so two such rows are one; != 0 gives the canonical 0s and 1s)
+    return ar != 0 if ar.dtype.kind == "b" else ar
+
+
+def _unique_axis(ar, return_index, return_inverse, return_counts, equal_nan):
+    # (ar: the array with the axis moved first. As NumPy's: the sub-arrays along the axis, each flattened to a row and
+    # viewed as one structured element; the rows sorted lexicographically and stably (a stable argsort of each column,
+    # the last first; NumPy's order, NaN last), and adjacent equal rows merged. A row holding a NaN equals no other,
+    # NaN != NaN, whatever equal_nan says: the structured dtype is no float kind, though equal_nan's truth is still
+    # read, an ambiguous array refused)
+    shape = ar.shape
     n = shape[0]
     m = 1
     for k in shape[1:]:
         m *= k
+    empty_objects = False
+    if ar.dtype.kind == "O":
+        # (an object row is no structured view; rows of no elements are, np.empty with an itemsize-0 dtype, until the
+        # result is viewed back as objects)
+        if m > 0:
+            raise TypeError(f"The axis argument to unique is not supported for dtype {ar.dtype}")
+        empty_objects = True
+    a = ascontiguousarray(_unique_keys(ar))
     rows = a.reshape(n, m)
+    if equal_nan:
+        pass
     order = arange(n)
     for j in range(rows.shape[1] - 1, -1, -1):
         order = order[argsort(rows[order, j])]
     s = rows[order]
     flags = concatenate([ones(_builtins.min(n, 1), bool_), (s[1:] != s[:-1]).any(axis=1)]) if n else zeros(0, bool_)
-    u = moveaxis(a[order[flags]].reshape((int(flags.sum()),) + shape[1:]), 0, axis)
-    if not (return_index or return_inverse or return_counts):
-        return u
+    if empty_objects:
+        raise TypeError("Cannot change data-type for array of references.")
+    u = a[order[flags]].reshape((int(flags.sum()),) + shape[1:])
     res = [u]
     starts = flatnonzero(flags)
     if return_index:
         res.append(order[starts])
     if return_inverse:
+        # (a 1-D inverse, as NumPy 2.5.1's for an explicit axis)
         inv = zeros(n, int64)
         inv[order] = cumsum(flags) - 1
         res.append(inv)
     if return_counts:
         res.append(diff(concatenate([starts, array([n])])))
-    return tuple(res)
+    return res
 
 
-def unique(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True):
-    if axis is not None:
-        # (the axis checked first, a 1-D array's too, as NumPy's; a 1-D array then takes the plain path)
-        ar = asarray(ar)
-        ax = _normalize_axis_index(axis, ar.ndim)
-        if ar.ndim != 1:
-            return _unique_axis(ar, ax, return_index, return_inverse, return_counts)
-    if not (return_index or return_inverse or return_counts) and asarray(ar).dtype.kind != "c":
-        return _np.unique1d(ar)
-    a = asarray(ar).ravel()
+def _unique1d(ar, return_index, return_inverse, return_counts, equal_nan, inverse_shape):
+    # (as NumPy's _unique1d: equal_nan's truth read whatever the dtype, an ambiguous array refused)
+    nan_equal = _builtins.bool(equal_nan)
+    if not (return_index or return_inverse or return_counts) and ar.dtype.kind != "c":
+        return [_np.unique1d(ar)]
+    a = _unique_keys(ar.ravel())
     # (as NumPy's: a stable sort when the first indices are asked for, its default sort otherwise)
     order = argsort(a, kind="stable" if return_index else None)
     s = a[order]
@@ -4311,23 +4395,44 @@ def unique(ar, return_index=False, return_inverse=False, return_counts=False, ax
         flags = zeros(0, bool_)
     else:
         flags = concatenate([array([True]), s[1:] != s[:-1]])
-        if s.dtype.kind in "fc" and equal_nan:
+        if s.dtype.kind in "fc" and nan_equal:
             nans = isnan(s)
             flags = flags & ~(nans & concatenate([array([False]), nans[:-1]]))
-    u = s[flags]
-    if not (return_index or return_inverse or return_counts):
-        return u
-    res = [u]
+    res = [s[flags]]
     starts = flatnonzero(flags)
     if return_index:
         res.append(order[starts])
     if return_inverse:
         inv = zeros(a.shape, int64)
         inv[order] = cumsum(flags) - 1
-        res.append(inv.reshape(asarray(ar).shape))
+        res.append(inv.reshape(inverse_shape))
     if return_counts:
         res.append(diff(concatenate([starts, array([s.size])])))
-    return tuple(res)
+    return res
+
+
+def unique(ar, return_index=False, return_inverse=False, return_counts=False, axis=None, *, equal_nan=True):
+    # (as NumPy's: the input converted once, so an __array__ that answers differently a second time is asked once and
+    # the inverse takes the shape of that one answer)
+    ar = asarray(ar)
+    if axis is None or ar.ndim == 1:
+        # (the axis checked, a 1-D array's too, as NumPy's; a 1-D array then takes the plain path)
+        if axis is not None:
+            _normalize_axis_index(axis, ar.ndim)
+        res = _unique1d(ar, return_index, return_inverse, return_counts, equal_nan, ar.shape)
+    else:
+        # (the axis moved first as NumPy's moveaxis moves it: axis=() refused for its unequal numbers of axes, an
+        # out-of-range axis in AxisError's own words, and a tuple then refused as a list index, as NumPy's)
+        ndim = ar.ndim
+        try:
+            moved = moveaxis(ar, axis, 0)
+        except _AxisError:
+            raise _AxisError(axis, ndim) from None
+        inverse_shape = [1] * ndim
+        inverse_shape[axis] = moved.shape[0]
+        res = _unique_axis(moved, return_index, return_inverse, return_counts, equal_nan)
+        res[0] = moveaxis(res[0], 0, axis)
+    return res[0] if len(res) == 1 else tuple(res)
 
 
 def isin(element, test_elements, assume_unique=False, invert=False):
@@ -4345,8 +4450,30 @@ def _in1d(ar1, ar2, assume_unique=False, invert=False):
 in1d = _removed_alias(_in1d, "in1d", "np.isin")
 
 
-def intersect1d(a, b, assume_unique=False):
-    return unique(array(sorted(set(asarray(a).ravel().tolist()) & set(asarray(b).ravel().tolist())), dtype=result_type(asarray(a), asarray(b))))
+def intersect1d(ar1, ar2, assume_unique=False, return_indices=False):
+    # (as NumPy's: both made unique (or flattened, assume_unique), joined and sorted, and each value equal to the next
+    # one kept: the first of a tie, ar1's, so -0.0 from ar1 and 0.0 from ar2 give -0.0)
+    ar1, ar2 = asarray(ar1), asarray(ar2)
+    if not assume_unique:
+        if return_indices:
+            ar1, ind1 = unique(ar1, return_index=True)
+            ar2, ind2 = unique(ar2, return_index=True)
+        else:
+            ar1, ar2 = unique(ar1), unique(ar2)
+    else:
+        ar1, ar2 = ar1.ravel(), ar2.ravel()
+    aux = concatenate((ar1, ar2))
+    aux_sort_indices = argsort(aux, kind="stable")
+    aux = aux[aux_sort_indices]
+    mask = aux[1:] == aux[:-1]
+    int1d = aux[:-1][mask]
+    if return_indices:
+        ar1_indices = aux_sort_indices[:-1][mask]
+        ar2_indices = aux_sort_indices[1:][mask] - ar1.size
+        if not assume_unique:
+            ar1_indices, ar2_indices = ind1[ar1_indices], ind2[ar2_indices]
+        return int1d, ar1_indices, ar2_indices
+    return int1d
 
 
 def union1d(a, b):
@@ -4610,6 +4737,7 @@ def interp(x, xp, fp, left=None, right=None, period=None):
 
 
 def convolve(a, v, mode="full"):
+    mode = _mode_name(mode)
     a, v = asarray(a).ravel(), asarray(v).ravel()
     if a.size < v.size:
         a, v = v, a
@@ -4620,7 +4748,14 @@ def convolve(a, v, mode="full"):
         ai = av[i]
         for j in range(m):
             full_[i + j] += ai * vv[j]
-    r = array(full_, dtype=result_type(a, v))
+    rt = result_type(a, v)
+    if rt.kind in "iu":
+        # (an integer type's sums wrapped modulo 2**bits, as NumPy's loop accumulates them in the type itself:
+        # int8 64 * 2 is -128, never an OverflowError)
+        bits = 8 * rt.itemsize
+        lo = -(1 << (bits - 1)) if rt.kind == "i" else 0
+        full_ = [(x - lo) % (1 << bits) + lo for x in full_]
+    r = array(full_, dtype=rt)
     if mode == "full":
         return r
     if mode == "same":
@@ -4631,7 +4766,28 @@ def convolve(a, v, mode="full"):
     raise ValueError("mode must be 'full', 'same' or 'valid'")
 
 
+def _mode_name(mode):
+    # (as NumPy's convolve/correlate mode converter: 'valid', 'same' or 'full' exactly, or 0, 1 or 2; a name
+    # abbreviated or capitalized, an integer out of range and anything else each refused in its words)
+    if isinstance(mode, str):
+        if mode in ("valid", "same", "full"):
+            return str(mode)
+        if mode[:1] in ("v", "V", "s", "S", "f", "F"):
+            raise ValueError("Use one of 'valid', 'same', or 'full' for convolve/correlate mode")
+        raise ValueError("mode must be one of 'valid', 'same', or 'full' (got %r)" % (mode,))
+    if isinstance(mode, (_builtins.bool, bool_)):
+        raise TypeError("convolve/correlate mode not understood")
+    try:
+        m = _operator.index(mode)
+    except TypeError:
+        raise TypeError("convolve/correlate mode not understood") from None
+    if m not in (0, 1, 2):
+        raise ValueError("integer convolve/correlate mode must be 0, 1, or 2")
+    return ("valid", "same", "full")[m]
+
+
 def correlate(a, v, mode="valid"):
+    mode = _mode_name(mode)
     return convolve(a, asarray(v)[::-1].conj(), mode)
 
 
@@ -4711,11 +4867,20 @@ def digitize(x, bins, right=False):
 
 # ------------------------------------------------------------------ products
 
+def _shape_text(shape):
+    return "(%s)" % ",".join(str(d) for d in shape) if len(shape) != 1 else "(%d,)" % shape[0]
+
+
 def dot(a, b, out=None):
     a, b = asarray(a), asarray(b)
     if a.ndim == 0 or b.ndim == 0:
         r = multiply(a, b)
         return _out(r if r.ndim else r[()], out)
+    # (a's last axis against b's second-to-last, its only one for a vector, in NumPy's words when they differ)
+    ka, kb = a.ndim - 1, _builtins.max(b.ndim - 2, 0)
+    if a.shape[ka] != b.shape[kb]:
+        raise ValueError("shapes %s and %s not aligned: %d (dim %d) != %d (dim %d)"
+                         % (_shape_text(a.shape), _shape_text(b.shape), a.shape[ka], ka, b.shape[kb], kb))
     if b.ndim > 2:
         return _out(tensordot(a, b, axes=([a.ndim - 1], [b.ndim - 2])), out)
     return _out(_np.matmul(a, b), out)
@@ -4911,15 +5076,82 @@ def apply_along_axis(func1d, axis, arr, *args, **kwargs):
     return res
 
 
-def vectorize(pyfunc, otypes=None, excluded=None, signature=None):
-    def f(*args):
-        arrs = broadcast_arrays(*[asarray(a) for a in args])
-        flat = [a.ravel().tolist() for a in arrs]
-        res = [pyfunc(*vals) for vals in zip(*flat)]
-        r = array(res, dtype=otypes[0] if otypes else None) if res else zeros(0)
-        r = r.reshape(arrs[0].shape) if arrs else r
-        return r if r.ndim else r[()]
-    return f
+_VEC_CHARS = {"b": "int8", "h": "int16", "i": "int32", "l": "int64", "q": "int64", "n": "int64", "p": "int64",
+              "B": "uint8", "H": "uint16", "I": "uint32", "L": "uint64", "Q": "uint64", "N": "uint64", "P": "uint64"}
+
+
+class vectorize:
+    """As NumPy's vectorize: pyfunc called on each element of its broadcast arguments; the output types otypes, or
+    those of pyfunc's result on the first elements (a call of its own, made again in the loop unless cache=True), each
+    output cast to its type; excluded positions and keywords passed whole."""
+
+    def __init__(self, pyfunc, otypes=None, doc=None, excluded=None, cache=False, signature=None):
+        if signature is not None:
+            raise NotImplementedError("np.vectorize: signature= is not supported yet")
+        self.pyfunc = pyfunc
+        self.cache = cache
+        self.signature = signature
+        self.__doc__ = pyfunc.__doc__ if doc is None else doc
+        if isinstance(otypes, str):
+            for char in otypes:
+                if char not in typecodes["All"]:
+                    raise ValueError("Invalid otype specified: %s" % (char,))
+        elif iterable(otypes):
+            otypes = "".join(dtype(x).char for x in otypes)
+        elif otypes is not None:
+            raise ValueError("Invalid otype specification")
+        self.otypes = otypes
+        self.excluded = set(excluded) if excluded is not None else set()
+
+    def __call__(self, *args, **kwargs):
+        excluded = self.excluded
+        if not kwargs and not excluded:
+            func, vargs = self.pyfunc, list(args)
+        else:
+            names = [n for n in kwargs if n not in excluded]
+            inds = [i for i in range(len(args)) if i not in excluded]
+            the_args = list(args)
+
+            def func(*vals):
+                for n, i in enumerate(inds):
+                    the_args[i] = vals[n]
+                kwargs.update(zip(names, vals[len(inds):]))
+                return self.pyfunc(*the_args, **kwargs)
+
+            vargs = [args[i] for i in inds] + [kwargs[n] for n in names]
+        if not vargs:
+            return func()
+        arrs = [asarray(a) for a in vargs]
+        first = None
+        if self.otypes is not None:
+            otypes = self.otypes
+        else:
+            if _builtins.any(a.size == 0 for a in arrs):
+                raise ValueError("cannot call `vectorize` on size 0 inputs unless `otypes` is set")
+            first = func(*[a.flat[0] for a in arrs])
+            outs = first if isinstance(first, tuple) else (first,)
+            otypes = "".join(asarray(o).dtype.char for o in outs)
+        nout = len(otypes)
+        b = broadcast_arrays(*arrs)
+        shape = b[0].shape
+        cols = [x.ravel().tolist() for x in b]
+        res = []
+        for k, vals in enumerate(zip(*cols)):
+            r = first if (k == 0 and self.cache and first is not None) else func(*vals)
+            if nout > 1:
+                # (frompyfunc's check of each result: a tuple of nout values)
+                if not isinstance(r, tuple) or len(r) != nout:
+                    raise ValueError("invalid number of returned values: expected %d, got %s"
+                                     % (nout, len(r) if isinstance(r, tuple) else "a non-tuple"))
+            res.append(r)
+
+        def out(vals, char):
+            dt = None if char in "SU" else _VEC_CHARS.get(char) or dtype(char)
+            return array(vals, dtype=dt).reshape(shape) if vals else empty(shape, dtype=dt or float64)
+
+        if nout == 1:
+            return out(res, otypes[0])
+        return tuple(out([r[i] for r in res], otypes[i]) for i in range(nout))
 
 
 def piecewise(x, condlist, funclist, *args, **kw):
@@ -4937,6 +5169,11 @@ def piecewise(x, condlist, funclist, *args, **kw):
 
 
 def select(condlist, choicelist, default=0):
+    # (as NumPy's: the two lists of one length, and at least one condition)
+    if len(condlist) != len(choicelist):
+        raise ValueError("list of cases must be same length as list of conditions")
+    if len(condlist) == 0:
+        raise ValueError("select with an empty condition list is not possible")
     res = asarray(default)
     for c, v in reversed(list(zip(condlist, choicelist))):
         res = where(c, v, res)
