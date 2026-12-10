@@ -204,10 +204,22 @@ class RandomState:
 
     def randint(self, low, high=None, size=None, dtype=int):
         # (Python ints for the bounds and a non-negative size, the default dtype: the draw at once, as below)
-        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0:
+        if (dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0
+                and low >= -2**63 and high <= 2**63):
             return _r.bounded(self._g, low, high - 1, [size], False)
+        dt = _np.dtype(dtype)
+        if dt.kind not in "biu":
+            raise TypeError("Unsupported dtype %r for randint" % dt)
         if high is None:
             low, high = 0, low
+        # (the requested dtype's bounds, as NumPy's: low against its minimum, high against its maximum + 1, before
+        # the size is read; an empty size gives an empty array without the check)
+        if size is None or 0 not in (size if isinstance(size, (tuple, list)) else (size,)):
+            lo_b, hi_b = (0, 1) if dt.kind == "b" else (int(_np.iinfo(dt).min), int(_np.iinfo(dt).max))
+            if int(low) < lo_b:
+                raise ValueError("low is out of bounds for %s" % dt.name)
+            if int(high) > hi_b + 1:
+                raise ValueError("high is out of bounds for %s" % dt.name)
         if high <= low:
             raise ValueError("low >= high")
         r = _r.bounded(self._g, int(low), int(high) - 1, _size(size), False)
