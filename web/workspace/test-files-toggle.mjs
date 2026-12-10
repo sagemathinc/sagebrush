@@ -138,6 +138,28 @@ try {
     await send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
 
+  // ---- the notebook's toolbar, stuck at the top once scrolled (#6344): at narrow widths with a fine pointer (no
+  // html.phone, so the toolbar is at the top, not the bottom), its first row starts right of the button, nothing of
+  // it under the button, and sticking adds no row (the bar as tall as before it stuck); at a wide width it doesn't move
+  for (const width of [390, 640, 800, 1280]) {
+    const at = `notebook, ${width} px, fine pointer, scrolled`;
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 844, deviceScaleFactor: 1, mobile: false });
+    await ev(`(localStorage.setItem("sagebrush-files-sidebar", "0"), 1)`);
+    await go(base);
+    await until(`!!window.sagebrush?.notebook && !!${B} && !${B}.hidden && !document.body.classList.contains("opening")`, 60000);
+    const bar = (y) => ev(`(async () => { scrollTo(0, ${y}); await new Promise((r) => setTimeout(r, 300)); const bar = document.querySelector(".bar"), b = ${B}.getBoundingClientRect(), run = document.getElementById("runall").getBoundingClientRect();
+      const under = [...bar.querySelectorAll("*")].filter((e) => !e.children.length && e.offsetParent && e.getBoundingClientRect().width > 0)
+        .filter((e) => { const q = e.getBoundingClientRect(); return q.left < b.right && q.right > b.left && q.top < b.bottom && q.bottom > b.top; }).map((e) => e.id || e.className || e.tagName);
+      const hit = document.elementFromPoint(run.x + run.width / 2, run.y + run.height / 2);
+      return { phone: document.documentElement.classList.contains("phone"), stuck: bar.classList.contains("stuck"), h: bar.offsetHeight, run: [run.left, run.top, run.right, run.bottom].map(Math.round), gap: Math.round(run.left - b.right), under, pressable: !!hit && (hit.id === "runall" || !!hit.closest?.("#runall")) }; })()`);
+    const top = await bar(0), down = await bar(500);
+    check(!top.phone && !top.stuck && down.stuck && down.run[1] < 40, `${at}: the toolbar stuck at the top, beside the button`, { top, down });
+    check(down.under.length === 0 && down.gap >= 0 && down.pressable, `${at}: nothing of the toolbar under the button, Run all pressable`, down);
+    check(down.h === top.h, `${at}: sticking adds no row to the toolbar`, { top: top.h, down: down.h });
+    if (width >= 1180) check(down.run[0] === top.run[0], `${at}: Run all where it was`, { top: top.run, down: down.run });
+    else check(down.gap <= 20, `${at}: Run all just right of the button (no more room than the button needs)`, down.gap);
+  }
+
   // ---- the shortcut's near misses, on the notebook page at a desktop width (the files hidden to begin with)
   await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
   await ev(`(localStorage.setItem("sagebrush-files-sidebar", "0"), 1)`);
