@@ -154,3 +154,40 @@ for a in [("husl", 5), ("light:b", 3), ("dark:r", 3), ("mako_r", 3), ("vlag", 3)
     "",
   ].join("\n"));
 });
+
+test("seaborn's desat and saturation outside [0, 1] are desaturate's ValueError, as seaborn 0.13.2's (#4777)", () => {
+  // (seaborn's desaturate(color, prop) raises for prop outside [0, 1], NaN too; 0 and 1 are drawn. color_palette's
+  // and set_palette's desat reach it always, barplot's saturation only below 1, so 1.5 is drawn as is)
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import seaborn as sns
+for d in [2, -1, 1.0000001, float("nan"), float("inf"), 0, 1, 0.5]:
+    try:
+        print(d, sns.color_palette("deep", 1, desat=d).as_hex())
+    except ValueError as e:
+        print(d, "ValueError", e)
+try:
+    sns.set_palette("deep", 2, desat=3)
+except ValueError as e:
+    print("set_palette ValueError", e)
+for s in [-0.5, 1.5]:
+    try:
+        sns.barplot(x=["a", "b"], y=[1, 2], hue=["a", "b"], saturation=s)
+        print("barplot", s, "drawn")
+    except ValueError as e:
+        print("barplot", s, "ValueError", e)
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "2 ValueError prop must be between 0 and 1",
+    "-1 ValueError prop must be between 0 and 1",
+    "1.0000001 ValueError prop must be between 0 and 1",
+    "nan ValueError prop must be between 0 and 1",
+    "inf ValueError prop must be between 0 and 1",
+    "0 ['#7e7e7e']",
+    "1 ['#4c72b0']",
+    "0.5 ['#657897']",
+    "set_palette ValueError prop must be between 0 and 1",
+    "barplot -0.5 ValueError prop must be between 0 and 1",
+    "barplot 1.5 drawn",
+    "",
+  ].join("\n"));
+});

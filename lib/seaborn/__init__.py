@@ -134,6 +134,9 @@ def _rgb(c):
 
 
 def _desaturate(color, prop):
+    # (seaborn's desaturate refuses a proportion outside [0, 1], NaN included)
+    if not 0 <= prop <= 1:
+        raise ValueError("prop must be between 0 and 1")
     import colorsys
     r, g, b = _rgb(color)
     h, l, s = colorsys.rgb_to_hls(r, g, b)
