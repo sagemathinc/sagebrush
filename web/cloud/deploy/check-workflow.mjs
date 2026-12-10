@@ -249,6 +249,11 @@ export function checkTick(text, { enabled = false } = {}) {
   // (the whole line: nothing appended, nothing before it)
   const dispatches = code.split("\n").filter((l) => /gh workflow run/.test(l));
   if (dispatches.length !== 1 || dispatches[0].trim() !== TICK_DISPATCH) fail(`the dispatch isn't exactly once, as the whole line: ${TICK_DISPATCH} (${JSON.stringify(dispatches.map((l) => l.trim()))})`);
+  // (and the last line: only blank lines or comments after it, so nothing runs after the dispatch and the step's
+  // status is the dispatch's; a line appended to its script, with or without a final newline or after a whitespace
+  // line, stays in YAML's block scalar (#5843))
+  const cl = code.split("\n"), after = cl.slice(cl.findIndex((l) => /gh workflow run/.test(l)) + 1).filter((l) => l.trim());
+  if (dispatches.length && after.length) fail(`something after the dispatch, which must be the workflow's last line: ${JSON.stringify(after.map((l) => l.trim()))}`);
   if ((code.match(/gh workflow run/g) ?? []).length !== 1 || /gh api [^\n]*(?:-X|--method)\b/.test(code) || /\bgh (?:run|pr|issue|release|secret|variable|repo)\b/.test(code)) fail("a gh call besides reading cloud-dev.yml's runs and the one dispatch");
   if (!code.includes('gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cloud-dev.yml/runs?status=$s&per_page=1" --jq .total_count') || !/for s in queued in_progress waiting requested pending; do/.test(code)) fail("tick doesn't read cloud-dev.yml's runs in every active status (queued in_progress waiting requested pending) before it dispatches");
   return problems;
