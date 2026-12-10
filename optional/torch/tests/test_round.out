@@ -142,3 +142,56 @@ TypeError round(): argument 'decimals' must be int, not NoneType
 TypeError round(): argument 'input' (position 1) must be Tensor, not list
 TypeError round(): argument 'input' (position 1) must be Tensor, not numpy.ndarray
 NotImplementedError "round_vml_cpu" not implemented for 'Bool'
+tensor([1.2300]) torch.float32 [1.2300000190734863]
+tensor([1.2300]) torch.float32 [1.2300000190734863]
+tensor([1.2300]) torch.float32 [1.2300000190734863]
+TypeError round() received an invalid combination of arguments - got (Tensor, decimals=numpy.bool), but expected one of:
+ * (Tensor input, *, Tensor out = None)
+ * (Tensor input, *, int decimals, Tensor out = None)
+
+TypeError round(): argument 'decimals' must be int, not numpy.bool
+TypeError round_(): argument 'decimals' must be int, not numpy.bool
+RuntimeError value cannot be converted to type int64_t without overflow
+RuntimeError unsupported operation: more than one element of the written-to tensor refers to a single memory location. Please clone() the tensor before performing the operation.
+[1.2599999904632568]
+tensor([1., 1.]) torch.float32 [1.0, 1.0]
+RuntimeError unsupported operation: more than one element of the written-to tensor refers to a single memory location. Please clone() the tensor before performing the operation.
+[1]
+tensor([1, 1]) torch.int64 [1, 1]
+(4, 12) (4, 12) (4, 12) [[1.0, 4.0], [2.0, 5.0], [3.0, 7.0]]
+(12, 8) (8, 4) (8, 4) [[1.0, 3.0], [4.0, 7.0]]
+(8, 24) (8, 24) (8, 24) [[1, 4], [2, 5], [3, 6]]
+(4, 48, 16) (4, 48, 16) (4, 48, 16) [[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]]
+(4, 12)
+TypeError round() received an invalid combination of arguments - got (Tensor, decimls=int), but expected one of:
+ * (Tensor input, *, Tensor out = None)
+ * (Tensor input, *, int decimals, Tensor out = None)
+
+TypeError round() got an unexpected keyword argument 'foo'
+TypeError round() received an invalid combination of arguments - got (), but expected one of:
+ * (Tensor input, *, Tensor out = None)
+ * (Tensor input, *, int decimals, Tensor out = None)
+
+TypeError round() missing 1 required positional arguments: "input"
+TypeError round() received an invalid combination of arguments - got (list, decimals=int), but expected one of:
+ * (Tensor input, *, Tensor out = None)
+ * (Tensor input, *, int decimals, Tensor out = None)
+
+TypeError round() takes from 2 to 1 positional arguments but 2 were given
+TypeError round(): argument 'decimals' must be int, not float
+tensor([1.2000]) torch.float32 [1.2000000476837158]
+TypeError round() takes from 1 to 0 positional arguments but 1 were given
+TypeError round_() takes from 1 to 0 positional arguments but 1 were given
+TypeError round() received an invalid combination of arguments - got (int, int), but expected one of:
+ * ()
+ * (*, int decimals)
+      didn't match because some of the arguments have invalid types: (!int!, int)
+
+TypeError round() missing 1 required positional arguments: "decimals"
+TypeError round() received an invalid combination of arguments - got (foo=int, decimals=int, ), but expected one of:
+ * ()
+ * (*, int decimals)
+      didn't match because some of the keywords were incorrect: foo
+
+TypeError round_(): argument 'decimals' must be int, not NoneType
+TypeError round_(): argument 'decimals' must be int, not float

@@ -319,10 +319,6 @@ def _torch_cast(v, d):
     return np.array(v).astype(d._torch_np) if not isinstance(v, complex) or d.is_complex else np.array(v.real).astype(d._torch_np)
 
 
-# (round's decimals when none is given: PyTorch copies an integer tensor then, but refuses one given decimals=0)
-_torch_NO_DECIMALS = object()
-
-
 class Tensor:
     __array_priority__ = 1000
 
@@ -466,11 +462,16 @@ class Tensor:
             raise TypeError("only integer tensors of a single element can be converted to an index")
         return self.item().__index__()
 
-    def round(self, *, decimals=_torch_NO_DECIMALS):
-        return _torch_wrap(_torch_round(self._torch_a, decimals, True))
+    def round(self, *args, **kwargs):
+        return _torch_wrap(_torch_round_new(self._torch_a, _torch_round_method_args("round", args, kwargs)))
 
-    def round_(self, *, decimals=_torch_NO_DECIMALS):
-        self._torch_a[...] = _torch_round(self._torch_a, decimals, True)
+    def round_(self, *args, **kwargs):
+        decimals = _torch_round_method_args("round_", args, kwargs)
+        a = self._torch_a
+        if _torch_any(n > 1 and st == 0 for n, st in zip(a.shape, a.strides)):
+            raise RuntimeError("unsupported operation: more than one element of the written-to tensor refers to a single "
+                               "memory location. Please clone() the tensor before performing the operation.")
+        a[...] = _torch_round(a, decimals)
         return self
 
     def __repr__(self):
@@ -752,30 +753,64 @@ def _torch_type_name(x):
     return t.__name__ if t.__module__ in ("builtins", "torch") else t.__module__ + "." + t.__name__
 
 
-def _torch_round(a, decimals, method):
+_torch_ROUND_FN = " * (Tensor input, *, Tensor out = None)\n * (Tensor input, *, int decimals, Tensor out = None)\n"
+
+
+def _torch_mismatch(name, args, kwargs, overloads, detail=""):
+    # (PyTorch's parser lists the positional arguments' types, then the keywords' in reverse order)
+    got = [_torch_type_name(x) for x in args] + ["%s=%s" % (k, _torch_type_name(v)) for k, v in reversed(kwargs.items())]
+    got = ", ".join(got) + (", " if kwargs and not args else "")
+    return TypeError("%s() received an invalid combination of arguments - got (%s), but expected one of:\n%s%s"
+                     % (name, got, overloads, detail))
+
+
+def _torch_decimals(decimals, bad):
+    """round's decimals as a Python int (None when not given): an int by its value (a subclass's __int__ or __index__
+    aside), a NumPy integer, or a 0-d integer tensor, which must fit int64; a bool of any kind is refused."""
+    if isinstance(decimals, Tensor) and decimals.dim() == 0 and decimals.dtype._torch_kind in "iu":
+        k = decimals.item()
+        if not -2 ** 63 <= k < 2 ** 63:
+            raise RuntimeError("value cannot be converted to type int64_t without overflow")
+        return k
+    if type(decimals) is _torch_bool or isinstance(decimals, np.bool_) or not isinstance(decimals, (_torch_int, np.integer)):
+        raise bad
+    k = _torch_int.__index__(decimals) if isinstance(decimals, _torch_int) else decimals.__index__()
+    if not -2 ** 63 <= k < 2 ** 63:
+        raise ValueError("Overflow when unpacking long long")
+    return k
+
+
+def _torch_round_method_args(name, args, kwargs):
+    """Tensor.round(*, decimals) and round_'s decimals, with PyTorch's errors for any other arguments."""
+    unknown = [k for k in kwargs if k != "decimals"]
+    if len(args) == 1 and not kwargs:
+        raise TypeError("%s() takes from 1 to 0 positional arguments but 1 were given" % name)
+    if unknown and not args and "decimals" not in kwargs:
+        raise TypeError('%s() missing 1 required positional arguments: "decimals"' % name)
+    if args or unknown:
+        detail = ""
+        if len(unknown) == 1 and not args:
+            detail = "      didn't match because some of the keywords were incorrect: %s\n" % unknown[0]
+        elif len(args) + len(kwargs) == 2 and args:
+            marked = ["!%s!" % _torch_type_name(args[0])] + [_torch_type_name(x) for x in args[1:]]
+            marked += ["%s=%s" % (k, _torch_type_name(v)) for k, v in reversed(kwargs.items())]
+            detail = "      didn't match because some of the arguments have invalid types: (%s)\n" % ", ".join(marked)
+        raise _torch_mismatch(name, args, kwargs, " * ()\n * (*, int decimals)\n", detail)
+    if "decimals" not in kwargs:
+        return None
+    d = kwargs["decimals"]
+    return _torch_decimals(d, TypeError("%s(): argument 'decimals' must be int, not %s" % (name, _torch_type_name(d))))
+
+
+def _torch_round(a, decimals):
     """PyTorch's round(input, *, decimals): half to even in the input's dtype, as nearbyint(x * 10**d) / 10**d (or
     nearbyint(x / 10**-d) * 10**-d for a negative d), the power itself in that dtype, so that one it can't hold gives
-    nan; an integer tensor is copied only when no decimals are given, and bool and complex tensors are refused."""
-    given = decimals is not _torch_NO_DECIMALS
-    if given:
-        k = decimals
-        if isinstance(k, Tensor) and k.dim() == 0 and k.dtype._torch_kind in "iu":
-            k = k.item()
-        if type(k) is _torch_bool or not isinstance(k, (_torch_int, np.integer)):
-            if method:
-                raise TypeError("round(): argument 'decimals' must be int, not %s" % type(decimals).__name__)
-            raise TypeError("round() received an invalid combination of arguments - got (Tensor, decimals=%s), but "
-                            "expected one of:\n * (Tensor input, *, Tensor out = None)\n * (Tensor input, *, int "
-                            "decimals, Tensor out = None)\n" % _torch_type_name(decimals))
-        decimals = _torch_int(k)
-        if not -2 ** 63 <= decimals < 2 ** 63:
-            raise ValueError("Overflow when unpacking long long")
-    else:
-        decimals = 0
+    nan; an integer tensor is copied only when no decimals are given (None), and bool and complex tensors are
+    refused."""
     d = _torch_of_np(a.dtype)
     if not d.is_floating_point:
-        if not given and d._torch_kind in "iu":
-            return a.copy()
+        if decimals is None and d._torch_kind in "iu":
+            return a
         raise NotImplementedError('"%s" not implemented for \'%s\'' % (
             "round_cpu" if decimals else "round_vml_cpu", _torch_TYPENAME[d.name]))
     if not decimals:
@@ -789,16 +824,80 @@ def _torch_round(a, decimals, method):
         return np.rint(a * p) / p if decimals > 0 else np.rint(a / p) * p
 
 
-def round(input, *args, decimals=_torch_NO_DECIMALS):
+def _torch_empty_like(a):
+    """A new array of a's shape and dtype laid out as PyTorch lays out an elementwise result (torch.preserve_format;
+    the order below was found by black-box runs of PyTorch 2.15): C order for a contiguous input, size-1 dimensions
+    aside, and otherwise a's dimensions ordered by stride, the largest outermost.  The order is an insertion sort from
+    the innermost dimension out, which keeps the order where it can't decide: a zero stride decides nothing, and of
+    two equal strides the larger dimension goes outside."""
+    n, sh, st = a.ndim, a.shape, a.strides
+    exp, contiguous = a.itemsize, True
+    for k in range(n - 1, -1, -1):
+        if sh[k] != 1 and st[k] != exp:
+            contiguous = False
+        exp *= sh[k]
+    if contiguous or a.size == 0:
+        return np.empty(sh, dtype=a.dtype)
+
+    def outside(d0, d1):
+        # (1 when d0 goes outside d1, -1 when inside, 0 when undecided)
+        if st[d0] == 0 or st[d1] == 0:
+            return 0
+        if st[d0] != st[d1]:
+            return 1 if st[d0] > st[d1] else -1
+        return 1 if sh[d0] > sh[d1] else 0
+
+    perm = list(range(n - 1, -1, -1))
+    for i in range(1, n):
+        j = i
+        for k in range(i - 1, -1, -1):
+            c = outside(perm[k], perm[j])
+            if c > 0:
+                perm[k], perm[j] = perm[j], perm[k]
+                j = k
+            elif c < 0:
+                break
+    perm.reverse()
+    return np.empty(tuple(sh[k] for k in perm), dtype=a.dtype).transpose(tuple(perm.index(k) for k in range(n)))
+
+
+def _torch_round_new(a, decimals):
+    out = _torch_empty_like(a)
+    out[...] = _torch_round(a, decimals)
+    return out
+
+
+def round(*args, **kwargs):
+    unknown = [k for k in kwargs if k not in ("input", "decimals", "out")]
+    if unknown:
+        if "decimals" in kwargs:
+            raise TypeError("round() got an unexpected keyword argument '%s'" % unknown[0])
+        if "out" in kwargs:
+            raise TypeError('round() missing 1 required positional arguments: "decimals"')
+        raise _torch_mismatch("round", args, kwargs, _torch_ROUND_FN)
+    if len(args) > 2 or (len(args) == 2 and "decimals" in kwargs):
+        raise TypeError("round() takes from 2 to 1 positional arguments but %d were given" % len(args))
+    if not args and "input" not in kwargs:
+        if kwargs:
+            raise TypeError('round() missing 1 required positional arguments: "input"')
+        raise _torch_mismatch("round", args, kwargs, _torch_ROUND_FN)
+    if len(args) == 2 or (args and "input" in kwargs):
+        raise _torch_mismatch("round", args, kwargs, _torch_ROUND_FN)
+    input = args[0] if args else kwargs["input"]
     if not isinstance(input, Tensor):
+        if len(args) + len(kwargs) > 1:
+            raise _torch_mismatch("round", args, kwargs, _torch_ROUND_FN)
         raise TypeError("round(): argument 'input' (position 1) must be Tensor, not %s" % _torch_type_name(input))
-    if len(args) > 1:
-        raise TypeError("round() takes from 2 to 1 positional arguments but %d were given" % (len(args) + 1))
-    if args:
-        raise TypeError("round() received an invalid combination of arguments - got (%s), but expected one of:\n * "
-                        "(Tensor input, *, Tensor out = None)\n * (Tensor input, *, int decimals, Tensor out = None)\n"
-                        % ", ".join(["Tensor"] + [_torch_type_name(x) for x in args]))
-    return _torch_wrap(_torch_round(input._torch_a, decimals, False))
+    decimals = None
+    if "decimals" in kwargs:
+        d = kwargs["decimals"]
+        # (with out= given, PyTorch reports the decimals overload's own error)
+        bad = (TypeError("round(): argument 'decimals' must be int, not %s" % _torch_type_name(d)) if "out" in kwargs
+               else _torch_mismatch("round", args, kwargs, _torch_ROUND_FN))
+        decimals = _torch_decimals(d, bad)
+    if kwargs.get("out") is not None:
+        _torch_refuse("torch.round's out=")
+    return _torch_wrap(_torch_round_new(input._torch_a, decimals))
 
 
 class _torch_NoGrad:
