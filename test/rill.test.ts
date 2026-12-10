@@ -334,25 +334,36 @@ test("formatting a complex Date is refused", () => {
   }
 });
 
-// #3544: format.AsIs formats a character vector without dim by the default method without width (R 4.5.3, the
-// outputs below); anything else it formats element by element with toString, which is refused
-test("#3544: format() of an AsIs character vector ignores width; other AsIs values are refused", () => {
-  for (const [src, out] of [
-    ['format(I(c("a", "long")), width = 6)', '[1] "a   " "long"\n'],
-    ['format(I(c("a", "long")), width = NA)', '[1] "a   " "long"\n'],
-    ['format(I(c(a = "a", b = NA)), width = 6)', '   a    b \n"a " "NA" \n'],
-    ['format(c("a", "long"), width = 6)', '[1] "a     " "long  "\n'],
-  ]) {
-    const r = rill(src, ROOT);
-    assert.equal(r.stderr, "", src);
-    assert.equal(r.stdout, out, src);
-  }
-  for (const src of ["format(I(c(1.5, 10)))", 'format(I(matrix(c("a", "long"), 1)), width = 6)']) {
-    const r = rill(src, ROOT);
-    assert.equal(r.status, 1, src);
-    assert.equal(r.stdout, "", src);
-    assert.match(r.stderr, /doesn't support format\(\) of an AsIs value yet/, src);
-  }
+// #3544 (and the review of #7977): format.AsIs(x, width = 12, ...) formats a character vector or a value with dim
+// by the default method, its width unused and never forced; anything else element by element with toString(width =),
+// right-justified.  The outputs are black-box R's.
+test("#3544: format() of an AsIs value follows format.AsIs", () => {
+  const src = [
+    'format(I(c("a", "long")), width = 6)',
+    'format(I(c("a", "long")), width = NA)',
+    'format(I(c(a = "a", b = NA)), width = 6)',
+    'format(c("a", "long"), width = 6)',
+    'format(I(c("a", "long")), NA)',
+    'format(I(c("a", "long")), width = )',
+    'format(I(c("a", "long")), width = 6, wid = 8)',
+    'format(I(c("a", "long")), width = stop("forced"))',
+    'n <- 0L; format(I(c("a", "long")), width = {n <- 1L; 6}); n',
+    'format(I(matrix(c("a", "long"), 1)), width = 6)',
+    'format(I(matrix(c(1, 20.5), 1)), width = 6)',
+    'format(I(c(1L, 20L)))',
+    'format(I(c(a = 1.5, b = 10)))',
+    'format(I(c(TRUE, NA)))',
+    'format(I(integer(0)))',
+    'format(I(factor(c("a", "bb"))))',
+    'format(I(c(1, NA, NaN, Inf)))',
+    'format(I(c(1/3, 1e5)))',
+    'format(I(c(1, 20.5)), width = 3)',
+    'format(I(1:2), 6)',
+    'format(I(1:2), nsmall = stop("unused"))',
+  ].join("\n");
+  const r = rill(src, ROOT);
+  assert.equal(r.stderr, "");
+  assert.equal(r.stdout, "[1] \"a   \" \"long\"\n[1] \"a   \" \"long\"\n   a    b \n\"a \" \"NA\" \n[1] \"a     \" \"long  \"\n[1] \"a   \" \"long\"\n[1] \"a   \" \"long\"\n[1] \"a       \" \"long    \"\n[1] \"a   \" \"long\"\n[1] \"a   \" \"long\"\n[1] 0\n     [,1]   [,2]  \n[1,] \"a   \" \"long\"\n     [,1]   [,2]  \n[1,] \" 1.0\" \"20.5\"\n[1] \" 1\" \"20\"\n[1] \"1.5\" \" 10\"\n[1] \"TRUE\" \"  NA\"\ncharacter(0)\n[1] \" a\" \"bb\"\n[1] \"  1\" \" NA\" \"NaN\" \"Inf\"\n[1] \"0.333333....\" \"       1e+05\"\n[1] \"     1\" \"20....\"\n[1] \"1\" \"2\"\n[1] \"1\" \"2\"\n");
 });
 
 // (the automatic Codex review of #3580 at 0e75aac8, and the second review at fb33895a) a classed value and a complex array give a
