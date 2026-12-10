@@ -581,7 +581,8 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
     """Sage's samples of f over [a, b]: a list of [t, y] (y None where f
     fails or is not finite).
 
-    The points are a + i*delta, delta = (b - a)/(plot_points - 1), the
+    The points are a, a + delta, a + delta + delta, ... (delta added in
+    turn, as Sage's) and b last, delta = (b - a)/(plot_points - 1), the
     interior ones each moved by (random() - 1/2)*delta when randomize is
     true (random() is Sagebrush's, seeded by set_random_seed, whose stream
     differs from Sage's), with the points extra.  Where f raises at an end point, it is tried again
@@ -592,10 +593,19 @@ def _sample(f, a, b, plot_points, tolerance, recursion, randomize, extra=()):
     Fewer than 2 points are the two ends, as in Sage.  The samples are
     admitted as they grow (_admit_samples), every 2^16 midpoints.
     """
-    n = max(2, int(plot_points))
+    if plot_points < 2:
+        # (compared before int(), as Sage: plot_points='3' is a TypeError, it was 3; audit B1328)
+        plot_points = 2
+    n = int(plot_points)
     _admit_samples(n + len(extra))
     delta = (b - a) / (n - 1)
-    ts = [[a + i * delta, 0] for i in range(n)]
+    # (as Sage: delta added point by point and b itself last, so a symmetric range of 1e25 has its
+    # middle sample at -1073741824.0, not 0; audit B1328)
+    ts, t = [], a
+    for i in range(n - 1):
+        ts.append([t, 0])
+        t += delta
+    ts.append([b, 0])
     ts[0][1], ts[-1][1] = -1, 1
     if randomize:
         for i in range(1, n - 1):
@@ -708,8 +718,10 @@ def _sampled(f, a, b, p, log=False, y_of=None):
     'semilogx' and 'loglog' scales); y_of: the parametric plot's second
     function, at each such t (its errors propagate, as in Sage)."""
     n = p.pop("plot_points", 200)
-    tolerance = p.pop("adaptive_tolerance", 0.01)
-    recursion = p.pop("adaptive_recursion", 5)
+    # (as Sage: the recursion is int() of the option and the tolerance float() of it, so 1.5 is 1 level
+    # and '1' is accepted; 1.5 gave 2 levels and '1' a TypeError, audit B1328)
+    tolerance = float(p.pop("adaptive_tolerance", 0.01))
+    recursion = int(p.pop("adaptive_recursion", 5))
     randomize = p.pop("randomize", True)
     exclude = p.pop("exclude", None)
     if exclude is None:
