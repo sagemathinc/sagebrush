@@ -5014,6 +5014,13 @@ class ComplexNumber(complex):
             2.00000000000000
             sage: z.imag * 2  # sagebrush only
             4.00000000000000
+
+        A symbolic value converts correctly rounded: CC(sqrt(2)*I)'s imaginary part is the 53-bit
+        sqrt(2). Sage 10.10's is one unit in the last place below it (audit B1855 item 7, ruled
+        Sage's)::
+
+            sage: CC(sqrt(2)*I).imag().exact_rational() == 6369051672525773/2^52  # sagebrush only
+            True
         """
         return _CallableReal(complex(self).imag)
 
