@@ -291,7 +291,7 @@ class RandomState:
         # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
         # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
         # (the length a C npy_intp, as NumPy's signature takes it: a float truncated, any other an index)
-        length = int(length) if isinstance(length, float) else _operator.index(length)
+        length = int(length) if isinstance(length, float) else int(_operator.index(length))
         q = length - 1
         n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
         words = self.randint(0, 4294967296, size=n, dtype=_np.uint32).tolist()
@@ -812,7 +812,7 @@ class Generator:
         # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
         # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
         # (the length a C npy_intp, as NumPy's signature takes it: a float truncated, any other an index)
-        length = int(length) if isinstance(length, float) else _operator.index(length)
+        length = int(length) if isinstance(length, float) else int(_operator.index(length))
         q = length - 1
         n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
         words = self.integers(0, 4294967296, size=n, dtype=_np.uint32).tolist()

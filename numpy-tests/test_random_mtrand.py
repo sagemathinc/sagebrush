@@ -37,3 +37,12 @@ for L in (0, -1, -3, -4, -5, 1, 5):
 for L in (2.5, 4.0, True, np.int64(3)):
     for r in (np.random.RandomState(1), np.random.default_rng(1)):
         print(repr(L), r.bytes(L).hex(), r.random())
+# NumPy integer lengths: converted to a Python int first, so a narrow type doesn't wrap in (length - 1)
+for L in (np.uint8(0), np.uint64(0), np.int8(-128), np.int16(5), np.uint32(3), np.int64(-1)):
+    for r in (np.random.RandomState(1), np.random.default_rng(1)):
+        try:
+            b = r.bytes(L).hex()
+        except ValueError:
+            b = "ValueError"
+        n = r.randint(0, 2**32, size=1, dtype=np.uint32) if hasattr(r, "randint") else r.integers(0, 2**32, size=1, dtype=np.uint32)
+        print(repr(L), b, n.tolist())
