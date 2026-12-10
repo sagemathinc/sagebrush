@@ -4294,10 +4294,44 @@ def argsort(a, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def lexsort(keys, axis=-1):
-    keys = [asarray(k).tolist() for k in keys]
-    n = len(keys[0])
-    return array(sorted(range(n), key=lambda i: tuple(k[i] for k in reversed(keys))), dtype=int64)
-
+    # (as NumPy's: the last key primary; a stable argsort by each key in turn, the first key first, so each key's
+    # order is argsort's (NaN last, -0 equal to 0, complex and strings as argsort orders them) and ties keep the
+    # earlier keys' order; along axis, each 1-d slice on its own. keys: a sequence of arrays, or an array whose
+    # first axis holds them (an object array's items made arrays); a mapping, an iterator or a scalar refused)
+    import collections.abc as _abc
+    if isinstance(keys, ndarray):
+        if keys.ndim == 0:
+            raise TypeError("need sequence of keys with len > 0 in lexsort")
+        ks = [asarray(keys[i]) for i in range(keys.shape[0])]
+    elif isinstance(keys, (list, tuple)):
+        ks = [asarray(k) for k in keys]
+    elif not isinstance(keys, _abc.Mapping) and hasattr(type(keys), "__getitem__") and hasattr(type(keys), "__len__"):
+        # (any sequence, as NumPy's PySequence_Check: range, str, a class with __len__ and __getitem__)
+        ks = [asarray(keys[i]) for i in range(len(keys))]
+    else:
+        raise TypeError("need sequence of keys with len > 0 in lexsort")
+    if not ks:
+        raise TypeError("need sequence of keys with len > 0 in lexsort")
+    shape = ks[0].shape
+    for k in ks[1:]:
+        if k.shape != shape:
+            raise ValueError("all keys need to be the same shape")
+    axis = _operator.index(axis)
+    if len(shape) == 0:
+        # (0-d keys: NumPy's own case, axis 0 or -1 only)
+        if axis not in (0, -1):
+            raise _AxisError(axis, 0)
+        return int64(0)
+    axis = _normalize_axis_index(axis, len(shape))
+    if ks[0].size == 0:
+        # (no elements: an empty index array of the keys' shape, nothing allocated along the sorted axis)
+        return empty(shape, dtype=int64)
+    ks = [moveaxis(k, axis, -1) for k in ks]
+    order = broadcast_to(arange(shape[axis], dtype=int64), ks[0].shape)
+    for k in ks:
+        order = take_along_axis(order, argsort(take_along_axis(k, order, -1), axis=-1, kind="stable"), -1)
+    # (a new array owning its data, as NumPy's)
+    return array(moveaxis(order, -1, axis), dtype=int64, order="C")
 
 def searchsorted(a, v, side="left", sorter=None):
     import bisect
