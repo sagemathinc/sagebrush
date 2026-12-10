@@ -413,15 +413,16 @@ def test_semicolon_and_first_sage_cell_with_mangle():
         k.close()
 
 
-def numpy_seeded_draws():
-    """What explicitly seeded NumPy draws for the seed "12345678" * 8 (its words), or None without NumPy here."""
+def numpy_seeded_draws(n=1):
+    """What explicitly seeded NumPy draws (n times) for the seed "12345678" * 8 (its words), or None without NumPy
+    here."""
     try:
         import numpy as np
     except ImportError:
         print("  (numpy not installed here: skipped)")
         return None
     np.random.seed([0x12345678] * 8)
-    return "%r\n" % np.random.randint(0, 2**31, 3).tolist()
+    return "".join("%r\n" % np.random.randint(0, 2**31, 3).tolist() for _ in range(n))
 
 
 def test_seed_numpy_at_its_first_import():
@@ -446,6 +447,48 @@ def test_seed_numpy_at_its_first_import():
         k.run("1", seed="12345678" * 8)
         out, err, _, _ = k.run(code)
         assert out.startswith("[") and out != want, (out, err)
+    finally:
+        k.close()
+
+
+def test_seed_numpy_first_import_only_in_its_run():
+    """Codex's review of #8424: the seed's import hook seeds only NumPy's first import, and only in its run.  A reload
+    of numpy.random in a seeded run goes on with NumPy's stream (its second explicitly seeded draw), as NumPy and
+    master do; a completion after a seeded run (`np.random.ran`, which imports numpy.random) doesn't seed it, so the
+    next, unseeded, run's draw isn't the seeded one."""
+    want = numpy_seeded_draws(2)
+    if want is None:
+        return
+    draw = "print(r.randint(0, 2**31, 3).tolist())"
+    k = Child()
+    try:
+        k.run("import numpy.random as r")
+        out, err, _, _ = k.run(draw + "\nimport importlib\nr = importlib.reload(r)\n" + draw, seed="12345678" * 8)
+        assert out == want, (out, err, want)
+    finally:
+        k.close()
+    k = Child()
+    try:
+        k.run("import numpy as np", seed="12345678" * 8)
+        k.send({"id": "c1", "complete": "np.random.ran", "mode": "python"})
+        k.wait(lambda m: m.get("id") == "c1" and "matches" in m)
+        out, err, _, _ = k.run("import sys\nprint('numpy.random' in sys.modules)")
+        assert out == "True\n", (out, err)
+        out, err, _, _ = k.run("print(np.random.randint(0, 2**31, 3).tolist())")
+        assert out.startswith("[") and out != want.split("\n")[0] + "\n", (out, err)
+    finally:
+        k.close()
+
+
+def test_unseeded_cell_after_a_seeded_one_is_sent_nothing_first():
+    """Codex's review of #8424: an unseeded cell after a seeded one is sent no silent request first (the seed's
+    import hook is disarmed in the kernel, by IPython's post_run_cell), so IPython's pre_execute fires once for it,
+    as for any cell."""
+    k = Child()
+    try:
+        k.run("hits = []\nget_ipython().events.register('pre_execute', lambda: hits.append(1))", seed="12345678" * 8)
+        out, err, _, _ = k.run("print(len(hits))")
+        assert out == "1\n", (out, err)
     finally:
         k.close()
 
