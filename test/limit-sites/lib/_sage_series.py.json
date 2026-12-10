@@ -34,7 +34,7 @@
   "owner": "power series",
   "reason": "the memory guard of exp and log of a power series: the estimated bytes of p coefficients against a quarter of the heap (_capacity.heap_figure), the typed SagebrushMemoryError past it"
  },
- "lib/_sage_series.py :: Series._check_var :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, self._R, o.parent())) #0": {
+ "lib/_sage_series.py :: Series._check_var :: raise TypeError(\"unsupported operand parent(s) for %s: '%r' and '%r'\" % (op, a, b)) #0": {
   "class": "none",
   "owner": "sage kernel (@sagebrush-sage2)",
   "reason": "a TypeError for a series and a polynomial (or a quotient of two) in other variables that does not coerce into the base (Sage's coercion refusal: QQ[[u]] and QQ['x'] have no common parent); refuses nothing for size"

@@ -46,8 +46,10 @@ t(lambda: u + 1/2)
   const X = "Univariate Polynomial Ring in x over Rational Field";
   const K = "Number Field in r with defining polynomial x^2 - 2 with r = 1.414213562373095?";
   const refused = (op: string) => `TypeError unsupported operand parent(s) for ${op}: '${R}' and '${X}'`;
+  // (x + u, x - u, x*u, x/u: the polynomial's parent first, as Sage's message; Codex review of #8134)
+  const reflected = (op: string) => `TypeError unsupported operand parent(s) for ${op}: '${X}' and '${R}'`;
   assert.deepEqual(out.trim().split("\n"), [
-    refused("+"), refused("+"), refused("-"), refused("-"), refused("*"), refused("*"), refused("/"), refused("/"),
+    refused("+"), reflected("+"), refused("-"), reflected("-"), refused("*"), reflected("*"), refused("/"), reflected("/"),
     "False False True",
     `u | ${R}`,
     refused("+"),
@@ -65,5 +67,52 @@ t(lambda: u + 1/2)
     "a + z | Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field",
     "a + z | Power Series Ring in z over Univariate Polynomial Ring in a over Rational Field",
     `1/2 + u | ${R}`,
+  ]);
+});
+
+// The Codex review of #8134: a polynomial that coerces into the base (SR, Frac(QQ['x'])) is a constant, not refused
+// nor read as the series variable; p-adic polynomials, a quotient over a polynomial base, == over a polynomial base
+// and a multivariate quotient (a RecursionError) are refused as Sage 10.10 does; u / x over Zmod(4) is Sage's error.
+test("a series meets a polynomial by Sage's coercion: constants of SR and Frac(QQ['x']), p-adic and quotient refusals", () => {
+  const out = sage(`
+def t(f):
+    try:
+        r = f(); print(r, "|", parent(r))
+    except Exception as e:
+        print(type(e).__name__, e)
+P = QQ['x']; x = P.gen()
+RS = PowerSeriesRing(SR, 'u'); RF = PowerSeriesRing(P.fraction_field(), 'u')
+t(lambda: RS.gen() + P(3)); print(RS(3) == P(3))
+t(lambda: RF.gen() + P(3)); print(RF(3) == P(3))
+t(lambda: RF.gen() + x)
+t(lambda: RS(x))
+B = Zp(5, 5); Zu = PowerSeriesRing(B, 'u'); ZX = PolynomialRing(B, 'x')
+t(lambda: Zu.gen() + ZX.gen())
+t(lambda: ZX.gen() * Zu.gen())
+print(Zu.gen() == ZX.gen(), ZX.gen() == Zu.gen())
+t(lambda: Zu.gen() + PolynomialRing(B, 'u').gen())
+Pu = PowerSeriesRing(QQ['x'], 'u', default_prec=5); tt = QQ['t'].gen()
+print(Pu.gen() == tt, Pu.gen() == x)
+t(lambda: Pu.gen() + 1/(1 + tt))
+u = PowerSeriesRing(QQ, 'u').gen(); xz = QQ['x,z'].gen()
+t(lambda: u / (1/(1 + xz)))
+M = PowerSeriesRing(Zmod(4), 'u')
+t(lambda: M.gen() / Zmod(4)['x'].gen())
+`);
+  const Z = "5-adic Ring with capped relative precision 5";
+  const F = "Fraction Field of Univariate Polynomial Ring in x over Rational Field";
+  assert.deepEqual(out.trim().split("\n"), [
+    "3 + u | Power Series Ring in u over Symbolic Ring", "True",
+    `3 + u | Power Series Ring in u over ${F}`, "True",
+    `x + u | Power Series Ring in u over ${F}`,
+    "x | Power Series Ring in u over Symbolic Ring",
+    `TypeError unsupported operand parent(s) for +: 'Power Series Ring in u over ${Z}' and 'Univariate Polynomial Ring in x over ${Z}'`,
+    `TypeError unsupported operand parent(s) for *: 'Univariate Polynomial Ring in x over ${Z}' and 'Power Series Ring in u over ${Z}'`,
+    "False False",
+    `(2 + O(5^5))*u | Power Series Ring in u over ${Z}`,
+    "False False",
+    "TypeError unsupported operand parent(s) for +: 'Power Series Ring in u over Univariate Polynomial Ring in x over Rational Field' and 'Fraction Field of Univariate Polynomial Ring in t over Rational Field'",
+    "TypeError unsupported operand parent(s) for /: 'Power Series Ring in u over Rational Field' and 'Fraction Field of Multivariate Polynomial Ring in x, z over Rational Field'",
+    "TypeError self must be an integral domain",
   ]);
 });
