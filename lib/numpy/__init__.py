@@ -2852,6 +2852,9 @@ def _logical_where(a, axis, out, keepdims, where, fill):
     a = asarray(a)  # (converted once, as sum's)
     out = _reduction_out("logical_and" if fill else "logical_or", a, axis, keepdims, out, where)
     a = asarray(a)
+    if a.dtype.kind == "O":
+        # (an object array's elements by their truth, bool() of each, as NumPy 2's any and all give booleans)
+        a = a.astype(bool_)
     if where is not True:
         a = _np.where3(_where_mask(a, where, axis), a.astype(bool_), array(fill))
     return _out((_np.all if fill else _np.any)(a, axis, keepdims), out, "reduce")

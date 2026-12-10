@@ -180,7 +180,7 @@ for n in (20, 300):
     show("adversary-sort-%d" % n, lambda: adversary_run(n, False))
 
 # np.full with a sequence fill (broadcast elementwise), count_nonzero by truth, result_type with object,
-# Python ints beyond int64 and uint64 (an object array), and setitem with the target's object dtype
+# any and all by truth (booleans, as NumPy 2's), Python ints beyond int64 and uint64 (an object array), and setitem with the target's object dtype
 cnz = np.empty(7, dtype=object)
 cnz[:] = [0, None, 1, "a", "", [], 0.0]
 for name, f in [
@@ -193,6 +193,16 @@ for name, f in [
     ("count_nonzero", lambda: np.count_nonzero(cnz)), ("count_nonzero-none", lambda: np.count_nonzero(np.array([None, None], dtype=object))),
     ("count_nonzero-axis", lambda: np.count_nonzero(np.array([[0, 1], [None, "x"]], dtype=object), axis=0)),
     ("count_nonzero-keepdims", lambda: np.count_nonzero(np.array([[0, 1], [None, "x"]], dtype=object), axis=1, keepdims=True)),
+    ("any", lambda: np.any(cnz)), ("all", lambda: np.all(cnz)), ("any-none", lambda: np.any(None)), ("all-none", lambda: np.all(None)),
+    ("any-dicts", lambda: np.any([{"type": "eq"}])), ("any-empty-dict", lambda: np.any([{}])), ("any-dict", lambda: np.any({"a": 1})),
+    ("all-object", lambda: np.all(object())), ("any-axis", lambda: np.any(np.array([[None, 1], [0, "x"]], dtype=object), axis=0)),
+    ("all-keepdims", lambda: np.all(np.array([[None, 1], [0, "x"]], dtype=object), axis=1, keepdims=True)),
+    ("any-where", lambda: np.any(np.array([[None, 1], [0, "x"]], dtype=object), where=np.array([True, False]))),
+    ("all-where", lambda: np.all(np.array([[None, 1], [0, "x"]], dtype=object), axis=0, where=np.array([[True], [False]]))),
+    ("any-empty", lambda: np.any(np.empty((0, 2), dtype=object), axis=0)), ("all-nan", lambda: np.all(np.array([float("nan"), 1], dtype=object))),
+    ("any-out-bool", lambda: np.any(np.array([[None, 1], [0, "x"]], dtype=object), axis=0, out=np.zeros(2, bool))),
+    ("any-out-object", lambda: np.any(np.array([[None, 1], [0, "x"]], dtype=object), axis=0, out=np.zeros(2, object))),
+    ("method-any", lambda: np.array([None, ""], dtype=object).any()), ("method-all", lambda: np.array([[1, "a"], [None, 2]], dtype=object).all(axis=1)),
     ("result_type-float32", lambda: np.result_type(np.array([1], dtype=object), np.float32)),
     ("result_type-int8", lambda: np.result_type(np.array([1], dtype=object), np.int8)), ("result_type-dtype", lambda: np.result_type(object, np.float64)),
     ("result_type-weak", lambda: np.result_type(np.array([1], dtype=object), 1)), ("result_type-str", lambda: np.result_type(np.array([1], dtype=object), "U3")),

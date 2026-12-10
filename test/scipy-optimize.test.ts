@@ -41,6 +41,39 @@ for c in cases:
   ].join("\n"));
 });
 
+test("scipy.optimize: constraints=None or a constraint a method can't use solves unconstrained, as SciPy's (#6634)", () => {
+  // (np.any(constraints) took an object array: None, a dict, a list of dicts or a constraint object; [{}] is no constraint, as NumPy's any)
+  const out = py(`
+import warnings
+import numpy as np
+from scipy.optimize import minimize
+f = lambda x: sum((x - 2) ** 2)
+eq = {"type": "eq", "fun": lambda x: x[0] - x[1]}
+cases = [
+    dict(constraints=None), dict(method="BFGS", constraints=None), dict(method="CG", constraints=None),
+    dict(method="Nelder-Mead", constraints=None), dict(method="BFGS", constraints=[eq]), dict(method="CG", constraints=eq),
+    dict(method="BFGS", constraints=type("Constraint", (), {})()), dict(method="BFGS", constraints=[]),
+    dict(method="BFGS", constraints=[{}]),
+]
+for kw in cases:
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        r = minimize(f, [0.0, 1.0], **kw)
+    print(np.allclose(r.x, [2.0, 2.0], atol=1e-4), r.success, [str(m.message) for m in w])
+try:
+    minimize(f, [0.0, 1.0], constraints=[eq])
+except NotImplementedError as e:
+    print("NotImplementedError", str(e).split(" is not")[0])
+`);
+  const warned = "True True ['Method BFGS cannot handle constraints.']";
+  assert.equal(out, [
+    "True True []", "True True []", "True True []", "True True []", warned, "True True ['Method CG cannot handle constraints.']",
+    warned, "True True []", "True True []",
+    "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
+    "",
+  ].join("\n"));
+});
+
 test("scipy.optimize: a callback taking intermediate_result gets the result, in each form inspect.signature reads", () => {
   const out = py(`
 import numpy as np
