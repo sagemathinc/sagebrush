@@ -255,6 +255,22 @@ Categories (1, interval[float64, right]): [(4.999, 5.0]], array([5., 5.]))
 == dup-constant-drop
 ([NaN, NaN, NaN]
 Categories (0, interval[float64, right]): [], array([5.]))
+== dup-drop-categorical-labels
+([-1, -1, -1], ['a', 'b'], False, 'int8')
+== dup-drop-categorical-labels-ordered
+([-1, -1, -1], ['a', 'b'], True, 'int8')
+== dup-drop-categorical-labels-series
+
+x    NaN
+y    NaN
+dtype: category
+Categories (1, str): ['a']
+== categorical-labels-missing
+([1, -1, 1, 0], ['x', 'y', 'z'], False, 'int8')
+== categorical-labels-outside
+([-1, -1, 1, 1, 1, 1, 1, 1, -1, -1], ['p', 'q'], False, 'int8')
+== categorical-labels-missing-label
+([0, 0, -1, -1], ['a'], False, 'int8')
 == empty-raise
 !! ValueError: Bin edges must be unique: Index([nan, nan, nan], dtype='float64').
 You can drop duplicate edges by setting the 'duplicates' kwarg
