@@ -19,7 +19,7 @@
   "class": "none",
   "owner": "sage"
  },
- "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: if not isinstance(maximum_error_weight, int): #0": {
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: if not isinstance(maximum_error_weight, int) or type(maximum_error_weight).__module__.split(\".\")[0] == \"numpy\": #0": {
   "class": "none",
   "owner": "sage"
  },
@@ -27,7 +27,7 @@
   "class": "none",
   "owner": "sage"
  },
- "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: maximum_error_weight = n - k #0": {
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: maximum_error_weight = _sa().Integer(n - k) #0": {
   "class": "none",
   "owner": "sage"
  },
@@ -39,11 +39,27 @@
   "class": "none",
   "owner": "sage"
  },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: self._bound = maximum_error_weight # (decoding_radius returns it as given, True included, as Sage) #0": {
+  "class": "none",
+  "owner": "sage"
+ },
  "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: self._max = int(maximum_error_weight) #0": {
   "class": "none",
   "owner": "sage"
  },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder._build :: for w in range(0, max(self._max, 0) + 1): #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder._build :: self._table, self._tmax = table, min(tmax, self._max) #0": {
+  "class": "none",
+  "owner": "sage"
+ },
  "lib/_sage_coding.py :: LinearCodeSyndromeDecoder._build :: tmax = min(self._max, 0) #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.decoding_radius :: return self._bound if t == self._max else t #0": {
   "class": "none",
   "owner": "sage"
  },
@@ -58,6 +74,10 @@
   "reason": "the largest Guruswami-Sudan radius below the Johnson bound, a mathematical maximum, not a cap"
  },
  "lib/_sage_coding.py :: _message_poly :: except (NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "sage"
+ },
+ "lib/_sage_coding.py :: _message_poly :: raise NotImplementedError(\"the message to encode must be a polynomial, not the constant %s\" % (p,)) #0": {
   "class": "none",
   "owner": "sage"
  }
