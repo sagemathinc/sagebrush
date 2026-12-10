@@ -377,6 +377,16 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   assert.deepEqual(r("x=2\nmatch 3:\n    case x: pass", "print(x)"), { c1: `x${P}2=2\nmatch 3:\n    case x${P}2: pass`, c2: `print(x${P}2)` });
   assert.deepEqual(r("x=2\nmatch [3]:\n    case [*x]: pass", "print(x)")?.c1, `x${P}2=2\nmatch [3]:\n    case [*x${P}2]: pass`);
   assert.deepEqual(r("x=2\nmatch {}:\n    case {**x}: pass", "print(x)")?.c1, `x${P}2=2\nmatch {}:\n    case {**x${P}2}: pass`);
+  // (#5496: `**x` on a line before the `}`, after comments and commas, the name on a later line than `**`;
+  // not a `**x` in a key's string or in a comment after the capture)
+  assert.ok(r('match {"a":3}:\n    case {\n        **x,\n    }: pass', "print(x)")?.c1.endsWith(`\nmatch {"a":3}:\n    case {\n        **x${P}2,\n    }: pass`));
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {\n        **x,\n    }: pass', "print(x)"), { c1: `x${P}2=2\nmatch {"a":3}:\n    case {\n        **x${P}2,\n    }: pass`, c2: `print(x${P}2)` });
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {"b": 1,\n          **x  # rest\n          ,  # done\n    }: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {"b": 1,\n          **x${P}2  # rest\n          ,  # done\n    }: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {"**x#": 1, ** \\\n x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {"**x#": 1, ** \\\n x${P}2}: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {\n        # **x\n        **x, # **x\n    }: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {\n        # **x\n        **x${P}2, # **x\n    }: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {"k": [x2, *_],\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {"k": [x2, *_],\n        **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {\n        **\n        x\n    }: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {\n        **\n        x${P}2\n    }: pass`);
+  assert.deepEqual(r('é=2\nmatch {"a":3}:\n    case {"é": 1,\n      **é}: pass', "print(é)", "python", "é")?.c1, `é${P}2=2\nmatch {"a":3}:\n    case {"é": 1,\n      **é${P}2}: pass`);
   // 2: `global x` in a function inside one with its own x: the module's x
   assert.deepEqual(r("x=2", "def f(x):\n    def g():\n        global x\n        return x\n    return g()\nprint(f(x))")?.c2, `def f(x):\n    def g():\n        global x${P}2\n        return x${P}2\n    return g()\nprint(f(x${P}2))`);
   // 3: a class body's own name read before it binds it is the module's, not the enclosing function's
