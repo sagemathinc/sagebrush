@@ -2046,11 +2046,15 @@
       },
       {
         "code": "np.interp(0.25, [3], [8], period=float('inf'))",
-        "expected": "NotImplementedError: numpy.interp with a period that is not finite is not supported in Sagebrush\n"
+        "expected": "np.float64(8.0)\n"
+      },
+      {
+        "code": "np.interp(0.0, np.array([0.0, np.nan]), np.array([3.0, 4.0]))",
+        "expected": "np.float64(3.0)\n"
       }
     ],
     "differs": [
-      "A period that is not finite (inf, -inf, nan) is refused (NotImplementedError); NumPy gives an answer from its own arithmetic on it.",
+      "With a period, knots equal modulo it are sorted stably; NumPy's default argsort may order them otherwise (it depends on its platform's sort kernel), and then so the values between them.",
       "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
       "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
     ],
