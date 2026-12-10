@@ -2254,14 +2254,15 @@ def run(src):
     return v
 s.globals["px"] = packed.pack(RVector("double", [1.5, None, 3.0, 4.0]))
 s.globals["lx"] = RVector("double", [1.5, None, 3.0, 4.0])
-s.globals["pd"] = run("data.frame(a = c(1L, 2L, NA, 4L), b = c(0.5, NA, 2.5, 3.5), c = c('u', NA, 'w', 'u'))")
-pd = s.globals["pd"]
-s.globals["pd"] = type(pd)([packed.pack(c) for c in pd.data], pd.attrs)
+# (ld stays a plain-list frame: the packed rows are compared with ld's own selected rows, not with themselves)
+s.globals["ld"] = run("data.frame(a = c(1L, 2L, NA, 4L), b = c(0.5, NA, 2.5, 3.5), c = c('u', NA, 'w', 'u'))")
+ld = s.globals["ld"]
+s.globals["pd"] = type(ld)([packed.pack(c) for c in ld.data], ld.attrs)
 cases = {"index": "px[c(3, 1, 9)]", "arith": "px * 2 - 1", "compare": "px > 2", "rows": "pd[c(TRUE, FALSE, TRUE, TRUE), ]"}
 for name, src in cases.items():
     v = run(src)
     printed = (run("print(" + src + ")"), "".join(out))[1]
-    plain = (run("print(" + src.replace("px", "lx") + ")"), "".join(out))[1] if "px" in src else printed
+    plain = (run("print(" + src.replace("px", "lx").replace("pd", "ld") + ")"), "".join(out))[1]
     kinds = [type(c.data).__name__ for c in v.data] if name == "rows" else type(v.data).__name__
     r[name] = [kinds, printed == plain, printed]
 s.globals["pd2"] = run("pd[, c('a', 'b')]")
@@ -2285,6 +2286,8 @@ print(json.dumps(r))
   assert.deepEqual(got.compare, ["Packed", true, "[1] FALSE    NA  TRUE  TRUE\n"]);
   assert.deepEqual(got.rows[0], ["Packed", "Packed", "Packed"]);
   assert.equal(got.rows[1], true);
+  // (and the rows themselves, so a wrong row order in both backends fails too)
+  assert.equal(got.rows[2], "   a   b c\n1  1 0.5 u\n3 NA 2.5 w\n4  4 3.5 u\n");
   assert.equal(got.shared, true);
   // (8 bytes a double and 1 a mask byte: a million NA-bearing doubles hold 9 MB, not ~64 MB of list and objects)
   assert.equal(got["bytes-1e6"], 9000000);
