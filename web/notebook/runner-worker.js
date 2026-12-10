@@ -264,7 +264,16 @@ export class RunnerWorker {
         // unless the service worker answers it: retriedFetch, web/stall-fetch.js; a redirect is refused and never asked
         // again)
         const get = retriedFetch(raw, swControlled()) ? fetchMovingRetried : fetchMoving;
-        const u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
+        // (the service worker's own tries again end when this runner's fetches do: it is told, as Chromium doesn't pass
+        // the abort on to it; web/sw.js pkgGiveUps)
+        const giveUp = () => { try { navigator.serviceWorker.controller?.postMessage({ pkgGiveUp: raw }); } catch {} };
+        if (get === fetchMoving) this.fetches.signal.addEventListener("abort", giveUp, { once: true });
+        let u;
+        try {
+          u = await get(raw, { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this.fetches.signal });
+        } finally {
+          this.fetches.signal.removeEventListener("abort", giveUp);
+        }
         // (its own buffer when the bytes fill it, as one piece does: no copy of a 13.6 MB chunk)
         bytes = u.byteOffset === 0 && u.byteLength === u.buffer.byteLength ? u.buffer : u.slice().buffer;
         if (bytes && ix) {

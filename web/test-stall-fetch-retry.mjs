@@ -139,9 +139,12 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
   // a fetch that threw (a refused redirect, a dropped connection) and any other status get one request
   const sw = readFileSync(new URL("./sw.js", import.meta.url), "utf8");
   const from = sw.indexOf("const PKG_RETRY_DELAYS_MS"), to = sw.indexOf("async function pkgResponse(");
-  const make = new Function("fetch", "setTimeout", "PKG_MAX_BODY", sw.slice(from, to) + "\nreturn { pkgFetchRetried, PKG_RETRY_DELAYS_MS };");
+  const make = new Function("fetch", "setTimeout", "PKG_MAX_BODY", "self", "scope", sw.slice(from, to) + "\nreturn { pkgFetchRetried, PKG_RETRY_DELAYS_MS, pkgGiveUps };");
+  const listeners = [], fakeSelf = { addEventListener: (type, f) => listeners.push([type, f]) }, scope = new URL("https://h.example/");
   const url = new URL("https://h.example/pkg/" + "c".repeat(64) + ".json");
-  const swRun = async (answers) => {
+  // (o.signal: the page's give-up signal; o.wait(ms): called in place of each wait, which then never ends by itself
+  // (else it ends at once); o.cancel: the failed answer body's cancel)
+  const swRun = async (answers, o = {}) => {
     let calls = 0, cancels = 0;
     const slept = [], inits = [];
     const f = async (href, init) => {
@@ -150,11 +153,11 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
       if (a === "drop") throw new TypeError("Failed to fetch");
       const body = new Response(typeof a === "number" ? "" : BYTES).body;
       const cancel = body.cancel.bind(body);
-      body.cancel = (...x) => { cancels++; return cancel(...x); };
+      body.cancel = (...x) => { cancels++; return o.cancel ? o.cancel() : cancel(...x); };
       return { status: typeof a === "number" ? a : 200, type: a === "opaque" ? "opaque" : "basic", headers: new Headers(), body };
     };
-    const { pkgFetchRetried, PKG_RETRY_DELAYS_MS } = make(f, (fn, ms) => { slept.push(ms); fn(); }, 8 << 20);
-    try { return { value: new Uint8Array(await pkgFetchRetried(url, { credentials: "same-origin", referrerPolicy: "" })), calls, slept, inits, cancels, delays: PKG_RETRY_DELAYS_MS }; }
+    const { pkgFetchRetried, PKG_RETRY_DELAYS_MS } = make(f, (fn, ms) => { slept.push(ms); if (o.wait) o.wait(ms); else fn(); }, 8 << 20, fakeSelf, scope);
+    try { return { value: new Uint8Array(await pkgFetchRetried(url, { credentials: "same-origin", referrerPolicy: "" }, o.signal)), calls, slept, inits, cancels, delays: PKG_RETRY_DELAYS_MS }; }
     catch (e) { return { error: e, calls, slept, inits, cancels }; }
   };
   { const r = await swRun([]); ok(same(r.value) && r.calls === 1 && r.slept.length === 0 && JSON.stringify(r.delays) === JSON.stringify(RETRY_DELAYS_MS), "sw.js pkgFetchRetried: an answer at once, one request; its delays are web/stall-fetch.js's"); }
@@ -166,12 +169,37 @@ ok(!transientFetch(new TypeError("Failed to fetch")) && transientFetch({ status:
   { const r = await swRun([503, "drop"]); ok(r.error instanceof TypeError && r.calls === 2, "sw.js pkgFetchRetried: a 503, then a fetch that threw: no third request"); }
   { const r = await swRun(["opaque"]); ok(r.error && r.error.status === undefined && r.calls === 1, "sw.js pkgFetchRetried: an answer not the origin's own (not basic): one request"); }
   { const r = await swRun([503]); ok(r.inits.length === 2 && r.inits.every((i) => i.redirect === "error" && i.cache === "no-store"), "sw.js pkgFetchRetried: every try refuses a redirect and skips the HTTP cache"); }
-  ok(/b = await pkgFetchRetried\(url, ev\.request\);/.test(sw) && !/await pkgFetch\(url, ev\.request\)/.test(sw), "sw.js pkgResponse fetches a package file through pkgFetchRetried");
+  ok(/b = await pkgFetchRetried\(url, ev\.request, ctl\.signal\);/.test(sw) && !/await pkgFetch\(url, ev\.request/.test(sw) && /pkgGiveUps\.set\(giveUpKey, mine\.add\(ctl\)\);/.test(sw) && /ev\.request\.signal\?\.addEventListener\("abort", relay/.test(sw), "sw.js pkgResponse fetches a package file through pkgFetchRetried, ended by the page's abort or its {pkgGiveUp}");
+  // (PR #10324 review) given up by the page: no try again after it, and a try again in flight ends with it; the first
+  // request, the page's own, is made as before
+  { const c = new AbortController(); const r = await swRun([503], { signal: c.signal, wait: () => setTimeout(() => c.abort(new Error("given up")), 5) }); ok(r.error?.message === "given up" && r.calls === 1 && r.slept.length === 1, "sw.js pkgFetchRetried: given up during the wait after a 503: the wait ends, no second request"); }
+  { const c = new AbortController(); c.abort(); const r = await swRun([503], { signal: c.signal }); ok(r.error?.status === 503 && r.calls === 1 && r.slept.length === 0, "sw.js pkgFetchRetried: given up before the 503 came: no wait, no second request"); }
+  { const c = new AbortController(); const r = await swRun([503, 503], { signal: c.signal }); ok(r.inits[0].signal === undefined && r.inits.slice(1).every((i) => i.signal === c.signal) && r.calls === 3, "sw.js pkgFetchRetried: the first request as before, without the signal; each try again with it"); }
+  {
+    // (the backlog's case: a 503 whose body already broke off, its cancel rejecting: handled, and the retry's bytes served)
+    const unhandled = [], on = (e) => unhandled.push(e);
+    process.on("unhandledRejection", on);
+    const r = await swRun([503], { cancel: () => Promise.reject(new TypeError("network error")) });
+    await new Promise((res) => setTimeout(res, 50));
+    process.off("unhandledRejection", on);
+    ok(same(r.value) && r.calls === 2 && r.cancels === 1 && unhandled.length === 0, `sw.js pkgFetchRetried: a 503 whose body's cancel rejects: the retry's bytes, no unhandled rejection (${unhandled.length})`);
+  }
+  {
+    // ({pkgGiveUp: url}: only from the scope's origin, and only the retries of that page (client) for that file end)
+    const { pkgGiveUps } = make(async () => {}, setTimeout, 8 << 20, fakeSelf, scope);
+    const onMessage = listeners.at(-1)[1], path = url.pathname, mine = new AbortController(), other = new AbortController(), otherFile = new AbortController();
+    pkgGiveUps.set("c1 " + path, new Set([mine])).set("c2 " + path, new Set([other])).set("c1 /pkg/" + "d".repeat(64) + ".json", new Set([otherFile]));
+    onMessage({ origin: "https://evil.example", source: { id: "c1" }, data: { pkgGiveUp: url.href } });
+    const foreign = mine.signal.aborted;
+    onMessage({ origin: scope.origin, source: { id: "c1" }, data: { pkgGiveUp: url.href } });
+    ok(!foreign && mine.signal.aborted && !other.signal.aborted && !otherFile.signal.aborted && listeners.at(-1)[0] === "message", "sw.js {pkgGiveUp}: ends that page's retries of that file only, and only from the scope's origin");
+  }
 }
 // (the page's fetch for the runner goes through it, with its options as before, and its fetches end with the runner)
 {
   const src = readFileSync(new URL("./notebook/runner-worker.js", import.meta.url), "utf8");
-  ok(/import \{ fetchMoving, fetchMovingRetried \} from "\.\.\/stall-fetch\.js";/.test(src) && /const get = retriedFetch\(raw, swControlled\(\)\) \? fetchMovingRetried : fetchMoving;\n\s*const u = await get\(raw, \{ redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this\.fetches\.signal \}\)/.test(src) && !/\bfetchMoving(Retried)?\(/.test(src), "web/notebook/runner-worker.js fetchFor fetches through fetchMovingRetried (once for the service worker's package files), credentials omitted, no redirect, with the runner's signal");
+  ok(/import \{ fetchMoving, fetchMovingRetried \} from "\.\.\/stall-fetch\.js";/.test(src) && /const get = retriedFetch\(raw, swControlled\(\)\) \? fetchMovingRetried : fetchMoving;\n[^]*?u = await get\(raw, \{ redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", signal: this\.fetches\.signal \}\)/.test(src) && !/\bfetchMoving(Retried)?\(/.test(src), "web/notebook/runner-worker.js fetchFor fetches through fetchMovingRetried (once for the service worker's package files), credentials omitted, no redirect, with the runner's signal");
+  ok(/const giveUp = \(\) => \{ try \{ navigator\.serviceWorker\.controller\?\.postMessage\(\{ pkgGiveUp: raw \}\); \} catch \{\} \};\n\s*if \(get === fetchMoving\) this\.fetches\.signal\.addEventListener\("abort", giveUp, \{ once: true \}\);/.test(src) && /\} finally \{\n\s*this\.fetches\.signal\.removeEventListener\("abort", giveUp\);/.test(src), "…and when the runner's fetches end, it tells the service worker of a package file it fetches once ({pkgGiveUp}), while that fetch is in flight");
   ok(/terminate\(\) \{\n    this\.closed = true;\n    this\.fetches\.abort\(/.test(src), "…and terminate() aborts the runner's fetches");
 }
 console.log(fails.length ? `${fails.length} of ${n} failed` : `${n}/${n} passed`);

@@ -381,22 +381,40 @@ async function pkgReconcile(cache) {
 // (web/notebook/runner-worker.js retriedFetch), since it is answered 504 for a redirect too.  So this is where an answer
 // of 5xx or 429 gets its two more tries, after 250 ms and 1 s (web/stall-fetch.js RETRY_DELAYS_MS).  Never a fetch that
 // threw with no answer: with redirect: "error" a refused redirect throws as a dropped connection does, and a redirect
-// is neither followed nor asked again; never another status (a 404 is the same next time).
+// is neither followed nor asked again; never another status (a 404 is the same next time).  Never once the page gave
+// the fetch up (`signal`, PR #10324 review): the wait and a try again end with it, as fetchMovingRetried's do; the
+// first request is the one the page made, kept as before.
 const PKG_RETRY_DELAYS_MS = [250, 1000];
-async function pkgFetchRetried(url, r) {
+async function pkgFetchRetried(url, r, signal) {
   for (let i = 0; ; i++) {
     try {
-      return await pkgFetch(url, r);
+      return await pkgFetch(url, r, i === 0 ? undefined : signal);
     } catch (e) {
       const status = e?.status;
-      if (i >= PKG_RETRY_DELAYS_MS.length || typeof status !== "number" || !(status >= 500 || status === 429)) throw e;
-      await new Promise((res) => setTimeout(res, PKG_RETRY_DELAYS_MS[i]));
+      if (i >= PKG_RETRY_DELAYS_MS.length || typeof status !== "number" || !(status >= 500 || status === 429) || signal?.aborted) throw e;
+      await new Promise((res, rej) => {
+        const on = () => { clearTimeout(t); rej(signal.reason); };
+        const t = setTimeout(() => { signal?.removeEventListener("abort", on); res(); }, PKG_RETRY_DELAYS_MS[i]);
+        signal?.addEventListener("abort", on, { once: true });
+      });
     }
   }
 }
 
-async function pkgFetch(url, r) {
-  const res = await fetch(url.href, { redirect: "error", credentials: r.credentials, referrerPolicy: r.referrerPolicy, cache: "no-store" });
+// A page's package fetch it gave up (its runner closed): Chromium doesn't abort a fetch event's request.signal when the
+// page aborts its fetch, so the page says so, {pkgGiveUp: url} (web/notebook/runner-worker.js fetchFor), and that
+// page's tries again for that file end.  (client id + " " + path -> the AbortControllers of its retries in flight)
+const pkgGiveUps = new Map();
+self.addEventListener("message", (ev) => {
+  const u = ev.data?.pkgGiveUp;
+  if (ev.origin !== scope.origin || typeof u !== "string" || u.length > 300 || typeof ev.source?.id !== "string") return;
+  let path;
+  try { path = new URL(u).pathname; } catch { return; }
+  for (const c of pkgGiveUps.get(ev.source.id + " " + path) ?? []) c.abort(new Error("the page gave the fetch up"));
+});
+
+async function pkgFetch(url, r, signal) {
+  const res = await fetch(url.href, { redirect: "error", credentials: r.credentials, referrerPolicy: r.referrerPolicy, cache: "no-store", signal });
   if (res.status !== 200 || res.type !== "basic") {
     // (its body not read: let go of it, and of a rejection from a body that broke off)
     res.body?.cancel().catch(() => {});
@@ -439,11 +457,20 @@ async function pkgResponse(url, digest, ev) {
     ev.waitUntil(pkgSerial(() => pkgReconcile(cache)).catch(() => {}));
   }
   let b;
+  // (ended by the page's abort where the browser passes it on as request.signal, else by its {pkgGiveUp})
+  const ctl = new AbortController(), giveUpKey = ev.clientId + " " + url.pathname, mine = pkgGiveUps.get(giveUpKey) ?? new Set();
+  const relay = () => ctl.abort(ev.request.signal.reason);
+  if (ev.request.signal?.aborted) relay(); else ev.request.signal?.addEventListener("abort", relay, { once: true });
+  pkgGiveUps.set(giveUpKey, mine.add(ctl));
   try {
-    b = await pkgFetchRetried(url, ev.request);
+    b = await pkgFetchRetried(url, ev.request, ctl.signal);
   } catch {
-    // (offline, or not there: no stand-in is ever served)
+    // (offline, or not there, or given up: no stand-in is ever served)
     return new Response(null, { status: 504 });
+  } finally {
+    ev.request.signal?.removeEventListener("abort", relay);
+    mine.delete(ctl);
+    if (!mine.size) pkgGiveUps.delete(giveUpKey);
   }
   if (hex(await crypto.subtle.digest("SHA-256", b)) !== digest) return new Response(null, { status: 502 });
   ev.waitUntil(pkgSerial(() => keepPkg(cache, key, digest, b)).catch(() => {}));
