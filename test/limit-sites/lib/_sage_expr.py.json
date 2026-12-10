@@ -198,6 +198,26 @@
   "class": "coverage",
   "owner": "sage"
  },
+ "lib/_sage_expr.py :: _sum_at_minus_oo :: raise NotImplementedError #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a form the evaluation at -oo doesn't model (another function, a variable or irrational exponent, a root of -oo): symbolic_sum re-raises the limit's own error, as before; not a cap"
+ },
+ "lib/_sage_expr.py :: _sum_at_minus_oo :: raise NotImplementedError #1": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a form the evaluation at -oo doesn't model (another function, a variable or irrational exponent, a root of -oo): symbolic_sum re-raises the limit's own error, as before; not a cap"
+ },
+ "lib/_sage_expr.py :: _sum_at_minus_oo :: raise NotImplementedError #2": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a form the evaluation at -oo doesn't model (another function, a variable or irrational exponent, a root of -oo): symbolic_sum re-raises the limit's own error, as before; not a cap"
+ },
+ "lib/_sage_expr.py :: _sum_at_minus_oo :: raise NotImplementedError #3": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a form the evaluation at -oo doesn't model (another function, a variable or irrational exponent, a root of -oo): symbolic_sum re-raises the limit's own error, as before; not a cap"
+ },
  "lib/_sage_expr.py :: _sum_signed_rational :: if sum(n for _, _, n, _ in shifts) > _SUM_SHIFT_LIMIT: # past the work limit: unevaluated #0": {
   "class": "coverage",
   "owner": "Sage kernel",
@@ -212,6 +232,16 @@
   "class": "coverage",
   "owner": "symbolic sums (@sagebrush-matlab)",
   "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
+ },
+ "lib/_sage_expr.py :: _sum_two_sided_rational :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "partial_fraction's refusal of coefficients with other variables: the two-sided sum stays unevaluated, as before; it refuses nothing"
+ },
+ "lib/_sage_expr.py :: _symbolic_sum :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "the evaluation at -oo doesn't model this summand: the limit's own error is raised, as before; it refuses nothing new"
  },
  "lib/_sage_expr.py :: _symbolic_sum :: r = f.limit(**{vn: a}) #0": {
   "class": "none",
