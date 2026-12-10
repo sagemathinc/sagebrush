@@ -3945,3 +3945,29 @@ test("#3523: prop.table() truncates a fractional margin toward zero, as R does",
   }
   assert.deepEqual(rill("prop.table(table(1:2), 1.5)", ROOT), { stdout: "\n1 2 \n1 1 \n", stderr: "", status: 0 });
 });
+
+// (review of #3523) a double margin longer than the table's dims is refused below without the truncated copy
+test("#3523: prop.table() refuses a margin longer than the dims before copying it", () => {
+  const src = `
+import json, sys, tracemalloc
+sys.path.insert(0, "lib")
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.eval import NotSupported
+s = Session(lambda t: None, lambda t: None)
+s.evaluate(parse("t <- table(1:2)")[0])
+s.evaluate(parse("m <- rep(1.5, 200000L)")[0])
+tracemalloc.start()
+try:
+    s.evaluate(parse("prop.table(t, m)")[0])
+    res = "admitted"
+except NotSupported:
+    res = "refused"
+print(json.dumps([res, tracemalloc.get_traced_memory()[1]]))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const [res, peak] = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.equal(res, "refused");
+  assert.ok(peak < 65536, `${peak} bytes allocated before the refusal`);
+});

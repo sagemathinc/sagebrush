@@ -220,8 +220,9 @@ def prop_table(sess, call, args):
         raise NotSupported("prop.table() of a value with attributes other than names")
     else:
         extents = [len(x.data)]
-    if isinstance(margin, RVector) and margin.type == "double":
-        # (R truncates a fractional margin toward zero, as an integer index: 1.5 is 1, R 4.5.3)
+    if is_table(x) and isinstance(margin, RVector) and margin.type == "double" and len(margin.data) <= len(extents):
+        # (R truncates a fractional margin toward zero, as an integer index: 1.5 is 1, R 4.5.3; a margin longer than
+        # the dims is refused below, so it isn't copied)
         margin = RVector("double", [float(int(m)) if m is not None and m == m and not math.isinf(m) else m
                                     for m in margin.data], margin.attrs)
     if margin is MISSING or margin is NULL:
