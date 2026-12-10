@@ -79,8 +79,21 @@ def _real_numeric(base):
 
 # (a RealField(p) determinant is the multiprecision core's, correctly
 # rounded; one the core finds numerically singular is Sage's own arithmetic
-# up to this size, O(n^4), and 0 past it)
-_DET_DF_MAX = 12
+# up to this size, O(n^4) (Sage's at every size: 1.4 s at 24 x 24, 8.5 s at
+# 40 x 40 in the CLI), and past it the exact determinant of the entries,
+# rounded once to the field: the 13 x 13 cycle with corner 2^-100 over
+# RealField(64) is 2^-100 there, as in Sage, where the core's 0 was wrong)
+_DET_DF_MAX = 24
+
+
+def _det_exact_real(a, R):
+    """The determinant of the square rows a over RealField(p): that of their
+    exact values (each entry a dyadic rational), rounded once to R.  Sage's
+    division-free arithmetic gives the same where it is accurate; where it
+    is not (a large singular matrix), this is the exact value
+    (sage-tests/test_numeric_lu_solve.deviations.md)."""
+    sa = _sa()
+    return R(sa.matrix(sa.QQ, [[x.exact_rational() for x in r] for r in a]).det())
 
 
 def _det_sage_real(a, R):
@@ -2545,11 +2558,14 @@ class FFMatrix:
             raise ValueError("self must be a square matrix")
         d = _mp(self, "det") if _mp_solve_field(self._base) else None
         if d is not None:
-            if not d and _real_numeric(self._base) and self.nrows() <= _DET_DF_MAX:
+            if not d and _real_numeric(self._base):
                 # (numerically singular to the core: Sage's own arithmetic,
                 # which calls [[41, 41], [41, 41]] over RealField(64) 0 and
-                # [[2^-110, 1], [2^-80, 2^-80]] -2^-80)
-                return _det_sage_real(self._rows, self._base)
+                # [[2^-110, 1], [2^-80, 2^-80]] -2^-80; past _DET_DF_MAX the
+                # exact determinant, never the core's tolerance 0)
+                if self.nrows() <= _DET_DF_MAX:
+                    return _det_sage_real(self._rows, self._base)
+                return _det_exact_real(self._rows, self._base)
             return d
         if isinstance(self._base, _ff.IntegerModRing_) and not _field(self._base):
             return _ff._elt(self._base, _det_mod(self._rows, self._base._n))

@@ -207,3 +207,24 @@ for K in [RDF, CDF]:
     for M in [matrix(K, [[1, 2]]), matrix(K, [[float('nan')]]), matrix(K, [[float('inf')]]), matrix(K, 0, 0)]:
         show("eigenmatrix_left %s %s" % (K, M.dimensions()), lambda: M.eigenmatrix_left())
         show("eigenmatrix_right %s %s" % (K, M.dimensions()), lambda: M.eigenmatrix_right())
+
+# -- a determinant the multiprecision core calls numerically singular: Sage's division-free arithmetic
+# at every size; Sagebrush's to 24 x 24, then the exact determinant rounded once (the cycle with a tiny
+# corner was 0 past 12 x 12)
+def cycle(K, n, c):
+    A = matrix(K, n, n)
+    for i in range(n - 1):
+        A[i, i + 1] = 1
+    A[n - 1, 0] = c
+    return A
+for kn, K in [("R64", R64), ("RU", RU), ("RD", RD), ("R100", RealField(100))]:
+    for n in [4, 12, 13, 14, 24, 25, 30]:
+        for c in [2^-100, -3 * 2^-90]:
+            A = cycle(K, n, K(c))
+            show("cycle det %s %d %s" % (kn, n, c), lambda: (A.det().exact_rational(), A.is_invertible()))
+for n in [13, 16, 24]:
+    show("range det %d" % n, lambda: matrix(R64, n, n, range(1, n * n + 1)).det())
+show("all-41 RU 7", lambda: (matrix(RU, 7, 7, [41] * 49).det(), matrix(RU, 7, 7, [41] * 49).is_invertible()))
+# (past 24 x 24 a singular matrix's determinant is its exact 0, where Sage's is rounding noise:
+# test_numeric_lu_solve.deviations.md; this one is 0 in both)
+show("range det 25", lambda: matrix(R64, 25, 25, range(1, 626)).det() == 0)

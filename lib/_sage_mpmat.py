@@ -10,8 +10,9 @@ rounding.  Like Sage's, these are floating-point results: they agree with
 Sage's to within a few units in the last place, not bit for bit (Sage's
 algorithm is not mpmath's).  A matrix the core finds numerically singular
 (mpmath's tolerance, relative to the matrix's 1-norm) has the determinant 0
-(_sage_ffmat then takes Sage's own arithmetic to 12 x 12: Sage's exact 0
-for [[41, 41], [41, 41]], its -2^-80 for the graded matrix below); its
+(_sage_ffmat then takes Sage's own arithmetic to 24 x 24: Sage's exact 0
+for [[41, 41], [41, 41]], its -2^-80 for the graded matrix below; the exact
+determinant rounded once past that); its
 inverse and solve_right are None here: Sage calls a matrix
 singular only on an exact zero pivot, so the field's own elimination (Sage's
 scaled partial pivoting) decides (RealField(64)'s [[2^-110, 1], [2^-80,
