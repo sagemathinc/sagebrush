@@ -600,12 +600,7 @@ class Parser {
           // (in a file too; a cell stops: lib/_magma.py _compile_error)
           const r = this.rejected as { line: number; col: number; msg: string };
           this.out.length = saved.n;
-          const journal = this.bindJournal;
-          for (let k = journal.length - 1; k >= 0; k--) {
-            const [name, prev] = journal[k];
-            if (prev === undefined) this.bindings[0].delete(name);
-            else this.bindings[0].set(name, prev);
-          }
+          this.undoStatement();
           this.emit(`_m._compile_error(${r.line}, ${r.col}, ${JSON.stringify(r.msg)})`);
         } else if (this.topWitnesses.length) {
           const names = [...new Set(this.topWitnesses)].map((n) => JSON.stringify(n)).join(", ");
@@ -633,6 +628,8 @@ class Parser {
         this.out.length = saved.n;
         this.ind = saved.ind;
         this.fns.length = saved.fns;
+        // (nor does the dropped statement bind anything)
+        this.undoStatement();
         // (Magma's own words for a lexical or depth error keep their place, even at the end of the input)
         const atEnd = !e.verbatim && this.peek().t === "eof" && e.line === this.peek().line && e.col === this.peek().col;
         this.emit(`_m._syntax_error(${atEnd ? 0 : e.line}, ${e.col}, ${JSON.stringify(e.message)}${u || e.verbatim ? ", True" : ""})`);
@@ -660,23 +657,37 @@ class Parser {
   // optional parameter's absence, says nothing here.
   private bindings: MagmaBindings[] = [new Map()];
 
-  /** The top-level bindings start as an earlier input's left them (a session's prompts and cells are each
-   * translated on their own, #3496); the caller's map is not changed here (magmaToPython). */
-  seedBindings(b: MagmaBindings) {
-    this.bindings[0] = new Map(b);
+  /** The top-level bindings are a session's, as its earlier inputs left them (each prompt or cell is translated on
+   * its own, #3496): changed in place, each name's value before this input kept in topPrev (magmaToPython). */
+  useBindings(b: MagmaBindings) {
+    this.bindings[0] = b;
   }
-  get topBindings(): MagmaBindings {
-    return this.bindings[0];
+
+  // (each top-level name this input binds or deletes, with its binding before the input: what a session checks
+  // after the input ran, and what is put back if the input doesn't translate)
+  readonly topPrev = new Map<string, "var" | "fn" | undefined>();
+
+  private setTop(name: string, kind: "var" | "fn" | undefined) {
+    if (!this.topPrev.has(name)) this.topPrev.set(name, this.bindings[0].get(name));
+    if (kind === undefined) this.bindings[0].delete(name);
+    else this.bindings[0].set(name, kind);
   }
 
   // (the top-level bindings the current statement has set, with their earlier values: program() undoes them if
-  // Magma rejects the statement)
+  // Magma rejects the statement or a session drops it for bad syntax)
   private bindJournal: [string, "var" | "fn" | undefined][] = [];
 
   private bind(name: string, kind: "var" | "fn") {
-    const scope = this.bindings[this.bindings.length - 1];
-    if (this.bindings.length === 1) this.bindJournal.push([name, scope.get(name)]);
-    scope.set(name, kind);
+    if (this.bindings.length === 1) {
+      this.bindJournal.push([name, this.bindings[0].get(name)]);
+      this.setTop(name, kind);
+    } else this.bindings[this.bindings.length - 1].set(name, kind);
+  }
+
+  private undoStatement() {
+    const journal = this.bindJournal;
+    for (let k = journal.length - 1; k >= 0; k--) this.setTop(journal[k][0], journal[k][1]);
+    this.bindJournal = [];
   }
 
   private boundVar(name: string): boolean {
@@ -976,6 +987,8 @@ class Parser {
           else {
             // in a function the name is its local, for the whole function
             if (this.capturing) this.uses.push({ name: target.py, bound: false, kind: "d", tok: target.tok });
+            // (at the top level, a session forgets the name once it is gone: magma-session.ts)
+            else if (this.bindings.length === 1 && !this.topPrev.has(target.py)) this.topPrev.set(target.py, this.bindings[0].get(target.py));
             this.emit(`del ${target.py}`);
           }
           return;
@@ -2548,18 +2561,34 @@ export type Recover = "file" | "session";
 /** What each top-level name is bound to ("var" or "fn"): which calls through it are located (Parser.bindings). */
 export type MagmaBindings = Map<string, "var" | "fn">;
 
-/** Magma source -> Python source (for lib/_magma.py).  `bindings`: a session's top-level bindings, from its earlier
- * inputs: the translation starts from them, and they are updated with this input's once it translates (a call
- * through a variable an earlier prompt assigned is located at its "(" as in one translation, #3496). */
-export function magmaToPython(src: string, filename = "<magma>", opts: { recover?: Recover; bindings?: MagmaBindings } = {}): string {
+/** A session's inputs (prompts, cells, files run one after another in one namespace), each translated on its own:
+ * what the earlier ones bound at the top level, so that a call through a variable an earlier input assigned is
+ * located at its "(" as in one translation (#3496). */
+export class MagmaSession {
+  readonly bindings: MagmaBindings = new Map();
+  /** the top-level names the last input binds or deletes, checked against what it did once it ran
+   * (src/magma-session.ts magmaSessionRan: a statement that didn't run binds nothing) */
+  touched: string[] = [];
+}
+
+/** Magma source -> Python source (for lib/_magma.py).  `session`: the translation starts from its bindings and
+ * leaves this input's in it once it translates; an input that doesn't translate leaves it as it was. */
+export function magmaToPython(src: string, filename = "<magma>", opts: { recover?: Recover; session?: MagmaSession } = {}): string {
   const p = new Parser(lex(src), filename, src, opts.recover ?? null);
-  if (opts.bindings) p.seedBindings(opts.bindings);
-  const py = p.program();
-  if (opts.bindings) {
-    opts.bindings.clear();
-    for (const [k, v] of p.topBindings) opts.bindings.set(k, v);
+  const s = opts.session;
+  if (!s) return p.program();
+  p.useBindings(s.bindings);
+  try {
+    const py = p.program();
+    s.touched = [...p.topPrev.keys()];
+    return py;
+  } catch (e) {
+    for (const [name, prev] of p.topPrev) {
+      if (prev === undefined) s.bindings.delete(name);
+      else s.bindings.set(name, prev);
+    }
+    throw e;
   }
-  return py;
 }
 
 /**
