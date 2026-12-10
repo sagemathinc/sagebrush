@@ -934,9 +934,28 @@ def _calendar_seq(a, b, months, n):
         return _date(dbl([float(at(i)) for i in indices]))
 
 
+# (the clock Sys.Date() reads, seconds since the epoch: the host's, time.time, unless a test sets a fixed one here, so
+# no test reads the real clock)
+CLOCK = None
+
+
 def clock(sess, call, args):
-    # gate: current date and time refused
-    raise NotSupported(call.fn.name + "() (the current clock is nondeterministic)")
+    """Sys.Date() (the best-80% plan, X1-R and the R plan's C8): R reads the real clock, so its value can't match R's
+    from run to run.  It returns today in the local time zone, a Date, as R does, and writes one note per session to
+    stderr, in the refusal form the R corpus counts, rather than stopping the session as before.  Sys.time() is still
+    refused: it would be a POSIXct, which Rill doesn't format yet (format() and paste() would show its seconds where R
+    shows the time)."""
+    import time
+    if call.fn.name != "Sys.Date":
+        # gate: current time refused
+        raise NotSupported(call.fn.name + "() (a POSIXct, which Rill doesn't format yet)")
+    now = (CLOCK or time.time)()
+    if not getattr(sess, "clock_noted", False):
+        sess.clock_noted = True
+        sess.write_err("Note: Sys.Date() reads the real clock, so its value changes from run to run: a reproducible "
+                       "clock is not implemented in Sagebrush; the session continues\n")
+    lt = time.localtime(now)
+    return _date(dbl([float((datetime.date(lt.tm_year, lt.tm_mon, lt.tm_mday) - datetime.date(1970, 1, 1)).days)]))
 
 
 ENTRIES = {"as.Date": as_date, "format.Date": format_date, "strftime": format_date,

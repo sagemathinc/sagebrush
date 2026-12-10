@@ -637,13 +637,13 @@
   },
   "rill-tests/dates/test_1.R#date-clock-day": {
    "class": "not-implemented",
-   "reason": "A3 explicitly refuses the nondeterministic current date.",
-   "sha256": "b650a60ef745627e5ad27e1278dc3173114a6a6009bc47620bd801ac87b4550b"
+   "reason": "Sys.Date() reads the real clock: today's Date, as R, with one note per session on stderr (the clock can't match R's from run to run)",
+   "sha256": "7d3afce5315f59ab45ab36c9800dfba3327418e98c878487d0643dff6c58414b"
   },
   "rill-tests/dates/test_1.R#date-clock-time": {
    "class": "not-implemented",
-   "reason": "A3 explicitly refuses the nondeterministic current clock.",
-   "sha256": "1718632543ce0437c7e737847aa4aa43e5b0cee995c37163f0d0779858644d76"
+   "reason": "Sys.time() is refused: the current time would be a POSIXct, which Rill doesn't format yet",
+   "sha256": "ddbb898edd96f4c0004409360aa1b10b0209aa060c34613d829ba9181e491125"
   },
   "rill-tests/dates/test_1.R#date-custom-incomplete": {
    "class": "not-implemented",
