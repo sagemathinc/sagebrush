@@ -32,15 +32,15 @@
 // About 70-100 s, most of it the host's own grant poll (every 60 s); no step waits on time, only on a condition. Linux
 // only (the host is); it fetches the agent's tarball from GitHub unless AGENT_TGZ is set.
 //   pnpm install && pnpm run build && node scripts/build-cli.mjs && bun web/build.ts && scripts/ci-npm-ci.sh web/site
-//   node web/agents/fleet/test-web-path-e2e.mjs        (CHROME=... another browser; AGENT_TGZ=... the agent's tarball)
+//   node web/cloud/fleet/test-web-path-e2e.mjs        (CHROME=... another browser; AGENT_TGZ=... the agent's tarball)
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { createServer as httpsServer } from "node:https";
 import { createRequire } from "node:module";
 import { connect as netConnect } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { connect as tlsConnect, createServer as tlsServer } from "node:tls";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -85,8 +85,16 @@ try {
   if (!BUN) throw new Error("no bun on PATH (the host's terminal runs under bun)");
 
   // ---- the agent: its published tarball, by its pinned SHA-256, unpacked here; `ws` from web/site's install
-  const tgz = process.env.AGENT_TGZ ? readFileSync(process.env.AGENT_TGZ) : await fetch(AGENT_URL).then(async (r) => { if (!r.ok) throw new Error(`${AGENT_URL}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); });
-  const got = createHash("sha256").update(tgz).digest("hex");
+  //  (cached by its SHA-256 under the user's cache folder: a cached copy is used only if its hash is the pin's, and a
+  //   download is cached only once it is checked)
+  const sha = (b) => createHash("sha256").update(b).digest("hex");
+  const cached = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "sagebrush-test", `sagebrush-agent-${AGENT.sha256}.tgz`);
+  let tgz = process.env.AGENT_TGZ ? readFileSync(process.env.AGENT_TGZ) : existsSync(cached) ? readFileSync(cached) : null;
+  if (!process.env.AGENT_TGZ && (!tgz || sha(tgz) !== AGENT.sha256)) {
+    tgz = await fetch(AGENT_URL).then(async (r) => { if (!r.ok) throw new Error(`${AGENT_URL}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); });
+    if (sha(tgz) === AGENT.sha256) { mkdirSync(dirname(cached), { recursive: true }); writeFileSync(`${cached}.part`, tgz); renameSync(`${cached}.part`, cached); }
+  }
+  const got = sha(tgz);
   if (got !== AGENT.sha256) throw new Error(`the agent's tarball isn't sagebrush-agent ${AGENT.version} (sha256 ${got.slice(0, 16)}...)`);
   const agentDir = join(tmp, "agent");
   mkdirSync(agentDir);
@@ -216,10 +224,14 @@ try {
     cleanup.push(() => ws.close());
     return P;
   };
-  const tab = async (url) => { const t = await (await fetch(`http://127.0.0.1:${cdp}/json/new?about:blank`, { method: "PUT" })).json(); const P = await attach(t); if (url) await P.go(url); return P; };
+  // (the test's own tabs, by target id: a popup is a window none of them is, since the keys tab K has the same URL
+  //  as the popup it opens and DevTools lists targets in no promised order)
+  const own = new Set();
+  const tab = async (url) => { const t = await (await fetch(`http://127.0.0.1:${cdp}/json/new?about:blank`, { method: "PUT" })).json(); own.add(t.id); const P = await attach(t); if (url) await P.go(url); return P; };
   const popup = async (prefix) => {
     let t;
-    await until(async () => (t = (await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json()).find((x) => x.type === "page" && x.url.startsWith(prefix))), 20_000, `a window at ${prefix}`);
+    await until(async () => (t = (await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json()).find((x) => x.type === "page" && !own.has(x.id) && x.url.startsWith(prefix))), 20_000, `a window at ${prefix}`);
+    own.add(t.id);
     return attach(t);
   };
 
