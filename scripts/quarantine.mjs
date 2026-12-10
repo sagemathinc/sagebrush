@@ -195,8 +195,9 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     if (args[0] !== "--" || at < 2) usage();
     const command = args.slice(1, at), files = args.slice(at + 1);
     // (the command is the program and its options, every one written --name or --name=value: a positional argument (a
-    // test file, a directory, a glob) would run beside every planned run, outside the plan; the files go after --files)
-    const positional = command.slice(1).filter((a) => !a.startsWith("--"));
+    // test file, a directory, a glob) would run beside every planned run, outside the plan; the files go after --files;
+    // a bare -- is refused too: node reads everything after it, the skips appended below included, as positional)
+    const positional = command.slice(1).filter((a) => !/^--./.test(a));
     if (positional.length) {
       console.error(`::error::quarantine.mjs run: the command takes options only (--name or --name=value); test files go after --files: ${positional.join(" ")}`);
       process.exit(1);
