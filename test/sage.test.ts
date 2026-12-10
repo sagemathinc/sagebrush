@@ -299,3 +299,34 @@ test("matrix(QQ, r, c, f) converts each value strictly before the next call (COR
     "v = V(1)\nv.n = 0\ncalls = []\ndef f(i, j):\n calls.append((int(i), int(j)))\n v.n = int(i + j)\n return v\ntry:\n print(matrix(QQ, 2, 2, f).list())\nexcept TypeError as e:\n print('TypeError', e, calls)\n";
   assert.equal(cli("--sage", "-c", src), "TypeError not rational yet [(0, 0)]\n");
 });
+
+test("block_matrix: ragged block rows without subdivisions, refused with them; blocks of unequal heights refused (#5115)", () => {
+  // (both raised IndexError; values and the first refusal as Sage 10.10's:
+  // without subdivisions each block row is built by itself, a scalar as a
+  // square block of the row's height, and the rows must have one total width)
+  const src = "A = matrix(ZZ, [[1]]); B = matrix(ZZ, [[2, 3]]); C = matrix(ZZ, 2, 2, [1, 2, 3, 4])\n" +
+    "def show(f):\n try:\n  m = f(); print(m.dimensions(), m.list(), m.subdivisions())\n except ValueError as e:\n  print('ValueError', e)\n" +
+    "show(lambda: block_matrix([[B], [A, A]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[B], [A, 5]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, 7], [A, A, B]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[A, 0], [A]], subdivide=True))\n" +
+    "show(lambda: block_matrix([[A, 0], [A]]))\n" +
+    "show(lambda: block_matrix([[B], [A, A, A]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[B], [A, 0], [0]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, B]]))\n" +
+    "show(lambda: block_matrix([[B, C]], subdivide=False))\n" +
+    "show(lambda: block_matrix([[C, B], [A, A]], subdivide=False))\n";
+  assert.equal(cli("--sage", "-c", src), [
+    "(2, 2) [2, 3, 1, 1] ([], [])",
+    "(2, 2) [2, 3, 1, 5] ([], [])",
+    "(3, 4) [1, 2, 7, 0, 3, 4, 0, 7, 1, 1, 2, 3] ([], [])",
+    "ValueError list of rows is not valid (rows are wrong types or lengths)",
+    "ValueError list of rows is not valid (rows are wrong types or lengths)",
+    "ValueError the rows of a matrix must have the same length",
+    "ValueError insufficient information to determine dimensions",
+    "ValueError incompatible submatrix heights",
+    "ValueError incompatible submatrix heights",
+    "ValueError incompatible submatrix heights",
+    "",
+  ].join("\n"));
+});

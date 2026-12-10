@@ -4240,20 +4240,37 @@ def block_matrix(*args, **kwds):
             grid = [L[i * k:(i + 1) * k] for i in range(k)]
     is_m = lambda b: isinstance(b, Matrix)
     heights = [next((b.nrows() for b in r if is_m(b)), None) for r in grid]
-    widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
-    for i, h in enumerate(heights):
-        if h is None:
-            heights[i] = widths[i] if i < len(widths) and widths[i] is not None else 1
-    for j, w in enumerate(widths):
-        if w is None:
-            widths[j] = heights[j] if j < len(heights) else 1
+    if any(len(r) != len(grid[0]) for r in grid):
+        # Rows of different numbers of blocks have no common columns to
+        # subdivide.  Without subdivisions (as Sage) each block row is built
+        # by itself: its height from its matrices, a scalar a square block of
+        # that height, and every row of the same total width.
+        if subdivide:
+            raise ValueError("list of rows is not valid (rows are wrong types or lengths)")
+        if None in heights:
+            raise ValueError("insufficient information to determine dimensions")
+        row_widths = [[b.ncols() if is_m(b) else heights[i] for b in r] for i, r in enumerate(grid)]
+        if any(sum(w) != sum(row_widths[0]) for w in row_widths):
+            raise ValueError("the rows of a matrix must have the same length")
+        widths = row_widths[0]
+    else:
+        row_widths = None
+        widths = [next((r[j].ncols() for r in grid if is_m(r[j])), None) for j in range(len(grid[0]))]
+        for i, h in enumerate(heights):
+            if h is None:
+                heights[i] = widths[i] if i < len(widths) and widths[i] is not None else 1
+        for j, w in enumerate(widths):
+            if w is None:
+                widths[j] = heights[j] if j < len(heights) else 1
+    if any(is_m(b) and b.nrows() != heights[i] for i, r in enumerate(grid) for b in r):
+        raise ValueError("incompatible submatrix heights")
     _shape(sum(heights), sum(widths))
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
     rows = []
     for i, r in enumerate(grid):
-        bs = [_block(b, heights[i], widths[j], base) for j, b in enumerate(r)]
+        bs = [_block(b, heights[i], (row_widths[i] if row_widths else widths)[j], base) for j, b in enumerate(r)]
         for t in range(heights[i]):
             rows.append([x for b in bs for x in b._rows[t]])
     m = Matrix(base, rows, sum(widths))
