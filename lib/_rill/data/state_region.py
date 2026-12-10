@@ -1,0 +1,3 @@
+"""R 4.5.3's state.region, recorded by scripts/rill-datasets.py (its source: lib/_rill/DATASETS.md)."""
+
+VALUE = ("integer", (2,4,4,2,4,4,1,2,2,2,4,4,3,3,3,3,2,2,1,2,1,3,3,2,3,4,3,4,1,1,4,1,2,3,3,2,4,1,1,2,3,2,2,4,1,2,4,2,3,4,), (("levels", ("character", ("Northeast","South","North Central","West",), ())),("class", ("character", ("factor",), ())),))

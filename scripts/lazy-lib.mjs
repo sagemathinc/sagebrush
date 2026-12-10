@@ -19,6 +19,7 @@ export function isLazyLib(p) {
 export const LAZY_FAMILIES = {
   "rill-more": ["_rill/datasets.py", "_rill/graphics.py", "_rill/kernels.py", "_rill/packed.py"],
   "rill-dplyr": ["_rill/dplyr/", "_rill/tibble.py"],
+  "rill-data": ["_rill/data/"],
   rill: ["_rill/"],
   sprig: ["_sprig/"],
 };
