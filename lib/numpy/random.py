@@ -19,12 +19,21 @@ __all__ = ["seed", "rand", "randn", "random", "random_sample", "ranf", "sample",
            "choice", "shuffle", "permutation", "RandomState", "Generator", "default_rng", "get_state", "set_state"]
 
 
+_INTP_MAX = 2**63 - 1
+
+
 def _dim(d):
     # (one dimension of a shape, as NumPy reads it: through __index__, so a NumPy integer is an int; a bool or a
-    # float is refused)
+    # float is refused; then past intp refused)
     if isinstance(d, (bool, _np.bool_)):
         raise TypeError("an integer is required")
-    return _nonneg_dim(_operator.index(d))
+    return _intp_dim(_operator.index(d))
+
+
+def _intp_dim(n):
+    if n > _INTP_MAX or n < -_INTP_MAX - 1:
+        raise ValueError("Maximum allowed dimension exceeded")
+    return n
 
 
 def _nonneg_dim(n):
@@ -33,11 +42,29 @@ def _nonneg_dim(n):
     return n
 
 
+def _dims(ds):
+    # (more than 64 dimensions refused first; then every dimension read and range-checked, in order, before any is
+    # refused as negative, as NumPy's shape conversion: (-1, 2**63) is past intp, not negative)
+    if len(ds) > 64:
+        raise ValueError("maximum supported dimension for an ndarray is currently 64, found %d" % len(ds))
+    dims = [_dim(d) for d in ds]
+    for n in dims:
+        _nonneg_dim(n)
+    return dims
+
+
 def _size(size):
     if size is None:
         return None
     if isinstance(size, (tuple, list)):
-        return [_dim(d) for d in size]
+        return _dims(size)
+    # (a 1-d array is a sequence of its elements, each a NumPy scalar of its dtype, as NumPy reads it)
+    if isinstance(size, _np.ndarray) and size.ndim > 0:
+        if size.ndim > 1:
+            raise TypeError("only integer scalar arrays can be converted to a scalar index")
+        if size.dtype.kind in "fc":
+            raise TypeError("'numpy.%s' object cannot be interpreted as an integer" % size.dtype.name)
+        return _dims(list(size))
     # (__index__ read once, as NumPy reads it)
     if not isinstance(size, (bool, _np.bool_)):
         try:
@@ -45,12 +72,47 @@ def _size(size):
         except TypeError:
             n = None
         if n is not None:
-            return [_nonneg_dim(n)]
+            return [_nonneg_dim(_intp_dim(n))]
     raise TypeError(f"expected a sequence of integers or a single integer, got '{size}'")
 
 
+_NUMBER = (int, float, _np.number, _np.bool_)
+
+
+def _no_draws(size):
+    """Whether size has no elements, as NumPy's integer draws ask first: by the product of its entries, so an entry
+    that only has __index__ is refused there ('*' unsupported); a size with no elements is then read as a shape, its
+    errors before the bounds', and any other size only after the bounds are checked."""
+    if size is None:
+        return False
+    if isinstance(size, (tuple, list)):
+        if all(isinstance(d, _NUMBER) for d in size):
+            return any(d == 0 for d in size)
+        p = size[0]
+        for d in size[1:]:
+            p = p * d
+        return p == 0
+    if isinstance(size, _np.ndarray):
+        return size.size > 0 and bool((size == 0).any())
+    return isinstance(size, _NUMBER) and size == 0
+
+
+def _int_bounds(low, high, dt, endpoint):
+    # (the bounds checked against the dtype's range, then their order, as NumPy's; the inclusive high returned)
+    low, high = int(low), int(high)
+    lo_b, hi_b = (0, 1) if dt.kind == "b" else (int(_np.iinfo(dt).min), int(_np.iinfo(dt).max))
+    if low < lo_b:
+        raise ValueError("low is out of bounds for %s" % dt.name)
+    if high > (hi_b if endpoint else hi_b + 1):
+        raise ValueError("high is out of bounds for %s" % dt.name)
+    hi = high if endpoint else high - 1
+    if hi < low:
+        raise ValueError("low >= high" if not endpoint else "low > high")
+    return low, hi
+
+
 def _sz(*args):
-    return [_dim(d) for d in args] if args else None
+    return _dims(args) if args else None
 
 
 def _scalar_or(x):
@@ -176,6 +238,9 @@ class RandomState:
         return _np.asarray(loc) + _np.asarray(scale) * z if _size(size) is not None or not isinstance(z, float) else float(loc + scale * z)
 
     def uniform(self, low=0.0, high=1.0, size=None):
+        # (the range checked before the size, as NumPy's; RandomState allows high < low)
+        if not _np.all(_np.isfinite(_np.asarray(high, float) - _np.asarray(low, float))):
+            raise OverflowError("Range exceeds valid bounds")
         size = _bsize(size, low, high)
         u = _r.doubles(self._g, _size(size))
         return _np.asarray(low) + (_np.asarray(high) - _np.asarray(low)) * u if size is not None else low + (high - low) * u
@@ -203,16 +268,22 @@ class RandomState:
         return _gamma(self._g, shape, scale, size)
 
     def randint(self, low, high=None, size=None, dtype=int):
-        # (Python ints for the bounds and a non-negative size, the default dtype: the draw at once, as below)
-        if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0:
+        # (Python ints for the bounds and a non-negative intp size, the default dtype: the draw at once, as below)
+        if (dtype is int and type(low) is int and type(high) is int and type(size) is int and -2**63 <= low < high <= 2**63
+                and 0 <= size <= _INTP_MAX):
             return _r.bounded(self._g, low, high - 1, [size], False)
+        dt = _np.dtype(dtype)
+        if dt.kind not in "biu":
+            raise TypeError("Unsupported dtype %r for randint" % dt)
         if high is None:
             low, high = 0, low
-        if high <= low:
-            raise ValueError("low >= high")
-        r = _r.bounded(self._g, int(low), int(high) - 1, _size(size), False)
+        # (a size with no elements read first, any other after the bounds, as NumPy's: _no_draws)
+        if _no_draws(size):
+            return _np.zeros(tuple(_size(size)), dt)
+        low, hi = _int_bounds(low, high, dt, False)
+        r = _r.bounded(self._g, low, hi, _size(size), False)
         if isinstance(r, _np.ndarray):
-            return r if _np.dtype(dtype) == _np.int64 else r.astype(dtype)
+            return r if dt == _np.int64 else r.astype(dt)
         return int(r)
 
     def random_integers(self, low, high=None, size=None):
@@ -253,6 +324,7 @@ class RandomState:
             else:
                 idx = self.randint(0, n, size=shape)
         else:
+            _noreplace_shape(shape, "Negative dimensions are not allowed")
             k = 1 if shape is None else int(_np.prod(_np.asarray(shape)))
             if k > n:
                 raise ValueError("Cannot take a larger sample than population when 'replace=False'")
@@ -319,6 +391,17 @@ random_integers = _global.random_integers
 shuffle = _global.shuffle
 permutation = _global.permutation
 choice = _global.choice
+
+
+def _noreplace_shape(size, negative):
+    # (a draw without replacement's shape checked before its sample is compared with the population, as NumPy's: a
+    # negative dimension refused first, then one past intp)
+    if isinstance(size, (tuple, list)):
+        dims = [_operator.index(d) for d in size]
+        if any(d < 0 for d in dims):
+            raise ValueError(negative)
+        for d in dims:
+            _intp_dim(d)
 
 
 def _osize(size, out):
@@ -478,32 +561,25 @@ class Generator:
             raise TypeError("Unsupported dtype %r for integers" % dt)
         if high is None:
             low, high = 0, low
-        shape = _size(size)
-        if shape is not None and 0 in shape:
-            return _np.zeros(tuple(shape), dt)
-        low, high = int(low), int(high)
-        lo_b, hi_b = (0, 1) if dt.kind == "b" else (int(_np.iinfo(dt).min), int(_np.iinfo(dt).max))
-        if low < lo_b:
-            raise ValueError("low is out of bounds for %s" % dt.name)
-        if high > (hi_b if endpoint else hi_b + 1):
-            raise ValueError("high is out of bounds for %s" % dt.name)
-        hi = high if endpoint else high - 1
-        if hi < low:
-            raise ValueError("low >= high" if not endpoint else "low > high")
-        r = _r.bounded(self._g, low, hi, shape, True)
+        # (a size with no elements read first, any other after the bounds, as NumPy's: _no_draws)
+        if _no_draws(size):
+            return _np.zeros(tuple(_size(size)), dt)
+        low, hi = _int_bounds(low, high, dt, endpoint)
+        r = _r.bounded(self._g, low, hi, _size(size), True)
         if isinstance(r, _np.ndarray):
             return r if dt == _np.int64 else r.astype(dt)
         # (dtype=int or dtype=bool, the Python types, give a Python scalar, as NumPy's)
         return dtype(r) if dtype is int or dtype is bool else dt.type(r)
 
     def uniform(self, low=0.0, high=1.0, size=None):
-        size = _bsize(size, low, high)
+        # (the range checked before the size, as NumPy's)
         scalar = not _np.shape(low) and not _np.shape(high)
         rng = _np.asarray(high, float) - _np.asarray(low, float)
         if not _np.all(_np.isfinite(rng)):
             raise OverflowError("high - low range exceeds valid bounds" if scalar else "Range exceeds valid bounds")
         if _np.any(rng < 0):
             raise ValueError("high - low < 0")
+        size = _bsize(size, low, high)
         u = _r.doubles(self._g, _size(size))
         return _np.asarray(low) + (_np.asarray(high) - _np.asarray(low)) * u if size is not None else low + (high - low) * u
 
@@ -763,6 +839,7 @@ class Generator:
             else:
                 idx = self.integers(0, n, size=size)
         else:
+            _noreplace_shape(size, "negative dimensions are not allowed")
             k = 1 if size is None else int(_np.prod(_np.asarray(size)))
             if k > n:
                 raise ValueError("Cannot take a larger sample than population when replace is False")
