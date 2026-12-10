@@ -512,6 +512,53 @@ function session(opts = {}) {
   const mv = await soon(h.req("rename", { from: "/course/hw1/b.txt", to: "/course/hw1/c.txt" }));
   ok(held === 2 && rm === true && mv === true && dec(h.fs.get("/course/hw1/c.txt")) === "payload", `two other uploads held: a removal and a rename of a file just written go on (${rm}, ${mv})`);
 }
+// A file edited again while its idle push waits for a slot: nothing is uploaded until pushMs after the latest edit, and
+// then that edit only, once (not the replaced content as soon as a slot frees)
+{
+  const q = session({ pushMs: 100 });
+  q.fs.addFolder("/course/hw1");
+  const create = q.fs.create.bind(q.fs), cas = q.fs.writeIfUnchanged.bind(q.fs);
+  const releases = [], log = [];
+  let edited = 0;
+  q.fs.create = (p, b) => {
+    if (/\/u\d\.txt$/.test(p)) return new Promise((res) => releases.push(() => res(create(p, b))));
+    log.push([Date.now() - edited, "create", dec(b)]);
+    return create(p, b);
+  };
+  q.fs.writeIfUnchanged = (p, b, base) => { log.push([Date.now() - edited, "writeIfUnchanged", dec(b)]); return cas(p, b, base); };
+  await q.writeAll("/course/hw1/u1.txt", "1");
+  await q.writeAll("/course/hw1/u2.txt", "2");
+  for (let i = 0; i < 100 && releases.length < 2; i++) await new Promise((res) => setTimeout(res, 5));
+  await q.writeAll("/course/hw1/c.txt", "v1");
+  await new Promise((res) => setTimeout(res, 150));
+  await q.writeAll("/course/hw1/c.txt", "v2");
+  edited = Date.now();
+  releases.shift()();
+  await new Promise((res) => setTimeout(res, 50));
+  ok(releases.length === 1 && !log.length, `the idle push of a file edited again while it waited for a slot: nothing uploaded 50 ms after the edit, a slot free (${JSON.stringify(log)})`);
+  await new Promise((res) => setTimeout(res, 150));
+  ok(log.length === 1 && log[0][1] === "create" && log[0][2] === "v2" && log[0][0] >= 95 && dec(q.fs.get("/course/hw1/c.txt")) === "v2" && q.port.pendingCount() === 1,
+    `…then one upload, of the latest edit, ${log[0]?.[0]} ms after it (${JSON.stringify(log)})`);
+  releases.shift()();
+  ok((await q.port.settle()) === null && q.port.pendingCount() === 0 && log.length === 1 && !q.failed.length, "…and a settle after it: nothing pending, nothing uploaded again");
+  // (the same for an edit while its push is paused (RATE_LIMITED): its retry doesn't send the edit made meanwhile)
+  const r = session({ pushMs: 100 });
+  r.fs.addFolder("/course/hw1");
+  const create2 = r.fs.create.bind(r.fs), sent = [];
+  let paused = 1, edited2 = 0;
+  r.fs.create = (p, b) => {
+    if (paused-- > 0) return Promise.reject({ code: "RATE_LIMITED", retryMs: 60 });
+    sent.push([Date.now() - edited2, dec(b)]);
+    return create2(p, b);
+  };
+  await r.writeAll("/course/hw1/d.txt", "v1");
+  await new Promise((res) => setTimeout(res, 120));
+  await r.writeAll("/course/hw1/d.txt", "v2");
+  edited2 = Date.now();
+  await new Promise((res) => setTimeout(res, 300));
+  ok(sent.length === 1 && sent[0][1] === "v2" && sent[0][0] >= 95 && dec(r.fs.get("/course/hw1/d.txt")) === "v2" && r.port.pendingCount() === 0,
+    `an edit while the file's push was paused: one upload, of the edit, ${sent[0]?.[0]} ms after it (not at the paused push's retry) (${JSON.stringify(sent)})`);
+}
 // A pause longer than the wait: the write stays pending (readable) and is saved once the pause ends; a removal meanwhile
 // is refused (EBUSY), nothing lost
 {

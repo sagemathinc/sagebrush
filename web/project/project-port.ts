@@ -308,18 +308,26 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
 
   // One pending write pushed (one at a time, in order): the content as it is when its push starts, by compare-and-swap
   // or exclusive create.  Later writes to the same file stay pending, on the pushed SHA-256.
-  function push(pp: string): Promise<string | null> {
+  // (`idle`: the idle timer's push of that write: none once a later write replaced it, while it waited for its turn, a
+  // slot or a pause: the later write's own timer pushes it, pushMs after it, not as soon as a slot frees)
+  function push(pp: string, idle?: Pending): Promise<string | null> {
     const run = (pushing.get(pp) ?? Promise.resolve()).then(async (): Promise<string | null> => {
       // (the service asking for a pause (RATE_LIMITED): the same push again after it, the write kept pending meanwhile;
       // the first pause said, so the page can say the file is still being saved)
       let told = false;
       for (;;) {
         const w = pending.get(pp);
-        if (!w) return null;
+        if (!w || (idle && w !== idle)) return null;
         if (w.timer) clearTimeout(w.timer);
         w.timer = null;
         let err: unknown;
         const slotted = await takeSlot(pp);
+        // (written again while this waited for a slot: an idle push leaves it to the new write's timer; a settle's or a
+        // barrier's pushes the latest)
+        if (pending.get(pp) !== w) {
+          if (slotted) giveSlot();
+          continue;
+        }
         try {
           return await pushOnce(pp, w);
         } catch (e) {
@@ -477,7 +485,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       const rev = revOf(pp, `local:${++localN}`);
       if (w?.timer) clearTimeout(w.timer);
       const next: Pending = { p, bytes: b, base: baseSha, rev, timer: null };
-      next.timer = setTimeout(() => void push(pp), pushMs);
+      next.timer = setTimeout(() => void push(pp, next), pushMs);
       pending.set(pp, next);
       o.pending?.(pending.size);
       if (!w) listings.delete(parentOf(pp));
