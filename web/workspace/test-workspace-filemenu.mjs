@@ -34,6 +34,8 @@ ws.onmessage = (ev) => {
   if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
   if (m.method === "Runtime.exceptionThrown") errors.push(m.params.exceptionDetails?.exception?.description ?? JSON.stringify(m.params.exceptionDetails));
   if (m.method === "Page.javascriptDialogOpening") { dialogs.push(m.params); send("Page.handleJavaScriptDialog", { accept: true, ...(m.params.type === "prompt" ? { promptText } : {}) }); }
+  // (the site's account, signed in, as this test answers it while it asks the Fetch domain for /api/share/me)
+  if (m.method === "Fetch.requestPaused") send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(JSON.stringify({ account_id: "ada0ada0-ada0-4ada-8ada-ada0ada0ada0", name: "Ada Lovelace", email: "ada@example.org" })).toString("base64") });
 };
 const send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => { const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 1500)); return r.result?.value; };
@@ -322,6 +324,20 @@ try {
   await ev(STUB_CATALOG);
   await ev(`(() => { document.querySelector("[data-sbb=filemenu] [data-item=examples]").click(); return 1; })()`);
   check(await until(`/The examples aren't available here\./.test(document.querySelector("[data-sbb=say]")?.textContent ?? "")`) && !(await ev(`!!document.querySelector("[data-sbb=exdlg], dialog.sb-examples")`)), "a page with no workspace: File ▸ Examples… says the examples aren't available here, not the gallery (nowhere to copy into)");
+  // (#6304: the board page signed in, Account open, the focus on its Done: Account keeps every key from the page behind
+  //  it, so only the board's listener as the key comes in (capture) prevents the browser's own Open; Ctrl+O and
+  //  Ctrl+Alt+N there: their defaults prevented, nothing opened behind it, Account still open)
+  await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/share/me*", requestStage: "Request" }] });
+  await go(base + "board/?new=python");
+  await until(`!!window.sagebrush?.board?.snapshot()?.doc && !!document.querySelector("[data-sbb=acct] .sbacct-btn")`, 60000);
+  await ev(`(() => { document.querySelector("[data-sbb=acct] .sbacct-btn").click(); [...document.querySelectorAll("[data-sbb=acct] .sbacct-menu button")].find((b) => b.textContent === "Account…").click(); return 1; })()`);
+  const acct = await until(`document.querySelector("dialog.sbacct-dlg[open]")?.contains(document.activeElement) && document.activeElement.textContent === "Done"`, 5000);
+  const acctHref = await ev("location.href");
+  const acctKeys = await ev(`[{ key: "o" }, { key: "n", altKey: true }].map((k) => { const e = new KeyboardEvent("keydown", { ...k, ctrlKey: true, bubbles: true, cancelable: true }); document.activeElement.dispatchEvent(e); return e.defaultPrevented; })`);
+  await sleep(600);
+  check(acct && JSON.stringify(acctKeys) === "[true,true]" && (await ev(`!document.querySelector(".sbfopen") && !!document.querySelector("dialog.sbacct-dlg[open]") && location.href === ${JSON.stringify(acctHref)}`)), "the board page, signed in, Account open, the focus on its Done: Ctrl+O's and Ctrl+Alt+N's own defaults (the browser's Open) prevented, nothing opened behind it: " + JSON.stringify({ acct, acctKeys }));
+  await ev(`(() => { [...document.querySelectorAll("dialog.sbacct-dlg button")].find((b) => b.textContent === "Done").click(); return 1; })()`);
+  await send("Fetch.disable");
 } catch (e) {
   fails.push("threw: " + (e?.stack ?? e));
 } finally {
