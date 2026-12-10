@@ -3531,8 +3531,21 @@ def _ravel_order(a, order):
             return a
     if order == "F":
         return a.transpose()
-    st = a.strides
-    perm = sorted(range(a.ndim), key=lambda i: (-abs(st[i]) if a.shape[i] > 1 else 0, i))
+    # (NumPy's nditer axis order: an insertion sort by decreasing |stride|, where a zero stride or a
+    # length-1 axis is ambiguous and never decides a swap, so broadcast axes keep their C place)
+    st, sh = a.strides, a.shape
+    perm = []
+    for ax in range(a.ndim):
+        pos = len(perm)
+        for j in range(len(perm) - 1, -1, -1):
+            b = perm[j]
+            if st[ax] == 0 or st[b] == 0 or sh[ax] == 1 or sh[b] == 1:
+                continue
+            if abs(st[ax]) > abs(st[b]):
+                pos = j
+            else:
+                break
+        perm.insert(pos, ax)
     return a.transpose(perm)
 
 
