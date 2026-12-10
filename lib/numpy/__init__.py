@@ -653,7 +653,8 @@ def can_cast(from_, to, casting="safe"):
 # ------------------------------------------------------------------ creation
 
 def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, like=None):
-    return _np.array(object, dtype, copy, ndmin)
+    # (a copy laid out for order as NumPy's: K keeps the array's memory order, B1429)
+    return _np.array(object, dtype, copy, ndmin, order)
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
@@ -722,27 +723,34 @@ def asfortranarray(a, dtype=None, *, like=None):
 
 
 def copy(a, order="K", subok=False):
-    return _np.copy(a)
+    return _np.copy(a, order)
 
 
 def _shape(shape):
     return shape if isinstance(shape, (tuple, list)) else (shape,)
 
 
+def _in_order(make, shape, order):
+    # (order='F': the array laid out in Fortran order, as NumPy's, its own data (B1429); else C order)
+    if order == "F" and isinstance(shape, (tuple, list)) and len(shape) > 1:
+        return _np._own(make(tuple(shape)[::-1]).T, True)
+    return make(shape)
+
+
 def zeros(shape, dtype=float, order="C", *, like=None):
-    return _np.zeros(shape, dtype)
+    return _in_order(lambda s: _np.zeros(s, dtype), shape, order)
 
 
 def ones(shape, dtype=None, order="C", *, like=None):
-    return _np.ones(shape, dtype)
+    return _in_order(lambda s: _np.ones(s, dtype), shape, order)
 
 
 def empty(shape, dtype=float, order="C", *, like=None):
-    return _np.empty(shape, dtype)
+    return _in_order(lambda s: _np.empty(s, dtype), shape, order)
 
 
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
-    return _np.full(shape, fill_value, dtype)
+    return _in_order(lambda s: _np.full(s, fill_value, dtype), shape, order)
 
 
 def zeros_like(a, dtype=None, order="K", subok=True, shape=None):
@@ -843,8 +851,10 @@ def diagonal(a, offset=0, axis1=0, axis2=1):
         a = a.transpose([i for i in range(a.ndim) if i != axis1 and i != axis2] + [axis1, axis2])
     r0, c0 = _builtins.max(-offset, 0), _builtins.max(offset, 0)
     n = _builtins.max(_builtins.min(a.shape[-2] - r0, a.shape[-1] - c0), 0)
-    idx = arange(n)
-    return a[..., idx + r0, idx + c0]
+    # (a read-only view, as NumPy's: the diagonal's stride the sum of the two axes', the other axes' kept (B1429))
+    d = _np.diagonal_view(a[..., r0:r0 + n, c0:c0 + n], a.ndim - 2, a.ndim - 1)
+    d.flags.writeable = False
+    return d
 
 
 def tri(N, M=None, k=0, dtype=float):
@@ -1463,6 +1473,16 @@ class ufunc:
             if first:
                 # (out's shape is checked before the missing identity, as NumPy's)
                 _no_identity(asarray(a), axis, where, self.__name__)
+            # (a float sum of a real operand into a float32 or float64 out: NumPy's reduction iterator with out taking
+            # part (its layout, its dtype cast and rounded after each 8192-element buffer, an overlapping out
+            # replaced by a temporary), B1429)
+            if (self._op == "add" and isinstance(out, ndarray) and out.dtype in (float32, float64)
+                    and asarray(a).dtype.kind in "biuf"):
+                L = None if dtype is None else _dtype_of(dtype)
+                if L in (float32, float64):
+                    m = None if where is True else _where_mask(asarray(a), where, axis)
+                    start = None if initial is None or initial is _NoValue else _pack(initial, L)
+                    return _np.sum_out(asarray(a), axis, keepdims, L, out, m, first, start)
             if _np.same_data(a, out):
                 a = a.copy()  # (an operand out overlaps read before out is written, as NumPy's, B74)
             if dtype is None:
@@ -1543,7 +1563,10 @@ class ufunc:
             # whole-array cast first)
             # (or a float one from initial: through NumPy's buffer, 8192 elements at a time, B74)
             congruent = congruent or self._op == "add" and (a.dtype.kind in "biuf" and dt.kind == "c" and (initial is None or masked)
-                                                             or initial is not None and a.dtype.kind in "fc" and dt.kind in "fc")
+                                                             or initial is not None and a.dtype.kind in "fc" and dt.kind in "fc"
+                                                             # (a real sum in float32 or float64: converted as read, in
+                                                             # the operand's own order, NumPy's buffer, B1429)
+                                                             or a.dtype.kind in "biuf" and dt in (float32, float64))
             if a.dtype != dt and not congruent:
                 # (accumulated in dtype, as NumPy's: the conversion is the reduction's, and its warning says so)
                 old = _np._cast_label("reduce")
@@ -2220,6 +2243,15 @@ def _refuse_list_axis(axis):
         raise TypeError("'%s' object cannot be interpreted as an integer" % type(axis).__name__)
 
 
+def _c_int_axis(x):
+    # (a reduction's axis as NumPy's C reads it: a C long, then a C int, each in its words (B1429))
+    if not -2 ** 63 <= x < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C long")
+    if not -2 ** 31 <= x < 2 ** 31:
+        raise ValueError("integer won't fit into a C int")
+    return x
+
+
 def _reduce_axes(a, axis):
     # (a C reduction's axes, read as NumPy's reductions read them: a list refused, and each axis in turn, alone or in a
     # tuple, a bool refused, then an index (a float in Python's words) in bounds; then none repeated; a 0-d operand
@@ -2233,7 +2265,7 @@ def _reduce_axes(a, axis):
     for x in (axis,) if one else axis:
         if isinstance(x, (_builtins.bool, bool_)):
             raise TypeError("an integer is required")
-        x = index(x)
+        x = _c_int_axis(index(x))
         if one and a.ndim == 0 and x in (0, -1):
             return ()
         if not -a.ndim <= x < a.ndim:
@@ -5391,7 +5423,7 @@ def nextafter(x1, x2, out=None, **kw):
 # ------------------------------------------------------------------ ndarray methods with keyword arguments
 
 def _m_astype(self, dtype, order="K", casting="unsafe", subok=True, copy=True):
-    return _np.astype(self, dtype)
+    return _np.astype(self, dtype, order)
 
 
 def _m_sort(self, axis=-1, kind=None, order=None, *, stable=None):
