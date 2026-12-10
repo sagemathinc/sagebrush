@@ -1024,7 +1024,9 @@ def _rhs_thunk(func, args, n, tfirst):
         # The common small-RHS list and scalar cases need no temporary
         # ndarray. Convert each original result after checking its container;
         # the general path retains shape and safe-scalar error behavior.
-        if type(r) is list and len(r) == n:
+        # A list holding an ndarray goes there too: float() accepts a
+        # one-value array, but asarray makes the list one more dimension.
+        if type(r) is list and len(r) == n and not any(isinstance(v, np.ndarray) for v in r):
             try:
                 values = [float(v) for v in r]
             except (TypeError, ValueError):

@@ -327,3 +327,34 @@ except ValueError as e:
     "",
   ].join("\n"));
 });
+
+test("odeint and solve_ivp: a list of one-value arrays is a 2-D derivative, refused as the array itself is (#5010)", () => {
+  const out = py(`
+import numpy as np
+from scipy.integrate import odeint, solve_ivp
+for r in ([np.array([1.])], [np.array([1.]), np.array([2.])], [np.array([[1.]])],
+          [np.array(1.)], [np.float64(1.)], [1], [np.array(1.), 2.]):
+    try:
+        print(odeint(lambda y, t: r, [0.] * len(r), [0., 1.]).tolist())
+    except RuntimeError as e:
+        print("RuntimeError", e)
+for r, y0 in (([np.array([1.])], [0.]), ([np.array([1j])], [0j]), ([np.array(1.), np.array(2.)], [0., 0.])):
+    try:
+        print(solve_ivp(lambda t, y: r, (0., 1.), y0).y[:, -1].round(12).tolist())
+    except ValueError as e:
+        print("ValueError", e)
+`);
+  assert.equal(out, [
+    "RuntimeError The array returned by func must be one-dimensional, but got ndim=2.",
+    "RuntimeError The array returned by func must be one-dimensional, but got ndim=2.",
+    "RuntimeError The array returned by func must be one-dimensional, but got ndim=3.",
+    "[[0.0], [1.0]]",
+    "[[0.0], [1.0]]",
+    "[[0.0], [1.0]]",
+    "[[0.0, 0.0], [1.0, 2.0]]",
+    "ValueError solve_ivp: the function returned an array of shape (1, 1); it must have the shape of y0, (1,)",
+    "ValueError solve_ivp: the function returned an array of shape (1, 1); it must have the shape of y0, (1,)",
+    "[1.0, 2.0]",
+    "",
+  ].join("\n"));
+});

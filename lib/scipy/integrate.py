@@ -394,7 +394,9 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
         if who == "odeint" and isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
             # (odeint casts a zero-dimensional array safely, as SciPy: a complex or object one is refused)
             raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
-        if not vectorized and type(r) is list and len(r) == n:
+        # (a list holding an ndarray takes asarray's shape below: conv takes a one-value array, which asarray makes one
+        # more dimension)
+        if not vectorized and type(r) is list and len(r) == n and not any(isinstance(v, np.ndarray) for v in r):
             try:
                 return [conv(v) for v in r]
             except TypeError:
