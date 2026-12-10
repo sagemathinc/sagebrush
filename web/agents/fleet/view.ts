@@ -23,7 +23,7 @@ export const HEALTH_REASONS = ["audit_full", "audit_timeout", "audit_unavailable
 export const RUN_STATES = ["provisioned", "running", "paused", "stopped", "revoked", "deleted"] as const;
 export const FENCES = ["all", "agent", "expiry", "backup", "lease", "restore", "transferred"] as const;
 export const LEASES = ["live", "none"] as const;
-export const RESTORE_STATES = ["staging", "staged", "filling", "published", "validated", "not_fitting", "failed"] as const;
+export const RESTORE_STATES = ["staging", "staged", "filling", "published", "files_validated", "validated", "not_fitting", "failed", "abandoned"] as const;
 
 export type Health = (typeof HEALTH)[number];
 export type Run = (typeof RUN_STATES)[number];
@@ -51,10 +51,12 @@ export const TEXT = {
   restore: {
     restoring: "restoring",
     checking: "restored, checking",
+    filesChecked: "restored, files checked, checking the rest",
     waiting: "restored, waiting to resume",
     resumed: "restored and resumed",
     notFitting: "doesn't fit: needs more space",
     failed: "restore failed",
+    abandoned: "restore abandoned",
   },
   grant: {
     none: "no grant yet",
@@ -170,12 +172,14 @@ export function restoreWords(restore: Known<Restore> | null, run: Known<Run>, fe
     case null: return null;
     case "staging": case "staged": case "filling": return TEXT.restore.restoring;
     case "published": return TEXT.restore.checking;
+    case "files_validated": return TEXT.restore.filesChecked;
     case "validated":
       if (fences.includes("restore")) return TEXT.restore.waiting;
       if (run === "unknown" || fences.includes("unknown")) return TEXT.unknown;
       return run === "running" ? TEXT.restore.resumed : TEXT.restore.waiting;
     case "not_fitting": return TEXT.restore.notFitting;
     case "failed": return TEXT.restore.failed;
+    case "abandoned": return TEXT.restore.abandoned;
     default: return TEXT.unknown;
   }
 }
