@@ -473,8 +473,9 @@ function occurrences(tree: any, name: string, lines: string[]): Occurrence[] {
             e = -1;
             for (; ln <= (n.end_lineno ?? n.lineno); ln++, from = 0) {
               text = lines[ln - 1] ?? "";
-              // (before `**`: commas too; after it, only blanks)
-              const m = new RegExp(`^(${stars ? "\\s*()" : "[\\s,]*(\\*\\*\\s*)?"})(?:(${name})(?![\\p{L}\\p{N}\\p{Mn}\\p{Mc}\\p{Pc}_\u02b9])|(?:#.*|\\\\)?$)`, "u").exec(byteSlice(text, from));
+              // (before `**`: commas and the `)` closing a parenthesized value too; after it, only blanks; a
+              // comment runs to the `\n`, over a `\r` (CRLF) or U+2028/9 in it, and a `\` may end a CRLF line)
+              const m = new RegExp(`^(${stars ? "\\s*()" : "[\\s,)]*(\\*\\*\\s*)?"})(?:(${name})(?![\\p{L}\\p{N}\\p{Mn}\\p{Mc}\\p{Pc}_\u02b9])|(?:#[^\\n]*|\\\\\\r?)?$)`, "u").exec(byteSlice(text, from));
               if (!m) break;
               if (m[3] !== undefined) {
                 if (stars || m[2] !== undefined) e = from + bytesLen(m[1]) + bytesLen(name);

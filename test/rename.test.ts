@@ -387,6 +387,13 @@ test("page-order scoping follows CPython's bindings, or refuses (audit B1303)", 
   assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {"k": [x2, *_],\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {"k": [x2, *_],\n        **x${P}2}: pass`);
   assert.deepEqual(r('x=2\nmatch {"a":3}:\n    case {\n        **\n        x\n    }: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a":3}:\n    case {\n        **\n        x${P}2\n    }: pass`);
   assert.deepEqual(r('é=2\nmatch {"a":3}:\n    case {"é": 1,\n      **é}: pass', "print(é)", "python", "é")?.c1, `é${P}2=2\nmatch {"a":3}:\n    case {"é": 1,\n      **é${P}2}: pass`);
+  // (a `)` closing a parenthesized value before the capture; CRLF line ends, with a comment or a `\` before or
+  // after `**`; U+2028/9 inside a comment: still renamed, as on one line before)
+  assert.deepEqual(r('x=2\nmatch {"a": 1, "b": 3}:\n    case {"a": (1), **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a": 1, "b": 3}:\n    case {"a": (1), **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a": 1, "b": 3}:\n    case {"a": ((1 | 2)),\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a": 1, "b": 3}:\n    case {"a": ((1 | 2)),\n        **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {\r\n        # capture\r\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {\r\n        # capture\r\n        **x${P}2}: pass`);
+  assert.deepEqual(r('x=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {"a": 1, \\\r\n        ** \\\r\n x}: pass', "print(x)")?.c1, `x${P}2=2\r\nmatch {"a": 1, "b": 3}:\r\n    case {"a": 1, \\\r\n        ** \\\r\n x${P}2}: pass`);
+  assert.deepEqual(r('x=2\nmatch {"a": 1, "b": 3}:\n    case {\n        # before\u2028after\u2029\n        **x}: pass', "print(x)")?.c1, `x${P}2=2\nmatch {"a": 1, "b": 3}:\n    case {\n        # before\u2028after\u2029\n        **x${P}2}: pass`);
   // 2: `global x` in a function inside one with its own x: the module's x
   assert.deepEqual(r("x=2", "def f(x):\n    def g():\n        global x\n        return x\n    return g()\nprint(f(x))")?.c2, `def f(x):\n    def g():\n        global x${P}2\n        return x${P}2\n    return g()\nprint(f(x${P}2))`);
   // 3: a class body's own name read before it binds it is the module's, not the enclosing function's
