@@ -21,7 +21,7 @@
 // unpacked; a mismatch, or a failed download, fails this (never skipped). The same for the agent's release tarball.
 // --cache DIR keeps the downloads (default: ~/.cache/sagebrush-node).
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync, copyFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, chmodSync, copyFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -54,16 +54,17 @@ const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 function fetchPinned(cache, file, url, want) {
   const at = join(cache, file);
   if (existsSync(at) && sha256(readFileSync(at)) === want) return at;
-  rmSync(at, { force: true });
-  const part = at + ".part";
-  execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, url], { stdio: "inherit" });
-  const got = sha256(readFileSync(part));
-  if (got !== want) {
+  // (a partial file of this process's own, renamed into place once checked: builds sharing a cache can't remove or
+  //  overwrite each other's, and a reader never sees a half-written file; the agent's tarball the same, fetchAgent)
+  const part = `${at}.${process.pid}.part`;
+  try {
+    execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, url], { stdio: "inherit" });
+    const got = sha256(readFileSync(part));
+    if (got !== want) throw new Error(`${file}: SHA-256 ${got}, not the pinned ${want}`);
+    renameSync(part, at);
+  } finally {
     rmSync(part, { force: true });
-    throw new Error(`${file}: SHA-256 ${got}, not the pinned ${want}`);
   }
-  cpSync(part, at);
-  rmSync(part, { force: true });
   return at;
 }
 
@@ -84,19 +85,7 @@ function main(argv) {
 
   // Node: downloaded once, checked, then only its executable taken
   mkdirSync(cache, { recursive: true });
-  const archive = join(cache, pin.file);
-  if (!existsSync(archive) || sha256(readFileSync(archive)) !== pin.sha256) {
-    rmSync(archive, { force: true });
-    const part = archive + ".part";
-    execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, `https://nodejs.org/dist/v${NODE.version}/${pin.file}`], { stdio: "inherit" });
-    const got = sha256(readFileSync(part));
-    if (got !== pin.sha256) {
-      rmSync(part, { force: true });
-      throw new Error(`${pin.file}: SHA-256 ${got}, not the pinned ${pin.sha256}`);
-    }
-    cpSync(part, archive);
-    rmSync(part, { force: true });
-  }
+  const archive = fetchPinned(cache, pin.file, `https://nodejs.org/dist/v${NODE.version}/${pin.file}`, pin.sha256);
   const unpack = join(tmpdir(), `sagebrush-node-${process.pid}`);
   rmSync(unpack, { recursive: true, force: true });
   mkdirSync(unpack, { recursive: true });

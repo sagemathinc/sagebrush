@@ -88,8 +88,33 @@ export function manifestBytes({ agent, node, root }) {
 }
 
 /**
+ * The pinned tarball in `cache` (returned: its path): kept if its SHA-256 is AGENT.sha256, else taken from the committed
+ * fixture, else downloaded, into a partial file of this process's own and checked before it is renamed into place. (Builds
+ * sharing a cache can't remove or overwrite each other's partial file, and the rename is atomic, so a reader sees the old
+ * file or the whole checked one, never a half-written one; nothing removes the tarball, a rename replaces it.)
+ */
+export function fetchAgent(cache) {
+  const archive = join(cache, `sagebrush-agent-${AGENT.version}.tgz`);
+  if (!existsSync(archive) || sha256(readFileSync(archive)) !== AGENT.sha256) {
+    const part = `${archive}.${process.pid}.part`;
+    try {
+      const fixture = agentFixture(AGENT.version);
+      if (existsSync(fixture)) cpSync(fixture, part);
+      // (https only, also on a redirect: the SHA-256 check below is what makes the bytes safe, this keeps the transfer private)
+      else execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
+      const got = sha256(readFileSync(part));
+      if (got !== AGENT.sha256) throw new Error(`sagebrush-agent ${AGENT.version}: SHA-256 ${got}, not the pinned ${AGENT.sha256}`);
+      renameSync(part, archive);
+    } finally {
+      rmSync(part, { force: true });
+    }
+  }
+  return archive;
+}
+
+/**
  * Put the agent into `<tauri>/agent/`: the tarball (from `cache`, else the committed fixture, else downloaded, each checked against AGENT.sha256 before
- * it is unpacked), its dependencies installed with the pinned Node's own npm (`nodeBin`, `npmCli`) from the
+ * it is unpacked: fetchAgent), its dependencies installed with the pinned Node's own npm (`nodeBin`, `npmCli`) from the
  * shrinkwrap, no optional packages, no scripts, no bin links; then the modes, then MANIFEST.json. Returns the
  * manifest's SHA-256.
  */
@@ -97,22 +122,7 @@ export function bundleAgent({ tauri, cache, nodeBin, npmCli, node }) {
   // (absolute: npm runs in the package's folder)
   [tauri, cache, nodeBin, npmCli] = [tauri, cache, nodeBin, npmCli].map((p) => resolve(p));
   mkdirSync(cache, { recursive: true });
-  const archive = join(cache, `sagebrush-agent-${AGENT.version}.tgz`);
-  if (!existsSync(archive) || sha256(readFileSync(archive)) !== AGENT.sha256) {
-    rmSync(archive, { force: true });
-    const part = archive + ".part";
-    const fixture = agentFixture(AGENT.version);
-    if (existsSync(fixture)) cpSync(fixture, part);
-    // (https only, also on a redirect: the SHA-256 check below is what makes the bytes safe, this keeps the transfer private)
-    else execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
-    const got = sha256(readFileSync(part));
-    if (got !== AGENT.sha256) {
-      rmSync(part, { force: true });
-      throw new Error(`sagebrush-agent ${AGENT.version}: SHA-256 ${got}, not the pinned ${AGENT.sha256}`);
-    }
-    cpSync(part, archive);
-    rmSync(part, { force: true });
-  }
+  const archive = fetchAgent(cache);
   const agent = join(tauri, "agent");
   rmSync(agent, { recursive: true, force: true });
   mkdirSync(agent, { recursive: true });
