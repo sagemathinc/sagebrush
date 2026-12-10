@@ -1,7 +1,8 @@
 //! PolyModulus against PolyModulusPre: a product mod f and the Frobenius
 //! power x^p mod f, at the sizes of Schoof's division polynomials (deg f =
-//! (l^2 - 1) / 2 for l = 41, 59) and one smaller, for a 62-bit prime (one
-//! transform prime too few: two combined) and a 64-bit one (three).
+//! (l^2 - 1) / 2 for l = 41, 59) and one smaller, for a 62-bit and a 64-bit
+//! prime (each product combined from three transform primes: the CRT bound
+//! (n - 1)^2 min(la, lb) exceeds the product of two of them).
 //! Median of 9 runs each.
 //!
 //!     cargo run --release -p sagebrush-arith --example polymod_pre_bench

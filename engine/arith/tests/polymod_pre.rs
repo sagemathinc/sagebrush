@@ -9,7 +9,7 @@
 use sagebrush_arith::cost::{metered, Meter};
 use sagebrush_arith::nmod::Modulus;
 use sagebrush_arith::nmod_poly::{
-    mul, mulmod_pre_work, polymod_pre_bytes, polymod_pre_new_work, powmod_pre_work, reduce_pre_work, PolyModulus, PolyModulusPre, DIV_CUTOFF,
+    mul, mulmod_pre_work, polymod_pre_bytes, polymod_pre_new_work, powmod_pre_work, reduce_pre_work, PolyModulus, PolyModulusPre,
 };
 
 struct Rng(u64);
@@ -137,5 +137,29 @@ fn fewer_units_than_polymodulus() {
         let (wb, wp) = (units(|| drop(pm.powmod(&a, &e))), units(|| drop(pre.powmod(&a, &e))));
         assert!(wp * 10 < wb * 9, "n {n}: {wp} units against PolyModulus's {wb}");
     }
-    assert!(DIV_CUTOFF >= 2);
+}
+
+/// The bounds are checked: a length whose transforms cannot exist gives
+/// None, never a panic or a wrapped value; and the modulus reads back.
+#[test]
+fn bounds_fail_closed_and_the_modulus_reads_back() {
+    let half = usize::MAX / 2 + 2;
+    assert_eq!(polymod_pre_bytes(half), None);
+    assert_eq!(polymod_pre_new_work(half), None);
+    assert_eq!(reduce_pre_work(half, half + 39), None);
+    assert_eq!(mulmod_pre_work(half, half - 1, half - 1), None);
+    assert_eq!(powmod_pre_work(half, half - 1, 1, 64), None);
+    // f.len() = 65 = 2^6 + 1: both kept transforms at 128 points
+    let m = Modulus::new(101);
+    let mut f = vec![0u64; 65];
+    f[0] = 1;
+    f[64] = 1;
+    let pre = PolyModulusPre::new(&f, &m);
+    assert_eq!(pre.bytes(), 2 * 128 * 8);
+    assert_eq!(polymod_pre_bytes(65), Some(3 * (128 + 128) * 8));
+    assert_eq!(pre.modulus().f, f);
+    // f.len() = 66: 1/rev(f) at 256 points, f at 128
+    f.insert(0, 0);
+    let pre = PolyModulusPre::new(&f, &m);
+    assert_eq!(pre.bytes(), (256 + 128) * 8);
 }

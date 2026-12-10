@@ -834,16 +834,20 @@ impl PolyModulus {
 /// (through the shared tables), for many reductions modulo one f, as in a
 /// Frobenius power x^q mod f.  A reduction of x (deg x < 2 deg f) is then
 /// two products by kept factors, two transforms per prime each instead of
-/// three, and the second is half as long: the remainder is
+/// three, the second at N = 2^ceil(log2 f.len()) points (half the first's
+/// length, except for f.len() = 2^k + 1, where both are 2^(k+1)): the
+/// remainder is
 /// r = (x mod (X^N - 1)) - (q f mod (X^N - 1)) on its deg f coefficients,
 /// with N >= f.len() (x = q f + r and deg r < N, so r is unchanged by the
 /// reduction mod X^N - 1).  The same results as [`PolyModulus`] (below
 /// DIV_CUTOFF, for a quotient shorter than MUL_CUTOFF or a dividend too
 /// long for the stored inverse, its own route is taken).  Memory: the
-/// transforms, at most 3 (2^log2(2 deg f - 1) + 2^log2(f.len())) words
-/// ([`polymod_pre_bytes`]).
+/// transforms, at most 3 (2^ceil(log2(2 f.len() - 3)) + 2^ceil(log2
+/// f.len())) words ([`polymod_pre_bytes`]).  The modulus is read through
+/// [`PolyModulusPre::modulus`], never replaced: the kept transforms are
+/// its.
 pub struct PolyModulusPre {
-    pub pm: PolyModulus,
+    pm: PolyModulus,
     pre: Option<Pre>,
 }
 
@@ -852,20 +856,12 @@ struct Pre {
     f: ntt::Fixed,
 }
 
-/// The transform logs [`PolyModulusPre`] keeps for f with lf >= DIV_CUTOFF
-/// coefficients: 1/rev(f) at 2^log2(2 lf - 3) points (a quotient of up to
-/// lf - 1 coefficients times lf - 1 of the inverse, unwrapped), f at
-/// 2^log2(lf) (wrapped).
-const fn pre_logs(lf: usize) -> (u32, u32) {
-    (clog2((2 * lf - 3) as u64) as u32, clog2(lf as u64) as u32)
-}
-
 impl PolyModulusPre {
     pub fn new(f: &[u64], m: &Modulus) -> PolyModulusPre {
         let pm = PolyModulus::new(f, m);
         let lf = pm.f.len();
         let pre = if lf >= DIV_CUTOFF {
-            let (l2, l1) = pre_logs(lf);
+            let (l2, l1) = pre_logs(lf).expect("a modulus of this length cannot exist");
             Some(Pre { finv: ntt::Fixed::new(&pm.finv, m, l2), f: ntt::Fixed::new(&pm.f, m, l1) })
         } else {
             None
@@ -938,6 +934,11 @@ impl PolyModulusPre {
             }
         }
         r
+    }
+
+    /// The modulus (f, 1/rev(f) and n), for reading.
+    pub fn modulus(&self) -> &PolyModulus {
+        &self.pm
     }
 
     /// The bytes of the kept transforms (beyond the PolyModulus).
@@ -1303,6 +1304,22 @@ pub const fn powmod_work(lf: usize, la: usize, words: usize, ebits: u64) -> Opti
     ck!(first.checked_add(scan)).checked_add(ck!(ebits.checked_mul(step)))
 }
 
+/// The transform logs [`PolyModulusPre`] keeps for f with lf >= DIV_CUTOFF
+/// coefficients: 1/rev(f) at 2^log2(2 lf - 3) points (a quotient of up to
+/// lf - 1 coefficients times lf - 1 of the inverse, unwrapped), f at
+/// 2^log2(lf) (wrapped); None when 2 lf - 3 does not fit u64.
+const fn pre_logs(lf: usize) -> Option<(u32, u32)> {
+    let long = ck!(ck!((lf as u64).checked_mul(2)).checked_sub(3));
+    Some((clog2(long) as u32, clog2(lf as u64) as u32))
+}
+
+/// The transform lengths of [`pre_logs`] as usize (None past usize: no
+/// such transform on this target).
+const fn pre_lens(lf: usize) -> Option<(usize, usize)> {
+    let (l2, l1) = ck!(pre_logs(lf));
+    Some((ck!(1usize.checked_shl(l2)), ck!(1usize.checked_shl(l1))))
+}
+
 /// A bound on [`PolyModulusPre::new`]'s work for f with lf >= 1
 /// coefficients: [`polymod_new_work`] and the kept forward transforms (at
 /// most three primes' each, within one product's bound at each length).
@@ -1311,8 +1328,8 @@ pub const fn polymod_pre_new_work(lf: usize) -> Option<u64> {
     if lf < DIV_CUTOFF {
         return Some(base);
     }
-    let (l2, l1) = pre_logs(lf);
-    ck!(base.checked_add(ck!(product_work(1usize << l2)))).checked_add(ck!(product_work(1usize << l1)))
+    let (n2, n1) = ck!(pre_lens(lf));
+    ck!(base.checked_add(ck!(product_work(n2)))).checked_add(ck!(product_work(n1)))
 }
 
 /// A bound on the bytes [`PolyModulusPre::new`] keeps beyond its
@@ -1322,8 +1339,9 @@ pub const fn polymod_pre_bytes(lf: usize) -> Option<u64> {
     if lf < DIV_CUTOFF {
         return Some(0);
     }
-    let (l2, l1) = pre_logs(lf);
-    ck!(ck!((1u64 << l2).checked_add(1u64 << l1)).checked_mul(3)).checked_mul(8)
+    let (l2, l1) = ck!(pre_logs(lf));
+    let words = ck!(ck!(1u64.checked_shl(l2)).checked_add(ck!(1u64.checked_shl(l1))));
+    ck!(words.checked_mul(3)).checked_mul(8)
 }
 
 /// A bound on [`PolyModulusPre::reduce`]'s work for x of lx coefficients
@@ -1339,8 +1357,8 @@ pub const fn reduce_pre_work(lf: usize, lx: usize) -> Option<u64> {
     if ql > lf - 1 || ql < MUL_CUTOFF {
         return reduce_work(lf, lx);
     }
-    let (l2, l1) = pre_logs(lf);
-    let products = ck!(ck!(product_work(1usize << l2)).checked_add(ck!(product_work(1usize << l1))));
+    let (n2, n1) = ck!(pre_lens(lf));
+    let products = ck!(ck!(product_work(n2)).checked_add(ck!(product_work(n1))));
     let linear = ck!(ck!((ql as u64).checked_add(lx as u64)).checked_add(ck!((lf as u64).checked_mul(3))));
     products.checked_add(linear)
 }
