@@ -548,6 +548,14 @@ R_OPTIONS = frozenset((
     "texi2dvi", "timeout", "topLevelEnvironment", "traceback.max.lines", "ts.eps", "ts.S.compat", "unzip",
     "url.method", "useFancyQuotes", "verbose", "warn", "warn.FPU", "warning.expression", "warning.length",
     "warnPartialMatchArgs", "warnPartialMatchAttr", "warnPartialMatchDollar", "width", "windowsTimeouts"))
+# (R's own options a vanilla R 4.5.3 session leaves unset, NULL: options()'s names, read from R as a black box)
+R_UNSET_OPTIONS = frozenset((
+    "BioC_mirror", "Ncpus", "SweaveHooks", "SweaveSyntax", "askYesNo", "ccaddress", "checkPackageLicense",
+    "conflicts.policy", "de.cellwidth", "deparse.max.lines", "digits.secs", "download.file.extra",
+    "download.file.method", "error", "help.htmlmath", "help.htmltoc", "help.ports", "help_type", "install.lock",
+    "install.packages.check.source", "install.packages.compile.from.source", "interrupt", "mc.cores", "save.defaults",
+    "save.image.defaults", "setWidthOnResize", "show.error.locations", "show.nls.convergence", "stringsAsFactors",
+    "topLevelEnvironment", "traceback.max.lines", "url.method", "warn.FPU", "warning.expression", "windowsTimeouts"))
 # (the Jupyter R kernel's options, jupyter.* and repr.*, change what a notebook shows, which Rill's notebook display
 # doesn't read: refused like R's own; jupyter.pager_classes only when it names a class, _options_checked)
 DISPLAY_PREFIXES = ("jupyter.", "repr.")
@@ -572,10 +580,10 @@ def _options_checked(args):
 
 def option_value(sess, name):
     """Option `name` as R holds it (NULL when unset): the session keeps its own options as Python values.  One of
-    R's own that the session doesn't hold is refused: R's session has a value for it, which Rill doesn't know
-    (stringsAsFactors excepted, unset in R 4.5.3)."""
+    R's own that a vanilla R 4.5.3 session sets and Rill's doesn't hold is refused: R has a value for it, which
+    Rill doesn't know."""
     if name not in sess.options:
-        if (name in R_OPTIONS or name.startswith(DISPLAY_PREFIXES)) and name != "stringsAsFactors":
+        if name in R_OPTIONS and name not in R_UNSET_OPTIONS:
             raise NotSupported("the value of option %s" % name)
         return NULL
     v = sess.options[name]

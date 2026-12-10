@@ -38,7 +38,7 @@ test("options: refusals before effects", () => {
     ['getOption("na.action")', "the value of option na.action"],
     ['options("na.action")', "the value of option na.action"],
     ['options(list(digits = 3, editor = "x")); pi', "options\\(editor =\\)"],
-    ['options(c("digits", "width"))', "options\\(\\) with this unnamed argument"],
+    ['options(c("digits", "width"))', "options\\(\\) with an unnamed argument"],
     ['options(contrasts = c("contr.helmert", "contr.poly")); d <- data.frame(g = factor(c("a", "b"))); model.matrix(~ g, d)',
      "options\\(contrasts =\\) other than R's default"],
   ] as const) {
@@ -2406,7 +2406,7 @@ out = []
 s = Session(out.append, out.append)
 r = {}
 for src in ('options(my.flag = (a <- TRUE))', 'options(z = 1); options(z = NULL)', 'options(never.set = NULL)',
-            'options(warn = (b <- 1))', 'options(stay = 1, na.action = (c <- 1))', 'options(repr.plot.width = (d <- 4))',
+            'options(digits.secs = (b <- 1))', 'options(stay = 1, na.action = (c <- 1))', 'options(repr.plot.width = (d <- 4))',
             'options(jupyter.rich_display = (e <- FALSE))', 'options(jupyter.pager_classes = "x")',
             'options(keep = 1, jupyter.pager_classes = c("numeric", "matrix"))', 'options(jupyter.pager_classes = character(0))',
             'options(jupyter.display_mimetypes = (j <- "text/markdown"))', 'options(jupyter.log_level = (k <- 3))',
@@ -2422,7 +2422,7 @@ for src in ('options(my.flag = (a <- TRUE))', 'options(z = 1); options(z = NULL)
     except NotSupported as e:
         r[src] = ["refused", "".join(out), str(e)]
 r["assigned"] = sorted(k for k in "abcdefghijk" if k in s.globals)
-r["stored"] = sorted(k for k in s.options if k in ("my.flag", "z", "never.set", "warn", "stay", "na.action",
+r["stored"] = sorted(k for k in s.options if k in ("my.flag", "z", "never.set", "digits.secs", "stay", "na.action",
                                                  "repr.plot.width", "jupyter.rich_display", "jupyter.pager_classes",
                                                  "keep", "save.defaults", "save.image.defaults", "SweaveHooks",
                                                  "SweaveSyntax", "jupyter.display_mimetypes", "jupyter.log_level"))
@@ -2435,7 +2435,7 @@ print(json.dumps(r))
     "options(my.flag = (a <- TRUE))": ["ok", "", false],
     "options(z = 1); options(z = NULL)": ["ok", "", false],
     "options(never.set = NULL)": ["ok", "", false],
-    "options(warn = (b <- 1))": ["refused", "", "options(warn =)"],
+    "options(digits.secs = (b <- 1))": ["refused", "", "options(digits.secs =)"],
     "options(stay = 1, na.action = (c <- 1))": ["refused", "", "options(na.action =)"],
     "options(repr.plot.width = (d <- 4))": ["refused", "", "options(repr.plot.width =)"],
     "options(jupyter.rich_display = (e <- FALSE))": ["refused", "", "options(jupyter.rich_display =)"],
