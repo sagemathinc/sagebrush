@@ -307,7 +307,7 @@ export class CocalcProjectStore {
       //  counts as on the wire until this read is answered, so a newer save waits for it and an older conflict is never
       //  answered after a newer write: a Codex review)
       this.inflight = { text, gen };
-      const at = this.placement(), moves = this.moves;
+      const at = this.placement(), moves = this.moves, seen = this.lastDisk;
       let r;
       try { r = await this.files.read(this.path); } catch (e2) {
         this.inflight = null;
@@ -332,9 +332,10 @@ export class CocalcProjectStore {
         return this.landed(gen, "saved");
       }
       this.requeue(text, gen);
-      // (a question a newer poll asked while this read was out stands: what this read found may be older than the
-      //  version it offers (#5650), and a poll reads any newer one, as when the read fails)
-      if (this.asking) return;
+      // (a question a poll asked, or brought up to date, while this read was out stands: what this read found may be
+      //  older than the version it offers (#5650), and a poll reads any newer one.  A question already standing when
+      //  this read began is older than it, and takes what it found: a Codex review)
+      if (this.asking && this.lastDisk !== seen) return;
       if (disk === this.diskText && r.sha256 && !this.hostChanged) {
         // (the file is again the version this edit was made on (changed and changed back): no question to ask; the
         //  newest edit is written against it, after a backoff)

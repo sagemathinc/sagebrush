@@ -1165,6 +1165,25 @@ for (const landed of [false, true]) {
   else ok(t.store.unsynced(), "older edit: the edit is kept, unsynced");
   t.store.close();
 }
+// ...but a conflict's re-read that begins after the question was asked is newer than it: the dialog, and Reload, take
+// what it found (a Codex review)
+{
+  const t = await open();
+  t.p.edit(nb("theirs-old"));
+  const g = gated(), w = t.p.files.writeIfUnchanged;
+  let first = true;
+  t.p.files.writeIfUnchanged = async (...a) => { if (first) { first = false; try { return await w(...a); } catch (e) { await g.gate; throw e; } } return w(...a); };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine")); await t.c.settle();
+  await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "theirs-old" && (await pending(t.c, p))?.policy === "ask", "a poll asks about theirs-old while the CONFLICT reply is held");
+  t.p.edit(nb("theirs-new"));
+  g.release(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "theirs-new" && t.store.unsynced(), "the re-read after it finds theirs-new: the question offers it");
+  const d = t.store.reload();
+  ok(d?.cells[0].code === "theirs-new" && !t.store.unsynced(), "Reload opens theirs-new");
+  t.store.close();
+}
 // the file deleted, then back: the kept edit is written again
 {
   const t = await open();
