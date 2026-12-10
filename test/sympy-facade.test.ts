@@ -148,7 +148,7 @@ class LocalSymbol(Symbol, metaclass=LocalType):
     pass
 ls = LocalSymbol("ls")
 print(Matrix([ls]), Matrix([ls*Y]).jacobian([ls]))
-print(Matrix([np.array(3), np.array(4)]), Matrix([np.array([1, 2]), np.array([3, 4])]).tolist(), Matrix([x]), Matrix([x*Y]).jacobian([x]), Matrix([w]), Matrix([w*Y]).jacobian([w]))
+print(Matrix([np.array([1, 2]), np.array([3, 4])]).tolist(), Matrix([x]), Matrix([x*Y]).jacobian([x]), Matrix([w]), Matrix([w*Y]).jacobian([w]))
 for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.array([True, False])), lambda: Matrix([np.array([[1], [2]])]),
           lambda: Matrix([[np.array([1, 2])]]), lambda: Matrix([np.array(0.1, dtype=np.float32)]), lambda: Matrix([[np.array(X, dtype=object)]]),
           lambda: Matrix([[np.array(True, dtype=object), np.array(False, dtype=object)]])):
@@ -162,7 +162,7 @@ for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.a
     "[[1.50000000000000], [2.00000000000000]] [[1, 2], [3, 4]]",
     "Matrix([[u]]) Matrix([[Y]])",
     "Matrix([[ls]]) Matrix([[Y]])",
-    "Matrix([[3], [4]]) [[1, 2], [3, 4]] Matrix([[x]]) Matrix([[Y]]) Matrix([[w]]) Matrix([[Y]])",
+    "[[1, 2], [3, 4]] Matrix([[x]]) Matrix([[Y]]) Matrix([[w]]) Matrix([[Y]])",
     "NotImplementedError",
     "TypeError",
     "NotImplementedError",
@@ -170,6 +170,41 @@ for f in (lambda: Matrix(np.array([0.1], dtype=np.float32)), lambda: Matrix(np.a
     "NotImplementedError",
     "NotImplementedError",
     "NotImplementedError",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: a 0-d NumPy array, of any dtype, is no number to Matrix or sympify (SymPy's Array), but is an operand (#5371)", () => {
+  const out = py(`
+import numpy as np
+import sympy
+from sympy import Matrix, Integer, Float
+from sympy.abc import X
+cases = [np.array(3), np.array(-3, dtype=np.int8), np.array(3, dtype=np.uint64), np.array(3.5), np.array(float("nan")), np.array(-0.0),
+         np.array(True), np.array(X, dtype=object), np.array(0.1, dtype=np.float32), np.array(1 + 2j)]
+for v in cases:
+    for f in (lambda: Matrix([v]), lambda: Matrix([[v]]), lambda: Matrix([[1, v]]), lambda: sympy.sympify(v)):
+        try:
+            print(type(f()[0]).__name__)
+        except NotImplementedError:
+            print("NotImplementedError", end=" ")
+    print()
+for f in (lambda: sympy.sympify(np.array([5])), lambda: sympy.sympify(np.empty(0)), lambda: sympy.sympify(np.array([[1, 2]]))):
+    try:
+        print(f())
+    except NotImplementedError:
+        print("NotImplementedError")
+# (an operand or a subs value is read as SymPy's strict sympify reads it, the 0-d array as its element; NumPy scalars are numbers)
+print(X.subs(X, np.array(3)), Float(0.5).subs(0.5, np.array(3)), X + np.array(3), Matrix([X]).subs(X, np.array(3)))
+print(Matrix([np.int64(3), np.float64(3.5)]), Matrix(np.array([3, 4])), sympy.sympify(np.int64(3)), sympy.sympify(np.float64(3.5)))
+`);
+  assert.equal(out, [
+    ...Array(10).fill("NotImplementedError NotImplementedError NotImplementedError NotImplementedError "),
+    "NotImplementedError",
+    "NotImplementedError",
+    "NotImplementedError",
+    "3 3 X + 3 Matrix([[3]])",
+    "Matrix([[3], [3.50000000000000]]) Matrix([[3], [4]]) 3 3.50000000000000",
     "",
   ].join("\n"));
 });
