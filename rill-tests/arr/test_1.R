@@ -165,3 +165,5 @@ x <- array(integer(0), c(2L, 2L, 0L)); x; rev(x); print(array(numeric(0), c(2L, 
 array(integer(0), c(2L, 2L, 0L), list(c("a", "b"), c("x", NA), NULL)); array(character(0), c(2L, 2L, 0L), list(c(NA, "b\n"), NULL, character(0))); array(integer(0), c(0L, 2L, 0L), list(character(0), c("x", "y"), NULL)); array(numeric(0), c(1L, 1L, 1L, 0L), list("r", "c", "s", NULL))
 #-- arr-print-zero-later-extent-wide
 options(width = 79); array(integer(0), c(2L, 30L, 0L)); array(character(0), c(2L, 30L, 0L), list(c("a", "bb"), NULL, NULL)); options(width = 80); array(integer(0), c(2L, 30L, 0L))
+#-- arr-print-zero-later-extent-row-width
+options(width = 15L); array(integer(), c(9L, 2L, 0L)); options(width = 80L); array(integer(), c(8L, 2L, 0L)); array(integer(), c(10L, 1L, 0L)); array(integer(), c(99L, 1L, 0L)); array(integer(), c(9L, 0L, 0L))

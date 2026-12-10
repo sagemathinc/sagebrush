@@ -241,40 +241,75 @@ def print_array(v, write, opts, quote=True):
 def _print_no_slices(v, write, opts):
     """print() of an array with a zero extent past its second.  R prints no slice: the heading
     <2 x 2 x 0 array of integer>, then the headings and row labels of its first two extents' matrix, which has
-    no values (row labels [i,] at width 4 when it has no rows, its row names unused), and a blank line."""
+    no values (row labels [i,] as wide as [nr + 1,], its row names unused when it has no rows), and a blank line.
+    Its peak is reserved here, where the width is known (print_need counts only the heading)."""
     from . import fmt
     dims = v.attrs["dim"].data
     dn = v.attrs.get("dimnames")
     nr, nc = dims[0], dims[1]
     rn = dn.data[0] if dn is not None and dn.data[0] is not NULL and nr else None
     cn = dn.data[1] if dn is not None and dn.data[1] is not NULL else None
-    # (labels escaped as print_matrix's: R 4.5.3, dimnames list(c("a\n", "b"), ...) prints a\n)
-    heads = [("<NA>" if s is None else fmt.escape_string(s, "")) for s in cn.data] if cn is not None else \
-        ["[,%d]" % (j + 1) for j in range(nc)]
-    if rn is not None:
-        rlab = ["<NA>" if s is None else fmt.escape_string(s, "") for s in rn.data]
-        rw = max([fmt.width(s) for s in rlab] + [0])
-        rlab = [fmt._pad(s, rw, True) for s in rlab]
-    else:
-        rw = len("[%d,]" % nr)
-        rlab = [("[%d,]" % (i + 1)).rjust(rw) for i in range(nr)]
-    write("<%s array of %s>\n" % (" x ".join(str(d) for d in dims), v.type))
-    # (the headings wrap as a matrix of no rows does, a line of exactly width not fitting: R 4.5.3,
-    # print(array(integer(), c(2, 30, 0))) at width 79 puts [,14] on a second line); each row line is its label
-    j0 = 0
-    while True:
-        j1, w = j0, rw
-        while j1 < nc and (j1 == j0 or w + fmt.width(heads[j1]) + 1 <= opts.width - 1):
-            w += fmt.width(heads[j1]) + 1
-            j1 += 1
-        write(" " * rw + "".join(" " + heads[j] for j in range(j0, j1)) + "\n")
-        for i in range(nr):
-            write(rlab[i] + "\n")
-        j0 = j1
-        if j0 >= nc:
-            break
-    write("\n")
+    with mem.reserve(0, "character", (nr + nc, "character"), extra_bytes=_no_slices_need(nr, nc, rn, cn, opts.width)):
+        # (labels escaped as print_matrix's: R 4.5.3, dimnames list(c("a\n", "b"), ...) prints a\n)
+        heads = [("<NA>" if s is None else fmt.escape_string(s, "")) for s in cn.data] if cn is not None else \
+            ["[,%d]" % (j + 1) for j in range(nc)]
+        if rn is not None:
+            rlab = ["<NA>" if s is None else fmt.escape_string(s, "") for s in rn.data]
+            rw = max([fmt.width(s) for s in rlab] + [0])
+            rlab = [fmt._pad(s, rw, True) for s in rlab]
+        else:
+            # (R 4.5.3: 9 rows label [1,] to [9,] at width 5, 99 rows at width 6)
+            rw = len("[%d,]" % (nr + 1))
+            rlab = [("[%d,]" % (i + 1)).rjust(rw) for i in range(nr)]
+        write("<%s array of %s>\n" % (" x ".join(str(d) for d in dims), v.type))
+        # (the headings wrap as a matrix of no rows does, a line of exactly width not fitting: R 4.5.3,
+        # print(array(integer(), c(2, 30, 0))) at width 79 puts [,14] on a second line); each row line is its label
+        j0 = 0
+        while True:
+            j1, w = j0, rw
+            while j1 < nc and (j1 == j0 or w + fmt.width(heads[j1]) + 1 <= opts.width - 1):
+                w += fmt.width(heads[j1]) + 1
+                j1 += 1
+            write(" " * rw + "".join(" " + heads[j] for j in range(j0, j1)) + "\n")
+            for i in range(nr):
+                write(rlab[i] + "\n")
+            j0 = j1
+            if j0 >= nc:
+                break
+        write("\n")
     return True
+
+
+def _no_slices_need(nr, nc, rn, cn, width):
+    """_print_no_slices's bytes beyond its nr + nc label strings, as running scalars (nothing proportional to
+    the extents is built before the reservation is admitted): the labels, each up to ESCAPE_BOUND times its
+    length, and the lines, held twice, the row labels repeated in each block of headings.  Two consecutive
+    blocks' headings are together wider than the room beside the row labels, so there are at most
+    1 + 2 * heads // room blocks (and at most one per column)."""
+    from .base import ESCAPE_BOUND
+    if rn is not None:
+        rw = labels = 0
+        for s in rn.data:
+            b = 4 if s is None else ESCAPE_BOUND * len(s)
+            rw = max(rw, b)
+            labels += b
+    else:
+        rw = len("[%d,]" % (nr + 1))
+        labels = nr * rw
+    if cn is not None:
+        heads = 0
+        for s in cn.data:
+            heads += (4 if s is None else ESCAPE_BOUND * len(s)) + 1
+    else:
+        # (" [,j]" for j = 1..nc: 4 characters and j's digits each)
+        heads, p = 4 * nc, 1
+        while p <= nc:
+            heads += nc - p + 1
+            p *= 10
+    room = width - 1 - rw
+    blocks = max(1, nc if room <= 0 else min(nc, 1 + 2 * heads // room))
+    lines = heads + blocks * (rw + 1) + blocks * nr * (rw + 1)
+    return 2 * labels + heads + 2 * lines
 
 
 class _Slice:
@@ -309,12 +344,8 @@ def print_need(v):
     if dn is not None and (dn.data[0] is not NULL or dn.data[1] is not NULL):
         rows_cols = RList([dn.data[0], dn.data[1]])
     if any(d == 0 for d in dims[2:]):
-        # (no slice: the heading and the matrix of no values, its labels' need as mat.print_need counts it)
-        attrs = {"dim": RVector("integer", [nr, nc])}
-        if rows_cols is not None:
-            attrs["dimnames"] = rows_cols
-        k, b = mat.print_need(RVector(v.type, [], attrs))
-        return k, b + 2 * (len(dims) * 22 + 24)
+        # (no slice: its heading; _print_no_slices reserves its labels and lines, with the width it wraps at)
+        return 0, 2 * (len(dims) * 22 + 24)
     heading = 0
     for k, d in enumerate(dims[2:]):
         names = dn.data[k + 2] if dn is not None else NULL
