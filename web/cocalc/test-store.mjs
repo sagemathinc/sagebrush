@@ -1140,6 +1140,31 @@ for (const eventFirst of [false, true]) {
   ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "restored" && t.store.unsynced(), "the stale NOT_FOUND changes nothing: still asking about the restored file");
   t.store.close();
 }
+// a conflict's re-read that succeeds, held while a newer poll asks: its older version never replaces the newer one
+// the dialog offers (#5650); one showing our own write landed still counts as saved
+for (const landed of [false, true]) {
+  const t = await open();
+  if (!landed) t.p.edit(nb("theirs-old"));
+  const g = gated(), r = t.p.files.read;
+  let hold = false;
+  t.p.files.read = async (path) => { if (hold) { hold = false; const x = await r(path); await g.gate; return x; } return r(path); };
+  const w = t.p.files.writeIfUnchanged;
+  // (landed: the write lands, its reply lost as a CONFLICT)
+  t.p.files.writeIfUnchanged = async (...a) => {
+    hold = true;
+    if (!landed) return w(...a);
+    await w(...a); throw Object.assign(new Error("conflict"), { code: "CONFLICT" });
+  };
+  t.store.markEdited();
+  const p = t.store.save(docOf("mine")); await t.c.settle();
+  t.p.edit(nb("theirs-new")); await t.store.check(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "theirs-new" && (await pending(t.c, p))?.policy === "ask", `${landed ? "landed" : "older edit"}: a newer poll asks about theirs-new`);
+  g.release(); await t.c.settle();
+  ok(t.store.state === "diskChanged" && t.store.diskSeen()?.doc?.cells[0].code === "theirs-new", `${landed ? "landed" : "older edit"}: the stale re-read leaves the question about theirs-new`);
+  if (landed) ok(!t.store.unsynced(), "landed: the edit counts as saved");
+  else ok(t.store.unsynced(), "older edit: the edit is kept, unsynced");
+  t.store.close();
+}
 // the file deleted, then back: the kept edit is written again
 {
   const t = await open();

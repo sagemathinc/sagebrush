@@ -332,6 +332,9 @@ export class CocalcProjectStore {
         return this.landed(gen, "saved");
       }
       this.requeue(text, gen);
+      // (a question a newer poll asked while this read was out stands: what this read found may be older than the
+      //  version it offers (#5650), and a poll reads any newer one, as when the read fails)
+      if (this.asking) return;
       if (disk === this.diskText && r.sha256 && !this.hostChanged) {
         // (the file is again the version this edit was made on (changed and changed back): no question to ask; the
         //  newest edit is written against it, after a backoff)
