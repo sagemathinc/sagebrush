@@ -35,6 +35,11 @@ class Legend:
 
     def __init__(self, ax, entries=(), title=None, loc=None, anchor=None, pad=None, fontsize=None, title_fontsize=None):
         self._ax = ax
+        # (its owner, as matplotlib's: an Axes' legend has that Axes and its figure; a figure's legend (Figure.legend,
+        # made on an overlay Axes of its own) the figure and no Axes.  parent is the one, isaxes says which)
+        fig = ax.__dict__.get("_legend_figure")
+        self.parent, self.isaxes = (ax, True) if fig is None else (fig, False)
+        self._axes, self._figure = (ax, ax.figure) if fig is None else (None, fig)
         self._fontsize = fontsize  # (the entries' size in points; None the default)
         self._entries = [list(e) for e in entries]
         self._title, self._visible = title, True
@@ -73,6 +78,38 @@ class Legend:
         if prop is not None:
             self._title_text._size = _title_size(prop, None)
 
+    @property
+    def axes(self):
+        """The Axes the legend is in: None for a figure's legend, and after remove()."""
+        return self._axes
+
+    @axes.setter
+    def axes(self, ax):
+        # (as matplotlib's Artist: set once, then only to itself or None)
+        if ax is not None and self._axes is not None and ax is not self._axes:
+            raise ValueError("Can not reset the Axes. You are probably trying to reuse an artist in more than one "
+                             "Axes which is not supported")
+        self._axes = ax
+
+    @property
+    def figure(self):
+        """The figure the legend is in (None after remove())."""
+        return self._figure
+
+    @figure.setter
+    def figure(self, fig):
+        # (as matplotlib's Artist: set once, then only to itself)
+        if self._figure is fig:
+            return
+        if self._figure is not None:
+            raise RuntimeError("Can not put single artist in more than one figure")
+        self._figure = fig
+
+    def get_figure(self, root=False):
+        """The figure the legend is in (None after remove()); root as matplotlib's, the same figure here (Sagebrush
+        has no subfigures)."""
+        return self._figure
+
     def get_visible(self):
         return self._visible
 
@@ -87,6 +124,8 @@ class Legend:
         fig = self._ax.__dict__.get("_legend_figure")
         if fig is not None:
             fig.legends[:] = [g for g in fig.legends if g is not self]
+        # (no longer in an Axes or a figure, as matplotlib's Artist.remove; parent stays)
+        self._axes = self._figure = None
 
     @property
     def legend_handles(self):
