@@ -56,3 +56,15 @@ as.vector(1:2, 1)
 as.vector(NULL, "foo")
 #-- av-mode-invalid-factor
 as.vector(factor("a"), "real")
+#-- av-mode-storage-type
+is.double(as.vector(array(1:2, 2L), "double"))
+is.double(as.vector(1:2, "numeric"))
+is.integer(as.vector(c(1.5, 2), "integer"))
+is.character(as.vector(TRUE, "character"))
+is.complex(as.vector(1L, "complex"))
+#-- av-mode-warning-with-paste
+with(list(x = c("1", "x")), paste(as.vector(x, "numeric")))
+#-- av-mode-warning-with
+with(list(x = c("1", "x")), as.vector(x, "integer"))
+#-- av-mode-invalid-factor-number
+as.vector(factor("x"), 1)

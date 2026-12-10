@@ -367,17 +367,18 @@ def _hex_value(ip, fp, p):
     return m / (1 << -e)
 
 
-def _to(v, to, call, sess):
-    """v's elements as type `to`, with R's warnings (NAs introduced by coercion [to integer range])."""
+def _to(v, to, call, sess, warn_call=None):
+    """v's elements as type `to`, with R's warnings (NAs introduced by coercion [to integer range]): without a call
+    of their own, as the primitive as.<type>() gives them, or naming warn_call (a closure's, as.vector's)."""
     frm = v.type
     bad = [False, False]
     out = []
     for e in v.data:
         out.append(_elt(e, frm, to, bad))
     if bad[0]:
-        sess.warn("NAs introduced by coercion")
+        sess.warn("NAs introduced by coercion", warn_call)
     if bad[1]:
-        sess.warn("NAs introduced by coercion to integer range")
+        sess.warn("NAs introduced by coercion to integer range", warn_call)
     return out
 
 

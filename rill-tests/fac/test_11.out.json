@@ -113,6 +113,30 @@
    "status": 1,
    "stderr": "Error in as.vector(unclass(x), mode) : invalid 'mode' argument\nCalls: as.vector -> as.vector -> as.vector.factor -> as.vector\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "av-mode-storage-type",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "av-mode-warning-with-paste",
+   "status": 0,
+   "stderr": "Warning message:\nIn as.vector(x, \"numeric\") : NAs introduced by coercion\n",
+   "stdout": "[1] \"1\"  \"NA\"\n"
+  },
+  {
+   "id": "av-mode-warning-with",
+   "status": 0,
+   "stderr": "Warning message:\nIn as.vector(x, \"integer\") : NAs introduced by coercion\n",
+   "stdout": "[1]  1 NA\n"
+  },
+  {
+   "id": "av-mode-invalid-factor-number",
+   "status": 1,
+   "stderr": "Error in as.vector(unclass(x), mode) : invalid 'mode' argument\nCalls: as.vector -> as.vector -> as.vector.factor -> as.vector\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/fac/test_11.R",
