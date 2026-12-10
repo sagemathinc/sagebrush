@@ -319,6 +319,14 @@ test("an interactive --r session: q() and quit() leave with R's status, a bound 
     assert.match(r.out, /Error/, line);
     assert.match(r.out, /\nopen\n/, line);
   }
+  // (#8872 review: a save = "yes" or "ask" (R saves, or asks and may stay) and a literal R warns about (2.5L) aren't
+  // modelled: the prompt stays open with the workspace, and the literal's warning is shown, never an exit)
+  for (const line of ['q(save = "ask", status = 2.5)', 'q(save = "yes", status = 2)', 'q(save = "no", status = 2.5L)']) {
+    const r = tty(["--r"], `x <- 42\n${line}\nprint(x)\n`);
+    assert.equal(r.status, 0, `${line}: ${r.out}`);
+    assert.match(r.out, /\[1\] 42\n/, line);
+    if (line.endsWith("2.5L)")) assert.match(r.out, /integer literal 2\.5L contains decimal; using numeric value/, line);
+  }
   const bad = tty(["--r"], 'q(save = "no" status = 7)\ncat(\'open\\n\')\n');
   assert.equal(bad.status, 0, bad.out);
   assert.match(bad.out, /unexpected/);

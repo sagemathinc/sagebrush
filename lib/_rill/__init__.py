@@ -191,16 +191,18 @@ def quit_status(src):
     """The status the prompt leaves with when src is a call of R's own q() or quit(), as R matches its arguments
     (q(save = "default", status = 0, runLast = TRUE): q("no", 7) is status 7); None for anything else, which then
     runs as R code: a q or quit the session binds (q <- function() 42L; q() is 42), a call that doesn't parse
-    (q(save = "no" status = 7) is R's syntax error), or arguments it doesn't take."""
-    from .parse import ParseError, parse
+    (q(save = "no" status = 7) is R's syntax error), arguments it doesn't take, a save = "yes" or "ask" (R saves the
+    workspace or asks first, which isn't modelled: leaving at once would lose it), or a literal R warns about
+    (q(status = 2.5L) warns, which leaving at once would drop)."""
     from .values import Lang, RVector, Sym
     try:
-        exprs = parse(src)
+        parser = Parser(src)
+        e = parser.statement()
+        warned = parser.warnings
+        if e is None or warned or parser.statement() is not None:
+            return None
     except ParseError:
         return None
-    if len(exprs) != 1:
-        return None
-    e = exprs[0]
     if not (isinstance(e, Lang) and isinstance(e.fn, Sym) and e.fn.name in ("q", "quit")):
         return None
     if e.fn.name in session().globals:
@@ -223,7 +225,7 @@ def quit_status(src):
         got[left[0]] = v
     save = got.get("save")
     if save is not None and not (isinstance(save, RVector) and save.type == "character" and not save.attrs
-                                 and len(save.data) == 1 and save.data[0] in ("no", "yes", "ask", "default")):
+                                 and len(save.data) == 1 and save.data[0] in ("no", "default")):
         return None
     # (every argument a constant of the kind q takes, checked before any is acted on: runLast = stop("boom") is
     # R's error, never ignored)
