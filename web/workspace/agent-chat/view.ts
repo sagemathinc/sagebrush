@@ -34,7 +34,7 @@ export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement
     (e.mode === "queued" ? `<div class="tag">Queued: sent when the current turn ends</div>` : "") +
     (e.mode === "note" ? `<div class="tag">Note: not sent to the agent</div>` : "") +
     (e.mode === "steer" ? `<div class="tag">${steerTag(e)}</div>` : "") +
-    (typeof e.context === "string" && e.context ? `<details class="told"><summary>The agent was also told: task updates</summary><pre>${esc(e.context.slice(0, 8000))}</pre></details>` : "");
+    (typeof e.context === "string" && e.context ? `<details class="told"><summary>Sagebrush also told the agent: task updates (from the task agents' work)</summary><pre>${esc(e.context.slice(0, 8000))}</pre></details>` : "");
   return div;
 }
 

@@ -56,7 +56,7 @@ check(u.className === "user other", "a kept message with a hostile mode: class o
     // (what the page told the agent with a message: shown under it, folded, as text)
     const told = userNode({ kind: "user", id: "c", mode: "sent", text: "what changed?", context: "[Sagebrush: <b>task</b> merged]" }, hooks.md);
     const html = told.innerHTML;
-    check(/<details class="told"><summary>The agent was also told: task updates<\/summary><pre>\[Sagebrush: &lt;b&gt;task&lt;\/b&gt; merged\]<\/pre><\/details>/.test(html) && !/<details[^>]* open/.test(html), "a message with a preface: shown folded under it, as text (its markup escaped)", html);
+    check(/<details class="told"><summary>Sagebrush also told the agent: task updates \(from the task agents' work\)<\/summary><pre>\[Sagebrush: &lt;b&gt;task&lt;\/b&gt; merged\]<\/pre><\/details>/.test(html) && !/<details[^>]* open/.test(html), "a message with a preface: shown folded under it, as text (its markup escaped)", html);
     check(!/details class="told"/.test(userNode({ kind: "user", id: "d", mode: "sent", text: "hi" }, hooks.md).innerHTML), "a message without one: nothing extra");
   }
   const tag = (e) => userNode({ kind: "user", id: "s", mode: "steer", text: "go", ...e }, hooks.md).innerHTML.match(/<div class="tag">(.*?)<\/div>/)?.[1];
