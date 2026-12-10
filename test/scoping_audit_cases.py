@@ -75,3 +75,16 @@ for src in ("class C:\n nonlocal x", "def f():\n class C:\n  nonlocal x", "def f
         print("compiled")
     except SyntaxError as e:
         print("SyntaxError", e.msg)
+
+
+# locals() in an inlined comprehension includes the enclosing function's free variables, as CPython's.
+def outer():
+    z = 7
+
+    def inner():
+        y = z
+        return [sorted(locals()) for i in (0,)], [locals().get('z') for i in (0,)]
+    return inner()
+
+
+print("free in locals", outer())

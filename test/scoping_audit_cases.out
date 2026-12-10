@@ -11,3 +11,4 @@ method qualnames ['Q.m.<locals>.<lambda>']
 SyntaxError no binding for nonlocal 'x' found
 SyntaxError no binding for nonlocal 'x' found
 SyntaxError no binding for nonlocal 'a' found
+free in locals ([['i', 'y', 'z']], [7])
