@@ -604,3 +604,40 @@ for f in (copy.copy, copy.deepcopy):
 class DC:
     d: dict
 print('dd asdict', dataclasses.asdict(DC(DD(list, {'a': [DD(int, b=2)]}))))
+# (the review's cases: an unset member reads None and deletes quietly, however it
+# got unset; the methods use the slot itself, not a subclass's attribute or setter)
+class DDW(DD):
+    def __init__(self):
+        object.__setattr__(self, 'writes', [])
+    def __setattr__(self, k, v):
+        self.writes.append(k); object.__setattr__(self, k, v)
+w = DDW(); print('dd no setter at construction', w.default_factory, w.writes)
+class DDRO(DD):
+    @property
+    def default_factory(self): return 'prop'
+r = DDRO(list)
+print('dd read-only property', r.default_factory, repr(r), r.__reduce__()[1], repr(r.copy()), r['k'])
+class DDC(DD):
+    default_factory = list
+c = DDC(); c.default_factory = int; del c.default_factory; print('dd del subclass attribute', c.default_factory)
+class DDP(DD):
+    log = []
+    default_factory = property(lambda self: 'g', lambda self, v: DDP.log.append(('set', v)), lambda self: DDP.log.append('del'))
+p = DDP(); del p.default_factory; print('dd del subclass property', DDP.log)
+d = DD(list); object.__delattr__(d, 'default_factory'); print('dd object.__delattr__', d.default_factory)
+d = DD(list); m.__delete__(d); print('dd __delete__', d.default_factory, getattr(d, 'default_factory', 'absent'))
+dd_try('dd missing after __delete__', lambda: d['x'])
+m.__delete__(d); del d.default_factory; print('dd delete twice', d.default_factory)
+x = dict.__new__(DD); print('dd dict.__new__', x.default_factory, repr(x))
+dd_try('dd dict.__new__ missing', lambda: x['q'])
+class DDG(DD):
+    def __getattribute__(self, n):
+        return list if n == 'default_factory' else super().__getattribute__(n)
+g = DDG(int)
+print('dd shadowed factory', g.__reduce__()[1], pickle.loads(pickle.dumps(g))['z'], copy.deepcopy(g)['z'])
+print('dd member copy', copy.copy(m) is m, copy.deepcopy(m) is m, pickle.loads(pickle.dumps(m)) is m)
+class Slotted:
+    __slots__ = ('a',)
+print('slot member pickle', pickle.loads(pickle.dumps(Slotted.a)) is Slotted.a, copy.copy(Slotted.a) is Slotted.a)
+try: DD.__reduce__(self=DD(list))
+except TypeError: print('dd __reduce__ keyword receiver TypeError')
