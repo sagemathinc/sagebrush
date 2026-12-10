@@ -408,7 +408,9 @@ fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
 ///   rho <= 1/4 and rho * 32 <= D/2 (|f''| = 24|x| <= 24 (1 + rho) <= 32 on the
 ///   interval, x in [0, 1]), |f'| >= D/2 on
 ///   [x - rho, x + rho], so f changes sign there: a root in that interval, inside
-///   lb, so the one root, cos theta.
+///   lb, so the one root, cos theta (cubic_root).
+/// A result is returned only with more than prec bits of relative accuracy
+/// (None otherwise, and the caller takes the general path).
 fn cos_chain(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
     let wp = prec + 2 * (64 - q.leading_zeros() as u64) + 24;
     match (p, q) {
@@ -421,19 +423,32 @@ fn cos_chain(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
     }
     if q % 2 == 0 {
         let c2 = cos_chain_any(2 * p, q, pi, wp)?;
-        return Some(Ball::one().add(&c2, wp).mul_2exp(-1).sqrt(wp)?.rounded(prec));
+        let out = Ball::one().add(&c2, wp).mul_2exp(-1).sqrt(wp)?;
+        // (1 + cos 2theta) loses bits when theta is near pi/2: the guard is
+        // 2 log2 q, enough for every q; a shortfall is refused, never returned)
+        return (out.rel_accuracy_bits() > prec as i64).then(|| out.rounded(prec));
     }
     if q % 3 == 0 {
-        let c3 = cos_chain_any(3 * p, q, pi, wp)?;
         let lb = cos(&pi.rounded(128).mul_i64(p as i64, 128).div_i64(q as i64, 128), 64);
         // (1) f' excludes 0 on lb
         let fp_lb = lb.sqr(128).mul_i64(12, 128).sub(&Ball::from_i64(3), 128);
         if fp_lb.contains_zero() {
             return None;
         }
+        // the root's radius is about 2 |c3's radius| / |f'|: |f'| small (theta
+        // near pi/3 or 2pi/3: cos theta near 1/2) costs log2(2/|f'|) bits, so
+        // c3 and the Newton steps carry them too (from lb: fixed by p and q)
+        let lost = match fp_lb.lower_abs().to_dyadic() {
+            Some((m, e)) => (1 - (m.bits() as i64 + e)).max(0) as u64 + 2,
+            None => return None,
+        };
+        let wp = wp + lost;
+        let c3 = cos_chain_any(3 * p, q, pi, wp)?;
+        // each Newton step also loses those bits: it starts from lost more
+        // than half its precision, so that the doubling keeps up
         let mut precs = vec![wp];
-        while *precs.last().unwrap() > 120 {
-            let p2 = precs.last().unwrap() / 2 + 16;
+        while *precs.last().unwrap() > 120 + 2 * lost {
+            let p2 = precs.last().unwrap() / 2 + 16 + lost;
             precs.push(p2);
         }
         let (m0, e0) = lb.mid();
@@ -445,25 +460,30 @@ fn cos_chain(p: u64, q: u64, pi: &Ball, prec: u64) -> Option<Ball> {
             let (m, e) = nx.mid();
             x = Ball::exact(m, e).rounded(w);
         }
-        // (2) the root near x, from one evaluation
-        let (m, e) = x.mid();
-        let xb = Ball::exact(m, e);
-        let f = xb.sqr(wp + 64).mul_i64(4, wp + 64).sub(&Ball::from_i64(3), wp + 64).mul(&xb, wp + 64).sub(&c3, wp + 64);
-        let fu = f.upper_abs();
-        let d = xb.sqr(160).mul_i64(12, 160).sub(&Ball::from_i64(3), 160).lower_abs();
-        let rho = fu.mul_2exp(1).div(d);
-        // |f''| = 24 |x| <= 24 (1 + rho) <= 32 on [x - rho, x + rho] when rho <= 1/3
-        // (|x| <= 1: x is in lb, inside [0, 1])
-        if !(rho <= Mag::pow2(-2) && rho.mul_u64(32) <= d.mul_down(Mag::pow2(-1))) {
-            return None;
-        }
-        let out = xb.add_error(rho);
-        if !lb.contains(&out) {
-            return None;
-        }
-        return Some(out.rounded(prec));
+        let out = cubic_root(&x, &c3, &lb, wp)?;
+        return (out.rel_accuracy_bits() > prec as i64).then(|| out.rounded(prec));
     }
     None
+}
+
+/// (2) of cos_chain: the root of f(x) = 4x^3 - 3x - c3 near x (its midpoint),
+/// from one evaluation: with F >= |f(x)| and D <= |f'(x)|, rho = 2F/D; when
+/// rho <= 1/4 and 32 rho <= D/2 (|f''| = 24|x| <= 24 (1 + rho) <= 32 on
+/// [x - rho, x + rho], |x| <= 1), |f'| >= D/2 there, so f changes sign: a root
+/// in x +- rho, returned when that ball lies in lb (then it is lb's one root).
+/// None when the checks fail.
+fn cubic_root(x: &Ball, c3: &Ball, lb: &Ball, wp: u64) -> Option<Ball> {
+    let (m, e) = x.mid();
+    let xb = Ball::exact(m, e);
+    let f = xb.sqr(wp + 64).mul_i64(4, wp + 64).sub(&Ball::from_i64(3), wp + 64).mul(&xb, wp + 64).sub(c3, wp + 64);
+    let fu = f.upper_abs();
+    let d = xb.sqr(160).mul_i64(12, 160).sub(&Ball::from_i64(3), 160).lower_abs();
+    let rho = fu.mul_2exp(1).div(d);
+    if !(rho <= Mag::pow2(-2) && rho.mul_u64(32) <= d.mul_down(Mag::pow2(-1))) {
+        return None;
+    }
+    let out = xb.add_error(rho);
+    lb.contains(&out).then_some(out)
 }
 
 /// cos(pi p / q), 0 < p/q < 1/2: the multiple-angle chain when q's prime
@@ -563,12 +583,67 @@ mod tests {
     fn cos_chain_against_series() {
         let pp = pi(6000);
         for prec in [100u64, 1000, 5000] {
-            for (p, q) in [(1u64, 3u64), (1, 4), (1, 5), (2, 5), (1, 6), (1, 8), (3, 8), (1, 9), (2, 9), (4, 9), (1, 18), (5, 18), (7, 18), (1, 64), (31, 64), (5, 48), (7, 54), (1, 10), (3, 10), (7, 40), (11, 160), (13, 30)] {
+            for &(p, q) in CHAIN_CASES {
                 let want = cos(&pp.rounded(prec + 64).mul_i64(p as i64, prec + 64).div_i64(q as i64, prec + 64), prec);
                 let got = cos_pi_fast(p, q, &pp, prec).expect("certified");
                 agree(&got, &want, prec as i64 - 8);
             }
         }
+    }
+
+    /// q's with 2, 3 (and a closing 5) only, including angles next to pi/3
+    /// (cos near 1/2, where the cubic's f' is small) and pi/2.
+    const CHAIN_CASES: &[(u64, u64)] = &[
+        (1, 3), (1, 4), (1, 5), (2, 5), (1, 6), (1, 8), (3, 8), (1, 9), (2, 9), (4, 9), (1, 18), (5, 18), (7, 18),
+        (1, 64), (31, 64), (5, 48), (7, 54), (1, 10), (3, 10), (7, 40), (11, 160), (13, 30),
+        (6562, 19683), (59048, 177147), (531442, 1594323), (1048575, 2097152), (1062881, 3188646),
+    ];
+
+    /// The chain's ball contains cos(pi p/q) (the series' far tighter one) and
+    /// has the precision asked; and cos_pi_fast returns the chain's ball
+    /// itself for these q (the chain is the path taken, not the fallback).
+    #[test]
+    fn cos_chain_encloses_and_is_taken() {
+        let pp = pi(6200);
+        for prec in [100u64, 1000, 5000] {
+            for &(p, q) in CHAIN_CASES {
+                let w = prec + 160;
+                let truth = cos(&pp.rounded(w + 64).mul_i64(p as i64, w + 64).div_i64(q as i64, w + 64), w);
+                let got = cos_chain(p, q, &pp, prec).unwrap_or_else(|| panic!("p/q={p}/{q} prec={prec}: no chain result"));
+                // (an exact closed form, 1/2 or 0, contains no ball: it lies in the truth's)
+                let inside = got.contains(&truth) || (got.rad() == Mag::ZERO && truth.contains(&got));
+                assert!(inside, "p/q={p}/{q} prec={prec}: cos is outside the chain's ball");
+                assert!(got.rel_accuracy_bits() >= prec as i64 - 2, "p/q={p}/{q} prec={prec}: {} bits", got.rel_accuracy_bits());
+                let fast = cos_pi_fast(p, q, &pp, prec).unwrap();
+                assert!(fast.mid() == got.mid() && fast.rad() == got.rad(), "p/q={p}/{q} prec={prec}: cos_pi_fast did not take the chain");
+            }
+        }
+    }
+
+    /// The cubic's certificate on its own (cubic_root), for x* = cos(pi/9),
+    /// a root of 4x^3 - 3x - 1/2, from points off x* by delta: accepted, its
+    /// ball contains x* (delta > 0 makes F/D < delta, so a radius of F/D or
+    /// less would miss it); far off (rho = 2F/D near 0.24, 32 rho > D/2) refused.
+    #[test]
+    fn cubic_root_certificate() {
+        let pp = pi(400);
+        let truth = cos(&pp.div_i64(9, 400), 300);
+        let c3 = Ball::exact(BigInt::one(), -1);
+        // a wide lb (the test's own): only the rho checks decide
+        let lb = Ball::zero().add_error(Mag::pow2(1));
+        let (m, e) = truth.mid();
+        for (num, sh) in [(1i64, 6i64), (1, 10), (1, 20), (-1, 6), (-1, 20)] {
+            let x = Ball::exact(m.clone(), e).add(&Ball::exact(BigInt::from(num), -sh), 300);
+            let out = cubic_root(&x, &c3, &lb, 260).unwrap_or_else(|| panic!("delta = {num}/2^{sh}: refused"));
+            assert!(out.contains(&truth), "delta = {num}/2^{sh}: x* is outside");
+        }
+        // delta = -1/10: rho about 0.238 <= 1/4, but 32 rho > D/2 (about 2.7)
+        let x = Ball::exact(m, e).sub(&Ball::from_rational(&BigInt::from(1), &BigInt::from(10), 300), 300);
+        assert!(cubic_root(&x, &c3, &lb, 260).is_none(), "delta = -1/10 accepted");
+        // and the real lb (64 bits) refuses a ball it doesn't contain
+        let lb64 = truth.rounded(64);
+        let x = Ball::exact(truth.mid().0, truth.mid().1).add(&Ball::exact(BigInt::one(), -20), 300);
+        assert!(cubic_root(&x, &c3, &lb64, 260).is_none(), "a ball outside lb accepted");
     }
 
     #[test]
