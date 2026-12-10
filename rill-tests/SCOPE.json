@@ -141,6 +141,7 @@
   "rill-tests/df/test_12.R",
   "rill-tests/str/test_13.R",
   "rill-tests/str/test_14.R",
+  "rill-tests/str/test_15.R",
   "rill-tests/graphics/test_1.R",
   "rill-tests/access/test_2.R",
   "rill-tests/props/test_1.R"

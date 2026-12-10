@@ -5,8 +5,10 @@ it (rill-tests/str/).  The layout was observed from the oracle, and these counts
   equal to itself at 3 significant digits, else its first 5, written together to 3 significant digits with
   trailing zeros dropped ((1:10) + 0.25 shows 5: 10.25 needs 4); an integer vector its first 10; a logical vector
   its first 6;
-- a character vector shows its values while their widths (quoted, plus one space each) total at most 64, and
-  always the first;
+- a character vector at the top shows its values while their widths (quoted, plus one space each) total at most
+  the line's width (options("width")) less 5 and less its words before them ("chr [1:26] ", "Named chr [1:26] "):
+  64 for 10 to 99 values at the default width of 80, 58 when named; and always the first.  Inside a list or data
+  frame, and as an attribute (its names), it shows its first 4;
 - a factor shows its next level while the levels before it, each its width plus 3, total less than 14, and its
   first 10 codes.
 
@@ -21,7 +23,8 @@ TYPE = {"integer": "int", "double": "num", "character": "chr", "logical": "logi"
 SHOWN = {"integer": 10, "double": 10, "logical": 6}
 # (a number vector shows SHOWN's 10 only when its first 10 values are short at 3 significant digits, else this many)
 SHOWN_LONG = 5
-CHR_BUDGET = 64
+# (the default line width, as options("width") has it)
+WIDTH = 80
 LEVEL_BUDGET = 14
 # a character vector inside a list or data frame shows this many values, whatever their widths; a list shows this
 # many elements, then a line saying the rest are left out
@@ -82,10 +85,17 @@ def _quoted(e):
     return "NA" if e is None else '"' + fmt.escape_string(e) + '"'
 
 
-def _values(v, nested, scipen):
+def _chr_budget(n, named, width):
+    """The widths a top-level character vector's values may take: the line's width less 5 and less the words before
+    them ("chr [1:n] ", with "Named " before those when it has names), as R 4.5.3 fits them (rill-tests/str/)."""
+    words = ("Named " if named else "") + ("chr [1:%d] " % n if n > 1 else "chr ")
+    return width - 5 - len(words)
+
+
+def _values(v, nested, scipen, budget=None):
     """The values str shows of an atomic vector, as one string, " ..." after it when some are left out.  Inside a
-    list or data frame a character vector shows its first 4; at the top, its values while they fit the budget (a
-    value too long for what is left isn't escaped at all).  Numbers are written together, each then trimmed."""
+    list or data frame, or as an attribute, a character vector shows its first 4; at the top, its values while they
+    fit the budget (_chr_budget; a value too long for what is left isn't escaped at all).  Numbers are written together, each then trimmed."""
     n = len(v.data)
     t = v.type
     if t == "character":
@@ -96,11 +106,11 @@ def _values(v, nested, scipen):
             for e in v.data:
                 # (its escaped width is at least its own display width, combining marks counting none, and the
                 # quotes: past the budget, it isn't shown, and isn't escaped)
-                if out and e is not None and used + fmt.width(e) + 3 > CHR_BUDGET:
+                if out and e is not None and used + fmt.width(e) + 3 > budget:
                     break
                 s = _quoted(e)
                 w = fmt.width(s) + 1
-                if out and used + w > CHR_BUDGET:
+                if out and used + w > budget:
                     break
                 out.append(s)
                 used += w
@@ -121,8 +131,9 @@ def _names_lead(depth):
     return " - attr" if depth == 0 else "  " + ".. " * (depth - 1) + "..- attr"
 
 
-def _vector_line(v, in_df, depth, scipen):
-    """The line of an atomic vector without its leading space ("num [1:3] 1.5 2 3"), and the lines after it."""
+def _vector_line(v, in_df, depth, scipen, width=WIDTH, attribute=False):
+    """The line of an atomic vector without its leading space ("num [1:3] 1.5 2 3"), and the lines after it.  An
+    attribute's values (its names) are shown as a nested vector's are, whatever the depth."""
     t = TYPE.get(v.type)
     if t is None:
         raise NotSupported("str() of a %s vector" % v.type)
@@ -130,15 +141,16 @@ def _vector_line(v, in_df, depth, scipen):
     names = v.attrs.get("names") if v.attrs else None
     if v.attrs and set(v.attrs) != {"names"}:
         raise NotSupported("str() of a vector with attributes other than names")
-    nested = depth > 0
+    nested = depth > 0 or attribute or in_df
+    budget = _chr_budget(n, names is not None, width)
     if in_df:
-        line = t + (" " if n > 1 else "") + " " + (_values(v, nested, scipen) if n else "")
+        line = t + (" " if n > 1 else "") + " " + (_values(v, nested, scipen, budget) if n else "")
     elif n == 0:
         line = t + "(0) "
     elif n == 1:
-        line = t + " " + _values(v, nested, scipen)
+        line = t + " " + _values(v, nested, scipen, budget)
     else:
-        line = t + " [1:%d] " % n + _values(v, nested, scipen)
+        line = t + " [1:%d] " % n + _values(v, nested, scipen, budget)
     after = []
     if names is not None:
         line = "Named " + line
@@ -147,7 +159,8 @@ def _vector_line(v, in_df, depth, scipen):
 
 
 def _names_line(names, depth, scipen):
-    nm_line, _ = _vector_line(RVector("character", names.data), False, depth, scipen)
+    """The names attribute's line: its first 4 names, at any depth, as R shows an attribute's strings."""
+    nm_line, _ = _vector_line(RVector("character", names.data), False, depth, scipen, attribute=True)
     return _names_lead(depth) + '(*, "names")= ' + nm_line
 
 
@@ -178,7 +191,7 @@ def _df_header(df):
     return "'data.frame':\t%d obs. of  %d variable%s%s" % (n, k, "" if k == 1 else "s", ":" if k else "")
 
 
-def str_lines(x, scipen=0):
+def str_lines(x, scipen=0, width=WIDTH):
     """str(x)'s lines."""
     fa, fr = _factors(), _frames()
     out = []
@@ -209,7 +222,7 @@ def str_lines(x, scipen=0):
             if names is not None:
                 out.append(_names_line(names, depth, scipen))
         elif isinstance(v, RVector):
-            line, after = _vector_line(v, in_df, depth, scipen)
+            line, after = _vector_line(v, in_df, depth, scipen, width)
             out.append(prefix + line)
             out.extend(after)
         else:
@@ -235,7 +248,7 @@ def _push_children(stack, lst, depth, in_df):
         stack.append((e, tag if nested else tag + " ", depth, in_df, False))
 
 
-def _string_bound(v, nested):
+def _string_bound(v, nested, budget=WIDTH):
     """The characters a character vector's shown values take at most: nested, its first 4, escaped; at the top, the
     budget and each value the budget may admit (the first always), escaped."""
     if nested:
@@ -243,10 +256,10 @@ def _string_bound(v, nested):
     # (at the top, every value the budget's loop may escape: it runs as _values does, but on each value's own display
     # width, never more than its escaped width, so it stops no sooner and its values include all those escaped; each
     # counts its whole escaped length, which a zero-width string's marks can make far longer than its width)
-    chars, used = CHR_BUDGET + 4, 0
+    chars, used = max(budget, 0) + 4, 0
     for k, e in enumerate(v.data):
         w = 3 if e is None else fmt.width(e) + 3
-        if k and used + w > CHR_BUDGET:
+        if k and used + w > budget:
             break
         chars += 2 if e is None else 2 + ESCAPED * len(e)
         used += w
@@ -256,14 +269,17 @@ def _string_bound(v, nested):
 def _names_bound(v, depth):
     """A names line at most (its lead is indented by depth), or 0 without names."""
     names = v.attrs.get("names") if v.attrs else None
-    return 0 if names is None else 3 * depth + LINE_WORDS + _string_bound(names, depth > 0)
+    # (an attribute's strings: its first 4, at any depth)
+    return 0 if names is None else 3 * depth + LINE_WORDS + _string_bound(names, True)
 
 
-def _vector_bound(v, depth, scipen):
+def _vector_bound(v, depth, scipen, width=WIDTH):
     """A vector's line and its names line, at most (lines, characters).  A number's width grows with scipen, which
     writes large and small ones in full."""
     if v.type == "character":
-        chars = LINE_WORDS + _string_bound(v, depth > 0)
+        # (at the top, its own budget: the width less the words before its values, as _values uses it)
+        names = v.attrs.get("names") if v.attrs else None
+        chars = LINE_WORDS + _string_bound(v, depth > 0, _chr_budget(len(v.data), names is not None, width))
     else:
         chars = LINE_WORDS + SHOWN.get(v.type, 0) * (VALUE_WIDTH + min(max(scipen, 0), 400) + 1)
     extra = _names_bound(v, depth)
@@ -284,7 +300,7 @@ def _factor_bound(f, depth):
     return (2 if extra else 1), chars + 10 * (VALUE_WIDTH + 1) + extra
 
 
-def str_need(x, scipen=0):
+def str_need(x, scipen=0, width=WIDTH):
     """str(x)'s lines and characters at most, in running scalars, walking x as str_lines does but holding only a
     (list, next element) pair per level of nesting."""
     fa, fr = _factors(), _frames()
@@ -319,7 +335,7 @@ def str_need(x, scipen=0):
             n, c = _factor_bound(v, depth)
             lines, chars = lines + n, chars + c
         elif isinstance(v, RVector):
-            n, c = _vector_bound(v, depth, scipen)
+            n, c = _vector_bound(v, depth, scipen, width)
             lines, chars = lines + n, chars + c
         else:
             lines, chars = lines + 1, chars + LINE_WORDS
@@ -335,10 +351,11 @@ def str_(sess, call, args):
     if len(args) != 1:
         raise NotSupported("str() with arguments other than its object")
     scipen = sess.options["scipen"]
-    lines_most, chars_most = str_need(x, scipen)
+    width = sess.options["width"]
+    lines_most, chars_most = str_need(x, scipen, width)
     # (every line, bounded before any is built)
     with mem.reserve(lines_most, "character", extra_bytes=2 * chars_most):
-        lines = str_lines(x, scipen)
+        lines = str_lines(x, scipen, width)
         for s in lines:
             sess.write_out(s + "\n")
     sess.visible = False
