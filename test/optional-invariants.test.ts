@@ -258,6 +258,31 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   const r = lintPackage(pkg("def g(o):\n    return o.f(1)\n"), both);
   assert.deepEqual(r.findings, []);
   assert.equal(r.level, 2, "a same-named module function and class method: the untyped call takes the higher");
+  // an untyped receiver's attribute READ counts too, not only its call (#3963:
+  // plt.legend().legend_handles, a member that is a constant, never called)
+  const attrs = {
+    api: 1, level: 2, prefixes: [],
+    modules: { m: { since: 1, names: {
+      L: { kind: "class", since: 1, members: {
+        handles: { kind: "constant", since: 2 },
+        meth: { kind: "function", since: 1, params: [{ name: "self", kind: "pos", default: false, since: 1 }, { name: "extra", kind: "kwonly", default: true, since: 2 }] },
+      } },
+    } } },
+  };
+  const attrLevel = (src: string) => {
+    const r = lintPackage(pkg(src), attrs);
+    assert.deepEqual(r.findings, [], src);
+    return r.level;
+  };
+  assert.equal(attrLevel("import m\ndef h():\n    return m.L().handles\n"), 2, "a member read on a call's result");
+  assert.equal(attrLevel("def h(o):\n    return o.handles\n"), 2, "a member read on a parameter");
+  assert.equal(attrLevel("def h(o):\n    return o.handles[0]\n"), 2, "a member read, then indexed");
+  assert.equal(attrLevel("def h(o):\n    return o.handles.x\n"), 2, "a member read as the start of a longer reference");
+  assert.equal(attrLevel("def h(o):\n    o.handles += [1]\n"), 2, "a member read by an augmented assignment");
+  assert.equal(attrLevel("def h(o):\n    g = o.meth\n    return g(extra=True)\n"), 2, "a method read, not called: a bound method may be called with any parameter");
+  assert.equal(attrLevel("def h(o):\n    return o.meth()\n"), 2, "(an untyped call takes the maximum, as before)");
+  assert.equal(attrLevel("def h(o):\n    o.handles = 1\n    del o.handles\n"), 1, "a member only written or deleted isn't read");
+  assert.equal(attrLevel("def h(o):\n    return o.other\n"), 1, "a name no core member has");
   const dyn = (extra: any) => [{ file: "py/fixture.py", line: 2, construct: "name", target: "getattr", access: "m.f", reason: "a reviewed fixture", ...extra }];
   const src = "import m\nr = getattr(m, 'f')(1)\n";
   assert.equal(level(src, dyn({ call: [] })), 1, "a declared dynamic target in its call form");

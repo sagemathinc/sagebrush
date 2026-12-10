@@ -452,15 +452,21 @@ export function lintPackage(pkg, api, others = []) {
     // so they are not escapes. Only those nodes: any other reference on the same
     // line is judged on its own (astra's CORR-PR68-2 on 18a26195).
     const declaredArgs = new Set();
-    const stored = (x) => {
-      if (x?.k === "Tuple" || x?.k === "List") for (const y of x.elts ?? []) stored(y);
-      else if (x?.k === "Starred") stored(x.value);
-      else if (x) notEscaping.add(x);
+    // (the functions called, and the targets only written, never read: x.a = 1
+    // or del x.a, but not x.a += 1)
+    const callees = new Set(), writtenOnly = new Set();
+    const stored = (x, read = false) => {
+      if (x?.k === "Tuple" || x?.k === "List") for (const y of x.elts ?? []) stored(y, read);
+      else if (x?.k === "Starred") stored(x.value, read);
+      else if (x) {
+        notEscaping.add(x);
+        if (!read) writtenOnly.add(x);
+      }
     };
     nodes(tree, (n) => {
       if (n.k === "Attribute") notEscaping.add(n.value);
-      if (n.k === "Call") notEscaping.add(n.func);
-      for (const t of n.k === "Assign" || n.k === "Delete" ? n.targets ?? [] : n.k === "AugAssign" || n.k === "AnnAssign" || n.k === "For" || n.k === "AsyncFor" || n.k === "comprehension" ? [n.target] : []) stored(t);
+      if (n.k === "Call") notEscaping.add(n.func), callees.add(n.func);
+      for (const t of n.k === "Assign" || n.k === "Delete" ? n.targets ?? [] : n.k === "AugAssign" || n.k === "AnnAssign" || n.k === "For" || n.k === "AsyncFor" || n.k === "comprehension" ? [n.target] : []) stored(t, n.k === "AugAssign");
       if (n.k === "withitem") stored(n.optional_vars);
       if (n.k === "Call" && n.func?.k === "Name" && BANNED_NAMES.has(n.func.id) && declaration(file, n.line, "name", n.func.id)) {
         for (const a of n.args ?? []) declaredArgs.add(a);
@@ -501,12 +507,19 @@ export function lintPackage(pkg, api, others = []) {
       }
       // a core callable that escapes (g = f, passed, returned, stored) may be
       // called with any of its parameters: it takes their maximum level (§6.2)
+      // (an attribute read on a receiver the lint can't type, x.attr or
+      // f().attr, counts every core member of that name, as its call does:
+      // a constant or property is read, never called, #3963; a method read
+      // without being called escapes as a bound method)
+      const untyped = n.k === "Attribute" && !n.attr.startsWith("_") && !callees.has(n) && !writtenOnly.has(n);
       if ((n.k === "Name" || n.k === "Attribute") && !notEscaping.has(n) && !declaredArgs.has(n)) {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: "any" });
+        else if (untyped) uses.push({ file, line: n.line, target: "*." + n.attr, bound: "any" });
       } else if (n.k === "Attribute") {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: null });
+        else if (untyped) uses.push({ file, line: n.line, target: "*." + n.attr, bound: null });
       }
     });
   }
