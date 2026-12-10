@@ -197,6 +197,10 @@ for f in (lambda: sympy.sympify(np.array([5])), lambda: sympy.sympify(np.empty(0
 # (an operand or a subs value is read as SymPy's strict sympify reads it, the 0-d array as its element; NumPy scalars are numbers)
 print(X.subs(X, np.array(3)), Float(0.5).subs(0.5, np.array(3)), X + np.array(3), Matrix([X]).subs(X, np.array(3)))
 print(Matrix([np.int64(3), np.float64(3.5)]), Matrix(np.array([3, 4])), sympy.sympify(np.int64(3)), sympy.sympify(np.float64(3.5)))
+# (a string subs value of a subnormal Float is still read as sympify reads one, as SymPy 1.14: Codex review of #8554)
+z = Float(2.0**-1022) / 3
+r = z.subs(z, "3")
+print(type(r).__name__, r, z.subs(z, "X + 1"), z.subs({z: "3"}), z.subs([(z, "2/4")]))
 `);
   assert.equal(out, [
     ...Array(10).fill("NotImplementedError NotImplementedError NotImplementedError NotImplementedError "),
@@ -205,6 +209,7 @@ print(Matrix([np.int64(3), np.float64(3.5)]), Matrix(np.array([3, 4])), sympy.sy
     "NotImplementedError",
     "3 3 X + 3 Matrix([[3]])",
     "Matrix([[3], [3.50000000000000]]) Matrix([[3], [4]]) 3 3.50000000000000",
+    "Integer 3 X + 1 3 1/2",
     "",
   ].join("\n"));
 });

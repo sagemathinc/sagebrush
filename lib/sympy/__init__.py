@@ -1058,7 +1058,10 @@ def sympify(x, rational=False):
 
 def _sympify(x):
     """x as a SymPy value, a 0-d NumPy array as its element (as SymPy's strict
-    sympify reads an operand: X.subs(X, np.array(3)) is 3)."""
+    sympify reads an operand: X.subs(X, np.array(3)) is 3); a string is read
+    as sympify reads one (z.subs(z, "3") is 3)."""
+    if isinstance(x, str):
+        return _sympify_str(x, False)
     if isinstance(x, (Expr, Float, Integer)):
         return x
     v = _number(x)
