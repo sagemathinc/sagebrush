@@ -152,6 +152,8 @@
    "*"
   ],
   "warnings": [
+   "Warning--string name \"self\" is used in its own definition",
+   "Warning--string name \"self2\" is used in its own definition",
    "Warning--to sort, need author or key in x",
    "Warning--to sort, need author or key in y",
    "Warning--to sort, need author or key in z",
@@ -162,7 +164,11 @@
    "Warning--to sort, need author or key in s",
    "Warning--to sort, need author or key in r",
    "Warning--to sort, need author or key in q",
-   "Warning--to sort, need author or key in p"
+   "Warning--to sort, need author or key in p",
+   "Warning--to sort, need author or key in o",
+   "Warning--to sort, need author or key in n",
+   "Warning--to sort, need author or key in m",
+   "Warning--to sort, need author or key in l"
   ]
  }
 }

@@ -253,7 +253,8 @@ const G_WRAP_FIRST_WORD = String.raw`
 @misc{wb, key = {wb}, note = {${"漢"} ${"x".repeat(75)}}}
 `;
 // (#5733: an @string keeps the spaces at its ends, so they survive "#"; spaces from pieces side by side are one; a
-//  field's own ends are trimmed)
+//  field's own ends are trimmed. White space is space, tab, CR and LF only; an @string's own name in its definition
+//  is empty)
 const G_STRING_SPACES = String.raw`
 @string{label = "Prefix "}
 @string{lead = "  Lead"}
@@ -271,6 +272,16 @@ const G_STRING_SPACES = String.raw`
 @misc{r, title = "X" # {   } # "Y"}
 @misc{q, title = chain # "End"}
 @misc{p, title = "Pre" # sp, note = sp # "Post"}
+@string{self = " "}
+@string{self = self # "Suffix"}
+@string{self2 = "X"}
+@string{self2 = "Q" # self2 # " Z"}
+@misc{o, title = "A" # self, note = "B" # self2}
+@string{nbsp = "${"\u00a0"}"}
+@string{thin = "${"\u2009"}"}
+@misc{n, title = "A" # nbsp # "B", note = "${"\u00a0"}C${"\u00a0\u00a0"}D${"\u00a0"}"}
+@misc{m, title = "A" # thin # "B", note = "C" # thin # " " # thin # "D"}
+@misc{l, title = "A${"\t\r\n"}B", note = "C${"\v\f"}D"}
 `;
 export const BIB = [
   { id: "all-types", bib: ALL_TYPES, cite: ["*"] },

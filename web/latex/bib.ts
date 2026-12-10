@@ -31,7 +31,8 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
     const re = /\n[ \t]*@[A-Za-z]/g; re.lastIndex = at; const m = re.exec(text);
     return m ? m.index : n;
   };
-  const value = (): string => {
+  // (`self`: the @string being defined; BibTeX reads its own name in its definition as empty, with a warning)
+  const value = (self?: string): string => {
     let out = "";
     for (;;) {
       ws();
@@ -39,14 +40,15 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       if (c === "{") { const e = balanced(i); out += text.slice(i + 1, e); i = e + 1; }
       else if (c === '"') { let d = 0, j = i + 1; for (; j < n; j++) { if (text[j] === "{") d++; else if (text[j] === "}") d--; else if (text[j] === '"' && d <= 0) break; else if (nextEntry(j)) break; } out += text.slice(i + 1, j); i = j + 1; }
       else if (c !== undefined && /[0-9]/.test(c)) { const re = /[0-9]+/y; re.lastIndex = i; out += re.exec(text)![0]; i = re.lastIndex; }
-      else { const id = ident(); if (id === null) break; out += bib.strings.get(id.toLowerCase()) ?? ""; }
+      else { const id = ident(); if (id === null) break; const lid = id.toLowerCase(); out += lid === self ? "" : bib.strings.get(lid) ?? ""; }
       ws();
       if (text[i] === "#") { i++; continue; }
       break;
     }
     // (white space collapsed but not trimmed: an @string keeps the spaces at its ends, as BibTeX does, so
-    //  label # "Suffix" with label = "Prefix " reads "Prefix Suffix"; a field is trimmed once it is whole)
-    return out.replace(/\s+/g, " ");
+    //  label # "Suffix" with label = "Prefix " reads "Prefix Suffix"; a field is trimmed once it is whole. BibTeX's
+    //  white space is space, tab, CR and LF only: a no-break or thin space is text, kept as it is)
+    return out.replace(/[ \t\r\n]+/g, " ");
   };
   while (i < n) {
     const at = text.indexOf("@", i);
@@ -65,7 +67,7 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       ws(); const name = ident(); ws();
       if (!name || text[i] !== "=") continue;
       i++;
-      bib.strings.set(name.toLowerCase(), value());
+      bib.strings.set(name.toLowerCase(), value(name.toLowerCase()));
       ws(); if (text[i] === close) i++;
       continue;
     }
@@ -84,7 +86,7 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
       ws();
       if (!name || text[i] !== "=") break;
       i++;
-      fields.set(name.toLowerCase(), value().trim());
+      fields.set(name.toLowerCase(), value().replace(/^ | $/g, ""));
     }
     const lk = km[0].toLowerCase();
     if (!bib.entries.has(lk)) bib.entries.set(lk, { type, key: km[0], fields });
