@@ -999,6 +999,11 @@ class Expression:
                         # CC's, whose numbers are doubles: as before)
                         return RealNumber(re)
                     raise NotImplementedError("the value of %s in RR (the doubles give %r): %s" % (self, re, err))
+                if isinstance(v, _sage_real.ComplexNumberMP) and all(_NORMAL_MIN <= abs(float(c)) < _INF or c == 0 for c in (v.real(), v.imag())):
+                    # (a complex value the doubles lost, as n(c/log(2^1200/3))
+                    # past them: CC's, a value of its doubles)
+                    from _sage_matrix import ComplexNumber
+                    return ComplexNumber(float(v.real()), float(v.imag()))
                 if not isinstance(v, _sage_real.RealNumberMP):
                     raise NotImplementedError("the value of %s in RR: the doubles give %r, the MP evaluation %s" % (self, re, v))
                 return RR(v)
@@ -5013,8 +5018,13 @@ def _negative_field_log(v, b):
                 return _negative_real_log(x, b)
             except TypeError:
                 pass
-        if x._R._prec != 53:
+        if x._R._prec != 53 and not isinstance(b, Expression):
             raise NotImplementedError("symbolic logarithms of negative RealField elements at this precision are not available")
+        if isinstance(b, Expression):
+            # (a negative rational constant base, SR(-1/2), is log(b) = I*pi + log(1/2) as Sage)
+            q = _py_number(b._s)
+            if isinstance(q, (int, _Fraction)) and not _inexact(q) and q < 0:
+                b = q
         denominator = _log1(b) if isinstance(b, Expression) else _negative_symbolic_log(b)
         return _expr(_negative_real_log(x)) / denominator
     if isinstance(b, (complex, ComplexNumberMP, ComplexDoubleElement)):

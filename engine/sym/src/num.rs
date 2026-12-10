@@ -125,17 +125,46 @@ pub fn qr(n: i64, d: i64) -> Q {
 }
 
 fn q_to_f64(x: &Q) -> f64 {
-    // numerator / denominator, robust for big values
+    // numerator / denominator, correctly rounded (to nearest, ties to even) as Sage's RR(q):
+    // two doubles divided round twice, so (2^54 + 4)/(2^54 + 7) was 1 - 2^-52, not 1 - 2^-53
     let n = x.numer();
     let d = x.denom();
-    match (n.to_f64(), d.to_f64()) {
-        (Some(a), Some(b)) if a.is_finite() && b.is_finite() && b != 0.0 => a / b,
-        _ => {
-            let shift = (n.bits() as i64 - d.bits() as i64) - 60;
-            let (a, b) = if shift > 0 { (n >> shift as usize, d.clone()) } else { (n << (-shift) as usize, d.clone()) };
-            let r = (Q::new(a, b).to_integer()).to_f64().unwrap_or(f64::NAN);
-            r * 2f64.powi(shift as i32)
-        }
+    if n.is_zero() {
+        return 0.0;
+    }
+    if n.bits() <= 53 && d.bits() <= 53 {
+        // (both exact as doubles: one IEEE division, one rounding)
+        return n.to_f64().unwrap() / d.to_f64().unwrap();
+    }
+    let (a, b) = (n.abs(), d.abs());
+    // m = floor(|q| 2^k) with 2 bits past the 53 kept, or past the subnormals' 2^-1074
+    let e = a.bits() as i64 - b.bits() as i64;
+    let k = (54 - e).min(1074) + 2;
+    let (num, den) = if k >= 0 { (a << k as usize, b) } else { (a, b << (-k) as usize) };
+    let (m, r) = num.div_rem(&den);
+    let t = (m.bits() as i64 - 53).max(2);
+    let low = (&m & ((BigInt::one() << t as usize) - BigInt::one())).to_u64().unwrap();
+    let mut top = (m >> t as usize).to_u64().unwrap();
+    let half = 1u64 << (t - 1);
+    if low > half || (low == half && (!r.is_zero() || top & 1 == 1)) {
+        top += 1;
+    }
+    // |q| is top 2^(t - k): exact, so the scaling by powers of two rounds nothing (or overflows)
+    let mut v = top as f64;
+    let mut s = t - k;
+    while s > 1000 {
+        v *= 2f64.powi(1000);
+        s -= 1000;
+    }
+    while s < -1000 {
+        v *= 2f64.powi(-1000);
+        s += 1000;
+    }
+    v *= 2f64.powi(s as i32);
+    if n.is_negative() {
+        -v
+    } else {
+        v
     }
 }
 
@@ -1455,6 +1484,21 @@ mod tests {
 
     fn mpq(n: i64, d: i64, p: u32) -> Num {
         Num::mp(Mp::from_q(&BigInt::from(n), &BigInt::from(d), p))
+    }
+
+    #[test]
+    fn rational_to_double_is_correctly_rounded() {
+        let p54 = BigInt::one() << 54usize;
+        let near_one = Q::new(&p54 + BigInt::from(4), &p54 + BigInt::from(7));
+        assert_eq!(q_to_f64(&near_one), 1.0 - 2f64.powi(-53));
+        assert_eq!(q_to_f64(&-near_one), -(1.0 - 2f64.powi(-53)));
+        assert_eq!(q_to_f64(&qr(1001, 1000)), 1.001);
+        assert_eq!(q_to_f64(&qr(-1, 3)), -1.0 / 3.0);
+        assert_eq!(q_to_f64(&Q::new(BigInt::from(3), BigInt::one() << 1024usize)), 1.5 * 2f64.powi(-1023));
+        assert_eq!(q_to_f64(&Q::new(BigInt::one(), BigInt::one() << 1075usize)), 0.0);
+        assert_eq!(q_to_f64(&Q::new(BigInt::from(3), BigInt::one() << 1076usize)), 2f64.powi(-1074));
+        assert_eq!(q_to_f64(&Q::new(BigInt::one() << 1200usize, BigInt::from(3))), f64::INFINITY);
+        assert_eq!(q_to_f64(&Q::new((BigInt::one() << 1100usize) + BigInt::one(), BigInt::one() << 100usize)), 2f64.powi(1000));
     }
 
     #[test]
