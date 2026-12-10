@@ -39,3 +39,40 @@ WIDTH := 80; print assigned WIDTH;
 _NEST_MAX := 100; print assigned _NEST_MAX;
 TRUE_ := true; print assigned TRUE_;
 print assigned Sqrt, assigned RngIntElt, assigned GrpPC;
+// func< > with defaults keeps all of its body's values; many defaults
+function Pair(x) return x, x + 1; end function;
+fp := func<x : q := 0 | Pair(x + q)>; print fp(4);
+a1, b1 := fp(4 : q := 3); print a1, b1;
+f6 := func<x : q0:=0, q1:=1, q2:=2, q3:=3, q4:=4, q5:=5, q6:=6, q7:=7,
+  q8:=8, q9:=9, q10:=10, q11:=11, q12:=12, q13:=13, q14:=14, q15:=15,
+  q16:=16, q17:=17, q18:=18, q19:=19, q20:=20, q21:=21, q22:=22,
+  q23:=23, q24:=24, q25:=25, q26:=26, q27:=27, q28:=28, q29:=29,
+  q30:=30, q31:=31, q32:=32, q33:=33, q34:=34, q35:=35, q36:=36,
+  q37:=37, q38:=38, q39:=39, q40:=40, q41:=41, q42:=42, q43:=43,
+  q44:=44, q45:=45 | x + q0 + q45>; print f6(1), f6(1 : q45 := 0);
+f7 := func<x : q := x, r := q + 1 | [x, q, r]>; print f7(1), f7(1 : q := 5);
+// A function as a default
+function g2(x : q := function(y) return y, y + 1; end function)
+  return q(x); end function; print g2(4);
+C := 3; function g3(x : q := (function(y) return C + y; end function))
+  return q(x); end function; C := 9; print g3(4);
+// Only the declared parameters are parameters
+vv := 5; procedure P4(~r : q := vv) r := q; end procedure;
+r := 0; P4(~r : vv := 9); print r;
+function g9(x : y_ := 0) return x + y_; end function;
+print g9(1 : z_ := 7);
+g10 := func<x : y := 0 | x + y>; print g10(1 : z := 7);
+// A default reads only the parameters before it
+function F5(x : a := bb, bb := 4) return a, bb; end function;
+function F6(x : a := b, b := 4) return a, b; end function;
+// assigned and the library's names
+print assigned Sqrt; Sqrt := Sqrt; print assigned Sqrt;
+// References: through a forward, a generator, a missing value
+forward P10; procedure Q10(~z) P10(~z, ~z); end procedure;
+procedure P10(~a, ~b) a := 1; b +:= 1; end procedure;
+x := 0; Q10(~x); print x;
+procedure Q11(~a, ~b) R<a> := PolynomialRing(Rationals()); print b; end procedure;
+x := 0; Q11(~x, ~x); print x;
+function F12() return 2, _; end function;
+procedure P12(~a, ~b) z, a := F12(); b := 7; end procedure;
+x := 0; P12(~x, ~x); print x;

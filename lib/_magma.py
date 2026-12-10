@@ -109,7 +109,7 @@ def _names(names):
     return tuple(out)
 
 
-def _fninfo(f, label, line, names, procedure):
+def _fninfo(f, label, line, names, procedure, opts=None):
     """A user function made (a function or procedure's def, or _func's wrapper of a func< >): what its frame shows
     (its label, the line its definition starts on, the source that line is in, its parameters) and how it prints,
     as Magma's Minimal level does (function(x) ... end function)."""
@@ -117,6 +117,36 @@ def _fninfo(f, label, line, names, procedure):
     f._mframe = (label, line, _src[1], params)
     f._mparams = tuple(("~" if r else "") + m for m, _, r in params)
     f._mproc = procedure
+    if opts is not None:
+        # (its optional parameters' Python names: a call naming another is refused, _opts_ok)
+        f._mopts = frozenset(opts.split(",")) if opts else frozenset()
+    return f
+
+
+def _program_of(f):
+    """The function a call reaches through f: past bound parameters (_KwBound) and a filled forward cell."""
+    if isinstance(f, _KwBound):
+        f = f.f
+    if isinstance(f, _CellCall):
+        f = f.cell
+    if isinstance(f, _Cell) and f.value is not None:
+        f = f.value
+    return f
+
+
+def _opts_ok(f, names, pos):
+    """f, called with the parameters `names` (Python's): if f is one of the program's functions or procedures, each
+    must be one it declares (its captures are keyword arguments too, never parameters), else Magma's error at the
+    call's "(" (a procedure's call says so, and no empty line follows it)."""
+    target = _program_of(f)
+    keys = getattr(target, "_mopts", None)
+    if keys is None:
+        return f
+    for n in names:
+        if n not in keys:
+            proc = bool(getattr(target, "_mproc", False))
+            raise MagmaError("Parameter '%s' is not defined for this function" % _spelled(n),
+                             "procedure call" if proc else None, not proc, pos)
     return f
 
 
@@ -166,7 +196,7 @@ def _func(f, label, line, names, body_line, body_col, opts):
     # adds no frame of the wrapper's to the stack, so recursion goes as deep as before frames)
     call._mfunc = (f, n, keys, params, (body_line, body_col))
     call._mfunc_raw = f
-    return _fninfo(call, label, line, names, False)
+    return _fninfo(call, label, line, names, False, opts or "")
 
 
 def _call_frame(f, e, args, kw):
@@ -307,6 +337,9 @@ def _report(e, line, col):
     session goes on."""
     if isinstance(e, SystemExit):
         raise e
+    if isinstance(e, _Rejected):
+        _compile_error(e.line, e.col, e.msg)
+        return
     # (no permutation group's context outlives the statement an error ends: _ctx_enter's, and _univ_enter's
     # universes)
     del _CYCLE_CTX[:]
@@ -490,6 +523,36 @@ def _values(v, n, pos=None, skip=()):
                 x._refuse()
         return list(v[:n])
     return [v]
+
+
+class _Rejected(Exception):
+    """A definition Magma rejects before running it, found where it is made: reported as Magma's "User error" at
+    (line, col) (_report)."""
+
+    def __init__(self, line, col, msg):
+        super().__init__(msg)
+        self.line, self.col, self.msg = line, col, msg
+
+
+def _redeclared(read, name, at, decl):
+    """A default that reads an optional parameter declared after it (src/magma.ts readCheck): the name undeclared
+    where the function is defined is Magma's error at the read; declared, the parameter is its redeclaration."""
+    try:
+        read()
+    except NameError:
+        e = NameError("name '%s' is not defined" % name)
+        e._mpos = at
+        raise e
+    raise _Rejected(decl[0], decl[1], "Illegal redeclaration of variable '%s'" % _spelled(name))
+
+
+def _fill(given, defaults):
+    """func< >'s optional parameters: each one given, or its default (defaults[k], called with those before it,
+    already filled), in order."""
+    out = []
+    for v, d in zip(given, defaults):
+        out.append(d(*out) if v is _DFLT else v)
+    return out
 
 
 def _ref_groups(keys):
@@ -2419,19 +2482,20 @@ def _spelled(py):
     return py[:-1] if py.endswith("_") else py
 
 
-def _assigned_name(read, name=None):
+def _assigned_name(read, name=None, session=None):
     """assigned x, for a variable x (unassigned too when a witness search
     found none: _NOVAL).  At the top level `name` is x's Python name: one
     that still holds the library's own binding (an intrinsic or a type
     name, GrpPC, Sqrt) is not assigned, as in Magma, until the session
-    assigns it."""
+    assigns it (session: the names it assigned, _session; Sqrt := Sqrt
+    too)."""
     try:
         v = read()
     except NameError:
         return False
     if v is _NOVAL:
         return False
-    if name is None:
+    if name is None or (session is not None and name in session):
         return True
     # (only an intrinsic, a category, a type or another of the library's functions or classes counts as its own binding: a
     # session value that happens to be the same object as a library constant (a small int, an interned string:
@@ -2442,6 +2506,20 @@ def _assigned_name(read, name=None):
     return not (callable(lib) or isinstance(lib, _Cat) or _is_intrinsic_name(_spelled(name)) or _is_type_name(_spelled(name)))
 
 
+def _session(g):
+    """The names (Python's) the session's top-level code assigned, with their values (src/magma.ts wrote), kept in
+    its globals g from one input to the next; each input's `from _magma import *` binds the library's names again
+    first, so one the session assigned (GrpPC := 9) is given its value back here."""
+    s = g.get("_magma_session")
+    if not isinstance(s, dict):
+        s = g["_magma_session"] = {}
+    lib = globals()
+    for k, v in s.items():
+        if k in lib:
+            g[k] = v
+    return s
+
+
 def _unset(g, names):
     """After a top-level statement with exists(t){ } or forall(t){ }: a
     witness it left unassigned is unbound, so that a later cell, compiled
@@ -2450,6 +2528,9 @@ def _unset(g, names):
     for n in names:
         if g.get(n) is _NOVAL:
             del g[n]
+            s = g.get("_magma_session")
+            if isinstance(s, dict):
+                s.pop(n, None)
 
 
 def _wread(v, name, pos, local):
@@ -7733,7 +7814,7 @@ def _refcall(f, refs, *args, **kw):
     # (one variable at several reference positions: told to a program's procedure, which keeps them one
     # variable, _aliased; an intrinsic's are never one another's)
     mal = kw.pop("_mal", None)
-    if mal is not None and getattr(f, "_mal_ok", False):
+    if mal is not None and getattr(_program_of(f), "_mal_ok", False):
         kw["_mal"] = mal
     old = _REFCALL[0]
     _REFCALL[0] = (f, tuple(refs))
