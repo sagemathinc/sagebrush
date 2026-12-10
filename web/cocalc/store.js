@@ -180,13 +180,15 @@ export class CocalcProjectStore {
   //  offered); nor does one when, as each copy is decided (drafts.js), a move is unsettled or the revision isn't the
   //  read's any more: a Codex review)
   // (`epoch`: the one its read began in; a lapse, reconnect or close since means it confirms nothing and offers nothing)
-  async observed(sha, opening = false, at = this.placement(), epoch = this.epoch) {
+  // (`moves`: the move events seen when its read began; one since, even if settled at once, means it confirms nothing,
+  //  and so does a revision no settled move announced yet (its event still to come): a Codex review of #5559)
+  async observed(sha, opening = false, at = this.placement(), epoch = this.epoch, moves = this.moves) {
     // (a write of ours pending or on the wire: the file may be ours already, or about to be; a read now confirms nothing
     //  and offers no copy this tab is replacing: a tests review)
     if (!this.drafts || (!opening && (this.inflight || this.pending))) return;
     try {
       this.settleMove();
-      const current = () => (this.pendingMoves === 0 && !this.stale(epoch) ? this.placement() : null);
+      const current = () => (this.settled() && this.moves === moves && !this.stale(epoch) ? this.placement() : null);
       const recovery = await this.drafts.observedRead(sha ?? null, at, current);
       const drafts = opening ? await this.drafts.offers(this.isLive) : [];
       if (this.stale(epoch)) return;
@@ -235,7 +237,7 @@ export class CocalcProjectStore {
       let r;
       try { r = await this.files.read(this.path); } catch (e) { this.inflight = null; return this.writeFailed(e, text, gen, answers); }
       if (this.closed) return;
-      this.observed(r.sha256, false, at);
+      this.observed(r.sha256, false, at, this.epoch, moves);
       if (this.movedSince(at, moves)) { this.inflight = null; return this.notVerified(text, gen); }
       const disk = decode(r.bytes);
       this.verifyBeforeRetry = false;
@@ -281,6 +283,8 @@ export class CocalcProjectStore {
     }
   }
 
+  // (no move pending, and the revision the one the last settled move (or the start of checking) was on)
+  settled() { return this.pendingMoves === 0 && this.placement() === this.lastRev; }
   // (whether the project's placement changed since `at` / `moves` were taken)
   movedSince(at, moves) { return this.moves !== moves || this.placement() !== at; }
   // (a write, or a read verifying one, that the project answered from before a move: nothing it says is taken as saved;
@@ -326,7 +330,7 @@ export class CocalcProjectStore {
       this.inflight = null;
       if (this.closed) return;
       if (this.answers !== answers) return this.pump();
-      this.observed(r.sha256, false, at);
+      this.observed(r.sha256, false, at, this.epoch, moves);
       if (this.movedSince(at, moves)) return this.notVerified(text, gen);
       const disk = decode(r.bytes);
       if (disk === text) {
@@ -484,6 +488,9 @@ export class CocalcProjectStore {
     this.offs.push(this.env.onVisibility(() => { if (!this.env.hidden()) this.checkSoon(0); else this.schedule(); }));
     const s = this.session;
     if (s?.on) {
+      // (a host change before this, as the opening read's retry after PLACEMENT_STALE, was never announced to this store:
+      //  the revision now is the one its moves count from, a Codex review of #5559)
+      this.lastRev = this.placement();
       this.offs.push(s.on("authLapse", () => { this.epoch++; this.paused = true; this.env.clearTimeout(this.timer); this.setState("paused"); }));
       this.offs.push(s.on("reconnected", () => { this.epoch++; this.paused = false; this.verifyBeforeRetry = true; this.restoreState(); this.checkSoon(0); this.pump(true); }));
       this.offs.push(s.on("placementChanged", () => { this.moves++; this.hostChanged = true; this.pendingMoves++; this.lastRev ??= this.placement(); this.settleMove(); this.checkSoon(0); }));
@@ -536,11 +543,11 @@ export class CocalcProjectStore {
       //  made on, so a different file there asks first)
       if (this.state === "missing") { this.restoreState(); this.pump(); }
       this.settleMove(); // (a pending move's new revision is seen here too, with no read)
-      if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.pendingMoves === 0 && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
+      if (this.confirmAt !== null && this.env.now() >= this.confirmAt && this.settled() && !this.asking && !this.inflight && !this.pending) return this.confirmRead(epoch);
       this.backoff = 0; // (the error streak ends only when a whole check succeeds: Codex review)
       return;
     }
-    const at = this.placement(), seq = this.landedSeq;
+    const at = this.placement(), moves = this.moves, seq = this.landedSeq;
     let r;
     try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
     if (this.stale(epoch)) return;
@@ -548,7 +555,7 @@ export class CocalcProjectStore {
     // (a write of ours landed while this read was out: what it read is older than what we know; the next check reads
     //  again: a Codex review)
     if (this.landedSeq !== seq) return;
-    this.observed(r.sha256, false, at, epoch);
+    this.observed(r.sha256, false, at, epoch, moves);
     return this.changed(decode(r.bytes), versionKey(r.version), r.sha256);
   }
 
@@ -562,15 +569,15 @@ export class CocalcProjectStore {
     try { r = await this.files.read(this.path); } catch (e) { return this.stale(epoch) ? undefined : this.failed(e); }
     if (this.stale(epoch)) return;
     this.backoff = 0;
-    if (this.landedSeq !== seq || this.movedSince(at, moves) || this.pendingMoves > 0) return;
+    if (this.landedSeq !== seq || this.movedSince(at, moves) || !this.settled()) return;
     const text = decode(r.bytes);
     // (a file changed between the version check and this read is handled as any change, at once (no wait between))
-    if (text !== this.diskText) { this.observed(r.sha256, false, at, epoch); return this.changed(text, versionKey(r.version), r.sha256); }
+    if (text !== this.diskText) { this.observed(r.sha256, false, at, epoch, moves); return this.changed(text, versionKey(r.version), r.sha256); }
     const due = this.confirmAt;
     this.confirmAt = null;
-    await this.observed(r.sha256, false, at, epoch);
-    // (a lapse or reconnect while it was decided: it decided nothing, so the confirmation stays due)
-    if (this.stale(epoch) && this.confirmAt === null) this.confirmAt = due;
+    await this.observed(r.sha256, false, at, epoch, moves);
+    // (a lapse, reconnect or move event while it was decided: it decided nothing, so the confirmation stays due)
+    if ((this.stale(epoch) || this.moves !== moves) && this.confirmAt === null) this.confirmAt = due;
   }
 
   /** The file on disk is `text` (its version's key `key`), and differs from the version last read. */

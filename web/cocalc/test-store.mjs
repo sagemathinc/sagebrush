@@ -533,9 +533,12 @@ function memKv(failPut = false) {
     update: async (k, f) => { if (kv.beforeUpdate) await kv.beforeUpdate(k); const r = f(structuredClone(m.get(k))); if (r === null) m.delete(k); else if (r !== undefined) m.set(k, structuredClone(r)); return r; } };
   return kv;
 }
-async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = false } = {}) {
+async function openWithDrafts(kv, tab = "t1", text = nb("x = 1"), { noSha = false, moveOnOpen = null } = {}) {
   const p = project(text), c = clock(), s = session();
   if (noSha) { const r = p.files.read; p.files.read = async (path) => { const x = await r(path); delete x.sha256; return x; }; }
+  // (the opening read retried on another host after PLACEMENT_STALE: the revision changes while it's out, its event
+  //  emitted before the store listens)
+  if (moveOnOpen) { const r = p.files.read; p.files.read = async (path) => { p.files.read = r; s.rev = moveOnOpen; s.emit("placementChanged"); return r(path); }; }
   const drafts = new Drafts({ kv, project: "p1", path: "hw/lab1.ipynb", tab, now: () => c.now });
   const store = new CocalcProjectStore({ files: p.files, session: s, path: "hw/lab1.ipynb", env: c.env, drafts });
   const offers = [], states = [], docs = [];
@@ -1082,6 +1085,82 @@ for (const order of ["revision first", "event first", "read, then event", "versi
   ok(!!(await kv.get(t.drafts.recoveryKey)) && t.store.pendingMoves === 1, "read on r2, then two events: a match on r2, the second move pending, keeps the copy");
   t.s.rev = "r3"; t.p.touch(); await t.store.check(); await t.c.settle();
   ok(t.store.pendingMoves === 0 && !(await kv.get(t.drafts.recoveryKey)), "then a match on r3: both moves settled, it confirms the copy");
+  t.store.close();
+}
+// (Codex review of #10113, 1) the opening read retried on r2 after PLACEMENT_STALE: a move back to r1 settles, and a
+// matching read after 24 h confirms the copy, so sign-out can clear
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv, "t1", nb("x = 1"), { moveOnOpen: "r2" });
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.s.rev = "r1"; t.s.emit("placementChanged"); await t.c.settle();
+  t.c.now += 25 * H;
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(t.store.pendingMoves === 0 && !(await kv.get(t.drafts.recoveryKey)), "open retried on r2, then a move back to r1: settled, a match after 24 h confirms the copy");
+  let err = null;
+  try { await t.store.clearOrigin(); } catch (e) { err = e; }
+  ok(err === null, "and sign-out clears the origin");
+  t.store.close();
+}
+// (2) a matching read on r2 that finished before its late event, its recovery update paused across the event: it
+// confirms nothing; a fresh match after the event does
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  const g = gated();
+  kv.beforeUpdate = async (k) => { if (k === t.drafts.recoveryKey) { kv.beforeUpdate = null; await g.gate; } };
+  t.s.rev = "r2"; t.p.touch();
+  const chk = t.store.check(); await t.c.settle();
+  t.s.emit("placementChanged");
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "a read finished before the late event, its update paused across it: the copy kept");
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "a fresh match after the event confirms it");
+  t.store.close();
+}
+// (3) a matching read on r2 before its event, its update not paused: it confirms nothing either (the revision no settled
+// move announced yet); the copy goes on the first match after the event
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  t.s.rev = "r2"; t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "a match on r2 before its event, after 24 h: the copy kept");
+  t.s.emit("placementChanged"); await t.c.settle();
+  t.p.touch(); await t.store.check(); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "the first match after the event confirms it");
+  t.store.close();
+}
+// (backlog) the confirming read of an unchanged file on r3 before its event decides nothing, and stays due: after the
+// event, an unchanged poll reads again and confirms
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.advance(CHECK_VISIBLE_MS);
+  t.s.rev = "r2"; t.s.emit("placementChanged"); await t.c.advance(CHECK_VISIBLE_MS);
+  t.c.now += 25 * H;
+  t.s.rev = "r3"; await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "unchanged file on r3 before its event: nothing confirmed");
+  t.s.emit("placementChanged"); await t.c.advance(CHECK_VISIBLE_MS); await t.c.settle();
+  ok(!(await kv.get(t.drafts.recoveryKey)), "after the event, an unchanged poll reads again and confirms the copy");
+  t.store.close();
+}
+// (backlog) a round trip r1 -> r2 -> r1 while a matching read on r1's recovery update is paused: it confirms nothing
+{
+  const kv = memKv();
+  const t = await openWithDrafts(kv);
+  t.store.markEdited(); await t.store.save(docOf("mine")); await t.c.settle();
+  t.c.now += 25 * H;
+  const g = gated();
+  kv.beforeUpdate = async (k) => { if (k === t.drafts.recoveryKey) { kv.beforeUpdate = null; await g.gate; } };
+  t.p.touch();
+  const chk = t.store.check(); await t.c.settle();
+  t.s.rev = "r2"; t.s.emit("placementChanged"); t.s.rev = "r1"; t.s.emit("placementChanged");
+  g.release(); await chk; await t.c.settle();
+  ok(!!(await kv.get(t.drafts.recoveryKey)), "a round trip during a paused update: the read before it confirms nothing");
   t.store.close();
 }
 
