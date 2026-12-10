@@ -70,12 +70,25 @@ z = np.add.outer(x, x)
 for loc, levels in (("right", [0.5, 1, 1.5]), ("left", [0, .5, 1, 1.5, 2]), ("bottom", [0.5, 1, 1.5])):
     fig, ax = plt.subplots(figsize=(4, 3))
     fig.colorbar(ax.contourf(x, x, z, levels=levels, extend="both"), location=loc, extendfrac="auto")
-    box = re.findall(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', fig._svg())[-1]
-    print(loc, " ".join(box.split()))
+    s = fig._svg()
+    box = re.findall(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', s)[-1]
+    # (the two extension tips, triangles on the strip's ends: each one's length along the bar)
+    tips = []
+    for d in re.findall(r'<path d="(M[-0-9.]+ [-0-9.]+L[-0-9.]+ [-0-9.]+L[-0-9.]+ [-0-9.]+Z)"', s[s.rfind("sb-panel"):]):
+        v = [float(t) for t in re.findall(r"[-0-9.]+", d)]
+        tips.append(abs(v[3] - v[1]) if loc in ("right", "left") else abs(v[2] - v[0]))
+    print(loc, " ".join(box.split()), "|", " ".join("%.2f" % t for t in tips))
     plt.close(fig)`]);
+  // (Matplotlib's extension patches: each one band's length, 57.75, 38.5 and 77.5 px)
+  const tips: Record<string, number> = { right: 57.75, left: 38.5, bottom: 77.5 };
   for (const line of out.trim().split("\n")) {
-    const [loc, ...vs] = line.split(" ");
+    const [head, tail] = line.split(" | ");
+    const [loc, ...vs] = head.split(" ");
+    assert.equal(vs.length, 4, `${loc}: a box of four values, ${vs}`);
     vs.map(Number).forEach((v, i) => assert.ok(Math.abs(v - want[loc][i]) <= 0.2, `${loc}: ${vs} vs ${want[loc]}`));
+    const ts = (tail || "").split(" ").filter((t) => t).map(Number);
+    assert.equal(ts.length, 2, `${loc}: two tips, ${tail}`);
+    ts.forEach((t) => assert.ok(Math.abs(t - tips[loc]) <= 0.2, `${loc}: tip ${t} vs ${tips[loc]}`));
   }
   assert.equal(out.trim().split("\n").length, 3);
 });
