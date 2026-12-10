@@ -104,8 +104,13 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     if (!decl) return false;
     const parent = new Map(all.map(({ n, parent }) => [n, parent]));
     const inFunction = (n) => { for (let p = parent.get(n); p; p = parent.get(p)) if (/Function|ArrowFunction|ClassMethod|ObjectMethod/.test(p.type)) return true; return false; };
-    const later = new Set(all.filter(({ n }) => (n.type === "VariableDeclarator" || n.type === "ClassDeclaration") && n.start > decl.start && !inFunction(n)).flatMap(({ n }) => patternNames(n.id)));
-    const used = all.filter(({ n, parent: p }) => n.type === "Identifier" && n.start >= decl.init.start && n.end <= decl.init.end && !(member(p) && p.property === n && !p.computed));
+    // (a module-level name: a var outside any function (it hoists out of a block), or a let, const or class whose
+    // statement is the module's own, exported or not; one in a block, a loop's head or a switch is that block's alone)
+    const topLevel = (stmt) => { const p = parent.get(stmt); return p?.type === "Program" || (/^Export(Named|Default)Declaration$/.test(p?.type) && parent.get(p)?.type === "Program"); };
+    const moduleLevel = (n) => !inFunction(n) && (n.type === "ClassDeclaration" ? topLevel(n) : parent.get(n)?.kind === "var" || topLevel(parent.get(n)));
+    const later = new Set(all.filter(({ n }) => (n.type === "VariableDeclarator" || n.type === "ClassDeclaration") && n.start > decl.start && moduleLevel(n)).flatMap(({ n }) => patternNames(n.id)));
+    // (an object literal's key, not computed, is no read either)
+    const used = all.filter(({ n, parent: p }) => n.type === "Identifier" && n.start >= decl.init.start && n.end <= decl.init.end && !(member(p) && p.property === n && !p.computed) && !(p?.type === "ObjectProperty" && p.key === n && !p.computed && !p.shorthand));
     return !used.some(({ n }) => later.has(n.name));
   };
   // a value import (not import type, nor { type x })
@@ -196,7 +201,17 @@ ok((await runs(undefined)) === false, "outside a browser (no navigator): no runn
     ["the board's gate requiring Object.hasOwn(navigator, \"userAgentData\")", board.gate, B(after(boardSrc, bHereInit, ' && Object.hasOwn(navigator, "userAgentData")')), false],
     ["the notebook page's RUNNER reading runnerSearch, destructured after it (const { search: runnerSearch } = location)", page.gate, P(laterBelow("const { search: runnerSearch } = location;")), false],
     ["the notebook page's RUNNER reading runnerSearch, array-destructured after it", page.gate, P(laterBelow("const [runnerSearch] = [location.search];")), false],
+    ["the notebook page's RUNNER reading location, a top-level const location declared after it", page.gate, P(after(pageSrc, pRunnerStmt, "\nconst location = 1;")), false],
+    ["the notebook page's RUNNER reading runnerSearch, a var declared in a block after it (it hoists)", page.gate, P(laterBelow("if (globalThis.name) { var runnerSearch = location.search; }")), false],
+    ["the notebook page's RUNNER reading runnerSearch, an exported const declared after it", page.gate, P(laterBelow("export const runnerSearch = location.search;")), false],
+    ["the notebook page's RUNNER reading location, a top-level class declared after it", page.gate, P(after(pageSrc, pRunnerStmt, "\nclass location {}")), false],
     ["the board's runnerHere in a declaration list after another name", board.gate, B(before(boardSrc, bHereDecl, "runnerFlag = 1, ")), true],
+    // (a later name in a block, a loop's head, a catch or a switch is that block's alone: the gate's read is the global's)
+    ["a block-local const location after the notebook page's RUNNER", page.gate, P(after(pageSrc, pRunnerStmt, "\nif (globalThis.location.hash) { const location = globalThis.location.hash; console.debug(location); }")), true],
+    ["a block-local class location after the notebook page's RUNNER", page.gate, P(after(pageSrc, pRunnerStmt, "\n{ class location {} console.debug(location); }")), true],
+    ["a for-of let location after the notebook page's RUNNER", page.gate, P(after(pageSrc, pRunnerStmt, "\nfor (let location of []) console.debug(location);")), true],
+    ["a switch-case const location after the notebook page's RUNNER", page.gate, P(after(pageSrc, pRunnerStmt, "\nswitch (globalThis.name) { case \"x\": const location = 1; console.debug(location); }")), true],
+    ["the notebook page's RUNNER with an object key named as a later name", page.gate, P(splice(after(pageSrc, pRunnerStmt, "\nconst runnerKey = 1;"), pRB, "RUNNER_BROWSER && !!{ runnerKey: 1 }.runnerKey")), true],
     ["the board writing runnerHere to a DOM dataset", board.gate, B(after(boardSrc, bHereStmt, "\ndocument.documentElement.dataset.runnerHere = String(runnerHere);")), true],
     ["the board logging a message naming userAgentData", board.gate, B(after(boardSrc, bHereStmt, '\nconsole.debug("The runner does not require userAgentData");')), true],
     ["the board's RUNNER_BROWSER import with a line break after import", board.gate, B(splice(boardSrc, bRBImport, text(boardSrc, bRBImport).replace(/^import\s+/, "import\n"))), true],
