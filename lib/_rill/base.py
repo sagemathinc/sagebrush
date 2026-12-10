@@ -1684,6 +1684,13 @@ difftime_ = _lazy("dates", "difftime")
 units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
+help_help = _lazy("helpstub", "help")
+help_q = _lazy("helpstub", "?")
+help_qq = _lazy("helpstub", "??")
+help_example = _lazy("helpstub", "example")
+help_demo = _lazy("helpstub", "demo")
+help_help_start = _lazy("helpstub", "help.start")
+help_help_search = _lazy("helpstub", "help.search")
 model_frame_ = _lazy("models", "model.frame")
 model_matrix_ = _lazy("models", "model.matrix")
 I_ = _lazy("models", "I")
@@ -2161,8 +2168,13 @@ BUILTINS["difftime"] = difftime_
 BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; their topics unevaluated, eval.UNEVALUATED)
-for _name in ("help", "?", "??", "example", "demo", "help.start", "help.search"):
-    BUILTINS[_name] = _lazy("helpstub", _name)
+BUILTINS["help"] = help_help
+BUILTINS["?"] = help_q
+BUILTINS["??"] = help_qq
+BUILTINS["example"] = help_example
+BUILTINS["demo"] = help_demo
+BUILTINS["help.start"] = help_help_start
+BUILTINS["help.search"] = help_help_search
 BUILTINS["Sys.time"] = sys_time_
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
