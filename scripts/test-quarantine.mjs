@@ -288,20 +288,30 @@ n += 3;
   }
 }
 
-// ---- the workflow guards' parsing: a line's words as the shell splits them; a wrapper line's command is every word
-// between run's -- and --files (a second -- among them included); an unwired node --test, node options before --test
-// included, names its files without a glob
-// (a shell line's words: quotes and backslashes taken off, so a quoted value with a space in it is one word)
-function words(line) {
-  const out = [];
+// ---- the workflow guards' parsing: a line's commands and words as the shell splits them; each node in them that runs
+// its test runner (--test anywhere in its arguments); a wrapper run's command is every word between run's -- and
+// --files (a second -- among them included); an unwired run names its test files explicitly
+// (a shell line's commands, each a list of its words: quotes and backslashes taken off, so a quoted value with a space
+// in it is one word; split at an unquoted ; & | ( or ), and ended by a # comment)
+function commands(line) {
+  const out = [[]];
   let w = null;
+  const end = () => {
+    if (w !== null) out.at(-1).push(w);
+    w = null;
+  };
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
     if (/\s/.test(c)) {
-      if (w !== null) out.push(w);
-      w = null;
+      end();
       continue;
     }
+    if (/[;&|()]/.test(c)) {
+      end();
+      if (out.at(-1).length) out.push([]);
+      continue;
+    }
+    if (c === "#" && w === null) break;
     w ??= "";
     if (c === "'") {
       const j = line.indexOf("'", i + 1);
@@ -314,29 +324,50 @@ function words(line) {
     } else if (c === "\\") w += line[++i] ?? "";
     else w += c;
   }
-  if (w !== null) out.push(w);
-  return out;
+  end();
+  return out.filter((c) => c.length);
 }
+// (the line's node runs of the test runner: each one's arguments, whichever slot --test is in (node options before it,
+// with or without a separate value, included); the first node of a command owns the rest of it, a wrapped one included;
+// only a line with both words is parsed, so a YAML name's apostrophe isn't taken for a quote)
+function nodeTests(line) {
+  if (!/(^|[^\w.-])node([\s"';&|()]|$)/.test(line) || !/--test([\s"';&|()]|$)/.test(line)) return [];
+  return commands(line).flatMap((cmd) => {
+    const at = cmd.findIndex((a) => a === "node" || a.endsWith("/node"));
+    return at >= 0 && cmd.includes("--test", at + 1) ? [cmd.slice(at + 1)] : [];
+  });
+}
+const isWrapper = (args) => /(^|\/)quarantine\.mjs$/.test(args[0] ?? "") && args[1] === "run";
 // (a wrapper line's words that aren't the program and its --name or --name=value options; none for a good line)
 function strays(line) {
-  const w = words(line);
-  const run = w.findIndex((a, i) => a === "run" && /(^|\/)quarantine\.mjs$/.test(w[i - 1] ?? ""));
-  const dd = run < 0 ? -1 : w.indexOf("--", run + 1), files = dd < 0 ? -1 : w.indexOf("--files", dd + 1);
+  const w = nodeTests(line).find(isWrapper) ?? [];
+  const dd = w.indexOf("--"), files = dd < 0 ? -1 : w.indexOf("--files", dd + 1);
   if (files < 0) return ["(no -- CMD... --files)"];
   const cmd = w.slice(dd + 1, files);
   return [...(cmd[0] === "node" ? [] : [cmd[0] ?? "(no program)"]), ...cmd.slice(1).filter((a) => !/^--[a-z][a-z-]*(=.+)?$/.test(a))];
 }
-// (node running its test runner, any node options before --test included)
-const NODE_TEST = /(^|[\s;&|(])node( --\S+)* --test(\s|$)/;
-// (an unwired line's test paths with a glob in them: none for a good line)
-const globs = (line) => (line.match(/\S*(\b(dist\/test|target)\/|\.test\.m?js\b)\S*/g) ?? []).filter((p) => /[*?]/.test(p));
+// (an unwired run's operands: its explicit test files, and the ones refused: a glob, a directory or any other path, a
+// shell expansion; a word that is none of these, after an option, is that option's value ("native sessions"))
+function operands(args) {
+  const files = [], refused = [];
+  for (const a of args) {
+    if (a.startsWith("-")) continue;
+    if (/^[\w./-]+\.test\.m?js$/.test(a)) files.push(a);
+    else if (/[/*?[\]{}$`]|\.[cm]?[jt]s$/.test(a)) refused.push(a);
+  }
+  return { files, refused };
+}
 {
   const Q = "node scripts/quarantine.mjs run";
-  assert.deepEqual(words(`a  'b c' "d \\"e\\" $f" g\\ h "" i`), ["a", "b c", 'd "e" $f', "g h", "", "i"]);
-  assert.throws(() => words(`a "b`), /unterminated/);
+  assert.deepEqual(commands(`a  'b c' "d \\"e\\" $f" g\\ h "" i`), [["a", "b c", 'd "e" $f', "g h", "", "i"]]);
+  assert.deepEqual(commands(`cd x && a "b;c" | d; (e) # f; g`), [["cd", "x"], ["a", "b;c"], ["d"], ["e"]]);
+  assert.deepEqual(commands(`# node --test x`), []);
+  assert.throws(() => commands(`a "b`), /unterminated/);
   for (const [line, want] of [
     [`${Q} -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "\${files[@]}"`, []],
     [`SAGEBRUSH_HARDENED=0 ${Q} --shard 1/2 -- node --test --files dist/test/a.test.js`, []],
+    // (node options before --test)
+    [`${Q} -- node --max-old-space-size=4096 --test --files dist/test/a.test.js`, []],
     // (a quoted option value with a space: one word, an option, as run itself sees it)
     [`${Q} -- node --test "--test-name-pattern=a b" --test-skip-pattern='c d' --files x`, []],
     // (a bare --, and everything after a second --, checked)
@@ -351,11 +382,22 @@ const globs = (line) => (line.match(/\S*(\b(dist\/test|target)\/|\.test\.m?js\b)
     assert.deepEqual(strays(line), want, line);
     n++;
   }
-  for (const line of ["node --test dist/test/a.test.js", "cd web && node --max-old-space-size=4096 --test dist/test/a.test.js", "(node --test-timeout=1 --test x.test.mjs)"]) assert.match(line, NODE_TEST, line);
-  for (const line of ["node scripts/x.mjs --test", "node --test-reporter=spec x.test.js", "nodes --test x.test.js"]) assert.doesNotMatch(line, NODE_TEST, line);
-  assert.deepEqual(globs("node --test dist/test/*.test.js target/a?.test.js dist/test/b.test.js"), ["dist/test/*.test.js", "target/a?.test.js"]);
-  assert.deepEqual(globs("node --test 'dist/test/x*' && echo $?"), ["'dist/test/x*'"]);
-  assert.deepEqual(globs("node --test dist/test/a.test.js x.test.mjs"), []);
+  // (node options before --test, a separate value or a quoted one with a space included; never a comment, a word in a
+  // name filter, or a script's own --test)
+  for (const line of ["node --test dist/test/a.test.js", "cd web && node --max-old-space-size=4096 --test dist/test/a.test.js", "(node --test-timeout=1 --test x.test.mjs)", "node --test-concurrency 1 --test dist/test/a.test.js", `node --test-name-pattern="selected case" --test dist/test/a.test.js`, "run node --test x.test.mjs | tee log", `${Q} -- node dist/test --test --files x`]) {
+    assert.equal(nodeTests(line).length, 1, line);
+    n++;
+  }
+  for (const line of ["# To reproduce: node --max-old-space-size=4096 --test dist/test/a.test.js", "node --test-reporter=spec x.test.js", "nodes --test x.test.js", "echo x # node --test y.test.js", `echo "node --test x.test.js"`]) {
+    assert.deepEqual(nodeTests(line), [], line);
+    n++;
+  }
+  const ops = (line) => operands(nodeTests(line)[0]);
+  assert.deepEqual(ops(`node --test --test-concurrency=1 "dist/test/[ab].test.js" dist/test/b.test.js`), { files: ["dist/test/b.test.js"], refused: ["dist/test/[ab].test.js"] });
+  assert.deepEqual(ops(`node --test "dist/*/security*" dist/test/*.test.js target/a?.test.js dist/test/b.test.js`).refused, ["dist/*/security*", "dist/test/*.test.js", "target/a?.test.js"]);
+  assert.deepEqual(ops(`node --test dist/test dist/test/b.test.js "$f" \`ls\` setup.mjs`).refused, ["dist/test", "$f", "`ls`", "setup.mjs"]);
+  assert.deepEqual(ops(`node --test --test-name-pattern "native sessions" dist/test/a.test.js x.test.mjs # Do not use dist/test/*.test.js here`), { files: ["dist/test/a.test.js", "x.test.mjs"], refused: [] });
+  assert.deepEqual(ops(`node --test --test-name-pattern='target/.*' dist/test/a.test.js`), { files: ["dist/test/a.test.js"], refused: [] });
   n += 9;
 }
 
@@ -365,14 +407,14 @@ const globs = (line) => (line.match(/\S*(\b(dist\/test|target)\/|\.test\.m?js\b)
 {
   const ci = JSON.parse(execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))", join(root, ".github/workflows/ci.yml")], { encoding: "utf8" }));
   const LONG_OFF = "${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}";
-  const RUNS = new RegExp(`${NODE_TEST.source}|nextest run`);
-  const steps = Object.entries(ci.jobs).flatMap(([job, j]) => (j.steps ?? []).filter((s) => RUNS.test(s.run ?? "")).map((st) => [job, st]));
+  const runsTests = (l) => nodeTests(l).length > 0 || /nextest run/.test(l);
+  const steps = Object.entries(ci.jobs).flatMap(([job, j]) => (j.steps ?? []).filter((s) => (s.run ?? "").split("\n").some(runsTests)).map((st) => [job, st]));
   // (the jobs that run them today; a new one is checked the same way)
   for (const job of ["node-tests", "sprig", "checks", "windows-smoke", "engine-wasm", "engine-rust"]) assert.ok(steps.some(([j]) => j === job), job);
   for (const [job, st] of steps) {
     const lines = st.run.split("\n").map((l) => l.trim());
     assert.equal(st.env?.SB_QUARANTINE, LONG_OFF, `${job}: off in the long tier`);
-    const runs = lines.map((l, i) => (RUNS.test(l) ? i : -1)).filter((i) => i >= 0);
+    const runs = lines.map((l, i) => (runsTests(l) ? i : -1)).filter((i) => i >= 0);
     if (/nextest run/.test(st.run)) {
       const load = lines.indexOf(`node ../scripts/quarantine.mjs nextest > "$RUNNER_TEMP/quarantine"`);
       // (mapfile, or the read loop macOS's bash 3.2 needs, as make test runs this there too; only comments between)
@@ -381,8 +423,9 @@ const globs = (line) => (line.match(/\S*(\b(dist\/test|target)\/|\.test\.m?js\b)
       assert.ok(load >= 0 && map > load && lines.slice(load + 1, map).every((l) => l.startsWith("#")) && runs[0] > map, `${job}: the list read on its own line, before the suites`);
       assert.match(lines[runs[0]], /"\$\{skip\[@\]\}"$/, `${job}: the skips passed`);
     } else {
-      // (every node --test in the step is the wrapper's command, with --files last and nothing after the files)
-      for (const i of runs) assert.match(lines[i], /^(SAGEBRUSH_HARDENED=0 )?node scripts\/quarantine\.mjs run (--shard \$\{\{ matrix\.shard \}\}\/([1-9][0-9]*|\$\{\{ strategy\.job-total \}\}) )?-- node --test [^]*--files ("\$\{files\[@\]\}"|(dist\/test\/[a-z0-9-]+\.test\.js ?)+)$/, `${job}: node --test only through the wrapper: ${lines[i]}`);
+      // (every node --test in the step is the wrapper's command, with --files last and nothing after the files; node
+      // options may come before --test)
+      for (const i of runs) assert.match(lines[i], /^(SAGEBRUSH_HARDENED=0 )?node scripts\/quarantine\.mjs run (--shard \$\{\{ matrix\.shard \}\}\/([1-9][0-9]*|\$\{\{ strategy\.job-total \}\}) )?-- node ([^ ]+ )*?--test [^]*--files ("\$\{files\[@\]\}"|(dist\/test\/[a-z0-9-]+\.test\.js ?)+)$/, `${job}: node --test only through the wrapper: ${lines[i]}`);
       assert.ok(runs.length >= 1);
       // (node's own sharding would split the wrapper's runs again: the wrapper shards)
       for (const i of runs) assert.doesNotMatch(lines[i], /--test-shard/, `${job}: the wrapper shards, not node`);
@@ -405,14 +448,16 @@ const globs = (line) => (line.match(/\S*(\b(dist\/test|target)\/|\.test\.m?js\b)
   const seen = new Set();
   for (const place of places) {
     readFileSync(join(root, place), "utf8").split("\n").forEach((line, i) => {
-      if (!NODE_TEST.test(line) || line.includes("quarantine.mjs run") || /^\s*#/.test(line)) return;
-      assert.deepEqual(globs(line), [], `${place}:${i + 1}: node --test with a glob, not an explicit test file: ${line.trim()}`);
-      const files = line.match(/\b(dist\/test|target)\/[A-Za-z0-9._-]+\.test\.js\b/g) ?? [];
-      const others = line.match(/\S+\.test\.m?js\b/g) ?? [];
-      assert.ok(files.length || others.length, `${place}:${i + 1}: node --test with no explicit test file: ${line.trim()}`);
-      for (const f of files) {
-        assert.equal(UNWIRED[f], place, `${place}:${i + 1}: ${f} is run outside the quarantine wrapper; add it to UNWIRED`);
-        seen.add(f);
+      for (const args of nodeTests(line)) {
+        if (isWrapper(args)) continue;
+        const { files: named, refused } = operands(args);
+        assert.deepEqual(refused, [], `${place}:${i + 1}: node --test with a glob, a directory or another non-test path, not an explicit test file: ${line.trim()}`);
+        assert.ok(named.length, `${place}:${i + 1}: node --test with no explicit test file: ${line.trim()}`);
+        const files = named.map((f) => /\b(dist\/test|target)\/[A-Za-z0-9._-]+\.test\.js$/.exec(f)?.[0]).filter(Boolean);
+        for (const f of files) {
+          assert.equal(UNWIRED[f], place, `${place}:${i + 1}: ${f} is run outside the quarantine wrapper; add it to UNWIRED`);
+          seen.add(f);
+        }
       }
     });
   }
