@@ -3894,6 +3894,11 @@ class Axes:
             kw["prop" if not isinstance(prop, dict) else "prop " + ", ".join(sorted(set(prop) - {"size"}))] = prop
         if kw:
             raise NotImplementedError("legend(): %s not supported by sagebrush's matplotlib" % ", ".join(sorted(kw)))
+        # (an entry its handler can't draw, a 3-D wireframe with no color or width: the error matplotlib's raises)
+        for p, _ in entries:
+            e = getattr(p, "_legend_error", None)
+            if e is not None:
+                raise type(e)(*e.args)
         # (everything checked before the Axes changes: a call refused leaves the legend there was, as matplotlib's)
         if anchor is not None:
             # (bbox_to_anchor: a point (x, y) or a box (x, y, width, height), in axes fractions)

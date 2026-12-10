@@ -86,3 +86,31 @@ test("a 3-D legend's surface edge keeps an alpha of its own (a one-row grid's to
   ].join("\n"));
   assert.equal(out, "[1.0, 0.0, 0.0, 0.25]\nsolid\n('5.56,2.78,2.78', '2.78')\n('5.56,2.78', '2.78')\n0.0\n0.0\n[1.0, 0.0, 0.0, 0.25]\n");
 });
+
+test("a 3-D legend of a wireframe with no color or no width raises matplotlib's IndexError; color='none' is no colors; an unlabelled one left out of the legend raises none (#5653)", () => {
+  // (matplotlib 3.11.1's LineCollection handler reads the first width and the first color: colors=[], linewidths=[]
+  // and color='none' (to_rgba_array('none') is empty, in any case) leave none, and ax.legend() raises IndexError)
+  const out = run([
+    "import numpy as np, matplotlib.pyplot as plt",
+    "X, Y = np.meshgrid([0, 1], [0, 1])",
+    "for style in ({'colors': []}, {'linewidths': []}, {'color': 'none'}, {'color': 'None'}, {'colors': np.zeros((0, 4))}):",
+    "    plt.close('all'); ax = plt.figure().add_subplot(projection='3d'); w = ax.plot_wireframe(X, Y, X + Y, label='w', **style)",
+    "    try: ax.legend(); print('no error')",
+    "    except IndexError: print('IndexError', w.get_color().shape, len(w.get_linewidth()))",
+    // (set_color('none') and set_linewidth([]) the same; a legend of explicit handles and a figure's legend too)
+    "plt.close('all'); ax = plt.figure().add_subplot(projection='3d'); w = ax.plot_wireframe(X, Y, X + Y, label='w')",
+    "w.set_color('none'); print(w.get_color().shape)",
+    "for f in (lambda: ax.legend(handles=[w]), lambda: ax.figure.legend()):",
+    "    try: f(); print('no error')",
+    "    except IndexError: print('IndexError')",
+    "w.set_color('red'); w.set_linewidth([])",
+    "try: ax.legend(); print('no error')",
+    "except IndexError: print('IndexError')",
+    // (unlabelled, it isn't in the legend: no error, the surface's entry alone; legend(labels) takes it first, and raises)
+    "plt.close('all'); ax = plt.figure().add_subplot(projection='3d'); ax.plot_wireframe(X, Y, X + Y, colors=[]); ax.plot_surface(X, Y, X + Y, label='s')",
+    "print([t.get_text() for t in ax.legend().get_texts()])",
+    "try: ax.legend(['a', 'b']); print('no error')",
+    "except IndexError: print('IndexError')",
+  ].join("\n"));
+  assert.equal(out, "IndexError (0, 4) 1\nIndexError (1, 4) 0\nIndexError (0, 4) 1\nIndexError (0, 4) 1\nIndexError (0, 4) 1\n(0, 4)\nIndexError\nIndexError\nIndexError\n['s']\nIndexError\n");
+});
