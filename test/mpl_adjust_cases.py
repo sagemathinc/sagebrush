@@ -220,3 +220,50 @@ try:
 except Exception as e:
     print("GridSpec Axes, hspace=-2 %s" % type(e).__name__)
 plt.close("all")
+
+# (review of #8410) a GridSpec Axes spanning the whole figure is not the add_subplot(111) of the figure's grid
+for how in ("subplots_adjust", "update"):
+    fig = plt.figure()
+    gs = fig.add_gridspec(1, 1)
+    ax = fig.add_subplot(gs[0])
+    full = dict(left=0, bottom=0, right=1, top=1)
+    fig.subplots_adjust(**full) if how == "subplots_adjust" else gs.update(**full)
+    print("full-figure GridSpec Axes after %s, then add_subplot(111): same Axes %s, %d Axes"
+          % (how, fig.add_subplot(111) is ax, len(fig.axes)))
+    plt.close(fig)
+# a span's outer edges, where negative spacing makes its cells overlap
+fig = plt.figure()
+gs = fig.add_gridspec(1, 2, width_ratios=[1, 3])
+fig.add_subplot(gs[0, :])
+gs.update(wspace=-1)
+show("gs[0, :] of 1x2 width_ratios=[1, 3], update(wspace=-1)", fig)
+fig = plt.figure()
+gs = fig.add_gridspec(2, 2, width_ratios=[1, 3], height_ratios=[3, 1])
+fig.add_subplot(gs[:, :])
+fig.subplots_adjust(wspace=-1, hspace=-1)
+show("gs[:, :] of 2x2 with ratios, subplots_adjust(wspace=-1, hspace=-1)", fig)
+# a nested grid in a parent cell turned inside out is refused, its Axes left where it was
+for shape, kw in (((1, 2), {"wspace": -3}), ((2, 1), {"hspace": -3})):
+    fig = plt.figure()
+    gs = fig.add_gridspec(*shape)
+    fig.add_subplot(GridSpecFromSubplotSpec(1, 1, subplot_spec=gs[0])[0])
+    try:
+        gs.update(**kw) if shape == (1, 2) else fig.subplots_adjust(**kw)
+        print("nested grid, parent %s %s no error" % (shape, kw))
+    except Exception as e:
+        print("nested grid, parent %s %s %s: %s" % (shape, kw, type(e).__name__, e))
+    show("  after", fig)
+# a drawn 3-D Axes' position follows at once (its square box made again), on a GridSpec cell and on the grid
+fig = plt.figure()
+gs = fig.add_gridspec(1, 2)
+fig.add_subplot(gs[0], projection="3d")
+fig.add_subplot(1, 2, 2, projection="3d")
+fig.canvas.draw()
+fig.subplots_adjust(left=0.3)
+show("drawn 3-D Axes (GridSpec cell, grid), subplots_adjust(left=0.3)", fig)
+fig = plt.figure()
+gs = fig.add_gridspec(1, 2)
+fig.add_subplot(gs[0], projection="3d")
+fig.canvas.draw()
+gs.update(top=0.65)
+show("drawn 3-D Axes on a GridSpec cell, update(top=0.65)", fig)

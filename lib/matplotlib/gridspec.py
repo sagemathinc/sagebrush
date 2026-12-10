@@ -120,8 +120,10 @@ class SubplotSpec:
     def _extents(self, fig=None):
         """(left, bottom, right, top) in figure fractions."""
         bottoms, tops, lefts, rights = self._gs.get_grid_positions(fig)
-        r0, r1, c0, c1 = self.rowspan[0], self.rowspan[-1], self.colspan[0], self.colspan[-1]
-        return lefts[c0], bottoms[r1], rights[c1], tops[r0]
+        # (the span's outer edges, as matplotlib's: overlapping cells, negative spacing, can reach past its end cells)
+        rows, cols = self.rowspan, self.colspan
+        return (min(lefts[c] for c in cols), min(bottoms[r] for r in rows), max(rights[c] for c in cols),
+                max(tops[r] for r in rows))
 
     def get_position(self, fig=None):
         """(left, top-from-the-top, width, height) in figure fractions."""
@@ -139,6 +141,11 @@ class GridSpecFromSubplotSpec(GridSpec):
     def _params(self, fig=None):
         pars = GridSpec._params(self, fig)
         pars["left"], pars["bottom"], pars["right"], pars["top"] = self._subplot_spec._extents(fig)
+        # (a parent cell turned inside out by negative spacing is refused, as matplotlib's SubplotParams)
+        if pars["left"] >= pars["right"]:
+            raise ValueError("left cannot be >= right")
+        if pars["bottom"] >= pars["top"]:
+            raise ValueError("bottom cannot be >= top")
         return pars
 
 
