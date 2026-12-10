@@ -16,8 +16,10 @@ import * as W from "../ci/pretest/worker-run.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 let failures = 0;
 const ok = (c, what) => (c ? console.log("ok  ", what) : (failures++, console.log("FAIL", what)));
+// (the scheduler's variables never inherited: this suite runs inside pretest's own jobs too, where the worker sets them)
+const baseEnv = () => { const e = { ...process.env }; delete e.CI_LOCAL_JOB_MARKERS; return e; };
 const run = (cwd, script, args, env = {}) =>
-  spawnSync("python3", [script, ...args], { cwd, encoding: "utf8", env: { ...process.env, ...env }, timeout: 120_000 });
+  spawnSync("python3", [script, ...args], { cwd, encoding: "utf8", env: { ...baseEnv(), ...env }, timeout: 120_000 });
 
 // ---- --list-json on this repository's own workflow (plans only: nothing runs)
 {
@@ -78,7 +80,7 @@ try {
   const sect = (j) => { const t = m.stdout; const a = t.indexOf(`::ci-local-job:: start ${j} 0`), b = t.indexOf(`::ci-local-job:: end ${j} 0`); return a >= 0 && b > a ? t.slice(a, b) : ""; };
   const lastOf = (j) => sect(j).trim().split("\n").pop();
   ok(m.status === 1 && /^ci-local: job bad FAILED \(3\): the failing one$/.test(lastOf("bad") ?? ""), `a failed run's last line inside its markers names its failing step (${JSON.stringify(lastOf("bad"))})`);
-  ok(sect("good") && !/ci-local: good:/.test(sect("good")), "a passing run gets no such line");
+  ok(sect("good") && !/ci-local: job good/.test(sect("good")), "a passing run gets no such line");
   const plain = run(mk, join(mk, "scripts", "ci-local.py"), ["--keep-going"]);
   ok(!/ci-local: job bad FAILED/.test(plain.stdout), "without markers the output is as before");
   // (end to end through pretest's tailer and its tail bounds, as the worker keeps them (Codex on #7925): output with no
@@ -90,7 +92,10 @@ try {
       "  long:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: compile\n        run: for i in $(seq 1 400); do printf 'trace line '; done; exit 3\n" +
       "  cache-key:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: compile\n        run: exit 3\n" +
       "  block:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: |\n          Compile C sources\n" + "          line break\n".repeat(41) + "        run: exit 3\n" +
-      "  mark:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: \"Check ::ci-local-job:: boundary handling\"\n        run: exit 3\n";
+      "  mark:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: \"Check ::ci-local-job:: boundary handling\"\n        run: exit 3\n" +
+      "  urljob:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: \"Compile " + "unit ".repeat(49) + "https://userAAAAAAAAAAAA:passBBBBBBBBBBBB@example.invalid/x\"\n        run: exit 3\n" +
+      "  fulljob:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: compile\n        run: |\n          echo 'setup completed'; echo 'compiler: unsupported target'; for i in $(seq 3 40); do echo $i; done; exit 3\n" +
+      "  blankjob:\n    runs-on: ubuntu-24.04\n    steps:\n      - name: |-\n\n          Compile sources\n        run: exit 3\n";
     const tw = scratch(yml);
     const tails = join(tw, "tails.json");
     spawnSync("python3", ["-I", "-c", W.TAILER, tails, String(W.TAILER_KEEP), String(W.TAIL_JOBS), "python3", join(tw, "scripts", "ci-local.py"), "--keep-going"],
@@ -104,6 +109,13 @@ try {
     ok(last("cache-key") === "ci-local: job cache-key FAILED (3): compile", `a job named like a key keeps its code and step (${JSON.stringify(last("cache-key"))})`);
     ok(last("block") === "ci-local: job block FAILED (3): Compile C sources", `a block label: its first line, and the line last (${JSON.stringify(last("block"))})`);
     ok(last("mark") === "ci-local: job mark FAILED (3): Check ci-local-job boundary handling", `marker text in a label doesn't cut the line (${JSON.stringify(last("mark"))})`);
+    // (Codex's final round: a long label isn't cut, so a URL's userinfo in it is still redacted whole; a full tail of 40
+    //  lines loses only one line to the diagnostic, none to its separator; a label whose first line is blank)
+    const url = last("urljob");
+    ok(url.startsWith("ci-local: job urljob FAILED (3): Compile ") && url.includes("://[redacted]@") && !/userAAAA|passBBBB/.test(url), `a long label with a URL: not cut, its userinfo redacted (${JSON.stringify(url.slice(-60))})`);
+    const full = tail("fulljob");
+    ok(full.length === 40 && full.includes("compiler: unsupported target") && !full.includes("setup completed") && full.at(-1) === "ci-local: job fulljob FAILED (3): compile", `a full tail: 39 of its own lines and the diagnostic, the separator takes no place (${full.length}; ${JSON.stringify(full.slice(0, 2))})`);
+    ok(last("blankjob") === "ci-local: job blankjob FAILED (3): Compile sources", `a label whose first line is blank gives its next (${JSON.stringify(last("blankjob"))})`);
   }
   // (an include that is a literal list, and an exclude, are still refused, not guessed at)
   const lit = scratch("name: t\non: push\njobs:\n  m:\n    runs-on: ubuntu-24.04\n    strategy:\n      matrix:\n        include: [{a: 1}]\n    steps:\n      - run: echo ${{ matrix.a }}\n");

@@ -181,7 +181,7 @@ for raw in iter(lambda: p.stdout.readline(65536), b""):
     # (a marker after output with no newline of its own: the output part is the job's, the rest is the marker)
     at = line.find("::ci-local-job:: ")
     if at > 0:
-        if cur is not None:
+        if cur is not None and line[:at].strip():
             buf.append(line[:at][:4096])
         line = line[at:]
     if line.startswith("::ci-local-job:: "):
@@ -193,7 +193,9 @@ for raw in iter(lambda: p.stdout.readline(65536), b""):
                 out.append({"name": cur[0], "index": cur[1], "lines": list(buf)})
             cur = None
         continue
-    if cur is not None:
+    # (a blank line takes no place in the window: the tail drops blank lines anyway, so they never push out a line that
+    #  says something (ci-local's own line starts with one): Codex's final round on #7925)
+    if cur is not None and line.strip():
         buf.append(line[:4096])
 code = p.wait()
 # (0600, and removed by worker-run as soon as it's read: the lines in it aren't redacted yet)
