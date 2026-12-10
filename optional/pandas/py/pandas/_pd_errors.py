@@ -8,10 +8,11 @@ _Builtin = NotImplementedError
 
 class NotImplementedError(_Builtin, AttributeError):
     def __reduce__(self):
-        # (pickled and copied as the builtin it is named for, with the message, its instance dict kept and its name
-        # and obj not: pandas has no such class to unpickle as)
-        state = {k: v for k, v in (_Builtin.__getstate__(self) or {}).items() if k not in ("name", "obj", "args")}
-        return (_Builtin, (str(self),), state or None)
+        # (pickled and copied as the builtin it is named for, as the builtin's own: its args and instance dict kept
+        # (a caller's name and obj there too), the AttributeError slots name and obj not: pandas has no such class to
+        # unpickle as)
+        state = {k: v for k, v in (_Builtin.__getstate__(self) or {}).items() if k != "args"}
+        return (_Builtin, self.args, state or None)
 
 
 NotImplementedError.__module__ = "pandas"

@@ -56,11 +56,22 @@ case("module.bases", lambda: (isinstance(raised(pd, "pivot_table"), builtins.Not
 case("module.error-name-obj", lambda: (raised(pd, "read_fwf").name, raised(pd, "read_fwf").obj is pd))
 case("module.from-import", lambda: [(type(from_import(n)).__name__, str(from_import(n)), from_import(n).name_from)
                                     for n in ("pivot_table", "api")])
-# (the refusal pickles and copies as the builtin NotImplementedError, with its message and instance dict)
-case("refusal-pickle", lambda: [(lambda e: (lambda r, c: (type(r) is builtins.NotImplementedError, str(r) == str(e),
-                                                          r.extra, type(c) is builtins.NotImplementedError))(
-    __import__("pickle").loads(__import__("pickle").dumps(e)), __import__("copy").copy(e)))(
-    (lambda e: (setattr(e, "extra", 1), e)[1])(raised(o, n))) for o, n in ((pd, "read_fwf"), (s, "divmod"))])
+# (the refusal pickles and copies as the builtin NotImplementedError, as the builtin's own round trips: its args
+# (set by the caller too) and its instance dict (a caller's name and obj there too, a note) kept)
+def refusal_trip(o, n, args, entries):
+    e = raised(o, n)
+    if args is not None:
+        e.args = args
+    vars(e).update(entries)
+    return [(type(r) is builtins.NotImplementedError, r.args, sorted(k for k in vars(r) if k != "args"),
+             [vars(r)[k] for k in sorted(entries)])
+            for r in (__import__("pickle").loads(__import__("pickle").dumps(e)), __import__("copy").copy(e),
+                      __import__("copy").deepcopy(e))]
+
+
+case("refusal-pickle", lambda: [refusal_trip(o, n, a, d) for o, n in ((pd, "read_fwf"), (s, "divmod"))
+                                for a, d in ((None, {"extra": 1, "__notes__": ["n"]}), (("message", 17), {}),
+                                             (None, {"name": "field", "obj": "record"}))])
 case("module.missing-name", lambda: (hasattr(pd, "no_such_name"), type(raised(pd, "no_such_name")).__name__))
 case("module.present-name", lambda: hasattr(pd, "concat"))
 

@@ -60,7 +60,7 @@
     "py/pandas/_pd_datetime.py": "2ee719585e6236d9737d7a4e5d193c797e43ae72d6b97cc18440d1c1a489f8c0",
     "py/pandas/_pd_dtypes.py": "3d5a424e3a32b5ee0bac9443286b1d7561ef961f569ad3f5bc3c8df6e54522d8",
     "py/pandas/_pd_dummies.py": "47d826da61f4f0ccb14ac669eac6afe23a1da0601b321de4109f3efa97ad5de3",
-    "py/pandas/_pd_errors.py": "c99a21426d8c2a2a8bf79b814345914e7fd81cc0c25bbf3694973af5b2a29e86",
+    "py/pandas/_pd_errors.py": "bb357a1342bfc746079ff782f1f4211761077d6b1c66ed04291fc46e0da81769",
     "py/pandas/_pd_excel.py": "abf67e23f9349dbf7eb1d582e97a0e44c4032898507c402f234f91247a17a48f",
     "py/pandas/_pd_frame.py": "060792ca636e827913df8bf529ce1aacfafba3a988d28cca3a604e1b65e2a1c4",
     "py/pandas/_pd_frame_arith.py": "efd43ac42bfc88103dc2cdde3d5ad2cdf9a52c615ba0bd28c9377bcbeb092262",
