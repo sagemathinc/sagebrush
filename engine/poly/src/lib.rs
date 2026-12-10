@@ -1229,7 +1229,11 @@ pub(crate) mod alloc_spy {
 
     /// A reservation of a tagged object made (n > 0) or released.
     pub fn tag_reserved(t: &'static str, n: i64) {
-        book(|| TAGS.with(|m| m.borrow_mut().entry(t).or_insert((0, 0)).1 += n));
+        book(|| TAGS.with(|m| {
+            let mut m = m.borrow_mut();
+            let r = &mut m.entry(t).or_insert((0, 0)).1;
+            *r = r.saturating_add(n);
+        }));
     }
 
     /// A debit or a reservation (`reserved`: the budget's live reservation),
@@ -1238,7 +1242,7 @@ pub(crate) mod alloc_spy {
         book(|| {
             let Some(base) = AUDIT.with(|a| a.get()) else { return };
             let mut r = REPORT.with(|r| r.get());
-            let excess = LIVE.with(|l| l.get()) - base - reserved as i64;
+            let excess = (LIVE.with(|l| l.get()) - base).saturating_sub(i64::try_from(reserved).unwrap_or(i64::MAX));
             if excess > r.excess {
                 r.excess = excess;
                 r.excess_phase = phase;
