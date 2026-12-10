@@ -113,3 +113,116 @@ def raised(fn):
 show("ifft array norm", lambda: raised(lambda: f.ifft([2.], norm=np.array("ortho"))))
 show("fft array norm", lambda: f.fft([2.], norm=np.array("ortho")))
 show("ifft bad norm", lambda: f.ifft([2.], norm="x"))
+
+
+# A signaling NaN (B1403): NumPy's cast of a float32 or complex64 input to the double loop raises invalid as it quiets
+# it, the whole input cast, read or not; in the loop's own type, invalid where an operation reads it. A quiet NaN
+# raises nothing. (Results compared with each NaN's sign cleared: the sign a NaN leaves the passes with is the
+# compiler's.)
+def nan_bits(x):
+    x = np.asarray(x)
+    parts = [x.real, x.imag] if x.dtype.kind == "c" else [x]
+    out = []
+    for p in parts:
+        b = np.frombuffer(np.ascontiguousarray(p).tobytes(), np.uint8).reshape(p.size, -1).copy()
+        b[:, -1] &= 0x7f  # (the sign bit, little-endian)
+        out.append(b.tobytes().hex())
+    return out
+
+
+SNAN = {"float32": ("0100807f", "0100c07f"), "float64": ("010000000000f07f", "010000000000f87f")}
+
+
+def with_nan(dt, shape, pos, imag=False, signaling=True):
+    a = np.zeros(shape, dt)
+    a.flat[1::3] = 1.5
+    w = 4 if dt in ("float32", "complex64") else 8
+    b = bytearray(a.tobytes())
+    at = pos * np.dtype(dt).itemsize + (w if imag else 0)
+    b[at:at + w] = bytes.fromhex(SNAN["float32" if w == 4 else "float64"][0 if signaling else 1])
+    return np.frombuffer(bytes(b), dt).reshape(shape).copy()
+
+
+def snan_case(label, fn, a, **kw):
+    try:
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            r = getattr(f, fn)(a.copy(), **kw)
+        msgs = [str(m.message) for m in w]
+        res = (r.dtype.name, r.shape, nan_bits(r))
+    except Exception as e:
+        msgs, res = [], type(e).__name__
+    with np.errstate(invalid="raise"):
+        try:
+            getattr(f, fn)(a.copy(), **kw)
+            raised = None
+        except FloatingPointError as e:
+            raised = str(e)
+        except Exception as e:
+            raised = type(e).__name__
+    print(label, res, msgs, raised)
+
+
+x = np.frombuffer(bytes.fromhex("0100807f"), dtype=np.float32)
+with np.errstate(invalid="raise"):
+    show("audit sNaN rfft raise", lambda: f.rfft(x))
+show("audit sNaN rfft warns", lambda: f.rfft(x))
+show("audit qNaN rfft", lambda: f.rfft(np.frombuffer(bytes.fromhex("0100c07f"), dtype=np.float32)))
+show("audit sNaN rfft bits", lambda: f.rfft(x).tobytes().hex())
+show("audit sNaN float64 rfft bits", lambda: f.rfft(np.frombuffer(bytes.fromhex("010000000000f07f"), np.float64)).tobytes().hex())
+for fn in ["fft", "ifft", "rfft", "irfft", "hfft", "ihfft"]:
+    for dt in ["float32", "float64", "complex64", "complex128"]:
+        if fn in ("rfft", "ihfft") and dt.startswith("complex"):
+            continue
+        for norm in [None, "ortho", "forward"]:
+            for L, n, pos in [(1, None, 0), (5, None, 0), (6, None, 5), (8, 3, 1), (8, 3, 5), (7, 12, 6)]:
+                for imag in ([False, True] if dt.startswith("complex") else [False]):
+                    for sig in [True, False]:
+                        snan_case("snan %s %s %s L=%d n=%s pos=%d imag=%s sig=%s" % (fn, dt, norm, L, n, pos, imag, sig),
+                                  fn, with_nan(dt, (L,), pos, imag, sig), norm=norm, **({} if n is None else {"n": n}))
+# an irfft's unread imaginary parts: the DC bin's and an even length's Nyquist bin's (cast, or not read at all)
+for dt in ["complex64", "complex128"]:
+    for norm in [None, "forward"]:
+        for pos in [0, 2, 3]:
+            snan_case("snan irfft unread %s %s pos=%d" % (dt, norm, pos), "irfft", with_nan(dt, (4,), pos, True), norm=norm, n=4)
+            snan_case("snan hfft unread %s %s pos=%d" % (dt, norm, pos), "hfft", with_nan(dt, (4,), pos, True), norm=norm, n=6)
+for fn in ["fft2", "ifft2", "rfft2", "irfft2", "fftn", "irfftn"]:
+    for dt in ["float32", "float64", "complex64", "complex128"]:
+        if fn.startswith("rfft") and dt.startswith("complex"):
+            continue
+        for norm in [None, "ortho"]:
+            for pos in [0, 5]:
+                snan_case("snan %s %s %s (3,4) pos=%d" % (fn, dt, norm, pos), fn, with_nan(dt, (3, 4), pos), norm=norm)
+for dt in ["float32", "float64", "complex64"]:
+    snan_case("snan axis 0 %s" % dt, "fft", with_nan(dt, (3, 4), 5), axis=0)
+    snan_case("snan axis 0 n=1 %s" % dt, "fft", with_nan(dt, (3, 4), 5), axis=0, n=1)
+    snan_case("snan rows %s" % dt, "fft", with_nan(dt, (64, 8), 300), norm="ortho")
+
+# A new result owns its data (B1403; #7517 for empty results): every transform, norm and layout
+own_inputs = {
+    "f64": np.array([1., 2.]), "f32": np.array([1., 2., 3.], np.float32), "c64": np.array([1 + 2j, 3 - 1j], np.complex64),
+    "list": [1., 2.], "2d": np.arange(6.).reshape(2, 3), "2dT": np.arange(6.).reshape(2, 3).T,
+    "2dc": (np.arange(6.) * 1j).reshape(3, 2), "empty rows": np.zeros((0, 4)), "empty batch": np.zeros((2, 0, 4)),
+    "strided": np.arange(12.)[::3],
+}
+show("hfft owns", lambda: (lambda y: (y.tolist(), y.flags.owndata, y.base is None))(f.hfft([1., 2.])))
+for fn in ["fft", "ifft", "rfft", "irfft", "hfft", "ihfft", "fft2", "ifft2", "rfft2", "irfft2", "fftn", "ifftn", "rfftn",
+           "irfftn"]:
+    for name, a in own_inputs.items():
+        for norm in [None, "backward", "ortho", "forward"]:
+            for n in [None, 4]:
+                kw = {"norm": norm}
+                if n is not None:
+                    if fn.endswith("n") or fn.endswith("2"):
+                        k = 2 if fn.endswith("2") else np.ndim(a)
+                        if np.ndim(a) < k:
+                            continue
+                        kw["s"], kw["axes"] = (n,) * k, list(range(-k, 0))
+                    else:
+                        kw["n"] = n
+                try:
+                    y = getattr(f, fn)(a, **kw)
+                    r = (y.dtype.name, y.shape, y.flags.owndata, y.base is None, y.flags.c_contiguous, y.flags.f_contiguous)
+                except Exception as e:
+                    r = type(e).__name__
+                print("owns", fn, name, norm, n, r)

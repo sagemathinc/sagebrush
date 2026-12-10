@@ -7,6 +7,7 @@ import operator as _operator
 import warnings as _warnings
 from numpy.exceptions import DTypePromotionError as _DTypePromotionError
 import _npfft
+import _numpy as _array_core
 
 __all__ = ["fft", "ifft", "rfft", "irfft", "fft2", "ifft2", "fftn", "ifftn", "rfft2", "irfft2", "rfftn", "irfftn",
            "hfft", "ihfft", "fftfreq", "rfftfreq", "fftshift", "ifftshift"]
@@ -123,8 +124,9 @@ def _out(r, out, dtype, like):
         out[...] = r
         return out
     r = r if r.dtype == dtype else r.astype(dtype)
+    # (a new result owns its data, as NumPy's: never a view of the transform's buffer, moved axes and all)
     if r.size == 0:
-        return r
+        return r if r.base is None else r.copy()
     # A new result is laid out in the input's memory order, as NumPy's: C or Fortran order for a contiguous input,
     # else its axes ordered by the input's strides.
     if like.flags.c_contiguous:
@@ -138,10 +140,11 @@ def _out(r, out, dtype, like):
         strides[i] = step
         step *= r.shape[i]
     if tuple(strides) == r.strides:
-        return r
+        # (r: the transform's own buffer, or a view of it no one else holds)
+        return r if r.base is None else _array_core._own(r)
     result = _np.empty(tuple(r.shape[i] for i in order), dtype).transpose(tuple(order.index(i) for i in range(r.ndim)))
     result[...] = r
-    return result
+    return _array_core._own(result)
 
 
 def _cast_overflow(r, dtype):
@@ -205,8 +208,36 @@ def _kind_word(kind):
     return {"over": "overflow", "under": "underflow", "invalid": "invalid value"}[kind]
 
 
-def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False, like=None):
+def _snan(v):
+    # Whether the float or complex array v holds a signaling NaN, read by its bits (a conversion to float64 would quiet it)
+    if v.dtype.kind not in "fc" or v.size == 0:
+        return False
+    u = _np.frombuffer(v.tobytes(), _np.uint32)
+    if v.dtype in (_F32, _C64):
+        return bool(_np.any(((u & 0x7fc00000) == 0x7f800000) & ((u & 0x003fffff) != 0)))
+    lo, hi = u[0::2], u[1::2]
+    return bool(_np.any(((hi & 0x7ff80000) == 0x7ff00000) & (((hi & 0x0007ffff) | lo) != 0)))
+
+
+# (the kernels' bit 3: some row read a value not finite; bit 4: an irfft row's unread imaginary part, its DC bin's or
+# an even length's Nyquist bin's, is a NaN)
+_NONFINITE_INPUT, _NAN_UNREAD = 8, 16
+
+
+def _snan_read(s, N, real, inverse):
+    # Whether s (the input, its axis last) has a signaling NaN where NumPy's loop reads it: within the transform's
+    # length, and not an irfft's imaginary part of the DC bin or of an even length's Nyquist bin
+    k = min(N // 2 + 1 if real and inverse else N, s.shape[-1])
+    if not (real and inverse and s.dtype.kind == "c"):
+        return _snan(s[..., :k])
+    kk = min(k, N // 2 if N % 2 == 0 else k)
+    return _snan(s[..., :k].real) or (kk > 1 and _snan(s[..., 1:kk].imag))
+
+
+def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False, like=None, src=None):
     a = _asarray(a)
+    # (src: the input before hfft's conjugate, whose bits tell a signaling NaN)
+    src = a if src is None else src
     like = a if like is None else like
     out = _out_arg(out)
     if n is None:
@@ -250,6 +281,9 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     else:
         loop = _C64 if single else _C128
         dtype = _C128 if real_type == _F64 else _C64
+    # (a float32 or complex64 input cast to the double loop)
+    cast = adt in (_F32, _C64) and not single
+    snan_cast = False
     round_real = real_type.type if real_type != _F64 else float
     s = float(_scale(norm, n, inverse, round_real))
     # (the ufunc's checks, in NumPy's order: out writeable, the input's type, then the result's cast to out)
@@ -288,6 +322,22 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
         # (the kernel transforms its contiguous rows in place)
         r = _resize(_np.asarray(a, _np.complex128), N, -1).copy()
         flags = _npfft.rows(r, r.size // N, N, inverse, s, single, under)
+    nan_in, flags = flags & (_NONFINITE_INPUT | _NAN_UNREAD), flags & 7
+    # A signaling NaN, found by its bits only where the input has a value not finite (or is cut short): NumPy's cast of
+    # a float32 or complex64 input to the double loop raises invalid as it quiets it (the whole input cast, read or
+    # not); in the loop's own type, invalid where an operation reads it.
+    if nan_in and adt.kind in "fc":
+        s_ = src if last else _np.moveaxis(src, axis, -1)
+        if cast:
+            snan_cast = _snan(s_)
+        elif nan_in & _NONFINITE_INPUT and _snan_read(s_, N, real, inverse):
+            flags |= 4
+    elif cast and src.shape[axis] > (N // 2 + 1 if real and inverse else N):
+        # (the part past the transform's length, cast and not read)
+        s_ = src if last else _np.moveaxis(src, axis, -1)
+        snan_cast = _snan(s_[..., N // 2 + 1 if real and inverse else N:])
+    if snan_cast:
+        _report_error("cast", "invalid")
     if single:
         # (the single-precision loop's result, exactly)
         r = r.astype(loop)
@@ -339,7 +389,7 @@ def hfft(a, n=None, axis=-1, norm=None, out=None):
         n = (a.shape[axis] - 1) * 2
     # (laid out as the input, as NumPy's conjugate leaves it, but a broadcast one, which it lays out in C order)
     return _transform(a.conj(), n, axis, _swap_direction(norm), out, inverse=True, real=True,
-                      like=None if 0 in a.strides else a)
+                      like=None if 0 in a.strides else a, src=a)
 
 
 @_npfft.dispatch

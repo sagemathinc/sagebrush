@@ -81,7 +81,7 @@ function A(a: number, b: number): number {
   return SLOW ? slowA(a, b) : a + b;
 }
 function S(a: number, b: number): number {
-  return SLOW ? slowA(a, -b) : a - b;
+  return SLOW ? slowS(a, b) : a - b;
 }
 function M(a: number, b: number): number {
   return SLOW ? slowM(a, b) : a * b;
@@ -89,6 +89,14 @@ function M(a: number, b: number): number {
 function slowA(a: number, b: number): number {
   if (!TR) return Math.fround(a + b);
   let r = a + b;
+  if (SG) r = Math.fround(r);
+  sumFlags(a, b, r);
+  return r;
+}
+// (a - b itself, not a + -b: a NaN b keeps its sign, as the hardware's subtraction leaves it)
+function slowS(a: number, b: number): number {
+  if (!TR) return Math.fround(a - b);
+  let r = a - b;
   if (SG) r = Math.fround(r);
   sumFlags(a, b, r);
   return r;

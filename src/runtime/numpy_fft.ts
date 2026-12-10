@@ -109,10 +109,12 @@ function anyNaN(d: Float64Array, start: number, end: number): boolean {
 }
 
 // One transform of each row, with the IEEE flags NumPy's loop raises (bit 0
-// overflow, 1 underflow, 2 invalid). A row of finite values raises overflow
-// exactly where its result has a non-finite value (an infinity, once made,
-// stays non-finite to the end), and invalid exactly where it has a NaN; it
-// can raise underflow anywhere, but that is reported only when np.errstate
+// overflow, 1 underflow, 2 invalid), and bit 3 where some row's input is not
+// finite (only then can the input hold a signaling NaN, which the conversion to
+// float64 may have quieted: lib/numpy/fft.py looks for it by its bits in the
+// input). A row of finite values raises overflow exactly where its result has
+// a non-finite value (an infinity, once made, stays non-finite to the end), and
+// invalid exactly where it has a NaN; it can raise underflow anywhere, but that is reported only when np.errstate
 // asks (under is "ignore" by default). Where those don't decide, the row's
 // operations are tracked (the same values, more slowly).
 // The WebAssembly kernels (kernels/pocketfft) do the same operations: they
@@ -136,6 +138,7 @@ interface Rows {
   exec(buf: Float64Array): void;
   store(buf: Float64Array, r: number): void;
 }
+const FLAG_NONFINITE_INPUT = 8, FLAG_NAN_UNREAD = 16;
 function runRows(t: Rows, trackUnder: boolean): number {
   let flags = 0;
   const { single, len } = t;
@@ -144,7 +147,10 @@ function runRows(t: Rows, trackUnder: boolean): number {
   const row = (r: number) => {
     buf ??= new Float64Array(len);
     t.load(buf, r);
-    if (trackUnder || !allFinite(buf, 0, len)) {
+    const finite = allFinite(buf, 0, len);
+    // (bit 3: a row read a value not finite, where lib/numpy/fft.py looks for a signaling NaN in the input)
+    if (!finite) flags |= FLAG_NONFINITE_INPUT;
+    if (trackUnder || !finite) {
       P.setMode(single, true);
       t.exec(buf);
       flags |= P.flags();
@@ -350,7 +356,12 @@ newBuiltinModule("_npfft", (m) => {
       exec = (buf) => P.execRfftp(rp, buf, (work ??= new Float64Array(scratch)), s, false);
       plan = packRfftp(rp, sg);
     }
-    return runRows({
+    // (bit 4: a NaN where no row is read, the DC bin's imaginary part or an even length's Nyquist bin's)
+    let unread = 0;
+    for (let r = 0, i = base + 1; r < R && !unread; r++, i += 2 * H) {
+      if (d[i] !== d[i] || (N % 2 === 0 && H > 1 && d[i + 2 * (H - 1)] !== d[i + 2 * (H - 1)])) unread = FLAG_NAN_UNREAD;
+    }
+    return unread | runRows({
       kind: 2, rows: R, n: N, single: sg, plan, scratch, fct: s, fwd: false, src: d, off: base, dst: od, doff: obase,
       len: N, exec,
       load: (buf, r) => {
