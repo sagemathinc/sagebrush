@@ -234,6 +234,15 @@ for name in ("_can't", '_a"b', "can't"):
         getattr(px, name)
     except AttributeError as e:
         print(type(e) is builtins.AttributeError, e)
+class Alias(str):
+    def __str__(self): return "_alias"
+class Raises(str):
+    def __str__(self): raise RuntimeError("render called")
+for name in (Alias("_missing"), Raises("_missing")):
+    try:
+        px.__getattr__(name)
+    except AttributeError as e:
+        print(type(e) is builtins.AttributeError, e)
 import matplotlib.animation
 print(matplotlib.animation.__name__)
 `);
@@ -243,6 +252,8 @@ print(matplotlib.animation.__name__)
     // (plotly.express is a plain module in plotly 7.1.0: CPython's message, the name in single quotes as it is, #4606)
     `True module 'plotly.express' has no attribute '_can't'`, `True module 'plotly.express' has no attribute '_a"b'`,
     `False module 'plotly.express' has no attribute 'can't': plotly.express.can't is not in Sagebrush yet (to find what is: sagebrush --search can't --mode python, or the search box)`,
+    // (a str subclass's name: its own characters, never its __str__, as CPython's message)
+    "True module 'plotly.express' has no attribute '_missing'", "True module 'plotly.express' has no attribute '_missing'",
     "matplotlib.animation", ""].join("\n"));
 });
 
