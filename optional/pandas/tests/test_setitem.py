@@ -51,3 +51,14 @@ case("s.loc-enlarge-str", lambda: assign(pd.Series([1, 2]), 2, "x", "loc"))
 for d, vals in [("int64", [1, 2]), ("float64", [1.0, 2.0]), ("bool", [True, False]), ("str", ["a", "b"]), ("object", ["a", 1])]:
     for i, v in enumerate([5, 2.0, 2.5, True, np.nan, None, "x", np.int64(3), np.float64(4.0), np.bool_(False), 2 ** 70]):
         case("hold.%s-%d" % (d, i), lambda d=d, vals=vals, v=v: assign(pd.Series(vals, dtype=d), 0, v, "iloc"))
+
+# A scalar column has the scalar's own dtype: a NumPy scalar's (np.int8 is int8, not int64), and
+# with zero rows the dtype of one such value (int64 for 1, not object), in [] = and the constructors (#5109)
+for i, v in enumerate([np.int8(3), np.uint8(3), np.int16(-3), np.int32(3), np.float32(3), np.bool_(True), np.int64(-5), 1, 1.5, True, "x", np.nan, None]):
+    for rows in ([1, 2], []):
+        case("scalar-col.%d-%d" % (i, len(rows)), lambda v=v, rows=rows: dtypes(assign(pd.DataFrame({"a": rows}), "w", v)))
+    case("scalar-ctor.%d" % i, lambda v=v: (dtypes(pd.DataFrame({"a": [1, 2], "w": v})), dtypes(pd.DataFrame({"w": v}, index=[]))))
+    case("scalar-series.%d" % i, lambda v=v: (str(pd.Series(v, index=[0, 1]).dtype), str(pd.Series(v, index=[]).dtype)))
+case("scalar-col.int8-values", lambda: assign(pd.DataFrame({"a": [1, 2]}), "w", np.int8(3)))
+case("scalar-col.empty-frame", lambda: dtypes(assign(pd.DataFrame(), "w", 5)))
+case("scalar-ctor.int8-float64", lambda: dtypes(pd.DataFrame({"w": np.int8(3)}, index=[0], dtype="float64")))

@@ -7,7 +7,7 @@ derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, set_values, astype_column
+from ._pd_column import Column, column_from, scalar_column, set_values, astype_column
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
@@ -115,7 +115,8 @@ class Series(object):
                 col, idx = column_from([], dtype), default_index(0)
             else:
                 idx = ensure_index(index) if index is not None else default_index(1)
-                col = column_from([data if data is not None else float("nan")] * len(idx), dtype)
+                # (None is NaN, float64, except with an empty index: object there, as pandas 3.1 has it)
+                col = scalar_column(data, len(idx), dtype) if data is not None else column_from([float("nan")] * len(idx), dtype)
         else:
             if isinstance(data, Index):
                 data = data._pd_column()

@@ -182,6 +182,19 @@ def _as_values(data):
     raise NotImplementedError("pandas: data of type %s is not in Sagebrush's pandas 0.x subset" % type(data).__name__)
 
 
+def scalar_column(value, n, dtype=None):
+    """A Column of n copies of the scalar value, in the dtype given or the
+    one pandas 3.1 gives the scalar itself: a NumPy scalar keeps its dtype
+    (np.int8(3) is int8, not the int64 of a list of them), and n == 0 still
+    has the scalar's dtype (int64 for 1, not the object of an empty list)."""
+    if dtype is None:
+        kind = str(value.dtype) if isinstance(value, np.generic) else None
+        if kind in _NUMERIC:
+            return Column(kind, np.full(n, value, dtype=kind))
+        dtype = infer([value])
+    return column_from([value] * n, dtype)
+
+
 def column_from(data, dtype=None):
     """A new Column from a list, tuple, range or 1-D numpy array (always a
     copy, never the caller's storage), with pandas 3.1's inference or the
