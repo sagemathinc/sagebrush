@@ -3,7 +3,7 @@ import math
 def show(label, f):
     try:
         r = f()
-        print(label, "|", r, "|", r.parent() if hasattr(r, "parent") else type(r).__name__)
+        print(label, "|", r, "|", type(r).__name__ if isinstance(r, bool) or not hasattr(r, "parent") else r.parent())
     except Exception as e:
         print(label, "| ERR", type(e).__name__)
 q = 2**313

@@ -1912,6 +1912,11 @@ def _int_value(x=0, base=0):
         if x.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return int(x.numerator)
+    if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+        # (an algebraic integer that is rational, or Sage's ValueError: int() truncated AA(3/2) to 1, audit B1876)
+        if x._is_rational() and x._q().denominator == 1:
+            return int(x._q().numerator)
+        raise ValueError("Cannot coerce algebraic number with non-zero fractional part to Integer")
     if isinstance(x, complex):
         # (Sage's own names for the classes it refuses)
         cls = "<class 'complex'>" if type(x) is complex else "<class 'sage.rings.complex_mpfr.ComplexNumber'>"

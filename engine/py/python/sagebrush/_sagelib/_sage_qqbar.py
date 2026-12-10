@@ -46,6 +46,11 @@ def _rnd(q, up, bits=PREC):
     return v if q > 0 else -v
 
 
+def _sa_RDF():
+    import sage_all
+    return sage_all.RDF
+
+
 class _Iv:
     """A real interval [lo, hi] with endpoints of PREC bits."""
     __slots__ = ("lo", "hi")
@@ -1025,6 +1030,14 @@ class AlgebraicNumber:
         return self._new(None, [_F(1)], _civ_rational(_F(1))) / self
 
     def __pow__(self, e, mod=None):
+        if mod is not None:
+            # (Sage's TypeError: the modulus was dropped, pow(AA(2), 3, 5) was 8; audit B1876)
+            raise TypeError("pow() with a modulus is not supported for algebraic numbers")
+        if isinstance(e, float) or type(e).__name__ in ("RealDoubleElement", "RealNumber", "RealNumberMP", "RealLiteral"):
+            # (an inexact exponent: in its own field, as Sage's AA(2)^RDF(3) is 7.999999999999998 in RDF,
+            # not the exact 8; audit B1876)
+            P = e.parent() if hasattr(e, "parent") else _sa_RDF()
+            return P(self) ** e
         e = _F(e) if not isinstance(e, AlgebraicNumber) else e
         if isinstance(e, AlgebraicNumber):
             if not e._is_rational():
@@ -1656,9 +1669,25 @@ def _combine(a, b, op, T, civ):
     fs = _factor(cp)
     res = {"+": lambda x, y: x + y, "-": lambda x, y: x - y, "*": lambda x, y: x * y, "/": lambda x, y: x / y}[op]
 
+    def significant(z, digits):
+        # (z, nonzero, to `digits` significant digits, not absolute ones: a product or quotient's
+        # value is only as good as its operands' relative precision. A factor near 0, sqrt(2)
+        # less a 188-digit rational, read to 40 absolute digits, is 0, and (~x)*x selected the
+        # factor whose root is near 0: audit B1876)
+        d = digits + 10
+        for _ in range(16):
+            v = z._approx(d)
+            if abs(v[0]) + abs(v[1]) > _F(1, 10 ** max(1, d - digits - 5)):
+                return v
+            d *= 2
+        return v
+
     class _Probe:
         def _approx(self, digits):
-            x, y = a._approx(digits + 10), b._approx(digits + 10)
+            if op in "*/":
+                x, y = significant(a, digits), significant(b, digits)
+            else:
+                x, y = a._approx(digits + 10), b._approx(digits + 10)
             u, v = complex(0), complex(0)
             xr, xi, yr, yi = x[0], x[1], y[0], y[1]
             if op == "+":
