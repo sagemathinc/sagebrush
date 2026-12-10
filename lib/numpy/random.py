@@ -206,13 +206,20 @@ class RandomState:
         # (Python ints for the bounds and a non-negative size, the default dtype: the draw at once, as below)
         if dtype is int and type(low) is int and type(high) is int and type(size) is int and low < high and size >= 0:
             return _r.bounded(self._g, low, high - 1, [size], False)
+        dt = _np.dtype(dtype)
+        if dt.kind not in "biu":
+            raise TypeError("Unsupported dtype %r for randint" % dt)
         if high is None:
             low, high = 0, low
+        # (an empty draw is an empty array of the dtype whatever the bounds, and draws nothing, as NumPy's)
+        shape = _size(size)
+        if shape is not None and 0 in shape:
+            return _np.zeros(tuple(shape), dt)
         if high <= low:
             raise ValueError("low >= high")
-        r = _r.bounded(self._g, int(low), int(high) - 1, _size(size), False)
+        r = _r.bounded(self._g, int(low), int(high) - 1, shape, False)
         if isinstance(r, _np.ndarray):
-            return r if _np.dtype(dtype) == _np.int64 else r.astype(dtype)
+            return r if dt == _np.int64 else r.astype(dt)
         return int(r)
 
     def random_integers(self, low, high=None, size=None):
