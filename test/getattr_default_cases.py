@@ -185,6 +185,107 @@ class OnlyGetattribute:
 probe("__getattribute__ always raising", OnlyGetattribute(), "anything")
 
 
+# A __getattr__ or __getattribute__ that is not a plain function: bound through its type's __get__ (a classmethod to
+# the class, a staticmethod's function as it is), or called with the name alone (a callable instance), on a plain
+# miss, a descriptor's miss (a getterless property, an unset slot) and attribute syntax (#4340)
+class GACls:
+    x = property()
+    __getattr__ = classmethod(lambda cls, name: cls.__name__ + " hook " + name)
+
+
+class GAStatic:
+    __slots__ = ("x",)
+    __getattr__ = staticmethod(lambda name: "static hook " + name)
+
+
+class GACallable:
+    def __call__(self, name):
+        if name == "absent":
+            raise AttributeError(name)
+        return "callable hook " + name
+
+
+class GAInst:
+    x = property()
+    __getattr__ = GACallable()
+
+
+class GAStaticRaising:
+    __getattr__ = staticmethod(lambda name: {}["k"] if name == "key" else getattr(object(), name))
+
+
+class GANotCallable:
+    __getattr__ = 5
+
+
+class GAttrStatic:
+    __getattribute__ = staticmethod(lambda name: "static ga " + name)
+
+
+class GAttrCls:
+    @classmethod
+    def __getattribute__(cls, name):
+        if name == "late":
+            raise AttributeError(name)
+        return cls.__name__ + " ga " + name
+
+    __getattr__ = staticmethod(lambda name: "then hook " + name)
+
+
+for o in (GACls(), GAStatic(), GAInst(), GAStaticRaising(), GANotCallable(), GAttrStatic(), GAttrCls()):
+    for name in ("x", "y", "absent", "key", "late"):
+        label = type(o).__name__ + "." + name
+        probe(label, o, name)
+        show(label + " attribute", lambda: getattr(o, name))
+
+
+# A classmethod wrapping a callable instance (bound to the class as a method over that object), as __getattr__,
+# __getattribute__ and a plain class attribute; a classmethod of a non-callable is its TypeError at the call
+class ClsHook:
+    def __call__(self, cls, name):
+        return cls.__name__ + " clshook " + name
+
+
+class GAClsCallable:
+    x = property()
+    __getattr__ = classmethod(ClsHook())
+    m = classmethod(ClsHook())
+
+
+class GAttrClsCallable:
+    __getattribute__ = classmethod(ClsHook())
+
+
+class GAClsNotCallable:
+    __getattr__ = classmethod(5)
+
+
+for o in (GAClsCallable(), GAttrClsCallable(), GAClsNotCallable()):
+    for name in ("x", "y"):
+        label = type(o).__name__ + "." + name
+        probe(label, o, name)
+        show(label + " attribute", lambda: getattr(o, name))
+show("GAClsCallable.m('q')", lambda: GAClsCallable.m("q"))
+show("GAClsCallable().m(name='kw')", lambda: GAClsCallable().m(name="kw"))
+show("GAClsCallable.m.__func__", lambda: type(GAClsCallable.m.__func__).__name__)
+
+# Dotted attribute syntax (o.x, not getattr) on each kind of hook
+show("GACls().x dotted", lambda: GACls().x)
+show("GACls().y dotted", lambda: GACls().y)
+show("GAStatic().x dotted", lambda: GAStatic().x)
+show("GAStatic().y dotted", lambda: GAStatic().y)
+show("GAInst().x dotted", lambda: GAInst().x)
+show("GAInst().absent dotted", lambda: GAInst().absent)
+show("GAStaticRaising().key dotted", lambda: GAStaticRaising().key)
+show("GANotCallable().x dotted", lambda: GANotCallable().x)
+show("GAttrStatic().x dotted", lambda: GAttrStatic().x)
+show("GAttrCls().late dotted", lambda: GAttrCls().late)
+show("GAClsCallable().x dotted", lambda: GAClsCallable().x)
+show("GAClsCallable().y dotted", lambda: GAClsCallable().y)
+show("GAttrClsCallable().x dotted", lambda: GAttrClsCallable().x)
+show("GAClsNotCallable().x dotted", lambda: GAClsNotCallable().x)
+
+
 class Slotted:
     __slots__ = ("a", "b")
 

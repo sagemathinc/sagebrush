@@ -486,10 +486,13 @@ export function missingArg(f: any, name: string, kwonly = false): never {
 }
 
 export function bindMethod(f: any, self: any): any {
-  const m: any = (...a: any[]) => f(self, ...a);
+  // (a callable object, a classmethod's or method(obj, self)'s: called through callObj, as CPython's method calls
+  // its __func__; a non-callable one is callObj's TypeError at the call)
+  const fn = typeof f === "function";
+  const m: any = fn ? (...a: any[]) => f(self, ...a) : (...a: any[]) => callObj(f, [self, ...a]);
   m.$self = self;
   // (__func__: a builtin method's receiver-checking form, never the raw function)
-  m.$func = f.$owner !== undefined ? selfChecked(f) : f;
+  m.$func = fn && f.$owner !== undefined ? selfChecked(f) : f;
   m.$kw = (pos: any[], names: string[], values: any[]) => callKw(f, [self, ...pos], names, values);
   m.$kwPos = true;
   return m;
@@ -795,10 +798,19 @@ function descrGet(d: any, o: any, t: PyType): any {
   return d;
 }
 
+// A __getattr__ or __getattribute__ found on an instance's type, callable as f(o, name), as CPython's
+// slot_tp_getattr_hook calls it: a function as dunderFn binds it; any other object bound through its type's
+// __get__ (a classmethod to the class, a staticmethod's function as it is), or without one called with the name
+// alone (a callable instance; a non-callable one is its TypeError)
+function getattrHookFn(f: any): any {
+  if (typeof f === "function" || (f !== null && typeof f === "object")) return dunderFn(f);
+  return (_o: any, name: string) => callObj(f, [name]);
+}
+
 // __getattr__(o, name); with a default (getattr(o, name, dflt)) an
 // AttributeError from it gives the default, as in CPython.
 function callGetattrHook(gf: any, o: any, name: string, dflt: any): any {
-  if (typeof gf === "function") gf = dunderFn(gf);
+  gf = getattrHookFn(gf);
   if (dflt === undefined) return gf(o, name);
   try {
     return gf(o, name);
@@ -843,8 +855,9 @@ export function getattr(o: any, name: string, dflt?: any): any {
   }
   const t = typeOf(o);
   if (t.$customGet) {
-    const ga = dunderOf(lookupType(t, "__getattribute__"));
-    if (ga !== undefined) {
+    const raw = lookupType(t, "__getattribute__");
+    if (raw !== undefined) {
+      const ga = getattrHookFn(raw);
       try {
         return ga(o, name);
       } catch (e) {
