@@ -292,17 +292,28 @@ class RandomState:
 
 def _bytes(words, length):
     # (NumPy's bytes(length): ((length - 1) / 4 + 1) 32-bit words, in C's division (toward zero), each 4 bytes
-    # little-endian, cut to [:length]; so length 0 draws a word, and -2 keeps 2 bytes of one, as NumPy 2.5.1. A
-    # float length is truncated, as NumPy's conversion to npy_intp)
-    if isinstance(length, (float, _np.floating)):
-        length = int(length)
-    try:
-        length = _operator.index(length)
-    except TypeError:
-        raise TypeError("an integer is required") from None
+    # little-endian, cut to [:length]; so length 0 draws a word, -2 keeps 2 bytes of one, -3 to -6 draw none, and
+    # below that the count of words is negative and refused, as NumPy 2.5.1. The length is read as a C long through
+    # __int__, not __index__ (so a float is truncated, and a str refused), and nothing is drawn before it is checked)
+    if not isinstance(length, int):
+        if isinstance(length, _np.ndarray) and length.ndim:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        to_int = getattr(type(length), "__int__", None)
+        if to_int is None:
+            raise TypeError("an integer is required")
+        length = to_int(length)
+    length = int(length)
+    if not -2**63 <= length < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
     q = length - 1
+    if q < -2**63:
+        q += 2**64  # (C's wrap of length - 1)
     n = (q // 4 if q >= 0 else -(-q // 4)) + 1
-    w = words(max(n, 0)).tolist()
+    if n < 0:
+        raise ValueError("negative dimensions are not allowed")
+    if 4 * n >= 2**63:
+        raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
+    w = words(n).tolist()
     return b"".join(int(x).to_bytes(4, "little") for x in w)[:length]
 
 

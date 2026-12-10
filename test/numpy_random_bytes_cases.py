@@ -43,3 +43,49 @@ g = np.random.default_rng(5)
 t("Generator 1001 sha256", lambda: hashlib.sha256(g.bytes(1001)).hexdigest())
 g = np.random.default_rng(0)
 t("Generator bytes(4) twice", lambda: (list(g.bytes(4)), list(g.bytes(4)), list(g.bytes(1)), g.integers(0, 100)))
+
+
+# (the length read as a C long through __int__, as NumPy's: a refused length draws nothing, so the next draw is the
+# first; a count of words below 0 is refused, and a length outside a C long overflows)
+class IntIndex:
+    def __int__(self):
+        return 5
+
+    def __index__(self):
+        return 9
+
+
+class IndexOnly:
+    def __index__(self):
+        return 3
+
+
+class IntOnly:
+    def __int__(self):
+        return 3
+
+
+class IntHuge:
+    def __int__(self):
+        return 2**70
+
+
+def then(rng, n):
+    try:
+        b = list(rng.bytes(n))
+    except Exception as e:
+        b = type(e).__name__ + ": " + str(e)
+    nxt = int(rng.integers(0, 2**32)) if isinstance(rng, np.random.Generator) else rng.randint(0, 2**32)
+    return b, nxt
+
+
+for label, n in (("-6", -6), ("-7", -7), ("-9", -9), ("-2**62", -2**62), ("-2**63", -2**63), ("-2**63-1", -2**63 - 1),
+                 ("2**63", 2**63), ("array([5])", np.array([5])), ("array([])", np.array([], dtype=np.int64)),
+                 ("array(5)", np.array(5)), ("array(5.5)", np.array(5.5)), ("IntIndex", IntIndex()),
+                 ("IndexOnly", IndexOnly()), ("IntOnly", IntOnly()), ("IntHuge", IntHuge()), ("1j", 1j),
+                 ("nan", float("nan")), ("inf", float("inf")), ("1e30", 1e30), ("float64(2.5)", np.float64(2.5)),
+                 ("uint64(3)", np.uint64(3))):
+    t(f"RandomState then {label}", lambda: then(np.random.RandomState(0), n))
+    t(f"Generator then {label}", lambda: then(np.random.default_rng(0), n))
+np.random.seed(0)
+t("module then array([5])", lambda: then(np.random, np.array([5])))
