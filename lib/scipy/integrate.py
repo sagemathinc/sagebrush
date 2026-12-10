@@ -280,8 +280,9 @@ def _rms(v):
     return math.sqrt(s / len(v))
 
 
-def _initial_step(fun, t0, y0, f0, direction, order, rtol, atol, interval_length, max_step):
-    """Hairer, Norsett and Wanner's starting step (as SciPy's select_initial_step)."""
+def _initial_step(fun, t0, y0, f0, direction, order, rtol, atol, interval_length, max_step, lead=0):
+    """Hairer, Norsett and Wanner's starting step (as SciPy's select_initial_step). lead: f0's leading length-one
+    axes as fun returned it; SciPy's y0 + h0 f0 has them too, so fun gets y1 in that shape."""
     if not y0:
         return math.inf
     if interval_length == 0.0:
@@ -292,7 +293,7 @@ def _initial_step(fun, t0, y0, f0, direction, order, rtol, atol, interval_length
     h0 = 1e-6 if d0 < 1e-5 or d1 < 1e-5 else 0.01 * d0 / d1
     h0 = min(h0, interval_length)
     y1 = [y0[j] + h0 * direction * f0[j] for j in range(len(y0))]
-    f1 = fun(t0 + h0 * direction, y1)
+    f1 = fun(t0 + h0 * direction, y1, lead)
     d2 = _rms([(f1[j] - f0[j]) / scale[j] for j in range(len(y0))]) / h0
     if d1 <= 1e-15 and d2 <= 1e-15:
         h1 = max(1e-6, h0 * 1e-3)
@@ -372,26 +373,32 @@ def _interpolant(tab, fun, t_old, t, y_old, y, f, h, K):
     return _Dop853Interp(t_old, t, y_old, F)
 
 
-def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
-    """fun as a function of (t, list) returning a list; fun itself gets an ndarray."""
+def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who, rule=None):
+    """fun as a function of (t, list) returning a list; fun itself gets an ndarray. who names fun in errors; rule
+    (who by default) is the derivative shapes accepted: "odeint", "solve_ivp", "ode" (vode, lsoda: y0's shape or a
+    scalar) or "dopri" (ode's dopri5, dop853: also any real array of y0's size). g.lead: the leading length-one axes
+    of the last derivative broadcast by solve_ivp's rule; g(t, y, lead) gives fun y with that many."""
     conv = complex if is_complex else float
     dtype = complex if is_complex else float
 
     # (a float64 array of the state's n values, or a 0-d one, the common returns: their list in one runtime call, the
     # values the conversions below give)
     fast = not vectorized and not is_complex
-    odeint = who == "odeint"
+    rule = rule or who
+    odeint = rule == "odeint"
 
-    def g(t, y):
+    def g(t, y, lead=0):
         ya = np.array(y, dtype=dtype)
         if vectorized:
             ya = ya.reshape(n, 1)
+        elif lead:
+            ya = ya.reshape((1,) * lead + (n,))
         r = fun(ya, t, *args) if y_first else fun(t, ya, *args)
         if fast:
             out = _numpy.rhs_floats(r, n, odeint)
             if out is not None:
                 return out
-        if who == "odeint" and isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
+        if odeint and isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
             # (odeint casts a zero-dimensional array safely, as SciPy: a complex or object one is refused)
             raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
         if not vectorized and type(r) is list and len(r) == n:
@@ -403,7 +410,7 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
         if vectorized:
             a = a.ravel()
         if a.shape != (n,):
-            if who == "odeint":
+            if odeint:
                 # (odeint's rule, SciPy's: one-dimensional or a scalar, holding y0's number of values; a scalar for a
                 # one-value state, as a course's delay-equation helper returns)
                 if a.ndim > 1:
@@ -412,6 +419,19 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
                     raise RuntimeError("The size of the array returned by func (%d) does not match the size of y0 (%d)."
                                        % (a.size, n))
                 a = a.reshape(n)
+            elif rule != "solve_ivp":
+                # (ode's, SciPy's: its Fortran integrators take only y0's shape; f2py lets dopri5 and dop853 also
+                # take a real array of y0's size in any shape. A scalar is every value's derivative, as before)
+                if a.ndim == 0:
+                    a = np.broadcast_to(a, (n,))
+                elif rule == "dopri" and a.size == n:
+                    if np.asarray(r).dtype.kind not in "biuf":
+                        raise TypeError("%s: the function returned an array of dtype %s; dopri5 and dop853 need real "
+                                        "numbers" % (who, np.asarray(r).dtype))
+                    a = a.reshape(n)
+                else:
+                    raise ValueError("%s: the function returned an array of shape %s; it must have the shape of y0, "
+                                     "(%d,)" % (who, tuple(a.shape), n))
             else:
                 # (solve_ivp's: SciPy's solvers assign what fun returns into a row of shape (n,), so NumPy's assignment
                 # broadcasting applies: leading length-one axes dropped, then a scalar or a one-value array is every
@@ -420,11 +440,13 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
                 while b.ndim > 1 and b.shape[0] == 1:
                     b = b.reshape(b.shape[1:])
                 if b.ndim == 0 or (b.ndim == 1 and b.shape[0] in (1, n)):
+                    g.lead = max(a.ndim - 1, 0)
                     a = np.broadcast_to(b, (n,))
                 else:
                     raise ValueError("%s: the function returned an array of shape %s; it must broadcast to the shape "
                                      "of y0, (%d,)" % (who, tuple(a.shape), n))
         return a.tolist()
+    g.lead = 0
     return g
 
 
@@ -456,15 +478,18 @@ class OdeSolver:
     """Base class of solve_ivp's solvers: step() advances one step."""
     TOO_SMALL_STEP = "Required step size is less than spacing between numbers."
 
-    def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False, _who="solve_ivp"):
+    _fun_rule = "solve_ivp"  # (_wrap_fun's rule: ode's solvers are private subclasses with theirs)
+
+    def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False):
         self._set_state(t0, y0, t_bound, support_complex)
         self.vectorized = vectorized
-        # (_who: the name the wrapped fun's errors give, "ode" for scipy.integrate.ode's solvers)
-        g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, _who)
+        rule = self._fun_rule
+        self._wrapped = g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized,
+                                      "solve_ivp" if rule == "solve_ivp" else "ode", rule)
 
-        def counted(t, y):
+        def counted(t, y, lead=0):
             self.nfev += 1
-            return g(t, y)
+            return g(t, y, lead)
         self._fun = counted
 
     def _set_state(self, t0, y0, t_bound, support_complex):
@@ -536,11 +561,11 @@ class _RungeKutta(OdeSolver):
     _tab = None
 
     def __init__(self, fun, t0, y0, t_bound, max_step=math.inf, rtol=1e-3, atol=1e-6, vectorized=False,
-                 first_step=None, _who="solve_ivp", **extraneous):
+                 first_step=None, **extraneous):
         if extraneous:
             warnings.warn("The following arguments have no effect for a chosen solver: %s."
                           % ", ".join("`%s`" % x for x in extraneous), stacklevel=3)
-        super().__init__(fun, t0, y0, t_bound, vectorized, support_complex=True, _who=_who)
+        super().__init__(fun, t0, y0, t_bound, vectorized, support_complex=True)
         self.y_old = None
         if max_step <= 0:
             raise ValueError("`max_step` must be positive.")
@@ -558,11 +583,13 @@ class _RungeKutta(OdeSolver):
 
     def _begin(self, t0, t_bound):
         first_step = self._first_step
+        self._wrapped.lead = 0
         self._f = self._fun(self.t, self._y)
         tab = self._tab
         if first_step is None:
             self.h_abs = _initial_step(self._fun, self.t, self._y, self._f, self.direction, tab["err_order"],
-                                       self._rtol, self._atol, abs(self.t_bound - self.t), self.max_step)
+                                       self._rtol, self._atol, abs(self.t_bound - self.t), self.max_step,
+                                       self._wrapped.lead)
         else:
             if first_step <= 0:
                 raise ValueError("`first_step` must be positive.")
@@ -672,6 +699,19 @@ def _tolerances(rtol, atol, n):
     if any(v < 0 for v in al):
         raise ValueError("`atol` must be positive.")
     return rl, al, raised
+
+
+# (scipy.integrate.ode's integrators, run on these solvers: they take what f returns by ode's rules, not solve_ivp's)
+class _OdeRK45(RK45):
+    _fun_rule = "ode"
+
+
+class _OdeDopri5(RK45):
+    _fun_rule = "dopri"
+
+
+class _OdeDOP853(DOP853):
+    _fun_rule = "dopri"
 
 
 class OdeSolution:
@@ -1238,9 +1278,9 @@ class ode:
             else:
                 if not busy:
                     self._solver = None
-                cls = DOP853 if it["name"] == "dop853" else RK45
+                cls = {"dop853": _OdeDOP853, "dopri5": _OdeDopri5}.get(it["name"], _OdeRK45)
                 solver = cls(lambda tt, yy: f(tt, yy, *args), self.t, self._y, t, max_step=it["max_step"],
-                             rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"], _who="ode")
+                             rtol=it["rtol"], atol=it["atol"], first_step=it["first_step"])
                 # (not kept when an rtol was raised to 100 eps: a new solver warns of it at every call. One of
                 # exactly 100 eps is not raised, so it is kept. The solver's own record is used: the given rtol is
                 # converted only once per call, as a new solver does)

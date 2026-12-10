@@ -132,3 +132,37 @@ for name, f, y0 in [("column", lambda t, y: np.array([[1.0], [-2.0]]), [10.0, 20
             solve_ivp(f, [0, 1], y0, method=method)
         except ValueError:
             print(method, name, "ValueError")
+
+# fun's first value's leading length-one axes are in y0 + h0 f0, so the initial step's second call gets y in that
+# shape (unless first_step is given), and ode's integrators keep their own rules: dopri5 and dop853 take a real
+# array of y0's size in any shape, vode only y0's shape (#5548)
+import warnings
+from scipy.integrate import ode
+for name, r, y0 in [("row 3-d", np.array([[[1.0, -2.0]]]), [10.0, 20.0]), ("1x1", np.array([[1.0]]), [10.0, 20.0]),
+                    ("n1 1x1", np.array([[-1.0]]), [1.0])]:
+    seen = []
+    solve_ivp(lambda t, y: (seen.append(y.shape), r)[1], [0, 1], y0)
+    print("y shapes", name, seen[:4])
+for method in ["RK45", "RK23", "DOP853"]:
+    for first_step in [None, 0.1]:
+        try:
+            r = solve_ivp(lambda t, y: np.array([[float(y[1]), -float(y[0])]]), [0, 1], [10.0, 20.0], method=method,
+                          first_step=first_step)
+            summary("%s y-dependent row first_step=%s" % (method, first_step), r)
+        except IndexError:
+            print(method, "y-dependent row IndexError")
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    summary("RK45 _who option", solve_ivp(lambda t, y: 1.0, [0, 1], [10.0, 20.0], _who="odeint"))
+    print([str(x.message) for x in w])
+for integrator in ["dopri5", "dop853", "vode"]:
+    for name, r in [("row", np.array([[1.0, -2.0]])), ("column", np.array([[1.0], [-2.0]])),
+                    ("int row", np.array([[1, -2]])), ("list row", [[1.0, -2.0]]), ("complex row", np.array([[1j, -2.0]])),
+                    ("object row", np.array([[1.0, -2.0]], dtype=object)), ("str row", np.array([["1", "-2"]]))]:
+        o = ode(lambda t, y, r=r: r).set_integrator(integrator)
+        o.set_initial_value([10.0, 20.0], 0.0)
+        try:
+            check("ode %s %s" % (integrator, name), o.integrate(1.0), 1e-9, 1e-12)
+        except (TypeError, ValueError) as e:
+            # (vode's error is SciPy's ValueError or TypeError; Sagebrush's always a ValueError, as before #5548)
+            print("ode", integrator, name, "refused" if integrator == "vode" else type(e).__name__)
