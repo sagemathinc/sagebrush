@@ -674,7 +674,7 @@ except ImportError:  # (this file under CPython, loaded by path: the plain Attri
 
 def __getattr__(name):
     # (the module's own __getattr__, as before: plotly's message, a public name saying it is not in Sagebrush yet)
-    raise _missing("module 'plotly.express' has no attribute %r" % (name,), name, __name__)
+    raise _missing("module 'plotly.express' has no attribute '%s'" % (name,), name, __name__)
 
 
 try:

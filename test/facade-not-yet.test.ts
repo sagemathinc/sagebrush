@@ -228,12 +228,21 @@ for name in ("_can't", "can't"):
         getattr(plotly, name)
     except AttributeError as e:
         print(type(e) is builtins.AttributeError, e)
+import plotly.express as px
+for name in ("_can't", '_a"b', "can't"):
+    try:
+        getattr(px, name)
+    except AttributeError as e:
+        print(type(e) is builtins.AttributeError, e)
 import matplotlib.animation
 print(matplotlib.animation.__name__)
 `);
   assert.equal(out, ["True module 'matplotlib' has no attribute 'animation'", "True module 'plotly' has no attribute 'express'",
     "True module 'sympy' has no attribute 'abc'", `True module 'plotly' has no attribute "_can't"`,
     `False module 'plotly' has no attribute "can't": plotly.can't is not in Sagebrush yet (to find what is: sagebrush --search can't --mode python, or the search box)`,
+    // (plotly.express is a plain module in plotly 7.1.0: CPython's message, the name in single quotes as it is, #4606)
+    `True module 'plotly.express' has no attribute '_can't'`, `True module 'plotly.express' has no attribute '_a"b'`,
+    `False module 'plotly.express' has no attribute 'can't': plotly.express.can't is not in Sagebrush yet (to find what is: sagebrush --search can't --mode python, or the search box)`,
     "matplotlib.animation", ""].join("\n"));
 });
 
