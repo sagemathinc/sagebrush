@@ -2289,9 +2289,12 @@ def _fn_tail(name, top=False, imports=None):
     and the classes' methods. A file on the search path comes before the built-in of its name, as MATLAB's function
     precedence order puts files in the current folder and on the path: a clock.m or magic.m there is the function
     clock or magic. The lookup is cached per name (_path_cache) until the folders searched or their files change:
-    cd, addpath, rmpath, rehash, and this program's own file changes (fclose of a file written, delete, mkdir,
-    rmdir) clear it, so the cost per call is a dictionary lookup."""
-    f = _from_path(name)
+    cd, addpath and rmpath clear it; rehash, and this program's own file changes (fclose of a .m file written,
+    delete of one, rmdir), refresh it as rehash does. The cache is read here, inline: a built-in's call costs one
+    dictionary lookup more than before, where a call to _from_path for each cost about 1.7 microseconds."""
+    f = _path_cache.get(name, _MISS)
+    if f is _MISS:
+        f = _from_path(name)
     if f is not None:
         if not top:
             host = _sys.modules.get("_matlab_files")
@@ -2306,6 +2309,9 @@ def _fn_tail(name, top=False, imports=None):
         return Namespace(name)
     raise _undefined(name)
 
+
+# (a name not looked up yet in _path_cache)
+_MISS = object()
 
 # the folders addpath put on the search path, in order (absolute: lib/_matlab_files.py)
 _search_path = []
