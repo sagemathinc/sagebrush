@@ -370,7 +370,9 @@ def _column(rows, j):
     array is a number, as NumPy makes a float array of it, else the values as given, as its object array"""
     import numpy as np
     numeric = all(isinstance(v, (int, float, np.number)) for r in rows for v in r)
-    return [float(v) if numeric else v for v in (r[j if len(r) > 1 else 0] for r in rows)]
+    # (an array of integers only: an integer array, its values kept (2**53 + 1), as NumPy's)
+    ints = numeric and all(isinstance(v, (int, np.integer)) and not isinstance(v, bool) for r in rows for v in r)
+    return [v if ints else float(v) if numeric else v for v in (r[j if len(r) > 1 else 0] for r in rows)]
 
 
 def _plot_shape(v):
@@ -416,44 +418,79 @@ def _plot_groups(args):
 
 
 def _given_rows(v):
-    """v as a list of its values as given (rows kept as lists), no float made: what step reads back"""
+    """v as matplotlib keeps it, NumPy's array of it as Python values (integers past 2**53 kept where all are
+    integers, floats where any is one, an object array's values as given; rows kept as lists): what step reads back"""
+    import numpy as np
     if v is None:
         return None
+    if hasattr(v, "tolist"):  # (an array already: its values)
+        out = v.tolist()
+        return out if isinstance(out, list) else [out]
     if isinstance(v, (int, float)) or not hasattr(v, "__iter__") or isinstance(v, str):
         return [v]
-    tolist = getattr(v, "tolist", None)
-    if tolist is not None:
-        v = tolist()
-        return v if isinstance(v, list) else [v]
-    return [list(t) if isinstance(t, tuple) else t for t in v]
+    rows = [list(t) if isinstance(t, (tuple, list)) else t for t in v]
+    flat = [u for r in rows for u in (r if isinstance(r, list) else [r])]
+    num = lambda u: isinstance(u, (int, float, np.number)) and not isinstance(u, (bool, np.bool_))
+    # (as NumPy types the array: integers only an integer array, any float a float array, else an object array, its
+    # values as given)
+    if flat and all(num(u) for u in flat) and any(isinstance(u, (float, np.floating)) for u in flat):
+        conv = float
+    elif flat and all(num(u) for u in flat):
+        conv = int
+    else:
+        return rows
+    return [[conv(u) for u in r] if isinstance(r, list) else conv(r) for r in rows]
 
 
 def _markevery_indices(n, every):
-    """the indices of n points markevery keeps, as matplotlib's: None all, N every Nth, (start, N), a slice, a list of
-    indices or of booleans; a fraction (distances on the screen) not supported"""
+    """the indices of n points markevery keeps, as matplotlib's _mark_every_path: None all; an integer N (True
+    too) every Nth from the first, (start, N) from start, a slice; anything else iterable NumPy's fancy index,
+    ValueError where it isn't one. A fraction of the line's length (a float) is not supported."""
+    import numbers
     import numpy as np
+    idx = np.arange(n)
     if every is None:
-        return list(builtin_range(n))
-    if isinstance(every, (bool, np.bool_)):
-        raise ValueError("markevery=%r is not a recognized value" % (every,))
-    if isinstance(every, (int, np.integer)):
-        return list(builtin_range(0, n, int(every)))
+        return idx.tolist()
+    if isinstance(every, numbers.Integral):
+        every = (0, every)
+    elif isinstance(every, numbers.Real):
+        every = (0.0, every)
+    if isinstance(every, tuple):
+        if len(every) != 2:
+            raise ValueError("`markevery` is a tuple but its len is not 2; markevery=%s" % (every,))
+        start, step = every
+        if isinstance(step, numbers.Integral):
+            if not isinstance(start, numbers.Integral):
+                raise ValueError("`markevery` is a tuple with len 2 and second element is an int, but the first "
+                                 "element is not an int; markevery=%s" % (every,))
+            return idx[slice(start, None, step)].tolist()
+        if isinstance(step, numbers.Real):
+            raise NotImplementedError("markevery=%r: a fraction of the line's length is not supported by "
+                                      "Sagebrush's matplotlib" % (every,))
+        raise ValueError("markevery=%r is a tuple with len 2, but its second element is not an int or a float"
+                         % (every,))
     if isinstance(every, slice):
-        return list(builtin_range(n))[every]
-    if isinstance(every, tuple) and len(every) == 2 and all(isinstance(v, (int, np.integer)) for v in every):
-        return list(builtin_range(int(every[0]), n, int(every[1])))
-    if isinstance(every, float) or (isinstance(every, tuple) and any(isinstance(v, float) for v in every)):
-        raise NotImplementedError("markevery=%r: a fraction of the line's length is not supported by Sagebrush's "
-                                  "matplotlib" % (every,))
-    vals = list(every)
-    if vals and all(isinstance(v, (bool, np.bool_)) for v in vals):
-        return [i for i, b in enumerate(vals) if b]
-    return [int(i) for i in vals]
+        return idx[every].tolist()
+    if np.iterable(every):
+        try:
+            return np.atleast_1d(idx[every]).tolist()
+        except Exception as err:  # (IndexError, ValueError; this numpy's refusals of what it can't index with too)
+            raise ValueError("markevery=%r is iterable but not a valid numpy fancy index" % (every,)) from err
+    raise ValueError("markevery=%r is not a recognized value" % (every,))
 
 
 def _markevery_pick(p, xs, ys):
-    """the marker positions a line's markevery keeps"""
-    keep = _markevery_indices(len(xs), getattr(p, "_markevery", None))
+    """the marker positions a line's markevery keeps; a markevery its points can't take raises when the line's
+    markers are drawn, as matplotlib's (a line without markers draws)"""
+    p.options.pop("later", None)
+    n = min(len(xs), len(ys))
+    if not n:  # (no points: no markers to pick, nothing refused, as matplotlib draws none)
+        return [], []
+    try:
+        keep = _markevery_indices(n, getattr(p, "_markevery", None))
+    except ValueError as e:
+        p.options["later"] = (ValueError, str(e))
+        return [], []
     return [xs[i] for i in keep], [ys[i] for i in keep]
 
 
@@ -663,7 +700,8 @@ class Line2D:
         p = self._prim
         where = getattr(p, "_step_where", None)
         if where is not None and hasattr(p, "_xgiven") and hasattr(p, "_ygiven"):
-            sx, sy = _step_expand(p._xgiven, p._ygiven, where)
+            # (the steps of the values as drawn: numbers as floats (a Decimal's midpoint too), others as given)
+            sx, sy = _step_expand([_step_vertex(v) for v in p._xgiven], [_step_vertex(v) for v in p._ygiven], where)
             # (as plot draws them: floats, a non-finite value (a Decimal's too) a gap, out of the limits; a value that
             # isn't a number (a date) as given; its markers at the data points)
             p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
@@ -2996,6 +3034,12 @@ class Axes:
         groups = [(_rows(x), _rows(y), fmt0)] + more
         none_x = ({0} if x is None else set()) | {k + 1 for k in more_none}
         self._check_plot_groups(groups, none_x, kw)
+        # (a markevery fraction, not supported, refused before any line is added; other refusals when drawn, as
+        # matplotlib's)
+        try:
+            _markevery_indices(0, kw.get("markevery"))
+        except ValueError:
+            pass
         if len(groups) > 1:
             out = []
             for gx, gy, gfmt in groups:

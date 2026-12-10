@@ -832,6 +832,8 @@ class Points(Primitive):
 
     def svg(self, P):
         o = self.options
+        if o.get("later") is not None:  # (what matplotlib refuses when it draws the markers: a step line's markevery)
+            raise o["later"][0](*o["later"][1:])
         # (a step line's markers at its data points, not its steps' corners)
         mx, my = getattr(self, "marker_xs", None), getattr(self, "marker_ys", None)
         return _markers(P, self.xs if mx is None else mx, self.ys if my is None else my, o.get("marker", "o"), o.get("size", 3.5),
