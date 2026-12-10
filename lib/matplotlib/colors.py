@@ -653,6 +653,63 @@ class BoundaryNorm(Normalize):
         raise ValueError("BoundaryNorm is not invertible")
 
 
+class LightSource:
+    """matplotlib's LightSource: a light at infinity, azdeg degrees clockwise from north and altdeg up from the
+    horizon, for plot_surface(..., lightsource=) and Poly3DCollection(shade=True) to shade by; the hillshading of
+    an image (hillshade, shade, shade_rgb, shade_normals and the blend modes) is not in Sagebrush yet"""
+
+    def __init__(self, azdeg=315, altdeg=45, hsv_min_val=0, hsv_max_val=1, hsv_min_sat=1, hsv_max_sat=0):
+        self.azdeg = azdeg
+        self.altdeg = altdeg
+        self.hsv_min_val = hsv_min_val
+        self.hsv_max_val = hsv_max_val
+        self.hsv_min_sat = hsv_min_sat
+        self.hsv_max_sat = hsv_max_sat
+
+    @property
+    def direction(self):
+        """the unit vector toward the light (east, north, up), as matplotlib computes it: with NumPy, in the angles'
+        own dtype (float32 angles give a float32 vector, int8 ones wrap in 90 - azdeg), a NaN for an infinite
+        angle, and NumPy's errors for an array that is not 0-d, a Fraction or a Decimal"""
+        import numpy as np
+        from decimal import Decimal
+        from fractions import Fraction
+        for v in (90 - self.azdeg, self.altdeg):
+            # (NumPy holds a Fraction or a Decimal in an object array, whose radians loop calls a method they lack;
+            # Sagebrush's NumPy would take them as floats)
+            if isinstance(v, (Fraction, Decimal)):
+                raise TypeError("loop of ufunc does not support argument 0 of type %s which has no callable radians "
+                                "method" % ("decimal.Decimal" if isinstance(v, Decimal) else type(v).__name__))
+        az = np.radians(90 - self.azdeg)
+        alt = np.radians(self.altdeg)
+        return np.array([np.cos(az) * np.cos(alt), np.sin(az) * np.cos(alt), np.sin(alt)])
+
+    def _not_yet(self, name):
+        raise NotImplementedError("LightSource.%s: hillshading an image is not supported in Sagebrush yet (a "
+                                  "LightSource shades plot_surface through its direction)" % name)
+
+    def hillshade(self, *args, **kwargs):
+        self._not_yet("hillshade")
+
+    def shade(self, *args, **kwargs):
+        self._not_yet("shade")
+
+    def shade_rgb(self, *args, **kwargs):
+        self._not_yet("shade_rgb")
+
+    def shade_normals(self, *args, **kwargs):
+        self._not_yet("shade_normals")
+
+    def blend_hsv(self, *args, **kwargs):
+        self._not_yet("blend_hsv")
+
+    def blend_soft_light(self, *args, **kwargs):
+        self._not_yet("blend_soft_light")
+
+    def blend_overlay(self, *args, **kwargs):
+        self._not_yet("blend_overlay")
+
+
 # the CSS named colors, which matplotlib's names are (CSS Color Module Level 4: _graphics.CSS_COLORS)
 CSS4_COLORS = dict(_CSS_COLORS)
 

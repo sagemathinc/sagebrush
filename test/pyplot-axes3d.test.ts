@@ -122,3 +122,45 @@ test("axlim_clip breaks a face's path at each masked vertex, as matplotlib's: a 
   const out = run("import re\nimport matplotlib.pyplot as plt, numpy as np\nX, Y = np.meshgrid([0.0, 1], [0.0, 1])\ndef filled(s):\n    m = re.search(r'd=\"([^\"]*)\" fill=\"#0000ff\"', s)\n    if not m:\n        return False\n    total = 0.0\n    for sub in m.group(1).split('M')[1:]:\n        pts = [tuple(float(v) for v in q.strip().rstrip('Z').split()) for q in sub.split('L')]\n        total += abs(sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))) / 2\n    return total > 1\nfor name, cs in (('c00', [(0, 0)]), ('c01', [(0, 1)]), ('c11', [(1, 1)]), ('c10', [(1, 0)]), ('adjacent', [(0, 0), (0, 1)]),\n                 ('diagonal', [(0, 0), (1, 1)]), ('three', [(0, 0), (0, 1), (1, 1)]), ('none', [])):\n    Z = np.zeros((2, 2))\n    for r, c in cs:\n        Z[r, c] = 2.0\n    ax = plt.figure().add_subplot(projection='3d'); ax.set_zlim(0, 1)\n    ax.plot_surface(X, Y, Z, axlim_clip=True, color='#0000ff', shade=False)\n    print(name, filled(ax.figure._svg()))\n    plt.close('all')");
   assert.equal(out, "c00 True\nc01 True\nc11 False\nc10 True\nadjacent False\ndiagonal False\nthree False\nnone True\n");
 });
+
+// (#4367: no Matplotlib on the build machine; each shade is worked by hand from Matplotlib's documented model: the
+// face's unit normal (-1, 0, 1)/sqrt(2) dotted with the light's direction s, the color times 0.3 + 0.7 (s + 1) / 2)
+test("matplotlib.colors.LightSource (the issue's case): azdeg, altdeg (315, 45 by default), its direction, shading plot_surface and Poly3DCollection; mplot3d's own light is LightSource(225, 19.4712); hillshading refused", () => {
+  const out = run("import numpy as np, matplotlib.pyplot as plt\nfrom matplotlib.colors import LightSource\nfrom mpl_toolkits.mplot3d.art3d import Poly3DCollection\nf = lambda t: [round(float(v), 10) for v in np.asarray(t).ravel()]\nls = LightSource(azdeg=0, altdeg=90)\nprint(ls.azdeg, ls.altdeg, f(ls.direction), type(ls.direction).__name__)\nd = LightSource()\nprint(d.azdeg, d.altdeg, d.hsv_min_val, d.hsv_max_val, d.hsv_min_sat, d.hsv_max_sat, f(d.direction))\nX, Y = np.meshgrid([0.0, 1, 2], [0.0, 1, 2])\nax = plt.figure().add_subplot(projection='3d')\nfor light in (LightSource(270, 45), LightSource(90, 45), ls, d, LightSource(azdeg=np.float64(270), altdeg=-45)):\n    s = ax.plot_surface(X, Y, X, color='#ff0000', lightsource=light)\n    print(len(s.get_facecolor()), f(s.get_facecolor()[0]))\ns = ax.plot_surface(X, Y, X, color='#ff0000', lightsource=LightSource(225, 19.4712))\nprint(f(s.get_facecolor()) == f(ax.plot_surface(X, Y, X, color='#ff0000').get_facecolor()))\np = Poly3DCollection([[(0, 0, 0), (1, 0, 1), (1, 1, 1), (0, 1, 0)]], shade=True, lightsource=ls, facecolors='#0000ff', edgecolors='#00ff00')\nprint(f(p.get_facecolor()), f(p.get_edgecolor()))\nfor name in ('hillshade', 'shade', 'shade_rgb', 'shade_normals', 'blend_hsv', 'blend_soft_light', 'blend_overlay'):\n    try:\n        getattr(ls, name)(X, X)\n    except NotImplementedError as e:\n        print(name, type(e).__name__)");
+  assert.equal(out,
+    "0 90 [0.0, 0.0, 1.0] ndarray\n" +
+    "315 45 0 1 1 0 [-0.5, 0.5, 0.7071067812]\n" +
+    "4 [1.0, 0.0, 0.0, 1.0]\n" +
+    "4 [0.65, 0.0, 0.0, 1.0]\n" +
+    "4 [0.8974873734, 0.0, 0.0, 1.0]\n" +
+    "4 [0.9487436867, 0.0, 0.0, 1.0]\n" +
+    "4 [0.65, 0.0, 0.0, 1.0]\n" +
+    "True\n" +
+    "[0.0, 0.0, 0.8974873734, 1.0] [0.0, 0.8974873734, 0.0, 1.0]\n" +
+    "hillshade NotImplementedError\n" +
+    "shade NotImplementedError\n" +
+    "shade_rgb NotImplementedError\n" +
+    "shade_normals NotImplementedError\n" +
+    "blend_hsv NotImplementedError\n" +
+    "blend_soft_light NotImplementedError\n" +
+    "blend_overlay NotImplementedError\n");
+});
+
+// (PR #8433's review: what CPython 3.14.10's Matplotlib 3.11.1 (NumPy 2.5.1) prints, as the rows above)
+test("LightSource's angles as Matplotlib's NumPy takes them: float32 kept (its deg2rad rounded in float32), an infinite angle a NaN (the surface unshaded), a 0-d array; arrays not 0-d, a Fraction, a Decimal and a direction not of 3 numbers refused as matplotlib's", () => {
+  const out = run("import warnings\nimport numpy as np, matplotlib.pyplot as plt\nfrom fractions import Fraction\nfrom decimal import Decimal\nfrom matplotlib.colors import LightSource\nwarnings.simplefilter('ignore')\nf = lambda t: [round(float(v), 10) for v in np.asarray(t, dtype=float).ravel()]\nX, Y = np.meshgrid([0., 1.], [0., 1.])\nclass L:\n    def __init__(s, d): s.direction = d\nfor az, alt in ((np.float32(13.019), np.float32(-41.124)), (np.int16(-90), 0), (float('inf'), 12), (12, float('-inf')),\n                (np.array(12.0), 3.0), (np.array([12.0]), 3.0), (12.0, np.array([3.0])), (Fraction(63, 5), Fraction(-253, 7)),\n                (Decimal('13.1'), Decimal('-41.5'))):\n    ls = LightSource(az, alt)\n    try:\n        d = ls.direction\n        out = '%s %s %s' % (d.dtype, d.shape, f(d))\n    except Exception as e:\n        out = '%s %s' % (type(e).__name__, e)\n    try:\n        out += ' | %s' % f(plt.figure().add_subplot(projection='3d').plot_surface(X, Y, X, color='#ff0000', lightsource=ls).get_facecolor()[0])\n    except Exception as e:\n        out += ' | %s %s' % (type(e).__name__, e)\n    plt.close('all')\n    print(out)\nfor d in (np.array([[0., 1, 1], [0, 0, 0], [1, 1, 1]]), np.array([0., 0., 1., 0.]), np.float64(1.0), [0, 0, 1]):\n    try:\n        print(f(plt.figure().add_subplot(projection='3d').plot_surface(X, Y, X, color='#ff0000', lightsource=L(d)).get_facecolor()[0]))\n    except Exception as e:\n        print(type(e).__name__, e)");
+  assert.equal(out,
+    "float32 (3,) [0.1696963161, 0.7339250445, -0.6576908231] | [0.4452321301, 0.0, 0.0, 1.0]\n" +
+    "float64 (3,) [-1.0, -8.74e-08, 0.0] | [0.8974873734, 0.0, 0.0, 1.0]\n" +
+    "float64 (3,) [nan, nan, 0.2079116908] | [1.0, 0.0, 0.0, 1.0]\n" +
+    "float64 (3,) [nan, nan, nan] | [1.0, 0.0, 0.0, 1.0]\n" +
+    "float64 (3,) [0.2076267551, 0.9768070834, 0.0523359562] | [0.6115674881, 0.0, 0.0, 1.0]\n" +
+    "ValueError setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (3,) + inhomogeneous part. | ValueError setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (3,) + inhomogeneous part.\n" +
+    "float64 (3, 1) [0.2076267551, 0.9768070834, 0.0523359562] | IndexError index 3 is out of bounds for axis 1 with size 1\n" +
+    "TypeError loop of ufunc does not support argument 0 of type Fraction which has no callable radians method | TypeError loop of ufunc does not support argument 0 of type Fraction which has no callable radians method\n" +
+    "TypeError loop of ufunc does not support argument 0 of type decimal.Decimal which has no callable radians method | TypeError loop of ufunc does not support argument 0 of type decimal.Decimal which has no callable radians method\n" +
+    "ValueError operands could not be broadcast together with shapes (1,1,3) (1,4) \n" +
+    "ValueError matmul: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (n?,k),(k,m?)->(n?,m?) (size 4 is different from 3)\n" +
+    "ValueError matmul: Input operand 1 does not have enough dimensions (has 0, gufunc core with signature (n?,k),(k,m?)->(n?,m?) requires 1)\n" +
+    "[0.8974873734, 0.0, 0.0, 1.0]\n");
+});

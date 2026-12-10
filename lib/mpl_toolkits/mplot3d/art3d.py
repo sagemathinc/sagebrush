@@ -73,6 +73,26 @@ def _width(lws, k):
     return 1.0 if w is None else w
 
 
+def _light_vector(d, nfaces):
+    """a light's direction as Matplotlib takes it, the normals (nfaces, 3) @ d: 3 numbers; NumPy's matmul errors
+    for another shape, and Matplotlib's own for a column (3, 1) or a (3, k) matrix"""
+    import numpy as np
+    a = np.asarray(d, dtype=float)
+    if a.ndim == 0:
+        raise ValueError("matmul: Input operand 1 does not have enough dimensions (has 0, gufunc core with "
+                         "signature (n?,k),(k,m?)->(n?,m?) requires 1)")
+    k = a.shape[0] if a.ndim == 1 else a.shape[-2]
+    if k != 3:
+        raise ValueError("matmul: Input operand 1 has a mismatch in its core dimension 0, with %s (size %d is "
+                         "different from 3)" % ("gufunc signature (n?,k),(k,m?)->(n?,m?)", k))
+    if a.ndim == 2 and a.shape[1] == 1:
+        raise IndexError("index 3 is out of bounds for axis 1 with size 1")
+    if a.ndim >= 2:
+        raise ValueError("operands could not be broadcast together with shapes (%d,1,%d) (1,4) "
+                         % (nfaces, a.shape[-1]))
+    return a
+
+
 class Poly3DCollection(ScalarMappable):
     """Polygons in 3-D (each a list of (x, y, z)), drawn far to near by their depth in the view (zsort: the
     average, the min or the max of their vertices'), as Matplotlib's.  Colors as Matplotlib keeps them: faces in one
@@ -91,6 +111,7 @@ class Poly3DCollection(ScalarMappable):
                 raise ValueError("You must provide facecolors, edgecolors, or both for shade to work.")
             norms = _proj.normals(self._faces)
             d = lightsource.direction if lightsource is not None else _proj.light_direction()
+            d = _light_vector(d, len(self._faces))
             if fc is not None:
                 fc = _proj.shade(_rgba_rows(fc), norms, [float(v) for v in d])
             if edgecolors is not None:
