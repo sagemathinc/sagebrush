@@ -1,6 +1,6 @@
 """Sage-style doctests for Sagebrush's library.
 
-    sagebrush -m _pyjs_doctest [--long] [--verbose] MODULE ...
+    sagebrush -m _pyjs_doctest [--long] [--optional=all|FEATURE,...] [--verbose] MODULE ...
     sagebrush -m _pyjs_doctest --coverage MODULE ...
     sagebrush -m _pyjs_doctest --open-problems MODULE ...
 
@@ -14,7 +14,9 @@ compare the exception type and full message for an expected traceback.
 
 In Sage examples, ``# random`` on the first source line runs the example
 without checking its output. On that line, ``# not tested`` skips it and
-``# long time`` runs it only with --long. ``# abs tol 1e-10`` and
+``# long time`` runs it only with --long, and ``# optional - FEATURE`` only with
+--optional=all or an --optional= list naming each feature; a tag after "not" is
+no tag (``# not long time`` runs always). ``# abs tol 1e-10`` and
 ``# rel tol 1e-10`` compare the numbers in the output with that tolerance.
 
 A docstring section ``OPEN PROBLEM:`` describes an open problem that the
@@ -220,8 +222,14 @@ def _flags(src, sage):
         # Sage's tags are substring matches in comments on the first line.
         c = next(_comments(src[0]), "").lower()
         for key in ("random", "not tested", "long time", "optional", "known bug"):
-            if key in c:
+            # (a tag after "not" is no tag: "# not long time" and "# not optional - x" are ordinary examples,
+            # Sage 10.10; "not tested" is itself a tag)
+            if any(not re.search(r"\bnot\s+$", c[:m.start()]) for m in re.finditer(re.escape(key), c)):
                 flags[key] = True
+        if flags.get("optional"):
+            # (the features an optional example needs: "# optional - foo bar", run with --optional=foo,bar or all)
+            m = re.search(r"\boptional\b\s*[-:]?\s*([\w ,]*)", c)
+            flags["optional"] = [w for w in re.split(r"[\s,]+", m.group(1) if m else "") if w]
         t = re.search(r"(abs|rel) tol(?:erance)?\s+(" + r"[-+]?" + _MAGNITUDE + r")", c)
         if t:
             flags[t.group(1) + " tol"] = t.group(2)
@@ -554,16 +562,28 @@ def _run_example(ex, ns):
         builtins.__sagebrush_doctest__ = saved_mode
 
 
-def run_docstring(name, doc, long=False, verbose=False, report=None, globs=None):
+def _runs_optional(features, optional):
+    """Whether an example marked optional (needing features) runs: --optional=all runs every one,
+    --optional=a,b one whose features are all named (Sage 10.10)."""
+    if optional is None:
+        return False
+    if "all" in optional:
+        return True
+    return bool(features) and all(f in optional for f in features)
+
+
+def run_docstring(name, doc, long=False, verbose=False, report=None, globs=None, optional=None):
     """(tried, failures) for one docstring; report(name, ex, got, err, bad)
-    is called for every example run."""
+    is called for every example run.  optional: the features --optional= names (or None)."""
     exs = examples(doc)
     if not exs:
         return 0, []
     ns = {}
     tried, failed = 0, []
     for ex in exs:
-        if ex.flags.get("not tested") or ex.flags.get("optional") or ex.flags.get("known bug") or ex.flags.get("SKIP"):
+        if ex.flags.get("not tested") or ex.flags.get("known bug") or ex.flags.get("SKIP"):
+            continue
+        if "optional" in ex.flags and not _runs_optional(ex.flags["optional"], optional):
             continue
         if ex.flags.get("long time") and not long:
             continue
@@ -582,11 +602,11 @@ def run_docstring(name, doc, long=False, verbose=False, report=None, globs=None)
     return tried, failed
 
 
-def run_module(modname, long=False, verbose=False):
+def run_module(modname, long=False, verbose=False, optional=None):
     """Run every doctest of a module; print failures; (tried, failed)."""
     tried = nfail = 0
     for name, doc, kind in collect(modname):
-        t, f = run_docstring(name, doc, long, verbose, globs=sys.modules[modname].__dict__)
+        t, f = run_docstring(name, doc, long, verbose, globs=sys.modules[modname].__dict__, optional=optional)
         tried += t
         for ex, why in f:
             nfail += 1
@@ -599,7 +619,7 @@ def run_module(modname, long=False, verbose=False):
     return tried, nfail
 
 
-def run_json(modname, long=False):
+def run_json(modname, long=False, optional=None):
     """One JSON line per example run (for scripts/doctest-fix.py)."""
     import json
 
@@ -622,7 +642,7 @@ def run_json(modname, long=False):
         if key in seen:
             continue
         seen.add(key)
-        run_docstring(name, doc, long, False, report, sys.modules[modname].__dict__)
+        run_docstring(name, doc, long, False, report, sys.modules[modname].__dict__, optional)
 
 
 def coverage(modname):
@@ -640,9 +660,20 @@ def open_problems(modname):
     return out
 
 
+_FLAGS = ("--long", "--verbose", "--coverage", "--open-problems", "--json")
+
+
 def main(argv):
     long = "--long" in argv
     verbose = "--verbose" in argv
+    optional = None
+    for a in argv:
+        if a.startswith("--optional="):
+            optional = {f.strip().lower() for f in a[len("--optional="):].split(",") if f.strip()}
+        elif a.startswith("--") and a not in _FLAGS:
+            # (an option it doesn't know is an error, never silently ignored)
+            sys.stderr.write("_pyjs_doctest: unknown option %s\n" % a)
+            return 2
     mods = [a for a in argv if not a.startswith("--")]
     if "--coverage" in argv:
         tot_have = tot_all = 0
@@ -663,11 +694,11 @@ def main(argv):
         return 0
     if "--json" in argv:
         for m in mods:
-            run_json(m, long)
+            run_json(m, long, optional)
         return 0
     total = fails = 0
     for m in mods:
-        t, f = run_module(m, long, verbose)
+        t, f = run_module(m, long, verbose, optional)
         print("%s: %d examples, %d failed" % (m, t, f))
         total += t
         fails += f

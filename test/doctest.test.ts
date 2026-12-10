@@ -34,3 +34,41 @@ test("doctest coverage does not go down", () => {
     assert.ok(Number(r[1]) >= floor[m], `${m}: ${r[1]} of ${r[2]} functions have examples, fewer than the ${floor[m]} recorded in test/doctest-coverage.json`);
   }
 });
+
+// --optional= as Sage 10.10's: all runs every optional example, a list runs one whose features it names; an
+// option the runner doesn't know is an error (exit 2), never ignored (the counts are sage -t's on the same file)
+test("doctest --optional and unknown options", () => {
+  const { mkdtempSync, writeFileSync, rmSync } = require("node:fs") as typeof import("node:fs");
+  const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
+  const { join } = require("node:path") as typeof import("node:path");
+  const { tmpdir } = require("node:os") as typeof import("node:os");
+  const dir = mkdtempSync(join(tmpdir(), "sagebrush-doctest-optional-"));
+  try {
+    writeFileSync(join(dir, "doctest_optional_case.py"), [
+      "def check():",
+      '    r"""',
+      "    sage: print('actual-long')  # not long time",
+      "    expected-long",
+      "    sage: print('actual-opt')  # not optional - audit_feature",
+      "    expected-opt",
+      "    sage: print('skipped-opt')  # optional - audit_feature",
+      "    expected",
+      "    sage: print('lt')  # long time",
+      "    expected",
+      '    """',
+      "",
+    ].join("\n"));
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-m", "_pyjs_doctest", ...args, "doctest_optional_case"], { cwd: dir, encoding: "utf8" });
+    const summary = (...args: string[]) => run(...args).stdout.trim().split("\n").at(-1);
+    assert.equal(summary(), "doctest_optional_case: 2 examples, 2 failed");
+    assert.equal(summary("--optional=all"), "doctest_optional_case: 3 examples, 3 failed");
+    assert.equal(summary("--optional=sage,audit_feature"), "doctest_optional_case: 3 examples, 3 failed");
+    assert.equal(summary("--optional=sage"), "doctest_optional_case: 2 examples, 2 failed");
+    const bogus = run("--optionall=all");
+    assert.equal(bogus.status, 2);
+    assert.match(bogus.stderr, /unknown option --optionall=all/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
