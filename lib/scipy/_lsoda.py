@@ -1013,6 +1013,26 @@ class _State:
         self.snapshot = (0.0, 0.0, 0.0, 0, 0, 0, 0, 0)
 
 
+# A list holding an array of rank >= 1 (float() accepts a one-value array,
+# so the list fast path would take it): SciPy converts the whole result
+# with asarray, which makes such a list at least two-dimensional. Raise
+# what that gives, in its order: NumPy's inhomogeneous-shape ValueError
+# when the elements' shapes differ, an element's conversion error, else
+# the rank RuntimeError.
+def _list_rank_error(r):
+    shapes = [np.shape(v) for v in r]
+    first = shapes[0]
+    if any(s != first for s in shapes):
+        k = 0
+        while all(len(s) > k and s[k] == first[k] for s in shapes):
+            k += 1
+        raise ValueError("setting an array element with a sequence. The requested array has an inhomogeneous shape "
+                         "after %d dimensions. The detected shape was %r + inhomogeneous part." % (k + 1, (len(r),) + first[:k]))
+    for v in r:
+        np.asarray(v, dtype=float)
+    raise RuntimeError("The array returned by func must be one-dimensional, but got ndim=%d." % (len(first) + 1))
+
+
 # Ported from SciPy 1.18.1 (BSD-3): scipy/integrate/_odepackmodule.c,
 # ode_function_thunk. A fresh array deliberately isolates solver state.
 def _rhs_thunk(func, args, n, tfirst):
@@ -1024,6 +1044,8 @@ def _rhs_thunk(func, args, n, tfirst):
         # The common small-RHS list and scalar cases need no temporary
         # ndarray. Convert each original result after checking its container;
         # the general path retains shape and safe-scalar error behavior.
+        if type(r) is list and any(isinstance(v, np.ndarray) and v.ndim for v in r):
+            _list_rank_error(r)
         if type(r) is list and len(r) == n:
             try:
                 values = [float(v) for v in r]
