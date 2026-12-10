@@ -1,0 +1,63 @@
+
+>> f(Z7);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> g(V);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> g(Z7);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> k(F);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> k9(F9);
+     ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> p(P);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> h(Z7);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> h(V);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> v := V @ h;
+          ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> f(K);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> f(Parent(A));
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> g(U);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+3
+(1 0)
+END

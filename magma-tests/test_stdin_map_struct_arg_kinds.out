@@ -1,0 +1,78 @@
+
+>> p(R);
+    ^
+Runtime error in map application: Application of map failed
+
+
+>> p(D);
+    ^
+Runtime error in map application: Application of map failed
+
+
+>> Inverse(f)(R);
+             ^
+Runtime error in map application: There is no rule for calculating the preimage
+
+
+>> Inverse(f)(D);
+             ^
+Runtime error in map application: There is no rule for calculating the preimage
+
+
+>> pz(Q);
+     ^
+Runtime error in map application: Application of map failed
+
+
+>> pz(Sym(3));
+     ^
+Runtime error in map application: Application of map failed
+
+
+>> Inverse(fz)(Q);
+              ^
+Runtime error in map application: There is no rule for calculating the preimage
+
+
+>> Inverse(fi)(R);
+              ^
+Runtime error in map application: Element is not in the codomain of the map
+
+
+>> c := pz*fz; c(Q);
+                ^
+Runtime error in map application: Application of map failed
+
+
+>> c := fz*pz; c(Q);
+                ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> c := Inverse(fz)*fz; c(Q);
+                         ^
+Runtime error in map application: There is no rule for calculating the preimage
+
+
+>> Inverse(fz*fi)(Q);
+                 ^
+Runtime error in map application: Element is not in the codomain of the map
+
+
+>> Inverse(fi*fz)(Q);
+                 ^
+Runtime error in map application: There is no rule for calculating the preimage
+
+
+>> Inverse(Inverse(fz))(Q);
+                       ^
+Runtime error in map application: Element is not in the domain of the map
+
+
+>> q(O);
+    ^
+Runtime error in map application: Element is not in the domain of the map
+
+3
+4
+END

@@ -1,0 +1,26 @@
+// a structure not in a map's domain: the first map applied decides Magma's error (#3456)
+Z := Integers(); Q := Rationals(); R := Integers(7);
+A := Matrix(GF(7), 1, 1, [1]); D := Parent(A);
+p := pmap< D -> Z | [] >;
+p(R);
+p(D);
+f := map< Z -> D | x :-> A >;
+Inverse(f)(R);
+Inverse(f)(D);
+pz := pmap< Z -> Z | [] >; fz := map< Z -> Z | x :-> x >; fi := map< Z -> Z | x :-> x, y :-> y >;
+pz(Q);
+pz(Sym(3));
+Inverse(fz)(Q);
+Inverse(fi)(R);
+c := pz*fz; c(Q);
+c := fz*pz; c(Q);
+c := Inverse(fz)*fz; c(Q);
+Inverse(fz*fi)(Q);
+Inverse(fi*fz)(Q);
+Inverse(Inverse(fz))(Q);
+P<t> := PolynomialRing(Rationals()); K<a> := NumberField(t^2 - 2); O := MaximalOrder(K);
+q := map< O -> O | x :-> x >;
+q(O);
+fi(3);
+Inverse(fi)(4);
+print "END";

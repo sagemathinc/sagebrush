@@ -53,3 +53,48 @@ test("a map of maps on both sides is named in its error in one pass, a long name
   assert.equal(long.status, 0, long.stderr.slice(-400));
   assert.ok(/Bad argument types/.test(long.stdout) && long.stdout.includes("continued"), long.stdout.slice(-400));
 });
+
+test("a map applied to a residue ring, a finite field or a vector space is Magma's domain error at the (, not 'in' Bad argument types (#3456)", () => {
+  const { spawnSync } = require("node:child_process");
+  // (Magma 2.18-5: each "Element is not in the domain of the map", the caret under the call's "(")
+  const src = [
+    "Z7 := Integers(7); f := hom< Z7 -> Z7 | x :-> x >;",
+    "f(Z7);",
+    "V := VectorSpace(Rationals(), 2); g := hom< V -> V | x :-> x >;",
+    "g(V);",
+    "F := GF(9); k := hom< F -> F | x :-> x >;",
+    "k(F);",
+    "h := hom< Integers() -> Integers() | x :-> x >;",
+    "h(Z7);",
+    "f(Z7!3);",
+    'print "AFTER";',
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /Bad argument types|not supported yet/, r.stdout);
+  for (const call of ["f(Z7);", "g(V);", "k(F);", "h(Z7);"])
+    assert.ok(r.stdout.includes(">> " + call + "\n    ^\nRuntime error in map application: Element is not in the domain of the map\n"), call + "\n" + r.stdout);
+  assert.match(r.stdout, /\n3\nAFTER\n$/, r.stdout);
+});
+
+test("a structure not in a map's domain: a graph map's or an inverse's own error, as Magma's, not a Python TypeError (#3456)", () => {
+  const { spawnSync } = require("node:child_process");
+  // (Magma 2.18-5: the first map applied decides the error, at the call's "(")
+  const src = [
+    "R := Integers(7); A := Matrix(GF(7), 1, 1, [1]); D := Parent(A);",
+    "p := pmap< D -> Integers() | [] >;",
+    "p(R);",
+    "f := map< Integers() -> D | x :-> A >;",
+    "Inverse(f)(R);",
+    "fi := map< Integers() -> Integers() | x :-> x, y :-> y >;",
+    "Inverse(fi)(R);",
+    'print "AFTER";',
+  ].join("\n") + "\n";
+  const r = spawnSync(process.execPath, [CLI, "--magma"], { input: src, encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.doesNotMatch(r.stdout, /TypeError|not in the domain/, r.stdout);
+  assert.ok(r.stdout.includes(">> p(R);\n    ^\nRuntime error in map application: Application of map failed\n"), r.stdout);
+  assert.ok(r.stdout.includes(">> Inverse(f)(R);\n             ^\nRuntime error in map application: There is no rule for calculating the preimage\n"), r.stdout);
+  assert.ok(r.stdout.includes(">> Inverse(fi)(R);\n              ^\nRuntime error in map application: Element is not in the codomain of the map\n"), r.stdout);
+  assert.match(r.stdout, /AFTER\n$/, r.stdout);
+});
