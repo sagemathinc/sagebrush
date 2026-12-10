@@ -76,3 +76,18 @@ R11 equals the channel's output space | True
 R3 GF(257^2) supplied root | x + 17*a + 78
 R4 default root equals the generator supplied | True
 R4 primitive_root | a
+F3 GF(4) erasure vector with GF(2) entries in | True
+F3 decode it | (0, 0, 0)
+F3 GF(4) erasure vector with a in | False
+F3 QQ received word in | False
+F3 GF(3) erasure vector in | False
+F3 lists in | False
+F3 wrong length in | False
+F3 three entries in | False
+F3 construct wrong length | ERR TypeError
+F3 construct scalar zeros | ((0, 0), (0, 0))
+F3 construct scalar ones | ERR TypeError
+F3 element parent | True
+F3 element entry parents | [Vector space of dimension 2 over Finite Field of size 5, Vector space of dimension 2 over Finite Field of size 2]
+F3 element entry | (0, 1)
+F3 element equals the tuple | True
