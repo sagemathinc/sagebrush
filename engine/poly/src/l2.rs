@@ -1388,13 +1388,13 @@ impl<F: Flt> L2<F> {
         }
         #[cfg(test)]
         EXACT_CHECKS.with(|c| c.set(c.get() + 1));
-        let rows: Vec<Vec<BigInt>> = self.basis.iter().map(|r| r.to_big()).collect();
         // (its own Gram matrix and integral Gram-Schmidt data, bounded by the
         // rows as they are now, reduced, not by the entry cap, less the
-        // admitted stage that the Gram matrix and this clone reuse)
+        // admitted stage that the Gram matrix and the rows' clone below
+        // reuse; reserved before that clone, which a refusal doesn't need)
         let _held = match m.budget {
             Some(b) => {
-                let bits = rows.iter().flatten().map(|x| x.bits()).max().unwrap_or(0);
+                let bits = (0..d).map(|k| self.row_bits(k)).max().unwrap_or(0);
                 match b.reserve(exact_check_bytes(d, self.row_len() as usize, m.bits_cap, bits)) {
                     Ok(r) => Some(r),
                     Err(e) => {
@@ -1405,6 +1405,7 @@ impl<F: Flt> L2<F> {
             }
             None => None,
         };
+        let rows: Vec<Vec<BigInt>> = self.basis.iter().map(|r| r.to_big()).collect();
         Ok(crate::lll_cert::reduced(&rows, (51, 100), (99, 100)).is_ok().then(|| "exact".into()))
     }
 
@@ -2091,6 +2092,8 @@ fn feed_with(basis: Vec<Vec<BigInt>>, k: u64, rep: &mut Report, m: &mut Meter<'_
 enum Step {
     Proved(Vec<Vec<BigInt>>),
     Next(Vec<Vec<BigInt>>),
+    /// a stop, with the rows reached; none for a work, cap or memory stop,
+    /// which ends a budgeted call that drops them (as feeding's stops do)
     Stopped(Stop, Vec<Vec<BigInt>>),
 }
 
@@ -2136,7 +2139,7 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
             let stages = s.check_stages(wide);
             let all = stages.iter().fold(0u64, |a, (_, c)| a.saturating_add(*c));
             if all > m.left {
-                return Step::Stopped(Stop::Work, s.into_basis());
+                return Step::Stopped(Stop::Work, Vec::new());
             }
             let t1 = clock::start();
             let by = match s.proved_by_with(wide, m) {
@@ -2146,7 +2149,7 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
                     // it ran, the Gram matrix's included, and is debited)
                     let ran = stages.iter().filter(|(st, _)| *st != "exact").fold(0u64, |a, (_, c)| a.saturating_add(*c));
                     m.left = m.left.saturating_sub(ran);
-                    return Step::Stopped(e, s.into_basis());
+                    return Step::Stopped(e, Vec::new());
                 }
             };
             rep.check_secs += clock::secs(&t1);
@@ -2175,6 +2178,7 @@ fn rung_step<F: Flt>(mut s: L2<F>, rung: u8, wide: bool, rep: &mut Report, m: &m
             Step::Next(s.into_basis())
         }
         Err(Stop::Precision { .. }) => Step::Next(s.into_basis()),
+        Err(e @ (Stop::Work | Stop::Bits { .. } | Stop::Memory)) => Step::Stopped(e, Vec::new()),
         Err(e) => Step::Stopped(e, s.into_basis()),
     }
 }
@@ -2739,6 +2743,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The exact check's memory refused, the call returns at once: no rows
+    /// are converted to big integers for a stopped attempt that is dropped,
+    /// and the rows aren't cloned before the reservation is decided (#4716).
+    #[test]
+    fn exact_check_refusal_allocates_nothing_after_it() {
+        use crate::budget::Budget;
+        let mut seed = 0x6578_6163_7472_6573u64;
+        let m = knapsack(16, 120, &mut seed);
+        let (d, n) = (m.len(), m[0].len());
+        let cap = m.iter().flatten().map(|x| x.bits()).max().unwrap() + 64;
+        let admitted = l2_bytes(d, n, cap).unwrap();
+        let b = Budget::unlimited();
+        b.set_memory_limit(admitted);
+        let held = b.reserve(Some(admitted)).unwrap();
+        let before = crate::alloc_spy::refused_at();
+        let r = l2_budgeted_with(&b, m, cap, ProofPath::Exact, &mut Report::default());
+        let after = crate::alloc_spy::allocated();
+        let at = crate::alloc_spy::refused_at();
+        drop(held);
+        match &r {
+            Err(L2Err::Refused(e)) => assert_eq!(e.what, "memory", "{e}"),
+            other => panic!("expected a memory refusal, got {:?}", other.as_ref().map(|v| v.len())),
+        }
+        assert_ne!(at, before, "the refusal was not noted");
+        assert_eq!(after - at, 0, "bytes allocated after the refusal");
     }
 
     /// The admission of an integer-relation lattice [I | round(10^D v)] is
