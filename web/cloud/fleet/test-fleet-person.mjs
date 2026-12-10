@@ -72,13 +72,14 @@ const LINEAGE_PAGE_BYTES = (() => {
 async function as(account, path, { method = "GET", body, session, reauth, expect, publicPath = false } = {}) {
   const headers = {};
   // (an append goes with the signer's deps unless a row is the public path's: the write gate, d1 §3)
-  if (method === "POST" && path === "/api/fleet/v1/chain" && !publicPath) headers["x-test-signer"] = "1";
+  const signedWrite = method === "POST" && (path === "/api/fleet/v1/chain" || /^\/api\/fleet\/v1\/hosts\/[^/]+\/grants$/.test(path));
+  if (signedWrite && !publicPath) headers["x-test-signer"] = "1";
   if (account) headers["x-test-account"] = account;
   if (session) headers["x-test-session"] = session;
   if (reauth !== undefined) headers["x-test-reauth-ms"] = String(reauth);
   // (a chain POST names the session the page signed for, as the page does: by default this request's own account and
   //  reauth_ms; `expect` overrides them, and expect: null sends neither)
-  if (method === "POST" && path === "/api/fleet/v1/chain" && expect !== null) {
+  if (signedWrite && expect !== null) {
     const e = { account, reauth, ...(expect ?? {}) };
     if (e.account !== undefined && e.account !== null) headers["x-fleet-expect-account"] = String(e.account);
     if (e.reauth !== undefined && e.reauth !== null && e.reauth !== "null") headers["x-fleet-expect-reauth-ms"] = String(e.reauth);
@@ -679,6 +680,89 @@ const grant = (f, bytes) => W.applyGrant(db, core, { fleet: f.fleet, aud: AUD, g
   const b7 = await snapshot();
   const r7 = await as(m.account, "/api/fleet/v1/chain", { method: "POST", body: bytes7, reauth: now });
   ok(r7.status === 400 && errorOf(r7) === "bad_form" && (await snapshot()) === b7, "R7: an entry without auth_time_ms: bad_form, nothing written", r7.json);
+}
+
+// ---- G: POST /hosts/<id>/grants (the Dec 11 path: the keys page grants a host it paired). The signer origin only, the
+// session the page signed under, the grant's auth_time_ms exactly that session's fresh re-authentication, the account's
+// own host, and for now host_engine only; then applyGrant's full verification. Every refusal writes no grant.
+{
+  const grantsOf = async (f, host) => (await all("SELECT gen FROM fleet_grants WHERE fleet = ?1 AND host = ?2 ORDER BY gen", f.fleet, host)).map((r) => r.gen);
+  // (a fleet whose genesis device is BROWSER tier, as the keys page's createFleet makes it, and the default policy)
+  const f = await fleetOf().init();
+  f.genesisBytes = () => f.entry("genesis", { device: { id: f.nId, alg: "ed25519", key: core.b64(f.N.raw), name: "keys", tier: "browser" }, recovery_key: { alg: "ed25519", key: core.b64(f.R.raw) } });
+  const gen0 = await f.post(await f.genesisBytes());
+  ok(gen0.status === 200, "G0: a browser-tier genesis (the keys page's)", gen0.json);
+  const h = await pairOf(f);
+  ok(h.r?.ok === true, "G0: the host paired", h.r);
+  const t = Date.now();
+  const body = (gen, extra = {}) => ({ fleet: f.fleet, aud: AUD, host: h.host, gen, cert: h.cert, chain_seq: f.seq - 1, at_ms: t - 1000, not_before_ms: t - 61_000,
+    not_after_ms: t + 30 * 86_400_000, auth_time_ms: t, agents: [], tags: [], subscriptions: [], offline: { revocation_check_s: 900, horizon_s: 3600 }, host_engine: true, ...extra });
+  const sealed = (b, by = f.by) => core.seal("sb.host-grant.v1", by.s, b, by.k);
+  const path = `/api/fleet/v1/hosts/${h.host}/grants`;
+  const postG = (bytes, o = {}) => as(f.account, o.path ?? path, { method: "POST", body: bytes, reauth: t, ...o });
+  const g1 = await sealed(body(1));
+
+  let r = await postG(g1, { publicPath: true });
+  ok(r.status === 403 && errorOf(r) === "signer_required" && (await grantsOf(f, h.host)).length === 0, "G1: the public path: signer_required, nothing written", r.json);
+  r = await postG(g1, { reauth: undefined });
+  ok(r.status === 401 && errorOf(r) === "stale_auth" && (await grantsOf(f, h.host)).length === 0, "G2: a session never re-authenticated: stale_auth", r.json);
+  r = await postG(g1, { expect: { reauth: t - 1 } });
+  ok(r.status === 409 && errorOf(r) === "session_changed", "G2: the page names another sign-in than this session's: session_changed", r.json);
+  r = await postG(g1, { reauth: t + 1, expect: { reauth: t + 1 } });
+  ok(r.status === 401 && errorOf(r) === "stale_auth" && (await grantsOf(f, h.host)).length === 0, "G2: auth_time_ms not exactly the session's re-authentication: stale_auth", r.json);
+  const old = t - W.AUTH_MAX_AGE_MS - 60_000;
+  r = await postG(await sealed(body(1, { auth_time_ms: old })), { reauth: old });
+  ok(r.status === 401 && errorOf(r) === "stale_auth" && (await grantsOf(f, h.host)).length === 0, "G2: a stale re-authentication: stale_auth", r.json);
+
+  // (the narrowing: host_engine only)
+  r = await postG(await sealed(body(1, { agents: [agentEntry(core.newId())] })));
+  ok(r.status === 403 && errorOf(r) === "not_granted" && (await grantsOf(f, h.host)).length === 0, "G3: a grant naming an agent: not_granted (agents come only with the app's transfers)", r.json);
+  const noEngine = body(1); delete noEngine.host_engine;
+  r = await postG(await sealed(noEngine));
+  ok(r.status === 403 && errorOf(r) === "not_granted", "G3: a grant without host_engine: not_granted", r.json);
+  r = await postG(await sealed(body(1, { host_engine: false })));
+  ok(r.status === 403 && errorOf(r) === "not_granted", "G3: host_engine false: not_granted", r.json);
+  r = await postG(await sealed(body(1, { tags: [{ tag: core.newId(), name: "t" }] })));
+  ok(r.status === 403 && errorOf(r) === "not_granted", "G3: a grant with a tag: not_granted", r.json);
+
+  // (the account's own host, and exactly the host of the path)
+  const other = await pairOf(f);
+  r = await postG(g1, { path: `/api/fleet/v1/hosts/${other.host}/grants` });
+  ok(r.status === 404 && errorOf(r) === "not_found" && (await grantsOf(f, other.host)).length === 0, "G4: a grant for another host than the path's: not_found", r.json);
+  const stranger = await fleetOf().init();
+  await stranger.post(await stranger.genesisBytes());
+  r = await as(stranger.account, path, { method: "POST", body: g1, reauth: t });
+  ok(r.status === 404 && errorOf(r) === "not_found" && (await grantsOf(f, h.host)).length === 0, "G4: another account posting this fleet's grant: not_found", r.json);
+  r = await postG(core.enc("{}"));
+  ok(r.status === 400 && errorOf(r) === "bad_form", "G5: not a grant: bad_form", r.json);
+  r = await postG(new Uint8Array(70_000).fill(32));
+  ok(r.status === 413 && errorOf(r) === "limit", "G5: a body over GRANT_POST_MAX: limit", r.json);
+
+  // (the grant itself: accepted, and the host's grant_gen; the same bytes again; gen order)
+  r = await postG(g1);
+  ok(r.status === 200 && r.json?.gen === 1 && r.json?.reapply === false && JSON.stringify(await grantsOf(f, h.host)) === "[1]", "G6: a host_engine grant by a browser-tier device: 200, gen 1, stored", r.json);
+  const hosts = await as(f.account, "/api/fleet/v1/hosts");
+  ok(hosts.json?.hosts?.find((x) => x.host === h.host)?.grant_gen === 1, "G6: /hosts shows grant_gen 1", hosts.json);
+  r = await postG(g1);
+  ok(r.status === 200 && r.json?.reapply === true && JSON.stringify(await grantsOf(f, h.host)) === "[1]", "G7: the same bytes again: 200, reapply, nothing new", r.json);
+  r = await postG(await sealed(body(1, { at_ms: t - 2000 })));
+  ok(r.status === 409 && errorOf(r) === "stale_generation", "G7: gen 1 again with other bytes: stale_generation", r.json);
+  r = await postG(await sealed(body(2)));
+  ok(r.status === 200 && r.json?.gen === 2 && JSON.stringify(await grantsOf(f, h.host)) === "[1,2]", "G8: gen 2: 200", r.json);
+  r = await postG(await sealed(body(1, { at_ms: t - 3000 })));
+  ok(r.status === 409 && errorOf(r) === "stale_generation" && JSON.stringify(await grantsOf(f, h.host)) === "[1,2]", "G8: a lower gen after it: stale_generation", r.json);
+  // (a signer that isn't the fleet's device: refused by applyGrant's verification)
+  const X = await key();
+  r = await postG(await sealed(body(3), { s: { kind: "device", id: core.newId(), alg: "ed25519", key: X.key }, k: X }));
+  ok(r.status >= 400 && r.status < 500 && JSON.stringify(await grantsOf(f, h.host)) === "[1,2]", "G9: a grant signed by a key that isn't the fleet's device: refused, nothing written", { status: r.status, json: r.json });
+  // (Codex #7863 round 1, #1: an engine-only grant never replaces a grant that lists agents, which it would retire)
+  const ha = await pairOf(f);
+  const appGrant = await core.seal("sb.host-grant.v1", f.by.s, { ...body(1), host: ha.host, cert: ha.cert, agents: [agentEntry(core.newId())], host_engine: undefined }, f.by.k).catch(() => null)
+    ?? await core.seal("sb.host-grant.v1", f.by.s, (() => { const b = { ...body(1), host: ha.host, cert: ha.cert, agents: [agentEntry(core.newId())] }; delete b.host_engine; return b; })(), f.by.k);
+  ok((await grant(f, appGrant)).ok, "G10: (an app grant listing one agent, gen 1, applied as the app's own route applies it)");
+  const engineOnly = await core.seal("sb.host-grant.v1", f.by.s, { ...body(2), host: ha.host, cert: ha.cert }, f.by.k);
+  r = await postG(engineOnly, { path: `/api/fleet/v1/hosts/${ha.host}/grants` });
+  ok(r.status === 403 && errorOf(r) === "not_granted" && JSON.stringify(await grantsOf(f, ha.host)) === "[1]", "G10: an engine-only grant over a grant that lists agents: refused, the agents' grant kept (nothing retired)", r.json);
 }
 
 await mf.dispose();

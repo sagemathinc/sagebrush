@@ -6,6 +6,9 @@
 //   POST /api/fleet/v1/chain                         append one device-chain entry; a genesis binds the fleet
 //   GET  /api/fleet/v1/hosts                         { hosts: [{ host, cert, revocation, grant_gen, ack, revoked, self_revocation, expired_ms }] }
 //   GET  /api/fleet/v1/hosts/<id>/grants[?before=<gen> | ?after=<gen>]   { grants, head }: the accepted lineage
+//   POST /api/fleet/v1/hosts/<id>/grants             one sb.host-grant.v1 for the account's own host, signed by one of its
+//                                                    devices under this session's fresh sign-in: { gen, reapply }. For now
+//                                                    only host_engine (no agents, tags or subscriptions: postGrant)
 //   GET  /api/fleet/v1/hosts/<id>/candidates         { list }: the host's newest signed candidate list (sb.host-candidates.v1)
 //                                                    as stored, or 404 not_found (none, run out, or not this fleet's host)
 //   GET  /api/fleet/v1/session                       { account, reauth_ms, now_ms, fresh_ms }: the session's last
@@ -19,7 +22,7 @@
 // The write gate (signer-session-gate-d1.md §3): the chain append is the signer origin's alone. It runs only under the
 // deps shareSession makes for the site's SignerGate (a 'signer' session; PersonDeps.signedWrites); on the public path it is 403 signer_required
 // before the session, the rate or the body is read. Reads stay on both origins.
-import { appendChainEntry, AUTH_MAX_AGE_MS, AUTH_SKEW_MS, type WriterCore } from "./writers.ts";
+import { appendChainEntry, applyGrant, AUTH_MAX_AGE_MS, AUTH_SKEW_MS, type WriterCore } from "./writers.ts";
 import { bucket, candidatesRow, chainEntries, chainPage, hostCertBytes, type D1 } from "./store.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { isSignerContext, signerOf, type SignerContext } from "../share/signer.ts";
@@ -101,7 +104,10 @@ const COUNT = /^(0|[1-9][0-9]{0,15})$/;
 const STATUS: Readonly<Record<string, number>> = Object.freeze({
   bad_form: 400, bad_audience: 401, bad_signature: 401, unauthenticated: 401, stale_auth: 401, not_granted: 403, signer_required: 403, device_unknown: 403,
   device_removed: 403, device_tier: 403, recovery_key_mismatch: 403, not_found: 404, no_fleet: 404, chain_fork: 409, session_changed: 409, limit: 413, rate: 429,
+  stale_generation: 409, host_revoked: 409, grant_expired: 400,
 });
+/** A posted grant's most bytes. Today's grants name no agents (postGrant), so a few kilobytes; this leaves room. */
+export const GRANT_POST_MAX = 65_536;
 const HEADERS = { "content-type": "application/json", "cache-control": "no-store" };
 const json = (status: number, value: unknown) => new Response(JSON.stringify(value), { status, headers: HEADERS });
 const refusal = (code: string, extra: Record<string, unknown> = {}) => json(STATUS[code] ?? 500, { error: code, ...extra });
@@ -114,10 +120,11 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   const grants = GRANTS.exec(path);
   const cands = CANDIDATES.exec(path);
   if (path !== FLEET && path !== CHAIN && path !== HOSTS && path !== SESSION && !grants && !cands) return null;
-  const write = path === CHAIN && req.method === "POST";
+  const grantPost = grants !== null && req.method === "POST";
+  const write = (path === CHAIN && req.method === "POST") || grantPost;
   if (req.method !== "GET" && !write) return bare(405);
-  // (the write gate, d1 §3: not under the signer's deps, the append is refused here, before the session, the rate or the
-  //  body is read, so nothing is read or written)
+  // (the write gate, d1 §3: not under the signer's deps, the append and a grant are refused here, before the session, the
+  //  rate or the body is read, so nothing is read or written)
   if (write && deps?.signedWrites !== true) return refusal("signer_required");
   const db = env.FLEET_DB;
   if (!deps || !db || !env.FLEET_AUD) return bare(503);
@@ -130,7 +137,7 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   const core = getCore();
   if (!(await bucket(db, `fleet-read:${s.account}`, PERSON_RATE.limit, PERSON_RATE.windowMs, Date.now(), core.newId())))
     return refusal("rate", { retry_after_s: Math.ceil(PERSON_RATE.windowMs / 1000) });
-  if (write) return append(req, core, db, env.FLEET_AUD, s.account, s.reauthMs);
+  if (write && !grantPost) return append(req, core, db, env.FLEET_AUD, s.account, s.reauthMs);
   // (the page's re-authentication state: Approve and every signed write need a re-authentication within fresh_ms)
   if (path === SESSION) {
     const r = s.reauthMs;
@@ -140,6 +147,7 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   const fleet = (await db.prepare("SELECT fleet FROM fleet_accounts WHERE account = ?1").bind(s.account).first<{ fleet: string }>())?.fleet ?? null;
   if (path === FLEET) return fleet ? json(200, { fleet, aud: env.FLEET_AUD }) : refusal("no_fleet");
   if (!fleet) return refusal("no_fleet");
+  if (grantPost) return postGrant(req, core, db, env.FLEET_AUD, fleet, decodeURIComponentSafe(grants![1]), s.account, s.reauthMs);
   try {
     if (path === CHAIN) return await chain(core, db, fleet, url);
     if (path === HOSTS) return await hosts(db, fleet);
@@ -183,6 +191,51 @@ async function append(req: Request, core: PersonCore, db: D1, aud: string, accou
     if (!reauthCovers(reauthMs, authTime as number, now)) return refusal("stale_auth");
     const r = await appendChainEntry(db, core, { fleet, aud, bytes: body, now, account });
     return "ok" in r ? json(200, { seq: r.seq }) : refusal(r.refused);
+  } catch (e) {
+    const code = (e as { code?: unknown })?.code;
+    return typeof code === "string" && Object.hasOwn(STATUS, code) ? refusal(code) : bare(503);
+  }
+}
+
+/**
+ * POST /hosts/<id>/grants: one sb.host-grant.v1 for host <id> of the account's own fleet (the Dec 11 path: a host paired
+ * from the keys page gets its grant from there; nothing else issued one). The same gates as the append: the signer
+ * origin only (handlePerson), the session the page signed under (x-fleet-expect-*), and the grant's auth_time_ms exactly
+ * this session's fresh re-authentication (reauthCovers). Then, before any verification:
+ *   - the grant is for this fleet and exactly this host (else not_found, as for a host that isn't the account's);
+ *   - for now it may only turn the host engine on: host_engine true, and no agents, tags or subscriptions (not_granted
+ *     otherwise). Agents keep coming only through the app's grants with their transfers.
+ * applyGrant then verifies it in full under the current chain, the host's current certificate and grant (signer a live
+ * device of the fleet, cert hash, gen strictly higher or the same bytes again, lifetime, auth time) and stores it, ONE
+ * batch; the host reads it with GET /host/grant.
+ */
+async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fleet: string, host: string, account: string, reauthMs: number | null): Promise<Response> {
+  if (reauthMs === null) return refusal("stale_auth");
+  if (req.headers.get("x-fleet-expect-account") !== account || req.headers.get("x-fleet-expect-reauth-ms") !== String(reauthMs)) return refusal("session_changed");
+  if (!core.isId(host)) return refusal("not_found");
+  const body = await readBody(req, GRANT_POST_MAX, APPEND_READ_MS);
+  if (body === null) return bare(408);
+  if (body.length > GRANT_POST_MAX) return refusal("limit");
+  try {
+    const env = core.parseCanonical(body) as { type?: unknown; body?: Record<string, unknown> } | null;
+    const g = env?.body;
+    if (env?.type !== "sb.host-grant.v1" || !g || typeof g !== "object") return refusal("bad_form");
+    if (g.fleet !== fleet || g.host !== host) return refusal("not_found");
+    if (g.host_engine !== true || !Array.isArray(g.agents) || g.agents.length !== 0 || !Array.isArray(g.tags) || g.tags.length !== 0
+      || !Array.isArray(g.subscriptions) || g.subscriptions.length !== 0) return refusal("not_granted");
+    if (!Number.isSafeInteger(g.auth_time_ms)) return refusal("bad_form");
+    const now = Date.now();
+    if (!reauthCovers(reauthMs, g.auth_time_ms as number, now)) return refusal("stale_auth");
+    // (an engine-only grant never replaces one that lists agents: it would retire them, and they come only through the
+    //  app's grants with their transfers. Such a host keeps its grant; the engine is turned on by the app's next one)
+    const cur = await db.prepare("SELECT bytes FROM fleet_grants WHERE fleet = ?1 AND host = ?2 ORDER BY gen DESC LIMIT 1").bind(fleet, host).first<{ bytes: string }>();
+    if (cur) {
+      const agents = (core.parseCanonical(new TextEncoder().encode(cur.bytes)) as { body?: { agents?: unknown } } | null)?.body?.agents;
+      if (!Array.isArray(agents) || agents.length !== 0) return refusal("not_granted", { reason: "the host's grant lists agents" });
+    }
+    const r = await applyGrant(db, core, { fleet, aud, grant: body, transfers: [], now, serviceKeys: [] });
+    if ("refused" in r) return refusal(r.refused === "unknown_host" ? "not_found" : r.refused);
+    return json(200, { gen: r.gen, reapply: r.reapply });
   } catch (e) {
     const code = (e as { code?: unknown })?.code;
     return typeof code === "string" && Object.hasOwn(STATUS, code) ? refusal(code) : bare(503);

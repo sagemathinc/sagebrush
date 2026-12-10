@@ -116,7 +116,7 @@ const T = {
   allow: "Allow this browser…",
   allowing: "Waiting for your keys page…",
   allowed: (at: string) => `This browser can open your machines until ${at}.`,
-  allowRefused: (why: string) => `Not allowed (${why}). Nothing changed.`,
+  allowRefused: (why: string) => why === "closed" ? "The Keys window closed before you allowed it. Click Allow this browser… again." : `Not allowed (${why}). Nothing changed.`,
   allowNotSeen: "Your keys page said yes, but your fleet's device list doesn't show it yet. Try again in a moment.",
   openNotebook: "Open notebook",
 } as const;
