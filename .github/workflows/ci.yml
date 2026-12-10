@@ -2623,6 +2623,9 @@ jobs:
           python3 engine/py/test_series_ops.py
           python3 engine/py/test_partitions.py
           python3 engine/py/test_poly_mul.py
+          # (QQ of NumPy integers in the native wheel, audit B1404: NumPy only for this check)
+          python3 -m pip install numpy==2.5.1
+          python3 engine/py/test_qq_numpy.py
           python3 engine/py/test_modular_forms.py
           python3 engine/py/test_cusp_hecke.py
           python3 engine/py/test_zz_gcd.py
