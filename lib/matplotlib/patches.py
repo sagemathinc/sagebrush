@@ -468,8 +468,11 @@ class FancyArrow(Polygon):
         return self._path
 
     def get_transform(self):
+        # (matplotlib's: the patch's own transform (a Polygon's, the identity) then the artist's, transData once on an
+        # Axes; not on one, IdentityTransform)
         if self.axes is None:
-            raise NotImplementedError("the transform of a FancyArrow not on an Axes is not in Sagebrush yet")
+            from matplotlib.transforms import IdentityTransform
+            return IdentityTransform()
         return self.axes.transData
 
     def set_data(self, *, x=None, y=None, dx=None, dy=None, width=None, head_width=None, head_length=None):

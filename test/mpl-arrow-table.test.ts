@@ -285,3 +285,14 @@ for v in ('x', None, 1.5, D(), E()):
     "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a __main__.D",
     "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a formatted_module.E", ""].join("\n"));
 });
+
+test("review row: a FancyArrow not on an Axes has the IdentityTransform, transData once added (#4393)", () => {
+  const out = py(pre + `
+from matplotlib.patches import FancyArrow
+a = FancyArrow(0, 0, 1, 1); t = a.get_transform()
+print(t, type(t).__name__, (t.transform(a.get_xy()) == a.get_xy()).all())
+fig, ax = plt.subplots(); ax.add_patch(a); print(a.get_transform() is ax.transData)
+print(ax.arrow(0, 0, 1, 0).get_transform() is ax.transData)
+`);
+  assert.equal(out, ["IdentityTransform() IdentityTransform True", "True", "True", ""].join("\n"));
+});
