@@ -62,12 +62,12 @@ const fr = (t, b = "Some words.") => "\\begin{frame}{" + t + "}\n" + b + "\n\\en
   check(d.length === 2 && d[0].includes('class="titleblock"'), "the default theme: \\maketitle outside a frame a slide too", d[0]);
 }
 
-// ---- standout: dark, its text \Large and bold, centred, no number; counted. \appendix: not numbered nor counted
+// ---- standout: dark, its text \Large and bold, centred, no number, not counted. \appendix: counted, not numbered
 {
   const f = slides(html(deck(M("progressbar=frametitle,numbering=fraction"), fr("A") + "\\begin{frame}[standout]\nBig words.\n\\end{frame}\n\\appendix\n" + fr("Extra"))));
   check(f.length === 3 && /class="slide th-metro mstand"/.test(f[1]) && !f[1].includes("mfoot") && !f[1].includes("slide-title"), "[standout]: its own slide, no title bar, no number", f[1]);
   check(/<span class="b sz-Large">Big words\.<\/span>/.test(f[1]), "[standout]: its text \\Large and bold", f[1]);
-  check(f[0].includes(">1/2<") && !f[2].includes("mfoot") && !f[2].includes("mprog"), "the standout counted (1/2); after \\appendix no number nor bar, not counted", f.map((s) => s.slice(0, 300)));
+  check(f[0].includes(">1/2<") && !f[2].includes("mfoot") && !f[2].includes("mprog"), "the standout not counted, the appendix frame counted (1/2); after \\appendix no number nor bar", f.map((s) => s.slice(0, 300)));
 }
 
 // ---- \alert: \setbeamercolor{alerted text}'s colour; in small text, as small as it (the size once); metropolis' bullets
@@ -78,6 +78,60 @@ const fr = (t, b = "Some words.") => "\\begin{frame}{" + t + "}\n" + b + "\n\\en
   check(/<span class="sz-foot">Small <span class="alert">marked<\/span> words\.<\/span>/.test(d), "\\alert in \\footnotesize: one size, not .8 of .8", d.slice(d.indexOf("slide-body"), d.indexOf("slide-body") + 300));
   const l = html(deck(M(""), fr("A", "\\begin{itemize}\\item one \\begin{itemize}\\item two\\end{itemize}\\end{itemize}")));
   check((l.match(/<span class="lbl">•<\/span>/g) ?? []).length === 2, "metropolis: a round bullet at each level", l.slice(l.indexOf("slide-body"), l.indexOf("slide-body") + 400));
+}
+
+// ---- the review's cases (round 1)
+{
+  const sl = (pre, body) => slides(html(deck(pre, body)));
+  // (1) a colour named __proto__ is a name only, and one preview's colours are not the next one's
+  sl("\\setbeamercolor{__proto__}{fg=red}\n", fr("A"));
+  const iso = sl(M("") + "\\setbeamercolor{frametitle}{bg=yellow}\n", fr("A"))[0];
+  check(!/color:/.test(/<header[^>]*>/.exec(iso)?.[0] ?? "") && ({}).fg === undefined, "a colour named __proto__: no leak into the next preview or Object.prototype", iso.slice(0, 300));
+  // (2) standout: not counted, its head bar the frames so far, its title kept
+  const so = sl(M("progressbar=head,numbering=fraction"), fr("A") + "\\begin{frame}[standout]{Loud}\nWords.\n\\end{frame}\n" + fr("B"));
+  check(so[0].includes(">1/2<") && !so[1].includes("mfoot") && /width:50\.00%/.test(so[1]) && /<header class="slide-title">Loud/.test(so[1]) && so[2].includes(">2/2<"), "standout: 1/2, (bar at half, title kept), 2/2", so.map((x) => x.slice(0, 200)));
+  // (3) an appendix frame counts in the total
+  const ap = sl(M("progressbar=frametitle,numbering=fraction"), fr("A") + "\\appendix\n" + fr("Z"));
+  check(ap[0].includes(">1/2<") && /width:50\.00%/.test(ap[0]) && !ap[1].includes("mfoot") && !ap[1].includes("mprog"), "appendix: main frame 1/2 at half; the appendix frame no number nor bar", ap.map((x) => x.slice(-260)));
+  // (4) [label=standout] is no standout frame
+  const lb = sl(M(""), "\\begin{frame}[label=standout]{Ordinary}\nWords.\n\\end{frame}\n");
+  check(!lb[0].includes("mstand") && /<header class="slide-title">Ordinary/.test(lb[0]) && lb[0].includes('class="mfoot"'), "[label=standout]: an ordinary frame", lb[0].slice(0, 300));
+  // (5) an option given twice: its last value
+  const tw = sl(M("progressbar=head,progressbar=foot,numbering=none,numbering=fraction"), fr("A"));
+  check(/mfoot">1\/1<\/div><div class="mprog"/.test(tw[0]) && !/<\/header><div class="mprog"/.test(tw[0]), "progressbar and numbering given twice: the last values (foot, fraction)", tw[0].slice(-300));
+  // (6) an empty title: no bar, no progress; [plain] with a title: both
+  const e6 = sl(M("progressbar=frametitle"), "\\begin{frame}{}\nX\n\\end{frame}\n\\begin{frame}[plain]{Plain title}\nY\n\\end{frame}\n");
+  check(!e6[0].includes("slide-title") && !e6[0].includes("mprog") && /slide-title">Plain title<\/header><div class="mprog"/.test(e6[1]), "{}: no title bar nor progress; [plain]{title}: both", e6.map((x) => x.slice(0, 260)));
+  // (7) \setbeamercolor* starts afresh, and an empty key removes it
+  for (const reset of ["\\setbeamercolor*{frametitle}{fg=blue}", "\\setbeamercolor{frametitle}{bg=}"]) {
+    const r7 = sl(M("") + "\\setbeamercolor{frametitle}{bg=yellow}\n" + reset + "\n", fr("A"))[0];
+    check(!/<header[^>]*background:/.test(r7), "a colour reset (" + reset + "): no yellow fill left", /<header[^>]*>/.exec(r7)?.[0]);
+  }
+  // (8) xcolor mixes: red!50 half red and white; blue!50!red between them
+  const m8 = sl(M("progressbar=frametitle") + "\\setbeamercolor{frametitle}{bg=red!50}\n\\setbeamercolor{progress bar}{fg=blue!50!red}\n", fr("A"))[0];
+  check(/<header class="slide-title" style="background:rgb\(238,128,128\)/.test(m8) && /background:rgb\(111,0,102\)"><\/div>/.test(m8), "red!50 and blue!50!red mixed as xcolor mixes", m8.slice(0, 500));
+  // (9) a colour set in a frame or a group is its own
+  const s9 = sl(M("progressbar=frametitle") + "\\setbeamercolor{progress bar}{fg=blue}\n", fr("A") + fr("B", "\\setbeamercolor{progress bar}{fg=red}X") + fr("C"));
+  const bar = (x) => (/width:[\d.]+%;background:([^"]+)"/.exec(x) ?? [])[1];
+  const g9 = html(deck("", fr("A", "Lead {\\setbeamercolor{alerted text}{fg=red}\\alert{one}} \\alert{two}")));
+  check(bar(s9[0]) === "#00c" && bar(s9[1]) === "#d00" && bar(s9[2]) === "#00c" && /class="alert" style="color:#d00">one<\/span> <span class="alert">two/.test(g9), "a frame's or a group's colour: its own only", [s9.map(bar), g9.slice(g9.indexOf("slide-body"), g9.indexOf("slide-body") + 200)]);
+  const r9 = html(deck(M("") + "\\title{T}\n", "\\maketitle\n\\setbeamercolor{progress bar}{fg=blue}\n" + fr("A")));
+  check(/class="mrule" style="background:#eb811b"/.test(r9), "a colour set after \\maketitle: the rule keeps the colour it had", /class="mrule"[^>]*>/.exec(r9)?.[0]);
+  // (10) standout: palette primary (normal text's fg the background), not the canvas
+  const s10 = sl(M("") + "\\setbeamercolor{normal text}{fg=blue}\n\\setbeamercolor{background canvas}{bg=yellow}\n", "\\begin{frame}[standout]\nW\n\\end{frame}\n")[0];
+  check(/mstand" [^>]*style="[^"]*;background:#00c"/.test(s10), "standout: normal text's fg as its background", s10.slice(0, 260));
+  // (12) a footline the document sets: no number, no foot bar
+  const f12 = sl(M("progressbar=foot,numbering=fraction") + "\\setbeamertemplate{footline}{}\n", fr("A"))[0];
+  check(!f12.includes("mfoot") && !f12.includes("mprog"), "\\setbeamertemplate{footline}{}: no number nor bar", f12.slice(-200));
+  // (13) a subtitle alone: shown
+  const t13 = html(deck(M("") + "\\subtitle{Subtitle only}\\date{}\n", "\\maketitle\n"));
+  check(/<div class="subtitle">Subtitle only<\/div>/.test(t13), "\\subtitle alone: the title slide shows it", t13.slice(t13.indexOf("titlesl"), t13.indexOf("titlesl") + 300));
+  // (14) a SageTeX item in a \subtitle declared before \title: shown, so not held back as hidden
+  const r14 = deck("\\usepackage{sagetex}\n\\subtitle{Value: \\protect\\sage{2+2}}\n\\title{T}\n", "\\maketitle\n");
+  check(r14.sageItems.length === 1 && r14.sageItems[0].err !== "hidden", "\\sage in a \\subtitle before \\title: shown, not hidden", r14.sageItems);
+  // (15) the sidebar theme: the title slide beside its sidebar
+  const t15 = html(deck("\\usetheme{Berkeley}\n\\title{A long title}\n", "\\maketitle\n" + fr("A")));
+  check(/class="slide titlesl sbar"/.test(t15), "Berkeley: the title slide makes room for the sidebar", t15.slice(t15.indexOf("<section"), t15.indexOf("<section") + 120));
 }
 
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: beamer's metropolis theme and colours, ${checks} checks`);
