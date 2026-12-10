@@ -358,12 +358,19 @@ test("notebook session: a pip line is read as pip 26.3 and the shell read it", a
 
 test("notebook session: importing a module Sagebrush does not include says so, after the traceback", async () => {
   const s = await session();
-  const hint = /Sagebrush runs Python in this page, compiled to JavaScript: .*packages cannot be installed\. 'pandas' is not included \(yet\)\.\n$/;
-  const r = await s.run("import pandas as pd");
+  const hint = /Sagebrush runs Python in this page, compiled to JavaScript: .*packages cannot be installed\. 'polars' is not included \(yet\)\.\n$/;
+  const r = await s.run("import polars as pl");
   assert.ok(r.failed);
   assert.match(r.err, /^Traceback \(most recent call last\):\n/);
-  assert.match(r.err, /ModuleNotFoundError: No module named 'pandas'\n/);
+  assert.match(r.err, /ModuleNotFoundError: No module named 'polars'\n/);
   assert.match(r.err, hint);
+  // an optional package's module, with no package set loaded: the package, and to load it in the notebook's set (#3719)
+  for (const [code, mod, pkg] of [["import pandas as pd", "pandas", "@sagebrush/pandas"], ["from sklearn.linear_model import LinearRegression", "sklearn", "@sagebrush/sklearn"]]) {
+    const o = await s.run(code);
+    assert.ok(o.failed, code);
+    assert.ok(o.err.endsWith(`ModuleNotFoundError: No module named '${mod}'\n'${mod}' is in Sagebrush's optional package ${pkg}, and no package set is loaded: load it in this notebook's package set.\n`), o.err);
+    assert.doesNotMatch(o.err, /Sagebrush runs Python|not included \(yet\)/, code);
+  }
   // a submodule that is not included, of a package that is
   assert.match((await s.run("import scipy.no_such_submodule")).err, /'scipy\.no_such_submodule' is not included \(yet\)\.\n$/);
   // included modules import as before; a ModuleNotFoundError raised by the code itself, without a name, has no hint

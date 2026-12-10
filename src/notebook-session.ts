@@ -58,7 +58,7 @@
 // (web/replay-env.ts ClockRecord).
 // `target` is null for the cell's own output, or the id of the @interact
 // whose function is running, whose output area should receive it.
-import { initParser, R, libDir, packageModuleNames, optionalModuleNames } from "./compile";
+import { initParser, R, libDir, packageModuleNames, optionalModuleNames, optionalPackageHint } from "./compile";
 import { typeName } from "./runtime/object";
 import { needsMore, completeIn, ipythonSyntax } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
@@ -480,7 +480,10 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
       // (and page-order scoping's names, as written: the run's `scoped`)
       let text = R.formatException(exc).replace(/\b_cell_[A-Za-z0-9]+(?=_\w)/g, "");
       // A module Sagebrush does not include: the traceback, then why, in one sentence.
-      if (ty.$mro.includes(R.T.ModuleNotFoundError) && typeof exc.name === "string" && exc.name !== "" && !moduleNames().includes(exc.name)) {
+      // (one of an optional package: which, and to load it in the notebook's package set)
+      const optionalHint = ty.$mro.includes(R.T.ModuleNotFoundError) ? optionalPackageHint(exc.name, "load it in this notebook's package set") : null;
+      if (optionalHint !== null) text += optionalHint;
+      else if (ty.$mro.includes(R.T.ModuleNotFoundError) && typeof exc.name === "string" && exc.name !== "" && !moduleNames().includes(exc.name)) {
         text += `Sagebrush runs Python in this page, compiled to JavaScript: it includes numpy, parts of scipy, a subset of matplotlib.pyplot, ipywidgets and a subset of the standard library, and packages cannot be installed. '${exc.name}' is not included (yet).\n`;
       }
       // (whole names only: xʹ2 is not the start of xʹ20)
