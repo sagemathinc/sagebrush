@@ -55,14 +55,33 @@ const notebook = (metadata, name = "Ada Example") => ({ mode: "python", name: "H
   { id: "c4", code: "x = 3\nx + 1", outputs: [], n: null },
 ] });
 const load = (doc) => ev(`(async () => { await sagebrush.notebook.load(${JSON.stringify(doc)}); return true; })()`);
-// (the File menu, opened and closed: each Gradescope entry's label, "hidden" or "none", and whether the template's is
-// under Download)
-const fileItems = () => ev(`(async () => { document.querySelector("#filebtn").click(); await new Promise((r) => setTimeout(r, 50));
-  const v = (f) => { const b = document.querySelector('#filemenu button[data-f="' + f + '"]'); return b ? (b.hidden ? "hidden" : b.textContent.trim()) : "none"; };
+// (the File menu, opened and closed, with Download ▸ open as a person opens it: each Gradescope entry's label, "hidden"
+// or "none", or "not shown" when it is in the menu but not drawn (a style hiding it: #4172), and whether the
+// template's is under Download)
+const fileItems = () => ev(`(async () => { document.querySelector("#filebtn").click();
+  const g = document.querySelector('#filemenu [data-group="download"]'), closed = !!g?.nextElementSibling.hidden;
+  if (closed) g.click();
+  await new Promise((r) => setTimeout(r, 50));
+  const v = (f) => { const b = document.querySelector('#filemenu button[data-f="' + f + '"]'); return b ? (b.hidden ? "hidden" : !b.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ? "not shown" : b.textContent.trim()) : "none"; };
   const r = { gradescope: v("gradescope"), gstemplate: v("gstemplate"), inDownload: !!document.querySelector('#filemenu [data-group="download"] + * [data-f="gstemplate"]') };
+  if (closed) g.click();
   document.querySelector("#filebtn").click(); return r; })()`);
-// (an entry chosen from the File menu)
-const fromMenu = (f) => ev(`(() => { document.querySelector("#filebtn").click(); document.querySelector('#filemenu button[data-f="${f}"]').click(); return 1; })()`);
+// (an entry chosen from the File menu as a person chooses it: the menu opened, and the entry's group, then a mouse
+// click where the entry is drawn, which only an entry that is shown, and on top there, gets; false when it isn't)
+const fromMenu = async (f) => {
+  const at = await ev(`(async () => { document.querySelector("#filebtn").click();
+    const b = document.querySelector('#filemenu button[data-f="${f}"]'), box = b?.closest(".fmgroup"), g = box?.previousElementSibling;
+    if (g?.dataset.group && box.hidden) g.click();
+    await new Promise((r) => setTimeout(r, 50));
+    if (!b?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+    b.scrollIntoView({ block: "nearest" });
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    return b.contains(document.elementFromPoint(x, y)) ? { x, y } : null; })()`);
+  ok(!!at, `the File menu's data-f="${f}" entry is shown in the opened menu, where a click reaches it`);
+  if (!at) { await ev(`(document.querySelector("#filebtn").click(), 1)`); return false; }
+  for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 });
+  return true;
+};
 // (the dialog, opened from the chunk with a print that waits for the test's PDF)
 const openT = () => ev(`(async () => {
   const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
