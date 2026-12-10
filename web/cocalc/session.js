@@ -214,26 +214,33 @@ export async function openSession(o) {
     timer = setTimer(renewNow, Math.max(0, cur.exp_ms - RENEW_LEAD_MS - now()));
   };
 
-  // (one renew at a time, shared by the timer and the calls; the kill switch pauses both for 5 minutes; an answer that
-  //  lands after a sign-out or a re-auth is dropped)
-  let renewing = null;
-  const refresh = () => (renewing ??= (async () => {
-    await null; // (so the finally below runs after `renewing` is assigned, even when the first check throws)
+  // (one renew at a time per generation, shared by the timer and the calls; the kill switch pauses both for 5 minutes;
+  //  an answer that lands after a sign-out or a re-auth, a refusal as much as a token, is dropped (superseded), and a
+  //  call after the re-auth doesn't join a renew begun before it but sends its own with the fresh token, #6017)
+  let renewing = null, renewingGen = -1;
+  const refresh = () => {
+    if (renewing && renewingGen === gen) return renewing;
     const g = gen;
-    try {
-      if (now() < pausedUntil) throw fault("OFFLINE", "the kill switch is on", { reason: "SAGEBRUSH_OFF", retryMs: pausedUntil - now() });
-      let r;
-      try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
-        if (e.reason === "SAGEBRUSH_OFF") pausedUntil = now() + KILL_SWITCH_RETRY_MS;
-        throw e;
-      }
-      if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
-      const moved = adopt(r, false);
-      retry = 0;
-      if (moved) { connectNow(); emit("placementChanged", cur.host.id); }
-      schedule();
-    } finally { renewing = null; }
-  })());
+    const p = (async () => {
+      await null; // (so the finally below runs after `renewing` is assigned, even when the first check throws)
+      try {
+        if (now() < pausedUntil) throw fault("OFFLINE", "the kill switch is on", { reason: "SAGEBRUSH_OFF", retryMs: pausedUntil - now() });
+        let r;
+        try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
+          if (e.reason === "SAGEBRUSH_OFF") pausedUntil = now() + KILL_SWITCH_RETRY_MS;
+          if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
+          throw e;
+        }
+        if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
+        const moved = adopt(r, false);
+        retry = 0;
+        if (moved) { connectNow(); emit("placementChanged", cur.host.id); }
+        schedule();
+      } finally { if (renewing === p) renewing = null; }
+    })();
+    renewing = p; renewingGen = g;
+    return p;
+  };
   async function renewNow() {
     timer = null;
     if (signedOut || lapsed || outElsewhere()) return;
