@@ -64,3 +64,38 @@ print(json.dumps(out))
   // (admitted, refused with R's allocation error, admitted again: nothing held after the refusal)
   assert.deepEqual(got, [[0, "", 0], [1, "cannot allocate vector", 0], [0, "", 0]]);
 });
+
+test("R graphics: annotations draw as R's do (styles, borders, NA breaks, margins, layout and usr kept)", () => {
+  const got = run(SHOW + `
+import re
+def one(src):
+    return figures(src)[-1]
+out = {}
+svg, desc = one('plot(1:5, type = "n"); segments(1, 1, 4, 4, lwd = 5); arrows(1, 4, 4, 1, code = 0); arrows(1, 2, 4, 2, code = 3)')
+out["lwd"] = 'stroke-width="5"' in svg
+out["arrows"] = re.findall(r'(\\d+ arrows?|\\d+ segments)', desc)
+svg, desc = one('plot(1:5, type = "n"); rect(1, 1, 2, 2, border = "red"); rect(3, 3, 4, 4, col = "blue", border = NA); polygon(c(1, 2, 2, NA, 4, 5, 5), c(1, 1, 2, NA, 1, 1, 2), col = "red", border = FALSE)')
+out["border"] = ['stroke="#FF0000"' in svg, len(re.findall(r'<rect[^>]*fill="#0000FF"[^>]*stroke=', svg)), desc.count("filled region")]
+svg, desc = one('plot(1:4); text(2:3, 2:3, c(11, NA)); text(3, 3, "HIDE", col = 0)')
+out["text"] = ['>NA<' in svg, bool(re.search(r'fill="none"[^>]*>HIDE<', svg))]
+svg, desc = one('plot(1:4, type = "n"); mtext("LINE", line = 1); plot(1:5, xlab = "xOLD"); title(xlab = "xNEW")')
+ys = [float(y) for y in re.findall(r'<text x="[^"]*" y="([^"]*)"[^>]*>LINE<', figures('plot(1:4, type = "n"); mtext("LINE", line = 1)')[0][0])]
+out["margins"] = [0 < ys[0] < 61, "xOLD" in svg and "xNEW" in svg]
+pages = figures('par(mfcol = c(2, 1)); plot(1:3); plot(2:4); par(mfrow = c(1, 2)); dev.off()')
+boxes = re.findall(r'data-box="([^ ]*) ([^ ]*)', pages[-1][0])
+out["layout"] = [boxes[0][0] == boxes[1][0], boxes[0][1] != boxes[1][1]]
+svg, desc = one('plot(1:5, type = "n"); text(3, 3, "OLD"); par(usr = c(1, 100, 1, 100)); text(50, 50, "NEW")')
+old = [float(v) for v in re.search(r'x="([^"]*)" y="([^"]*)"[^>]*>OLD<', svg).groups()]
+new = [float(v) for v in re.search(r'x="([^"]*)" y="([^"]*)"[^>]*>NEW<', svg).groups()]
+out["usr"] = abs(old[0] - new[0]) < 10 and abs(old[1] - new[1]) < 10
+svg, desc = one('plot(1:5, type = "n"); axis(1, at = c(2, 4), labels = c("UNIQA", "UNIQB")); axis(3, at = 2, labels = FALSE)')
+out["axis"] = ["UNIQA" in svg and "UNIQB" in svg, bool(re.search(r'v-7\\.2', svg))]
+svg, desc = one('invisible(tryCatch(plot(1:4, type = "z"), error = function(e) 0)); box()')
+out["box"] = desc.startswith("Plot: box")
+print(json.dumps(out))
+`);
+  assert.deepEqual(got, {
+    lwd: true, arrows: ["1 segments", "1 segments", "1 arrow"], border: [true, 0, 2], text: [false, true], margins: [true, true],
+    layout: [true, true], usr: true, axis: [true, true], box: true,
+  });
+});

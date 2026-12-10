@@ -218,3 +218,119 @@ for (len in list(NaN, Inf, NA, 0, 0.1)) {
   tryCatch({ arrows(1, 1, 2, 2, length = len); cat("ok\n") }, error = function(e) cat("caught:", conditionMessage(e), "\n"))
 }
 cat("after\n")
+#-- curve-n-coerced
+for (n in list(Inf, NaN, NA, -1)) tryCatch(curve(x + 1, n = n), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+print(curve(x + 1, n = 2.5)$x); print(curve(x + 1, n = 1.2)$x); print(curve(x + 1, n = 1)$x)
+tryCatch(curve(x + 1, from = Inf, n = 3), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+tryCatch(curve(x + 1, to = NaN, n = 3), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+tryCatch(curve(x + 1, from = NA, n = 3), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+#-- curve-n-infinite-error
+curve(x + 1, n = Inf)
+#-- curve-add-no-device
+print(curve(x^2, add = TRUE, n = 3)$x)
+#-- curve-add-na-no-device
+print(curve(x^2, add = NA, n = 3)$x)
+#-- curve-add-na-after-plot
+plot(2:4); print(curve(x + 1, add = NA, n = 3)$x); print(par("usr")); print(curve(x + 1, add = NA, n = 3, from = 5)$x); print(par("usr"))
+#-- curve-add-device-without-plot
+invisible(par("mar")); curve(x^2, add = TRUE, n = 3)
+#-- curve-type-invalid
+curve(x^2, n = 3, type = "z")
+#-- curve-type-invalid-add
+plot(1:3); curve(x^2, n = 3, add = TRUE, type = "z")
+#-- curve-type-kept
+r <- curve(x^2, n = 3, type = "n"); print(r$y); r <- curve(x^2, n = 3, type = "p"); print(r$y); plot(1:2); r <- curve(x, n = 2, add = TRUE, type = "b"); print(r$x)
+#-- curve-y-as-given
+print(typeof(curve(as.integer(x), 1, 3, n = 3)$y)); print(curve(x > 0, -1, 1, n = 3)$y)
+f <- function(x) { names(x) <- c("a", "b", "c"); x }; print(curve(f, n = 3)$y)
+#-- curve-expr-checked
+tryCatch(curve(c(1, 2, 3), n = 3), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+tryCatch(curve(5, n = 3), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+x <- 3; tryCatch(curve(sqrt(2), n = 3), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+#-- curve-expr-error
+curve(c(1, 2, 3), n = 3)
+#-- curve-name-finds-function
+f <- function(x) x + 7; g <- function() { f <- 1:3; curve(f, n = 3)$y }; print(g())
+#-- curve-col-invalid
+curve(x^2, n = 3, col = "garbage")
+#-- plot-flat-values
+plot(rep(0, 3)); print(par("usr")); plot(rep(5, 3)); print(par("usr")); plot(rep(-5, 3)); print(par("usr"))
+plot(1, 1); print(par("usr")); plot(data.frame(a = 1:3, b = rep(1, 3))); print(par("usr"))
+f <- function(x) x * 0; print(plot(f, -1, 1, n = 3)$y); print(curve(0 * x, n = 3)$y); print(par("usr"))
+#-- plot-matrix-columns
+plot(matrix(1:6, 3, dimnames = list(NULL, c("u", "v")))); print(par("usr"))
+plot(matrix(c(TRUE, FALSE, TRUE, TRUE, FALSE, FALSE), 3)); print(par("usr"))
+plot(matrix(1:9, 3)); print(par("usr")); plot(matrix(1:3, 3)); print(par("usr"))
+#-- plot-list-strings
+plot(list(x = c("1", "2", "3"), y = c("3", "5", "7"))); print(par("usr"))
+#-- plot-list-lengths-differ
+plot(list(x = 1:3, y = 3:4))
+#-- points-before-plot-opens-device
+tryCatch(points(1:4), error = function(e) cat("caught:", conditionMessage(e), "\n")); print(dev.off())
+tryCatch(abline(h = 2), error = function(e) cat("caught:", conditionMessage(e), "\n")); print(dev.off())
+tryCatch(plot(1:4, xlim = c(NA, 4)), error = function(e) cat("caught:", conditionMessage(e), "\n")); print(dev.off())
+#-- dev-off-which
+print(dev.off(2)); print(dev.off(3)); plot(1); print(dev.off(3)); tryCatch(dev.off(1), error = function(e) cat("caught:", conditionMessage(e), "\n")); print(dev.off(2.7))
+#-- dev-off-null-device
+plot(1); dev.off(1)
+#-- mtext-side-coerced
+plot(1:4); mtext("a", side = Inf); mtext("a", side = NaN); mtext("a", side = 5); mtext("a", side = 0); mtext("b", side = 2.7); print(1)
+#-- par-margins-extreme
+par(mex = 5e-324); par(mai = rep(1, 4)); print(par("mar")); par(mex = 1); par(mex = 1e308); print(par("mai"))
+#-- par-margin-units
+par(mai = rep(1, 4)); par(mex = 2); print(par(c("mai", "mar")))
+par(oma = c(1, 1, 1, 1)); par(mex = 3); print(par(c("oma", "omi")))
+par(omi = c(1, 1, 1, 1)); par(mex = 4); print(par(c("oma", "omi")))
+#-- par-margin-units-layout
+par(mai = rep(1, 4)); par(mfrow = c(2, 2)); print(par(c("mar", "mai", "cex")))
+par(mar = c(1, 2, 3, 4)); par(mfrow = c(3, 1)); print(par(c("mar", "mai")))
+#-- par-page
+par(mfrow = c(2, 1)); print(par("page")); plot(1:3); print(par("page")); plot(1:3); print(par("page"))
+par(mfrow = c(2, 1)); print(par("page"))
+#-- par-ps
+print(par("ps")); print(typeof(par("ps")))
+#-- par-integer-range
+par(mfrow = c(2147483648, 1))
+#-- par-read-only
+print(par(cin = c(1, 2))); print(par(page = FALSE)); print(par(din = c(1, 1)))
+#-- par-name-na
+print(par(c(NA_character_, "cex")))
+#-- par-usr-before-plot
+par(usr = c(0, 10, 0, 10)); print(par("usr")); plot(1:3); print(par("usr"))
+#-- par-usr-reversed-and-flat
+plot(1:4); par(usr = c(2, 1, 0, 1)); print(par("usr")); tryCatch(par(usr = c(1, 2, 3, 3)), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+#-- par-usr-flat-error
+plot(1:4); par(usr = c(1, 1, 2, 3))
+#-- axis-default-ticks
+plot(1:4); print(axis(1)); print(axis(2)); print(axis(3, at = numeric(0)))
+plot(c(0, 7), c(7, 0)); print(axis(1))
+plot(c(301.8689, 301.8722), c(301.8722, 301.8689)); print(axis(1))
+plot(c(-884.0022, -880.4372), c(1e5, 3e5)); print(axis(1)); print(axis(2))
+plot(c(0.5, 0.51), c(-50, -2)); print(axis(1)); print(axis(2))
+#-- axis-no-finite-locations
+plot(1:4); axis(1, at = c(NA_real_, NaN, Inf, -Inf))
+#-- axis-side-checked
+plot(1:4); print(axis(2.5, at = 2))
+for (s in list(0, NA, 5)) tryCatch(axis(s), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+#-- axis-col-invalid
+plot(1:4); axis(3, at = 2, col = "garbage")
+#-- box-bty-invalid
+plot(1:4); box(bty = "x")
+#-- box-col-invalid
+plot(1:4); box(col = "garbage")
+#-- arrows-angle-invalid
+plot(1:4); arrows(1, 1, 2, 2, angle = NA)
+#-- arrows-zero-length
+plot(1:5, type = "n"); arrows(1, 1, 1, 1); arrows(1, 1, 1, 1, code = 0); arrows(Inf, 2, 3, 4); arrows(1, 1, 4, 4, angle = 400, length = 0); print(1)
+#-- text-labels-na-and-recycled
+plot(1:4); text(1:2, 1:2, labels = NA); text(1, 1, NULL); text(2:3, 2:3, c(11, NA)); print(text(list(x = 1:3, y = 1:2), labels = c("a", "b", "c")))
+#-- text-labels-empty
+plot(1:4); text(1, 1, character(0))
+#-- rect-border-invalid
+plot(1:5, type = "n"); rect(1, 1, 2, 2, border = "red"); rect(1, 1, 2, 2, col = 2, border = NA); polygon(1:3, c(1, 3, 1), border = FALSE); rect(1, 1, 2, 2, border = "garbage")
+#-- rect-col-invalid
+plot(1:5, type = "n"); rect(1, 1, 2, 2, col = "garbage")
+#-- segments-col-invalid
+plot(1:5); segments(1, 1, 2, 2, col = "garbage")
+#-- text-col-invalid
+plot(1:5); text(1, 1, "a", col = "garbage")

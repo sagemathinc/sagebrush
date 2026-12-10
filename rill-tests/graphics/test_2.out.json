@@ -455,6 +455,288 @@
    "status": 0,
    "stderr": "",
    "stdout": "caught: invalid arrow head length \ncaught: invalid arrow head length \ncaught: invalid arrow head length \nok\nok\nafter\n"
+  },
+  {
+   "id": "curve-n-coerced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: 'length.out' must be a finite number \ncaught: 'length.out' must be a finite number \ncaught: 'length.out' must be a finite number \ncaught: 'length.out' must be a non-negative number \n[1] 0.0 0.5 1.0\n[1] 0 1\n[1] 0\ncaught: 'from' must be a finite number \ncaught: 'to' must be a finite number \ncaught: 'from' must be a finite number \n"
+  },
+  {
+   "id": "curve-n-infinite-error",
+   "status": 1,
+   "stderr": "Error in seq.int(from, to, length.out = n) : \n  'length.out' must be a finite number\nCalls: curve\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "curve-add-no-device",
+   "status": 0,
+   "stderr": "Warning message:\nIn curve(x^2, add = TRUE, n = 3) :\n  'add' will be ignored as there is no existing plot\n",
+   "stdout": "[1] 0.0 0.5 1.0\n"
+  },
+  {
+   "id": "curve-add-na-no-device",
+   "status": 0,
+   "stderr": "Warning message:\nIn curve(x^2, add = NA, n = 3) :\n  'add' will be ignored as there is no existing plot\n",
+   "stdout": "[1] 0.0 0.5 1.0\n"
+  },
+  {
+   "id": "curve-add-na-after-plot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 0.92 3.08 1.92 4.08\n[1] 5 4 3\n[1] 2.92 5.08 3.92 6.08\n"
+  },
+  {
+   "id": "curve-add-device-without-plot",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  plot.new has not been called yet\nCalls: curve -> lines -> lines.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "curve-type-invalid",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy, type, ...) : invalid plot type 'z'\nCalls: curve -> plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "curve-type-invalid-add",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy.coords(x, y), type = type, ...) : \n  invalid plot type 'z'\nCalls: curve -> lines -> lines.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "curve-type-kept",
+   "status": 1,
+   "stderr": "Error in x(x) : could not find function \"x\"\nCalls: curve -> eval -> eval\nExecution halted\n",
+   "stdout": "[1] 0.00 0.25 1.00\n[1] 0.00 0.25 1.00\n"
+  },
+  {
+   "id": "curve-y-as-given",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"integer\"\n[1] FALSE FALSE  TRUE\n  a   b   c \n0.0 0.5 1.0 \n"
+  },
+  {
+   "id": "curve-expr-checked",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: 'expr' must be a function, or a call or an expression containing 'x' \ncaught: 'expr' must be a function, or a call or an expression containing 'x' \ncaught: 'expr' must be a function, or a call or an expression containing 'x' \n"
+  },
+  {
+   "id": "curve-expr-error",
+   "status": 1,
+   "stderr": "Error in curve(c(1, 2, 3), n = 3) : \n  'expr' must be a function, or a call or an expression containing 'x'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "curve-name-finds-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7.0 7.5 8.0\n"
+  },
+  {
+   "id": "curve-col-invalid",
+   "status": 1,
+   "stderr": "Error in plot.xy(xy, type, ...) : invalid color name 'garbage'\nCalls: curve -> plot -> plot.default -> plot.xy\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-flat-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.92  3.08 -1.08  1.08\n[1] 0.92 3.08 2.84 7.16\n[1]  0.92  3.08 -7.16 -2.84\n[1] 0.568 1.432 0.568 1.432\n[1] 0.920 3.080 0.568 1.432\n[1] 0 0 0\n[1] 0 0 0\n[1] -0.04  1.04 -1.08  1.08\n"
+  },
+  {
+   "id": "plot-matrix-columns",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 3.92 6.08\n[1] -0.04  1.04 -0.04  1.04\n[1] 0.92 3.08 3.92 6.08\n[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "plot-list-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.92 3.08 2.84 7.16\n"
+  },
+  {
+   "id": "plot-list-lengths-differ",
+   "status": 1,
+   "stderr": "Error in xy.coords(x, y, xlabel, ylabel, log) : \n  'x' and 'y' lengths differ\nCalls: plot -> plot.default -> xy.coords\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "points-before-plot-opens-device",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: plot.new has not been called yet \nnull device \n          1 \ncaught: plot.new has not been called yet \nnull device \n          1 \ncaught: need finite 'xlim' values \nnull device \n          1 \n"
+  },
+  {
+   "id": "dev-off-which",
+   "status": 0,
+   "stderr": "",
+   "stdout": "null device \n          1 \nnull device \n          1 \npdf \n  2 \ncaught: cannot shut down device 1 (the null device) \nnull device \n          1 \n"
+  },
+  {
+   "id": "dev-off-null-device",
+   "status": 1,
+   "stderr": "Error in dev.off(1) : cannot shut down device 1 (the null device)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mtext-side-coerced",
+   "status": 0,
+   "stderr": "Warning message:\nIn mtext(\"a\", side = Inf) : NAs introduced by coercion to integer range\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "par-margins-extreme",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] Inf Inf Inf Inf\n[1] 1 1 1 1\n"
+  },
+  {
+   "id": "par-margin-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$mai\n[1] 1 1 1 1\n\n$mar\n[1] 2.5 2.5 2.5 2.5\n\n$oma\n[1] 1 1 1 1\n\n$omi\n[1] 0.6 0.6 0.6 0.6\n\n$oma\n[1] 1.25 1.25 1.25 1.25\n\n$omi\n[1] 1 1 1 1\n\n"
+  },
+  {
+   "id": "par-margin-units-layout",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$mar\n[1] 6.024096 6.024096 6.024096 6.024096\n\n$mai\n[1] 1 1 1 1\n\n$cex\n[1] 0.83\n\n$mar\n[1] 1 2 3 4\n\n$mai\n[1] 0.132 0.264 0.396 0.528\n\n"
+  },
+  {
+   "id": "par-page",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "par-ps",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 12\n[1] \"integer\"\n"
+  },
+  {
+   "id": "par-integer-range",
+   "status": 1,
+   "stderr": "Error in par(mfrow = c(2147483648, 1)) : \n  invalid value specified for graphical parameter \"mfrow\"\nIn addition: Warning message:\nIn par(mfrow = c(2147483648, 1)) :\n  NAs introduced by coercion to integer range\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "par-read-only",
+   "status": 0,
+   "stderr": "Warning message:\nIn par(cin = c(1, 2)) : graphical parameter \"cin\" cannot be set\nWarning message:\nIn par(page = FALSE) : graphical parameter \"page\" cannot be set\nWarning message:\nIn par(din = c(1, 1)) : graphical parameter \"din\" cannot be set\n",
+   "stdout": "$cin\n[1] 0.15 0.20\n\n$page\n[1] TRUE\n\n$din\n[1] 7 7\n\n"
+  },
+  {
+   "id": "par-name-na",
+   "status": 0,
+   "stderr": "Warning message:\nIn par(c(NA_character_, \"cex\")) : \"NA\" is not a graphical parameter\n",
+   "stdout": "$<NA>\nNULL\n\n$cex\n[1] 1\n\n"
+  },
+  {
+   "id": "par-usr-before-plot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0 10  0 10\n[1] 0.92 3.08 0.92 3.08\n"
+  },
+  {
+   "id": "par-usr-reversed-and-flat",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 1 0 1\ncaught: invalid value specified for graphical parameter \"usr\" \n"
+  },
+  {
+   "id": "par-usr-flat-error",
+   "status": 1,
+   "stderr": "Error in par(usr = c(1, 1, 2, 3)) : \n  invalid value specified for graphical parameter \"usr\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "axis-default-ticks",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.0 1.5 2.0 2.5 3.0 3.5 4.0\n[1] 1.0 1.5 2.0 2.5 3.0 3.5 4.0\nNULL\n[1] 0 1 2 3 4 5 6 7\n[1] 301.8690 301.8695 301.8700 301.8705 301.8710 301.8715 301.8720\n[1] -884.0 -883.5 -883.0 -882.5 -882.0 -881.5 -881.0 -880.5\n[1] 100000 150000 200000 250000 300000\n[1] 0.500 0.502 0.504 0.506 0.508 0.510\n[1] -50 -40 -30 -20 -10\n"
+  },
+  {
+   "id": "axis-no-finite-locations",
+   "status": 1,
+   "stderr": "Error in axis(1, at = c(NA_real_, NaN, Inf, -Inf)) : \n  no locations are finite\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "axis-side-checked",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\ncaught: invalid axis number 0 \ncaught: invalid axis number -2147483648 \ncaught: invalid axis number 5 \n"
+  },
+  {
+   "id": "axis-col-invalid",
+   "status": 1,
+   "stderr": "Error in axis(3, at = 2, col = \"garbage\") : invalid color name 'garbage'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "box-bty-invalid",
+   "status": 1,
+   "stderr": "Error in box(bty = \"x\") : \n  invalid value specified for graphical parameter \"bty\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "box-col-invalid",
+   "status": 1,
+   "stderr": "Error in box(col = \"garbage\") : invalid color name 'garbage'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arrows-angle-invalid",
+   "status": 1,
+   "stderr": "Error in arrows(1, 1, 2, 2, angle = NA) : invalid arrow head angle\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arrows-zero-length",
+   "status": 0,
+   "stderr": "Warning message:\nIn arrows(1, 1, 1, 1) :\n  zero-length arrow is of indeterminate angle and so skipped\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "text-labels-na-and-recycled",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
+  },
+  {
+   "id": "text-labels-empty",
+   "status": 1,
+   "stderr": "Error in text.default(1, 1, character(0)) : \n  zero-length 'labels' specified\nCalls: text -> text.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rect-border-invalid",
+   "status": 1,
+   "stderr": "Error in rect(1, 1, 2, 2, border = \"garbage\") : \n  invalid color name 'garbage'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rect-col-invalid",
+   "status": 1,
+   "stderr": "Error in rect(1, 1, 2, 2, col = \"garbage\") : invalid color name 'garbage'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "segments-col-invalid",
+   "status": 1,
+   "stderr": "Error in segments(1, 1, 2, 2, col = \"garbage\") : \n  invalid color name 'garbage'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "text-col-invalid",
+   "status": 1,
+   "stderr": "Error in text.default(1, 1, \"a\", col = \"garbage\") : \n  invalid color name 'garbage'\nCalls: text -> text.default\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/graphics/test_2.R",
