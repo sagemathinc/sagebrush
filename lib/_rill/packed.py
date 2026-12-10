@@ -69,8 +69,10 @@ class Packed:
     def count(self, value):
         return sum(1 for e in self if e is value or e == value)
 
-    def index(self, value, start=0, stop=None):
-        # (list.index's bounds: negative ones count from the end, out-of-range ones are clipped)
+    def index(self, value, start=0, stop=2147483647):
+        # (list.index's bounds: integers, negative ones counting from the end, out-of-range ones clipped)
+        if not isinstance(start, int) or not isinstance(stop, int):
+            raise TypeError("slice indices must be integers or have an __index__ method")
         start, stop, _ = slice(start, stop).indices(len(self))
         for i in range(start, stop):
             e = self[i]

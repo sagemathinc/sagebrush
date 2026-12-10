@@ -139,8 +139,12 @@ def index(sess, call, args):
     # (a packed vector's result is packed, reserved at its packed size; that is small enough that the positions
     # list's own slots count too: a pointer each, and up to an eighth more as append grows it)
     packed = hasattr(x.data, "take")
+    # (negative subscripts first collect the positions they exclude in a set: an entry and an int each, which the
+    # list result's own size covered and a packed result's doesn't)
+    exclusion = packed and isinstance(i, RVector) and i.type in ("integer", "double") \
+        and any(e is not None and e < 0 for e in i.data)
     with mem.reserve(bound, ("packed " + x.type) if packed else x.type, (bound, "integer"), *extra,
-                     extra_bytes=16 * bound if packed else 0):
+                     extra_bytes=(16 * bound + (64 * len(i.data) if exclusion else 0)) if packed else 0):
         picks = _positions(i, x, call)
         # (a packed vector's elements stay packed: packed.py)
         data = x.data.take(picks) if hasattr(x.data, "take") else [x.data[p] if p is not None and p < n else None

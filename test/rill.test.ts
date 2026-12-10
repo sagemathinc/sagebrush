@@ -2363,6 +2363,41 @@ ${body}
   }
 });
 
+// x[-i] of a packed vector reserves the set of positions the negative subscripts exclude (an entry and an int
+// each), which a packed result's own small size doesn't cover: refused under an allowance the set would pass
+// (the list-backed vector is refused there too), run under one that covers it, no reservation left open
+test("packed: negative subscripts reserve their exclusion set", () => {
+  const got = py(`
+import json
+import _memguard
+from _rill.eval import Session
+from _rill.parse import parse
+from _rill.values import RVector
+from _rill import mem, packed
+s = Session(lambda t: None, lambda t: None)
+n = 131073
+s.globals["x"] = packed.pack(RVector("integer", ([None, 2] * n)[:n]))
+s.globals["neg"] = RVector("integer", [-(k + 1) for k in range(n)])
+r = []
+saved = mem._allowance
+for allowance in (7000000, 40000000):
+    mem._allowance = lambda: (allowance, None)
+    try:
+        r.append(["ok", len(s.evaluate(parse("x[neg]")[0]).data)])
+    except _memguard.SagebrushMemoryError:
+        r.append(["refused", None])
+    r[-1].append(mem.open_bytes())
+mem._allowance = saved
+from _rill.packed import from_list
+try:
+    from_list("integer", [1, 2, 1]).index(1, None); r.append("ok")
+except TypeError:
+    r.append("TypeError")
+print(json.dumps(r))
+`);
+  assert.deepEqual(got, [["refused", null, 0], ["ok", 0, 0], "TypeError"]);
+});
+
 // packed.py is rill-more, imported on a packed vector's first use only: sorting a plain vector long enough for the
 // kernels (256 elements and more) leaves it unimported
 test("packed: a plain vector's kernel call doesn't import packed.py", () => {
