@@ -25,6 +25,7 @@ TypeError, a category or datetime one is refused), in a list, tuple, 1-D
 array, Index or Series.
 """
 
+import collections.abc
 import math
 
 import numpy as np
@@ -48,6 +49,13 @@ def _is_list_like(v):
     from ._pd_series import Series
     from ._pd_category import Categorical
     return isinstance(v, (list, tuple, set, frozenset, range, dict, np.ndarray, Index, Series, Categorical))
+
+
+def _is_iterable(v):
+    """pandas' is_list_like: any iterable but a str, bytes or 0-d array."""
+    if isinstance(v, np.ndarray):
+        return v.ndim != 0
+    return isinstance(v, collections.abc.Iterable) and not isinstance(v, (str, bytes))
 
 
 def _values(x):
@@ -111,10 +119,12 @@ def _quantiles(q):
         qs = np.linspace(0, 1, q + 1)
         # (rounded up rather than to nearest where k/q isn't exact in binary, as pandas does)
         return np.where(q * qs != np.arange(q + 1), np.nextafter(qs, 1), qs)
-    if not _is_list_like(q) or isinstance(q, dict):
-        if isinstance(q, dict):
-            raise TypeError("'>=' not supported between instances of 'dict' and 'int'")
+    if not _is_iterable(q):
         raise ValueError("`q` should be a positive integer or list-like of quantiles.")
+    if (isinstance(q, (collections.abc.Set, collections.abc.Mapping, collections.abc.MappingView))
+            or not isinstance(q, collections.abc.Sized)):
+        # (numpy makes a 0-d object array of a set, a mapping, a dict view or an iterator, which pandas then compares with 0)
+        raise TypeError("'>=' not supported between instances of '%s' and 'int'" % type(q).__name__)
     from ._pd_index import Index
     from ._pd_series import Series
     vals = q.tolist() if isinstance(q, (np.ndarray, Index, Series)) else list(q)
@@ -210,8 +220,11 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     na = missing | (ids == len(bins)) | (ids == 0)
 
     if labels is not False:
-        if not (labels is None or _is_list_like(labels)):
+        if not (labels is None or _is_iterable(labels)):
             raise ValueError("Bin labels must either be False, None or passed in as a list-like argument")
+        if labels is not None and not isinstance(labels, collections.abc.Sized):
+            # (pandas takes the labels' len(): a generator or an iterator has none)
+            raise TypeError("object of type '%s' has no len()" % type(labels).__name__)
         if labels is None:
             cats = _format_labels(bins, precision)
             source_codes = None

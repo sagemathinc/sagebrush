@@ -331,6 +331,53 @@ array([0, 0, 0, 2, 2, 2, 2, 2, 2])
 !! ValueError: Input array must be 1 dimensional
 == bad-set
 !! ValueError: Input array must be 1 dimensional
+== q-generator
+!! TypeError: '>=' not supported between instances of 'generator' and 'int'
+== q-iterator
+!! TypeError: '>=' not supported between instances of 'list_iterator' and 'int'
+== q-map
+!! TypeError: '>=' not supported between instances of 'map' and 'int'
+== q-empty-generator
+!! TypeError: '>=' not supported between instances of 'generator' and 'int'
+== q-set
+!! TypeError: '>=' not supported between instances of 'set' and 'int'
+== q-frozenset
+!! TypeError: '>=' not supported between instances of 'frozenset' and 'int'
+== q-empty-set
+!! TypeError: '>=' not supported between instances of 'set' and 'int'
+== q-dict-keys
+!! TypeError: '>=' not supported between instances of 'dict_keys' and 'int'
+== q-dict-values
+!! TypeError: '>=' not supported between instances of 'dict_values' and 'int'
+== q-deque
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
+== q-0d-array
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== q-bytes
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== q-generator-str-x
+!! TypeError: '>=' not supported between instances of 'generator' and 'int'
+== labels-generator
+!! TypeError: object of type 'generator' has no len()
+== labels-iterator
+!! TypeError: object of type 'list_iterator' has no len()
+== labels-generator-retbins
+!! TypeError: object of type 'generator' has no len()
+== labels-generator-dup-raise
+!! ValueError: Bin edges must be unique: Index([1.0, 1.0, 1.0, 1.75, 3.0], dtype='float64').
+You can drop duplicate edges by setting the 'duplicates' kwarg
+== labels-dict-keys
+([0, 0, 1], ['a', 'b'], True, 'int8')
+== labels-dict-values
+([0, 0, 1], ['5', '3'], True, 'int8')
+== labels-deque
+([0, 0, 1], ['x', 'y'], True, 'int8')
+== labels-dict-keys-count
+!! ValueError: Bin labels must be one fewer than the number of bin edges
+== labels-0d-array
+!! ValueError: Bin labels must either be False, None or passed in as a list-like argument
+== x-generator
+!! ValueError: Input array must be 1 dimensional
 == pickle-str-series
 ['x']
 == pickle-str-series-dtype

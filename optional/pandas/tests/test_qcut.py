@@ -1,6 +1,8 @@
 # pd.qcut: quantile bins (int q and lists of quantiles), the Interval categories and their printing, labels (None,
 # a list, False), retbins, precision, duplicates, missing values, the input containers (list, tuple, range, array,
 # Series, Index) and pandas' errors; Interval, IntervalIndex and IntervalDtype as qcut makes them.
+import collections
+
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -146,6 +148,32 @@ case("bad-strings-q", lambda: pd.qcut(["a", "b"], 0))
 case("bad-scalar", lambda: pd.qcut(5, 2))
 case("bad-str-x", lambda: pd.qcut("abc", 2))
 case("bad-set", lambda: pd.qcut({1, 2, 3}, 2))
+# (q and labels as iterables other than containers: q of a set, a dict, a dict view or an iterator raises pandas'
+# TypeError (comparing it with 0), labels without a len() raise TypeError and labels with one are taken; a 0-d array
+# is neither; x stays a list, tuple, range, array, Index or Series)
+case("q-generator", lambda: pd.qcut([0, 1, 2], (i / 2 for i in range(3))))
+case("q-iterator", lambda: pd.qcut([0, 1, 2], iter([0, 0.5, 1])))
+case("q-map", lambda: pd.qcut([0, 1, 2], map(float, [0, 0.5, 1])))
+case("q-empty-generator", lambda: pd.qcut([0, 1, 2], (v for v in [])))
+case("q-set", lambda: pd.qcut([0, 1, 2], {0, 0.5, 1}))
+case("q-frozenset", lambda: pd.qcut([0, 1, 2], frozenset([0, 1])))
+case("q-empty-set", lambda: pd.qcut([0, 1, 2], set()))
+case("q-dict-keys", lambda: pd.qcut([0, 1, 2], {0: 1, 0.5: 1, 1: 1}.keys()))
+case("q-dict-values", lambda: pd.qcut([0, 1, 2], {1: 0, 2: 0.5, 3: 1}.values()))
+case("q-deque", lambda: parts(pd.qcut([0, 1, 2], collections.deque([0, 0.5, 1]))))
+case("q-0d-array", lambda: pd.qcut([0, 1, 2], np.array(2)))
+case("q-bytes", lambda: pd.qcut([0, 1, 2], b"ab"))
+case("q-generator-str-x", lambda: pd.qcut(["a", "b"], (v for v in [0, 1])))
+case("labels-generator", lambda: pd.qcut([0, 1, 2], 2, labels=(i for i in range(2))))
+case("labels-iterator", lambda: pd.qcut([0, 1, 2], 2, labels=iter(["a", "b"])))
+case("labels-generator-retbins", lambda: pd.qcut([0, 1, 2], 2, labels=(i for i in range(2)), retbins=True))
+case("labels-generator-dup-raise", lambda: pd.qcut([1, 1, 1, 1, 2, 3], 4, labels=(i for i in range(2))))
+case("labels-dict-keys", lambda: parts(pd.qcut([0, 1, 2], 2, labels={"a": 1, "b": 2}.keys())))
+case("labels-dict-values", lambda: parts(pd.qcut([0, 1, 2], 2, labels={"a": 5, "b": 3}.values())))
+case("labels-deque", lambda: parts(pd.qcut([0, 1, 2], 2, labels=collections.deque(["x", "y"]))))
+case("labels-dict-keys-count", lambda: pd.qcut([0, 1, 2], 3, labels={"a": 1, "b": 2}.keys()))
+case("labels-0d-array", lambda: pd.qcut([0, 1, 2], 2, labels=np.array(2)))
+case("x-generator", lambda: pd.qcut((v for v in [0, 1, 2]), 2))
 
 # (pickle round trips the classes this change gave a module: a str Series, Series.cat's class, a numpy dtype's class)
 import pickle
