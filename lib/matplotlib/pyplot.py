@@ -4678,6 +4678,11 @@ class Figure:
             from matplotlib._axes_geometry import position, _uses_grid
             if _uses_grid(ax):
                 bb = position(ax, original=True)
+                if bb.width < 0 or bb.height < 0:
+                    # (a box of negative width or height, as negative spacing gives: its aspect applied to the signed
+                    # box, as matplotlib's apply_aspect shrinks and anchors it, not to the span the panel is drawn
+                    # over, which would shrink the other side)
+                    bb = position(ax)
                 p.options["exact"] = True
                 return p, (bb.x0, 1 - bb.y1, bb.x1 - bb.x0, bb.y1 - bb.y0)
         if getattr(ax, "_cb_box", False) or getattr(ax, "_cb_extend", None):

@@ -113,3 +113,30 @@ for spec, shape, vert in (({"left": .8, "right": .9, "wspace": -3}, (1, 2), Fals
   // from (328, 12) to (328, 24); the text's anchor at (496, 150) and (204, 36))
   assert.deepEqual(out.trim().split("\n"), ["496 242.4 480 | 496 150", "328 12 24 | 204 36"]);
 });
+
+test("negative spacing with a fixed aspect: the signed box shrunk to the data's shape as matplotlib's apply_aspect does, its transAxes text and lines where matplotlib draws them (#4589)", () => {
+  const out = run(["-c", `
+import re, matplotlib.pyplot as plt
+for ws, hs in ((-3, -3), (-3, .2), (.2, -3)):
+    fig, axs = plt.subplots(2, 2, figsize=(6.4, 4.8))
+    ax = axs[0][0]
+    ax.set_xlim(0, 2)
+    ax.set_ylim(0, 1)
+    ax.set_aspect("equal")
+    ax.plot([0, 2], [0, .5], color="#123456")
+    ax.text(.25, .75, "T", transform=ax.transAxes)
+    fig.subplots_adjust(left=.35, bottom=.35, right=.65, top=.65, wspace=ws, hspace=hs)
+    s = fig._svg(background=False)
+    line = re.findall(r'<path d="M([-0-9.]+) ([-0-9.]+)L([-0-9.]+) ([-0-9.]+)" fill="none" stroke="#123456"', s)
+    text = re.findall(r'<text x="([-0-9.]+)" y="([-0-9.]+)"[^>]*>T</text>', s)
+    print(" ".join("%.1f" % float(v) for v in line[0]), "|", " ".join("%.1f" % float(v) for v in text[0]))
+    plt.close(fig)
+`]);
+  // (matplotlib 3.11.2, transData and transAxes in the 640 x 480 figure, y from the top; the box's negative width
+  // or height kept, and the other side grown or shrunk by the signed shrink, not the span's)
+  assert.deepEqual(out.trim().split("\n"), [
+    "272.0 24.0 -16.0 96.0 | 200.0 132.0",
+    "224.0 152.7 32.0 200.7 | 176.0 224.7",
+    "411.6 24.0 123.6 96.0 | 339.6 132.0",
+  ]);
+});
