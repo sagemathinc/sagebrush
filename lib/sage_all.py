@@ -291,7 +291,16 @@ def hue(h, s=1, v=1):
     import colorsys
     h = float(h)
     h -= _math.floor(h)
-    return tuple(float(c) for c in colorsys.hsv_to_rgb(h, float(s), float(v)))
+    # (a saturation or value outside [0, 1] is taken modulo 1, as Sage's: hue(0, 2) is white, hue(0, 1, 2)
+    # black; 1 itself stays 1; audit B1383)
+    s, v = _unit_mod(s), _unit_mod(v)
+    return tuple(float(c) for c in colorsys.hsv_to_rgb(h, s, v))
+
+
+def _unit_mod(x):
+    """x if it is in [0, 1], else x modulo 1 (Sage's rule for a color's channels)."""
+    x = float(x)
+    return x if 0 <= x <= 1 else x - _math.floor(x)
 
 
 def norm(x):
@@ -3844,6 +3853,13 @@ def random_vector(ring, degree=None, *args, **kwds):
         ring, degree = ZZ, ring
     if repr(ring) == "Integer Ring":
         import random as _r
+        x = kwds.get("x", args[0] if args else None)
+        y = kwds.get("y", args[1] if len(args) > 1 else None)
+        if x is not None:
+            # (ZZ.random_element(x, y)'s bounds, as Sage's: [x, y), or [0, x) with x alone; they were
+            # ignored, audit B1383)
+            lo, hi = (0, int(x)) if y is None else (int(x), int(y))
+            return vector(ZZ, [_r.randrange(lo, hi) for _ in range(int(degree))])
         return vector(ZZ, [_r.randint(-2, 2) for _ in range(int(degree))])
     return VectorSpace(ring, int(degree)).random_element()
 

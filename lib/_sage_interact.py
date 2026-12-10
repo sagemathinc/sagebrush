@@ -353,6 +353,13 @@ class _input_box:
         return val if self.type is None else self.type(val)
 
 
+def _unit_mod(x):
+    """x if it is in [0, 1], else x modulo 1 (Sage's rule for a color's channels)."""
+    import math
+    x = float(x)
+    return x if 0 <= x <= 1 else x - math.floor(x)
+
+
 class Color(tuple):
     """A color, as Sage's color_selector passes it: its (r, g, b) floats in
     [0, 1], printed as Sage's Color; a tuple, so a plot takes it as a color.
@@ -362,6 +369,12 @@ class Color(tuple):
         sage: from _sage_interact import Color  # sagebrush only
         sage: Color('red'), Color('#19334c').html_color(), Color(0.1, 0.2, 0.3).html_color()  # sagebrush only
         (RGB color (1.0, 0.0, 0.0), '#19334c', '#19334c')
+
+    A channel outside [0, 1] is taken modulo 1, as Sage's (audit B1383)::
+
+        sage: from _sage_interact import Color  # sagebrush only
+        sage: Color(2, 0, 0).rgb(), Color(2, 0, 0).html_color(), Color(1.5, 0, 1).rgb()  # sagebrush only
+        ((0.0, 0.0, 0.0), '#000000', (0.5, 0.0, 1.0))
     """
 
     def __new__(cls, r, g=None, b=None):
@@ -380,7 +393,8 @@ class Color(tuple):
             rgb = tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
         else:
             rgb = tuple(r)[:3]
-        return tuple.__new__(cls, (float(c) for c in rgb))
+        # (a channel outside [0, 1] is taken modulo 1, as Sage's Color(2, 0, 0) is black; audit B1383)
+        return tuple.__new__(cls, (_unit_mod(c) for c in rgb))
 
     def __repr__(self):
         return "RGB color (%r, %r, %r)" % tuple(self)
