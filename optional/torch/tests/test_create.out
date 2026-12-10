@@ -110,3 +110,49 @@ tensor([4., 4.], dtype=torch.float64) [4. 4. 0. 0.]
 tensor([[4., 4.],
         [4., 4.]], dtype=torch.float64) [4. 4. 4. 4.]
 tensor([0., 0., 0., 0., 0.]) torch.Size([5])
+tensor([3, 4, 5, 6]) tensor([3, 4, 5, 6]) torch.Size([4])
+tensor([3, 4]) torch.Size([4])
+tensor([1., 1.]) tensor([1., 1., 0.])
+tensor([[1, 1]]) tensor([[1, 1, 1],
+        [4, 5, 6]])
+tensor([0, 0, 0]) tensor([[1, 0, 0],
+        [0, 5, 6]])
+tensor([[1, 0]]) tensor([[1, 0, 0],
+        [1, 0, 6]])
+tensor([7., 7., 7., 7.], dtype=torch.float64) tensor([7., 7., 7., 7.], dtype=torch.float64) [7. 7. 7. 7.]
+RuntimeError value cannot be converted to type uint8_t without overflow
+tensor([7, 8], dtype=torch.uint8)
+TypeError full(): argument 'fill_value' (position 2) must be Number, not str
+TypeError full(): argument 'fill_value' (position 2) must be Number, not str
+TypeError full(): argument 'fill_value' (position 2) must be Number, not NoneType
+TypeError eye() received an invalid combination of arguments - got (int, out=list), but expected one of:
+ * (int n, *, Tensor out = None, torch.dtype dtype = None, torch.layout layout = None, torch.device device = None, bool pin_memory = False, bool requires_grad = False)
+ * (int n, int m, *, Tensor out = None, torch.dtype dtype = None, torch.layout layout = None, torch.device device = None, bool pin_memory = False, bool requires_grad = False)
+
+TypeError eye() received an invalid combination of arguments - got (int, int, out=numpy.ndarray), but expected one of:
+ * (int n, *, Tensor out = None, torch.dtype dtype = None, torch.layout layout = None, torch.device device = None, bool pin_memory = False, bool requires_grad = False)
+ * (int n, int m, *, Tensor out = None, torch.dtype dtype = None, torch.layout layout = None, torch.device device = None, bool pin_memory = False, bool requires_grad = False)
+
+tensor([127, 127], dtype=torch.int8) torch.int8 torch.Size([2])
+RuntimeError value cannot be converted to type int8_t without overflow
+RuntimeError value cannot be converted to type int8_t without overflow
+tensor([255, 255], dtype=torch.uint8) torch.uint8 torch.Size([2])
+RuntimeError value cannot be converted to type uint8_t without overflow
+tensor([2147483647, 2147483647], dtype=torch.int32) torch.int32 torch.Size([2])
+tensor([True, True]) torch.bool torch.Size([2])
+tensor([False, False]) torch.bool torch.Size([2])
+RuntimeError value cannot be converted to type c10::complex<float> without overflow
+RuntimeError value cannot be converted to type c10::complex<float> without overflow
+RuntimeError value cannot be converted to type c10::complex<float> without overflow
+tensor([inf+0.j, inf+0.j]) torch.complex64 torch.Size([2])
+tensor([1.0000e+40+0.j, 1.0000e+40+0.j], dtype=torch.complex128) torch.complex128 torch.Size([2])
+tensor([127, 127], dtype=torch.int8) torch.int8 torch.Size([2])
+tensor([127, 127], dtype=torch.int8) torch.int8 torch.Size([2])
+tensor([127, 127], dtype=torch.int8) torch.int8 torch.Size([2])
+tensor([127, 127], dtype=torch.int8) torch.int8 torch.Size([2])
+tensor([127], dtype=torch.int8) torch.int8 torch.Size([1])
+tensor([ True, False]) torch.bool torch.Size([2])
+tensor([inf+0.j]) torch.complex64 torch.Size([1])
+RuntimeError value cannot be converted to type c10::complex<float> without overflow
+tensor([127,   2], dtype=torch.int8) tensor([ True, False]) tensor([0.+0.j])
+tensor([1., 1.], dtype=torch.float64)

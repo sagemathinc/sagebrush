@@ -28,7 +28,7 @@ with torch.no_grad():
 # (a factory's out= that is a view or a NumPy array's tensor the result doesn't fit: PyTorch grows the storage under it)
 x = torch.zeros(3)
 try:
-    torch.ones(2, out=x[0])
+    torch.ones(2, out=x[2])
 except NotImplementedError as e:
     print(type(e).__name__, e)
 n = np.zeros(2)
