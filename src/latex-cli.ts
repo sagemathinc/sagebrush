@@ -184,7 +184,7 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   // (cited: the keys a render cited, when they differ from those the .bbl was first made for (a \cite inside a macro): the
   //  .bbl made again for them, as LaTeX's second run, citesDiffer)
   let cited: { all: boolean; keys: string[] } | undefined;
-  const inputsNow = () => { const ei = engineInputs(doc ?? "/", known, true, text, bblFor, cited); return { ei, opt: { files: ei.files, resolve: doc ? ei.resolve : () => ({ why: "the .tex is outside the folder the command runs in" }), jobname: ei.jobname, version: known.size } }; };
+  const inputsNow = () => { const ei = engineInputs(doc ?? "/", known, true, text, bblFor, cited); return { ei, opt: { files: ei.files, resolve: doc ? ei.resolve : () => ({ why: "the .tex is outside the folder the command runs in" }), jobname: ei.jobname, madeBbl: ei.bbl, version: known.size } }; };
   let first: any;
   for (let round = 0; ; round++) {
     const { ei, opt } = inputsNow();

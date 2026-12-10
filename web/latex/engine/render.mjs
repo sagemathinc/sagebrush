@@ -403,6 +403,8 @@ const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfil
 export const NAME_MAX = 4096, NAME_TOTAL = 1 << 20, NAME_DEPTH = 64;
 // (the distinct keys a document's citations name, kept for its .bib's .bbl: a bound on what is kept, not on the document)
 export const CITE_KEYS = 4096;
+// (a cite key as BibTeX compares them: its ASCII letters lowercased, nothing else)
+const asciiLower = (k) => k.replace(/[A-Z]+/g, (x) => x.toLowerCase());
 export const BOX_MAX = 1 << 20, BOX_KEY = 16;
 export const boxCost = (b) => b.h.length + BOX_KEY * b.keys.length;
 export const fitsBoxes = (used, add) => used + add <= BOX_MAX;
@@ -1096,7 +1098,12 @@ class Renderer {
       if (k === "*") { c.all = true; c.allAt ??= c.keys.size; }
       else if (c.keys.has(low)) continue;
       else if (c.keys.size < CITE_KEYS) c.keys.set(low, k);
-      else if (!c.over) { c.over = true; this.problems.push({ kind: "cites", name: k, ...this.where() }); }   // (past the 500 problems too: never silent)
+      else {
+        if (!c.over) { c.over = true; this.problems.push({ kind: "cites", name: k, ...this.where() }); }   // (past the 500 problems too: never silent)
+        // (past the bound, with a .bbl the preview made: the first spelling of each of its entries, bibEntry)
+        const mk = this.madeKeys(), a = asciiLower(k);
+        if (mk?.has(a) && !(c.past ??= new Map()).has(a)) c.past.set(a, k);
+      }
     }
   }
   bibliography(n, ctx, flow) {
@@ -1185,12 +1192,37 @@ class Renderer {
     }
     return out;
   }
+  // (a \cite's entry, by its key as the .bbl spells it. Past CITE_KEYS the render doesn't record a key's spelling, so a
+  //  .bbl the preview made (opts.madeBbl, its text; over: it lists every entry) writes an entry cited only past the bound
+  //  as the .bib spells it, where BibTeX writes the spelling first cited (\cite or \nocite, in prose or math: the .aux's
+  //  order) and LaTeX matches it exactly. So cited() keeps, past the bound, the first spelling of each of the made .bbl's
+  //  entries (bounded by the .bib, not by the document), and that spelling is what finds the entry here; any other is
+  //  "?", as in LaTeX. Keys match as BibTeX's do, ASCII letters folded only: an accented capital and its small letter
+  //  stay two keys)
+  bibEntry(k) {
+    const b = this.bib.get(k), c = this.cites;
+    if (!c?.past || c.keys.has(k.toLowerCase())) return b;
+    const a = asciiLower(k), first = c.past.get(a);
+    if (first === undefined) return b;
+    return k === first ? this.bib.get(this.madeKeys().get(a)) : undefined;
+  }
+  // (the made .bbl's \bibitem keys by their ASCII-folded spelling (bib-plain.ts writes each as \bibitem{key}); read once)
+  madeKeys() {
+    if (this.madeK === undefined) {
+      this.madeK = null;
+      if (typeof this.opts.madeBbl === "string") {
+        this.madeK = new Map();
+        for (const m of this.opts.madeBbl.matchAll(/\\bibitem\{([^}]*)\}/g)) if (!this.madeK.has(asciiLower(m[1]))) this.madeK.set(asciiLower(m[1]), m[1]);
+      }
+    }
+    return this.madeK;
+  }
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)
     if (r.star && !plain) return this.resolveRef(Object.assign({}, r, { star: false }), false).replace(/<a\b[^>]*>|<\/a>/g, "");
     if ((r.cmd === "cite" || r.cmd === "citep" || r.cmd === "citet") && this.nat?.numbers) return this.natCite(r, plain);
     if (r.cmd === "cite" || r.cmd === "citep" || r.cmd === "citet") {
-      const parts = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => { const b = this.bib.get(k); return b ? (plain ? b.lab : '<a href="#' + b.id + '">' + b.lab + "</a>") : this.citeMiss(k, plain); });
+      const parts = r.key.split(",").map((k) => k.trim()).filter(Boolean).map((k) => { const b = this.bibEntry(k); return b ? (plain ? b.lab : '<a href="#' + b.id + '">' + b.lab + "</a>") : this.citeMiss(k, plain); });
       return "[" + parts.join(", ") + (r.opt ? ", " + this.noteHtml(r.opt, plain) : "") + "]";
     }
     if (r.cmd === "cref" || r.cmd === "Cref") return this.cref(r, plain);
@@ -1230,8 +1262,8 @@ class Renderer {
     const note = r.opt ? ", " + this.noteHtml(r.opt, plain) : "";
     const keys = r.key.split(",").map((k) => k.trim()).filter(Boolean);
     const miss = (k) => this.citeMiss(k, plain);
-    if (r.cmd === "citet") return keys.map((k, n) => { const b = this.bib.get(k); if (!b) return miss(k); const w = plain ? b.who.replace(/<[^>]*>/g, "") : b.who; return (w ? w + " " : "") + "[" + link(b) + (n === keys.length - 1 ? note : "") + "]"; }).join(", ");
-    const found = keys.map((k) => ({ k, b: this.bib.get(k) }));
+    if (r.cmd === "citet") return keys.map((k, n) => { const b = this.bibEntry(k); if (!b) return miss(k); const w = plain ? b.who.replace(/<[^>]*>/g, "") : b.who; return (w ? w + " " : "") + "[" + link(b) + (n === keys.length - 1 ? note : "") + "]"; }).join(", ");
+    const found = keys.map((k) => ({ k, b: this.bibEntry(k) }));
     if (this.nat.sort) found.sort((x, y) => (x.b ? x.b.num : Infinity) - (y.b ? y.b.num : Infinity));
     const out = [];
     for (let i = 0; i < found.length; i++) {
