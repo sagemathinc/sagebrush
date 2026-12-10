@@ -52,6 +52,8 @@ export interface CompileOptions {
   sage?: boolean;
   /** changes the parsed tree (CPython's AST) before compiling it */
   transform?: (tree: any) => void;
+  /** the interrupt flag tested after each top-level statement (an input at the prompt: src/repl-step.ts) */
+  poll?: boolean;
 }
 
 export function compile(source: string, filename: string, moduleName: string, evalMode = false, single: boolean | "cell" = false, opts: CompileOptions = {}): Compiled {
@@ -60,7 +62,7 @@ export function compile(source: string, filename: string, moduleName: string, ev
   if (single === "cell") displayLast(mod.body, source, opts, hook);
   else if (single) displayExprs(mod.body, hook);
   try {
-    return new Emitter(analyze(mod), builtinNames, moduleName).module(mod.body, evalMode);
+    return new Emitter(analyze(mod), builtinNames, moduleName).module(mod.body, evalMode, !!opts.poll);
   } catch (e) {
     if (e instanceof SyntaxErr) throw new PySyntaxError(e.msg, filename, e.line, mod.lines[e.line - 1] ?? "");
     throw e;

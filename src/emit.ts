@@ -109,6 +109,8 @@ export class Emitter {
   hoisted: string[] = [];
   private counter = 0;
   private cells = 0;
+  /** The module's Fn when its statements poll the interrupt flag (module's `poll`), else null. */
+  private pollFn: Fn | null = null;
 
   constructor(
     private top: Scope,
@@ -1011,6 +1013,12 @@ export class Emitter {
     const fn = this.fn;
     const depth = fn.inUse.length;
     this.stmtInner(st);
+    // (module's poll: after each of the module's own statements, those of its compound statements' bodies too (not
+    // a def's or a lambda's), at the statement's line: a press during a call that doesn't poll raises there)
+    if (fn === this.pollFn) {
+      this.line = st.line;
+      this.w(INTR_CHECK);
+    }
     // Release this statement's temporaries (most recent first, so nested
     // allocations come back in a stable order).
     while (fn.inUse.length > depth) fn.free.push(fn.inUse.pop()!);
@@ -1530,8 +1538,11 @@ export class Emitter {
 
   // ------------------------------------------------------------ module
 
-  module(body: A.Stmt[], evalMode = false): Compiled {
+  /** A module's code; `poll`: the interrupt flag tested after each of its statements, and when it ends with an
+   * exception (an input at the prompt). */
+  module(body: A.Stmt[], evalMode = false, poll = false): Compiled {
     this.fn = new Fn(this.top, null, "$module$$", null);
+    this.pollFn = poll && !evalMode ? this.fn : null;
     if (evalMode) {
       if (body.length !== 1 || body[0].k !== "Expr") this.fail("invalid syntax", body[0]?.line ?? 1);
       this.line = body[0].line;
@@ -1550,7 +1561,12 @@ export class Emitter {
         this.w(`$g.__conditional_annotations__ = newSet();`);
         this.fn.annots = { index, mark: (i) => `setAdd($g.__conditional_annotations__, ${i});` };
       }
+      // (poll: a Ctrl-C pressed during a call that doesn't poll, a C function's in CPython, is a KeyboardInterrupt
+      // once the call's statement is done, before the input's next one, as CPython's at its next bytecode (stmt);
+      // and when the call ends with an error instead, the KeyboardInterrupt wins: runtime/index.ts interruptedBy)
+      if (poll) this.w("try {");
       for (const s of body) this.stmt(s);
+      if (poll) this.w("} catch ($intr) { throw R.interruptedBy($intr); }");
     }
     // (a module's code that names a stack function is marked live while it runs, as such a function's: namesStack)
     const live = namesStack(body);

@@ -1788,6 +1788,20 @@ function interrupted(): void {
   if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
+// An input at the prompt that ends with an exception (emit.ts, Emitter.module's poll): a Ctrl-C still pending was
+// pressed while the code that raised it ran, a call that doesn't poll, where CPython raises KeyboardInterrupt at its
+// next bytecode, before the error.  The KeyboardInterrupt instead, with the error's traceback (where the press was
+// last seen running); a KeyboardInterrupt or SystemExit as it is.
+function interruptedBy(e: any): any {
+  if ((INTR[0] & 1) === 0) return e;
+  const x = Obj.toPyExc(e);
+  if (!Obj.isinstance(x, T.BaseException) || Obj.isinstance(x, T.KeyboardInterrupt) || Obj.isinstance(x, T.SystemExit)) return e;
+  if (!takeCtrlC()) return e;
+  const k = Obj.newException(T.KeyboardInterrupt, []);
+  if (x.$tb !== undefined) Object.defineProperty(k, "$tb", { value: x.$tb, writable: true, enumerable: false, configurable: true });
+  return k;
+}
+
 export const R: any = {
   $i: B.intrinsics,
   // a compiled __annotate__'s format: 1 for VALUE and VALUE_WITH_FAKE_GLOBALS, as CPython's (`format > 2`, a TypeError
@@ -1834,6 +1848,7 @@ export const R: any = {
   stdinInput: false,
   INTR,
   interrupted,
+  interruptedBy,
   // live progress (design-estimates-progress r4 §6): R.progress.snapshot()
   // is every call in progress, as progress/1 records; .buffer the shared slots
   progress: { snapshot: () => Prog.snapshot(), buffer: Prog.PROGRESS },

@@ -130,6 +130,71 @@ test("a call into the engine (Sage's factor): Ctrl-C stops it, KeyboardInterrupt
   assert.equal(r.ended?.code, 0, r.out);
 });
 
+test("a Ctrl-C during a call that doesn't poll raises KeyboardInterrupt once the call returns, before the input's next statement, as CPython's", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
+  const r = await prompt([], [
+    { until: />>> $/, ms: 30000 },
+    // (sorted with a key that is a lambda: no loop of compiled Python in it, so nothing polls the flag until it returns)
+    { send: "x = 0; x = sorted(range(4 * 10**7), key=lambda v: -v); print('after the call', len(x))\r" },
+    { wait: 700 },
+    { press: true },
+    { until: /KeyboardInterrupt\n>>> $/ },
+    // (the statement the press landed in finished; the next one in the same input never ran; the session goes on)
+    { send: "print('x is', type(x).__name__)\r" },
+    { until: /x is list\n>>> $/ },
+    { send: "exit()\r" },
+  ]);
+  assert.match(r.out, /Traceback \(most recent call last\):\n  File "<stdin>", line 1, in <module>\n[^\n]*\nKeyboardInterrupt\n>>> /, r.out);
+  assert.doesNotMatch(r.out, /^after the call/m, r.out);
+  assert.match(r.out, /^x is list$/m, r.out);
+  assert.equal(r.ended?.code, 0, r.out);
+});
+
+test("a Ctrl-C during a call that doesn't poll, in a compound statement's body, raises at that statement's line, the body's next statement not run", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
+  const r = await prompt([], [
+    { until: />>> $/, ms: 30000 },
+    { send: "if True:\r    x = sorted(range(4 * 10**7), key=lambda v: -v)\r    print('after the call')\relse:\r    print('never taken')\r\r" },
+    { wait: 700 },
+    { press: true },
+    { until: /KeyboardInterrupt\n>>> $/ },
+    { send: "exit()\r" },
+  ]);
+  assert.match(r.out, /Traceback \(most recent call last\):\n  File "<stdin>", line 2, in <module>\n    x = sorted\(range[^\n]*\nKeyboardInterrupt\n>>> /, r.out);
+  assert.doesNotMatch(r.out, /^(after the call|never taken)$/m, r.out);
+  assert.equal(r.ended?.code, 0, r.out);
+});
+
+test("a Ctrl-C during a call that doesn't poll and then raises: KeyboardInterrupt, not the call's error, as CPython's", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
+  const r = await prompt([], [
+    { until: />>> $/, ms: 30000 },
+    // (max's key raises at its first element, once the long sort it is given has returned: one call, no poll between)
+    { send: "x = max(sorted(range(4 * 10**7), key=lambda v: -v), key=lambda v: 1 / 0)\r" },
+    { wait: 700 },
+    { press: true },
+    { until: /KeyboardInterrupt\n>>> $/ },
+    { send: "exit()\r" },
+  ]);
+  assert.match(r.out, /Traceback \(most recent call last\):\n  File "<stdin>", line 1, in <module>\n[\s\S]*\nKeyboardInterrupt\n>>> /, r.out);
+  assert.doesNotMatch(r.out, /ZeroDivisionError/, r.out);
+  assert.equal(r.ended?.code, 0, r.out);
+});
+
+test("MATLAB's prompt: a Ctrl-C during a call that doesn't poll stops the input before its next statement", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
+  const r = await prompt(["--matlab", "-q"], [
+    { until: />> $/, ms: 30000 },
+    // (a regular expression that backtracks for seconds and does not look at the flag)
+    { send: 'x = regexprep("aaaaaaaaaaaaaaaaaaaaaaaab", "(a+)+$", "z"); y = 123;\r' },
+    { wait: 700 },
+    { press: true },
+    { until: /KeyboardInterrupt\n>> $/, ms: 60000 },
+    { send: "disp(exist('y'))\r" },
+    { until: /\n +0\n>> $/ },
+    { send: "exit\r" },
+  ]);
+  assert.match(r.out, /\nKeyboardInterrupt\n>> /, r.out);
+  assert.match(r.out, /\n +0\n>> /, r.out);
+  assert.equal(r.ended?.code, 0, r.out);
+});
+
 test("a second Ctrl-C 1 to 2 s after the first, while the first is unseen, ends the process as SIGINT's default", { skip: !hasScript && "no script(1)", timeout: 90000 }, async () => {
   const r = await prompt([], [
     { until: />>> $/, ms: 30000 },
