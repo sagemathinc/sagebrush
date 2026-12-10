@@ -49,7 +49,18 @@ const cp = ci.jobs["engine-cpython"];
 ok(JSON.stringify(cp.strategy.matrix.part) === '["a","b"]' && cp.strategy["fail-fast"] === false, "engine-cpython: the matrix is a, b, none cancelling another");
 const build = cp.steps.find((s) => s.name === "CPython extension");
 ok(build && !build.if && /maturin build --release/.test(build.run) && /pip install engine\/py\/dist/.test(build.run), "the extension is built and installed in both parts");
-const step = (p) => cp.steps.filter((s) => s.if === `matrix.part == '${p}'`);
+// (a step's part: its if:, read as GitHub and ci-local.py read it: an optional ${{ }} around it and the spaces
+// between its tokens change nothing (#4463); any other condition is no part's)
+const partOf = (cond) => {
+  const c = String(cond ?? "").trim();
+  const m = /^\$\{\{\s*([\s\S]*?)\s*\}\}$/.exec(c);
+  return /^matrix\.part\s*==\s*'([a-z]+)'$/.exec(m ? m[1] : c)?.[1] ?? null;
+};
+for (const [cond, want] of [["matrix.part == 'b'", "b"], ["${{ matrix.part == 'b' }}", "b"], ["${{matrix.part=='a'}}", "a"],
+  ["  matrix.part  ==  'a'  ", "a"], ["${{\n  matrix.part == 'b'\n}}", "b"], [undefined, null], ["", null], ["matrix.part != 'b'", null],
+  ["matrix.part == 'b' || true", null], ["${{ matrix.part == 'b' }} && true", null], ["${{ matrix.part == 'b'", null], ["matrix.part == b", null]])
+  ok(partOf(cond) === want, `the if: ${JSON.stringify(cond)} is ${want === null ? "no part's" : `part ${want}'s`}`);
+const step = (p) => cp.steps.filter((s) => partOf(s.if) === p);
 const lines = (p) => step(p).flatMap((s) => s.run.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")));
 ok(step("a").length === 1 && step("b").length === 1, "one test step per part");
 const a = lines("a"), b = lines("b");
