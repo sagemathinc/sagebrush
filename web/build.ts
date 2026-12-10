@@ -254,13 +254,16 @@ const mystResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(her
 const plotlyResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "plotly", "view.js")], outdir: join(here, "dist"), naming: "sagebrush-plotly.js", target: "browser", format: "esm", minify: true });
 // The Files panel's PDF preview (web/pdf/view.ts, with the vendored PDF.js: web/vendor/pdfjs), loaded by the preview
 // when a PDF is first opened; its worker is the vendored one, copied beside it unchanged (and checked against its
-// provenance), which the chunk resolves from its own URL
+// provenance) after web/pdf/polyfill.ts (what PDF.js calls that an older browser lacks), which the chunk resolves
+// from its own URL
 const pdfResult = await Bun.build(<any>{ metafile: true, entrypoints: [join(here, "pdf", "view.ts")], outdir: join(here, "dist"), naming: "sagebrush-pdf.js", target: "browser", format: "esm", minify: true });
 // (and PDF.js's data, which the chunk asks for by these names (web/pdf/view.ts PDF_DATA): the predefined CMaps packed
 // into one file, a 4-byte little-endian length, the JSON index { name: [offset, length] }, then the files; and the
 // JPEG 2000 and JBIG2 decoders, copied.  Every vendored file read is checked against its provenance first)
+// (the polyfill in front of the worker: a function of its own, so that none of its names meets the worker's)
+const pdfPolyfill = await Bun.build(<any>{ entrypoints: [join(here, "pdf", "polyfill.ts")], target: "browser", format: "iife", minify: true });
 const PDF_FILES = ["sagebrush-pdf.js", "sagebrush-pdf-worker.js", "sagebrush-pdf-cmaps.bin", "sagebrush-pdf-openjpeg.wasm", "sagebrush-pdf-jbig2.wasm"];
-const pdfWorkerResult = (() => {
+const pdfWorkerResult = await (async () => {
   const vdir = join(here, "vendor", "pdfjs"), prov = JSON.parse(readFileSync(join(vdir, "provenance.json"), "utf8")).files;
   const logs: string[] = [], inputs: Record<string, object> = {};
   const vendored = (f: string) => {
@@ -269,7 +272,10 @@ const pdfWorkerResult = (() => {
     if (!want || bytes.length !== want.bytes || new Bun.CryptoHasher("sha256").update(bytes).digest("hex") !== want.sha256) logs.push(`web/vendor/pdfjs/${f}: not the file provenance.json records`);
     return bytes;
   };
-  writeFileSync(join(here, "dist", "sagebrush-pdf-worker.js"), vendored("pdf.worker.min.mjs"));
+  if (!pdfPolyfill.success) logs.push(...pdfPolyfill.logs.map(String));
+  const polyfill = pdfPolyfill.success ? (await pdfPolyfill.outputs[0].text()).trimEnd() + "\n" : "";
+  writeFileSync(join(here, "dist", "sagebrush-pdf-worker.js"), Buffer.concat([Buffer.from(polyfill), vendored("pdf.worker.min.mjs")]));
+  inputs[relative(process.cwd(), join(here, "pdf", "polyfill.ts"))] = {};
   writeFileSync(join(here, "dist", "sagebrush-pdf-openjpeg.wasm"), vendored("wasm/openjpeg.wasm"));
   writeFileSync(join(here, "dist", "sagebrush-pdf-jbig2.wasm"), vendored("wasm/jbig2.wasm"));
   const names = readdirSync(join(vdir, "cmaps")).filter((f) => f.endsWith(".bcmap")).sort();
