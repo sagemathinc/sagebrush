@@ -559,6 +559,29 @@ function session(opts = {}) {
   ok(sent.length === 1 && sent[0][1] === "v2" && sent[0][0] >= 95 && dec(r.fs.get("/course/hw1/d.txt")) === "v2" && r.port.pendingCount() === 0,
     `an edit while the file's push was paused: one upload, of the edit, ${sent[0]?.[0]} ms after it (not at the paused push's retry) (${JSON.stringify(sent)})`);
 }
+// A file's upload held while it is edited again and again, each edit's idle push queued behind it: the replaced edits'
+// bytes aren't kept alive by those queued pushes (only the held upload's and the latest edit's)
+{
+  const q = session({ pushMs: 20 });
+  q.fs.addFolder("/course/hw1");
+  const create = q.fs.create.bind(q.fs);
+  let release, held = 0;
+  q.fs.create = (p, b) => (held++ ? create(p, b) : new Promise((res) => (release = () => res(create(p, b)))));
+  const commit = q.port.commit.bind(q.port), refs = [];
+  q.port.commit = (p, b, base) => { if (b.length >= 1 << 20) refs.push(new WeakRef(b)); return commit(p, b, base); };
+  const big = (i) => String(i % 10).repeat(1 << 20);
+  for (let i = 0; i < 8; i++) {
+    await q.writeAll("/course/hw1/big.txt", big(i), 1 << 20);
+    await new Promise((res) => setTimeout(res, 40));
+  }
+  Bun.gc(true);
+  await new Promise((res) => setTimeout(res, 0));
+  Bun.gc(true);
+  const live = refs.filter((r) => r.deref() !== undefined).length;
+  ok(held === 1 && refs.length >= 8 && live <= 2, `eight edits of a 1 MiB file while its first upload is held: ${live} of ${refs.length} edits' bytes still live (at most the held upload's and the latest)`);
+  release();
+  ok((await q.port.settle()) === null && q.fs.get("/course/hw1/big.txt") && dec(q.fs.get("/course/hw1/big.txt")) === big(7) && q.port.pendingCount() === 0, "…released: the latest edit saved");
+}
 // A pause longer than the wait: the write stays pending (readable) and is saved once the pause ends; a removal meanwhile
 // is refused (EBUSY), nothing lost
 {
