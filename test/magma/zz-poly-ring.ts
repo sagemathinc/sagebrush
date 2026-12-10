@@ -38,3 +38,15 @@ test("a function field's IntegerRing and ChangeRing to the integers or the ratio
     "",
   ].join("\n"));
 });
+
+test("a function field over the rationals made first, before any PolynomialRing, gives its IntegerRing as the session's ring (#3490)", () => {
+  // (a fresh session: no earlier PolynomialRing(Rationals()) supplies the shared ring before the function field's own)
+  assert.equal(runMagma("F := FunctionField(Rationals()); P<t> := IntegerRing(F); Q := PolynomialRing(Rationals()); print Q;\n"),
+    "Univariate Polynomial Ring in t over Rational Field\n");
+});
+
+test("ChangeRing to the integers made first, before any PolynomialRing(Integers()), gives the session's ring (#3490)", () => {
+  // (a fresh session: no earlier PolynomialRing(Integers()) supplies the shared ring before ChangeRing's)
+  assert.equal(runMagma("P<x> := PolynomialRing(Rationals()); C<t> := ChangeRing(P, Integers()); Q := PolynomialRing(Integers()); print Q;\n"),
+    "Univariate Polynomial Ring in t over Integer Ring\n");
+});
