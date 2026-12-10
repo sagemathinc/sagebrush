@@ -73,11 +73,39 @@ def child(directory, scenario):
     runpy.run_path(str(directory / 'record.py'), run_name='__main__')
 
 
+def assertion_lines(path):
+    # Parse bytes, so the BOM and PEP 263 coding cookie decode as CPython does.
+    tree = ast.parse(path.read_bytes(), filename=path.name)
+    return [node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)]
+
+
 class RecorderGuards(unittest.TestCase):
     def test_no_optimized_operational_assertions(self):
         for name in ['record.py', 'observe.py']:
-            tree = ast.parse((ROOT / name).read_text(), filename=name)
-            self.assertEqual([node.lineno for node in ast.walk(tree) if isinstance(node, ast.Assert)], [], name)
+            self.assertEqual(assertion_lines(ROOT / name), [], name)
+
+    def test_assertion_scan_follows_source_encoding(self):
+        sources = {
+            b'\xef\xbb\xbfprint(42)\n': [],
+            b"# coding: latin-1\nprint('\xe9')\n": [],
+            b"# -*- coding: iso-8859-15 -*-\nprint('\xa4')\n": [],
+            b"\xef\xbb\xbf# coding: utf-8\nprint('\xc3\xa9')\r\n": [],
+            b'\xef\xbb\xbfassert 1\n': [1],
+            b"# coding: latin-1\nprint('\xe9')\nassert '\xe9'\n": [3],
+        }
+        with tempfile.TemporaryDirectory(prefix='recorder-encoding-') as private:
+            path = Path(private) / 'record.py'
+            for source, lines in sources.items():
+                with self.subTest(source=source):
+                    path.write_bytes(source)
+                    self.assertEqual(assertion_lines(path), lines)
+                    # The scan accepts exactly what the interpreter runs.
+                    result = subprocess.run([sys.executable, '-I', str(path)], capture_output=True, timeout=10)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+            # A BOM contradicting the cookie is invalid source, as in CPython.
+            path.write_bytes(b"\xef\xbb\xbf# coding: latin-1\nprint(1)\n")
+            with self.assertRaises(SyntaxError):
+                assertion_lines(path)
 
     def test_profiles_and_capture_preservation(self):
         invalid = {
