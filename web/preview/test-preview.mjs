@@ -59,12 +59,16 @@ test("the agents host serves a release tarball from sagebrush-releases first, th
   assert.deepEqual(releases.calls, [], 'only the agents host, only agents/sagebrush-agent-X.Y.Z.tgz');
   assert.equal((await get(`https://agents.sagebrush.cloud/agents/${tgz}.bak`, { PREVIEWS: previews, RELEASES: releases })).status, 404, 'a name past the release (.tgz.bak) is not the release');
   // (the deploy guide and the config name both bindings, for the security review that gates the deploy)
-  assert.match(readFileSync(new URL('./README.md', import.meta.url), 'utf8'), /two native bucket bindings[\s\S]*`RELEASES` -> `sagebrush-releases`/);
+  // (every binding -> bucket pair of both deploy configs, and only those, in the guide's binding summary)
+  const pairs = (re, text) => [...text.matchAll(re)].map(m => `${m[1]} -> ${m[2]}`).sort();
+  const deployed = JSON.parse(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8')).r2_buckets.map(b => `${b.binding} -> ${b.bucket_name}`).sort();
+  assert.deepEqual(deployed, ['PREVIEWS -> sagebrush-preview', 'RELEASES -> sagebrush-releases']);
+  assert.deepEqual(pairs(/^\s*(\w+): bindings\.r2\(\{ name: "([^"]+)" \}\)/gm, readFileSync(new URL('./cloudflare.config.ts', import.meta.url), 'utf8')), deployed, 'cloudflare.config.ts binds what wrangler.jsonc binds');
+  const summary = /two native bucket bindings[\s\S]*?It has no secret bindings/.exec(readFileSync(new URL('./README.md', import.meta.url), 'utf8'));
+  assert.ok(summary, "the guide's binding summary");
+  assert.deepEqual(pairs(/`(\w+)` -> `([^`]+)`/g, summary[0]), deployed, "the guide's binding summary names each deployed binding and its bucket");
   assert.equal(await (await get(`https://latex.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews, RELEASES: releases })).text(), 'latex copy');
   assert.equal(await (await get(`https://agents.sagebrush.cloud/agents/${tgz}`, { PREVIEWS: previews })).text(), 'preview bytes');
-  // (the deployed configuration binds it)
-  assert.match(readFileSync(new URL('./cloudflare.config.ts', import.meta.url), 'utf8'), /RELEASES: bindings\.r2\(\{ name: "sagebrush-releases" \}\)/);
-  assert.match(readFileSync(new URL('./wrangler.jsonc', import.meta.url), 'utf8'), /\{ "binding": "RELEASES", "bucket_name": "sagebrush-releases" \}/);
 });
 
 test('host and path validation cannot cross preview prefixes', () => {
