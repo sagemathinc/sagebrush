@@ -3426,6 +3426,50 @@ print(json.dumps({"n": len(shown), "purple": "#A020F0" in svg, "css_purple": "#8
   assert.ok(got.text.startsWith('Plot: "$test$"; line through 2 points, line through 2 points, 3 points'), got.text);
 });
 
+// #6207: with y missing, a matrix of two or more columns gives its first column as x and its second as y (?xy.coords),
+// labelled by its column names, or as m[,1] and m[,2] without them (R, a black box: plot(cbind(1:3, 4:6)) has
+// par("usr") 0.92 3.08 3.92 6.08); a one-column matrix is still against its index, and with y given the matrix is a
+// vector
+test("A5: plot(), points() and lines() of a matrix draw its first column against its second", () => {
+  const src = `
+import builtins, json, sys
+sys.path.insert(0, "lib")
+import _rill
+shown = []
+builtins.__pyjs_display__ = lambda obj: (shown.append(obj), True)[1]
+_rill.host_shows_figures(console=True)
+out = {}
+for key, code in (("two", "plot(cbind(1:3, 4:6))"), ("named", "m <- cbind(a = 1:3, b = c(4, NA, 6)); plot(m)"),
+                  ("three", "plot(cbind(1:3, 4:6, 7:9), xlab = 'u')"), ("one", "plot(matrix(1:3, 3))"),
+                  ("with_y", "plot(cbind(1:3, 4:6), 1:6)"), ("short_y", "plot(cbind(1:3, 4:6), 1:3)"),
+                  ("na_name", "plot(matrix(1:6, 3, dimnames = list(NULL, c(NA, 'b'))))"),
+                  ("na_xlab", "plot(matrix(1:6, 3, dimnames = list(NULL, c(NA, 'b'))), xlab = 'u')"),
+                  ("low", "plot(1:9); points(cbind(1:3, 4:6)); lines(matrix(c(1, 2, 7, 8), 2))")):
+    n = len(shown)
+    st = _rill.run_cell(code)
+    out[key] = [st, shown[-1].text if len(shown) > n else _rill.cell_error()[0]]
+    if st == 0:
+        out[key].append([it[1] for it in _rill.graphics._page(_rill.session()).items])
+print(json.dumps(out))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  assert.deepEqual(got.two, [0, "Plot: 3 points; x (cbind(1:3, 4:6)[,1]) from 0.92 to 3.08, y (cbind(1:3, 4:6)[,2]) from 3.92 to 6.08",
+    [[[1, 4], [2, 5], [3, 6]]]]);
+  assert.deepEqual(got.named, [0, "Plot: 2 points; x (a) from 0.92 to 3.08, y (b) from 3.92 to 6.08", [[[1, 4], [2, null], [3, 6]]]]);
+  assert.deepEqual(got.three, [0, "Plot: 3 points; x (u) from 0.92 to 3.08, y (cbind(1:3, 4:6, 7:9)[,2]) from 3.92 to 6.08",
+    [[[1, 4], [2, 5], [3, 6]]]]);
+  assert.deepEqual(got.one, [0, "Plot: 3 points; x (Index) from 0.92 to 3.08, y (matrix(1:3, 3)) from 0.92 to 3.08",
+    [[[1, 1], [2, 2], [3, 3]]]]);
+  assert.deepEqual(got.with_y.slice(0, 2), [0, "Plot: 6 points; x (cbind(1:3, 4:6)) from 0.8 to 6.2, y (1:6) from 0.8 to 6.2"]);
+  assert.deepEqual(got.short_y, [1, "'x' and 'y' lengths differ"]);
+  assert.deepEqual(got.na_name, [1, "Sagebrush's R doesn't support plot() of a matrix with an NA column name yet"]);
+  assert.deepEqual(got.na_xlab.slice(0, 2), [0, "Plot: 3 points; x (u) from 0.92 to 3.08, y (b) from 3.92 to 6.08"]);
+  assert.equal(got.low[0], 0);
+  assert.deepEqual(got.low[2].slice(1), [[[1, 4], [2, 5], [3, 6]], [[1, 7], [2, 8]]]);
+});
+
 // A5: what the renderer can't draw as R does is refused, never drawn wrong or crashed: windows too wide for the
 // drawing's scale or narrower than the renderer keeps, and symbols past a million pixels; after a refusal the next
 // cell starts with no page. type "b" keeps a short segment between close points; cex 0 and lwd 0 draw
