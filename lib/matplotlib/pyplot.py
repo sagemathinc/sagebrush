@@ -3860,9 +3860,9 @@ class Axes:
         or legend(labels), legend(handles, labels), legend(handles=...),
         as matplotlib's; its entries are those of the moment it is called,
         each artist as it is then.  fontsize= (points or a named size) or
-        prop={'size': ...} sizes the entries, title_fontsize= or
-        title_fontproperties={'size': ...} the title.  Returns the Legend
-        (matplotlib.legend)."""
+        prop={'size': ...} or prop=FontProperties(size=...) sizes the entries,
+        title_fontsize= or title_fontproperties= (the same) the title.  Returns
+        the Legend (matplotlib.legend)."""
         handles, labels = kw.pop("handles", None), kw.pop("labels", None)
         if len(args) == 1:
             labels = args[0]
@@ -3889,7 +3889,12 @@ class Axes:
         if title_fontsize is not None and title_prop is not None:
             raise ValueError("title_fontsize and title_fontproperties can't be specified at the same time. "
                              "Only use one of them. ")
-        if prop is not None and not (isinstance(prop, dict) and set(prop) <= {"size"}):
+        from matplotlib.font_manager import FontProperties
+        if isinstance(prop, FontProperties):
+            # (its size as it is now, as matplotlib's Legend takes a copy; read as FontProperties' own, not through a
+            # subclass's get_size, as matplotlib's Legend reads it)
+            prop = {"size": FontProperties.get_size(prop)}
+        elif prop is not None and not (isinstance(prop, dict) and set(prop) <= {"size"}):
             # (font properties other than the size: refused, rather than drawn without them)
             kw["prop" if not isinstance(prop, dict) else "prop " + ", ".join(sorted(set(prop) - {"size"}))] = prop
         if kw:
