@@ -113,6 +113,7 @@
   "rill-tests/core/test_7.R",
   "rill-tests/datasets/test_1.R",
   "rill-tests/datasets/test_2.R",
+  "rill-tests/datasets/test_3.R",
   "rill-tests/distributions/test_4.R",
   "rill-tests/print/test_4.R",
   "rill-tests/print/test_5.R",
