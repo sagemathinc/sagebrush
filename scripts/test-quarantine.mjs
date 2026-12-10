@@ -5,7 +5,7 @@
 // CI step that runs the node or rust suites reads the list, skips its tests, and turns it off in the long tier.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -119,6 +119,13 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
   const names = Object.keys(recorded);
   assert.ok(names.length > 100 && names.every((x) => /^(dist\/test|target)\/[a-z0-9_.-]+\.test\.js$/.test(x)), "weights: test files' paths");
   assert.ok(Object.values(recorded).every((v) => Number.isFinite(v) && v >= 0), "weights: seconds");
+  // (every suite the node-tests step finds in target/, its find there: a refresh that harvests only dist/test/ dropped
+  // target/semantics.test.js, which then weighed the median, #4371; dist/test/ is a build's output, not checked here)
+  const inTarget = readdirSync(join(root, "target"))
+    .filter((x) => x.endsWith(".test.js") && !/^(magma|matlab)\.test\.js$|^sprig/.test(x))
+    .map((x) => `target/${x}`);
+  assert.ok(inTarget.includes("target/semantics.test.js"), "weights: target/'s suites found");
+  assert.deepEqual(inTarget.filter((x) => !Object.hasOwn(recorded, x)), [], "weights: every target/ suite the node-tests step runs has its seconds");
   const loads = [1, 2, 3, 4].map((k) => shardFiles(names, [k, 4], recorded).reduce((t, x) => t + recorded[x], 0));
   assert.ok(Math.max(...loads) <= 1.1 * Math.min(...loads), `weights: 4 shards within 10% (${loads.map(Math.round).join(", ")} s)`);
   // (with node --test's slots: a shard finishes when its files, started in path order in the first free slot, end.
@@ -155,7 +162,7 @@ const skipOf = (name) => `--test-skip-pattern=^${name.replace(/[.*+?^${}()|[\]\\
   const byEnd = Math.max(...[1, 2, 3, 4].map((k) => end(shardFiles(names, [k, 4], recorded, 4))));
   const best = Math.max(Object.values(recorded).reduce((t, v) => t + v, 0) / 16, ...Object.values(recorded));
   assert.ok(byEnd <= byLoad && byEnd <= 1.15 * best, `weights: 4 shards of 4 slots end by ${Math.round(byEnd)} s (by load ${Math.round(byLoad)}, best ${Math.round(best)})`);
-  n += 36;
+  n += 38;
 }
 {
   const dir = mkdtempSync(join(tmpdir(), "sb-quarantine-"));
