@@ -428,6 +428,12 @@ def _coercion(to):
             return RVector(to, [])
         if to == "character" and has_class(v, "Date"):
             from .dates import text_of
+            if any(name == "format" for name, _ in args[1:]):
+                # (a format argument, whatever its value and even NULL, is ignored with a warning; a partial name
+                # such as form= is not: R 4.5.3)
+                sess.warn("as.character(td, ..) no longer obeys a 'format' argument; use format(td, ..) ?",
+                          Lang(sym("as.character.POSIXt"), [(None, Lang(sym("as.POSIXlt"), [(None, sym("x"))])),
+                                                            (None, sym("..."))]))
             return RVector("character", text_of(v))
         if to == "character" and has_class(v, "difftime"):
             raise NotSupported("as.character() of a difftime value")
