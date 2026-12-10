@@ -517,14 +517,16 @@ newBuiltinModule("sys", (m) => {
     if (typeof process !== "undefined" && !isConfined()) warningsEnv = process.env?.PYTHONWARNINGS;
   } catch {} // (a host without environment access)
   m._sagebrush_warnoptions = warningsEnv ? [...new Set(warningsEnv.split(",").filter((s) => s !== ""))] : [];
-  m.version = "3.14.0 (pyjs-spike)";
+  // (the CPython release Sagebrush matches, as CPython reports it: "<version> (<build>) [<compiler>]", here the
+  // build "main" and, in the compiler's place, Sagebrush; which implementation it is, sys.implementation)
+  m.version = "3.14.10 (main) [Sagebrush]";
   m.hash_info = Ty.structseq("sys.hash_info", ["width", "modulus", "inf", "nan", "imag", "algorithm", "hash_bits", "seed_bits", "cutoff"], [64, 2305843009213693951n, 314159, 0, 1000003, "siphash13", 64, 128, 0]);
   // (default_max_str_digits: Sagebrush's default, 0, where CPython's is
   // 4300: format.ts's intDigits)
   m.int_info = Ty.structseq("sys.int_info", ["bits_per_digit", "sizeof_digit", "default_max_str_digits", "str_digits_check_threshold"], [30, 4, 0, 640]);
-  m.version_info = Ty.structseq("sys.version_info", ["major", "minor", "micro", "releaselevel", "serial"], [3, 14, 0, "final", 0], [], [], true);
-  m.hexversion = 0x30e00f0;
-  m.implementation = Ty.simpleNamespace({ name: "pyjs", cache_tag: null, version: m.version_info, _multiarch: "js" });
+  m.version_info = Ty.structseq("sys.version_info", ["major", "minor", "micro", "releaselevel", "serial"], [3, 14, 10, "final", 0], [], [], true);
+  m.hexversion = 0x30e0af0;
+  m.implementation = Ty.simpleNamespace({ name: "pyjs", cache_tag: null, version: m.version_info, hexversion: m.hexversion, _multiarch: "js" });
   m.maxsize = 9223372036854775807n;
   m.maxunicode = 0x10ffff;
   m.byteorder = "little";

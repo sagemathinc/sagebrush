@@ -184,10 +184,16 @@ export function readLine(line: string): Uint8Array {
 /**
  * What a line's entry is, verified for this page's audience and the person's fleet (`mine`: the fleet and its verified,
  * pinned chain, or null when the person has none). A genesis needs no fleet yet; a lease key must extend `mine` by one
- * entry, signed by a native device. Its age is checked as the service will (stale_auth: more than 5 minutes).
- * `now` is this page's clock.
+ * entry, signed by a native device. Its age is checked as the service will, both ways: the entry was made (at_ms)
+ * within ENTRY_SKEW_MS of `now` (entry_time; the service's writers.ts ENTRY_SKEW_MS, refused there as bad_form), and
+ * its sign-in (auth_time_ms) is at most 15 minutes old (stale_auth, the core's AUTH_MAX_AGE_MS). `now` is this page's clock.
+ * `latest` (default `now`) is the latest the service's clock can be, from a slow session read: an entry made just before
+ * it isn't refused as ahead of time, while its age is still judged on the lenient `now` (Codex r2).
  */
-export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: FleetCtx; chain: Chain } | null, now: number): Promise<Submittable> {
+/** How far an entry's at_ms may be from the service's clock: the service's writers.ts ENTRY_SKEW_MS (5 minutes). */
+export const ENTRY_SKEW_MS = 5 * 60_000;
+
+export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: FleetCtx; chain: Chain } | null, now: number, latest: number = now): Promise<Submittable> {
   const core = fleetCore();
   let env: any;
   try { env = core.parseCanonical(bytes); } catch (e) { return refuseEntry(entryCode(e)); }
@@ -196,6 +202,7 @@ export async function checkEntry(bytes: Uint8Array, aud: string, mine: { ctx: Fl
   if (env?.type !== "sb.device-chain.v1" || (env?.body?.op !== "genesis" && env?.body?.op !== "lease-key")) refuseEntry("not_submittable");
   const body = env.body;
   if (body.aud !== aud) refuseEntry("bad_audience");
+  if (typeof body.at_ms !== "number" || now - body.at_ms > ENTRY_SKEW_MS || body.at_ms - Math.max(now, latest) > ENTRY_SKEW_MS) refuseEntry("entry_time");
   const ctx = { aud, fleet: body.fleet, now, checkAuthTime: true };
   if (body.op === "genesis") {
     if (mine) refuseEntry("has_fleet");
