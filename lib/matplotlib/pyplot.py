@@ -1482,6 +1482,15 @@ def _axes_style():
     # theirs when it is made, its title when set_title is called)
     st["_sizes"] = {"tick_size": _rc_size("xtick.labelsize", "medium"), "label_size": _rc_size("axes.labelsize", "medium"),
                     "title_size": _rc_size("axes.titlesize", "large")}
+    # (each axis's ticks of each kind, as the Axes takes them from rc when it is made: length, pad, direction, whether
+    # the ticks and their labels are on the bottom (x) or left (y) side; for tight_layout's measure)
+    st["_ticks"] = {a: {kind: {"length": float(rcParams["%stick.%s.size" % (a, kind)]),
+                               "pad": float(rcParams["%stick.%s.pad" % (a, kind)]),
+                               "direction": rcParams["%stick.direction" % a],
+                               side: bool(rcParams["%stick.%s" % (a, side)] and rcParams["%stick.%s.%s" % (a, kind, side)]),
+                               "label": bool(rcParams["%stick.label%s" % (a, side)])}
+                        for kind in ("major", "minor")}
+                    for a, side in (("x", "bottom"), ("y", "left"))}
     return st
 
 
@@ -3362,8 +3371,31 @@ class Axes:
             # (each axis's own size kept too, for tight_layout's measure: matplotlib's are per axis)
             self._opts["tick_size"] = _size_px(labelsize, 10)
             for a in ("x", "y"):
-                if axis in (a, "both"):
+                if axis in (a, "both") and which in ("major", "both"):
                     self._opts["_%stick_size" % a] = self._opts["tick_size"]
+        # (the ticks' length, pad, direction, which sides have them and the minor labels' size, of the kind which=,
+        # as matplotlib's Axis keeps them (_major_tick_kw, _minor_tick_kw); reset=True clears that kind's first,
+        # its labels shown again and the minor labels' own text properties gone, as matplotlib remakes the ticks)
+        for a in ("x", "y"):
+            if axis not in (a, "both"):
+                continue
+            for kind in ("major", "minor"):
+                if which not in (kind, "both"):
+                    continue
+                key = "_%s%s_tp" % (a, kind)
+                if kw.get("reset"):
+                    self._opts.pop(key, None)
+                    lab = a + ("tick_labels" if kind == "major" else "minor_labels")
+                    self._opts.pop(lab, None)
+                    self._opts.pop("_" + lab + "_other", None)
+                    if kind == "minor":
+                        self._opts.pop("_%sminor_text" % a, None)
+                tp = self._opts.setdefault(key, {})
+                for k in ("length", "pad", "direction", "left", "right", "bottom", "top"):
+                    if kw.get(k) is not None:
+                        tp[k] = kw[k] if k == "direction" else float(kw[k]) if k in ("length", "pad") else bool(kw[k])
+                if labelsize is not None and kind == "minor":
+                    self._opts.setdefault("_%sminor_text" % a, {})["size"] = _size_px(labelsize, 10)
         # (labelrotation: the major labels', the minor ones' or both, by which, as matplotlib's; one angle mod 360, None
         # upright; kept (_kw) as matplotlib's Axis keeps its tick parameters. reset=True: matplotlib's remakes the ticks
         # of both kinds from those kept, which='s cleared first: a rotation given another way (set_yticks(rotation=))
@@ -3751,6 +3783,18 @@ class Axes:
             # (the labels' rotation is this Axes' own, as matplotlib's tick labels)
             if kw.get("rotation") is not None:
                 self._opts["_" + a + "minor_rotation"] = _rotation(kw["rotation"])
+            # (and the other Text properties tight_layout measures them by: size, alignment, rotation_mode, visible)
+            text = self._opts.setdefault("_" + a + "minor_text", {})
+            size = kw.get("fontsize", kw.get("size"))
+            if size is not None:
+                text["size"] = _size_px(size, 10)
+            ha = kw.get("horizontalalignment", kw.get("ha"))
+            if ha is not None:
+                text["ha"] = ha
+            if kw.get("rotation_mode") is not None:
+                text["mode"] = kw["rotation_mode"]
+            if kw.get("visible") is not None:
+                text["visible"] = bool(kw["visible"])
             return
         self._opts["_" + a + "fmt"] = fmt
         # (Text properties for the labels: rotation=45)
@@ -5402,10 +5446,11 @@ def subplots(nrows=1, ncols=1, figsize=None, sharex=False, sharey=False, squeeze
                 ax.sharex(lead[sharex](r, c))
             if sharey != "none" and lead[sharey](r, c) is not ax:
                 ax.sharey(lead[sharey](r, c))
+            # (the minor ones too: label_outer hides both kinds)
             if sharex in ("all", "col") and r < nrows - 1:
-                ax._opts["xtick_labels"] = False
+                ax._opts["xtick_labels"] = ax._opts["xminor_labels"] = False
             if sharey in ("all", "row") and c > 0:
-                ax._opts["ytick_labels"] = False
+                ax._opts["ytick_labels"] = ax._opts["yminor_labels"] = False
     if squeeze and nrows == 1 and ncols == 1:
         return fig, rows[0][0]
     if squeeze and (nrows == 1 or ncols == 1):
