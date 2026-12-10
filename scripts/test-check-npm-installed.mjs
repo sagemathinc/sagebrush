@@ -96,7 +96,31 @@ try {
     ok(pkg({ main: "./dist/index.js" }, ["dist/index.js"]) === "ok", "a package whose main is there passes");
     ok(/miniflare: entry point \.\/dist\/index\.js missing/.test(pkg({ main: "./dist/index.js" })), "a package whose main is gone fails, named (Codex review: Miniflare's entry point removed)");
     ok(pkg({ main: "dist/index" }, ["dist/index.js"]) === "ok", "a main without its extension resolves as Node does");
-    ok(pkg({ exports: { ".": { import: "./dist/index.mjs", require: "./dist/index.cjs" } } }, ["dist/index.mjs"]) === "ok", "exports with one of its node/import/require/default files there passes");
+    ok(pkg({ exports: { ".": { import: "./dist/index.mjs", require: "./dist/index.cjs" } } }, ["dist/index.mjs", "dist/index.cjs"]) === "ok", "exports with its import and its require file there passes");
+    // (#4226: the require target there hid the import target gone; Node's import() then fails ERR_MODULE_NOT_FOUND)
+    ok(/miniflare: entry point \.\/dist\/index\.mjs missing/.test(pkg({ exports: { ".": { import: "./dist/index.mjs", require: "./dist/index.cjs" } } }, ["dist/index.cjs"])), "exports whose require file is there but import file gone fails, naming the import file (#4226)");
+    ok(/entry point \.\/dist\/index\.cjs missing/.test(pkg({ exports: { import: "./dist/index.mjs", require: "./dist/index.cjs" } }, ["dist/index.mjs"])), "and the other way round, with the conditions at the top of exports");
+    ok(/entry point \.\/dist\/index\.mjs missing/.test(pkg({ main: "./dist/index.cjs", exports: { ".": { import: "./dist/index.mjs", default: "./dist/index.cjs" } } }, ["dist/index.cjs"])), "a main that is there doesn't hide a missing import target (Node ignores main with exports)");
+    ok(pkg({ main: "./gone.js", exports: { ".": "./dist/index.js" } }, ["dist/index.js"]) === "ok", "nor does a missing main fail a package whose exports target is there");
+    ok(pkg({ exports: { ".": { types: "./gone.d.ts", browser: "./gone.js", import: "./dist/index.mjs", default: "./dist/index.js" } } }, ["dist/index.mjs", "dist/index.js"]) === "ok", "targets for conditions Node doesn't use (types, browser) aren't required");
+    ok(pkg({ exports: { ".": { import: { types: "./gone.d.ts" }, default: "./dist/index.js" } } }, ["dist/index.js"]) === "ok", "a condition that resolves to nothing falls through to the next key, as in Node");
+    ok(pkg({ exports: { ".": { "module-sync": "./dist/index.mjs", import: "./gone.mjs", require: "./gone.cjs" } } }, ["dist/index.mjs"]) === "ok", "module-sync, first and on by default in Node 24, is what both import and require load");
+    ok(/entry point \.\/dist\/index\.mjs missing/.test(pkg({ exports: { ".": { node: { import: "./dist/index.mjs" }, default: "./dist/index.js" } } }, ["dist/index.js"])), "nested conditions resolve as Node does (node, then import)");
+    ok(pkg({ exports: { ".": { import: null, default: "./dist/index.js" } } }, ["dist/index.js"]) === "ok", "an import blocked with null names no file");
+    ok(pkg({ exports: { ".": [{ browser: "./gone.js" }, "./dist/index.js"] } }, ["dist/index.js"]) === "ok", "an array's first entry that resolves is the target");
+    ok(/entry point \.\/gone\.js missing/.test(pkg({ exports: { ".": ["./gone.js", "./dist/index.js"] } }, ["dist/index.js"])), "but a missing file doesn't fall through to the next entry (Node fails it)");
+    ok(/entry point \.\/dist\/index missing/.test(pkg({ exports: "./dist/index" }, ["dist/index.js"])), "an exports target has no extension added, unlike a main");
+    // (Codex review of #8296, each case run through Node 24's import and require)
+    ok(/entry point \.\/gone\.cjs missing/.test(pkg({ exports: { ".": [null, "./gone.cjs"] } })), "a null array entry is skipped: the missing file after it fails");
+    ok(pkg({ exports: { ".": [null] } }) === "ok", "an array of only null blocks (names no file)");
+    ok(pkg({ exports: { ".": { import: [], require: "./dist/index.cjs", default: "./gone.mjs" } } }, ["dist/index.cjs"]) === "ok", "an empty array blocks its condition: no fall through to default");
+    ok(pkg({ exports: { ".": { import: [{ browser: "./x.js" }], default: "./dist/index.cjs" } } }, ["dist/index.cjs"]) === "ok", "an array that matches nothing does fall through (Node loads default)");
+    ok(pkg({ exports: { ".": ["./../alternate.cjs", "./dist/index.cjs"] } }, ["dist/index.cjs"]) === "ok", "an invalid array entry (a .. segment) is skipped for the next one");
+    for (const bad of ["./dist/./x.cjs", "./%2e%2e/x.cjs", "./NODE_MODULES/x.cjs", "bad"]) ok(pkg({ exports: { ".": [bad, "./dist/index.cjs"] } }, ["dist/index.cjs"]) === "ok", `an invalid array entry ${bad} is skipped`);
+    ok(pkg({ exports: { ".": { import: "bad", require: "./dist/index.cjs", default: "./gone.mjs" } } }, ["dist/index.cjs"]) === "ok", "an invalid target under a condition fails resolution there (Node: ERR_INVALID_PACKAGE_TARGET), no fall through to default");
+    ok(pkg({ exports: { ".": { import: "./dist/index.mjs?variant=1", require: "./dist/index.cjs#x" } } }, ["dist/index.mjs", "dist/index.cjs"]) === "ok", "a target's query and fragment aren't part of its file name");
+    ok(pkg({ exports: { ".": "./dist/entry%20point.mjs" } }, ["dist/entry point.mjs"]) === "ok", "a percent-encoded target names its decoded file");
+    ok(/entry point \.\/dist\/entry%20point\.mjs missing/.test(pkg({ exports: { ".": "./dist/entry%20point.mjs" } }, ["dist/entry%20point.mjs"])), "and the literal %20 file isn't it (Node's import fails)");
     ok(/entry point \.\/dist\/index\.mjs missing/.test(pkg({ exports: { ".": { import: "./dist/index.mjs", require: "./dist/index.cjs", types: "./dist/index.d.ts" } } }, ["dist/index.d.ts"])), "exports with none of them there fails (a types file alone doesn't count)");
     ok(/entry point/.test(pkg({ exports: "./dist/index.js" })), "a string exports whose file is gone fails");
     ok(pkg({ exports: { "./sub/*": "./dist/*.js" } }) === "ok", "exports with only subpath patterns names no entry point to check");
