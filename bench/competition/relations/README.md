@@ -171,7 +171,7 @@ flatter d2b8026f.
   heights on every case it runs (E1-E8, P01-P09, S01, N01-N05):
   - against the fplll command line, a median of 2.3x slower (1.5-4.5x up
     to 500 digits: 2.2-4.5x on the cases under 0.2 s, E1-E8, P01, P02 and
-    N01, with E2 the highest, and 1.5-2.4x from 0.2 s up; 2.2x on P07 at
+    N01, with E2 the highest, and 1.5-2.4x from 0.2 s up; 2.1x on P07 at
     750 digits, 4.2-4.5x at 1500 digits, 12.6x on N04 at 3750 digits);
   - against flatter, a median of 1.5x (0.7x to 10x).
 
