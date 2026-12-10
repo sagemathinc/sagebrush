@@ -36,8 +36,10 @@ class Legend:
     def __init__(self, ax, entries=(), title=None, loc=None, anchor=None, pad=None, fontsize=None, title_fontsize=None):
         self._ax = ax
         # (its owner, as matplotlib's: an Axes' legend has that Axes and its figure; a figure's legend (Figure.legend,
-        # made on an overlay Axes of its own) the figure and no Axes.  parent is the one, isaxes says which)
-        fig = ax.__dict__.get("_legend_figure")
+        # made on an overlay Axes of its own, or Legend(fig, ...) made directly) the figure and no Axes.  parent is the
+        # one, isaxes says which)
+        from matplotlib.pyplot import Figure
+        fig = ax if isinstance(ax, Figure) else ax.__dict__.get("_legend_figure")
         self.parent, self.isaxes = (ax, True) if fig is None else (fig, False)
         self._axes, self._figure = (ax, ax.figure) if fig is None else (None, fig)
         self._fontsize = fontsize  # (the entries' size in points; None the default)

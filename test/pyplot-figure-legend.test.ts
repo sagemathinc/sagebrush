@@ -80,3 +80,16 @@ test("a legend's owner: axes, figure, get_figure(), parent and isaxes, for a fig
     "al.axes = a2 ValueError Can not reset the Axes. You are probably trying to reuse an artist in more than one Axes which is not supported\n" +
     "al.axes = ax ok True True\nTrue True True\nNone None None True\nNone None None True\nTrue\n");
 });
+
+test("Legend(fig, ...) and Legend(ax, ...) made directly: the figure's legend or the Axes', not drawn or listed (Codex on #8567)", () => {
+  // (matplotlib 3.11.1 prints these lines: a Legend made on a figure has no Axes and is not in fig.legends; one made
+  // on an Axes is not its get_legend())
+  const out = run([
+    "import matplotlib.pyplot as plt",
+    "from matplotlib.legend import Legend",
+    "fig, ax = plt.subplots()",
+    "leg = Legend(fig, [], []); print((type(leg).__name__, len(leg.get_texts())), leg.axes, leg.figure is fig, leg.get_figure() is fig, leg.parent is fig, leg.isaxes, leg in fig.legends)",
+    "la = Legend(ax, [], []); print(la.axes is ax, la.figure is fig, la.parent is ax, la.isaxes, ax.get_legend())",
+  ].join("\n"));
+  assert.equal(out, "('Legend', 0) None True True True False False\nTrue True True True None\n");
+});
