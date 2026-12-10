@@ -12376,9 +12376,17 @@ def rng_n(nargout, *args):
                 raise _err("rng: a settings structure takes no other argument.")
             d = a.a[0] if len(a.a) == 1 else {}
             key = d.get("State")
-            st = None if key is None or _numel(key) != 625 else np.asarray(_arr(key)).reshape(-1)
+            bad = "rng: the settings' State must be a generator state as rng returns it, a 625-by-1 uint32 vector."
+            typ = d.get("Type")
+            if typ is not None and (not _istext(typ) or _text(typ).lower() != "twister"):
+                raise _err("rng: only the 'twister' generator is supported in Sagebrush; these settings are for another.")
+            st = None if key is None or _numel(key) != 625 or not _isnumlike(key) or np.iscomplexobj(_arr(key)) else np.asarray(_arr(key)).reshape(-1)
             if st is None or not (0 <= float(st[624]) <= 624) or np.any(st != np.floor(st)) or np.any(st < 0) or np.any(st > 4294967295):
-                raise _err("rng: the settings' State must be a generator state as rng returns it, a 625-by-1 uint32 vector.")
+                raise _err(bad)
+            if (int(st[0]) & 0x80000000) == 0 and not np.any(st[1:624]):
+                # (the Mersenne Twister's one degenerate state: every bit that matters zero; it would give zeros forever
+                # (randn would never return))
+                raise _err("rng: the settings' State is the degenerate all-zero state, which no generator can be in.")
             _rng[0].set_state(("MT19937", st[:624].astype(np.uint32), int(st[624]), 0, 0.0))
             _rng_seed[0] = float(_scalar(d.get("Seed", 0.0)))
             return prev if prev is not None else NOVAL

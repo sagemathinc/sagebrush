@@ -760,7 +760,11 @@ test("rng's settings: State is the generator's state, a 625-by-1 uint32 column t
     "rng('default'); s = rng; disp(s)",
     "rng(2); s = rng; a = rand(1, 3); t = struct('Type', s.Type, 'Seed', s.Seed, 'State', s.State); rng(1); rng(t); b = rand(1, 3); disp(isequal(a, b))",
     "try, rng(struct('Type', 'twister', 'Seed', 0, 'State', 99)), catch, disp('refused'), end",
+    // (the review's rows: the degenerate all-zero state, a complex State and another generator's settings are refused)
+    "s = rng; s.State = zeros(625, 1, 'uint32'); try, rng(s), catch e, disp(e.message), end",
+    "s = rng; s.State = complex(double(s.State)); try, rng(s), catch, disp('refused'), end",
+    "s = rng; s.Type = 'philox'; try, rng(s), catch, disp('refused'), end",
     "[x, y, z] = meshgrid(-2:2); v = x.^2 + y.^2 + z.^2; s = isosurface(x, y, z, v, 2); disp(strjoin(fieldnames(s)', ' '))",
   ].join("\n"))).map((l) => l.trim());
-  assert.deepEqual(out, ["Type: 'twister'", "Seed: 0", "State: [625×1 uint32]", "1", "refused", "vertices faces"], out.join("\n"));
+  assert.deepEqual(out, ["Type: 'twister'", "Seed: 0", "State: [625×1 uint32]", "1", "refused", "rng: the settings' State is the degenerate all-zero state, which no generator can be in.", "refused", "refused", "vertices faces"], out.join("\n"));
 });
