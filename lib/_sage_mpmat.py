@@ -1,4 +1,4 @@
-"""Dense linear algebra over RealField(p), p > 53: the multiprecision core's
+"""Dense linear algebra over RealField(p), p > 53 (or a directed rounding): the multiprecision core's
 (engine/mp's linalg.rs, the same LU, inverse, determinant and solve as
 mpmath's matrices, one call into the core each).  _sage_ffmat's det, inverse
 and solve_right come here first for such a matrix; None means "not here"
@@ -8,8 +8,14 @@ Gaussian elimination answers as before.
 Each result is the core's, rounded to the field's precision with the field's
 rounding.  Like Sage's, these are floating-point results: they agree with
 Sage's to within a few units in the last place, not bit for bit (Sage's
-algorithm is not mpmath's).  A matrix the core finds numerically singular is
-Sage's ZeroDivisionError for the inverse and 0 for the determinant."""
+algorithm is not mpmath's).  A matrix the core finds numerically singular
+(mpmath's tolerance, relative to the matrix's 1-norm) is None here too: Sage
+calls a matrix singular only on an exact zero pivot, so the field's own
+elimination decides (RealField(64)'s [[2^-110, 1], [2^-80, 2^-80]] has an
+inverse, a determinant near -2^-80 and a solution, as in Sage).
+
+A field of at most 53 bits comes here only with a directed rounding (the
+core rounds as the field does; numpy's doubles round to nearest)."""
 
 
 def _core():
@@ -69,15 +75,16 @@ def det(M):
     a = _raws(x for r in M._rows for x in r)
     if a is None:
         return None
-    # (at 10 bits more than the field's, rounded once to it)
+    # (at 10 bits more than the field's, rounded once to it; the int 0 for
+    # a numerically singular matrix: the field's elimination decides)
     d = _core().mat_det(a, n, R._prec + 10, _RND[R._rnd])
-    if d is None:
+    if d is None or d == 0:
         return None
-    return R.zero() if d == 0 else _real(R, d)
+    return _real(R, d)
 
 
 def inverse(M):
-    """The inverse, or None; ZeroDivisionError for a (numerically) singular matrix, as Sage."""
+    """The inverse, or None (also for a numerically singular matrix: the field's elimination decides)."""
     from _sage_ffmat import FFMatrix
     R = M._base
     if not _real_field(R):
@@ -89,7 +96,7 @@ def inverse(M):
     try:
         x = _core().mat_inverse(a, n, R._prec, _RND[R._rnd])
     except ZeroDivisionError:
-        raise ZeroDivisionError("input matrix must be nonsingular")
+        return None
     if x is None:
         return None
     return FFMatrix(R, [[_real(R, x[i * n + j]) for j in range(n)] for i in range(n)], n)

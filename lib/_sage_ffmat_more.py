@@ -831,6 +831,18 @@ class FFMatrixMethods:
             [1 0], [0 1], [0 1]
             )
         """
+        if getattr(self._base, "_numeric", False):
+            import _sage_rdf
+            if self._base is _sage_rdf.RDF or self._base is _sage_rdf.CDF:
+                # (LAPACK's partial pivoting, as Sage's RDF and CDF LU, which
+                # takes no options: the first nonzero pivot of the field's
+                # elimination lost an entry of [[1e-20, 1], [1, 1]] in P L U)
+                if pivot is not None:
+                    raise TypeError("LU() got an unexpected keyword argument 'pivot'")
+                if format != "plu":
+                    raise TypeError("LU() got an unexpected keyword argument 'format'")
+                return _sage_rdf._LU(self)
+            raise TypeError("base ring of the matrix must be exact, not %s" % (self._base,))
         if pivot == "partial":
             raise TypeError("cannot take absolute value of matrix entries, try 'pivot=nonzero'")
         if pivot not in (None, "nonzero"):

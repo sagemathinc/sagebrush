@@ -1426,6 +1426,63 @@ def _eigenmatrix_right(M, other=None):
     return D, P
 
 
+def _eigenmatrix_left(M, other=None):
+    """(D, P) with P M = D P: the rows of P left eigenvectors, LAPACK's for M's transpose."""
+    _no_generalized((other,), {})
+    np = _np()
+    w, v = _eig(np, _array(M).T)
+    return _from_array(M._base, np.diag(w)), _from_array(M._base, v.T)
+
+
+def _LU(M):
+    """(P, L, U) with M = P L U: LAPACK's dgetrf (scipy.linalg.lu, as Sage's
+    RDF and CDF matrices): partial pivoting, on the first entry of largest
+    |a| (|re| + |im| for a complex one) in the column; L unit lower
+    triangular, scaled by the pivot's reciprocal; U upper trapezoidal."""
+    np = _np()
+    m, n = M.nrows(), M.ncols()
+    a = _array(M)
+    if not np.all(np.isfinite(a)):
+        raise ValueError("array must not contain infs or NaNs")
+    cx = _is_complex_base(M._base)
+    a = a.copy()
+    perm = list(range(m))
+    tiny = 2.2250738585072014e-308  # (dlamch('S'): below it, a pivot's reciprocal overflows, so dgetf2 divides)
+    for c in range(min(m, n)):
+        col = a[c:, c]
+        mag = (np.abs(col.real) + np.abs(col.imag)) if cx else np.abs(col)
+        big, p = -1.0, c
+        for i, x in enumerate(mag.tolist()):
+            if x > big:
+                big, p = x, c + i
+        if p != c:
+            a[[c, p]] = a[[p, c]]
+            perm[c], perm[p] = perm[p], perm[c]
+        piv = a[c, c]
+        if piv == 0 or c + 1 == m:
+            continue
+        if abs(piv) >= tiny:
+            a[c + 1:, c] = a[c + 1:, c] * (1 / piv)
+        else:
+            a[c + 1:, c] = a[c + 1:, c] / piv
+        if c + 1 < n:
+            a[c + 1:, c + 1:] = a[c + 1:, c + 1:] - np.outer(a[c + 1:, c], a[c, c + 1:])
+    k = min(m, n)
+    P = np.zeros((m, m), dtype=a.dtype)
+    for i, r in enumerate(perm):
+        P[r, i] = 1
+    L = np.eye(m, dtype=a.dtype)
+    U = np.zeros((m, n), dtype=a.dtype)
+    for i in range(m):
+        for j in range(n):
+            if j < i and j < k:
+                L[i, j] = a[i, j]
+            elif j >= i:
+                U[i, j] = a[i, j]
+    base = M._base
+    return _from_array(base, P), _from_array(base, L), _from_array(base, U)
+
+
 def _SVD(M):
     """(U, S, V) with self = U S V^*."""
     np = _np()
@@ -1487,6 +1544,6 @@ def _diagonal(M):
 NUMERIC = {
     "eigenvalues": _eigenvalues, "eigenvectors_right": _eigenvectors_right, "eigenvectors_left": _eigenvectors_left,
     "right_eigenvectors": _eigenvectors_right, "left_eigenvectors": _eigenvectors_left,
-    "eigenmatrix_right": _eigenmatrix_right, "SVD": _SVD, "singular_values": _singular_values, "QR": _QR,
+    "eigenmatrix_right": _eigenmatrix_right, "eigenmatrix_left": _eigenmatrix_left, "SVD": _SVD, "singular_values": _singular_values, "QR": _QR,
     "norm": _norm, "numpy": _numpy, "is_symmetric": _is_symmetric,
 }

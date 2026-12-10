@@ -1,0 +1,90 @@
+Real Double Field (2, 2) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['1e-20', '1']] [['1', '1'], ['0', '1']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Real Double Field
+Real Double Field (3, 3) [(0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)] [['1', '0', '0'], ['-1', '1', '0'], ['-3.333333333e-21', '0.1666666667', '1']] [['-3', '1', '1'], ['0', '6', '8'], ['0', '0', '0.6666666667']] True True True True Full MatrixSpace of 3 by 3 dense matrices over Real Double Field
+Real Double Field (2, 2) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['0', '1']] [['2', '3'], ['0', '1']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Real Double Field
+Real Double Field (2, 3) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['0.25', '1']] [['4', '5', '6'], ['0', '0.75', '1.5']] True True True True Full MatrixSpace of 2 by 3 dense matrices over Real Double Field
+Real Double Field (2, 2) [(1.0, 0.0), (0.0, 1.0)] [['1', '0'], ['0', '1']] [['0', '0'], ['0', '0']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Real Double Field
+Real Double Field (4, 4) [(0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), (1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)] [['1', '0', '0', '0'], ['-0.25', '1', '0', '0'], ['-0.5', '-0.88', '1', '0'], ['-0.125', '-0.22', '-0.1502463054', '1']] [['-8', '3', '0', '2'], ['0', '-6.25', '1', '0.5'], ['0', '0', '-8.12', '2.44'], ['0', '0', '0', '1.726600985']] True True True True Full MatrixSpace of 4 by 4 dense matrices over Real Double Field
+Complex Double Field (2, 2) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['1e-20', '1']] [['1', '1'], ['0', '1']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field
+Complex Double Field (3, 3) [(0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)] [['1', '0', '0'], ['-1', '1', '0'], ['-3.333333333e-21', '0.1666666667', '1']] [['-3', '1', '1'], ['0', '6', '8'], ['0', '0', '0.6666666667']] True True True True Full MatrixSpace of 3 by 3 dense matrices over Complex Double Field
+Complex Double Field (2, 2) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['0', '1']] [['2', '3'], ['0', '1']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field
+Complex Double Field (2, 3) [(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['0.25', '1']] [['4', '5', '6'], ['0', '0.75', '1.5']] True True True True Full MatrixSpace of 2 by 3 dense matrices over Complex Double Field
+Complex Double Field (2, 2) [(1.0, 0.0), (0.0, 1.0)] [['1', '0'], ['0', '1']] [['0', '0'], ['0', '0']] True True True True Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field
+Complex Double Field (4, 4) [(0.0, 1.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), (1.0, 0.0, 0.0, 0.0), (0.0, 0.0, 1.0, 0.0)] [['1', '0', '0', '0'], ['-0.25', '1', '0', '0'], ['-0.5', '-0.88', '1', '0'], ['-0.125', '-0.22', '-0.1502463054', '1']] [['-8', '3', '0', '2'], ['0', '-6.25', '1', '0.5'], ['0', '0', '-8.12', '2.44'], ['0', '0', '0', '1.726600985']] True True True True Full MatrixSpace of 4 by 4 dense matrices over Complex Double Field
+(1.0, 1.0, 1.0)
+[(0.0, 1.0), (1.0, 0.0)] [['1', '0'], ['0.8571428571-0.8571428571j', '1']] [['0.7+0.7j', '3'], ['0', '-0.5714285714+2.571428571j']]
+[(1.0, 0.0), (0.0, 1.0)] [['1', '0'], ['0+1j', '1']] [['1', '2'], ['0', '3-2j']]
+RDF LU pivot | ERR TypeError LU() got an unexpected keyword argument 'pivot'
+RDF LU format | ERR TypeError LU() got an unexpected keyword argument 'format'
+LU over Real Field with 53 bits of precision | ERR TypeError base ring of the matrix must be exact, not Real Field with 53 bits of precision
+LU over Real Field with 64 bits of precision | ERR TypeError base ring of the matrix must be exact, not Real Field with 64 bits of precision
+LU over Complex Field with 53 bits of precision | ERR TypeError base ring of the matrix must be exact, not Complex Field with 53 bits of precision
+LU over Complex Field with 80 bits of precision | ERR TypeError base ring of the matrix must be exact, not Complex Field with 80 bits of precision
+64 (-1.00000000000000000, 1.00000000000000000) 0.000000000000000000 1.00000000000000000
+64 [8.27180612553027675e-25, -7.70371977754894341e-34] 0.000000000000000000
+64 [0.000000000000000000, 0.000000000000000000, 0.000000000000000000, 0.000000000000000000] Full MatrixSpace of 2 by 2 dense matrices over Real Field with 64 bits of precision
+64 True [-1/1208925819614629174706176, 1208925819614629174706176, 1/1208925819614629174706176, -1/1073741824]
+64 [(1.00000000000000000, 0.000000000000000000, 1.00000000000000000), (0.000000000000000000, 1.00000000000000000, 1.00000000000000000)]
+100 (-1.0000000000000000000000000000, 1.0000000000000000000000000000) 0.00000000000000000000000000000 1.0000000000000000000000000000
+100 [1.2037062152420224081599862141e-35, -1.1210387714598536567389836666e-44] 0.00000000000000000000000000000
+100 [0.00000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000, 0.00000000000000000000000000000] Full MatrixSpace of 2 by 2 dense matrices over Real Field with 100 bits of precision
+100 True [-1/83076749736557242056487941267521536, 83076749736557242056487941267521536, 1/83076749736557242056487941267521536, -1/1073741824]
+100 [(1.0000000000000000000000000000, 0.00000000000000000000000000000, 1.0000000000000000000000000000), (0.00000000000000000000000000000, 1.0000000000000000000000000000, 1.0000000000000000000000000000)]
+200 (-1.0000000000000000000000000000000000000000000000000000000000, 1.0000000000000000000000000000000000000000000000000000000000) 0.00000000000000000000000000000000000000000000000000000000000 1.0000000000000000000000000000000000000000000000000000000000
+200 [9.4955677457597987474732422695619571542209658336199449662798e-66, -8.8434366004167112963956243075076091608227843731827521382643e-75] 0.00000000000000000000000000000000000000000000000000000000000
+200 [0.00000000000000000000000000000000000000000000000000000000000, 0.00000000000000000000000000000000000000000000000000000000000, 0.00000000000000000000000000000000000000000000000000000000000, 0.00000000000000000000000000000000000000000000000000000000000] Full MatrixSpace of 2 by 2 dense matrices over Real Field with 200 bits of precision
+200 True [-1/105312291668557186697918027683670432318895095400549111254310977536, 105312291668557186697918027683670432318895095400549111254310977536, 1/105312291668557186697918027683670432318895095400549111254310977536, -1/1073741824]
+200 [(1.0000000000000000000000000000000000000000000000000000000000, 0.00000000000000000000000000000000000000000000000000000000000, 1.0000000000000000000000000000000000000000000000000000000000), (0.00000000000000000000000000000000000000000000000000000000000, 1.0000000000000000000000000000000000000000000000000000000000, 1.0000000000000000000000000000000000000000000000000000000000)]
+singular solve | (1.00000000000000000, 0.000000000000000000)
+singular inverse | ERR ZeroDivisionError input matrix must be nonsingular
+singular det | 0.000000000000000000
+[(1.00000000000000, 0.000000000000000, 1.00000000000000), (0.000000000000000, 1.00000000000000, 1.00000000000000)]
+53 RNDU [1, 1, 1, 1, 1, 1] Vector space of dimension 1 over Real Field with 53 bits of precision and rounding RNDU
+53 RNDD [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 53 bits of precision and rounding RNDD
+53 RNDZ [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 53 bits of precision and rounding RNDZ
+53 RNDN [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 53 bits of precision
+40 RNDU [1, 1, 1, 1, 1, 1] Vector space of dimension 1 over Real Field with 40 bits of precision and rounding RNDU
+40 RNDD [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 40 bits of precision and rounding RNDD
+40 RNDZ [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 40 bits of precision and rounding RNDZ
+40 RNDN [1, 1, 1, 1, 1, -1] Vector space of dimension 1 over Real Field with 40 bits of precision
+24 RNDU [1, 1, 1, 1, 1, 1] Vector space of dimension 1 over Real Field with 24 bits of precision and rounding RNDU
+24 RNDD [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 24 bits of precision and rounding RNDD
+24 RNDZ [-1, -1, -1, -1, -1, -1] Vector space of dimension 1 over Real Field with 24 bits of precision and rounding RNDZ
+24 RNDN [1, 1, 1, 1, 1, 1] Vector space of dimension 1 over Real Field with 24 bits of precision
+R100 R20 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+R100 RR Real Field with 53 bits of precision Real Field with 53 bits of precision Real Field with 53 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+R100 RDF Real Double Field Real Double Field Real Double Field ['0.2', '0.4'] ['0.2', '0.4']
+R100 R40 Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+R20 R100 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+R20 RR Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+R20 RDF Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+R20 R40 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+RR R100 Real Field with 53 bits of precision Real Field with 53 bits of precision Real Field with 53 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+RR R20 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+RR RDF Real Field with 53 bits of precision Real Field with 53 bits of precision Real Field with 53 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+RR R40 Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+RDF R100 Real Double Field Real Double Field Real Double Field ['0.2', '0.4'] ['0.2', '0.4']
+RDF R20 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+RDF RR Real Double Field Real Double Field Real Double Field ['0.2', '0.4'] ['0.2', '0.4']
+RDF R40 Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+R40 R100 Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+R40 R20 Real Field with 20 bits of precision Real Field with 20 bits of precision Real Field with 20 bits of precision ['0.2000000477', '0.4000000954'] ['0.2000000477', '0.4000000954']
+R40 RR Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+R40 RDF Real Field with 40 bits of precision Real Field with 40 bits of precision Real Field with 40 bits of precision ['0.2', '0.4'] ['0.2', '0.4']
+Full MatrixSpace of 1 by 1 dense matrices over Real Field with 20 bits of precision 699051/2097152
+Full MatrixSpace of 1 by 1 dense matrices over Real Field with 100 bits of precision
+Real Double Field 1 (1, 0) (0, 1) (1, 0)
+Real Double Field 2 (2, 0) (0, 2) (2, 0)
+Real Double Field 3 (3, 0) (0, 3) (3, 0)
+Complex Double Field 1 (1, 0) (0, 1) (1, 0)
+Complex Double Field 2 (2, 0) (0, 2) (2, 0)
+Complex Double Field 3 (3, 0) (0, 3) (3, 0)
+Real Field with 53 bits of precision 1 (1, 0) (0, 1) (1, 0)
+Real Field with 53 bits of precision 2 (2, 0) (0, 2) (2, 0)
+Real Field with 53 bits of precision 3 (3, 0) (0, 3) (3, 0)
+Real Field with 100 bits of precision 1 (1, 0) (0, 1) (1, 0)
+Real Field with 100 bits of precision 2 (2, 0) (0, 2) (2, 0)
+Real Field with 100 bits of precision 3 (3, 0) (0, 3) (3, 0)
+Full MatrixSpace of 1 by 1 dense matrices over Real Double Field ['1'] [['1']] True True
+Full MatrixSpace of 2 by 2 dense matrices over Real Double Field ['-0.3722813233', '5.372281323'] [['-0.9093767091', '0.4159735579'], ['-0.565767465', '-0.8245648401']] True True
+Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field ['0+1j', '0-1j'] [['0.7071067812', '0-0.7071067812j'], ['0.7071067812', '0+0.7071067812j']] True True
+Full MatrixSpace of 2 by 2 dense matrices over Real Double Field ['5', '2'] [['0.894427191', '0.4472135955'], ['-0.7071067812', '0.7071067812']] True True
