@@ -4615,34 +4615,62 @@ def _interp_real(v):
     raise TypeError("must be real number, not %s" % t.__name__)
 
 
-def _interp_complex_hook(v, hook):
-    """CPython's try_complex_special_method: the type's __complex__ called (never an instance attribute's), its
-    result a complex (a strict subclass with the DeprecationWarning, its own value read, never its properties')"""
-    c = hook(v)
+def _interp_lookup_special(v, name):
+    """CPython's _PyObject_LookupSpecial(v, name): the attribute found on type(v)'s MRO (never v's own), bound through
+    its type's __get__(v, type(v)) where it has one (a function, staticmethod, classmethod, property or any other
+    descriptor), else as it is (a callable instance, None or any other value, called as it is); _interp_missing where no
+    class has it"""
+    t = type(v)
+    for k in t.__mro__:
+        d = k.__dict__
+        if name in d:
+            attr = d[name]
+            break
+    else:
+        return _interp_missing
+    get = None
+    for k in type(attr).__mro__:
+        if "__get__" in k.__dict__:
+            get = k.__dict__["__get__"]
+            break
+    return attr if get is None else get(attr, v, t)
+
+
+_interp_missing = object()
+
+
+def _interp_complex_part(v, imag):
+    """One part of PyComplex_RealAsDouble(v) or PyComplex_ImagAsDouble(v) through CPython's try_complex_special_method:
+    __complex__ looked up and bound for this part, then called; its result a complex (a strict subclass with the
+    DeprecationWarning, its own value read, never its properties'); _interp_missing where the type has no __complex__"""
+    f = _interp_lookup_special(v, "__complex__")
+    if f is _interp_missing:
+        return _interp_missing
+    c = f()
     if type(c) is not complex:
         if not isinstance(c, complex):
             raise TypeError("__complex__ returned non-complex (type %s)" % type(c).__name__)
         import warnings
 
         warnings.warn("__complex__ returned non-complex (type %s).  The ability to return an instance of a strict "
-                       "subclass of complex is deprecated, and may be removed in a future version of Python."
-                       % type(c).__name__, DeprecationWarning, stacklevel=4)
-    return c
+                      "subclass of complex is deprecated, and may be removed in a future version of Python."
+                      % type(c).__name__, DeprecationWarning, stacklevel=4)
+    return complex.imag.__get__(c) if imag else complex.real.__get__(c)
 
 
 def _interp_complex(v):
     """PyComplex_RealAsDouble(v) and PyComplex_ImagAsDouble(v), as arr_interp_complex converts left and right: a
-    complex's parts, else its type's __complex__'s, called once for each part, as CPython 3.14's two calls, else
-    PyFloat_AsDouble's real value and 0.0"""
+    complex's parts, else its __complex__'s, looked up, bound and called once for each part, as CPython 3.14's two
+    calls, else PyFloat_AsDouble's real value and 0.0"""
     if isinstance(v, complex):
         return complex.real.__get__(v), complex.imag.__get__(v)
     if isinstance(v, ndarray) and v.ndim:
         raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
-    hook = getattr(type(v), "__complex__", None)
-    if hook is not None:
-        re = complex.real.__get__(_interp_complex_hook(v, hook))
-        return re, complex.imag.__get__(_interp_complex_hook(v, hook))
-    return _interp_real(v), 0.0
+    re = _interp_complex_part(v, False)
+    if re is _interp_missing:
+        return _interp_real(v), 0.0
+    im = _interp_complex_part(v, True)
+    return re, 0.0 if im is _interp_missing else im
 
 
 def _interp_float64(v, dt):

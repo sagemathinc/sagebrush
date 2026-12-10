@@ -297,3 +297,79 @@ for mode in ["ignore", "warn", "raise"]:
         show_w("remainder %s period %r -x" % (mode, per), under(mode, lambda: np.interp(-inf, [0, 1], [1, 3], period=per)))
         show_w("remainder %s period %r xp" % (mode, per), under(mode, lambda: np.interp([0.5], [0, inf, 1], [1, 3, 4], period=per)))
         show_w("remainder %s period %r finite" % (mode, per), under(mode, lambda: np.interp([0.5, -1e308], [0, 1], [1, 3], period=per)))
+
+
+# (astra2's review of #9994) __complex__ found on the type and bound through the descriptor protocol before the call,
+# as CPython's _PyObject_LookupSpecial: a staticmethod, a classmethod, a property returning a callable, a function, a
+# callable instance (called unbound), a non-callable value or None, another descriptor; looked up again for each part
+class DS:
+    @staticmethod
+    def __complex__():
+        return 2 + 3j
+
+
+class DC:
+    @classmethod
+    def __complex__(cls):
+        return 4 + 5j
+
+
+class DP:
+    @property
+    def __complex__(self):
+        return lambda: 6 + 7j
+
+
+class DPN:
+    @property
+    def __complex__(self):
+        return 5
+
+
+class DF:
+    def __complex__(self):
+        return 1 + 2j
+
+
+class Call:
+    def __call__(self, *a):
+        return complex(len(a), 9)
+
+
+class DI:
+    __complex__ = Call()
+
+
+class DN:
+    __complex__ = 3
+
+
+class DNone:
+    __complex__ = None
+
+
+class Desc:
+    def __get__(self, obj, typ):
+        return lambda: complex(1 if obj is not None else 0, 1 if typ is DD else 0)
+
+
+class DD:
+    __complex__ = Desc()
+
+
+class DPC:
+    n = 0
+
+    @property
+    def __complex__(self):
+        DPC.n += 1
+        return lambda: complex(DPC.n, 0)
+
+
+class DSub(DS):
+    pass
+
+
+for v in [DS(), DC(), DP(), DPN(), DF(), DI(), DN(), DNone(), DD(), DPC(), DSub()]:
+    show_w("complex fill bound %s" % type(v).__name__, lambda: np.interp([-1, .5, 2], [0, 1], [1j, 3j], left=v, right=v))
+print("property lookups", DPC.n)
