@@ -95,6 +95,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "RILL_W1 RILL_W2 RILL_W3 RILL_W4 \n    \"1\"   \"2.5\"    \"NA\"     \"7\" \nRILL_W5 RILL_W6 \n    \"1\"     \"3\" \n[1] \"FALSE\"\n"
+  },
+  {
+   "id": "setenv-values-promoted",
+   "status": 0,
+   "stderr": "",
+   "stdout": "RILL_P1 RILL_P2 RILL_P3 \n\"1e+05\"   \"2.5\"     \"1\" \n RILL_P4  RILL_P5 \n\"100000\"      \"1\" \n RILL_P6  RILL_P7 \n \"1e+15\" \"100000\" \n"
   }
  ],
  "file": "rill-tests/session/test_1.R",

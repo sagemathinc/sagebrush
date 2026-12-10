@@ -39,3 +39,7 @@ Sys.unsetenv("R_HOME"); R.home()
 #-- setenv-values-combined
 Sys.setenv(RILL_W1 = TRUE, RILL_W2 = 2.5, RILL_W3 = NA, RILL_W4 = 7L); print(Sys.getenv(paste0("RILL_W", 1:4)))
 Sys.setenv(RILL_W5 = TRUE, RILL_W6 = 3L); print(Sys.getenv(c("RILL_W5", "RILL_W6"))); Sys.setenv(RILL_W7 = FALSE); print(Sys.getenv("RILL_W7"))
+#-- setenv-values-promoted
+Sys.setenv(RILL_P1 = 100000L, RILL_P2 = 2.5, RILL_P3 = TRUE); print(Sys.getenv(c("RILL_P1", "RILL_P2", "RILL_P3")))
+Sys.setenv(RILL_P4 = 100000L, RILL_P5 = TRUE); print(Sys.getenv(c("RILL_P4", "RILL_P5")))
+Sys.setenv(RILL_P6 = 1e15, RILL_P7 = 100000L, RILL_P8 = "x"); print(Sys.getenv(c("RILL_P6", "RILL_P7")))

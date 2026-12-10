@@ -108,15 +108,16 @@ _RANK = ("logical", "integer", "double", "character")
 
 
 def _env_string(v, top):
-    """The string a value is stored as, as R 4.5.3 stores it, written as type top: NA of any type is "NA"; a logical is
-    "TRUE"/"FALSE" among logicals and characters, "1"/"0" among numbers; a number as as.character() writes it."""
+    """The string a value is stored as, as R 4.5.3 stores it: the values are combined into one vector of type top first,
+    then written as character. NA of any type is "NA"; a logical among numbers is 1 or 0 ("1"), an integer among
+    doubles a double (100000L beside 2.5 is "1e+05"); among strings each is written from its own type."""
     x = v.data[0]
     if x is None:
         return "NA"
     if v.type == "character":
         return x
-    if v.type == "logical" and top in ("integer", "double"):
-        return "1" if x else "0"
+    if top != "character" and v.type != top:
+        v = RVector(top, coerce(v, top))
     return coerce(v, "character")[0]
 
 
