@@ -356,10 +356,13 @@ def _literal(text):
     return tuple(items)
 
 
-def _np_scalar(v):
-    """Whether v is a NumPy scalar (of numpy.generic, or a subclass): Sagebrush's NumPy integer and bool scalars
-    subclass int, which NumPy's don't"""
-    return any(c.__module__ == "numpy" for c in type(v).__mro__)
+def _np_scalar(v, kind="generic"):
+    """Whether v is a NumPy scalar (an instance of numpy.generic, or of numpy's `kind` class): Sagebrush's NumPy
+    integer and bool scalars subclass int, which NumPy's don't.  (By the class itself, not its module's name: an int
+    subclass that says its module is numpy is still an int; numpy not imported, nothing is one of its scalars.)"""
+    import sys
+    np = sys.modules.get("numpy")
+    return np is not None and isinstance(v, getattr(np, kind))
 
 
 def _v_legend_loc(key, v):
@@ -378,7 +381,7 @@ def _v_legend_loc(key, v):
     if isinstance(v, int) and not _np_scalar(v) and 0 <= v <= 10:
         return v
     if isinstance(v, tuple) and len(v) == 2 and all(
-            isinstance(e, Real) and not (_np_scalar(e) and type(e).__name__ == "bool") for e in v):
+            isinstance(e, Real) and not _np_scalar(e, "bool_") for e in v):
         return v
     raise ValueError("Key %s: %s is not a valid legend location." % (key, v))
 

@@ -284,6 +284,17 @@ for v in [np.int64(1), np.bool_(True), np.uint8(2)]:
         ax.legend(loc=v); print("legend", repr(v), "placed")
     except ValueError as e:
         print("legend", repr(v), "ValueError", e)
+# (a Python int subclass is a code, whatever module it names; an IntEnum too (Codex round 1 on #9755))
+from enum import IntEnum
+class Code(int):
+    pass
+Code.__module__ = "numpy"
+class Loc(IntEnum):
+    UPPER_LEFT = 2
+for v in [Code(1), Loc.UPPER_LEFT]:
+    matplotlib.rcdefaults(); matplotlib.rcParams["legend.loc"] = v
+    plt.close("all"); fig, ax = plt.subplots(); ax.plot([0, 1], label="a")
+    print(type(matplotlib.rcParams["legend.loc"]).__name__, int(matplotlib.rcParams["legend.loc"]), "legend", ax.legend(loc=v) is not None)
 matplotlib.rcdefaults()
 `);
   assert.equal(out, `np.int64(1) ValueError Key legend.loc: 1 is not a valid legend location. 'best'
@@ -302,5 +313,7 @@ True -> True
 legend np.int64(1) ValueError loc must be string, coordinate tuple, or an integer 0-10, not np.int64(1)
 legend np.True_ ValueError loc must be string, coordinate tuple, or an integer 0-10, not np.True_
 legend np.uint8(2) ValueError loc must be string, coordinate tuple, or an integer 0-10, not np.uint8(2)
+Code 1 legend True
+Loc 2 legend True
 `);
 });
