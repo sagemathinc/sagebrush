@@ -273,7 +273,7 @@ class _Parser:
         pos = 0
         # (a number as parse_number reads it, scientific too: 1e-3 is 1/1000,
         # never 1*e - 3; "2e" alone, or 2e followed by a name, is 2*e)
-        tok = re.compile(r"\s*(?:((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+(?![A-Za-z_0-9.]))?)|([A-Za-z_][A-Za-z_0-9]*)|(\*\*|[-+*/^(),]))")
+        tok = re.compile(r"\s*(?:((?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+(?![A-Za-z_0-9.]))?)|([A-Za-z_][A-Za-z_0-9]*)|(\*\*|[-+*/^(),]))", re.ASCII)
         while pos < len(s):
             if s[pos:].strip() == "":
                 break
@@ -284,7 +284,7 @@ class _Parser:
             num, name, op = m.groups()
             # (2e3x: 2000x or 2*e3x? refused rather than read either way, decided at the number token itself:
             # a.2e3x too; a name holding such letters and digits, a1e1a, is a name token, B1320)
-            if num and not re.search(r"[eE]", num) and re.match(r"[eE][+-]?\d+[A-Za-z_.]", s[m.end():m.end() + 64]):
+            if num and not re.search(r"[eE]", num) and re.match(r"[eE][+-]?[0-9]+[^0-9+\-*/^(),\s]", s[m.end():], re.ASCII):
                 raise ValueError("parse_expression: a number in scientific notation followed by a name: write 2e3*x or 2*e3x")
             self.toks.append(("num", num) if num else ("name", name) if name else ("op", "^" if op == "**" else op))
             pos = m.end()
@@ -939,20 +939,20 @@ def symbolic_equal(answer, expected):
     # (a difference that simplifies to 0 is proved equal: simplify_full (which reads the assumptions in force,
     # sqrt(x^2) with x > 0), and the trigonometric expansions (sin(2x) = 2 sin(x) cos(x)), B1320)
     # (only a result of bounded size is tested: sin(1000 x) expands to 500 terms, B1320)
-    for how in ("simplify_full", "trig_expand", "simplify_trig"):
-        try:
-            r = getattr(d, how)()
-            if _size_at_most(r, _SIMPLIFIED_SIZE) and r.is_zero():
-                return _right()
-        except Exception:
-            pass
+    if _simplifies_to_zero(d, ("simplify_full",)):
+        return _right()
     vs = _sorted(set(a.variables()) | set(e.variables()), )
     try:
         assumed = bool(sage_all.assumptions())
     except Exception:
         assumed = False
+    # (the trigonometric expansions only where their size is bounded beforehand: sin of a sum of 16 names expands
+    # to 2^15 terms, so it is never built; and only after the points below found no difference, B1320)
+    trig = ("trig_expand", "simplify_trig") if _trig_bounded(d) else ()
     # (with no variables, the exact values below need no point, so assumptions can't be broken, B1320)
     if assumed and vs:
+        if _simplifies_to_zero(d, trig):
+            return _right()
         return Verdict(None, "the check could not decide whether these are equal (with assumptions in force)")
     QQ = sage_all.QQ
     for k in range(len(_POINTS)):
@@ -989,6 +989,8 @@ def symbolic_equal(answer, expected):
             continue
         if ends[1] < ends[2] or ends[3] < ends[0]:
             return _wrong("they differ at $%s$" % where if vs else "they are different numbers")
+    if _simplifies_to_zero(d, trig):
+        return _right()
     return Verdict(None, "the check could not decide whether these are equal")
 
 
@@ -1002,6 +1004,61 @@ def _sym(v, S, what):
 
 
 _SIMPLIFIED_SIZE = 200
+# (a trigonometric function's argument a trig expansion may take: at most this many terms in a sum, and integer
+# multiples at most this large; past either the expansion's size grows exponentially or linearly without use)
+_TRIG_TERMS = 4
+_TRIG_MULTIPLE = 24
+_TRIG_NAMES = ("sin", "cos", "tan", "cot", "sec", "csc", "sinh", "cosh", "tanh", "coth", "sech", "csch")
+
+
+def _simplifies_to_zero(d, hows):
+    """True when one of the simplifications `hows` takes d to 0, its result of bounded size."""
+    for how in hows:
+        try:
+            r = getattr(d, how)()
+            if _size_at_most(r, _SIMPLIFIED_SIZE) and r.is_zero():
+                return True
+        except Exception:
+            pass
+    return False
+
+
+def _trig_bounded(expr):
+    """True when every trigonometric function's argument in expr is small enough for trig_expand: a sum of at
+    most _TRIG_TERMS terms, each at most _TRIG_MULTIPLE times a term; and expr itself of bounded size."""
+    todo, seen = [expr], 0
+    while todo:
+        seen += 1
+        if seen > _SIMPLIFIED_SIZE:
+            return False
+        t = todo.pop()
+        try:
+            ops = t.operands()
+            f = t.operator()
+        except Exception:
+            continue
+        name = getattr(f, "__name__", None) or str(f)
+        if name in _TRIG_NAMES and ops:
+            g = ops[0]
+            try:
+                terms = g.operands() if "add" in str(g.operator()) else [g]
+            except Exception:
+                terms = [g]
+            if len(terms) > _TRIG_TERMS:
+                return False
+            for u in terms:
+                try:
+                    num = [w for w in (u.operands() if "mul" in str(u.operator()) else []) if w.is_numeric()]
+                except Exception:
+                    num = []
+                for w in num:
+                    try:
+                        if abs(w) > _TRIG_MULTIPLE:
+                            return False
+                    except Exception:
+                        return False
+        todo.extend(ops)
+    return True
 
 
 def _size_at_most(expr, n):

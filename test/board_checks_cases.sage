@@ -115,3 +115,9 @@ try: parse_list("[(1, 2]")
 except ValueError as e: print("ValueError:", e)
 show(close(sqrt(2) + I, sqrt(2), abs=1)); show(close(SR(1 + 2*I), complex(1, 2), abs=0))
 assume(p2w > 0); show(symbolic_equal("I", -I)); forget()
+# (B1320, the second part, final round: a trig function of a long sum is never expanded, so the points decide in time;
+# the exponent guard reads the whole digit run, and only ASCII digits are digits)
+show(symbolic_equal("sin(a+b+c+d+f+g+h+j+k+l+m+n+o+p+q+r)", 0))
+for s in ["2e" + "0"*64 + "1x", "2e12٣x"]:
+    try: parse_expression(s)
+    except ValueError as e: print("ValueError:", e)
