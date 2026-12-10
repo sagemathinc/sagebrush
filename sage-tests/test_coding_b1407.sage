@@ -47,3 +47,8 @@ t("4 wrong length in it", lambda: vector(E, [1, 1]) in C.encoder().message_space
 t("4 GF(2)^2 vector in GF(4)^2", lambda: vector(B, [1, 0]) in VectorSpace(E, 2))
 t("4 ZZ vector in GF(5)^2", lambda: vector(ZZ, [3, 7]) in VectorSpace(F, 2))
 t("4 QQ vector in GF(5)^2", lambda: vector(QQ, [1/2, 1]) in VectorSpace(F, 2))
+# TESTS review of #9918: membership by value down the coercion, as Sage's
+t("4 GF(4) vector with GF(2) entries in GF(2)^3", lambda: vector(E, [1, 0, 1]) in VectorSpace(B, 3))
+t("4 GF(4) vector with b in GF(2)^3", lambda: vector(E, [1, E.gen(), 1]) in VectorSpace(B, 3))
+t("4 GF(9) vector with GF(3) entries in GF(3)^2", lambda: vector(GF(9, 'c'), [2, 1]) in VectorSpace(GF(3), 2))
+t("4 GF(4) vector with GF(2) entries encodes", lambda: codes.GeneralizedReedSolomonCode([B(0), B(1)], 1).encoder().message_space().__contains__(vector(E, [1])))

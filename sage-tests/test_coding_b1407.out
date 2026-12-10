@@ -35,3 +35,7 @@
 4 GF(2)^2 vector in GF(4)^2 | True
 4 ZZ vector in GF(5)^2 | True
 4 QQ vector in GF(5)^2 | False
+4 GF(4) vector with GF(2) entries in GF(2)^3 | True
+4 GF(4) vector with b in GF(2)^3 | False
+4 GF(9) vector with GF(3) entries in GF(3)^2 | True
+4 GF(4) vector with GF(2) entries encodes | True
