@@ -649,6 +649,29 @@ def dim_(sess, call, args):
         return RVector("integer", d)
 
 
+def dimnames_(sess, call, args):
+    """dimnames(x): a data frame's row names (as strings) and column names; else x's "dimnames" attribute as it
+    was set (matrix(dimnames =), table()), names and NULL entries kept; NULL when it has none, as for a vector
+    with only names, a function, a call, a symbol, a formula or an environment (R 4.5.3)."""
+    from .values import Lang, RBuiltin, RClosure, REnv, Sym
+    x = args[0][1]
+    if is_df(x):
+        rn = x.attrs["row.names"].data
+        names = x.attrs["names"].data
+        # (reserved before the labels are built)
+        with mem.reserve(len(rn) + len(names), "character"):
+            return RList([RVector("character", [str(r) for r in rn]), RVector("character", list(names))])
+    if x is NULL or isinstance(x, (RVector, RList)):
+        dn = x.attrs.get("dimnames") if x is not NULL and x.attrs else None
+        if dn is None:
+            return NULL
+        # (a copy of the list: changing it changes x's dimnames no more than in R)
+        return RList(list(dn.data), dict(dn.attrs) if dn.attrs else None)
+    if isinstance(x, (RBuiltin, RClosure, Lang, Sym, REnv)):
+        return NULL
+    raise NotSupported("dimnames() of this kind of value")
+
+
 # ---------------------------------------------------------------- head and tail
 
 def _head_n(args, call):
