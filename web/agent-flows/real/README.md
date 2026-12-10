@@ -5,6 +5,7 @@ The cases in `../cases/` run every agent path with a scripted model. These scrip
 | Path | Script | What passes |
 |---|---|---|
 | MCP: Claude Code + sagebrush-mcp (PyPI) drives the site | `mcp-dev-smoke.mjs` | link → Connect → Allow → a notebook made and run → the person sees the output → the agent's answer has it; timings recorded |
+| Task mode: sagebrush-agent (the published tgz, by npx) + the Agents page | `task-dev-smoke.mjs` | link → Connect → Allow (tasks ticked) → the task typed in the message box → Task… → proposal → its diff → Ask for changes → round 2 with the change → Merge; the propose step finished; timings recorded |
 
 Each script prints one JSON line (model, origin, timings, tools, cost) after its checks, for the nightly log.
 
