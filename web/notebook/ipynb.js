@@ -44,6 +44,9 @@ export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   return { cells: doc.cells.map(cell), metadata, nbformat: 4, nbformat_minor: Math.max(5, +doc.nbformat_minor || 0) };
 }
 
+// a PEP 263 coding comment declaring UTF-8 (as "utf-8", "utf8", "UTF_8", ...)
+const UTF8_CODING = /^[ \t\f]*#.*?coding[:=][ \t]*[uU][tT][fF][-_]?8(?![\w.])/;
+
 /** A document from a file's name and text; `mode` for files that do not say (.py). */
 export function fromFile(name, text, mode = "python") {
   const base = name.replace(/\.[^.]*$/, "");
@@ -71,11 +74,13 @@ export function fromFile(name, text, mode = "python") {
   const comment = lang === "matlab" ? /^% ?/ : lang === "magma" ? /^(?:#|\/\/) ?/ : /^# ?/;
   let lines = text.split("\n");
   // a "#!" first line, and a PEP 263 coding line first or after it, are notebook metadata (jupytext's "executable"
-  // and "encoding"), not a cell, and may precede the jupytext header; toScript writes them back
+  // and "encoding"), not a cell, and may precede the jupytext header; toScript writes them back.  (Only a UTF-8
+  // coding line: the script is written in UTF-8, and any other one (which jupytext refuses) stays the cell's
+  // comment, as before; never a "# %%" marker, though "Decoding: ..." in its title reads as one.)
   const jupytext = {};
   if (lang !== "matlab" && lang !== "magma") {
     if (/^#!/.test(lines[0])) jupytext.executable = lines.shift().slice(2);
-    if (/^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+/.test(lines[0] ?? "")) jupytext.encoding = lines.shift();
+    if (UTF8_CODING.test(lines[0] ?? "") && !marker.test(lines[0])) jupytext.encoding = lines.shift();
   }
   if (lang !== "matlab" && lang !== "magma" && /^# ---\s*$/.test(lines[0])) {
     const end = lines.findIndex((l, i) => i > 0 && /^# ---\s*$/.test(l));
@@ -117,6 +122,9 @@ export function toScript(doc) {
   const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + l : cm)).join("\n");
   // (a "#!" line and a coding line fromFile read, or a notebook's jupytext metadata, first, as jupytext writes them)
   const jt = cm === "#" ? doc.metadata?.jupytext ?? {} : {};
-  const head = (typeof jt.executable === "string" ? `#!${jt.executable}\n` : "") + (typeof jt.encoding === "string" ? jt.encoding + "\n" : "");
+  // (each only if it is one line, and the encoding only a UTF-8 coding comment: a notebook's "utf-8", or a Latin-1
+  //  one, would be code, or declare the wrong encoding for the UTF-8 text written)
+  const one = (v) => typeof v === "string" && !/[\r\n]/.test(v);
+  const head = (one(jt.executable) ? `#!${jt.executable}\n` : "") + (one(jt.encoding) && UTF8_CODING.test(jt.encoding) ? jt.encoding + "\n" : "");
   return head + doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
 }

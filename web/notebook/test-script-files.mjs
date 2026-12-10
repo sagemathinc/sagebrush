@@ -68,6 +68,21 @@ check(kinds(fromFile("n.py", "# hello\n# -*- coding: utf-8 -*-\n" + body, "pytho
 check(kinds(fromFile("b.py", "#!python\n\n# -*- coding: utf-8 -*-\n" + body, "python")) === J([["code", "# -*- coding: utf-8 -*-"], ...JSON.parse(three)]), "a coding line after a blank line is the cell's");
 check(fromFile("p.R", body, "python").metadata === undefined, "no \"#!\" or coding line: no metadata");
 check(toScript({ mode: "matlab", metadata: { jupytext: { executable: "/usr/bin/env octave" } }, cells }).startsWith("%%\n1 + 1"), "MATLAB's script writes no \"#!\" line");
+// (review of #6136: only a UTF-8 coding line is metadata (the script is written in UTF-8; jupytext refuses others): a
+// Latin-1 one stays the cell's comment, downloaded on its third line, where Python ignores it; a notebook's encoding
+// that isn't a UTF-8 coding comment ("utf-8", Latin-1) or isn't one line is not written; a "# %%" marker whose title
+// says "Decoding: utf-8" is a marker, its Markdown cell Markdown)
+const lat = fromFile("l.py", "#!/usr/bin/env python3\n# coding: latin-1\nprint('caf')\n", "python");
+check(J(lat.metadata) === J({ jupytext: { executable: "/usr/bin/env python3" } }) && kinds(lat) === J([["code", "# coding: latin-1\nprint('caf')"]]), "a Latin-1 coding line is the cell's: " + kinds(lat) + " " + J(lat.metadata));
+check(toScript(lat) === "#!/usr/bin/env python3\n# %%\n# coding: latin-1\nprint('caf')\n", "...downloaded after the marker: " + J(toScript(lat)));
+check(kinds(fromFile("u.py", "# coding=UTF8\n" + body, "python")) === three && fromFile("u.py", "# coding=UTF8\n" + body, "python").metadata.jupytext.encoding === "# coding=UTF8", "\"UTF8\" is UTF-8");
+for (const encoding of ["utf-8", "# coding: latin-1", "# coding: utf-8\nx = 2", "# utf-8"]) {
+  const s = toScript({ mode: "python", metadata: { jupytext: { encoding } }, cells: [{ id: "a", code: "x = 1" }] });
+  check(s === "# %%\nx = 1\n", `a notebook's encoding ${J(encoding)} is not written: ${J(s)}`);
+}
+check(toScript({ mode: "python", metadata: { jupytext: { executable: "/usr/bin/env python\nx = 2" } }, cells: [{ id: "a", code: "x = 1" }] }) === "# %%\nx = 1\n", "an executable of two lines is not written");
+const dec = fromFile("d.py", "# %% Decoding: utf-8 [markdown]\n# Notes\n\n# %%\nx = 1\n", "python");
+check(kinds(dec) === J([["markdown", "Notes"], ["code", "x = 1"]]) && dec.metadata === undefined, "a marker titled \"Decoding: utf-8\" is a marker: " + kinds(dec));
 check(J(scriptFile("r")) === J({ ext: ".R", type: "text/plain" }), `an R notebook downloads as .R, text/plain: ${J(scriptFile("r"))}`);
 check(J(scriptFile("python")) === J({ ext: ".py", type: "text/x-python" }) && J(scriptFile("sage")) === J({ ext: ".sage", type: "text/x-python" }) && J(scriptFile("matlab")) === J({ ext: ".m", type: "text/plain" }), "the other modes' files as before");
 
