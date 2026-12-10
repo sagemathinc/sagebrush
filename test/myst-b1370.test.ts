@@ -135,3 +135,54 @@ test("B1370 review: list items at the chapter bound stay within the time of quot
     assert.ok(Date.now() - t < 20000, `${Date.now() - t} ms`);
   }
 });
+
+// ---------------------------------------------------------------- round 1 of the review, against Jupyter Book 1.0.4
+
+test("B1370 r1 #2: a.ipynb named as itself is its own chapter even when a.md, its stem's, is listed before it", async () => {
+  const book = await bookOf(cap({ "_toc.yml": "format: jb-book\nroot: intro\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: a.md\n  - file: a.ipynb\n", "intro.md": "# I\n", "a.md": MYST_FM + "# A\n" }, "a.ipynb"));
+  assert.equal(book.own, 2);
+  assert.deepEqual(book.chapters.slice(1).map((c) => [c.entry, c.number, c.present]), [["a.md", 1, true], ["a.ipynb", 2, true]]);
+  // (without the exact entry, the copy of a.md is a.md's chapter, as before)
+  assert.equal((await bookOf(cap({ "_toc.yml": "format: jb-book\nroot: intro\nchapters:\n- file: a\n", "intro.md": "# I\n", "a.md": MYST_FM + "# A\n" }, "a.ipynb"))).own, 1);
+});
+
+test("B1370 r1 #4: a marker alone, then a blank line, is an empty item: the indented sample after it is code", () => {
+  for (const ind of ["    ", "\t"]) {
+    const { idx, html } = one(`-\n\n${lemma("x", ind)}\n${lemma("l")}\n{prf:ref}\`l\`\n`, 48);
+    assert.equal(idx.labels.has("x"), false, JSON.stringify(ind));
+    assert.deepEqual([boxes(html), refs(html)], [["Lemma 48.1"], ["Lemma 48.1"]], JSON.stringify(ind));
+    assert.match(html, new RegExp(`data-myst-anchor="${idx.labels.get("l")!.anchor}"`));
+  }
+});
+
+test("B1370 r1 #5: '2.' inside a paragraph is its text, not a list: no target there", () => {
+  const { idx, html } = one("Paragraph\n2. (fake)=\n   continuation\n\n(real)=\n## Real\n\n{ref}`Read <fake>` {ref}`real`\n");
+  assert.equal(idx.labels.has("fake"), false);
+  assert.deepEqual(refs(html), ["Read", "Real"]);
+  assert.match(html, /<span class="myst-ref-other">Read<\/span> <a href="#" class="myst-ref" data-myst-ref="real">Real<\/a>/);
+});
+
+test("B1370 r1 #6: a processing instruction right after a paragraph is the paragraph's, as the renderer draws it: links still reach their boxes", () => {
+  const { idx, html } = one(`Paragraph\n<?literal\n${lemma("x")}?>\n\n${lemma("l")}\n{prf:ref}\`l\`\n`, 25);
+  assert.deepEqual(boxes(html), ["Lemma 25.1", "Lemma 25.2"]);
+  assert.deepEqual(refs(html), ["Lemma 25.2"]);
+  assert.match(html, new RegExp(`aria-label="Lemma 25.2" data-myst-anchor="${idx.labels.get("l")!.anchor}"`));
+});
+
+test("B1370 r1 #8: a run of targets all name the heading after them", () => {
+  assert.deepEqual(refs(one("(first)=\n(second)=\n## Heading\n\n{ref}`first` {ref}`second`\n").html), ["Heading", "Heading"]);
+  // (and the table after them, each numbered as it)
+  const { idx } = one("(t1)=\n(t2)=\n```{table} Cap U\n| a |\n|---|\n| 1 |\n```\n");
+  assert.deepEqual(["t1", "t2"].map((l) => idx.labels.get(l)?.display), ["Cap U", "Cap U"]);
+});
+
+test("B1370 r1 #9, #10: setext titles as written, continued by what doesn't interrupt a paragraph; a pipe table isn't one", () => {
+  for (const [title, want] of [["(Overview)", "(Overview)"], ["#1 Topic", "#1 Topic"], ["Topics #", "Topics #"], ["Title\n2. Next steps", "Title 2. Next steps"], ["Title\n    indented", "Title indented"]])
+    assert.deepEqual(refs(one(`(sec)=\n${title}\n---\n\n{ref}\`sec\`\n`).html), [want], title);
+  assert.match(one("(sec)=\nA | B\n--- | ---\n---\n\n{ref}`sec`\n").html, /<span class="myst-ref-other">sec<\/span>/);
+});
+
+test("B1370 r1 #11: a target above {TaBle} or {Figure} takes its caption, in any case", () => {
+  assert.deepEqual(refs(one("(tab)=\n```{TaBle} Cap T\n| a |\n|---|\n| 1 |\n```\n\n{ref}`tab`\n").html), ["Cap T"]);
+  assert.deepEqual(refs(one("(pic)=\n```{Figure} x.png\nCap F.\n```\n\n{ref}`pic`\n").html), ["Cap F."]);
+});

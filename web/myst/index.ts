@@ -226,20 +226,25 @@ function tabs(line: string): string {
   return out + line.slice(m.length);
 }
 
-// a setext heading at the start of `text`: its lines of text (a paragraph's, none starting another block) up to an
-// underline of = or -, as one line; null if the paragraph isn't one (so [, text] as an ATX match is)
-function setext(text: string): [string, string] | null {
+// a setext heading at the start of `text`: its title (its lines of text, one paragraph's, up to an underline of = or -,
+// read as text, a # kept as written), or null if the paragraph isn't one
+function setext(text: string): string | null {
   // (line by line, to the paragraph's end only: a target before every line of a long text stays linear)
   const lines: string[] = [];
   for (let pos = 0; pos < text.length;) {
     const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
-    if (lines.length && /^ {0,3}(?:=+|-+)[ \t]*$/.test(line)) return [line, lines.join(" ")];
-    if (!line.trim() || /^(?: {4}|\t| {0,3}(?:[>#<(]|`{3}|~{3}|:{3}|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$))/.test(line)) return null;
+    if (lines.length && /^ {0,3}(?:=+|-+)[ \t]*$/.test(line)) return inlineText(lines.join(" "));
+    // (its first line starts no other block; a later one ends it only by starting a block that may interrupt a
+    // paragraph (an indented line, "2. x", an empty item continue it); a table's delimiter row makes it a table)
+    if (!line.trim() || (lines.length ? INTERRUPTS.test(line) || HTML_BLOCK.test(line) : STARTS.test(line)) || (/\|/.test(line) && /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$|^[ \t]*\|[ \t]*:?-+:?[ \t]*\|?[ \t]*$/.test(line))) return null;
     lines.push(line.trim());
     pos = nl < 0 ? text.length : nl + 1;
   }
   return null;
 }
+// what a paragraph's first line can't start with, and what ends one
+const STARTS = /^(?: {4}|\t| {0,3}(?:#{1,6}(?:[ \t]|$)|>|<[A-Za-z/!?]|`{3}|~{3}|:{3}|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$|\([^()\s]+\)=[ \t]*$))/;
+const INTERRUPTS = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3}|~{3}|:{3}|[-*+][ \t]+\S|1[.)][ \t]+\S|(?:[*_][ \t]*){3,}$|\([^()\s]+\)=[ \t]*$|<(?:script|pre|style|textarea)(?:\s|>|$)|<!--)/i;
 
 /** The index of a notebook's Markdown cells, in order: labels (a Map: no inherited names), each
  * directive's number and anchor, each (label)= target's anchor.  `start`: each kind's count before this notebook
@@ -257,15 +262,18 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
   };
   const bump = (kind: string) => { const c = (counts.get(kind) ?? 0) + 1; counts.set(kind, c); return num(chapter, c); };
   // (a (label)= target right above a table or figure: that object's label, numbered, once it is read)
-  let pending: { lab: string; o: Occurrence } | null = null;
+  let pending: { lab: string; o: Occurrence }[] = [];
   const scan = (text: string, cell: string, depth: number, quote = 0) => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
-    let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true;
+    let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true, para = false;
     // (where the last thing that may be indexed starts: past it, a list item is read as lines)
     const last = Math.max(text.lastIndexOf("```"), text.lastIndexOf("~~~"), text.lastIndexOf(":::"), text.lastIndexOf(")="));
     while (pos < text.length) {
       const nl = text.indexOf("\n", pos), line = text.slice(pos, nl < 0 ? text.length : nl);
       const next = nl < 0 ? text.length : nl + 1;
+      // (whether the line before was a paragraph's, which only some blocks may interrupt)
+      const afterPara = para;
+      para = false;
       if (fence) {
         if (new RegExp(`^ {0,3}\\${fence[0]}{${fence[1]},}[ \\t]*$`).test(line)) fence = null;
         pos = next;
@@ -278,7 +286,8 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         blank = !line.trim();
         continue;
       }
-      const other = HTML_OTHER.find(([open]) => open.test(line));
+      // (as the renderer has them: none interrupts a paragraph)
+      const other = afterPara ? undefined : HTML_OTHER.find(([open]) => open.test(line));
       if (other) {
         // (its closer may be on its first line, past the opener)
         if (!other[1].test(line.replace(other[0], ""))) html = other[1];
@@ -306,7 +315,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
           const name = d.opts.get("name");
           const lab = d.opts.get("label") ?? (name === undefined ? undefined : fold(name));
           const before = pending;
-          pending = null;
+          pending = [];
           const nonumber = d.opts.has("nonumber");
           if (has(PRF, d.name)) {
             if (!nonumber) o.number = bump(d.name);
@@ -320,7 +329,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
             const caption = inlineText(d.name === "table" ? d.arg : d.body.trim().split(/\n[ \t]*\n/)[0] ?? "");
             if (caption) o.number = bump(d.name);
             label(lab, d.name, caption || lab || "", cell, o);
-            if (before) label(before.lab, d.name, caption || before.lab, cell, before.o, o.number);
+            for (const b of before) label(b.lab, d.name, caption || b.lab, cell, b.o, o.number);
           } else if (has(ADMON, d.name)) label(lab, "admonition", d.name === "admonition" ? d.arg || "Note" : ADMON[d.name][1], cell, o);
           if (d.name !== "math") scan(d.body, cell, depth + 1);
         }
@@ -346,11 +355,11 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         continue;
       }
       // (a list item: its content, the item's indent taken off, scanned as the renderer lexes it, so a directive or a
-      // target in it counts; past MAX_QUOTES levels of lists and quotes, read as lines)
-      // (a list item: its content, the item's indent taken off, scanned as the renderer lexes it, so a directive or a
       // target in it counts; only while something after this line may be indexed (a fence, a ")="), and past
       // MAX_QUOTES levels of lists and quotes read as lines)
-      const li = pos <= last && quote < MAX_QUOTES && /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(line) && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line) ? /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)/.exec(tabs(line)) : null;
+      let li = pos <= last && quote < MAX_QUOTES && /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(line) && !/^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/.test(line) ? /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)/.exec(tabs(line)) : null;
+      // (after a paragraph, only a non-empty bullet or "1." starts a list (CommonMark): "2. x" there is its text)
+      if (li && afterPara && (!/^(?:[-*+]|1[.)])$/.test(li[2]) || !tabs(line).slice(li[0].length).trim())) li = null;
       if (li) {
         const xl = tabs(line), gap = li[3].length;
         // (its content's column: after the marker and its spaces, or one past the marker when they are 5 or more, an
@@ -358,9 +367,12 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         const w = li[1].length + li[2].length + (gap >= 1 && gap <= 4 && xl.length > li[0].length ? gap : 1);
         // (its lines: indented to its content, blank, or a lazy continuation of its paragraph (a line not starting
         // another block, right after text); its end found first, its content built only if it may hold something)
-        let end = next, last2 = next, prevBlank = !xl.slice(li[0].length).trim(), inFence = false;
+        const empty = !xl.slice(li[0].length).trim();
+        let end = next, last2 = next, prevBlank = empty, inFence = false;
         while (end < text.length) {
           const nl2 = text.indexOf("\n", end), l2 = text.slice(end, nl2 < 0 ? text.length : nl2);
+          // (an item opened by its marker alone, then a blank line, is empty: what follows isn't its content)
+          if (empty && end === next && !l2.trim()) break;
           if (!l2.trim()) prevBlank = true;
           else {
             if (indent(l2, w) >= w) { if (/^[ \t]*(?:`{3,}|~{3,}|:{3,})/.test(l2)) inFence = !inFence; }
@@ -392,15 +404,18 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         ts.push(o);
         // (what it names: the heading after it, a table or figure right after it (labelled when it is read), else the
         // label)
-        const rest = text.slice(next).replace(/^\s*\n/, "");
-        const h = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest) ?? setext(rest);
-        const obj = !h && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/.test(rest) ? matchDirective(rest) : null;
+        // (past blank lines and other targets right after it, as Sphinx gives each of a run of targets what follows)
+        const rest = text.slice(next).replace(/^(?:[ \t]*\n| {0,3}\([^()\s]+\)=[ \t]*\n){0,64}/, "");
+        const atx = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest), title = atx ? headingText(atx[1]) : setext(rest);
+        const obj = title === null && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/i.test(rest) ? matchDirective(rest) : null;
         // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)
-        if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) pending = { lab: fold(t[1]), o };
+        if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) pending.push({ lab: fold(t[1]), o });
         // (one naming no heading is a bare label: a {ref} to it without a title is its text, no link, as Sphinx has it
         // ("a title or caption not found"))
-        else label(fold(t[1]), h ? "target" : "label", h ? headingText(h[1]) : t[1], cell, o);
+        else label(fold(t[1]), title !== null ? "target" : "label", title ?? t[1], cell, o);
       }
+      // (a paragraph's line: not a target, a heading or a setext underline)
+      para = !!line.trim() && !t && !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)/.test(line);
       pos = next;
     }
   };
@@ -409,7 +424,7 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
     idx.directives.set(c.id, []);
     idx.targets.set(c.id, []);
     scan(c.text, c.id, 0);
-    pending = null;
+    pending = [];
   }
   return idx;
 }
@@ -665,7 +680,8 @@ export function attach(nb: Notebook) {
     const c = cap, b = book;
     if (!c || !b) return;
     const own = b.own >= 0 ? b.chapters[b.own] : null, from = cellOf(a);
-    const back = own && from ? { name: own.entry, cell: from.id, number: own.number } : undefined;
+    // (back to this chapter only if the book can open it again: a chapter of another kind, a notebook it names, can't)
+    const back = own?.file && from ? { name: own.entry, cell: from.id, number: own.number } : undefined;
     void follow(a, () => c.open(ch.entry, { label, number: ch.number, title: ch.title, back }));
   };
   // a book for the document open now: the last one's build stopped, its lines gone; this one's built, then drawn
