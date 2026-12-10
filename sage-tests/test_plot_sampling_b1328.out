@@ -1,0 +1,30 @@
+adaptive_recursion=1.50000000000000 | [0.0, 0.25, 0.5, 0.75, 1.0]
+adaptive_recursion='1' | [0.0, 0.25, 0.5, 0.75, 1.0]
+adaptive_recursion=1.90000000000000 | [0.0, 0.25, 0.5, 0.75, 1.0]
+adaptive_recursion=2.00000000000000 | [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
+adaptive_recursion=3/2 | [0.0, 0.25, 0.5, 0.75, 1.0]
+adaptive_recursion=-1 | [0.0, 0.5, 1.0]
+adaptive_recursion=0.500000000000000 | [0.0, 0.5, 1.0]
+adaptive_recursion='x' | ERR ValueError
+adaptive_recursion=None | ERR TypeError
+adaptive_tolerance='0' | [0.0, 0.25, 0.5, 0.75, 1.0]
+adaptive_tolerance='0.5' | [0.0, 0.5, 1.0]
+adaptive_tolerance=0 | [0.0, 0.25, 0.5, 0.75, 1.0]
+adaptive_tolerance=1/2 | [0.0, 0.5, 1.0]
+adaptive_tolerance='x' | ERR ValueError
+adaptive_tolerance=None | ERR TypeError
+plot_points='3' | ERR TypeError
+plot_points=3.50000000000000 | [0.0, 0.25, 0.5, 0.75, 1.0]
+plot_points=3.00000000000000 | [0.0, 0.25, 0.5, 0.75, 1.0]
+plot_points=7/2 | [0.0, 0.25, 0.5, 0.75, 1.0]
+plot_points=2.90000000000000 | [0.0, 0.5, 1.0]
+plot_points=1 | [0.0, 0.5, 1.0]
+plot_points=0 | [0.0, 0.5, 1.0]
+plot_points=-3 | [0.0, 0.5, 1.0]
+plot_points=None | ERR TypeError
+plot_points='x' | ERR TypeError
+big | [-1e+25, -7.500000000000001e+24, -5.000000000000002e+24, -2.5000000000000013e+24, -1073741824.0, 2.499999999999999e+24, 4.999999999999999e+24, 7.499999999999999e+24, 1e+25]
+01 9 | [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0]
+0.1 to 0.7 7 | [0.1, 0.2, 0.3, 0.39999999999999997, 0.49999999999999994, 0.6, 0.7]
+-3 to 7 11 | [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]
+param big | [-1e+25, -5e+24, 0.0, 5e+24, 1e+25]
