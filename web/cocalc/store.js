@@ -462,6 +462,9 @@ export class CocalcProjectStore {
   markEdited() { this.editGen++; if (this.state === "clean") this.setState("dirty"); }
   runStarted() { this.running++; }
   runEnded() { this.running = Math.max(0, this.running - 1); }
+  /** This file isn't writable here: why, or null.  The page shows the notebook read-only while it is set, so nothing is
+   *  offered as an edit only to be refused as a save (#6276); its cells still run. */
+  get viewOnly() { return this.session?.caps?.write === false ? "read-only here" : null; }
   /** Whether anything here isn't in the project's file. */
   hasUnsaved() { return this.editGen > this.savedGen || this.running > 0 || this.pending !== null || this.inflight !== null || this.refusedDoc != null; }
   /** The edits chosen to be discarded (sign-out and discard): none counts as unsaved any more. */

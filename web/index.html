@@ -5761,7 +5761,8 @@ function showWriter(store, id) {
   // (TimeTravel's own changes too: Revert and Clear history)
   $("#ttclear").disabled = !c.history;
   if (!c.history) $("#ttrevert").disabled = true;
-  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);
+  // (a store that can't write here, the CoCalc entry's in M1 (its viewOnly): read-only too, its cells still run, #6276)
+  nb.setReadOnly(c.readOnly || !!store?.viewOnly || !!ws?.quarantined || docSyncNeedsReload);
   // (the page's own controls too: the name (and with it the workspace file's), the language, reproducibility)
   nbName.readOnly = !c.name;
   modeEl.disabled = !c.mode;

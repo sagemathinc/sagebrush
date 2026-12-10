@@ -95,10 +95,11 @@ try {
   ok((await ev("location.hash")) === "" && /Files in CoCalc project Entry test · signed in as Tester\./.test(await ev("document.querySelector('.sb-trust-bar')?.textContent ?? ''")), "the landing fragment gone, the trust bar naming the project");
 
   at = "running Python";
+  const readOnlyAtRun = await ev("sagebrush.notebook.cells()[0].ta.readOnly");
   await ev(`(async () => { const nb = sagebrush.notebook; await nb.run(nb.cells()[0]); return true; })()`);
   await until(`/42|Error|Traceback/.test(sagebrush.notebook.cells()[0].out.textContent)`, 240000,
     `({ ...${kernelState}, input: sagebrush.notebook.cells()[0].input?.value ?? null, output: sagebrush.notebook.cells()[0].out.textContent })`);
-  ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42", "Python runs under the entry's headers");
+  ok((await ev("sagebrush.notebook.cells()[0].out.textContent")).trim() === "42" && readOnlyAtRun === true, `Python runs under the entry's headers, in the notebook read-only here (#6276: ${readOnlyAtRun})`);
 
   at = "the service worker's copy";
   await until("navigator.serviceWorker.controller !== null || (location.reload(), false)", 60000).catch(() => {});
@@ -112,6 +113,19 @@ try {
   const sw = await ev(`(async () => { try { const r = await fetch("./"); return { via: !!navigator.serviceWorker.controller, status: r.status, xfo: r.headers.get("x-frame-options"), csp: r.headers.get("content-security-policy"), meta: (await r.text()).includes('name="sagebrush-entry"') }; } catch (e) { return { error: String(e) }; } })()`);
   ok(sw.via && sw.status === 200 && sw.meta && sw.xfo === "DENY" && /frame-ancestors 'none'/.test(sw.csp ?? ""), `with the server gone, the service worker serves the entry's page with the entry's headers (${JSON.stringify({ ...sw, csp: undefined })})`);
 
+  at = "the notebook read-only while the entry can't write";
+  // (#6276: milestone M1's store can't write (entry-boot.js ENTRY_WRITES), so the notebook opens read-only (as it did
+  // before the reload above, where its cell ran): text typed into a cell isn't taken, so no edit is offered and then
+  // refused as a save)
+  const typed = await ev(`(() => {
+    const nb = sagebrush.notebook, ta = nb.cells()[0].ta, refusedBefore = nb.store?.refusedDoc != null; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+    const inserted = document.execCommand("insertText", false, " # typed");
+    return { refusedBefore, viewOnly: nb.store?.viewOnly ?? null, readOnly: ta.readOnly, cls: document.querySelector("#cells").classList.contains("readonly"), inserted, code: ta.value, model: nb.snapshot().cells[0].code };
+  })()`);
+  await sleep(1000);
+  const refusedAfterTyping = await ev("sagebrush.notebook.store?.refusedDoc != null");
+  ok(typed.viewOnly === "read-only here" && typed.readOnly && typed.cls && !typed.inserted && typed.code === "print(6 * 7)" && typed.model === "print(6 * 7)" && !typed.refusedBefore && !refusedAfterTyping, `the notebook opens read-only: typing changes nothing and no save is refused (${JSON.stringify({ ...typed, refusedAfterTyping })})`);
+
   at = "signing out with an edit that can't be saved";
   // (a real click on a trust bar button, found by its text and scrolled into view, so the browser may ask before the
   // page is left)
@@ -121,6 +135,9 @@ try {
     for (const type of ["mousePressed", "mouseReleased"]) await send("Input.dispatchMouseEvent", { type, x: at2.x, y: at2.y, button: "left", clickCount: 1 });
   };
   const barStatus = "document.querySelector('.sb-trust-status')?.textContent ?? ''";
+  // (an edit that reached the notebook all the same, as the store's own guard behind the read-only editor: the editor
+  // unlocked here, so the store, which still can't write, refuses its save)
+  await ev("(sagebrush.notebook.setReadOnly(false), true)");
   // (the editor as sign-out flushes it: locked from the click, so nothing typed meanwhile can be lost)
   await ev(`(() => { const nb = sagebrush.notebook, saved = nb.saved; nb.saved = () => { globalThis.__lockedAtFlush = nb.cells()[0].ta.readOnly; return saved(); }; return true; })()`);
   // (an edit typed into the cell, as the browser's own text insertion does it (its input event and all), and Sign out
