@@ -88,6 +88,9 @@ export function emitJs(fn: Fn, contract: Contract): Compiled {
   // (a tuple holds its elements' values without their tags: a tuple type with a union in it is refused)
   const unionInTuple = (t: Ty, inTuple: boolean): boolean =>
     t.k === "tuple" ? t.els.some((e) => unionInTuple(e, true)) : t.k === "union" && inTuple;
+  // (the function's own parameters and return type included: they are not in any block)
+  for (const v of fn.params) if (v.ty && unionInTuple(v.ty, false)) refuse("a tuple holding a union (phase C)");
+  if (fn.ret && unionInTuple(fn.ret, false)) refuse("a tuple holding a union (phase C)");
   for (const b of order) for (const v of [...b.params, ...b.insts]) if (v.ty && unionInTuple(v.ty, false)) refuse("a tuple holding a union (phase C)");
   // (the arrays this call made: stores into them need no log)
   const fresh = new Set<number>();
