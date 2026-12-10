@@ -75,6 +75,11 @@ print("display", rgb._repr_png_()[:8], Image.open("data/p_dup.png")._repr_png_()
 # a PNG of more pixels than Sagebrush's decoder reads (2**24; none on a side, as Pillow: #4501)
 from _imgs import png, chunk
 refuse("open 4097 x 4097", lambda: Image.open(io.BytesIO(png(4097, 4097, 8, 0, b""))))
+# and not refused: long narrow images (Pillow 12.3.0: (16385, 1) 5 and RGBA (8388609, 1) (17, 34, 51, 255))
+im = Image.open(io.BytesIO(png(16385, 1, 8, 0, b"\0" + b"\5" * 16385)))
+print("open 16385 x 1", im.size, im.getpixel((16384, 0)))
+im = Image.open(io.BytesIO(png(8388609, 1, 16, 6, b"\0" + bytes([0x11, 0x44, 0x22, 0x55, 0x33, 0x66, 0xff, 0x77]) * 8388609)))
+print("open 8388609 x 1 RGBA 16", im.mode, im.size, im.getpixel((8388608, 0)))
 # a P image whose palette repeats a color: alpha that differs between the repeats, equality of other images
 b = png(2, 1, 8, 3, b"\0\0\1", plte=b"\1\2\3\1\2\3", extra=chunk(b"tRNS", b"\x09\x09"))
 dd = Image.open(io.BytesIO(b))

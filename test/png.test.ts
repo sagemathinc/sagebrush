@@ -155,11 +155,19 @@ import matplotlib.pyplot as plt
 for f in [${file("long.png", png(16385, 1, deflateSync(rows(16385, 1))))}, ${file("narrow.png", png(1, 16385, deflateSync(rows(1, 16385))))}, ${file("most.png", png(2 ** 24, 1, deflateSync(rows(2 ** 24, 1))))}]:
     a = plt.imread(f)
     print(a.shape, a.dtype, (a * 255).round().astype(int)[-1, -1].tolist(), bool(((a * 255).round() == [1, 2, 3]).all()))
+# a 16-bit RGBA row of 8388609 pixels: more than the decoder's 64 MB budget for its chunks (matplotlib: (1, 8388609, 4))
+import io, struct, zlib
+def chunk(c, d): return struct.pack(">I", len(d)) + c + d + struct.pack(">I", zlib.crc32(c + d) & 0xFFFFFFFF)
+raw = b"\\0" + bytes([0x11, 0x44, 0x22, 0x55, 0x33, 0x66, 0xff, 0x77]) * 8388609
+b = b"\\x89PNG\\r\\n\\x1a\\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8388609, 1, 16, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+a = plt.imread(io.BytesIO(b))
+print(a.shape, a.dtype, (a[0, -1] * 255).round().astype(int).tolist())
 `);
   assert.equal(out, [
     "(1, 16385, 3) float32 [1, 2, 3] True",
     "(16385, 1, 3) float32 [1, 2, 3] True",
     "(1, 16777216, 3) float32 [1, 2, 3] True",
+    "(1, 8388609, 4) float32 [17, 34, 51, 255]",
     "",
   ].join("\n"));
 });

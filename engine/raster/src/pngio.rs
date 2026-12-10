@@ -96,6 +96,10 @@ fn channels(c: ColorType) -> usize {
     }
 }
 
+fn too_large(width: u32, height: u32, max_pixels: u64) -> Fail {
+    Fail::Input(format!("a PNG image of {} x {} pixels: Sagebrush reads at most {} in all", width, height, max_pixels))
+}
+
 /// Decodes `bytes`, refusing an image of more than `max_pixels` pixels before
 /// its pixels are allocated.  As Pillow, there is no limit on a side: a long
 /// narrow image (16385 x 1) is read.
@@ -106,7 +110,19 @@ pub fn decode(bytes: &[u8], max_pixels: u64) -> Result<Image, Fail> {
     check_chunks(bytes, max_pixels)?;
     // The decoder's own buffers (chunks it keeps, such as text) are bounded
     // too; the image itself is allocated below, once its size is checked.
-    let mut dec = Decoder::new_with_limits(Cursor::new(bytes), Limits { bytes: 64 << 20 });
+    // The decoder also counts its output row against that budget, so the row
+    // of an image within max_pixels is given on top of it (at most 8 bytes a
+    // pixel, 16-bit RGBA): otherwise the budget would limit the width (#4501).
+    // An image over max_pixels is refused here, by its header (whose checksum
+    // check_chunks checked), before the decoder could refuse its row.
+    let row = match (bytes.len() >= 8 + 8 + 13 && &bytes[12..16] == b"IHDR").then(|| {
+        (u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]), u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]))
+    }) {
+        Some((w, h)) if w as u64 * h as u64 > max_pixels => return Err(too_large(w, h, max_pixels)),
+        Some((w, _)) => w as usize * 8 + 1,
+        None => 0,
+    };
+    let mut dec = Decoder::new_with_limits(Cursor::new(bytes), Limits { bytes: (64 << 20) + row });
     dec.set_transformations(Transformations::IDENTITY);
     let mut reader = dec.read_info().map_err(|e| {
         let e = e.to_string();
@@ -123,7 +139,7 @@ pub fn decode(bytes: &[u8], max_pixels: u64) -> Result<Image, Fail> {
     let info = reader.info();
     let (width, height) = (info.width, info.height);
     if width == 0 || height == 0 || width as u64 * height as u64 > max_pixels {
-        return Err(Fail::Input(format!("a PNG image of {} x {} pixels: Sagebrush reads at most {} in all", width, height, max_pixels)));
+        return Err(too_large(width, height, max_pixels));
     }
     let color = info.color_type;
     let depth = info.bit_depth as u8;
@@ -391,6 +407,12 @@ mod tests {
     /// filtered with None (interlaced: Adam7's passes, each row filtered), the
     /// image data in zlib's stored blocks.
     fn gray(w: u32, h: u32, v: u8, interlaced: bool) -> Vec<u8> {
+        image(w, h, 8, 0, &[v], interlaced)
+    }
+
+    /// The same for a `w` x `h` image of color type `ctype` and bit depth
+    /// `depth` (8 or 16), every pixel the bytes `px`.
+    fn image(w: u32, h: u32, depth: u8, ctype: u8, px: &[u8], interlaced: bool) -> Vec<u8> {
         let chunk = |kind: &[u8], data: &[u8]| {
             let mut c = (data.len() as u32).to_be_bytes().to_vec();
             c.extend_from_slice(kind);
@@ -408,9 +430,9 @@ mod tests {
                 continue;
             }
             let (cols, rows) = ((w - x0).div_ceil(dx), (h - y0).div_ceil(dy));
+            let row: Vec<u8> = std::iter::once(0).chain(px.iter().copied().cycle().take(cols as usize * px.len())).collect();
             for _ in 0..rows {
-                raw.push(0);
-                raw.extend(std::iter::repeat_n(v, cols as usize));
+                raw.extend_from_slice(&row);
             }
         }
         let mut z = vec![0x78, 0x01];
@@ -429,7 +451,7 @@ mod tests {
         z.extend_from_slice(&((b << 16) | a).to_be_bytes());
         let mut ihdr = w.to_be_bytes().to_vec();
         ihdr.extend_from_slice(&h.to_be_bytes());
-        ihdr.extend_from_slice(&[8, 0, 0, 0, interlaced as u8]);
+        ihdr.extend_from_slice(&[depth, ctype, 0, 0, interlaced as u8]);
         let mut f = b"\x89PNG\r\n\x1a\n".to_vec();
         f.extend(chunk(b"IHDR", &ihdr));
         f.extend(chunk(b"IDAT", &z));
@@ -450,6 +472,29 @@ mod tests {
                 assert_eq!(to_float(&img).unwrap(), (1, vec![5.0 / 255.0; w as usize * h as usize]));
             }
         }
+    }
+
+    #[test]
+    fn decode_reads_a_wide_row_of_any_format() {
+        // (#4501) the decoder's 64 MB budget is not a limit on a side: a
+        // 16-bit RGBA row of 8388609 pixels (64 MiB and 8 bytes) and of
+        // 2**24 (128 MiB), also interlaced, as Pillow
+        let px = [0x11, 0x44, 0x22, 0x55, 0x33, 0x66, 0xff, 0x77];
+        for w in [8_388_609u32, 1 << 24] {
+            for interlaced in [false, true] {
+                let img = decode(&image(w, 1, 16, 6, &px, interlaced), 1 << 24).unwrap();
+                assert_eq!((img.width, img.height, img.color, img.depth), (w, 1, ColorType::Rgba, 16));
+                assert_eq!(img.samples.len(), 4 * w as usize);
+                assert!(img.samples.chunks(4).all(|p| p == [0x1144, 0x2255, 0x3366, 0xff77]), "{} interlaced {}", w, interlaced);
+            }
+        }
+        let img = decode(&image(8_388_609, 1, 16, 6, &px, false), 1 << 24).unwrap();
+        let (ch, v) = to_float(&img).unwrap();
+        assert_eq!((ch, v.len(), &v[v.len() - 4..]), (4, 4 * 8_388_609, &[17.0 / 255.0, 34.0 / 255.0, 51.0 / 255.0, 1.0][..]));
+        // a row past the pixel limit gets no more than the budget: refused
+        // for its size, as before
+        let e = decode(&image((1 << 24) + 1, 1, 16, 6, &[], false), 1 << 24).err().unwrap().to_string();
+        assert_eq!(e, "a PNG image of 16777217 x 1 pixels: Sagebrush reads at most 16777216 in all");
     }
 
     #[test]
