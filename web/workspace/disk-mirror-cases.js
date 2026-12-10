@@ -733,6 +733,76 @@ async function cases() {
     check(r.files === 1 && r.skipped.length === 1 && r.skipped[0][0] === "/bad.ipynb" && disk.files.has("/bad.ipynb"), "a file the import can't open: reported (" + JSON.stringify(r.skipped) + "), left on disk");
   }
 
+  // ---- 9b. a board's picture files (#4362): a picture made, changed or removed after the board was written (Duplicate
+  // makes the copy, then copies its pictures) writes the board again, so its file embeds them as direct serialization
+  {
+    const disk = memDisk(), ws = await launch(), m = mirror(ws, disk);
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    const name = "i" + (await W.sha256Hex(png)).slice(0, 32);
+    const b = await ws.create("/p.board.json", { content: { title: "p", nodes: [], images: { [name]: { w: 1, h: 1 } } } });
+    await ws.create(`/Attachments/board-${b.ref}/${name}.png`, { content: png });
+    await m.drain(5000);
+    const same = async (p) => text(disk, p) === dec(await W.fileBytes(ws, p));
+    check((await same("/p.board.json")) && text(disk, "/p.board.json").includes("data:image/png"), "a board's picture file made after the board: the board's file on disk embeds it");
+    const d = await ws.duplicate("/p.board.json");
+    await m.drain(5000);
+    check(d.path !== "/p.board.json" && (await same(d.path)) && text(disk, d.path).includes("data:image/png") && disk.files.has(W.toDisk(`/Attachments/board-${d.ref}/${name}.png`)), `Duplicate of a board with a picture file: the copy's file on disk embeds it, as direct serialization (${d.path})`);
+    await ws.remove(`/Attachments/board-${d.ref}/${name}.png`);
+    await m.drain(5000);
+    check((await same(d.path)) && !text(disk, d.path).includes("data:image/png") && (await same("/p.board.json")), "a board's picture file put in Trash: the board's file on disk written again without it");
+    await ws.restore((await ws.list("/Trash")).find((e) => e.path.endsWith(`${name}.png`)).path);
+    await m.drain(5000);
+    check((await same(d.path)) && text(disk, d.path).includes("data:image/png"), "a board's picture file restored: the board's file on disk embeds it again");
+    // (a picture file the board doesn't show, made while another program edited the board on disk: the board's file
+    // is what it was from here, so nothing is written over the edit, and a pull reads it in)
+    const other = Uint8Array.from([...png, 1]), on = JSON.parse(text(disk, "/p.board.json"));
+    on.title = "edited elsewhere";
+    await disk.external("/p.board.json", JSON.stringify(on));
+    await ws.create(`/Attachments/board-${b.ref}/i${"0".repeat(32)}.png`, { content: other });
+    await m.drain(5000);
+    m.pull();
+    await m.drain(5000);
+    check((await ws.read("/p.board.json")).content.title === "edited elsewhere" && ![...disk.files.keys()].some((k) => k.includes("from Sagebrush")), "a picture file the board doesn't show, made while the board was edited on disk: no conflict, the edit read in");
+    // (the board moved into its own pictures' folder: moved on disk, never written beside itself)
+    const q = await ws.create("/q.board.json", { content: { title: "q", nodes: [] } });
+    await m.drain(5000);
+    await ws.rename("/q.board.json", `/Attachments/board-${q.ref}/q.board.json`);
+    await m.drain(5000);
+    check(!disk.files.has("/q.board.json") && (await same(`/Attachments/board-${q.ref}/q.board.json`)) && ![...disk.files.keys()].some((k) => k.includes("from Sagebrush")), "a board moved into its own pictures' folder: moved on disk, no copy, no conflict");
+    // (Duplicate of a board with 16 pictures while the disk is busy: their bytes read once for the copy's file, not
+    // once per picture copied)
+    const many = [];
+    for (let i = 0; i < 16; i++) { const bytes = Uint8Array.from([...png, i]); many.push([bytes, "i" + (await W.sha256Hex(bytes)).slice(0, 32)]); }
+    const r = await ws.create("/r.board.json", { content: { title: "r", nodes: [], images: Object.fromEntries(many.map(([, k]) => [k, { w: 1, h: 1 }])) } });
+    for (const [bytes, k] of many) await ws.create(`/Attachments/board-${r.ref}/${k}.png`, { content: bytes });
+    await m.drain(5000);
+    const readUpTo = ws.readUpTo.bind(ws);
+    let reads = 0;
+    ws.readUpTo = (p, max) => { if (p.startsWith("/Attachments/")) reads++; return readUpTo(p, max); };
+    const release = disk.hold("/busy.txt");
+    await ws.create("/busy.txt", { content: enc("busy") });
+    const rd = await ws.duplicate("/r.board.json");
+    release();
+    await m.drain(5000);
+    ws.readUpTo = readUpTo;
+    check((await same(rd.path)) && reads <= 32, `Duplicate of a board with 16 pictures, the disk busy: the copy's file as direct serialization, pictures read ${reads} times (at most 16 to copy them, 16 for the copy's file)`);
+    m.close();
+  }
+
+  // ---- 9c. an imported board whose images have an entry that isn't an object: a picture file made for it writes the
+  // board (the entry dropped, as canonical does), never stalling the tasks after it
+  {
+    const disk = memDisk(), errs = [];
+    await disk.external("/n.board.json", JSON.stringify({ title: "n", nodes: [], images: { inull: null } }));
+    const ws = await launch(), r = await W.importDisk(ws, disk), m = new W.DiskMirror(ws, disk, r.known, { error: (p, e) => e && errs.push(String(e?.message ?? e)) }, fast, [], r.alias).start();
+    const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+    await ws.create(`/Attachments/board-${(await ws.stat("/n.board.json")).ref}/i${"1".repeat(32)}.png`, { content: png });
+    await ws.create("/after.txt", { content: enc("after") });
+    const ok = await m.drain(5000);
+    check(r.skipped.length === 0 && ok && text(disk, "/after.txt") === "after" && text(disk, "/n.board.json") === dec(await W.fileBytes(ws, "/n.board.json")) && !errs.length, "an imported board with a null picture entry, a picture file made for it: written, the tasks after it done (" + JSON.stringify(errs.slice(0, 1)) + ")");
+    m.close();
+  }
+
   // ---- 10. a large workspace's import, timed (an observation)
   {
     const disk = memDisk();
