@@ -153,7 +153,7 @@ try {
       const con = document.querySelector('#connect'); con.hidden = false; con.textContent = 'Connected';
       let sw = document.querySelector('#delegate-switch');
       if (!sw) { sw = Object.assign(document.createElement('button'), { id: 'delegate-switch', className: 'link', type: 'button' }); con.before(sw); }
-      sw.hidden = false; sw.textContent = 'Delegate: on';
+      sw.hidden = false; sw.textContent = 'Tasks: on';
       const r = (e) => e.getBoundingClientRect(), main = r(document.querySelector('main')), pane = r(document.querySelector('#artifacts'));
       const btns = ['#howto', '#review', '#delegate-switch', '#connect'].map((s) => { const b = r(document.querySelector(s)); return { s, left: b.left, right: b.right, top: b.top, bottom: b.bottom, w: b.width, h: b.height }; });
       return { mainRight: main.right, paneLeft: pane.left, btns };

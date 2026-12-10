@@ -2,8 +2,10 @@
 //   - the switch in the header ("Delegate: on/off"): on after the person confirms what it allows; off with a
 //     confirmation that may also close the running tasks for good (unticked), sent first; the page's task actions
 //     disabled from the moment it starts turning off;
-//   - Delegate… beside Send: a sheet with the task (the composer's text), its title, the documents (the file open in the
-//     pane, editable), where it runs (this computer), and May run code (only if the grant may, frozen at Start);
+//   - Task… beside Send (William, Dec 10 2026: the person types the task in the message box, as always, then chooses
+//     Task… instead of Send): off while the box is empty; a dialog with no editor says what will happen, with the
+//     documents (the file open in the pane, editable) and, folded under Options, where it runs (this computer) and
+//     May run code (only if the grant may, frozen at Start); the title is the task's first line;
 //   - the Tasks list under the chats, each with its chip;
 //   - a task's view in place of the chat: its status, its thread (the agent's turns), and its proposal's card, which
 //     opens the proposal view (the review chunk's) in a dialog, with its actions: Merge (delegate-merge.ts: each
@@ -17,32 +19,34 @@ import { chipOf, currentOf, DELEGATE_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEX
 import { MergeError, clearPicks, closeRest, isDone, loadPicks, mergedParams, newRecord, prepare, recordOf, revise, run, savePicks, unpicked, unresolved, type FileMerge, type MergeIO, type MergeRecord, type Picks, type Pinned } from "./delegate-merge";
 
 export const DELEGATE_UI_TEXT = {
-  switchOn: "Delegate: on",
-  switchOff: "Delegate: off",
-  switchTurning: "Delegate: turning off…",
-  onTitle: "Allow Delegate tasks on this computer?",
-  onBody: (agent: string) => `${agent} works on its own copy of the documents you choose, on this computer, and proposes the changes back to you. Turning this on lets this page start tasks, and read every existing Delegate task of this agent installation. You can turn it off at any time.`,
-  offTitle: "Turn off Delegate tasks?",
+  switchOn: "Tasks: on",
+  switchOff: "Tasks: off",
+  switchTurning: "Tasks: turning off…",
+  onTitle: "Allow tasks on this computer?",
+  onBody: (agent: string) => `${agent} works on its own copy of the documents you choose, on this computer, and proposes the changes back to you. Turning this on lets this page start tasks, and read every existing task of this agent installation. You can turn it off at any time.`,
+  offTitle: "Turn off tasks?",
   offBody: "This page will no longer start or read tasks. Running turns stop; your tasks stay available.",
   alsoClose: (n: number) => `Also close ${n === 1 ? "my running task" : `my ${n} running tasks`} for good`,
-  closeFailed: (n: number) => `Delegate is off. ${n === 1 ? "One task" : `${n} tasks`} couldn't be closed.`,
-  sheetTitle: "Delegate a task",
-  drafting: "Drafting a brief from this chat…",
-  stopDrafting: "Stop drafting",
-  briefBusy: "The agent is busy: wait a moment and open Delegate… again, or write the task yourself.",
-  briefUnavailable: "This chat can't draft a brief: write the task yourself.",
-  briefStopped: "Drafting stopped: write the task yourself.",
-  briefFailed: "Couldn't draft a brief: write the task yourself.",
+  closeFailed: (n: number) => `Tasks are off. ${n === 1 ? "One task" : `${n} tasks`} couldn't be closed.`,
+  button: "Task…",
+  buttonTitle: "Run what you typed as a task: the agent works on it in the background, on its own copy, and comes back with changes for you to review",
+  buttonEmpty: "Type the task in the message box first",
+  sheetTitle: "Run this as a task?",
+  sheetBody: (agent: string) => `${agent} works on it in the background, on its own copy of the documents below. When it's done, you get a proposal: review the changes, then merge them, ask for changes, or close it. Your files don't change until you merge.`,
+  sheetTask: "Task",
+  sheetDocs: "Documents",
+  addDoc: "Add a document",
+  options: "Options",
+  runBg: "Run in background",
   where: "This computer",
   whereNote: "The task's copy and its runs stay on this computer.",
   run: "May run code",
   runNote: "Fixed for this task once it starts.",
   runNotGranted: "Your grant to this agent doesn't allow running code.",
   runsUnavailable: "Running code in a delegated task isn't available yet.",
-  noDocs: "No documents: add a path, or open a file in the pane first.",
-  noTask: "Say what the task is.",
+  noDocs: "No documents: add one under Documents, or open a file in the pane first.",
+  noTask: "Type the task in the message box first.",
   missingDoc: (path: string) => `${path} isn't in this workspace yet: create it first (Files…), or choose a file that's there.`,
-  start: "Start",
   starting: "Starting…",
   tasks: "Tasks",
   steer: "Stop and tell Claude…",
@@ -116,8 +120,8 @@ export type DelegateHost = {
   draft: () => string;
   clearDraft: () => void;
   readDoc: (path: string) => Promise<DelegateDoc>;
-  /** the Pair chat shown, as the agent knows it (its conversation id), if it has one: what a brief is drafted from */
-  conversation?: () => string | null;
+  /** calls back whenever the message box's text changes: Task… is off while it is empty */
+  onDraft?: (changed: () => void) => void;
   turnNode: (thread: Thread, turn: Turn) => HTMLElement;
   /** the task view shown (true) or gone (false): the page hides or shows its chat */
   shown: (on: boolean) => void;
@@ -196,7 +200,11 @@ export function mountDelegate(h: DelegateHost) {
   //  the chat)
   const sw = el("button", { id: "delegate-switch", className: "link", hidden: true, type: "button" });
   document.querySelector("#connect")?.before(sw);
-  const btn = el("button", { id: "delegate", hidden: true, type: "button", title: "Give the agent a task to work on by itself, on its own copy" }, "Delegate…");
+  const btn = el("button", { id: "delegate", hidden: true, type: "button", title: DELEGATE_UI_TEXT.buttonTitle }, DELEGATE_UI_TEXT.button);
+  // (off while the message box is empty: the task is what the person typed there)
+  h.onDraft?.(() => render());
+  // (a draft the page put back, with no change event: drawn again when the pointer or focus comes to it)
+  btn.onpointerenter = btn.onfocus = () => render();
   document.querySelector("#send")?.before(btn);
   const list = el("div", { className: "list" });
   const side = el("div", { id: "tasks", hidden: true }, el("div", { className: "tasks-h" }, T.tasks), list);
@@ -254,15 +262,15 @@ export function mountDelegate(h: DelegateHost) {
 
   // ---- the sheet
   btn.onclick = async () => {
-    if (btn.getAttribute("aria-disabled") === "true") return;
+    // (the text checked now, not the button's last drawn state: a draft put back without an input event counts)
+    if (D.state() === "turning-off") return;
+    if (!h.draft().trim()) { h.toast(T.buttonEmpty); return; }
     if (!(await switchOn())) return;
     sheet();
   };
   function sheet() {
-    const prompt = el("textarea", { id: "delegate-prompt", rows: 5, value: h.draft(), required: true, maxLength: 64 * 1024 });
-    const firstLine = h.draft().trim().split("\n")[0] ?? "";
-    // (optional: none given, the task's first line)
-    const title = el("input", { id: "delegate-title", value: firstLine.slice(0, 80), maxLength: 200, placeholder: "The task's first line" });
+    // (the task is the message box's text, as typed: no second editor; its title its first line)
+    const task = h.draft();
     const docs = el("ul", { className: "docs" });
     const addDoc = (p: string) => {
       p = p.trim().replace(/^\/+/, "");
@@ -275,79 +283,51 @@ export function mountDelegate(h: DelegateHost) {
     };
     const here = h.openPath();
     if (here) addDoc(here);
-    const more = el("input", { id: "delegate-add", placeholder: "Add a path, e.g. work/notes.ipynb" });
+    const more = el("input", { id: "delegate-add", placeholder: "e.g. work/notes.ipynb", ariaLabel: T.addDoc });
     more.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addDoc(more.value); more.value = ""; } };
     // (#1612, ruled Nov 22 2026: off, and said, unless the agent runs a task's code (its delegate.run); there it starts as
     //  the thread's own May run code, the grant's)
     const runs = D.runsOffered(), mayRun = runs && h.mayRun();
     const run = el("input", { type: "checkbox", id: "delegate-run", disabled: !mayRun, checked: mayRun });
     const msg = el("p", { className: "msg", role: "alert" });
-    const start = el("button", { type: "submit", className: "primary", textContent: T.start });
+    const start = el("button", { type: "submit", className: "primary", textContent: T.runBg });
     const dlg = el("dialog", { className: "delegate-dlg sheet", ariaLabel: T.sheetTitle });
+    const first = titleOf(task);
     const form = el("form", {},
       el("h3", { textContent: T.sheetTitle }),
-      el("label", {}, "Task", prompt),
-      el("label", {}, "Title", title),
-      el("div", { className: "field" }, el("span", {}, "Documents"), docs, more),
-      el("div", { className: "field" }, el("span", {}, "Where"), el("label", {}, el("input", { type: "radio", checked: true, name: "where" }), " ", T.where), el("small", { textContent: T.whereNote })),
-      el("div", { className: "field" }, el("label", {}, run, " ", T.run), el("small", { textContent: !runs ? T.runsUnavailable : h.mayRun() ? T.runNote : T.runNotGranted })),
+      el("p", { className: "about", textContent: T.sheetBody(h.agent()) }),
+      el("div", { className: "field task-line" }, el("span", {}, T.sheetTask), el("q", { id: "delegate-task", textContent: first })),
+      el("div", { className: "field" }, el("span", {}, T.sheetDocs), docs, el("label", { className: "add" }, T.addDoc, " ", more)),
+      el("details", { className: "options" }, el("summary", { textContent: T.options }),
+        el("div", { className: "field" }, el("label", {}, el("input", { type: "radio", checked: true, name: "where" }), " ", T.where), el("small", { textContent: T.whereNote })),
+        el("div", { className: "field" }, el("label", {}, run, " ", T.run), el("small", { textContent: !runs ? T.runsUnavailable : h.mayRun() ? T.runNote : T.runNotGranted }))),
       msg,
       el("menu", {}, el("button", { type: "button", value: "cancel", textContent: "Cancel", onclick: () => dlg.close() }), " ", start));
-    // (a brief drafted by the agent from the Pair chat shown (chat.brief): only when it drafts them, there is such a
-    //  chat, and nothing was typed in the composer, which stays the task as before. While it drafts, the task and its
-    //  title wait, read only, and Start is off; Stop drafting, or closing the sheet, cancels it, and a late result is
-    //  dropped. A refusal says so in words of the page's own, and the box is left to the person)
-    const conv = h.conversation?.() ?? null;
-    let drafting = false;
-    const stop = el("button", { type: "button", className: "link", textContent: T.stopDrafting });
-    const draftLine = el("p", { className: "st brief-drafting", hidden: true, role: "status" }, el("span", { textContent: T.drafting }), " ", stop);
-    form.insertBefore(draftLine, form.querySelector("label"));
-    const drafted = (on: boolean) => {
-      drafting = on;
-      prompt.readOnly = title.readOnly = on;
-      on ? start.setAttribute("aria-disabled", "true") : start.removeAttribute("aria-disabled");
-      draftLine.hidden = !on;
-    };
-    stop.onclick = () => { if (!drafting || !conv) return; D.cancelBrief(conv); drafted(false); msg.textContent = T.briefStopped; };
-    if (conv && !h.draft().trim() && D.briefOffered()) {
-      drafted(true);
-      D.brief(conv).then((r) => {
-        if (!drafting || !dlg.isConnected) return;
-        prompt.value = r.brief;
-        title.value = r.title;
-        drafted(false);
-      }, (err) => {
-        if (!drafting || !dlg.isConnected) return;
-        drafted(false);
-        const code = (err as AgentError)?.code;
-        msg.textContent = code === "busy" ? T.briefBusy : code === "unavailable" || code === "not_found" ? T.briefUnavailable : code === "stopped" ? T.briefStopped : T.briefFailed;
-      });
-    }
     dlg.append(form);
     document.body.append(dlg);
-    dlg.addEventListener("close", () => { if (drafting && conv) D.cancelBrief(conv); drafting = false; dlg.remove(); }, { once: true });
+    dlg.addEventListener("close", () => dlg.remove(), { once: true });
     dlg.showModal();
+    start.focus();
     form.onsubmit = async (e) => {
       e.preventDefault();
-      if (drafting) return;
+      if (start.getAttribute("aria-disabled") === "true") return;
       if (more.value.trim()) { addDoc(more.value); more.value = ""; }
       const paths = [...docs.querySelectorAll("li")].map((li) => li.dataset.path!);
-      if (D.state() !== "on") { msg.textContent = D.state() === "turning-off" ? "Delegate is turning off." : "Delegate is off."; return; }
-      if (!prompt.value.trim()) { msg.textContent = T.noTask; return; }
+      if (D.state() !== "on") { msg.textContent = D.state() === "turning-off" ? "Tasks are turning off." : "Tasks are off."; return; }
+      if (!task.trim()) { msg.textContent = T.noTask; return; }
       if (!paths.length) { msg.textContent = T.noDocs; return; }
-      const named = title.value.trim() || titleOf(prompt.value);
       start.textContent = T.starting;
       start.setAttribute("aria-disabled", "true");
       try {
         const read = await Promise.all(paths.map((p) => h.readDoc(p).catch((err) => { throw (err as { code?: string })?.code === "missing" ? new MissingDoc(T.missingDoc(p)) : err; })));
-        const id = await D.start({ title: named, prompt: prompt.value, docs: read, run: run.checked });
+        const id = await D.start({ title: first, prompt: task, docs: read, run: run.checked });
         h.clearDraft();
         dlg.close();
         show(id);
       } catch (err) {
         msg.textContent = err instanceof MissingDoc ? err.message : err instanceof AgentError || err instanceof Error ? `Couldn't start the task: ${err.message}` : "Couldn't start the task.";
       } finally {
-        start.textContent = T.start;
+        start.textContent = T.runBg;
         start.removeAttribute("aria-disabled");
       }
     };
@@ -660,7 +640,9 @@ export function mountDelegate(h: DelegateHost) {
     missing ? sw.removeAttribute("aria-pressed") : sw.setAttribute("aria-pressed", String(s === "on"));
     sw.classList.toggle("unavailable", !!missing);
     btn.hidden = !offered;
-    s === "turning-off" ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
+    const empty = !h.draft().trim();
+    s === "turning-off" || empty ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
+    btn.title = empty ? T.buttonEmpty : T.buttonTitle;
     // (the agent not connected: its last list, marked, with nothing to open until it is back: #1622)
     const last = s === "unoffered" ? D.lastKnown() : [];
     side.hidden = (!(s === "on" || s === "turning-off") || !D.tasks.length) && !last.length;

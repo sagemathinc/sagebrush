@@ -1506,12 +1506,14 @@ function toast(text: string, ms = 1500) {
 // ---------------------------------------------------------------------------
 // The page
 
+// (who follows the composer's text as it changes: Task… is off while it is empty)
+const draftWatch: (() => void)[] = [];
 const editor = mountComposer({
   submit,
   stop: () => interrupt(current()),
   render: md,
   typeset: (el) => typeset(el),
-  changed: (v) => { if (draftOf) putDraft(draftOf, v); },
+  changed: (v) => { if (draftOf) putDraft(draftOf, v); for (const f of draftWatch) f(); },
 });
 // (dictation into the draft, #1791: a mic by Send where the browser turns speech into text)
 const dictation = mountDictation({
@@ -1563,9 +1565,8 @@ const delegateUi = mountDelegate({
   mayRun: () => pairing?.grant?.run === true,
   openPath: () => current().artifacts.find((x) => x.id === openArtifact)?.path ?? null,
   draft: () => editor.value,
-  // (the Pair chat shown, once something has been said in it: a brief is drafted from it, the agent saying if it can't)
-  conversation: () => { const t = current(); return t.entries.some((e) => e.kind === "turn" || e.kind === "user") ? t.id : null; },
-  clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); },
+  onDraft: (f) => { draftWatch.push(f); },
+  clearDraft: () => { editor.value = ""; putDraft(draftOf || current().id, "", true); delegateUi?.render(); },
   // (a workspace document as the task's copy starts from it: a notebook's .ipynb text, a text file's text; its path as
   //  the protocol has it, relative)
   async readDoc(path) {
