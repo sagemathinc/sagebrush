@@ -42,6 +42,24 @@ test("object arrays: a function that needs numbers refuses an object array, neve
   out.forEach((line, i) => assert.ok(line.startsWith(REFUSAL), `${cases[i]}: ${line}`));
 });
 
+test("object arrays: np.any and np.all into an object out store Python bools, not arrays", () => {
+  // (numpy-tests/test_object.py can't hold these cases: NumPy 2.5.1 itself can crash at exit after a reduction into an
+  // object out, though its results are these)
+  const code = [
+    "import numpy as np",
+    "for red in (np.any, np.all):",
+    "    for a in (np.array([[1, 'a']], dtype=object), np.array([1])):",
+    "        o = np.empty((), dtype=object)",
+    "        r = red(a, out=o)",
+    "        print(r is o, repr(o), type(o[()]).__name__)",
+    "o = np.zeros(2, dtype=object)",
+    "np.any(np.array([[None, 1], [0, 'x']], dtype=object), axis=0, out=o)",
+    "print(repr(o), [type(v).__name__ for v in o])",
+  ].join("\n");
+  const out = execFileSync(process.execPath, [CLI, "-c", code], { encoding: "utf8" });
+  assert.equal(out, "True array(True, dtype=object) bool\n".repeat(4) + "array([False, True], dtype=object) ['bool', 'bool']\n");
+});
+
 test("object arrays: an array inside the data that the result's shape cuts off refuses, never stores its parts", () => {
   // (NumPy assigns such an array whole into its place, broadcasting, or raises; not here yet)
   const cases = [

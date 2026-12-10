@@ -2355,6 +2355,8 @@ def _store(out, r, op):
     # FloatingPointError under errstate(raise) included, is copied in whole. Any other source can't be refused: stored
     # directly, as is a copy over the allocation limit, as master stores it (Codex review of d15b54a1))
     r = asarray(r)
+    if out.dtype.kind == "O" and r.ndim == 0 and r.dtype.kind != "O":
+        r = r.astype(object)  # (a 0-d result stored as its Python value, as NumPy's cast to object, not as an array)
     whole = out.dtype.kind in "iu" and out.dtype.itemsize == 8 and _store_may_refuse(r.dtype, out.dtype)
     dst = out
     if whole:
@@ -2845,6 +2847,16 @@ def ptp(a, axis=None, out=None, keepdims=False):
     return subtract(amax(a, axis, out=out, keepdims=keepdims), amin(a, axis, keepdims=keepdims), out=out)
 
 
+def _object_truth(a):
+    # (bool() of each element in memory order, as NumPy's cast iterates: the axes by stride magnitude, the largest
+    # outermost, a negative stride walked as it is; masked-out elements too)
+    order = sorted(range(a.ndim), key=lambda ax: -_builtins.abs(a.strides[ax]))
+    back = [0] * a.ndim
+    for i, ax in enumerate(order):
+        back[ax] = i
+    return a.transpose(order).astype(bool_).transpose(back)
+
+
 def _logical_where(a, axis, out, keepdims, where, fill):
     # (all's (fill True) or any's, B74: a lane where= leaves out given the identity)
     _high_out(out)
@@ -2853,8 +2865,14 @@ def _logical_where(a, axis, out, keepdims, where, fill):
     out = _reduction_out("logical_and" if fill else "logical_or", a, axis, keepdims, out, where)
     a = asarray(a)
     if a.dtype.kind == "O":
-        # (an object array's elements by their truth, bool() of each, as NumPy 2's any and all give booleans)
-        a = a.astype(bool_)
+        # (an object array's elements by their truth, bool() of each, as NumPy 2's any and all give booleans: after
+        # the axes and the mask are checked and out holds the identity, so a failing bool() leaves it there, as NumPy's)
+        _reduce_axes(a, axis)
+        if where is not True:
+            where = _where_mask(a, where, axis)
+        if out is not None:
+            out[...] = fill
+        a = _object_truth(a)
     if where is not True:
         a = _np.where3(_where_mask(a, where, axis), a.astype(bool_), array(fill))
     return _out((_np.all if fill else _np.any)(a, axis, keepdims), out, "reduce")
@@ -5463,11 +5481,11 @@ def _m_std(self, axis=None, dtype=None, out=None, ddof=0, keepdims=False, *, whe
 
 
 def _m_all(self, axis=None, out=None, keepdims=False, *, where=True):
-    return all(self, axis, out, keepdims)
+    return all(self, axis, out, keepdims, where=where)
 
 
 def _m_any(self, axis=None, out=None, keepdims=False, *, where=True):
-    return any(self, axis, out, keepdims)
+    return any(self, axis, out, keepdims, where=where)
 
 
 def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):

@@ -2377,6 +2377,8 @@ def minimize(fun, x0, args=(), method=None, jac=None, hess=None, hessp=None, bou
         warn(f'Method {method} cannot handle constraints.', RuntimeWarning, stacklevel=2)
     if meth not in ('nelder-mead', 'powell', 'l-bfgs-b', 'cobyla', 'cobyqa', 'slsqp', 'tnc', 'trust-constr', '_custom') and bounds is not None:
         warn(f'Method {method} cannot handle bounds.', RuntimeWarning, stacklevel=2)
+    if meth != '_custom' and constraints is not None and not isinstance(constraints, dict):
+        iter(constraints)  # (SciPy's: constraints not a dict are read as a sequence, after the warnings; a bare object is a TypeError)
     if callable(jac):
         pass
     elif jac is True:

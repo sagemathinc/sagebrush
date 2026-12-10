@@ -42,7 +42,8 @@ for c in cases:
 });
 
 test("scipy.optimize: constraints=None or a constraint a method can't use solves unconstrained, as SciPy's (#6634)", () => {
-  // (np.any(constraints) took an object array: None, a dict, a list of dicts or a constraint object; [{}] is no constraint, as NumPy's any)
+  // (np.any(constraints) took an object array: None, a dict or a list of dicts; [{}] is no constraint, as NumPy's any. Constraints
+  // neither a dict nor iterable, a bare object or a number, are SciPy's TypeError after the warnings, as SciPy 1.18's black box)
   const out = py(`
 import warnings
 import numpy as np
@@ -52,7 +53,7 @@ eq = {"type": "eq", "fun": lambda x: x[0] - x[1]}
 cases = [
     dict(constraints=None), dict(method="BFGS", constraints=None), dict(method="CG", constraints=None),
     dict(method="Nelder-Mead", constraints=None), dict(method="BFGS", constraints=[eq]), dict(method="CG", constraints=eq),
-    dict(method="BFGS", constraints=type("Constraint", (), {})()), dict(method="BFGS", constraints=[]),
+    dict(method="BFGS", constraints=[type("Constraint", (), {})()]), dict(method="BFGS", constraints=[]),
     dict(method="BFGS", constraints=[{}]),
 ]
 for kw in cases:
@@ -64,12 +65,25 @@ try:
     minimize(f, [0.0, 1.0], constraints=[eq])
 except NotImplementedError as e:
     print("NotImplementedError", str(e).split(" is not")[0])
+for kw in (dict(method="BFGS", constraints=type("Constraint", (), {})()), dict(method="Nelder-Mead", constraints=0),
+           dict(method="CG", constraints=object(), bounds=[(0, 1), (0, 1)])):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            minimize(f, [0.0, 1.0], **kw)
+        except TypeError as e:
+            print("TypeError", e, [str(m.message) for m in w])
+print(minimize(f, [0.0], method=lambda fun, x0, **kw: "custom", constraints=object()))
 `);
   const warned = "True True ['Method BFGS cannot handle constraints.']";
   assert.equal(out, [
     "True True []", "True True []", "True True []", "True True []", warned, "True True ['Method CG cannot handle constraints.']",
     warned, "True True []", "True True []",
     "NotImplementedError scipy.optimize: minimize's method 'SLSQP'",
+    "TypeError 'Constraint' object is not iterable ['Method BFGS cannot handle constraints.']",
+    "TypeError 'int' object is not iterable []",
+    "TypeError 'object' object is not iterable ['Method CG cannot handle constraints.', 'Method CG cannot handle bounds.']",
+    "custom",
     "",
   ].join("\n"));
 });
