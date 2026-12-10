@@ -17,7 +17,8 @@
 // has an install script (npm removes an optional package whose script failed).  Codex review, final round.
 //   node scripts/check-npm-installed.mjs DIR
 // The lockfile is npm-shrinkwrap.json when there is one (npm ci installs from it, preferring it to a package-lock.json
-// beside it, as npm's docs for npm-shrinkwrap.json say), else package-lock.json.
+// beside it, as npm's docs for npm-shrinkwrap.json say), else package-lock.json; a shrinkwrap this can't check (empty,
+// not JSON, lockfileVersion 1) leaves the package-lock.json the one checked.
 // scripts/ci-npm-ci.sh runs it after each install; scripts/test-check-npm-installed.mjs tests it.
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,10 +26,17 @@ import { pathToFileURL } from "node:url";
 
 /** The problems with DIR's install: [] when every locked package is there at its version. */
 export function check(dir) {
-  const lockPath = ["npm-shrinkwrap.json", "package-lock.json"].map((f) => join(dir, f)).find((p) => existsSync(p));
-  if (lockPath === undefined) return [`${join(dir, "package-lock.json")}: no lockfile (nor an npm-shrinkwrap.json)`];
-  const lock = JSON.parse(readFileSync(lockPath, "utf8"));
-  if (!(lock.lockfileVersion >= 2) || typeof lock.packages !== "object") return [`${lockPath}: lockfileVersion ${lock.lockfileVersion}, not 2 or 3 (no "packages")`];
+  // (the first of them that is a lockfile this checks: an npm-shrinkwrap.json that is empty, not JSON, or of
+  //  lockfileVersion 1 leaves the package-lock.json beside it the one checked, as before #4147; Codex review)
+  let lock, firstProblem;
+  for (const f of ["npm-shrinkwrap.json", "package-lock.json"]) {
+    const lockPath = join(dir, f);
+    if (!existsSync(lockPath)) continue;
+    const problem = readLock(lockPath);
+    if (typeof problem !== "string") { lock = problem; break; }
+    firstProblem ??= problem;
+  }
+  if (lock === undefined) return [firstProblem ?? `${join(dir, "package-lock.json")}: no lockfile (nor an npm-shrinkwrap.json)`];
   // (the lockfile entries installed packages, the project itself among them, ask for as optionalDependencies: each
   //  name resolved from its parent as Node does, its own node_modules first, then each one above it; so a same-named
   //  package nested under a skipped parent isn't the one the project asks for: Codex review)
@@ -75,6 +83,19 @@ export function check(dir) {
     if (entries.length && !fallback && !entries.some((f) => fileThere(at, f))) problems.push(`${key}: entry point ${entries[0]} missing`);
   }
   return problems;
+}
+
+// (a lockfile's contents, with lockfileVersion 2 or 3 and its "packages"; else what's wrong with it, a string.
+//  A UTF-8 byte order mark before the JSON is allowed, as npm allows it: Codex review)
+function readLock(lockPath) {
+  let lock;
+  try {
+    lock = JSON.parse(readFileSync(lockPath, "utf8").replace(/^\uFEFF/, ""));
+  } catch (e) {
+    return `${lockPath}: unreadable (${e.message})`;
+  }
+  if (!(lock?.lockfileVersion >= 2) || typeof lock.packages !== "object" || lock.packages === null) return `${lockPath}: lockfileVersion ${lock?.lockfileVersion}, not 2 or 3 (no "packages")`;
+  return lock;
 }
 
 // (npm's os/cpu/libc: a list of names, "!name" to exclude one; libc only on Linux, glibc or musl)

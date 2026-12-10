@@ -36,12 +36,12 @@ let n = 0;
 // an install: the lockfile, and each [key, version] (version null: the directory with no package.json)
 // (dangling: keys installed as symlinks into a store whose entry is gone, as npm's linked strategy leaves them)
 // (lockName: the lockfile's name, npm-shrinkwrap.json for a shrinkwrapped project; shrinkwrap: one more lockfile,
-//  written as npm-shrinkwrap.json beside it)
+//  written as npm-shrinkwrap.json beside it; a string: its bytes as they are)
 function install(pkgs, { lock = LOCK, lockName = "package-lock.json", shrinkwrap = null, links = ["node_modules/local"], linkTo = "local", dangling = [] } = {}) {
   const dir = join(root, String(n++));
   mkdirSync(dir, { recursive: true });
-  if (lock) writeFileSync(join(dir, lockName), typeof lock === "string" ? lock : JSON.stringify(lock));
-  if (shrinkwrap) writeFileSync(join(dir, "npm-shrinkwrap.json"), JSON.stringify(shrinkwrap));
+  if (lock !== null) writeFileSync(join(dir, lockName), typeof lock === "string" ? lock : JSON.stringify(lock));
+  if (shrinkwrap !== null) writeFileSync(join(dir, "npm-shrinkwrap.json"), typeof shrinkwrap === "string" ? shrinkwrap : JSON.stringify(shrinkwrap));
   for (const [key, version] of pkgs) {
     mkdirSync(join(dir, key), { recursive: true });
     if (version !== null) writeFileSync(join(dir, key, "package.json"), version === "bad" ? "{" : JSON.stringify({ version }));
@@ -90,6 +90,20 @@ try {
     const one = [["node_modules/miniflare", "4.1.0"]];
     ok(first(install(one, { shrinkwrap: SMALL, links: [] })) === "ok", "with both, the shrinkwrap is the one checked (a package only the package-lock.json lists, absent, passes)");
     ok(check(install(one, { lock: SMALL, shrinkwrap: LOCK, links: [] })).some((p) => /@scope\/tool: missing/.test(p)), "and a package only the shrinkwrap lists, absent, fails");
+    // (Codex review: a shrinkwrap npm doesn't install from, or reads despite a byte order mark)
+    const BOM = "\uFEFF";
+    ok(first(install(FULL, { shrinkwrap: "" })) === "ok", "an empty npm-shrinkwrap.json beside a package-lock.json: the package-lock.json is checked, and a complete install passes");
+    ok(first(install(FULL, { shrinkwrap: "{" })) === "ok", "so is one that isn't JSON");
+    ok(first(install(FULL, { shrinkwrap: { lockfileVersion: 1, dependencies: {} } })) === "ok", "and a lockfileVersion 1 shrinkwrap (npm shrinkwrap --lockfile-version=1)");
+    ok(first(install(FULL, { shrinkwrap: {} })) === "ok", "and a shrinkwrap of {}");
+    ok(check(install(one, { lock: SMALL, shrinkwrap: "{}", links: [] })).length === 0, "a {} shrinkwrap beside a package-lock.json with a package installed passes");
+    ok(/@scope\/tool: missing/.test(first(install(without("node_modules/@scope/tool"), { shrinkwrap: "" }))), "but the package-lock.json beside an empty shrinkwrap is still checked: a package missing fails");
+    ok(first(install(one, { shrinkwrap: BOM + JSON.stringify(SMALL), links: [] })) === "ok", "a shrinkwrap with a UTF-8 byte order mark is read (a package only the package-lock.json lists, absent, passes)");
+    ok(check(install(one, { lock: SMALL, shrinkwrap: BOM + JSON.stringify(LOCK), links: [] })).some((p) => /@scope\/tool: missing/.test(p)), "and is the one checked (a package only it lists, absent, fails)");
+    ok(first(install(FULL, { lock: BOM + JSON.stringify(LOCK) })) === "ok", "a package-lock.json with a UTF-8 byte order mark is read (Codex review backlog)");
+    ok(/npm-shrinkwrap\.json: unreadable/.test(first(install(FULL, { lock: "", lockName: "npm-shrinkwrap.json" }))), "an empty shrinkwrap with no package-lock.json fails, named, rather than throwing");
+    ok(/npm-shrinkwrap\.json: lockfileVersion 1/.test(first(install(FULL, { lock: { lockfileVersion: 1, dependencies: {} }, lockName: "npm-shrinkwrap.json" }))), "a lockfileVersion 1 shrinkwrap alone fails, named");
+    ok(/package-lock\.json: unreadable/.test(first(install(FULL, { lock: "{" }))), "a package-lock.json that isn't JSON fails, named, rather than throwing");
   }
   ok(/lockfileVersion 1/.test(first(install(FULL, { lock: { lockfileVersion: 1, dependencies: {} } }))), "a version-1 lockfile (no packages) fails rather than passing unchecked");
   const many = check(install([]));
@@ -166,6 +180,8 @@ try {
     const sw = install([], { lock: { name: "t", version: "1.0.0", lockfileVersion: 3, requires: true, packages: { "": { name: "t", version: "1.0.0" } } }, lockName: "npm-shrinkwrap.json", links: [] });
     const r = cli(sw);
     ok(r.status === 0 && /every locked package installed/.test(r.stdout), `the command exits 0 on a project with only an npm-shrinkwrap.json (#4147): ${r.status} ${r.stdout}`);
+    const empty = cli(install(FULL, { shrinkwrap: "" }));
+    ok(empty.status === 0 && /every locked package installed/.test(empty.stdout), `and on a complete install with an empty npm-shrinkwrap.json beside its package-lock.json (Codex review): ${empty.status} ${empty.stdout} ${empty.stderr}`);
   }
 } finally {
   rmSync(root, { recursive: true, force: true });
