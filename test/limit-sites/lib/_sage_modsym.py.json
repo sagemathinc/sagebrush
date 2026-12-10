@@ -1,4 +1,9 @@
 {
+ "lib/_sage_modsym.py :: Gamma0Methods.sturm_bound :: raise TypeError(\"unsupported operand parent(s) for *: '<class 'str'>' and 'Integer Ring'\") #0": {
+  "class": "none",
+  "owner": "modular forms",
+  "reason": "Sage's own TypeError for a string weight (Codex review of #9592); refuses nothing for size"
+ },
  "lib/_sage_modsym.py :: ModularSymbolsMethods._exact :: raise NotImplementedError(\"Hecke matrices and subspaces of modular symbols with a nontrivial character are not supported yet\") #0": {
   "class": "none",
   "owner": "modular symbols",

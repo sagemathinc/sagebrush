@@ -2126,7 +2126,8 @@ class _QSpace:
         return self.dimension()
 
     def q_expansion_basis(self, prec=None):
-        """The q-expansions of the basis to precision prec (6 by default).
+        """The q-expansions of the basis to precision prec (by default
+        Sage's, max(6, floor(1.2 d) + 3) for a space of dimension d).
 
         EXAMPLES::
 
@@ -2139,11 +2140,14 @@ class _QSpace:
             [O(q^1)]
         """
         if prec is None:
-            # (6, as Sage, unless a row would show as O(q^6): then the Sturm bound, where every row
-            # shows, as Sage's CuspForms(6, 10) basis to O(q^11); row 5 was O(q^6), audit B1357)
-            prec = 6
-            if any(not any(r[:6]) for r in self._qrows(6)):
-                prec = max(6, self.sturm_bound())
+            # (Sage's default for a space of dimension d, max(6, floor(1.2 d) + 3): CuspForms(6, 10) to
+            # O(q^11), CuspForms(1, 72) to O(q^10); a fixed 6 showed CuspForms(6, 10)'s row 5 as O(q^6),
+            # audit B1357 and the Codex review of #9592. Should a row still show as zero (Sage goes further
+            # for some Eisenstein spaces), the Sturm bound, where every row shows)
+            d = self.dimension()
+            prec = max(6, 6 * d // 5 + 3)
+            if any(not any(r[:prec]) for r in self._qrows(prec)):
+                prec = max(prec, self.sturm_bound())
         else:
             prec = _prec_arg(prec)
         return _Basis(_series(r, prec) for r in self._qrows(max(prec, 1)))
