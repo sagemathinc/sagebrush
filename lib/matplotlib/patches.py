@@ -496,3 +496,12 @@ try:
     __import__("_not_yet").install(__name__)
 except ImportError:  # (this file under CPython, loaded by path: no hook to install)
     pass
+
+
+class Wedge:
+    """matplotlib.patches.Wedge: what Axes.pie draws, each with its center, r, theta1 and theta2 (degrees) and its
+    label. Axes.pie makes them; made directly, not supported by Sagebrush's matplotlib yet."""
+
+    def __init__(self, center, r, theta1, theta2, *, width=None, **kwargs):
+        raise NotImplementedError("matplotlib.patches.Wedge(...) is not implemented in Sagebrush yet (Axes.pie makes "
+                                  "its wedges)")

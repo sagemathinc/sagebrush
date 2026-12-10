@@ -28,3 +28,19 @@ print(all(y >= cy - 0.01 for _, y in first[1:]))`]);
   // (the SVG's y grows downward: below the center is y >= the center's)
   assert.equal(out, "True True\nTrue\n");
 });
+
+const expectedReview = "f32 pct [['', ''], ['58%', '42%']]\nf32 unnorm [72.0, 360.0]\ncenter limits ([3.75, 6.25], [3.75, 6.25])\ninf !! ValueError Wedge sizes must be finite numbers\nnan unnorm !! ValueError Wedge sizes must be finite numbers\nzeros unnorm !! ValueError All wedge sizes are zero\nempty unnorm !! ValueError All wedge sizes are zero\noverflow 2 [0.0, 0.0]\noverflow 4 [0.0, 0.0, 0.0, 0.0]\napi (True, True, 'x', '100', 'TypeError')\nlive (([0.8181818181818182, 0.18181818181818182], [9.0, 2.0]), 'read-only')\nblank True\nstr startangle !! TypeError 'startangle' must be an instance of numbers.Real, not a str\nlabels msg !! ValueError 'labels' must be of length 'x', not 1\nradius msg !! ValueError 'radius' must be a positive number, not 0\n";
+
+test("pie as Matplotlib 3.11.1's: float32 arithmetic, limits about the center, sizes refused, the container's API (test/mpl_pie_review_cases.py)", () => {
+  assert.equal(run([TEST + "mpl_pie_review_cases.py"]), expectedReview);
+});
+
+test("pie of a huge clockwise start angle: the wedge's arc collapses to a point (no area), as Matplotlib 3.11.1's Path.arc", () => {
+  const out = run(["-c", `import matplotlib.pyplot as plt
+fig, ax = plt.subplots()
+for kw in (dict(startangle=1e18, counterclock=False), dict()):
+    p = ax.pie([1], **kw).wedges[0]._prim
+    xs, ys = p.xs, p.ys
+    print(round(0.5 * abs(sum(xs[i] * ys[(i + 1) % len(xs)] - xs[(i + 1) % len(xs)] * ys[i] for i in range(len(xs)))), 2))`]);
+  assert.equal(out, "0.0\n3.14\n");
+});
