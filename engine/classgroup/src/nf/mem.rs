@@ -48,6 +48,25 @@ pub fn rat(num: u64, den: u64) -> u64 {
     std::mem::size_of::<BigRational>() as u64 + heap(num) + heap(den)
 }
 
+/// The bytes one gcd of operands of at most `a` and `b` bits allocates
+/// beyond them, its result included: `Integer::gcd`, and so an lcm's gcd
+/// and the gcd by which every BigRational is reduced as it is made
+/// (Ratio::new, and each of its sums and products).  From 2^16 bits,
+/// sagebrush_bigint::gcd_call_peak_bytes (160 times the larger operand's
+/// bytes, and 1 MiB for the multiplication tables built near the dispatch
+/// sizes); below, where no tables are built and the measured peak is at most
+/// 14 times the operand (its measurements), its 160 times alone, without the fixed
+/// 64 KiB that would outweigh a small order's every other reservation.
+/// Past any size, u64::MAX, which no reservation grants.
+pub fn gcd(a: u64, b: u64) -> u64 {
+    let bits = a.max(b);
+    if bits >= 1 << 16 {
+        sagebrush_bigint::gcd_call_peak_bytes(a, b).unwrap_or(u64::MAX)
+    } else {
+        bits.div_ceil(64) * 8 * sagebrush_bigint::GCD_CALL_PEAK_PER_BYTE
+    }
+}
+
 /// The bytes of a Vec of `len` items of `item` bytes each (its header and
 /// buffer; the items' own heaps are the caller's).
 pub fn vec(len: u64, item: u64) -> u64 {

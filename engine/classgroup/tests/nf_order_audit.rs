@@ -8,7 +8,8 @@
 //! and 48, and x^8 - 2 17^8, whose generator's large coefficients make
 //! Round 2 enlarge at 17).  CI runs it: cargo test -p sagebrush-classgroup
 //! --features ledger-audit --test nf_order_audit (without the feature it
-//! runs nothing).
+//! runs nothing).  And an order of huge rational basis (#4115): the gcds of
+//! its rationals' reductions are reserved too.
 #![cfg(feature = "ledger-audit")]
 
 use sagebrush_bigint::BigInt;
@@ -67,4 +68,25 @@ fn every_allocation_of_an_order_is_reserved_first() {
         eprintln!("degree {}: live at most {} bytes, reserved at most {} ({:.2}x); disc {} bits", f.len() - 1, peak, cover, cover as f64 / peak as f64, d.bits());
         drop(o);
     }
+    // (#4115: an order of huge rational basis, (d, 0) / d and (-s, 1) / d for d = 2^k + 1 and s = 2^k - 1, in
+    // Q[x]/((x - s)^2 - 2 d^2) = Q(sqrt 2): each entry's reduction by its gcd, the inverse's and the lcm's gcds on
+    // 2^19-bit values, reserved too.  Only the reservations are checked here, not their tightness: the table's
+    // bound on its products' sizes is loose for such coefficients.)
+    let k = 1u32 << 19;
+    let (one, two) = (BigInt::from(1), BigInt::from(2));
+    let d = two.pow(k) + &one;
+    let s = two.pow(k) - &one;
+    let f = vec![&s * &s - &two * &d * &d, -(&two * &s), one.clone()];
+    let basis = vec![vec![d.clone(), BigInt::from(0)], vec![-s, one]];
+    audit::start(SLACK);
+    let op = Operation::enter();
+    let o = Order::new(&f, basis, d).unwrap();
+    let disc = o.disc().unwrap();
+    drop(o);
+    drop(op);
+    assert_eq!(disc, BigInt::from(8));
+    let (n, last) = audit::violations();
+    assert_eq!(n, 0, "rational basis: {} allocations without a reservation, the last of {} bytes", n, last);
+    assert_eq!(audit::breaches(), 0, "rational basis: live bytes above the reserved sum");
+    assert_eq!(audit::scope_breaches(), 0, "rational basis: an allocation beyond its own reservation");
 }
