@@ -270,27 +270,150 @@ function dispatchFFT(fn: any): any {
   return wrapped;
 }
 
-// Whether out shares a's memory other than as the very same view (NumPy's ufunc then computes into a copy, and
-// reports its errors before out is written): one buffer, and their element ranges meet (a view of the buffer as
-// another dtype taken to meet).
+// Whether NumPy's ufunc computes into a copy because out shares a's memory (and then reports its errors before out is
+// written): its iterator's check, a view identical to the input and without internal overlap taken as elementwise, and
+// otherwise solve_may_share_memory with max_work 1 (numpy/_core/src/common/mem_overlap.c, BSD), whose "too hard" counts
+// as sharing. Interleaved views sharing no element (a[::2] and a[1::2]) therefore do not overlap.
+type Term = { a: bigint; ub: bigint };
+const NO = 0, YES = 1, TOO_HARD = -1;
+// (C's truncating division, as BigInt's; the floor and ceiling of a quotient by a positive divisor)
+const floorDiv = (a: bigint, b: bigint) => (a >= 0n ? a / b : -((-a + b - 1n) / b));
+const ceilDiv = (a: bigint, b: bigint) => -floorDiv(-a, b);
+const minB = (a: bigint, b: bigint) => (a < b ? a : b);
+function euclid(a1: bigint, a2: bigint): [bigint, bigint, bigint] {
+  let g1 = 1n, g2 = 0n, e1 = 0n, e2 = 1n;
+  for (;;) {
+    if (a2 > 0n) {
+      const r = a1 / a2;
+      a1 -= r * a2; g1 -= r * g2; e1 -= r * e2;
+    } else return [a1, g1, e1];
+    if (a1 > 0n) {
+      const r = a2 / a1;
+      a2 -= r * a1; g2 -= r * g1; e2 -= r * e1;
+    } else return [a2, g2, e2];
+  }
+}
+function solveDiophantine(E: Term[], b: bigint, maxWork: number, nontrivial: boolean): number {
+  const n = E.length;
+  for (const t of E) if (t.ub < 0n) return NO;
+  if (nontrivial) b = E.reduce((s, t) => s + t.a * (t.ub / 2n), 0n);
+  if (b < 0n) return NO;
+  if (n === 0) return nontrivial || b !== 0n ? NO : YES;
+  if (n === 1) return !nontrivial && b % E[0].a === 0n && b / E[0].a <= E[0].ub ? YES : NO;
+  const Ep: Term[] = E.map(() => ({ a: 0n, ub: 0n })), Gamma: bigint[] = [], Epsilon: bigint[] = [];
+  let [g, gm, ep] = euclid(E[0].a, E[1].a);
+  Ep[0].a = g; Gamma[0] = gm; Epsilon[0] = ep;
+  if (n > 2) Ep[0].ub = E[0].ub * (E[0].a / g) + E[1].ub * (E[1].a / g);
+  for (let j = 2; j < n; j++) {
+    [g, gm, ep] = euclid(Ep[j - 2].a, E[j].a);
+    Ep[j - 1].a = g; Gamma[j - 1] = gm; Epsilon[j - 1] = ep;
+    if (j < n - 1) Ep[j - 1].ub = (Ep[j - 2].a / g) * Ep[j - 2].ub + (E[j].a / g) * E[j].ub;
+  }
+  const x: bigint[] = new Array(n).fill(0n);
+  let count = 0;
+  const dfs = (v: number, b: bigint): number => {
+    if (maxWork >= 0 && count >= maxWork) return TOO_HARD;
+    const a1 = v === 1 ? E[0].a : Ep[v - 2].a, u1 = v === 1 ? E[0].ub : Ep[v - 2].ub;
+    const a2 = E[v].a, u2 = E[v].ub;
+    const gcd = Ep[v - 1].a, gamma = Gamma[v - 1], epsilon = Epsilon[v - 1];
+    if (b % gcd !== 0n) return (count++, NO);
+    const c = b / gcd, c1 = a2 / gcd, c2 = a1 / gcd;
+    // (x1 = gamma c + c1 t, x2 = epsilon c - c2 t, 0 <= x1 <= u1, 0 <= x2 <= u2)
+    const x10 = gamma * c, x20 = epsilon * c;
+    let tl = ceilDiv(-x10, c1);
+    const tl2 = ceilDiv(x20 - u2, c2);
+    if (tl2 > tl) tl = tl2;
+    let tu = floorDiv(u1 - x10, c1);
+    const tu2 = floorDiv(x20, c2);
+    if (tu > tu2) tu = tu2;
+    if (tl > tu) return (count++, NO);
+    const x1 = x10 + c1 * tl, x2 = x20 - c2 * tl;
+    tu -= tl;
+    if (v === 1) {
+      x[0] = x1; x[1] = x2;
+      if (nontrivial && E.every((t, j) => x[j] === t.ub / 2n)) return (count++, NO);
+      return YES;
+    }
+    for (let t = 0n; t <= tu; t++) {
+      x[v] = x2 - c2 * t;
+      const res = dfs(v - 1, b - a2 * x[v]);
+      if (res !== NO) return res;
+    }
+    return (count++, NO);
+  };
+  return dfs(n - 1, b);
+}
+// (a view's bytes in its buffer: offset and strides counted in its own elements (a complex one two of the buffer's
+// slots, a real view of it one), times its itemsize)
+function layout(x: NDArray): { start: bigint; strides: bigint[]; itemsize: bigint } {
+  const size = BigInt(x.dt.itemsize);
+  return { start: BigInt(x.offset) * size, strides: x.strides.map((s) => BigInt(s) * size), itemsize: size };
+}
+// (whether a view's elements are whole slots of its buffer, one or (complex) two, so that the byte layout holds)
+const slotted = (x: NDArray) => x.data?.BYTES_PER_ELEMENT * (x.dt.cplx ? 2 : 1) === x.dt.itemsize;
+// (NumPy's half-open byte range of a view, empty for an array with no elements)
+function extents(x: NDArray, l: ReturnType<typeof layout>): [bigint, bigint] {
+  let lo = 0n, hi = 0n;
+  for (let i = 0; i < x.shape.length; i++) {
+    if (x.shape[i] === 0) return [l.start, l.start];
+    const s = l.strides[i] * BigInt(x.shape[i] - 1);
+    if (s > 0n) hi += s;
+    else lo += s;
+  }
+  return [l.start + lo, l.start + hi + l.itemsize];
+}
+const terms = (x: NDArray, l: ReturnType<typeof layout>, skipEmpty: boolean): Term[] => {
+  const r: Term[] = [];
+  x.shape.forEach((k, i) => {
+    if (skipEmpty && (k <= 1 || l.strides[i] === 0n)) return;
+    r.push({ a: l.strides[i] < 0n ? -l.strides[i] : l.strides[i], ub: BigInt(k - 1) });
+  });
+  return r;
+};
+const byA = (s: Term, t: Term) => (s.a < t.a ? 1 : s.a > t.a ? -1 : 0);
+function mayShareMemory(a: NDArray, b: NDArray, maxWork: number): number {
+  const la = layout(a), lb = layout(b);
+  const [s1, e1] = extents(a, la), [s2, e2] = extents(b, lb);
+  if (!(s1 < e2 && s2 < e1 && s1 < e1 && s2 < e2)) return NO;
+  if (maxWork === 0) return TOO_HARD;
+  const rhs = minB(e2 - 1n - s1, e1 - 1n - s2);
+  let E = [...terms(a, la, true), ...terms(b, lb, true)];
+  if (la.itemsize > 1n) E.push({ a: 1n, ub: la.itemsize - 1n });
+  if (lb.itemsize > 1n) E.push({ a: 1n, ub: lb.itemsize - 1n });
+  // (diophantine_simplify: identical coefficients combined, bounds trimmed, variables fixed at 0 dropped)
+  if (E.some((t) => t.ub < 0n) || rhs < 0n) return solveDiophantine(E, rhs, maxWork, false);
+  E.sort(byA);
+  const merged: Term[] = [];
+  for (const t of E) {
+    const last = merged[merged.length - 1];
+    if (last !== undefined && last.a === t.a) last.ub += t.ub;
+    else merged.push({ ...t });
+  }
+  E = merged.map((t) => ({ a: t.a, ub: minB(t.ub, rhs / t.a) })).filter((t) => t.ub !== 0n);
+  return solveDiophantine(E, rhs, maxWork, false);
+}
+function mayHaveInternalOverlap(a: NDArray, maxWork: number): number {
+  if (a.isC()) return NO;
+  const la = layout(a);
+  const E0 = terms(a, la, false);
+  if (la.itemsize > 1n) E0.push({ a: 1n, ub: la.itemsize - 1n });
+  const E: Term[] = [];
+  for (const t of E0) {
+    if (t.ub === 0n) continue;
+    if (t.ub < 0n) return NO;
+    if (t.a === 0n) return YES;
+    E.push({ a: t.a, ub: 2n * t.ub });
+  }
+  E.sort(byA);
+  return solveDiophantine(E, -1n, maxWork, true);
+}
 function overlaps(a: any, o: any): boolean {
   if (!(a instanceof NDArray) || !(o instanceof NDArray) || a.data !== o.data) return false;
-  if (a.dt !== o.dt) return true;
-  const same = a.offset === o.offset && a.shape.length === o.shape.length
+  const identical = a.dt === o.dt && a.offset === o.offset && a.shape.length === o.shape.length
     && a.shape.every((k, i) => k === o.shape[i] && (k === 1 || a.strides[i] === o.strides[i]));
-  if (same) return false;
-  const range = (x: NDArray) => {
-    let lo = x.offset, hi = x.offset;
-    for (let i = 0; i < x.shape.length; i++) {
-      if (x.shape[i] === 0) return null;
-      const s = x.strides[i] * (x.shape[i] - 1);
-      if (s < 0) lo += s;
-      else hi += s;
-    }
-    return [lo, hi];
-  };
-  const ra = range(a), ro = range(o);
-  return ra !== null && ro !== null && ra[0] <= ro[1] && ro[0] <= ra[1];
+  if (identical && mayHaveInternalOverlap(o, 1) === NO) return false;
+  if (!slotted(a) || !slotted(o)) return true;
+  return mayShareMemory(o, a, 1) !== NO;
 }
 
 newBuiltinModule("_npfft", (m) => {

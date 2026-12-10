@@ -377,6 +377,29 @@ show("overlap shifted", overlapping(q, "invalid", lambda a: f.fft(a[:2], out=a[1
 show("overlap disjoint", overlapping(q, "invalid", lambda a: f.fft(a[:2], out=a[2:])))
 show("overlap same view", overlapping(q, "invalid", lambda a: f.fft(a[:2], out=a[:2])))
 show("overlap ihfft another buffer", overlapping([np.inf, -np.inf], "invalid", lambda a: f.ihfft(a.real.copy(), out=a[::-1])))
+# Views of one buffer that share no element (interleaved, either one reversed): NumPy's exact overlap check finds no
+# overlap, so out is written before the error is raised; views that do share elements are computed into a copy
+for vals, err in [([np.inf, 7, -np.inf, 9], "invalid"), ([1e308, 7, 1e308, 9], "over")]:
+    show("interleaved " + err, overlapping(vals, err, lambda a: f.fft(a[::2], out=a[1::2])))
+    show("interleaved reversed in " + err, overlapping(vals, err, lambda a: f.fft(a[-2::-2], out=a[1::2])))
+    show("interleaved reversed out " + err, overlapping(vals, err, lambda a: f.fft(a[::2], out=a[::-2])))
+    show("interleaved reversed both " + err, overlapping(vals, err, lambda a: f.fft(a[-2::-2], out=a[::-2])))
+    show("interleaved ifft " + err, overlapping(vals, err, lambda a: f.ifft(a[::2], out=a[1::2])))
+    show("interleaved fftn " + err, overlapping(vals, err, lambda a: f.fftn(a[::2], out=a[1::2])))
+    show("interleaved same view " + err, overlapping(vals, err, lambda a: f.fft(a[::2], out=a[::2])))
+    show("interleaved n cut " + err, overlapping(vals, err, lambda a: f.fft(a[::2], n=1, out=a[1:2])))
+for vals, err in [([np.inf, 7, -np.inf, 9, 1, 2, 3, 4], "invalid"), ([1e308, 7, 1e308, 9, 1, 2, 3, 4], "over")]:
+    show("2-D interleaved columns " + err,
+         overlapping(vals, err, lambda a: f.fft(a.reshape(2, 4)[:, ::2], axis=0, out=a.reshape(2, 4)[:, 1::2])))
+    show("2-D interleaved fft2 " + err,
+         overlapping(vals, err, lambda a: f.fft2(a.reshape(2, 4)[:, ::2], out=a.reshape(2, 4)[:, 1::2])))
+    show("2-D transposed overlap " + err,
+         overlapping(vals, err, lambda a: f.fft(a.reshape(2, 4)[:2, :2], out=a.reshape(2, 4)[:2, :2].T)))
+for vals, err in [([np.inf, -np.inf, 7, 9, 1, 2], "invalid"), ([1e308, 1e308, 7, 9, 1, 2], "over")]:
+    show("rfft real in, interleaved out " + err, overlapping(vals, err, lambda a: f.rfft(a.real[:4:2], out=a[1::2][1:3])))
+    show("irfft into the imaginary parts " + err, overlapping(vals, err, lambda a: f.irfft(a[:2], n=2, out=a.imag[:2])))
+    show("irfft into the real parts " + err, overlapping(vals, err, lambda a: f.irfft(a[:2], n=2, out=a.real[:2])))
+    show("irfft interleaved " + err, overlapping(vals, err, lambda a: f.irfft(a[::2][:2], n=2, out=a.real[1::2][:2])))
 for n in [np.bool_(True), np.bool_(False), True, False, np.int8(3), 3.0, np.float64(3)]:
     show("rfftfreq %r" % (n,), lambda: f.rfftfreq(n))
     show("fftfreq %r" % (n,), lambda: f.fftfreq(n))

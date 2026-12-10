@@ -9,6 +9,41 @@
   "owner": "NumPy shim/runtime memory",
   "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
  },
+ "src/runtime/numpy_fft.ts :: dfs :: if (maxWork >= 0 && count >= maxWork) return TOO_HARD; #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "NumPy's solve_may_share_memory work bound (max_work 1, as its ufunc iterator): a too-hard overlap problem is taken as overlap and the result computed into a copy, as NumPy does; refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: mayHaveInternalOverlap :: function mayHaveInternalOverlap(a: NDArray, maxWork: number): number { #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "NumPy's solve_may_share_memory work bound (max_work 1, as its ufunc iterator): a too-hard overlap problem is taken as overlap and the result computed into a copy, as NumPy does; refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: mayHaveInternalOverlap :: return solveDiophantine(E, -1n, maxWork, true); #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "NumPy's solve_may_share_memory work bound (max_work 1, as its ufunc iterator): a too-hard overlap problem is taken as overlap and the result computed into a copy, as NumPy does; refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: mayShareMemory :: function mayShareMemory(a: NDArray, b: NDArray, maxWork: number): number { #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "NumPy's solve_may_share_memory work bound (max_work 1, as its ufunc iterator): a too-hard overlap problem is taken as overlap and the result computed into a copy, as NumPy does; refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: mayShareMemory :: if (E.some((t) => t.ub < 0n) || rhs < 0n) return solveDiophantine(E, rhs, maxWork, false); #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "NumPy's solve_may_share_memory work bound (max_work 1, as its ufunc iterator): a too-hard overlap problem is taken as overlap and the result computed into a copy, as NumPy does; refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: mayShareMemory :: if (maxWork === 0) return TOO_HARD; #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "NumPy's solve_may_share_memory work bound (max_work 1, as its ufunc iterator): a too-hard overlap problem is taken as overlap and the result computed into a copy, as NumPy does; refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: mayShareMemory :: return solveDiophantine(E, rhs, maxWork, false); #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "NumPy's solve_may_share_memory work bound (max_work 1, as its ufunc iterator): a too-hard overlap problem is taken as overlap and the result computed into a copy, as NumPy does; refuses nothing"
+ },
  "src/runtime/numpy_fft.ts :: setFftCacheBytes :: const was = fftCacheMax; #0": {
   "class": "none",
   "owner": "NumPy shim/runtime memory",
@@ -18,5 +53,10 @@
   "class": "none",
   "owner": "NumPy shim/runtime memory",
   "reason": "the FFT table cache's retention bound (and its test hook): evicts or skips caching a table, refuses nothing"
+ },
+ "src/runtime/numpy_fft.ts :: solveDiophantine :: function solveDiophantine(E: Term[], b: bigint, maxWork: number, nontrivial: boolean): number { #0": {
+  "class": "none",
+  "owner": "NumPy shim/runtime memory",
+  "reason": "NumPy's solve_may_share_memory work bound (max_work 1, as its ufunc iterator): a too-hard overlap problem is taken as overlap and the result computed into a copy, as NumPy does; refuses nothing"
  }
 }
