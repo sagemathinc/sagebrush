@@ -331,6 +331,117 @@ array([0, 0, 0, 2, 2, 2, 2, 2, 2])
 !! ValueError: Input array must be 1 dimensional
 == bad-set
 !! ValueError: Input array must be 1 dimensional
+== q-generator
+!! TypeError: '>=' not supported between instances of 'generator' and 'int'
+== q-iterator
+!! TypeError: '>=' not supported between instances of 'list_iterator' and 'int'
+== q-map
+!! TypeError: '>=' not supported between instances of 'map' and 'int'
+== q-empty-generator
+!! TypeError: '>=' not supported between instances of 'generator' and 'int'
+== q-set
+!! TypeError: '>=' not supported between instances of 'set' and 'int'
+== q-frozenset
+!! TypeError: '>=' not supported between instances of 'frozenset' and 'int'
+== q-empty-set
+!! TypeError: '>=' not supported between instances of 'set' and 'int'
+== q-dict-keys
+!! TypeError: '>=' not supported between instances of 'dict_keys' and 'int'
+== q-dict-values
+!! TypeError: '>=' not supported between instances of 'dict_values' and 'int'
+== q-deque
+([0, 0, 1], ['(-0.001, 1.0]', '(1.0, 2.0]'], True, 'int8')
+== q-0d-array
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== q-bytes
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== q-generator-str-x
+!! TypeError: '>=' not supported between instances of 'generator' and 'int'
+== labels-generator
+!! TypeError: object of type 'generator' has no len()
+== labels-iterator
+!! TypeError: object of type 'list_iterator' has no len()
+== labels-generator-retbins
+!! TypeError: object of type 'generator' has no len()
+== labels-generator-dup-raise
+!! ValueError: Bin edges must be unique: Index([1.0, 1.0, 1.0, 1.75, 3.0], dtype='float64').
+You can drop duplicate edges by setting the 'duplicates' kwarg
+== labels-dict-keys
+([0, 0, 1], ['a', 'b'], True, 'int8')
+== labels-dict-values
+([0, 0, 1], ['5', '3'], True, 'int8')
+== labels-deque
+([0, 0, 1], ['x', 'y'], True, 'int8')
+== labels-dict-keys-count
+!! ValueError: Bin labels must be one fewer than the number of bin edges
+== labels-0d-array
+!! ValueError: Bin labels must either be False, None or passed in as a list-like argument
+== x-generator
+!! ValueError: Input array must be 1 dimensional
+== q-empty-list
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== q-empty-deque
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== q-empty-array
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== q-empty-ndarray
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== q-empty-str-x
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== q-empty-bad-duplicates
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== q-empty-str-x-bad-duplicates
+!! ValueError: invalid value for 'duplicates' parameter, valid options are: raise, drop
+== q-empty-bad-labels
+!! IndexError: index 0 is out of bounds for axis 0 with size 0
+== q-empty-scalar-x
+!! ValueError: Input array must be 1 dimensional
+== q-sized-iterator
+!! TypeError: '>=' not supported between instances of 'SizedIterator' and 'int'
+== q-sized-iterable
+!! TypeError: '>=' not supported between instances of 'SizedIterable' and 'int'
+== q-userdict
+(['0x0.0p+0', '0x1.0000000000000p+1'], 'float64')
+== q-chainmap
+(['0x0.0p+0', '0x1.0000000000000p+1'], 'float64')
+== q-indexable-set
+(['0x0.0p+0', '0x1.0000000000000p+1'], 'float64')
+== q-counter
+!! TypeError: '>=' not supported between instances of 'Counter' and 'int'
+== q-ordereddict
+!! TypeError: '>=' not supported between instances of 'collections.OrderedDict' and 'int'
+== q-defaultdict
+!! TypeError: '>=' not supported between instances of 'collections.defaultdict' and 'int'
+== q-mappingproxy
+!! TypeError: '>=' not supported between instances of 'dict' and 'int'
+== q-repeat
+!! TypeError: '>=' not supported between instances of 'itertools.repeat' and 'int'
+== q-chain
+!! TypeError: '>=' not supported between instances of 'itertools.chain' and 'int'
+== q-zero-dim
+!! ValueError: `q` should be a positive integer or list-like of quantiles.
+== q-dataframe
+!! ValueError: Index data must be 1-dimensional
+== q-dataframe-bad-duplicates
+!! ValueError: Index data must be 1-dimensional
+== labels-sized-iterator
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== labels-sized-iterator-count
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
+== labels-sized-iterable
+([0, 0, 1], ['a', 'b'], True, 'int8')
+== labels-userdict
+([0, 0, 1], ['a', 'b'], True, 'int8')
+== labels-ordereddict
+([0, 0, 1], ['a', 'b'], True, 'int8')
+== labels-repeat
+!! TypeError: object of type 'itertools.repeat' has no len()
+== labels-zero-dim
+!! ValueError: Bin labels must either be False, None or passed in as a list-like argument
+== labels-dataframe
+!! ValueError: Index data must be 1-dimensional
+== labels-dataframe-one-column
+!! ValueError: labels must be unique if ordered=True; pass ordered=False for duplicate labels
 == pickle-str-series
 ['x']
 == pickle-str-series-dtype
