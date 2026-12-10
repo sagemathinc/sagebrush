@@ -612,3 +612,9 @@ slice(10, -10, -1) b''
 slice(-10, 10, 3) b'bc'
 -- r5 (TESTS): a raw stream's position past an offset, named by its type (@sagebrush-grader's RP3)
 ValueError: cannot fit 'Big' into an offset-sized integer ValueError: cannot fit 'Big' into an offset-sized integer
+-- DEFAULT_BUFFER_SIZE, CPython 3.14's 128 KiB: the default buffer of BufferedReader and BufferedWriter, as the raw calls
+   see it
+131072
+5 131067 131072 168928 0 [('readinto', 131072), ('readinto', 131072), ('readinto', 131072), ('readinto', 93216), ('readinto', 131072)]
+131071 [] 1 [] 131072 [('write', 131072), ('write', 131072)]
+8192 1 8192 1 9000 16384

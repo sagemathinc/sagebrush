@@ -6,7 +6,7 @@ import _pyjs_types
 SEEK_SET = 0
 SEEK_CUR = 1
 SEEK_END = 2
-DEFAULT_BUFFER_SIZE = 8192
+DEFAULT_BUFFER_SIZE = 131072
 
 
 class UnsupportedOperation(OSError, ValueError):
