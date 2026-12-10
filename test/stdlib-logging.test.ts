@@ -721,14 +721,23 @@ test("atexit: a traceback keeps each frame that returns a call (a def's, a dunde
   sameUnderBun(code, ran);
 });
 
-test("a traceback keeps a lambda's and an eval's frame that return a call, under Bun as under Node", () => {
+test("a traceback keeps a lambda's, an eval's, a generator's and a coroutine's frame that return a call, under Bun as under Node", () => {
   const code = [
     "import traceback",
     "def helper():",
     "    raise ValueError('boom')",
     "def caller():",
     "    return helper()",
-    "for f in (lambda: caller(), lambda: eval('caller()')):",
+    "def gen():",
+    "    yield 0",
+    "    return caller()",
+    "async def coro():",
+    "    return caller()",
+    "def resumed():",
+    "    g = gen()",
+    "    next(g)",
+    "    next(g)",
+    "for f in (lambda: caller(), lambda: eval('caller()'), resumed, lambda: coro().send(None)):",
     "    try:",
     "        f()",
     "    except ValueError:",
@@ -736,7 +745,9 @@ test("a traceback keeps a lambda's and an eval's frame that return a call, under
   ].join("\n");
   const { sb } = runBoth(code);
   assert.equal(sb.status, 0, sb.out);
-  assert.equal(sb.out.match(/, in caller\n/g)?.length, 2, sb.out);
+  assert.equal(sb.out.match(/, in caller\n/g)?.length, 4, sb.out);
   assert.equal(sb.out.match(/File "<string>", line 1, in <module>\n/g)?.length, 1, sb.out);
+  assert.match(sb.out, /, in gen\n    return caller\(\)\n.*, in caller\n/);
+  assert.match(sb.out, /, in coro\n    return caller\(\)\n.*, in caller\n/);
   sameUnderBun(code, sb);
 });

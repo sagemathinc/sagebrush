@@ -135,10 +135,11 @@ export class Emitter {
   // A function's `return X;`, a call in X kept out of tail position:
   // JavaScriptCore (Bun, Safari) runs a strict `return f();` as a proper tail
   // call, which removes the returning frame from the stack its traceback is
-  // read from (#3918).  (A generator's or async function's return is never a
-  // tail call; without a parenthesis X has no call.)
+  // read from (#3918).  (A generator's or async function's too: the language
+  // makes none of their returns a tail call, but older Bun releases' did drop
+  // the frame.  Without a parenthesis X has no call.)
   returnCode(x: string): string {
-    if (this.fn.scope.isGenerator || !x.includes("(")) return `return ${x};`;
+    if (!x.includes("(")) return `return ${x};`;
     const t = this.temp();
     return `return (${t} = ${x}, ${t});`;
   }
