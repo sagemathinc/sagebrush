@@ -1917,11 +1917,13 @@ export class AttrMap {
   keys(): IterableIterator<string> {
     return this.names()[Symbol.iterator]();
   }
-  values(): IterableIterator<any> {
-    return this.names().map((k) => this.o[k])[Symbol.iterator]();
+  // (each value read as the iteration reaches it, as CPython's dict iterators read the table: a value stored
+  // after the iterator began is the one seen)
+  *values(): IterableIterator<any> {
+    for (const k of this.names()) yield this.o[k];
   }
-  entries(): IterableIterator<[string, any]> {
-    return this.names().map((k) => [k, this.o[k]] as [string, any])[Symbol.iterator]();
+  *entries(): IterableIterator<[string, any]> {
+    for (const k of this.names()) yield [k, this.o[k]] as [string, any];
   }
   [Symbol.iterator](): IterableIterator<[string, any]> {
     return this.entries();
@@ -1948,6 +1950,24 @@ export function detachInstanceDict(o: any): void {
   if (d === undefined) return;
   (d as any).$m = new Map(d.$m.entries());
   instanceDicts.delete(o);
+}
+
+// (o.__dict__ = d: d becomes the instance's attribute dict, d's str-keyed items its attributes, so that d and the
+// instance stay one, as CPython's; false, nothing changed, when d cannot be: a dict subclass, one already some
+// instance's, one with other keys or kinds of storage)
+export function adoptInstanceDict(o: any, d: PyDict): boolean {
+  if (typeOf(d) !== T.dict || d.$m.constructor !== Map || d.$buckets !== null || d.$orig !== null) return false;
+  for (const k of d.$m.keys()) if (typeof k !== "string" || !isAttrKey(o, k) || reservedName(k)) return false;
+  const items = [...d.$m];
+  detachInstanceDict(o);
+  for (const k of attrNames(o)) delete o[k];
+  for (const [k, v] of items) putAttr(o, k, v);
+  (d as any).$m = new AttrMap(o);
+  d.$hasNum = false;
+  d.$nidx = null;
+  if (d.$it !== null) d.$it.shared = true;
+  instanceDicts.set(o, d);
+  return true;
 }
 
 export function newDict(): PyDict {
@@ -2028,13 +2048,24 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
 }
 
+// (a str key not stored as such may be stored as a str subclass key with its own __hash__ and __eq__ that hashes
+// and compares as it: S('x') is found by 'x', as CPython's lookup compares them)
+function strBucket(d: PyDict, k: string): any {
+  return d.$buckets === null ? undefined : bucketEntry(d, k, false, hooks.hash(k));
+}
+
 export function dictGet(d: PyDict, k: any, kh?: number): any {
-  if (typeof k === "string") return d.$m.get(k);
+  if (typeof k === "string") {
+    const v = d.$m.get(k);
+    if (v !== undefined || d.$buckets === null) return v;
+    const e = strBucket(d, k);
+    return e === undefined ? undefined : d.$m.get(e);
+  }
   strOnly(d, k);
   const p = primitiveKey(k);
   if (p !== undefined) {
     const v = d.$m.get(p);
-    if (v !== undefined || d.$buckets === null || typeof p === "string" || p === null) return v;
+    if (v !== undefined || d.$buckets === null || p === null) return v;
     const e = bucketEntry(d, k, false);
     return e === undefined ? undefined : d.$m.get(e);
   }
@@ -2047,6 +2078,15 @@ export function dictGet(d: PyDict, k: any, kh?: number): any {
 
 export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   if (typeof k === "string") {
+    if (d.$buckets !== null && !d.$m.has(k)) {
+      const e = strBucket(d, k);
+      if (e !== undefined) {
+        const x = d.$it;
+        if (x === null) d.$m.set(e, v);
+        else put(d, x, e, v);
+        return;
+      }
+    }
     const x = d.$it;
     if (x === null) d.$m.set(k, v);
     else put(d, x, k, v);
@@ -2055,7 +2095,7 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   strOnly(d, k);
   const p = primitiveKey(k);
   if (p !== undefined) {
-    if (typeof p !== "string" && p !== null && d.$buckets !== null && !d.$m.has(p)) {
+    if (p !== null && d.$buckets !== null && !d.$m.has(p)) {
       const e = bucketEntry(d, k, false);
       if (e !== undefined) {
         const x = d.$it;
@@ -2116,7 +2156,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
       d.$nidx = null;
       return true;
     }
-    if (typeof p === "string" || p === null || d.$buckets === null) return false;
+    if (p === null || d.$buckets === null) return false;
   }
   const h = kh ?? keyHash(d, k);
   const e = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);
@@ -2132,6 +2172,23 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
   const list = d.$buckets!.get(e.h)!;
   list.splice(list.indexOf(e), 1);
   return d.$m.delete(e);
+}
+
+// (the entry stored under the Map key mk removed, its key not hashed or compared again: popitem's)
+export function dictDeleteEntry(d: PyDict, mk: any): void {
+  const x = d.$it;
+  if (x !== null) beforeDelete(x);
+  if (mk !== null && typeof mk === "object" && d.$buckets !== null) {
+    const list = d.$buckets.get(mk.h);
+    if (list !== undefined) {
+      const i = list.indexOf(mk);
+      if (i >= 0) list.splice(i, 1);
+    }
+  } else {
+    d.$orig?.delete(mk);
+    d.$nidx = null;
+  }
+  d.$m.delete(mk);
 }
 
 // Convert a Map key back to the Python key object.

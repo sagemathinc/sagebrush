@@ -1,0 +1,19 @@
+strsub missing (1, 1, True)
+strsub get (1, 1, True, None)
+strsub set (2, ['S', 'str'], 3)
+strsub del (1, ['y'])
+strsub pop (1, 'gone', 9, {'y': 2, 'q': 9})
+vars values [2, 3]
+vars items [('x', 2), ('y', 3)]
+alias (('x', 1), False, False)
+alias both ways (2, 3, True, True, ['y', 'z'])
+alias del (['y'], False)
+popitem hashes (1, ['hash'])
+popitem second hash (1, 0, ['hash'])
+% getitem 'override'
+% missing 'missing 1'
+% plain ('1', 'sub')
+% plain miss KeyError 'x'
+bytes % b'bytes'
+bytes % miss KeyError b'x'
+bytearray % bytearray(b'v')
