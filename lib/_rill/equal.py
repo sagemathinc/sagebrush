@@ -15,7 +15,8 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
     side's missing values.  Otherwise the elements that differ (exactly) are measured: with their target's mean
     absolute value above the tolerance (and finite), "Mean relative difference" is the sum of the absolute
     differences over the sum of the absolute targets; otherwise "Mean absolute difference" is the differences'
-    mean.  With scale = s it is the mean of the differences over s, "absolute" for s = 1 and "scaled" otherwise.
+    mean.  With scale = s it is the mean of the differences over s, "absolute" for s within 1e-7 of 1 and "scaled"
+    otherwise.  The sums are exact, rounded once.
     A measure above the tolerance (or NA) is reported, formatted as format() writes a number.  The tolerance
     defaults to sqrt(.Machine$double.eps).
   - Strings: different lengths are "Lengths (3, 2) differ (string compare on first 2)", missing values in
@@ -25,7 +26,10 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   - tolerance and scale may be given by a partial name (tol = 0.01), as R's numeric method matches them: exact
     names first, and one formal matched twice (tol = 1, toler = 0) is 'formal argument "tolerance" matched by
     multiple actual arguments' in all.equal.numeric(...).
-- Lists, factors, matrices and other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
+- Data frames with the same names, row names and class "data.frame": each column compared as above, its
+  messages prefixed with 'Component “a”: ' in column order (all.equal(data.frame(a = 1), data.frame(a = 2)) is
+  "Component “a”: Mean relative difference: 1").
+- Other lists, data frames that differ in names or row names, factors, matrices and other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
   finite numbers whose summed differences overflow, and a missing current are refused, not guessed.
 
 Memory (design section 8.5): the comparisons stream over the vectors without copies; the result's few strings
@@ -39,6 +43,10 @@ from .eval import NotSupported, RError
 from .values import NULL, RList, RVector
 
 TOLERANCE = math.sqrt(2.220446049250313e-16)
+# a data frame column's messages begin with its name, as R 4.5.3 prints them
+PREFIX = "Component \u201c%s\u201d: "
+# a kept string's bytes per character (UCS-4, its widest storage), as aggregate.py reserves them
+STRING_CHAR_BYTES = 4
 
 
 def _arg(args, formal):
@@ -102,10 +110,11 @@ NUMERIC_FORMALS = ("target", "current", "tolerance", "scale", "countEQ", "format
                    "check.class", "giveErr")
 
 
-def _options(call, args, numeric):
+def _options(call, args, numeric, frame=False):
     """tolerance and scale from all.equal's `...`, matched as R's numeric method matches them: exact names first,
     then partial ones; a formal matched twice is R's error in all.equal.numeric(...) for a numeric target (and
-    refused for another).  NaN or NA is refused."""
+    refused for another).  For data frames (frame), the options reach each column's comparison as they reach the
+    numeric method: an exact name still wins over a partial one.  NaN or NA is refused."""
     got = {}
     rest = []
     for name, v in args:
@@ -127,7 +136,7 @@ def _options(call, args, numeric):
             if any(n == hits[0] for n, _ in args):
                 # (an exact match took the formal: the partial name goes to the method's `...`, which the
                 # numeric comparison doesn't read; all.equal(1, 2, tolerance = 0, tol = 1) compares with 0)
-                if not numeric:
+                if not (numeric or frame):
                     raise NotSupported("all.equal() with %s given twice" % hits[0])
                 continue
             _matched_twice(call, hits[0], numeric)
@@ -169,18 +178,24 @@ def _na_mismatch(t, c):
     return None
 
 
+def _fsum(xs):
+    """The exact sum of the doubles xs rounded once; inf where finite terms overflow (fsum's OverflowError)."""
+    try:
+        return math.fsum(xs)
+    except OverflowError:
+        return math.inf
+
+
 def _numeric(t, c, tol, scale):
     na = _na_mismatch(t, c)
     if na is not None:
         return [na]
-    n = 0
-    sum_d = sum_t = 0.0
-    for a, b in zip(t, c):
-        if _missing(a) or a == b:
-            continue
-        n += 1
-        sum_d += abs(float(a) - float(b)) / (1.0 if scale is None else scale)
-        sum_t += abs(float(a))
+    # (the sums are exact, then rounded once, as R's extended-precision sums give them: summed in doubles, in
+    # order, 1e16 then ten 1s would lose the 1s, and the result would depend on the elements' order)
+    s = 1.0 if scale is None else scale
+    n = sum(1 for a, b in zip(t, c) if not (_missing(a) or a == b))
+    sum_d = _fsum(abs(float(a) - float(b)) / s for a, b in zip(t, c) if not (_missing(a) or a == b))
+    sum_t = _fsum(abs(float(a)) for a, b in zip(t, c) if not (_missing(a) or a == b))
     if n == 0:
         return []
     if not (math.isfinite(sum_d) and math.isfinite(sum_t)) and all(
@@ -189,7 +204,9 @@ def _numeric(t, c, tol, scale):
         # TRUE, aren't fitted)
         raise NotSupported("all.equal() of numbers whose differences overflow")
     if scale is not None:
-        what, xy = ("absolute" if scale == 1 else "scaled"), sum_d / n
+        # (R 4.5.3 calls a scale within 1e-7 of 1 absolute: scale = 1 + 9.9e-8 is "Mean absolute difference",
+        # 1 + 1.01e-7 "Mean scaled difference")
+        what, xy = ("absolute" if abs(scale - 1) < 1e-7 else "scaled"), sum_d / n
     else:
         xn = sum_t / n
         if math.isfinite(xn) and xn > tol:
@@ -201,13 +218,53 @@ def _numeric(t, c, tol, scale):
     return []
 
 
+def _is_frame(v):
+    return (isinstance(v, RList) and v.attrs is not None and set(v.attrs) == {"names", "class", "row.names"}
+            and v.attrs["class"].data == ["data.frame"])
+
+
+def _same(a, b):
+    return a.type == b.type and a.data == b.data
+
+
+def _frames(target, current, tol, scale):
+    """Two data frames with the same names, row names and class: each column compared as all.equal compares
+    vectors, its messages prefixed with 'Component “a”: '.  Frames that differ in those are refused."""
+    if not (_is_frame(target) and _is_frame(current)):
+        raise NotSupported("all.equal() of this kind of value")
+    if not all(_same(target.attrs[a], current.attrs[a]) for a in ("names", "row.names")):
+        raise NotSupported("all.equal() of data frames with different names or row names")
+    found = []
+    for name, t, c in zip(target.attrs["names"].data, target.data, current.data):
+        if name is None:
+            raise NotSupported("all.equal() of a data frame with an NA name")
+        found += [(name, m) for m in _vectors(_checked(t, "target"), _checked(c, "current"), tol, scale)]
+    return found
+
+
 def all_equal(sess, call, args):
     target = _arg(args, "target")
     current = _arg(args, "current")
     if target is None or current is None:
         raise NotSupported("all.equal() without both a target and a current")
-    target, current = _checked(target, "target"), _checked(current, "current")
-    tol, scale = _options(call, args, _mode(target) == "numeric")
+    if isinstance(target, RList) or isinstance(current, RList):
+        tol, scale = _options(call, args, False, frame=True)
+        found = _frames(target, current, tol, scale)
+    else:
+        target, current = _checked(target, "target"), _checked(current, "current")
+        tol, scale = _options(call, args, _mode(target) == "numeric")
+        found = [(None, m) for m in _vectors(target, current, tol, scale)]
+    if not found:
+        return RVector("logical", [True])
+    # (a message is a short string, but a column's prefix holds the column's name, of any length: the prefixes'
+    # characters are reserved too, before the prefixed strings are built)
+    chars = sum(len(PREFIX) - 2 + len(name) for name, _ in found if name is not None)
+    with mem.reserve(len(found), "character", extra_bytes=STRING_CHAR_BYTES * chars):
+        return RVector("character", [m if name is None else PREFIX % name + m for name, m in found])
+
+
+def _vectors(target, current, tol, scale):
+    """all.equal's messages for two vectors (or NULL) that _checked accepts."""
     mt, mc = _mode(target), _mode(current)
     nt = 0 if target is NULL else len(target.data)
     nc = 0 if current is NULL else len(current.data)
@@ -258,10 +315,7 @@ def all_equal(sess, call, args):
                 if k:
                     msgs.append(_plural(k, "string mismatch", "string mismatches") if mt == "character"
                                 else _plural(k, "element mismatch", "element mismatches"))
-    if not msgs:
-        return RVector("logical", [True])
-    with mem.reserve(len(msgs), "character"):
-        return RVector("character", msgs)
+    return msgs
 
 
 ENTRIES = {"isTRUE": isTRUE, "isFALSE": isFALSE, "all.equal": all_equal}

@@ -3930,3 +3930,78 @@ print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
 });
+
+test("all.equal() compares data frames column by column (#3530)", () => {
+  for (const [source, expected] of [
+    ['all.equal(read.csv(text = "a\\n1"), data.frame(a = 1L))', "[1] TRUE\n"],
+    ['all.equal(data.frame(a=1:2, b=c("x","y")), data.frame(a=c(1,2.5), b=c("x","z")))',
+      '[1] "Component “a”: Mean relative difference: 0.25"\n[2] "Component “b”: 1 string mismatch"             \n'],
+    ['all.equal(data.frame(a=1), data.frame(a="1"))',
+      '[1] "Component “a”: Modes: numeric, character"              \n[2] "Component “a”: target is numeric, current is character"\n'],
+    ["all.equal(data.frame(a=c(1,NA)), data.frame(a=c(1,2)))", "[1] \"Component “a”: 'is.NA' value mismatch: 0 in current 1 in target\"\n"],
+    ["all.equal(data.frame(a=1, b=TRUE), data.frame(a=1.001, b=FALSE), tolerance=0.01)", '[1] "Component “b”: 1 element mismatch"\n'],
+    ["all.equal(data.frame(a=1, b=TRUE), data.frame(a=1.1, b=TRUE), scale=1)", '[1] "Component “a”: Mean absolute difference: 0.1"\n'],
+    ["all.equal(data.frame(), data.frame())", "[1] TRUE\n"],
+    // (an exact option name wins over a partial one, as in the numeric method)
+    ["all.equal(data.frame(a=1),data.frame(a=2),tolerance=0,tol=1)", '[1] "Component “a”: Mean relative difference: 1"\n'],
+    ["all.equal(data.frame(a=1),data.frame(a=2),scale=1,sc=2)", '[1] "Component “a”: Mean absolute difference: 1"\n'],
+    // (the sums are exact: 1e16 then ten 1s doesn't lose the 1s, in either order)
+    ["all.equal(data.frame(a=c(1e16,rep(0,10))),data.frame(a=c(0,rep(1,10))),tolerance=1)", '[1] "Component “a”: Mean relative difference: 1"\n'],
+    ["all.equal(c(1e16,rep(0,10)),c(0,rep(1,10)),tolerance=1)", '[1] "Mean relative difference: 1"\n'],
+    ["all.equal(c(rep(0,10),1e16),c(rep(1,10),0),tolerance=1)", '[1] "Mean relative difference: 1"\n'],
+    // (a scale within 1e-7 of 1 is "absolute")
+    ["all.equal(data.frame(a=1),data.frame(a=2),scale=1.00000001)", '[1] "Component “a”: Mean absolute difference: 1"\n'],
+    ["all.equal(1,2,scale=1-9.9e-8)", '[1] "Mean absolute difference: 1"\n'],
+    ["all.equal(1,2,scale=1+1.01e-7)", '[1] "Mean scaled difference: 0.9999999"\n'],
+  ]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, expected, source);
+  }
+  // (frames that differ in their names or row names, and other lists, are still refused)
+  for (const source of ["all.equal(data.frame(a=1:2), data.frame(a=1:2, b=1:2))", "all.equal(data.frame(a=1:3), data.frame(a=1:2))",
+    "all.equal(list(1), list(1))", "all.equal(data.frame(a=1), 1)"]) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.match(result.stderr, /^Error: Sagebrush's R doesn't support all\.equal\(\) of /, source);
+  }
+});
+
+// A column's messages begin with its name, of any length: the result's characters are reserved before the
+// prefixed strings are built (a 16384-character name, its 16425-character message).
+test("§8.5: all.equal() reserves a data frame's prefixed messages before building them", () => {
+  const got = py(`
+import json
+from _rill import mem
+from _rill import run_cases
+mem._allowance = lambda: (None, "test fallback")
+enter = mem.Reservation.__enter__
+seen = []
+def counting(self):
+    seen.append(self.nbytes)
+    return enter(self)
+src = 'name <- paste(rep("z",16384),collapse=""); x <- read.csv(text=paste0(name,"\\n1")); y <- read.csv(text=paste0(name,"\\n2")); r <- all.equal(x,y); nchar(r)'
+mem.Reservation.__enter__ = counting
+r = run_cases([("big", src)])[0]
+mem.Reservation.__enter__ = enter
+mem.SMALL_BYTES = 0
+mem._allowance = lambda: (4096, None)
+from _rill import equal
+from _rill.values import RList, RVector
+def frame(v):
+    return RList([RVector("double", [v])], {"names": RVector("character", ["z" * 16384]),
+        "class": RVector("character", ["data.frame"]), "row.names": RVector("integer", [1])})
+import _memguard
+try:
+    equal.all_equal(None, None, [("target", frame(1.0)), ("current", frame(2.0))])
+    refused = False
+except _memguard.SagebrushMemoryError:
+    refused = True
+print(json.dumps({"status": r["status"], "stdout": r["stdout"], "peak": max(seen), "refused": refused, "open": mem.open_bytes()}))
+`);
+  assert.equal(got.status, 0);
+  assert.equal(got.stdout, "[1] 16425\n");
+  assert.ok(got.peak >= 4 * 16425, JSON.stringify(got));
+  assert.equal(got.refused, true);
+  assert.equal(got.open, 0);
+});
