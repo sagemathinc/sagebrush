@@ -25,6 +25,10 @@ for make in (np.uint64, np.int64, np.uint32, np.int8):
     assert type(q.numerator()) is not make and int(q) == 5, (make, type(q._numerator))
     assert type(q._numerator) is int and type(q._denominator) is int, (make, type(q._numerator))
 
+# (Rational() of a NumPy integer too, the numbers.Rational branch on its own)
+q = S.Rational(np.uint64(big))
+assert type(q._numerator) is int and q + S.Rational(np.int64(1)) == big + 1, type(q._numerator)
+
 r = QQ(np.uint64(big)) + QQ(np.int64(1))
 assert r == big + 1 and r.round() == big + 1, r
 assert type(r._numerator) is int, type(r._numerator)

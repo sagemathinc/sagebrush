@@ -803,6 +803,15 @@ class Rational(_Fraction):
 
         sage: Rational('1/ff', 16), Rational('-0x1f'), Rational((6, -4)), Rational(1, 3)
         (1/255, -31, -3/2, 1)
+
+    Python's math.floor and math.ceil of a rational are its exact floor and
+    ceiling, as its floor() and ceil() methods are. Known difference from
+    Sage, by ruling (correctness over bug-compatibility, #9814): Sage's go
+    through float(q), so for q = 2^53 + 1 it gives 2^53 for both::
+
+        sage: import math; q = QQ(2^53 + 1)
+        sage: math.floor(q) == math.ceil(q) == q.floor() == 2^53 + 1
+        True
     """
 
     __slots__ = ()
