@@ -1113,7 +1113,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
   const dR = mkdtempSync(join(tmpdir(), "pretest-replay-"));
   try {
     const sha = (c) => c.repeat(40);
-    const head = { kind: "pretest-replay", lanes: 3, max_runs: 40, usd_cap: 60, image: "pretest-img-20261210-aaaaaaaa", ci_local: sha("c") };
+    const head = { kind: "pretest-replay", lanes: 3, max_runs: 40, usd_cap: 60, image: "pretest-img-20261210-cccccccc", ci_local: sha("c") };
     const line = (pr) => JSON.stringify({ pr, head: sha("1"), base: sha("2"), tree: sha("3"), gh_run_id: 1, gh_completed_at: "2026-12-09T00:00:00Z" });
     const write = (h, prs) => { const f = join(dR, `l-${Math.random().toString(36).slice(2)}.jsonl`); writeFileSync(f, [JSON.stringify(h), ...prs.map(line)].join("\n") + "\n"); return f; };
     const bad = (h, prs) => { try { S.readReplay(write(h, prs)); return false; } catch { return true; } };
@@ -1143,7 +1143,28 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
     const m4 = mk({ cost: 25 });
     const r4 = await S.runReplay({ out }, m4.d, write({ ...head, usd_cap: 50, lanes: 1 }, [1, 2, 3, 4]), { log: () => {} });
     ok(r4.ran === 2 && /cap/.test(r4.stopped ?? ""), `no new head once the spend reaches the cap (${r4.ran} run, ${r4.stopped})`);
-    ok(S.replayLists(join(dR, "none")).length === 0, "no replay directory: no lists");
+    // (Codex on #9917: no pin twice or past the end; a head that throws doesn't stop the list; the cap holds across a
+    //  new UTC day; a waiting deploy stops new heads and leaves the list not done; ci_local must be the image's sha)
+    {
+      const f3 = write({ ...head, lanes: 2 }, [1, 2, 3]);
+      let left = 100, reads = 0;
+      const started = [];
+      const d3 = { newestImage: async () => head.image, budget: async () => { reads++; await new Promise((r) => setTimeout(r, reads % 2 ? 7 : 1)); return left; },
+        replayOne: async (p) => { started.push(p.pr); if (p.pr === 2) throw new Error("preflight failed"); await new Promise((r) => setTimeout(r, 3)); } };
+      const r3 = await S.runReplay({ out }, d3, f3, { log: () => {} });
+      ok(JSON.stringify([...started].sort()) === "[1,2,3]" && r3.ran === 2 && r3.failed === 1 && existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f3).sha256))), `two lanes, three pins: each started once, none past the end; a failing head is counted and the list still finishes (${started})`);
+      const days = [100, 100, 94, 89, 200, 199];
+      let k = 0;
+      const d4 = { newestImage: async () => head.image, budget: async () => days[Math.min(k++, days.length - 1)], replayOne: async () => {} };
+      const r4 = await S.runReplay({ out }, d4, write({ ...head, usd_cap: 10, lanes: 1 }, [1, 2, 3, 4]), { log: () => {} });
+      ok(r4.ran === 2 && /cap/.test(r4.stopped ?? ""), `the cap counts spend across a new UTC day (left 100, 100, 94, 89, then 200 on a new day): ${r4.ran} run, ${r4.stopped}`);
+      const f5 = write(head, [1, 2]);
+      const r5 = await S.runReplay({ out }, { newestImage: async () => head.image, budget: async () => 100, deployWaiting: () => true, replayOne: async () => { throw new Error("must not run"); } }, f5, { log: () => {} });
+      ok(r5.ran === 0 && /deploy/.test(r5.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f5).sha256))), "a deploy waiting: no head starts, and the list isn't marked done");
+      const r6 = await S.runReplay({ out }, mk().d, write({ ...head, ci_local: "d".repeat(40) }, [1]), { log: () => {} });
+      ok(r6.skipped === "ci_local", "a header whose ci_local isn't the image's own sha: not run");
+      ok(S.measured(JSON.stringify({ v: 1, pr: 5, head: "e".repeat(40), outcome: "green", replay: { pins_sha256: "x" } }) + "\n" + JSON.stringify({ v: 1, pr: 6, head: "f".repeat(40), outcome: "green", base_ref: "ci-test-master" })).size === 0, "a replay's or a non-master base's line never counts as the live measurement of its head");
+    }
     const dL = join(dR, "lists"); mkdirSync(dL);
     for (const f of ["2026-12-10.jsonl", "2026-12-10.jsonl.exclusions.jsonl", "notes.txt"]) writeFileSync(join(dL, f), "x");
     ok(S.replayLists(dL).map((f) => f.split("/").pop()).join() === "2026-12-10.jsonl", "a list's exclusions file isn't taken as a list");

@@ -91,11 +91,14 @@ export function fetchPr(bare, repo, pr, pin = null, base = "master") {
   if (SHA.test(base) && got.master !== base) throw new Error(`the base ${base} came back as ${got.master}`);
   return got;
 }
-// A base for fetch: a full sha as itself, else a branch name (refs/heads/<name>); anything else is refused
-export const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._/-]{1,100}(?<![./])$/;
+// A base for fetch: a full sha as itself, else a branch name exactly as git itself accepts one (git check-ref-format
+// --branch: feature+ci yes, .hidden no) and not an option or a full ref; anything else is refused (Codex on #9917)
 export function baseRefspec(base) {
   if (SHA.test(base)) return base;
-  if (BRANCH.test(base) && !base.startsWith("refs/")) return `refs/heads/${base}`;
+  if (typeof base === "string" && base.length <= 200 && !base.startsWith("-") && !base.startsWith("refs/") && base !== "HEAD") {
+    const r = spawnSync("git", ["check-ref-format", "--branch", base], { encoding: "utf8" });
+    if (r.status === 0 && r.stdout.trim() === base) return `refs/heads/${base}`;
+  }
   throw new Error(`--base ${JSON.stringify(base)} is neither a full sha nor a branch name`);
 }
 // A replay list (--pins FILE): one JSON object a line, {"pr": N, "head": sha, "base": sha, "tree": sha}, each PR once:

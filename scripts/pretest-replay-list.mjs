@@ -34,6 +34,11 @@ if (!/^pretest-img-[a-z0-9-]+$/.test(args.image) || !SHA.test(args["ci-local"]))
 const frozenAt = args["frozen-at"] ? new Date(args["frozen-at"]) : new Date();
 const hours = Number(args.hours ?? 72), max = Number(args.max ?? 40), lanes = Number(args.lanes ?? 24), usdCap = Number(args["usd-cap"] ?? 60);
 const since = new Date(frozenAt.getTime() - hours * 3600_000);
+// (the service's own limits: a list it would refuse is never written (Codex on #9917))
+if (!(Number.isInteger(max) && max >= 1 && max <= 40 && Number.isInteger(lanes) && lanes >= 1 && lanes <= 24 && usdCap > 0 && usdCap <= 60 && hours > 0 && hours <= 72)) {
+  console.error("--max is 1-40, --lanes 1-24, --usd-cap at most 60, --hours at most 72"); process.exit(2);
+}
+if (!args.image.endsWith(`-${args["ci-local"].slice(0, 8)}`)) { console.error("--ci-local must be the image's own sha"); process.exit(2); }
 
 // (each call retried on a server error (5xx) up to 4 times, a few seconds apart)
 const ghText = async (path) => {
@@ -57,8 +62,15 @@ const ghAll = async (path, key) => {
 
 // the workflow's completed runs created in the window (a run created before it can't complete within it... except a
 // long one: read from a day earlier and filtered on completion time)
-const created = `>=${new Date(since.getTime() - 24 * 3600_000).toISOString().slice(0, 19)}Z`;
-const runs = await ghAll(`repos/${REPO}/actions/workflows/ci.yml/runs?status=completed&created=${encodeURIComponent(created)}`, "workflow_runs");
+// (GitHub's run search returns at most 1,000 runs per query, so the window, from a day before it (a long run created
+//  before it can still complete inside it), is read in 3-hour slices, each checked to be under that limit (Codex on #9917))
+const runs = [];
+for (let t = since.getTime() - 24 * 3600_000; t < frozenAt.getTime(); t += 3 * 3600_000) {
+  const a = new Date(t).toISOString().slice(0, 19), b = new Date(Math.min(t + 3 * 3600_000, frozenAt.getTime()) - 1000).toISOString().slice(0, 19);
+  const slice = await ghAll(`repos/${REPO}/actions/workflows/ci.yml/runs?status=completed&created=${encodeURIComponent(`${a}Z..${b}Z`)}`, "workflow_runs");
+  if (slice.length >= 1000) { console.error(`the slice ${a}..${b} has 1,000 runs or more: the search may be cut`); process.exit(1); }
+  runs.push(...slice);
+}
 const bare = mkdtempSync(join(tmpdir(), "replay-list-"));
 spawnSync("git", ["init", "-q", "--bare", bare]);
 // (--reference DIR: an existing clone's objects borrowed (read only, through alternates), so a fetch brings only what's new)
@@ -76,6 +88,9 @@ for (const r of runs.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.upda
   const isPr = r.event === "pull_request", isPush = r.event === "push" && r.head_branch === "master";
   if (!isPr && !isPush) { out(r, `event ${r.event}${r.head_branch ? ` on ${r.head_branch}` : ""}`); continue; }
   if (isPr && r.head_repository?.full_name !== REPO) { out(r, "a fork's branch (pick() never takes it)"); continue; }
+  // (a PR run counts only for a PR into master; checked before the head is taken, so an ineligible run never hides an
+  //  eligible one of the same head (Codex on #9917))
+  if (isPr && !r.pull_requests?.some((p) => p.base?.ref === "master")) { out(r, "no PR into master on the run"); continue; }
   if (seenHead.has(r.head_sha)) { out(r, "an older run of a head already listed"); continue; }
   seenHead.add(r.head_sha);
   cands.push({ r, isPr, isPush });
@@ -102,7 +117,15 @@ const readBatch = async (batch) => {
       try {
         const jobs = (await ghAll(`repos/${REPO}/actions/runs/${r.id}/attempts/${r.run_attempt}/jobs`, "jobs")).map((j) => ({ id: j.id, name: j.name, conclusion: j.conclusion }));
         let log = "";
-        if (isPr) { const j0 = jobs.find((j) => j.conclusion && j.conclusion !== "skipped"); try { log = await ghText(`repos/${REPO}/actions/jobs/${j0?.id}/logs`); } catch { log = ""; } }
+        // (the first job whose log carries the checkout's merge receipt: a job that failed before its checkout has none
+        //  (Codex on #9917))
+        if (isPr) {
+          for (const j of jobs.filter((x) => x.conclusion && x.conclusion !== "skipped").slice(0, 8)) {
+            let t = "";
+            try { t = await ghText(`repos/${REPO}/actions/jobs/${j.id}/logs`); } catch { t = ""; }
+            if (/HEAD is now at [0-9a-f]+ Merge [0-9a-f]{40} into [0-9a-f]{40}/.test(t)) { log = t; break; }
+          }
+        }
         det[i] = { jobs, log };
       } catch (e) { det[i] = { error: String(e?.stderr ?? e?.message ?? e).split("\n")[0].slice(0, 120) }; }
       process.stderr.write(`run ${r.id} ${r.event} ${r.head_sha.slice(0, 8)} ${r.conclusion}\n`);

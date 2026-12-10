@@ -949,6 +949,13 @@ try {
     ok(l9?.outcome === "error" && /isn't the tree GitHub tested/.test(l9.detail) && l9.replay?.pins_sha256 === rp.sha256, `a replay whose merge isn't GitHub's tree is an error line, not measured (${JSON.stringify(l9).slice(0, 160)})`);
     ok(l7 && l7.head === oldHead && l7.master === oldBase && l7.replay?.pins_sha256 === rp.sha256, `a replay's line names its pinned head and base and its list (${JSON.stringify(l7).slice(0, 160)})`);
     ok(posted === 0, "a replay posts nothing");
+    // (the same through the lanes' path, a prep function: the fetch, merge and tree check run in PREP_THREAD (tests4 on
+    //  #9917): PR 9's wrong tree is an error line there too, with no VM made)
+    const outT = join(dir, "replay-thread.jsonl");
+    const rvmT = fakeVm({ create: () => { throw new Error("no VMs in this test"); } });
+    await C.main({ prs: [9], pinned: rp.pins, pinsSha256: rp.sha256, bare, masterCheckout: join(dir, "replay-checkout"), out: outT, shards: 1, repo: origin, long: false, prep: (fn) => fn() }, rvmT, () => {}, Date.now, undefined, () => true, null);
+    const lT = JSON.parse(readFileSync(outT, "utf8").trim().split("\n").pop());
+    ok(lT.outcome === "error" && /isn't the tree GitHub tested/.test(lT.detail) && lT.replay?.pins_sha256 === rp.sha256 && rvmT.calls.length === 0, `in the prep thread too: a replay whose merge isn't GitHub's tree is an error line, no VM (${JSON.stringify(lT).slice(0, 140)})`);
   }
   // (--base: any run's base is a parameter, master by default: another branch or an exact sha (William, Dec 9))
   {
@@ -960,7 +967,7 @@ try {
     ok(fs.master === older, "--base an exact sha: fetched as itself");
     ok(C.fetchPr(bare, origin, 7).master === master, "no --base: master, as before");
     const badBase = (b) => { try { C.baseRefspec(b); return false; } catch { return true; } };
-    ok(["-x", "refs/heads/master", "a..b", "a//b", "x/", "", "a b", "abc123"].slice(0, 7).every(badBase) && !badBase("ci-test-master") && !badBase(older), "--base takes a full sha or a plain branch name, nothing else");
+    ok(["-x", "refs/heads/master", "a..b", "a//b", "x/", "", "a b", ".hidden", "HEAD"].every(badBase) && !badBase("ci-test-master") && !badBase("feature+ci") && !badBase(older), "--base takes a full sha or a branch name exactly as git accepts one (feature+ci yes, .hidden no), nothing else");
     const b3 = ["--prs", "7", "--bare", "b", "--master-checkout", "m", "--out", "o"];
     ok(C.parseArgs(b3).base === "master" && C.parseArgs([...b3, "--base", "ci-test-master"]).base === "ci-test-master", "--base defaults to master");
     const refusesB = (extra) => { try { C.parseArgs([...b3, ...extra]); return false; } catch { return true; } };

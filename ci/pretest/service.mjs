@@ -56,6 +56,8 @@ export function measured(text) {
     let r;
     try { r = JSON.parse(l); } catch { continue; }
     if (!r || !SHA.test(String(r.head ?? ""))) continue;
+    // (a record-only line, a replay's or a non-master base's, never stands for the live measurement of a head: Codex on #9917)
+    if (r.replay || r.base_ref) continue;
     const train = typeof r.train === "string" && T.ID.test(r.train);
     if (!train && !Number.isInteger(r.pr)) continue;
     const k = train ? `train:${r.train}:${r.head}` : `${r.pr}:${r.head}`;
@@ -570,24 +572,40 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
     log(`replay ${sha256.slice(0, 12)}: the newest image is ${newest}, not the list's ${header.image}: not run`);
     return { skipped: "image" };
   }
-  const left0 = await d.budget();
+  // (the image's own sha is the baked runner's revision: the header's ci_local must be it (Codex on #9917))
+  if (!header.image.endsWith(`-${header.ci_local.slice(0, 8)}`)) {
+    log(`replay ${sha256.slice(0, 12)}: the header's ci_local ${header.ci_local.slice(0, 8)} isn't the image's own sha: not run`);
+    return { skipped: "ci_local" };
+  }
   log(`replay ${sha256.slice(0, 12)}: ${pins.length} heads, ${header.lanes} at once, cap $${header.usd_cap}, image ${header.image}`);
-  let next = 0, ran = 0, stopped = null;
+  // (the spend: the drops in the day's budget left, read between heads; a rise (a new UTC day) adds nothing, so the cap
+  //  holds across midnight (Codex on #9917))
+  let prevLeft = await d.budget(), spent = 0;
+  const spend = async () => { const left = await d.budget(); spent += Math.max(0, prevLeft - left); prevLeft = left; return spent; };
+  let next = 0, ran = 0, failed = 0, stopped = null;
   const lane = async () => {
-    while (next < pins.length && !stopped) {
-      const spent = left0 - (await d.budget());
-      if (spent >= header.usd_cap) { stopped = `the cap ($${header.usd_cap}) is reached`; break; }
+    for (;;) {
+      if (stopped) return;
+      if ((await spend()) >= header.usd_cap) { stopped ??= `the cap ($${header.usd_cap}) is reached`; return; }
+      // (a deploy waiting: no new head, as the live pass (Codex on #9917))
+      if (d.deployWaiting?.()) { stopped ??= "a deploy of master is waiting"; return; }
+      // (the index taken only after the awaits, so two lanes never take one pin, nor one past the end (Codex on #9917))
+      if (next >= pins.length) return;
       const p = pins[next++];
-      await d.replayOne(p, { sha256, image: header.image });
-      ran++;
+      try { await d.replayOne(p, { sha256, image: header.image }); ran++; } catch (e) { failed++; log(`replay ${sha256.slice(0, 12)}: PR ${p.pr}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
     }
   };
   await Promise.all(Array.from({ length: Math.min(header.lanes, pins.length) }, lane));
-  const summary = { v: 1, event: "replay", pins_sha256: sha256, image: header.image, heads: pins.length, ran, stopped, at: new Date().toISOString() };
+  // (a deploy that stopped it: not done, so the next start runs the rest of the list again)
+  if (stopped === "a deploy of master is waiting") {
+    log(`replay ${sha256.slice(0, 12)}: ${ran} run, stopped for a deploy: not marked done`);
+    return { ran, failed, stopped };
+  }
+  const summary = { v: 1, event: "replay", pins_sha256: sha256, image: header.image, heads: pins.length, ran, failed, stopped, at: new Date().toISOString() };
   appendFileSync(a.out, JSON.stringify(summary) + "\n");
   writeFileSync(done, JSON.stringify(summary) + "\n", { mode: 0o644 });
-  log(`replay ${sha256.slice(0, 12)}: ${ran} of ${pins.length} run${stopped ? ` (stopped: ${stopped})` : ""}`);
-  return { ran, stopped };
+  log(`replay ${sha256.slice(0, 12)}: ${ran} of ${pins.length} run, ${failed} failed${stopped ? ` (stopped: ${stopped})` : ""}`);
+  return { ran, failed, stopped };
 }
 
 // The live dependencies: the API, and the controller measuring one PR at the head chosen; each measurement marked busy
@@ -602,9 +620,14 @@ export async function deps(a, { started = Date.now() } = {}) {
   const measure = (pr, head) => marked(state, async (started, budgetStart) => (await C.main({ ...a, prs: [pr], expect: new Map([[pr, head]]), runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, vm, console.log, Date.now, undefined, C.runPreflight, post)) > 0);
   // (a replay's head: the controller with its pin, on a VM client that boots only the list's image, never posted)
   const vmModule = await import(a.vm);
-  const replayOne = (p, { sha256, image }) => marked(state, async (started, budgetStart) => C.main({ ...a, post: false, prs: [p.pr], pinned: new Map([[p.pr, { head: p.head, base: p.base, tree: p.tree }]]), pinsSha256: sha256, runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, C.makeVm(vmModule, { ...a, pinImage: image }), console.log, Date.now, undefined, C.runPreflight, null));
+  // (one pinned client for the whole list, so its worker cap and capacity reads are shared by every lane, as the live
+  //  pass's one client is (Codex on #9917))
+  const pinnedVms = new Map();
+  const pinnedVm = (image) => { if (!pinnedVms.has(image)) pinnedVms.set(image, C.makeVm(vmModule, { ...a, pinImage: image })); return pinnedVms.get(image); };
+  const replayOne = (p, { sha256, image }) => marked(state, async (started, budgetStart) => C.main({ ...a, post: false, prs: [p.pr], pinned: new Map([[p.pr, { head: p.head, base: p.base, tree: p.tree }]]), pinsSha256: sha256, runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, pinnedVm(image), console.log, Date.now, undefined, C.runPreflight, null));
   return {
     list: () => listOpen(), get: (n) => getPull(n), measure, replayOne, newestImage: () => vm.newestImage(),
+    deployWaiting: () => deployWaiting(state),
     // (the day's budget left, for a lane beyond the first)
     budget: async () => (await vm.capacity()).dayUsdLeft,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
