@@ -106,6 +106,16 @@ class CachedFunction:
         (2, 2, [(((2, 1), ()), 2)])
         sage: f.is_in_cache(3), f.get_key(3, k=2)
         (False, ((3, 2), ()))
+
+    No two different calls share an entry: each positional parameter is keyed
+    by its own default (Sage aligns them across keyword-only parameters, so
+    its f(0) and f(0, 1) below share one; see _Signature)::
+
+        sage: @cached_function
+        ....: def g(a=1, b=2, /, *, c=None):
+        ....:     return (a, b)
+        sage: g(0), g(0, 1), g.get_key(0), g.get_key(0, 1)  # sagebrush only
+        ((0, 2), (0, 1), ((0, 2), ()), ((0, 1), ()))
     """
 
     def __init__(self, f, key=None):

@@ -1,7 +1,3 @@
-po f(0) | ((0, 1, 2), ())
-po f(0,2) | ((0, 2, 2), ())
-po f() | ((1, 2), ())
-po f(0,c=3) | ((0, 1, 3), ())
 g(2) | ((2, 1), ())
 g(2,k=1) | ((2, 1), ())
 g(n=2) | ((2, 1), ())
@@ -18,7 +14,6 @@ k2(1,y=3) | ((1, 3), ())
 k2(y=4,x=1) | ((1, 4), ())
 k2(x=1) | ((1, 3), ())
 4 custom key calls | (1, 2)
-5 mixed signature | 1
 6 late defaults | (2, 1)
 7 through the class | 7
 8 slotted retained caller | (True, 7)

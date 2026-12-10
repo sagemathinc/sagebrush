@@ -1,10 +1,7 @@
-# cached_function and cached_method keys and caches against Sage (audit B1390 P1 items 4-9 and 12)
+# cached_function and cached_method keys and caches against Sage (audit B1390 P1 items 4 and 6-9 and 12; item 5, Sage's defaults aligned across keyword-only parameters, is a ruled difference: keys stay injective)
 def t(label, fn):
     try: print(label, "|", fn())
     except Exception as e: print(label, "| ERR", type(e).__name__, e)
-@cached_function
-def f(a=1, b=2, /, *, c=None): return 1
-for lab, fn in [("po f(0)", lambda: f.get_key(0)), ("po f(0,2)", lambda: f.get_key(0, 2)), ("po f()", lambda: f.get_key()), ("po f(0,c=3)", lambda: f.get_key(0, c=3))]: t(lab, fn)
 @cached_function
 def g(n, k=1): return n
 for lab, fn in [("g(2)", lambda: g.get_key(2)), ("g(2,k=1)", lambda: g.get_key(2, k=1)), ("g(n=2)", lambda: g.get_key(n=2)), ("g(k=3,n=2)", lambda: g.get_key(k=3, n=2))]: t(lab, fn)
@@ -23,11 +20,6 @@ t("k2(1,y=3)", lambda: k2.get_key(1, y=3)); t("k2(y=4,x=1)", lambda: k2.get_key(
 # 4: a custom key gets the arguments as positional ones
 kk = cached_function(lambda x: x, key=lambda *a, **kw: a)
 t("4 custom key calls", lambda: (kk(x=1), kk(x=2)))
-# 5: mixed signature entries stay apart
-@cached_function
-def ms(a=1, b=2, /, *, c=None): return 1
-ms.set_cache('seed', 0)
-t("5 mixed signature", lambda: ms(0, 2))
 # 6: defaults read at call time
 def raw6(x=1): return x
 g6 = cached_function(raw6)
