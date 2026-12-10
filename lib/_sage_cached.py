@@ -30,8 +30,10 @@ class _Signature:
       of the missing parameters that have one (the others skipped);
     - with keyword arguments: every parameter in order takes the next
       positional argument, else its keyword argument, else its default, else
-      it is a KeyError; the positional arguments beyond them follow, and the
-      keyword arguments left over are the second part, sorted.
+      it is a KeyError (raised wherever Sage raises one: where Sage's
+      alignment, below, leaves the parameter without a default); the
+      positional arguments beyond them follow, and the keyword arguments left
+      over are the second part, sorted.
 
     The exception: Sage aligns __defaults__ to the end of the positional AND
     keyword-only parameters, so for def f(a=1, b=2, /, *, c=None) its f(0)
@@ -82,6 +84,14 @@ class _Signature:
         d += [_NODEFAULT] * self.nkw
         return d[self.skip:]
 
+    def _sage_defaults(self):
+        # (Sage's alignment, across the keyword-only parameters too: used only to decide where Sage raises
+        # a KeyError, never as a key's value, so keys stay injective)
+        defs = tuple(getattr(self.f, "__defaults__", None) or ())
+        n = len(self.all_names)
+        d = [_NODEFAULT] * max(0, n - len(defs)) + list(defs[max(0, len(defs) - n):])
+        return d[self.skip:]
+
     def key(self, args, kwds):
         names, defaults = self.names, self._defaults()
         if not kwds:
@@ -92,15 +102,18 @@ class _Signature:
             return (tuple(vals), ())
         kw = dict(kwds)
         vals = []
+        sage_defaults = self._sage_defaults()
         for i, name in enumerate(names):
             if i < len(args):
                 vals.append(args[i])
             elif name in kw:
                 vals.append(kw.pop(name))
-            elif defaults[i] is not _NODEFAULT:
+            elif defaults[i] is not _NODEFAULT and sage_defaults[i] is not _NODEFAULT:
                 vals.append(defaults[i])
             else:
-                # (as Sage: the first parameter given neither way, with no default, by name)
+                # (as Sage: the first parameter given neither way, with no default by Sage's alignment (or
+                # none of its own), by name: def q4(a, k=0, *, b=2, **kw) raises KeyError 'k' for
+                # q4.get_key(1, z=7), as Sage does; engine review of #9306)
                 raise KeyError(name)
         vals.extend(args[len(names):])
         return (tuple(vals), tuple(sorted(kw.items())))
