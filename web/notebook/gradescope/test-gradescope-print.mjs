@@ -546,6 +546,55 @@ try {
     t = await noteT();
     ok(/Not saved: the page now shows another notebook/.test(t) && !/Saved in this notebook/.test(t) && (await saved()) === beforeB, `a template left open as the page shows another notebook saves nothing into it, and says so: ${t.replace(/\s+/g, " ").slice(0, 160)}`);
     await ev(`document.querySelector("dialog.gs-tpl")?.remove()`);
+    // (#5960: A's write still under way as B is shown and A opened again from disk, without it; the write then lands in
+    // the reopened A: its template shows the outline now saved, unless its rows were edited meanwhile. Each case: what
+    // A's write does, whether it lands as the template opens (still measuring) or once it has measured, and whether
+    // the rows are edited first)
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const measuredT = `${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`;
+    const pagesOf = (row, n) => ev(`(() => { const i = [...${tpl}.querySelectorAll("tr")][${row}].querySelector("input[type=number]"); i.value = "${n}"; i.dispatchEvent(new Event("input")); return 1; })()`);
+    const land = (meta) => `(() => { const nb = sagebrush.notebook; nb.setMeta({ metadata: ${JSON.stringify(meta)} }); window.__gsLand(); return 1; })()`;
+    for (const [write, early, edit] of [["save", false, false], ["save", true, false], ["save", false, true], ["remove", false, false]]) {
+      const what = `${write === "save" ? "a save of 7 pages" : "Remove outline"} landing ${early ? "as the reopened template measures" : "once it has measured"}${edit ? ", its rows edited first" : ""}`;
+      await ev(`(() => { sagebrush.notebook.saved = () => Promise.resolve(); return 1; })()`);
+      await show("doc-a");
+      await load(notebook(outline([2, 3, 1])));
+      await openT();
+      await until(settled, 20000);
+      await ev(`(() => { sagebrush.notebook.saved = () => new Promise((r) => { window.__gsLand = r; }); return 1; })()`);
+      if (write === "save") { await pagesOf(1, 7); await click("Save outline"); } else await click("Remove outline");
+      await until(`/Saving…/.test(${tpl}.innerText)`, 5000);
+      await ev(`${tpl}?.remove()`);
+      await show("doc-b");
+      await load(notebook({}));
+      // (the outline a template finds from the headings, B having none: what A's shows once its outline is removed)
+      await openT();
+      await until(settled, 20000);
+      const found = JSON.stringify(await rowsT());
+      await ev(`${tpl}?.remove()`);
+      await show("doc-a");
+      await load(notebook(outline([2, 3, 1])));
+      const landed = write === "save" ? outline([7, 3, 1]) : {};
+      if (early) await ev(`(async () => {
+        const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
+        void m.openTemplate({ nb: sagebrush.notebook, title: "Homework 0" });
+        return ${land(landed)};
+      })()`);
+      else {
+        await openT();
+        await until(measuredT, 20000);
+        if (edit) await pagesOf(2, 4);
+        await ev(land(landed));
+      }
+      ok(await until(`${measuredT} && !/Saving…/.test(${tpl}.innerText)`, 20000), `${what}: the template settles`);
+      const rows = await rowsT();
+      t = (await noteT()).replace(/\s+/g, " ");
+      const removeShown = await ev(`![...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Remove outline").hidden`);
+      if (edit) ok(JSON.stringify(rows.map((r) => r[1])) === "[2,4,1]" && /Changed since it was saved/.test(t), `${what}: the edited rows are kept, changed since the saved 7 pages: ${JSON.stringify(rows)} ${t.slice(0, 200)}`);
+      else if (write === "save") ok(JSON.stringify(rows.map((r) => r[1])) === "[7,3,1]" && /Saved in this notebook/.test(t) && !/Changed since/.test(t) && removeShown, `${what}: the template shows the saved outline, Saved: ${JSON.stringify(rows)} ${t.slice(0, 200)}`);
+      else ok(JSON.stringify(rows) === found && found !== JSON.stringify([["Exercise 1", 2, "1 page"], ["Exercise 2", 3, "1 page"], ["Exercise 3", 1, "1 page"]]) && /Not saved yet/.test(t) && !/Changed since|Saved in this notebook/.test(t) && !removeShown, `${what}: the template shows the outline found from the headings, not saved yet: ${JSON.stringify(rows)} ${t.slice(0, 200)}`);
+      await ev(`${tpl}?.remove()`);
+    }
     // (A's write and then B's under way, C shown, then both writes fail as notebooks left, in either order: each
     // template says its own write's failure, not the one that failed last)
     for (const order of [["a", "b"], ["b", "a"]]) {
