@@ -332,7 +332,7 @@ export class NotebookGraph {
     // from the ordinary one, else from all); beside two ordinary ones, it yields to them)
     const soft = (d: string, name: string) => !!this.nodes.get(d)!.analysis?.injects?.has(name);
     const page = new Map(ids.map((id, i) => [id, i]));
-    const nearest = new Set<string>();
+    const nearest = new Set<string>(), softReads: { r: string; best?: string; bestSoft: boolean; hard: string[]; ds: string[] }[] = [];
     if (!this.strict) for (const [name, ds] of definers) {
       if (!ds.some((d) => soft(d, name))) continue;
       const hard = ds.filter((d) => !soft(d, name));
@@ -346,7 +346,9 @@ export class NotebookGraph {
           let best: string | undefined;
           for (const d of ds) if (d !== r && page.get(d)! < page.get(r)! && (best === undefined || page.get(d)! > page.get(best)!)) best = d;
           const hard = ds.filter((d) => !soft(d, name) && d !== r);
-          for (const d of best !== undefined ? [best] : hard.length ? hard : ds) edge(d, r);
+          // (a var() cell's edge that would close a cycle is left out (#5466), below: it yields to the ordinary one;
+          // none, and none above: run in page order, the reader takes what is there before them)
+          softReads.push({ r, best, bestSoft: best !== undefined && soft(best, name), hard, ds });
         }
         continue;
       }
@@ -373,6 +375,13 @@ export class NotebookGraph {
         for (let i = 0; i + 1 < us.length; i++) edge(us[i], us[i + 1]);
         for (const r of readers.get(name) ?? []) if (!us.includes(r)) for (const u of us) edge(u, r);
       }
+    }
+    // (a reader of a soft name: from the nearest definer above, a var() cell's only if the reader doesn't already
+    // reach it, else from the ordinary one; none: from those below, each only if the reader doesn't reach it)
+    for (const { r, best, bestSoft, hard, ds } of softReads) {
+      if (best !== undefined && (!bestSoft || !reaches(childrenOf, r, best))) edge(best, r);
+      else if (hard.length) for (const d of hard) edge(d, r);
+      else for (const d of ds) if (d !== r && !reaches(childrenOf, r, d)) edge(d, r);
     }
     for (const scc of this.components((v) => childrenOf.get(v)!)) {
       if (scc.length > 1) for (const id of scc) addError(id, { kind: "cycle", cells: scc });
