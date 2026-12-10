@@ -147,3 +147,39 @@ for fold in (IndexZero(), True, 2, 1.0):
             print("fold arg", type(fold).__name__, type(r).__name__, r.fold)
         except (TypeError, ValueError) as e:
             print("fold arg", type(fold).__name__, type(e).__name__, e)
+
+
+# time.replace() reads time's own fields, not a subclass's properties.
+class Minute(T):
+    @property
+    def minute(self): return 59
+    @property
+    def hour(self): return 23
+    @property
+    def second(self): return 58
+    @property
+    def microsecond(self): return 7
+
+
+t = Minute(1, 2, 3, 4)
+print("time replace", t.replace().isoformat(), t.replace(hour=5).isoformat(), t.replace(minute=9).isoformat(),
+      type(t.replace()).__name__)
+
+
+# fromtimestamp() builds the subclass once; its probes are plain datetimes (zoneinfo's fromutc and the fixed
+# offset add their own, as CPython's).
+class Count(D):
+    calls = 0
+
+    def __new__(cls, *a, **k):
+        Count.calls += 1
+        return super().__new__(cls, *a, **k)
+
+
+for ts in (1730615400, 1730615400.25, 1730611800, 0):
+    Count.calls = 0
+    r = Count.fromtimestamp(ts, z)
+    print("count zone", ts, r.isoformat(), r.fold, Count.calls)
+    Count.calls = 0
+    Count.fromtimestamp(ts, timezone.utc)
+    print("count utc", ts, Count.calls)

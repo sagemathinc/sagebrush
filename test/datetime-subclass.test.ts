@@ -33,3 +33,10 @@ test("naive fromtimestamp() of a subclass finds the fold without the subclass's 
   const out = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", env: { ...process.env, TZ: "America/New_York" } }).trim();
   assert.equal(out, "D 2024-11-03T01:30:00.250000 1");
 });
+
+// (naive fromtimestamp() calls the subclass once: its fold probes are plain datetimes, as CPython's)
+test("naive fromtimestamp() constructs the subclass once (TZ=America/New_York)", () => {
+  const src = "from datetime import datetime\nclass C(datetime):\n    calls = 0\n    def __new__(cls, *a, **k):\n        C.calls += 1\n        return super().__new__(cls, *a, **k)\nfor ts in (1730615400, 1730615400.25, 1730611800, 0):\n    C.calls = 0\n    r = C.fromtimestamp(ts)\n    print(r.isoformat(), r.fold, C.calls)";
+  const out = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", env: { ...process.env, TZ: "America/New_York" } }).trim();
+  assert.equal(out, "2024-11-03T01:30:00 1 1\n2024-11-03T01:30:00.250000 1 1\n2024-11-03T01:30:00 0 1\n1969-12-31T19:00:00 0 1");
+});
