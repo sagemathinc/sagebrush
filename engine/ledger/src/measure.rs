@@ -6,11 +6,24 @@
 //!
 //! | row                 | measure                                         |
 //! |---------------------|-------------------------------------------------|
-//! | cgroup              | the cgroup's memory.current / usage_in_bytes,    |
-//! |                     | less memory.stat's inactive file pages           |
+//! | cgroup              | the process's RssAnon + VmSwap, and the row's    |
+//! |                     | room: its figure less the cgroup's working set   |
+//! |                     | (memory.current / usage_in_bytes, less           |
+//! |                     | memory.stat's inactive file pages)               |
 //! | RLIMIT_AS / _DATA   | VmSize / VmData (/proc/self/status)              |
 //! | physical (Linux)    | the process's RssAnon + VmSwap, and MemAvailable |
 //! |                     | for the machine-availability check               |
+//!
+//! A cgroup row is checked as the physical row is: the engine's share
+//! (phi (live + outstanding + x) <= E) holds this process's own anonymous
+//! memory, and the cgroup's working set, every process in it with the
+//! kernel's and the active cache's charges, goes to the availability check
+//! (outstanding + x within the room left under the row's figure, less D0's
+//! reserve).  A cgroup is shared: a CI job's other test workers, a pod's or
+//! a container's other processes are in it, and the working set once stood
+//! as the engine's own live, so that 1.6-1.9 GB used by others in a 16 GB
+//! container (9.5% of it, E / phi) refused every engine call, a 1.5 kB
+//! parse included.  A full cgroup still refuses, by its room.
 //!
 //! A cgroup's usage file counts the page cache charged to it, which the kernel
 //! reclaims before it would refuse an allocation: a job that has just built
@@ -62,8 +75,10 @@ pub struct Row {
     pub figure: u64,
 }
 
-/// One row's fresh reading: its usage, and the machine's available bytes
-/// for the physical row.
+/// One row's fresh reading: its usage (the engine's share's measure), and
+/// the bytes still available under it: the machine's (MemAvailable) for the
+/// physical row, the row's figure less the cgroup's working set for a
+/// cgroup row; None for the others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reading {
     pub figure: u64,
@@ -135,7 +150,9 @@ impl Measure {
                     continue;
                 }
             };
-            proc |= !matches!(src, Src::Cgroup(_));
+            // (every row reads /proc/self/status: a cgroup row's live is
+            // the process's own anonymous memory, as the physical row's)
+            proc = true;
             m.rows.push((src, r.figure));
         }
         if proc && !proc_files_ready() {
@@ -163,7 +180,7 @@ impl Measure {
         }
         let mut buf = [0u8; 8192];
         let (mut vm_size, mut vm_data, mut anon, mut mem_available) = (None, None, None, None);
-        if self.rows.iter().any(|(s, _)| !matches!(s, Src::Cgroup(_))) {
+        if !self.rows.is_empty() {
             let Some((sf, mf)) = proc_files() else { return false };
             let Some(status) = pread(sf, &mut buf) else { return false };
             vm_size = kb_field(status, b"VmSize:");
@@ -187,8 +204,10 @@ impl Measure {
                         between_reads(1);
                         let cache = stat.as_ref().and_then(|s| pread(s, &mut buf)).and_then(|t| stat_field(t, key));
                         between_reads(2);
-                        pread(usage_file, &mut buf).and_then(parse_uint).map(|u2| (cgroup_live(u1, cache, u2), None))
+                        pread(usage_file, &mut buf).and_then(parse_uint).map(|u2| cgroup_live(u1, cache, u2))
                     })
+                    .zip(anon)
+                    .map(|(set, own)| (own, Some(figure.saturating_sub(set))))
                 }
                 Src::AddressSpace => vm_size.map(|u| (u, None)),
                 Src::DataSegment => vm_data.map(|u| (u, None)),
