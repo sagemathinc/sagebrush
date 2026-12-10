@@ -97,44 +97,11 @@ def names_(sess, call, args):
 
 # ---------------------------------------------------------------- [ and $
 
-def _index_drop(sess, call, args):
-    """x[i, drop = d] and x[, drop = d] of a vector with no dim, R 4.5.3: drop is taken out of the subscripts (an empty
-    one is no subscript); a factor's unused levels are then dropped when d is TRUE, in their order, an unused NA level
-    too, as `[.factor` does; any other vector ignores it."""
-    rest = [(name, v) for name, v in args[1:] if name != "drop"]
-    drops = [v for name, v in args[1:] if name == "drop"]
-    if len(drops) != 1 or any(name is not None for name, _ in rest):
-        raise NotSupported("`[` with these named arguments")
-    if len(rest) == 1 and rest[0][1] is MISSING:
-        rest = []
-    if len(rest) > 1:
-        raise RError("incorrect number of dimensions", call)
-    d = drops[0]
-    if not (isinstance(d, RVector) and d.type == "logical" and len(d.data) == 1 and d.data[0] is not None and
-            not d.attrs):
-        raise NotSupported("`[` with drop other than TRUE or FALSE")
-    out = index(sess, call, [args[0]] + rest)
-    from .factors import is_factor, make
-    if not (d.data[0] and is_factor(out)):
-        return out
-    n, k = len(out.data), len(out.attrs["levels"].data)
-    # (the new codes, and the used levels' set, order, map and names, each at most as long as the levels)
-    with mem.reserve(n, "integer", (k, "character"), (3 * k, "integer")):
-        levels = list(out.attrs["levels"].data)
-        used = sorted({c for c in out.data if c is not None})
-        recode = {old: new + 1 for new, old in enumerate(used)}
-        return make([None if c is None else recode[c] for c in out.data], [levels[c - 1] for c in used],
-                    "ordered" in out.attrs["class"].data, out.attrs.get("names"))
-
-
 def index(sess, call, args):
     """x[i], read-only (`[<-` is A1.5's)."""
     from .frames import index_df, is_df
     if is_df(args[0][1]):
         return index_df(args[0][1], args, call)
-    if any(name == "drop" for name, _ in args[1:]) and isinstance(args[0][1], RVector) and \
-            "dim" not in (args[0][1].attrs or {}):
-        return _index_drop(sess, call, args)
     if len(args) > 2:
         from .mat import dims
         x = args[0][1]
