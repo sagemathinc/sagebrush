@@ -3128,25 +3128,85 @@ class Axes:
             vertical_alignment=kw.get("verticalalignment", kw.get("va", "baseline")))), "text.Text")
 
     def pie(self, x, labels=None, colors=None, autopct=None, startangle=0, **kw):
-        vals = [float(v) for v in _list(x)]
-        total = sum(vals)
-        a = math.radians(startangle)
-        for i, v in enumerate(vals):
-            b = a + 2 * math.pi * v / total
-            n = max(2, int(60 * (b - a) / math.pi))
-            pts = [(0.0, 0.0)] + [(math.cos(a + (b - a) * k / n), math.sin(a + (b - a) * k / n)) for k in builtin_range(n + 1)]
-            c = to_color(colors[i]) if colors else self._color(None, True)
-            self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
-                              label=labels[i] if labels else None, edgecolor="#ffffff", wedge=True))
-            mid = (a + b) / 2
-            if labels:
-                self._add(Text(labels[i], 1.15 * math.cos(mid), 1.15 * math.sin(mid), fontsize=11, no_bbox=True))
-            if autopct:
-                s = autopct % (100 * v / total) if isinstance(autopct, str) else autopct(100 * v / total)
-                self._add(Text(s, 0.6 * math.cos(mid), 0.6 * math.sin(mid), fontsize=10, color="#ffffff", no_bbox=True))
-            a = b
+        """A pie of the wedge sizes x, as matplotlib 3.11 draws it: each wedge's fraction of their sum (normalize),
+        or the sizes themselves (normalize=False, their sum at most 1: a partial pie), laid from startangle
+        counterclockwise (or clockwise), a wedge moved out by its explode along its middle, its label at
+        labeldistance and its autopct text at pctdistance (in radii) from its own center; a PieContainer back."""
+        import numpy as np
+        # (matplotlib's keyword-only options, read from the keywords)
+        explode, pctdistance = kw.get("explode"), kw.get("pctdistance", 0.6)
+        labeldistance, radius = kw.get("labeldistance", 1.1), kw.get("radius", 1)
+        counterclock, center, normalize = kw.get("counterclock", True), kw.get("center", (0, 0)), kw.get("normalize", True)
+        X = np.asarray(_list(x) if not hasattr(x, "shape") else x, dtype=float)
+        if X.ndim > 1:
+            raise ValueError("x must be 1D")
+        if np.any(X < 0):
+            raise ValueError("Wedge sizes 'x' must be non negative values")
+        values = X
+        sx = float(np.sum(X)) if np.all(np.isfinite(X)) else math.fsum(float(v) for v in X)
+        if normalize:
+            if sx == 0:
+                raise ValueError("All wedge sizes are zero")
+            # (each fraction from its size and the sum, as matplotlib's x / sx: the sum overflowing, by halves)
+            if math.isinf(sx):
+                fracs = [float(v) / 2 / (math.fsum(float(u) / 2 for u in X)) for v in X]
+            else:
+                fracs = [float(v) / sx for v in X]
+        else:
+            if sx > 1:
+                raise ValueError("Cannot plot an unnormalized pie with sum(x) > 1")
+            fracs = [float(v) for v in X]
+        n = len(fracs)
+        labels = list(labels) if labels is not None else [""] * n
+        explode = [float(e) for e in explode] if explode is not None else [0.0] * n
+        if len(labels) != n:
+            raise ValueError("'label' must be of length 'x', not %d" % len(labels))
+        if len(explode) != n:
+            raise ValueError("'explode' must be of length 'x', not %d" % len(explode))
+        radius = float(radius)
+        if radius <= 0:
+            raise ValueError("'radius' must be a positive number, not %r" % (radius,))
+        cx0, cy0 = float(center[0]), float(center[1])
+        wedges, label_texts, pct_texts = [], [], []
+        # (in turns, as matplotlib's: theta1 = startangle / 360, each wedge from theta1 to theta1 +- its fraction)
+        theta1 = float(startangle) / 360.0
+        for i, (frac, label, expl) in enumerate(zip(fracs, labels, explode)):
+            theta2 = theta1 + frac if counterclock else theta1 - frac
+            thetam = 2 * math.pi * 0.5 * (theta1 + theta2)
+            cx, cy = cx0 + expl * math.cos(thetam), cy0 + expl * math.sin(thetam)
+            d1, d2 = 360.0 * min(theta1, theta2), 360.0 * max(theta1, theta2)
+            # (the arc drawn from d1's angle within a turn, its sweep d2 - d1: a huge startangle keeps a full wedge whole)
+            base, sweep = math.radians(math.fmod(d1, 360.0)), math.radians(d2 - d1)
+            steps = max(2, int(60 * sweep / math.pi))
+            pts = [(cx, cy)] + [(cx + radius * math.cos(base + sweep * k / steps), cy + radius * math.sin(base + sweep * k / steps))
+                                for k in builtin_range(steps + 1)]
+            c = to_color(colors[i % len(colors)]) if colors else self._color(None, True)
+            prim = self._add(Polygon([q[0] for q in pts], [q[1] for q in pts], color=c,
+                                     label=label if label != "" else None, edgecolor="#ffffff", wedge=True))
+            w = _Artist(prim, "patches.Wedge")
+            w.theta1, w.theta2, w.center, w.r = d1, d2, (cx, cy), radius
+            wedges.append(w)
+            if labeldistance is not None:
+                xt = cx + labeldistance * radius * math.cos(thetam)
+                yt = cy + labeldistance * radius * math.sin(thetam)
+                label_texts.append(_pie_text(self.text(xt, yt, str(label), ha="left" if xt > 0 else "right", va="center",
+                                                       size=_size_px(rcParams.get("xtick.labelsize", "medium"), 10) / PT)))
+            if autopct is not None:
+                xt = cx + pctdistance * radius * math.cos(thetam)
+                yt = cy + pctdistance * radius * math.sin(thetam)
+                if isinstance(autopct, str):
+                    # (a format string with no conversion is its own text, as matplotlib shows it)
+                    txt = autopct % (100.0 * frac) if "%" in autopct else autopct
+                elif callable(autopct):
+                    txt = autopct(100.0 * frac)
+                else:
+                    raise TypeError("autopct must be callable or a format string")
+                pct_texts.append(_pie_text(self.text(xt, yt, "" if txt is None else str(txt), color="#ffffff",
+                                                     ha="center", va="center")))
+            theta1 = theta2
         self._opts.pop("_axis_off", None)
         self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.3, "xmax": 1.3, "ymin": -1.3, "ymax": 1.3, "xinvert": False, "yinvert": False})
+        return PieContainer(wedges, label_texts, pct_texts, fracs, values, autopct is not None, labeldistance is not None)
 
     def imshow(self, X, cmap=None, norm=None, aspect=None, interpolation=None, alpha=None, vmin=None, vmax=None,
                origin=None, extent=None, **kw):
@@ -5838,6 +5898,37 @@ class _ExtendTips(_Primitive):
 
     def describe(self):
         return "colorbar extensions"
+
+
+def _pie_text(t):
+    """a pie's text artist: an empty one not drawn, as matplotlib draws no text for ''"""
+    if t._prim.string == "":
+        t._prim.options["hidden"] = True
+    return t
+
+
+class PieContainer:
+    """What Axes.pie returns, as matplotlib 3.11's: its wedges, its texts (the labels', then autopct's), the fractions
+    and the sizes given; unpacked, (wedges, labels) or (wedges, labels, autotexts)."""
+
+    def __init__(self, wedges, labels, autotexts, fracs, values, has_pct, has_labels):
+        import numpy as np
+        self.wedges = list(wedges)
+        self.texts = ([list(labels)] if has_labels else []) + ([list(autotexts)] if has_pct else [])
+        self.fracs, self.values = np.asarray(fracs), np.asarray(values)
+        self._unpacked = (self.wedges, list(labels)) + ((list(autotexts),) if has_pct else ())
+
+    def __iter__(self):
+        return iter(self._unpacked)
+
+    def __len__(self):
+        return len(self._unpacked)
+
+    def __getitem__(self, i):
+        return self._unpacked[i]
+
+    def __repr__(self):
+        return "<matplotlib.container.PieContainer object at 0x%x>" % (id(self) & 0xffffffffffff)
 
 
 class Colorbar:
