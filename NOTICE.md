@@ -319,7 +319,15 @@ port of the `_axis_nan_policy` decorator (`_axis_nan_policy.py`: sample
 promotion, `axis` as an int, a tuple or None, `nan_policy`, empty samples
 and `keepdims`). `fisher_exact` for 2x2 tables is ported from `_stats_py.py`,
 with its binary search from `_binomtest.py`. The hypergeometric distribution
-it uses is ported from Boost (below).
+it uses is ported from Boost (below). `skew`, `kurtosis`, `sem`, `iqr`,
+`zscore` (with `_xp_mean`, `_xp_var`, `_demean` and `_moment`), `rankdata`,
+`pearsonr` (with its Fisher confidence interval), `spearmanr`, `kendalltau`
+(with `_kendall_dis` from `_stats.pyx`) and `linregress` are ported step for
+step from SciPy 1.18.1's `_stats_py.py`, under the same decorator (now with
+paired samples, `too_small` and its NaN-propagation override); `iqr`'s
+quantiles from `_quantile.py`; `spearmanr`'s `nan_policy='omit'` path and
+`kendalltau`'s exact p-value from `_mstats_basic.py`; the result objects from
+`scipy/_lib/_bunch.py`'s `_make_tuple_bunch`.
 
 `lib/scipy/optimize.py` is SciPy 1.18's `scipy/optimize` code, docstrings
 removed and adapted to Sagebrush's NumPy (no array-API layer, dense finite

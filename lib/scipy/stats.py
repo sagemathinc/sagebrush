@@ -4,7 +4,7 @@ QRPM book corpus uses (norm, t, f, chi2, cauchy, levy and binom), as SciPy
 the support's ends and nan for an invalid parameter.  The statistics
 functions (skew, kurtosis, pearsonr, spearmanr, linregress, rankdata,
 ttest_ind, levene, bartlett, fligner, fisher_exact, jarque_bera, describe,
-zscore) are lib/_scipy_stats_py.py's,
+zscore, iqr, sem, kendalltau) are lib/_scipy_stats_py.py's,
 a chunk of its own, imported at the first call of one of them.  (Under CPython, use SciPy
 itself.)
 
@@ -1497,12 +1497,15 @@ fisher_exact = _py("fisher_exact")
 jarque_bera = _py("jarque_bera")
 describe = _py("describe")
 zscore = _py("zscore")
+iqr = _py("iqr")
+sem = _py("sem")
+kendalltau = _py("kendalltau")
 bootstrap = _py("bootstrap")
 
 
 def __getattr__(name):
     # (the bootstrap's result and warning classes, from the statistics chunk when first asked for)
-    if name in ("BootstrapResult", "DegenerateDataWarning"):
+    if name in ("BootstrapResult", "DegenerateDataWarning", "ConstantInputWarning", "NearConstantInputWarning"):
         import _scipy_stats_py
         return getattr(_scipy_stats_py, name)
     msg = "module 'scipy.stats' has no attribute %r" % (name,)
