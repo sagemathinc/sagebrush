@@ -1474,7 +1474,8 @@ def _to_real(R, x, base=10):
         x = big
     if isinstance(x, RealNumberMP):
         if x._special:
-            return RealNumberMP(R, 0, 0, x._special)
+            # (a NaN keeps its sign bit, as MPFR's mpfr_set)
+            return RealNumberMP(R, 0, 0, x._special, x._neg)
         m, e = _round_int(x._m, x._e, prec, rnd) if x._m else (0, 0)
         return RealNumberMP(R, m, e, None, x._neg)
     if isinstance(x, bool):
@@ -1612,12 +1613,13 @@ class RealNumberMP:
             # (a zero's exponent is 0; _underflow's -0 is marked by its)
             neg, e = neg or e is _NEGZ_E, 0
         self._R, self._m, self._e, self._special = R, m, e, special
-        # the sign of a zero (-0 is MPFR's, as Sage prints it); False for
-        # every nonzero or special number
-        self._neg = bool(neg) and not m and not special
+        # the sign of a zero (-0 is MPFR's, as Sage prints it) or of a NaN
+        # (MPFR's sign bit, which -x and abs(x) set: #4628); False for every
+        # nonzero number and the infinities
+        self._neg = bool(neg) and not m and special in (None, "nan")
 
     def _signbit(self):
-        """Whether the sign is negative, a zero's included (-0)."""
+        """Whether the sign is negative, a zero's (-0) and a NaN's included."""
         return self._m < 0 or self._neg or self._special == "-inf"
 
     # ---- data
@@ -1739,8 +1741,9 @@ class RealNumberMP:
         """
         Z = _sa().Integer
         if self._special:
-            # (an infinity or NaN: mantissa 0 at the least exponent, as Sage's)
-            return Z(-1 if self._special == "-inf" else 1), Z(0), Z(_EMIN)
+            # (an infinity or NaN: mantissa 0 at the least exponent, as Sage's;
+            # -NaN's sign is -1, #4628)
+            return Z(-1 if self._signbit() else 1), Z(0), Z(_EMIN)
         return Z(-1 if self._signbit() else 1), Z(abs(self._m)), Z(self._e)
 
     # ---- printing
@@ -2018,7 +2021,8 @@ class RealNumberMP:
 
     def __neg__(self):
         if self._special:
-            return RealNumberMP(self._R, 0, 0, {"+inf": "-inf", "-inf": "+inf"}.get(self._special, "nan"))
+            # (a NaN's sign bit flips, as MPFR's mpfr_neg: #4628)
+            return RealNumberMP(self._R, 0, 0, {"+inf": "-inf", "-inf": "+inf"}.get(self._special, "nan"), not self._neg)
         return RealNumberMP(self._R, -self._m, self._e, None, not self._m and not self._neg)
 
     def __pos__(self):
