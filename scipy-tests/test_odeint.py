@@ -122,3 +122,9 @@ for _lab, _v, _y0 in (("complex 1-d", np.array([1 + 0j]), [1.0]), ("complex64 1-
         print(_lab, np.round(odeint(lambda y, t: _v, _y0, [0.0, 0.25]), 6).tolist())
     except (TypeError, ValueError, RuntimeError) as e:
         print(_lab, type(e).__name__, e)
+# arrays of different ranks in func's list: NumPy's inhomogeneous-shape ValueError, as SciPy's conversion (PR #8516)
+for _lab, _v in (("[array([2.]), array(3.)]", [np.array([2.]), np.array(3.)]), ("[array(3.), array([2.])]", [np.array(3.), np.array([2.])])):
+    try:
+        print(_lab, np.round(odeint(lambda y, t: _v, [1.0, 1.0], [0.0, 0.125]), 6).tolist())
+    except (ValueError, RuntimeError) as e:
+        print(_lab, type(e).__name__, e)

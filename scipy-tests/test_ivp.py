@@ -143,3 +143,27 @@ for _m in ("RK45", "RK23", "DOP853"):
                 solve_ivp(_f, (0, 1), _y0, method=_m)
         except ValueError as e:
             print(_m, _lab, "ValueError", e)
+
+# SciPy's initial step keeps a (1, n) derivative's shape in y0 + h0 * f0, so the second call of fun gets a (1, n)
+# state; after an infinite derivative's step the weights are NaN (np.maximum), never 0, so atol=0 at a zero value
+# ends the run with status -1 (PR #8516)
+for _m in ("RK45", "RK23", "DOP853"):
+    _seen = []
+
+    def _cum(t, y):
+        _seen.append(np.shape(y))
+        return -np.atleast_2d(np.cumsum(y, axis=0))
+
+    summary("%s (1, n) state" % _m, solve_ivp(_cum, (0, 1), [1.0, 2.0], method=_m))
+    print(_m, "(1, n) state shapes", _seen[:3])
+    _seen = []
+
+    def _one(t, y):
+        _seen.append(np.shape(y))
+        return -np.reshape(y, (1, 1))
+
+    summary("%s (1, 1) one value" % _m, solve_ivp(_one, (0, 0.25), [1.0], method=_m))
+    print(_m, "(1, 1) state shapes", _seen[:3])
+    with np.errstate(invalid="ignore"):
+        summary("%s inf atol 0" % _m, solve_ivp(lambda t, y: [np.inf], (1.0, 1.25), [0.0], atol=0.0, first_step=1e-14,
+                                                 method=_m))

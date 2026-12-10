@@ -316,8 +316,9 @@ import numpy as np
 from scipy.integrate import solve_ivp
 s = solve_ivp(lambda t, y: [float("nan")], (0.0, 0.25), [1.0])
 print(s.status, s.success)
-s = solve_ivp(lambda t, y: np.array([[-float(y[0])]]), (0.0, 0.25), [1.0])
-print(s.status, s.y.shape[0])
+seen = []
+s = solve_ivp(lambda t, y: (seen.append(y.shape), -np.reshape(y, (1, 1)))[1], (0.0, 0.25), [1.0])
+print(s.status, s.y.shape[0], seen[:3])
 try:
     solve_ivp(lambda t, y: np.ones((2, 1)), (0.0, 0.25), [1.0, 2.0])
 except ValueError as e:
@@ -325,7 +326,7 @@ except ValueError as e:
 `);
   assert.equal(out, [
     "-1 False",
-    "0 1",
+    "0 1 [(1,), (1, 1), (1,)]", // (SciPy's initial step gives its second call y0 + h0 * f0, of f0's (1, 1) shape)
     "ValueError could not broadcast input array from shape (2,1) into shape (2,)",
     "",
   ].join("\n"));

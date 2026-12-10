@@ -232,8 +232,21 @@ def _rk_weights(atol, rtol, y, y_new):
     """The step's error weights, atol[j] + max(|y[j]|, |y_new[j]|) * rtol[j]."""
     scale = _rk_scale(atol, rtol, y, y_new)
     if scale is None:
-        scale = [atol[j] + max(abs(y[j]), abs(y_new[j])) * rtol[j] for j in range(len(y))]
+        scale = [atol[j] + _nanmax(abs(y[j]), abs(y_new[j])) * rtol[j] for j in range(len(y))]
     return scale
+
+
+def _nanmax(a, b):
+    """np.maximum of two floats: NaN if either is (Python's max drops a NaN second argument)."""
+    return b if b > a or b != b else a
+
+
+def _absdiv(a, s):
+    """abs(a / s) with NumPy's division by a zero weight (atol 0 at a zero value): inf, or NaN for 0 or NaN."""
+    if s:
+        return abs(a / s)
+    m = abs(a)
+    return math.nan if m == 0 or m != m else math.inf
 
 
 def _comb(K, coefs, j):
@@ -255,8 +268,8 @@ def _error_norm(tab, K, h, scale):
     if "E5" in tab:   # DOP853: the 5th- and 3rd-order estimates combined (Hairer)
         e5 = e3 = 0.0
         for j in range(n):
-            a = abs(_comb(K, tab["E5"], j) / scale[j])
-            b = abs(_comb(K, tab["E3"], j) / scale[j])
+            a = _absdiv(_comb(K, tab["E5"], j), scale[j])
+            b = _absdiv(_comb(K, tab["E3"], j), scale[j])
             e5 += a * a
             e3 += b * b
         if e5 == 0 and e3 == 0:
@@ -265,7 +278,7 @@ def _error_norm(tab, K, h, scale):
     E = tab["E"]
     s = 0.0
     for j in range(n):
-        e = abs(_comb(K, E, j) * h / scale[j])
+        e = _absdiv(_comb(K, E, j) * h, scale[j])
         s += e * e
     return math.sqrt(s / n)
 
@@ -280,8 +293,10 @@ def _rms(v):
     return math.sqrt(s / len(v))
 
 
-def _initial_step(fun, t0, y0, f0, direction, order, rtol, atol, interval_length, max_step):
-    """Hairer, Norsett and Wanner's starting step (as SciPy's select_initial_step)."""
+def _initial_step(fun, t0, y0, f0, direction, order, rtol, atol, interval_length, max_step, lead=0):
+    """Hairer, Norsett and Wanner's starting step (as SciPy's select_initial_step).  lead: the leading axes of length 1
+    that f0 had beyond one, which y0 + h0 * f0 keeps in SciPy's, so its call of fun gets a state of shape (1, n)
+    for a (1, n) f0."""
     if not y0:
         return math.inf
     if interval_length == 0.0:
@@ -292,7 +307,7 @@ def _initial_step(fun, t0, y0, f0, direction, order, rtol, atol, interval_length
     h0 = 1e-6 if d0 < 1e-5 or d1 < 1e-5 else 0.01 * d0 / d1
     h0 = min(h0, interval_length)
     y1 = [y0[j] + h0 * direction * f0[j] for j in range(len(y0))]
-    f1 = fun(t0 + h0 * direction, y1)
+    f1 = fun(t0 + h0 * direction, y1, (1,) * lead + (len(y0),)) if lead else fun(t0 + h0 * direction, y1)
     d2 = _rms([(f1[j] - f0[j]) / scale[j] for j in range(len(y0))])
     # (NumPy's division, as SciPy's: an infinite derivative makes d1 infinite and h0 zero, and x / 0 is inf, or NaN
     # for 0 or NaN; the step is then too small, status -1, not a ZeroDivisionError)
@@ -385,11 +400,17 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
     # values the conversions below give)
     fast = not vectorized and not is_complex
     odeint = who == "odeint"
+    # (lead[0]: the leading axes of length 1 that the last return had beyond one, which SciPy's initial step keeps in
+    # y0 + h0 * f0, the state its second call of fun gets)
+    lead = [0]
 
-    def g(t, y):
+    def g(t, y, shape=None):
         ya = np.array(y, dtype=dtype)
         if vectorized:
             ya = ya.reshape(n, 1)
+        elif shape is not None:
+            ya = ya.reshape(shape)
+        lead[0] = 0
         r = fun(ya, t, *args) if y_first else fun(t, ya, *args)
         if fast:
             out = _numpy.rhs_floats(r, n, odeint)
@@ -432,8 +453,10 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
                 if len(s) > 1 or (s and s[0] != n):
                     raise ValueError("could not broadcast input array from shape (%s) into shape (%d,)"
                                      % (",".join(str(d) for d in s) + ("," if len(s) == 1 else ""), n))
+                lead[0] = max(a.ndim - 1, 0)
                 a = np.broadcast_to(a.reshape(s), (n,))
         return a.tolist()
+    g.lead = lead
     return g
 
 
@@ -470,10 +493,11 @@ class OdeSolver:
         self.vectorized = vectorized
         g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, "solve_ivp")
 
-        def counted(t, y):
+        def counted(t, y, shape=None):
             self.nfev += 1
-            return g(t, y)
+            return g(t, y, shape)
         self._fun = counted
+        self._fun_lead = g.lead
 
     def _set_state(self, t0, y0, t_bound, support_complex):
         """The part of __init__ that depends on t0, y0 and t_bound (ode.integrate's restart redoes only this)."""
@@ -570,7 +594,8 @@ class _RungeKutta(OdeSolver):
         tab = self._tab
         if first_step is None:
             self.h_abs = _initial_step(self._fun, self.t, self._y, self._f, self.direction, tab["err_order"],
-                                       self._rtol, self._atol, abs(self.t_bound - self.t), self.max_step)
+                                       self._rtol, self._atol, abs(self.t_bound - self.t), self.max_step,
+                                       self._fun_lead[0])
         else:
             if first_step <= 0:
                 raise ValueError("`first_step` must be positive.")
