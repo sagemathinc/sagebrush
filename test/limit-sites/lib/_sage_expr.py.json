@@ -34,6 +34,11 @@
   "owner": "Sage kernel",
   "reason": "a complex value past the doubles: CC's numbers are doubles in Sagebrush, so it is refused rather than given as NaN (an unsupported case, not a cap)"
  },
+ "lib/_sage_expr.py :: Expression.substitute_function.rec :: raise NotImplementedError(\"substitute_function: calls nested more than %d deep are not supported yet\" % _SUBST_FUNCTION_DEPTH) #0": {
+  "class": "coverage",
+  "owner": "symbolic expressions",
+  "reason": "substitute_function: one level of recursion per level of nested calls, refused in words past _SUBST_FUNCTION_DEPTH (1000) levels"
+ },
  "lib/_sage_expr.py :: _Latex.__call__ :: if _latex_frames and _latex_frames[-1][0] == _display_budget._depth[0]: #0": {
   "class": "none",
   "owner": "visualization/display",

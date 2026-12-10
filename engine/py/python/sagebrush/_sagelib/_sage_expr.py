@@ -12,6 +12,7 @@ import math as _m
 import re as _re
 from fractions import Fraction as _Fraction
 import sys as _sys
+import struct as _struct
 import _display_budget
 from _display_budget import _charge
 
@@ -893,26 +894,89 @@ class Expression:
         """
         pairs = []
 
+        def sr(v):
+            # (a string is no expression here, as Sage's: never parsed as one)
+            if isinstance(v, str):
+                raise TypeError("no canonical coercion from <class 'str'> to Symbolic Ring")
+            return _expr(v)
+
+        def rule(k, v):
+            k = sr(k)
+            pairs.extend((k._s, sr(v)._s))
+            if k.is_relational():
+                # (a relation is matched with its sides swapped too, as Sage's: y > x is x < y)
+                r = k._reversed_relation()
+                if r is not None:
+                    pairs.extend((r._s, sr(v)._s))
+
         def add(a):
             if isinstance(a, dict):
+                if type(a) is not dict:
+                    # (only a dict itself, as Sage's: a subclass is refused)
+                    raise TypeError("Argument 'd2' has incorrect type (expected dict, got %s)" % type(a).__name__)
                 for k, v in a.items():
-                    pairs.extend((_expr(k)._s, _expr(v)._s))
+                    rule(k, v)
             elif isinstance(a, (list, tuple)):
                 for r in a:
                     add(r)
             elif isinstance(a, Expression) and a.is_relational():
-                pairs.extend((a.lhs()._s, a.rhs()._s))
+                rule(a.lhs(), a.rhs())
             else:
                 raise TypeError("subs: expected a relation or a dictionary, got %r" % (a,))
         for a in args:
             add(a)
         for k, v in kw.items():
-            pairs.extend((_sym_s(k), _expr(v)._s))
+            if not k.isidentifier():
+                raise ValueError('The name "%s" is not a valid Python identifier.' % k)
+            pairs.extend((_sym_s(k), sr(v)._s))
         if not pairs:
             return self
-        return _one("subs", self._s, *pairs)
+        r = _one("subs", self._s, *pairs)
+        if repr(r) == "NaN" and repr(self) != "NaN" and any(repr(Expression(v)) in ("+Infinity", "-Infinity", "Infinity") for v in pairs[1::2]):
+            # (infinities that cancel: Sage's error, never a NaN)
+            raise RuntimeError("indeterminate expression: infinity - infinity encountered.")
+        return r
 
     substitute = subs
+
+    def substitute_function(self, original, new=None):
+        """Each call of the function original replaced by a call of new (or each key of a dict by its value).
+
+        EXAMPLES::
+
+            sage: f = function('f'); g = function('g')
+            sage: (f(x) + f(f(x))^2).substitute_function(f, g)
+            g(g(x))^2 + g(x)
+        """
+        mapping = dict(original) if isinstance(original, dict) else {original: new}
+        # (a function by its name: function('f')'s __name__, or its text)
+        names = {getattr(k, "__name__", None) or str(k): v for k, v in mapping.items()}
+        # (each outermost call replaced at once, its arguments first replaced the same way: all at once, as Sage's,
+        # so {f: g, g: f} swaps them; one level of recursion per level of nested calls, bounded)
+        def rec(r, depth):
+            if depth > _SUBST_FUNCTION_DEPTH:
+                raise NotImplementedError("substitute_function: calls nested more than %d deep are not supported yet" % _SUBST_FUNCTION_DEPTH)
+            calls, stack = [], [r]
+            while stack:
+                c = stack.pop()
+                tag = c._op()[0]
+                if tag.startswith("fun:") and tag[4:] in names:
+                    calls.append(c)
+                else:
+                    stack.extend(c.operands())
+            if not calls:
+                return r
+            return r.subs({c: names[c._op()[0][4:]](*[rec(a, depth + 1) for a in c.operands()]) for c in calls})
+        return rec(self, 0)
+
+    def _reversed_relation(self):
+        """The relation with its sides swapped and its operator turned (a < b is b > a), or None if it is its own."""
+        op = self._op()[0][4:]
+        flip = {"Lt": "Gt", "Gt": "Lt", "Le": "Ge", "Ge": "Le", "Eq": "Eq", "Ne": "Ne"}.get(op)
+        if flip is None:
+            return None
+        r = _one("rel", _relop(flip), self.rhs()._s, self.lhs()._s)
+        return None if r._s == self._s else r
 
     def __call__(self, *args, **kw):
         """f(2), f(x=2): substitute (positionally, in the order of variables()).
@@ -2208,10 +2272,23 @@ class _SeriesExpr(Expression):
     def subs(self, *args, **kw):
         """Substitution in the coefficients; the series variable only by
         another symbol (else the O-term has no meaning: truncate() first)."""
-        d = dict(args[0]) if args and isinstance(args[0], dict) else {}
-        for a in args:
-            if not isinstance(a, dict) and isinstance(a, Expression) and a.is_relational():
+        # every argument, as Expression.subs reads them: dictionaries,
+        # relations and lists or tuples of them, in order (a list of
+        # relations or a second dictionary was dropped: B1412-3)
+        d = {}
+
+        def add(a):
+            if isinstance(a, dict):
+                d.update(a)
+            elif isinstance(a, (list, tuple)):
+                for r in a:
+                    add(r)
+            elif isinstance(a, Expression) and a.is_relational():
                 d[a.lhs()] = a.rhs()
+            else:
+                raise TypeError("subs: expected a relation or a dictionary, got %r" % (a,))
+        for a in args:
+            add(a)
         for k, val in kw.items():
             d[_expr(SR.var(k))] = val
         newvar = self._var
@@ -2400,7 +2477,7 @@ _sf = _LazySpecial()
 _SPECIAL_NAMES = ("gamma", "erf", "psi", "log_gamma", "zeta", "zetaderiv", "hurwitz_zeta", "beta", "erfc", "erfi",
                   "erfinv", "exp_integral_e1", "Ei", "dilog", "polylog", "lambert_w", "elliptic_kc", "elliptic_ec")
 _SPECIAL_RE = _re.compile(r"F\d+:(?:%s)\d+\{" % "|".join(_SPECIAL_NAMES))
-_FLOAT_RE = _re.compile(r"\{[fg][0-9a-f]")
+_FLOAT_RE = _re.compile(r"\{[fgdh][0-9a-f]")
 # (a real of RealField(p) as an argument; a name holding the pattern only
 # costs a call)
 _MP_RE = _re.compile(r"(?:^|[{;])[mw]\d+:")
@@ -2680,9 +2757,16 @@ def _py_val(re, im):
     return complex(re, im) if im != 0 else re
 
 
-def _encode_value(v):
+def _encode_value(v, rdf=False):
+    """The serialization of a value of _special_value; rdf: in RDF (CDF for
+    a complex value) rather than RR (CC)."""
     if v is _UnsignedInfinity:
         return "cu"
+    if rdf:
+        b = lambda t: "%016x" % _struct.unpack("<Q", _struct.pack("<d", float(t)))[0]
+        if isinstance(v, complex):
+            return "h%s,%s;" % (b(v.real), b(v.imag))
+        return "d%s;" % b(v)
     if isinstance(v, complex):
         return _call("complex", repr(v.real), repr(v.imag))[0]
     return _call("float", repr(float(v)))[0]
@@ -2704,7 +2788,9 @@ def _complete_special(s):
                 raise
             except (_Keep, NotImplementedError):
                 continue
-            rules += [c, _encode_value(v)]
+            # (in the arguments' parent: gamma(SR(RDF(0.5))) is over RDF,
+            # RR's floats among them make it RR's)
+            rules += [c, _encode_value(v, all(t[:1] not in ("f", "g") for t in args))]
         if not rules:
             break
         s = _call("subs", s, *rules)[0]
@@ -5091,7 +5177,19 @@ def function(name, nargs=None, latex_name=None, **kwds):
 
 
 pi = Expression("cp")
-e = Expression("ce")
+# The most rounds substitute_function takes: one per level of calls nested in calls
+_SUBST_FUNCTION_DEPTH = 1000
+
+
+class _EulerE(Expression):
+    """Euler's number e: an Expression, of a subclass only so that Python asks it first in a comparison, as
+    Sage's class E: x == e is e == x and x < e is e > x (so x.subs(x == e) leaves x, as Sage's). Named
+    Expression, as every check of an expression by its class name expects."""
+    __slots__ = ()
+
+
+_EulerE.__name__ = _EulerE.__qualname__ = "Expression"
+e = _EulerE("ce")
 I = Expression(_call("const", "I")[0])
 oo = infinity = Infinity = Expression("c+")
 euler_gamma = Expression("cg")

@@ -755,7 +755,10 @@ fn sage(e: &Expr) -> (String, u8) {
                 Rel::Gt => ">",
                 Rel::Ge => ">=",
             };
-            (format!("{} {} {}", to_string(a), op, to_string(b)), 0)
+            // a relation as a side is parenthesized, as Sage prints it:
+            // (y == z) == y, not the chain y == z == y (audit B1412 #16)
+            let side = |e: &Expr| if matches!(e.kind, Kind::Rel(..)) { format!("({})", to_string(e)) } else { to_string(e) };
+            (format!("{} {} {}", side(a), op, side(b)), 0)
         }
     }
 }
@@ -980,7 +983,8 @@ fn latex(e: &Expr) -> (String, u8) {
                 Rel::Gt => ">",
                 Rel::Ge => "\\geq",
             };
-            (format!("{} {} {}", latex(a).0, op, latex(b).0), 0)
+            let side = |e: &Expr| if matches!(e.kind, Kind::Rel(..)) { format!("({})", latex(e).0) } else { latex(e).0 };
+            (format!("{} {} {}", side(a), op, side(b)), 0)
         }
     }
 }
