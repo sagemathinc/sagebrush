@@ -25,7 +25,7 @@ writeFileSync(join(out, "index.html"), `<!doctype html><meta charset="utf-8"><ti
 <script type="module">
 import { mountBrowser } from "/browser.js";
 const now = Date.now();
-const files = new Map([["/data", { path: "/data", kind: "folder", created: now, updated: now }]]);
+const files = new Map([["/data", { path: "/data", kind: "folder", created: now, updated: now }], ["/proj", { path: "/proj", kind: "folder", created: now, updated: now }], ["/proj/Untitled assets", { path: "/proj/Untitled assets", kind: "folder", created: now, updated: now }]]);
 const watchers = new Set(); let fid = 0;
 const told = (x) => watchers.forEach((f) => f(x));
 const kindOf = (p) => (p.endsWith(".ipynb") ? "notebook" : p.endsWith(".board.json") ? "board" : "file");
@@ -169,6 +169,13 @@ try {
     const said = await ev(`${box}.textContent`);
     check(/notebook's or board's name/.test(said), `${reserved}: the panel says why`);
   }
+  // a slash anywhere (a trailing one included, which would slip past the reserved-suffix check): refused, said
+  {
+    const before = (await ev("renamed")).length;
+    await newMenu(); await choose("File…"); await typeName("Draft.IPYNB/");
+    check(await until(() => ev(`/can't contain/.test(${box}.textContent)`), 5000), "a name with a slash: the panel says why");
+    check((await ev("renamed")).length === before, "a name with a slash: not renamed: " + JSON.stringify((await ev("renamed")).slice(before)));
+  }
   // the whole name as typed: spaces kept
   await newMenu(); await choose("File…"); await typeName("  padded  ");
   check(await until(() => ev(`renamed.some((r) => r[1] === "/  padded  ")`), 5000), "a name with spaces at its ends is kept as typed: " + JSON.stringify(await ev("renamed")));
@@ -185,6 +192,16 @@ try {
   await newMenu(); await choose("File…");
   await typeName("from-trash.txt");
   check(await until(() => ev(`renamed.some((r) => r[1] === "/from-trash.txt")`), 5000), "from Trash's view: the file made among all files and named");
+  // New file here… on a folder inside a collapsed parent, reached by a search: the search cleared, the parents opened,
+  // and the name box shown (Codex round 2: it opened the file at once, skipping the name)
+  await ev(`(() => { const i = ${box}.querySelector(".fsearch"); i.value = "untitled assets"; i.dispatchEvent(new Event("input")); return 1; })()`);
+  check(await until(() => ev(`!!${box}.querySelector('.frow[data-path="/proj/Untitled assets"]')`), 5000), "the nested folder is shown by the search");
+  await ev(`(document.querySelectorAll(".sbfmenu").forEach((m) => m.remove()), ${box}.querySelector('.frow[data-path="/proj/Untitled assets"]').dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 })), 1)`);
+  await sleep(50);
+  await choose("New file here…");
+  const nested = await typeName("nested.txt");
+  check(nested[0] === "untitled.txt" && nested[1] === 0 && nested[2] === 12, "in a folder inside a collapsed parent: the name box, all selected: " + JSON.stringify(nested));
+  check(await until(() => ev(`renamed.some((r) => r[1] === "/proj/Untitled assets/nested.txt")`), 5000), "…and the name typed is used: " + JSON.stringify((await ev("renamed")).slice(-2)));
   // the board page (no __sbCode): its openFile asked with anyText, never the page's open (which would take an
   // extensionless file for a notebook)
   const box3 = `document.getElementById("box3")`;

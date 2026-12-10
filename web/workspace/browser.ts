@@ -960,7 +960,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
       const v = whole && input.value.trim() ? input.value : input.value.trim();
       let now: Entry | null = e;
       // (a new file's name can't make it a notebook or a board: New ▸ Notebook and Board make those (U9's kinds))
-      if (keep && whole && v && kindOf(join(parentOf(e.path), finalName(v))) !== "file") {
+      if (keep && whole && v && v.includes("/")) {
+        say(`A file's name can't contain "/". Kept as "${full}"`, undefined, true);
+      } else if (keep && whole && v && kindOf(join(parentOf(e.path), finalName(v))) !== "file") {
         say(`"${finalName(v)}" is a notebook's or board's name: use New ▸ Notebook or Board. Kept as "${full}"`, undefined, true);
       } else if (keep && v && finalName(v) !== full) {
         host.renaming?.(e);
@@ -1022,7 +1024,9 @@ export function mountBrowser(container: HTMLElement, host: BrowserHost): Browser
     if (!p) return say("No free name here");
     try {
       const e = await w.createByPerson(p, { content: new Uint8Array(0) });
-      if (folder !== "/") { open.add(folder); saveOpen(); }
+      // (the folder and every folder above it opened, so the new row is drawn even when its parent was collapsed: a
+      //  folder reached by a search, then the search cleared)
+      if (folder !== "/") { for (const a of [folder, ...ancestors(folder)]) open.add(a); saveOpen(); }
       await refresh();
       const opens = (now: Entry | null) => { if (now) openNewFile(now); };
       const r = tree.querySelector<HTMLElement>(`.frow[data-path="${CSS.escape(e.path)}"]`);
