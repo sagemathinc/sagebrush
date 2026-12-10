@@ -20,8 +20,12 @@ sort = TRUE, suffixes = c(".x", ".y")), as merge.data.frame:
   suffixes[1] in x and suffixes[2] in y, and a column of y named as one of the keys gets suffixes[2].  A key column
   takes y's type where y's rows without a match make it wider (an integer key with a double one, as c()).
 
+A key named twice is one key, and a fractional position is truncated (by = 1.5 is by = 1); a "row.names" in by
+names the row names, and is an error where a column is named row.names.
+
 Refused: factor keys (R orders their rows by codes or labels depending on the rows), a key that is a number in one
-data frame and a string in the other, by = 0 or "row.names" (the row names), a fractional position, incomparables,
+data frame and a string in the other, by = 0 or "row.names" (the row names), a fractional position within 1 of 0 or
+of the last column, by.x and by.y repeating different keys, incomparables,
 no.dups = FALSE, names left duplicated after the suffixes, and data frames with a repeated column name.
 
 Memory: the plan (names, key positions, the result's names) is reserved a column at a time before it is built, and
@@ -79,7 +83,8 @@ def _flag(v, what, default):
 
 
 def _fix_by(by, df, which):
-    """fix.by(by.x, x): the key columns' positions in df."""
+    """fix.by(by.x, x): the key columns' positions in df; the row names (by = 0 or "row.names") as the text of
+    their refusal, made by the caller once both data frames' keys are fixed."""
     names = df.attrs["names"].data
     call = Lang(sym("fix.by"), [(None, sym("by." + which)), (None, sym(which))])
     frames = ["merge", "merge.data.frame", "fix.by"]
@@ -88,25 +93,28 @@ def _fix_by(by, df, which):
     if not isinstance(by, RVector) or (by.attrs and set(by.attrs) != {"names"}):
         raise NotSupported("merge(by =) of this kind of value")
     if by.type == "character":
-        if "row.names" in by.data:
-            raise NotSupported('merge(by = "row.names")')
         where = {}
         for j, n in enumerate(names):
             where[n] = j if n not in where else None
         at = []
         for s in by.data:
-            if s is None or where.get(s) is None:
+            if s == "row.names" and s not in where:
+                at.append('merge(by = "row.names")')
+                continue
+            # (a column named row.names isn't a unique choice beside the row names: R 4.5.3 errors)
+            if s is None or s == "row.names" or where.get(s) is None:
                 raise _error("'by' must specify a uniquely valid column", call, frames)
             at.append(where[s])
     elif by.type in ("integer", "double"):
-        if 0 in by.data:
-            raise NotSupported("merge(by = 0), by the row names")
-        if any(e is None or e != e or not 1 <= e <= len(names) for e in by.data):
+        n = len(names)
+        if any(e is None or e != e or not (e == 0 or 1 <= e <= n or (-1 < e < n + 1 and e != int(e)))
+               for e in by.data):
             raise _error("'by' must match numbers of columns", call, frames)
-        if any(e != int(e) for e in by.data):
-            # (R truncates a fractional position)
-            raise NotSupported("merge(by =) of a fractional column position")
-        at = [int(e) - 1 for e in by.data]
+        if any(e != int(e) and not 1 < e < n for e in by.data):
+            # (R truncates a fractional position, by = 1.5 is by = 1; within 1 of 0 or of the last column, whether R
+            # checks it before or after truncating is unknown here: refused)
+            raise NotSupported("merge(by =) of a fractional column position next to 0 or the last column")
+        at = [int(e) - 1 if e else "merge(by = 0), by the row names" for e in by.data]
     elif by.type == "logical":
         if len(by.data) != len(names):
             raise _error("'by' must match number of columns", call, frames)
@@ -115,8 +123,6 @@ def _fix_by(by, df, which):
         at = [j for j, e in enumerate(by.data) if e]
     else:
         raise NotSupported("merge(by =) of this kind of value")
-    if len(set(at)) != len(at):
-        raise NotSupported("merge(by =) naming a column twice")
     return at
 
 
@@ -204,9 +210,22 @@ def _plan(call, args, x, y):
         by = RVector("character", [n for n in xnames if n in ynames])
     by_x, by_y = _arg(args, "by.x", by), _arg(args, "by.y", by)
     bx, by_ = _fix_by(by_x, x, "x"), _fix_by(by_y, y, "y")
+    twice = len(set(bx)) != len(bx) or len(set(by_)) != len(by_)
+    if len(bx) != len(by_) and twice:
+        raise NotSupported("merge(by.x =, by.y =) of different lengths, naming a column twice")
     if len(bx) != len(by_):
         raise _error("'by.x' and 'by.y' specify different numbers of columns", Lang(sym("merge.data.frame"), call.args),
                      ["merge", "merge.data.frame"])
+    for e in bx + by_:
+        if isinstance(e, str):
+            raise NotSupported(e)
+    if twice:
+        # (a key named twice is one key, R 4.5.3: merge(x, x, by = c("k", "k")) has one column k; refused where
+        # by.x and by.y repeat different keys, so that keeping each side's first or each pair's first would differ)
+        keys = list(dict.fromkeys(zip(bx, by_)))
+        if len({i for i, _ in keys}) != len(keys) or len({j for _, j in keys}) != len(keys):
+            raise NotSupported("merge(by.x =, by.y =) naming a column twice on one side only")
+        bx, by_ = [i for i, _ in keys], [j for _, j in keys]
     every = _flag(_arg(args, "all"), "all", False)
     all_x = _flag(_arg(args, "all.x"), "all.x", every)
     all_y = _flag(_arg(args, "all.y"), "all.y", every)

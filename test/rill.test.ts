@@ -3079,6 +3079,53 @@ print(json.dumps(out))
   assert.equal(open, 0, "merge(p, q): nothing left reserved");
 });
 
+// (#3729) merge()'s by: a key named twice is one key (R 4.5.3: columns k, a.x, a.y), a fractional position is
+// truncated, and a column named row.names is no unique choice beside the row names (R's error); where R's answer isn't
+// known here (by.x and by.y repeating different keys, a fraction next to 0 or the last column, the row names
+// themselves), still refused
+test("merge(): a key named twice, a fractional position and a column named row.names", () => {
+  const src = `
+import json, sys
+sys.path.insert(0, "lib")
+import _rill
+got = []
+for src in ['merge(x, x, by = c("k", "k"))', 'merge(x, x, by = c(1, 1L))', 'merge(x, x, by = 1.5)',
+            'merge(x, x, by = c(1.5, 1))', 'merge(z, z, by = 2.99)', 'merge(z, z[2:1, ], by.x = c(1, 1), by.y = c(1, 1))',
+            'merge(z, z, by = c("b", "k", "b"), all = TRUE)',
+            'merge(data.frame(row = data.frame(names = 1:2, id = 1:2)), data.frame(row = data.frame(names = 2:1, v = 3:4)))',
+            'merge(x, data.frame(row = data.frame(names = 1:2, a = 3:4)), by = "row.names")',
+            'merge(x, x, by = c("row.names", "nope"))', 'merge(x, x, by = c(0, 9))', 'merge(x, x, by = -1.5)',
+            'merge(x, x, by = 0)', 'merge(x, x, by = "row.names")', 'merge(x, x, by = 0.5)', 'merge(x, x, by = -0.5)',
+            'merge(x, x, by = 2.5)', 'merge(x, x, by.x = c(1, 1), by.y = c(1, 2))', 'merge(x, x, by.x = c(1, 1), by.y = 1)']:
+    out, err = [], []
+    status = _rill.run("x <- data.frame(k = 1:2, a = 3:4); z <- data.frame(k = c(2, 1), b = c(\\"p\\", \\"q\\"), w = 5:6); "
+                       + src, out.append, err.append)
+    got.append([src, status, "".join(out), "".join(err)])
+print(json.dumps(got))
+`;
+  const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+  const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const kk = "  k a.x a.y\n1 1   3   3\n2 2   4   4\n";
+  const unique = "Error in fix.by(by.x, x) : 'by' must specify a uniquely valid column\nCalls: merge -> merge.data.frame -> fix.by\n";
+  const numbers = "Error in fix.by(by.x, x) : 'by' must match numbers of columns\nCalls: merge -> merge.data.frame -> fix.by\n";
+  const refused = (what: string) => `Error: Sagebrush's R doesn't support ${what} yet\n`;
+  const fraction = refused("merge(by =) of a fractional column position next to 0 or the last column");
+  const want = [
+    [0, kk, ""], [0, kk, ""], [0, kk, ""], [0, kk, ""],
+    [0, "  b k.x w.x k.y w.y\n1 p   2   5   2   5\n2 q   1   6   1   6\n", ""],
+    [0, "  k b.x w.x b.y w.y\n1 1   q   6   q   6\n2 2   p   5   p   5\n", ""],
+    [0, "  b k w.x w.y\n1 p 2   5   5\n2 q 1   6   6\n", ""],
+    [1, "", unique], [1, "", unique.replace("by.x, x", "by.y, y")], [1, "", unique], [1, "", numbers], [1, "", numbers],
+    [1, "", refused("merge(by = 0), by the row names")], [1, "", refused('merge(by = "row.names")')],
+    [1, "", fraction], [1, "", fraction], [1, "", fraction],
+    [1, "", refused("merge(by.x =, by.y =) naming a column twice on one side only")],
+    [1, "", refused("merge(by.x =, by.y =) of different lengths, naming a column twice")],
+  ];
+  assert.equal(got.length, want.length);
+  for (let i = 0; i < want.length; i++) assert.deepEqual(got[i].slice(1), want[i], got[i][0]);
+});
+
 // (review of merge()) sizing the collation keys of an inner join on several keys reads the keys' own strings, never
 // the rows' joined text: with a 1,000,000-character key, what it builds while it measures is a few hundred bytes
 test("§8.5: merge() measures several keys' collation keys without joining them", () => {
