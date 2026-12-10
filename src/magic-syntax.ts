@@ -4,6 +4,8 @@
 //      %name args       a line magic (indented too)
 //      %%name args      a cell magic, on the cell's first line
 //      !command         a shell command (Sagebrush has no shell: an error)
+//      T = %name args   assigned from a line magic (and T = !command), as
+//                       IPython's MagicAssign: T = __pyjs_magic__(name, args)
 //    become calls of the builtins __pyjs_magic__(name, args) and
 //    __pyjs_cell_magic__(name, args[, body]), as IPython turns them into
 //    get_ipython().run_line_magic(...).  Such lines are never valid Python.
@@ -29,11 +31,14 @@
 import { parse as pyparse } from "../pyparse/src/index";
 import { TokState } from "../pyparse/src/lexer";
 import * as TK from "../pyparse/src/tokens.gen";
+import { Py_None } from "../pyparse/src/helpers";
 import { preparse } from "./sagepre";
 
 const LINE_MAGIC = /^(\s*)%([A-Za-z_][\w.]*)(.*)$/;
 const CELL_MAGIC = /^%%([A-Za-z_][\w.]*)(.*)$/;
 const SHELL = /^(\s*)!(.*)$/;
+// `T = %name args` and `T = !command` (assignMagic): never valid Python (no expression starts with % or !)
+const ASSIGN_REST = /^\s*(?:%([A-Za-z_][\w.]*)|!(?!=))(.*)$/;
 // (IPython's automagic, for pip only: `pip install X` at a statement's start is %pip, never Python, where two names
 // can't stand side by side)
 const PIP = /^(\s*)(pip3?)\s+((?:install|uninstall)\b.*)$/;
@@ -223,6 +228,18 @@ export function splitTimeit(args: string): [string, string] {
 }
 
 export function magicSyntax(src: string, sage = false): string {
+  return magicSyntaxMarked(src, sage);
+}
+
+/** The cell's lines (1-based) that magicSyntax turns into `T = __pyjs_magic__(...)`: only there is such an
+ *  assignment a magic's (expandMagics), never a call of a __pyjs_magic__ the user defined. */
+export function assignedMagicLines(src: string, sage = false): Set<number> {
+  const marks = new Set<number>();
+  magicSyntaxMarked(src, sage, marks);
+  return marks;
+}
+
+function magicSyntaxMarked(src: string, sage: boolean, marks?: Set<number>): string {
   if (!src.includes("%") && !src.includes("!") && !(sage && src.includes("time")) &&
     !/^\s*pip3?\s+(install|uninstall)\b/m.test(src)) return src;
   const lines = src.split("\n");
@@ -238,27 +255,65 @@ export function magicSyntax(src: string, sage = false): string {
       // on their own lines (expandMagics); other cell magics' bodies are text.
       if (CODE_MAGICS.has(name) && !(name === "time" && args !== "")) {
         // (its body's own line magics too, as IPython runs them)
-        return head(`__pyjs_cell_magic__(${lit(name)}, ${lit(args)})`).concat(lineMagics(lines.slice(first + 1), sage)).join("\n");
+        return head(`__pyjs_cell_magic__(${lit(name)}, ${lit(args)})`).concat(lineMagics(lines.slice(first + 1), sage, marks, first + 1)).join("\n");
       }
       return head(`__pyjs_cell_magic__(${lit(name)}, ${lit(args)}, ${lit(lines.slice(first + 1).join("\n"))})`).join("\n");
     }
   }
-  return lineMagics(lines, sage).join("\n");
+  return lineMagics(lines, sage, marks).join("\n");
 }
 
-function lineMagics(lines: string[], sage = false): string[] {
+/** `T = %name args` or `T = !command`: [indent, T, name, args], else null.  T is the text before the line's first =,
+ *  with no quote, # or % in it (a string or a comment may hold the =), its brackets balanced, and not ending in an
+ *  operator (x += %y, x != !y stay as they are).  One scan of the line. */
+function assignMagic(line: string): [string, string, string, string] | null {
+  const eq = line.indexOf("=");
+  if (eq < 0) return null;
+  const m = ASSIGN_REST.exec(line.slice(eq + 1));
+  if (!m) return null;
+  const lhs = line.slice(0, eq), target = lhs.trim();
+  if (!target || /['"#%]/.test(lhs) || /[-+*/@&|^<>!:~.=]$/.test(target)) return null;
+  let depth = 0;
+  for (const c of target) {
+    if (c === "(" || c === "[" || c === "{") depth++;
+    else if ((c === ")" || c === "]" || c === "}") && --depth < 0) return null;
+  }
+  if (depth) return null;
+  return [lhs.slice(0, lhs.length - lhs.trimStart().length), target, m[1] ?? "system", m[2]];
+}
+
+/** A magic line's statement, as Python's: [the call, the cell lines it takes, whether it is an assignment], else null.
+ *  A line ending with a backslash goes on on the next: IPython joins them with a space, each without its backslash. */
+function magicLine(lines: string[], i: number, sage: boolean): [string, number, boolean?] | null {
+  let n = 1;
+  while (lines[i + n - 1].endsWith("\\") && i + n < lines.length) n++;
+  const line = n === 1 ? lines[i] : lines.slice(i, i + n).map((l, k) => k < n - 1 ? l.slice(0, -1) : l).join(" ");
+  let m = LINE_MAGIC.exec(line);
+  if (m) return [`${m[1]}__pyjs_magic__(${lit(m[2])}, ${lit(m[3].trim())})`, n];
+  m = sage ? SAGE_TIME.exec(line) : null;
+  if (m) return [`${m[1]}__pyjs_magic__("time", ${lit(m[2].trim())})`, n];
+  m = SHELL.exec(line);
+  if (m && !m[2].startsWith("=")) return [`${m[1]}__pyjs_magic__("system", ${lit(m[2].trim())})`, n];
+  m = PIP.exec(line);
+  if (m) return [`${m[1]}__pyjs_magic__("pip", ${lit(m[3].trim())})`, n];
+  const a = assignMagic(line);
+  if (a) return [`${a[0]}${a[1]} = __pyjs_magic__(${lit(a[2])}, ${lit(a[3].trim())})`, n, true];
+  return null;
+}
+
+function lineMagics(lines: string[], sage = false, marks?: Set<number>, offset = 0): string[] {
   const lex = new Lexer();
   const out: string[] = [];
-  for (const line of lines) {
-    if (lex.atStatement()) {
-      let m = LINE_MAGIC.exec(line);
-      if (m) { out.push(`${m[1]}__pyjs_magic__(${lit(m[2])}, ${lit(m[3].trim())})`); continue; }
-      m = sage ? SAGE_TIME.exec(line) : null;
-      if (m) { out.push(`${m[1]}__pyjs_magic__("time", ${lit(m[2].trim())})`); continue; }
-      m = SHELL.exec(line);
-      if (m && !m[2].startsWith("=")) { out.push(`${m[1]}__pyjs_magic__("system", ${lit(m[2].trim())})`); continue; }
-      m = PIP.exec(line);
-      if (m) { out.push(`${m[1]}__pyjs_magic__("pip", ${lit(m[3].trim())})`); continue; }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const mg = lex.atStatement() ? magicLine(lines, i, sage) : null;
+    if (mg) {
+      // (the lines it took stay, blank, so that the cell's line numbers do)
+      out.push(mg[0]);
+      for (let k = 1; k < mg[1]; k++) out.push("");
+      if (mg[2]) marks?.add(offset + i + 1);
+      i += mg[1] - 1;
+      continue;
     }
     lex.line(line);
     out.push(line);
@@ -302,8 +357,11 @@ function relocate(node: any, line: number, col: number) {
 
 const magicCall = (st: Node, fn: string): [string, string, Node[]] | null => {
   if (st._type !== "Expr" || st.value._type !== "Call") return null;
-  const c = st.value;
-  if (c.func._type !== "Name" || c.func.id !== fn || c.keywords.length) return null;
+  return magicCallOf(st.value, fn);
+};
+const magicCallOf = (c: Node, fn: string): [string, string, Node[]] | null => {
+  if (c._type !== "Call") return null;
+  if (c.func._type !== "Name" || c.func.id !== fn || c.keywords.length || c.args.length < 2) return null;
   if (!c.args.every((a: Node) => a._type === "Constant" && typeof a.value === "string")) return null;
   return [c.args[0]?.value, c.args[1]?.value, c.args.slice(2)];
 };
@@ -322,6 +380,25 @@ function identifiers(tree: any): Set<string> {
   walk(tree);
   return out;
 }
+// whether code run in a block of its own would leave it: return, yield (outside a definition of its own), or break and
+// continue outside a loop of its own.  Such code is not expanded: its call compiles it, and raises the SyntaxError,
+// as IPython's %time return 7 does
+function escapes(code: Node[]): boolean {
+  let found = false;
+  const walk = (n: any, loop: boolean) => {
+    if (found || !n || typeof n !== "object") return;
+    if (Array.isArray(n)) { for (const x of n) walk(x, loop); return; }
+    if (["FunctionDef", "AsyncFunctionDef", "ClassDef", "Lambda"].includes(n._type)) return;
+    if (["Return", "Yield", "YieldFrom"].includes(n._type) || (!loop && (n._type === "Break" || n._type === "Continue"))) { found = true; return; }
+    if (["For", "AsyncFor", "While"].includes(n._type)) {
+      walk(n.target, loop); walk(n.iter ?? n.test, loop); walk(n.body, true); walk(n.orelse, loop);
+      return;
+    }
+    for (const k of Object.keys(n)) if (k !== "_type") walk(n[k], loop);
+  };
+  walk(code, false);
+  return found;
+}
 // a name like _pyjs_timeit_3f9a0c2b1d4e, in no use in the cell
 function freshNamer(taken: Set<string>) {
   return (base: string) => {
@@ -335,7 +412,7 @@ function freshNamer(taken: Set<string>) {
 function builders(line: number, col: number, fresh: (base: string) => string) {
   const F = fresh("timeit"), IT = fresh("it"), CLOCK = fresh("clock"), T0 = fresh("t0"), I = fresh("i");
   const p = at(line, col);
-  const name = (id: string, store = false): Node => ({ _type: "Name", id, ctx: { _type: store ? "Store" : "Load" }, ...p });
+  const name = (id: string, store = false, del = false): Node => ({ _type: "Name", id, ctx: { _type: del ? "Del" : store ? "Store" : "Load" }, ...p });
   const str = (v: string): Node => ({ _type: "Constant", value: v, kind: null, ...p });
   const call = (func: Node, args: Node[]): Node => ({ _type: "Call", func, args, keywords: [], ...p });
   const api = (fn: string) => call(name("__pyjs_magic_api__"), [str(fn)]);
@@ -378,23 +455,27 @@ export function endsWithSemicolon(src: string, sage = false): boolean {
 }
 
 /** Expand %time, %timeit, %%time and %%timeit into the tree (see above). */
-export function expandMagics(tree: Node, parseCode: ParseCode, sage = false) {
+export function expandMagics(tree: Node, parseCode: ParseCode, sage = false, assignedLines?: Set<number>) {
   const body: Node[] = tree.body ?? [];
   // (the code of every magic in the cell, parsed, for the names it uses)
   const taken = identifiers(tree);
   const fresh = freshNamer(taken);
   const reserve = (nodes: Node[] | null) => { if (nodes) for (const n of identifiers(nodes)) taken.add(n); return nodes; };
-  const walk = (stmts: Node[], top: boolean) => {
+  const walk = (stmts: Node[], top: boolean, inClass = false) => {
     for (let i = 0; i < stmts.length; i++) {
       const st = stmts[i];
-      const lm = magicCall(st, "__pyjs_magic__");
+      // (T = %time S, T = %timeit S: T is bound to what the magic returns)
+      // (only where magicSyntax made it: assignedLines; x: T = %time S too)
+      const assigned = (st._type === "Assign" || (st._type === "AnnAssign" && st.value)) && assignedLines?.has(st.lineno);
+      const lm = assigned ? magicCallOf(st.value, "__pyjs_magic__") : magicCall(st, "__pyjs_magic__");
       if (lm && CODE_MAGICS.has(lm[0]) && lm[2].length === 0) {
         const [mname, args] = lm;
         const [opts, code] = mname === "timeit" ? splitTimeit(args) : ["", args];
         const parsed = code.trim() ? reserve(parseCode(code)) : null;
-        if (parsed === null || parsed.length === 0) continue;    // (the call reports it)
+        if (parsed === null || parsed.length === 0 || escapes(parsed)) continue;    // (the call reports it)
         relocate(parsed, st.lineno, st.col_offset);
         const b = builders(st.lineno, st.col_offset, fresh);
+        const result = (value: Node): Node => assigned ? { ...st, value } : b.expr(value);
         let repl: Node[];
         if (mname === "time") {
           // the last statement's value, when it is an expression (%time 23;
@@ -402,18 +483,24 @@ export function expandMagics(tree: Node, parseCode: ParseCode, sage = false) {
           // function around it: its scope is the cell's, as in IPython); not
           // when the code ends with ;, as IPython's %time 7; shows none
           const last = parsed[parsed.length - 1];
+          // (assigned, T is bound to that value, else None)
           repl = last._type === "Expr" && !endsWithSemicolon(code, sage)
-            ? [b.withTimer([...parsed.slice(0, -1), b.expr(b.call(b.api("keep"), [last.value]))]), b.expr(b.call(b.api("kept"), []))]
-            : [b.withTimer(parsed)];
-        } else repl = [b.timeitDef([], parsed), b.timeitRun(opts, top)];
+            ? [b.withTimer([...parsed.slice(0, -1), b.expr(b.call(b.api("keep"), [last.value]))]), result(b.call(b.api("kept"), []))]
+            : [b.withTimer(parsed), ...(assigned ? [result({ _type: "Constant", value: Py_None, kind: null, ...b.p })] : [])];
+        } else {
+          repl = [b.timeitDef([], parsed), result(b.timeitRun(opts, top).value)];
+          // (in a class body, its function is no attribute of the class: try: run finally: del F)
+          if (inClass) repl = [repl[0], { _type: "Try", body: [repl[1]], handlers: [], orelse: [], finalbody: [{ _type: "Delete", targets: [b.name(repl[0].name, true, true)], ...b.p }], ...b.p }];
+        }
         stmts.splice(i, 1, ...repl);
         i += repl.length - 1;
         continue;
       }
       // (inside compound statements; a function's or class's body is not the top)
-      for (const k of STMT_LISTS) if (Array.isArray(st[k])) walk(st[k], top && !["FunctionDef", "AsyncFunctionDef", "ClassDef"].includes(st._type));
-      if (Array.isArray(st.handlers)) for (const h of st.handlers) walk(h.body, top);
-      if (Array.isArray(st.cases)) for (const c of st.cases) walk(c.body, top);
+      const cls = st._type === "ClassDef" || (inClass && !["FunctionDef", "AsyncFunctionDef"].includes(st._type));
+      for (const k of STMT_LISTS) if (Array.isArray(st[k])) walk(st[k], top && !["FunctionDef", "AsyncFunctionDef", "ClassDef"].includes(st._type), cls);
+      if (Array.isArray(st.handlers)) for (const h of st.handlers) walk(h.body, top, inClass);
+      if (Array.isArray(st.cases)) for (const c of st.cases) walk(c.body, top, inClass);
     }
   };
   // a cell magic: the module's first statement
@@ -443,9 +530,11 @@ export function expandMagics(tree: Node, parseCode: ParseCode, sage = false) {
 }
 
 /** The tree transform for cells whose text went through magicSyntax. */
-export function magicTransform(sage: boolean): (tree: any) => void {
+export function magicTransform(sage: boolean, src?: string): (tree: any) => void {
   const parseCode = codeParser(sage);
-  return (tree) => expandMagics(tree, parseCode, sage);
+  // (the cell's source, before magicSyntax: where its assignments from %time and %timeit are)
+  const marks = src === undefined ? undefined : assignedMagicLines(src, sage);
+  return (tree) => expandMagics(tree, parseCode, sage, marks);
 }
 
 // ------------------------------------------------------------------ autoreload's classes

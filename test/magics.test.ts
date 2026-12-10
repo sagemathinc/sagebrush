@@ -56,6 +56,25 @@ test("magic syntax: %line, %%cell and !shell lines at a statement's start become
   // not at a statement's start: modulo, strings, brackets, backslashes, comments
   for (const src of ["x = 5 %3", "s = '''\n%time x\n'''", "f(1,\n  %2)", "y = 1 + \\\n%2", "a != b", "x = 1  # %time", "s = '%d' % 3"]) assert.equal(magicSyntax(src), src);
   assert.equal(magicSyntax("s = '%d' % 3\n%time s"), "s = '%d' % 3\n__pyjs_magic__(\"time\", \"s\")");
+  // assigned from a line magic or a shell command, as IPython's MagicAssign and SystemAssign (#6457)
+  assert.equal(magicSyntax("x = %time 1+1"), 'x = __pyjs_magic__("time", "1+1")');
+  assert.equal(magicSyntax("  a.b, *c[0] =%pwd"), '  a.b, *c[0] = __pyjs_magic__("pwd", "")');
+  assert.equal(magicSyntax("r = !ls -l"), 'r = __pyjs_magic__("system", "ls -l")');
+  for (const src of ["x == %y", "x != 3", "print('x = %d' % 3)", "x = 5 % 3", "f(a,\n  b = %c)", "s = '''\nx = %time 1\n'''"]) assert.equal(magicSyntax(src), src);
+  // any target with no quote, # or % in it, brackets balanced, not an augmented assignment
+  assert.equal(magicSyntax("a[-1] = %time 6"), 'a[-1] = __pyjs_magic__("time", "6")');
+  assert.equal(magicSyntax("a[1:] = %time [6]"), 'a[1:] = __pyjs_magic__("time", "[6]")');
+  for (const src of ["x += %y", "x //= %y", "f(a = %y)", "x != !y"]) assert.equal(magicSyntax(src), src);
+  // a magic line continued with a backslash is one magic, its other lines left blank
+  assert.equal(magicSyntax("x = %time 1 + \\\n 2\ny"), 'x = __pyjs_magic__("time", "1 +   2")\n\ny');
+  assert.equal(magicSyntax("%time 1 + \\\n 2"), '__pyjs_magic__("time", "1 +   2")\n');
+  // (joined with a space, as IPython: x = %time 'ab\ / cd' is 'ab cd')
+  assert.equal(magicSyntax("x = %time 'ab\\\ncd'"), 'x = __pyjs_magic__("time", "\'ab cd\'")\n');
+  // one scan of a line: a long run of spaces is quick
+  const long = "print(5 % 2)\n" + " ".repeat(64000) + "# comment\n" + " ".repeat(64000) + "x = 1";
+  const t0 = Date.now();
+  assert.equal(magicSyntax(long), long);
+  assert.ok(Date.now() - t0 < 1000, `${Date.now() - t0} ms`);
 });
 
 test("magic syntax never changes valid Python: 400 generated cells with %, %% and ! lines in strings, f-string fields and brackets", async () => {
@@ -98,6 +117,9 @@ test("the reactive notebook's analysis: %time's code is the cell's, %timeit's is
   assert.deepEqual([...analyzeCell("answer = 1\n%time (answer := 9)").defs], ["answer"]);
   // the fresh names of %timeit's function are no definitions
   assert.deepEqual([...analyzeCell("%timeit -n 1 -r 1 -q 1").defs], []);
+  // assigned from %time or %timeit: the target is the cell's (#6457)
+  assert.deepEqual([...analyzeCell("t = %timeit -o -n 1 -r 1 1").defs], ["t"]);
+  assert.deepEqual([...analyzeCell("v = %time f(x)").defs].sort(), ["v"]);
 });
 
 test("notebook session: %time and %timeit run in the cell: renamed names, a function's locals, Sage", async () => {
@@ -182,10 +204,51 @@ test("notebook session: the supported magics run; every other is an error", asyn
   // (under load a run may be much slower than another: the warning, then the line)
   assert.match((await s.run("%timeit -n 3 -r 2 sum(range(10))")).out, /^T per loop \(mean ± std\. dev\. of 2 runs, 3 loops each\)\n$/);
   assert.equal((await s.run("res = get_ipython().run_line_magic('timeit', '-q -o -n 2 -r 3 pass')\nprint(res.loops, res.repeat, len(res.all_runs))")).out, "2 3 3\n");
-  assert.equal((await s.run("r = %timeit -o pass")).failed, true);   // (not a magic line: a syntax error)
+  // assigned from a line magic (#6457): %time binds its expression's value (None for statements), %timeit -o its
+  // result; a shell command's error is the same
+  assert.equal((await s.run("r = %timeit -q -o -n 2 -r 3 pass\nprint(type(r).__name__, r.loops, r.repeat)")).out, "TimeitResult 2 3\n");
+  assert.equal((await s.run("r = %timeit -q -n 1 -r 1 pass\nprint(r)")).out, "None\n");
+  assert.equal((await s.run("x = %time 1+1\nprint(x)")).out, "WALL\n2\n");
+  assert.equal((await s.run("a, b = %time (3, 4)\nz = %time q = 5\nprint(a, b, z, q)")).out, "WALL\nWALL\n3 4 None 5\n");
+  assert.equal((await s.run("def g():\n    v = %time 2*3\n    return v\nprint(g())")).out, "WALL\n6\n");
+  assert.equal((await s.run("x = %who")).failed, true);
+  // (review of #7688) any target; a continued line; the cell's own __pyjs_magic__ is no magic; code that would leave
+  // its block is the timed code's SyntaxError, as IPython compiles it on its own; in a class body %timeit's function is
+  // no attribute; assigned !pip is pip, as !pip is
+  assert.equal((await s.run("a = [0, 0]\na[-1] = %time 6\nprint(a)\na[1:] = %time [7]\nprint(a)")).out, "WALL\n[0, 6]\nWALL\n[0, 7]\n");
+  assert.equal((await s.run("cafe\u0301 = %time 6*7\nprint(cafe\u0301)")).out, "WALL\n42\n");
+  assert.equal((await s.run("x = %time 1 + \\\n 2\nprint(x)\n%time 3 + \\\n 4")).out, "WALL\n3\nWALL\n7\n");
+  assert.equal((await s.run("def f():\n    def __pyjs_magic__(name, arg):\n        return 10\n    x = __pyjs_magic__('time', '6*7')\n    return x\nprint(f())")).out, "10\n");
+  assert.equal((await s.run("def f():\n    def __pyjs_magic__(name):\n        return 11\n    x = __pyjs_magic__('time')\n    __pyjs_magic__('timeit')\n    return x\nprint(f())")).out, "11\n");
+  // (round 2) a name bound elsewhere in the cell changes no bare %time; a continued magic of a million lines runs and
+  // the worker lives on; x: T = %time binds the value; assigned %time in Sage mode
+  assert.equal((await s.run("value = 4\ndef helper(__pyjs_magic__): pass\ndef f():\n    value = 7\n    %time print(value)\nf()")).out, "7\nWALL\n");
+  assert.equal((await s.run("%time print(" + "\\\n".repeat(1_000_000) + "7)")).out, "7\nWALL\n");
+  assert.equal((await s.run("print(9)")).out, "9\n");
+  assert.equal((await s.run("x = %time 'ab\\\ncd'\nprint(repr(x))")).out, "WALL\n'ab cd'\n");
+  assert.equal((await s.run("x: int = %time 1; 2\nprint(x)")).out, "WALL\n2\n");
+  assert.equal((await s.run("y = %time 2^3\nprint(y)", { sage: true })).out, "WALL\n8\n");
+  // only the lines magicSyntax made are magics: a __pyjs_magic__ of a cell before is called
+  assert.equal((await s.run("def __pyjs_magic__(name, arg): return 10")).failed, false);
+  assert.equal((await s.run("x = __pyjs_magic__('time', '6*7')\nprint(x)")).out, "10\n");
+  assert.equal((await s.run("del __pyjs_magic__\nx = %time 6*7\nprint(x)")).out, "WALL\n42\n");
+  for (const code of ["def g():\n    r = %time return 7\n    return 9\ng()", "def g():\n    r = %timeit -q -o -n1 -r1 return 7\n    return 9\ng()", "%timeit -q -n1 -r1 break", "%time yield 1"]) {
+    const r = await s.run(code);
+    assert.ok(r.failed, code);
+    assert.match(r.err, /SyntaxError: '(return|break|yield)' outside (function|loop)/, code);
+  }
+  assert.equal((await s.run("%time for i in range(3): break\nprint(i)")).out, "WALL\n0\n");
+  assert.equal((await s.run("class C:\n    r = %timeit -q -o -n1 -r1 pass\n    %timeit -q -n1 -r1 pass\nprint(C.r.loops, [k for k in vars(C) if k.startswith('_pyjs')])")).out, "1 []\n");
+  const pip = await s.run("r = !pip install numpy\nprint(r)");
+  assert.equal(pip.failed, false);
+  assert.match(pip.out, /^Requirement already satisfied: numpy[^\n]*\nNone\n$/);
+  // (code that does not parse is the timed code's error, as the bare %time's: #6456 tracks its message)
+  assert.match((await s.run("x = %time def f():")).err, /File "<timed eval>", line 1\n/);
   for (const [code, msg] of [
     ["%pwd", /UsageError: shell commands are not available in Sagebrush/],
     ["!ls", /UsageError: shell commands are not available in Sagebrush/],
+    ["x = %pwd", /UsageError: shell commands are not available in Sagebrush/],
+    ["files = !ls", /UsageError: shell commands are not available in Sagebrush/],
     ["%%bash\necho hi", /UsageError: shell commands are not available in Sagebrush/],
     ["%pip list", /UsageError: packages cannot be installed in Sagebrush/],
     ["%pip uninstall numpy", /UsageError: Sagebrush can't uninstall packages/],
