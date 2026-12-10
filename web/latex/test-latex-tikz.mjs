@@ -123,6 +123,35 @@ section("tex-boxes", () => {
     check("relative-plus", near(p1[2][0], CM) && near(p1[2][1], 2 * CM), p1);
     check("relative-plusplus", near(p2[2][0], 2 * CM) && near(p2[2][1], 2 * CM), p2);
   });
+  // an empty plot adds nothing, but the next + and ++ start from the origin (TeX: (0,0) -- (1,0) plot coordinates {}
+  // -- +(0,1) ends at (0,1), issue #3587), with -- before the plot too, and a function plot with no samples
+  section("plot-empty-reference", () => {
+    const end = (src) => { const p = points(draw(src)); return p[p.length - 1]; };
+    const e1 = end("\\draw (0,0) -- (1,0) plot coordinates {} -- +(0,1);");
+    const e2 = end("\\draw (0,0) -- (1,0) -- plot coordinates {} -- +(0,1);");
+    const e3 = end("\\draw (0,0) -- (1,0) plot coordinates {} -- ++(0,1) -- +(1,0);");
+    const e4 = end("\\draw[samples at={}] (0,0) -- (1,0) plot (\\x,\\x) -- +(0,1);");
+    const p5 = points(draw("\\draw (0,0) -- (1,0) plot coordinates {} -- +(0,1);"));
+    check("plot-empty-reference", near(e1[0], 0) && near(e1[1], CM) && near(e2[0], 0) && near(e2[1], CM) && near(e3[0], CM) && near(e3[1], CM)
+      && near(e4[0], 0) && near(e4[1], CM) && p5.length === 3 && near(p5[1][0], CM) && near(p5[1][1], 0), [e1, e2, e3, e4, p5]);
+    // (PR #7979's review, against TeX: after an empty plot the operations that start from TikZ's last point start from
+    //  the origin. A grid of 0.1pt steps to +(0.2pt,0.2pt) is a 0.2pt square at the origin, not one from (5,5) that
+    //  is too big to draw; |- turns at (0,1); a rectangle's first corner and a circle's centre are the origin)
+    const g = points(draw("\\draw (3,3) -- (5,5) plot coordinates {} grid[step=0.1pt] +(0.2pt,0.2pt);"));
+    check("plot-empty-grid", g.length > 2 && g.slice(2).every(([x, y]) => x >= -0.02 && x <= 0.22 && y >= -0.02 && y <= 0.22), g.slice(0, 6));
+    const hv = points(draw("\\draw (2,3) -- (3,4) plot coordinates {} |- (1,1);"));
+    check("plot-empty-hv", hv.length === 4 && near(hv[2][0], 0) && near(hv[2][1], CM) && near(hv[3][0], CM) && near(hv[3][1], CM), hv);
+    const rc = points(draw("\\draw (2,3) -- (3,4) plot coordinates {} rectangle (1,1);"));
+    check("plot-empty-rectangle", near(rc[2][0], 0) && near(rc[2][1], 0) && near(rc[4][0], CM) && near(rc[4][1], CM), rc);
+    const cb = box(draw("\\draw (2,3) -- (3,4) plot coordinates {} circle[radius=1cm];"));
+    check("plot-empty-circle", near(cb[0], -CM - 0.2, 0.05) && near(cb[1], -CM - 0.2, 0.05), cb);
+    // (a + move keeps the reference, from the origin at the path's start: plot coordinates {} +(1,1) -- ++(2,0) and
+    //  +(1,1) -- ++(2,0) are both (1,1) to (2,0), as TeX; (1,1) +(1,1) -- ++(2,0) is (2,2) to (3,1))
+    const m1 = points(draw("\\draw plot coordinates {} +(1,1) -- ++(2,0);")), m2 = points(draw("\\draw +(1,1) -- ++(2,0);"));
+    const m3 = points(draw("\\draw (1,1) +(1,1) -- ++(2,0);"));
+    const at = (p, q, x, y) => near(p[q][0], x * CM) && near(p[q][1], y * CM);
+    check("plot-empty-plus-move", at(m1, 0, 1, 1) && at(m1, 1, 2, 0) && at(m2, 0, 1, 1) && at(m2, 1, 2, 0) && at(m3, 2, 3, 1), [m1, m2, m3]);
+  });
   // a scope's transform and styles stay in it; the path after it is as if it weren't there
   section("scope-isolation", () => {
     const sc = draw("\\begin{scope}[shift={(5,5)}, my/.style={red}] \\draw[my] (0,0) -- (1,0); \\end{scope} \\draw (0,0) -- (1,0);");

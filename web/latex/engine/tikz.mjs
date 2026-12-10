@@ -577,12 +577,14 @@ class Picture {
     while (toks[i]?.t === "o") { st = this.options(toks[i].v, st); i++; }
     const segs = [];         // [["M", p], ["L", p], ["C", c1, c2, p], ["Z"]] in user space
     let cur = null, ref = null, start = null, lastSeg = null, curNode = null;
+    // (pen: where the drawn path is when that isn't cur, TikZ's last point: after an empty plot, issue #3587)
+    let pen = null;
     // (vnode: the segment whose end is a node's name, (A), to that node: its line is cut at the node's border;
     //  pending: the nodes on the path, placed once the path is read, along lastSeg when they have a pos)
     const vnode = new Map(), pending = [];
-    const move = (p, nd) => { const sg = ["M", p]; segs.push(sg); if (nd) vnode.set(sg, nd); cur = ref = start = p; curNode = nd || null; lastSeg = null; this.count(); };
-    const line = (p, nd) => { if (!cur) fail("a path that draws before it starts"); const sg = ["L", p]; segs.push(sg); if (nd) vnode.set(sg, nd); lastSeg = ["L", cur, p]; cur = p; curNode = nd || null; this.count(); };
-    const curve = (c1, c2, p, nd) => { const sg = ["C", c1, c2, p]; segs.push(sg); if (nd) vnode.set(sg, nd); lastSeg = ["C", cur, c1, c2, p]; cur = p; curNode = nd || null; this.count(); };
+    const move = (p, nd) => { const sg = ["M", p]; segs.push(sg); if (nd) vnode.set(sg, nd); cur = ref = start = p; pen = null; curNode = nd || null; lastSeg = null; this.count(); };
+    const line = (p, nd) => { if (!cur) fail("a path that draws before it starts"); const sg = ["L", p]; segs.push(sg); if (nd) vnode.set(sg, nd); lastSeg = ["L", pen ?? cur, p]; cur = p; pen = null; curNode = nd || null; this.count(); };
+    const curve = (c1, c2, p, nd) => { const sg = ["C", c1, c2, p]; segs.push(sg); if (nd) vnode.set(sg, nd); lastSeg = ["C", pen ?? cur, c1, c2, p]; cur = p; pen = null; curNode = nd || null; this.count(); };
     // a coordinate token at k: [point, next index]; + and ++ relative to the reference point
     const coordAt = (k) => {
       let mode = 0;
@@ -590,7 +592,8 @@ class Picture {
       if (toks[k]?.t !== "c") return null;
       let p;
       this.lastNode = null;
-      if (mode) { if (!ref) fail("a relative point with nothing before it"); const v = this.pointOf(toks[k].v, st, { rel: true }); p = [ref[0] + v[0], ref[1] + v[1]]; }
+      // (+ and ++ at the path's start are from the origin, as TikZ's: \draw +(1,1) -- ++(2,0) ends at (2,0))
+      if (mode) { const r0 = ref ?? [0, 0]; const v = this.pointOf(toks[k].v, st, { rel: true }); p = [r0[0] + v[0], r0[1] + v[1]]; }
       else p = this.pointOf(toks[k].v, st);
       const nd = this.lastNode; this.lastNode = null;
       return [checkPt(p), k + 1, mode, nd];
@@ -640,7 +643,10 @@ class Picture {
         k++;
       } else if (isWord(toks, k, "function") || isWord(toks, k, "file")) fail("plot " + (isWord(toks, k, "file") ? "file" : "function") + " (gnuplot or a data file) isn't drawn by the preview");
       else fail("plot without its points");
-      if (!pts.length) return k;
+      // (an empty plot, plot coordinates {}: no part of the path, but TikZ's last point is then the origin, as TeX's:
+      //  the next + and ++, and grid, rectangle, circle, arc, |-, to and a coordinate, start from it, while the next --
+      //  still draws from where the path is: (0,0) -- (1,0) plot coordinates {} -- +(0,1) ends at (0,1), issue #3587)
+      if (!pts.length) { if (cur) { pen = pen ?? cur; cur = [0, 0]; } ref = [0, 0]; return k; }
       // (lines, or a smooth curve: tikz-plot.mjs's plotHandler and smoothCurve; a closed one is a part of its own, closed)
       const hd = plotHandler(keys, { num: (t) => evalMath(t).v, fail });
       const cycle = hd.kind === "smooth cycle";
@@ -671,11 +677,12 @@ class Picture {
     while (i < toks.length) {
       const tk = toks[i];
       const c = coordAt(i);
-      if (c) { move(c[0], c[3]); settle(c[0], c[2]); i = c[1]; continue; }
+      // (a + move keeps the reference: \draw plot coordinates {} +(1,1) -- ++(2,0) ends at (2,0))
+      if (c) { const r0 = ref; move(c[0], c[3]); if (c[2] === 1) ref = r0; settle(c[0], c[2]); i = c[1]; continue; }
       if (tk.t === "ch" && tk.v === "-" && toks[i + 1]?.t === "ch" && toks[i + 1].v === "-") {
         i += 2;
         i = inline(i);
-        if (isWord(toks, i, "cycle")) { segs.push(["Z"]); cur = ref = start; i += 5; this.count(); continue; }
+        if (isWord(toks, i, "cycle")) { segs.push(["Z"]); cur = ref = start; pen = null; i += 5; this.count(); continue; }
         if (isPlot(toks, i)) { i = plot(i + 4, true); continue; }
         const q = coordAt(i); if (!q) fail("-- without the point after it");
         line(q[0], q[3]); placeInline(); settle(q[0], q[2]); i = q[1]; continue;
