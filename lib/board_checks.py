@@ -268,7 +268,7 @@ class _Parser:
         s = s.replace("\u2212", "-")
         # (2e3x: 2000x or 2*e3x? refused rather than read either way; a name holding such letters and digits,
         # a1e1a, is a name, B1320)
-        if re.search(r"(?<![A-Za-z_0-9.])(?:\d+\.?\d*|\.\d+)[eE][+-]?\d+[A-Za-z_.]", s):
+        if re.search(r"(?<![A-Za-z_0-9.])(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+[A-Za-z_.]", s):
             raise ValueError("parse_expression: a number in scientific notation followed by a name: write 2e3*x or 2*e3x")
         pos = 0
         # (a number as parse_number reads it, scientific too: 1e-3 is 1/1000,
