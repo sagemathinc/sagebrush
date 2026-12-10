@@ -24,24 +24,30 @@ def open(filename, mode="r", encoding=None, errors="strict", buffering=-1):
     mode first (so a missing file, a bad mode or truncation comes before the encoding's check), then read and written
     as text in the encoding, its bytes as they are (no newline translation); without an encoding, the file itself."""
     import builtins
-    import io
     import warnings
     warnings.warn("codecs.open() is deprecated. Use open() instead.", DeprecationWarning, stacklevel=2)
     if encoding is not None and "b" not in mode:
         mode = mode + "b"
-    # (the mode as CPython's open() checks it)
-    if len(set(mode)) != len(mode) or set(mode) - set("rwxabt+"):
+    # (the mode as CPython's open() checks it, in its order and words)
+    modes = set(mode)
+    if modes - set("axrwb+t") or len(mode) > len(modes):
         raise ValueError("invalid mode: %r" % mode)
-    if "t" in mode and "b" in mode:
+    if "t" in modes and "b" in modes:
         raise ValueError("can't have text and binary mode at once")
+    kinds = sum(c in modes for c in "xrwa")
+    if kinds > 1:
+        raise ValueError("must have exactly one of create/read/write/append mode")
+    if kinds == 0:
+        raise ValueError("Must have exactly one of create/read/write/append mode and at most one plus")
     file = builtins.open(filename, mode, buffering)
     if encoding is None:
         return file
-    try:
-        return io.TextIOWrapper(file, encoding=encoding, errors=errors, newline="")
-    except BaseException:
-        file.close()
-        raise
+    # (the file opened in binary mode first, so a missing file, a bad mode or truncation comes before the encoding's
+    # check, then opened again as text in the encoding, its newlines as they are, its position as reads and writes
+    # leave it)
+    file.close()
+    tmode = mode.replace("b", "").replace("x", "w")
+    return builtins.open(filename, tmode, buffering, encoding=encoding, errors=errors, newline="")
 
 
 class CodecInfo(tuple):

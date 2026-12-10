@@ -27,3 +27,11 @@ ValueError wt can't have text and binary mode at once
 ValueError rbb invalid mode: 'rbb'
 FileNotFoundError
 LookupError unknown encoding: no-such b''
+r+ b'axcdef'
+mode 'wx' must have exactly one of create/read/write/append mode
+mode 'xw' must have exactly one of create/read/write/append mode
+mode 'rwx' must have exactly one of create/read/write/append mode
+mode 'xwb' must have exactly one of create/read/write/append mode
+mode '' Must have exactly one of create/read/write/append mode and at most one plus
+codecs mode Must have exactly one of create/read/write/append mode and at most one plus
+left ['r.txt']

@@ -91,3 +91,28 @@ open(p, "wb").write(b"old")
 try: codecs.open(p, "w", "no-such")
 except LookupError as e: print("LookupError", e, open(p, "rb").read())
 os.remove(p); os.rmdir(d)
+
+
+# (round 3, Codex on #9095: codecs.open's r+ writes where the read left it; open()'s mode rules, in its words)
+d3 = tempfile.mkdtemp()
+p3 = os.path.join(d3, "r.txt")
+open(p3, "wb").write(b"abcdef")
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    c3 = codecs.open(p3, "r+", "utf-8")
+    c3.read(1)
+    c3.write("x")
+    c3.close()
+    print("r+", open(p3, "rb").read())
+    for m3 in ("wx", "xw", "rwx", "xwb", ""):
+        try:
+            tempfile.NamedTemporaryFile(mode=m3, dir=d3)
+        except ValueError as e:
+            print("mode", repr(m3), e)
+    try:
+        codecs.open(p3, "", "utf-8")
+    except ValueError as e:
+        print("codecs mode", e)
+print("left", sorted(os.listdir(d3)))
+os.remove(p3)
+os.rmdir(d3)

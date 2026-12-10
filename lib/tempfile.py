@@ -31,24 +31,54 @@ def mkdtemp(suffix=None, prefix=None, dir=None):
     return name
 
 
-def _open_new(name, mode, buffering, encoding, errors, newline):
-    # (the file just made, opened in the mode asked for (one "x" read as "w": the file is new), the built-in open()
-    # validating the rest; removed again if that fails, as CPython leaves no file behind)
+def _check_mode(mode):
+    # (the mode as CPython's open() checks it, in its order and words)
+    modes = set(mode)
+    if modes - set("axrwb+t") or len(mode) > len(modes):
+        raise ValueError("invalid mode: %r" % mode)
+    if "t" in modes and "b" in modes:
+        raise ValueError("can't have text and binary mode at once")
+    kinds = sum(c in modes for c in "xrwa")
+    if kinds > 1:
+        raise ValueError("must have exactly one of create/read/write/append mode")
+    if kinds == 0:
+        raise ValueError("Must have exactly one of create/read/write/append mode and at most one plus")
+
+
+def _create(prefix, suffix, dir):
+    # (a new file of its own, readable and writable by its owner only, as CPython's mkstemp makes it (0600))
+    name = _name(prefix, suffix, dir)
+    open(name, "x").close()
     try:
-        if len(set(mode)) != len(mode) or set(mode) - set("rwxabt+"):
-            raise ValueError("invalid mode: %r" % mode)
+        os.chmod(name, 0o600)
+    except OSError:
+        pass
+    return name
+
+
+def _open_new(name, mode, buffering, encoding, errors, newline):
+    # (the file just made, opened in the mode asked for (an "x" read as "w": the file is new); removed again if that
+    # fails, as CPython leaves no file behind)
+    try:
+        _check_mode(mode)
         return open(name, mode.replace("x", "w", 1), buffering, encoding=encoding, errors=errors, newline=newline)
     except BaseException:
         os.remove(name)
         raise
 
 
-class _TemporaryFileWrapper:
-    """A NamedTemporaryFile: its file's attributes, and removal on close (once, as CPython's
-    _TemporaryFileCloser: a later close() never removes a file made since at that name) or at the end of a with
-    block when delete_on_close is false."""
+class NamedTemporaryFile:
+    """A temporary file with a name in the file system, removed when it is first closed (delete=True) or, with
+    delete_on_close=False, at the end of its with block; once only, as CPython's _TemporaryFileCloser, so a later
+    close() never removes a file made since at that name. Its file's attributes are its own."""
 
-    def __init__(self, file, name, delete=True, delete_on_close=True):
+    def __init__(self, mode="w+b", buffering=-1, encoding=None, newline=None, suffix=None, prefix=None, dir=None,
+                 delete=True, *, errors=None, delete_on_close=True):
+        name = _create(prefix, suffix, dir)
+        file = _open_new(name, mode, buffering, encoding, errors, newline)
+        self._setup(file, name, delete, delete_on_close)
+
+    def _setup(self, file, name, delete, delete_on_close):
         self.file = file
         self.name = name
         self.delete = delete
@@ -69,9 +99,6 @@ class _TemporaryFileWrapper:
 
     def __iter__(self):
         return iter(self.file)
-
-    def __next__(self):
-        return next(self.file)
 
     def close(self):
         if not self._close_called:
@@ -94,24 +121,21 @@ class _TemporaryFileWrapper:
         return result
 
 
-def NamedTemporaryFile(mode="w+b", buffering=-1, encoding=None, newline=None, suffix=None, prefix=None, dir=None,
-                       delete=True, *, errors=None, delete_on_close=True):
-    """A temporary file with a name in the file system, removed when it is closed (delete=True) or, with
-    delete_on_close=False, at the end of its with block."""
-    name = _name(prefix, suffix, dir)
-    open(name, "x").close()
-    file = _open_new(name, mode, buffering, encoding, errors, newline)
-    return _TemporaryFileWrapper(file, name, delete, delete_on_close)
+class _TemporaryFile(NamedTemporaryFile):
+    # (TemporaryFile's: a file as CPython's unnamed one behaves, next() included)
+    def __next__(self):
+        return next(self.file)
 
 
 def TemporaryFile(mode="w+b", buffering=-1, encoding=None, newline=None, suffix=None, prefix=None, dir=None, *, errors=None):
     """A temporary file, removed when it is first closed. (CPython's has no name in the file system on POSIX; here a
-    file is written back by its name when closed, so the name is removed then, once: a later close() removes
-    nothing.)"""
-    name = _name(prefix, suffix, dir)
-    open(name, "x").close()
+    file is written back by its name when closed, so the name is removed then, once; it is made readable and writable
+    by its owner only.)"""
+    name = _create(prefix, suffix, dir)
     file = _open_new(name, mode, buffering, encoding, errors, newline)
-    return _TemporaryFileWrapper(file, name, True, True)
+    t = _TemporaryFile.__new__(_TemporaryFile)
+    t._setup(file, name, True, True)
+    return t
 
 
 class TemporaryDirectory:
