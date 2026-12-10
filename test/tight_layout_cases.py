@@ -276,4 +276,36 @@ for ax, rot in zip(axs, [float("nan"), 0]):
 fig.tight_layout()
 out = layout(fig)
 """),
+    # (an axis's offset text ('1e8', '+1e3') counted in its Axes' box (#3696): a y one above the axes, at the left
+    # (a twin's at the right), an x one under its tick labels at the right; none with the tick labels hidden, fixed
+    # labels or a log axis)
+    ("offset_texts", """
+fig, axs = plt.subplots(2, 2)
+axs[0, 0].set_ylim(1e8, 2e8)
+axs[0, 0].set_title("big")
+axs[0, 1].plot([1000.1, 1000.2], [100000.1, 100000.5])
+axs[1, 0].set_xlim(-2e-7, -1e-7)
+axs[1, 0].set_xlabel("x label")
+axs[1, 1].set_xlim(1e8, 2e8)
+axs[1, 1].set_yscale("log")
+axs[1, 1].set_ylim(1e8, 1e10)
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("offset_text_single", """
+fig, ax = plt.subplots()
+ax.set_ylim(1e8, 2e8)
+fig.tight_layout()
+out = layout(fig)
+"""),
+    ("offset_text_twin_hidden", """
+fig, axs = plt.subplots(1, 2)
+axs[0].set_ylim(1, 2)
+axs[0].twinx().set_ylim(3e9, 5e9)
+axs[1].set_ylim(1e8, 2e8)
+axs[1].set_xlim(1e8, 2e8)
+axs[1].tick_params(labelleft=False, labelbottom=False)
+fig.tight_layout()
+out = layout(fig)
+"""),
 ]
