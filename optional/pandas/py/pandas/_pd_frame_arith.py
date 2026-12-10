@@ -91,8 +91,7 @@ def _apply(f, op, reflected, fill_value, rights):
     from ._pd_series import Series
     from . import _pd_reshape as RS
     from . import _pd_arith as A
-    scalar = bool(rights) and all(not isinstance(r, (Series, np.ndarray)) for r in rights)
-    retried = 0
+    track = _Blocks()
     cols = []
     index = f._pd_index.copy()
     for j, right in enumerate(rights):
@@ -105,20 +104,44 @@ def _apply(f, op, reflected, fill_value, rights):
         if not isinstance(right, Series):
             if isinstance(right, _Strong):
                 right = np.full(len(left), right.value, dtype=right.value.dtype)
-            before = A._pd_retries[0]
-            s = left._pd_arith(right, op, reflected)
-            if left._pd_col.dtype == "object" and A._pd_retries[0] != before:
-                retried += 1
+            s = track.run(lambda: left._pd_arith(right, op, reflected))
             cols.append(s._pd_col)
             continue
-        s = left._pd_arith(right, op, reflected, fill_value, method=fill_value is not None)
+        s = track.run(lambda: left._pd_arith(right, op, reflected, fill_value, method=fill_value is not None))
         cols.append(s._pd_col)
         index = s._pd_index
-    if scalar and retried and sum(1 for c in f._pd_cols if c.dtype == "object") > 1:
-        # (each column computed once, as pandas calls each value's operator; refused before any result)
-        raise _unsupported("DataFrame.%s of object columns with a scalar where the op fails (pandas retries the "
-                           "whole object block, which its internal layout decides)" % (("r" if reflected else "") + op))
+    track.check(op, reflected)
     return _frame(cols, f._pd_columns.copy(), index)
+
+
+class _Blocks(object):
+    """Which columns of a frame op ran object arithmetic, and which of them
+    took pandas' masked retry after a TypeError. pandas computes a frame op
+    block by block (with a scalar, a list, a row or column Series, an array
+    or another frame), and a retry runs again over every value of the 2-D
+    block that isn't missing, so with two or more object columns the values,
+    and how often each value's operator runs, depend on which columns share
+    a block: pandas' internal layout. Each column is computed once; check
+    refuses those cases before any result is returned."""
+
+    __slots__ = ("objects", "retried")
+
+    def __init__(self):
+        self.objects = 0
+        self.retried = 0
+
+    def run(self, fn):
+        from . import _pd_arith as A
+        ops, retries = A._pd_object_ops[0], A._pd_retries[0]
+        out = fn()
+        self.objects += A._pd_object_ops[0] != ops
+        self.retried += A._pd_retries[0] != retries
+        return out
+
+    def check(self, op, reflected):
+        if self.retried and self.objects > 1:
+            raise _unsupported("DataFrame.%s of object columns where the op fails (pandas retries the whole object "
+                               "block, which its internal layout decides)" % (("r" if reflected else "") + op))
 
 
 def _series_row(f, s, owner):
@@ -266,12 +289,14 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
     index = None
     lpos = dict((lab, j) for j, lab in enumerate(lc.tolist()))
     rpos = dict((lab, j) for j, lab in enumerate(rc.tolist()))
+    track = _Blocks()
     for lab in labels.tolist():
         left = _series_of(f, lpos[lab])
         right = _series_of(g, rpos[lab])
-        s = left._pd_arith(right, op, reflected, fill_value, method=fill_value is not None)
+        s = track.run(lambda: left._pd_arith(right, op, reflected, fill_value, method=fill_value is not None))
         cols.append(s._pd_col)
         index = s._pd_index
+    track.check(op, reflected)
     if index is None:
         index = outer_rows(f._pd_index, g._pd_index)
     return _frame(cols, labels, index)

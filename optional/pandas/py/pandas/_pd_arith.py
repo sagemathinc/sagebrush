@@ -314,6 +314,7 @@ def _object_op(col, kind, rv, op, reflected, owner, masked=True):
     again only where neither value is missing, NaN elsewhere (with a scalar,
     only this column's values count), unless masked is False (a flex
     method's numpy op, which raises it); the result object."""
+    _pd_object_ops[0] += 1
     n = len(col)
     left = col.tolist()
     scalar = kind != "col"
@@ -343,7 +344,8 @@ def _object_op(col, kind, rv, op, reflected, owner, masked=True):
     return Column("object", out)
 
 
-# (how many object ops have taken the masked retry: a frame's scalar op reads it, column by column)
+# (how many object ops have run, and how many took the masked retry: a frame's op reads them, column by column)
+_pd_object_ops = [0]
 _pd_retries = [0]
 
 

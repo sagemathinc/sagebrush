@@ -216,6 +216,10 @@ case("frame-arith.matmul", lambda: df @ df)
 case("frame-arith.object-block-rpow-one", lambda: pd.DataFrame({"a": [None, 2], "b": [1, 3]}, dtype=object).rpow(1))
 case("frame-arith.object-block-pow-zero", lambda: pd.DataFrame({"a": [None, 2], "b": [np.nan, 3]}, dtype=object) ** 0)
 case("frame-arith.object-block-add", lambda: pd.DataFrame({"a": [None, 2], "b": [None, 3]}, dtype=object) + 1)
+case("frame-arith.object-block-frame", lambda: pd.DataFrame({"a": [1], "b": [None]}, dtype=object) + pd.DataFrame({"a": [1], "b": [1]}))
+case("frame-arith.object-block-row", lambda: pd.DataFrame({"a": [1], "b": [None]}, dtype=object) + pd.Series([1, 1], index=["a", "b"]))
+case("frame-arith.object-block-column", lambda: pd.DataFrame({"a": [1], "b": [None]}, dtype=object).add(pd.Series([1]), axis=0))
+case("frame-arith.object-block-object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + pd.Series([1, None], index=["a", "b"], dtype=object))
 
 # parameters outside the subset
 case("param.Series.sum-min_count", lambda: s.sum(min_count=1))

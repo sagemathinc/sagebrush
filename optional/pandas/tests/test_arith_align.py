@@ -489,3 +489,18 @@ counted("frame-add-fill", lambda: [Counted(), None, Counted(), None],
         lambda v: D({"a": v[:2], "b": v[2:]}, dtype=object).add(1, fill_value=0))
 counted("frame-add-series", two, lambda v: D({"a": [v[0]], "b": [v[1]]}, dtype=object) + S([1, 1], index=["a", "b"]))
 counted("frame-add-frame", two, lambda v: D({"a": [v[0]], "b": [v[1]]}, dtype=object) + D({"a": [1], "b": [1]}))
+
+
+# the same with another operand: pandas works block by block here too; with one object column (numeric ones are
+# blocks of their own) a failing op is pandas' retry over that column, its operator counts pinned
+one_obj = lambda v: D({"a": S(v, dtype=object), "b": [1, 2, 3]})
+counted("frame-one-object-frame", gap, lambda v: one_obj(v) + D({"a": [1, 1, 1], "b": [1, 1, 1]}))
+counted("frame-one-object-rframe", gap, lambda v: D({"a": [1, 1, 1], "b": [1, 1, 1]}) + one_obj(v))
+counted("frame-one-object-frame-misaligned", gap, lambda v: one_obj(v) + D({"a": [1, 1], "b": [1, 1]}, index=[1, 2]))
+counted("frame-one-object-row", gap, lambda v: one_obj(v) + S([1, 1], index=["a", "b"]))
+counted("frame-one-object-column", gap, lambda v: one_obj(v).add(S([1, 1, 1]), axis=0))
+counted("frame-one-object-list", gap, lambda v: one_obj(v) + [1, 1])
+counted("frame-one-object-2d", gap, lambda v: one_obj(v) + np.ones((3, 2), dtype=int))
+counted("frame-add-frame-fill", lambda: [Counted(), None],
+        lambda v: D({"a": [v[0]], "b": [v[1]]}, dtype=object).add(D({"a": [1], "b": [1]}), fill_value=0))
+counted("frame-add-frame-objects", two, lambda v: D({"a": [v[0]], "b": [v[1]]}, dtype=object) + D({"a": [1], "b": [2]}, dtype=object))

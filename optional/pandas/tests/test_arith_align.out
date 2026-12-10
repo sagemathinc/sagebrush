@@ -2649,3 +2649,21 @@ Index([0], dtype='int64', name='r')
 ({'a': [1], 'b': [1]}, [1, 1])
 == counted-frame-add-frame
 ({'a': [1], 'b': [1]}, [1, 1])
+== counted-frame-one-object-frame
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-one-object-rframe
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-one-object-frame-misaligned
+({'a': [nan, nan, 1], 'b': [nan, 3.0, 4.0]}, [1, 1])
+== counted-frame-one-object-row
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-one-object-column
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-one-object-list
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-one-object-2d
+({'a': [2, nan, 1], 'b': [2, 3, 4]}, [2, 1])
+== counted-frame-add-frame-fill
+({'a': [1], 'b': [1]}, [1])
+== counted-frame-add-frame-objects
+({'a': [1], 'b': [1]}, [1, 1])
