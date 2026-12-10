@@ -827,7 +827,9 @@ import { listComputers, pageLegUrl } from "./workspace/remote-runners.ts";
 import { mockEnabled } from "./preview/mock.js";
 import { termKeep } from "./shell/term-keep.ts";
 import { projectFiles, attachProjectFiles, projectIdentity } from "./project/notebook-files.ts";
-import { pageDrafts, clearDrafts, offerDownload } from "./project/drafts.ts";
+import { pageDrafts, clearDrafts, downloadButton, MAX_AGE_MS } from "./project/drafts.ts";
+// (kept project writes older than MAX_AGE_MS removed at every load, whatever project the page opens: drafts.ts)
+setTimeout(() => { if (typeof indexedDB !== "undefined") void pageDrafts().expire(Date.now() - MAX_AGE_MS).catch(() => {}); }, 5000);
 import { createNotebook, esc } from "./notebook/notebook.js";
 import { anchorOf, restoreAnchor } from "./notebook/anchor.js";
 import { keepView, viewToRestore } from "./workspace/view-state.ts";
@@ -1249,7 +1251,18 @@ function makeKernel(owner) {
           unkept: (p) => { if (owner === current.id) savedEl.textContent = `${name(p)} couldn't be kept in this browser: don't leave this page until it is saved to the project`; },
           // (a kept write the project refused when this page pushed it again: the person's bytes offered as a download,
           // never opened here)
-          lost: (p, bytes) => { offerDownload(p, bytes); if (owner === current.id) savedEl.textContent = `${name(p)} wasn't saved to the project: your version is offered as a download`; },
+          // (offered, not downloaded: only the person's click on the button downloads it, as bytes notebook code wrote)
+          // (each offer stays beside the status line, its bytes held, until it is clicked or dismissed, or the page goes)
+          lost: (p, bytes) => {
+            let box = document.getElementById("projlost");
+            if (!box) { box = document.createElement("span"); box.id = "projlost"; savedEl.after(box); }
+            const item = document.createElement("span");
+            const dismiss = () => item.remove();
+            const x = document.createElement("button");
+            x.type = "button"; x.textContent = "×"; x.title = "dismiss"; x.addEventListener("click", dismiss);
+            item.append(document.createTextNode(` ${name(p)} wasn't saved to the project: `), downloadButton(p, bytes, document, dismiss), x);
+            box.append(item);
+          },
         }));
         return;
       }

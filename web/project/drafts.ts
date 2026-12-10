@@ -48,6 +48,11 @@ export function draftOf(v: unknown): Draft | null {
 }
 
 /** The store in this browser's IndexedDB (opened bounded: one that can't be had fails each call, as a full one does). */
+// (a sign-out under way in this page: nothing more is kept, so no write still queued lands after the sign-out's clear;
+// IndexedDB runs one store's readwrite transactions in the order they were made, so a put already made completes first
+// and the clear then removes it)
+let signingOut = false;
+
 export function browserDrafts(): DraftStore {
   let db: Promise<IDBDatabase> | null = null;
   const open = () => (db ??= openDb(DB, 1, (d) => { d.createObjectStore("drafts", { keyPath: ["projectId", "accountId", "path"] }); }, () => { db = null; })
@@ -72,6 +77,7 @@ export function browserDrafts(): DraftStore {
   });
   return {
     async put(d) {
+      if (signingOut) return true;
       try {
         await tx("readwrite", (s) => s.put(d));
         return true;
@@ -103,6 +109,7 @@ export function memoryDrafts(): DraftStore & { all(): Draft[]; failPut?: boolean
     failPut: false,
     all: () => [...m.values()],
     async put(d: Draft) {
+      if (signingOut) return true;
       if (self.failPut) return false;
       m.set(key([d.projectId, d.accountId, d.path]), { ...d, bytes: d.bytes.slice() });
       return true;
@@ -131,7 +138,12 @@ export function pageDrafts(): DraftStore {
 
 /** Every draft of the account, of one project or of all (null): the session's sign-out, here or in another tab. */
 export function clearDrafts(projectId: string | null, accountId: string, store: DraftStore = pageDrafts()): Promise<void> {
+  signingOut = true;
   return store.clear(projectId, accountId);
+}
+/** (tests) a new page: sign-out not under way */
+export function resetSignOut() {
+  signingOut = false;
 }
 
 /**
@@ -159,11 +171,24 @@ export function safeBasename(p: string): string {
 }
 
 /**
- * Offer `bytes` as a download named `name` (sanitized here): a Blob of application/octet-stream through an anchor with
- * the download attribute, never navigated to or opened by this origin, so a draft of an HTML file can never render as
- * this page.
+ * A button that offers `bytes` as a download named `name` (sanitized here), only when the person clicks it: a Blob of
+ * application/octet-stream through an anchor with the download attribute, never navigated to or opened by this origin,
+ * so a draft of an HTML file can never render as this page. Nothing is downloaded without that click (the bytes come
+ * from notebook code). The bytes stay in the button until the page goes or `dismiss` removes it.
  */
-export function offerDownload(name: string, bytes: Uint8Array, doc: Document = document): void {
+export function downloadButton(name: string, bytes: Uint8Array, doc: Document = document, dismiss?: () => void): HTMLButtonElement {
+  const b = doc.createElement("button");
+  b.type = "button";
+  b.textContent = `Download your version of ${safeBasename(name)}`;
+  b.addEventListener("click", () => {
+    offerDownload(name, bytes, doc);
+    dismiss?.();
+  });
+  return b;
+}
+
+/** The download itself (downloadButton's click only). */
+function offerDownload(name: string, bytes: Uint8Array, doc: Document): void {
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/octet-stream" }));
   const a = doc.createElement("a");
   a.href = url;

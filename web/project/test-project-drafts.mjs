@@ -7,7 +7,7 @@
 //   bun web/project/test-project-drafts.mjs
 import { FakeFileSync } from "./file-sync.ts";
 import { attachProjectFiles } from "./notebook-files.ts";
-import { memoryDrafts, clearDrafts, safeBasename, offerDownload, withDraftLock, MAX_AGE_MS } from "./drafts.ts";
+import { memoryDrafts, clearDrafts, resetSignOut, safeBasename, downloadButton, withDraftLock, MAX_AGE_MS } from "./drafts.ts";
 
 let failures = 0;
 const ok = (c, msg) => {
@@ -131,21 +131,26 @@ function attachWith(fs, store, o = {}) {
   ok(safeBasename("/a/\u0007\u001b.html").startsWith("_") && !/[\u0000-\u001f]/.test(safeBasename("/a/\u0007\u001b.html")), "control characters removed; no leading dot");
   ok(safeBasename("/a/" + "x".repeat(500)).length === 120 && safeBasename("/a/") === "file", "at most 120 characters; never empty");
   const made = [];
-  const doc = {
-    body: { appendChild: (a) => made.push(a) },
-    createElement: (tag) => ({ tag, style: {}, clicked: false, click() { this.clicked = true; }, remove() { this.removed = true; } }),
+  const el = (tag) => {
+    const listeners = {};
+    return { tag, style: {}, listeners, addEventListener(t, f) { (listeners[t] ??= []).push(f); }, click() { this.clicked = true; for (const f of listeners.click ?? []) f(); }, remove() { this.removed = true; } };
   };
+  const doc = { body: { appendChild: (a) => made.push(a) }, createElement: el };
   const blobs = [];
   const origCreate = URL.createObjectURL;
   URL.createObjectURL = (b) => { blobs.push(b); return "blob:test"; };
+  let dismissed = false;
   try {
-    offerDownload("/course/hw1/page.html", enc("<script>alert(1)</script>"), doc);
+    const button = downloadButton("/course/hw1/page.html", enc("<script>alert(1)</script>"), doc, () => { dismissed = true; });
+    ok(button.tag === "button" && button.textContent === "Download your version of page.html", `a refused draft is offered as a button (${button.textContent})`);
+    ok(blobs.length === 0 && made.length === 0, "…and nothing is downloaded without the person's click");
+    button.click();
   } finally {
     URL.createObjectURL = origCreate;
   }
   const a = made[0];
-  ok(blobs[0]?.type === "application/octet-stream", `an HTML draft's bytes go out as application/octet-stream (${blobs[0]?.type})`);
-  ok(a?.tag === "a" && a.download === "page.html" && a.href === "blob:test" && a.clicked && a.removed, "…through an anchor with the download attribute, clicked and removed");
+  ok(blobs[0]?.type === "application/octet-stream", `on the click, an HTML draft's bytes go out as application/octet-stream (${blobs[0]?.type})`);
+  ok(a?.tag === "a" && a.download === "page.html" && a.href === "blob:test" && a.clicked && a.removed && dismissed, "…through an anchor with the download attribute, clicked, removed, the offer dismissed");
   ok(!("target" in a) && !("location" in doc), "…never opened in a window or navigated to");
 }
 
@@ -200,6 +205,9 @@ function attachWith(fs, store, o = {}) {
   await d("P1", "A1", "/course/hw1/a"); await d("P2", "A1", "/course/hw1/b"); await d("P1", "A2", "/course/hw1/c");
   await clearDrafts(null, "A1", store);
   ok(store.all().length === 1 && store.all()[0].accountId === "A2", "sign-out removes the account's drafts of every project, and no one else's");
+  await d("P1", "A1", "/course/hw1/late-put");
+  ok(!store.all().some((x) => x.path === "/course/hw1/late-put"), "a write kept after the sign-out began (still queued): not kept");
+  resetSignOut();
 
   const fs = new FakeFileSync();
   fs.addFolder("/course/hw1");
