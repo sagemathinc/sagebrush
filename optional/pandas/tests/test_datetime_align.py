@@ -4,7 +4,7 @@
 # Timestamp.fold and isoformat(timespec=), qcut with no quantiles, and the column axis' name kept; dates beside
 # missing labels, NaT, None and NaN kept apart in joins and lookups, the order of a join's labels, reindexing
 # repeated labels, a failed assignment changing nothing, slice bounds that aren't times, numpy scalars' dtypes in
-# a new column.  Generic data.
+# a new column; an empty operand's index taking no part in a join (arithmetic, frames, concat).  Generic data.
 import datetime as dt
 import warnings
 import numpy as np
@@ -260,3 +260,53 @@ case("scalar.beside", lambda: cols(setcol(pd.DataFrame({"v": []}), np.int8(2))))
 # qcut with no quantiles checks duplicates= first
 for x, q, d in [(["a", "b"], [], "bad"), (["a", "b"], [], "raise"), ([1, 2], [], "bad"), (["a", "b"], [0, 1], "bad")]:
     case("qcut %r %r %r" % (x, q, d), lambda: pd.qcut(x, q, duplicates=d))
+
+
+# An empty operand has no labels to join: the other side's index is the result (a DatetimeIndex stays one,
+# sorted with NaT last; dates beside an empty DatetimeIndex converted first), as pandas' join with an empty
+# index; concat drops an empty index's dtype; then a lookup by a string date
+def found(r, key="2024-01-02"):
+    try:
+        v = r.loc[key]
+        return [float(x) for x in v.tolist()] if isinstance(v, pd.Series) else float(v)
+    except Exception as e:
+        return type(e).__name__
+
+
+def shown(r, dtype=True):
+    vals = r.values.tolist() if isinstance(r, pd.DataFrame) else r.tolist()
+    return type(r.index).__name__, str(r.index.dtype) if dtype else "", r.index.tolist(), vals, found(r)
+
+
+EMPTY = [("float", lambda: pd.Series([], dtype=float)),
+         ("object", lambda: pd.Series([], index=pd.Index([], dtype=object), dtype=float)),
+         ("range", lambda: pd.Series([], index=pd.RangeIndex(0), dtype=float)),
+         ("int64", lambda: pd.Series([], index=pd.Index([], dtype="int64"), dtype=float)),
+         ("datetime", lambda: pd.Series([], index=pd.DatetimeIndex([]), dtype=float)),
+         ("str", lambda: pd.Series([], index=pd.Index([], dtype="str"), dtype=float)),
+         ("object-values", lambda: pd.Series([], dtype=object))]
+FULL = [("days", lambda: pd.Series([1.0, 2.0], index=pd.DatetimeIndex(["2024-01-02", "2024-01-03"]))),
+        ("nat", lambda: pd.Series([1.0, 2.0], index=pd.DatetimeIndex(["NaT", "2024-01-02"]))),
+        ("unsorted", lambda: pd.Series([1.0, 2.0], index=pd.DatetimeIndex(["2024-01-03", "2024-01-02"]))),
+        ("ints", lambda: pd.Series([1, 2], index=pd.DatetimeIndex(["2024-01-03", "2024-01-02"])))]
+for fn, f in FULL:
+    for en, e in EMPTY:
+        case("empty.add %s %s" % (fn, en), lambda: shown(f() + e()))
+        case("empty.rsub %s %s" % (fn, en), lambda: shown(e() - f()))
+        if fn != "ints" and en not in ("int64", "str"):
+            case("empty.concat1 %s %s" % (fn, en), lambda: shown(pd.concat([e(), f()], axis=1)))
+        case("empty.frame %s %s" % (fn, en), lambda: shown(pd.DataFrame({"a": f()}) + pd.DataFrame({"a": e()})))
+        case("empty.rframe %s %s" % (fn, en), lambda: shown(pd.DataFrame({"a": e()}) - pd.DataFrame({"a": f()})))
+for en, e in EMPTY:
+    case("empty.concat %s" % en, lambda: shown(pd.concat([FULL[0][1](), e()])))
+    case("empty.rconcat %s" % en, lambda: shown(pd.concat([e(), FULL[0][1]()])))
+# Others beside an empty DatetimeIndex, and both empty
+for k, idx in enumerate([["b", "a"], [2, 1], [dt.date(2024, 1, 3), dt.date(2024, 1, 2)], [None, "a"], ["a", 1]]):
+    case("empty.other %d" % k, lambda: shown(pd.Series([1.0, 2.0], index=idx) + EMPTY[4][1](), False))
+    case("empty.rother %d" % k, lambda: shown(EMPTY[4][1]() + pd.Series([1.0, 2.0], index=idx), False))
+for an, a in EMPTY[:6]:
+    case("empty.both %s" % an, lambda: [shown(a() + EMPTY[4][1](), False), shown(EMPTY[4][1]() + a(), False)])
+case("empty.names", lambda: [(r.index.name, r.index.tolist()) for e in [pd.Series([], index=pd.Index([], dtype=object, name="u"), dtype=float), pd.Series([], index=pd.Index([], dtype=object, name="t"), dtype=float)]
+                             for r in [pd.Series([1.0, 2.0], index=pd.DatetimeIndex(["2024-01-03", "2024-01-02"], name="t")) + e, e + pd.Series([1.0, 2.0], index=pd.DatetimeIndex(["2024-01-03", "2024-01-02"], name="t"))]])
+for k, idx in enumerate([pd.RangeIndex(2), pd.RangeIndex(2, 0, -1), pd.Index([3, 1, 2])]):
+    case("empty.range %d" % k, lambda: [repr((pd.Series([1.0, 2.0, 3.0][:len(idx)], index=idx) + e()).index) for e in [EMPTY[4][1], EMPTY[0][1]]])

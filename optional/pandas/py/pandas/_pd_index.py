@@ -518,6 +518,27 @@ def _safe_sorted(labels):
         return labels
 
 
+def empty_join(a, b):
+    """pandas 3.1's outer join of two indexes when one is empty
+    (Index._join_empty): no labels of the empty one take part, so the other
+    index is the result, its type and name kept, sorted (NaT last) where it
+    isn't increasing; both empty, a.  Returns (labels, positions in a,
+    positions in b), or None when neither is empty or the labels don't sort
+    (pandas then joins them as objects)."""
+    if len(a) and len(b):
+        return None
+    if not len(a) and len(b):
+        r = empty_join(b, a)
+        return None if r is None else (r[0], r[2], r[1])
+    labels = a.tolist()
+    try:
+        order = sorted(range(len(labels)), key=lambda i: (labels[i] is NaT, 0 if labels[i] is NaT else labels[i]))
+    except TypeError:
+        return None
+    index = a.copy() if order == list(range(len(labels))) else a._pd_take(order)
+    return index, order, [None] * len(order)
+
+
 def exact_join(a, b):
     """pandas 3.1's outer join of two unique indexes as objects (a
     DatetimeIndex with an index it doesn't convert): the labels of both, a
