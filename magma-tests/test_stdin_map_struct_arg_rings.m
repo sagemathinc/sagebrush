@@ -1,0 +1,24 @@
+// a map applied to a residue ring, a finite field or a vector space (#3456): Magma's domain error at the (
+Z7 := Integers(7); f := hom< Z7 -> Z7 | x :-> x >;
+f(Z7);
+V := VectorSpace(Rationals(), 2); g := hom< V -> V | x :-> x >;
+g(V);
+g(Z7);
+F := GF(7); k := hom< F -> F | x :-> x >;
+k(F);
+F9 := GF(9); k9 := hom< F9 -> F9 | x :-> x >;
+k9(F9);
+P<t> := PolynomialRing(GF(7)); p := hom< P -> P | x :-> x >;
+p(P);
+Z := Integers(); h := hom< Z -> Z | x :-> x >;
+h(Z7);
+h(V);
+v := V @ h;
+A := Matrix(GF(7), 2, 2, [1, 1, 1, 1]); K := Kernel(A);
+f(K);
+f(Parent(A));
+U := Kernel(Matrix(Rationals(), 2, 2, [1, 1, 1, 1]));
+g(U);
+f(Z7!3);
+g(V.1);
+print "END";

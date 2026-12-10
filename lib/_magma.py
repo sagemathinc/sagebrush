@@ -2772,7 +2772,9 @@ class MMap:
         # lift the map over its elements, including for an empty set.
         if isinstance(x, MSet) and not _in(x, self.dom):
             return _map_set_image(self, x)
-        if _is_perm_group(x) or _is_struct(x):
+        # (any structure as a whole: a ring or field, a vector or matrix space, a permutation group; #3456)
+        if _is_perm_group(x) or _is_struct(x) or _is_ring(x) or \
+                isinstance(x, (_MVectorSpace, _MSubspace, _MFFVecSpace, _MFFMatSpace, _MModSpace)):
             try:
                 element = _in(x, self.dom)
             except MagmaError:
