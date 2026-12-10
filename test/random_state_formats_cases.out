@@ -1,0 +1,51 @@
+dict (['bit_generator', 'gauss', 'has_gauss', 'state'], ['key', 'pos'], 'MT19937', 'uint32', (624,), 624, 0, 0.0, ['int', 'float'])
+legacy tuple ('tuple', 5, ['int', 'int', 'float'], 0.0)
+legacy=True 'tuple'
+legacy=False 'dict'
+legacy=0 'dict'
+legacy=None 'dict'
+legacy=1 'tuple'
+module legacy=False 'dict'
+module positional 'dict'
+dict after randn (['bit_generator', 'gauss', 'has_gauss', 'state'], ['key', 'pos'], 'MT19937', 'uint32', (624,), 4, 1, 0.4001572083672233, ['int', 'float'])
+dict restores np.True_
+5-tuple restores np.True_
+3-tuple restores np.True_
+list restores np.True_
+3-tuple drops the gaussian ('MT19937', [2629073562, 2983301384], 4, 0, 0.0, 'float')
+dict without gaussian ('MT19937', [0, 1], 624, 0, 0.0, 'float')
+dict has_gauss only ('MT19937', [0, 1], 624, 1, 0.0, 'float')
+dict gauss only ('MT19937', [0, 1], 624, 0, 0.5, 'float')
+dict both (('MT19937', [0, 1], 624, 1, 0.5, 'float'), 0.5)
+dict extra key ('MT19937', [0, 1], 624, 0, 0.0, 'float')
+dict key list ('MT19937', [0, 1], 3, 0, 0.0, 'float')
+dict np.str_ name ('MT19937', [0, 1], 624, 0, 0.0, 'float')
+tuple gaussian (('MT19937', [0, 1], 624, 1, 0.25, 'float'), 0.25)
+6-tuple ('MT19937', [0, 1], 624, 0, 0.0, 'float')
+pos 3.0 ('MT19937', [0, 1], 3, 0, 0.0, 'float')
+has_gauss True ('MT19937', [0, 1], 624, 1, 0.5, 'float')
+has_gauss 1.0 ('MT19937', [0, 1], 624, 1, 0.5, 'float')
+gauss 0.0 (('MT19937', [0, 1], 624, 1, 0.0, 'float'), 0.0)
+long key ('MT19937', [0, 1], 3, 0, 0.0, 'float')
+4-tuple IndexError: tuple index out of range
+2-tuple IndexError: tuple index out of range
+1-tuple IndexError: tuple index out of range
+empty tuple IndexError: tuple index out of range
+tuple other name ValueError: set_state can only be used with legacy MT19937 state instances.
+tuple bytes name ValueError: set_state can only be used with legacy MT19937 state instances.
+tuple int name ValueError: set_state can only be used with legacy MT19937 state instances.
+dict other name ValueError: state must be for a MT19937 PRNG
+dict no state ValueError: state dictionary is not valid.
+dict no name ValueError: state dictionary is not valid.
+dict no pos KeyError: 'pos'
+int TypeError: state must be a dict or a tuple.
+str TypeError: state must be a dict or a tuple.
+short key IndexError: index 5 is out of bounds for axis 0 with size 5
+dict short key IndexError: index 5 is out of bounds for axis 0 with size 5
+empty key IndexError: index 0 is out of bounds for axis 0 with size 0
+2-d key TypeError: only 0-dimensional arrays can be converted to Python scalars
+has_gauss None TypeError: an integer is required
+has_gauss str TypeError: an integer is required
+pos str TypeError: an integer is required
+gauss str TypeError: must be real number, not str
+unchanged by refusals ('MT19937', [0, 1], 3, 0, 0.0, 'float')
