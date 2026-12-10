@@ -1,0 +1,240 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== dict-series-bool-missing
+('object', [False, nan])
+== dict-series-bool-full
+('bool', [False, True])
+== dict-series-bool-reordered
+('bool', [True, False])
+== dict-series-int-to-bool-missing
+('object', [False, nan])
+== dict-series-int64-missing
+('float64', [1.0, nan])
+== dict-series-float-missing
+('float64', [1.0, nan])
+== dict-series-str-missing
+('str', ['1', nan])
+== dict-series-object-missing
+('object', [1, nan])
+== dict-series-union
+[('x', 'object', [False, nan]), ('y', 'bool', [True, False]), [0, 1]]
+== dict-series-no-dtype
+('float64', [1.0, nan])
+== dict-of-dict-bool
+('bool', [False, True])
+== series-of-series-bool
+('bool', [False, True])
+== series-dict-bool-missing
+('object', [False, nan])
+== series-dict-int64-missing
+('float64', [1.0, nan])
+== series-dict-str-missing
+('str', ['1', nan])
+== series-dict-str-full
+('str', ['2', '1'])
+== series-dict-float
+('float64', [nan, 1.5])
+== series-dict-no-dtype
+('object', [True, nan])
+== list-bool-none
+('bool', [False, False])
+== list-bool-nan
+('bool', [False, True])
+== records-str-missing-first
+('str', [nan, '1.0'])
+== records-str-missing-last
+('str', ['1.0', nan])
+== records-str-full
+('str', ['1', '2'])
+== records-str-none
+('str', ['1.0', nan])
+== records-str-nan
+('str', ['1.0', nan])
+== records-str-text
+('str', ['a', nan])
+== records-str-bool
+('str', ['True', nan])
+== records-str-float
+('str', ['1.5', nan])
+== records-str-mixed
+('str', ['1', 'a'])
+== records-str-int-float
+('str', ['1.0', '2.5'])
+== records-object
+('object', [1, nan])
+== records-int64-missing
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== records-float64
+('float64', [1.0, nan])
+== records-no-dtype
+('float64', [1.0, nan])
+== records-bool-missing
+('bool', [False, True])
+== records-two-columns
+[('x', 'str', ['1.0', nan]), ('y', 'str', ['a', 'b']), [0, 1]]
+== rows-str-none
+('str', ['1.0', nan])
+== rows-float32
+('float32', [1.0, nan])
+== rows-bool-from-int
+('bool', [True, False])
+== rows-float-from-str
+('float64', [1.5, 2.0])
+== tuples-str
+['str', 'str']
+== dict-lists-str
+('str', ['1', nan])
+== series-list-str
+('str', ['1', nan])
+== scalars-str
+('str', ['1', nan])
+== series-iter
+('int64', [1, 2])
+== series-generator
+('int64', [1, 2])
+== series-iter-index
+(('int64', [1, 2]), ['a', 'b'])
+== series-map
+('int64', [1, 2])
+== series-iter-dtype
+('float64', [1.0, 2.0])
+== series-iter-empty
+('object', [])
+== series-iter-name
+(('float64', [1.5, nan]), 'n')
+== series-zip
+('object', [(1, 3), (2, 4)])
+== series-dict-keys
+('str', ['a'])
+== series-dict-values
+('int64', [1])
+== series-dict-items
+('object', [('a', 1)])
+== series-set
+!! TypeError: 'set' type is unordered
+== series-frozenset
+!! TypeError: 'frozenset' type is unordered
+== frame-dict-iter
+[('x', 'int64', [1, 2]), [0, 1]]
+== frame-iter-rows
+[('0', 'int64', [1, 3]), ('1', 'int64', [2, 4]), [0, 1]]
+== frame-generator-rows
+[('0', 'int64', [0, 1]), ('1', 'int64', [1, 2]), [0, 1]]
+== frame-iter-records
+[('a', 'int64', [1, 2]), [0, 1]]
+== frame-dict-set
+!! TypeError: 'set' type is unordered
+== frame-iter-length-check
+!! ValueError: All arrays must be of the same length
+== missing-list-none
+[('x', 'object', [nan, nan]), [0, 1]]
+== missing-list-none-no-rows
+[('x', 'object', []), []]
+== missing-list-int64
+[('x', 'float64', [nan, nan]), [0, 1]]
+== missing-list-int64-no-rows
+[('x', 'int64', []), []]
+== missing-list-float64
+[('x', 'float64', [nan, nan]), [0, 1]]
+== missing-list-float64-no-rows
+[('x', 'float64', []), []]
+== missing-list-bool
+[('x', 'bool', [True, True]), [0, 1]]
+== missing-list-bool-no-rows
+[('x', 'bool', []), []]
+== missing-list-str
+[('x', 'str', [nan, nan]), [0, 1]]
+== missing-list-str-no-rows
+[('x', 'str', []), []]
+== missing-list-object
+[('x', 'object', [nan, nan]), [0, 1]]
+== missing-list-object-no-rows
+[('x', 'object', []), []]
+== missing-list-float32
+[('x', 'float32', [nan, nan]), [0, 1]]
+== missing-list-float32-no-rows
+[('x', 'float32', []), []]
+== missing-none-none
+[('x', 'object', [nan, nan]), [0, 1]]
+== missing-none-none-no-rows
+[('x', 'object', []), []]
+== missing-none-int64
+[('x', 'float64', [nan, nan]), [0, 1]]
+== missing-none-int64-no-rows
+[('x', 'int64', []), []]
+== missing-none-float64
+[('x', 'float64', [nan, nan]), [0, 1]]
+== missing-none-float64-no-rows
+[('x', 'float64', []), []]
+== missing-none-bool
+[('x', 'bool', [True, True]), [0, 1]]
+== missing-none-bool-no-rows
+[('x', 'bool', []), []]
+== missing-none-str
+[('x', 'str', [nan, nan]), [0, 1]]
+== missing-none-str-no-rows
+[('x', 'str', []), []]
+== missing-none-object
+[('x', 'object', [nan, nan]), [0, 1]]
+== missing-none-object-no-rows
+[('x', 'object', []), []]
+== missing-none-float32
+[('x', 'float32', [nan, nan]), [0, 1]]
+== missing-none-float32-no-rows
+[('x', 'float32', []), []]
+== missing-dict-none
+[('x', 'object', [nan, nan]), [0, 1]]
+== missing-dict-none-no-rows
+[('x', 'object', []), []]
+== missing-dict-int64
+[('x', 'float64', [nan, nan]), [0, 1]]
+== missing-dict-int64-no-rows
+[('x', 'int64', []), []]
+== missing-dict-float64
+[('x', 'float64', [nan, nan]), [0, 1]]
+== missing-dict-float64-no-rows
+[('x', 'float64', []), []]
+== missing-dict-bool
+[('x', 'bool', [True, True]), [0, 1]]
+== missing-dict-bool-no-rows
+[('x', 'bool', []), []]
+== missing-dict-str
+[('x', 'str', [nan, nan]), [0, 1]]
+== missing-dict-str-no-rows
+[('x', 'str', []), []]
+== missing-dict-object
+[('x', 'object', [nan, nan]), [0, 1]]
+== missing-dict-object-no-rows
+[('x', 'object', []), []]
+== missing-dict-float32
+[('x', 'float32', [nan, nan]), [0, 1]]
+== missing-dict-float32-no-rows
+[('x', 'float32', []), []]
+== missing-list-iloc
+nan
+== missing-list-two
+[('x', 'object', [nan, nan]), ('y', 'object', [nan, nan]), [0, 1]]
+== missing-tuple
+[('x', 'object', [nan]), [0]]
+== missing-list-no-columns
+((1, 0), [0])
+== missing-dict-partial
+[('x', 'int64', [1, 2]), ('y', 'object', [nan, nan]), [0, 1]]
+== missing-dict-partial-int64
+[('x', 'int64', [1, 2]), ('y', 'float64', [nan, nan]), [0, 1]]

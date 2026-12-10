@@ -1,0 +1,188 @@
+== float-marker-str
+((1, 1), [('a', 'str', [nan])], [0], [])
+== float-marker-str-text
+((2, 1), [('a', 'str', [nan, 'x'])], [0, 1], [])
+== float-marker-inferred-str
+((2, 1), [('a', 'str', [nan, 'x'])], [0, 1], [])
+== float-marker-float
+((2, 1), [('a', 'float64', [nan, 2.0])], [0, 1], [])
+== float-marker-object
+((2, 1), [('a', 'object', [nan, 'x'])], [0, 1], [])
+== float-marker-exponent-text
+((1, 1), [('a', 'str', ['1.5e0'])], [0], [])
+== float-marker-space-text
+((1, 1), [('a', 'str', [' 1.5'])], [0], [])
+== float-marker-integral
+((1, 1), [('a', 'str', [nan])], [0], [])
+== int-marker-float-text
+((2, 1), [('a', 'str', [nan, 'x'])], [0, 1], [])
+== infinity-marker-text
+((2, 1), [('a', 'str', ['inf', 'x'])], [0, 1], [])
+== nan-marker-text
+((2, 1), [('a', 'str', ['nan', 'x'])], [0, 1], [])
+== float-marker-dict-dtype
+((1, 2), [('a', 'str', [nan]), ('b', 'float64', [nan])], [0], [])
+== float-marker-default-na
+((2, 1), [('a', 'str', [nan, 'x'])], [0, 1], [])
+== underscore-marker
+((1, 1), [('a', 'float64', [nan])], [0], [])
+== underscore-marker-str
+((1, 1), [('a', 'str', [nan])], [0], [])
+== underscore-text
+((2, 1), [('a', 'str', ['1_0.5', nan])], [0, 1], [])
+== space-marker
+((1, 1), [('a', 'float64', [nan])], [0], [])
+== spaces-marker
+((2, 1), [('a', 'float64', [nan, 1.0])], [0, 1], [])
+== hex-marker
+((1, 1), [('a', 'float64', [1.5])], [0], [])
+== exponent-marker
+((1, 1), [('a', 'float64', [nan])], [0], [])
+== exponent-marker-str
+((1, 1), [('a', 'str', [nan])], [0], [])
+== python-float-marker
+((1, 1), [('a', 'float64', [nan])], [0], [])
+== big-marker-text
+((2, 1), [('a', 'str', ['1e16', 'x'])], [0, 1], [])
+== exponent-marker-text
+((2, 1), [('a', 'str', ['1e+16', 'x'])], [0, 1], [])
+== infinity-marker-float
+((2, 1), [('a', 'float64', [nan, 1.0])], [0, 1], [])
+== negative-infinity-marker
+((2, 1), [('a', 'float64', [nan, 1.0])], [0, 1], [])
+== float-marker-index
+((2, 1), [('b', 'str', ['x', 'y'])], [nan, 1.0], [])
+== float-marker-index-text
+((2, 1), [('b', 'str', ['x', 'y'])], [nan, 1.0], [])
+== float-marker-two-columns
+((1, 2), [('a', 'str', ['x2.5']), ('b', 'str', [nan])], [0], [])
+== plain-marker-control
+((2, 1), [('a', 'float64', [1.5, nan])], [0, 1], [])
+== bytes-marker
+((2, 1), [('a', 'str', ['NA', nan])], [0, 1], [])
+== bytes-marker-scalar
+((2, 1), [('a', 'str', ['NA', nan])], [0, 1], [])
+== bytes-marker-repr-text
+((2, 1), [('a', 'str', ['NA', nan])], [0, 1], [])
+== bytes-number-marker
+((2, 1), [('a', 'float64', [nan, 2.0])], [0, 1], [])
+== bytes-marker-default-na
+((2, 1), [('a', 'float64', [nan, nan])], [0, 1], [])
+== bytes-utf8-marker
+((2, 1), [('a', 'str', [nan, 'zz'])], [0, 1], [])
+== bytes-and-str-markers
+((2, 1), [('a', 'float64', [nan, nan])], [0, 1], [])
+== int-scalar-marker
+((1, 1), [('a', 'float64', [nan])], [0], [])
+== array-marker
+((1, 1), [('a', 'float64', [nan])], [0], [])
+== float-scalar-marker
+((2, 1), [('a', 'float64', [nan, 2.0])], [0, 1], [])
+== numpy-int-marker
+((2, 1), [('a', 'str', [nan, 'x'])], [0, 1], [])
+== bool-scalar-marker
+((2, 1), [('a', 'str', [nan, 'x'])], [0, 1], [])
+== str-array-marker
+((2, 1), [('a', 'float64', [1.0, nan])], [0, 1], [])
+== below-int64-negative-float-marker
+((2, 1), [('a', 'str', ['-9223372036854775809', '-9223372036854775807.0'])], [0, 1], [])
+== below-int64-negative-float
+((2, 1), [('a', 'str', ['-9223372036854775809', '-9223372036854775807.0'])], [0, 1], [])
+== below-int64-negative-float-int64
+!! OverflowError: Overflow
+== above-int64-negative-float
+((2, 1), [('a', 'str', ['9223372036854775808', '-1.5'])], [0, 1], [])
+== above-int64-negative-float-int64
+!! ValueError: Cannot convert to numerical dtype
+== above-int64-negative-zero
+((2, 1), [('a', 'str', ['9223372036854775808', '-0.0'])], [0, 1], [])
+== above-int64-negative-exponent
+((2, 1), [('a', 'str', ['9223372036854775808', '-1e3'])], [0, 1], [])
+== above-int64-negative-then-positive
+((3, 1), [('a', 'float64', [9.223372036854776e+18, -1.5, 1.5])], [0, 1, 2], [])
+== above-int64-positive-then-negative
+((3, 1), [('a', 'float64', [9.223372036854776e+18, 1.5, -1.5])], [0, 1, 2], [])
+== above-int64-positive-float
+((2, 1), [('a', 'float64', [9.223372036854776e+18, 1.5])], [0, 1], [])
+== above-int64-positive-float-marker
+((2, 1), [('a', 'float64', [nan, 1.5])], [0, 1], [])
+== negative-float-first
+((2, 1), [('a', 'float64', [-1.5, 9.223372036854776e+18])], [0, 1], [])
+== below-int64-negative-float-first
+((2, 1), [('a', 'float64', [-1.0, -9.223372036854776e+18])], [0, 1], [])
+== below-int64-positive-float-marker
+((3, 1), [('a', 'float64', [nan, nan, 1.5])], [0, 1, 2], [])
+== below-int64-float-column-marker
+((2, 1), [('a', 'float64', [nan, 1.5])], [0, 1], [])
+== index-marker-int64
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-marker-int64-two
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== index-text-na-int64
+!! ValueError: Integer column has NA values in column 0
+== index-text-marker-int64
+!! ValueError: Integer column has NA values in column 0
+== index-marker-float-int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== usecols-callable-mangled
+((1, 1), [('a.1', 'int64', [2])], [0], [])
+== usecols-callable-two
+((1, 2), [('a', 'int64', [1]), ('c', 'int64', [3])], [0], [])
+== usecols-callable-none
+((0, 0), [], [], [])
+== usecols-callable-index-col
+((1, 0), [], [2], [])
+== usecols-callable-builtin
+((0, 0), [], [], [])
+== usecols-callable-nrows
+((1, 1), [('b', 'int64', [2])], [0], [])
+== usecols-callable-names
+((2, 1), [('y', 'int64', [2, 4])], [0, 1], [])
+== usecols-callable-names-no-header
+((2, 1), [('y', 'int64', [2, 4])], [0, 1], [])
+== usecols-callable-dtype
+((1, 1), [('b', 'float64', [2.0])], [0], [])
+== usecols-callable-raises
+!! ZeroDivisionError: division by zero
+== skiprows-callable-only-row
+((0, 1), [('a', 'object', [])], [], [])
+== skiprows-callable-odd
+((1, 1), [('a', 'int64', [2])], [0], [])
+== skiprows-callable-header
+((1, 1), [('a', 'int64', [1])], [0], [])
+== skiprows-callable-blank
+((2, 1), [('a', 'int64', [1, 2])], [0, 1], [])
+== skiprows-callable-no-header
+((1, 1), [('0', 'str', ['a'])], [0], [])
+== skiprows-callable-quoted
+((1, 1), [('a', 'str', ['1\n2'])], [0], [])
+== skiprows-callable-nrows
+((1, 1), [('a', 'int64', [2])], [0], [])
+== skiprows-callable-raises
+!! ZeroDivisionError: division by zero
+== skiprows-callable-truthy
+((1, 1), [('a', 'int64', [2])], [0], [])
+== skiprows-callable-long
+[('0', 'int64', [1000, 2000, 3000, 4000])]
+== usecols-empty-int-index
+((0, 0), [], [], [])
+== usecols-label-index
+((1, 1), [('b', 'int64', [2])], [0], [])
+== usecols-position-index
+((1, 1), [('b', 'int64', [2])], [0], [])
+== usecols-empty-float-index
+!! ValueError: 'usecols' must either be list-like of all strings, all unicode, all integers or a callable.
+== usecols-empty-object-index
+((0, 0), [], [], [])
+== usecols-empty-float-array
+!! ValueError: 'usecols' must either be list-like of all strings, all unicode, all integers or a callable.
+== usecols-int-array
+((1, 1), [('b', 'int64', [2])], [0], [])
+== usecols-str-array
+((1, 1), [('b', 'int64', [2])], [0], [])
+== usecols-empty-int-array
+((0, 0), [], [], [])
+== usecols-float-array
+!! ValueError: 'usecols' must either be list-like of all strings, all unicode, all integers or a callable.
+== usecols-empty-list-control
+((0, 0), [], [], [])

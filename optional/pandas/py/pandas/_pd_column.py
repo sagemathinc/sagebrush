@@ -171,6 +171,114 @@ def set_values(col, positions, values):
     return col
 
 
+_ENLARGE_WARNING = ("Setting an item of incompatible dtype is deprecated and will raise an error in a future version "
+                    "of pandas. The existing dtype %s cannot hold the value being set, so the result has dtype %s. "
+                    "Cast the object to %s before this operation to retain the current behavior.")
+
+
+def _value_kind(v):
+    # (what pandas infers for one value on its own)
+    from ._pd_datetime import NaT
+    if v is NaT:
+        return "nat"
+    if v is None:
+        return "missing"
+    if isinstance(v, (bool, np.bool_)):
+        return "bool"
+    if isinstance(v, (int, np.integer)):
+        return "int"
+    if isinstance(v, (float, np.floating)):
+        return "missing" if v != v else "float"
+    if isinstance(v, str):
+        return "str"
+    if is_time(v):
+        return "time"
+    return "other"
+
+
+def _plain(v):
+    # (a numpy scalar as the Python value an object column holds)
+    return v.item() if isinstance(v, np.generic) else v
+
+
+def enlarge_column(col, v, frame):
+    """col with the value v appended, as pandas 3.1 sets with enlargement
+    (df.loc[new_label] = row when frame, else s.loc[new_label] = v): returns
+    (the new Column, the dtype pandas' Pandas4Warning names, or None).
+
+    A frame appends the row by concat, then casts back each column whose
+    dtype changed where the values allow: bool with an int is int64, int64
+    with a bool int64, a float column holds a bool as a number. A Series
+    concatenates with numpy's rules but a bool never mixes with a number
+    (object). Either way an integral float stays in an int64 column, a
+    float32 column stays float32 while every value is within 5e-4 of its
+    float32 (pandas' downcast), and a missing value turns int64 into
+    float64 without the warning."""
+    from . import _pd_category as CT
+    d = col.dtype
+    if isinstance(col, CT.CatColumn):
+        raise CT.refuse("setting with enlargement into a category column")
+    if d in SMALL_INTS:
+        raise NotImplementedError("pandas: setting with enlargement into a%s %s column is not in Sagebrush's pandas 0.x subset"
+                                  % ("n" if d.startswith("int") else "", d))
+    k = _value_kind(v)
+    old = col.tolist()
+
+    def as_object(val):
+        return Column("object", old + [_plain(val)]), (None if d == "object" else "object")
+
+    if d == "object":
+        return as_object(v)
+    if d is DT:
+        if k in ("missing", "nat"):
+            return Column(DT, np.append(col._pd_values, np.int64(NAT_INT))), None
+        if k == "time":
+            return Column(DT, np.append(col._pd_values, np.int64(as_us(v)))), None
+        return as_object(v)
+    if d is STR:
+        if k == "str":
+            return Column(STR, old + [str(v)]), None
+        if k == "missing":
+            return Column(STR, old + [float("nan")]), None
+        return as_object(v)
+    if k == "int" and not _I64[0] <= int(v) <= _I64[1]:
+        raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % int(v))
+    if d == "bool":
+        if k == "bool":
+            return Column("bool", np.append(col._pd_values, bool(v))), None
+        if frame and k == "int":
+            return Column("int64", np.array(old + [int(v)], dtype=np.int64)), "int64"
+        return as_object(float("nan") if (k == "missing" and not frame) else v)
+    if k == "bool" and not frame:
+        return as_object(v)
+    if k not in ("bool", "int", "float", "missing"):
+        return as_object(v)
+    x = float("nan") if k == "missing" else v
+    if d == "int64":
+        if k in ("bool", "int"):
+            return Column("int64", np.append(col._pd_values, np.int64(int(x)))), None
+        f = float(x)
+        if f == f and f.is_integer() and -2.0 ** 63 <= f < 2.0 ** 63:
+            return Column("int64", np.append(col._pd_values, np.int64(int(f)))), None
+        out = Column("float64", np.append(col._pd_values.astype(np.float64), f))
+        return out, (None if f != f else "float64")
+    if d == "float32":
+        vals = np.append(col._pd_values.astype(np.float64), float(x))
+        with np.errstate(over="ignore", invalid="ignore"):
+            cast = vals.astype(np.float32).astype(np.float64)
+            ok = (vals != vals) | (cast == vals) | (np.abs(cast - vals) <= 5e-4)
+        if bool(ok.all()):
+            return Column("float32", vals.astype(np.float32)), None
+        return Column("float64", vals), "float64"
+    return Column(d, np.append(col._pd_values, float(x)).astype(d)), None
+
+
+def enlarge_warn(dtype, to):
+    import warnings
+    from .errors import Pandas4Warning
+    warnings.warn(_ENLARGE_WARNING % (dtype, to, to), Pandas4Warning, stacklevel=4)
+
+
 def _as_values(data):
     # (a list of Python values from a list, tuple, range or 1-D numpy array)
     if isinstance(data, np.ndarray):

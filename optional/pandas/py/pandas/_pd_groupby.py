@@ -100,7 +100,9 @@ class _Groups(object):
             at = len(self.keys) if sort else sum(1 for k in self.keys if k < na_rows[0])
             self.keys.insert(at, na_rows[0])
             self.positions.insert(at, na_rows)
-        self.key_col = key_col
+        # (the keys as they are now: pandas' grouper keeps them, so a later write to the frame's key column, or to the
+        # Series given as the key, doesn't relabel the groups, while the grouped values are read when aggregated)
+        self.key_col = key_col.copy()
         self.name = name
         # (pandas' is_monotonic: the rows' group numbers, -1 for a dropped key, never decreasing)
         ids = [-1] * len(raw)
@@ -111,6 +113,10 @@ class _Groups(object):
 
     def index(self):
         return Index(self.key_col.take(self.keys), name=self.name)
+
+    def label(self):
+        # (the key's column with as_index=False: its name, or 'index' for an unnamed array, Series or Index)
+        return "index" if self.name is None else self.name
 
 
 # --- one column's reductions ------------------------------------------------
@@ -144,6 +150,9 @@ def _kahan(values, positions, f32):
 
 def _int_sum_column(col, sums):
     d = col.dtype
+    if not d.startswith("u"):
+        # (pandas sums signed integers and bools in int64, wrapping on overflow)
+        sums = [(s + 2 ** 63) % 2 ** 64 - 2 ** 63 for s in sums]
     if d == "bool":
         return Column("int64", np.array(sums, dtype=np.int64))
     info = np.iinfo(d)
@@ -169,7 +178,8 @@ def _segments(col, groups, op, min_count, block_nan):
         seg = v[p[0]:p[-1] + 1].astype(work)
         if op in ("sum", "mean"):
             # (numpy's reduceat: a run's first value, plus the pairwise sum of the rest)
-            r = _scalar(seg[0] + _scalar(seg[1:].sum())) if len(seg) > 1 else _scalar(seg[0])
+            # (as arrays: an integer sum wraps silently, as pandas' reduceat; a numpy scalar add would warn)
+            r = _scalar((seg[:1] + seg[1:].sum(keepdims=True))[0]) if len(seg) > 1 else _scalar(seg[0])
             res.append(float(r) / len(p) if op == "mean" else r)
         else:
             res.append(_scalar(seg.min() if op == "min" else seg.max()))
@@ -440,7 +450,7 @@ class SeriesGroupBy(_GroupBy):
         g = self._pd_groups
         s = self._pd_obj
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, s.name if name is None else name]),
+            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.label(), s.name if name is None else name]),
                                      default_index(len(g.keys)))
         return Series._pd_new(col, g.index(), s.name if name is None else name)
 
@@ -547,13 +557,21 @@ class DataFrameGroupBy(_GroupBy):
     def __getitem__(self, key):
         f = self._pd_obj
         labels = list(key) if isinstance(key, list) else [key]
-        for lab in labels:
-            if lab not in f.columns:
-                raise KeyError("Column not found: %s" % (lab,))
+        missing = [lab for lab in labels if lab not in f.columns]
+        if missing:
+            if isinstance(key, list):
+                # (pandas' message for a list: the missing labels' reprs)
+                raise KeyError("Columns not found: %s" % str(missing)[1:-1])
+            raise KeyError("Column not found: %s" % (key,))
         if isinstance(key, list):
             out = DataFrameGroupBy.__new__(DataFrameGroupBy)
             out._pd_obj, out._pd_groups, out._pd_as_index = f, self._pd_groups, self._pd_as_index
-            out._pd_cols = [f.columns._pd_positions(lab) for lab in labels]
+            js = []
+            for lab in labels:
+                # (a repeated label selects each of its columns, as pandas)
+                p = f.columns._pd_positions(lab)
+                js.extend(p if isinstance(p, list) else [p])
+            out._pd_cols = js
             return out
         p = f.columns._pd_positions(key)
         if isinstance(p, list):
@@ -574,7 +592,7 @@ class DataFrameGroupBy(_GroupBy):
         f = self._pd_obj
         labels = f.columns._pd_take(js)
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + labels.tolist()),
+            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.label()] + labels.tolist()),
                                      default_index(len(g.keys)))
         return DataFrame._pd_new(cols, labels, g.index())
 
@@ -599,7 +617,7 @@ class DataFrameGroupBy(_GroupBy):
         g = self._pd_groups
         col = Column("int64", np.array([len(p) for p in g.positions], dtype=np.int64))
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.name, "size"]), default_index(len(g.keys)))
+            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.label(), "size"]), default_index(len(g.keys)))
         return Series._pd_new(col, g.index(), None)
 
     def count(self):
@@ -697,7 +715,7 @@ class DataFrameGroupBy(_GroupBy):
         from ._pd_frame import DataFrame
         g = self._pd_groups
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.name] + names), default_index(len(g.keys)))
+            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.label()] + names), default_index(len(g.keys)))
         return DataFrame._pd_new(cols, Index(names), g.index())
 
 
@@ -731,6 +749,13 @@ def _key_column(obj, by, level, owner):
         if len(by) != n or not by.index.equals(obj.index):
             raise _unsupported("%s by a Series with other labels" % owner)
         return by._pd_col, by.name, []
+    if isinstance(by, list) and len(by) == 1 and isinstance(by[0], Index):
+        by = by[0]
+    if isinstance(by, Index):
+        # (an Index of one key per row, its name the result's index name)
+        if len(by) != n:
+            raise ValueError("Grouper and axis must be same length")
+        return by._pd_column(), by.name, []
     if isinstance(by, (list, np.ndarray)):
         if len(by) != n:
             raise _unsupported("%s by several keys (a MultiIndex)" % owner)

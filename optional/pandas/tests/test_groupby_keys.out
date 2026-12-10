@@ -1,0 +1,78 @@
+== relabel-size
+[(0, 2)]
+== relabel-sum
+[('v', 'int64', [3, 3]), [0, 1], 'k']
+== values-live
+[('v', 'int64', [12, 3]), [0, 1], 'k']
+== column-replaced
+[('v', 'int64', [15, 9]), [0, 1], 'k']
+== selected-after-write
+[('a', 2.5), ('b', 2.5)]
+== series-key-written
+[(0, 3), (1, 100)]
+== iterate-after-write
+[(0, [1, 2], [0, 0]), (1, [3], [0])]
+== get-group-after-write
+[1]
+== as-index-false-after-write
+[('k', 'int64', [0, 1]), ('v', 'int64', [3, 3]), [0, 1], None]
+== index-level-after-write
+[('v', 'int64', [3, 3]), [0, 1], 'i']
+== index-key
+[2]
+== index-key-named
+([('a', 6), ('b', 3)], 'g')
+== index-key-frame
+[('v', 'int64', [3, 3]), [1, 2], 'g']
+== index-key-list
+[2]
+== index-key-range
+[(0, 2), (1, 3)]
+== index-key-length
+!! ValueError: Grouper and axis must be same length
+== index-key-mean
+[(0, 2.0), (1, 2.5)]
+== index-key-sort-false
+[(2, 4), (1, 2)]
+== index-key-as-index-false
+[('index', 'int64', [1, 2]), ('v', 'int64', [3, 3]), [0, 1], None]
+== array-key-as-index-false
+[('index', 'int64', [1, 2]), ('v', 'int64', [3, 3]), [0, 1], None]
+== series-key-as-index-false
+[('index', 'int64', [1, 2]), ('v', 'int64', [3, 3]), [0, 1], None]
+== named-series-key-as-index-false
+[('s', 'int64', [1, 2]), ('v', 'int64', [3, 3]), [0, 1], None]
+== repeated-sum
+[('v', 'int64', [4, 6]), ('v', 'int64', [6, 7]), [0, 5], 'k']
+== repeated-mean
+[('v', 'float64', [2.0, 6.0]), ('v', 'float64', [3.0, 7.0]), [0, 5], 'k']
+== repeated-twice
+['v', 'v', 'v', 'v']
+== repeated-with-other
+[('v', 'int64', [1]), ('v', 'int64', [3]), ('w', 'int64', [2]), [0], 'k']
+== repeated-max-as-index-false
+[('k', 'int64', [0, 5]), ('v', 'int64', [3, 6]), ('v', 'int64', [4, 7]), [0, 1], None]
+== unique-list-control
+[('w', 'int64', [7]), ('v', 'int64', [3]), [0], 'k']
+== missing-label
+!! KeyError: "Columns not found: 'z'"
+== wrap-agg-np-sum
+[0]
+== wrap-sum
+[0]
+== wrap-sum-recorded
+([0], [])
+== wrap-run
+[-4611686018427387904]
+== wrap-unordered
+[-4611686018427387904, 1]
+== wrap-unordered-agg
+[-4611686018427387904, 1]
+== wrap-frame
+[('v', 'int64', [5, -9223372036854775808]), [0, 1], 'k']
+== mean-no-wrap
+[4.611686018427388e+18]
+== int8-sum-widens
+('int64', [200])
+== small-sum-control
+[4, 2]

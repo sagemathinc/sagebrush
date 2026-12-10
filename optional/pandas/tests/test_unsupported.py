@@ -190,6 +190,10 @@ case("category.key", lambda: pd.Series([1, 2], index=["u", "v"])[pd.Categorical(
 case("category.set-values", lambda: (lambda x: x.__setitem__(slice(None), pd.Categorical([7, 8])))(pd.Series([1, 2])))
 case("category.index", lambda: pd.Series([1, 2], index=pd.Categorical(["u", "v"])))
 case("category.compare-categorical", lambda: pd.Series(["u", "x"]) == pd.Categorical(["u", "v"]))
+# (a new row into a category or smaller-integer column: pandas keeps those dtypes where the value fits, by rules of
+# their own)
+case("category.enlarge", lambda: (lambda f: f.loc.__setitem__(1, ["a"]))(pd.DataFrame({"c": pd.Categorical(["a"])})))
+case("cast.enlarge-int8", lambda: (lambda s: s.loc.__setitem__(1, 2))(pd.Series([1]).astype("int8")))
 case("get_dummies.sparse", lambda: pd.get_dummies(pd.Series(["a"]), sparse=True))
 case("get_dummies.series-list-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix=["p"]))
 case("get_dummies.series-dict-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix={"a": "p"}))
@@ -234,7 +238,10 @@ case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, d
 case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
 case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))
 case("csv.usecols-past-labels-no-rows", lambda: rc("a\n", usecols=[1]))
-case("csv.usecols-callable", lambda: rc("a,b\n1,2\n", usecols=lambda c: c == "b"))
+# (a callable usecols is read, except where pandas calls it with labels of its own: without a header or names, and
+# with an implicit index)
+case("csv.usecols-callable-no-header", lambda: rc("1,2\n", header=None, usecols=lambda c: c == 1))
+case("csv.usecols-callable-implicit-index", lambda: rc("a\n1,2\n", usecols=lambda c: True))
 case("csv.uint64", lambda: rc("a\n9223372036854775808\n"))
 case("csv.below-int64", lambda: rc("a\n-9223372036854775809\n"))
 # (after an integer and a missing value too: pandas' str or object, so refused, not a float column)

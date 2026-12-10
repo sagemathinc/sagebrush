@@ -246,6 +246,24 @@ class IntervalIndex(Index):
             return all(e[i][1] < e[i + 1][0] for i in r) or all(e[i][0] > e[i + 1][1] for i in r)
         return all(e[i][1] <= e[i + 1][0] for i in r) or all(e[i][0] >= e[i + 1][1] for i in r)
 
+    def _pd_positions(self, label):
+        """An Interval's position; a number's is that of the interval
+        holding it (pandas' get_loc), a list when several do."""
+        if isinstance(label, (bool, np.bool_)):
+            raise KeyError("%s: boolean label can not be used without a boolean index" % (label,))
+        if isinstance(label, (int, float, np.integer, np.floating)) and label == label:
+            at = [i for i, v in enumerate(self.tolist()) if isinstance(v, Interval) and label in v]
+            if not at:
+                raise KeyError(label)
+            return at[0] if len(at) == 1 else at
+        return Index._pd_positions(self, label)
+
+    def __contains__(self, key):
+        # (`in` is exact: an Interval of the index or a missing value, never a number inside one, as pandas')
+        if isinstance(key, (bool, np.bool_)) or (isinstance(key, (int, float, np.integer, np.floating)) and key == key):
+            return False
+        return Index.__contains__(self, key)
+
     def copy(self, name=None):
         return IntervalIndex._pd_new(self.tolist(), self._pd_closed, self._pd_name if name is None else name)
 

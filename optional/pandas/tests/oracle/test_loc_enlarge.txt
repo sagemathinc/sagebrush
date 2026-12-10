@@ -1,0 +1,892 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== bool-row-int
+([('x', 'int64', [1, 2]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== bool-row-int-dtype
+(('int64', [1, 2]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== frame-bool-True
+([('x', 'bool', [True, False, True]), [0, 1, 9]], [])
+== frame2-bool-True
+([('x', 'bool', [True, False, True]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-bool-True
+([('x', 'bool', [True, False, True]), [0, 1, 9]], [])
+== series-bool-True
+(('bool', [True, False, True], [0, 1, 9]), [])
+== frame-bool-0
+([('x', 'int64', [1, 0, 0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== frame2-bool-0
+([('x', 'int64', [1, 0, 0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== scalar-bool-0
+([('x', 'int64', [1, 0, 0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== series-bool-0
+(('object', [True, False, 0], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-bool-2
+([('x', 'int64', [1, 0, 2]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== frame2-bool-2
+([('x', 'int64', [1, 0, 2]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== scalar-bool-2
+([('x', 'int64', [1, 0, 2]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== series-bool-2
+(('object', [True, False, 2], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-bool--1
+([('x', 'int64', [1, 0, -1]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== frame2-bool--1
+([('x', 'int64', [1, 0, -1]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== scalar-bool--1
+([('x', 'int64', [1, 0, -1]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== series-bool--1
+(('object', [True, False, -1], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-bool-2.5
+([('x', 'object', [True, False, 2.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-bool-2.5
+([('x', 'object', [True, False, 2.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-bool-2.5
+([('x', 'object', [True, False, 2.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-bool-2.5
+(('object', [True, False, 2.5], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-bool-1.0
+([('x', 'object', [True, False, 1.0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-bool-1.0
+([('x', 'object', [True, False, 1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-bool-1.0
+([('x', 'object', [True, False, 1.0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-bool-1.0
+(('object', [True, False, 1.0], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-bool-'a'
+([('x', 'object', [True, False, 'a']), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-bool-'a'
+([('x', 'object', [True, False, 'a']), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-bool-'a'
+([('x', 'object', [True, False, 'a']), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-bool-'a'
+(('object', [True, False, 'a'], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-bool-None
+([('x', 'object', [True, False, None]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-bool-None
+([('x', 'object', [True, False, nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-bool-None
+([('x', 'object', [True, False, nan]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-bool-None
+(('object', [True, False, nan], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-bool-nan
+([('x', 'object', [True, False, nan]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-bool-nan
+([('x', 'object', [True, False, nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-bool-nan
+([('x', 'object', [True, False, nan]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-bool-nan
+(('object', [True, False, nan], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-bool-np.int64(2)
+([('x', 'int64', [1, 0, 2]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== frame2-bool-np.int64(2)
+([('x', 'int64', [1, 0, 2]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== scalar-bool-np.int64(2)
+([('x', 'int64', [1, 0, 2]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== series-bool-np.int64(2)
+(('object', [True, False, 2], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-bool-np.float64(2.0)
+([('x', 'object', [True, False, 2.0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-bool-np.float64(2.0)
+([('x', 'object', [True, False, 2.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-bool-np.float64(2.0)
+([('x', 'object', [True, False, 2.0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-bool-np.float64(2.0)
+(('object', [True, False, 2.0], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-bool-np.True_
+([('x', 'bool', [True, False, True]), [0, 1, 9]], [])
+== frame2-bool-np.True_
+([('x', 'bool', [True, False, True]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-bool-np.True_
+([('x', 'bool', [True, False, True]), [0, 1, 9]], [])
+== series-bool-np.True_
+(('bool', [True, False, True], [0, 1, 9]), [])
+== frame-bool-np.float32(1.5)
+([('x', 'object', [True, False, 1.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-bool-np.float32(1.5)
+([('x', 'object', [True, False, 1.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-bool-np.float32(1.5)
+([('x', 'object', [True, False, 1.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-bool-np.float32(1.5)
+(('object', [True, False, 1.5], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-int-True
+([('x', 'int64', [1, 2, 1]), [0, 1, 9]], [])
+== frame2-int-True
+([('x', 'int64', [1, 2, 1]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-int-True
+([('x', 'int64', [1, 2, 1]), [0, 1, 9]], [])
+== series-int-True
+(('object', [1, 2, True], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-int-0
+([('x', 'int64', [1, 2, 0]), [0, 1, 9]], [])
+== frame2-int-0
+([('x', 'int64', [1, 2, 0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-int-0
+([('x', 'int64', [1, 2, 0]), [0, 1, 9]], [])
+== series-int-0
+(('int64', [1, 2, 0], [0, 1, 9]), [])
+== frame-int-2
+([('x', 'int64', [1, 2, 2]), [0, 1, 9]], [])
+== frame2-int-2
+([('x', 'int64', [1, 2, 2]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-int-2
+([('x', 'int64', [1, 2, 2]), [0, 1, 9]], [])
+== series-int-2
+(('int64', [1, 2, 2], [0, 1, 9]), [])
+== frame-int--1
+([('x', 'int64', [1, 2, -1]), [0, 1, 9]], [])
+== frame2-int--1
+([('x', 'int64', [1, 2, -1]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-int--1
+([('x', 'int64', [1, 2, -1]), [0, 1, 9]], [])
+== series-int--1
+(('int64', [1, 2, -1], [0, 1, 9]), [])
+== frame-int-2.5
+([('x', 'float64', [1.0, 2.0, 2.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== frame2-int-2.5
+([('x', 'float64', [1.0, 2.0, 2.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== scalar-int-2.5
+([('x', 'float64', [1.0, 2.0, 2.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== series-int-2.5
+(('float64', [1.0, 2.0, 2.5], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== frame-int-1.0
+([('x', 'int64', [1, 2, 1]), [0, 1, 9]], [])
+== frame2-int-1.0
+([('x', 'int64', [1, 2, 1]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-int-1.0
+([('x', 'int64', [1, 2, 1]), [0, 1, 9]], [])
+== series-int-1.0
+(('int64', [1, 2, 1], [0, 1, 9]), [])
+== frame-int-'a'
+([('x', 'object', [1, 2, 'a']), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-int-'a'
+([('x', 'object', [1, 2, 'a']), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-int-'a'
+([('x', 'object', [1, 2, 'a']), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-int-'a'
+(('object', [1, 2, 'a'], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-int-None
+([('x', 'float64', [1.0, 2.0, nan]), [0, 1, 9]], [])
+== frame2-int-None
+([('x', 'float64', [1.0, 2.0, nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-int-None
+([('x', 'float64', [1.0, 2.0, nan]), [0, 1, 9]], [])
+== series-int-None
+(('float64', [1.0, 2.0, nan], [0, 1, 9]), [])
+== frame-int-nan
+([('x', 'float64', [1.0, 2.0, nan]), [0, 1, 9]], [])
+== frame2-int-nan
+([('x', 'float64', [1.0, 2.0, nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-int-nan
+([('x', 'float64', [1.0, 2.0, nan]), [0, 1, 9]], [])
+== series-int-nan
+(('float64', [1.0, 2.0, nan], [0, 1, 9]), [])
+== frame-int-np.int64(2)
+([('x', 'int64', [1, 2, 2]), [0, 1, 9]], [])
+== frame2-int-np.int64(2)
+([('x', 'int64', [1, 2, 2]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-int-np.int64(2)
+([('x', 'int64', [1, 2, 2]), [0, 1, 9]], [])
+== series-int-np.int64(2)
+(('int64', [1, 2, 2], [0, 1, 9]), [])
+== frame-int-np.float64(2.0)
+([('x', 'int64', [1, 2, 2]), [0, 1, 9]], [])
+== frame2-int-np.float64(2.0)
+([('x', 'int64', [1, 2, 2]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-int-np.float64(2.0)
+([('x', 'int64', [1, 2, 2]), [0, 1, 9]], [])
+== series-int-np.float64(2.0)
+(('int64', [1, 2, 2], [0, 1, 9]), [])
+== frame-int-np.True_
+([('x', 'int64', [1, 2, 1]), [0, 1, 9]], [])
+== frame2-int-np.True_
+([('x', 'int64', [1, 2, 1]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-int-np.True_
+([('x', 'int64', [1, 2, 1]), [0, 1, 9]], [])
+== series-int-np.True_
+(('object', [1, 2, True], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-int-np.float32(1.5)
+([('x', 'float64', [1.0, 2.0, 1.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== frame2-int-np.float32(1.5)
+([('x', 'float64', [1.0, 2.0, 1.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== scalar-int-np.float32(1.5)
+([('x', 'float64', [1.0, 2.0, 1.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== series-int-np.float32(1.5)
+(('float64', [1.0, 2.0, 1.5], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== frame-float-True
+([('x', 'float64', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== frame2-float-True
+([('x', 'float64', [1.5, 2.5, 1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-True
+([('x', 'float64', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== series-float-True
+(('object', [1.5, 2.5, True], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-float-0
+([('x', 'float64', [1.5, 2.5, 0.0]), [0, 1, 9]], [])
+== frame2-float-0
+([('x', 'float64', [1.5, 2.5, 0.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-0
+([('x', 'float64', [1.5, 2.5, 0.0]), [0, 1, 9]], [])
+== series-float-0
+(('float64', [1.5, 2.5, 0.0], [0, 1, 9]), [])
+== frame-float-2
+([('x', 'float64', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== frame2-float-2
+([('x', 'float64', [1.5, 2.5, 2.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-2
+([('x', 'float64', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== series-float-2
+(('float64', [1.5, 2.5, 2.0], [0, 1, 9]), [])
+== frame-float--1
+([('x', 'float64', [1.5, 2.5, -1.0]), [0, 1, 9]], [])
+== frame2-float--1
+([('x', 'float64', [1.5, 2.5, -1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float--1
+([('x', 'float64', [1.5, 2.5, -1.0]), [0, 1, 9]], [])
+== series-float--1
+(('float64', [1.5, 2.5, -1.0], [0, 1, 9]), [])
+== frame-float-2.5
+([('x', 'float64', [1.5, 2.5, 2.5]), [0, 1, 9]], [])
+== frame2-float-2.5
+([('x', 'float64', [1.5, 2.5, 2.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-2.5
+([('x', 'float64', [1.5, 2.5, 2.5]), [0, 1, 9]], [])
+== series-float-2.5
+(('float64', [1.5, 2.5, 2.5], [0, 1, 9]), [])
+== frame-float-1.0
+([('x', 'float64', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== frame2-float-1.0
+([('x', 'float64', [1.5, 2.5, 1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-1.0
+([('x', 'float64', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== series-float-1.0
+(('float64', [1.5, 2.5, 1.0], [0, 1, 9]), [])
+== frame-float-'a'
+([('x', 'object', [1.5, 2.5, 'a']), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-float-'a'
+([('x', 'object', [1.5, 2.5, 'a']), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-float-'a'
+([('x', 'object', [1.5, 2.5, 'a']), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-float-'a'
+(('object', [1.5, 2.5, 'a'], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-float-None
+([('x', 'float64', [1.5, 2.5, nan]), [0, 1, 9]], [])
+== frame2-float-None
+([('x', 'float64', [1.5, 2.5, nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-None
+([('x', 'float64', [1.5, 2.5, nan]), [0, 1, 9]], [])
+== series-float-None
+(('float64', [1.5, 2.5, nan], [0, 1, 9]), [])
+== frame-float-nan
+([('x', 'float64', [1.5, 2.5, nan]), [0, 1, 9]], [])
+== frame2-float-nan
+([('x', 'float64', [1.5, 2.5, nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-nan
+([('x', 'float64', [1.5, 2.5, nan]), [0, 1, 9]], [])
+== series-float-nan
+(('float64', [1.5, 2.5, nan], [0, 1, 9]), [])
+== frame-float-np.int64(2)
+([('x', 'float64', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== frame2-float-np.int64(2)
+([('x', 'float64', [1.5, 2.5, 2.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-np.int64(2)
+([('x', 'float64', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== series-float-np.int64(2)
+(('float64', [1.5, 2.5, 2.0], [0, 1, 9]), [])
+== frame-float-np.float64(2.0)
+([('x', 'float64', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== frame2-float-np.float64(2.0)
+([('x', 'float64', [1.5, 2.5, 2.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-np.float64(2.0)
+([('x', 'float64', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== series-float-np.float64(2.0)
+(('float64', [1.5, 2.5, 2.0], [0, 1, 9]), [])
+== frame-float-np.True_
+([('x', 'float64', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== frame2-float-np.True_
+([('x', 'float64', [1.5, 2.5, 1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-np.True_
+([('x', 'float64', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== series-float-np.True_
+(('object', [1.5, 2.5, True], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-float-np.float32(1.5)
+([('x', 'float64', [1.5, 2.5, 1.5]), [0, 1, 9]], [])
+== frame2-float-np.float32(1.5)
+([('x', 'float64', [1.5, 2.5, 1.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-float-np.float32(1.5)
+([('x', 'float64', [1.5, 2.5, 1.5]), [0, 1, 9]], [])
+== series-float-np.float32(1.5)
+(('float64', [1.5, 2.5, 1.5], [0, 1, 9]), [])
+== frame-str-True
+([('x', 'object', ['a', 'b', True]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-str-True
+([('x', 'object', ['a', 'b', True]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-str-True
+([('x', 'object', ['a', 'b', True]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-str-True
+(('object', ['a', 'b', True], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-str-0
+([('x', 'object', ['a', 'b', 0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-str-0
+([('x', 'object', ['a', 'b', 0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-str-0
+([('x', 'object', ['a', 'b', 0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-str-0
+(('object', ['a', 'b', 0], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-str-2
+([('x', 'object', ['a', 'b', 2]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-str-2
+([('x', 'object', ['a', 'b', 2]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-str-2
+([('x', 'object', ['a', 'b', 2]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-str-2
+(('object', ['a', 'b', 2], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-str--1
+([('x', 'object', ['a', 'b', -1]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-str--1
+([('x', 'object', ['a', 'b', -1]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-str--1
+([('x', 'object', ['a', 'b', -1]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-str--1
+(('object', ['a', 'b', -1], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-str-2.5
+([('x', 'object', ['a', 'b', 2.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-str-2.5
+([('x', 'object', ['a', 'b', 2.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-str-2.5
+([('x', 'object', ['a', 'b', 2.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-str-2.5
+(('object', ['a', 'b', 2.5], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-str-1.0
+([('x', 'object', ['a', 'b', 1.0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-str-1.0
+([('x', 'object', ['a', 'b', 1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-str-1.0
+([('x', 'object', ['a', 'b', 1.0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-str-1.0
+(('object', ['a', 'b', 1.0], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-str-'a'
+([('x', 'str', ['a', 'b', 'a']), [0, 1, 9]], [])
+== frame2-str-'a'
+([('x', 'str', ['a', 'b', 'a']), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-str-'a'
+([('x', 'str', ['a', 'b', 'a']), [0, 1, 9]], [])
+== series-str-'a'
+(('str', ['a', 'b', 'a'], [0, 1, 9]), [])
+== frame-str-None
+([('x', 'str', ['a', 'b', nan]), [0, 1, 9]], [])
+== frame2-str-None
+([('x', 'str', ['a', 'b', nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-str-None
+([('x', 'str', ['a', 'b', nan]), [0, 1, 9]], [])
+== series-str-None
+(('str', ['a', 'b', nan], [0, 1, 9]), [])
+== frame-str-nan
+([('x', 'str', ['a', 'b', nan]), [0, 1, 9]], [])
+== frame2-str-nan
+([('x', 'str', ['a', 'b', nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-str-nan
+([('x', 'str', ['a', 'b', nan]), [0, 1, 9]], [])
+== series-str-nan
+(('str', ['a', 'b', nan], [0, 1, 9]), [])
+== frame-str-np.int64(2)
+([('x', 'object', ['a', 'b', 2]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-str-np.int64(2)
+([('x', 'object', ['a', 'b', 2]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-str-np.int64(2)
+([('x', 'object', ['a', 'b', 2]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-str-np.int64(2)
+(('object', ['a', 'b', 2], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-str-np.float64(2.0)
+([('x', 'object', ['a', 'b', 2.0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-str-np.float64(2.0)
+([('x', 'object', ['a', 'b', 2.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-str-np.float64(2.0)
+([('x', 'object', ['a', 'b', 2.0]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-str-np.float64(2.0)
+(('object', ['a', 'b', 2.0], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-str-np.True_
+([('x', 'object', ['a', 'b', True]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-str-np.True_
+([('x', 'object', ['a', 'b', True]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-str-np.True_
+([('x', 'object', ['a', 'b', True]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-str-np.True_
+(('object', ['a', 'b', True], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-str-np.float32(1.5)
+([('x', 'object', ['a', 'b', 1.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-str-np.float32(1.5)
+([('x', 'object', ['a', 'b', 1.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-str-np.float32(1.5)
+([('x', 'object', ['a', 'b', 1.5]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-str-np.float32(1.5)
+(('object', ['a', 'b', 1.5], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-obj-True
+([('x', 'object', [1, 'a', True]), [0, 1, 9]], [])
+== frame2-obj-True
+([('x', 'object', [1, 'a', True]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-True
+([('x', 'object', [1, 'a', True]), [0, 1, 9]], [])
+== series-obj-True
+(('object', [1, 'a', True], [0, 1, 9]), [])
+== frame-obj-0
+([('x', 'object', [1, 'a', 0]), [0, 1, 9]], [])
+== frame2-obj-0
+([('x', 'object', [1, 'a', 0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-0
+([('x', 'object', [1, 'a', 0]), [0, 1, 9]], [])
+== series-obj-0
+(('object', [1, 'a', 0], [0, 1, 9]), [])
+== frame-obj-2
+([('x', 'object', [1, 'a', 2]), [0, 1, 9]], [])
+== frame2-obj-2
+([('x', 'object', [1, 'a', 2]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-2
+([('x', 'object', [1, 'a', 2]), [0, 1, 9]], [])
+== series-obj-2
+(('object', [1, 'a', 2], [0, 1, 9]), [])
+== frame-obj--1
+([('x', 'object', [1, 'a', -1]), [0, 1, 9]], [])
+== frame2-obj--1
+([('x', 'object', [1, 'a', -1]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj--1
+([('x', 'object', [1, 'a', -1]), [0, 1, 9]], [])
+== series-obj--1
+(('object', [1, 'a', -1], [0, 1, 9]), [])
+== frame-obj-2.5
+([('x', 'object', [1, 'a', 2.5]), [0, 1, 9]], [])
+== frame2-obj-2.5
+([('x', 'object', [1, 'a', 2.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-2.5
+([('x', 'object', [1, 'a', 2.5]), [0, 1, 9]], [])
+== series-obj-2.5
+(('object', [1, 'a', 2.5], [0, 1, 9]), [])
+== frame-obj-1.0
+([('x', 'object', [1, 'a', 1.0]), [0, 1, 9]], [])
+== frame2-obj-1.0
+([('x', 'object', [1, 'a', 1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-1.0
+([('x', 'object', [1, 'a', 1.0]), [0, 1, 9]], [])
+== series-obj-1.0
+(('object', [1, 'a', 1.0], [0, 1, 9]), [])
+== frame-obj-'a'
+([('x', 'object', [1, 'a', 'a']), [0, 1, 9]], [])
+== frame2-obj-'a'
+([('x', 'object', [1, 'a', 'a']), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-'a'
+([('x', 'object', [1, 'a', 'a']), [0, 1, 9]], [])
+== series-obj-'a'
+(('object', [1, 'a', 'a'], [0, 1, 9]), [])
+== frame-obj-None
+([('x', 'object', [1, 'a', None]), [0, 1, 9]], [])
+== frame2-obj-None
+([('x', 'object', [1, 'a', nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-None
+([('x', 'object', [1, 'a', nan]), [0, 1, 9]], [])
+== series-obj-None
+(('object', [1, 'a', None], [0, 1, 9]), [])
+== frame-obj-nan
+([('x', 'object', [1, 'a', nan]), [0, 1, 9]], [])
+== frame2-obj-nan
+([('x', 'object', [1, 'a', nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-nan
+([('x', 'object', [1, 'a', nan]), [0, 1, 9]], [])
+== series-obj-nan
+(('object', [1, 'a', nan], [0, 1, 9]), [])
+== frame-obj-np.int64(2)
+([('x', 'object', [1, 'a', 2]), [0, 1, 9]], [])
+== frame2-obj-np.int64(2)
+([('x', 'object', [1, 'a', 2]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-np.int64(2)
+([('x', 'object', [1, 'a', 2]), [0, 1, 9]], [])
+== series-obj-np.int64(2)
+(('object', [1, 'a', 2], [0, 1, 9]), [])
+== frame-obj-np.float64(2.0)
+([('x', 'object', [1, 'a', 2.0]), [0, 1, 9]], [])
+== frame2-obj-np.float64(2.0)
+([('x', 'object', [1, 'a', 2.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-np.float64(2.0)
+([('x', 'object', [1, 'a', 2.0]), [0, 1, 9]], [])
+== series-obj-np.float64(2.0)
+(('object', [1, 'a', 2.0], [0, 1, 9]), [])
+== frame-obj-np.True_
+([('x', 'object', [1, 'a', True]), [0, 1, 9]], [])
+== frame2-obj-np.True_
+([('x', 'object', [1, 'a', True]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-np.True_
+([('x', 'object', [1, 'a', True]), [0, 1, 9]], [])
+== series-obj-np.True_
+(('object', [1, 'a', True], [0, 1, 9]), [])
+== frame-obj-np.float32(1.5)
+([('x', 'object', [1, 'a', 1.5]), [0, 1, 9]], [])
+== frame2-obj-np.float32(1.5)
+([('x', 'object', [1, 'a', 1.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-obj-np.float32(1.5)
+([('x', 'object', [1, 'a', 1.5]), [0, 1, 9]], [])
+== series-obj-np.float32(1.5)
+(('object', [1, 'a', 1.5], [0, 1, 9]), [])
+== frame-f32-True
+([('x', 'float32', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== frame2-f32-True
+([('x', 'float32', [1.5, 2.5, 1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-True
+([('x', 'float32', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== series-f32-True
+(('object', [1.5, 2.5, True], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-f32-0
+([('x', 'float32', [1.5, 2.5, 0.0]), [0, 1, 9]], [])
+== frame2-f32-0
+([('x', 'float32', [1.5, 2.5, 0.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-0
+([('x', 'float32', [1.5, 2.5, 0.0]), [0, 1, 9]], [])
+== series-f32-0
+(('float32', [1.5, 2.5, 0.0], [0, 1, 9]), [])
+== frame-f32-2
+([('x', 'float32', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== frame2-f32-2
+([('x', 'float32', [1.5, 2.5, 2.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-2
+([('x', 'float32', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== series-f32-2
+(('float32', [1.5, 2.5, 2.0], [0, 1, 9]), [])
+== frame-f32--1
+([('x', 'float32', [1.5, 2.5, -1.0]), [0, 1, 9]], [])
+== frame2-f32--1
+([('x', 'float32', [1.5, 2.5, -1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32--1
+([('x', 'float32', [1.5, 2.5, -1.0]), [0, 1, 9]], [])
+== series-f32--1
+(('float32', [1.5, 2.5, -1.0], [0, 1, 9]), [])
+== frame-f32-2.5
+([('x', 'float32', [1.5, 2.5, 2.5]), [0, 1, 9]], [])
+== frame2-f32-2.5
+([('x', 'float32', [1.5, 2.5, 2.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-2.5
+([('x', 'float32', [1.5, 2.5, 2.5]), [0, 1, 9]], [])
+== series-f32-2.5
+(('float32', [1.5, 2.5, 2.5], [0, 1, 9]), [])
+== frame-f32-1.0
+([('x', 'float32', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== frame2-f32-1.0
+([('x', 'float32', [1.5, 2.5, 1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-1.0
+([('x', 'float32', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== series-f32-1.0
+(('float32', [1.5, 2.5, 1.0], [0, 1, 9]), [])
+== frame-f32-'a'
+([('x', 'object', [1.5, 2.5, 'a']), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame2-f32-'a'
+([('x', 'object', [1.5, 2.5, 'a']), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== scalar-f32-'a'
+([('x', 'object', [1.5, 2.5, 'a']), [0, 1, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== series-f32-'a'
+(('object', [1.5, 2.5, 'a'], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-f32-None
+([('x', 'float32', [1.5, 2.5, nan]), [0, 1, 9]], [])
+== frame2-f32-None
+([('x', 'float32', [1.5, 2.5, nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-None
+([('x', 'float32', [1.5, 2.5, nan]), [0, 1, 9]], [])
+== series-f32-None
+(('float32', [1.5, 2.5, nan], [0, 1, 9]), [])
+== frame-f32-nan
+([('x', 'float32', [1.5, 2.5, nan]), [0, 1, 9]], [])
+== frame2-f32-nan
+([('x', 'float32', [1.5, 2.5, nan]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-nan
+([('x', 'float32', [1.5, 2.5, nan]), [0, 1, 9]], [])
+== series-f32-nan
+(('float32', [1.5, 2.5, nan], [0, 1, 9]), [])
+== frame-f32-np.int64(2)
+([('x', 'float32', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== frame2-f32-np.int64(2)
+([('x', 'float32', [1.5, 2.5, 2.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-np.int64(2)
+([('x', 'float32', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== series-f32-np.int64(2)
+(('float32', [1.5, 2.5, 2.0], [0, 1, 9]), [])
+== frame-f32-np.float64(2.0)
+([('x', 'float32', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== frame2-f32-np.float64(2.0)
+([('x', 'float32', [1.5, 2.5, 2.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-np.float64(2.0)
+([('x', 'float32', [1.5, 2.5, 2.0]), [0, 1, 9]], [])
+== series-f32-np.float64(2.0)
+(('float32', [1.5, 2.5, 2.0], [0, 1, 9]), [])
+== frame-f32-np.True_
+([('x', 'float32', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== frame2-f32-np.True_
+([('x', 'float32', [1.5, 2.5, 1.0]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-np.True_
+([('x', 'float32', [1.5, 2.5, 1.0]), [0, 1, 9]], [])
+== series-f32-np.True_
+(('object', [1.5, 2.5, True], [0, 1, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== frame-f32-np.float32(1.5)
+([('x', 'float32', [1.5, 2.5, 1.5]), [0, 1, 9]], [])
+== frame2-f32-np.float32(1.5)
+([('x', 'float32', [1.5, 2.5, 1.5]), ('y', 'int64', [1, 2, 3]), [0, 1, 9]], [])
+== scalar-f32-np.float32(1.5)
+([('x', 'float32', [1.5, 2.5, 1.5]), [0, 1, 9]], [])
+== series-f32-np.float32(1.5)
+(('float32', [1.5, 2.5, 1.5], [0, 1, 9]), [])
+== f32-close
+([('x', 'float32', [1.5, 0.10000000149011612]), [0, 9]], [])
+== f32-far
+([('x', 'float64', [1.5, 16777217.0]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== f32-huge
+([('x', 'float64', [1.5, 1e+300]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== series-f32-close
+(('float32', [1.5, 0.10000000149011612], [0, 9]), [])
+== series-f32-far
+(('float64', [1.5, 16777217.0], [0, 9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== row-float-cast
+([('b', 'object', [True, 1.0]), ('i', 'float64', [1.0, 2.5]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.', 'Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== row-object
+([('b', 'bool', [True, True]), ('i', 'int64', [1, 2]), [0, 9]], [])
+== row-ints
+([('b', 'int64', [1, 1]), ('i', 'int64', [1, 2]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== row-float-int
+([('b', 'object', [True, 2.5]), ('i', 'int64', [1, 2]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== row-str-none
+([('s', 'str', ['x', 'a']), ('i', 'float64', [1.0, nan]), [0, 9]], [])
+== row-nones
+([('s', 'str', ['x', nan]), ('i', 'float64', [1.0, nan]), [0, 9]], [])
+== row-none-number
+([('b', 'object', [True, nan]), ('f', 'float64', [1.5, 1.0]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== row-bool-none
+([('b', 'bool', [True, True]), ('c', 'object', [False, None]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== row-tuple
+([('b', 'int64', [1, 2]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== row-array
+([('b', 'int64', [1, 2]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== row-series
+([('b', 'object', [True, 2.0]), ('c', 'float64', [1.5, nan]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== row-dict
+([('b', 'int64', [1, 2]), ('c', 'float64', [1.0, nan]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== row-length
+!! ValueError: cannot set a row with mismatched columns
+== empty-frame
+([('x', 'int64', [2]), [9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-object
+([('x', 'int64', [1]), [0]], [])
+== no-columns
+(((2, 0), [0, 5]), [])
+== empty-series-bool
+(('int64', [2], [9]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-float
+(('int64', [2], [9]), [])
+== existing-label
+!! TypeError: Invalid value '2' for dtype 'bool'
+== series-existing-label
+!! TypeError: Invalid value '2' for dtype 'bool'
+== datetime-int
+([('t', 'object', [Timestamp('2020-01-01 00:00:00'), 2]), [0, 9]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype datetime64[us] cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== datetime-none
+([('t', 'datetime64[us]', [Timestamp('2020-01-01 00:00:00'), NaT]), [0, 9]], [])
+== datetime-time
+([('t', 'datetime64[us]', [Timestamp('2020-01-01 00:00:00'), Timestamp('2021-01-01 00:00:00')]), [0, 9]], [])
+== series-int-nan
+(('float64', [1.0, 2.0, nan], [0, 1, 9]), [])
+== series-str-none
+(('str', ['a', nan], [0, 9]), [])
+== series-bool-bool
+(('bool', [True, False], [0, 9]), [])
+== named-index
+(('n', ['y', 'z']), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== loc-nan None slice(nan, None, None)
+[]
+== loc-nan None slice(None, nan, None)
+[10, 20, 30]
+== loc-nan None slice(nan, nan, None)
+[]
+== loc-nan None slice(1, nan, None)
+[20, 30]
+== loc-nan None slice(nan, 2, None)
+[]
+== loc-nan None slice(np.float64(nan), None, None)
+[]
+== loc-nan [0, 1, 2] slice(nan, None, None)
+[]
+== loc-nan [0, 1, 2] slice(None, nan, None)
+[10, 20, 30]
+== loc-nan [0, 1, 2] slice(nan, nan, None)
+[]
+== loc-nan [0, 1, 2] slice(1, nan, None)
+[20, 30]
+== loc-nan [0, 1, 2] slice(nan, 2, None)
+[]
+== loc-nan [0, 1, 2] slice(np.float64(nan), None, None)
+[]
+== loc-nan [2, 1, 0] slice(nan, None, None)
+[10, 20, 30]
+== loc-nan [2, 1, 0] slice(None, nan, None)
+[]
+== loc-nan [2, 1, 0] slice(nan, nan, None)
+[]
+== loc-nan [2, 1, 0] slice(1, nan, None)
+[]
+== loc-nan [2, 1, 0] slice(nan, 2, None)
+[10]
+== loc-nan [2, 1, 0] slice(np.float64(nan), None, None)
+[10, 20, 30]
+== loc-nan [0.5, 1.5, 2.5] slice(nan, None, None)
+[]
+== loc-nan [0.5, 1.5, 2.5] slice(None, nan, None)
+[10, 20, 30]
+== loc-nan [0.5, 1.5, 2.5] slice(nan, nan, None)
+[]
+== loc-nan [0.5, 1.5, 2.5] slice(1, nan, None)
+[20, 30]
+== loc-nan [0.5, 1.5, 2.5] slice(nan, 2, None)
+[]
+== loc-nan [0.5, 1.5, 2.5] slice(np.float64(nan), None, None)
+[]
+== loc-nan [2.5, 1.5, 0.5] slice(nan, None, None)
+[10, 20, 30]
+== loc-nan [2.5, 1.5, 0.5] slice(None, nan, None)
+[]
+== loc-nan [2.5, 1.5, 0.5] slice(nan, nan, None)
+[]
+== loc-nan [2.5, 1.5, 0.5] slice(1, nan, None)
+[]
+== loc-nan [2.5, 1.5, 0.5] slice(nan, 2, None)
+[10]
+== loc-nan [2.5, 1.5, 0.5] slice(np.float64(nan), None, None)
+[10, 20, 30]
+== loc-nan [0.5, nan, 2.5] slice(nan, None, None)
+[20, 30]
+== loc-nan [0.5, nan, 2.5] slice(None, nan, None)
+[10, 20]
+== loc-nan [0.5, nan, 2.5] slice(nan, nan, None)
+[20]
+== loc-nan [0.5, nan, 2.5] slice(1, nan, None)
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label 1. Either sort the index or specify an existing label.'
+== loc-nan [0.5, nan, 2.5] slice(nan, 2, None)
+!! KeyError: 'Cannot get right slice bound for non-monotonic index with a missing label 2. Either sort the index or specify an existing label.'
+== loc-nan [0.5, nan, 2.5] slice(np.float64(nan), None, None)
+[20, 30]
+== loc-nan [1.0, 2.0, nan] slice(nan, None, None)
+[30]
+== loc-nan [1.0, 2.0, nan] slice(None, nan, None)
+[10, 20, 30]
+== loc-nan [1.0, 2.0, nan] slice(nan, nan, None)
+[30]
+== loc-nan [1.0, 2.0, nan] slice(1, nan, None)
+[10, 20, 30]
+== loc-nan [1.0, 2.0, nan] slice(nan, 2, None)
+[]
+== loc-nan [1.0, 2.0, nan] slice(np.float64(nan), None, None)
+[30]
+== loc-nan ['a', 'b', 'c'] slice(nan, None, None)
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-nan ['a', 'b', 'c'] slice(None, nan, None)
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-nan ['a', 'b', 'c'] slice(nan, nan, None)
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-nan ['a', 'b', 'c'] slice(1, nan, None)
+!! TypeError: cannot do slice indexing on Index with these indexers [1] of type int
+== loc-nan ['a', 'b', 'c'] slice(nan, 2, None)
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-nan ['a', 'b', 'c'] slice(np.float64(nan), None, None)
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float64
+== loc-nan [0, 2, 1] slice(nan, None, None)
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label nan. Either sort the index or specify an existing label.'
+== loc-nan [0, 2, 1] slice(None, nan, None)
+!! KeyError: 'Cannot get right slice bound for non-monotonic index with a missing label nan. Either sort the index or specify an existing label.'
+== loc-nan [0, 2, 1] slice(nan, nan, None)
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label nan. Either sort the index or specify an existing label.'
+== loc-nan [0, 2, 1] slice(1, nan, None)
+!! KeyError: 'Cannot get right slice bound for non-monotonic index with a missing label nan. Either sort the index or specify an existing label.'
+== loc-nan [0, 2, 1] slice(nan, 2, None)
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label nan. Either sort the index or specify an existing label.'
+== loc-nan [0, 2, 1] slice(np.float64(nan), None, None)
+!! KeyError: 'Cannot get left slice bound for non-monotonic index with a missing label np.float64(nan). Either sort the index or specify an existing label.'
+== set-nan-start
+[1, 2]
+== set-nan-stop
+[7, 7]
+== frame-set-nan-start
+[1, 2]
+== frame-loc-nan
+((0, 1), (2, 1))
+== frame-loc-columns-nan
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== getitem-nan-range
+!! TypeError: cannot do slice indexing on RangeIndex with these indexers [nan] of type float
+== getitem-nan-int-index
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== getitem-nan-stop
+!! TypeError: cannot do slice indexing on RangeIndex with these indexers [nan] of type float
+== getitem-float-range
+!! TypeError: cannot do slice indexing on RangeIndex with these indexers [0.5] of type float
+== getitem-float-int-index
+!! TypeError: cannot do slice indexing on Index with these indexers [0.5] of type float
+== getitem-integral-float
+!! TypeError: cannot do slice indexing on RangeIndex with these indexers [1.0] of type float
+== getitem-numpy-float
+!! TypeError: cannot do slice indexing on RangeIndex with these indexers [1.0] of type float64
+== getitem-bool-bound
+!! TypeError: cannot do slice indexing on RangeIndex with these indexers [True] of type bool
+== getitem-int-then-nan
+!! TypeError: cannot do slice indexing on RangeIndex with these indexers [nan] of type float
+== getitem-float-index-nan
+[]
+== getitem-str-index-nan
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== getitem-frame-nan
+!! TypeError: cannot do slice indexing on RangeIndex with these indexers [nan] of type float
+== getitem-frame-float-index-nan
+(0, 1)
+== getitem-ints-control
+[2, 3]
+== interval-loc 0
+np.int64(3)
+== interval-loc 1.5
+np.int64(3)
+== interval-loc -0.001
+!! KeyError: -0.001
+== interval-loc -0.0005
+np.int64(3)
+== interval-loc 3
+np.int64(4)
+== interval-loc 3.5
+!! KeyError: 3.5
+== interval-loc np.float64(2.0)
+np.int64(4)
+== interval-loc np.int64(1)
+np.int64(3)
+== interval-loc True
+!! KeyError: 'True: boolean label can not be used without a boolean index'
+== interval-loc nan
+!! KeyError: nan
+== interval-loc 'a'
+!! KeyError: 'a'
+== interval-loc-interval
+np.int64(3)
+== interval-in
+(False, False, False, True)
+== interval-getitem
+np.int64(3)
+== interval-loc-list
+[3, 4]
+== interval-frame-row
+([3], '(-0.001, 1.5]')
+== interval-qcut-eight
+2
+== interval-witness
+3

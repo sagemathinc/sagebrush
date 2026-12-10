@@ -377,6 +377,16 @@
       "reason": "a category's values as a numpy array are an object array in pandas, and Sagebrush's numpy has no object dtype yet; it raises before any work"
     },
     {
+      "case": "category.enlarge",
+      "message": "pandas: setting with enlargement into a category column is not in Sagebrush's pandas 0.x subset",
+      "reason": "a new row into a category column: pandas keeps the category where the value is one of its categories, by rules of its own; refused rather than guessed"
+    },
+    {
+      "case": "cast.enlarge-int8",
+      "message": "pandas: setting with enlargement into an int8 column is not in Sagebrush's pandas 0.x subset",
+      "reason": "a new row into an int8, int16, int32, uint8, uint16 or uint32 column: pandas keeps the smaller integer where the value fits and widens otherwise; refused rather than guessed"
+    },
+    {
       "case": "category.describe",
       "message": "pandas: this operation on a category column is not in Sagebrush's pandas 0.x subset",
       "reason": "describe of a category isn't in the subset yet; it raises before any work"
@@ -562,9 +572,14 @@
       "reason": "pandas' result here depends on its parser's internals (leading columns, usecols positions, dtype lookups); refused rather than guessed"
     },
     {
-      "case": "csv.usecols-callable",
-      "message": "pandas.read_csv(usecols=<a callable>) is not in Sagebrush's pandas 0.x subset",
-      "reason": "usecols as a function: only a list of names or of positions is read here"
+      "case": "csv.usecols-callable-no-header",
+      "message": "pandas.read_csv(usecols=<a callable> with header=None and no names (pandas calls it with other labels)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "without a header or names pandas calls the function with labels of its own parser (None for the first), not the column positions it returns; refused rather than guessed"
+    },
+    {
+      "case": "csv.usecols-callable-implicit-index",
+      "message": "pandas.read_csv(usecols=<a callable> with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "with an implicit index pandas evaluates a callable usecols on the labels and keeps the leading index column too, unlike a list; refused rather than guessed"
     },
     {
       "case": "csv.uint64",
