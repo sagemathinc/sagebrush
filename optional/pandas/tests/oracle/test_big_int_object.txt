@@ -73,3 +73,9 @@ Name: count, dtype: int64
 0    False
 1     True
 dtype: bool
+== series.complex-str-int-past-int64
+[9223372036854775808, 1j, 'a']
+== series.complex-bool-int-past-int64
+[9223372036854775808, True, 1j]
+== series.decimal-int-past-int64
+[9223372036854775808, Decimal('1')]

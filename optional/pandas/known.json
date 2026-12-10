@@ -87,6 +87,11 @@
       "reason": "among numbers, pandas makes a uint64, float64 or object column for an integer outside int64; Sagebrush has no uint64 column, so it is refused (beside a str, a bool, a time or another object it is an object column, as in pandas)"
     },
     {
+      "case": "value.int-beyond-int64-complex",
+      "message": "pandas: an integer outside int64 (9223372036854775809) is not in Sagebrush's pandas 0.x subset",
+      "reason": "with complex numbers (and only numbers or missing values) beside it, pandas makes a complex128 column; Sagebrush has no complex column, so it is refused rather than made an object column"
+    },
+    {
       "case": "value.int64-beyond-2-53",
       "message": "int64 values beyond 2**53 are not supported yet",
       "reason": "pandas computes the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far (a numpy follow-up in this lane), so the value is refused rather than rounded"

@@ -134,10 +134,13 @@ def infer(values):
     missing values; not bare dates) or 'object'.  An int outside int64 is
     kept in an object column (beside a str, a bool, a time or any other
     object, as pandas does); where the column would be numeric it raises
-    NotImplementedError (pandas makes it uint64, float64 or object)."""
+    NotImplementedError (pandas makes it uint64, float64, complex128 or
+    object)."""
     big = []
     dtype = _infer(values, big)
-    if big and dtype != "object":
+    # (with complex values and only numbers or missing values beside them,
+    # pandas makes complex128, not object: refused as well)
+    if big and (dtype != "object" or all(v is None or _is_int(v) or _is_float(v) or isinstance(v, (complex, np.complexfloating)) for v in values)):
         raise NotImplementedError("pandas: an integer outside int64 (%d) is not in Sagebrush's pandas 0.x subset" % big[0])
     return dtype
 
