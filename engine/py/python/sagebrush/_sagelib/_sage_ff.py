@@ -4405,7 +4405,7 @@ class Polynomial_ff:
             return Polynomial_ff(b._ring, [B(c) for c in self._c])
         return None
 
-    def _coerce(self, b):
+    def _coerce(self, b, up=False):
         R = self._ring
         if _inexact_polynomial(b):
             # (the polynomial over RR, CC, ... decides, refusing the pair as Sage)
@@ -4419,7 +4419,8 @@ class Polynomial_ff:
                 # takes this one)
                 if _coerces_quietly(b._ring._base, R._base):
                     return Polynomial_ff(R, [R._base(c) for c in b._c])
-                if _coerces_quietly(R._base, b._ring._base):
+                if up and _coerces_quietly(R._base, b._ring._base):
+                    # (only for a caller that then computes in b's ring, _up; any other keeps the TypeError)
                     return None
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, b._ring))
         if type(b).__name__ == "Polynomial" and getattr(getattr(b, "_ring", None), "_name", None) == R._name and \
@@ -4435,7 +4436,7 @@ class Polynomial_ff:
 
     def __add__(self, b):
         refuse_inexact(self, b, "+")
-        b0, b = b, self._coerce(b)
+        b0, b = b, self._coerce(b, up=True)
         if b is None:
             u = self._up(b0)
             return u + b0 if u is not None else NotImplemented
@@ -4452,7 +4453,7 @@ class Polynomial_ff:
 
     def __sub__(self, b):
         refuse_inexact(self, b, "-")
-        b0, b = b, self._coerce(b)
+        b0, b = b, self._coerce(b, up=True)
         if b is None:
             u = self._up(b0)
             return u - b0 if u is not None else NotImplemented
@@ -4467,7 +4468,7 @@ class Polynomial_ff:
 
     def __mul__(self, b):
         refuse_inexact(self, b, "*")
-        b0, b = b, self._coerce(b)
+        b0, b = b, self._coerce(b, up=True)
         if b is None:
             u = self._up(b0)
             return u * b0 if u is not None else NotImplemented
@@ -5636,6 +5637,34 @@ def _sqf_items(f):
         root = Polynomial_ff(R, [a ** (q // p) for a in c._c[::p]])
         out.extend((g, e * p) for g, e in _sqf_items(root.monic()))
     return out
+
+
+def _in_larger_ring(name):
+    """Polynomial_ff.name(b) computed in b's ring when b's base is the larger (as for +, - and *: Sage's
+    gcd(a, b) of Zmod(6)[x] and GF(3)[x] is over GF(3))."""
+    f = getattr(Polynomial_ff, name)
+
+    def g(self, b, *args, **kw):
+        u = self._up(b)
+        return getattr(u, name)(b, *args, **kw) if u is not None else f(self, b, *args, **kw)
+    g.__name__, g.__doc__ = f.__name__, f.__doc__
+    setattr(Polynomial_ff, name, g)
+
+
+for _name in ("quo_rem", "gcd", "xgcd", "lcm", "divides", "__truediv__", "__mod__", "__floordiv__"):
+    if _name in Polynomial_ff.__dict__:
+        _in_larger_ring(_name)
+
+
+def _pow_in_larger_ring(f):
+    def g(self, e, mod=None):
+        u = self._up(mod) if mod is not None else None
+        return pow(u, e, mod) if u is not None else f(self, e, mod)
+    g.__name__, g.__doc__ = f.__name__, f.__doc__
+    return g
+
+
+Polynomial_ff.__pow__ = _pow_in_larger_ring(Polynomial_ff.__pow__)
 
 
 class _FFFactorization(list):
