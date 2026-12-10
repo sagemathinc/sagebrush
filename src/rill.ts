@@ -19,10 +19,10 @@ export function rillShowsFigures(): void {
 }
 
 /** One input at the prompt (or a notebook cell) as the Python that runs it in the shared session: an error is reported
- * on stderr and the session goes on.  It binds no name in the namespace it runs in (a notebook's __main__, which
- * Python cells share): a Python variable _rill stays the user's. */
+ * on stderr and the session goes on.  Run in the session's own host module (__sagebrush_host__), never in __main__:
+ * Python cells share that, and neither a variable _rill nor a rebound __import__ there may reach R's cells. */
 export function rillCellSource(src: string): string {
-  return `__import__("_rill").run_cell(${JSON.stringify(src)})\n`;
+  return `import _rill\n_rill.run_cell(${JSON.stringify(src)})\n`;
 }
 
 /** Whether the lines typed so far end inside an R statement (the prompt then reads another line, after "+ "). */

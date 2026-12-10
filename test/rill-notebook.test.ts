@@ -117,6 +117,12 @@ test("R cells leave a Python variable named _rill alone", async () => {
   assert.equal(text(b), "[1] 1\n");
   await s.handle({ id: c, code: "print(_rill == 42)" });
   assert.equal(text(c), "True\n");
+  // (nor does a Python global named __import__ stop them: R's cells run in the session's host module, not __main__)
+  const d = id(), e = id();
+  await s.handle({ id: d, code: "__import__ = 42" });
+  await s.handle({ id: e, code: 'cat("r-ok\\n")', r: true });
+  assert.equal(text(e), "r-ok\n");
+  assert.equal(msgs.find((m) => m.id === e && m.done).error ?? false, false);
 });
 
 // (the Jupyter kernel in R, `--jupyter-kernel --mode r`: completion is R's, from the session and Rill; an error is
@@ -173,6 +179,13 @@ test("a MyST notebook's language: the kernelspec's language over its name", asyn
     assert.equal(mode("  name: sagebrush-r\n"), "r");
     assert.equal(mode("  name: sagemath\n"), "sage");
     assert.equal(mode("  language: python\n  name: ir\n"), "python");
+    // (language_info, which front matter keeps, is a language too; a quoted value may have a comment after it)
+    const withInfo = (ks: string, info: string) => fromMyst("t.md", `---\njupytext:\n  text_representation:\n    extension: .md\n    format_name: myst\nkernelspec:\n${ks}language_info:\n${info}---\n# T\n`, () => `c${k++}`).mode;
+    assert.equal(withInfo("  name: sagebrush-r\n", "  name: python\n"), "python");
+    assert.equal(withInfo("  name: r-matlab-bridge\n", "  name: R\n"), "r");
+    assert.equal(withInfo("  language: sage\n  name: sagemath\n", "  name: python\n"), "sage");
+    assert.equal(mode('  language: "R" # selected language\n  name: r-matlab-bridge\n'), "r");
+    assert.equal(mode("  language: 'python' # a comment\n  name: sagebrush-r\n"), "python");
   } finally {
     rmSync(copies, { recursive: true, force: true });
   }

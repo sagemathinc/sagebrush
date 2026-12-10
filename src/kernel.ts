@@ -703,7 +703,7 @@ export function kernelWorker(mode: Mode) {
       const rill = R.importModule("_rill");
       R.callObj(R.getattr(rill, "host_shows_errors"), []);
       R.callObj(R.getattr(rill, "host_shows_figures"), []);
-      run(rillCellSource(m.code), main, "exec", "<cell>");
+      run(rillCellSource(m.code), host, "exec", "<cell>");
       const e = R.callObj(R.getattr(rill, "cell_error"), []);
       if (e !== null && e !== undefined && errorReported === null) {
         const [evalue, text] = R.toArray(R.builtins.list(e)).map((x: unknown) => String(x));

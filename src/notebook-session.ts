@@ -657,7 +657,7 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // R: run on lib/_rill in the session's one R session: variables stay for the next cells; R prints its own
         // values, and an error is R's message on stderr; a figure a cell draws is shown once, at the end of the cell
         R.callObj(R.getattr(R.importModule("_rill"), "host_shows_figures"), []);
-        ok = run(rillCellSource(m.code), main, "exec", "<cell>");
+        ok = run(rillCellSource(m.code), host, "exec", "<cell>");
         if (ok && R.callObj(R.getattr(R.importModule("_rill"), "cell_failed"), []) === true) ok = false;
       } else if (m.matlab && m.repl && matlabQuit(m.code) !== null) {
         // (MATLAB's exit or quit at the Console: the session ends, below)

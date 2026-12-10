@@ -1982,6 +1982,17 @@ test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; 
     assert.deepEqual([ic.status, ic.stdout, ic.stderr], [0, "> [1] 123\n> ", ""]);
     const ifile = run(["-q", "-i", "y.r"], "z + 1\n");
     assert.deepEqual([ifile.status, ifile.stdout, ifile.stderr], [0, "[1] 2\n> [1] 3\n> ", ""]);
+    // (and the program's page: a points() at the prompt draws on it, as on R's console)
+    writeFileSync(join(dir, "p.R"), "plot(1:3)\n");
+    for (const args of [["--r", "-q", "-i", "-c", "plot(1:3)"], ["-q", "-i", "p.R"]]) {
+      const pt = run(args, 'points(2, 2); cat("added\\n")\n');
+      assert.equal(pt.status, 0, args.join(" "));
+      assert.doesNotMatch(pt.stdout + pt.stderr, /plot\.new has not been called/, args.join(" "));
+      assert.match(pt.stdout, /> added\nPlot: 3 points, 1 point;/, args.join(" "));
+    }
+    // (a shared run's output still goes to the write_out and write_err it is given)
+    const out = py('import json, _rill\nout, err = [], []\ns = _rill.run("print(1L); x <- 2L; stop(\'e\')", out.append, err.append, shared=True)\nprint(json.dumps([s, out, err, _rill.run("x", out.append, shared=True)]))', dir);
+    assert.deepEqual(out, [1, ["[1] 1\n", "[1] 2\n"], ["Error: e\n"], 0]);
     // (a function R has and Rill doesn't implement yet says so)
     assert.match(run(["--r", "-c", "pbirthday(23)"]).stderr, /could not find function "pbirthday" \(R has it: not implemented in Sagebrush yet\)/);
     // (and so do the names ls() hides; a dataset not made yet says so; a name R doesn't have gets no note)

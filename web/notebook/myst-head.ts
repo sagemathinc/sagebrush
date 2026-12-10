@@ -83,7 +83,8 @@ export function closedYaml(src: string): any {
 }
 function scalar(raw: string): string | null {
   if (/^[&*!|>[{]/.test(raw)) return null;
-  const q = /^"((?:[^"\\]|\\.)*)"$|^'((?:[^']|'')*)'$/.exec(raw);
+  // (a quoted scalar may have a comment after it, as YAML allows: `language: "R" # the kernel's`)
+  const q = /^"((?:[^"\\]|\\.)*)"(?:[ \t]+#.*)?$|^'((?:[^']|'')*)'(?:[ \t]+#.*)?$/.exec(raw);
   if (q) return q[1] !== undefined ? q[1].replace(/\\(.)/g, "$1") : q[2].replace(/''/g, "'");
   return raw.replace(/\s+#.*$/, "");
 }

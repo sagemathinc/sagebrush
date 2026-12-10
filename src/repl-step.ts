@@ -85,7 +85,7 @@ export class PromptSession {
     // (a SystemExit at a Python or Sage prompt leaves it, whatever its status, as CPython's: exit(1), sys.exit("bye")
     // (its text written by guarded, status 1), not only a status other than an error's)
     let left = false;
-    if (this.mode === "r") code = this.io.guarded(() => R.loader.exec(rillCellSource(src), this.main, "exec", "<stdin>", this.opts()));
+    if (this.mode === "r") code = this.io.guarded(() => R.loader.exec(rillCellSource(src), this.host, "exec", "<stdin>", this.opts()));
     else if (this.mode !== "python") code = this.runTranslated(src);
     else {
       this.io.guarded(() => R.loader.exec(MAGIC_PRE, this.host, "exec", "<autoreload>"));
