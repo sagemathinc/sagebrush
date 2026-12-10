@@ -314,23 +314,27 @@ class Line3DCollection:
     cycled over the lines; with axlim_clip, the points outside the limits left out."""
     __sagebrush_missing__ = _hint("mpl_toolkits.mplot3d.art3d.Line3DCollection")
 
-    def __init__(self, lines, *, colors=None, color=None, linewidths=None, linewidth=None, lw=None, linestyles=None,
-                 linestyle=None, ls=None, alpha=None, label=None, axlim_clip=False, **kw):
+    def __init__(self, lines, *, linewidths=None, linestyles=None, alpha=None, label=None, axlim_clip=False, **kw):
         self._lines = [[tuple(float(c) for c in p) for p in line] for line in lines]
-        c = colors if colors is not None else color
+        # (as Matplotlib's Collection: linewidths= and linestyles= set first, then the other keywords in the order
+        # given, each setter's, the last of colors= and color= (or of linewidth= and lw=) the one kept; None resets)
+        c, lws, styles = None, linewidths, [linestyles]
+        for k in [k for k in kw if k in ("colors", "color", "linewidth", "lw", "linestyle", "ls")]:
+            v = kw.pop(k)
+            if k in ("colors", "color"):
+                c = v
+            elif k in ("linewidth", "lw"):
+                lws = v
+            else:
+                styles.append(v)
         # (a line collection's default color: rcParams['lines.color'], 'C0')
         if c is None:
             from matplotlib import rcParams
             c = rcParams.get("lines.color", "C0")
         self._colors = [] if isinstance(c, (list, tuple)) and len(c) == 0 else _line_colors(c)
-        lws = [v for v in (linewidths, linewidth, lw) if v is not None]
-        if lws:
-            self._lws = _widths(lws[0])
-        else:
-            from matplotlib import rcParams
-            self._lws = [float(rcParams.get("lines.linewidth", 1.5))]
-        styles = [v for v in (linestyles, linestyle, ls) if v is not None]
-        st = styles[0] if styles else "-"
+        self.set_linewidth(lws)
+        styles = [v for v in styles if v is not None]
+        st = styles[-1] if styles else "-"
         # (an (offset, on-off sequence) dash pattern is one style, not a list of them)
         dash = isinstance(st, tuple) and len(st) == 2 and isinstance(st[0], (int, float)) and \
             (st[1] is None or (hasattr(st[1], "__len__") and not isinstance(st[1], str)))
@@ -413,6 +417,10 @@ class Line3DCollection:
     get_linewidths = get_linewidth
 
     def set_linewidth(self, lw):
+        # (None: the default, rcParams['lines.linewidth'], as Matplotlib's line collection resets it)
+        if lw is None:
+            from matplotlib import rcParams
+            lw = rcParams.get("lines.linewidth", 1.5)
         self._lws = _widths(lw)
 
     set_linewidths = set_linewidth

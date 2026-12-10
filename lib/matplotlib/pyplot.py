@@ -3872,17 +3872,23 @@ class Axes:
             raise TypeError("legend() takes from 0 to 2 positional arguments but %d were given" % len(args))
         if handles is not None:
             prims = [_handle_prim(h) for h in handles]
+            given = labels is not None
             if labels is None:
                 # (entry_label: an artist whose handle has a label of its own, a 3-D collection's)
                 labels = [p.options.get("entry_label", p.options.get("label_given", p.options.get("label"))) for p in prims]
             entries = [(p, str(s)) for p, s in zip(prims, labels) if s is not None]
+            # (the handles matplotlib's Legend draws: any but a '_' label given, an artist's own set and not '_')
+            shown = [p for p, s in zip(prims, labels)
+                     if not (isinstance(s, str) and s.startswith("_")) and (given or s)]
         elif labels is not None:
             labels = list(labels)  # (a string: its characters, as matplotlib's)
             if any(isinstance(s, (Line2D, _Artist)) for s in labels):
                 raise TypeError("A single argument passed to legend() must be a list of labels, but found an Artist in there.")
             entries = [(p, str(s)) for (p, _), s in zip(self._legend_handles(), labels)]
+            shown = [p for p, s in entries if not s.startswith("_")]
         else:
             entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
+            shown = [p for p, _ in entries]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
         title_fontsize, title_prop = kw.pop("title_fontsize", None), kw.pop("title_fontproperties", None)
@@ -3894,11 +3900,6 @@ class Axes:
             kw["prop" if not isinstance(prop, dict) else "prop " + ", ".join(sorted(set(prop) - {"size"}))] = prop
         if kw:
             raise NotImplementedError("legend(): %s not supported by sagebrush's matplotlib" % ", ".join(sorted(kw)))
-        # (an entry its handler can't draw, a 3-D wireframe with no color or width: the error matplotlib's raises)
-        for p, _ in entries:
-            e = getattr(p, "_legend_error", None)
-            if e is not None:
-                raise type(e)(*e.args)
         # (everything checked before the Axes changes: a call refused leaves the legend there was, as matplotlib's)
         if anchor is not None:
             # (bbox_to_anchor: a point (x, y) or a box (x, y, width, height), in axes fractions)
@@ -3947,6 +3948,12 @@ class Axes:
         default = rcParams.get("legend.title_fontsize")
         tsize = _title_size(title_prop, default) if title_prop is not None else \
             _font_size(title_fontsize if title_fontsize is not None else default)
+        # (an entry its handler can't draw, a 3-D wireframe with no color or width: the error matplotlib's raises,
+        # once every argument is checked, as its Legend makes the entries' handles)
+        for p in shown:
+            e = getattr(p, "_legend_error", None)
+            if e is not None:
+                raise type(e)(*e.args)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
         leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
