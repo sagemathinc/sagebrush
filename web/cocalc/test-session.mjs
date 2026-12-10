@@ -490,6 +490,63 @@ for (const old of ["a token", "SID_DEAD"]) {
   ok((await files.read("c")).token === r.token, `…and later calls use the renewed token (${old})`);
 }
 {
+  // (#6134 review: the second renew is not sent for a session signed out in another tab, lapsed, or past the deadline,
+  //  and the timer's renew, joined to an old one, keeps the schedule going)
+  // (a call begun before the re-auth holds an old renew; `exp`: the re-auth's token's lifetime)
+  const stale = async ({ renew, wire = [], exp } = {}) => {
+    const w = world();
+    const s = await w.open();
+    let release; w.answers["/api/sagebrush/renew"] = [renew === "hang" ? "hang" : { defer: new Promise((r) => { release = r; }), res: renew }];
+    w.wire.read = [{ err: { code: "PLACEMENT_STALE" } }, { err: { code: "PLACEMENT_STALE" } }, ...wire];
+    s.files.read("a").catch(() => {});
+    await settle();
+    if (exp) w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "ra", exp: w.now() + exp, project: { id: PROJECT, title: "Lab" }, account: { account_id: ACCOUNT }, host: w.host } }];
+    const ra = s.session.reauth();
+    w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "RC", project: PROJECT });
+    await ra;
+    return { w, ...s, release: (...a) => release(...a), renews: () => w.requests.filter((r) => r.url.endsWith("/renew")) };
+  };
+  const tokenRes = (w, host = w.host) => ({ status: 200, body: { token: "old", exp: w.now() + 900_000, host } });
+  {
+    // (signed out in another tab, its broadcast missed: AUTH_LAPSED, the session cleared, no renew sent)
+    const T = await stale({ renew: { status: 200, body: { token: "old", exp: 9e15 } } });
+    const after = code(T.files.read("b")); await settle();
+    const n = T.renews().length;
+    T.w.shared.set(`sb-cocalc-signed-out:${PROJECT}`, String(T.w.now()));
+    T.release(); await settle();
+    ok(await after === "AUTH_LAPSED" && T.renews().length === n && !T.w.storage.has("sb-cocalc-session") && T.session.lapsed, "an old renew superseded after a sign-out recorded by another tab: AUTH_LAPSED, the session cleared, no second renew", { n, now: T.renews().length });
+  }
+  {
+    // (the old renew times out at the call's own deadline, its timer first: OFFLINE, no second renew)
+    const T = await stale({ renew: "hang" });
+    let st = "pending"; code(T.files.read("b")).then((x) => { st = x; }); await settle();
+    const n = T.renews().length;
+    await T.w.advance(CALL_TIMEOUT_MS + 5000);
+    ok(st === "OFFLINE" && T.renews().length === n, "an old renew timing out at the call's deadline: OFFLINE, no renew sent past it", { st, n, now: T.renews().length });
+  }
+  {
+    // (the session lapsed meanwhile by another call: AUTH_LAPSED, no second renew, no new connection)
+    const w0 = world(); // (only for the clock in the answer below; the stale world's clock starts at the same time)
+    const T = await stale({ renew: tokenRes(w0, { id: "host-c", connect_url: "https://host-c.cocalc.test" }), wire: [{ err: { code: "NOT_COLLABORATOR" } }] });
+    const after = code(T.files.read("b")); await settle();
+    ok(await code(T.files.read("c")) === "AUTH_LAPSED" && T.session.lapsed, "a call lapses the re-authenticated session (NOT_COLLABORATOR)");
+    const n = T.renews().length, conns = T.w.hosts.length;
+    T.release(); await settle();
+    ok(await after === "AUTH_LAPSED" && T.renews().length === n && T.w.hosts.length === conns && T.session.placementRevision() !== "host-c", "…then the old renew, superseded, answers a move: no second renew, no new connection while lapsed", { n, now: T.renews().length, conns, hosts: T.w.hosts.length });
+  }
+  for (const [old, res, wait] of [["a token", null, 0], ["no answer it knows", { status: 500, body: {} }, 0], ["SAGEBRUSH_OFF", { status: 503, body: { code: "SAGEBRUSH_OFF" } }, 5 * 60_000]]) {
+    // (the re-auth's token is renewed 100 ms after it, while the old renew is still pending: the timer joins it)
+    const w0 = world();
+    const T = await stale({ renew: res ?? tokenRes(w0), exp: RENEW_LEAD_MS + 100 });
+    await T.w.advance(100);
+    const n = T.renews().length;
+    T.release(); await settle();
+    await T.w.advance(wait);
+    const after = T.renews();
+    ok(after.length === n + 1 && after.at(-1).init.headers.authorization === "Bearer ra" && !T.session.lapsed, `the timer's renew joined to an old one answering ${old}: renewed again for the current session${wait ? " after the kill switch's pause" : ""}`, after.map((r) => r.init.headers.authorization));
+  }
+}
+{
   // (re-auth that moves the session: connected to the new host before placementChanged is heard)
   const w = world();
   const { files, session } = await w.open();

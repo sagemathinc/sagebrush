@@ -242,6 +242,9 @@ export async function openSession(o) {
     if (signedOut || lapsed || outElsewhere()) return;
     const g = gen;
     try { await refresh(); } catch (e) {
+      // (the renew joined was begun before a re-auth and dropped when it landed: renew again for the current session,
+      //  so the schedule doesn't stop, #6134)
+      if (e.superseded && live(g) && !lapsed) { if (timer) clearTimer(timer); timer = setTimer(renewNow, 0); return; }
       if (e.superseded || !live(g) || lapsed) return;
       if (needsPerson(e)) return lapse(lapseReasonOf(e));
       // (no answer, rate-limited, moving or switched off: try again later)
@@ -263,6 +266,8 @@ export async function openSession(o) {
   const call = (name, args) => {
     // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
     let over = false;
+    // (by the clock too: a timer that fires late mustn't let a renew or retry out after the deadline)
+    const deadline = now() + CALL_TIMEOUT_MS, past = () => over || now() >= deadline;
     return bounded((async () => {
     const g = gen;
     try {
@@ -273,11 +278,13 @@ export async function openSession(o) {
         try { await refresh(); } catch (e2) {
           // (the renew this call joined was begun before a re-auth and dropped when it landed: one renew for the current
           //  session, within the deadline, #6134)
-          if (!e2.superseded || !live(g) || over) throw e2;
+          if (!e2.superseded || !live(g) || past()) throw e2;
+          // (not for a session lapsed or signed out meanwhile, here or in another tab: refused as attempt() refuses)
+          if (signedOut || lapsed || outElsewhere()) throw fault("AUTH_LAPSED", undefined, { reason: lapseReason });
           await refresh();
         }
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
-        if (over) throw fault("OFFLINE", "past the call's deadline");
+        if (past()) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
         try { return await attempt(name, args); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;
