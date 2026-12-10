@@ -153,11 +153,14 @@ try {
   {
     // the wrapper CI runs, scripts/ci-npm-ci.sh, with a stand-in npm on PATH that installs the one locked package only
     // on its call number `installOn` (0: never) and exits `codes[call - 1]` (default 0): an attempt counts only once
-    // the check passes, so an npm ci that exits 0 leaving node_modules incomplete gets the retry (issue #4146)
+    // the check passes, so an npm ci that exits 0 leaving node_modules incomplete gets the retry (issue #4146).
+    // It logs each call's arguments and does nothing but exit 2 for any subcommand other than ci, so every attempt,
+    // the retry too, must be `npm ci` (Codex review: an `npm install` retry rewrites the lockfile, and passed)
     const bin = join(root, "bin");
     mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, "npm"), `#!/bin/sh
-n=$(( $(cat calls 2>/dev/null || echo 0) + 1 )); echo $n > calls
+echo "$*" >> argv; n=$(wc -l < argv | tr -d " ")
+[ "$1" = ci ] || exit 2
 if [ "$n" = "$INSTALL_ON" ]; then mkdir -p node_modules/a && echo '{"version":"1.0.0"}' > node_modules/a/package.json; fi
 code=$(echo "$CODES" | cut -d" " -f"$n" -s); exit $((code + 0))
 `, { mode: 0o755 });
@@ -165,11 +168,12 @@ code=$(echo "$CODES" | cut -d" " -f"$n" -s); exit $((code + 0))
       const dir = install([], { lock: { lockfileVersion: 3, packages: { "": { name: "proj" }, "node_modules/a": { version: "1.0.0" } } }, links: [] });
       const env = { ...process.env, PATH: [bin, dirname(process.execPath), process.env.PATH].join(delimiter), INSTALL_ON: String(installOn), CODES: codes.join(" ") + " " };
       const r = spawnSync("bash", [join(import.meta.dirname, "ci-npm-ci.sh"), dir], { encoding: "utf8", env });
-      let calls = 0;
+      let argv = [];
       try {
-        calls = Number(readFileSync(join(dir, "calls"), "utf8"));
+        argv = readFileSync(join(dir, "argv"), "utf8").split("\n").filter(Boolean);
       } catch {}
-      return { status: r.status, calls, out: r.stdout + r.stderr };
+      ok(argv.every((a) => /^ci( |$)/.test(a)), `the wrapper runs npm ci on every attempt, never another subcommand: ${JSON.stringify(argv)}`);
+      return { status: r.status, calls: argv.length, out: r.stdout + r.stderr };
     };
     let w = wrapper(1);
     ok(w.status === 0 && w.calls === 1, `the wrapper: a complete first install exits 0 after 1 attempt: ${w.status} ${w.calls} ${w.out}`);
