@@ -985,12 +985,19 @@ def sum_(S, d):
     return _cast(r, "single" if class_(S) == "single" else "double")
 
 
+def _not_nan(v):
+    """the stored values that are not NaN: a complex value is NaN when either part is"""
+    if v.dtype.kind == "c":
+        return ~(np.isnan(v.real) | np.isnan(v.imag))
+    return ~np.isnan(v) if v.dtype.kind == "f" else np.ones(v.size, dtype=bool)
+
+
 def anyall(S, d, is_all):
-    v = S.pr.real if S.pr.dtype.kind == "c" else S.pr
+    v = S.pr
     if is_all:
         nz = np.ones(v.size, dtype=bool)
     else:
-        nz = ~np.isnan(v) if v.dtype.kind == "f" else np.ones(v.size, dtype=bool)
+        nz = _not_nan(v)
     if d == "all":
         g, size, full_n = np.zeros(v.size, dtype=_I), 1, S.m * S.n
     elif d == 1:
@@ -1092,11 +1099,16 @@ def _anyall_b(is_all):
     name = "all" if is_all else "any"
 
     def g(nargout, x, *args):
+        if len(args) > 1:
+            raise _m._err("Too many input arguments.", "MATLAB:TooManyInputs")
         if type(x) is Sparse:
             d = _dim_arg(x, args)
             if d is not None:
                 if d not in (1, 2, "all"):
-                    return _with(x, x.pr != 0, "logical") if not islogical(x) else x
+                    # (each element alone: any ignores a NaN, all counts it as nonzero)
+                    if islogical(x):
+                        return x
+                    return _with(x, x.pr != 0 if is_all else (x.pr != 0) & _not_nan(x.pr), "logical")
                 return anyall(x, d, is_all)
         return _SPARSE_OUT_FN[name](nargout, x, *args)
     return g

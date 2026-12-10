@@ -788,3 +788,31 @@ test("who and whos -file list a MAT-file's variables, not the workspace's; prope
     "1.0000 + 1.0000i   0.5000 - 0.5000i", "single", "8     1", "{'alpha'}", "1", "0   1",
   ], out.join("\n"));
 });
+
+test("equal function handles, missing strings and MExceptions in isequal; any ignores complex and beyond-rank sparse NaNs (audit B1883)", () => {
+  const out = lines(run([
+    // (handles to the same named function are equal, and to a nested function made on one call; separately made
+    // anonymous functions are not; MathWorks' "Compare Function Handles" page)
+    "disp([isequal(@sin, @sin) isequaln(@sin, @sin) isequal(@sin, str2func('sin')) isequal(@sin, @cos) isequal(@loc, @loc)])",
+    "f = @(x) x; g = @(x) x; disp([isequal(f, g) isequal(f, f)])",
+    "[a, b] = mk(); [c, ~] = mk(); disp([isequal(a, b) isequal(a, c)])",
+    // (any ignores NaN, and a complex value is NaN when either part is)
+    "disp([any(complex(NaN, 1)) full(any(sparse(complex(1, NaN)))) any([complex(NaN, 1) 1i]) all(complex(NaN, 1))])",
+    // (sparse any beyond the rank: each element alone, a NaN ignored; all counts it)
+    "x = any(sparse(NaN), 3); disp([full(x) islogical(x) full(all(sparse(NaN), 3))])",
+    // (a <missing> string is like NaN)
+    "s = \"a\"; s(3) = \"b\"; disp([isequal(s, s) isequaln(s, s) isequal([\"a\" \"b\"], [\"a\" \"b\"])])",
+    // (MException is a value object)
+    "e = MException('Audit:Example', 'example'); disp([isequaln(e, e) isequal(e, e) isequal(e, MException('Audit:Example', 'other'))])",
+    // (P2: an empty kept axis in a dimension-vector reduction; a third input refused)
+    "disp(size(any(zeros(0, 2, 2), [2 3]))), disp(size(all(zeros(2, 0, 2), [1 3])))",
+    "try, any(1, 1, 1), catch err, disp(err.message), end",
+    "try, all(sparse(1), 1, 1), catch err, disp(err.message), end",
+    "function [a, b] = mk()", "  a = @nest; b = @nest;", "  function y = nest(x)", "    y = x;", "  end", "end",
+    "function y = loc(x)", "  y = x;", "end",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "1   1   1   0   1", "0   1", "1   0", "0   0   1   1", "0   1   1", "0   1   1", "1   1   0",
+    "0     1", "1     0", "Too many input arguments.", "Too many input arguments.",
+  ], out.join("\n"));
+});

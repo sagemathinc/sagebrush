@@ -6353,7 +6353,8 @@ def _collapse(A, dims):
     axes = [nd - k for k in dims]
     others = [ax for ax in range(nd) if ax not in axes]
     B = np.transpose(A, others + axes)
-    B = np.array(B).reshape(tuple(A.shape[ax] for ax in others) + (-1,))
+    # (the merged length given, not -1: an empty kept axis leaves -1 undetermined)
+    B = np.array(B).reshape(tuple(A.shape[ax] for ax in others) + (_prod([A.shape[ax] for ax in axes]),))
     shape = tuple(1 if ax in axes else A.shape[ax] for ax in range(nd))
     return B, shape
 
@@ -6759,15 +6760,23 @@ def _logical_val(x):
 
 @_bs("any")
 def any_(x, *args):
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(x) is bool and not args:
         return x
     if not args and _dims(x) == (0, 0):
         return False
-    return _reduce(_logical_val(x), args, lambda A, ax: np.any((A != 0) & ~np.isnan(A), axis=ax), "any", 0.0, out_cls="logical")
+    A = _arr(x) if _isnumlike(x) else None
+    if A is not None and A.dtype.kind == "c":
+        # (any ignores NaN, and a complex value is NaN when either part is: any(complex(NaN, 1)) is false)
+        x = _box((A != 0) & ~(np.isnan(A.real) | np.isnan(A.imag)))
+    return _reduce(x, args, lambda A, ax: np.any((A != 0) & ~np.isnan(A), axis=ax), "any", 0.0, out_cls="logical")
 
 
 @_bs("all")
 def all_(x, *args):
+    if len(args) > 1:
+        raise _err("Too many input arguments.", "MATLAB:TooManyInputs")
     if type(x) is bool and not args:
         return x
     if not args and _dims(x) == (0, 0):
@@ -10716,6 +10725,23 @@ def deal_(nargout, *args):
     return cp(args[0]) if n == 1 else [cp(a) for a in args]
 
 
+def _same_handle(a, b):
+    """whether two handles to named functions are equal, MATLAB's "Compare Function Handles" page:
+    handles made from the same named function are equal (@sin, str2func('sin')); handles to a nested
+    function only when made on the same call of the function it is nested in (its function object,
+    made on each call, is the same one)"""
+    if a is b:
+        return True
+    if a.name != b.name or a.cls != b.cls:
+        return False
+    # (made bound to this file's function: gen stays -1; a lazily resolved one sets gen when called)
+    bound_a = a.target is not None and a.gen == -1
+    bound_b = b.target is not None and b.gen == -1
+    if bound_a and bound_b:
+        return a.target is b.target
+    return bound_a == bound_b
+
+
 def _isequal2(a, b, nan_equal):
     ta, tb = type(a), type(b)
     if ta is Obj or tb is Obj or ta is ObjArr or tb is ObjArr:
@@ -10739,9 +10765,21 @@ def _isequal2(a, b, nan_equal):
             sb = _strings_of(b) if tb is not Cell else None
         except MatlabError:
             return False
+        # (a <missing> string is like NaN: unequal to everything under isequal, equal to a
+        # <missing> in the same place under isequaln)
+        if not nan_equal and (None in sa or None in sb):
+            return False
         return _dims(a) == _dims(b) and sa == sb
+    if ta is Handle and tb is Handle:
+        return _same_handle(a, b)
     if _iscallable(a) or _iscallable(b) or isinstance(a, HandleObj) or isinstance(b, HandleObj):
         return a is b
+    if ta is MException or tb is MException:
+        # (MException is a value object: equal when its properties are, isequal's rule for objects)
+        if ta is not tb:
+            return False
+        return (a.identifier == b.identifier and a.message == b.message
+                and _isequal2(a.stack, b.stack, nan_equal) and _isequal2(a.cause, b.cause, nan_equal))
     if not (_isnumlike(a) and _isnumlike(b)):
         return False
     if _dims(a) != _dims(b):
