@@ -4,8 +4,8 @@
 // that must agree, or one refuses what another accepts: the mirrored core's chain.mjs and verify.mjs (sagebrush-agent's
 // own, whose four copies its test/fleet-auth-window.test.mjs keeps equal) and the service's writers.ts (served to the
 // signer page as fresh_ms; person.ts and pairing.ts import it). The signer page (web/cloud/keys/page/fleet.ts) has no
-// number of its own: it reads fresh_ms and stops 30 s short of it. (The agents page, web/agents/fleet/page.ts, still
-// warns and words its refusal at 5 minutes, ENTRY_AGE_MS: stricter than the service, never looser; its own follow-up.)
+// number of its own: it reads fresh_ms and stops 30 s short of it. The agents page (web/agents/fleet/page.ts) checks an
+// entry through fleet-verify.ts: the sign-in window (stale_auth) and the entry's own 5-minute time (entry_time) both.
 //
 //   node web/cloud/fleet/test-fleet-auth-window.mjs
 import { readFileSync } from "node:fs";
@@ -46,6 +46,14 @@ for (const file of ["workspace/fleet/core/chain.mjs", "workspace/fleet/core/veri
 for (const file of ["cloud/fleet/person.ts", "cloud/fleet/pairing.ts"]) {
   ok(/import \{[^}]*\bAUTH_MAX_AGE_MS, AUTH_SKEW_MS\b[^}]*\} from "\.\/writers\.ts";/.test(read(file)), `A-1: ${file} takes both from writers.ts`);
 }
+
+// A-1b: an entry's own time (at_ms) has the service's tighter limit, ENTRY_SKEW_MS (5 minutes), checked the same in the
+// browser verifier before an entry is shown (fleet-verify.ts checkEntry: entry_time), and the agents page's age warning
+// is the 15-minute sign-in window
+ok(value("cloud/fleet/writers.ts", def("export const ", "ENTRY_SKEW_MS")) === SKEW_MS, "A-1b: writers.ts ENTRY_SKEW_MS is 5 minutes");
+ok(value("workspace/fleet-verify.ts", def("export const ", "ENTRY_SKEW_MS")) === SKEW_MS, "A-1b: fleet-verify.ts ENTRY_SKEW_MS is 5 minutes");
+ok(/Math\.abs\(now - body\.at_ms\) > ENTRY_SKEW_MS\) refuseEntry\("entry_time"\)/.test(read("workspace/fleet-verify.ts")), "A-1b: checkEntry refuses an entry outside ENTRY_SKEW_MS (entry_time)");
+ok(value("agents/fleet/page.ts", def("const ", "ENTRY_AGE_MS")) === AGE_MS, "A-1b: the agents page's ENTRY_AGE_MS is 15 minutes");
 
 // A-2: the page's check is fresh_ms as served, less its 30 s margin, and no constant of its own
 const page = read("cloud/keys/page/fleet.ts");

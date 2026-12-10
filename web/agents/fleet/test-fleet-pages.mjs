@@ -347,10 +347,10 @@ try {
     const K = async (n) => core.keyFromSeed(new Uint8Array(32).fill(n));
     const NAT = await K(7), BRW = await K(8), REC = await K(9), LEA = await K(10);
     const other = core.AUDIENCES.find((a) => a !== F.aud);
-    const genesis = async ({ tier = "native", aud = F.aud, at = NOW, name = "William's Mac" } = {}) => {
+    const genesis = async ({ tier = "native", aud = F.aud, at = NOW, auth = at, name = "William's Mac" } = {}) => {
       const fleet = core.newId(), dev = core.newId(), key = tier === "native" ? NAT : BRW;
       const signer = { kind: "device", id: dev, alg: "ed25519", key: key.key };
-      const g = await core.seal("sb.device-chain.v1", signer, { fleet, aud, seq: 0, prev: "", op: "genesis", at_ms: at, auth_time_ms: at, device: { id: dev, alg: "ed25519", key: core.b64(key.raw), name, tier }, recovery_key: { alg: "ed25519", key: core.b64(REC.raw) } }, key);
+      const g = await core.seal("sb.device-chain.v1", signer, { fleet, aud, seq: 0, prev: "", op: "genesis", at_ms: at, auth_time_ms: auth, device: { id: dev, alg: "ed25519", key: core.b64(key.raw), name, tier }, recovery_key: { alg: "ed25519", key: core.b64(REC.raw) } }, key);
       return { fleet, signer, key, g, st: (await core.applyChainEntry(null, g, { aud, fleet })).state };
     };
     const lease = (f, { at = NOW } = {}) => core.seal("sb.device-chain.v1", f.signer, { fleet: f.fleet, aud: F.aud, seq: 1, prev: f.st.head, op: "lease-key", at_ms: at, auth_time_ms: at, lease_key: { id: core.newId(), alg: "ed25519", key: core.b64(LEA.raw) } }, f.key);
@@ -358,7 +358,7 @@ try {
     const dec = (b) => new TextDecoder().decode(b);
     const paste = async (P, l) => { await P.ev(`(() => { const b = document.querySelector("#entry-line"); b.value = ${JSON.stringify(l)}; b.dispatchEvent(new Event("input")); document.querySelector("#entry-check").click(); return true; })()`); await P.until(`!!document.querySelector("#entry") || /\\S/.test(document.querySelector("#entry-msg")?.textContent ?? "") && !/Checking/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`({ entry: document.querySelector("#entry")?.innerText ?? null, msg: document.querySelector("#entry-msg").textContent, imgs: document.querySelectorAll("#entry img").length })`); };
     const posted = (P) => P.ev(`(window.__fleetPosted ?? []).map((b) => new TextDecoder().decode(b))`);
-    const send = async (P) => { await P.ev(`(document.querySelector("#entry-send").click(), true)`); await P.until(`/Submitted|refused|signed more than|changed|didn't/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`document.querySelector("#entry-msg").textContent`); };
+    const send = async (P) => { await P.ev(`(document.querySelector("#entry-send").click(), true)`); await P.until(`/Submitted|refused|more than|changed|didn't/.test(document.querySelector("#entry-msg").textContent)`, 10000); return P.ev(`document.querySelector("#entry-msg").textContent`); };
 
     // (no fleet yet: the page links to Submit; a genesis is checked, shown and posted as is)
     fixtures = { aud: F.aud, now_ms: NOW, fleet: null };
@@ -382,7 +382,8 @@ try {
       [line(f1.g).replace("entry ", "entry  "), "a line with two spaces", /isn't a line from the desktop app/],
       [line(core.enc(dec(f1.g).replace('":', '": '))), "an entry that isn't canonical", /didn't verify \(bad_form\)/],
       [line((await genesis({ aud: other })).g), "an entry for the other site", /for another Sagebrush site/],
-      [line((await genesis({ at: NOW - 16 * 60_000 })).g), "an entry signed 16 minutes ago", /more than 15 minutes ago/],
+      [line((await genesis({ at: NOW - 6 * 60_000 })).g), "an entry made 6 minutes ago (the service's 5-minute entry time)", /made more than 5 minutes ago/],
+      [line((await genesis({ at: NOW - 60_000, auth: NOW - 16 * 60_000 })).g), "an entry made now on a sign-in 16 minutes old", /more than 15 minutes ago/],
       [line(await lease(f1)), "a lease key without a fleet", /no fleet yet/],
       [line(core.enc(dec(f1.g).replace(/"sig":"(.)/, (x, c) => `"sig":"${c === "A" ? "B" : "A"}`))), "a signature changed", /didn't verify \(bad_signature\)/],
     ];
@@ -525,13 +526,13 @@ try {
     ok(!r.entry && !/another login|login changed|Sign in/i.test(r.msg) && r.msg.length > 0, "U-23: Check's session read refused (429 rate): the service's answer is said, not a login change", r);
     await P.ev(`(window.__fleetSessionError = undefined, true)`);
     // (a session read slow before the service answers: the entry's age counts from the answer, as the service's own clock
-    //  already includes the delay; 898 s old at the service's now, read 3.4 s late, still previews)
+    //  already includes the delay; a sign-in 898 s old at the service's now, read 3.4 s late, still previews)
     fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - 898_000, now_ms: NOW, fresh_ms: 900_000 } };
     P = await fresh();
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
-    r = await paste(P, line((await genesis({ at: NOW - 898_000 })).g));
-    ok(r.entry && !/more than 15 minutes ago/.test(r.msg) && /may expire/.test(r.msg), "U-24: a session answer 3.4 s slow: an 898 s old entry still previews (the delay isn't counted twice), with a warning that it may expire first", r);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000, auth: NOW - 898_000 })).g));
+    ok(r.entry && !/more than 15 minutes ago/.test(r.msg) && /may expire/.test(r.msg), "U-24: a session answer 3.4 s slow: an entry on an 898 s old sign-in still previews (the delay isn't counted twice), with a warning that it may expire first", r);
     // (the slow answer can't be placed before or after the service's sample: if the service then refuses the entry
     //  as stale, that is said)
     await P.ev(`(window.__fleetPostAnswer = { status: 401, body: { error: "stale_auth" } }, true)`);
@@ -543,8 +544,19 @@ try {
     P = await fresh();
     await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
     await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
-    r = await paste(P, line((await genesis({ at: NOW - 902_000 })).g));
-    ok(!r.entry && /more than 15 minutes ago/.test(r.msg), "U-24b: a 902 s old entry with a slow answer: refused at Check", r);
+    r = await paste(P, line((await genesis({ at: NOW - 60_000, auth: NOW - 902_000 })).g));
+    ok(!r.entry && /more than 15 minutes ago/.test(r.msg), "U-24b: an entry on a 902 s old sign-in with a slow answer: refused at Check", r);
+    // (the entry's own time has the service's tighter limit, 5 minutes (writers.ts ENTRY_SKEW_MS, bad_form there): made
+    //  298 s ago, read 3.4 s late, it previews with the warning; made 302 s ago, it's refused at Check, never posted)
+    for (const [age, shown] of [[298_000, true], [302_000, false]]) {
+      fixtures = { aud: F.aud, now_ms: NOW, fleet: null, session: { account: "acct-1", reauth_ms: NOW - age, now_ms: NOW, fresh_ms: 900_000 } };
+      P = await fresh();
+      await open(P, site + "?fixtures=1#submit", `!!document.querySelector("#session")`);
+      await P.ev(`(window.__fleetSessionDelay = 3400, true)`);
+      r = await paste(P, line((await genesis({ at: NOW - age })).g));
+      ok(shown ? r.entry && /may expire/.test(r.msg) : !r.entry && /made more than 5 minutes ago/.test(r.msg),
+        `U-24c: an entry made ${age / 1000} s ago with a slow answer: ${shown ? "previews, with the warning" : "refused at Check"}`, r);
+    }
     // (another account since the view was read: its fleet isn't this view's, so the view is read again for it)
     fixtures = { fleet: f1.fleet, aud: F.aud, now_ms: NOW, chain: [dec(f1.g)], hosts: [], grants: {}, state: {}, ops: {}, session: { account: "acct-1", reauth_ms: NOW - 60_000, now_ms: NOW, fresh_ms: 300_000 } };
     P = await fresh();
