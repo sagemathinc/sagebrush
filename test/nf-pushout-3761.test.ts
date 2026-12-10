@@ -14,6 +14,7 @@ const setup = [
   "R = K['t']; t = R.gen(); S = L['t']",
   "Q = PowerSeriesRing(QQ, 'u'); u = Q.gen(); w = PowerSeriesRing(ZZ, 'u').gen()",
   "SL = PowerSeriesRing(L, 'u'); P = L['u']",
+  "T = L['z']; s = S.gen()",
 ].join("\n");
 
 function rows(name: string, cases: Row[]) {
@@ -66,6 +67,22 @@ rows("series pushout into a number field", [
   ["PowerSeriesRing(Qp(5), 'u').gen() + L(3)", ["TypeError"]],
 ]);
 
+// Sage 10.10, from the review of the first round (PR #8132)
+rows("series pushout: review round 1", [
+  // a field element against a series: the series decides, so sets agree in either order
+  ["L(3) == Q(3)", ["ok", "True", ZZ]],
+  ["Q(3) == L(3)", ["ok", "True", ZZ]],
+  ["ZZ(len({L(3), Q(3)})) == 1 == ZZ(len({Q(3), L(3)}))", ["ok", "True", ZZ]],
+  // the common ring's default precision: QQ[[u]] (5) by L[[u]] (7) divides with 7
+  ["PowerSeriesRing(QQ, 'u', default_prec=5).gen() / (1 + PowerSeriesRing(L, 'u', default_prec=7).gen())",
+    ["ok", "u - u^2 + u^3 - u^4 + u^5 - u^6 + u^7 + O(u^8)", Lu]],
+  // series in different variables don't meet
+  ["u == PowerSeriesRing(L, 'q').gen()", ["ok", "False", ZZ]],
+  // a zero polynomial is an exact zero factor in the common ring
+  ["(u + O(u**3)) * L['u'](0)", ["ok", "0", Lu]],
+  ["L['u'](0) * (u + O(u**3))", ["ok", "0", Lu]],
+]);
+
 rows("K.coerce(bool) and equality across fields", [
   ["K.coerce(True)", ["TypeError"]],
   ["K.coerce(False)", ["TypeError"]],
@@ -73,6 +90,9 @@ rows("K.coerce(bool) and equality across fields", [
   ["K(3) == L(3)", ["ok", "False", ZZ]],
   ["K(3) == 3", ["ok", "True", ZZ]],
   ["CyclotomicField(3)(1) == CyclotomicField(4)(1)", ["ok", "True", ZZ]],
+  // fields embedded in AA meet in a common one; QuadraticField's default embeddings don't
+  ["NumberField(x**2 - 2, 'aa', embedding=AA(2).sqrt())(3) == NumberField(x**2 - 3, 'cc', embedding=AA(3).sqrt())(3)", ["ok", "True", ZZ]],
+  ["QuadraticField(2, 'e')(3) == QuadraticField(3, 'g')(3)", ["ok", "False", ZZ]],
 ]);
 
 rows("K[t]'s pow, inverse_mod and // with another field's argument", [
@@ -84,4 +104,11 @@ rows("K[t]'s pow, inverse_mod and // with another field's argument", [
   ["t.inverse_mod(S(3))", ["ok", "0", Kt]],
   ["t.inverse_mod(L(3))", ["ok", "0", Kt]],
   ["t // (S.gen() + b)", ["TypeError"]],
+  // // converts a foreign polynomial into K, at K's generator; inverse_mod into R by its
+  // coefficients, whatever the variable (review round 1)
+  ["t // s", ["ok", "1/2*a*t", Kt]],
+  ["t // (s**2 - 2)", ["ZeroDivisionError"]],
+  ["t // T(3)", ["ok", "1/3*t", Kt]],
+  ["R(2).inverse_mod(T(0))", ["ok", "1/2", Kt]],
+  ["t.inverse_mod(s**2 + s)", ["ArithmeticError"]],
 ]);

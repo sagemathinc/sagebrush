@@ -615,18 +615,27 @@ class Polynomial_nf:
         except (TypeError, ValueError, ZeroDivisionError):
             return None
 
-    def _convert_foreign(self, b):
-        """b converted into this ring when it is an element of another number
-        field, or a polynomial in this variable over one, with rational
-        coefficients (else unchanged): Sage's t // L(3), t // L['t'](3) and
-        t.inverse_mod(L['t'](3)) convert their argument, as K(x) does, where
-        the other operations refuse it (#3761)."""
+    def _convert_foreign(self, b, scalar=False):
+        """b converted when it is an element of another number field, or a
+        polynomial (in any variable) over one, with rational coefficients;
+        else unchanged. Sage's t.inverse_mod(L['z'](3)) converts such a
+        polynomial into this ring by its coefficients, while t // L['t'].gen()
+        (scalar=True) converts it into the base field K, at K's generator
+        (1/2*a*t over K = Q(a), a^2 = 2), as K(L['t'].gen()) is a; an element
+        of another field converts as K(x) does. The other operations refuse
+        them (#3761)."""
         import _sage_nf
         K = self._ring._base
         if isinstance(b, _sage_nf.NumberFieldElement) and b._K is not K:
             return K(b)
-        if isinstance(b, Polynomial_nf) and b._ring is not self._ring and b._ring != self._ring and b._ring._name == self._ring._name:
-            return Polynomial_nf(self._ring, [K(c) for c in b._c])
+        if isinstance(b, Polynomial_nf) and b._ring is not self._ring and b._ring != self._ring:
+            c = [K(x) for x in b._c]
+            if scalar:
+                g, r, p = K.gen(), K(0), K(1)
+                for x in c:
+                    r, p = r + x * p, p * g
+                return r
+            return Polynomial_nf(self._ring, c)
         return b
 
     def _coerce_strict(self, b, op):
@@ -744,9 +753,9 @@ class Polynomial_nf:
 
     def __floordiv__(self, b):
         # (Sage's t // L(3) and t // L['t'](3) convert a rational element of
-        # another number field, or a polynomial over one, unlike +, -, *, /
-        # and %; as Sage)
-        b = self._convert_foreign(b)
+        # another number field, or a polynomial over one, into K, unlike +,
+        # -, *, / and %; as Sage)
+        b = self._convert_foreign(b, scalar=True)
         if self._coerce(b) is None:
             return NotImplemented
         return self.quo_rem(b)[0]
@@ -1026,7 +1035,8 @@ class Polynomial_nf:
         m = self._coerce_strict(self._convert_foreign(m), "inverse_mod")
         g, s, t = self.xgcd(m)
         if g.degree() != 0:
-            raise ValueError("the polynomials are not coprime")
+            # (an ArithmeticError, as Sage's)
+            raise ArithmeticError("the polynomials are not coprime")
         # (modulo 0 the inverse itself: R(2).inverse_mod(0) is 1/2, as Sage)
         return s % m if m else s
 
