@@ -1919,9 +1919,14 @@ def _loads(s, /, *, fix_imports=True, encoding="ASCII", errors="strict",
     if isinstance(s, bytes_types):
         file = io.BytesIO(s)
     else:
-        with memoryview(s) as view:
+        # (a C-contiguous bytes-like object, as _pickle.loads's Py_buffer argument takes it, or CPython's errors)
+        try:
+            view = memoryview(s)
+        except TypeError:
+            raise TypeError("a bytes-like object is required, not '%s'" % type(s).__name__) from None
+        with view:
             if not view.c_contiguous:
-                raise BufferError("pickle input must be C-contiguous")
+                raise BufferError("memoryview: underlying buffer is not C-contiguous")
             file = io.BytesIO(view)
     return _Unpickler(file, fix_imports=fix_imports, buffers=buffers,
                       encoding=encoding, errors=errors).load()

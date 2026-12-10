@@ -23,6 +23,15 @@ def row(name, fn):
     print(name, repr(result), sep="\t")
 
 
+def row_message(name, fn):
+    # (as row, with the exception's message: pickle.loads's input errors are CPython's text)
+    try:
+        result = fn()
+    except Exception as exc:
+        result = ("error", type(exc).__name__, str(exc))
+    print(name, repr(result), sep="\t")
+
+
 class SetSubclass(set):
     pass
 
@@ -383,8 +392,11 @@ def item(number):
                            ("bytes", b"N."), ("bytearray", bytearray(b"N.")),
                            ("memoryview", memoryview(b"N.")),
                            ("strided", memoryview(b"N?.?")[::2]),
-                           ("array", array("B", [78, 46]))):
-            row(name, lambda: pickle.loads(data))
+                           ("array", array("B", [78, 46])),
+                           ("none", None), ("object", object()),
+                           ("strided.dict", memoryview(pickle.dumps({"data": b"payload"}, 4))[::2]),
+                           ("strided.array", memoryview(array("B", [78, 0, 46, 0]))[::2])):
+            row_message(name, lambda: pickle.loads(data))
     elif number == "18":
         for name, data in (("empty", b""), ("at_opcode", b"N"), ("proto", b"\x80"),
                            ("frame", pickle.dumps([1], 5)[:-1]), ("binbytes", b"C\x04ab"),
