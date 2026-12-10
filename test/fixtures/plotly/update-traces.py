@@ -2,6 +2,9 @@
 # Figure.to_json(), Sagebrush's figure JSON: nested keys sorted) or the exception, its message up
 # to plotly's list of valid properties. update-traces-7.1.0.txt is this program's output under CPython 3.14.10
 # with plotly 7.1.0 and NumPy 2.5.1; test/plotly-update-traces.test.ts compares Sagebrush's with it.
+from datetime import date, datetime
+from decimal import Decimal
+
 import numpy as np
 import plotly.express as px
 
@@ -73,6 +76,15 @@ case("x-0d-int", lambda: up(one, x=np.array(3)))
 case("x-0d-float", lambda: up(one, x=np.array(2.5), y=np.array(3, dtype=np.float32), z=np.array(300)))
 case("x-0d-uint8", lambda: up(one, x=np.array(5, dtype=np.uint8)))
 case("x-0d-other", lambda: up(one, x=np.array(True), y=np.array("a"), z=np.array(None, dtype=object)))
+# (an object array is never a typed array; int64 narrows to signed types, uint64 to unsigned ones, else a list;
+# a list's or an object array's NumPy scalars, Decimals and dates are written as plotly's JSON encoder writes them)
+case("y-0d-object-numbers", lambda: up(one, x=np.array(3, dtype=object), y=np.array(2.5, dtype=object), z=np.array([1, 2], dtype=object)))
+case("y-64-bit", lambda: up(one, x=np.array(128, dtype=np.uint64), y=np.array(2**31, dtype=np.int64), z=np.array(2**40, dtype=np.uint64)))
+case("y-64-bit-1d", lambda: up(one, x=np.array([128], dtype=np.uint64), y=np.array([2**31], dtype=np.int64), z=np.array([-3, 300], dtype=np.int64)))
+case("y-decimal-date", lambda: up(one, y=["Feb", Decimal("2.5")], z=np.array(date(2026, 2, 1), dtype=object)))
+case("y-decimal-date-mixed", lambda: up(one, x=["Feb", date(2026, 2, 1), datetime(2026, 2, 1, 3, 4, 5)], y=np.array(Decimal("2.5"), dtype=object),
+                                        z=np.array([Decimal("NaN"), "a"], dtype=object)))
+case("y-numpy-scalars", lambda: up(one, y=["Feb", np.int32(2), np.float32(2.5), np.bool_(True)], z=[np.str_("b"), np.float32("inf"), 10**30]))
 case("attrs", lambda: attrs(line_width=2, marker_size=3, opacity=0.5, name="n"))
 case("attrs-default", lambda: attrs())
 case("selector-name", lambda: up(two, selector=dict(name="b"), opacity=0.5))
