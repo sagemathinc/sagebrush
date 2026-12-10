@@ -127,8 +127,8 @@ def pquo(f, g):
     return strip(q)
 
 
-def coprime_mod(a, b, p):
-    """Whether gcd(a mod p, b mod p) is a constant (Euclid over GF(p))."""
+def gcd_mod(a, b, p):
+    """The monic gcd of a mod p and b mod p (Euclid over GF(p)); [] when both are 0."""
     a, b = strip([v % p for v in a]), strip([v % p for v in b])
     while b:
         inv = pow(b[-1], -1, p)
@@ -138,7 +138,66 @@ def coprime_mod(a, b, p):
                 a[k + i] = (a[k + i] - q * c) % p
             a = strip(a)
         a, b = b, a
-    return len(a) == 1
+    if a:
+        inv = pow(a[-1], -1, p)
+        a = [v * inv % p for v in a]
+    return a
+
+
+def coprime_over_q(a, b):
+    """Whether a and b in Z[x] are coprime over Q, exactly. A zero polynomial is
+    coprime only to a nonzero constant. Otherwise, for a prime p dividing
+    neither leading coefficient, the resultant of a and b reduces mod p to
+    the resultant of their reductions, so a and b share a factor mod p
+    exactly when p divides Res(a, b). One such prime where they are coprime
+    shows they are coprime over Q; once the primes where they aren't multiply
+    past Hadamard's bound on |Res(a, b)| (the product of the Sylvester
+    matrix's row norms), Res(a, b) = 0 and they share a factor. Before that,
+    a shared factor is usually found directly, as in Brown's modular gcd
+    (J. ACM 18, 1971): the gcds mod p of the least degree, times the gcd of
+    the leading coefficients, are images of a multiple of the gcd over Z, and
+    the primitive part of their Chinese remainder, once it stops changing,
+    is tried by exact division."""
+    a, b = strip(a), strip(b)
+    if not a or not b:
+        return len(a) + len(b) == 1
+    if len(a) == 1 or len(b) == 1:
+        return True
+    na = isqrt(sum(v * v for v in a)) + 1
+    nb = isqrt(sum(v * v for v in b)) + 1
+    bound = na ** (len(b) - 1) * nb ** (len(a) - 1)
+    c = gcd(a[-1], b[-1])
+    mod, img, m = 1, None, 1
+
+    def sym(v, n):
+        # (the residue v mod n in (-n/2, n/2])
+        return v - n if v > n // 2 else v
+
+    for p in primes_below(2 ** 61):
+        if a[-1] % p == 0 or b[-1] % p == 0:
+            continue
+        h = gcd_mod(a, b, p)
+        if len(h) == 1:
+            return True
+        mod *= p
+        if mod > bound:
+            return False
+        if img is None or len(h) < len(img):
+            img, m = [0] * len(h), 1
+        elif len(h) > len(img):
+            continue
+        t = pow(m, -1, p)
+        new = [x + m * ((y * c - x) * t % p) for x, y in zip(img, h)]
+        stable = m > 1 and all(sym(x, m) == sym(y, m * p) for x, y in zip(img, new))
+        img, m = new, m * p
+        if stable:
+            H = [sym(v, m) for v in img]
+            content = 0
+            for v in H:
+                content = gcd(content, v)
+            H = [v // content for v in H]
+            if pdivides(H, a) and pdivides(H, b):
+                return False
 
 
 def peval(c, x, p):
@@ -418,21 +477,16 @@ def check_zgcd(inp, out, ref):
     f1, f2 = ints(inp["f"]), ints(inp["g"])
     if not (pdivides(g, f1) and pdivides(g, f2)):
         return "does not divide both inputs"
-    # (the greatest common divisor: the cofactors are coprime over Q when they
-    # are coprime modulo a prime that divides neither leading coefficient, and
-    # g is primitive, so no integer is missing)
+    # (the greatest common divisor: the cofactors are coprime over Q, which
+    # coprime_over_q decides exactly, and g is primitive, so no integer is
+    # missing)
     content = 0
     for c in g:
         content = gcd(content, c)
     if content != 1:
         return "not primitive"
     a, b = pquo(f1, g), pquo(f2, g)
-    gen = primes_below(2 ** 61)
-    for _ in range(3):
-        p = next(gen)
-        if a[-1] % p and b[-1] % p and coprime_mod(a, b, p):
-            break
-    else:
+    if not coprime_over_q(a, b):
         return "a common divisor is left in the cofactors"
     if ref is not None and g != canon_uni(ref):
         return "differs from Sage's gcd (up to sign)"
