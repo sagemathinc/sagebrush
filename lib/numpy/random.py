@@ -401,24 +401,57 @@ class _PCG64:
             raise TypeError("state must be a dict")
         if value.get("bit_generator") != "PCG64":
             raise ValueError("state must be for a PCG64 RNG")
-        state = int(value["state"]["state"])
-        inc = int(value["state"]["inc"])
-        for n in (state, inc):
-            if n < 0:
-                raise OverflowError(f"Python integer {n >> 64} out of bounds for uint64")
-            if n >= 2**128:
-                raise OverflowError("Python int too large to convert to C long")
-        has_uint32 = int(value["has_uint32"])
+        # (NumPy splits each 128-bit word as v // 2**64 and v % 2**64, each stored in a uint64: a string or a
+        # list is refused by //, a float is truncated, a NumPy integer overflows the operation itself)
+        words = [_u64_word(h) for v in (value["state"]["state"], value["state"]["inc"]) for h in _split128(v)]
+        state, inc = words[0] << 64 | words[1], words[2] << 64 | words[3]
+        has_uint32 = _c_integer(value["has_uint32"])
         if not -2**63 <= has_uint32 < 2**63:
             raise OverflowError("Python int too large to convert to C long")
         if not -2**31 <= has_uint32 < 2**31:
             raise OverflowError("value too large to convert to int")
-        uinteger = int(value["uinteger"])
+        uinteger = _c_integer(value["uinteger"])
         if uinteger < 0:
             raise OverflowError("can't convert negative value to uint32_t")
         if uinteger >= 2**32:
             raise OverflowError("value too large to convert to uint32_t")
         _r.pcg_set_state(self._g, state, inc, has_uint32, uinteger)
+
+
+def _split128(v):
+    # (v // 2**64, then v % 2**64, each computed by the value's own operators, as NumPy's state setter; a NumPy
+    # integer can't take 2**64 as an operand)
+    if isinstance(v, (_np.generic, _np.ndarray)) and _np.asarray(v).dtype.kind in "biu":
+        raise OverflowError("Python int too large to convert to C long")
+    yield v // 2**64
+    yield v % 2**64
+
+
+def _u64_word(h):
+    # (a value stored in a uint64 array element: a float truncated toward an integer, NaN refused)
+    n = h if isinstance(h, int) else int(h)
+    if n < 0:
+        raise OverflowError(f"Python integer {n} out of bounds for uint64")
+    if n >= 2**64:
+        raise OverflowError("Python int too large to convert to C long")
+    return n
+
+
+def _c_integer(v):
+    # (Cython's conversion to a C integer: an int, or an object with __int__ (a float truncated); a string,
+    # bytes, None, a list or a complex is refused)
+    if isinstance(v, int):
+        return int(v)
+    if isinstance(v, _np.ndarray) and v.ndim:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    if isinstance(v, (str, bytes)) or not hasattr(type(v), "__int__"):
+        raise TypeError("an integer is required")
+    return int(v)
+
+
+def _safe_cast(dt, to):
+    # (no string or bytes dtype casts safely to a number)
+    return dt.kind not in "SU" and _np.can_cast(dt, to)
 
 
 def PCG64(seed=None):
@@ -549,10 +582,15 @@ class Generator:
             raise ValueError("mean and cov must have same length")
         if isinstance(size, _np.ndarray) and size.ndim == 0:
             raise IndexError("too many indices for array: array is 0-dimensional, but 1 were indexed")
-        if isinstance(size, _np.bool_):
+        if isinstance(size, _np.generic) and not isinstance(size, (_np.integer, _np.flexible)):
             raise IndexError("invalid index to scalar variable.")
         if isinstance(size, bool):
             raise TypeError("an integer is required")
+        if size is not None and not isinstance(size, (int, _np.integer)):
+            # (NumPy takes any other size as a sequence, size[:]: an object with only __index__ is unsliceable)
+            if not hasattr(type(size), "__getitem__"):
+                raise TypeError(f"'{type(size).__name__}' object is unsliceable")
+            size = list(size[:])
         shape = (() if size is None else _array_core.shape_dims(size)) + (n,)
         if not n:
             raise ValueError("cannot reshape array of size 0 into shape (0)")
@@ -592,6 +630,10 @@ class Generator:
 
     def dirichlet(self, alpha, size=None):
         n = len(alpha)
+        if isinstance(alpha, _np.ndarray) and not _safe_cast(alpha.dtype, _np.float64):
+            # (an array is cast to float64 only safely: an object, string or complex array is refused)
+            raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'"
+                            % (alpha.dtype,))
         alpha = _np.asarray(alpha, float)
         if alpha.ndim == 0:
             raise ValueError("object of too small depth for desired array")
@@ -601,10 +643,17 @@ class Generator:
             raise ValueError("alpha has fewer elements than its reported length")
         alpha = alpha[:n]
         _nonneg(alpha, "alpha")
-        if isinstance(size, _np.bool_):
-            raise TypeError("'numpy.bool' object is not iterable")
-        if isinstance(size, bool):
-            size = int(size)
+        if size is not None:
+            # (NumPy's size: operator.index(size), else tuple(size), so a float size is not iterable and a
+            # dict's keys or a range's items are the dimensions)
+            if isinstance(size, _np.generic) and not isinstance(size, (_np.integer, _np.flexible)):
+                raise TypeError(f"'numpy.{type(size).__name__}' object is not iterable")
+            try:
+                if isinstance(size, _np.ndarray) and size.ndim:
+                    raise TypeError("only integer scalar arrays can be converted to a scalar index")
+                size = (_operator.index(size),)
+            except Exception:
+                size = tuple(size)
         shape = (() if size is None else _array_core.shape_dims(size)) + (n,)
         out = _np.zeros(shape)
         return _r.dirichlet(self._g, alpha, out)
@@ -614,13 +663,19 @@ class Generator:
         scalar = not any(_np.shape(x) for x in inputs)
         counts = []
         for x in inputs:
-            if isinstance(x, _np.ndarray) and not _np.can_cast(x.dtype, _np.int64):
+            if isinstance(x, _np.ndarray) and not _safe_cast(x.dtype, _np.int64):
                 raise TypeError("Cannot cast %s from %r to dtype('int64') according to the rule 'safe'"
                                 % ("array data" if x.ndim else "scalar", x.dtype))
             x = int(x.item() if isinstance(x, _np.ndarray) else x) if scalar else _np.asarray(x, _np.int64)
             if scalar and not -2**63 <= x < 2**63:
                 raise OverflowError("Python int too large to convert to C long")
             counts.append(x)
+        if scalar:
+            # (all three converted as arrays first, then each read as a C integer: a string or bytes count, which
+            # the array conversion takes, has no __int__)
+            for x in inputs:
+                if not isinstance(x, _np.ndarray):
+                    _c_integer(x)
         good, bad, sample = counts
         if _np.any(good >= 10**9) or _np.any(bad >= 10**9):
             raise ValueError("both ngood and nbad must be less than 1000000000")
