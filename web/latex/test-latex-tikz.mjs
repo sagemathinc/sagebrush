@@ -123,6 +123,18 @@ section("tex-boxes", () => {
     check("relative-plus", near(p1[2][0], CM) && near(p1[2][1], 2 * CM), p1);
     check("relative-plusplus", near(p2[2][0], 2 * CM) && near(p2[2][1], 2 * CM), p2);
   });
+  // an empty plot adds nothing, but the next + and ++ start from the origin (TeX: (0,0) -- (1,0) plot coordinates {}
+  // -- +(0,1) ends at (0,1), issue #3587), with -- before the plot too, and a function plot with no samples
+  section("plot-empty-reference", () => {
+    const end = (src) => { const p = points(draw(src)); return p[p.length - 1]; };
+    const e1 = end("\\draw (0,0) -- (1,0) plot coordinates {} -- +(0,1);");
+    const e2 = end("\\draw (0,0) -- (1,0) -- plot coordinates {} -- +(0,1);");
+    const e3 = end("\\draw (0,0) -- (1,0) plot coordinates {} -- ++(0,1) -- +(1,0);");
+    const e4 = end("\\draw[samples at={}] (0,0) -- (1,0) plot (\\x,\\x) -- +(0,1);");
+    const p5 = points(draw("\\draw (0,0) -- (1,0) plot coordinates {} -- +(0,1);"));
+    check("plot-empty-reference", near(e1[0], 0) && near(e1[1], CM) && near(e2[0], 0) && near(e2[1], CM) && near(e3[0], CM) && near(e3[1], CM)
+      && near(e4[0], 0) && near(e4[1], CM) && p5.length === 3 && near(p5[1][0], CM) && near(p5[1][1], 0), [e1, e2, e3, e4, p5]);
+  });
   // a scope's transform and styles stay in it; the path after it is as if it weren't there
   section("scope-isolation", () => {
     const sc = draw("\\begin{scope}[shift={(5,5)}, my/.style={red}] \\draw[my] (0,0) -- (1,0); \\end{scope} \\draw (0,0) -- (1,0);");
