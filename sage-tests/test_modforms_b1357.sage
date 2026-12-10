@@ -20,3 +20,16 @@ t("2 CF(6,10) explicit 7", lambda: CuspForms(6,10).q_expansion_basis(7)[5])
 for w in [QQ(9)/2, QQ(1)/2, QQ(3)/2, QQ(5)/2, 4, 2]:
     for G in [Gamma0(1), Gamma0(2), Gamma0(4), Gamma0(11), Gamma0(36)]:
         t("3 %s weight %s" % (G, w), lambda: G.sturm_bound(w))
+# Codex review of #9592, round 1: the default precision as Sage's, max(6, floor(1.2 d) + 3) for a space of dimension d
+def dflt(S):
+    return ([f.prec() for f in S.q_expansion_basis()][:1], S.dimension())
+for N, k in [(1,72), (4,12), (20,4), (71,2), (1,48), (1,60), (59,2), (61,2), (83,2), (97,2), (8,8), (18,4), (24,2), (1,120), (11,12)]:
+    t("C CF(%s,%s) default prec, dim" % (N, k), lambda: dflt(CuspForms(N, k)))
+for N, k in [(4,6), (12,4), (5,8), (30,2), (23,4), (37,4)]:
+    t("C MF(%s,%s) default prec, dim" % (N, k), lambda: dflt(ModularForms(N, k)))
+t("C CF(1,72) row 5 coefficient 7", lambda: CuspForms(1,72).q_expansion_basis()[5][7])
+t("C CF(1,72) last row", lambda: CuspForms(1,72).q_expansion_basis()[-1])
+# the Sturm bound of a weight in its own arithmetic: (weight * index / 12).ceil()
+G29 = Gamma0(29)
+for w in [RR('3.2'), RDF('3.2'), RR('0.4'), RDF('0.4'), RealField(100)(4), AA(4), RIF(4), AA(3).sqrt(), RR(4.1), QQ(9)/2, -3, QQ(-1)/2, 0, '9/2', '4.5', float(4)]:
+    t("C Gamma0(29) weight %r (%s)" % (w, type(w).__name__), lambda: (G29.sturm_bound(w), G29.sturm_bound(w).parent()))
