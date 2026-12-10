@@ -874,11 +874,20 @@ def _markers(P, xs, ys, marker, r, color, alpha, sizes=None, edge=None, ew=None)
                 layers = {}
                 for k, n in count.items():
                     layers.setdefault(n, []).append(k)
+                # (over an opaque background known here, the panel's (P.face), each
+                # channel as the renderer blends it from that background: _agg_fill)
+                bg, rgb = getattr(P, "face", None), _opaque_rgb(c)
                 for n in sorted(layers):
                     k = _agg_layers(a, n)
                     if k > 0:
-                        out.append('<path transform="scale(%.9g)" fill="%s" fill-opacity="%.6g" d="%s"/>' % (
-                            u, c, k, "h1v1h-1z".join(layers[n]) + "h1v1h-1z"))
+                        fill = c
+                        if bg is not None and rgb is not None and _agg_byte(a) < 255:
+                            f3, k = _agg_fill(rgb, bg, a, n, k)
+                            if f3 != rgb:
+                                fill = "#%02x%02x%02x" % f3
+                        if k > 0:
+                            out.append('<path transform="scale(%.9g)" fill="%s" fill-opacity="%.6g" d="%s"/>' % (
+                                u, fill, k, "h1v1h-1z".join(layers[n]) + "h1v1h-1z"))
             elif d:
                 out.append('<path transform="scale(%.9g)" fill="%s" d="%s"/>' % (u, c, "h1v1h-1z".join(d) + "h1v1h-1z"))
         elif marker in ("s", "square"):
@@ -940,11 +949,21 @@ def _agg_byte(alpha):
     return max(0, min(255, int(float(alpha) * 255 + 0.5)))
 
 
+def _agg_step(c, p, a):
+    """One channel of a color c of alpha byte a drawn over an opaque pixel's
+    p as matplotlib's renderer blends it: the "over" of a color that is not
+    premultiplied, in bytes with 8 bits of fraction, truncated (the pixel's
+    alpha stays 255).  It gives each of the renderer's colors matplotlib
+    3.11.1 printed for test/png_alpha_stack_cases.py and #3654, where the
+    plain p + ((c - p) * a >> 8) misses some by 1."""
+    return ((c * 256 - p * 255) * a + p * 65280) // (65280 + a)
+
+
 def _agg_layers(alpha, n):
     """The opacity of n layers of one alpha drawn over each other as
     matplotlib's renderer blends them, a byte at a time with integer steps
-    (p = ((c - p) * a + p * 256) >> 8, from white toward black): 0 when the
-    alpha's byte is 0, as nothing is drawn"""
+    (_agg_step, from white toward black): 0 when the alpha's byte is 0, as
+    nothing is drawn"""
     a = _agg_byte(alpha)
     if a == 0:
         return 0.0
@@ -952,9 +971,63 @@ def _agg_layers(alpha, n):
         return 1.0
     p = 255
     for _ in range(n):
-        q = p * 256 - p * a
-        p = q >> 8
+        q = _agg_step(0, p, a)
+        if q == p:
+            break
+        p = q
     return 1 - p / 255.0
+
+
+def _agg_fill(rgb, bg, alpha, n, k):
+    """(fill, opacity) that draw n layers of the color rgb at alpha over the
+    opaque color bg as matplotlib's renderer does: it blends each channel on
+    its own with integer steps from the background's value (_agg_step), so the layers' color depends on the color and the
+    background, not on one opacity (#3654: 100 at 0.01, #808080 on white is
+    134, white on black 143).  The opacity is the largest any channel moves
+    from bg toward rgb (k, _agg_layers', where no channel moves: then 0, as
+    the renderer leaves bg as it is), rounded up to a byte, as the
+    renderer takes it; the fill, over bg at it, gives the renderer's color in
+    each channel, and lies between bg and rgb, so it is rgb where every
+    channel moves alike and over another color under it (an artist, a
+    twin's host) changes it no more than the layers would."""
+    a = _agg_byte(alpha)
+    want = []
+    for c, p in zip(rgb, bg):
+        for _ in range(n):
+            q = _agg_step(c, p, a)
+            if q == p:
+                break
+            p = q
+        want.append(p)
+    moved = [(w - b) / float(c - b) for c, w, b in zip(rgb, want, bg) if c != b]
+    if not moved:
+        return rgb, k
+    k = math.ceil(max(moved) * 255 - 1e-9) / 255.0
+    if k <= 0:
+        return rgb, 0.0
+    return tuple(max(0, min(255, int(round(b + (w - b) / k)))) for w, b in zip(want, bg)), k
+
+
+def _opaque_rgb(css):
+    """The (r, g, b) bytes of an opaque CSS color, #rgb, #rrggbb, rgb(r, g, b),
+    #rgba, #rrggbbaa or rgba(r, g, b, a) of alpha 1, or a CSS name; None for
+    any other (translucent, none, currentColor)"""
+    s = str(css).strip().lower()
+    s = CSS_COLORS.get(s, s)
+    try:
+        if s.startswith("#") and len(s) in (4, 5, 7, 9):
+            h = s[1:] if len(s) > 5 else "".join(ch * 2 for ch in s[1:])
+            if len(h) == 8 and h[6:] != "ff":
+                return None
+            return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+        for head, m in (("rgb(", 3), ("rgba(", 4)):
+            if s.startswith(head) and s.endswith(")"):
+                v = [float(t) for t in s[len(head):-1].split(",")]
+                if len(v) == m and v[3:] in ([], [1.0]) and all(0 <= t <= 255 and t == int(t) for t in v[:3]):
+                    return tuple(int(t) for t in v[:3])
+    except ValueError:
+        pass
+    return None
 
 
 def _alpha_each(alpha):
@@ -978,6 +1051,23 @@ def pixel_size(u):
     matplotlib's pixel marker ','; returns the size it had."""
     global _PIXEL
     old, _PIXEL = _PIXEL, float(u)
+    return old
+
+
+# The opaque colors under a panel's data while savefig draws a PNG: its axes'
+# patch's (under a panel with axes) and the figure's (under one without), each
+# (r, g, b) bytes, or None where there is none or it is translucent; None, not
+# a pair, when no PNG is drawn (an SVG keeps its opacities: its viewer blends
+# them, not matplotlib's renderer).
+_PIXEL_BG = None
+
+
+def pixel_background(bg):
+    """Sets the opaque colors under the data while a PNG is drawn (_PIXEL_BG:
+    a pair (axes, figure), or None), for the pixel marker's layers; returns
+    the ones it had."""
+    global _PIXEL_BG
+    old, _PIXEL_BG = _PIXEL_BG, bg
     return old
 
 
@@ -2869,6 +2959,12 @@ class Panel:
             P = _Placed(x + left, y + top, pw, ph, xlo, xhi, ylo, yhi, xlog, ylog)
         self._plot_box = P
         P.markup = o.get("markup")
+        # (the opaque color under the data while a PNG is drawn, where it is
+        # known: a twin's host's, the panel's facecolor, else the axes' patch
+        # or the figure's)
+        face = o.get("facecolor")
+        P.face = (None if _PIXEL_BG is None else getattr(H, "face", None) if H is not None else
+                  _opaque_rgb(face) if face not in (None, "none") else _PIXEL_BG[0 if show_axes else 1])
         P.prims = self._data_prims()  # (the panel's data, for a quiver's eps as matplotlib's dataLim gives it)
         P.mirror = getattr(self, "_mirror", (False, False))
         P.fig = getattr(self, "_fig", None) or (x + w, y + h)  # (the figure's size, for figure coordinates)
