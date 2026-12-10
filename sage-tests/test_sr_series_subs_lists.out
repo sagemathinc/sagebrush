@@ -1,0 +1,8 @@
+2 + 1*x + Order(x^2)
+2 + 1*x + Order(x^2)
+2 + 1*x + Order(x^2)
+2 + 1*x + Order(x^2)
+3 + 1*x + Order(x^2)
+2 + 1*x + Order(x^2)
+1 + 2*x + Order(x^3)
+1 + 2*x + Order(x^3)

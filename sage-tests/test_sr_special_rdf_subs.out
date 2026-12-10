@@ -1,0 +1,33 @@
+gamma 0.5 Real Double Field True 1.772453851
+psi 0.5 Real Double Field True -1.963510026
+erf 0.5 Real Double Field True 0.5204998778
+log_gamma 0.5 Real Double Field True 0.5723649429
+zeta 0.5 Real Double Field True -1.460354509
+erfc 0.5 Real Double Field True 0.4795001222
+gamma -1.5 Real Double Field True 2.363271801
+psi -1.5 Real Double Field True 0.7031566406
+erf -1.5 Real Double Field True -0.9661051465
+log_gamma -1.5 Complex Double Field True ('0.8600470154', '-6.283185307')
+zeta -1.5 Real Double Field True -0.02548520189
+erfc -1.5 Real Double Field True 1.966105146
+gamma 2.0 Real Double Field True 1
+psi 2.0 Real Double Field True 0.4227843351
+erf 2.0 Real Double Field True 0.995322265
+log_gamma 2.0 Real Double Field True 0
+zeta 2.0 Real Double Field True 1.644934067
+erfc 2.0 Real Double Field True 0.004677734981
+gamma 1.0 + 1.0*I Complex Double Field True ('0.4980156681', '-0.1549498283')
+psi 1.0 + 1.0*I Complex Double Field True ('0.09465032062', '1.076674047')
+erf 1.0 + 1.0*I Complex Double Field True ('1.316151282', '0.1904534692')
+log_gamma 1.0 + 1.0*I Complex Double Field True ('-0.6509231993', '-0.3016403205')
+zeta 1.0 + 1.0*I Complex Double Field True ('0.5821580598', '-0.9268485643')
+erfc 1.0 + 1.0*I Complex Double Field True ('-0.3161512817', '-0.1904534692')
+gamma 1e-300 Real Double Field True 1e+300
+psi 1e-300 Real Double Field True -1e+300
+erf 1e-300 Real Double Field True 1.128379167e-300
+log_gamma 1e-300 Real Double Field True 690.7755279
+zeta 1e-300 Real Double Field True -0.5
+erfc 1e-300 Real Double Field True 1
+1.0 0.5204998778130465 1.9661051464753108
+1.77245385090552 Real Field with 53 bits of precision
+2.0 0.8414709848078965
