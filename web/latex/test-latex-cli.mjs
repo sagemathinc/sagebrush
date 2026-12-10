@@ -120,6 +120,19 @@ try {
   check("check-clean-exit-0", cc.code === 0 && cc.out.startsWith("clean.tex: beamer, 1 frame; no problems"), cc);
   const ca = await run(dir, "check", "article.tex", "--json");
   check("check-article-has-no-frames", ca.code === 0 && ca.json.class === "other" && ca.json.frames.length === 0 && ca.json.problems.some((x) => x.kind === "environment" && x.name === "frame"), ca.json);
+  // (#5907: a control sequence KaTeX doesn't know, in math, which KaTeX shows in red with no katex-error: a warning at
+  //  its line naming it (pdfLaTeX: "! Undefined control sequence."), in display, inline, \text and align, the same
+  //  formula again (KaTeX's cache) said again; the formula still shown, the typo in red; KaTeX's own errors still errors)
+  const TYPO = "\\documentclass{article}\n\\begin{document}\n\\[\\textbg{x}\\]\nA $\\textbg{x}$ b $\\text{\\nope{y}}$.\n\\begin{align}a&=\\foo+1\\end{align}\n$\\frac{1}{2}$ $\\textbg{x}$\n$\\frac{1}{$\n\\end{document}\n";
+  writeFileSync(join(dir, "typo.tex"), TYPO);
+  const cy = await run(dir, "check", "typo.tex", "--json"), cyp = cy.json?.problems ?? [];
+  const said = cyp.filter((x) => x.kind === "mathcommand").map((x) => `${x.line}:${x.name}:${x.severity}`).join(" ");
+  check("check-math-undefined-command", said === "3:textbg:warning 4:textbg:warning 4:nope:warning 5:foo:warning 6:textbg:warning"
+    && /^\\textbg in math is unknown to the preview/.test(cyp.find((x) => x.kind === "mathcommand")?.message ?? ""), cyp);
+  check("check-math-undefined-command-katex-errors-kept", cy.code === 1 && cyp.filter((x) => x.kind === "math").map((x) => `${x.line}:${x.severity}`).join(" ") === "7:error", cyp);
+  const ry = await run(dir, "render", "typo.tex", "-o", "typo.html");
+  const ty = existsSync(join(dir, "typo.html")) ? readFileSync(join(dir, "typo.html"), "utf8") : "";
+  check("render-math-undefined-command-shown", ry.code === 0 && (ty.match(/mathcolor="#cc0000"><mtext>\\textbg</g) ?? []).length === 3 && /<mtext>\\foo</.test(ty), { code: ry.code, err: ry.err });
   // (a frame the editor's preview shows as a placeholder, over 128 KiB of markup: a warning at its line, exit 0; a
   //  frame with an image over 128 KiB, inlined as a data: URL, none: the preview shows it, sim run 8)
   const BIGSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">` + `<circle cx="5" cy="5" r="4"/>`.repeat(6000) + "</svg>";

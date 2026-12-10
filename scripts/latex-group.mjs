@@ -215,7 +215,10 @@ export const LATEX_LAZY = {
 //  323,172 / 110,132), + 64)
 // (337,705 raw / 115,961 gzip: Dec 7 2026, R0 above on its merge with master 9e09a708, after the clean-room TikZ
 //  (#5731): 337,641 / 115,897 measured on the shipped build (+11,342 / +4,371 over master's 326,299 / 111,526), + 64)
-export const LATEX_CAPS = { raw: 337705, gzip: 115961 };
+// (337,859 raw / 116,067 gzip: Dec 10 2026, a control sequence KaTeX doesn't know in math said at its line (#5907, render.mjs's
+//  texMath naming it from a render with throwOnError): 337,795 / 116,003 measured on the shipped build over master 40059c08's
+//  337,641 / 115,897 (+154 / +106), with bun 1.4.4 and node 24.21.0, + 64)
+export const LATEX_CAPS = { raw: 337859, gzip: 116067 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:
@@ -341,7 +344,9 @@ export const LATEX_LAZY_CAPS = {
   //  17,954 / 7,482 measured over master 0f42e0b8 with it, + 64)
   // (18,228 / 7,640: Dec 4 2026, both messages, "cites" and "lengthexpr": 18,164 / 7,576 measured on the merge with
   //  master 20fa7425, + 64)
-  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18228, gzip: 7640 },
+  // (18,359 / 7,685: Dec 10 2026, latex_check's message for a control sequence KaTeX doesn't know in math ("mathcommand",
+  //  #5907): 18,295 / 7,621 measured over master 40059c08's 18,171 / 7,582, + 64)
+  TOOLS: { label: "the LaTeX agent tools' chunk", raw: 18359, gzip: 7685 },
   // (the presenter: web/latex/present.ts with overlay.ts, fetched only when Present is pressed)
   PRESENT: { label: "the LaTeX presenter's chunk", raw: 16 * 1024, gzip: 6 * 1024 },
   // (a published document opened read only, doc.ts: fetched only for a /?tex-doc= link, the articles';

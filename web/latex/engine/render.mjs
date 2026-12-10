@@ -243,8 +243,8 @@ export function tikzLabel(text, font = {}, macros = {}, macroSig = "", stats = {
   }
   flushText();
   if (!src) return { html: "", w: 0, h: 0, d: 0 };
-  const html = texMath(src, false, macros, macroSig, stats);
-  if (html.includes("katex-error")) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
+  const { html, undef } = texMath(src, false, macros, macroSig, stats);
+  if (undef || html.includes("katex-error")) throw new TikzError("a node's text KaTeX can't typeset: " + text.slice(0, 60));
   if (!renderToHTMLTree) {
     // (no layout tree: an estimate that errs large, half an em a character, a full line's height and depth)
     return { html, w: 5.5 * [...text.replace(/[$\\{}]/g, "")].length, h: 7.5, d: 2.5 };
@@ -343,20 +343,31 @@ export function braceAccentFonts(src, depth = 0) {
   }
   return at ? out + src.slice(at) : src;
 }
+// (-> { html, undef }: undef, the first control sequence KaTeX doesn't know, which with throwOnError: false it shows as
+//  its name in errorColor without a katex-error (pdfLaTeX: "! Undefined control sequence."); named from the ParseError
+//  of a render with throwOnError: true, the formula then rendered as before. A katex-error: KaTeX can't typeset it)
 function texMath(src, display, macros, macroSig, stats) {
   src = braceAccentFonts(src);
   const key = (display ? "D" : "I") + macroSig + "\u0000" + src;
-  const hit = KCACHE.get(key);
-  if (hit !== undefined) { if (hit.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); } return hit; }
-  let html;
-  try {
-    html = renderToString(src, { displayMode: display, throwOnError: false, trust: false, maxSize: 20, maxExpand: 1000,
-      strict: () => { stats.katexWarnings++; return "ignore"; }, macros: Object.assign({}, macros), output: "htmlAndMathml" });
-  } catch (e) { html = '<span class="katex-error">' + esc(String(e && e.message || e).slice(0, 200)) + "</span>"; }
-  if (html.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
-  if (KCACHE.size > 20000) KCACHE.clear();
-  KCACHE.set(key, html);
-  return html;
+  let hit = KCACHE.get(key);
+  if (hit === undefined) {
+    let warnings = 0, html, undef = null;
+    const opts = (throwOnError) => ({ displayMode: display, throwOnError, trust: false, maxSize: 20, maxExpand: 1000,
+      strict: () => { warnings++; return "ignore"; }, macros: Object.assign({}, macros), output: "htmlAndMathml" });
+    try { html = renderToString(src, opts(true)); }
+    catch (e0) {
+      const m = /^Undefined control sequence: (\S+)/.exec(String(e0 && e0.rawMessage || ""));
+      warnings = 0;
+      try { html = renderToString(src, opts(false)); } catch (e) { html = '<span class="katex-error">' + esc(String(e && e.message || e).slice(0, 200)) + "</span>"; }
+      if (m && !html.includes("katex-error")) undef = m[1];
+    }
+    stats.katexWarnings += warnings;
+    hit = { html, undef };
+    if (KCACHE.size > 20000) KCACHE.clear();
+    KCACHE.set(key, hit);
+  }
+  if (hit.html.includes("katex-error")) { stats.katexErrors++; if (stats.katexErrorSamples.length < 5) stats.katexErrorSamples.push(src.slice(0, 120)); }
+  return hit;
 }
 
 // ------------------------------------------------------------------ the renderer
@@ -573,8 +584,11 @@ class Renderer {
       else { let first = true; src = src.replace(re, () => (first ? ((first = false), "\\tag*{$\\blacksquare$}") : "")); this.qed.here = true; }
     }
     if (after) return this.math(src, display) + after;
-    const h = texMath(src, display, this.macros, this.macroSig, this.stats);
+    const { html: h, undef } = texMath(src, display, this.macros, this.macroSig, this.stats);
     if (h.includes("katex-error")) this.problem("math", String(src).slice(0, 120));
+    // (a control sequence KaTeX doesn't know: shown in red, and said as text mode says one; a typo to pdfLaTeX, or a
+    //  package's command the preview doesn't have, so a warning)
+    else if (undef) this.problem("mathcommand", undef.slice(1));
     // (a region holding a stale \sage value: the whole of it marked stale, as one value can't be marked inside KaTeX)
     const marked = this.mathStale ? '<span class="sagestale" title="' + esc(this.mathStale) + '">' + h + "</span>" : h;
     this.mathStale = false;
