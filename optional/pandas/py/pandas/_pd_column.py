@@ -145,8 +145,25 @@ def _holdable(dtype, v):
             return as_us(v)
         raise TypeError("Invalid value '%s' for dtype 'datetime64[us]'" % (v,))
     if dtype in SMALL_INTS:
-        raise NotImplementedError("pandas: setting a value in a%s %s column is not in Sagebrush's pandas 0.x subset" % ("n" if dtype.startswith("int") else "", dtype))
+        # (int64's rules within the dtype's range: an integer, or an integral float, that fits; pandas 3.1)
+        if isinstance(v, (bool, np.bool_)):
+            raise _invalid(v, dtype)
+        if isinstance(v, (int, np.integer)):
+            if dtype.startswith("int") and not _I64[0] <= int(v) <= _I64[1]:
+                raise ValueError("Invalid integer data type 'O'.")
+            if not _small_range(dtype)[0] <= int(v) <= _small_range(dtype)[1]:
+                raise _invalid(v, dtype)
+            return int(v)
+        if isinstance(v, (float, np.floating)) and v == v and float(v).is_integer() \
+                and _small_range(dtype)[0] <= float(v) <= _small_range(dtype)[1]:
+            return int(v)
+        raise _invalid(v, dtype)
     return v
+
+
+def _small_range(dtype):
+    bits = int(dtype.lstrip("uint"))
+    return (0, 2 ** bits - 1) if dtype.startswith("u") else (-(2 ** (bits - 1)), 2 ** (bits - 1) - 1)
 
 
 _I64 = (-(2 ** 63), 2 ** 63 - 1)
@@ -155,9 +172,9 @@ _I64 = (-(2 ** 63), 2 ** 63 - 1)
 def set_values(col, positions, values):
     """Set values (a list, one per position) at positions in col, in place,
     with pandas 3.1's rules; returns the column, a new float64 one when a
-    missing value goes into int64."""
+    missing value goes into an integer column."""
     d = col.dtype
-    if d == "int64" and any(is_missing(v) for v in values):
+    if (d == "int64" or d in SMALL_INTS) and any(is_missing(v) for v in values):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
     held = [_holdable(d, v) for v in values]
@@ -190,8 +207,16 @@ def scalar_column(value, n, dtype=None):
     if dtype is None:
         kind = str(value.dtype) if isinstance(value, np.generic) else None
         if kind in _NUMERIC:
-            return Column(kind, np.full(n, value, dtype=kind))
-        dtype = infer([value])
+            # (an empty column never holds the value, so its size, e.g. an int64 beyond 2**53, doesn't matter)
+            return Column(kind, np.full(n, value, dtype=kind) if n else np.zeros(0, dtype=kind))
+        try:
+            dtype = infer([value])
+        except NotImplementedError:
+            if n:
+                raise
+            # (an integer outside int64 with no rows: object, as before; pandas has uint64 up to 2**64 - 1,
+            # which Sagebrush has no column for, and object beyond)
+            dtype = "object"
     return column_from([value] * n, dtype)
 
 

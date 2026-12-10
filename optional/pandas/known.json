@@ -947,11 +947,6 @@
       "reason": "a smaller integer dtype (int8 to int32, uint8 to uint32) comes only from astype for now; constructing one from values, with pandas' range checks, is outside the subset"
     },
     {
-      "case": "d1.small-int-setitem",
-      "message": "pandas: setting a value in a uint8 column is not in Sagebrush's pandas 0.x subset",
-      "reason": "setting a value in a smaller integer column needs numpy's casting rules for that dtype, outside the subset; it raises before any change"
-    },
-    {
       "case": "d1.sort_values-key",
       "message": "pandas.Series.sort_values(axis=, key=) is not in Sagebrush's pandas 0.x subset",
       "reason": "sort_values' key= (a function of the column) and axis=1 are outside the subset; they raise before any work"
