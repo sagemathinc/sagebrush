@@ -551,7 +551,9 @@ def _exact_complex(v):
     q = _rational(v)
     if q is not None:
         return (q, Fraction(0))
-    if isinstance(v, (int, float, str, bool)):
+    # (a Sage real is a float subclass; one past a float's range, RR(2^1024), is still the finite dyadic rational it
+    # is, read below by exact_rational, B1320)
+    if isinstance(v, (int, str, bool)) or type(v) is float:
         return None
     re_im = None
     if callable(getattr(v, "exact_rational", None)):
@@ -603,18 +605,36 @@ def _infinite(v):
 
 
 def _infinite_parts(v):
-    """an infinite value's (real, imaginary) parts, each ("inf", sign) or ("fin", exact Fraction); None if a part
-    can't be read exactly"""
+    """an infinite value's (real, imaginary) parts, each ("inf", sign) or ("fin", exact value: an odd mantissa and
+    binary exponent for a dyadic rational, else a Fraction); None if a part can't be read exactly"""
+    def dyadic(m, e):
+        if m == 0:
+            return (0, 0)
+        while m % 2 == 0:  # (m's trailing zero bits, at most its precision)
+            m, e = m // 2, e + 1
+        return (m, e)
+
     def part(p):
         if p is None:
-            return ("fin", Fraction(0))
+            return ("fin", (0, 0))
         if _infinite(p):
             try:
                 return ("inf", 1 if float(p) > 0 else -1)
             except Exception:
                 return None
+        # (a Sage real past 2^(2^20), whose exact rational sagebrush can't form, by its mantissa and exponent:
+        # C(oo, 2^1048680) is itself, B1320)
+        m, e = getattr(p, "_m", None), getattr(p, "_e", None)
+        if isinstance(m, int) and isinstance(e, int) and not getattr(p, "_special", None):
+            return ("fin", dyadic(m, e))
         q = _exact_complex(p)
-        return ("fin", q[0]) if q is not None and q[1] == 0 else None
+        if q is None or q[1] != 0:
+            return None
+        q = q[0]
+        d = q.denominator
+        if d & (d - 1) == 0:
+            return ("fin", dyadic(q.numerator, -(d.bit_length() - 1)))
+        return ("fin", q)
     if isinstance(v, complex):
         parts = (v.real, v.imag)
     elif isinstance(v, float):

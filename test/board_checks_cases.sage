@@ -111,3 +111,17 @@ w = var("w"); show(symbolic_equal("2w", 2*w))
 try: same_permutation("(1 2)", "()")
 except TypeError as e: print("TypeError:", e)
 show(same_permutation("( 1 , 2 ) (3,4)", "(1,2)(3,4)"))
+# (B1320, round 2: a complex number stays apart from a non-integer or out-of-float-range rational in a set, as Sage keeps them)
+C54 = ComplexField(54)
+print(same_set([C54(QQ(1)/2)], [QQ(1)/2]).ok, same_multiset([C54(QQ(1)/2)], [QQ(1)/2]).ok, same_set([C54(ZZ(2)^1024)], [ZZ(2)^1024]).ok, same_set([C54(2^60)], [2^60]).ok)
+# (a finite real past a float's range keeps its exact verdict)
+n = ZZ(2)^1024
+show(close(RR(n), n + 1, abs=0)); show(close(RR(n), n + 1, abs=1))
+# (a complex infinity with a finite part past 2^(2^20) is itself, and not one with twice that part)
+r = RealField(100)(2)^1048680
+show(close(ComplexField(100)(float("inf"), r), ComplexField(100)(float("inf"), r), abs=0))
+print(close(ComplexField(100)(float("inf"), r), ComplexField(100)(float("inf"), 2*r), abs=0).ok)
+# (an empty cycle point is an error, never dropped)
+for s in ["(1,\t,2)", "(\t)", "(1,2,)", "( )"]:
+    try: same_permutation(s, "(1,2)")
+    except TypeError as e: print("TypeError:", e)

@@ -132,6 +132,15 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "True True",
     "TypeError: same_permutation: the answer: '(1 2)' is not a permutation (invalid literal for int() with base 10: '1 2')",
     "True True",
+    "False False False True",
+    "False 'off by $1$ (relative $5.56 \\\\times 10^{-309}$), more than the tolerance'",
+    "True True",
+    "True True",
+    "False",
+    "TypeError: same_permutation: the answer: '(1,\\t,2)' is not a permutation (cannot read '(1,\\t,2)' as cycles: an empty point)",
+    "TypeError: same_permutation: the answer: '(\\t)' is not a permutation (cannot read '(\\t)' as cycles: an empty point)",
+    "TypeError: same_permutation: the answer: '(1,2,)' is not a permutation (cannot read '(1,2,)' as cycles: an empty point)",
+    "TypeError: same_permutation: the answer: '( )' is not a permutation (cannot read '( )' as cycles: an empty point)",
   ]);
 });
 

@@ -82,19 +82,19 @@ def _named_degree(n):
 def _parse_cycles(s):
     import re
     s = s.strip()
-    if re.fullmatch(r"\(\s*\)", s) or s == "":
+    if s in ("", "()"):
         return []
     if not (s.startswith("(") and s.endswith(")")):
         raise ValueError("cannot read %r as cycles" % s)
-    # (spaces around a comma or a parenthesis, and between cycles, are read as Sage reads them; a space inside a
-    # point is an error, as Sage's: "(1 2)" is never the 1-cycle (12), B1320)
+    # (as Sage reads them: spaces or tabs around a point, and spaces between cycles; a space inside a point, an empty
+    # point ("(1,,2)", "(1,2,)", "(\t)", "( )") or an empty cycle among others is an error, never dropped, B1320)
     cycles = []
-    for c in re.split(r"\)\s*\(", s[1:-1]):
+    for c in re.split(r"\) *\(", s[1:-1]):
         pts = []
         for x in c.split(","):
             x = x.strip()
             if not x:
-                continue
+                raise ValueError("cannot read %r as cycles: an empty point" % s)
             if re.search(r"\s", x):
                 raise ValueError("invalid literal for int() with base 10: %r" % x)
             pts.append(int(x))
