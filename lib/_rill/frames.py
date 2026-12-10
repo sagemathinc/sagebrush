@@ -13,7 +13,7 @@ import re
 
 from . import fmt, mem
 from .eval import NotSupported, RError
-from .values import MISSING, NULL, RList, RVector
+from .values import MISSING, NULL, REnv, RList, RVector
 
 
 def is_df(v):
@@ -365,6 +365,9 @@ def dollar_assign(sess, call, args):
     data frame's rows are a multiple of them, else R's "replacement has 2 rows, data has 3".  The value's names
     are dropped; a factor stays a factor."""
     x, name, value = args[0][1], args[1][1].data[0], args[2][1]
+    if isinstance(x, REnv):
+        from .envs import env_dollar_assign
+        return env_dollar_assign(sess, x, name, value, call)
     if not is_df(x):
         raise NotSupported("$<- on this kind of value")
     old = x.attrs["names"].data

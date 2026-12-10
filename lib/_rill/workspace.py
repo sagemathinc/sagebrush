@@ -17,13 +17,16 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
 - Inside with(), ls(), rm() and exists(inherits = FALSE) act on with()'s environment, not the global one
   (with(mtcars, ls()) lists its columns; rm(x) there warns for a global x and leaves it), and exists() searches
   with()'s environments before the global one (rill-tests/env/test_2.R).
-- ls's other arguments (name, pos, envir, pattern, sorted), rm's pos, envir and inherits, and exists' where,
-  envir, frame and mode are refused.
+- envir =, pos =, ls's name, exists' where and mode, ls(pattern =) and ls(sorted = FALSE) act as envs.py says
+  (rill-tests/env/test_3.R): ls(pattern =) keeps the names R's extended regular expression matches (rregex.py),
+  after all.names; sorted = FALSE gives R's internal order.  rm(inherits = TRUE) and exists(frame =) are refused.
 
 Memory (design section 8.5): ls reserves its result and the names' sort keys before building them.
 """
 
-from . import mem
+import re
+
+from . import envs, mem
 from .collate import key
 from .eval import DATASETS, NotSupported, RError
 from .r_names import NAMES
@@ -49,24 +52,56 @@ def _frame(sess):
     return sess.scopes[-1][0] if sess.scopes else sess._bindings(sess.frame)
 
 
+def _target(sess, call, args, what):
+    """(bindings, frame) of the environment ls or rm acts on: envir =, else pos = (or ls' name), else the current
+    one; frame is envs.py's, or False for a with() environment."""
+    envir = _arg(args, "envir")
+    if envir is not None:
+        frame = envs._frame(sess, envir, call, what, kind="env")
+    else:
+        pos = _arg(args, "name")
+        pos = _arg(args, "pos") if pos is None else pos
+        if pos is None:
+            return _frame(sess), (False if sess.scopes else sess.frame)
+        frame = envs._frame(sess, pos, call, what, kind="pos")
+    return envs._bindings(sess, frame, what), frame
+
+
 def ls(sess, call, args):
     for name, _ in args:
-        if name != "all.names":
+        if name not in ("name", "pos", "envir", "all.names", "pattern", "sorted"):
             raise NotSupported("ls() with the argument %s" % (name or "given by position"))
     a = _arg(args, "all.names")
     every = False if a is None else _flag(a, "all.names")
+    a = _arg(args, "sorted")
+    srt = True if a is None else _flag(a, "sorted")
+    env, frame = _target(sess, call, args, "ls()")
+    pattern = _arg(args, "pattern")
+    rx = None
+    if pattern is not None:
+        if not (isinstance(pattern, RVector) and pattern.type == "character" and len(pattern.data) == 1
+                and pattern.data[0] is not None):
+            raise NotSupported("ls(pattern =) other than one string")
+        from .rregex import translate
+        try:
+            rx = re.compile(translate(pattern.data[0], list(env), "ls(pattern =)"), re.DOTALL)
+        except re.error:
+            raise NotSupported("ls(pattern =) with a pattern Rill can't compile as a regular expression")
+    if not srt and frame is False:
+        raise NotSupported("ls(sorted = FALSE) of a with() environment")
     # (counted first, without a copy: the result and its sort keys are reserved before either is built)
-    env = _frame(sess)
     n = sum(1 for k in env if every or not k.startswith("."))
     with mem.reserve(n, "character", (n, "character")):
-        return RVector("character", sorted((k for k in env if every or not k.startswith(".")), key=key))
+        names = envs.order(sess, frame, every, "ls(sorted = FALSE)") if not srt else \
+            sorted((k for k in env if every or not k.startswith(".")), key=key)
+        return RVector("character", [k for k in names if rx is None or rx.search(k)])
 
 
 def rm(sess, call, args):
     lst = _arg(args, "list")
-    for name, v in args:
-        if name in ("pos", "envir", "inherits"):
-            raise NotSupported("rm() with %s" % name)
+    inh = _arg(args, "inherits")
+    if inh is not None and _flag(inh, "inherits"):
+        raise NotSupported("rm(inherits = TRUE)")
     if lst is not None:
         if not (isinstance(lst, RVector) and lst.type == "character" and not lst.attrs):
             raise NotSupported("rm(list = ) other than a character vector")
@@ -76,15 +111,16 @@ def rm(sess, call, args):
     # name checked before any is removed)
     with mem.reserve((len(lst.data) if lst is not None else 0) + sum(1 for name, _ in args if name != "list"),
                      "character"):
-        _remove(sess, call, args, list(lst.data) if lst is not None else [])
+        bindings, frame = _target(sess, call, args, "rm()")
+        _remove(sess, call, args, list(lst.data) if lst is not None else [], bindings, frame)
     sess.visible = False
     return NULL
 
 
-def _remove(sess, call, args, todo):
+def _remove(sess, call, args, todo, bindings, frame):
     from .eval import LazyArg
     for name, v in args:
-        if name == "list":
+        if name in ("list", "pos", "envir", "inherits"):
             continue
         e = v.expr if isinstance(v, LazyArg) else v
         if isinstance(e, Sym):
@@ -93,19 +129,20 @@ def _remove(sess, call, args, todo):
             todo.append(e.data[0])
         else:
             raise RError("... must contain names or character strings", call)
-    bindings = _frame(sess)
     for n in todo:
         if n in bindings:
             del bindings[n]
-            if sess.frame is not None and not sess.scopes:
-                sess.frame.missing.discard(n)
+            if frame is not False:
+                envs.mark_removed(sess, frame)
+                if frame is not None:
+                    frame.missing.discard(n)
         else:
             sess.warn("object '%s' not found" % n, call)
 
 
 def exists(sess, call, args):
     for name, _ in args:
-        if name not in ("x", "inherits"):
+        if name not in ("x", "inherits", "envir", "where", "mode"):
             raise NotSupported("exists() with %s" % name)
     x = _arg(args, "x")
     inh = _arg(args, "inherits")
@@ -121,6 +158,17 @@ def exists(sess, call, args):
         return RVector("logical", [False])
     if n == "":
         raise RError("invalid first argument", call)
+    mode = envs._mode(_arg(args, "mode"), call)
+    envir, where = _arg(args, "envir"), _arg(args, "where")
+    if envir is not None or where is not None or mode != "any":
+        if envir is not None:
+            frame = envs._frame(sess, envir, call, "exists()")
+        elif where is not None:
+            frame = envs._frame(sess, where, call, "exists()", kind="pos")
+        else:
+            frame = envs._current(sess, "exists(mode =)")
+        found = envs.find(sess, frame, n, inherits, mode, "exists", probe=True)
+        return RVector("logical", [found is not envs._NOT_FOUND])
     # (every builtin is one of R's base names, so NAMES covers them)
     env = _frame(sess)
     binding, _ = sess._binding(n, sess.frame)

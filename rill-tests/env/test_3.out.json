@@ -1,0 +1,475 @@
+{
+ "cases": [
+  {
+   "id": "env3-assign-get",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2 3\n[1] 5\n[1] 1 2 3\n[1] 2\n"
+  },
+  {
+   "id": "env3-assign-in-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 16\n"
+  },
+  {
+   "id": "env3-assign-loop-ls-pattern",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"r.1\" \"r.2\" \"r.3\" \"r.4\" \"r.5\" \"r.6\"\n[1] 1 2 3 4\n"
+  },
+  {
+   "id": "env3-assign-odd-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] TRUE\n"
+  },
+  {
+   "id": "env3-assign-two-names",
+   "status": 0,
+   "stderr": "Warning message:\nIn assign(c(\"a\", \"b\"), 1) : only the first element is used as variable name\n",
+   "stdout": "[1] 1\n[1] FALSE\n"
+  },
+  {
+   "id": "env3-assign-not-a-name",
+   "status": 1,
+   "stderr": "Error in assign(1, 2) : invalid first argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-assign-empty-name",
+   "status": 1,
+   "stderr": "Error in assign(\"\", 2) : attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-assign-bad-envir",
+   "status": 1,
+   "stderr": "Error in assign(\"x\", 1, envir = list()) : invalid 'envir' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-assign-empty-env",
+   "status": 1,
+   "stderr": "Error in assign(\"x\", 1, envir = emptyenv()) : \n  cannot assign values in the empty environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-assign-inherits",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3 3\n[1] 1\n"
+  },
+  {
+   "id": "env3-assign-inherits-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] TRUE\ncharacter(0)\n[1] 1\n"
+  },
+  {
+   "id": "env3-get-missing",
+   "status": 1,
+   "stderr": "Error in get(\"nosuch\") : object 'nosuch' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-get-length",
+   "status": 1,
+   "stderr": "Error in get(c(\"pi\", \"x\")) : first argument has length > 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-get-mode",
+   "status": 1,
+   "stderr": "Error in get(\"pi\", mode = \"function\") : \n  object 'pi' of mode 'function' was not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-get-mode-skips",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n[1] 3\n[1] TRUE\n[1] TRUE\n[1] TRUE\n"
+  },
+  {
+   "id": "env3-get-scope",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n"
+  },
+  {
+   "id": "env3-get-no-inherits",
+   "status": 1,
+   "stderr": "Error in get(\"y\", inherits = FALSE) : object 'y' not found\nCalls: f -> g -> get\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-get0",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"dflt\"\nNULL\n[1] 3.141593\n[1] 4\n"
+  },
+  {
+   "id": "env3-mget",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$a\n[1] \"A\"\n\n$b\n[1] \"B\"\n\n$c\n[1] \"C\"\n\n$d\n[1] \"D\"\n\n$e\n[1] \"E\"\n\n$x\n[1] 1\n\n$y\n[1] \"two\"\n\n$pi\n[1] 3.141593\n\n$x\n[1] 1\n\n$nope\nNULL\n\n$y\n[1] \"two\"\n\nnamed list()\n"
+  },
+  {
+   "id": "env3-mget-missing",
+   "status": 1,
+   "stderr": "Error: value for ‘a’ not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-mget-empty-name",
+   "status": 1,
+   "stderr": "Error in mget(\"\") : invalid name in position 1\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-empty-names",
+   "status": 1,
+   "stderr": "Error in get0(\"\") : invalid first argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-delayed-assign-empty-name",
+   "status": 1,
+   "stderr": "Error in delayedAssign(\"\", 1) : attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-as-list-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[[1]]\n[1] 1\n\n[[2]]\n[1] 2\n\n[[3]]\n[1] 3\n\n$a\n[1] 1\n\n$b\n[1] 2\n\n[[1]]\n[1] 1\n\n$b\n[1] \"x\"\n\nlist()\nlist()\n"
+  },
+  {
+   "id": "env3-new-env",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 10\n[1] 10\n[1] FALSE\n[1] TRUE\n[1] TRUE\n[1] TRUE\n[1] \"a\"\n[1] TRUE\n[1] FALSE\n[1] \"environment\"\n[1] \"environment\"\n[1] 1\n"
+  },
+  {
+   "id": "env3-dollar-brackets",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\" \"c\"\n[1] 2\n[1] 3\nNULL\nNULL\n[1] 3\n[1] \"b\" \"c\"\nNULL\n"
+  },
+  {
+   "id": "env3-brackets-number",
+   "status": 1,
+   "stderr": "Error in e[[1]] : wrong arguments for subsetting an environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-brackets-two",
+   "status": 1,
+   "stderr": "Error in e[[c(\"a\", \"b\")]] : wrong arguments for subsetting an environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-brackets-assign-number",
+   "status": 1,
+   "stderr": "Error in e[[1]] <- 2 : wrong args for environment subassignment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-bracket-single",
+   "status": 1,
+   "stderr": "Error in e[1] : object of type 'environment' is not subsettable\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-env-parent-lookup",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"\ncharacter(0)\n[1] TRUE\n[1] FALSE\n[1] 3\n[1] \"global\"\n"
+  },
+  {
+   "id": "env3-env-empty-parent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n[1] \"none\"\n"
+  },
+  {
+   "id": "env3-env-empty-parent-get",
+   "status": 1,
+   "stderr": "Error in get(\"sum\", envir = e) : object 'sum' not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-new-env-parent-not-env",
+   "status": 1,
+   "stderr": "Error in new.env(parent = 1) : 'enclos' must be an environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-ls-envir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\" \"v\"\n[1] \"a\" \"v\"\n[1] \".h\" \"a\"  \"v\" \n[1] \"v\" \"a\"\n[1] \"v\"  \"a\"  \".h\"\n[1] \"a\" \"v\"\n"
+  },
+  {
+   "id": "env3-ls-pattern",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \".Ob\"\n[1] \"abc\" \"abd\"\ncharacter(0)\n[1] \"xyz\"\n"
+  },
+  {
+   "id": "env3-ls-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] \"y\"\n[1] \"x\" \"a\" \"b\"\n"
+  },
+  {
+   "id": "env3-rm-envir",
+   "status": 0,
+   "stderr": "Warning message:\nIn rm(x, envir = e) : object 'x' not found\n",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "env3-rm-envir-global-untouched",
+   "status": 0,
+   "stderr": "Warning message:\nIn rm(\"x\", envir = e) : object 'x' not found\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "env3-rm-list-envir",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n[1] \"y\"\n"
+  },
+  {
+   "id": "env3-names-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "character(0)\n[1] 0\n[1] \"a\" \"b\"\n[1] 2\n[1] \"a\"  \"b\"  \".h\"\n[1] 3\n"
+  },
+  {
+   "id": "env3-as-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$v\n[1] 2\n\n$v\n[1] 2\n\n$.h\n[1] 1\n\n$b\n[1] \"x\"\n\n$v\n[1] 2\n\n"
+  },
+  {
+   "id": "env3-order-hashed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Ab\" \"a\"  \"b\"  \"zz\" \"k1\" \"mm\" \"q\" \n[1] \"Ab\" \"a\"  \"b\"  \"zz\" \"k1\" \"mm\" \"q\" \n"
+  },
+  {
+   "id": "env3-order-grow",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"v23\" \"v24\" \"v25\" \"v26\" \"v27\" \"v28\" \"v29\" \"v30\" \"v31\" \"v32\" \"v33\" \"v34\"\n[13] \"v35\" \"v36\" \"v37\" \"v38\" \"v39\" \"v40\" \"v41\" \"v42\" \"v43\" \"v44\" \"v45\" \"v46\"\n[25] \"v47\" \"v48\" \"v49\" \"v10\" \"v11\" \"v50\" \"v12\" \"v51\" \"v13\" \"v1\"  \"v52\" \"v2\" \n[37] \"v53\" \"v14\" \"v3\"  \"v54\" \"v15\" \"v55\" \"v4\"  \"v16\" \"v56\" \"v5\"  \"v17\" \"v57\"\n[49] \"v6\"  \"v18\" \"v58\" \"v7\"  \"v19\" \"v59\" \"v8\"  \"v9\"  \"v20\" \"v60\" \"v21\" \"v22\"\nv23 v24 v25 v26 v27 v28 v29 v30 v31 v32 \n 23  24  25  26  27  28  29  30  31  32 \n"
+  },
+  {
+   "id": "env3-order-not-hashed",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"b\"  \"zz\" \"a\"  \"q\" \n[1] \"b\"  \"zz\" \"a\"  \"q\" \n[1] \"b\" \"a\" \"q\"\n"
+  },
+  {
+   "id": "env3-order-size",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"Ab\" \"zz\" \"q\"  \"k1\" \"a\"  \"mm\" \"b\" \n"
+  },
+  {
+   "id": "env3-order-utf8",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"日本\" \"z\"    \"ß\"    \"øx\"   \"é\"    \"ab\"  \n"
+  },
+  {
+   "id": "env3-order-global",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"b\"  \"zz\" \"k\"  \"mm\" \"q\" \n[1] \"a\"  \"b\"  \"zz\" \"k\"  \"mm\" \"q\" \n"
+  },
+  {
+   "id": "env3-order-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"y\" \"x\" \"a\" \"b\"\n"
+  },
+  {
+   "id": "env3-eapply",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$logic\n[1] 0.5\n\n$beta\n[1] 4.535125\n\n$a\n[1] 5.5\n\n[1] 0.500000 4.535125 5.500000\n$logic\n25% 50% 75% \n0.0 0.5 1.0 \n\n$beta\n      25%       50%       75% \n0.2516074 1.0000000 5.0536690 \n\n$a\n 25%  50%  75% \n3.25 5.50 7.75 \n\n"
+  },
+  {
+   "id": "env3-eapply-not-env",
+   "status": 1,
+   "stderr": "Error in eapply(list(1), mean) : argument must be an environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-list2env",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"a\"  \"b\"  \"c\"  \"q\"  \"zz\"\n[1] \"q\"  \"zz\" \"c\"  \"b\"  \"a\" \n[1] \"x\"\n[1] \"R_GlobalEnv\"\n[1] \"z\"\n[1] \"z\"\n"
+  },
+  {
+   "id": "env3-list2env-unnamed",
+   "status": 1,
+   "stderr": "Error in list2env(list(1, 2)) : \n  names(x) must be a character vector of the same length as x\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-as-environment",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<environment: R_GlobalEnv>\n<environment: R_GlobalEnv>\n[1] \"a\"  \"b\"  \"ch\"\n[1] 3.141593\n[1] \"R_EmptyEnv\"\n[1] FALSE\n<environment: R_GlobalEnv>\n"
+  },
+  {
+   "id": "env3-environment-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<environment: R_GlobalEnv>\n[1] \"R_GlobalEnv\"\n[1] \"base\"\n[1] \"R_EmptyEnv\"\n[1] \"\"\n[1] \"\"\n<environment: R_EmptyEnv>\n<environment: base>\n<environment: R_GlobalEnv>\n<environment: R_GlobalEnv>\n[1] TRUE\n"
+  },
+  {
+   "id": "env3-parent-env",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"R_GlobalEnv\"\n[1] \"R_GlobalEnv\"\n"
+  },
+  {
+   "id": "env3-parent-env-not-env",
+   "status": 1,
+   "stderr": "Error in parent.env(1) : argument is not an environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-parent-env-empty",
+   "status": 1,
+   "stderr": "Error in parent.env(emptyenv()) : the empty environment has no parent\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-parent-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<environment: R_GlobalEnv>\n<environment: R_GlobalEnv>\n[1] \"h\"\n<environment: R_GlobalEnv>\n[1] TRUE\n"
+  },
+  {
+   "id": "env3-parent-frame-bad",
+   "status": 1,
+   "stderr": "Error in parent.frame(-1) : invalid 'n' value\nCalls: f -> parent.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-local",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 8\n[1] FALSE\n[1] 2\n[1] 2\n[1] 8\n[1] 5\n[1] 3\n[1] FALSE\n[1] 1\n[1] 2\n"
+  },
+  {
+   "id": "env3-local-error",
+   "status": 1,
+   "stderr": "Error in eval(quote(stop(\"boom\")), new.env()) : boom\nCalls: local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-local-error-envir",
+   "status": 1,
+   "stderr": "Error in eval(quote(stop(\"s\")), e) : s\nCalls: local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-local-missing-object",
+   "status": 1,
+   "stderr": "Error in eval(quote(zz), new.env()) : object 'zz' not found\nCalls: local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-local-error-in-function-call",
+   "status": 1,
+   "stderr": "Error in f() : in f\nCalls: local -> eval.parent -> eval -> eval -> eval -> eval -> f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-local-error-builtin",
+   "status": 1,
+   "stderr": "Error in sqrt(\"a\") : non-numeric argument to mathematical function\nCalls: local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-local-warning",
+   "status": 0,
+   "stderr": "Warning message:\nIn eval(quote(as.integer(\"a\")), new.env()) : NAs introduced by coercion\n",
+   "stdout": "[1] NA\n[1] 1\n"
+  },
+  {
+   "id": "env3-local-nested-error",
+   "status": 1,
+   "stderr": "Error in eval(quote(stop(\"deep\")), new.env()) : deep\nCalls: local ... local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-local-in-function-error",
+   "status": 1,
+   "stderr": "Error in eval(quote(stop(\"s\")), new.env()) : s\nCalls: f ... local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-local-block-error",
+   "status": 1,
+   "stderr": "Error in eval(quote({ : object 'zz' not found\nCalls: local -> eval.parent -> eval -> eval -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-delayed-assign",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"new!\"\nyippee!\nyippee!\nyippee!\n[1] 100\n[1] 100\nNULL\n"
+  },
+  {
+   "id": "env3-delayed-assign-env",
+   "status": 0,
+   "stderr": "",
+   "stdout": "go\n[1] 3\n[1] 3\n[1] 3\n[1] 5\n"
+  },
+  {
+   "id": "env3-delayed-assign-error",
+   "status": 1,
+   "stderr": "Error: no\nExecution halted\n",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "env3-delayed-assign-bad-env",
+   "status": 1,
+   "stderr": "Error in delayedAssign(\"q\", 1, eval.env = 2) : \n  invalid 'eval.env' argument\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-nargs",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\n[1] 1\n[1] 3\n[1] 0\n[1] 3\n[1] 1\n[1] NA\n"
+  },
+  {
+   "id": "env3-calls-line-long",
+   "status": 1,
+   "stderr": "Error in abcdefghijk5() : x\nCalls: abcdefghijk1 ... abcdefghijk2 -> abcdefghijk3 -> abcdefghijk4 -> abcdefghijk5\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-calls-line-short-names",
+   "status": 1,
+   "stderr": "Error in f12() : deep\nCalls: f1 ... f4 -> f5 -> f6 -> f7 -> f8 -> f9 -> f10 -> f11 -> f12\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-calls-line-boundary",
+   "status": 1,
+   "stderr": "Error in b2() : x\nCalls: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -> b2\nExecution halted\n",
+   "stdout": ""
+  }
+ ],
+ "file": "rill-tests/env/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}

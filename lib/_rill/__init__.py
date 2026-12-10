@@ -40,8 +40,25 @@ def _error_text(message, call, frames=None):
     first = message.split("\n", 1)[0]
     text = head + "\n  " + message if len(head) + len(first) > ERROR_LINE else head + message
     if frames and not (len(frames) == 1 and getattr(call.fn, "name", None) == frames[0]):
-        text += "\nCalls: " + " -> ".join(frames)
+        text += "\nCalls: " + _calls_line(frames)
     return text
+
+
+# the "Calls:" line's length past which R stops adding calls (R 4.5.3, rill-tests/env/test_3.R)
+CALLS_LINE = 50
+
+
+def _calls_line(frames):
+    """R's "Calls:" line: the calls from the innermost outward, each joined by " -> ", until their text is longer
+    than CALLS_LINE; then the outermost, " ... " and those, even when none was left out (R 4.5.3:
+    "f ... local -> eval.parent -> eval -> eval -> eval -> eval")."""
+    kept, total = [], 0
+    for name in frames[:0:-1]:
+        total += len(name) + (4 if kept else 0)
+        kept.append(name)
+        if total > CALLS_LINE:
+            return "%s ... %s" % (frames[0], " -> ".join(reversed(kept)))
+    return " -> ".join(frames)
 
 
 def _warning_lines(warnings, scipen=None):
