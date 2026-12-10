@@ -394,6 +394,10 @@
   #task-view .task-head h2 { font-size: 18px; margin: 0; }
   #task-view .task-head .link, #task-view .proposal-card { border: 0; background: none; color: var(--accent2); text-decoration: underline; cursor: pointer; padding: 0; }
   #task-view .proposal-card { display: block; margin: 16px auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); text-decoration: none; text-align: left; width: 100%; }
+  #task-view .proposal-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  #task-view .proposal-card .cta { flex: none; padding: 4px 10px; border-radius: 8px; background: var(--accent2); color: #fff; font-weight: 600; }
+  #task-view .proposal-card .done { flex: none; color: var(--muted); }
+  #delegate-switch.unavailable { color: var(--muted, #6b6a63); }
   #task-view .reason, #task-view .skipped { color: var(--muted); font-size: 13px; }
   #task-view .steer { margin: 10px 0; }
   #task-view .steer .row { display: flex; gap: 8px; flex-wrap: wrap; }

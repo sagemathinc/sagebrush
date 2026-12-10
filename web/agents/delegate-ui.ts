@@ -13,7 +13,7 @@
 // Shown only for an agent on this computer whose hello offers delegate.1: nothing changes for any other.
 import type { Thread, Turn } from "../workspace/agent-chat/events";
 import { AgentError } from "../workspace/agent-pair";
-import { chipOf, currentOf, DELEGATE_LIMITS, DELEGATE_TEXT, type DelegateDoc, type DelegateTasks } from "./delegate";
+import { chipOf, currentOf, DELEGATE_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, type DelegateDoc, type DelegateTasks } from "./delegate";
 import { MergeError, clearPicks, closeRest, isDone, loadPicks, mergedParams, newRecord, prepare, recordOf, revise, run, savePicks, unpicked, unresolved, type FileMerge, type MergeIO, type MergeRecord, type Picks, type Pinned } from "./delegate-merge";
 
 export const DELEGATE_UI_TEXT = {
@@ -40,6 +40,8 @@ export const DELEGATE_UI_TEXT = {
   runNotGranted: "Your grant to this agent doesn't allow running code.",
   runsUnavailable: "Running code in a delegated task isn't available yet.",
   noDocs: "No documents: add a path, or open a file in the pane first.",
+  noTask: "Say what the task is.",
+  missingDoc: (path: string) => `${path} isn't in this workspace yet: create it first (Files…), or choose a file that's there.`,
   start: "Start",
   starting: "Starting…",
   tasks: "Tasks",
@@ -55,6 +57,9 @@ export const DELEGATE_UI_TEXT = {
   away: "Agent not connected: these are the tasks it had when the page last heard from it.",
   skipped: (n: number) => (n === 1 ? "One event of this task couldn't be shown here." : `${n} events of this task couldn't be shown here.`),
   proposal: (n: number, base: string, commit: string) => `Proposal: ${n === 1 ? "1 file" : `${n} files`} changed · base ${base.slice(0, 7)} · proposal ${commit.slice(0, 7)}`,
+  review: "Review and merge…",
+  cardMerged: "Merged into your files",
+  cardClosed: "Closed: not used",
   merge: "Merge",
   merging: "Merging…",
   mergeFailed: "Couldn't merge.",
@@ -96,6 +101,12 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
   e.append(...kids);
   return e;
 };
+
+// (a document named for a task that isn't in the workspace: said as it is, not as the agent's refusal)
+class MissingDoc extends Error {}
+
+/** A task's title when none is given: its first line, at most 80 characters. */
+export const titleOf = (task: string) => { const l = task.trim().split("\n")[0].trim(); return l.length > 80 ? `${l.slice(0, 79)}…` : l; };
 
 export type DelegateHost = {
   tasks: DelegateTasks;
@@ -225,7 +236,21 @@ export function mountDelegate(h: DelegateHost) {
     if (failed.length) h.toast(T.closeFailed(failed.length), 6000);
     close();
   }
-  sw.onclick = () => void (D.state() === "on" ? switchOff() : D.state() === "off" ? switchOn().then(() => render()) : undefined);
+  // (not offered to the agent connected: the switch says so, and why when pressed)
+  const explain = (why: "relay" | "agent") => {
+    const dlg = el("dialog", { className: "delegate-dlg" });
+    dlg.append(el("form", { method: "dialog" }, el("h3", { textContent: DELEGATE_MISSING_TEXT.title }),
+      el("p", { textContent: why === "relay" ? DELEGATE_MISSING_TEXT.relay : DELEGATE_MISSING_TEXT.agent(h.agent()) }),
+      el("menu", {}, el("button", { value: "ok", className: "primary", textContent: "OK" }))));
+    document.body.append(dlg);
+    dlg.addEventListener("close", () => dlg.remove(), { once: true });
+    dlg.showModal();
+  };
+  sw.onclick = () => {
+    const why = D.missing();
+    if (why) return explain(why);
+    void (D.state() === "on" ? switchOff() : D.state() === "off" ? switchOn().then(() => render()) : undefined);
+  };
 
   // ---- the sheet
   btn.onclick = async () => {
@@ -236,7 +261,8 @@ export function mountDelegate(h: DelegateHost) {
   function sheet() {
     const prompt = el("textarea", { id: "delegate-prompt", rows: 5, value: h.draft(), required: true, maxLength: 64 * 1024 });
     const firstLine = h.draft().trim().split("\n")[0] ?? "";
-    const title = el("input", { id: "delegate-title", value: firstLine.slice(0, 80), maxLength: 200, required: true });
+    // (optional: none given, the task's first line)
+    const title = el("input", { id: "delegate-title", value: firstLine.slice(0, 80), maxLength: 200, placeholder: "The task's first line" });
     const docs = el("ul", { className: "docs" });
     const addDoc = (p: string) => {
       p = p.trim().replace(/^\/+/, "");
@@ -307,18 +333,19 @@ export function mountDelegate(h: DelegateHost) {
       if (more.value.trim()) { addDoc(more.value); more.value = ""; }
       const paths = [...docs.querySelectorAll("li")].map((li) => li.dataset.path!);
       if (D.state() !== "on") { msg.textContent = D.state() === "turning-off" ? "Delegate is turning off." : "Delegate is off."; return; }
-      if (!prompt.value.trim() || !title.value.trim()) { msg.textContent = "Say what the task is, and give it a title."; return; }
+      if (!prompt.value.trim()) { msg.textContent = T.noTask; return; }
       if (!paths.length) { msg.textContent = T.noDocs; return; }
+      const named = title.value.trim() || titleOf(prompt.value);
       start.textContent = T.starting;
       start.setAttribute("aria-disabled", "true");
       try {
-        const read = await Promise.all(paths.map((p) => h.readDoc(p)));
-        const id = await D.start({ title: title.value.trim(), prompt: prompt.value, docs: read, run: run.checked });
+        const read = await Promise.all(paths.map((p) => h.readDoc(p).catch((err) => { throw (err as { code?: string })?.code === "missing" ? new MissingDoc(T.missingDoc(p)) : err; })));
+        const id = await D.start({ title: named, prompt: prompt.value, docs: read, run: run.checked });
         h.clearDraft();
         dlg.close();
         show(id);
       } catch (err) {
-        msg.textContent = err instanceof AgentError || err instanceof Error ? `Couldn't start the task: ${err.message}` : "Couldn't start the task.";
+        msg.textContent = err instanceof MissingDoc ? err.message : err instanceof AgentError || err instanceof Error ? `Couldn't start the task: ${err.message}` : "Couldn't start the task.";
       } finally {
         start.textContent = T.start;
         start.removeAttribute("aria-disabled");
@@ -627,10 +654,11 @@ export function mountDelegate(h: DelegateHost) {
 
   function render() {
     shown?.sync();
-    const s = D.state(), offered = s !== "unoffered";
-    sw.hidden = !offered;
-    sw.textContent = s === "on" ? T.switchOn : s === "turning-off" ? T.switchTurning : T.switchOff;
-    sw.setAttribute("aria-pressed", String(s === "on"));
+    const s = D.state(), offered = s !== "unoffered", missing = D.missing();
+    sw.hidden = !offered && !missing;
+    sw.textContent = missing ? DELEGATE_MISSING_TEXT.label : s === "on" ? T.switchOn : s === "turning-off" ? T.switchTurning : T.switchOff;
+    missing ? sw.removeAttribute("aria-pressed") : sw.setAttribute("aria-pressed", String(s === "on"));
+    sw.classList.toggle("unavailable", !!missing);
     btn.hidden = !offered;
     s === "turning-off" ? btn.setAttribute("aria-disabled", "true") : btn.removeAttribute("aria-disabled");
     // (the agent not connected: its last list, marked, with nothing to open until it is back: #1622)
@@ -671,7 +699,8 @@ export function mountDelegate(h: DelegateHost) {
     if (t.skipped) parts.push(el("p", { className: "skipped", textContent: T.skipped(t.skipped) }));
     const p = t.proposal;
     if (p) {
-      const card = el("button", { type: "button", className: "proposal-card", textContent: T.proposal(p.files.length, p.base, p.commit) });
+      // (the card opens the proposal, where Merge is: said on it, while it can still be merged)
+      const card = el("button", { type: "button", className: "proposal-card" }, el("span", { textContent: T.proposal(p.files.length, p.base, p.commit) }), ...(t.entry.status === "proposal" ? [el("span", { className: "cta", textContent: T.review })] : t.entry.status === "merged" || t.entry.status === "closed" ? [el("span", { className: `done ${t.entry.status}`, textContent: t.entry.status === "merged" ? T.cardMerged : T.cardClosed })] : []));
       card.onclick = () => void openProposal(t.entry.task, p.commit);
       parts.push(card);
     }
