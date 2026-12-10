@@ -1458,6 +1458,12 @@ class ufunc:
                 except NotImplementedError:
                     pass  # (a loop the runtime lacks (float16) is refused after out's checks, below)
             if self._op not in _REORDERABLE and len(_reduce_axes(asarray(a), axis)) > 1:
+                if dtype_given:
+                    # (dtype's loop resolved first, as NumPy's: a bool subtract's TypeError before the axes' error, #3726)
+                    try:
+                        self._acc_loop(_dtype_of(dtype), _dtype_of(dtype))
+                    except NotImplementedError:
+                        pass
                 raise ValueError("reduction operation '%s' is not reorderable, so at most one axis may be specified" % self.__name__)
             _reduce_out_check(self.__name__, asarray(a), axis, keepdims, out, where)
             if first:
@@ -1568,6 +1574,12 @@ class ufunc:
             # (a comparison's reduction needs its output in its operand's dtype: only bools have that loop, B74)
             raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
         if self._op not in _REORDERABLE and len(_reduce_axes(a, axis)) > 1:
+            # (the loop is resolved first, as NumPy's: a bool subtract's or a complex floor_divide's TypeError before
+            # the axes' ValueError, #3726)
+            try:
+                self._acc_loop(a.dtype, a.dtype)
+            except NotImplementedError:
+                pass  # (a loop NumPy has and the runtime lacks (float16): the axes' error)
             raise ValueError("reduction operation '%s' is not reorderable, so at most one axis may be specified" % self.__name__)
         if where is not True and self._op in ("fmax", "fmin"):
             # (a masked fmax or fmin: nanmax's or nanmin's, a NaN skipped as fmax skips it, from initial, which a mask
