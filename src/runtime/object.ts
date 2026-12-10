@@ -453,7 +453,8 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
       continue;
     }
     if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
-    else if (j >= 0) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${k}'`);
+    // (every positional-only name passed as a keyword, in the call's order, as CPython lists them)
+    else if (j >= 0) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${names.filter((x) => { const i = s.args.indexOf(x); return i >= 0 && i < s.posonly; }).join(", ")}'`);
     else raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
   }
   if (fn !== undefined) {

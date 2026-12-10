@@ -193,6 +193,18 @@ function promote(a: DType, b: DType): DType {
   return a; // int with bool
 }
 
+// The common type of several dtypes, as NumPy's PyArray_PromoteDTypeSequence: not a pairwise fold (int8, uint16
+// and float32 is float32, where (int8 + uint16) + float32 would be float64) but the dtype NumPy numbers last
+// (bool, int8, uint8, ..., uint64, float32, float64, complex64, complex128) promoted with each of the others, then
+// those results promoted together; the same in any order
+const TYPE_NUM = ["bool", "int8", "uint8", "int16", "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64", "complex64", "complex128"];
+function promoteSeq(dts: DType[]): DType {
+  const num = (d: DType) => TYPE_NUM.indexOf(d.name);
+  if (dts.length < 3 || dts.some((d) => num(d) < 0)) return dts.reduce((r, d) => promote(r, d));
+  const main = dts.reduce((m, d) => (num(d) > num(m) ? d : m));
+  return dts.map((d) => promote(main, d)).reduce((r, d) => promote(r, d));
+}
+
 // A Python scalar's dtype and value, if x is one ("weak": it adapts to arrays).
 // (big: a Python int's exact value, when it is a bigint)
 type Weak = { kind: "b" | "i" | "f" | "c"; v: number; im?: number; dt: DType | null; inexact?: boolean; big?: bigint; f32?: number };
@@ -4207,12 +4219,329 @@ function matmul(x: any, y: any): any {
   });
   return squeezeMatmul(out, a, b, ct);
 }
+// The layout NumPy's gufunc iterator gives matmul's result (C-contiguous here), its first L axes the batch ones:
+// those in the order iterAxisOrder takes them for the operands (a length-1 or broadcast axis a zero stride, saying
+// nothing; the result not yet allocated, all zeros), the core axes innermost, C-contiguous; strides positive,
+// whatever the operands' signs
+function matmulLayout(out: NDArray, a: NDArray, b: NDArray, L: number): NDArray {
+  if (L < 2 || out.size === 0) return out;
+  const bst = (x: NDArray) => {
+    const nb = Math.max(x.ndim - 2, 0);
+    return out.shape.slice(0, L).map((_, i) => {
+      const j = i - (L - nb);
+      return j >= 0 && x.shape[j] !== 1 ? x.strides[j] : 0;
+    });
+  };
+  const order = iterAxisOrder(L, [bst(a), bst(b)]); // innermost first
+  if (order.every((ax, i) => ax === L - 1 - i)) return out;
+  const all: number[] = [];
+  for (let d = out.ndim - 1; d >= L; d--) all.push(d);
+  return copyLaid(out, [...all, ...order]);
+}
+// A fresh copy of out, owning its data, its axes laid out in `order` (innermost first), strides positive
+function copyLaid(out: NDArray, order: number[]): NDArray {
+  const st = new Array(out.ndim);
+  let s = 1;
+  for (const ax of order) {
+    st[ax] = s;
+    s *= out.shape[ax];
+  }
+  const w = out.dt.cplx ? 2 : 1;
+  const r = empty(out.shape, out.dt);
+  r.strides = st;
+  const sd = out.data, rd = r.data;
+  loop2(out.shape, out.strides, out.offset, st, 0, (p, q) => {
+    rd[q * w] = sd[p * w];
+    if (w === 2) rd[q * w + 1] = sd[p * w + 1];
+  });
+  return r;
+}
+// np.copy(a, order='K') of a numeric array: its axes in the order NumPy's iterator takes them (a length-1 axis
+// saying nothing), a fresh array owning its data
+function copyK(a: NDArray): NDArray {
+  if (a.size === 0) return copy(a);
+  return copyLaid(a, iterAxisOrder(a.ndim, [a.strides.map((x, i) => (a.shape[i] === 1 ? 0 : x))]));
+}
+
+// ------------------------------------------------------------------ einsum's sums of products
+//
+// NumPy's unoptimized einsum (PyArray_EinsteinSum, numpy/_core/src/multiarray/einsum.cpp, its kernels in
+// einsum_sumprod.c.src, and the iterator it runs them on, nditer_constr.c and nditer_api.c; NumPy 2.5.1,
+// BSD-3-Clause), for float and complex dtypes, where the order of the sums is the result: the iterator's axes are
+// the output's labels then the summed ones in label order; it orders them by the operands' strides
+// (iterAxisOrder), allocates the output in that order, coalesces what it can, then either runs the hand-coded
+// unbuffered loops (no cast, one or two operands, two or three axes left) or its buffered iteration (cores and
+// chunks of at most NPY_BUFSIZE elements, npyiter_find_buffering_setup); each inner loop is a kernel chosen by the
+// strides fixed for it. The kernels as x86-64's baseline (SSE3, no FMA) builds them: a contiguous reduction sums in
+// SIMD lanes (2 of float64, 4 of float32, blocks of four vectors) and adds the lanes last; the rest in order.
+// The output starts at zeros and each kernel adds into it.
+const NPY_BUFSIZE = 8192;
+// (the iterator's axes, innermost first, for operands with these labels: the output's then the summed ones in label
+// order, sorted by the operands' strides)
+function einsumOrder(ops: NDArray[], specs: string[], outSpec: string) {
+  const dims = new Map<string, number>();
+  specs.forEach((s, o) => [...s].forEach((c, i) => {
+    const m = ops[o].shape[i];
+    if ((dims.get(c) ?? 1) === 1) dims.set(c, m);
+  }));
+  const summed = [...dims.keys()].filter((c) => !outSpec.includes(c)).sort();
+  const labels = [...outSpec, ...summed];
+  // (each operand's stride for each iterator axis: 0 where it lacks the label or has length 1 there)
+  const st = ops.map((x, o) => labels.map((c) => {
+    const i = specs[o].indexOf(c);
+    return i < 0 || x.shape[i] === 1 ? 0 : x.strides[i];
+  }));
+  const perm = labels.length > 1 ? iterAxisOrder(labels.length, st) : labels.map((_, i) => i);
+  return { dims, summed, labels, st, perm };
+}
+// (a result computed some other way laid out as NumPy's einsum allocates it: its axes in the iterator's order)
+function einsumLaid(r: NDArray, ops: NDArray[], specs: string[], outSpec: string): NDArray {
+  if (r.ndim < 2 || r.size === 0) return r;
+  const order = einsumOrder(ops, specs, outSpec).perm.filter((ax) => ax < outSpec.length);
+  return copyLaid(r, order);
+}
+function einsumSop(ops: NDArray[], specs: string[], outSpec: string, ct: DType): NDArray {
+  const nop = ops.length, cplx = ct.cplx, R = ct === D.float32 || ct === D.complex64 ? Math.fround : (x: number) => x;
+  const vstep = ct === D.float32 ? 4 : 2;
+  const { dims, summed, labels, st, perm } = einsumOrder(ops, specs, outSpec);
+  const nOut = outSpec.length, shape = labels.map((c) => dims.get(c)!);
+  const cast = ops.map((x) => x.dt !== ct);
+  // (the output, allocated in the iterator's order, a summed axis a zero stride)
+  const oSt = new Array(nOut).fill(0);
+  let size1 = 1;
+  for (const ax of perm) if (ax < nOut) {
+    oSt[ax] = size1;
+    size1 *= shape[ax];
+  }
+  const out = empty(shape.slice(0, nOut), ct);
+  if (nOut && size1 !== 0) out.strides = oSt;
+  const od = out.data;
+  // (the axes innermost first, each with every operand's stride and the output's last; then coalesced)
+  type Ax = { n: number; s: number[] };
+  let axes: Ax[] = perm.map((ax) => ({ n: shape[ax], s: [...st.map((x) => x[ax]), ax < nOut && shape[ax] !== 1 ? oSt[ax] : 0] }));
+  if (!axes.length) axes = [{ n: 1, s: new Array(nop + 1).fill(0) }];
+  const co: Ax[] = [{ n: axes[0].n, s: axes[0].s.slice() }];
+  for (let i = 1; i < axes.length; i++) {
+    const a0 = co[co.length - 1], a1 = axes[i];
+    if (a0.s.every((s0, k) => (a0.n === 1 && s0 === 0) || (a1.n === 1 && a1.s[k] === 0) || s0 * a0.n === a1.s[k])) {
+      a0.n *= a1.n;
+      a0.s = a0.s.map((s0, k) => (s0 === 0 ? a1.s[k] : s0));
+    } else co.push({ n: a1.n, s: a1.s.slice() });
+  }
+  const n = co.length, S = co.map((a) => a.n);
+  if (S.some((x) => x === 0)) return out;
+  admitWork(8 * (nop + 1) * Math.min(prod(S), NPY_BUFSIZE + S[0]), "einsum");
+  const reduce = summed.some((c) => dims.get(c)! > 1);
+  // (every index of the axes above `hi`, the lowest fastest)
+  const odo = (hi: number, f: (idx: number[]) => void) => {
+    const idx = new Array(n).fill(0);
+    for (;;) {
+      f(idx);
+      let d = hi + 1;
+      while (d < n && ++idx[d] === S[d]) idx[d++] = 0;
+      if (d >= n) return;
+    }
+  };
+  // (the calls: each its start, its count, the axes it runs over (innermost first); kst, the strides that choose
+  // the kernel)
+  let kst: number[];
+  let calls: (emit: (start: number[], count: number, nax: number) => void) => void;
+  if (!cast.some((c) => c) && nop <= 2 && (n === 2 || n === 3)) {
+    // (the hand-coded loops: the inner axis whole, the outer ones in Fortran order)
+    kst = co[0].s;
+    calls = (emit) => odo(0, (idx) => emit(idx, S[0], 1));
+  } else {
+    // (npyiter_find_buffering_setup: the outer dimension and core size, which operands are buffered)
+    const nio = nop + 1, isRed = (k: number) => k === nop && reduce;
+    const single = new Array(nio).fill(1), redOuter = new Array(nio).fill(0);
+    let cost = 1 + cast.filter((c) => c).length, outerRed = 0, size = S[0];
+    let bestDim = 0, bestCost = cost, bestSize = size, bestCore = 1;
+    for (let d = 1; d < n; d++) {
+      if (outerRed || size >= NPY_BUFSIZE) break;
+      const prev = co[d - 1], cur = co[d];
+      for (let k = 0; k < nio; k++) {
+        if (single[k] === d) {
+          if (prev.s[k] * prev.n === cur.s[k]) {
+            single[k]++;
+            continue;
+          }
+          if (!(k < nop && cast[k])) cost++;
+        }
+        if (isRed(k) && (cur.s[k] === 0 || prev.s[k] === 0)) redOuter[k] = outerRed = d;
+      }
+      const core = size;
+      size *= cur.n;
+      const bufsize = size > NPY_BUFSIZE ? NPY_BUFSIZE : size;
+      if (cost * bestSize <= bestCost * bufsize) {
+        bestCost = cost;
+        bestCore = core;
+        bestSize = size;
+        bestDim = d;
+      }
+    }
+    const usingReduce = outerRed !== 0 && bestDim === outerRed;
+    kst = co[0].s.map((s0, k) => {
+      const castOp = k < nop && cast[k];
+      const isReduceOp = usingReduce && (redOuter[k] === bestDim || (single[k] === bestDim && !castOp) || (co[outerRed].s[k] === 0 && single[k] <= bestDim));
+      const singleStride = single[k] + (isReduceOp ? 1 : 0) > bestDim;
+      if (!castOp && singleStride) return s0;
+      if (isReduceOp) return co[outerRed].s[k] === 0 ? 1 : 0;
+      return singleStride && s0 === 0 ? 0 : 1;
+    });
+    const bufSize = bestSize > NPY_BUFSIZE ? bestCore * Math.floor(NPY_BUFSIZE / bestCore) : bestSize;
+    calls = (emit) => odo(bestDim, (idx) => {
+      for (let j = 0; j < S[bestDim];) {
+        const m = Math.min(bufSize / bestCore, S[bestDim] - j);
+        const start = idx.slice();
+        start[bestDim] = j;
+        if (usingReduce && m > 1) {
+          for (let jj = 0; jj < m; jj++) {
+            const s2 = start.slice();
+            s2[bestDim] = j + jj;
+            emit(s2, bestCore, bestDim);
+          }
+        } else emit(start, m * bestCore, bestDim + 1);
+        j += m;
+      }
+    });
+  }
+  // (the kernel, as get_sum_of_products_function picks it: 0 a zero stride, 1 contiguous, 2 any other)
+  const cls = kst.map((s) => (s === 0 ? 0 : s === 1 ? 1 : 2));
+  const code = nop === 2 && !cplx ? [4, 2, 1].reduce((t, w, k) => t + (cls[k] === 0 ? 0 : cls[k] === 1 ? w : 8), 0) : -1;
+  const kind = nop === 1 && cls[0] === 1 && cls[1] === 0 ? "sum1" : code === 2 || code === 4 || code === 6 ? `b${code}` : cls[nop] === 0 ? "acc" : "each";
+  // (a call's values, gathered in its order: each operand's real parts and imaginary parts; the output's offsets)
+  let room = 0, vr: Float64Array[] = [], vi: Float64Array[] = [], oa = new Float64Array(0);
+  const castv = (v: number) => (cplx ? R(v) : castNum(ct, v));
+  const lanes = (lane: number[]) => (vstep === 2 ? lane[0] + lane[1] : R(R(lane[0] + lane[1]) + R(lane[2] + lane[3])));
+  // (sum_of_arr: blocks of four vectors summed pairwise into the lanes, then the rest a vector at a time)
+  const sumArr = (x: Float64Array, cnt: number): number => {
+    const lane = new Array(vstep).fill(0);
+    let i = 0, c = cnt;
+    for (; c >= 4 * vstep; c -= 4 * vstep, i += 4 * vstep) {
+      for (let l = 0; l < vstep; l++) {
+        const a01 = R(x[i + l] + x[i + vstep + l]), a23 = R(x[i + 2 * vstep + l] + x[i + 3 * vstep + l]);
+        lane[l] = R(R(a01 + a23) + lane[l]);
+      }
+    }
+    for (; c > 0; c -= vstep, i += vstep) for (let l = 0; l < vstep; l++) lane[l] = R((l < c ? x[i + l] : 0) + lane[l]);
+    return lanes(lane);
+  };
+  // (contig_contig_outstride0_two: each block of four vectors multiplied into the lanes last vector first)
+  const dotArr = (a: Float64Array, b: Float64Array, cnt: number): number => {
+    const lane = new Array(vstep).fill(0);
+    let i = 0, c = cnt;
+    for (; c >= 4 * vstep; c -= 4 * vstep, i += 4 * vstep) {
+      for (let l = 0; l < vstep; l++) {
+        let t = lane[l];
+        for (let q = 3; q >= 0; q--) t = R(R(a[i + q * vstep + l] * b[i + q * vstep + l]) + t);
+        lane[l] = t;
+      }
+    }
+    for (; c > 0; c -= vstep, i += vstep) for (let l = 0; l < vstep; l++) lane[l] = R((l < c ? R(a[i + l] * b[i + l]) : 0) + lane[l]);
+    return lanes(lane);
+  };
+  calls((start, count, nax) => {
+    if (count > room) {
+      room = count;
+      vr = ops.map(() => new Float64Array(room));
+      vi = cplx ? ops.map(() => new Float64Array(room)) : [];
+      oa = new Float64Array(room);
+    }
+    for (let o = 0; o <= nop; o++) {
+      let base = o < nop ? ops[o].offset : 0;
+      for (let d = 0; d < n; d++) base += start[d] * co[d].s[o];
+      const x = o < nop ? ops[o] : null, xd = x ? x.data : null, xc = x ? x.dt.cplx : false;
+      const put = (k: number, p: number) => {
+        if (o === nop) oa[k] = p;
+        else if (xc) {
+          vr[o][k] = xd![2 * p];
+          vi[o][k] = xd![2 * p + 1];
+        } else {
+          vr[o][k] = cast[o] ? castv(xd![p]) : xd![p];
+          if (cplx) vi[o][k] = 0;
+        }
+      };
+      if (nax === 1) {
+        const s0 = co[0].s[o];
+        for (let k = 0, p = base; k < count; k++, p += s0) put(k, p);
+      } else {
+        const idx = start.slice(0, nax);
+        let p = base;
+        for (let k = 0; k < count; k++) {
+          put(k, p);
+          for (let d = 0; d < nax; d++) {
+            p += co[d].s[o];
+            if (++idx[d] < S[d]) break;
+            p -= S[d] * co[d].s[o];
+            idx[d] = 0;
+          }
+        }
+      }
+    }
+    const o0 = oa[0];
+    if (!cplx) {
+      if (kind === "sum1") od[o0] = R(sumArr(vr[0], count) + od[o0]);
+      else if (kind === "b2") od[o0] = R(od[o0] + R(vr[0][0] * sumArr(vr[1], count)));
+      else if (kind === "b4") od[o0] = R(od[o0] + R(vr[1][0] * sumArr(vr[0], count)));
+      else if (kind === "b6") od[o0] = R(od[o0] + dotArr(vr[0], vr[1], count));
+      else {
+        let a = 0;
+        for (let k = 0; k < count; k++) {
+          let p = vr[0][k];
+          for (let o = 1; o < nop; o++) p = R(p * vr[o][k]);
+          if (kind === "acc") a = R(a + p);
+          else od[oa[k]] = R(p + od[oa[k]]);
+        }
+        if (kind === "acc") od[o0] = R(a + od[o0]);
+      }
+      return;
+    }
+    if (kind === "sum1") {
+      // (the complex contiguous reduction: four elements at a time, in pairs)
+      const xr = vr[0], xi = vi[0];
+      let ar = 0, ai = 0, k = 0, c = count;
+      for (; c > 4; c -= 4, k += 4) {
+        ar = R(ar + R(R(xr[k] + xr[k + 1]) + R(xr[k + 2] + xr[k + 3])));
+        ai = R(ai + R(R(xi[k] + xi[k + 1]) + R(xi[k + 2] + xi[k + 3])));
+      }
+      for (; c > 0; c--, k++) {
+        ar = R(ar + xr[k]);
+        ai = R(ai + xi[k]);
+      }
+      od[2 * o0] = R(od[2 * o0] + ar);
+      od[2 * o0 + 1] = R(od[2 * o0 + 1] + ai);
+      return;
+    }
+    let ar = 0, ai = 0;
+    for (let k = 0; k < count; k++) {
+      let re = vr[0][k], im = vi[0][k];
+      for (let o = 1; o < nop; o++) {
+        const t = R(R(re * vr[o][k]) - R(im * vi[o][k]));
+        im = R(R(re * vi[o][k]) + R(im * vr[o][k]));
+        re = t;
+      }
+      if (kind === "acc") {
+        ar = R(ar + re);
+        ai = R(ai + im);
+      } else {
+        od[2 * oa[k]] = R(re + od[2 * oa[k]]);
+        od[2 * oa[k] + 1] = R(im + od[2 * oa[k] + 1]);
+      }
+    }
+    if (kind === "acc") {
+      od[2 * o0] = R(od[2 * o0] + ar);
+      od[2 * o0 + 1] = R(od[2 * o0 + 1] + ai);
+    }
+  });
+  return out;
+}
 // matmul with a 1-D operand drops the axis it added
 function squeezeMatmul(out: NDArray, a: NDArray, b: NDArray, ct: DType): any {
   const rs = out.shape.slice();
   if (a.ndim === 1) rs.splice(rs.length - 2, 1);
   if (b.ndim === 1) rs.splice(rs.length - 1, 1);
-  const res = freshResult(reshape(out, rs));
+  // (the product's own array, not a view of the runtime's: NumPy's result owns its data)
+  const res = matmulLayout(freshResult(out.isC() ? new NDArray(out.dt, out.data, rs, cStrides(rs), out.offset) : reshape(out, rs)), a, b, out.ndim - 2);
   return res.ndim === 0 ? pyScalarOf(ct, res.data, res.offset) : res;
 }
 
@@ -6711,6 +7040,18 @@ newBuiltinModule("_numpy", (m) => {
   fn("diagonal_view", (a: any, i: any, j: any) => (isS(a) ? strView(diagView(N(a), Number(i), Number(j))) : isO(a) ? objView(diagView(NO(a), Number(i), Number(j))) : diagView(asarray(a), Number(i), Number(j))));
   fn("ravel", (a: any) => (a instanceof StrArray ? strReshape(a, [a.size]) : a instanceof ObjArray ? objReshape(a, [a.size]) : ravel(asarray(a))));
   fn("copy", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copy(asarray(a))));
+  // (einsum's sums of products, NumPy's order, for float and complex dtypes: einsumSop)
+  fn("einsum_sop", (ops: any, spec: any, dt: any) => {
+    const xs = O.toArray(ops).map((x: any) => asarray(x));
+    const [ins, outSpec] = String(spec).split("->");
+    const r = einsumSop(xs, ins.split(","), outSpec, toDtype(dt));
+    return r.ndim === 0 ? pyScalarOf(r.dt, r.data, r.offset) : r;
+  });
+  fn("einsum_laid", (r: any, ops: any, spec: any) => {
+    const [ins, outSpec] = String(spec).split("->");
+    return einsumLaid(asarray(r), O.toArray(ops).map((x: any) => asarray(x)), ins.split(","), outSpec);
+  });
+  fn("copy_k", (a: any) => (a instanceof StrArray ? strCopy(a) : a instanceof ObjArray ? objCopy(a) : copyK(asarray(a))));
   // raw bytes in and out (little-endian, or '>' dtypes byte-swapped)
   fn("frombuffer", (buffer: any, dtype: any = null, count: any = -1, offset: any = 0) => {
     const spec = typeof dtype === "string" ? dtype : null;
@@ -6890,15 +7231,16 @@ newBuiltinModule("_numpy", (m) => {
   });
   fn("result_type", (...xs: any[]) => {
     // (a Python scalar is weak, NEP 50: np.result_type(1, 'i1') is int8)
-    let r: DType | null = null;
+    const dts: DType[] = [];
     const weak: Weak[] = [];
     // (an object array or the object dtype among them: object, as NumPy's)
     if (xs.some((x) => x instanceof ObjArray || objSpec(x))) return OBJ_DT;
     for (const x of xs) {
       const dt = x instanceof DType ? x : x instanceof NDArray ? x.dt : (() => { try { return toDtype(x); } catch (e) { if (typeof x === "string" || Obj.isinstance(e, T.NotImplementedError)) throw e; // (float16, longdouble: refused, not float64; an unknown name: TypeError)
  const w = pyScalar(x); if (w && !w.dt) { weak.push(w); return null; } return w ? scalarDtype(w) : D.float64; } })();
-      if (dt !== null) r = r ? promote(r, dt) : dt;
+      if (dt !== null) dts.push(dt);
     }
+    let r: DType | null = dts.length ? promoteSeq(dts) : null;
     for (const w of weak) r = r ? weakType(r, w) : scalarDtype(w);
     return r ?? D.float64;
   });

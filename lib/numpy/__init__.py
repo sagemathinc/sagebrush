@@ -4711,32 +4711,90 @@ def digitize(x, bins, right=False):
 
 # ------------------------------------------------------------------ products
 
+def _blas_scalar(x):
+    # (NumPy's _select_matrix_shape: a 1-D array of at most one element, or a 2-D one of one row of at most one)
+    return x.ndim == 1 and x.shape[0] <= 1 or x.ndim == 2 and x.shape[0] <= 1 and x.shape[1] == 1
+
+
+def _dot2(a, b):
+    # (a 1-D or 2-D product as NumPy's dot computes it, cblas_matrixproduct: matmul's, but where one operand is a
+    # lone element (a (1,), or a (1, 1)) it scales the other. One output element is that product, each operation
+    # rounded in the dtype, a -0.0 kept; more are an axpy into zeros, and OpenBLAS's axpy does nothing for a zero
+    # scale: zeros, though the other holds inf or nan. matmul does not do this.  For float and complex only, the
+    # types BLAS is called for)
+    r = _np.matmul(a, b)
+    if r.dtype.kind not in "fc" or not r.size or not (_blas_scalar(a) or _blas_scalar(b)):
+        return r
+    s, x = (b, a) if _blas_scalar(b) else (a, b)
+    if s.size != 1:
+        return r
+    s, x = s.reshape(()).astype(r.dtype), x.astype(r.dtype).reshape(r.shape)
+    if r.size == 1:
+        if r.dtype.kind == "f":
+            return multiply(x, s)
+        xr, xi, sr, si = x.real, x.imag, s.real, s.imag
+        p = empty(r.shape, r.dtype)
+        p.real = xr * sr - xi * si
+        p.imag = xr * si + xi * sr
+        return p
+    if s == 0:
+        return zeros(r.shape, r.dtype)
+    return r
+
+
 def dot(a, b, out=None):
     a, b = asarray(a), asarray(b)
     if a.ndim == 0 or b.ndim == 0:
         r = multiply(a, b)
         return _out(r if r.ndim else r[()], out)
     if b.ndim > 2:
-        return _out(tensordot(a, b, axes=([a.ndim - 1], [b.ndim - 2])), out)
-    return _out(_np.matmul(a, b), out)
+        return _out(_tensordot(a, b, [a.ndim - 1], [b.ndim - 2], False), out)
+    if a.ndim > 2:
+        return _out(_np.matmul(a, b), out)
+    r = asarray(_dot2(a, b))
+    return _out(r if r.ndim else r[()], out)
 
 
-def matmul(a, b, out=None):
-    a, b = asarray(a), asarray(b)
+def matmul(*args, out=_NoValue, **kw):
+    # (a ufunc's call, as NumPy's: the operands positional only, counted first, out= the third positional too)
+    if len(args) not in (2, 3):
+        raise TypeError("matmul() takes from 2 to 3 positional arguments but %d %s given"
+                        % (len(args), "was" if len(args) == 1 else "were"))
+    if kw:
+        raise TypeError("matmul() got an unexpected keyword argument '%s'" % next(iter(kw)))
+    if len(args) == 3:
+        if out is not _NoValue:
+            raise TypeError("cannot specify 'out' as both a positional and keyword argument")
+        out = args[2]
+    elif out is _NoValue:
+        out = None
+    a, b = asarray(args[0]), asarray(args[1])
     # (matmul is a ufunc in NumPy: its out= takes the loop's dtype only under same_kind casting, checked before computing)
     _out_cast("matmul", result_type(a.dtype, b.dtype), out, "same_kind")
     return _out(_np.matmul(a, b), out, "matmul")
 
 
 def vdot(a, b):
-    return dot(asarray(a).ravel().conj(), asarray(b).ravel())
+    # (NumPy's vdot is a dot of the flattened operands, a BLAS dot: not dot's scaling of a lone element)
+    r = asarray(_np.matmul(asarray(a).ravel().conj(), asarray(b).ravel()))
+    return r[()]
 
 
-def inner(a, b):
+def inner(a, b, /):
     a, b = asarray(a), asarray(b)
     if a.ndim == 0 or b.ndim == 0:
         return a * b
-    return tensordot(a, b, axes=([a.ndim - 1], [b.ndim - 1]))
+    # (NumPy's inner is its dot of a with b's last axis made its second last: of 1-D and 2-D operands, dot's
+    # product; its error names that transposed shape)
+    if a.shape[-1] != b.shape[-1]:
+        bt = b.shape[:-2] + (b.shape[-1],) + b.shape[-2:-1] if b.ndim > 1 else b.shape
+        shape = lambda t: "(" + ",".join(str(n) for n in t) + ("," if len(t) == 1 else "") + ")"
+        raise ValueError("shapes %s and %s not aligned: %d (dim %d) != %d (dim %d)"
+                         % (shape(a.shape), shape(bt), a.shape[-1], a.ndim - 1, b.shape[-1], _builtins.max(b.ndim - 2, 0)))
+    if a.ndim <= 2 and b.ndim <= 2:
+        r = asarray(_dot2(a, b.T))
+        return r if r.ndim else r[()]
+    return _tensordot(a, b, [a.ndim - 1], [b.ndim - 1], False)
 
 
 def outer(a, b, out=None):
@@ -4754,16 +4812,29 @@ def tensordot(a, b, axes=2):
         axa, axb = axes
         axa = [axa] if isinstance(axa, int) else list(axa)
         axb = [axb] if isinstance(axb, int) else list(axb)
+    # (each pair of summed axes of one length, as NumPy's, its error before any is normalized)
+    if len(axa) != len(axb) or _builtins.any(a.shape[x] != b.shape[y] for x, y in zip(axa, axb)):
+        raise ValueError("shape-mismatch for sum")
+    return _tensordot(a, b, axa, axb, True)
+
+
+def _tensordot(a, b, axa, axb, blas):
+    # (blas: the 2-D product as NumPy's tensordot has it, its dot of the reshaped operands; else matmul's, the sums
+    # of NumPy's dot of more than two dimensions)
     axa = [x % a.ndim for x in axa]
     axb = [x % b.ndim for x in axb]
     fa = [i for i in range(a.ndim) if i not in axa]
     fb = [i for i in range(b.ndim) if i not in axb]
-    k = 1
+    k = m = n = 1
     for x in axa:
         k *= a.shape[x]
-    A = transpose(a, fa + axa).reshape(-1, k)
-    B = transpose(b, axb + fb).reshape(k, -1)
-    r = asarray(A @ B).reshape(tuple(a.shape[i] for i in fa) + tuple(b.shape[i] for i in fb))
+    for x in fa:
+        m *= a.shape[x]
+    for x in fb:
+        n *= b.shape[x]
+    A = transpose(a, fa + axa).reshape(m, k)
+    B = transpose(b, axb + fb).reshape(k, n)
+    r = asarray(_dot2(A, B) if blas else A @ B).reshape(tuple(a.shape[i] for i in fa) + tuple(b.shape[i] for i in fb))
     return r if r.ndim else r[()]
 
 
@@ -4808,11 +4879,9 @@ def einsum(subscripts, *operands, optimize=False):
             i = spec.index(c)
             j = spec.index(c, i + 1)
             # (a view of the diagonal, as NumPy's, for every dtype: a lone operand's result left a view of it, writes
-            # going through, read-only where it is; where letters are summed or operands multiplied, a contiguous
-            # copy of it, so the sums run in the order they did before views)
+            # going through, read-only where it is; where letters are summed or operands multiplied, the sums run
+            # over the view's strides, as NumPy's)
             op = _np.diagonal_view(op, i, j)
-            if not lone_view:
-                op = op.copy()
             spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
         ins[k], ops[k] = spec, op
     # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)
@@ -4834,10 +4903,14 @@ def einsum(subscripts, *operands, optimize=False):
     # (an operand with no elements: the result is empty, or zeros where the empty letters are summed, made at its
     # size; nothing is cast or multiplied)
     # (not for a lone operand only viewed, no letter summed: that stays a view, read-only where it is, as NumPy's)
-    viewed = len(ops) == 1 and set(out) == set(ins[0]) and ops[0].dtype == common
+    viewed = len(ops) == 1 and set(out) == set(ins[0]) and (common is None or ops[0].dtype == common)
     if numeric and not viewed and _builtins.any(op.size == 0 for op in ops):
         r = zeros(tuple(dims[c] for c in out), dtype=common)
         return r if r.ndim else r[()]
+    # (float and complex: NumPy's sums of products, in its iterator's order and its kernels' (einsum_sop); the result
+    # laid out as NumPy allocates it)
+    if numeric and not viewed and common.kind in "fc":
+        return _np.einsum_sop(ops, ",".join(ins) + "->" + out, common)
     acc = None
     for spec, op in zip(ins, ops):
         if numeric and op.dtype != common:
@@ -4852,6 +4925,12 @@ def einsum(subscripts, *operands, optimize=False):
     remaining = [c for c in letters if c in out]
     if remaining:
         r = transpose(r, [remaining.index(c) for c in out])
+    # (a result computed, not a lone operand's view: a fresh array owning its data, laid out as NumPy's einsum
+    # allocates it)
+    if not viewed and numeric:
+        r = _np.einsum_laid(r, ops, ",".join(ins) + "->" + out)
+    if not viewed and r.base is not None:
+        r = _np.copy_k(r)
     return r if r.ndim else r[()]
 
 

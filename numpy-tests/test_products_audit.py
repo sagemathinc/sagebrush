@@ -1,0 +1,162 @@
+# Products against NumPy: einsum's dtype over three or more operands (result_type of the whole sequence), dot's
+# scaling by a lone element (inner, tensordot, dot: an axpy that a zero scale skips), matmul's batched layout, the
+# positional-only operands of inner and matmul, einsum's fresh results and its order of summation
+import numpy as np
+
+
+def show(x):
+    a = np.asarray(x)
+    vals = [repr(complex(v)) if a.dtype.kind == "c" else repr(float(v)) if a.dtype.kind == "f" else repr(v)
+            for v in a.ravel().tolist()]
+    return "%s %s %s" % (a.dtype, a.shape, vals)
+
+
+def attempt(f):
+    try:
+        return show(f())
+    except Exception as e:
+        return "%s: %s" % (type(e).__name__, e)
+
+
+# ---- result_type over a sequence: the dtype NumPy numbers last, promoted with each of the others
+ts = [np.bool_, np.int8, np.uint8, np.int16, np.uint16, np.int32, np.uint32, np.int64, np.uint64,
+      np.float32, np.float64, np.complex64, np.complex128]
+for seq in [(np.int8, np.uint16, np.float32), (np.float32, np.int8, np.uint16), (np.uint16, np.float32, np.int8),
+            (np.int16, np.uint32, np.complex64), (np.int8, np.uint16, np.uint32, np.float32),
+            (np.int8, np.uint64, np.float32), (np.int8, np.uint8, np.uint16), (np.bool_, np.int8, np.uint8),
+            (np.int16, np.uint16, np.complex64), (np.int32, np.int8, np.uint8, np.uint16, np.float32),
+            (np.int8, np.uint16), (np.int8, np.uint16, np.float32, 1.0), (np.int8, np.uint16, np.float32, 1j)]:
+    print([np.dtype(t).name if not isinstance(t, (float, complex)) else t for t in seq], np.result_type(*seq))
+n = 0
+for i in ts:
+    for j in ts:
+        for k in ts:
+            n += hash(str(np.result_type(i, j, k))) % 7 if False else 0
+            if np.result_type(i, j, k) != np.result_type(k, i, j):
+                print("order matters", i, j, k)
+print("three-way table", [str(np.result_type(ts[a], ts[b], ts[c])) for a, b, c in
+                          [(1, 4, 9), (2, 3, 9), (8, 1, 9), (6, 3, 11), (4, 1, 11), (0, 8, 9), (7, 8, 10)]])
+
+# ---- einsum's dtype and value over three operands
+i8, u16, f32 = np.array([3], np.int8), np.array([1], np.uint16), np.array([0.1], np.float32)
+for ops in [(i8, u16, f32), (f32, i8, u16), (u16, f32, i8)]:
+    print(show(np.einsum('i,i,i->i', *ops)))
+print(show(np.einsum('i,i->i', i8, f32)), show(np.einsum('i,i->i', i8, u16)))
+print(show(np.einsum('i,i,i->', np.array([1, 2], np.int16), np.array([3, 4], np.uint16), np.array([0.5, 0.25], np.float32))))
+print(show(np.einsum('i,j,k->ijk', np.array([2], np.int8), np.array([3], np.uint8), np.array([1.5], np.complex64))))
+print(show(np.einsum('i,i,i->i', np.array([7], np.int8), np.array([9], np.uint16), np.array([5], np.uint32))))
+
+# ---- dot, inner and tensordot: one operand a lone element scales the other (OpenBLAS's axpy; a zero scale leaves
+# zeros); one output element is the product itself; matmul is not this
+a, b = [[np.inf], [np.inf]], [[0.]]
+print(show(np.inner(a, b)), show(np.tensordot(a, b, 1)), show(np.dot(a, b)), show(np.matmul(a, b)))
+cases = [
+    ([[np.inf], [np.nan]], [[0.]]), ([[1.], [np.inf], [-0.]], [[-0.]]), ([[0.]], [[np.inf, -np.inf, 2.]]),
+    ([[np.inf], [3.]], [0.]), ([0.], [[np.nan, 1., -np.inf]]), ([[2.]], [[-0.]]), ([-0.], [[3.]]), ([[-0.]], [[0.]]),
+    ([[np.inf]], [[0.]]), ([[1.], [-1.]], [[-0.]]), ([[-1.], [2.]], [[3.]]), ([[0.], [-0.]], [[-2.]]),
+    ([[np.nan], [1.]], [[np.inf]]), ([[np.inf, 0.], [1., 2.]], [[0.], [1.]]), ([np.inf, 0.], [0., 1.]),
+]
+for x, y in cases:
+    for dt in (np.float64, np.float32, np.complex128):
+        X, Y = np.array(x, dt), np.array(y, dt)
+        print(dt.__name__, x, y, attempt(lambda: np.dot(X, Y)), attempt(lambda: np.tensordot(X, Y, 1)),
+              attempt(lambda: np.inner(X, Y.T)), attempt(lambda: np.matmul(X, Y)))
+# (complex scales: a zero scale skips; a product of one element; complex64's each step rounded in float32)
+for x, y in [([[0j]], [[np.inf + 0j, 1 + 2j]]), ([[np.nan + 1j], [2 + 0j]], [[0j]]), ([[2 + 2j]], [[-0. + 0j]]),
+             ([[1.2 - 0.7j]], [[-1.3 + 0.4j]]), ([[-0.03 + 1.47j]], [-0.97 - 0.19j])]:
+    for dt in (np.complex128, np.complex64):
+        X, Y = np.array(x, dt), np.array(y, dt)
+        print(dt.__name__, attempt(lambda: np.dot(X, Y)), attempt(lambda: np.tensordot(X, Y, 1)), attempt(lambda: np.inner(X, Y.T)))
+# (more than two dimensions: NumPy's dot sums, not the scaling; tensordot reshapes to two)
+big = np.full((2, 1, 1), np.inf)
+print(show(np.dot(big, [[0.]])), show(np.inner(big, [[0.]])), show(np.tensordot(big, [[0.]], 1)))
+print(show(np.tensordot(np.full((2, 1, 1), np.inf), np.zeros((1, 1, 3)), 1)))
+print(show(np.dot(np.full((2, 1), np.inf), np.zeros((1, 1)), out=np.empty((2, 1)))))
+# (mixed dtypes: the product's dtype first)
+print(show(np.dot(np.array([[np.inf], [1.0]]), np.array([[0]]))), show(np.dot(np.array([[0]], np.int8), np.array([[np.inf, 1.0]], np.float32))))
+print(show(np.inner(np.array([[-0.0], [3]]), np.array([[2]]))), show(np.dot(np.array([[5], [6]]), np.array([[0]]))))
+# (empty contractions and an empty lone element)
+print(show(np.dot(np.ones((1, 0)), np.ones((0, 1)))), show(np.inner(np.ones((1, 0)), np.ones((1, 0)))))
+print(show(np.tensordot(np.ones((1, 0)), np.ones((0, 3)), 1)), show(np.tensordot(np.ones((2, 0)), np.ones((0, 1)), 1)))
+# (vdot is a dot of the flattened operands, not the scaling)
+print(show(np.vdot([-0.0], [2.0])), show(np.vdot([[np.inf]], [[0.0]])), show(np.vdot([1, 2], [3, 4])), show(np.vdot([[1j]], [[2]])))
+# (errors, NumPy's words)
+for f in (lambda: np.inner([1, 2], [1, 2, 3]), lambda: np.inner([[1, 2]], [[1, 2, 3]]), lambda: np.inner([[1, 2]], [1, 2, 3]),
+          lambda: np.inner(np.ones((2, 2, 2)), [1, 2, 3]), lambda: np.inner(np.ones((2, 2)), np.ones((4, 3, 3))),
+          lambda: np.tensordot(np.ones((2, 3)), np.ones((4, 2)), 1), lambda: np.tensordot(np.ones((2, 3)), np.ones((3, 2)), ([0], [0])),
+          lambda: np.tensordot(np.ones((2, 3)), np.ones((2, 3)), ([0, 1], [1, 0]))):
+    print(attempt(f))
+
+# ---- batched matmul: the result laid out in the operands' order of their batch axes, the core axes innermost
+x = np.arange(4).reshape(2, 2, 1, 1).swapaxes(0, 1)
+print((x @ x).strides, (x @ x).tolist())
+b5 = np.arange(24.).reshape(2, 3, 4, 1, 1)
+for p, q in [(b5.transpose(2, 0, 1, 3, 4), b5.transpose(2, 0, 1, 3, 4)), (b5.transpose(2, 0, 1, 3, 4), np.ones((1, 1))),
+             (b5[::-1], b5[::-1]), (b5[:, ::-1], b5), (b5.transpose(2, 1, 0, 3, 4)[::-1], np.ones((4, 1, 2, 1, 1))),
+             (np.ones((3, 1, 2, 2)).transpose(1, 0, 2, 3), np.ones((3, 4, 2, 2)).transpose(1, 0, 2, 3)),
+             (np.ones((2, 3, 2, 2)).transpose(1, 0, 2, 3), np.ones((2, 2, 3))),
+             (np.ones((2, 3, 2)), np.ones((2, 3, 2, 2)).transpose(1, 0, 2, 3)),
+             (np.ones((2, 3, 2, 4)).transpose(1, 0, 2, 3), np.ones(4)), (np.ones(2), np.ones((2, 3, 2, 4)).transpose(1, 0, 2, 3)),
+             (np.ones((2, 3, 1, 2)).transpose(1, 0, 2, 3)[:, :, :, ::-1], np.ones((2, 2)))]:
+    r = p @ q
+    print(r.shape, r.strides, r.flags.c_contiguous, r.flags.owndata, r.base is None)
+for dt in (np.int64, np.float32, np.complex128, np.complex64, np.bool_, np.int8):
+    m = (np.arange(24).reshape(2, 3, 2, 2) % 3).astype(dt)
+    if dt in (np.complex128, np.complex64):
+        m = (m + 1j * m[::-1]).astype(dt)
+    m = m.transpose(1, 0, 2, 3)
+    r = m @ m
+    print(dt.__name__, r.dtype, r.strides, show(r), np.matmul(m, m[0, 0]).strides, np.matmul(m, m[0, 0, 0]).strides)
+
+# ---- positional-only operands
+for f in (lambda: np.inner(a=[2], b=[3]), lambda: np.inner([2], b=[3]), lambda: np.inner([2]),
+          lambda: np.matmul(a=[2], b=[3]), lambda: np.matmul([2], b=[3]), lambda: np.matmul([2]),
+          lambda: np.matmul(x1=[2], x2=[3]), lambda: np.matmul([2], [3], None, out=None), lambda: np.matmul([2], [3], foo=1),
+          lambda: np.inner([2], [3]), lambda: np.matmul([2], [3]), lambda: np.matmul([1., 2.], [3., 4.], np.empty(())),
+          lambda: np.matmul([[1., 2.]], [[3.], [4.]], out=np.empty((1, 1)))):
+    print(attempt(f))
+
+# ---- einsum: a computed result owns its data; a lone operand only viewed stays a view
+A = np.arange(6.).reshape(2, 3)
+B = np.arange(6.).reshape(3, 2)
+C = np.arange(24.).reshape(2, 3, 4)
+for s, ops in [("ij->j", ([[2]],)), ("ij->j", (A,)), ("ij,ij->ji", (A, A)), ("ij,jk->ki", (A, B)), ("ij->ji", (A,)),
+               ("ijk->kji", (C,)), ("ijk,ijk->kj", (C, C)), ("ij,j->ji", (A, np.ones(3))), ("i,j->ji", (np.ones(2), np.ones(3))),
+               ("ii->i", (np.eye(3),)), ("ij->ij", (A,)), ("ij,ij->ij", (A.T, A.T)), ("ijk->ki", (C,)), ("ij", ([[2]],)),
+               ("ji", (A,)), ("ij->ij", (np.int8([[1]]),)), ("ij->i", (np.int8([[1, 2]]),)), ("ij,jk", (A.T[::-1], A))]:
+    r = np.einsum(s, *ops)
+    print(s, r.strides, r.flags.owndata, r.base is None, r.flags.writeable, show(r))
+
+# ---- einsum's order of summation, NumPy's unoptimized one: its iterator's axes and chunks, its kernels' SIMD lanes
+M = np.array([[1e16, 1, -1e16, 1]])
+print(show(np.einsum('ij,jk->ik', M, np.ones((4, 1)))), show(np.einsum('i,i->', M[0], np.ones(4))), show(np.einsum('ij->i', M)))
+z = np.zeros((2, 2, 3))
+z[0, 0] = [1e20, -1e20, 1]
+z[1, 1] = 1
+print(show(np.einsum('iij->i', z)), show(np.einsum('iij,j->', z, np.ones(3))), show(np.einsum('iij->', z)))
+rng = np.random.default_rng(8081)
+for n in (3, 4, 7, 8, 9, 16, 17, 33, 100, 8191, 8192, 8193, 20000):
+    v = rng.choice([1e16, -1e16, 1.0, -1.0, 3.0, 0.5], size=n)
+    w = rng.choice([1.0, -1.0, 2.0], size=n)
+    for dt in (np.float64, np.float32):
+        V, Wt = v.astype(dt), w.astype(dt)
+        print(n, dt.__name__, show(np.einsum('i->', V)), show(np.einsum('i,i->', V, Wt)), show(np.einsum('i,i,i->', V, Wt, Wt)),
+              show(np.einsum('i,->', V, dt(3))), show(np.einsum(',i->', dt(3), V)), show(np.einsum('i,i->', V[::-1], Wt)),
+              show(np.einsum('i,i->', V, Wt.astype(np.int8))))
+    cv = (v + 1j * w[::-1]).astype(np.complex128)
+    print(n, show(np.einsum('i->', cv)), show(np.einsum('i,i->', cv, cv)), show(np.einsum('i,i->', cv.astype(np.complex64), w.astype(np.float32))))
+for shape, spec in [((5, 9), 'ij->i'), ((5, 9), 'ij->j'), ((9, 5), 'ij->'), ((3, 4, 5), 'ijk->ik'), ((3, 4, 5), 'ijk->'),
+                    ((4, 4), 'ii->'), ((6, 7), 'ji->j')]:
+    X = rng.choice([1e16, -1e16, 1.0, -1.0, 3.0], size=shape)
+    print(spec, show(np.einsum(spec, X)), show(np.einsum(spec, X.astype(np.float32))), show(np.einsum(spec, X.T.copy().T)))
+for sa, sb, spec in [((3, 9), (9, 4), 'ij,jk->ik'), ((3, 9), (4, 9), 'ij,kj->ik'), ((9, 3), (9, 4), 'ji,jk->ik'),
+                     ((2, 3, 9), (9, 3), 'bij,jk->bik'), ((5, 17), (17,), 'ij,j->i'), ((17, 5), (17,), 'ji,j->i'),
+                     ((3, 8), (3, 8), 'ij,ij->'), ((3, 8), (3, 8), 'ij,ij->j'), ((4, 3), (3, 5), 'ij,jk->ki')]:
+    X = rng.choice([1e16, -1e16, 1.0, -1.0, 3.0, 0.25], size=sa)
+    Y = rng.choice([1.0, -1.0, 2.0, 1e-3], size=sb)
+    print(spec, show(np.einsum(spec, X, Y)), show(np.einsum(spec, X.astype(np.float32), Y.astype(np.float32))),
+          show(np.einsum(spec, X, Y.astype(np.int32))), show(np.einsum(spec, X.astype(np.complex128), Y)))
+# (three operands and more; transposed and strided views)
+X = rng.choice([1e16, -1e16, 1.0, -1.0, 3.0], size=(6, 10))
+print(show(np.einsum('ij,ij,ij->i', X, X[::-1], np.ones((6, 10)))), show(np.einsum('ij,j,i->', X, np.ones(10), np.ones(6))),
+      show(np.einsum('ij,ij,ij,ij->j', X, X, X[:, ::-1], np.ones((6, 10)))), show(np.einsum('ij->i', X[:, ::2])), show(np.einsum('ji->i', X.T)))
