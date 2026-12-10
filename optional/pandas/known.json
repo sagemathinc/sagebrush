@@ -92,6 +92,16 @@
       "reason": "pandas computes the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far (a numpy follow-up in this lane), so the value is refused rather than rounded"
     },
     {
+      "case": "value.set-int64-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas stores the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the whole assignment is refused before any value is written (the column is left as it was)"
+    },
+    {
+      "case": "value.set-frame-int64-beyond-2-53",
+      "message": "int64 values beyond 2**53 are not supported yet",
+      "reason": "pandas stores the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far, so the whole assignment is refused before any value is written (the column is left as it was)"
+    },
+    {
       "case": "value.sum-beyond-2-53",
       "message": "int64 values beyond 2**53 are not supported yet",
       "reason": "pandas computes the exact int64; Sagebrush's numpy holds int64 exactly only up to 2**53 so far (a numpy follow-up in this lane), so the value is refused rather than rounded"

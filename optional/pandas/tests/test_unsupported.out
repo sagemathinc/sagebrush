@@ -80,6 +80,10 @@
 !! NotImplementedError: pandas: an integer outside int64 (9223372036854775808) is not in Sagebrush's pandas 0.x subset
 == value.int64-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
+== value.set-int64-beyond-2-53
+!! NotImplementedError: int64 values beyond 2**53 are not supported yet
+== value.set-frame-int64-beyond-2-53
+!! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == value.sum-beyond-2-53
 !! NotImplementedError: int64 values beyond 2**53 are not supported yet
 == frame.ragged-rows

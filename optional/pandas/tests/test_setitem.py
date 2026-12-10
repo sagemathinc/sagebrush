@@ -106,3 +106,49 @@ def _apply_after_refused_write():
 
 
 case("partial.apply-refused-write-axis1", _apply_after_refused_write)
+
+# Review follow-ups (#8518): a Series value of any dtype sets as before; a scalar key keeps its own error; a 2-D array
+# names its column as numpy prints it; .loc aligns a Series value; a refused list names the column's own dtype; an
+# Index or a non-numpy Series is named as pandas names it
+def after(obj, setter):
+    try:
+        setter(obj)
+    except Exception as e:
+        print("!! %s: %s" % (type(e).__name__, e))
+    return obj
+
+
+def iloc_set(key, value):
+    def f(o):
+        o.iloc[key] = value
+    return f
+
+
+def loc_set(key, value):
+    def f(o):
+        o.loc[key] = value
+    return f
+
+
+case("review.series-object", lambda: after(pd.Series(["old", 2], dtype=object), iloc_set(slice(None), pd.Series(["new", 3], dtype=object))))
+case("review.series-datetime", lambda: after(pd.Series(pd.to_datetime(["2020-01-01"])), iloc_set(slice(None), pd.Series(pd.to_datetime(["2021-01-01"])))))
+case("review.series-str-missing", lambda: after(pd.Series(["a", "b"]), iloc_set(slice(None), pd.Series(["x", None]))))
+case("review.series-category", lambda: after(pd.Series(["a", "b"]), iloc_set(slice(None), pd.Series(["a", "b"], dtype="category"))))
+case("review.frame-cell-list", lambda: after(pd.DataFrame([[1, 2], [3, 4]]), iloc_set((0, 0), [1.5])))
+case("review.series-cell-list", lambda: after(pd.Series([1, 2]), iloc_set(0, [1.5])))
+case("review.block-ndarray", lambda: after(pd.DataFrame([[1, 2], [3, 4]]), iloc_set((slice(None), slice(None)), np.array([[99, 98], [97, 1.5]]))))
+case("review.block-tuple", lambda: after(pd.DataFrame([[1, 2], [3, 4]]), iloc_set((slice(None), slice(None)), ((99, 98), (97, 1.5)))))
+case("review.series-loc-refused", lambda: after(pd.Series([1, 2]), loc_set(slice(None), pd.Series([99.0, 1.5], index=[1, 0]))))
+case("review.series-loc-aligned", lambda: after(pd.Series([1, 2]), loc_set(slice(None), pd.Series([99, 98], index=[1, 0]))))
+case("review.series-loc-aligned-longer", lambda: after(pd.Series([1, 2], index=["a", "b"]), loc_set(["b"], pd.Series([7, 8], index=["b", "a"]))))
+case("review.series-iloc-positional", lambda: after(pd.Series([1, 2]), iloc_set(slice(None), pd.Series([99, 98], index=[1, 0]))))
+case("review.frame-loc-refused", lambda: after(pd.DataFrame([[1, 2], [3, 4]]), loc_set((slice(None), 0), pd.Series([1.5, 2.0]))))
+case("review.frame-loc-aligned", lambda: after(pd.DataFrame([[1, 2], [3, 4]]), loc_set((slice(None), 0), pd.Series([99, 98], index=[1, 0]))))
+case("review.missing-and-str", lambda: series_after(slice(None), [np.nan, "x"], (1, 2)))
+case("review.frame-index", lambda: after(pd.DataFrame({"a": [1, 2]}), iloc_set((slice(None), 0), pd.Index([99, "x"]))))
+case("review.series-str-values", lambda: after(pd.Series([1, 2]), iloc_set(slice(None), pd.Series(["x", "y"]))))
+case("review.series-str-missing-values", lambda: after(pd.Series([1, 2]), iloc_set(slice(None), pd.Series(["x", None]))))
+case("review.series-object-values", lambda: after(pd.Series([1, 2]), iloc_set(slice(None), pd.Series(["x", 1], dtype=object))))
+case("review.series-datetime-values", lambda: after(pd.Series([1, 2]), iloc_set(slice(None), pd.Series(pd.to_datetime(["2021-01-01", None])))))
+case("review.series-category-values", lambda: after(pd.Series([1, 2]), iloc_set(slice(None), pd.Series(["a", "b"], dtype="category"))))
+case("review.frame-str-series", lambda: after(pd.DataFrame([[1, 2], [3, 4]]), iloc_set((slice(None), 0), pd.Series(["x", "y"]))))

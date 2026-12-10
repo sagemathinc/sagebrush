@@ -793,7 +793,7 @@ class Series(object):
             self._pd_set_labels(key, value)
             return
         positions, scalar = self._pd_getitem_positions(key)
-        self._pd_set_positions(positions, value)
+        self._pd_set_positions(positions, value, scalar)
 
     def _pd_set_labels(self, key, value):
         try:
@@ -801,7 +801,7 @@ class Series(object):
         except KeyError:
             self._pd_enlarge(key, value)
             return
-        self._pd_set_positions(positions, value)
+        self._pd_set_positions(positions, value, scalar)
 
     def _pd_enlarge(self, label, value):
         from . import _pd_category as CT
@@ -819,10 +819,17 @@ class Series(object):
         self._pd_col = col
         self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
 
-    def _pd_set_positions(self, positions, value):
+    def _pd_set_positions(self, positions, value, scalar=False, align=False):
+        """Set value at positions; align: through .loc, where a Series value
+        is aligned on its labels."""
+        if align and isinstance(value, Series):
+            aligned = _aligned(value, self._pd_index, positions)
+            if aligned is not None:
+                value = aligned
         values = _broadcast(value, len(positions))
-        shown = value.to_numpy() if isinstance(value, Series) else value if isinstance(value, (list, tuple, range, np.ndarray)) else None
-        self._pd_col = set_values(self._pd_col, positions, values, shown)
+        shown = (lambda: _values_shown(value)) if isinstance(value, Series) \
+            else value if isinstance(value, (list, tuple, range, np.ndarray)) else None
+        self._pd_col = set_values(self._pd_col, positions, values, shown, scalar)
 
     @property
     def loc(self):
@@ -1500,6 +1507,40 @@ def _broadcast(value, n):
     return vals
 
 
+def _aligned(value, index, positions):
+    """A Series value set through .loc at positions of index, its values in
+    the order of those labels, as pandas aligns it; None (set by position,
+    as before) unless its labels are unique and hold every target label."""
+    at = {}
+    for i, label in enumerate(value._pd_index.tolist()):
+        if label in at:
+            return None
+        at[label] = i
+    labels = index.tolist()
+    try:
+        return value._pd_take([at[labels[p]] for p in positions])
+    except (KeyError, TypeError):
+        return None
+
+
+def _values_shown(s):
+    """A Series value as pandas' error for a refused setting names it: its
+    values as pandas holds them, a numpy array or pandas' array of the
+    dtype."""
+    from . import _pd_category as CT
+    col = s._pd_col
+    if isinstance(col, CT.CatColumn):
+        return CT.Categorical._pd_from_column(col)
+    d = col.dtype
+    if d is STR:
+        return "<StringArray>\n[%s]\nLength: %d, dtype: str" % (", ".join("nan" if is_missing(v) else repr(v) for v in col.tolist()), len(s))
+    if d is DT:
+        return "<DatetimeArray>\n[%s]\nLength: %d, dtype: datetime64[us]" % (", ".join(repr(str(v)) for v in col.tolist()), len(s))
+    if d == "object":
+        return "[%s]" % " ".join(repr(v) for v in col.tolist())
+    return s.to_numpy()
+
+
 def _head_positions(n, k):
     k = int(k)
     return list(range(min(k, n))) if k >= 0 else list(range(max(n + k, 0)))
@@ -1540,7 +1581,7 @@ class _SeriesILoc(object):
     def __setitem__(self, key, value):
         s = self._pd_obj
         positions, scalar = X.iloc_positions(key, len(s))
-        s._pd_set_positions(positions, value)
+        s._pd_set_positions(positions, value, scalar)
 
 
 class _SeriesLoc(object):
@@ -1559,7 +1600,7 @@ class _SeriesLoc(object):
             s._pd_set_labels(key, value)
             return
         positions, scalar = X.loc_positions(s._pd_index, key)
-        s._pd_set_positions(positions, value)
+        s._pd_set_positions(positions, value, scalar, align=True)
 
 
 def diff_column(col, periods):

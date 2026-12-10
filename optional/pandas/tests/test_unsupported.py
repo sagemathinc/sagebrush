@@ -63,6 +63,27 @@ case("dtype.string", lambda: pd.Series(["a"], dtype="string"))
 case("dtype.Int64", lambda: pd.Series([1], dtype="Int64"))
 case("value.int-beyond-int64", lambda: pd.Series([2 ** 63]))
 case("value.int64-beyond-2-53", lambda: pd.Series([2 ** 53 + 1]))
+
+
+def _set_series_beyond_2_53():
+    # (refused before any write: the Series is as it was, which the assert checks)
+    t = pd.Series([1, 2])
+    try:
+        t.iloc[:] = [99, 2 ** 53 + 1]
+    finally:
+        assert t.tolist() == [1, 2], t.tolist()
+
+
+def _set_frame_beyond_2_53():
+    t = pd.DataFrame({"a": [1, 2]})
+    try:
+        t.iloc[:, 0] = [99, 2 ** 53 + 1]
+    finally:
+        assert t["a"].tolist() == [1, 2], t["a"].tolist()
+
+
+case("value.set-int64-beyond-2-53", _set_series_beyond_2_53)
+case("value.set-frame-int64-beyond-2-53", _set_frame_beyond_2_53)
 case("value.sum-beyond-2-53", lambda: pd.Series([2 ** 52, 2 ** 52, 1]).sum())
 case("frame.ragged-rows", lambda: pd.DataFrame([[1, 2], [3]]))
 

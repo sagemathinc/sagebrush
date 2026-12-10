@@ -15,7 +15,7 @@ from ._pd_column import Column, column_from, set_values
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
-    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32
+    with_na_value, export_as, is_int_target, take_positions, numeric_target, holds_as, NO_COPY, interleaved, common_dtype, numeric_na_value, na_kept, filled_cast, set_na, numeric_kind, numpy_into_float32, _aligned, _values_shown
 from ._pd_datetime import DT, Timestamp, to_us
 from .errors import _INPLACE, inplace_given
 from . import _pd_indexing as X
@@ -40,7 +40,7 @@ def _is_scalar(v):
 
 def _shown(value, vals):
     # (a list-like value as pandas' TypeError names it: as given, an iterator by the list it gave)
-    return value if isinstance(value, (list, tuple, range, np.ndarray, Series)) else vals
+    return value if isinstance(value, (list, tuple, range, np.ndarray, Series, Index)) else vals
 
 
 def _union(indexes):
@@ -1391,9 +1391,11 @@ class DataFrame(object):
         else:
             self._pd_cols[p] = col
 
-    def _pd_set(self, rows, cols, value):
+    def _pd_set(self, rows, cols, value, cell=False, align=False):
         """Set the cells rows x cols: value a scalar, a list per row (one
-        column), a row (one row), or a list of rows."""
+        column), a row (one row), or a list of rows. cell: both keys were
+        scalars; align: through .loc, where a Series value for one column is
+        aligned on its labels."""
         nr, nc = len(rows), len(cols)
         if isinstance(value, DataFrame):
             raise _unsupported("setting cells from a DataFrame")
@@ -1401,11 +1403,18 @@ class DataFrame(object):
             for j in cols:
                 self._pd_cols[j] = set_values(self._pd_cols[j], rows, [value] * nr)
             return
+        shown = None
+        if align and nc == 1 and isinstance(value, Series):
+            aligned = _aligned(value, self._pd_index, rows)
+            if aligned is not None:
+                value = aligned
+            shown = lambda: _values_shown(value)
         vals = value.tolist() if isinstance(value, (Series, np.ndarray)) else list(value)
         if nc == 1:
             if len(vals) != nr:
                 raise ValueError("Must have equal len keys and value when setting with an iterable")
-            self._pd_cols[cols[0]] = set_values(self._pd_cols[cols[0]], rows, vals, _shown(value, vals))
+            shown = None if cell else shown or _shown(value, vals)
+            self._pd_cols[cols[0]] = set_values(self._pd_cols[cols[0]], rows, vals, shown)
             return
         if nr == 1 and len(vals) == nc and not any(isinstance(v, (list, tuple)) for v in vals):
             for j, v in zip(cols, vals):
@@ -1414,7 +1423,9 @@ class DataFrame(object):
         if len(vals) == nr and all(isinstance(v, (list, tuple)) and len(v) == nc for v in vals):
             for k, j in enumerate(cols):
                 col_vals = [r[k] for r in vals]
-                self._pd_cols[j] = set_values(self._pd_cols[j], rows, col_vals, col_vals)
+                # (an array, or a tuple of rows, is named by its column as numpy prints it; a list of rows by a list)
+                shown = (lambda k=k: np.asarray(value)[:, k]) if isinstance(value, (np.ndarray, tuple)) else col_vals
+                self._pd_cols[j] = set_values(self._pd_cols[j], rows, col_vals, shown)
             return
         raise ValueError("Must have equal len keys and value when setting with an iterable")
 
@@ -1496,7 +1507,7 @@ class _FrameILoc(object):
         rk, ck = _split(key)
         rows, rs = X.iloc_positions(rk, len(f))
         cols, cs = X.iloc_positions(ck, len(f._pd_cols), axis=1)
-        f._pd_set(rows, cols, value)
+        f._pd_set(rows, cols, value, rs and cs)
 
 
 class _FrameLoc(object):
@@ -1528,4 +1539,4 @@ class _FrameLoc(object):
             raise _unsupported("DataFrame.loc[new_label, columns] = value")
         rows, rs = X.loc_positions(f._pd_index, rk)
         cols, cs = X.loc_positions(f._pd_columns, ck)
-        f._pd_set(rows, cols, value)
+        f._pd_set(rows, cols, value, rs and cs, align=True)

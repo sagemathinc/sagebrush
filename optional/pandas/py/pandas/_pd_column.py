@@ -156,25 +156,38 @@ def _holdable(dtype, v, in_list=False):
 _I64 = (-(2 ** 63), 2 ** 63 - 1)
 
 
-def set_values(col, positions, values, shown=None):
+def set_values(col, positions, values, shown=None, cell=False):
     """Set values (a list, one per position) at positions in col, in place,
     with pandas 3.1's rules; returns the column, a new float64 one when a
     missing value goes into int64. Every value is checked before any is
     written, so a refused one leaves col as it was. shown: the list-like
-    value as given (values from a list, not a scalar repeated), which
-    pandas' TypeError names whole."""
-    d = col.dtype
+    value as given (values from a list, not a scalar repeated), or a
+    function giving it, which pandas' TypeError names whole. cell: the one
+    position is a scalar key's, where an int past int64 keeps the scalar
+    ValueError."""
+    d = orig = col.dtype
     if d == "int64" and any(is_missing(v) for v in values):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
     try:
-        held = [_holdable(d, v, shown is not None) for v in values]
+        held = [_holdable(d, v, shown is not None and not cell) for v in values]
     except TypeError:
         if shown is None:
             raise
-        if d is STR:
+        if callable(shown):
+            try:
+                shown = shown()
+            except Exception:
+                shown = values
+        # (the column's own dtype: a refused list holding a missing value names int64, not the float64 it would have
+        # become)
+        if orig is STR:
             raise TypeError("Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).") from None
-        raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, "datetime64[us]" if d is DT else d)) from None
+        raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, "datetime64[us]" if orig is DT else orig)) from None
+    if held and not col.is_list:
+        # (the values as the column's array holds them, made before any write: one Sagebrush's numpy refuses, an int64
+        # past 2**53, then refuses the whole write rather than the rest of it)
+        np.array(held, dtype=col._pd_values.dtype)
     if len(positions) and len(held):
         # (an empty selection leaves the column as it was and is not counted)
         col._pd_writes += 1
