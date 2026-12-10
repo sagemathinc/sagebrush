@@ -347,6 +347,8 @@ True
 [('str_', "np.str_('python')"), ('str_', "np.str_('python')"), ('str_', "np.str_('python')"), ('str_', "np.str_('python')")]
 == str-dtype-np-str-storage-copy
 (('str_', "np.str_('python')"), ('str_', "np.str_('python')"))
+== str-dtype-no-arg-subclass-pickle
+[('str', "'python'"), ('str', "'python'")]
 == str-dtype-np-str-bad-storage
 !! ValueError: Storage must be 'python' or 'pyarrow'. Got disk instead.
 == str-dtype-no-args

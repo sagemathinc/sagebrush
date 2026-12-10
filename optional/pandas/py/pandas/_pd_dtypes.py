@@ -63,11 +63,20 @@ class StringDtype(object):
         return self
 
     def __getnewargs__(self):
-        return (self._storage, float("nan"))
+        return (self.storage, float("nan"))
+
+    def __getstate__(self):
+        # (object's, the slot and any attributes; defined, so that copyreg pickles the class with __slots__ by protocols 0
+        # and 1 too, which make the instance without __new__, as before the slot)
+        return object.__getstate__(self)
 
     @property
     def storage(self):
-        return self._storage
+        # ('python' for an instance without the slot: one a protocol 0 or 1 pickle written before it existed loads)
+        try:
+            return self._storage
+        except AttributeError:
+            return "python"
 
     @property
     def na_value(self):
@@ -93,9 +102,7 @@ class StringDtype(object):
         # or a subclass's with its attributes, as any object: a new one of its class)
         if self is STR:
             return (_string_dtype, ())
-        # (protocols 0 and 1 as 2: through __new__, with the storage; copyreg's for them would make the instance
-        # without it, and refuses a class with __slots__ and no __getstate__)
-        return object.__reduce_ex__(self, max(protocol, 2))
+        return object.__reduce_ex__(self, protocol)
 
 
 STR = StringDtype(na_value=float("nan"))

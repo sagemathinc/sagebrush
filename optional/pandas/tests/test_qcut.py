@@ -201,6 +201,15 @@ case("str-dtype-storage-default", lambda: (storage(pd.StringDtype(None, np.nan))
                                            storage(pd.Series(["x"]).dtype)))
 case("str-dtype-np-str-storage-pickle", lambda: [storage(pickle.loads(pickle.dumps(np_str, p))) for p in (0, 1, 2, 5)])
 case("str-dtype-np-str-storage-copy", lambda: (storage(copy.copy(np_str)), storage(copy.deepcopy(np_str))))
+
+
+# (a subclass whose __new__ takes no arguments, by protocols 0 and 1: made without calling it, as before #4855)
+class NoArgStringDtype(pd.StringDtype):
+    def __new__(cls):
+        return super().__new__(cls)
+
+
+case("str-dtype-no-arg-subclass-pickle", lambda: [storage(pickle.loads(pickle.dumps(NoArgStringDtype(), p))) for p in (0, 1)])
 case("str-dtype-np-str-bad-storage", lambda: pd.StringDtype(np.str_("disk"), np.nan))
 # (the dtype's class called with no arguments, and a subclass of it with an ABC mixin: usable as a Series' dtype)
 case("str-dtype-no-args", lambda: (lambda T: (pd.Series(["x"], dtype=T()).tolist(),
