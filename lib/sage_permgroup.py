@@ -16,7 +16,7 @@ from _sagebrush_lib._engine import call as _call
 
 __all__ = ["PermutationGroup", "PermutationGroupElement", "SymmetricGroup", "AlternatingGroup",
            "CyclicPermutationGroup", "DihedralGroup", "MathieuGroup", "PSL", "PGL", "AGL1",
-           "KleinFourGroup", "TransitiveGroup", "TransitiveGroups"]
+           "KleinFourGroup", "TransitiveGroup", "TransitiveGroups", "SymmetricGroupRepresentation"]
 
 
 def _Int(x):
@@ -182,6 +182,15 @@ class PermutationGroupElement:
 
     def __init__(self, g, parent=None, check=True):
         n = parent.degree() if parent is not None else None
+        if isinstance(g, int) and not isinstance(g, bool) and parent is not None:
+            # (G(1) is the identity, as Sage's; any other integer is Sage's error)
+            if g != 1:
+                raise ValueError("invalid data to initialize a permutation")
+            g = []
+        elif parent is not None and isinstance(g, list) and len(g) > n and g and \
+                all(isinstance(v, int) and not isinstance(v, bool) for v in g):
+            # (a one-line permutation longer than the group's degree: Sage's AssertionError, never cut to fit)
+            raise AssertionError()
         im = _images(g, n, disjoint=parent is None)
         if parent is not None and len(im) > n:
             if any(im[i] != i for i in range(n, len(im))):
@@ -353,18 +362,23 @@ class PermutationGroupElement:
         cs = self.cycle_tuples()
         return "".join("(" + ",".join(str(v) for v in c) + ")" for c in cs) or "()"
 
-    def cycle_type(self, singletons=True):
-        """The partition given by the cycle lengths.
+    def cycle_type(self, singletons=True, as_list=False):
+        """The partition given by the cycle lengths (a list with as_list=True).
 
         EXAMPLES::
 
-            sage: SymmetricGroup(6)('(1,2,3)(4,5)').cycle_type()
-            [3, 2, 1]
+            sage: c = SymmetricGroup(6)('(1,2,3)(4,5)').cycle_type(); c, c.size()
+            ([3, 2, 1], 6)
+            sage: SymmetricGroup(0).one().cycle_type(as_list=True), {c: 1}[c]
+            ([], 1)
         """
         t = sorted((len(c) for c in self.cycle_tuples(singletons=True)), reverse=True)
         if not singletons:
             t = [l for l in t if l > 1]
-        return [_Int(l) for l in t]
+        if as_list:
+            return [_Int(l) for l in t]
+        from _sage_combinat import Partition
+        return Partition(t)
 
     def order(self):
         """The order of the permutation.
@@ -1196,11 +1210,193 @@ class SymmetricGroup(_Named):
         120
     """
     def __new__(cls, n):
+        if isinstance(n, (list, tuple, range, set, frozenset)):
+            # (a finite domain: 1, ..., k as SymmetricGroup(k); other labels are not modelled)
+            pts = sorted(set(n), key=repr) if not all(isinstance(v, int) for v in n) else sorted(set(n))
+            if pts != list(range(1, len(pts) + 1)):
+                raise NotImplementedError("SymmetricGroup on a domain other than 1, ..., n is not supported yet")
+            n = len(pts)
         n = _domain_size(n)
         return _named("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % n)
 
     def __init__(self, n):
         pass
+
+    def _class_partitions(self):
+        """Its conjugacy classes' cycle types, in Sage's order (each partition's parts, largest first,
+        lexicographically increasing), bounded first (_SN_CLASSES_MAX)."""
+        return _sn_partitions(int(self.degree()))
+
+    def conjugacy_classes_representatives(self):
+        """One permutation of each cycle type, its cycles on 1, 2, ... in turn, in Sage's order.
+
+        EXAMPLES::
+
+            sage: SymmetricGroup(4).conjugacy_classes_representatives()
+            [(), (1,2), (1,2)(3,4), (1,2,3), (1,2,3,4)]
+        """
+        out = []
+        for mu in self._class_partitions():
+            cycles, k = [], 1
+            for m in mu:
+                cycles.append(tuple(range(k, k + m)))
+                k += m
+            out.append(self([c for c in cycles if len(c) > 1]))
+        return out
+
+    def character_table(self):
+        """The irreducible characters' values (Murnaghan-Nakayama), rows and columns in the order of
+        conjugacy_classes_representatives (the character of the partition lambda in row lambda).
+
+        EXAMPLES::
+
+            sage: SymmetricGroup(3).character_table()
+            [ 1 -1  1]
+            [ 2  0 -1]
+            [ 1  1  1]
+        """
+        from sage_all import matrix, ZZ
+        ps = self._class_partitions()
+        memo = {}
+        return matrix(ZZ, [[_mn_value(la, mu, memo) for mu in ps] for la in ps])
+
+    def irreducible_characters(self):
+        """The irreducible characters, in character_table's order.
+
+        EXAMPLES::
+
+            sage: G = SymmetricGroup(3); chi = G.irreducible_characters(); chi[1].values(), chi[0](G('(1,2)'))
+            ([2, 0, -1], -1)
+        """
+        T = self.character_table()
+        return [ClassFunction(self, list(T.row(i))) for i in range(T.nrows())]
+
+    def character(self, values):
+        """The class function with these values on the classes, in conjugacy_classes_representatives' order.
+
+        EXAMPLES::
+
+            sage: SymmetricGroup(2).character([1, -1]).values()
+            [1, -1]
+        """
+        return ClassFunction(self, values)
+
+
+# The most conjugacy classes (partitions of n) whose character table Sagebrush computes: p(22) = 1002, a table of
+# about a million entries
+_SN_CLASSES_MAX = 1024
+
+
+def _sn_partitions(n):
+    """The partitions of n (parts largest first), lexicographically increasing, as Sage orders S_n's classes;
+    refused past _SN_CLASSES_MAX of them, before any is listed beyond the bound."""
+    out = []
+
+    def gen(rest, top, pre):
+        if len(out) > _SN_CLASSES_MAX:
+            return
+        if rest == 0:
+            out.append(tuple(pre))
+            return
+        for p in range(1, min(rest, top) + 1):
+            gen(rest - p, p, pre + [p])
+    gen(n, n, [])
+    if len(out) > _SN_CLASSES_MAX:
+        raise NotImplementedError("the character table of SymmetricGroup(%d) is not supported yet (more than %d conjugacy classes)" % (n, _SN_CLASSES_MAX))
+    return sorted(out)
+
+
+def _mn_value(la, mu, memo):
+    """chi^la(mu) by the Murnaghan-Nakayama rule on beta-sets: removing a rim hook of length r is moving a bead
+    b to b - r (free and >= 0), with sign (-1)^(the beads strictly between)."""
+    k = len(la)
+    beta = frozenset(la[i] + (k - 1 - i) for i in range(k))
+    return _Int(_mn(beta, tuple(mu), memo))
+
+
+def _mn(beta, mu, memo):
+    if not mu:
+        return 1
+    key = (beta, mu)
+    v = memo.get(key)
+    if v is None:
+        r, rest, v = mu[0], mu[1:], 0
+        for b in beta:
+            c = b - r
+            if c >= 0 and c not in beta:
+                sign = -1 if sum(1 for x in beta if c < x < b) % 2 else 1
+                v += sign * _mn((beta - {b}) | {c}, rest, memo)
+        memo[key] = v
+    return v
+
+
+class ClassFunction:
+    """A class function of a symmetric group: its values on the conjugacy classes, in
+    conjugacy_classes_representatives' order.
+
+    EXAMPLES::
+
+        sage: G = SymmetricGroup(2); G.character([1, -1])
+        Character of Symmetric group of order 2! as a permutation group
+    """
+
+    def __init__(self, G, values):
+        values = list(values)
+        if len(values) != len(G._class_partitions()):
+            raise ValueError("a class function of %r needs %d values" % (G, len(G._class_partitions())))
+        from sage_all import ZZ
+        self._G, self._v = G, [ZZ(v) for v in values]
+
+    def __repr__(self):
+        return "Character of %r" % (self._G,)
+
+    def values(self):
+        return list(self._v)
+
+    def degree(self):
+        return self._v[0]
+
+    def __call__(self, g):
+        g = self._G(g)
+        ct = tuple(g.cycle_type(as_list=True))
+        return self._v[self._G._class_partitions().index(ct)]
+
+    def __eq__(self, other):
+        return isinstance(other, ClassFunction) and other._G == self._G and other._v == self._v
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+    def __hash__(self):
+        return hash(tuple(self._v))
+
+
+class SymmetricGroupRepresentation:
+    """The irreducible representation of a symmetric group of a partition: its character only.
+
+    EXAMPLES::
+
+        sage: SymmetricGroupRepresentation([2, 1]).to_character().values()
+        [2, 0, -1]
+    """
+
+    def __init__(self, partition, implementation="specht", ring=None, cache_matrices=True):
+        from _sage_combinat import Partition
+        self._p = Partition(partition)
+        self._impl = implementation
+
+    def __repr__(self):
+        return "%s representation of the symmetric group corresponding to %s" % (
+            {"specht": "Specht", "seminormal": "Seminormal", "orthogonal": "Orthogonal"}.get(self._impl, self._impl), self._p)
+
+    def to_character(self):
+        G = SymmetricGroup(int(self._p.size()))
+        ps = G._class_partitions()
+        memo, la = {}, tuple(int(v) for v in self._p)
+        return ClassFunction(G, [_mn_value(la, mu, memo) for mu in ps])
+
+    def __call__(self, g):
+        raise NotImplementedError("the matrices of a symmetric group representation are not supported yet")
 
 
 class AlternatingGroup(_Named):
