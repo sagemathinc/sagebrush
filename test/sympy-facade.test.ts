@@ -732,3 +732,54 @@ for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
     "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
 });
+
+test("sympy: a power of a perfect power n == m**k to p/q is m**(p*k/q), as SymPy writes it (issue #5397)", () => {
+  // (the engine keeps 4^(1/4), as Sage's does; the facade rewrites it, in construction, subs and printing alike)
+  const out = py(`
+from sympy import Integer, Rational
+from sympy.abc import X
+print((X**Rational(1, 4)).subs(X, -4), Integer(4)**Rational(1, 4), Integer(-8)**Rational(1, 6), Integer(16)**Rational(1, 8))
+print(Integer(8)**Rational(1, 4), Integer(36)**Rational(1, 4), Integer(27)**Rational(1, 6), Integer(64)**Rational(1, 4))
+print(Integer(4)**Rational(1, 4) == Integer(2)**Rational(1, 2), (X**Rational(1, 4) + 1).subs(X, 9), X*Integer(100)**Rational(1, 4))
+print(Integer(12)**Rational(1, 4), Integer(2)**Rational(3, 4), (Integer(9)**Rational(1, 4))._repr_latex_())
+`);
+  assert.equal(out, [
+    "(-1)**(1/4)*sqrt(2) sqrt(2) (-1)**(1/6)*sqrt(2) sqrt(2)",
+    "2**(3/4) sqrt(6) sqrt(3) 2*sqrt(2)",
+    "True 1 + sqrt(3) sqrt(10)*X",
+    "12**(1/4) 2**(3/4) $\\displaystyle \\sqrt{3}$",
+    "",
+  ].join("\n"));
+});
+
+test("sympy: radicals in SymPy's form after each subs pair, its root notation in LaTeX and its order of numeric terms (PR #8555 review)", () => {
+  // (SymPy 1.14's own output for each line; where SymPy gives I**(1/4) or zoo, the facade's refusals by name)
+  const out = py(`
+import time
+from sympy import Integer, Rational, Matrix
+from sympy.abc import X, Y
+r = Rational(1, 4)
+print((X**r).subs([(X, 4), (Integer(4)**r, Y)]), Matrix([X**r]).subs([(X, 4), (Integer(4)**r, Y)]))
+for f in (lambda: ((X**Rational(1, 2))**r).subs(X, -1), lambda: (1/(X**r - Integer(2)**Rational(1, 2))).subs(X, 4)):
+    try:
+        f()
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0].split(" (SymPy")[0])
+print((Integer(-4)**r)._repr_latex_(), (Integer(4)**Rational(1, 6))._repr_latex_(), (1/(X + 1)**Rational(1, 3))._repr_latex_())
+s2, s3 = Integer(2)**Rational(1, 2), Integer(3)**Rational(1, 2)
+print(1 + s3, s2 + 3, 1 - s2, X + 1 + s2, X + s2*X, -s3 + s2, 2 + Integer(-4)**r, 1 + Integer(2)**Rational(3, 4))
+t = time.time()
+a = Integer(2**20000 + 1)**Rational(1, 3)
+b = [X + Integer(2**3000 + 1)**Rational(1, 3) + i for i in range(30)]
+print(time.time() - t < 6)
+`);
+  assert.equal(out, [
+    "Y Matrix([[Y]])",
+    "a complex number (in I^(1/4); SymPy's I)",
+    "subs that divides by zero on the way",
+    "$\\displaystyle \\sqrt[4]{-1} \\sqrt{2}$ $\\displaystyle \\sqrt[3]{2}$ $\\displaystyle \\frac{1}{\\sqrt[3]{X + 1}}$",
+    "1 + sqrt(3) sqrt(2) + 3 1 - sqrt(2) X + 1 + sqrt(2) X + sqrt(2)*X -sqrt(3) + sqrt(2) 2 + (-1)**(1/4)*sqrt(2) 1 + 2**(3/4)",
+    "True",
+    "",
+  ].join("\n"));
+});
