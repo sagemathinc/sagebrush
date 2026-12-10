@@ -185,7 +185,9 @@ const skipped = [], skippedServer = [];
     const p = join(d, n);
     if (d === web && SERVER.includes(n)) { skippedServer.push(n); continue; }
     if (GENERATED.includes(relative(web, p))) { skipped.push(relative(web, p)); continue; }
-    if (statSync(p).isDirectory()) walk(p);
+    const st = statSync(p, { throwIfNoEntry: false });
+    if (!st) continue; // (a dangling symlink: nothing to read)
+    if (st.isDirectory()) walk(p);
     else if (/\.(ts|js|mjs|html)$/.test(n) && !/^test-|\.page\.js$|-cases\.js$/.test(n)) files.push(p);
   }
 })(web);
@@ -194,9 +196,8 @@ const skipped = [], skippedServer = [];
 //  for several jobs, as the pretest worker does, has them; GitHub's fresh runner doesn't. Outside git, every file counts; a
 //  new file is counted once it is added)
 let tracked = null;
-try { tracked = new Set(execFileSync("git", ["ls-files", "-z", "--full-name", "--", "."], { cwd: web, encoding: "utf8" }).split("\0").filter(Boolean)); } catch {}
-const top = tracked && execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: web, encoding: "utf8" }).trim();
-if (tracked) files.splice(0, files.length, ...files.filter((p) => tracked.has(relative(top, p).split(sep).join("/"))));
+try { tracked = new Set(execFileSync("git", ["ls-files", "-z", "--", "."], { cwd: web, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).split("\0").filter(Boolean)); } catch {}
+if (tracked) files.splice(0, files.length, ...files.filter((p) => tracked.has(relative(web, p).split(sep).join("/"))));
 const src = (p) => readFileSync(p, "utf8");
 check(skipped.every((r) => GENERATED.includes(r)) && skippedServer.every((r) => SERVER.includes(r)), "the census of core's sources skips only the generated roots it names (" + GENERATED.join(", ") + ") and the server directories under web/ (" + SERVER.join(", ") + "), by name: skipped " + J([...skipped, ...skippedServer]));
 const using = (re) => files.filter((p) => re.test(src(p))).map((p) => relative(web, p)).sort();
