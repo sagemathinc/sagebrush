@@ -320,10 +320,15 @@ class Parser {
         q += 2;
         if (toks[q - 1].v === ")") break;
       }
-      if (toks[q - 1]?.v === ")" && toks[q]?.v === "{") names.forEach((n) => this.witnesses.add(n));
+      if (toks[q - 1]?.v === ")" && toks[q]?.v === "{") names.forEach((n) => this.witnesses.set(n, [...(this.witnesses.get(n) ?? []), k]));
     }
   }
-  private witnesses = new Set<string>();
+  // (each witness name, with where its quantifiers are: the token index of exists or forall)
+  private witnesses = new Map<string, number[]>();
+  // a comprehension set's early read of a witness name whose quantifier is later in the program: a marker in the
+  // code (\0w<k>\0) until the top-level statement ends, then the read, or None when one of them is in the statement,
+  // which may assign it (null outside a top-level statement: never read)
+  private witnessReads: { name: string; read: string }[] | null = null;
   // the witnesses a top-level statement assigns (with no witness, unassigns):
   // unbound when it ends, so that later cells, compiled on their own, don't
   // read the no-value marker (CORR-39D-1)
@@ -561,6 +566,16 @@ class Parser {
     this.ind = saved;
   }
 
+  /** The witness reads of the top-level statement from token i0, now ended, in its code from out[n]: None for a name
+   * a quantifier of the statement may assign (Magma's error isn't that it is undeclared), else the read. */
+  private resolveWitnessReads(n: number, i0: number) {
+    const w = this.witnessReads!;
+    this.witnessReads = null;
+    if (!w.length) return;
+    const own = (k: number) => this.witnesses.get(w[k].name)!.some((q) => q >= i0 && q < this.i);
+    for (let j = n; j < this.out.length; j++) this.out[j] = this.out[j].replace(/\0w(\d+)\0/g, (_, k) => (own(+k) ? "None" : w[+k].read));
+  }
+
   // -------- program
   program(): string {
     this.emit("from _magma import *");
@@ -584,6 +599,7 @@ class Parser {
         // error does is up to _m._report (a file stops, a session goes on)
         this.rejected = null;
         this.topWitnesses = [];
+        this.witnessReads = [];
         this.stmtFrom = i0;
         this.depth = 0;
         this.emit("try:");
@@ -591,6 +607,7 @@ class Parser {
           this.emit(`_m._here(${t.line}, ${t.col})`);
           this.statement(true);
         });
+        this.resolveWitnessReads(saved.n, i0);
         // (a statement already rejected emits none of this code, and keeps its own words)
         if (!this.rejected && tooDeep(this.out.slice(saved.n))) throw new MagmaSyntaxError(TOO_DEEP, t.line, t.col, true);
         this.emit("except Exception as _e:");
@@ -2264,9 +2281,18 @@ class Parser {
         if (!owns.has(k)) return;
         const seen = new Set<string>(), reads: string[] = [];
         for (const u of this.uses.slice(c.from, c.to)) {
-          if (u.bound || u.kind !== "r" || seen.has(u.name) || this.witnesses.has(magmaName(u.name))) continue;
-          const read = !u.done ? u.name : u.res?.startsWith("_m._read_at(") ? u.res : null;
+          if (u.bound || u.kind !== "r" || seen.has(u.name)) continue;
+          let read = !u.done ? u.name : u.res?.startsWith("_m._read_at(") ? u.res : null;
           if (read === null) continue;
+          // (a witness's quantifier in this statement so far, in the set or before it: not read; one later in the
+          // program: decided when the statement ends; only in earlier statements: read, it is unbound if unassigned)
+          const wq = this.witnesses.get(magmaName(u.name));
+          if (wq?.some((q) => q >= this.stmtFrom && q < this.i)) continue;
+          if (wq?.some((q) => q >= this.i)) {
+            if (!this.witnessReads) continue;
+            this.witnessReads.push({ name: magmaName(u.name), read });
+            read = `\0w${this.witnessReads.length - 1}\0`;
+          }
           seen.add(u.name);
           reads.push(read);
         }
