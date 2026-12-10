@@ -63,3 +63,18 @@ test("strsplit: the second output is the delimiters as found, a collapsed run as
   ].join("\n"));
   assert.equal(out, "    11\n |ain | |ain | |ain| | | |ain\n     1     4\n     1     3\n     1     0\ncell\n");
 });
+
+test("the Codex review's rows: overlapping delimiters in the order given, string input gives string arrays, a complex mean keeps a finite part beside an infinite one", () => {
+  const out = run([
+    // (the page's overlapping-delimiters example: the first listed wins where two match at one place)
+    "[C, m] = strsplit('bacon, lettuce, and tomato', {', ', ', and '}); fprintf('%s|', C{:}, m{:}); fprintf('\\n')",
+    "[C, m] = strsplit('bacon, lettuce, and tomato', {', and ', ', '}); fprintf('%s|', C{:}, m{:}); fprintf('\\n')",
+    // (a string scalar's parts and matches are strings)
+    "[C, m] = strsplit(\"a,b\", \",\"); disp([class(C) ' ' class(m) ' ' mat2str(size(C)) ' ' char(m)])",
+    // (mean, std's and var's M: a complex sum's parts divided each)
+    "[~, M] = std(complex(Inf, 1)); [~, M2] = var(complex(1, Inf)); disp([real(M) imag(M) real(M2) imag(M2)])",
+    "disp(mean([complex(Inf, 1) 2]))",
+  ].join("\n"));
+  assert.equal(out, "bacon|lettuce|and tomato|, |, |\nbacon|lettuce|tomato|, |, and |\nstring string [1 2] ,\n" +
+    "   Inf     1     1   Inf\n      Inf + 0.5000i\n");
+});

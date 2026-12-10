@@ -6529,6 +6529,22 @@ def _nanfull(A, ax):
     return np.full(shp, _math.nan)
 
 
+def _cdiv(s, n):
+    """s / n for a real count n: a complex s's parts divided each, so a finite part stays finite (Inf + 1i over 1
+    is Inf + 1i; NumPy's complex division by n + 0i gives Inf + NaNi)"""
+    if np.iscomplexobj(s):
+        a = np.asarray(s)
+        # (the parts set each: re + 1j * im would make 1j * Inf a NaN real part)
+        re, im = np.asarray(a.real / n), np.asarray(a.imag / n)
+        if re.ndim == 0:
+            return complex(float(re), float(im))
+        out = np.empty(re.shape, dtype=a.dtype)
+        out.real = re
+        out.imag = im
+        return out if out.ndim else out[()]
+    return s / n
+
+
 @_bs("mean")
 def mean_(x, *args):
     if _dims(x) == (0, 0) and not args:
@@ -6541,8 +6557,8 @@ def mean_(x, *args):
             return _nanfull(A, ax)
         if omit:
             ok = ~np.isnan(A)
-            return np.sum(np.where(ok, A, 0), axis=ax) / np.sum(ok, axis=ax)
-        return np.sum(A, axis=ax) / A.shape[ax]
+            return _cdiv(np.sum(np.where(ok, A, 0), axis=ax), np.sum(ok, axis=ax))
+        return _cdiv(np.sum(A, axis=ax), A.shape[ax])
     return _reduce(x, args, m, "mean", empty_value=_math.nan, out_cls="single" if cls == "single" else "double")
 
 
@@ -9924,16 +9940,22 @@ def strsplit_(nargout, s, *args):
         delims = [_escapes(e) for e in delims]
         if any(d == "" for d in delims):
             raise _err("strsplit: an empty delimiter is not supported.")
-    pat = "|".join(_re.escape(d) for d in sorted(delims, key=len, reverse=True))
+    # (the delimiters tried in the order given: where two match at one place, the first listed wins, as the page's
+    # overlapping-delimiters example shows: {', ', ', and '} leaves 'and tomato')
+    pat = "|".join(_re.escape(d) for d in delims)
     if collapse:
         pat = "(?:%s)+" % pat
     parts = _re.split(pat, t)
-    C = Cell([Char(p) for p in parts], (1, len(parts)))
-    if nargout < 2:
-        return C
-    # ([C, matches] = strsplit(...): the delimiters as they appear, one fewer than C, collapsed runs as one)
     found = [m.group(0) for m in _re.finditer(pat, t)]
-    return [C, Cell([Char(m) for m in found], (1, len(found)))]
+    if type(s) is Str:
+        # (a string scalar's parts and matches are string arrays, as the page says for string input)
+        C = _strarr(parts, (1, len(parts)))
+        M = _strarr(found, (1, len(found))) if found else StrArr([], (1, 0))
+    else:
+        C = Cell([Char(p) for p in parts], (1, len(parts)))
+        # ([C, matches] = strsplit(...): the delimiters as they appear, one fewer than C, collapsed runs as one)
+        M = Cell([Char(m) for m in found], (1, len(found)))
+    return C if nargout < 2 else [C, M]
 
 
 @_bs("strjoin")
