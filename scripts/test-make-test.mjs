@@ -250,7 +250,35 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
       && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a\n" })) === Infinity
       && T.cpuQuota(fsOf({ "/proc/self/cgroup": "12:cpu:/a\n" })) === Infinity && T.cpuQuota(fsOf({})) === Infinity,
       "cpuQuota: the smallest cpu.max of this process's cgroup and its ancestors (a one-CPU parent limits a max child); none is no limit");
+    // (where the cgroup is under the mount: /proc/self/mountinfo's root for each cgroup2 mount. A parent's subtree
+    //  bind-mounted as the cgroupfs root, the namespace kept: /parent/child is the mount's child)
+    const mi = (root, at = "/sys/fs/cgroup") => `36 30 0:30 ${root} ${at} rw,nosuid shared:8 - cgroup2 cgroup2 rw,nsdelegate\n`;
+    ok(T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/parent/child\n", "/proc/self/mountinfo": mi("/parent"), "/sys/fs/cgroup/cpu.max": "max 100000\n", "/sys/fs/cgroup/child/cpu.max": "100000 100000\n" })) === 1
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/parent/child\n", "/proc/self/mountinfo": mi("/parent/child"), "/sys/fs/cgroup/cpu.max": "200000 100000\n" })) === 2
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a/b\n", "/proc/self/mountinfo": mi("/", "/mnt/cg\\040x"), "/mnt/cg x/a/cpu.max": "300000 100000\n" })) === 3
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/other/child\n", "/proc/self/mountinfo": mi("/parent"), "/sys/fs/cgroup/cpu.max": "100000 100000\n" })) === Infinity
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a\n", "/proc/self/mountinfo": "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n", "/sys/fs/cgroup/cpu.max": "100000 100000\n" })) === Infinity,
+      "cpuQuota finds the cgroup under a subtree mount by mountinfo's root (a one-CPU child of a bind-mounted unlimited parent is 1); a cgroup not under any cgroup2 mount has no visible quota");
+    // (a private cgroup namespace with the whole hierarchy's mount inherited: the cgroup is 0::/ and the mount's root
+    //  /../.., two levels above it; the directory that deep whose cgroup.procs lists this process is the cgroup)
+    const ns = { "/proc/self/cgroup": "0::/\n", "/proc/self/mountinfo": mi("/../.."), "/sys/fs/cgroup/x/scope/cgroup.procs": "1\n77\n", "/sys/fs/cgroup/x/other/cgroup.procs": "5\n",
+      "/sys/fs/cgroup/x/scope/cpu.max": "100000 100000\n", "/sys/fs/cgroup/x/other/cpu.max": "50000 100000\n", "/sys/fs/cgroup/x/cpu.max": "max 100000\n" };
+    const dirsOf = (tree) => (d) => { if (d in tree) return tree[d]; throw new Error(`ENOENT ${d}`); };
+    const tree = { "/sys/fs/cgroup": ["x", "y"], "/sys/fs/cgroup/x": ["other", "scope"], "/sys/fs/cgroup/y": [] };
+    ok(T.cpuQuota(fsOf(ns), dirsOf(tree), 77) === 1 && T.cpuQuota(fsOf({ ...ns, "/sys/fs/cgroup/x/scope/cpu.max": "max 100000\n" }), dirsOf(tree), 77) === Infinity
+      && T.cpuQuota(fsOf({ ...ns, "/proc/self/cgroup": "0::/sub\n", "/sys/fs/cgroup/x/scope/sub/cgroup.procs": "77\n", "/sys/fs/cgroup/x/scope/cgroup.procs": "" }), dirsOf({ ...tree }), 77) === 1
+      && T.cpuQuota(fsOf(ns), dirsOf(tree), 99) === Infinity,
+      "cpuQuota finds the cgroup under a mount from above its namespace root (/../..) by cgroup.procs, and its own one-CPU quota counts, not a sibling's");
     ok(T.cpuQuota() >= 1, `this machine's CPU quota reads (${T.cpuQuota()})`);
+    // (this machine's own mountinfo and cgroup, with a one-CPU cpu.max where the cgroup's directory resolves to)
+    {
+      const cg = /^0::(\/.*)$/m.exec(readFileSync("/proc/self/cgroup", "utf8"))?.[1];
+      const m = readFileSync("/proc/self/mountinfo", "utf8").split("\n").map((l) => l.split(" ")).find((f) => f[f.indexOf("-", 6) + 1] === "cgroup2" && f[3] === "/");
+      if (cg && m) {
+        const want = [m[4].replace(/\/+$/, ""), ...cg.split("/").filter(Boolean), "cpu.max"].join("/");
+        ok(T.cpuQuota((f) => f === want ? "100000 100000\n" : readFileSync(f, "utf8")) === 1, `this machine's cgroup resolves to ${want}`);
+      }
+    }
     // (an alone job's result is folded in like a lane's: a failing alone job fails the run)
     ok(/for \(const \[n, x, y\] of cores \? await aloneRun : await runAlone\(null\)\) \{\n    shards\.push\(\{ jobs: \[n\] \}\); results\.push\(x\);/.test(src) && src.indexOf("const names = shards.flatMap((s) => s.jobs);") > src.indexOf("shards.push({ jobs: [n] }); results.push(x);"),
       "each alone job's result joins the lanes' before the run's statuses are read");

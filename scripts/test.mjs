@@ -286,17 +286,59 @@ export function quotaCpus(text) {
   const m = /^(\d+) ([1-9]\d*)\s*$/.exec(String(text ?? ""));
   return m ? Math.max(1, Math.floor(Number(m[1]) / Number(m[2]))) : Infinity;
 }
-// This process's CPU quota: the smallest cpu.max of its cgroup (/proc/self/cgroup's "0::" path) and every ancestor up
-// to cgroupfs's root, each limiting all below it -> whole CPUs, or Infinity with none (or no cgroup v2)
-export function cpuQuota(read = (f) => readFileSync(f, "utf8"), root = "/sys/fs/cgroup") {
+// This process's CPU quota: the smallest cpu.max of its cgroup (/proc/self/cgroup's "0::" path) and every ancestor
+// that a cgroup2 mount shows, each limiting all below it -> whole CPUs, or Infinity with none (or no cgroup v2).
+// /proc/self/cgroup's path is from this process's cgroup namespace root, and so is each mount's root in
+// /proc/self/mountinfo (Linux's cgroup-v2 documentation, "Namespace"): a mount of a subtree (root /a, the path /a/b)
+// has the cgroup at a/b's b; a mount from above the namespace root (root /../.., as one inherited by a private
+// namespace) has it that many directories down, found by its cgroup.procs listing this process. With no mountinfo,
+// cgroupfs at /sys/fs/cgroup from the namespace root. (read(file) -> its text, list(dir) -> its directories' names)
+export function cpuQuota(read = (f) => readFileSync(f, "utf8"), list = (d) => readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name), pid = process.pid) {
   let path;
   try { path = /^0::(\/.*)$/m.exec(read("/proc/self/cgroup"))?.[1]; } catch { return Infinity; }
   if (path === undefined) return Infinity;
+  const parts = (p) => p.split("/").filter((c) => c && c !== ".");
+  const mine = parts(path).filter((c) => c !== "..");
+  let mounts = [];
+  try {
+    // (mountinfo: id, parent, dev, root, mount point, options, optional fields, "-", type, ...; octal escapes)
+    const unesc = (x) => x.replace(/\\([0-7]{3})/g, (_, o) => String.fromCharCode(parseInt(o, 8)));
+    for (const l of read("/proc/self/mountinfo").split("\n")) {
+      const f = l.split(" "), dash = f.indexOf("-", 6);
+      if (dash > 0 && f[dash + 1] === "cgroup2") mounts.push({ root: unesc(f[3]), at: unesc(f[4]).replace(/\/+$/, "") });
+    }
+  } catch { mounts = [{ root: "/", at: "/sys/fs/cgroup" }]; }
   let q = Infinity;
-  for (let parts = path.split("/").filter((p) => p && p !== ".." && p !== "."); ; parts.pop()) {
-    try { q = Math.min(q, quotaCpus(read([root, ...parts, "cpu.max"].join("/")))); } catch {}
-    if (!parts.length) return q;
+  for (const { root, at } of mounts) {
+    const r = parts(root), ups = r.findIndex((c) => c !== "..") < 0 ? r.length : r.findIndex((c) => c !== "..");
+    const rest = r.slice(ups);
+    if (rest.includes("..")) continue;
+    let dirs = [];
+    if (!ups) {
+      // (the mount's root an ancestor of this process's cgroup, or the cgroup itself; else it isn't under this mount)
+      if (rest.length <= mine.length && rest.every((c, i) => c === mine[i])) dirs = [mine.slice(rest.length)];
+    } else if (!rest.length) {
+      // (the namespace root is ups directories under the mount's root: every directory that deep, at most 10000)
+      let level = [[]];
+      for (let k = 0; k < ups && level.length; k++) {
+        const next = [];
+        for (const d of level) {
+          try { for (const n of list([at, ...d].join("/"))) if (next.length < 10000) next.push([...d, n]); } catch {}
+        }
+        level = next;
+      }
+      dirs = level.map((d) => [...d, ...mine]).filter((d) => {
+        try { return read([at, ...d, "cgroup.procs"].join("/")).split("\n").includes(String(pid)); } catch { return false; }
+      });
+    }
+    for (const d of dirs) {
+      for (let c = [...d]; ; c.pop()) {
+        try { q = Math.min(q, quotaCpus(read([at, ...c, "cpu.max"].join("/")))); } catch {}
+        if (!c.length) break;
+      }
+    }
   }
+  return q;
 }
 // A CPU's core, from /sys: its thread_siblings_list, or the CPU alone when it can't be read
 export function siblingsOf(cpu) {
