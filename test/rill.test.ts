@@ -1981,7 +1981,7 @@ test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; 
     assert.match(run(["--r", "-c", "pbirthday(23)"]).stderr, /could not find function "pbirthday" \(R has it: not implemented in Sagebrush yet\)/);
     // (and so do the names ls() hides; a dataset not made yet says so; a name R doesn't have gets no note)
     for (const name of [".Platform", ".libPaths"]) assert.equal(run(["--r", "-c", name]).stderr, `Error: object '${name}' not found (R has it: not implemented in Sagebrush yet)\n`, name);
-    assert.equal(run(["--r", "-c", "Titanic"]).stderr, "Error: Sagebrush's R doesn't support dataset 'Titanic' yet\n");
+    assert.equal(run(["--r", "-c", "presidents"]).stderr, "Error: Sagebrush's R doesn't support dataset 'presidents' yet\n");
     assert.equal(run(["--r", "-c", "zzz"]).stderr, "Error: object 'zzz' not found\n");
     const help = run(["--help"]);
     assert.match(help.stdout, /--r +R: the program is R/);
