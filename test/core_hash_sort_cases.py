@@ -755,3 +755,32 @@ class DescriptorNext:
 
 
 show("sorted(an iterator whose __next__ is a descriptor)", lambda: sorted(DescriptorNext()))
+
+
+# a memoryview's hash, as CPython's: a released view, a writable one and one of other than a byte format are refused
+# in that order, then the exporter is hashed too (a read-only view of a bytearray is unhashable)
+def mv_hash(f):
+    try:
+        return hash(f()) == hash(bytes(f()))
+    except (TypeError, ValueError) as e:
+        return "%s: %s" % (type(e).__name__, e)
+
+
+def released_view():
+    m = memoryview(b"ab")
+    m.release()
+    return m
+
+
+import array as _array
+
+show("hash(read-only view of a bytearray)", lambda: mv_hash(lambda: memoryview(bytearray(b"ab")).toreadonly()))
+show("hash(read-only view of a view of a bytearray)",
+     lambda: mv_hash(lambda: memoryview(memoryview(bytearray(b"ab")).toreadonly())))
+show("hash(writable view)", lambda: mv_hash(lambda: memoryview(bytearray(b"ab"))))
+show("hash(read-only 'i' view)", lambda: mv_hash(lambda: memoryview(_array.array("i", [1])).toreadonly()))
+show("hash(released view)", lambda: mv_hash(released_view))
+show("hash(view of bytes, sliced, cast to 'c' and 'b')",
+     lambda: [mv_hash(lambda: memoryview(b"abc")[::2]), mv_hash(lambda: memoryview(b"ab").cast("c")),
+              mv_hash(lambda: memoryview(b"ab").cast("b"))])
+show("{view of a bytearray: 1}", lambda: mv_hash(lambda: {memoryview(bytearray(b"ab")).toreadonly(): 1}))

@@ -24,3 +24,55 @@ with warnings.catch_warnings(record=True) as w:
 print(any("axes.titlelocation" in str(x.message) for x in w), ax.get_title("right"))`]);
   assert.equal(out, "True OnlyTitle\n");
 });
+
+test("an unhashable axes.titlelocation is the dict lookup's TypeError, as Matplotlib 3.11.1's (#4074), nothing set", () => {
+  // (Matplotlib's validator looks the value up in a dict: a bytearray, list, set or NumPy array fails on its hash; a
+  // hashable value equal to a location and hashing as it does (a UserString) is that location)
+  const out = run(["-c", `import collections, matplotlib, numpy as np
+class S:
+    def __hash__(self): return hash("left")
+    def __eq__(self, o): return o == "left"
+class E:
+    def __eq__(self, o): return True
+    __hash__ = object.__hash__
+with matplotlib.rc_context({"axes.titlelocation": "center"}):
+    for v in (bytearray(b"right"), ["right"], {"right"}, np.array("right"), np.array(["right"]), memoryview(b"right"), E()):
+        try:
+            matplotlib.rcParams["axes.titlelocation"] = v
+            print("set", repr(matplotlib.rcParams["axes.titlelocation"]))
+        except Exception as e:
+            print(type(e).__name__, repr(matplotlib.rcParams["axes.titlelocation"]))
+    for v in (collections.UserString("right"), S()):
+        matplotlib.rcParams["axes.titlelocation"] = v
+        print(repr(matplotlib.rcParams["axes.titlelocation"]))`]);
+  assert.equal(out, "TypeError 'center'\nTypeError 'center'\nTypeError 'center'\nTypeError 'center'\nTypeError 'center'\n" +
+    "ValueError 'center'\nValueError 'center'\n'right'\n'left'\n");
+});
+
+test("axes.titlelocation: a memoryview's hash errors and the hash and == calls are Matplotlib 3.11.1's (PR #8429 review)", () => {
+  // (Matplotlib's validator is `v in valid` then `valid[v]`: a found value is hashed and compared twice, a missing one
+  // hashed once; a ValueError from the hash (a writable view's) is the key's, as RcParams.__setitem__ words it; a
+  // read-only view of a bytearray is unhashable, a TypeError)
+  const out = run(["-c", `import collections, matplotlib
+log = []
+class U(collections.UserString):
+    def __hash__(self): log.append("hash"); return hash(self.data)
+    def __eq__(self, o): log.append("eq"); return self.data == o
+class K(str):
+    def __hash__(self): log.append("Khash"); return str.__hash__(self)
+    def __eq__(self, o): log.append("Keq"); return str.__eq__(self, o)
+with matplotlib.rc_context({"axes.titlelocation": "center"}):
+    for v in (U("right"), U("middle"), K("left"), memoryview(bytearray(b"right")).toreadonly(), memoryview(bytearray(b"right"))):
+        log.clear()
+        try:
+            matplotlib.rcParams["axes.titlelocation"] = v
+            print("set", repr(matplotlib.rcParams["axes.titlelocation"]), type(matplotlib.rcParams["axes.titlelocation"]).__name__, log)
+        except Exception as e:
+            print(type(e).__name__, str(e), log, repr(matplotlib.rcParams["axes.titlelocation"]))`]);
+  assert.equal(out, "set 'right' str ['hash', 'eq', 'hash', 'eq']\n" +
+    "ValueError Key axes.titlelocation: 'middle' is not a valid value for axes.titlelocation; supported values are " +
+    "['left', 'center', 'right'] ['hash'] 'right'\n" +
+    "set 'left' str ['Khash', 'Keq', 'Khash', 'Keq']\n" +
+    "TypeError cannot use 'memoryview' as a dict key (unhashable type: 'bytearray') [] 'left'\n" +
+    "ValueError Key axes.titlelocation: cannot hash writable memoryview object [] 'left'\n");
+});

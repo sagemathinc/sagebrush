@@ -274,13 +274,36 @@ def _v_figsize(key, v):
         _bad(key, "Expected 2 values, not %r" % (v,))
 
 
+class _TitleLoc:
+    """a location's stand-in key in _TITLELOCS: found as CPython's dict finds the location's str, by its hash and then
+    the location == the value (a UserString, say), which Sagebrush's dict does not yet do for a str key"""
+
+    def __init__(self, loc):
+        self.loc = loc
+
+    def __hash__(self):
+        return hash(self.loc)
+
+    def __eq__(self, other):
+        return self.loc == other
+
+
+_TITLELOCS = {loc: loc for loc in ("left", "center", "right")}
+_TITLELOCS.update({_TitleLoc(loc): loc for loc in ("left", "center", "right")})
+
+
 def _v_titleloc(key, v):
-    # (as matplotlib's validator: equal to one of the three, case and all (a string-like value too), kept as that
+    # (as matplotlib's validator: one of the three, case and all (a string-like value too), kept as that
     # location's own str, whatever the value's __str__ says; ported from Matplotlib 3.11.1's rcsetup
-    # ValidateInStrings, matplotlib License)
-    for loc in ("left", "center", "right"):
-        if v == loc:
-            return loc
+    # ValidateInStrings, matplotlib License.  It is two dict lookups (in, then []), hashing the value and comparing
+    # it as those do: an unhashable value (a bytearray, a list, a NumPy array) is the lookup's TypeError, not a
+    # ValueError, and nothing is set; a ValueError from the lookup (a writable memoryview's hash) names the key, as
+    # RcParams.__setitem__ does there)
+    try:
+        if v in _TITLELOCS:
+            return _TITLELOCS[v]
+    except ValueError as e:
+        raise ValueError("Key %s: %s" % (key, e)) from None
     _bad(key, "%r is not a valid value for %s; supported values are ['left', 'center', 'right']" % (v, key))
 
 
