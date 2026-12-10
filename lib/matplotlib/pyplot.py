@@ -3443,21 +3443,16 @@ class Axes:
             Z = args[0]
             if len(args) > 1 and levels is None:
                 levels = args[1]
+        Zin = np.asarray(Z)
         Z = np.asarray(Z, dtype=float)
         ny, nx = Z.shape
-        finite = Z[~np.isnan(Z)]
-        zlo, zhi = (float(finite.min()), float(finite.max())) if finite.size else (0.0, 1.0)
-        if levels is None or isinstance(levels, int):
-            from _graphics import nice_ticks
-            L, _ = nice_ticks(zlo, zhi, (levels or 7) + 1)
-            L = [float(v) for v in L]
-            if L[0] > zlo:
-                L.insert(0, L[0] - (L[1] - L[0]))
-            if L[-1] < zhi:
-                L.append(L[-1] + (L[-1] - L[-2]))
-        else:
-            L = [float(v) for v in (levels.tolist() if hasattr(levels, "tolist") else levels)]
-        cs = ContourSet(L, cmap, colors, extend, alpha)
+        norm, locator = kw.pop("norm", None), kw.pop("locator", None)
+        from matplotlib.colors import LogNorm
+        logscale = isinstance(norm, LogNorm)
+        levels = _contour_levels(Z, levels, locator, logscale, extend, Zin.dtype == bool)
+        L = [float(v) for v in levels]
+        cs = ContourSet(L, cmap, colors, extend, alpha, norm=norm)
+        cs.levels = levels
         x0, x1 = (float(np.min(X)), float(np.max(X))) if X is not None else (0.0, float(nx - 1))
         y0, y1 = (float(np.min(Y)), float(np.max(Y))) if Y is not None else (0.0, float(ny - 1))
         Zs = _fine(Z, X, Y, x0, x1, y0, y1)
@@ -5754,11 +5749,131 @@ def _fine(Z, X, Y, x0, x1, y0, y1, W=480, H=360):
     return (Z[I0, J0] * (1 - tx) + Z[I0, J0 + 1] * tx) * (1 - ty) + (Z[I0 + 1, J0] * (1 - tx) + Z[I0 + 1, J0 + 1] * tx) * ty
 
 
+def _maxn_ticks(vmin, vmax, nbins, min_n_ticks):
+    """matplotlib's MaxNLocator(nbins, min_n_ticks=min_n_ticks).tick_values(vmin, vmax), its default steps (ported
+    from Matplotlib 3.11.1's ticker.py, matplotlib License, PSF-based)"""
+    import numpy as np, math
+    from _graphics import _mpl_nonsingular
+    vmin, vmax = _mpl_nonsingular(float(vmin), float(vmax), 1e-13, 1e-14)
+    dv = abs(vmax - vmin)
+    meanv = (vmax + vmin) / 2
+    offset = 0 if abs(meanv) / dv < 100 else math.copysign(10 ** (math.log10(abs(meanv)) // 1), meanv)
+    scale = 10 ** (math.log10(dv / nbins) // 1)
+    _vmin, _vmax = vmin - offset, vmax - offset
+    base = np.array([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10])
+    steps = np.concatenate([0.1 * base[:-1], base, [10 * base[1]]]) * scale
+    raw = (_vmax - _vmin) / nbins
+    large = np.nonzero(steps >= raw)[0]
+    istep = int(large[0]) if len(large) else len(steps) - 1
+
+    def closeto(ms, edge, step):
+        # (matplotlib's _Edge_integer: more slop when the offset is large for the step)
+        tol = min(0.4999, max(1e-10, 10 ** (math.log10(abs(offset) / step) - 12))) if offset else 1e-10
+        return abs(ms - edge) < tol
+    for step in steps[:istep + 1][::-1]:
+        best_vmin = (_vmin // step) * step
+        d, m = divmod(_vmin - best_vmin, step)
+        low = d + 1 if closeto(m / step, 1, step) else d
+        d, m = divmod(_vmax - best_vmin, step)
+        high = d if closeto(m / step, 0, step) else d + 1
+        ticks = np.arange(low, high + 1) * step + best_vmin
+        if int(((ticks <= _vmax) & (ticks >= _vmin)).sum()) >= min_n_ticks:
+            break
+    return ticks + offset
+
+
+def _log_ticks10(vmin, vmax, numticks):
+    """matplotlib's LogLocator(numticks=numticks).tick_values(vmin, vmax) with no axis: base 10, major ticks only
+    (numticks None asks for 9; ported from Matplotlib 3.11.1's ticker.py, matplotlib License, PSF-based)"""
+    import numpy as np, math
+    n_request = 9 if numticks is None else numticks
+    if vmin <= 0.0 or not math.isfinite(vmin):
+        raise ValueError("Data cannot be log-scaled because all values are <= 0.")
+    if vmax < vmin:
+        vmin, vmax = vmax, vmin
+    efmin, efmax = (float(v) for v in np.log10([vmin, vmax]))
+    emin, emax = math.ceil(efmin), math.floor(efmax)
+    n_avail = emax - emin + 1
+    stride = n_avail // (n_request + 1) + 1
+    nr = math.ceil(n_avail / stride)
+    if nr <= n_request:
+        n_request = nr
+    if n_request == 0:
+        decades = [emin - 1, emax + 1]
+    elif n_request == 1:
+        mid = round((efmin + efmax) / 2)
+        stride = max(mid - (emin - 1), (emax + 1) - mid)
+        decades = [mid - stride, mid, mid + stride]
+    else:
+        stride = (n_avail - 1) // (n_request - 1)
+        if stride < n_avail / n_request:
+            stride = n_avail // n_request
+        olo = max(n_avail - stride * n_request, 0)
+        ohi = min(n_avail - stride * (n_request - 1), stride)
+        offset = (-emin) % stride
+        if not olo <= offset < ohi:
+            offset = olo
+        decades = list(builtin_range(emin + offset - stride, emax + stride + 1, stride))
+    return 10.0 ** np.array(decades)
+
+
+def _contour_levels(Z, levels, locator, logscale, extend, is_bool, filled=True):
+    """matplotlib's ContourSet levels (_process_contour_level_args and _autolev): those given, as floats, or a
+    count's (7 by default) from its locator (MaxNLocator(N + 1, min_n_ticks=1), LogLocator(numticks=N) for a log
+    norm, or the one given) over the data's finite range, trimmed to it (one fewer each side extended)"""
+    import numpy as np, numbers, warnings
+    if levels is None and is_bool:
+        levels = [0, .5, 1] if filled else [.5]
+    if levels is None or isinstance(levels, numbers.Integral):
+        finite = Z[np.isfinite(Z)]
+        zmin, zmax = (float(finite.min()), float(finite.max())) if finite.size else (0.0, 1.0)
+        if logscale and zmin <= 0:
+            warnings.warn("Log scale: values of z <= 0 have been masked", UserWarning, stacklevel=4)
+            pos = finite[finite > 0]
+            zmin = float(pos.min()) if pos.size else zmin
+        if locator is not None:
+            # (what it returns, kept: a list stays a list, as matplotlib's)
+            lev = locator.tick_values(zmin, zmax)
+        elif logscale:
+            lev = _log_ticks10(zmin, zmax, None if levels is None else int(levels))
+        else:
+            lev = _maxn_ticks(zmin, zmax, (7 if levels is None else int(levels)) + 1, 1)
+        if getattr(locator, "_symmetric", False):
+            out = lev
+        else:
+            a = np.asarray(lev, dtype=float)
+            under = np.nonzero(a < zmin)[0]
+            i0 = int(under[-1]) if len(under) else 0
+            over = np.nonzero(a > zmax)[0]
+            i1 = int(over[0]) + 1 if len(over) else len(lev)
+            if extend in ("min", "both"):
+                i0 += 1
+            if extend in ("max", "both"):
+                i1 -= 1
+            if i1 - i0 < 3:
+                i0, i1 = 0, len(lev)
+            out = lev[i0:i1]
+    else:
+        out = np.asarray(levels, np.float64)
+    if filled and len(out) < 2:
+        raise ValueError("Filled contours require at least 2 levels.")
+    if len(out) > 1 and np.min(np.diff(out)) <= 0.0:
+        raise ValueError("Contour levels must be increasing")
+    return out
+
+
 class ContourSet:
     """What contourf returns: the levels and the bands' colors (a mappable for colorbar)."""
 
-    def __init__(self, levels, cmap, colors, extend, alpha):
-        self.levels = levels
+    def __init__(self, levels, cmap, colors, extend, alpha, norm=None):
+        import numpy as np
+        # (levels: an ndarray, as matplotlib's; _L the same floats, for drawing)
+        self._L = levels = [float(v) for v in levels]
+        self.levels = np.asarray(levels, dtype=np.float64)
+        if norm is not None:
+            self.norm = norm
+            if hasattr(norm, "autoscale_None"):
+                norm.autoscale_None(self.levels)
         self.cmap = cmap
         if colors is not None and not isinstance(colors, str):
             colors = list(colors)  # (an iterator read once)
@@ -5776,7 +5891,15 @@ class ContourSet:
             cl = [colors] if isinstance(colors, str) else list(colors)
             band = [to_color(cl[i % len(cl)]) for i in builtin_range(n)]
         else:
-            band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or _default_cmap()) for m in mids]
+            if norm is not None:
+                # (each band at its norm's value of its middle, as matplotlib's to_rgba of the layers: for a log norm
+                # the middle in log space, sqrt(lower) * sqrt(upper))
+                from matplotlib.colors import LogNorm
+                if isinstance(norm, LogNorm):
+                    mids = [(levels[i] ** 0.5) * (levels[i + 1] ** 0.5) for i in builtin_range(n)]
+                band = [colormap(float(norm(m)), cmap or _default_cmap()) for m in mids]
+            else:
+                band = [colormap((m - lo) / (hi - lo) if hi > lo else 0.5, cmap or _default_cmap()) for m in mids]
         self._band = band
         a = int(round(255 * (1.0 if alpha is None else float(alpha))))
         rgb = [_rgb(c) for c in band]
@@ -5790,7 +5913,7 @@ class ContourSet:
         return self.cmap
 
     def get_clim(self):
-        return (self.levels[0], self.levels[-1])
+        return (self._L[0], self._L[-1])
 
 
 _CB_XLABEL_SHIFT = 2  # (px: a colorbar below its Axes, its label moved away from the strip to matplotlib's place)
@@ -5853,7 +5976,7 @@ class Colorbar:
         # matplotlib's)
         log = not plain and isinstance(getattr(mappable, "norm", None), LogNorm)
         if hasattr(mappable, "levels") and hasattr(mappable, "_band"):
-            L = mappable.levels
+            L = getattr(mappable, "_L", mappable.levels)
             rects = [(L[i], 0.0, L[i + 1] - L[i], 1.0) if across else (0.0, L[i], 1.0, L[i + 1] - L[i])
                      for i in builtin_range(len(L) - 1)]
             cax._prims = [Rects(rects, colors=list(mappable._band))]
