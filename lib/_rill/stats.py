@@ -715,7 +715,10 @@ def _matrix(sess, call, x, use, method, cor):
                     elif sd[i] == 0 or sd[j] == 0:
                         zero = True
                     else:
-                        out[i + j * nc] = max(-1.0, min(1.0, c[i + j * nc] / (sd[i] * sd[j])))
+                        # (clamped to [-1, 1], a NaN kept: R 4.5.3, columns overflowing to Inf, or holding one, give
+                        # NaN against the others, the diagonal still 1)
+                        q = c[i + j * nc] / (sd[i] * sd[j])
+                        out[i + j * nc] = q if q != q else max(-1.0, min(1.0, q))
             if zero:
                 sess.warn("the standard deviation is zero", call)
         attrs = {"dim": RVector("integer", [nc, nc])}

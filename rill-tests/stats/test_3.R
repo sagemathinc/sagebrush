@@ -81,3 +81,10 @@ x <- (1:200) / 13; m <- cbind(x, exp(-x / 5), log(x + 1) * 3, sqrt(x) - x / 9, x
 for (k in 1:6) { x <- ((1:(20 + k)) * (31 + k) %% 101) / 101; m <- cbind(x, -x * 3 + 1e-9 * (1:(20 + k)), x * 1e-8 + 1, sqrt(x)); cat(sprintf("%a", cor(m)), "\n") }
 m <- cbind(a = 1:4, b = c(2, 2, 2, 2), c = c(1, 3, 2, 5)); print(cor(m))
 m <- cbind(a = 1, b = 2); print(cor(m)); print(cov(m))
+#-- cor-matrix-nan-kept
+m <- cbind(c(1e200, 2e200), c(1e200, 2e200)); print(cor(m)); print(cov(m))
+m <- cbind(c(Inf, 1), c(2, 3)); print(cor(m)); print(cov(m))
+m <- cbind(c(1e200, 2e200), c(1, 3), c(5, 4)); print(cor(m)); print(cov(m))
+m <- cbind(c(Inf, 1, 2), c(2, 3, 1), c(1, 1, 4)); print(cor(m)); print(cov(m))
+m <- cbind(c(-Inf, 1, 2), c(2, 3, 1)); print(cor(m))
+m <- cbind(c(1e-200, 2e-200), c(1, 3)); print(cor(m))
