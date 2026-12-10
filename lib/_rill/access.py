@@ -135,19 +135,24 @@ def index(sess, call, args):
         return x
     if is_factor(x):
         # (a factor's elements keep its levels and class, R 4.5.3)
-        names = {"names": x.attrs["names"]} if "names" in x.attrs else None
-        picked = (RVector("integer", x.data, names) if i is MISSING
-                  else index(sess, call, [(None, RVector("integer", x.data, names)), args[1]]))
-        levels = list(x.attrs["levels"].data)
-        codes = picked.data
-        if drop:
+        if not drop:
+            return _factor_elements(sess, call, x, args[1])
+        # (drop = TRUE: the whole peak, before any new work: the new codes, as long as the elements picked (at most
+        # max(n, length(i)), as `[` itself bounds them), and the used codes' set, their sorted list, their remap and the
+        # new levels, at most one each per level)
+        n = len(x.data)
+        bound = n if i is MISSING else max(n, len(i.data)) if isinstance(i, RVector) else n
+        k = min(bound, len(x.attrs["levels"].data))
+        with mem.reserve(bound, "integer", (3 * k, "integer"), (k, "character")):
+            names = {"names": x.attrs["names"]} if "names" in x.attrs else None
+            picked = RVector("integer", x.data, names) if i is MISSING else index(sess, call, [(None, RVector("integer", x.data, names)), args[1]])
+            codes = picked.data
             # (only the levels the elements use, in level order; NA stays NA)
             used = sorted({c for c in codes if c is not None})
-            remap = {c: k + 1 for k, c in enumerate(used)}
-            levels = [levels[c - 1] for c in used]
-            codes = [None if c is None else remap[c] for c in codes]
-        return make(codes, levels, "ordered" in x.attrs["class"].data,
-                    picked.attrs.get("names") if picked.attrs else None)
+            remap = {c: j + 1 for j, c in enumerate(used)}
+            levels = x.attrs["levels"].data
+            return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used],
+                        "ordered" in x.attrs["class"].data, picked.attrs.get("names") if picked.attrs else None)
     if has_class(x, "Date") or has_class(x, "difftime"):
         from .dates import bare, one_extent_kept, restore
         return restore(one_extent_kept(index(sess, call, [(None, bare(x)), (None, i)]), x), x)
@@ -166,6 +171,15 @@ def index(sess, call, args):
             nm = [names.data[p] if p is not None and p < n else None for p in picks]
             return _with_names(x.type, data, RVector("character", nm))
         return RVector(x.type, data)
+
+
+def _factor_elements(sess, call, x, sub):
+    """A factor's elements at the subscript (name, value) sub, or all of them for MISSING: its levels and class kept."""
+    from .factors import make
+    names = {"names": x.attrs["names"]} if "names" in x.attrs else None
+    picked = RVector("integer", x.data, names) if sub is MISSING else index(sess, call, [(None, RVector("integer", x.data, names)), sub])
+    return make(picked.data, list(x.attrs["levels"].data), "ordered" in x.attrs["class"].data,
+                picked.attrs.get("names") if picked.attrs else None)
 
 
 def _matrix_element(x, subscripts, call):
