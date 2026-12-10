@@ -5,7 +5,7 @@
 // The page's capability (web/workspace/book-cap.ts) does every read, confined to the book's folder; this module only
 // asks, one chapter at a time, and stops when the document it was built for isn't the open one any more.
 import { chapterFile } from "../workspace/book-names";
-import { BOUNDS, parseToc, tocLists, type Toc } from "../workspace/book-toc";
+import { BOUNDS, parseToc, tocLists, ownNames, type Toc } from "../workspace/book-toc";
 import { isMystHead, frontMatter, lf, TEXT } from "../notebook/myst-head.js";
 import { buildIndex, headingText } from "./index";
 
@@ -86,11 +86,13 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   // (the counts the unnumbered chapters carry on, in the TOC's order: jupyter-book numbers their boxes and equations
   // on through the book)
   let flat: [string, number][] = [];
-  // (its name in the book's folder: a chapter in a subfolder has its folder in it, as its TOC entry does)
-  const own = cap.self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
+  // (its name in the book's folder: a chapter in a subfolder has its folder in it, as its TOC entry does; its own
+  // name when the TOC lists that, so "chapter (2).md"'s copy is that chapter, not "chapter.md")
+  const listed = tocLists(toc, cap.self), names = ownNames(cap.self);
+  const own = listed === "name" ? names.name : names.copy;
   // (a notebook in a folder below the book's that the TOC doesn't list: not this book's chapter, no book, before any
   // chapter is read, so none of them can refuse it)
-  if (own.includes("/") && !tocLists(toc, cap.self)) return null;
+  if (own.includes("/") && !listed) return null;
   for (const e of entries) {
     const numbered = !e.root && toc.parts[e.part].numbered;
     const file = chapterFile(e.entry);

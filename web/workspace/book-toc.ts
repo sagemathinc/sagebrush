@@ -125,11 +125,20 @@ function scalar(v: string): string | null {
   return new TextEncoder().encode(s).length <= BOUNDS.scalar ? s : null;
 }
 
-/** Whether `toc` lists the notebook `self` (its name in the book's folder, a copy's "<name>.ipynb" or
- * "<name> (2).ipynb") as its root or a chapter: as jupyter-book builds "<name>.md" for it. */
-export function tocLists(toc: Toc, self: string): boolean {
-  const own = self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
-  return [toc.root, ...toc.parts.flatMap((p) => p.chapters)].some((e) => e !== null && chapterFile(e)?.replace(/\.md$/i, "") === own);
+/** The notebook `self`'s names in the book's folder, as a TOC would list it: its own stem ("chapter (2)" for
+ * "chapter (2).ipynb", the copy of "chapter (2).md"), then, for a copy's numbered name ("<name> (2).ipynb", a
+ * second copy of "<name>.md"), the stem it was copied from ("chapter"). */
+export function ownNames(self: string): { name: string; copy: string } {
+  return { name: self.replace(/\.ipynb$/i, ""), copy: self.replace(/(?: \(\d+\))?\.ipynb$/i, "") };
+}
+
+/** Whether `toc` lists the notebook `self` as its root or a chapter, as jupyter-book builds "<name>.md" for it: by its
+ * own name ("name"), else only by the name a numbered copy was copied from ("copy"), else not (false).  A file whose
+ * name is "chapter (2).md" is listed by that name, never as a copy of "chapter.md" (#8565). */
+export function tocLists(toc: Toc, self: string): "name" | "copy" | false {
+  const { name, copy } = ownNames(self);
+  const stems = [toc.root, ...toc.parts.flatMap((p) => p.chapters)].map((e) => (e === null ? null : chapterFile(e)?.replace(/\.md$/i, "")));
+  return stems.includes(name) ? "name" : copy !== name && stems.includes(copy) ? "copy" : false;
 }
 
 /** The book the notebook at `path` in `w` is a chapter of (bookFolderOf): its folder's _toc.yml or one above it, found
@@ -138,15 +147,18 @@ export function tocLists(toc: Toc, self: string): boolean {
  * reads for this one). */
 export async function discoverBook(w: { list(folder: string): Promise<{ path: string; kind: string }[]>; readUpTo(p: string, max: number): Promise<{ content: Uint8Array }> }, path: string, live: () => boolean): Promise<{ root: string; self: string } | null> {
   return bookFolderOf(path, async (root) => {
+    // (live checked before each listing and each read as well as after: none started for a document not open)
+    if (!live()) return null;
     const listed = await w.list(root).catch(() => []);
     if (!live()) return null;
     return listed.some((e) => e.path === join(root, "_toc.yml") && e.kind === "file");
   }, async (root, self) => {
     // (a TOC not read, past its bound or not in the grammar, lists nothing: the book's own reading refuses it)
+    if (!live()) return null;
     const got = await w.readUpTo(join(root, "_toc.yml"), BOUNDS.toc).catch(() => null);
     if (!live()) return null;
     if (!got) return false;
     const parsed = parseToc(new TextDecoder(TEXT.encoding, TEXT).decode(got.content));
-    return "toc" in parsed && tocLists(parsed.toc, self);
+    return "toc" in parsed ? tocLists(parsed.toc, self) : false;
   });
 }
