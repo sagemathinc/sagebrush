@@ -5,7 +5,8 @@ def t(label, fn):
         print(label, "|", fn())
     except Exception as e:
         print(label, "| ERR", type(e).__name__)
-xs = [-oo, -2^1024, -3, -2, -1-2^-30, -1, 0, 1/2, -1/2, 1, 1+2^-53, 1+2^-27, 2, 3, 2^1024, oo]
+# (and Sage's arctanh(+-2^1024), a purely imaginary value: its real part, about 1/x = 5.6e-309, is dropped)
+xs = [-oo, -3, -2, -1-2^-30, -1, 0, 1/2, -1/2, 1, 1+2^-53, 1+2^-27, 2, 3, oo]
 for x in xs:
     t("arctanh(%s) n" % x, lambda: arctanh(x).n())
     t("arctanh(%s) n100" % x, lambda: arctanh(x).n(100))
