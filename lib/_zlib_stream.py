@@ -7,7 +7,8 @@ is larger than CPython's zlib makes it and its bytes differ from CPython's (zlib
 gzip.compress and GzipFile's writes). At level 0
 a stream of one block (its data at most 65,531 bytes, zlib's first block) is CPython's byte for byte; past that, zlib
 splits its stored blocks by its output buffer's room, which these follow only for a second block. A zlib header gives the window wbits asks for (78 01 for
-15, as zlib.compress's has been) and FLEVEL 0 at every level; a gzip header is zlib's for the level asked for (XFL 2 at
+15, as zlib.compress's has been) and FLEVEL 0 at every level, with FDICT and the dictionary's Adler-32 after it
+when compressobj has a non-empty zdict (stored blocks never refer back into the dictionary); a gzip header is zlib's for the level asked for (XFL 2 at
 level 9, 4 at level 0 or 1 or with the Huffman-only, RLE or fixed strategy, else 0; MTIME 0 and OS 3, Unix), as
 CPython's zlib.compress(wbits=31) writes it on Linux.
 
@@ -24,6 +25,8 @@ __all__ = ["Compress", "compressobj", "compress", "_ZlibDecompressor"]
 
 # (zlib's first stored block at level 0: 65,531 bytes, its pending buffer's room)
 _STORED_MAX = 65531
+# (compressobj's zdict not given: CPython's is a Py_buffer with no default, so None is a TypeError)
+_NODICT = object()
 
 
 def _framing(wbits):
@@ -78,22 +81,29 @@ class Compress:
     the rest (Z_FINISH ends the stream; Z_SYNC_FLUSH and Z_FULL_FLUSH end it at a byte boundary, with an empty
     stored block)."""
 
-    def __init__(self, level=-1, method=8, wbits=15, memLevel=8, strategy=0, zdict=None):
-        # (each an integer, by __index__, as zlib's C arguments; then deflateInit2's checks)
+    def __init__(self, level=-1, method=8, wbits=15, memLevel=8, strategy=0, zdict=_NODICT):
+        # (each an integer, by __index__, as zlib's C arguments, and zdict a bytes-like object (None too is refused);
+        # then deflateInit2's checks)
         level, method, wbits, memLevel, strategy = _index(level), _index(method), _index(wbits), _index(memLevel), \
             _index(strategy)
+        zdict = None if zdict is _NODICT else _buffer(zdict)
         kind = _framing(wbits)
         if kind is None or method != zlib.DEFLATED or not 1 <= memLevel <= 9 or not 0 <= strategy <= 4 \
                 or not -1 <= level <= 9:
             raise ValueError("Invalid initialization option")
-        if zdict is not None and len(_buffer(zdict)):
-            raise NotImplementedError("zlib: compressobj(zdict=) is not in Sagebrush's zlib")
+        # (a preset dictionary, as zlib's deflateSetDictionary: none for a gzip stream, even an empty one; the stored
+        # blocks written here never refer back into it, so it changes only a zlib header: FDICT and the dictionary's
+        # Adler-32 after it, when the dictionary is not empty. A raw stream takes it with no mark.)
+        if zdict is not None and kind == "gzip":
+            raise ValueError("Invalid dictionary")
         self._kind = kind
-        # (a zlib header's CMF: deflate with the window wbits asks for, as zlib's (8 is 9); FLG makes it a multiple of
-        # 31, FLEVEL 0)
+        # (a zlib header's CMF: deflate with the window wbits asks for, as zlib's (8 is 9); FLG FLEVEL 0, FDICT with a
+        # dictionary, and FCHECK as zlib's, 31 - (CMF*256 + FLG) % 31, which makes it a multiple of 31)
         w = max(abs(wbits) & 15, 9)
         cmf = ((w - 8) << 4) | 8
-        self._zhead = bytes((cmf, (31 - (cmf * 256) % 31) % 31))
+        head = cmf * 256 + (0x20 if zdict else 0)
+        head += 31 - head % 31
+        self._zhead = head.to_bytes(2, "big") + (zlib.adler32(zdict).to_bytes(4, "big") if zdict else b"")
         # (zlib's deflate.c: XFL 2 for level 9, 4 for the fastest levels and strategies, else 0)
         self._xfl = 2 if level == 9 else 4 if (0 <= level <= 1 or strategy >= 2) else 0
         self._pending = bytearray()
@@ -179,7 +189,7 @@ class Compress:
 Compress.__module__ = "zlib"
 
 
-def compressobj(level=-1, method=8, wbits=15, memLevel=8, strategy=0, zdict=None):
+def compressobj(level=-1, method=8, wbits=15, memLevel=8, strategy=0, zdict=_NODICT):
     return Compress(level, method, wbits, memLevel, strategy, zdict)
 
 

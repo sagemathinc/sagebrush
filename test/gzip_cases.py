@@ -356,3 +356,25 @@ def round2_zlib():
 
 
 round2_zlib()
+
+
+# ---- compressobj(zdict=): a preset dictionary marks a zlib header (FDICT, the dictionary's Adler-32 after it; FCHECK 31
+# for a 15-bit window), none when it is empty, nothing in a raw stream; refused for gzip, even empty, and not None; the
+# argument checks in CPython's order (level 0 only where bytes are printed)
+def round3_zdict():
+    for w in (15, 9, 8, -15, -9):
+        for zd in (b"abc", b"", bytearray(b"x" * 40000), memoryview(b"dict")):
+            show("zd1 %d %d" % (w, len(zd)), lambda: zlib.compressobj(0, 8, w, zdict=zd).flush().hex())
+    c = zlib.compressobj(0, zdict=b"d"); print("zd2", (c.compress(b"ab") + c.flush(2) + c.compress(b"c") + c.flush()).hex())
+    c = zlib.compressobj(0, 8, 15, 8, 0, b"abc"); print("zd2", c.compress(b"hello").hex(), c.flush().hex())
+    for zd in (b"abc", b""):
+        show("zd3 %d" % len(zd), lambda: zlib.compressobj(0, 8, 31, zdict=zd))
+    for zd in (None, "abc", 5, memoryview(b"abcd")[::2]):
+        show("zd4 %r" % type(zd).__name__, lambda: zlib.compressobj(zdict=zd))
+    show("zd5", lambda: zlib.compressobj(level=99, zdict="abc"))
+    show("zd5", lambda: zlib.compressobj(level=99, wbits=31, zdict=b"a"))
+    show("zd5", lambda: zlib.compressobj(level="x", zdict="abc"))
+    show("zd6", lambda: zlib.compressobj(6, zdict=b"abc").flush()[2:6].hex())
+
+
+round3_zdict()

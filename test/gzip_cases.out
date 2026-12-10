@@ -271,3 +271,35 @@ f9 EOFError Compressed file ended before the end-of-stream marker was reached
 (b'', True, False, b'x')
 (b'', True, False, b'rest')
 (b'', False, True, b'') (b'', True, False, b'')
+zd1 15 3 783f024d0127010000ffff00000001
+zd1 15 0 7801010000ffff00000001
+zd1 15 40000 783f57c04248010000ffff00000001
+zd1 15 4 783f040901a5010000ffff00000001
+zd1 9 3 1838024d0127010000ffff00000001
+zd1 9 0 1819010000ffff00000001
+zd1 9 40000 183857c04248010000ffff00000001
+zd1 9 4 1838040901a5010000ffff00000001
+zd1 8 3 1838024d0127010000ffff00000001
+zd1 8 0 1819010000ffff00000001
+zd1 8 40000 183857c04248010000ffff00000001
+zd1 8 4 1838040901a5010000ffff00000001
+zd1 -15 3 010000ffff
+zd1 -15 0 010000ffff
+zd1 -15 40000 010000ffff
+zd1 -15 4 010000ffff
+zd1 -9 3 010000ffff
+zd1 -9 0 010000ffff
+zd1 -9 40000 010000ffff
+zd1 -9 4 010000ffff
+zd2 783f00650065000200fdff6162000000ffff010100feff63024d0127
+zd2 783f024d0127 010500faff68656c6c6f062c0215
+zd3 3 ValueError Invalid dictionary
+zd3 0 ValueError Invalid dictionary
+zd4 'NoneType' TypeError a bytes-like object is required, not 'NoneType'
+zd4 'str' TypeError a bytes-like object is required, not 'str'
+zd4 'int' TypeError a bytes-like object is required, not 'int'
+zd4 'memoryview' BufferError memoryview: underlying buffer is not C-contiguous
+zd5 TypeError a bytes-like object is required, not 'str'
+zd5 ValueError Invalid initialization option
+zd5 TypeError 'str' object cannot be interpreted as an integer
+zd6 024d0127
