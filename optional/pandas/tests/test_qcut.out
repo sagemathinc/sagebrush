@@ -339,5 +339,15 @@ True
 !! ValueError: Storage must be 'python' or 'pyarrow'. Got disk instead.
 == str-dtype-bad-na
 !! ValueError: 'na_value' must be np.nan or pd.NA, got 0
+== str-dtype-bad-na-0d-array
+!! ValueError: 'na_value' must be np.nan or pd.NA, got nan
+== str-dtype-bad-na-array
+!! ValueError: 'na_value' must be np.nan or pd.NA, got [nan]
+== str-dtype-bad-na-str
+!! ValueError: 'na_value' must be np.nan or pd.NA, got x
+== str-dtype-bad-na-none
+!! ValueError: 'na_value' must be np.nan or pd.NA, got None
+== str-dtype-bad-na-tuple
+!! ValueError: 'na_value' must be np.nan or pd.NA, got (nan,)
 == str-dtype-no-args
 (['x'], True)
