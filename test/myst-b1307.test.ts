@@ -414,6 +414,54 @@ test("B1307 last round (#5473) 4, 5, 6: a trailing comma, a 140000-item block li
   assert.equal(ind.cells[0].code, "x = 1");
 });
 
+test("B1307 #5507: {numref} to a captionless figure, which has no number, is not a link", () => {
+  const { html } = one("```{figure} x.png\n:name: no-caption\n```\n\n{numref}`no-caption` and {numref}`Fig %s <no-caption>`.\n", 4);
+  assert.doesNotMatch(html, /myst-ref"/);
+  assert.match(html, /<span class="myst-ref-missing">no-caption \(no number\)<\/span> and <span class="myst-ref-other">Fig %s<\/span>/);
+  // ({ref} to it still links, by its label)
+  assert.match(one("```{figure} x.png\n:name: no-caption\n```\n\n{ref}`no-caption`.\n").html, /data-myst-ref="no-caption">no-caption<\/a>/);
+});
+
+test("B1307 #5507 review: an unnumbered table or figure's {numref}: its own text kept, aliases, image captions, two chapters", async () => {
+  // (an explicit title as text; an untitled table; no claim that a caption is missing)
+  const a = one("```{figure} x.png\n:name: overview\n```\n\n```{table}\n:name: t\n| a |\n|---|\n| 1 |\n```\n\n{numref}`the overview <overview>`, {numref}`t`.\n", 1).html;
+  assert.match(a, /<span class="myst-ref-other">the overview<\/span>, <span class="myst-ref-missing">t \(no number\)<\/span>/);
+  // (two targets on consecutive lines above it both name it)
+  const b = one("(first-alias)=\n(second-alias)=\n```{figure} x.png\n```\n\n{numref}`first-alias`, {numref}`second-alias`.\n", 1);
+  assert.equal(b.idx.labels.get("first-alias")?.kind, "figure");
+  assert.doesNotMatch(b.html, /myst-ref"/);
+  const b2 = one("(first-alias)=\n(second-alias)=\n```{figure} x.png\nCap.\n```\n\n{numref}`first-alias`, {numref}`second-alias`.\n", 1).html;
+  assert.equal(b2.match(/>Fig\. 1\.1<\/a>/g)?.length, 2, b2);
+  // (a caption that is only a picture has no text, its alt text not counted, as Sphinx reads it: no number; the next
+  // figure is the first)
+  const c = one("```{figure} x.png\n:name: diagram\n![Key](k.png)\n```\n\n```{figure} y.png\n:name: next\nNext.\n```\n\n{numref}`diagram`, {numref}`next`.\n", 1);
+  assert.equal(c.idx.labels.get("diagram")?.number, undefined);
+  assert.match(c.html, /<span class="myst-ref-missing">diagram \(no number\)<\/span>, <a href="#" class="myst-ref" data-myst-ref="next">Fig\. 1\.1<\/a>/);
+  // (a label in two chapters, the first's unnumbered: still said so)
+  const toc = "format: jb-book\nroot: intro\nchapters:\n- file: a\n- file: b\n";
+  const book = await bookOf({ "_toc.yml": toc, "intro.md": MYST_FM + "# I\n", "a.md": MYST_FM + "# A\n```{figure} x.png\n:name: reused\n```\n", "b.md": MYST_FM + "# B\n```{figure} y.png\n:name: reused\nCap.\n```\n" }, "intro.ipynb");
+  const text = "{numref}`reused`.\n";
+  const d = render(text, { myst: hook(buildIndex([{ id: "i", text }], 0), "i", undefined, book) });
+  assert.match(d, /<span class="myst-ref-missing">reused \(no number\)<\/span><span class="myst-note"> \(label in two chapters\)<\/span>/);
+});
+
+test("B1307 #5507 final review: a picture as CommonMark reads one, inside emphasis or a link; a run of aliases stays linear", async () => {
+  const two = (cap: string) => one("```{figure} x.png\n:name: f\n" + cap + "\n```\n\n```{figure} y.png\n:name: next\nNext.\n```\n\n{numref}`f`, {numref}`next`.\n", 1);
+  // (an address with spaces is no picture: its text is a caption, numbered)
+  assert.match(two("![Key](pixel with space.png)").html, /data-myst-ref="f">Fig\. 1\.1<\/a>, <a href="#" class="myst-ref" data-myst-ref="next">Fig\. 1\.2<\/a>/);
+  // (a picture in emphasis, in a link, or with a title: no caption text, no number)
+  for (const cap of ["*![Key](pixel.png)*", "[![Key](pixel.png)](https://example.org)", '![Key](<a b.png> "T")', "**[![Key](p.png)](u)**"]) {
+    const { idx, html } = two(cap);
+    assert.equal(idx.labels.get("f")?.number, undefined, cap);
+    assert.match(html, /<span class="myst-ref-missing">f \(no number\)<\/span>, <a href="#" class="myst-ref" data-myst-ref="next">Fig\. 1\.1<\/a>/, cap);
+  }
+  // (20000 targets on consecutive lines: all name the figure, read in linear time)
+  const t0 = Date.now();
+  const many = one(Array.from({ length: 20000 }, (_, i) => `(alias-${i})=\n`).join("") + "```{figure} x.png\nCap.\n```\n\n{numref}`alias-0`, {numref}`alias-19999`.\n", 1);
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  assert.equal(many.html.match(/>Fig\. 1\.1<\/a>/g)?.length, 2);
+});
+
 test("B1307 last round (#5473) 8: a comment after a key, and block scalars", async () => {
   const { fromMyst } = await load();
   const d = fromMyst("t.md", MYST_FM + "```{code-cell} python\n---\ntags: # render options\n- hide-input\ndescription: >\n  first line\n  second line\nliteral: |-\n  a\n  b\n---\nx\n```\n", newId);
