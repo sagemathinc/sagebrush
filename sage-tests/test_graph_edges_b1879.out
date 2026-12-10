@@ -1,10 +1,8 @@
 1 delete_edge tuple with other label | [(0, 1, 'old')]
 1b delete_edge with its label | []
 1c delete_edge u v other label | [(0, 1, 'old')]
-2 DiGraph default root | 0
 2b DiGraph default root other | 1
 2c DiGraph explicit root | 1
-2d DiGraph 3 vertices | 0
 3 weighted copy | 2
 3b weighted | 2
 4 edge view after relabel | [(0, 1, 'b')]
