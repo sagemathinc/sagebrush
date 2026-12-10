@@ -599,7 +599,7 @@
 == qcut.datetime
 !! NotImplementedError: pandas.qcut of a datetime64 column is not in Sagebrush's pandas 0.x subset
 == qcut.object
-!! NotImplementedError: pandas.qcut of an object column is not in Sagebrush's pandas 0.x subset
+!! NotImplementedError: pandas.qcut of an object column holding None is not in Sagebrush's pandas 0.x subset
 == qcut.float32
 !! NotImplementedError: pandas.qcut of float32 values is not in Sagebrush's pandas 0.x subset
 == qcut.int32-column

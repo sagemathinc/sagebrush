@@ -20,9 +20,11 @@ The steps are pandas':
   index and name, for a Series), and with retbins=True the edges, a float64
   array.
 
-The values must be numbers or bools (a str or object input raises pandas'
+The values must be numbers or bools (a str input raises pandas'
 TypeError, a category or datetime one is refused), in a list, tuple, 1-D
-array, Index or Series.
+array, Index or Series. An object column of bools and numbers (NaN for a
+missing one) is taken as float64; its edges with retbins=True are then an
+object Index, as pandas gives them (a list's are a float64 array).
 """
 
 import math
@@ -50,9 +52,24 @@ def _is_list_like(v):
     return isinstance(v, (list, tuple, set, frozenset, range, dict, np.ndarray, Index, Series, Categorical))
 
 
+def _object_numbers(items, boxed):
+    """An object column's bools and real numbers as float64 (None, complex
+    numbers, ints past 2**53, and NaN other than in a list's refused)."""
+    for v in items:
+        if boxed and v != v:
+            # (pandas bins an object Series' values past a NaN as it doesn't a float64 one's)
+            raise _refuse("qcut of an object column holding NaN")
+        if not isinstance(v, (bool, int, float, np.bool_, np.integer, np.floating)):
+            raise _refuse("qcut of an object column holding %s" % ("None" if v is None else type(v).__name__))
+        if isinstance(v, (int, np.integer)) and abs(int(v)) > 2 ** 53:
+            raise _refuse("qcut of an object column holding an int past 2**53")
+    return np.array([float(v) for v in items], dtype=np.float64)
+
+
 def _values(x):
     """x's values as a numeric 1-D numpy array (int64 or float64), as
-    pandas' Index of x holds them."""
+    pandas' Index of x holds them, and whether they were an object column
+    other than a list's (pandas' edges are then an object Index)."""
     from ._pd_index import Index
     from ._pd_series import Series
     from ._pd_category import CatColumn, Categorical
@@ -76,7 +93,7 @@ def _values(x):
         if any(isinstance(v, (list, tuple, np.ndarray)) for v in items):
             raise ValueError("Input array must be 1 dimensional")
         if not items:
-            return np.array([], dtype=np.float64)
+            return np.array([], dtype=np.float64), False
         if any(v is None for v in items):
             # (numpy makes an object array of them, whose quantiles pandas computes or fails on by the values' types)
             raise _refuse("qcut of a list or tuple holding None (use NaN)")
@@ -87,20 +104,24 @@ def _values(x):
         if col.dtype is DT:
             raise _refuse("qcut of a datetime64 column")
         if col.dtype is STR or (col.dtype == "object" and any(isinstance(v, str) for v in col.tolist())):
-            return None
+            return None, False
         if col.dtype == "object":
-            raise _refuse("qcut of an object column")
+            # (numpy's array of a list of bools and numbers is numeric: only another object column is boxed)
+            boxed = not isinstance(x, (list, tuple))
+            return _object_numbers(col.tolist(), boxed), boxed
         if col.dtype not in ("int64", "float64", "bool"):
             raise _refuse("qcut of %s values" % col.dtype)
         arr = col._pd_values
     kind = arr.dtype.kind
     if kind == "U":
-        return None
+        return None, False
+    if kind == "O":
+        return _object_numbers(arr.tolist(), True), True
     if kind == "b":
-        return arr.astype(np.int64)
+        return arr.astype(np.int64), False
     if str(arr.dtype) not in ("int64", "float64"):
         raise _refuse("qcut of %s values" % arr.dtype)
-    return arr.copy()
+    return arr.copy(), False
 
 
 def _quantiles(q):
@@ -111,17 +132,34 @@ def _quantiles(q):
         qs = np.linspace(0, 1, q + 1)
         # (rounded up rather than to nearest where k/q isn't exact in binary, as pandas does)
         return np.where(q * qs != np.arange(q + 1), np.nextafter(qs, 1), qs)
-    if not _is_list_like(q) or isinstance(q, dict):
-        if isinstance(q, dict):
-            raise TypeError("'>=' not supported between instances of 'dict' and 'int'")
+    if isinstance(q, (set, frozenset, dict)):
+        # (pandas compares numpy's 0-d object array of it with 0)
+        raise TypeError("'>=' not supported between instances of '%s' and 'int'" % type(q).__name__)
+    if not _is_list_like(q) or (isinstance(q, np.ndarray) and q.ndim == 0):
         raise ValueError("`q` should be a positive integer or list-like of quantiles.")
     from ._pd_index import Index
     from ._pd_series import Series
-    vals = q.tolist() if isinstance(q, (np.ndarray, Index, Series)) else list(q)
-    for v in vals:
+    # (pandas checks numpy's array of the quantiles: a list's numbers and strs are numpy's)
+    arr = q if isinstance(q, np.ndarray) else np.asarray(q.tolist() if isinstance(q, (Index, Series)) else list(q))
+    if arr.ndim == 1 and arr.dtype.kind == "U":
+        raise TypeError("'<=' not supported between instances of 'int' and 'numpy.str_'")
+    if arr.dtype.kind == "c":
+        if isinstance(q, (np.ndarray, Index, Series)):
+            # (an array's complex quantiles are cast to float64: their real parts)
+            arr = arr.real
+        else:
+            # (numpy orders complex numbers by real, then imaginary part; float() of one then fails)
+            for z in arr.tolist():
+                if not ((0, 0) <= (z.real, z.imag) <= (1, 0)):
+                    raise ValueError("percentiles should all be in the interval [0, 1]")
+            raise TypeError("float() argument must be a string or a real number, not 'complex'")
+    # (a 2-D array's rows are compared: numpy's error for the truth value of one of more than one element)
+    for v in arr:
         if not (0 <= v <= 1):
             raise ValueError("percentiles should all be in the interval [0, 1]")
-    return np.array([float(v) for v in vals], dtype=np.float64)
+    if arr.ndim != 1:
+        raise ValueError("Index data must be 1-dimensional")
+    return np.array([float(v) for v in arr.tolist()], dtype=np.float64)
 
 
 def _unique(values):
@@ -162,13 +200,29 @@ def _infer_precision(base, bins):
 
 
 def _format_labels(bins, precision):
+    """The default labels, and None; or when two of them are the same (edges
+    rounded to inf or NaN, past float64's range), pandas' categories of the
+    labels, the distinct ones present in order, and each label's code in them
+    (-1 for a missing one)."""
     from ._pd_interval import IntervalIndex
     precision = _infer_precision(precision, bins)
     breaks = [_round_frac(b, precision) for b in bins]
     if breaks:
         # (right-closed bins including the lowest value: the first edge lowered)
         breaks[0] = breaks[0] - 10 ** (-precision)
-    return IntervalIndex._pd_from_breaks(breaks, closed="right")
+    labels = IntervalIndex._pd_from_breaks(breaks, closed="right")
+    # (the labels as a set holds them: a missing label once)
+    keys = [None if left != left else (left, right) for left, right in labels._pd_ends()]
+    if len(set(keys)) == len(keys):
+        return labels, None
+    first = {}
+    for k, v in zip(keys, labels.tolist()):
+        if k is not None:
+            first.setdefault(k, v)
+    present = sorted(first)
+    cats = IntervalIndex._pd_new([first[k] for k in present], "right")
+    where = {k: i for i, k in enumerate(present)}
+    return cats, np.array([-1 if k is None else where[k] for k in keys], dtype=np.int64)
 
 
 def _bins_repr(bins):
@@ -182,20 +236,26 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     from ._pd_index import Index
     from ._pd_series import Series
     from ._pd_category import Categorical, CategoricalDtype, CatColumn, _codes_dtype
-    values = _values(x)
+    values, boxed = _values(x)
     qs = _quantiles(q)
     if values is None:
-        raise TypeError("unsupported operand type(s) for -: 'str' and 'str'")
-    missing = values != values if values.dtype.kind == "f" else np.zeros(len(values), dtype=bool)
-    present = values[~missing]
-    if len(present):
-        edges = np.quantile(present, qs)
+        if len(qs):
+            raise TypeError("unsupported operand type(s) for -: 'str' and 'str'")
+        bins = []
     else:
-        edges = np.full(len(qs), np.nan)
-    bins = [float(v) for v in edges.tolist()]
+        missing = values != values if values.dtype.kind == "f" else np.zeros(len(values), dtype=bool)
+        present = values[~missing]
+        if len(present):
+            edges = np.quantile(present, qs)
+        else:
+            edges = np.full(len(qs), np.nan)
+        bins = [float(v) for v in edges.tolist()]
 
     if duplicates not in ("raise", "drop"):
         raise ValueError("invalid value for 'duplicates' parameter, valid options are: raise, drop")
+    if not bins:
+        # (no quantiles: pandas takes the first edge)
+        raise IndexError("index 0 is out of bounds for axis 0 with size 0")
     unique = _unique(bins)
     if len(unique) < len(bins) and len(bins) != 2:
         if duplicates == "raise":
@@ -212,9 +272,9 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
     if labels is not False:
         if not (labels is None or _is_list_like(labels)):
             raise ValueError("Bin labels must either be False, None or passed in as a list-like argument")
+        dtype = None
         if labels is None:
-            cats = _format_labels(bins, precision)
-            source_codes = None
+            cats, source_codes = _format_labels(bins, precision)
         else:
             items = labels.tolist() if isinstance(labels, (np.ndarray, Index, Series, Categorical)) else list(labels)
             if len(set(items)) != len(items):
@@ -229,11 +289,12 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
             else:
                 cats = labels.copy() if isinstance(labels, Index) else Index(labels.copy() if isinstance(labels, np.ndarray) else items)
                 source_codes = None
-        if source_codes is None:
+        if dtype is None:
             dtype = CategoricalDtype(cats, ordered=True)
         pos = np.where(na, 0, ids - 1)
-        if source_codes is not None:
-            pos = source_codes[pos] if len(pos) else pos
+        if source_codes is not None and len(source_codes):
+            # (no labels: every value is missing)
+            pos = source_codes[pos]
         codes = np.where(na, -1, pos).astype(_codes_dtype(len(cats)))
         result = Categorical._pd_from_column(CatColumn(dtype, codes))
     else:
@@ -249,4 +310,6 @@ def qcut(x, q, labels=None, retbins=False, precision=3, duplicates="raise"):
             result = Series._pd_new(Column(str(result.dtype), result), x._pd_index.copy(), x._pd_name)
     if not retbins:
         return result
+    if boxed:
+        return result, Index(Column("object", list(bins)))
     return result, edge_arr

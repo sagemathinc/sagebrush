@@ -1488,8 +1488,8 @@
     },
     {
       "case": "qcut.object",
-      "message": "pandas.qcut of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "qcut of an object column of numbers: pandas computes numpy's quantiles of an object array, whose result type depends on the values' types; it raises before any work"
+      "message": "pandas.qcut of an object column holding None is not in Sagebrush's pandas 0.x subset",
+      "reason": "qcut of an object column holding other than bools and numbers (None, complex, str among numbers, ints past 2**53, or NaN in a Series, array or Index): pandas sorts or computes numpy's quantiles of the object array, failing or binning by the values' types; it raises before any work"
     },
     {
       "case": "qcut.float32",
