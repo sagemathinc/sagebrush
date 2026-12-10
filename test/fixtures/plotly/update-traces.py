@@ -233,3 +233,27 @@ def overwrite_equal(before, after):
 for cid, before, after in [("int-float", 8, 8.0), ("float-int", 8.0, 8), ("int-true", 8, True), ("one-true", 1, True),
                            ("true-one", True, 1), ("int-int8", 8, np.int8(8)), ("int-float64", 8, np.float64(8.0))]:
     case("overwrite-path-equal-" + cid, lambda: overwrite_equal(before, after))
+# (#5136: a per-point array with an element plotly refuses raises plotly's ValueError, not Sagebrush's refusal of
+# a valid per-point array: non-numbers before numbers out of range, NaN out of range, a NumPy array of another kind
+# refused whole, the first ten shown)
+case("bad-msize-list", lambda: up(one, marker_size=[-1, 2]))
+case("bad-msize-tuple", lambda: up(one, marker_size=(1, -0.5)))
+case("bad-msize-str-first", lambda: up(one, marker_size=[-1, "a", None]))
+case("bad-msize-nan", lambda: up(one, marker_size=[float("nan"), 1]))
+case("bad-msize-np-bool-el", lambda: up(one, marker_size=[np.bool_(True), 1]))
+case("bad-msize-np-scalar-el", lambda: up(one, marker_size=[np.float64(-1), np.int64(-3), 2]))
+case("bad-msize-nested", lambda: up(one, marker_size=[[1, 2]]))
+case("bad-msize-many", lambda: up(one, marker_size=list(range(-12, 0))))
+case("bad-msize-np", lambda: up(one, marker_size=np.array([-1.5, 2.0, -3.0])))
+case("bad-msize-np-int8", lambda: up(one, marker_size=np.array([-1, 2], dtype=np.int8)))
+case("bad-msize-np-nan", lambda: up(one, marker_size=np.array([np.nan, 1.0])))
+case("bad-msize-np-2d", lambda: up(one, marker_size=np.array([[-1, 2]])))
+case("bad-msize-np-str", lambda: up(one, marker_size=np.array(["a", "b"])))
+case("bad-msize-np-bool", lambda: up(one, marker_size=np.array([True, False])))
+case("bad-msize-np-object", lambda: up(one, marker_size=np.array([1, -1], dtype=object)))
+case("bad-msymbol-list", lambda: up(one, marker_symbol=["star"]))
+case("bad-msymbol-mixed", lambda: up(one, marker_symbol=["x", "star", 3, None, True, "X", " x"]))
+case("bad-msymbol-np", lambda: up(one, marker_symbol=np.array(["star", "x"])))
+case("bad-msymbol-np-object", lambda: up(one, marker_symbol=np.array([None, "x"], dtype=object)))
+case("bad-msymbol-np-int", lambda: up(one, marker_symbol=np.array([-1, 2], dtype=np.int8)))
+case("bad-mcolor-list", lambda: up(one, marker_color=["gibberish"]))

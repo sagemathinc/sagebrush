@@ -1,8 +1,9 @@
 """The property validators update_traces needs, ported from plotly 7.1.0's _plotly_utils/basevalidators.py and
 _plotly_utils/utils.py (MIT; Copyright (c) 2016-2026 Plotly Technologies Inc.): the same checks and messages, for
 the values Sagebrush's scatter3d traces draw. A per-point array of sizes, symbols or hover templates is valid in
-plotly but not drawn here, so it raises NotImplementedError; colors, a number (through the colorscale) or a list
-of colors too, are passed on to Plotly.js as plotly passes them."""
+plotly but not drawn here, so it raises NotImplementedError (after plotly's ValueError for one with an element
+plotly refuses); colors, a number (through the colorscale) or a list of colors too, are passed on to Plotly.js as
+plotly passes them."""
 
 import numbers
 import re
@@ -82,8 +83,17 @@ class _Validator:
 
 {desc}""".format(name=self.plotly_name, pname=self.parent_name, invalid=invalid_els[:10], desc=self.description()))
 
+    def invalid_elements(self, v):
+        """The elements of the array v that plotly refuses, in order (raising its ValueError itself when it refuses
+        v as a whole)"""
+        return []
+
     def refuse_array(self, v):
         if self.array_ok and _is_array(v):
+            # (an array plotly refuses is refused as plotly does, before Sagebrush's refusal of a valid one)
+            bad = self.invalid_elements(v)
+            if bad:
+                self.raise_invalid_elements(bad)
             raise NotImplementedError("update_traces: a per-point %s.%s (a list or array) is not in Sagebrush's "
                                       "plotly" % (self.parent_name, self.plotly_name))
 
@@ -106,6 +116,21 @@ class Number(_Validator):
         else:
             desc += "\n      - An int or float in the interval [%s, %s]" % (self.min_val, self.max_val)
         return desc + self._array_line()
+
+    def in_range(self, e):
+        return not self.has_min_max or self.min_val <= e <= self.max_val  # (NaN is out of every range)
+
+    def invalid_elements(self, v):
+        if _is_homogeneous_array(v):
+            # (plotly takes an array of integers or floats only, then checks its values' range)
+            import numpy as np
+            a = np.asarray(v)
+            if a.dtype.kind not in "iuf":
+                self.raise_invalid_val(v)
+            return [e for e in a.ravel().tolist() if not self.in_range(e)]
+        # (a list or tuple: its non-numbers first, then the numbers out of range)
+        bad = [e for e in v if not isinstance(e, numbers.Number) or _numpy_scalar(e, "bool", "bool_")]
+        return bad or [e for e in v if not self.in_range(e)]
 
     def validate_coerce(self, v):
         if v is None:
@@ -161,11 +186,17 @@ class Enumerated(_Validator):
         return ("    The '%s' property is an enumeration that may be specified as:\n"
                 "      - One of the following enumeration values:\n%s" % (self.plotly_name, vals)) + self._array_line()
 
+    def in_values(self, e):
+        return any(e == x for x in self.values)
+
+    def invalid_elements(self, v):
+        return [e for e in v if not self.in_values(e)]
+
     def validate_coerce(self, v):
         if v is None:
             return v
         self.refuse_array(v)
-        if not any(v == e for e in self.values):
+        if not self.in_values(v):
             self.raise_invalid_val(v)
         # (a NumPy bool is the bool it equals, as plotly's JSON writes it)
         return bool(v) if type(v).__name__ == "bool_" else v

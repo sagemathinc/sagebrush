@@ -457,3 +457,193 @@ None
 ['6', {'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 6}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
 == overwrite-path-equal-int-float64
 ['6', {'hovertemplate': 'x=%{x}<br>y=%{y}<br>z=%{z}<extra></extra>', 'legendgroup': '', 'line': {'width': 6}, 'marker': {'symbol': 'circle'}, 'mode': 'lines', 'name': '', 'scene': 'scene', 'showlegend': False, 'type': 'scatter3d', 'x': {'bdata': 'AAEC', 'dtype': 'i1'}, 'y': {'bdata': 'AAEE', 'dtype': 'i1'}, 'z': {'bdata': 'AQID', 'dtype': 'i1'}}]
+== bad-msize-list
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [-1]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-tuple
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [-0.5]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-str-first
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: ['a', None]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-nan
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [nan]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-bool-el
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [np.True_]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-scalar-el
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [np.float64(-1.0), np.int64(-3)]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-nested
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [[1, 2]]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-many
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [-12, -11, -10, -9, -8, -7, -6, -5, -4, -3]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [-1.5, -3.0]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-int8
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [-1]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-nan
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [nan]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-2d
+!! ValueError: 
+    Invalid element(s) received for the 'size' property of scatter3d.marker
+        Invalid elements include: [-1]
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-str
+!! ValueError: 
+    Invalid value of type 'numpy.ndarray' received for the 'size' property of scatter3d.marker
+        Received value: array(['a', 'b'], dtype='<U1')
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-bool
+!! ValueError: 
+    Invalid value of type 'numpy.ndarray' received for the 'size' property of scatter3d.marker
+        Received value: array([ True, False])
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msize-np-object
+!! ValueError: 
+    Invalid value of type 'numpy.ndarray' received for the 'size' property of scatter3d.marker
+        Received value: array([1, -1], dtype=object)
+
+    The 'size' property is a number and may be specified as:
+      - An int or float in the interval [0, inf]
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msymbol-list
+!! ValueError: 
+    Invalid element(s) received for the 'symbol' property of scatter3d.marker
+        Invalid elements include: ['star']
+
+    The 'symbol' property is an enumeration that may be specified as:
+      - One of the following enumeration values:
+            ['circle', 'circle-open', 'cross', 'diamond',
+            'diamond-open', 'square', 'square-open', 'x']
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msymbol-mixed
+!! ValueError: 
+    Invalid element(s) received for the 'symbol' property of scatter3d.marker
+        Invalid elements include: ['star', 3, None, True, 'X', ' x']
+
+    The 'symbol' property is an enumeration that may be specified as:
+      - One of the following enumeration values:
+            ['circle', 'circle-open', 'cross', 'diamond',
+            'diamond-open', 'square', 'square-open', 'x']
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msymbol-np
+!! ValueError: 
+    Invalid element(s) received for the 'symbol' property of scatter3d.marker
+        Invalid elements include: [np.str_('star')]
+
+    The 'symbol' property is an enumeration that may be specified as:
+      - One of the following enumeration values:
+            ['circle', 'circle-open', 'cross', 'diamond',
+            'diamond-open', 'square', 'square-open', 'x']
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msymbol-np-object
+!! ValueError: 
+    Invalid element(s) received for the 'symbol' property of scatter3d.marker
+        Invalid elements include: [None]
+
+    The 'symbol' property is an enumeration that may be specified as:
+      - One of the following enumeration values:
+            ['circle', 'circle-open', 'cross', 'diamond',
+            'diamond-open', 'square', 'square-open', 'x']
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-msymbol-np-int
+!! ValueError: 
+    Invalid element(s) received for the 'symbol' property of scatter3d.marker
+        Invalid elements include: [np.int8(-1), np.int8(2)]
+
+    The 'symbol' property is an enumeration that may be specified as:
+      - One of the following enumeration values:
+            ['circle', 'circle-open', 'cross', 'diamond',
+            'diamond-open', 'square', 'square-open', 'x']
+      - A tuple, list, or one-dimensional numpy array of the above
+== bad-mcolor-list
+!! ValueError: 
+    Invalid element(s) received for the 'color' property of scatter3d.marker
+        Invalid elements include: ['gibberish']
+
+    The 'color' property is a color and may be specified as a string in the following formats:
+      - hex or short hex (e.g. '#d3d3d3', '#d3d')
+      - hex or short hex with alpha (e.g. '#d3d3d380', '#d3d8')
+      - rgb (e.g. 'rgb(255, 0, 0)', 'rgb(255 0 0)')
+      - rgba (e.g. 'rgba(255, 0, 0, 0.5)', 'rgba(255 0 0 / 0.5)')
+      - hsl (e.g. 'hsl(0, 100%, 50%)', 'hsl(0deg 100% 50%)')
+      - hsla (e.g. 'hsla(0, 100%, 50%, 0.5)', 'hsla(0deg 100% 50% / 0.5)')
+      - hwb (e.g. 'hwb(0 0% 100%)')
+      - lab/lch/oklab/oklch (e.g. 'oklch(0.7 0.15 180)')
+      - color (e.g. 'color(display-p3 1 0 0)')
+      - named colors (full list: https://www.w3.org/TR/css-color-4/#named-color)
+      - Any other supported CSS 4 color format: https://www.w3.org/TR/css-color-4/
+      - A number that will be interpreted as a color
+        according to scatter3d.marker.colorscale
+      - A list or array of any of the above
