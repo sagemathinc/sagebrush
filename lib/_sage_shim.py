@@ -84,10 +84,23 @@ def _child_exists(parent, name):
     return name in CHILDREN.get(parent, ())
 
 
+def _is_namespace(name):
+    """Whether Sage 10.10's package name is a namespace package (a directory
+    without __init__.py, such as sage.ext_data.gap): it has only its
+    submodules, none of the Sage layer's names, and not the root's name sage."""
+    from _sage_module_paths import NAMESPACE
+    return name in NAMESPACE
+
+
 class _SageModule(types.ModuleType):
     """A sage.* module: attribute lookup in Sagebrush's Sage layer."""
 
     def __getattr__(self, name):
+        if _is_namespace(self.__name__):
+            # (no __all__ either: a star import takes its imported submodules)
+            if not name.startswith("_") and name.islower() and _child_exists(self.__name__, name):
+                return self._submodule(name)
+            raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
         if name == "__all__":
             # asked for by `from sage.x import *` only: every public name of
             # the Sage layer, so the whole layer is imported then, not before
@@ -101,7 +114,8 @@ class _SageModule(types.ModuleType):
             # sage_all adds this to __all__ when it starts with the shim installed;
             # every module but the root has it (from sage import sage is an
             # ImportError, as Sage's; star imports of the others take it), except
-            # one with a submodule of that name (sage.ext_data.magma.sage)
+            # one with a submodule of that name (sage.ext_data.magma.sage) and
+            # the namespace packages (above)
             if _child_exists(self.__name__, name):
                 return self._submodule(name)
             return __import__("sage")

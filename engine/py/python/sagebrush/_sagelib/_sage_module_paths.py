@@ -901,3 +901,10 @@ all ascii_art character_art character_art_factory symbols unicode_art unicode_ch
     _parent, _, _names = _entry.partition(":")
     CHILDREN["sage" + _parent] = frozenset(_names.split())
 del _entry, _parent, _, _names
+
+NAMESPACE = frozenset("""
+sage.ext_data sage.ext_data.doctest sage.ext_data.doctest.invalid sage.ext_data.gap sage.ext_data.gap.joyner sage.ext_data.graphs sage.ext_data.kenzo
+sage.ext_data.magma sage.ext_data.magma.latex sage.ext_data.magma.sage sage.ext_data.mwrank sage.ext_data.nbconvert sage.ext_data.pari
+sage.ext_data.pari.buzzard sage.ext_data.pari.dokchitser sage.ext_data.pari.simon sage.ext_data.singular sage.ext_data.singular.function_field
+sage.ext_data.threejs sage.ext_data.valgrind sage.schemes.generic.notes
+""".split())
