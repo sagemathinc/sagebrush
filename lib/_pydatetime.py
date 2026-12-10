@@ -685,7 +685,9 @@ def _plain_datetime(dt):
 
 
 def _new_subclass_fold(cls, args, fold):
-    return cls(*args, fold=1) if fold else cls(*args)
+    # (fold read as an index, as C's "i" conversion; any value but 0 passed on, the class's own __new__ checking it)
+    fold = _index(fold)
+    return cls(*args, fold=fold) if fold else cls(*args)
 
 
 def _divide_and_round(a, b):
@@ -2146,8 +2148,13 @@ class datetime(date):
         if p._tzinfo is None:
             s = p._mktime()
             return s + p._microsecond / 1e6
-        else:
-            return (p - _EPOCH).total_seconds()
+        # (aware: the tzinfo's utcoffset asked of the datetime itself, as C's datetime_subtract does)
+        offset = p._tzinfo.utcoffset(self)
+        _check_utc_offset("utcoffset", offset)
+        if offset is None:
+            raise TypeError("can't subtract offset-naive and offset-aware datetimes")
+        naive = p.replace(tzinfo=None)
+        return (naive - _EPOCH.replace(tzinfo=None) - offset).total_seconds()
 
     def utctimetuple(self):
         "Return UTC time tuple compatible with time.gmtime()."

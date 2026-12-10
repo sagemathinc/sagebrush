@@ -25,3 +25,11 @@ test("datetime_subclass_cases.out is what CPython 3.14.10 prints", (t) => {
   if (v !== "3.14.10") return t.skip(`python3 is ${v}, not 3.14.10`);
   assert.equal(execFileSync("python3", ["-I", CASES], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), readFileSync(OUT, "utf8"));
 });
+
+// (naive fromtimestamp() finds the fold on plain datetimes: a subclass whose __eq__ declines still gets fold 1 at the
+// repeated hour, as CPython; TZ given here, so the row is the same on any host)
+test("naive fromtimestamp() of a subclass finds the fold without the subclass's own __eq__ (TZ=America/New_York)", () => {
+  const src = "from datetime import datetime\nclass D(datetime):\n    def __eq__(self, o):\n        return False\n    __hash__ = datetime.__hash__\nr = D.fromtimestamp(1730615400.25)\nprint(type(r).__name__, r.isoformat(), r.fold)";
+  const out = execFileSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", env: { ...process.env, TZ: "America/New_York" } }).trim();
+  assert.equal(out, "D 2024-11-03T01:30:00.250000 1");
+});

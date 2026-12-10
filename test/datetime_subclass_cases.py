@@ -115,3 +115,35 @@ class N(D):
 
 
 print("now", type(N.now(timezone.utc)).__name__)
+
+
+# (round 2: aware timestamp() asks the tzinfo about the datetime itself; fold an index, 0 or 1, before a subclass is
+# made)
+class Stamp(D):
+    pass
+
+
+class StampZone(timezone.__base__):
+    def utcoffset(self, dt):
+        return timedelta(hours=1 if isinstance(dt, Stamp) else 0)
+
+
+print("stamp zone", Stamp(1970, 1, 1, tzinfo=StampZone()).timestamp(), D(1970, 1, 1, tzinfo=StampZone()).timestamp())
+
+
+class IndexZero:
+    def __index__(self):
+        return 0
+
+
+class TSub(T):
+    pass
+
+
+for fold in (IndexZero(), True, 2, 1.0):
+    for obj in (Pos(2024, 1, 2), TSub(1)):
+        try:
+            r = obj.replace(fold=fold)
+            print("fold arg", type(fold).__name__, type(r).__name__, r.fold)
+        except (TypeError, ValueError) as e:
+            print("fold arg", type(fold).__name__, type(e).__name__, e)
