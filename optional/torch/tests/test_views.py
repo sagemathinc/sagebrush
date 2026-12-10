@@ -80,3 +80,28 @@ s(lambda: torch.Tensor(q).dtype)
 y = torch.tensor([[1, 2], [3, 4]])
 y[0, True] = 9
 print(y.tolist())
+
+
+def partial(t, k, value):
+    # (PyTorch writes the elements before the first out-of-bounds index, in its iteration order, then raises)
+    try:
+        t[k] = value
+    except IndexError as e:
+        print(type(e).__name__, e)
+    print(t.tolist())
+
+
+partial(torch.tensor([1, 2, 3]), [0, 8], 5)
+partial(torch.tensor([1, 2, 3]), [8, 0], 5)
+partial(torch.tensor([1, 2, 3]), [0, 1, -4, 2], 5)
+partial(torch.tensor([1, 2, 3]), [0, 0, 9], torch.tensor([7, 8, 9]))
+partial(torch.tensor([1.0, 2.0, 3.0]), torch.tensor([1, 0, 9]), torch.tensor([7.0, 8.0, 9.0]))
+partial(torch.tensor(np.arange(12).reshape(3, 4)), [0, 8], -1)
+partial(torch.tensor(np.arange(12).reshape(3, 4)), [0, 8], torch.tensor([7, 8, 9, 10]))
+partial(torch.tensor(np.arange(12).reshape(3, 4)), (slice(None), [1, 8]), -1)
+partial(torch.tensor(np.arange(12).reshape(3, 4)), ([[0], [1]], [1, 2, 8]), -1)
+partial(torch.tensor(np.arange(12).reshape(3, 4)), (torch.tensor([True, False, True]), [0, 8]), -1)
+partial(torch.tensor(np.arange(12).reshape(3, 4)), (8, [0, 1]), -1)
+partial(torch.from_numpy(np.arange(12).reshape(4, 3).T), [0, 8], -1)
+partial(torch.from_numpy(np.arange(24).reshape(4, 3, 2).transpose(2, 1, 0)), (slice(None), [0, 9]), -1)
+partial(torch.tensor(np.arange(12).reshape(3, 4)), [0, 8], torch.from_numpy(np.array([[7, 1], [8, 2], [9, 3], [10, 4]]).T))
