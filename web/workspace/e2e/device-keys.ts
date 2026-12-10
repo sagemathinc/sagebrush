@@ -426,8 +426,12 @@ export class DeviceKeys implements OpKeys {
    * epoch's keyring carrying the current secret, wrapped to every remaining device and the recovery key, so the
    * removed key gets nothing written after. The request is checked as every device and the server check it
    * (checkTransition) before it is sent, and sent byte for byte again on an ambiguous answer; the chain at the next
-   * position decides. A removal that loses its position to another entry refuses ("stale"): nothing was removed. */
+   * position decides. A removal that loses its position to another entry rebases on the chain as it is then and is
+   * built again (up to 3 attempts; done if the device is already gone). A removal whose answer stays unknown
+   * ("pending") keeps its exact request (store "pending", key "R:" + account + ":" + id), and the next removeDevice of
+   * that device, after a reload too, re-sends those bytes first rather than building a new entry. */
   async removeDevice(id: string): Promise<void> {
+    if (await this.#resumeRemoval(id)) return;
     for (let attempt = 0; ; attempt++) {
       try {
         return await this.#removeOnce(id);
@@ -439,6 +443,37 @@ export class DeviceKeys implements OpKeys {
         if (!d || d.removed !== null) return;
       }
     }
+  }
+
+  /** A stored removal of `id` whose answer was unknown: its bytes are sent again and the chain decides. True when it
+   * landed (done) or another entry removed the device meanwhile; false when there was none, or it lost its position
+   * (stale) or was refused with the device still current, so a new one is built. */
+  async #resumeRemoval(id: string): Promise<boolean> {
+    const key = rKey(this.account, id);
+    const p = await pendingGet<PendingR>(key);
+    if (!p) return false;
+    await this.live();
+    const r = await appendBytes(this.t, this.account, p.pkg.seq, p.pkg.entryHash, p.pkg.requestBytes);
+    if (r === "pending") throw new DeviceKeysError("server", "the removal couldn't be confirmed; check the devices list again");
+    // (only this record: another call's newer request for the device, stored meanwhile, is kept)
+    await pendingDeleteR(key, p.pkg.entryHash);
+    if (r === "done" && this.state.seq + 1 === p.pkg.seq) {
+      // (the entry the chain now holds at seq, applied to this device's state as a fresh removal's is: a read that
+      //  fails after the append's 201 doesn't turn a committed removal into a failure)
+      const E = e2eCore();
+      const entry = new TextEncoder().encode((JSON.parse(p.pkg.requestBytes) as { entry: string }).entry);
+      const next = await E.applyChainEntry(this.state, entry, this.ctx).then((x: { state: unknown }) => x.state as State, () => null);
+      if (next) {
+        await advance(this.account, E.pinOf(next), next.hashes, next.base);
+        this.state = next;
+        this.#derived.delete(next.epoch.n);
+        return true;
+      }
+    }
+    // (the chain as it is now; the new epoch's secret is then read from this device's wrapper, as on any other device)
+    await this.chain(true);
+    const d = this.state.devices.get(id);
+    return !d || d.removed !== null;
   }
 
   async #removeOnce(id: string): Promise<void> {
@@ -465,7 +500,17 @@ export class DeviceKeys implements OpKeys {
       const keyring = b64(ring.bytes);
       // (the package exactly as the server and every device will check it, before it leaves this page)
       await E.checkTransition({ state, ctx: this.ctx, entry, keyring: ring.bytes, wrappers: wrappers.map((w) => new TextEncoder().encode(w)) });
-      const r = await appendBytes(this.t, this.account, state.seq + 1, F.b64(await F.sha256(F.enc(text))), F.canonText({ entry: text, keyring, wrappers }));
+      const pkg = { seq: state.seq + 1, entryHash: F.b64(await F.sha256(F.enc(text))), requestBytes: F.canonText({ entry: text, keyring, wrappers }) };
+      // (the exact request, durably, before the first append: a retry after a reload re-sends these bytes)
+      const key = rKey(this.account, id);
+      if (!(await pendingPutNew<PendingR>(key, { role: "R", device: id, created: Date.now(), pkg }))) {
+        // (another call stored its request for this device meanwhile: that one is what is sent, never replaced; this
+        //  entry is dropped, and a stale or refused outcome rebuilds on the chain as it is then)
+        if (await this.#resumeRemoval(id)) return;
+        throw new DeviceKeysError("stale", "another removal of this device was pending; try again");
+      }
+      const r = await appendBytes(this.t, this.account, pkg.seq, pkg.entryHash, pkg.requestBytes);
+      if (r !== "pending") await pendingDeleteR(key, pkg.entryHash);
       if (r === "stale") throw new DeviceKeysError("stale", "another change reached the key chain first; try again");
       if (r === "refused") throw new DeviceKeysError("server", "the server refused the removal");
       if (r === "pending") throw new DeviceKeysError("server", "the removal couldn't be confirmed; check the devices list again");
@@ -599,9 +644,12 @@ export async function resetDevice(account: string): Promise<void> {
 type PendingN = { role: "N"; session: string; phase: number; created: number; commit?: { rec: DeviceRecord; device: EnrollDevice; seq: number; prev: string; addHash: string; aud: string } };
 /** E's in-flight record (key "E:" + account + ":" + session): {session, phase}, and from the append on the exact request. */
 type PendingE = { role: "E"; session: string; phase: number; created: number; pkg?: { seq: number; entryHash: string; requestBytes: string } };
+/** A removal's exact request, kept while its answer is unknown (key "R:" + account + ":" + the removed device's id). */
+type PendingR = { role: "R"; device: string; created: number; pkg: { seq: number; entryHash: string; requestBytes: string } };
 const SESSION_MS = 10 * 60_000;
 const nKey = (account: string) => `N:${account}`;
 const eKey = (account: string, session: string) => `E:${account}:${session}`;
+const rKey = (account: string, device: string) => `R:${account}:${device}`;
 
 /** Move a pending record from phase `from` to `to` (compare-and-set, one transaction), or create it (from 0); a record
  * at another phase refuses, so a duplicate tab, a reload or a replayed message never advances a session twice. */
@@ -618,6 +666,23 @@ async function pendingStep<T extends { phase: number }>(key: string, from: numbe
   await done(tx);
 }
 async function pendingGet<T>(key: string): Promise<T | undefined> { return get<T>("pending", key); }
+/** Store `value` only if `key` holds nothing (one transaction); false when another record is already there. */
+async function pendingPutNew<T>(key: string, value: T): Promise<boolean> {
+  const tx = (await open()).transaction("pending", "readwrite");
+  const st = tx.objectStore("pending");
+  const fresh = (await req(st.get(key))) === undefined;
+  if (fresh) st.put(value, key);
+  await done(tx);
+  return fresh;
+}
+/** Delete a removal's record only if it is still the request with this entry hash (compare-and-delete, one
+ * transaction): a call that finishes late never erases another call's newer request for the device. */
+async function pendingDeleteR(key: string, entryHash: string): Promise<void> {
+  const tx = (await open()).transaction("pending", "readwrite");
+  const st = tx.objectStore("pending");
+  if (((await req(st.get(key))) as PendingR | undefined)?.pkg.entryHash === entryHash) st.delete(key);
+  await done(tx);
+}
 async function pendingDelete(key: string): Promise<void> {
   const tx = (await open()).transaction("pending", "readwrite");
   tx.objectStore("pending").delete(key);

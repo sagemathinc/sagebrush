@@ -8,7 +8,10 @@
 //   - the Start intent: single-use, bound once, 10 minutes; the auto-sign conditions, in their order; a pending
 //     enrollment that didn't arrive over the H1 channel is never signed (not-h1), and approve() throws for it;
 //   - token_used: the device THIS page's replay shows as auto-signed for that reservation is removed with a new
-//     epoch; a card-approved one, or another reservation's, is left alone.
+//     epoch; a card-approved one, or another reservation's, is left alone; two Start devices sharing a reservation
+//     are both removed;
+//   - a tap's fields are type-checked and read once (anything else refused, never coerced); a removal whose answer
+//     is lost keeps its exact request, and the retry after a reload re-sends those bytes.
 //   CHROME=google-chrome node web/workspace/test-e2e-page-keys.mjs
 import { readdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -214,6 +217,20 @@ try {
       const untapped = mk({ session: "u1", intent: it3.id, reservation: "res-3" });
       out.untapped = (await k.enrollAtStart(it3, untapped)).why;
       try { await k.approve(untapped); out.untappedApprove = "approved"; } catch (e) { out.untappedApprove = e.code; }
+      // (#3744: every field type-checked and read once; anything else refused, never coerced ("undefined"), nor kept)
+      const nPending = (await k.pending()).length;
+      out.badTaps = [{ session: undefined }, { session: "" }, { session: 7 }, { intent: undefined }, { intent: 5 }, { reservation: undefined }, { reservation: "" },
+        { instance: undefined }, { instance: {} }, { kind: "browser" }, { kind: undefined }, { fingerprint: null }, { name: undefined }].map((o) => {
+        try { k.admitTapped(mk(o)); return "admitted"; } catch (e) { return e.code; }
+      });
+      for (const g of [null, "s"]) try { k.admitTapped(g); out.badTaps.push("admitted"); } catch (e) { out.badTaps.push(e.code); }
+      out.badKept = (await k.pending()).length - nPending;
+      let reads = 0;
+      const tricky = mk({ session: "g1", reservation: "res-g" });
+      Object.defineProperty(tricky, "intent", { enumerable: true, get() { reads++; return reads === 1 ? it.id : 42; } });
+      const g = k.admitTapped(tricky);
+      out.readOnce = reads === 1 && g.intent === it.id;
+      out.nulls = (() => { const q = k.admitTapped(mk({ session: "n1", intent: null, instance: null })); return q.intent === null && q.instance === null; })();
       return { out, calls, seen };
     })`);
     const { out = {}, calls = [], seen = [] } = r.ok ?? {};
@@ -224,6 +241,8 @@ try {
     ok(out.untapped === "not-h1" && out.untappedApprove === "not-h1", "with the add available, a pending enrollment that didn't arrive over the H1 channel is still refused not-h1, and approve() throws (r12.2)", out);
     ok(calls.length === 2 && calls[0].approved === "start" && calls[0].retire_on === "reservation-retired" && calls[0].reservation === "res-7" && calls[0].instance === "i-9", "the add at Start carries approved: start and the retirement policy (r12.1)", calls);
     ok(seen.includes("s1") && seen.includes("s2"), "onPending is told of each tapped enrollment as it arrives", seen);
+    ok(out.badTaps?.length === 15 && out.badTaps.every((c) => c === "bad_form") && out.badKept === 0, "a tap with a field of the wrong type, an empty session or reservation, another kind, or no object at all is refused (bad_form) and not kept, never coerced (#3744)", out.badTaps);
+    ok(out.readOnce === true && out.nulls === true, "a tap reads each field once (a getter can't answer the check and the copy differently); a null intent and instance stay null (#3744)", out);
   }
 
   // ---- removeDevice: rotate false, itself and an unknown device refused, nothing appended
@@ -315,6 +334,153 @@ try {
       return { raced, removed: w.removed === target, targetGone: view.device(target)?.removed != null, otherGone: view.device(other)?.removed != null, warned: warned.length };
     })`);
     ok(r.ok?.raced && r.ok?.removed && r.ok?.targetGone && r.ok?.otherGone && r.ok?.warned === 1, "a token_used removal that loses its position to another removal rebases and lands: its target removed, the other removal kept, one warning", r);
+  }
+
+  // ---- (#3744) two devices added at Start with the same reservation (the chain has no uniqueness rule, and a hostile
+  // server can hand out one reservation twice): one token_used report removes both, neither survives
+  {
+    const r = await P.ev(`code(async () => {
+      const a = await addMachine(acct, "gpu-d1", { reservation: "res-d", instance: null, retire_on: "reservation-retired", approved: "start" });
+      const b = await addMachine(acct, "gpu-d2", { reservation: "res-d", instance: null, retire_on: "reservation-retired", approved: "start" });
+      const n0 = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json.entries.length;
+      const k = new PK.PageKeysImpl(await K.DeviceKeys.load(acct));
+      const w = await k.tokenUsed("res-d");
+      const c = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json;
+      const view = await (await K.DeviceKeys.load(acct)).chain(true);
+      return { aGone: view.device(a)?.removed != null, bGone: view.device(b)?.removed != null, appended: c.entries.length - n0,
+        removes: c.entries.slice(n0).map((e) => JSON.parse(e).body.remove).sort(), ab: [a, b].sort(), named: w.removed === a || w.removed === b, text: w.text };
+    })`);
+    const o = r.ok ?? {};
+    ok(o.aGone && o.bGone && o.appended === 2 && J(o.removes) === J(o.ab) && o.named && o.text === PK_TEXT.hit, "token_used for a reservation two Start devices share: both are removed, each with its own epoch, and the warning names one", r);
+  }
+
+  // ---- (#3744) a removal whose answer stays unknown keeps its exact request: the retry after a reload sends the same
+  // bytes, and the chain gets that one entry, not a second one built afresh
+  {
+    const r = await P.ev(`code(async () => {
+      const m = await addMachine(acct, "gpu-p", { reservation: "res-p", instance: null, retire_on: null, approved: "card" });
+      let sent = null;
+      const cut = async (meth, p, b) => {
+        if (meth === "POST" && p.endsWith("/e2e/chain")) { sent ??= b; throw new Error("the network went away"); }
+        if (sent !== null && p.includes("/e2e/chain")) throw new Error("the network went away");
+        return K.sameOrigin(meth, p, b);
+      };
+      const n0 = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json.entries.length;
+      let first = null; try { await (await K.DeviceKeys.load(acct, cut)).removeDevice(m); first = "removed"; } catch (e) { first = e.code; }
+      const n1 = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json.entries.length;
+      // (the page reloaded: a new DeviceKeys, the network back; the person removes the device again)
+      const posted = [];
+      const watch = async (meth, p, b) => { if (meth === "POST" && p.endsWith("/e2e/chain")) posted.push(b); return K.sameOrigin(meth, p, b); };
+      const keys = await K.DeviceKeys.load(acct, watch);
+      await keys.removeDevice(m);
+      const c = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json;
+      const view = await keys.chain(true);
+      let again = null; try { await keys.removeDevice(m); again = "removed"; } catch (e) { again = e.code; }
+      return { first, n1: n1 - n0, appended: c.entries.length - n0, sameBytes: posted.length === 1 && posted[0] === sent, sameEntry: c.entries.at(-1) === JSON.parse(sent).entry,
+        gone: view.device(m)?.removed != null, newEpoch: !!(await keys.epochKeys(view.currentEpoch)), again };
+    })`);
+    const o = r.ok ?? {};
+    ok(o.first === "server" && o.n1 === 0, "a removal whose answer is lost says so (server), and nothing reached the chain", r);
+    ok(o.sameBytes && o.sameEntry && o.appended === 1 && o.gone && o.newEpoch, "the retry after a reload re-sends the stored request byte for byte: the chain gets that one removal, and its new epoch opens", r);
+    ok(o.again === "device_unknown", "once it landed, the stored request is gone: removing the device again is device_unknown", r);
+  }
+
+  // ---- (#8128 review) the stored removal under races and lost reads
+  await P.ev(`(() => {
+    const isChain = (p) => p.includes("/e2e/chain");
+    // (a removal of m whose POSTs and later chain reads all fail: its request stays stored; returns the bytes it sent)
+    window.lose = async (m) => {
+      let sent = null;
+      const t = async (meth, p, b) => {
+        if (meth === "POST" && isChain(p)) { sent ??= b; throw new Error("the network went away"); }
+        if (sent !== null && isChain(p)) throw new Error("the network went away");
+        return K.sameOrigin(meth, p, b);
+      };
+      let code = null; try { await (await K.DeviceKeys.load(acct, t)).removeDevice(m); code = "removed"; } catch (e) { code = e.code; }
+      return { sent, code };
+    };
+    // (the retry once the network is back: the bytes it POSTs, and the chain's new entries)
+    window.retry = async (m) => {
+      const n0 = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json.entries.length;
+      const posted = [];
+      const t = async (meth, p, b) => { if (meth === "POST" && isChain(p)) posted.push(b); return K.sameOrigin(meth, p, b); };
+      await (await K.DeviceKeys.load(acct, t)).removeDevice(m);
+      const c = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json;
+      return { posted, added: c.entries.slice(n0) };
+    };
+    return true;
+  })()`);
+  {
+    // (a retry whose POST lands (201) while every read after it fails: done, from the stored entry itself)
+    const r = await P.ev(`code(async () => {
+      const m = await addMachine(acct, "gpu-q", { reservation: "res-q", instance: null, retire_on: null, approved: "card" });
+      const lost = await lose(m);
+      let posted = false;
+      const t = async (meth, p, b) => {
+        if (meth === "POST" && p.includes("/e2e/chain")) { posted = true; return K.sameOrigin(meth, p, b); }
+        if (posted && p.includes("/e2e/")) return { status: 503, json: {} };
+        return K.sameOrigin(meth, p, b);
+      };
+      const keys = await K.DeviceKeys.load(acct, t);
+      let res = null; try { await keys.removeDevice(m); res = "removed"; } catch (e) { res = e.code; }
+      const cached = (await keys.chain()).device(m)?.removed != null;
+      const last = (await api("GET", "/api/sync/v1/e2e/chain?from=0")).json.entries.at(-1);
+      return { lost: lost.code, res, cached, landed: last === JSON.parse(lost.sent).entry };
+    })`);
+    ok(r.ok?.lost === "server" && r.ok.res === "removed" && r.ok.cached && r.ok.landed, "a stored removal retried: a 201 followed by failing reads is still done, and this device's own state shows the device removed", r);
+  }
+  {
+    // (A finds no stored removal and pauses; B stores its request for the same device and loses the network; A then
+    //  builds its own while the append is still unreachable: B's stored request is kept, and the next retry sends it)
+    const r = await P.ev(`code(async () => {
+      const m = await addMachine(acct, "gpu-v", { reservation: "res-v", instance: null, retire_on: null, approved: "card" });
+      let armed = false, paused = false, down = false, reached, release;
+      const atGate = new Promise((ok) => { reached = ok; }), gate = new Promise((ok) => { release = ok; });
+      const tA = async (meth, p, b) => {
+        if (armed && !paused && meth === "GET" && p.includes("/e2e/chain")) { paused = true; reached(); await gate; }
+        if (meth === "POST" && p.includes("/e2e/chain")) { down = true; throw new Error("the network went away"); }
+        if (down && p.includes("/e2e/chain")) throw new Error("the network went away");
+        return K.sameOrigin(meth, p, b);
+      };
+      const A = await K.DeviceKeys.load(acct, tA); armed = true;
+      const aRun = A.removeDevice(m).then(() => "removed", (e) => e.code);
+      await atGate;
+      const b = await lose(m);
+      release();
+      const a = await aRun;
+      const again = await retry(m);
+      return { b: b.code, a, sameBytes: again.posted.length === 1 && again.posted[0] === b.sent, one: again.added.length === 1 && again.added[0] === JSON.parse(b.sent).entry };
+    })`);
+    ok(r.ok?.b === "server" && r.ok.a === "server" && r.ok.sameBytes && r.ok.one, "an overlapping removal of the same device never replaces a stored request: it re-sends that one, and the next retry lands its bytes", r);
+  }
+  {
+    // (A's POST is held while an unrelated add takes its position; B retries, finds A's request stale and stores its
+    //  own, then loses the network; A's late 409 is stale and its rebase read fails: B's request is kept)
+    const r = await P.ev(`code(async () => {
+      const m = await addMachine(acct, "gpu-w", { reservation: "res-w", instance: null, retire_on: null, approved: "card" });
+      let stage = 0, reads = 0, reached, release;
+      const atPost = new Promise((ok) => { reached = ok; }), gate = new Promise((ok) => { release = ok; });
+      const tA = async (meth, p, b) => {
+        if (meth === "POST" && p.includes("/e2e/chain") && stage === 0) { stage = 1; reached(); await gate; stage = 2; }
+        else if (stage === 2 && meth === "GET" && p.includes("/e2e/chain") && ++reads > 1) throw new Error("the network went away");
+        return K.sameOrigin(meth, p, b);
+      };
+      const aRun = (await K.DeviceKeys.load(acct, tA)).removeDevice(m).then(() => "removed", (e) => e.code ?? "error");
+      await atPost;
+      await addMachine(acct, "gpu-x", { reservation: "res-x2", instance: null, retire_on: null, approved: "card" });
+      let posts = 0, bSent = null;
+      const tB = async (meth, p, b) => {
+        if (meth === "POST" && p.includes("/e2e/chain") && ++posts > 1) { bSent ??= b; throw new Error("the network went away"); }
+        if (bSent !== null && p.includes("/e2e/chain")) throw new Error("the network went away");
+        return K.sameOrigin(meth, p, b);
+      };
+      let bCode = null; try { await (await K.DeviceKeys.load(acct, tB)).removeDevice(m); bCode = "removed"; } catch (e) { bCode = e.code; }
+      release();
+      const a = await aRun;
+      const again = await retry(m);
+      return { bCode, bStored: bSent !== null, a, sameBytes: again.posted.length === 1 && again.posted[0] === bSent, one: again.added.length === 1 && again.added[0] === JSON.parse(bSent).entry };
+    })`);
+    ok(r.ok?.bCode === "server" && r.ok.bStored && r.ok.a !== "removed" && r.ok.sameBytes && r.ok.one, "a late stale answer deletes only its own stored request: another call's newer one is kept and is what the next retry sends", r);
   }
 } catch (e) {
   ok(false, "the test ran to its end: " + (e?.stack ?? e));
