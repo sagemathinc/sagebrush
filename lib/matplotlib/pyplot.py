@@ -3944,6 +3944,12 @@ class Axes:
             _font_size(title_fontsize if title_fontsize is not None else default)
         # (each artist as it is now: its swatch doesn't follow later changes, as matplotlib's handles are copies)
         from matplotlib.legend import Legend
+        # (a 3-D surface's colors kept as its swatch read them, as matplotlib's handler reading get_facecolor()
+        # projects it: only for the entries made, once nothing can refuse the call)
+        for p, _ in entries:
+            keep = getattr(p, "_keep2d", None)
+            if keep is not None:
+                keep()
         leg = Legend(self, [(_snapshot(p), s) for p, s in entries], title, loc,
                      None if anchor is None else tuple(anchor), pad, size, tsize)
         self.__dict__["_legend_obj"] = leg
