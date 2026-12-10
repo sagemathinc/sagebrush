@@ -63,8 +63,28 @@ for name, src in (("builtin", 'try(sqrt("a"), TRUE)'), ("closure", 'f <- functio
     call = cond.data[1]
     r[name] = [list(v.attrs["class"].data), list(cond.attrs["class"].data), cond.data[0].data[0],
                "NULL" if call is NULL else deparse_call_line(call)]
+# (identical() compares a long list's elements as it reaches them, never collecting its pairs first: two lists
+# differing in their first element are told apart after reading one element of each, under a 64 KiB allowance,
+# with no reservation left open)
+from _rill import checks, mem
+from _rill.values import RList, RVector
+class Counted(list):
+    reads = 0
+    def __iter__(self):
+        for e in list.__iter__(self):
+            Counted.reads += 1
+            yield e
+one, two = RVector("integer", [1]), RVector("integer", [2])
+saved = mem._allowance
+mem._allowance = lambda: (65536, None)
+try:
+    r["wide"] = [checks.same(RList(Counted([two] + [one] * 99999)), RList(Counted([one] * 100000))), Counted.reads,
+                 checks.same(RList([one] * 100000), RList([one] * 100000)), mem.open_bytes()]
+finally:
+    mem._allowance = saved
 print(json.dumps(r))
 `);
+  assert.deepEqual(got.wide, [false, 2, true, 0]);
   assert.deepEqual(got.builtin, [["try-error"], ["simpleError", "error", "condition"],
                                  "non-numeric argument to mathematical function", 'sqrt("a")']);
   assert.deepEqual(got.closure[3], "f()");

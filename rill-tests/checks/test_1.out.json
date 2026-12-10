@@ -385,6 +385,18 @@
    "stdout": "[1] TRUE\n"
   },
   {
+   "id": "identical-wide-lists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-wide-lists-differ-last",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
    "id": "identical-deep-lists-differ",
    "status": 0,
    "stderr": "",

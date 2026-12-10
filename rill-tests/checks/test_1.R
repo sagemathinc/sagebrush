@@ -128,6 +128,10 @@ f <- function(x) x; identical(f, 1); identical(NULL, f)
 identical(complex(real = NA_real_), complex(real = NaN))
 #-- identical-deep-lists
 x <- 1; y <- 1; for (i in 1:600) {x <- list(x); y <- list(y)}; identical(x, y)
+#-- identical-wide-lists
+x <- lapply(1:100000, function(i) 1L); y <- lapply(1:100000, function(i) 1L); identical(x, y)
+#-- identical-wide-lists-differ-last
+x <- lapply(1:100000, function(i) 1L); y <- lapply(1:100000, function(i) if (i == 100000) 2L else 1L); identical(x, y)
 #-- identical-deep-lists-differ
 x <- 1; y <- 2; for (i in 1:600) {x <- list(x); y <- list(y)}; identical(x, y)
 #-- identical-array

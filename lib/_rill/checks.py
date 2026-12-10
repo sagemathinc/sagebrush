@@ -28,20 +28,27 @@ def _same_element(a, b, rtype):
 
 
 def same(x, y):
-    """Whether R's identical(x, y) is TRUE; NotSupported for a kind of value it doesn't compare.  (Iterative: a
-    list nested hundreds deep compares as any other.)"""
-    pending = [(x, y)]
-    while pending:
-        a, b = pending.pop()
-        if not _same_level(a, b, pending):
+    """Whether R's identical(x, y) is TRUE; NotSupported for a kind of value it doesn't compare.  Iterative, a stack
+    of one iterator of pairs per level: a list nested hundreds deep compares as any other, and a long list's
+    elements are compared as they are reached, never collected first (the stack is as long as the nesting)."""
+    stack = [iter(((x, y),))]
+    while stack:
+        pair = next(stack[-1], None)
+        if pair is None:
+            stack.pop()
+            continue
+        children = _same_level(pair[0], pair[1])
+        if children is False:
             return False
+        stack.extend(children)
     return True
 
 
-def _same_level(x, y, pending):
-    """x and y alike at their own level, their elements and attributes' pairs added to pending."""
+def _same_level(x, y):
+    """False if x and y differ at their own level; else the iterators (none, one or two) of their attributes' and
+    elements' pairs to compare next."""
     if x is y:
-        return True
+        return ()
     if x is NULL or y is NULL:
         return False
     if isinstance(x, RVector) and isinstance(y, RVector):
@@ -49,12 +56,15 @@ def _same_level(x, y, pending):
             return False
         if not all(_same_element(a, b, x.type) for a, b in zip(x.data, y.data)):
             return False
-        return _attrs_pending(x.attrs, y.attrs, pending)
+        attrs = _attr_pairs(x.attrs, y.attrs)
+        return attrs if attrs is False else (attrs,) if attrs is not None else ()
     if isinstance(x, RList) and isinstance(y, RList):
         if len(x.data) != len(y.data):
             return False
-        pending.extend(zip(x.data, y.data))
-        return _attrs_pending(x.attrs, y.attrs, pending)
+        attrs = _attr_pairs(x.attrs, y.attrs)
+        if attrs is False:
+            return False
+        return (attrs, zip(x.data, y.data)) if attrs is not None else (zip(x.data, y.data),)
     if isinstance(x, (RVector, RList)) or isinstance(y, (RVector, RList)):
         return False
     if isinstance(x, RClosure) and isinstance(y, RClosure):
@@ -65,12 +75,12 @@ def _same_level(x, y, pending):
     raise NotSupported("identical() of this kind of value")
 
 
-def _attrs_pending(a, b, pending):
+def _attr_pairs(a, b):
+    """False if the attribute names differ; else None (none) or an iterator of their values' pairs."""
     a, b = a or {}, b or {}
     if set(a) != set(b):
         return False
-    pending.extend((a[k], b[k]) for k in a)
-    return True
+    return ((a[k], b[k]) for k in a) if a else None
 
 
 def _identical(sess, call, args):
