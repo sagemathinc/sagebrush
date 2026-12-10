@@ -44,6 +44,24 @@ class BytesSubclass(bytearray):
     pass
 
 
+class HiddenNameMeta(type):
+    @property
+    def __name__(cls):
+        raise AttributeError("display name is unavailable")
+
+
+class HiddenName(metaclass=HiddenNameMeta):
+    pass
+
+
+def loads_context(data):
+    # (the error's own context: a TypeError raised fresh, as CPython's, not over memoryview's)
+    try:
+        pickle.loads(data)
+    except Exception as exc:
+        return type(exc).__name__, repr(exc.__context__), exc.__suppress_context__
+
+
 def container(cls, value, inspect, clone):
     obj = cls(value)
     obj.note = ["state"]
@@ -395,8 +413,14 @@ def item(number):
                            ("array", array("B", [78, 46])),
                            ("none", None), ("object", object()),
                            ("strided.dict", memoryview(pickle.dumps({"data": b"payload"}, 4))[::2]),
-                           ("strided.array", memoryview(array("B", [78, 0, 46, 0]))[::2])):
+                           ("strided.array", memoryview(array("B", [78, 0, 46, 0]))[::2]),
+                           ("hidden_name", HiddenName()),
+                           ("long_name", type("X" * 230, (), {})()),
+                           ("wide_name", type("\u00e9" * 120, (), {})()),
+                           ("split_name", type("a" + "\u00e9" * 60, (), {})())):
             row_message(name, lambda: pickle.loads(data))
+        row("context.list", lambda: loads_context([]))
+        row("context.strided", lambda: loads_context(memoryview(b"N?.?")[::2]))
     elif number == "18":
         for name, data in (("empty", b""), ("at_opcode", b"N"), ("proto", b"\x80"),
                            ("frame", pickle.dumps([1], 5)[:-1]), ("binbytes", b"C\x04ab"),

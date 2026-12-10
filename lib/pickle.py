@@ -1919,11 +1919,16 @@ def _loads(s, /, *, fix_imports=True, encoding="ASCII", errors="strict",
     if isinstance(s, bytes_types):
         file = io.BytesIO(s)
     else:
-        # (a C-contiguous bytes-like object, as _pickle.loads's Py_buffer argument takes it, or CPython's errors)
+        # (a C-contiguous bytes-like object, as _pickle.loads's Py_buffer argument takes it, or CPython's errors:
+        # its "%.100s" of the type's tp_name, 100 UTF-8 bytes, read past a metaclass's __name__, with no context)
         try:
             view = memoryview(s)
         except TypeError:
-            raise TypeError("a bytes-like object is required, not '%s'" % type(s).__name__) from None
+            view = None
+        if view is None:
+            name = type.__dict__["__name__"].__get__(type(s), type).encode("utf-8", "surrogatepass")
+            raise TypeError("a bytes-like object is required, not '%s'"
+                            % name[:100].decode("utf-8", "ignore"))
         with view:
             if not view.c_contiguous:
                 raise BufferError("memoryview: underlying buffer is not C-contiguous")
