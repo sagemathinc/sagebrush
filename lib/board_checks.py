@@ -204,7 +204,8 @@ def parse_list(s):
         t = t[1:-1].strip()
     if not t:
         return []
-    if any(c in t for c in "[]{}"):
+    if any(c in t for c in "[]{}()"):
+        # (brackets of any kind left inside, "((1,2),3)" too, are a list inside a list, B1320)
         raise ValueError("parse_list: a list inside a list is not read")
     out = []
     for item in t.split(","):
@@ -263,8 +264,11 @@ class _Parser:
         self.S = S
         self.src = s
         self.toks = []
-        # (2e3x: 2000x or 2*e3x? refused rather than read either way)
-        if re.search(r"(?:\d|\.)[eE][+-]?\d+[A-Za-z_.]", s):
+        # (a numeric minus sign reads as "-", as parse_number reads it, B1320)
+        s = s.replace("\u2212", "-")
+        # (2e3x: 2000x or 2*e3x? refused rather than read either way; a name holding such letters and digits,
+        # a1e1a, is a name, B1320)
+        if re.search(r"(?<![A-Za-z_0-9.])(?:\d+\.?\d*|\.\d+)[eE][+-]?\d+[A-Za-z_.]", s):
             raise ValueError("parse_expression: a number in scientific notation followed by a name: write 2e3*x or 2*e3x")
         pos = 0
         # (a number as parse_number reads it, scientific too: 1e-3 is 1/1000,
@@ -363,6 +367,8 @@ class _Parser:
                 arg = self.sum()
                 self.take(")")
                 self.depth -= 1
+                if v == "abs":
+                    return abs(arg)  # (Python's abs: Sage's |x| of an expression, B1320)
                 f = {"ln": "log", "arcsin": "asin", "arccos": "acos", "arctan": "atan"}.get(v, v)
                 return getattr(S, f)(arg)
             if v in _CONSTANTS:
@@ -445,6 +451,13 @@ def close(answer, expected, rel=None, abs=None):
         return _wrong("it is not a number")
     if _nan(expected):
         return Verdict(None, "the expected value is not a number")
+    # (something not a number is refused before an infinity decides anything: close([], oo) is no attempt, B1320)
+    for v, what in ((answer, "the answer"), (expected, "the expected value")):
+        if not _infinite(v) and _exact_complex(v) is None:
+            try:
+                _number(v, "close: " + what)
+            except OverflowError:
+                pass
     ia, ie = _infinite(answer), _infinite(expected)
     if ia or ie:
         if ia and ie:
@@ -472,6 +485,24 @@ def close(answer, expected, rel=None, abs=None):
                 _number(v, "close: " + what)
             except OverflowError:
                 pass
+    # (exact constants, I or 1 + I: their difference's real and imaginary parts as exact rationals, B1320)
+    try:
+        import sage_all
+        g = _exact_gauss(sage_all.SR(answer) - sage_all.SR(expected), None, sage_all.QQ)
+    except Exception:
+        g = None
+    if g is not None:
+        d2 = Fraction(int(g[0].numerator()), int(g[0].denominator())) ** 2 + Fraction(int(g[1].numerator()), int(g[1].denominator())) ** 2
+        qe = None
+        try:
+            ge = _exact_gauss(sage_all.SR(expected), None, sage_all.QQ)
+            e2 = Fraction(int(ge[0].numerator()), int(ge[0].denominator())) ** 2 + Fraction(int(ge[1].numerator()), int(ge[1].denominator())) ** 2 if ge else None
+        except Exception:
+            e2 = None
+        if e2 is not None:
+            if d2 <= max(qr * qr * e2, qb * qb):
+                return _right()
+            return _wrong("off by %s, more than the tolerance" % _sci_exact(d2, root=True))
     # (an irrational real, pi or sqrt(2): a certified enclosure, right only
     # if all of |d| is within the tolerance, wrong only if all of it is
     # beyond; else undecided)
@@ -897,6 +928,14 @@ def symbolic_equal(answer, expected):
             return _right()
     except Exception:
         pass
+    # (a difference that simplifies to 0 is proved equal: simplify_full (which reads the assumptions in force,
+    # sqrt(x^2) with x > 0), and the trigonometric expansions (sin(2x) = 2 sin(x) cos(x)), B1320)
+    for how in ("simplify_full", "trig_expand", "simplify_trig"):
+        try:
+            if getattr(d, how)().is_zero():
+                return _right()
+        except Exception:
+            pass
     try:
         assumed = bool(sage_all.assumptions())
     except Exception:
@@ -913,6 +952,13 @@ def symbolic_equal(answer, expected):
         except Exception:
             va = ve = None
         where = ", ".join("%s = %s" % (v, at[v]) for v in vs)
+        if va is None or ve is None:
+            # (exact complex values, I and -I: their real and imaginary parts as exact rationals, B1320)
+            ga, ge = _exact_gauss(a, at, QQ), _exact_gauss(e, at, QQ)
+            if ga is not None and ge is not None:
+                if ga != ge:
+                    return _wrong("they differ at $%s$" % where if vs else "they are different numbers")
+                continue
         if va is not None and ve is not None:
             if va != ve:
                 return _wrong("they differ at $%s$" % where if vs else "they are different numbers")
@@ -942,6 +988,17 @@ def _sym(v, S, what):
         return S.SR(v)
     except Exception as err:
         raise TypeError("%s: %s is not an expression (%s)" % (what, type(v).__name__, err))
+
+
+def _exact_gauss(expr, at, QQ):
+    """expr at the point, as exact rational (real, imaginary) parts, or None if it isn't one."""
+    try:
+        # (a point where a side isn't defined, a pole, gives None: skipped, as _exact's callers skip it)
+        v = expr.subs(at) if at else expr
+        re_, im = v.real_part().simplify_full(), v.imag_part().simplify_full()
+        return (QQ(re_), QQ(im))
+    except Exception:
+        return None
 
 
 def _exact(expr, at, QQ):

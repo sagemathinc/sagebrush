@@ -122,6 +122,17 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "False 'off by about $2.65 \\\\times 10^{-6}$, more than the tolerance'",
     "ValueError: close: a tolerance is a finite real number (an int, a fraction, a float or a Sage real), at least 0",
     "False 'they differ at $t = 2/3$'",
+    // (B1320, the second part)
+    "True True",
+    "True True",
+    "True True",
+    "True True",
+    "True True",
+    "False 'off by $1$, more than the tolerance'",
+    "False 'they are different numbers'",
+    "True True",
+    "ValueError: parse_list: a list inside a list is not read",
+    "TypeError: close: the answer: list is not a number",
   ]);
 });
 
