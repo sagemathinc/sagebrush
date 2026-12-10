@@ -79,17 +79,22 @@ const J = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaab"; // on the seamless Worker only
 
 let failures = 0;
 let count = 0;
-// (the last answer a socket's ask() got, printed with a failure by its shape only: its type, code, req and field names,
-//  never a value, as an answer can hold a ticket or a session: a merge-group run failed every row of one block with no
-//  clue what the server said, Dec 6)
-let lastAnswer;
+// (how the last wait of a socket's next() ended, printed with a failure: the message it got by its shape only (its type,
+//  code, req and field names, never a value, as an answer can hold a ticket or a session: a merge-group run failed every
+//  row of one block with no clue what the server said, Dec 6), or, when nothing matched in time, which wait that was: a
+//  missed `changed` notification printed the ack of the ask before it instead, #4581)
+let lastWait;
 const shapeOf = (m) => (m === null || typeof m !== "object" ? { value: m === null ? null : typeof m } : { t: m.t, code: m.code ?? m.error?.code, req: m.req, fields: Object.keys(m).sort() });
+const lastWaitNote = () =>
+  lastWait === undefined ? undefined
+  : "timedOut" in lastWait ? `  (last wait timed out: nothing matching ${lastWait.timedOut} arrived in ${lastWait.ms} ms)`
+  : `  (last answer, shape only: ${JSON.stringify(shapeOf(lastWait.got))})`;
 function ok(cond, what) {
   count++;
   if (!cond) {
     failures++;
     console.log("FAIL", what);
-    if (lastAnswer !== undefined) console.log("  (last answer, shape only:", JSON.stringify(shapeOf(lastAnswer)) + ")");
+    if (lastWait !== undefined) console.log(lastWaitNote());
   }
 }
 
@@ -257,24 +262,24 @@ async function socket(session, origin = SITE, path = "/api/sync/v1/account") {
     queue,
     get closed() { return closed; },
     send: (m) => ws.send(JSON.stringify(m)),
-    /** The next message `match` accepts, or null after 3 seconds. */
-    next(match = () => true) {
+    /** The next message `match` accepts, or null after `ms` (3 seconds); either is recorded as the last wait, by `what`. */
+    next(match = () => true, { ms = 3000, what = String(match) } = {}) {
       const i = queue.findIndex(match);
-      if (i >= 0) return Promise.resolve(queue.splice(i, 1)[0]);
+      if (i >= 0) return Promise.resolve((lastWait = { got: queue.splice(i, 1)[0] }).got);
       return new Promise((resolve) => {
-        const w = { match, resolve };
+        const w = { match, resolve: (m) => resolve((lastWait = { got: m }).got) };
         waiting.push(w);
         setTimeout(() => {
           const j = waiting.indexOf(w);
-          if (j >= 0) waiting.splice(j, 1), resolve(null);
-        }, 3000);
+          if (j >= 0) waiting.splice(j, 1), (lastWait = { timedOut: what, ms }), resolve(null);
+        }, ms);
       });
     },
     /** Send a request and wait for its answer (by req). */
     async ask(m) {
       const r = ++req;
       s.send({ ...m, req: r });
-      return (lastAnswer = await s.next((x) => x.req === r));
+      return s.next((x) => x.req === r, { what: `the answer to ${JSON.stringify(m.t)} (req ${r})` });
     },
   };
   return s;
@@ -442,6 +447,12 @@ const docA = "0123456789ab";
   a = await s.ask(batch(docA, 1, [[2, pid(900, Y), [pid(800, Y)], "y2"]]));
   const ch = await changed;
   ok(ch?.doc === docA && ch.head.seq === 4 && ch.by_device === dev1, "the account's other sockets hear `changed`");
+  // (a failure after a missed notification names that wait, not the answer to the ask before it, #4581)
+  a = await s.ask({ t: "pull", doc: docA, epoch: 1, after: 0, limit: 1 });
+  const missed = await s2.next((m) => m.t === "never-sent", { ms: 50 });
+  ok(a?.t !== undefined && missed === null && lastWaitNote() === '  (last wait timed out: nothing matching (m) => m.t === "never-sent" arrived in 50 ms)', `a missed notification's failure note names its wait (${lastWaitNote()})`);
+  a = await s.ask({ t: "pull", doc: docA, epoch: 1, after: 0, limit: 1 });
+  ok(lastWaitNote() === `  (last answer, shape only: ${JSON.stringify({ t: a?.t, req: a?.req, fields: Object.keys(a ?? {}).sort() })})`, `and an ask after it notes its answer again, by shape (${lastWaitNote()})`);
   // pull's bounds
   p = await s.ask({ t: "pull", doc: docA, epoch: 1, after: 0, limit: 2 });
   ok(p?.items.length === 2 && p.more === true, "pull pages with `more`");
