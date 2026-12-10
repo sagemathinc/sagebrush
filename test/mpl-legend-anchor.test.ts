@@ -263,3 +263,33 @@ narrow turned text upper right
 wide turned text upper left
 `);
 });
+
+test("rcParams' legend.loc strings in nested parentheses, as ast.literal_eval reads them (#6170)", () => {
+  // (the values are CPython 3.14's ast.literal_eval of each string, which Matplotlib 3.11.1 stores: '((1))' is 1)
+  const out = py(`import matplotlib
+for v in ["((1))", "((1,2))", "(1),(2)", "((0.15), (.15),)", "(((0.1, (0.2))))", "-((0))", "(-(0.5), +(0.25))",
+          "((()))", "-(-1)", "-(True)", "((1)", "(1))", "(1,)(2)", "(1,,)", "(,)"]:
+    matplotlib.rcdefaults()
+    try:
+        matplotlib.rcParams["legend.loc"] = v
+        print(repr(v), repr(matplotlib.rcParams["legend.loc"]))
+    except ValueError as e:
+        print(repr(v), "ValueError", e)
+`);
+  assert.equal(out, `'((1))' 1
+'((1,2))' (1, 2)
+'(1),(2)' (1, 2)
+'((0.15), (.15),)' (0.15, 0.15)
+'(((0.1, (0.2))))' (0.1, 0.2)
+'-((0))' 0
+'(-(0.5), +(0.25))' (-0.5, 0.25)
+'((()))' ValueError Key legend.loc: () is not a valid legend location.
+'-(-1)' ValueError Key legend.loc: -(-1) is not a valid legend location.
+'-(True)' ValueError Key legend.loc: -(True) is not a valid legend location.
+'((1)' ValueError Key legend.loc: ((1) is not a valid legend location.
+'(1))' ValueError Key legend.loc: (1)) is not a valid legend location.
+'(1,)(2)' ValueError Key legend.loc: (1,)(2) is not a valid legend location.
+'(1,,)' ValueError Key legend.loc: (1,,) is not a valid legend location.
+'(,)' ValueError Key legend.loc: (,) is not a valid legend location.
+`);
+});

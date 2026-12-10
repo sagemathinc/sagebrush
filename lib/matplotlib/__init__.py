@@ -321,7 +321,8 @@ _LEGEND_LOC_NAMES = ("best", "upper right", "upper left", "lower left", "lower r
 
 
 # (ast.literal_eval of what a legend.loc string can be, which Sagebrush has no ast module for: a number (any base,
-# underscores, a sign), True, False or None, or a tuple of them, parenthesized or not; anything else _NOT_LITERAL)
+# underscores, a sign), True, False or None, or a tuple of them, parenthesized or not, each in any number of
+# parentheses; anything else _NOT_LITERAL)
 _NOT_LITERAL = object()
 
 
@@ -340,20 +341,58 @@ def _literal(text):
             return float(t.replace(" ", "").replace("_", ""))
         return _NOT_LITERAL
 
-    t = text.strip()
-    paren = t.startswith("(") and t.endswith(")")
-    inner = t[1:-1] if paren else t
-    if paren and not inner.strip():
-        return ()
-    parts = inner.split(",")
-    if len(parts) == 1:
-        return atom(inner)
-    if not parts[-1].strip():
-        parts = parts[:-1]
-    items = [atom(x) for x in parts]
-    if any(x is _NOT_LITERAL for x in items) or not parts:
+    def close(t):
+        # the index of the parenthesis closing t's first one (t starting with "("), -1 where none does
+        depth = 0
+        for i, c in enumerate(t):
+            depth += {"(": 1, ")": -1}.get(c, 0)
+            if not depth:
+                return i
+        return -1
+
+    def split(t):
+        # t's parts between the commas outside parentheses, None where its parentheses don't pair
+        parts, depth, start = [], 0, 0
+        for i, c in enumerate(t):
+            if c in "()":
+                depth += 1 if c == "(" else -1
+                if depth < 0:
+                    return None
+            elif c == "," and not depth:
+                parts.append(t[start:i])
+                start = i + 1
+        return None if depth else parts + [t[start:]]
+
+    def tup(parts):
+        # a tuple of the parts (a trailing comma allowed)
+        if len(parts) > 1 and not parts[-1].strip():
+            parts = parts[:-1]
+        items = [group(x) for x in parts]
+        return _NOT_LITERAL if any(x is _NOT_LITERAL for x in items) else tuple(items)
+
+    def group(t):
+        # an atom in any number of parentheses, a tuple in them, or a sign before a parenthesized number ("-(1)",
+        # as Python's unary minus of a constant; not "-(-1)" or "-(True)")
+        t = t.strip()
+        sign = ""
+        if t[:1] in ("+", "-") and t[1:].lstrip()[:1] == "(":
+            sign, t = t[0], t[1:].strip()
+        while t[:1] == "(" and close(t) == len(t) - 1:
+            t = t[1:-1].strip()
+            parts = split(t)
+            if not t or len(parts) > 1:
+                return _NOT_LITERAL if sign else tup(parts) if t else ()
+        v = atom(t)
+        if sign:
+            if type(v) not in (int, float) or t[:1] in ("+", "-"):
+                return _NOT_LITERAL
+            return -v if sign == "-" else v
+        return v
+
+    parts = split(text)
+    if parts is None:
         return _NOT_LITERAL
-    return tuple(items)
+    return group(parts[0]) if len(parts) == 1 else tup(parts)
 
 
 def _v_legend_loc(key, v):
