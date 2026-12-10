@@ -401,9 +401,7 @@ class Series(object):
                 raise ValueError("Lengths must be equal")
             right = column_from(right.copy() if isinstance(right, np.ndarray) else list(right))
         if fill_value is not None:
-            lm, rm = left.isna().tolist(), right.isna().tolist()
-            left = RS.fill_positions(left, dict((p, fill_value) for p, (a, b) in enumerate(zip(lm, rm)) if a and not b))
-            right = RS.fill_positions(right, dict((p, fill_value) for p, (a, b) in enumerate(zip(lm, rm)) if b and not a))
+            left, right = RS.fill_binop(left, right, fill_value)
         return Series._pd_new(R.compare(left, right, op, None), index, name)
 
     def __eq__(self, other):
@@ -543,10 +541,9 @@ class Series(object):
             # (pandas' flex path makes a list, tuple or array a Series first, so fill_value fills either side)
             right = A.operand_column(right)
         if fill_value is not None and isinstance(right, Column):
-            # (fill_value where one side is missing and the other isn't, each column keeping its dtype)
-            lm, rm = left.isna().tolist(), right.isna().tolist()
-            left = RS.fill_positions(left, dict((p, fill_value) for p, (a, b) in enumerate(zip(lm, rm)) if a and not b))
-            right = RS.fill_positions(right, dict((p, fill_value) for p, (a, b) in enumerate(zip(lm, rm)) if b and not a))
+            # (fill_value where one side is missing and the other isn't, set as numpy sets it: a float column
+            # keeps its dtype, False is 0.0 there)
+            left, right = RS.fill_binop(left, right, fill_value)
         elif fill_value is not None:
             if not isinstance(right, (list, tuple, range, np.ndarray)) and is_missing(right):
                 # (pandas: a missing scalar is replaced by fill_value, and this Series' own missing values stay)
@@ -821,7 +818,7 @@ class Series(object):
             codes = np.full(len(pos), -1, dtype=col._pd_codes.dtype)
             codes[pos >= 0] = col._pd_codes[pos[pos >= 0]]
             return Series._pd_new(CT.CatColumn(col.dtype, codes), index, self._pd_name)
-        vals = [float("nan") if p < 0 else col.value(p) for p in positions]
+        vals = col.reindexed([None if p < 0 else p for p in positions])
         # (a float column keeps its dtype, NaN being one of its values: float32 stays float32, as pandas's)
         return Series._pd_new(column_from(vals, col.dtype if col.dtype in FLOATS else None) if vals else col.take([]),
                               index, self._pd_name)

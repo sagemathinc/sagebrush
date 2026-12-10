@@ -77,6 +77,17 @@ class Column(object):
             return from_us(v[i])
         return v[i]
 
+    def reindexed(self, positions):
+        """The values at positions (None: a label the column lacks, NaN
+        there) as pandas' reindex fills them, for column_from to type: a
+        bool column with a missing label becomes numpy's astype(object), of
+        Python bools (so object arithmetic runs Python's operators on them,
+        as pandas'), others the values value() gives."""
+        if self._pd_dtype == "bool" and any(p is None for p in positions):
+            v = self._pd_values
+            return [float("nan") if p is None else bool(v[p]) for p in positions]
+        return [float("nan") if p is None else self.value(p) for p in positions]
+
     def isna(self):
         """A bool numpy array: which values are missing."""
         v = self._pd_values

@@ -245,7 +245,9 @@ def _bool_bool(op, x, y):
 def binary(col, right, op, reflected, owner, mask_zero=True):
     """col <op> right (right <op> col when reflected): a Column. right is a
     Column (already aligned), a list or array, or a scalar. mask_zero=False:
-    // and % by 0 as numpy gives them (pandas' flex methods with a list-like)."""
+    // and % by 0 as numpy gives them, and object values without the
+    TypeError masks (pandas' flex methods with a list-like: numpy's op on
+    the arrays)."""
     d = col.dtype
     n = len(col)
     kind, rv = _right_values(right, n, reflected)
@@ -254,7 +256,7 @@ def binary(col, right, op, reflected, owner, mask_zero=True):
     if d == "object" or (kind == "col" and rv.dtype == "object"):
         if d is STR or (kind == "col" and rv.dtype is STR):
             raise _unsupported("%s of an object column with a str one" % owner)
-        return _object_op(col, kind, rv, op, reflected, owner)
+        return _object_op(col, kind, rv, op, reflected, owner, mask_zero)
     if _numeric(d) and (kind in ("weak", "scalar") or (kind == "col" and (_numeric(rv.dtype) or rv.dtype == "uint64"))):
         if kind == "weak":
             rd = _weak_dtype(d, rv)
@@ -304,12 +306,13 @@ def binary(col, right, op, reflected, owner, mask_zero=True):
     return column_from(out) if out else col.copy()
 
 
-def _object_op(col, kind, rv, op, reflected, owner):
+def _object_op(col, kind, rv, op, reflected, owner, masked=True):
     """col op rv (rv op col when reflected) where one is of object dtype, as
     pandas computes it: Python's operator value by value (numpy's object
     loop takes a numeric column's values as Python numbers); on a TypeError,
     again only where neither value is missing, NaN elsewhere (with a scalar,
-    only this column's values count); the result object."""
+    only this column's values count), unless masked is False (a flex
+    method's numpy op, which raises it); the result object."""
     n = len(col)
     left = col.tolist()
     scalar = kind != "col"
@@ -326,6 +329,8 @@ def _object_op(col, kind, rv, op, reflected, owner):
     try:
         out = [f(x, y) for x, y in pairs]
     except TypeError:
+        if not masked:
+            raise
         out = []
         for (x, y), a, b in zip(pairs, left, rights):
             skip = is_missing(a) or (not scalar and is_missing(b))

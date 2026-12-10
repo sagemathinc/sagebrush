@@ -302,3 +302,83 @@ for name, f in [("nan", lambda: D(index=[np.nan, np.nan, 0]).add(D(index=[np.nan
     labels("join-" + name, f)
 case("join-empty-left-frame.index", lambda: (D({"a": []}, index=I([], name="l")) + D({"a": [1.0]}, index=I([0], name="r"))).index)
 case("join-int8-column", lambda: D(index=ei8([0, 0])).add(S([1.0], index=ei8([1])), axis=0))
+
+# a bool Series aligned onto labels it lacks is object of Python bools (numpy's astype(object)), so the object
+# arithmetic runs Python's operators: False ** -1.0 is Python's ZeroDivisionError, True - True the int 0. Each
+# case prints the dtype and every value with its type.
+
+
+def elems(r):
+    if isinstance(r, D):
+        return [(str(k), elems(r[k])) for k in r.columns]
+    return (str(r.dtype), [(repr(v), type(v).__name__) for v in [r.iloc[i] for i in range(len(r))]])
+
+
+def e(name, f):
+    case(name, lambda: elems(f()))
+
+
+b3 = S([True, False, True])
+e("bool-pow-aligned", lambda: b3.pow(S([-1.0, -1.0], index=[1, 5])))
+e("bool-pow-aligned-int", lambda: b3.pow(S([-1, -1], index=[1, 5])))
+e("bool-pow-aligned-fill", lambda: b3.pow(S([-1.0, -1.0], index=[1, 5]), fill_value=0))
+e("bool-op-pow-aligned", lambda: b3 ** S([-1.0, -1.0], index=[1, 5]))
+e("bool-sub-aligned", lambda: b3.sub(S([True, True], index=[0, 7])))
+e("bool-op-sub-aligned", lambda: b3 - S([True, True], index=[0, 7]))
+e("bool-sub-aligned-fill", lambda: b3.sub(S([True, True], index=[0, 7]), fill_value=False))
+e("bool-add-aligned", lambda: b3.add(S([1.5, 2.5], index=[1, 5])))
+e("bool-frame-sub-aligned", lambda: D({"a": [True, False], "b": [False, False]}).sub(D({"a": [True], "b": [True]}, index=[3])))
+e("bool-frame-pow-aligned", lambda: D({"a": [True, False]}).pow(D({"a": [-1.0]}, index=[3])))
+e("bool-series-index", lambda: S(b3, index=[0, 1, 5]))
+e("bool-frame-from-dict", lambda: D({"a": b3, "c": S([1.0], index=[9])}))
+e("bool-concat-axis1", lambda: pd.concat([b3, S([1], index=[7])], axis=1))
+# (numpy bools pandas itself holds in an object column: numpy's operators, as pandas')
+e("npbool-object-pow", lambda: S([np.True_, np.False_, None]).pow(-1.0))
+e("npbool-object-sub", lambda: S([np.True_, np.False_, None]).sub(True))
+
+# fill_value set as numpy sets it into the aligned column (pandas' fill_binop): False is 0.0 in a float column,
+# without fillna's warning; a string float() can't read, and a complex, raise Python's float errors; a str
+# column takes only a string or a missing value
+f2, g2 = S([1.5, 2.5]), S([1.0, 4.0], index=[1, 2])
+e("fill-false-float", lambda: f2.add(g2, fill_value=False))
+e("fill-true-float-rsub", lambda: f2.rsub(g2, fill_value=True))
+e("fill-npbool-float", lambda: f2.pow(g2, fill_value=np.True_))
+e("fill-false-int", lambda: S([1, 2]).add(S([1.0], index=[1]), fill_value=False))
+e("fill-false-float32", lambda: S(np.array([1.5, 2.5], dtype="float32")).add(S(np.array([1.0], dtype="float32"), index=[1]), fill_value=False))
+e("fill-false-list", lambda: f2.add([np.nan, 1.0], fill_value=False))
+e("fill-false-frame", lambda: D({"x": f2}).add(D({"x": g2}), fill_value=False))
+e("fill-false-eq", lambda: S([1, 2]).eq(S([1.0], index=[1]), fill_value=False))
+e("fill-numeric-str", lambda: f2.add(g2, fill_value="0.25"))
+e("fill-str-float", lambda: f2.add(g2, fill_value="x"))
+e("fill-complex-float", lambda: f2.add(g2, fill_value=1 + 2j))
+e("fill-bool-str", lambda: S(["a", "b"]).add(S(["c"], index=[1]), fill_value=False))
+e("fill-int8-str-eq", lambda: S(["a", "b"]).eq(S(["c"], index=[1]), fill_value=np.int8(3)))
+e("fill-nan-str", lambda: S(["a", "b"]).add(S(["c"], index=[1]), fill_value=np.nan))
+e("fill-bool-bool-int", lambda: b3.add(S([-1, 0], index=[1, 5]), fill_value=False))
+e("fill-bool-int-bool", lambda: S([2, 0, -3]).rsub(S([True, False], index=[1, 5]), fill_value=False))
+
+# a flex method with a Series or list-like is numpy's op on the arrays: an object TypeError raises; the operators,
+# and a frame's methods without fill_value, mask the missing values out
+o2 = S(["a", 1])
+e("object-add-aligned", lambda: o2.add(S([2], index=[1])))
+e("object-op-add-aligned", lambda: o2 + S([2], index=[1]))
+e("object-add-list", lambda: o2.add([np.nan, 2]))
+e("object-add-array", lambda: o2.add(np.array([np.nan, 2])))
+e("object-frame-add-aligned", lambda: D({"x": ["a", 1]}).add(D({"x": [2]}, index=[1])))
+e("object-frame-add-aligned-fill", lambda: D({"x": ["a", 1]}).add(D({"x": [2]}, index=[1]), fill_value=0))
+e("object-frame-add-column", lambda: D({"x": ["a", 1]}).add(S([np.nan, 2]), axis=0))
+
+# every named method of bool, int and float Series aligned onto missing labels, with and without fill_value
+lefts = [("bool", [True, False, True]), ("int", [2, 0, -3]), ("float", [1.5, 0.0, -2.0])]
+rights = [("bool", [True, False]), ("int", [-1, 0]), ("float", [-1.0, 0.5])]
+ops = ["add", "sub", "mul", "truediv", "floordiv", "mod", "pow"]
+for ln, lv in lefts:
+    for rn, rv in rights:
+        for op in ops + ["r" + o for o in ops]:
+            for fv in (None, 0, False):
+                if fv is False and "bool" not in (ln, rn):
+                    continue
+                kw = {} if fv is None else {"fill_value": fv}
+                e("grid-%s-%s-%s-%r" % (ln, op, rn, fv), lambda: getattr(S(lv), op)(S(rv, index=[1, 5]), **kw))
+                if ln == "bool" or rn == "bool":
+                    e("grid-frame-%s-%s-%s-%r" % (ln, op, rn, fv), lambda: getattr(D({"x": lv}), op)(D({"x": rv}, index=[1, 5]), **kw))
