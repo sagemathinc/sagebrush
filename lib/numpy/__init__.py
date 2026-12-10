@@ -742,6 +742,10 @@ def empty(shape, dtype=float, order="C", *, like=None):
 
 
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
+    # (an object fill, such as None or a Fraction, into a string dtype: its str, as NumPy's object-to-string cast)
+    if dtype is not None and not isinstance(fill_value, (str, bytes, int, float, complex, list, tuple, ndarray, generic)) \
+            and _dtype_of(dtype).kind in ("U", "S"):
+        fill_value = str(fill_value)
     return _np.full(shape, fill_value, dtype)
 
 
@@ -763,12 +767,76 @@ def full_like(a, fill_value, dtype=None, order="K", subok=True, shape=None):
     return full(a.shape if shape is None else shape, fill_value, a.dtype if dtype is None else dtype)
 
 
+def _arange_object(x):
+    # (an operand NumPy discovers as an object, such as a Fraction or a Decimal: not a Python number, string or
+    # sequence, an array or a NumPy scalar; Sage's own numbers keep the numeric arange, as Sagebrush converts them)
+    if x is None or isinstance(x, (int, float, complex, str, bytes, list, tuple, ndarray, generic)):
+        return False
+    m = type(x).__module__ or ""
+    return not (m.startswith("sage") or m.startswith("_sage"))
+
+
+def _arange_objects(start, stop, step, dtype):
+    # (as NumPy's PyArray_ArangeObj with object operands: the length ceil((stop - start) / step) in the operands' own
+    # arithmetic, so arange(Fraction(1, 10), Fraction(2, 5), Fraction(1, 10)) has 3 samples, never 4; dtype object
+    # unless given; the first two samples start and start + step, set as items; the rest as NumPy's fill: an object
+    # array's by repeated addition of delta = second - start, another dtype's as start + i * delta in it)
+    if step is None:
+        step = 1
+    if stop is None:
+        stop, start = start, 0
+    dt = _dtype_of(object if dtype is None else dtype)
+    span = stop - start
+    nonzero = span != 0
+    q = span / step
+    qzero = q == 0
+    v = float(q)
+    if qzero and nonzero:
+        n = 0 if _math.copysign(1.0, v) < 0 else 1
+    else:
+        if v != v:
+            raise ValueError("arange: cannot compute length")
+        c = _math.ceil(v) if _math.isfinite(v) else v
+        if not -2 ** 63 <= c < 2 ** 63:
+            raise ValueError("Maximum allowed size exceeded")
+        n = _builtins.max(int(c), 0)
+    if n == 0:
+        return empty(0, dt)
+    second = start + step
+    if dt.kind == "b" and n > 2:
+        raise TypeError("arange() is only supported for booleans when the result has at most length 2.")
+    out = empty(n, dt)
+    # (a float dtype's item read once, by float(), as NumPy's setitem reads it)
+    out[0] = float(start) if dt.kind == "f" else start
+    if n > 1:
+        out[1] = float(second) if dt.kind == "f" else second
+    if n > 2:
+        if dt == _dtype_of(object):
+            delta = second - start
+            cur = start + delta
+            for i in range(2, n):
+                cur = cur + delta
+                out[i] = cur
+        else:
+            delta = out[1:2] - out[0:1]
+            out[2:] = out[0:1] + arange(2, n).astype(dt) * delta
+    return out
+
+
 def arange(start, stop=None, step=None, dtype=None, *, like=None):
+    if _arange_object(start) or _arange_object(stop) or _arange_object(step):
+        return _arange_objects(start, stop, step, dtype)
     return _np.arange(start, stop, step, dtype)
 
 
 def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis=0):
-    a = _np.linspace(start, stop, num, endpoint, dtype)
+    r = _np.linspace(start, stop, num, endpoint, dtype, retstep)
+    a, step = r if retstep else (r, None)
+    # (a Python int endpoint past both int64 and uint64 is an object array to NumPy, which its float64 subtract
+    # refuses, stop being that ufunc's input 0)
+    for i, x in enumerate((stop, start)):
+        if isinstance(x, int) and not -2 ** 63 <= x < 2 ** 64:
+            raise _UFuncTypeError("Cannot cast ufunc 'subtract' input %d from dtype('O') to dtype('float64') with casting rule 'same_kind'" % i)
     # (as NumPy's: an axis other than 0 moves the samples' axis there, through moveaxis and its AxisError; a move
     # that leaves the layout as it was, the samples' own axis by another name, keeps the array its own, not a view)
     if axis != 0:
@@ -776,23 +844,90 @@ def linspace(start, stop, num=50, endpoint=True, retstep=False, dtype=None, axis
         if moved.shape != a.shape or moved.strides != a.strides:
             a = moved
     if retstep:
-        div = (num - 1) if endpoint else num
-        return a, ((stop - start) / div if div > 0 else nan)
+        # (the step computed with the samples, as NumPy's delta / div, a float64; for div <= 0 NumPy's Python nan)
+        return a, (nan if step is None else step)
     return a
 
 
 def logspace(start, stop, num=50, endpoint=True, base=10.0, dtype=None, axis=0):
-    return power(base, linspace(start, stop, num, endpoint)).astype(dtype or float64)
+    # (as NumPy's: power(base, y) in its own result type, cast only for a given dtype (a falsy one such as '' is no
+    # default: refused as NumPy refuses it))
+    y = linspace(start, stop, num, endpoint)
+    b = asarray(base)
+    if b.dtype == object and b.ndim == 0:
+        # (an object base, such as None: NumPy's object power loop, base ** each sample as a Python float, an empty
+        # object array over no samples)
+        r = empty(y.shape, object)
+        base = b.item()
+        for i, v in enumerate(y.tolist()):
+            r[i] = base ** v
+    else:
+        r = power(base, y)
+    return r if dtype is None else r.astype(dtype)
+
+
+def _linspace_in(start, stop, num, endpoint, dt):
+    # (NumPy's linspace arithmetic in the inexact dtype dt, for arrays start and stop of it: step = delta / div,
+    # arange(num) * step + start, or / div * delta when the step underflows, * delta when div <= 0; the end point set)
+    div = (num - 1) if endpoint else num
+    delta = subtract(stop, start, dtype=dt)
+    y = arange(0, num, dtype=dt).reshape((-1,) + (1,) * delta.ndim)
+    if div > 0:
+        step = delta / div
+        if (step == 0).any():
+            y = y / div * delta
+        else:
+            y = y * step
+    else:
+        y = y * delta
+    y = y + start
+    if endpoint and num > 1:
+        y[-1, ...] = stop
+    return y
+
+
+def _over_status(label):
+    # (an overflow in an array operation, signalled as np.seterr's over mode says: the floating-point status NumPy's
+    # loops raise)
+    mode = _err["over"]
+    if mode == "raise":
+        raise FloatingPointError("overflow encountered in " + label)
+    if mode != "ignore":
+        import warnings
+        warnings.warn("overflow encountered in " + label, RuntimeWarning, stacklevel=3)
 
 
 def geomspace(start, stop, num=50, endpoint=True, dtype=None, axis=0):
-    out = power(10.0, linspace(_math.log10(start), _math.log10(stop), num, endpoint))
+    # (as NumPy's: in the result type of start, stop, float(num) and dtype, start rotated to the positive reals by
+    # its sign, the logs spaced in that type and raised to 10 in it, so a float32 sample can overflow to inf with
+    # power's warning; the end points set to start and stop)
+    start = asarray(start)
+    stop = asarray(stop)
+    if (start == 0).any() or (stop == 0).any():
+        raise ValueError("Geometric sequence cannot include zero")
+    dt = result_type(start, stop, float(num), zeros((), dtype))
+    dtype = dt if dtype is None else _dtype_of(dtype)
+    start = start.astype(dt)
+    stop = stop.astype(dt)
+    # (a complex sign z / |z|, as NumPy 2's)
+    out_sign = start / absolute(start) if dt.kind == "c" else sign(start)
+    start = start / out_sign
+    stop = stop / out_sign
+    num = _operator.index(num)
+    if num < 0:
+        raise ValueError(f"Number of samples, {num}, must be non-negative.")
+    y = _linspace_in(log10(start), log10(stop), num, endpoint, dt)
+    result = power(10.0, y).astype(dt)
+    if (isinf(result) & isfinite(y)).any():
+        _over_status("power")
     if num > 0:
-        out[0] = start
-        if endpoint and num > 1:
-            out[-1] = stop
-    # (dtype applied to the result, as NumPy's)
-    return out if dtype is None else out.astype(dtype)
+        result[0] = start
+        if num > 1 and endpoint:
+            result[-1] = stop
+    result = result * out_sign
+    if axis != 0:
+        result = moveaxis(result, 0, axis)
+    return result.astype(dtype)
 
 
 def eye(N, M=None, k=0, dtype=float, order="C", *, like=None):
@@ -800,7 +935,7 @@ def eye(N, M=None, k=0, dtype=float, order="C", *, like=None):
 
 
 def identity(n, dtype=None, *, like=None):
-    return eye(n, dtype=dtype or float)
+    return eye(n, dtype=float if dtype is None else dtype)
 
 
 def diag(v, k=0):
@@ -847,9 +982,40 @@ def diagonal(a, offset=0, axis1=0, axis2=1):
     return a[..., idx + r0, idx + c0]
 
 
+def _min_int(low, high):
+    # (the smallest of int8, int16, int32 and int64 holding low and high, as NumPy's)
+    for t, b in ((int8, 2 ** 7), (int16, 2 ** 15), (int32, 2 ** 31)):
+        if high <= b - 1 and low >= -b:
+            return t
+    return int64
+
+
 def tri(N, M=None, k=0, dtype=float):
-    M = N if M is None else M
-    return greater_equal.outer(arange(N), arange(-k, M - k)).astype(dtype)
+    # (as NumPy 2.5's: N, M and k read by operator.index, a value that has none deprecated but kept, so a NumPy
+    # integer is a Python int and M - k never wraps in its type (np.tri(1, np.int8(1), -127) has its one column);
+    # each range in the smallest integer type holding it)
+    bad = None
+    try:
+        N = _operator.index(N)
+    except TypeError:
+        bad = bad or type(N)
+    if M is None:
+        M = N
+    else:
+        try:
+            M = _operator.index(M)
+        except TypeError:
+            bad = bad or type(M)
+    try:
+        k = _operator.index(k)
+    except TypeError:
+        bad = bad or type(k)
+    m = greater_equal.outer(arange(N, dtype=_min_int(0, N)), arange(-k, M - k, dtype=_min_int(-k, M - k))).astype(dtype)
+    if bad:
+        import warnings
+        warnings.warn("Cannot convert %s safely to an integer.This will raise an error in future versions "
+                      "(Deprecated NumPy 2.5)" % bad.__name__, DeprecationWarning, stacklevel=2)
+    return m
 
 
 def tril(m, k=0):
