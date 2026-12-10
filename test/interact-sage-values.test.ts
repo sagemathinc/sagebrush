@@ -289,3 +289,11 @@ test("a range slider's default quartiles in doubles, as ipywidgets' (issue #6168
     "(-2.425, -0.6749999999999999) (-5e+307, 5e+307)",
   ]);
 });
+
+test("a subnormal range slider keeps a default where the doubles' quartiles cross (review of #6168)", () => {
+  // (0.75 a + 0.25 b > 0.25 a + 0.75 b in doubles here, which Sage 10.10
+  // refuses as "setting lower > upper": the exact quartiles instead)
+  assert.deepEqual(run([
+    "val(lambda: range_slider(float(1e-323), float(1.5e-323))), val(lambda: range_slider(float(-1.5e-323), float(-1e-323)))",
+  ]), ["(1e-323, 1.5e-323) (-1.5e-323, -1e-323)"]);
+});
