@@ -810,3 +810,16 @@ test("cumprod 'omitnan' skips a complex NaN; histcounts edges near realmax and i
     "1     1     0     1",
   ], out.join("\n"));
 });
+
+test("histcounts: an exact edge stays exact when the edges are scaled near realmax; 'integers' bins hold [k - 0.5, k + 0.5), -0.5 in 0's (Codex round 1 on #9254)", () => {
+  const out = lines(run([
+    "q=2^1018; [N,E,B]=histcounts(0,'BinLimits',q*[-6 9],'NumBins',5); disp([E/q N B])",
+    "[N,E,B]=histcounts([-0.5 65535],'BinMethod','integers'); disp([numel(N) B])",
+    "[N,E,B]=histcounts([-0.5 0],'BinMethod','integers'); disp([E N B])",
+  ].join("\n"))).map((l) => l.trim());
+  assert.deepEqual(out, [
+    "-6    -3     0     3     6     9     0     0     1     0     0     3",
+    "65536           1       65536",
+    "-0.5000    0.5000    2.0000    1.0000    1.0000",
+  ], out.join("\n"));
+});

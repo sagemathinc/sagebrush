@@ -1520,9 +1520,12 @@ def _hist_edges(data, nbins=None, method="auto", limits=None, width=None, name="
         if nbins is not None:
             if math.isfinite((b - a) * nbins):
                 return [a + (b - a) * i / nbins for i in range(nbins)] + [b]
-            # ((b - a) * i overflows near realmax: the edges as weighted means of the limits,
-            # which stay finite, histcounts(2^1023, 'BinLimits', [0 2^1023], 'NumBins', 4))
-            return [a * (1 - i / nbins) + b * (i / nbins) for i in range(nbins)] + [b]
+            # ((b - a) * i overflows near realmax: the same formula on the limits scaled down by a power of 2, which
+            # is exact, and the edges scaled back: histcounts(2^1023, 'BinLimits', [0 2^1023], 'NumBins', 4), and an
+            # exact edge stays exact, 0 in q*[-6 9] with 5 bins, Codex round 1 on #9254)
+            s2 = 2.0 ** -(math.frexp(max(abs(a), abs(b)))[1] + math.frexp(float(nbins))[1] + 1)
+            sa, sb = a * s2, b * s2
+            return [(sa + (sb - sa) * i / nbins) / s2 for i in range(nbins)] + [b]
         if width is not None and width > 0:
             k = (b - a) / width
             if abs(k - round(k)) < 1e-9 * max(1.0, abs(k)) and round(k) >= 1:
@@ -3235,6 +3238,12 @@ def quiver_(nargout, args):
     return q
 
 
+def _bin_integer(x):
+    """floor(x + 0.5) without the rounding of the addition: the integer whose bin [k - 0.5, k + 0.5) holds x"""
+    f = math.floor(x)
+    return int(f) + (1 if x - f >= 0.5 else 0)
+
+
 def _hc_args(args, name="histcounts"):
     """histcounts' and discretize's data, and its edges (given, or chosen as histogram's)"""
     X = args[0]
@@ -3275,9 +3284,10 @@ def _hc_args(args, name="histcounts"):
         if not data:
             raise _m._err("%s: automatic bin edges are not supported for empty data; pass explicit edges." % name)
         lo, hi = min(data), max(data)
-        # (the integers are MATLAB's round of the data, half away from zero: floor(x + 0.5)
-        # would put 0.5 - 2^-54 with 1, the addition rounding up)
-        first, last = _m._round_away(lo), _m._round_away(hi)
+        # (the integer whose bin [k - 0.5, k + 0.5) holds the value, the bins closed on the left: floor(x + 0.5),
+        # taken exactly, as the addition rounds 0.5 - 2^-54 up to 1; -0.5 is 0's, as an edge's value is the bin to its
+        # right's, Codex round 1 on #9254)
+        first, last = _bin_integer(lo), _bin_integer(hi)
         if last - first + 1 > 65536:
             raise _m._err("%s: 'BinMethod', 'integers' over more than 65536 integers is not supported; pass explicit edges." % name)
         edges = [first - 0.5 + i for i in range(int(last - first) + 2)]
