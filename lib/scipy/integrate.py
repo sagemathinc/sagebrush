@@ -382,12 +382,14 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
     fast = not vectorized and not is_complex
     odeint = who == "odeint"
 
-    def g(t, y):
+    def g(t, y, keep_scalar=False):
+        # (keep_scalar: OdeSolver.fun's call, which returns a 0-d result as SciPy's does, np.asarray(r, dtype), a
+        # vectorized fun's raveled; the steps' calls broadcast it below)
         ya = np.array(y, dtype=dtype)
         if vectorized:
             ya = ya.reshape(n, 1)
         r = fun(ya, t, *args) if y_first else fun(t, ya, *args)
-        if fast:
+        if fast and not keep_scalar:
             out = _numpy.rhs_floats(r, n, odeint)
             if out is not None:
                 return out
@@ -400,6 +402,8 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
             except TypeError:
                 pass
         a = np.asarray(r, dtype=dtype)
+        if keep_scalar and a.ndim == 0:
+            return a.ravel() if vectorized else a
         if vectorized:
             a = a.ravel()
         if a.shape != (n,):
@@ -454,12 +458,11 @@ class OdeSolver:
     def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False):
         self._set_state(t0, y0, t_bound, support_complex)
         self.vectorized = vectorized
-        self._user_fun = fun
         g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, "solve_ivp")
 
-        def counted(t, y):
+        def counted(t, y, keep_scalar=False):
             self.nfev += 1
-            return g(t, y)
+            return g(t, y, keep_scalar)
         self._fun = counted
 
     def _set_state(self, t0, y0, t_bound, support_complex):
@@ -490,14 +493,8 @@ class OdeSolver:
         return np.array(self._y, dtype=complex if self._complex else float)
 
     def fun(self, t, y):
-        # (SciPy's OdeSolver.fun: what fun returns, as an array of the solver's dtype, not reshaped; a scalar stays 0-d.
-        # Only the steps broadcast it into y's shape, self._fun's)
-        self.nfev += 1
-        dtype = complex if self._complex else float
-        ya = np.array(np.asarray(y).tolist(), dtype=dtype)
-        if self.vectorized:
-            return np.asarray(self._user_fun(float(t), ya.reshape(ya.size, 1)), dtype=dtype).ravel()
-        return np.asarray(self._user_fun(float(t), ya), dtype=dtype)
+        # (SciPy's OdeSolver.fun: a 0-d result stays 0-d, not broadcast into y's shape as the steps' self._fun does)
+        return np.array(self._fun(float(t), np.asarray(y).tolist(), True), dtype=complex if self._complex else float)
 
     @property
     def step_size(self):

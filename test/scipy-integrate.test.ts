@@ -328,7 +328,7 @@ except ValueError as e:
   ].join("\n"));
 });
 
-test("OdeSolver.fun returns fun's result unreshaped (a scalar stays 0-d); only the steps broadcast it (#5547)", () => {
+test("OdeSolver.fun returns a 0-d result 0-d; only the steps broadcast it (#5547)", () => {
   const out = py(`
 import numpy as np
 from scipy.integrate import RK45, RK23, DOP853
@@ -344,6 +344,37 @@ s = RK45(lambda t, y: -y, 0., [1., 2.], 1., vectorized=True)
 r = s.fun(0., s.y); print(repr(r), r.shape)
 s = RK45(lambda t, y: [1, 2], 0., [1., 2.], 1.)
 r = s.fun(0., s.y); print(repr(r), r.shape)
+s = RK45(lambda t, y: 2. if t == .5 else -y, 0., [1., 2.], 1., vectorized=True)
+r = s.fun(.5, s.y); print(repr(r), r.shape)
+# (a list result converts each element as before, float() of it: as SciPy's np.asarray of the list)
+class F(float):
+    def __float__(self): return 5.5
+class A:
+    def __float__(self): return 3.
+    def __array__(self, dtype=None, copy=None): return np.array(4., dtype=dtype)
+for ret in ([np.array(5, dtype=object), 2.], [2**2000, 2.], [F(4.), 2.], [A(), 2.]):
+    s = RK45(lambda t, y, ret=ret: ret if t == .5 else -y, 0., [1., 2.], 1., first_step=.1)
+    try:
+        print(repr(s.fun(.5, s.y)))
+    except OverflowError:
+        print("OverflowError")
+# (the mode chosen at construction, as the steps' and SciPy's, even after vectorized is assigned)
+s = RK45(lambda t, y: y + y.ndim, 0., [1., 2.], 1., first_step=.1)
+s.vectorized = True
+print(repr(s.fun(0., s.y)))
+# (a time that does not convert raises before fun is called, and is not counted)
+s = RK45(lambda t, y: -y, 0., [1., 2.], 1., first_step=.1)
+try:
+    s.fun("bad", s.y)
+except ValueError:
+    print("ValueError", s.nfev)
+# (a NumPy complex scalar into a real solver: its real part, with ComplexWarning, as SciPy's)
+import warnings
+s = RK45(lambda t, y: np.complex128(2+3j) if t else -y, 0., [1., 2.], 1., first_step=.1)
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    r = s.fun(.2, s.y)
+print(repr(r), [x.category.__name__ for x in w])
 `);
   assert.equal(out, [
     "RK45 array(2.) () 2", "[1.2, 2.2]",
@@ -352,6 +383,11 @@ r = s.fun(0., s.y); print(repr(r), r.shape)
     "array(3.+0.j) ()",
     "array([-1., -2.]) (2,)",
     "array([1., 2.]) (2,)",
+    "array([2.]) (1,)",
+    "array([5., 2.])", "OverflowError", "array([5.5, 2. ])", "array([3., 2.])",
+    "array([2., 3.])",
+    "ValueError 1",
+    "array(2.) ['ComplexWarning']",
     "",
   ].join("\n"));
 });
