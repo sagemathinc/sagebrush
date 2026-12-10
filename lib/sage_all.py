@@ -583,6 +583,21 @@ def _q_double(q):
         return float("inf") if q > 0 else float("-inf")
 
 
+_REFLECTED_CMP = {"__eq__": "__eq__", "__ne__": "__ne__", "__lt__": "__gt__", "__le__": "__ge__",
+                  "__gt__": "__lt__", "__ge__": "__le__"}
+
+
+def _defines_any(t, base, names):
+    """Whether the subclass t of base, or a class between them, defines one
+    of the methods names itself (base's own methods don't count)."""
+    for k in t.__mro__:
+        if k is base:
+            return False
+        if any(n in k.__dict__ for n in names):
+            return True
+    return False
+
+
 def _rational_cmp(name):
     # Rational's comparisons: exact with an integer or a rational; with a
     # float in RDF, the pushout of QQ and float (QQ(1/3) == float(1/3) is
@@ -592,6 +607,7 @@ def _rational_cmp(name):
     cmp = getattr(_operator, name.strip("_"))
     negate = cmp is _operator.ne
     fop = getattr(_Fraction, "__eq__" if negate else name)
+    own = (name, _REFLECTED_CMP[name])
 
     def f(a, b):
         t = type(b)
@@ -599,12 +615,18 @@ def _rational_cmp(name):
             r = fop(a, b)
             return not r if negate else r
         # (a float or complex, or a subclass as the value it stores, never its own __float__ or
-        # __complex__: its reflected method never sees a converted operand, as both are compared in RDF
-        # or CDF in Sage; an object that only reports float or complex as its __class__ takes the exact
-        # comparison below, as on master, never a rounded rational)
+        # __complex__: its reflected method never sees a converted operand of another type, as both
+        # are compared in RDF or CDF in Sage; a subclass with this comparison of its own gets the
+        # rational converted to its type, and Python's rules then ask the subclass's methods, as in
+        # Sage: QQ(1/2) == E(0.5) is E's __eq__; an object that only reports float or complex as its
+        # __class__ takes the exact comparison below, as on master, never a rounded rational)
         if issubclass(t, float) and _real_kind(b) == "float":
+            if t is not float and _defines_any(t, float, own):
+                return cmp(t(_q_double(a)), b)
             return cmp(_q_double(a), b if t is float else float.__float__(b))
         if issubclass(t, complex):
+            if t is not complex and _defines_any(t, complex, own):
+                return cmp(t(complex(_q_double(a))), b)
             return cmp(complex(_q_double(a)), b if t is complex else complex(complex.real.__get__(b), complex.imag.__get__(b)))
         r = fop(a, b)
         if r is not NotImplemented:
