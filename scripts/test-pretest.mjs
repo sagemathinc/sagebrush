@@ -165,6 +165,25 @@ const git = (cwd, ...args) => sh(cwd, "git", args);
       const f = W.run({ repo: join(pl, "password=sample"), master: "1".repeat(40), head: "2".repeat(40), tree: "1".repeat(40), jobs: ["x"], dir: join(pl, "dst2"), env: null }, (s) => lf.push(s));
       ok(f.error === "fetch" && lf.length === 1 && lf[0].includes("[redacted]") && !lf[0].includes("sample") && lf[0].split("\n").length > 1, `a failed fetch's stderr is logged redacted, every line kept (${JSON.stringify(lf)})`);
       ok(W.redactLines("a token=x\n\n b password=y \n") === "a token=[redacted]\nb password=[redacted]" && W.redactLines(null) === "", "redactLines: every line redacted, empty ones dropped; nothing for a non-string");
+      // (Codex on #10209: a line past redactLine's 4 KB keeps its ending in the log: a --list-json stderr line of 4,218
+      //  characters with nothing to redact is logged whole, "expected a mapping" included)
+      const long = "bad input ".repeat(420) + "expected a mapping";
+      writeFileSync(join(src, "scripts", "ci-local.py"), `import sys\nsys.stderr.write(${JSON.stringify(long)} + '\\n')\nsys.exit(1)\n`);
+      g(src, "commit", "-qam", "b");
+      const B = g(src, "rev-parse", "HEAD").stdout.trim(), TB = g(src, "rev-parse", "HEAD^{tree}").stdout.trim();
+      g(pl, "init", "-q", join(pl, "dst3"));
+      const ll = [];
+      const lr = W.run({ repo: src, master: B, head: B, tree: TB, jobs: ["x"], dir: join(pl, "dst3"), wasmDir: wasm, env: null }, (s) => ll.push(s));
+      ok(lr.error === "no_plan" && ll.length === 1 && ll[0] === `ci-local.py --list-json failed: ${long}`, `a long failed --list-json line is logged whole, its ending kept (${lr.error}: ${ll[0]?.length} characters, ...${JSON.stringify(ll[0]?.slice(-30))})`);
+      // (... in pieces cut at whitespace, each redacted: a key late in a long line is still redacted; once a piece names a
+      //  key the rest of the line (its value may run to the end) is only counted; a piece with no whitespace likewise;
+      //  escapes are out before the key is looked for)
+      const pad = "bad input ".repeat(500);
+      ok(W.redactLines(pad + "password: two words") === pad + "password: [redacted]", "a key: value past the first 4 KB is redacted");
+      ok(W.redactLines("password: x " + pad + "y z") === "password: [redacted] [919 more characters not logged]", `a piece that names a key ends the logged line (${W.redactLines("password: x " + pad + "y z").slice(0, 80)})`);
+      ok(W.redactLines("x".repeat(5000) + " tail") === "[redacted] [909 more characters not logged]", `a piece with no whitespace ends it (${W.redactLines("x".repeat(5000) + " tail")})`);
+      ok(W.redactLines("a\x1b[31m b ".repeat(600) + "pass\x1b[0mword=sample") === "a b ".repeat(600).trim() + " password=[redacted]", "escapes go before the pieces are cut and keys looked for");
+      ok(W.redactLines(pad.repeat(400) + "end").endsWith(" end"), "a 2 MB line is logged whole");
     } finally { rmSync(pl, { recursive: true, force: true }); }
   }
   // (the controller redacts again, and keeps a worker's detail out of the posted line and the log: runs.jsonl only)

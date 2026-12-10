@@ -94,11 +94,12 @@ function quoted(s) {
   }
   return out + s.slice(last);
 }
+// (terminal escapes and controls out, a control as a space)
+const plain = (s) => s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
 export function redactLine(text) {
   // (the input clipped first: the key: value rule recurses once per key, and the output is at most 2 KB anyway, so a
   //  long line of keys can't overflow the stack: sec2 on #6379)
-  let s = typeof text === "string" ? text.trim().slice(0, 4096) : "";
-  s = s.replace(/\x1b\[[0-?]*[ -\/]*[@-~]/g, "").replace(/\x1b[@-_]/g, "").replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, " ");
+  const s = plain(typeof text === "string" ? text.trim().slice(0, 4096) : "");
   // (an Authorization header's whole value, whatever its scheme (Basic, Bearer, Digest's comma-separated fields), and
   //  quoted keys as in JSON ("api_key": "...", "authorization": "..."), as well as key=value: Codex on #6334)
   return quoted(s.replace(/:\/\/[^\/\s@]*@/g, "://[redacted]@"))
@@ -112,8 +113,27 @@ export function redactLine(text) {
     .replace(/[A-Za-z0-9+\/=_-]{40,}/g, "[redacted]").trim();
 }
 const clip = (s, max) => { const b = Buffer.from(s, "utf8"); return b.length > max ? b.subarray(0, max).toString("utf8").replace(/\uFFFD+$/, "") : s; };
-// (every line of a text redacted, empty ones dropped: a failed step's message as the worker logs it)
-export const redactLines = (text) => (typeof text === "string" ? text : "").split("\n").map(redactLine).filter(Boolean).join("\n");
+// (every line of a text redacted, empty ones dropped: a failed step's message as the worker logs it (#5655).  A line past
+//  redactLine's 4 KB isn't cut short there (its ending is often what says what went wrong: Codex on #10209) but redacted
+//  in pieces of at most LOG_PIECE cut at whitespace, so no URL, key=value or opaque run is split.  A key: value's value
+//  runs to the line's end, so once a piece names a key (or has no whitespace to cut at) the rest of the line isn't
+//  logged, only its length)
+export const LOG_PIECE = 4096;
+const KEYWORD = /token|key|secret|passw(?:or)?d|authorization|credential/i;
+function redactLogLine(line) {
+  const s = plain(line).trim(), out = [];
+  let at = 0;
+  while (s.length - at > LOG_PIECE) {
+    const ws = s.slice(at, at + LOG_PIECE + 1).search(/\s\S*$/);
+    const piece = s.slice(at, at + (ws > 0 ? ws : LOG_PIECE));
+    out.push(redactLine(piece));
+    at += piece.length;
+    if (ws <= 0 || KEYWORD.test(piece)) return [...out, `[${s.slice(at).trim().length} more characters not logged]`].filter(Boolean).join(" ");
+  }
+  out.push(redactLine(s.slice(at)));
+  return out.filter(Boolean).join(" ");
+}
+export const redactLines = (text) => (typeof text === "string" ? text : "").split("\n").map(redactLogLine).filter(Boolean).join("\n");
 export function redact(text, max = DETAIL_MAX) {
   const last = (typeof text === "string" ? text : "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
   return clip(redactLine(last), max);
