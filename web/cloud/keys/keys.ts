@@ -66,6 +66,8 @@ const TO_PAGE: ReadonlySet<string> = new Set(["/", "/fleet"]);
 /** The body GET /healthz answers, so a probe can tell this Worker from any other at the same name. */
 export const HEALTH = "sagebrush-keys ok\n";
 
+/** 405 for the routes this Worker answers itself (GET and HEAD only), with the Allow header RFC 9110 §15.5.6 asks for. */
+const notAllowed = () => new Response(null, { status: 405, headers: { ...HEADERS, allow: "GET, HEAD" } });
 const answer = (status: number, body: string | null) => new Response(body, { status, headers: { ...HEADERS, ...(body === null ? {} : { "content-type": "text/plain; charset=utf-8" }) } });
 
 /**
@@ -82,19 +84,19 @@ export async function handleKeys(request: Request, env: KeysEnv): Promise<Respon
   if (!env.KEYS_ORIGIN || url.origin !== env.KEYS_ORIGIN) return answer(421, null);
   if (url.pathname === "/healthz" && url.search === "") {
     if (request.method === "GET" || request.method === "HEAD") return answer(200, request.method === "HEAD" ? null : HEALTH);
-    return answer(405, null);
+    return notAllowed();
   }
   // (exactly the path, with no query at all: a bare "?" is no query to URL, so the raw request URL is asked)
   const page = url.search === "" && !request.url.includes("?") ? PAGE[url.pathname] : undefined;
   if (page) {
-    if (request.method !== "GET" && request.method !== "HEAD") return answer(405, null);
+    if (request.method !== "GET" && request.method !== "HEAD") return notAllowed();
     // (the page's own CSP, and no COOP isolation: the site's hosts page opens /fleet/ and the page answers it through
     //  window.opener (the browser-key binding, its messages checked by exact origin and source), which COOP same-origin
     //  would sever. It still can't be framed: frame-ancestors 'none' and X-Frame-Options DENY stay)
     return new Response(request.method === "HEAD" ? null : page.body, { status: 200, headers: { ...HEADERS, "content-security-policy": PAGE_CSP, "cross-origin-opener-policy": "unsafe-none", "content-type": page.type } });
   }
   if (url.search === "" && !request.url.includes("?") && TO_PAGE.has(url.pathname)) {
-    if (request.method !== "GET" && request.method !== "HEAD") return answer(405, null);
+    if (request.method !== "GET" && request.method !== "HEAD") return notAllowed();
     return new Response(null, { status: 302, headers: { ...HEADERS, location: "/fleet/" } });
   }
   if (!signerRoute(request.method, url)) return answer(404, null);
