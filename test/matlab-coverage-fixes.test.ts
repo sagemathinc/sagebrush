@@ -752,3 +752,27 @@ test("complex median's sort passes are one-dimensional (argsort's radix path), a
     rmSync(d, { recursive: true, force: true });
   }
 });
+
+test("graphics objects as their pages show them: findobj with a color name and LineStyleOrder's cycling, a closed figure's handle, isvalid, peaks's formula, linkaxes (plans80 T1 #3)", () => {
+  const out = lines(run([
+    // (findobj's page: nine lines, three colors, three line styles; one is red and solid; a color by name matches)
+    "x = linspace(0,7); y = ones(length(x),9); for i = 1:9, y(:,i) = sin(x-i/5)'; end",
+    "plot(x,y); colororder({'red','green','blue'}); ax = gca; ax.LineStyleOrder = {'-','--',':'};",
+    "disp([numel(findobj('Color','red','LineStyle','-')) numel(findobj('Color','red')) numel(findobj('LineStyle',':'))])",
+    // (close's page: a closed figure's handle, and isvalid)
+    "f1 = figure; plot(1:10); f2 = figure; plot((1:10).^2); close(f1)",
+    "f1", "disp([isvalid(f1) isvalid(f2)])",
+    // (peaks with no output prints its formula)
+    "figure", "peaks(5)",
+    // (linkaxes's page: a limit set on one linked axes is the other's; 'off' unlinks)
+    "figure; a1 = subplot(2,1,1); plot(1:10); a2 = subplot(2,1,2); plot(1:5); linkaxes([a1 a2], 'x'); a1.XLim = [0 15]; disp(a2.XLim)",
+    "linkaxes([a1 a2], 'off'); a1.XLim = [0 30]; disp(a2.XLim)",
+  ].join("\n"))).map((l) => l.trim()).filter((l) => !l.startsWith("Figure with"));
+  assert.deepEqual(out, [
+    "1     3     3",
+    "f1 =", "handle to deleted Figure",
+    "0   1",
+    "z =  3*(1-x).^2.*exp(-(x.^2) - (y+1).^2) ...", "- 10*(x/5 - x.^3 - y.^5).*exp(-x.^2-y.^2) ...", "- 1/3*exp(-(x+1).^2 - y.^2)",
+    "0    15", "0    15",
+  ].map((l) => l.trim()), out.join("\n"));
+});

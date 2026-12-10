@@ -14,6 +14,11 @@
   "owner": "visualization/display",
   "row": "inv-30"
  },
+ "lib/_matlab_plot.py :: _linked :: \"\"\"the other axes whose limit k (XLim, YLim, ZLim) is linked to ax's\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (linkaxes)",
+  "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
+ },
  "lib/_matlab_plot.py :: _scene_patch :: budget[0] -= 2 * corners #0": {
   "class": "1",
   "disposition": {
@@ -90,6 +95,21 @@
   "class": "none",
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
+ },
+ "lib/_matlab_plot.py :: linkaxes_ :: \"\"\"linkaxes(ax, dims): the axes share their limits in dims ('xy' by default; 'x', 'y', 'z', 'xz', ..., 'xyz'; #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (linkaxes)",
+  "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
+ },
+ "lib/_matlab_plot.py :: linkaxes_ :: 'off' unlinks them). Linking first sets each shared limit to one covering all the axes' current limits; then #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (linkaxes)",
+  "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
+ },
+ "lib/_matlab_plot.py :: linkaxes_ :: setting one axes' limit sets the others' too.\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (linkaxes)",
+  "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
  },
  "lib/_matlab_plot.py :: render :: max_._opts[\"log_autoscale\"] = \"domain\" #0": {
   "class": "none",
