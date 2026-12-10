@@ -100,3 +100,104 @@ for s in [One(), Two(), (One(),), 2.0, 1.5, np.float64(2.0), np.True_, True, np.
           [np.int64(2)], (), [], None, np.str_("ab"), np.float32(2), np.False_]:
     show("mvn size %s" % type(s).__name__, lambda g: g.multivariate_normal([0, 1], np.eye(2), size=s))
     show("dir size %s" % type(s).__name__, lambda g: g.dirichlet([1, 2], size=s))
+
+
+# Review round 1. Each case records the warnings it raised, and the full state after it (the 32-bit cache too),
+# from a stream whose cache is primed.
+import warnings
+
+
+def show_state(name, f, seed=0):
+    g = np.random.default_rng(seed)
+    g.random()
+    g.integers(0, 2**32, dtype=np.uint32)
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            r = f(g)
+            print(name, repr(r))
+        except Exception as e:
+            print(name, "!!", type(e).__name__, e)
+    print("   warned", sorted({x.category.__name__ for x in w}))
+    st = g.bit_generator.state
+    print("   state", st["state"]["state"], st["state"]["inc"], st["has_uint32"], st["uinteger"])
+    print("   next", repr(g.random()), repr(g.integers(0, 2**32, dtype=np.uint32)))
+
+
+class NumStr(str):
+    def __int__(self):
+        return 1
+
+
+class NumBytes(bytes):
+    def __int__(self):
+        return 1
+
+
+class Seven(int):
+    def __int__(self):
+        return 7
+
+
+class Twice:
+    # (__int__ gives 1, then 2: NumPy reads a scalar count twice and draws with the second)
+    def __init__(self):
+        self.values = iter((1, 2))
+
+    def __int__(self):
+        return next(self.values)
+
+
+# hypergeometric: a buffer is an array of its bytes; a str or bytes subclass with __int__ is a count
+for mk in [lambda: bytearray(b"1"), lambda: memoryview(b"1"), lambda: bytearray(b"12"), lambda: bytearray(b""),
+           lambda: NumStr("1"), lambda: NumStr("x"), lambda: NumBytes(b"1"), lambda: 3.0, lambda: np.float64(3.0),
+           lambda: Seven(1), lambda: Twice(), lambda: np.complex128(1 + 2j), lambda: 1 + 2j, lambda: 2**63 - 1,
+           lambda: 2**63, lambda: b"hi", lambda: "hi"]:
+    show_state("hyp %s" % type(mk()).__name__, lambda g: g.hypergeometric(mk(), 7, 3, size=4))
+    show_state("hyp1 %s" % type(mk()).__name__, lambda g: g.hypergeometric(mk(), 7, 3))
+    show_state("hyp1 broadcast %s" % type(mk()).__name__, lambda g: g.hypergeometric(mk(), [7], 3))
+show_state("hyp bytearray 0 1", lambda g: g.hypergeometric(bytearray(b"1"), 0, 1, size=4))
+show_state("hyp memoryview 0 1", lambda g: g.hypergeometric(memoryview(b"1"), 0, 1, size=4))
+show_state("hyp 3.0 5 5", lambda g: g.hypergeometric(3.0, 5, 5), seed=1)
+show_state("hyp float64 5 5", lambda g: g.hypergeometric(np.float64(3.0), 5, 5), seed=1)
+
+
+# PCG64 state words: each split by the value's own // and %, the halves stored as uint64 array elements
+for v in [NumStr("1"), NumBytes(b"1"), np.array(1, dtype=object), np.array([1.5]), np.array([[1.5]]),
+          np.array([1.5], dtype=object), np.array(["x"], dtype=object), np.array("x", dtype=object), np.array(1.5),
+          np.array(-1.0), np.float64(2.0**128), np.float64(float("nan")), np.float64(-1.0), np.float64(2.5),
+          np.float64(float("inf")), np.float64(-float("inf")), np.float64(-2.0**70), np.float64(-2.0**63),
+          np.float64(2.0**64), np.float32(-1.0), np.float32(2.0**100), -(2**128), -(2**64), -(2**64) - 1,
+          -(2**63) * 2**64, -(2**63) * 2**64 - 1, np.complex128(1 + 1j), np.complex64(1), np.array(1 + 1j),
+          np.array([1 + 1j]), np.array("1"), Seven(1)]:
+    for k in ("state", "inc"):
+        show_state("%s %s %r" % (k, type(v).__name__, v), setter(k, v))
+for v in [NumStr("1"), NumBytes(b"1"), np.array(1, dtype=object), np.complex128(1 + 1j), np.array("1"), Seven(1),
+          2**64, 2**63, -(2**63) - 1, np.str_("1"), bytearray(b"1"), np.array(1.5)]:
+    for k in ("has_uint32", "uinteger"):
+        show_state("%s %s %r" % (k, type(v).__name__, v), setter(k, v, False))
+
+
+def nested(d):
+    def f(g):
+        st = g.bit_generator.state
+        st["state"] = d
+        g.bit_generator.state = st
+    return f
+
+
+for d in [{"state": "no"}, {"inc": "no"}, {"state": 1}, {}, {"state": 1, "inc": "no"}, {"state": None}]:
+    show_state("nested %r" % (d,), nested(d))
+
+# dirichlet: an array's depth is checked before its cast; a memoryview is an array of its bytes
+for a in [np.array([["1"]]), np.array([[1]], dtype=object), np.array([[1 + 0j]]), np.array([[1.0]]),
+          np.array([[[1]]], dtype=object), np.array(["1"]), np.array("1"), np.array(1, dtype=object),
+          memoryview(bytes([1, 2])), bytearray(bytes([3, 1]))]:
+    show_state("dir %s" % (type(a).__name__ if isinstance(a, memoryview) else repr(a)), lambda g: g.dirichlet(a))
+
+# dirichlet and multivariate_normal sizes: each dimension read as an index, a NumPy scalar named numpy.<type>
+for s in [np.array(["1"]), np.array(["1", "2"]), np.str_("1"), np.array([1.0]), [np.True_], [2, np.True_],
+          [np.float32(1)], [1.5, np.str_("1")], [np.str_("1"), 1.5], (np.complex128(1),), [-1, np.str_("x")],
+          np.array([True]), [np.int8(2), np.str_("1")]]:
+    show_state("dir size %r" % (s,), lambda g: g.dirichlet([1, 2], size=s))
+    show_state("mvn size %r" % (s,), lambda g: g.multivariate_normal([0], [[1]], size=s))
