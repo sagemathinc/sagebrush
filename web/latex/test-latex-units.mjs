@@ -1282,6 +1282,20 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const bad = B.parseBib("@article{x, title = {Unclosed\n@article{y, title={Y}}\n@article{y, title={Second}}\n@string{s={Shared}}");
   const two = B.parseBib("@misc{z, title = s}", bad);
   check("bib-recover-first-wins", two.entries.get("y")?.fields.get("title") === "Y" && two.entries.get("z")?.fields.get("title") === "Shared", [...two.entries.keys()]);
+  // (#5734: BibTeX stops once it has read a .bib's last line, so nothing after the command that ends there is read; the
+  //  keys each .bib gives as BibTeX 0.99d (TeX Live) lists them with plain and \nocite{*}. A "\r" ends a line as "\n" does,
+  //  and a line end that is the last character starts no line; an empty line after, or a "\r\n", is a line of its own)
+  const ln = (t) => [...B.parseBib(t).entries.keys()].sort().join(), S = '@misc{y,title="T"} @misc{x,title="U"}', W = '@misc{w,title="W"}\n';
+  const LAST = [['@string{label="Prefix"} @misc{x,title=label}\n', ""], ['@string{label="Prefix"}\n@misc{x,title=label}\n', "x"],
+    [S + "\n", "y"], [S, "y"], [S + "\r", "y"], [S + "\n\n", "x,y"], [S + "\r\n", "x,y"], [S + "\n  \n", "x,y"], [S + "\n@misc{z,title=\"V\"}\n", "x,y,z"],
+    [W + S + "\n", "w,y"], ['@misc{w,\ntitle="W"} ' + S + "\n", "w"], ['@misc{y,title="T"} @misc{x,\ntitle="U"}\n', "x,y"], ['@misc{y,title="T"}\r@misc{x,title="U"}\n', "x,y"],
+    ['@misc(y,title="T") @misc(x,title="U")\n', "y"], ['@string(s="S") @misc(x,title=s)\n', ""], ['@preamble{"p"} @misc{x,title="U"}\n', ""],
+    ['@comment{c} @misc{x,title="U"}\n', ""], ['@comment @misc{x,title="U"}\n', ""], [W + '@misc x @misc{y,title="T"}\n', "w"], [W + '@misc{w,title="dup"} @misc{y,title="T"}\n', "w"],
+    ['@misc{y, title="T" junk} @misc{x,title="U"}\n', "y"], ['@misc{y,title="T" @misc{x,title="U"}\n', "y"], ["", ""], ["\n", ""]];
+  const lastOff = LAST.filter(([t, want]) => ln(t) !== want).map(([t, want]) => [t, want, ln(t)]);
+  const twoFiles = B.bibToBbl([S, '@misc{z,title="V"} @misc{v,title="W"}\n'], { all: true, keys: [], allAt: 0 });
+  check("bib-last-line", lastOff.length === 0 && JSON.stringify([...twoFiles.matchAll(/\\bibitem\{(\w+)\}/g)].map((m) => m[1])) === '["y","z"]'
+    && !/\\bibitem/.test(B.bibToBbl(['@string{label="Prefix"} @misc{x,title=label}'], { all: true, keys: [], allAt: 0 })), { lastOff, twoFiles });
   // (names, as BibTeX splits them)
   const np = (n) => { const p = B.nameParts(n); return [p.first, p.von, p.last, p.jr].join("|"); };
   check("bib-names", np("Charles Louis Xavier Joseph de la Vall{\\'e}e Poussin") === "Charles Louis Xavier Joseph|de la|Vall{\\'e}e Poussin|"

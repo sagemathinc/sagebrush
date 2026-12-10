@@ -13,7 +13,8 @@ export const newBib = (): Bib => ({ entries: new Map(), strings: new Map(PLAIN_M
 
 /** One .bib's @string's and entries added to `bib` (its @string's are seen by the files after it, as BibTeX reads them in
  * order; an entry whose key is already there is left out, as BibTeX keeps the first). Text outside an entry is a
- * comment, as in BibTeX; an entry that doesn't parse ends at the next "@". */
+ * comment, as in BibTeX; an entry that doesn't parse ends at the next "@" (and nothing after a command that ends on the
+ * file's last line is read, as BibTeX stops there). */
 export function parseBib(text: string, bib: Bib = newBib()): Bib {
   const n = text.length;
   let i = 0;
@@ -46,7 +47,16 @@ export function parseBib(text: string, bib: Bib = newBib()): Bib {
     }
     return out.replace(/\s+/g, " ").trim();
   };
+  // (BibTeX reads a line at a time and stops once it has read the last: nothing after the command that ends on the
+  //  file's last line is read, so "@string{s="S"} @misc{x,title=s}" there gives no x. A "\r" ends a line as "\n" does;
+  //  a line end that is the file's last character starts no line. An entry an unclosed value broke off ends before the
+  //  "@" it stopped at, so the entry starting the last line after it is read)
+  let last = n - 1;
+  while (last > 0 && !"\r\n".includes(text[last - 1])) last--;
   while (i < n) {
+    let end = i;
+    while (end > 0 && /\s/.test(text[end - 1])) end--;
+    if (i && end > last) break;
     const at = text.indexOf("@", i);
     if (at < 0) break;
     i = at + 1;
