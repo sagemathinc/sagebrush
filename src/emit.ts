@@ -774,19 +774,22 @@ export class Emitter {
         ls.unshift(...(cd ? ["format", "__classdict__"] : ["format"]));
         vs.unshift(...(cd ? [ANNOT_FORMAT, js("__classdict__")] : [ANNOT_FORMAT]));
       }
-      // (then the free variables it reads, as CPython's frame locals; a name it has already, its own)
+      // (then the free variables it reads, as CPython's frame locals, in its co_freevars' order, by name; a name it
+      // has already, its own)
+      const free: [string, string][] = [];
       for (const x of scope.before.keys())
-        if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") {
-          ls.push(x);
-          vs.push(js(x));
-        }
+        if (!ls.includes(x) && x !== "__class__" && resolve(scope, x).kind === "free") free.push([x, js(x)]);
       // (and __class__, when it reads the name or super: the class's cell, or a variable a function between binds; an
       // unset one left out, as CPython's)
       const cc = resolve(scope, "__class__");
       if (!ls.includes("__class__") && (scope.before.has("__class__") || ((scope.before.get("super") ?? 0) & USE)) && (cc.kind === "classcell" || cc.kind === "free")) {
         this.useClass(cc.kind === "free" ? cc.scope : null);
-        ls.push("__class__");
-        vs.push(cc.kind === "classcell" ? `${this.cellOf(cc.scope)}.v` : js("__class__"));
+        free.push(["__class__", cc.kind === "classcell" ? `${this.cellOf(cc.scope)}.v` : js("__class__")]);
+      }
+      free.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+      for (const [x, v] of free) {
+        ls.push(x);
+        vs.push(v);
       }
       return `R.localsDict(${JSON.stringify(ls)}, [${vs.join(", ")}])`;
     };

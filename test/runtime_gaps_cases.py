@@ -586,3 +586,23 @@ def ccfree():
         return eval('__class__'), locals()
     return g()
 print("cc", CC().unpacked(), CC().plain(), CC().sup(), CC().nouse(), CC().lam(), CC().order(), CC.unset, ccfree())
+# (the free variables, __class__ among them, in CPython's co_freevars order, by name: what vars().popitem() returns)
+def ccorder(z, a, X, _b):
+    class C:
+        def method(self):
+            z; __class__; X; a; _b
+            return tuple(locals()), vars().popitem()[0]
+        def bindsuper(self):
+            super = 3
+            return sorted(locals())
+        def nested(self):
+            __class__
+            def g():
+                try: return eval('__class__')
+                except NameError as e: return 'NameError'
+            return g()
+    def g():
+        z; a; X; _b
+        return tuple(locals())
+    return C().method(), C().bindsuper(), C().nested(), g()
+print("cc2", ccorder(1, 2, 3, 4))
