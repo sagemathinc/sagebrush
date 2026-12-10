@@ -7,6 +7,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as T from "./test.mjs";
@@ -96,6 +98,12 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     const after = T.lockWork(w, process.pid);
     ok(readFileSync(join(w, "lock"), "utf8").trim() === String(process.pid) && !existsSync(join(w, "lock.takeover")), "a takeover left by a run killed holding it is cleared, and the stale lock taken over");
     after();
+    // (what a run killed in a takeover left, its takeover and its staging files, goes when the next run starts)
+    mkdirSync(join(w, "lock.takeover")); writeFileSync(join(w, `lock.takeover/${dead}.ab12`), "");
+    writeFileSync(join(w, `lock.${dead}.ab12.tmp`), ""); writeFileSync(join(w, `lock.takeover.${process.ppid}.ab12.tmp`), "");
+    T.lockWork(w, process.pid)();
+    ok(readdirSync(w).filter((n) => n.startsWith("lock")).join() === `lock.takeover.${process.ppid}.ab12.tmp`, "a dead run's takeover and staging files are cleared when the next run takes the lock (a live run's are left)");
+    rmSync(join(w, `lock.takeover.${process.ppid}.ab12.tmp`));
     // (a takeover file, an older version's: refused, naming it)
     writeFileSync(join(w, "lock"), `${dead}\n`);
     writeFileSync(join(w, "lock.takeover"), "9\n");
@@ -227,29 +235,79 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
       holding(t, 999999998);
       let fresh = null;
       const late = T.holdTakeover(t, process.pid, { onStale: (pids) => { if (pids.join() === "999999998") fresh = T.holdTakeover(t, process.ppid); } });
-      ok(late === null && typeof fresh === "function" && readdirSync(t).join() === String(process.ppid), "a run clearing a stale takeover after another cleared it and took a fresh one leaves the fresh one, and doesn't get it");
+      ok(late === null && typeof fresh === "function" && readdirSync(t).length === 1 && readdirSync(t)[0].startsWith(`${process.ppid}.`), "a run clearing a stale takeover after another cleared it and took a fresh one leaves the fresh one, and doesn't get it");
       fresh();
       ok(!existsSync(t) && readdirSync(dir).every((n) => !n.endsWith(".tmp")), "a takeover's release removes it, and leaves no temporary file");
+      // (the same, the fresh one's run having the dead run's pid, reused: its file is still a name of its own, never lost)
+      const u = join(dir, "22016.takeover");
+      holding(u, 999999998);
+      let reused = null;
+      const later = T.holdTakeover(u, process.pid, { onStale: (pids) => { if (pids.join() === "999999998") reused = T.holdTakeover(u, 999999998); } });
+      ok(later === null && typeof reused === "function" && readdirSync(u).length === 1 && readdirSync(u)[0].startsWith("999999998."), "a fresh takeover by a run with the dead holder's pid is never cleared as the dead one's");
+      reused();
+      // (and an older version's takeover file made where the stale directory was, meanwhile: left, never an error)
+      const v = join(dir, "22018.takeover");
+      holding(v, 999999998);
+      let raced = "unset", err = null;
+      try { raced = T.holdTakeover(v, process.pid, { onStale: () => { rmSync(v, { recursive: true }); writeFileSync(v, ""); } }); } catch (e) { err = e; }
+      ok(err === null && raced === null && readFileSync(v, "utf8") === "", `a stale takeover replaced by an older version's file meanwhile is left to it, without an error (${err?.code ?? "no error"})`);
+      rmSync(v);
+      // (what runs killed in a takeover left goes when the next run starts: the takeover of one killed after it removed
+      //  the stale claim, before making its own; staging files (one a link to a published claim) and directories. A
+      //  live run's staging file and an older version's takeover file are left)
+      const sw = mkdtempSync(join(tmpdir(), "ports-sweep-")), D = 999999995;
+      writeFileSync(join(sw, "22050"), `${D}\n`); fs.linkSync(join(sw, "22050"), join(sw, `22050.${D}.ab12.tmp`));
+      holding(join(sw, "22052.takeover"), `${D}.cd34`);
+      holding(join(sw, `22054.takeover.${D}.ef56.tmp`), `${D}.ef56`);
+      writeFileSync(join(sw, `22056.${process.ppid}.ab12.tmp`), ""); writeFileSync(join(sw, "22058.takeover"), "");
+      const six = T.portClaimer(sw, 22050, { pid: process.pid, free: () => true });
+      const c6 = [six(), six()];
+      six.release();
+      ok(c6.join() === "22050,22051" && readdirSync(sw).sort().join() === `22056.${process.ppid}.ab12.tmp,22058.takeover`, `a dead run's takeover and staging files are cleared when the next run starts (${readdirSync(sw)})`);
+      rmSync(sw, { recursive: true, force: true });
+      // (a claim appears whole: a run killed between making its file and writing its pid leaves no claim, empty or not;
+      //  every write in the directory fails right after creating its file. No write opens a file already there (a
+      //  leftover link to a published claim, its pid reused, would be truncated))
+      const kill = mkdtempSync(join(tmpdir(), "ports-kill-")), real = fs.writeFileSync;
+      writeFileSync(join(kill, "22030"), `${process.pid}\n`); fs.linkSync(join(kill, "22030"), join(kill, `22030.${process.pid}.tmp`));
+      let into = 0, died = false;
+      fs.writeFileSync = (f, data, o) => { if (String(f).startsWith(`${kill}/`) && existsSync(f)) into++; return real(f, data, o); };
+      syncBuiltinESMExports();
+      try {
+        const reuse = T.portClaimer(kill, 22030, { pid: process.pid, free: () => true });
+        ok(reuse() === 22031 && into === 0 && readFileSync(join(kill, "22030"), "utf8") === `${process.pid}\n`, `a run with a killed run's pid, reused, writes into no file already there, its leftover link included (${into})`);
+        reuse.release();
+        for (const n of readdirSync(kill)) rmSync(join(kill, n));
+        fs.writeFileSync = (f, data, o) => { if (!String(f).startsWith(`${kill}/`)) return real(f, data, o); real(f, "", o); throw new Error("killed"); };
+        syncBuiltinESMExports();
+        died = throws(() => T.portClaimer(kill, 22030, { pid: 999999997, free: () => true })());
+      } finally {
+        fs.writeFileSync = real;
+        syncBuiltinESMExports();
+      }
+      ok(died && !existsSync(join(kill, "22030")) && T.portClaimer(kill, 22030, { free: () => true })() === 22030, "a run killed while making its claim leaves no claim (never an empty one), and the port stays free");
+      rmSync(kill, { recursive: true, force: true });
       // (separate processes racing for one stale claim under a dead run's takeover, the only port free: exactly one
-      //  gets it, each round; every run stays alive until all have tried, so none's claim is stale to the others)
+      //  gets it, each round; every run stays alive until all have tried, so none's claim is stale to the others: until
+      //  its stdin ends, which this test's own end (or death) also does)
       const race = mkdtempSync(join(tmpdir(), "ports-race-"));
       const child = `const T = await import(${JSON.stringify(new URL("./test.mjs", import.meta.url).href)});
-const { existsSync } = await import("node:fs"); const [dir, go, end] = process.argv.slice(1);
+const { existsSync } = await import("node:fs"); const [dir, go] = process.argv.slice(1);
+process.stdin.on("end", () => process.exit(0)); process.stdin.resume();
 while (!existsSync(go)) await new Promise((r) => setTimeout(r, 2));
 let got; try { got = T.portClaimer(dir, 22100, { free: (p) => p === 22100 })(); } catch { got = 0; }
-console.log(got);
-while (!existsSync(end)) await new Promise((r) => setTimeout(r, 5));`;
+console.log(got);`;
       const wins = [];
       for (let round = 0; round < 5; round++) {
-        const ports = join(race, `r${round}`), go = join(race, `go${round}`), end = join(race, `end${round}`);
+        const ports = join(race, `r${round}`), go = join(race, `go${round}`);
         mkdirSync(ports, { mode: 0o700 });
         writeFileSync(join(ports, "22100"), "999999999"); holding(join(ports, "22100.takeover"), 999999998);
-        const kids = Array.from({ length: 8 }, () => spawn(process.execPath, ["--input-type=module", "-e", child, ports, go, end], { stdio: ["ignore", "pipe", "inherit"] }));
+        const kids = Array.from({ length: 8 }, () => spawn(process.execPath, ["--input-type=module", "-e", child, ports, go], { stdio: ["pipe", "pipe", "inherit"] }));
         const said = kids.map((k) => new Promise((r) => { let out = ""; k.stdout.on("data", (b) => { out += b; if (out.includes("\n")) r(Number(out)); }); k.on("exit", () => r(Number(out) || -1)); }));
         const exited = kids.map((k) => new Promise((r) => k.on("exit", r)));
         writeFileSync(go, "");
         const got = await Promise.all(said);
-        writeFileSync(end, "");
+        for (const k of kids) k.stdin.end();
         await Promise.all(exited);
         wins.push(got.filter((p) => p === 22100).length + (got.every((p) => p === 22100 || p === 0) ? 0 : 100));
       }

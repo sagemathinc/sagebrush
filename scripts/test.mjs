@@ -25,7 +25,7 @@
 // built once before the lanes and every job tests it; otherwise every job tests the pinned engine.
 // It needs the toolchains first on PATH: `make test` does `make bootstrap` and sources its env.sh.
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { availableParallelism, homedir, tmpdir } from "node:os";
 import { chmodSync, closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -50,41 +50,64 @@ export function privateDir(dir, what, uid = typeof process.getuid === "function"
 }
 export const ownWorkDir = (dir) => privateDir(dir, "--work");
 
+// A name for this run's own staging and takeover files: its pid (whether its run is alive) and a random part, so no
+// two runs' are ever the same name, a pid's reuse included (a reused name could be another run's file, or a link to it)
+const ownName = (pid) => `${pid}.${randomBytes(6).toString("hex")}`;
+// The pid of a holder's or a staging file's name, or null
+const pidOf = (n) => { const m = /^([1-9][0-9]*)(?:\.[0-9a-f]+)?$/.exec(n); return m && Number.isSafeInteger(Number(m[1])) ? Number(m[1]) : null; };
+// f(), with these error codes taken as done (true for ENOENT, false for the rest)
+const quietly = (f, codes) => { try { f(); return true; } catch (e) { if (["ENOENT", ...codes].includes(e?.code)) return e.code === "ENOENT"; throw e; } };
 // A file f made with pid in it, only if the name is free -> whether this run made it. It appears whole, its pid in it:
-// written to a file of this run's own, then linked into place, which fails if the name is taken. An exclusive create
-// alone has a moment with the file there and empty, read as no holder (and left so by a run killed in it, for good)
+// written to a new file of this run's own (an exclusive create: never into another's file, or a link to a published
+// one), then linked into place, which fails if the name is taken. An exclusive create of f alone has a moment with the
+// file there and empty, read as no holder (and left so by a run killed in it, for good)
 function createWhole(f, pid) {
-  const tmp = `${f}.${pid}.tmp`;
-  writeFileSync(tmp, `${pid}\n`, { mode: 0o600 });
+  const tmp = `${f}.${ownName(pid)}.tmp`;
+  writeFileSync(tmp, `${pid}\n`, { mode: 0o600, flag: "wx" });
   try { linkSync(tmp, f); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } finally { rmSync(tmp, { force: true }); }
 }
-// A takeover's exclusive hold, t: a directory with one file, named by its holder's pid. It is made whole under a name
-// of this run's own and renamed into place, which fails while t is a directory with a file in it, so one run holds it
-// at a time, and it is never there without its holder's pid. One left by a run killed holding it is cleared, by the
-// dead pid's file's own name, then the directory only if empty (rmdir): a live run's fresh one has its own pid's file,
-// so it is never lost, whatever runs clear the same stale one at once (a rename or unlink of the stale one by its
-// name could hit a fresh one made under that name meanwhile). onStale(pids): after reading the dead holders, before
-// clearing them. -> release(), or null when a live run holds it (or it isn't such a directory: a file, an older
-// version's takeover, is left alone)
+// A takeover t left by dead runs cleared: each dead holder's file by its own name, then the directory only if empty
+// (rmdir). A live run's fresh one has its own file, a name no other run's ever is, so it is never lost, whatever runs
+// clear the same stale one at once (a rename or unlink of the stale one by its name could hit a fresh one made under
+// that name meanwhile). -> whether t is gone; false while a live run holds it, or it isn't such a directory (a file, an
+// older version's takeover, is left alone: it may be a live run's, its pid not yet in it)
+function clearTakeover(t, onStale = () => {}) {
+  let held;
+  try { held = readdirSync(t); } catch (e) { return e?.code === "ENOENT"; }
+  // (every holder a pid, and gone: a dead run's; an empty one is a run's between its release's two steps)
+  if (!held.every((n) => pidOf(n) !== null && !alive(pidOf(n)))) return false;
+  onStale(held.map(pidOf));
+  // (t may have become another's meanwhile: a fresh takeover (its holder's file isn't these), or a file (ENOTDIR))
+  for (const n of held) quietly(() => rmSync(join(t, n), { force: true }), ["ENOTDIR"]);
+  return quietly(() => rmdirSync(t), ["ENOTEMPTY", "EEXIST", "ENOTDIR"]);
+}
+// A takeover's exclusive hold, t: a directory with one file, its holder's (ownName). It is made whole under a name of
+// this run's own and renamed into place, which fails while t is a directory with a file in it, so one run holds it at
+// a time, and it is never there without its holder's file. One left by a run killed holding it is cleared
+// (clearTakeover) first. onStale(pids): after reading the dead holders, before clearing them. -> release(), or null
+// when a live run holds it (or it isn't such a directory)
 export function holdTakeover(t, pid = process.pid, { onStale = () => {} } = {}) {
-  const tmp = `${t}.${pid}.tmp`;
+  const me = ownName(pid), tmp = `${t}.${me}.tmp`;
   const take = () => {
-    rmSync(tmp, { recursive: true, force: true });
     mkdirSync(tmp, { mode: 0o700 });
-    writeFileSync(join(tmp, String(pid)), "", { mode: 0o600 });
+    writeFileSync(join(tmp, me), "", { mode: 0o600, flag: "wx" });
     try { renameSync(tmp, t); return true; } catch (e) { if (["ENOTEMPTY", "EEXIST", "ENOTDIR"].includes(e?.code)) return false; throw e; } finally { rmSync(tmp, { recursive: true, force: true }); }
   };
-  const clear = () => { try { rmdirSync(t); } catch (e) { if (!["ENOTEMPTY", "EEXIST", "ENOENT"].includes(e?.code)) throw e; } };
-  const release = () => { rmSync(join(t, String(pid)), { force: true }); clear(); };
+  const release = () => { quietly(() => rmSync(join(t, me), { force: true }), ["ENOTDIR"]); quietly(() => rmdirSync(t), ["ENOTEMPTY", "EEXIST", "ENOTDIR"]); };
   if (take()) return release;
-  let held;
-  try { held = readdirSync(t); } catch (e) { if (e?.code !== "ENOENT") return null; held = []; }
-  // (every holder a pid, and gone: a dead run's; an empty one is a run's between its release's two steps)
-  if (!held.every((n) => /^[1-9][0-9]*$/.test(n) && Number.isSafeInteger(Number(n)) && !alive(Number(n)))) return null;
-  onStale(held.map(Number));
-  for (const n of held) rmSync(join(t, n), { force: true });
-  clear();
+  clearTakeover(t, onStale);
   return take() ? release : null;
+}
+// What runs killed in dir left: their staging files (<name>.<pid>[.<random>].tmp, a dead pid's; one may be a link to
+// a published file, and only that name goes) and their takeovers (clearTakeover), of the names mine(name) picks
+export function sweepDead(dir, mine = () => true) {
+  let names;
+  try { names = readdirSync(dir); } catch { return; }
+  for (const n of names.filter(mine)) {
+    const m = /\.([1-9][0-9]*(?:\.[0-9a-f]+)?)\.tmp$/.exec(n);
+    if (m && pidOf(m[1]) !== null && !alive(pidOf(m[1]))) rmSync(join(dir, n), { recursive: true, force: true });
+    else if (n.endsWith(".takeover")) clearTakeover(join(dir, n));
+  }
 }
 // The work directory's lock: one run at a time in it (another run's clean would delete this one's live lanes). Taken
 // with an exclusive create holding this pid. A lock whose pid is gone is a dead run's, and taken over, but only by
@@ -92,6 +115,7 @@ export function holdTakeover(t, pid = process.pid, { onStale = () => {} } = {}) 
 // two runs that both found it stale never both take it. -> release()
 export function lockWork(dir, pid = process.pid, { onStale = () => {} } = {}) {
   const lock = join(dir, "lock"), takeover = join(dir, "lock.takeover");
+  sweepDead(dir, (n) => n.startsWith("lock."));
   const create = (f) => createWhole(f, pid);
   const holder = () => { try { return Number(readFileSync(lock, "utf8").trim()); } catch { return null; } };
   const refuse = (held) => new Error(`another make test (pid ${held}) is running in ${dir}: wait for it, or give this one its own --work`);
@@ -248,6 +272,7 @@ export const portFree = (p) => spawnSync("python3", ["-I", "-c", "import socket,
 export function portClaimer(dir, start, { pid = process.pid, free = portFree, uid } = {}) {
   if (uid === undefined) privateDir(dir, "the lane ports' directory");
   else privateDir(dir, "the lane ports' directory", uid);
+  sweepDead(dir);
   const mine = [];
   let next = start;
   const readOwner = (f) => { try { const n = Number(readFileSync(f, "utf8")); return Number.isSafeInteger(n) && n > 0 ? n : null; } catch { return null; } };
