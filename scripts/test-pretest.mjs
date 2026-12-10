@@ -974,6 +974,26 @@ try {
     ok(wrote === 1 && l4.outcome === "error" && l4.head === "9".repeat(40) && l4.chosen === true && posted4.length === 0,
       "a chosen head whose fetch failed is written with that head (so the try counts against its limit), never posted");
   }
+  // (#4438: a check GitHub refused (a 503: postCheck answers false) is written posted: false, so the head isn't done and
+  //  a later pass measures it again and posts; one taken is written without the mark; a poster that throws still has
+  //  its line written before the error goes on)
+  {
+    const S = await import("../ci/pretest/service.mjs");
+    const runOnce = async (out, poster) => {
+      let err = null;
+      try { await C.main({ ...args, prs: [7], out }, localVm(), () => {}, Date.now, undefined, () => true, poster); } catch (e) { err = e; }
+      return { err, l: JSON.parse(readFileSync(out, "utf8").trim()) };
+    };
+    const seen = [];
+    const refused = await runOnce(join(dir, "runs-503.jsonl"), async (l) => { seen.push({ ...l }); return false; });
+    const rd = S.measured(readFileSync(join(dir, "runs-503.jsonl"), "utf8")).get(`7:${head}`);
+    ok(refused.err === null && seen.length === 1 && !("posted" in seen[0]) && refused.l.head === head && refused.l.posted === false && !rd.final && rd.tries === 1,
+      "a check GitHub refused: its line says posted: false, and the head isn't done (a later pass measures it again)");
+    const took = await runOnce(join(dir, "runs-201.jsonl"), async () => true);
+    ok(took.err === null && !("posted" in took.l) && S.measured(readFileSync(join(dir, "runs-201.jsonl"), "utf8")).get(`7:${head}`).final, "a check GitHub took: no mark, and the head is done");
+    const threw = await runOnce(join(dir, "runs-throw.jsonl"), async () => { throw new Error("poster broke"); });
+    ok(threw.err?.message === "poster broke" && threw.l.head === head && threw.l.posted === false, "a poster that throws: the line is written, posted: false, then the error goes on");
+  }
   const lines = readFileSync(out, "utf8").trim().split("\n").map((l) => JSON.parse(l));
   const l7 = lines[0];
   ok(lines.length === 2 && l7.pr === 7 && l7.master === master && l7.head === head && l7.tree === m.tree, "a line per PR, with the master and head it chose and the tree it merged");

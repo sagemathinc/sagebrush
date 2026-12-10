@@ -13,7 +13,8 @@
 // hour, and the controller measures it only if the PR still points at it.
 //
 // Which heads are done comes from the controller's own lines (--out): a head with a green, red or conflict line is
-// done; one whose lines are all infra or error is run again, at most MAX_TRIES times in all.
+// done; one whose lines are all infra or error, or whose check GitHub refused (posted: false), is run again, at most
+// MAX_TRIES times in all.
 //
 // While a PR or a train request is measured, the state directory holds `busy` (the controller's pid): ctl-1's deploy
 // (the GCP setup script's pretest-deploy) restarts the controller onto a new master only when it isn't marked, or
@@ -60,8 +61,8 @@ export function measured(text) {
     const k = train ? `train:${r.train}:${r.head}` : `${r.pr}:${r.head}`;
     const e = m.get(k) ?? { final: false, tries: 0 };
     // (a train's request that can't be run as asked won't run on a second try either)
-    // (a train whose check run GitHub never took isn't done: it's measured again, to complete one)
-    if (train && r.posted === false) e.tries++;
+    // (a PR or train whose check GitHub never took isn't done: it's measured again, to post one: #4438)
+    if (r.posted === false) e.tries++;
     else if (FINAL.includes(r.outcome) || (train && String(r.why ?? "").startsWith("request: "))) e.final = true;
     else e.tries++;
     m.set(k, e);

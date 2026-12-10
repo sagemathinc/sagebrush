@@ -42,6 +42,16 @@ const done = S.measured(text);
 ok(done.get(`1:${sha("a")}`).final && done.get(`4:${sha("a")}`).final, "a green, red or conflict line makes its head done");
 ok(!done.get(`2:${sha("a")}`).final && done.get(`2:${sha("a")}`).tries === 1 && done.get(`3:${sha("a")}`).tries === 2, "infra and error lines count as tries, not as done");
 ok(done.size === 4, "a line that isn't the controller's (unparsable, a PR that isn't a number, no head) counts for nothing");
+// (#4438: a measured head whose check GitHub refused (posted: false) isn't done: a try, picked again until one posts)
+{
+  const once = S.measured(L({ pr: 7, head: sha("a"), outcome: "green", posted: false }));
+  ok(!once.get(`7:${sha("a")}`).final && once.get(`7:${sha("a")}`).tries === 1 && S.pick([pr(7)], once, 3).length === 1,
+    "a green whose check GitHub refused isn't done: a later pass picks its head again");
+  const red = S.measured([L({ pr: 7, head: sha("a"), outcome: "red", posted: false }), L({ pr: 7, head: sha("a"), outcome: "red" })].join("\n"));
+  ok(red.get(`7:${sha("a")}`).final && S.pick([pr(7)], red, 3).length === 0, "... and once a later line's check is posted, the head is done");
+  const twice = S.measured([L({ pr: 7, head: sha("a"), outcome: "conflict", posted: false }), L({ pr: 7, head: sha("a"), outcome: "green", posted: false })].join("\n"));
+  ok(!twice.get(`7:${sha("a")}`).final && S.pick([pr(7)], twice, 3).length === 0, `... at most ${S.MAX_TRIES} tries in all`);
+}
 
 // ---- pick
 const pulls = [pr(1), pr(2), pr(3), pr(4), pr(5, { head: { sha: sha("b"), repo: repo(S.SAME_REPO) } }), pr(11),
