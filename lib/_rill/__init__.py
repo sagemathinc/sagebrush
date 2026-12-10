@@ -15,6 +15,7 @@ The modules load on first use: lex and parse, values, eval and base, fmt,
 mem.  A1.1 holds the core; later PRs add the rest (design §3).
 """
 
+import math
 import sys
 
 import _memguard
@@ -234,12 +235,14 @@ def quit_status(src):
     status = got.get("status")
     if status is None:
         return 0
-    # (a whole number 0 to 255: Inf, NaN or a fraction is R's warning, not modelled, so the call runs as R code)
+    # (R takes the status as an integer, a double truncated toward zero (2.5 is 2), and the process exits with its
+    # low 8 bits (256 is 0, 300L is 44), all without a warning. Inf, NaN or a double past the integer range is R's
+    # warning (invalid 'status', 0 assumed), not modelled, and a negative status is a call of -: both run as R code)
     if not (isinstance(status, RVector) and status.type in ("integer", "double") and not status.attrs
-            and len(status.data) == 1 and status.data[0] is not None and 0 <= status.data[0] <= 255
-            and status.data[0] == int(status.data[0])):
+            and len(status.data) == 1 and status.data[0] is not None and math.isfinite(status.data[0])
+            and abs(int(status.data[0])) <= 2**31 - 1):
         return None
-    return int(status.data[0])
+    return int(status.data[0]) & 255
 
 
 def is_incomplete(src):

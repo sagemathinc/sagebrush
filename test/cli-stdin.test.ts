@@ -303,14 +303,17 @@ test("an interactive --r session: q() and quit() leave with R's status, a bound 
   assert.equal(bound.status, 0, bound.out);
   assert.match(bound.out, /\[1\] 42\n/);
   assert.match(bound.out, /still open\n/);
-  for (const [line, status] of [['q("no", 7)', 7], ["quit(status = 3)", 3], ['q(save = "no", status = 5)', 5], ["q()", 0]] as const) {
+  // (#3938: R truncates a double status toward zero and exits with its low 8 bits, without a warning, as R 4.5.3 does)
+  for (const [line, status] of [['q("no", 7)', 7], ["quit(status = 3)", 3], ['q(save = "no", status = 5)', 5], ["q()", 0],
+    ['q(save = "no", status = 2.5)', 2], ["q(status = 0.5)", 0], ["q(status = 255.9)", 255], ["q(status = 256)", 0],
+    ["q(status = 300L)", 44], ["q(status = 2147483647.5)", 255]] as const) {
     const r = tty(["--r"], `${line}\ncat('never\\n')\n`);
     assert.equal(r.status, status, `${line}: ${r.out}`);
     assert.doesNotMatch(r.out, /never\n/, line);
   }
   // (an argument q can't take as given is never dropped: the call runs as R code, an error, and the prompt stays open
   // (R evaluates runLast = stop("boom") and stops with boom))
-  for (const line of ['q(save = "no", runLast = stop("boom"))', 'q(save = "no", runLast = notbound)', 'q(save = "no", status = Inf)', 'q(status = NaN)']) {
+  for (const line of ['q(save = "no", runLast = stop("boom"))', 'q(save = "no", runLast = notbound)', 'q(save = "no", status = Inf)', 'q(status = NaN)', 'q(status = 1e10)', 'q(status = NA)']) {
     const r = tty(["--r"], `${line}\ncat('open\\n')\n`);
     assert.equal(r.status, 0, `${line}: ${r.out}`);
     assert.match(r.out, /Error/, line);
