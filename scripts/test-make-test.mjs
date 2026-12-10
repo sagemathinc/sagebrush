@@ -231,7 +231,26 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     ok(T.reserveCores(T.cpuList("0-15"), 4, ht) === null && T.reserveCores(T.cpuList("0-7"), 4, (c) => [c, c + 8]) === null, "a core not wholly this process's gives no reservation (then after the lanes)");
     ok(/if \(alone\.length && a\.lanes >= 2 && process\.platform === "linux"\)/.test(src) && /const width = cores \? a\.lanes - 1 : a\.lanes;/.test(src) && /planUnits\(packed, width\)/.test(src) && /const slot = limiter\(width\);/.test(src),
       "the alone job takes one of the --lanes slots: the packed lanes and their retries share the other --lanes - 1, and --lanes 1 never reserves (then after the lanes)");
-    ok(/reserveCores\(cpuList\([^\n]*\), 4, siblingsOf\)/.test(src) && /thread_siblings_list/.test(src), "the run reserves by /sys's thread siblings");
+    ok(/reserveCores\(cpuList\([^\n]*\), 4, siblingsOf, cpuQuota\(\)\)/.test(src) && /thread_siblings_list/.test(src), "the run reserves by /sys's thread siblings, within the cgroup's CPU quota");
+    // (a cgroup CPU quota is shared by every lane and the alone jobs, pinned or not: the lanes get only what the quota
+    //  leaves beside the alone jobs' CPUs, and under 2 x 4 CPUs of quota nothing is reserved: the alone jobs run after)
+    ok(T.reserveCores(T.cpuList("0-7"), 4, undefined, 1) === null && T.reserveCores(T.cpuList("0-7"), 4, undefined, 7) === null && T.reserveCores(T.cpuList("0-31"), 4, undefined, 0) === null && T.reserveCores(T.cpuList("0-31"), 4, undefined, NaN) === null,
+      "reserveCores: a CPU quota under 8 CPUs (one CPU, or 8 CPUs allowed but 7 of quota) gives no reservation (then after the lanes)");
+    const q10 = T.reserveCores(T.cpuList("0-31"), 4, undefined, 10), q8 = T.reserveCores(T.cpuList("0-7"), 4, undefined, 8);
+    ok(q10.alone === "28,29,30,31" && q10.packed === "0,1,2,3,4,5" && q8.alone === "4,5,6,7" && q8.packed === "0,1,2,3" && T.reserveCores(T.cpuList("0-31"), 4, undefined, Infinity).packed === r32.packed,
+      `reserveCores keeps the lanes and the alone jobs within the quota (10 CPUs of 32: lanes ${q10?.packed})`);
+    const qh = T.reserveCores(T.cpuList("0-31"), 4, ht, 12);
+    ok(qh.alone === "14,15,30,31" && qh.packed.split(",").length === 8 && !qh.packed.split(",").some((c) => ["14", "15", "30", "31"].includes(c)), `with whole cores too (${qh?.packed})`);
+    ok(T.quotaCpus("100000 100000\n") === 1 && T.quotaCpus("50000 100000") === 1 && T.quotaCpus("250000 100000") === 2 && T.quotaCpus("max 100000\n") === Infinity && T.quotaCpus("") === Infinity && T.quotaCpus(undefined) === Infinity && T.quotaCpus("100000 0") === Infinity,
+      "quotaCpus reads cpu.max as whole CPUs (under one is 1; max or malformed is no limit)");
+    const fsOf = (files) => (f) => { if (f in files) return files[f]; throw new Error(`ENOENT ${f}`); };
+    ok(T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a/b\n", "/sys/fs/cgroup/a/b/cpu.max": "max 100000\n", "/sys/fs/cgroup/a/cpu.max": "100000 100000\n" })) === 1
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a/b\n", "/sys/fs/cgroup/a/b/cpu.max": "800000 100000\n", "/sys/fs/cgroup/a/cpu.max": "1600000 100000\n" })) === 8
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/cpu.max": "100000 100000\n" })) === 1
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a\n" })) === Infinity
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "12:cpu:/a\n" })) === Infinity && T.cpuQuota(fsOf({})) === Infinity,
+      "cpuQuota: the smallest cpu.max of this process's cgroup and its ancestors (a one-CPU parent limits a max child); none is no limit");
+    ok(T.cpuQuota() >= 1, `this machine's CPU quota reads (${T.cpuQuota()})`);
     // (an alone job's result is folded in like a lane's: a failing alone job fails the run)
     ok(/for \(const \[n, x, y\] of cores \? await aloneRun : await runAlone\(null\)\) \{\n    shards\.push\(\{ jobs: \[n\] \}\); results\.push\(x\);/.test(src) && src.indexOf("const names = shards.flatMap((s) => s.jobs);") > src.indexOf("shards.push({ jobs: [n] }); results.push(x);"),
       "each alone job's result joins the lanes' before the run's statuses are read");

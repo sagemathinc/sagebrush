@@ -262,9 +262,12 @@ export function cpuList(s) {
 // The alone jobs' own cores: whole physical cores from the end of those this process may use, at least n CPUs, so no
 // lane shares a core's hyperthreads with them (siblings(cpu) -> that core's CPUs, Linux's thread_siblings_list; without
 // it each CPU is a core); the rest everyone else's -> {packed, alone} as taskset lists, or null with fewer than 2n
-// (the alone jobs then run after the lanes, on the whole machine)
-export function reserveCores(allowed, n = 4, siblings = (c) => [c]) {
-  if (!Array.isArray(allowed) || allowed.length < 2 * n) return null;
+// (the alone jobs then run after the lanes, on the whole machine). budget: the CPUs' worth of time this process may
+// use (its cgroup's cpu.max, cpuQuota), when less than it may run on: a quota is shared, so lanes busy on more CPUs
+// than it leaves would throttle the alone jobs too. The lanes then get only budget less the alone jobs' CPUs, and
+// with fewer than n left there is no reservation
+export function reserveCores(allowed, n = 4, siblings = (c) => [c], budget = Infinity) {
+  if (!Array.isArray(allowed) || allowed.length < 2 * n || !(budget >= 2 * n)) return null;
   const mine = new Set();
   for (let k = allowed.length - 1; k >= 0 && mine.size < n; k--) {
     if (mine.has(allowed[k])) continue;
@@ -273,9 +276,27 @@ export function reserveCores(allowed, n = 4, siblings = (c) => [c]) {
     if (!Array.isArray(core) || !core.includes(allowed[k]) || !core.every((c) => allowed.includes(c))) return null;
     for (const c of core) mine.add(c);
   }
-  const packed = allowed.filter((c) => !mine.has(c));
+  const packed = allowed.filter((c) => !mine.has(c)).slice(0, Math.max(0, budget - mine.size));
   if (packed.length < n) return null;
   return { packed: packed.join(","), alone: allowed.filter((c) => mine.has(c)).join(",") };
+}
+// The whole CPUs of time a cgroup v2 cpu.max allows ("200000 100000" -> 2; "max 100000", or anything else, -> Infinity;
+// under one CPU counts as 1, as scripts/ci-cpus.sh does)
+export function quotaCpus(text) {
+  const m = /^(\d+) ([1-9]\d*)\s*$/.exec(String(text ?? ""));
+  return m ? Math.max(1, Math.floor(Number(m[1]) / Number(m[2]))) : Infinity;
+}
+// This process's CPU quota: the smallest cpu.max of its cgroup (/proc/self/cgroup's "0::" path) and every ancestor up
+// to cgroupfs's root, each limiting all below it -> whole CPUs, or Infinity with none (or no cgroup v2)
+export function cpuQuota(read = (f) => readFileSync(f, "utf8"), root = "/sys/fs/cgroup") {
+  let path;
+  try { path = /^0::(\/.*)$/m.exec(read("/proc/self/cgroup"))?.[1]; } catch { return Infinity; }
+  if (path === undefined) return Infinity;
+  let q = Infinity;
+  for (let parts = path.split("/").filter((p) => p && p !== ".." && p !== "."); ; parts.pop()) {
+    try { q = Math.min(q, quotaCpus(read([root, ...parts, "cpu.max"].join("/")))); } catch {}
+    if (!parts.length) return q;
+  }
 }
 // A CPU's core, from /sys: its thread_siblings_list, or the CPU alone when it can't be read
 export function siblingsOf(cpu) {
@@ -539,10 +560,11 @@ async function run(a, now, t0) {
   const { packed, alone } = aloneSplit(jobs, tiers.alone);
   // (the alone jobs, on Linux with the cores to spare and --lanes 2 or more: one of the --lanes slots is theirs, on
   //  whole cores of their own, from the start, beside the other lanes, which with this process and every child they
-  //  start keep to the other cores; else after the lanes, on the whole machine)
+  //  start keep to the other cores, no more than the cgroup's CPU quota leaves them; else after the lanes, on the
+  //  whole machine)
   let cores = null;
   if (alone.length && a.lanes >= 2 && process.platform === "linux") {
-    cores = reserveCores(cpuList(/^Cpus_allowed_list:\s*(.*)$/m.exec(readFileSync("/proc/self/status", "utf8"))?.[1]), 4, siblingsOf);
+    cores = reserveCores(cpuList(/^Cpus_allowed_list:\s*(.*)$/m.exec(readFileSync("/proc/self/status", "utf8"))?.[1]), 4, siblingsOf, cpuQuota());
     if (cores && spawnSync("taskset", ["-a", "-p", "-c", cores.packed, String(process.pid)], { stdio: "ignore" }).status !== 0) cores = null;
   }
   const width = cores ? a.lanes - 1 : a.lanes;
