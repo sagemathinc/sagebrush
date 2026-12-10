@@ -14,12 +14,16 @@
 // function's parameter, or declared global or persistent; and a cell using
 // eval, evalin, evalc, assignin, exist, clear, clearvars, save, load, who,
 // whos, inputname or isvarname where a string or a command's word names it
+// (not a string that is an argument of isfield, strcmp, fprintf and the like, unless the cell uses eval, evalin or evalc)
 // (they reach the workspace by name, which renaming the code does not change).
 import { lex, matlabToPython } from "./matlab";
 
 type Tok = ReturnType<typeof lex>[number];
 
 const DYNAMIC = new Set(["eval", "evalin", "evalc", "assignin", "exist", "clear", "clearvars", "save", "load", "who", "whos", "inputname", "isvarname"]);
+// (functions whose result cannot carry a string argument on as a name: a logical; not fprintf or disp, which can
+// write it to a file to read back, the Codex review of #7560 round 2)
+const FIELD_ONLY = new Set(["isfield", "isprop", "ismethod", "strcmp", "strcmpi", "strncmp", "strncmpi"]);
 const OPENERS = new Set(["if", "for", "parfor", "while", "switch", "try"]);
 
 interface Occ {
@@ -34,14 +38,75 @@ interface Occ {
 const word = (name: string) => new RegExp(`(?<![A-Za-z0-9_\u02b9])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_\u02b9])`);
 
 /**
+ * Whether a string in a cell using a DYNAMIC function may name the variable: with eval, evalin or evalc in the
+ * cell, any string naming it (code may be built from it); otherwise one naming it unless it is inside a
+ * FIELD_ONLY call's arguments, at any depth (`isfield(s, ('x'))`, `isfield(struct('x', 3), 'x')`: nothing in them
+ * reaches further than its result), and in no DYNAMIC call's.  Any other function may hand the string on to one
+ * (strcat('x'), or struct('x', 3) and then fieldnames: the Codex review of #7560).
+ */
+function namedByString(toks: Tok[], named: RegExp, rebound: boolean): boolean {
+  // (a call, not a field s.eval)
+  const called = (k: number) => toks[k]?.t === "id" && !(toks[k - 1]?.t === "op" && toks[k - 1].v === ".");
+  const evals = toks.some((t, k) => (called(k) || t.t === "cmd") && (t.v === "eval" || t.v === "evalin" || t.v === "evalc"));
+  // (the open brackets around each token: the function a ( calls, if any, or null; a ( after a space is a call only
+  // outside [ ] and { }, where `[p ('x')]` is two elements)
+  const open: { v: string; fn: string | null }[] = [];
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k];
+    if (t.t === "op" && "([{".includes(t.v)) {
+      const inRow = open.length > 0 && open[open.length - 1].v !== "(";
+      open.push({ v: t.v, fn: t.v === "(" && called(k - 1) && !(inRow && t.sp) ? toks[k - 1].v : null });
+    } else if (t.t === "op" && ")]}".includes(t.v)) open.pop();
+    else if ((t.t === "str" || t.t === "dqstr") && named.test(t.v)) {
+      if (evals || open.some((o) => o.fn !== null && DYNAMIC.has(o.fn)) || rebound || !open.some((o) => o.fn !== null && FIELD_ONLY.has(o.fn))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Whether a cell may make a FIELD_ONLY name its own (`strcmp = @(n) n`, `function r = strcmp(n)`, `strcmp(1) = 'x'`):
+ * any spelling of one but a call, `strcmp(...)` not followed by `=`, outside a function's header.  A lexer error
+ * counts as yes.
+ */
+function rebindsFieldOnly(toks: Tok[]): boolean {
+  let depth = 0, header = false;
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k];
+    if (t.t === "nl" || t.t === "eof") header = false;
+    else if (t.t === "kw" && t.v === "function") header = true;
+    if (t.t !== "id" || !FIELD_ONLY.has(t.v) || (toks[k - 1]?.t === "op" && toks[k - 1].v === ".")) continue;
+    if (header || toks[k + 1]?.t !== "op" || toks[k + 1].v !== "(" || toks[k + 1].sp) return true;
+    depth = 0;
+    let j = k + 1;
+    for (; j < toks.length; j++) {
+      if (toks[j].t !== "op") continue;
+      if ("([{".includes(toks[j].v)) depth++;
+      else if (")]}".includes(toks[j].v) && --depth === 0) break;
+    }
+    if (toks[j + 1]?.t === "op" && toks[j + 1].v === "=") return true;
+  }
+  return false;
+}
+
+/** Whether a MATLAB cell may make a FIELD_ONLY name its own (rebindsFieldOnly); renameMatlabCell's `rebound` for the others. */
+export function matlabRebindsFieldOnly(source: string): boolean {
+  try {
+    return rebindsFieldOnly(lex(source));
+  } catch {
+    return true;
+  }
+}
+
+/**
  * The occurrences of global `name` in a MATLAB cell's tokens, outside the
  * cell's functions; null if the cell is refused (see above).
  */
-function occurrences(toks: Tok[], name: string): Occ[] | null {
+function occurrences(toks: Tok[], name: string, rebound: boolean): Occ[] | null {
   const named = word(name);
   if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
   const dynamic = toks.some((t) => (t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v));
-  if (dynamic && toks.some((t) => (t.t === "str" || t.t === "dqstr") && named.test(t.v))) return null;
+  if (dynamic && namedByString(toks, named, rebound || rebindsFieldOnly(toks))) return null;
   const out: Occ[] = [];
   const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
   // (a statement's end: a newline, or a ; or , outside brackets; a newline in [ ] or { } separates rows, and the
@@ -160,14 +225,14 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
  * Mʹ2 = M; end; ` (the previous name unbound leaves the new one unbound, as
  * MATLAB's M would be).
  */
-export function renameMatlabCell(source: string, name: string, to: string, opts: { from?: "all" | "definition"; before?: string } = {}): string | null {
+export function renameMatlabCell(source: string, name: string, to: string, opts: { from?: "all" | "definition"; before?: string; rebound?: boolean } = {}): string | null {
   let toks: Tok[];
   try {
     toks = lex(source);
   } catch {
     return null;
   }
-  const occ = occurrences(toks, name);
+  const occ = occurrences(toks, name, !!opts.rebound);
   if (occ === null) return null;
   const old = opts.before ?? name;
   const target = new Map<Occ, string>();
