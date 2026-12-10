@@ -96,6 +96,12 @@ for (const block of yml.split("\njobs:\n")[1].split(/\n(?=  [a-z][a-z0-9-]*:\n)/
   jobs.set(name, { cond, needs, matrix });
 }
 assert.ok(jobs.size > 30 && jobs.has("changes") && jobs.has("ci") && jobs.has("wasm-publish"), `ci.yml's jobs read: ${jobs.size}`);
+// (the changes job's outputs, as ci.yml wires them to its steps: a job reads needs.changes.outputs.k, which is the
+// paths step's output the wiring names, not ci-paths' output k itself; #10121)
+const WIRING = new Map([...yml.split("\n  changes:\n")[1].split("\n    outputs:\n")[1].split(/\n    [a-z]/)[0]
+  .matchAll(/^      ([a-z_]+): (.*)$/gm)].map(([, k, v]) => [k, /^\$\{\{ steps\.paths\.outputs\.([a-z_]+) \}\}$/.exec(v)?.[1] ?? v]));
+assert.ok(WIRING.size > 20, `changes' outputs read: ${WIRING.size}`);
+n++;
 function evaluate(cond, ctx) {
   let e = cond.trim().replace(/^\$\{\{\s*/, "").replace(/\s*\}\}$/, "");
   if (e === "") return true;
@@ -125,9 +131,10 @@ function runSet(outputs, github) {
       if (result.has(name)) continue;
       const job = jobs.get(name);
       if (!job.needs.every((j) => result.has(j))) continue;
-      const ctx = { o: (k) => { assert.ok(k in outputs, `${name}: no output ${k}`); return String(outputs[k]); }, r: (j) => result.get(j), g: (k) => github[k] };
+      const o = (k) => { const src = WIRING.get(k); assert.ok(src in outputs, `${name}: changes has no output ${k} wired to a paths output (${src})`); return String(outputs[src]); };
+      const ctx = { o, r: (j) => result.get(j), g: (k) => github[k] };
       let runs = evaluate(job.cond, ctx) && (STATUS.test(job.cond) || job.needs.every((j) => result.get(j) === "success"));
-      if (runs && job.matrix) runs = JSON.parse(outputs[job.matrix]).length > 0;
+      if (runs && job.matrix) runs = JSON.parse(o(job.matrix)).length > 0;
       result.set(name, runs ? "success" : "skipped");
     }
   }
@@ -216,6 +223,17 @@ for (const files of [["src/compile.ts"], ["web/notebook/x.ts"], ["engine/poly/sr
     assert.equal(label.pr_light, "false");
     assert.deepEqual(label, pr(files, { CI_PR_LABELS: "full-ci" }));
     n += 7;
+  }
+  // (a change to the CPython package's own Python only: engine-cpython runs, light or not, whether wasm-modules builds
+  // (the pins pending) or is skipped (the pins current, no module to rebuild); #10121)
+  for (const [pins, wasm] of [["current", false], ["pending", true]]) {
+    for (const light of ["", "true"]) {
+      const o = pr(["engine/py/test_remote_fd.py"], { CI_PATHS_PINS: pins, CI_PR_LIGHT: light }), run = runSet(o, PR);
+      const what = `engine/py/test_remote_fd.py, pins ${pins}, ${light ? "light" : "off"}`;
+      assert.deepEqual([o.wasm_build === "true", run.has("wasm-modules")], [wasm, wasm], `${what}: wasm-modules ${wasm ? "builds" : "skipped"}`);
+      assert.deepEqual(AFFECTED.filter((j) => run.has(j)), ["engine-cpython"], `${what}: engine-cpython runs`);
+      n += 2;
+    }
   }
   // (a change to the LaTeX group's inputs keeps web-artifacts, whose suite checks the group's caps, even when light:
   // #1702, Nov 24 2026; and only that job beyond the light set)
