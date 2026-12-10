@@ -415,6 +415,48 @@ def _plot_groups(args):
     return groups, none_x
 
 
+def _given_rows(v):
+    """v as a list of its values as given (rows kept as lists), no float made: what step reads back"""
+    if v is None:
+        return None
+    if isinstance(v, (int, float)) or not hasattr(v, "__iter__") or isinstance(v, str):
+        return [v]
+    tolist = getattr(v, "tolist", None)
+    if tolist is not None:
+        v = tolist()
+        return v if isinstance(v, list) else [v]
+    return [list(t) if isinstance(t, tuple) else t for t in v]
+
+
+def _markevery_indices(n, every):
+    """the indices of n points markevery keeps, as matplotlib's: None all, N every Nth, (start, N), a slice, a list of
+    indices or of booleans; a fraction (distances on the screen) not supported"""
+    import numpy as np
+    if every is None:
+        return list(builtin_range(n))
+    if isinstance(every, (bool, np.bool_)):
+        raise ValueError("markevery=%r is not a recognized value" % (every,))
+    if isinstance(every, (int, np.integer)):
+        return list(builtin_range(0, n, int(every)))
+    if isinstance(every, slice):
+        return list(builtin_range(n))[every]
+    if isinstance(every, tuple) and len(every) == 2 and all(isinstance(v, (int, np.integer)) for v in every):
+        return list(builtin_range(int(every[0]), n, int(every[1])))
+    if isinstance(every, float) or (isinstance(every, tuple) and any(isinstance(v, float) for v in every)):
+        raise NotImplementedError("markevery=%r: a fraction of the line's length is not supported by Sagebrush's "
+                                  "matplotlib" % (every,))
+    vals = list(every)
+    if vals and all(isinstance(v, (bool, np.bool_)) for v in vals):
+        return [i for i, b in enumerate(vals) if b]
+    return [int(i) for i in vals]
+
+
+def _markevery_pick(p, xs, ys):
+    """the marker positions a line's markevery keeps"""
+    keep = _markevery_indices(len(xs), getattr(p, "_markevery", None))
+    return [xs[i] for i in keep], [ys[i] for i in keep]
+
+
 def _list(v, keep_none=False):
     """v as a list of floats (its rows kept as lists); keep_none keeps a None in it (plot's coordinates, a gap)"""
     if v is None:
@@ -625,7 +667,8 @@ class Line2D:
             # (as plot draws them: floats, a non-finite value (a Decimal's too) a gap, out of the limits; a value that
             # isn't a number (a date) as given; its markers at the data points)
             p.xs, p.ys = ([_step_vertex(v) for v in s] for s in (sx, sy))
-            p.marker_xs, p.marker_ys = ([_step_vertex(v) for v in g] for g in (p._xgiven, p._ygiven))
+            p.marker_xs, p.marker_ys = _markevery_pick(p, [_step_vertex(v) for v in p._xgiven],
+                                                       [_step_vertex(v) for v in p._ygiven])
 
     def set_visible(self, b):
         self._prim.options["hidden"] = not b
@@ -2946,8 +2989,10 @@ class Axes:
         if "color" in kw and "c" in kw:
             raise TypeError("Got both 'color' and 'c', which are aliases of one another")
         # (step's x and y are always data, a string y too; its format and any more groups follow)
-        fmt0 = args[0] if args and isinstance(args[0], str) else ""
-        more, more_none = _plot_groups(args[1 if fmt0 else 0:])
+        has_fmt = bool(args) and isinstance(args[0], str)
+        fmt0 = args[0] if has_fmt else ""
+        # (an empty format string is still the format, not data, as matplotlib reads it)
+        more, more_none = _plot_groups(args[1 if has_fmt else 0:])
         groups = [(_rows(x), _rows(y), fmt0)] + more
         none_x = ({0} if x is None else set()) | {k + 1 for k in more_none}
         self._check_plot_groups(groups, none_x, kw)
@@ -2961,6 +3006,8 @@ class Axes:
         x, y, fmt = groups[0]
         fmt = (fmt,) if fmt else ()
         xs, ys = _list(x), _list(y)
+        # (the values as given, read back exactly (2**53 + 1, Decimals, Fractions), as matplotlib keeps them)
+        rx, ry = _given_rows(x), _given_rows(y)
         sx, sy = _step_expand(xs, ys, where)
         # (the lines read back the data as given, as matplotlib's, whose drawstyle draws the steps; a 2-D x or y one
         # line per column, each its own column. plot is given a rectangular 2-D x's vertices as floats (a value
@@ -2984,13 +3031,15 @@ class Axes:
             p._step_where = where
             # (a one-column array broadcast against the other's columns; its values floats where all of the array's
             # are numbers, as NumPy makes it a float array, else as given (dates, Decimals: an object array))
-            p._xgiven = _column(xs, j) if xcols else list(xs)
-            p._ygiven = _column(ys, j) if cols else list(ys)
+            p._xgiven = _column(rx, j) if xcols else list(rx)
+            p._ygiven = _column(ry, j) if cols else list(ry)
+            # (markevery: the markers at those data points only, as matplotlib's)
+            p._markevery = kw.get("markevery")
             if xcols or cols:
                 # (each line drawn through its own columns' steps)
                 l._restep()
             # (its markers at the data points, not the steps' corners, as matplotlib's drawstyle draws only the line)
-            p.marker_xs, p.marker_ys = ([number(v) for v in g] for g in (p._xgiven, p._ygiven))
+            p.marker_xs, p.marker_ys = _markevery_pick(p, [number(v) for v in p._xgiven], [number(v) for v in p._ygiven])
         return lines
 
     def stem(self, x, y=None, **kw):
