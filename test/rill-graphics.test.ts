@@ -92,10 +92,22 @@ svg, desc = one('plot(1:5, type = "n"); axis(1, at = c(2, 4), labels = c("UNIQA"
 out["axis"] = ["UNIQA" in svg and "UNIQB" in svg, bool(re.search(r'v-7\\.2', svg))]
 svg, desc = one('invisible(tryCatch(plot(1:4, type = "z"), error = function(e) 0)); box()')
 out["box"] = desc.startswith("Plot: box")
+# (a tick outside the window isn't drawn, nor its label; the axis line stays inside the window)
+svg, desc = one('plot(1:4, xlab = "", ylab = ""); axis(3, at = c(0.8, 2, 4.2), labels = c("UNIQQ", "UNIQZ", "UNIQW"))')
+line = re.search(r'<path d="M([0-9.]+) [0-9.]+H([0-9.]+)M[0-9.]+ [0-9.]+v-7\\.2"', svg)
+frame = re.search(r'<rect x="([0-9.]+)" y="[0-9.]+" width="([0-9.]+)"[^>]*fill="none"', svg)
+out["clipped"] = ["UNIQZ" in svg, "UNIQQ" in svg or "UNIQW" in svg, line is not None and frame is not None
+                  and float(line.group(1)) >= float(frame.group(1)) - 0.01 and float(line.group(2)) <= float(frame.group(1)) + float(frame.group(2)) + 0.01]
+# (NaN breaks a polygon as NA does; NA margin text and axis labels aren't drawn)
+svg, desc = one('plot(1:10, type = "n"); polygon(c(2, 3, 3, NaN, 6, 7, 7), c(2, 2, 3, NaN, 2, 2, 3), col = "red", border = FALSE); mtext(c("UNIQM", NA)); axis(3, at = c(2, 3), labels = c("UNIQL", NA))')
+out["nan"] = [desc.count("filled region"), "UNIQM" in svg and "UNIQL" in svg, ">NA<" in svg]
+# (data past 1e250 is still drawn, its axes ticked)
+svg, desc = one('plot(1:2, c(1e251, 2e251))')
+out["huge"] = "e+251" in svg
 print(json.dumps(out))
 `);
   assert.deepEqual(got, {
     lwd: true, arrows: ["1 segments", "1 segments", "1 arrow"], border: [true, 0, 2], text: [false, true], margins: [true, true],
-    layout: [true, true], usr: true, axis: [true, true], box: true,
+    layout: [true, true], usr: true, axis: [true, true], box: true, clipped: [true, false, true], nan: [2, true, false], huge: true,
   });
 });

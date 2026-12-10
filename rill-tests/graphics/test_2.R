@@ -334,3 +334,17 @@ plot(1:5, type = "n"); rect(1, 1, 2, 2, col = "garbage")
 plot(1:5); segments(1, 1, 2, 2, col = "garbage")
 #-- text-col-invalid
 plot(1:5); text(1, 1, "a", col = "garbage")
+#-- plot-values-past-1e250
+plot(1:2, c(1e251, 2e251)); print(42)
+#-- abline-after-usr-past-double-range
+plot(1:4); par(usr = c(-1e308, 1e308, 1, 4)); abline(a = 2, b = 0); abline(h = 3); print(42)
+#-- curve-add-xlim-first
+plot(1:4); print(curve(x + 1, add = NA, xlim = c(2, 3), n = 3)$x); print(par("usr")); plot(1:4); print(curve(x + 1, add = TRUE, xlim = c(2, 3), n = 3)$x); plot(1:4); print(curve(x + 1, add = NA, from = 2, xlim = c(0, 3), n = 3)$x)
+#-- axis-at-outside-window
+plot(1:4); print(axis(1, at = c(0.8, 2, 4.2), labels = c("QQQ", "ZZZ", "WWW"))); print(axis(3, at = c(2, 3), labels = c("AB", NA)))
+#-- polygon-nan-break
+plot(1:10, type = "n"); polygon(c(2, 3, 3, NaN, 6, 7, 7), c(2, 2, 3, NaN, 2, 2, 3), col = "red", border = FALSE); print(1)
+#-- mtext-na
+plot(1:4); mtext(c("XYZ", NA_character_)); mtext(c(NA, 5), side = 4); print(1)
+#-- margins-extreme-units
+par(mai = rep(1e308, 4)); par(mex = 1e308); print(par("mar")); par(mai = rep(1, 4)); print(par("mar")); par(mex = 1); par(mai = rep(2.6e306, 4)); print(par("mar")); par(mar = rep(1.3e307, 4)); print(par("mai"))

@@ -737,6 +737,48 @@
    "status": 1,
    "stderr": "Error in text.default(1, 1, \"a\", col = \"garbage\") : \n  invalid color name 'garbage'\nCalls: text -> text.default\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "plot-values-past-1e250",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "abline-after-usr-past-double-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 42\n"
+  },
+  {
+   "id": "curve-add-xlim-first",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2.0 2.5 3.0\n[1] 1.96 3.04 2.96 4.04\n[1] 2.0 2.5 3.0\n[1] 2.0 2.5 3.0\n"
+  },
+  {
+   "id": "axis-at-outside-window",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.8 2.0 4.2\n[1] 2 3\n"
+  },
+  {
+   "id": "polygon-nan-break",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "mtext-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "margins-extreme-units",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] NaN NaN NaN NaN\n[1] 0 0 0 0\n[1] Inf Inf Inf Inf\n[1] Inf Inf Inf Inf\n"
   }
  ],
  "file": "rill-tests/graphics/test_2.R",
