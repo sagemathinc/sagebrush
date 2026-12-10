@@ -428,7 +428,9 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
       const m = `<div class="math display" data-tex="${esc(tex)}">${esc(tex)}</div>`;
       return dup + (o?.number ? `<div class="myst-eq"${anchor}>${m}<span class="myst-eqno">(${esc(o.number)})</span></div>\n` : anchor ? `<div class="myst-eq"${anchor}>${m}</div>\n` : m + "\n");
     }
-    if (x.name === "tableofcontents") return book ? tocNav(book) : `<p class="myst-note">The book's table of contents: open _toc.yml's chapters from the file browser.</p>\n`;
+    // (in a book, as jupyter-book has it: the open page's children in the TOC; the root's are the book's chapters, and
+    // any other chapter has none here (the TOC's grammar reads no sections), so it shows nothing)
+    if (x.name === "tableofcontents") return book ? (book.chapters[book.own]?.root ? tocNav(book) : "") : `<p class="myst-note">The book's table of contents: open _toc.yml's chapters from the file browser.</p>\n`;
     if (x.name === "table") return dup + `<figure class="myst-table"${anchor}>${x.arg ? `<figcaption>${r.inline(x.arg)}</figcaption>` : ""}${r.render(x.body)}</figure>\n`;
     if (x.name === "figure") {
       const path = x.arg, alt = x.opts.get("alt") ?? "";
