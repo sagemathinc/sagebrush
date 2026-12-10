@@ -1,0 +1,157 @@
+{
+ "cases": [
+  {
+   "id": "par-all-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 72\n [1] \"xlog\"      \"ylog\"      \"adj\"       \"ann\"       \"ask\"       \"bg\"       \n [7] \"bty\"       \"cex\"       \"cex.axis\"  \"cex.lab\"   \"cex.main\"  \"cex.sub\"  \n[13] \"cin\"       \"col\"       \"col.axis\"  \"col.lab\"   \"col.main\"  \"col.sub\"  \n[19] \"cra\"       \"crt\"       \"csi\"       \"cxy\"       \"din\"       \"err\"      \n[25] \"family\"    \"fg\"        \"fig\"       \"fin\"       \"font\"      \"font.axis\"\n[31] \"font.lab\"  \"font.main\" \"font.sub\"  \"lab\"       \"las\"       \"lend\"     \n[37] \"lheight\"   \"ljoin\"     \"lmitre\"    \"lty\"       \"lwd\"       \"mai\"      \n[43] \"mar\"       \"mex\"       \"mfcol\"     \"mfg\"       \"mfrow\"     \"mgp\"      \n[49] \"mkh\"       \"new\"       \"oma\"       \"omd\"       \"omi\"       \"page\"     \n[55] \"pch\"       \"pin\"       \"plt\"       \"ps\"        \"pty\"       \"smo\"      \n[61] \"srt\"       \"tck\"       \"tcl\"       \"usr\"       \"xaxp\"      \"xaxs\"     \n[67] \"xaxt\"      \"xpd\"       \"yaxp\"      \"yaxs\"      \"yaxt\"      \"ylbias\"   \n"
+  },
+  {
+   "id": "par-no-readonly-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 66\n[1] \"cin\"  \"cra\"  \"csi\"  \"cxy\"  \"din\"  \"page\"\n[1] \"xlog\" \"ylog\" \"adj\"  \"ann\"  \"ask\"  \"bg\"  \n"
+  },
+  {
+   "id": "par-all-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "xlog FALSE \nylog FALSE \nadj 0.5 \nann TRUE \nask FALSE \nbg transparent \nbty o \ncex 1 \ncex.axis 1 \ncex.lab 1 \ncex.main 1.2 \ncex.sub 1 \ncin 0.15 0.20 \ncol black \ncol.axis black \ncol.lab black \ncol.main black \ncol.sub black \ncra 10.8 14.4 \ncrt 0 \ncsi 0.2 \ncxy 0.02604167 0.03875969 \ndin 7 7 \nerr 0 \nfamily  \nfg black \nfig 0 1 0 1 \nfin 7 7 \nfont 1 \nfont.axis 1 \nfont.lab 1 \nfont.main 2 \nfont.sub 1 \nlab 5 5 7 \nlas 0 \nlend round \nlheight 1 \nljoin round \nlmitre 10 \nlty solid \nlwd 1 \nmai 1.02 0.82 0.82 0.42 \nmar 5.1 4.1 4.1 2.1 \nmex 1 \nmfcol 1 1 \nmfg 1 1 1 1 \nmfrow 1 1 \nmgp 3 1 0 \nmkh 0.001 \nnew FALSE \noma 0 0 0 0 \nomd 0 1 0 1 \nomi 0 0 0 0 \npage TRUE \npch 1 \npin 5.76 5.16 \nplt 0.1171429 0.9400000 0.1457143 0.8828571 \nps 12 \npty m \nsmo 1 \nsrt 0 \ntck NA \ntcl -0.5 \nusr 0 1 0 1 \nxaxp 0 1 5 \nxaxs r \nxaxt s \nxpd FALSE \nyaxp 0 1 5 \nyaxs r \nyaxt s \nylbias 0.2 \n"
+  },
+  {
+   "id": "par-derived-fresh",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$fig\n[1] 0 1 0 1\n\n$fin\n[1] 7 7\n\n$pin\n[1] 5.76 5.16\n\n$plt\n[1] 0.1171429 0.9400000 0.1457143 0.8828571\n\n$omd\n[1] 0 1 0 1\n\n$mfg\n[1] 1 1 1 1\n\n$cxy\n[1] 0.02604167 0.03875969\n\n$xaxp\n[1] 0 1 5\n\n$yaxp\n[1] 0 1 5\n\n"
+  },
+  {
+   "id": "par-no-readonly-false",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 72\n"
+  },
+  {
+   "id": "par-no-readonly-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "par-derived-layout",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$fig\n[1] 0.5 1.0 0.0 0.5\n\n$fin\n[1] 3.5 3.5\n\n$pin\n[1] 3.168 3.168\n\n$plt\n[1] 0.04742857 0.95257143 0.04742857 0.95257143\n\n$mfg\n[1] 2 2 2 2\n\n$cxy\n[1] 0.04734848 0.06313131\n\n$page\n[1] TRUE\n\n$fig\n[1] 0.0 0.5 0.5 1.0\n\n$mfg\n[1] 1 1 2 2\n\n$xaxp\n[1]  2 10  4\n\n$yaxp\n[1]  2 10  4\n\n$usr\n[1]  0.64 10.36  0.64 10.36\n\n$cxy\n[1] 0.4602273 0.6136364\n\n$page\n[1] FALSE\n\n$fig\n[1] 0.5 1.0 0.5 1.0\n\n$mfg\n[1] 1 2 2 2\n\n$xaxp\n[1] 1 3 4\n\n$cxy\n[1] 0.1022727 0.1363636\n\n"
+  },
+  {
+   "id": "par-derived-mfcol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$fig\n[1] 0.5000000 1.0000000 0.0000000 0.3333333\n\n$mfg\n[1] 3 2 3 2\n\n$fin\n[1] 3.500000 2.333333\n\n$cex\n[1] 0.66\n\n$fig\n[1] 0.0000000 0.5000000 0.3333333 0.6666667\n\n$mfg\n[1] 2 1 3 2\n\n$xaxp\n[1] 1 2 5\n\n$yaxp\n[1] 1 2 5\n\n"
+  },
+  {
+   "id": "par-derived-oma",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$fig\n[1] 0.5 1.0 0.0 1.0\n\n$fin\n[1] 3.5 6.6\n\n$pin\n[1] 2.26 4.76\n\n$plt\n[1] 0.2342857 0.8800000 0.1545455 0.8757576\n\n$omd\n[1] 0.0000000 1.0000000 0.0000000 0.9428571\n\n$mfg\n[1] 1 2 1 2\n\n"
+  },
+  {
+   "id": "par-restore-idiom",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$mfrow\n[1] 1 1\n\n$mfcol\n[1] 1 1\n\n$mfg\n[1] 1 1 1 1\n\n$fig\n[1] 0 1 0 1\n\n$fin\n[1] 7 7\n\n$pin\n[1] 5.76 5.16\n\n$plt\n[1] 0.1171429 0.9400000 0.1457143 0.8828571\n\n$mar\n[1] 5.1 4.1 4.1 2.1\n\n$mai\n[1] 1.02 0.82 0.82 0.42\n\n$cex\n[1] 1\n\n$mex\n[1] 1\n\n$usr\n[1] 0 1 0 1\n\n$xaxp\n[1] 0 1 5\n\n$page\n[1] TRUE\n\n$mfg\n[1] 1 1 1 1\n\n$usr\n[1] 0.84 5.16 4.84 9.16\n\n$xaxp\n[1] 1 5 4\n\n$yaxp\n[1] 5 9 4\n\n$page\n[1] TRUE\n\n"
+  },
+  {
+   "id": "par-restore-old-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 66\n$fig\n[1] 0.5 1.0 0.5 1.0\n\n$fin\n[1] 7 7\n\n$mfcol\n[1] 1 1\n\n$mfg\n[1] 1 1 1 1\n\n$mfrow\n[1] 1 1\n\n$pin\n[1] 5.76 5.16\n\n$plt\n[1] 0.08857143 0.91142857 0.13142857 0.86857143\n\n$cex\n[1] 0.83\n\n$mar\n[1] 5.1 4.1 4.1 2.1\n\n$usr\n[1] 0.92 3.08 0.92 3.08\n\n$xaxp\n[1] 0 1 5\n\n"
+  },
+  {
+   "id": "par-restore-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "done\n"
+  },
+  {
+   "id": "par-restore-oma",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$fin\n[1] 7.0 6.6\n\n$pin\n[1] 5.76 5.16\n\n$plt\n[1] 0.08857143 0.91142857 0.13142857 0.86857143\n\n$usr\n[1]  0.64 10.36  0.64 10.36\n\n$xaxp\n[1] 0 1 5\n\n$omi\n[1] 0 0 0 0\n\n$oma\n[1] 0 0 2 0\n\n$fig\n[1] 0 1 0 1\n\n$fin\n[1] 7 7\n\n$pin\n[1] 5.76 5.16\n\n$plt\n[1] 0.1171429 0.9400000 0.1457143 0.8828571\n\n$omd\n[1] 0 1 0 1\n\n$oma\n[1] 0 0 0 0\n\n$omi\n[1] 0 0 0 0\n\n$mfg\n[1] 1 1 1 1\n\n$mfrow\n[1] 1 1\n\n$usr\n[1] 0 1 0 1\n\n"
+  },
+  {
+   "id": "par-restore-saved-in-layout",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$fig\n[1] 0.0000000 0.3333333 0.0000000 1.0000000\n\n$fin\n[1] 3.5 3.5\n\n$mfcol\n[1] 1 1\n\n$mfg\n[1] 2 2 2 2\n\n$mfrow\n[1] 2 2\n\n$pin\n[1] 2.4708 1.9728\n\n$plt\n[1] 0.1470286 0.8529714 0.2181714 0.7818286\n\n$cex\n[1] 0.66\n\n$fig\n[1] 0.5 1.0 0.0 0.5\n\n$fin\n[1] 3.5 3.5\n\n$mfg\n[1] 2 2 2 2\n\n$mfrow\n[1] 2 2\n\n$cex\n[1] 0.83\n\n$page\n[1] TRUE\n\n$usr\n[1] 0.92 3.08 0.92 3.08\n\n$mai\n[1] 0.8466 0.6806 0.6806 0.3486\n\n$fig\n[1] 0.0 0.5 0.5 1.0\n\n$mfg\n[1] 1 1 2 2\n\n$page\n[1] FALSE\n\n"
+  },
+  {
+   "id": "par-restore-on-exit",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 3\n$mfrow\n[1] 1 1\n\n$mar\n[1] 5.1 4.1 4.1 2.1\n\n$cex\n[1] 1\n\n$mfg\n[1] 1 1 1 1\n\n$page\n[1] TRUE\n\n"
+  },
+  {
+   "id": "par-restore-on-exit-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: boom \n$mfrow\n[1] 1 1\n\n$mex\n[1] 1\n\n$mar\n[1] 5.1 4.1 4.1 2.1\n\n$mai\n[1] 1.02 0.82 0.82 0.42\n\n"
+  },
+  {
+   "id": "par-oldpar-mar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$mar\n[1] 1 1 1 1\n\n$mai\n[1] 0.2 0.2 0.2 0.2\n\n$pin\n[1] 6.6 6.6\n\n$plt\n[1] 0.02857143 0.97142857 0.02857143 0.97142857\n\n$mar\n[1] 5.1 4.1 4.1 2.1\n\n$mai\n[1] 1.02 0.82 0.82 0.42\n\n$pin\n[1] 5.76 5.16\n\n$plt\n[1] 0.1171429 0.9400000 0.1457143 0.8828571\n\n"
+  },
+  {
+   "id": "par-oldpar-twice",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$mfrow\n[1] 1 1\n\n$mar\n[1] 5.1 4.1 4.1 2.1\n\n$cex\n[1] 1\n\n"
+  },
+  {
+   "id": "par-restore-same",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] 1 1\n[1] 0.08857143 0.91142857 0.13142857 0.86857143\n"
+  },
+  {
+   "id": "par-restore-after-dev-off",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$mfrow\n[1] 1 1\n\n$usr\n[1] 0 1 0 1\n\n$page\n[1] TRUE\n\n"
+  },
+  {
+   "id": "par-fig-whole",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$fig\n[1] 0.0 0.5 0.5 1.0\n\n$fig\n[1] 0 1 0 1\n\n$fin\n[1] 7 7\n\n$mfg\n[1] 1 1 1 1\n\n$mfrow\n[1] 1 1\n\n$page\n[1] TRUE\n\n$cex\n[1] 0.83\n\n$usr\n[1] 0.92 3.08 0.92 3.08\n\n$xaxp\n[1] 1 3 4\n\n$fig\n[1] 0 1 0 1\n\n$mfg\n[1] 1 1 1 1\n\n$page\n[1] TRUE\n\n$usr\n[1] 0.96 2.04 0.96 2.04\n\n"
+  },
+  {
+   "id": "par-ylbias",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$ylbias\n[1] 0.2\n\n[1] 0.2\n"
+  },
+  {
+   "id": "par-tck-na",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$tck\n[1] NA\n\n[1] NA\n"
+  },
+  {
+   "id": "par-readonly-set",
+   "status": 0,
+   "stderr": "Warning message:\nIn par(cxy = c(1, 1)) : graphical parameter \"cxy\" cannot be set\n",
+   "stdout": "$cxy\n[1] 0.02604167 0.03875969\n\n"
+  },
+  {
+   "id": "par-derived-wrong-length",
+   "status": 0,
+   "stderr": "",
+   "stdout": "error: graphical parameter \"fin\" has the wrong length \n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_3.R",
+ "format": "rill-out",
+ "v": 1
+}
