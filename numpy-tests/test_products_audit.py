@@ -160,3 +160,75 @@ for sa, sb, spec in [((3, 9), (9, 4), 'ij,jk->ik'), ((3, 9), (4, 9), 'ij,kj->ik'
 X = rng.choice([1e16, -1e16, 1.0, -1.0, 3.0], size=(6, 10))
 print(show(np.einsum('ij,ij,ij->i', X, X[::-1], np.ones((6, 10)))), show(np.einsum('ij,j,i->', X, np.ones(10), np.ones(6))),
       show(np.einsum('ij,ij,ij,ij->j', X, X, X[:, ::-1], np.ones((6, 10)))), show(np.einsum('ij->i', X[:, ::2])), show(np.einsum('ji->i', X.T)))
+
+
+# ---- review witnesses: an optimized einsum of two operands is NumPy's bmm_einsum (a matmul), not the unoptimized sums
+def kind(f):
+    try:
+        r = f()
+        return "%s %s %s" % (type(r).__name__, show(r), np.asarray(r).strides)
+    except Exception as e:
+        return "%s: %s" % (type(e).__name__, e)
+
+
+M4 = [[1e16, 1., -1e16, 1.]]
+for opt in (True, 'greedy', 'optimal', False):
+    for s, ops in [('ij,jk->ik', (M4, np.ones((4, 1)))), ('ij,jk', (M4, np.ones((4, 1)))), ('i,i->', (M4[0], np.ones(4))),
+                   ('ij->', (np.array(M4),)), ('i,j->ij', ([1e16, 1.], [1., 3.])), ('ij,ij->i', (M4, M4)),
+                   ('ij,jk->ki', (np.arange(6.).reshape(2, 3), np.arange(12.).reshape(3, 4))),
+                   ('ij,kj->ik', (np.arange(6.).reshape(2, 3), np.arange(12.).reshape(4, 3))),
+                   ('bij,bjk->bik', (np.arange(12.).reshape(2, 2, 3), np.arange(24.).reshape(2, 3, 4))),
+                   ('ij,jk->ik', (np.arange(6).reshape(2, 3), np.arange(12).reshape(3, 4))),
+                   ('ii,i->i', (np.arange(9.).reshape(3, 3), [1., 2., 3.])), ('ij,j->', (np.arange(6.).reshape(2, 3), [1e16, 1., -1e16])),
+                   ('i,j->', (np.ones(2), np.ones(3))), ('ijk,jk->i', (np.arange(24.).reshape(2, 3, 4), np.arange(12.).reshape(3, 4))),
+                   ('ij,jk->ik', (np.ones((2, 0)), np.ones((0, 3)))),
+                   ('ij,jk->ik', (np.array([[1 + 2j, 3 - 1j]], np.complex64), np.array([[2.], [-1.5]], np.float32))),
+                   ('i,i,i->i', ([1., 2.], [3., 4.], [5., 6.]))]:
+        print(opt, s, kind(lambda: np.einsum(s, *ops, optimize=opt)))
+# (the output's letters checked, NumPy's words on either path, with the operands' checks in NumPy's order)
+for s, ops in [('i,i->ii', ([2.], [3.])), ('i->j', ([2.],)), ('i->ii', ([2.],)), ('ij->jj', (np.ones((2, 2)),)), ('i->j', ([2],)),
+               ('i,j->k', ([1.], [2.])), ('i,i', ([1.],)), ('i', ([1.], [2.])), ('ij', ([1.],)), ('i', ([[1.]],)), ('i,i->ii', ([1.],)),
+               ('ij->jj', ([1.],)), ('i,j->j', ([1., 2], [[1.]])), ('ii->i', (np.ones((2, 3)),)), ('i,i->i', ([1., 2], [1., 2, 3])),
+               ('ii,j->j', (np.ones((2, 3)), [1.])), ('i->ii', (np.array(['a']),)), ('ij,jk->ikk', (np.ones((2, 2)), np.ones((2, 2)))),
+               ('ii->ij', (np.ones((2, 2)),)), ('i,i->j', ([1.], [2.]))]:
+    for opt in (False, True):
+        print(s, opt, kind(lambda: np.einsum(s, *ops, optimize=opt)))
+# (a 0-d operand of another dtype is cast once, not buffered: the unbuffered loops run, a chunk per inner run)
+for dt, base in [(np.float64, [[1e16, 1], [1e16, 2]]), (np.complex128, [[1e16, 2], [1e16, 2]]), (np.float32, [[1e8, 1], [1e8, 3]])]:
+    a = np.array(base, dtype=dt).T[:, ::-1]
+    for sc in (np.float32(-1), np.float64(-1), -1., np.int8(-1), np.array(-1, np.float32)):
+        print(dt.__name__, type(sc).__name__, kind(lambda: np.einsum(',ij->', sc, a)), kind(lambda: np.einsum('ij,->', a, sc)),
+              kind(lambda: np.einsum(',ij->i', sc, a)), kind(lambda: np.einsum(',ij->j', sc, a)))
+for t in range(20):
+    m, n = rng.integers(1, 7, 2)
+    a = (rng.standard_normal((n, m)) * 10.0 ** rng.integers(-8, 9, (n, m))).T[:, ::-1]
+    print(t, kind(lambda: np.einsum(',ij->', np.float32(-1.5), a)), kind(lambda: np.einsum('ij,->j', a, np.float32(3))),
+          kind(lambda: np.einsum(',ij,j->', np.float32(-1.5), a, np.ones(n))))
+# (dot of more than two dimensions is C-contiguous, not matmul's batched layout)
+a = np.arange(6.).reshape(2, 3, 1, 1).swapaxes(0, 1)
+s3 = np.arange(12.).reshape(2, 3, 2)
+for f in [lambda: np.dot(a, [[2.]]), lambda: np.matmul(a, [[2.]]), lambda: np.dot(a, [2.]), lambda: a @ np.ones((1, 1)),
+          lambda: np.dot(s3.swapaxes(0, 1), np.ones((2, 2))), lambda: np.dot(s3[:, ::-1], np.ones((2, 2))),
+          lambda: np.dot(s3.transpose(2, 1, 0), np.ones((2, 2))), lambda: np.dot(s3.astype(int).swapaxes(0, 1), np.ones((2, 2), int)),
+          lambda: np.dot(s3.swapaxes(0, 1) * (1 + 1j), np.ones((2, 2))), lambda: np.matmul(s3.swapaxes(0, 1) * (1 + 1j), np.ones((2, 2))),
+          lambda: np.matmul(s3.swapaxes(0, 1), np.ones(2)), lambda: np.matmul(np.ones(2), np.arange(12.).reshape(3, 2, 2).swapaxes(0, 1)),
+          lambda: np.matmul(np.arange(24.).reshape(2, 3, 2, 2).transpose(1, 0, 2, 3), np.arange(24.).reshape(2, 3, 2, 2).transpose(1, 0, 3, 2)),
+          lambda: np.matmul(np.arange(24).reshape(2, 3, 2, 2).transpose(1, 0, 2, 3), np.ones((2, 2), np.int64)),
+          lambda: np.matmul((np.arange(24.).reshape(2, 3, 2, 2) + 0j).transpose(1, 0, 2, 3), np.ones((2, 2), complex))]:
+    print(kind(f))
+# (positional-only parameters passed as keywords: all of them named, in the parameters' order, whatever the call's)
+def po(a, b, /): pass
+def po2(a, /, b): pass
+for kw in [dict(b=1, a=2), dict(z=3, b=1, a=2), dict(a=1), dict(b=1), dict(a=1, z=2), dict(z=2, a=1), dict(z=1, y=2)]:
+    for g in (po, np.inner):
+        print(attempt(lambda: g(**kw)))
+for f in [lambda: po(1, b=1, a=2), lambda: po(1, 2, b=1, a=2), lambda: po(1, 2, 3, b=1), lambda: po2(1, b=2, a=3),
+          lambda: po2(b=2, a=3), lambda: po2(z=1, a=2)]:
+    print(attempt(f))
+# (an einsum whose summed letters are empty: zeros laid out as NumPy allocates its output)
+e = np.arange(24.).reshape(2, 3, 4).transpose(2, 1, 0)[:, 0:0, :]
+for f in [lambda: np.einsum('ijk->ik', e), lambda: np.einsum('ijk->ki', e), lambda: np.einsum('ijk,ijk->ik', e, e),
+          lambda: np.einsum('ijk,->ik', e, 2), lambda: np.einsum('ijk->', e), lambda: np.einsum('ijk->ik', e, optimize=True),
+          lambda: np.einsum('ij,jk->ik', np.ones((3, 0)), np.ones((0, 4))), lambda: np.einsum('ij,jk->ki', np.ones((3, 0)), np.ones((0, 4))),
+          lambda: np.einsum('ji,jk->ik', np.ones((0, 3)), np.ones((0, 4))), lambda: np.einsum('ijk->i', e)]:
+    print(kind(f))

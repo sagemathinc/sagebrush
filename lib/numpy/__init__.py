@@ -4784,7 +4784,8 @@ def dot(a, b, out=None):
     if b.ndim > 2:
         return _out(_tensordot(a, b, [a.ndim - 1], [b.ndim - 2], False), out)
     if a.ndim > 2:
-        return _out(_np.matmul(a, b), out)
+        # (matmul's sums, but C-contiguous, as NumPy's dot allocates its result: not matmul's batched layout)
+        return _out(_np.matmul(a, b, True), out)
     r = asarray(_dot2(a, b))
     return _out(r if r.ndim else r[()], out)
 
@@ -4881,9 +4882,36 @@ def einsum(subscripts, *operands, optimize=False):
         ins = subscripts
         letters = "".join(ins.split(","))
         out = "".join(sorted(c for c in set(letters) if letters.count(c) == 1))
+    if optimize:
+        # (the optimizing path's checks, einsum_path's, in its order and words: the output's letters, the operand
+        # count, each operand's subscripts against its dimensions (naming the subscripts string's character at the
+        # operand's number, as NumPy's does), then each letter's length across the operands, a length 1 broadcasting)
+        for c in out:
+            if out.count(c) != 1:
+                raise ValueError("Output character %s appeared more than once in the output." % c)
+            if c not in ins:
+                raise ValueError("Output character %s did not appear in the input" % c)
+        if len(ins.split(",")) != len(ops):
+            raise ValueError("Number of einsum subscripts must be equal to the number of operands.")
+        sizes = {}
+        for k, (spec, op) in enumerate(zip(ins.split(","), ops)):
+            if len(spec) != op.ndim:
+                raise ValueError("Einstein sum subscript %s does not contain the correct number of indices for "
+                                 "operand %d." % (ins[k], k))
+            for c, n in zip(spec, op.shape):
+                if sizes.get(c, 1) == 1:
+                    sizes[c] = n
+                elif n not in (1, sizes[c]):
+                    raise ValueError("Size of label '%s' for operand %d (%d) does not match previous terms (%d)."
+                                     % (c, k, sizes[c], n))
+        # (two operands: one contraction, NumPy's bmm_einsum, of the second operand with the first, as its path
+        # takes them; one, or every letter kept: its plain einsum)
+        if len(ops) == 2 and _builtins.all(op.dtype.kind in "biufc" for op in ops):
+            a_term, b_term = ins.split(",")
+            return _bmm_einsum(b_term + "," + a_term + "->" + out, ops[1], ops[0])
     ins = ins.split(",")
     # (NumPy's checks, in its order and words: the operand count (its two messages as NumPy has them), then each
-    # operand's subscripts against its dimensions)
+    # operand's subscripts against its dimensions, then the output's letters)
     if len(ops) < len(ins):
         raise ValueError("more operands provided to einstein sum function than specified in the subscripts string")
     if len(ops) > len(ins):
@@ -4894,6 +4922,12 @@ def einsum(subscripts, *operands, optimize=False):
         if len(spec) < op.ndim:
             raise ValueError("operand has more dimensions than subscripts given in einstein sum, but no '...' "
                              "ellipsis provided to broadcast the extra dimensions.")
+    for i, c in enumerate(out):
+        if c in out[i + 1:]:
+            raise ValueError("einstein sum subscripts string includes output subscript '%s' multiple times" % c)
+        if not _builtins.any(c in spec for spec in ins):
+            raise ValueError("einstein sum subscripts string included output subscript '%s' which never appeared in "
+                             "an input" % c)
     # (a repeated index in one operand, 'ii->i' or 'iij->j': that operand's diagonal over it, its axis last, as
     # NumPy's.  The lengths are checked first, axis by axis, each repeat against the index's first axis, with NumPy's
     # message: the optimizing path's wording, or the plain one's, which names a lone operand that is only viewed)
@@ -4939,11 +4973,12 @@ def einsum(subscripts, *operands, optimize=False):
     # (not for a lone operand only viewed, no letter summed: that stays a view, read-only where it is, as NumPy's)
     viewed = len(ops) == 1 and set(out) == set(ins[0]) and (common is None or ops[0].dtype == common)
     if numeric and not viewed and _builtins.any(op.size == 0 for op in ops):
-        r = zeros(tuple(dims[c] for c in out), dtype=common)
-        return r if r.ndim else r[()]
+        # (laid out as NumPy's einsum allocates its output: its axes in the iterator's order)
+        return _np.einsum_zeros(ops, ",".join(ins) + "->" + out, common)
     # (float and complex: NumPy's sums of products, in its iterator's order and its kernels' (einsum_sop); the result
-    # laid out as NumPy allocates it)
-    if numeric and not viewed and common.kind in "fc":
+    # laid out as NumPy allocates it. Not an optimized einsum of three or more operands, whose path of pairwise
+    # contractions is not followed here: those are summed as before)
+    if numeric and not viewed and common.kind in "fc" and not (optimize and len(ops) > 2 and set(out) != set(letters)):
         return _np.einsum_sop(ops, ",".join(ins) + "->" + out, common)
     acc = None
     for spec, op in zip(ins, ops):
@@ -4966,6 +5001,78 @@ def einsum(subscripts, *operands, optimize=False):
     if not viewed and r.base is not None:
         r = _np.copy_k(r)
     return r if r.ndim else r[()]
+
+
+def _bmm_einsum(eq, a, b):
+    # (NumPy's bmm_einsum and _parse_eq_to_batch_matmul, numpy/_core/einsumfunc.py (NumPy 2.5.1, BSD-3-Clause, after
+    # jcmgray/einsum_bmm): a two-operand contraction as a matmul of the operands each made 3-D or 2-D (each first
+    # given its diagonals, sums and transpose by a one-operand einsum), the product reshaped and transposed to the
+    # output; with no letter contracted, a broadcast multiply)
+    lhs, out = eq.split("->")
+    a_term, b_term = lhs.split(",")
+    sizes, singletons, left, right = {}, set(), {}, {}
+    for ix, d in zip(a_term, a.shape):
+        if d == 1:
+            singletons.add(ix)
+            continue
+        sizes.setdefault(ix, d)
+        left[ix] = True
+    for ix, d in zip(b_term, b.shape):
+        if d == 1:
+            if ix not in left:
+                singletons.add(ix)
+            continue
+        singletons.discard(ix)
+        sizes.setdefault(ix, d)
+        right[ix] = True
+    bat, con, a_keep, b_keep = [], [], [], []
+    for ix in left:
+        if right.pop(ix, False):
+            (bat if ix in out else con).append(ix)
+        elif ix in out:
+            a_keep.append(ix)
+    for ix in right:
+        if ix in out:
+            b_keep.append(ix)
+    def size(group):
+        n = 1
+        for ix in group:
+            n *= sizes[ix]
+        return n
+    if not con:
+        desired_a = "".join(ix for ix in out if ix in a_term)
+        desired_b = "".join(ix for ix in out if ix in b_term)
+        shape_a = [a.shape[a_term.index(ix)] if ix in a_term else 1 for ix in out]
+        shape_b = [b.shape[b_term.index(ix)] if ix in b_term else 1 for ix in out]
+        if desired_a != a_term:
+            a = einsum(a_term + "->" + desired_a, a)
+        a = reshape(a, shape_a)
+        if desired_b != b_term:
+            b = einsum(b_term + "->" + desired_b, b)
+        b = reshape(b, shape_b)
+        # (a ufunc's 0-d result is a scalar)
+        r = multiply(a, b)
+        return r if r.ndim else r[()]
+    singletons = [ix for ix in out if ix in singletons]
+    desired_a = "".join(bat + a_keep + con)
+    desired_b = "".join(bat + con + b_keep)
+    if a_term != desired_a:
+        a = einsum(a_term + "->" + desired_a, a)
+    if b_term != desired_b:
+        b = einsum(b_term + "->" + desired_b, b)
+    lgroups, rgroups, ogroups = ((bat, a_keep, con), (bat, con, b_keep), (bat, a_keep, b_keep)) if bat else \
+        ((a_keep, con), (con, b_keep), (a_keep, b_keep))
+    if _builtins.any(len(g) != 1 for g in lgroups):
+        a = reshape(a, tuple(size(g) for g in lgroups))
+    if _builtins.any(len(g) != 1 for g in rgroups):
+        b = reshape(b, tuple(size(g) for g in rgroups))
+    ab = _np.matmul(a, b)
+    if _builtins.any(len(g) != 1 for g in ogroups) or singletons:
+        ab = reshape(ab, (1,) * len(singletons) + tuple(sizes[ix] for g in ogroups for ix in g))
+    produced = "".join(singletons + bat + a_keep + b_keep)
+    if produced != out:
+        ab = asarray(ab).transpose(tuple(produced.index(ix) for ix in out))
+    return ab
 
 
 def kron(a, b):
