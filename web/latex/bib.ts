@@ -149,9 +149,10 @@ export function bibToBbl(bibs: string[], cited: Cited): string {
  * `read` (undefined for one not read): null if none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
 // (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
 export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
-/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show. */
-export function bblFor(texts: string[], read: (name: string) => string | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
-  const bibs = bibNames(texts).map(read).filter((t): t is string => typeof t === "string");
+/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show;
+ * `names`: the .bib names a render's \bibliography gave (pipeline.mjs bibs, its macros expanded), else those the texts show. */
+export function bblFor(texts: string[], read: (name: string) => string | undefined, cited?: Cited, names?: string[]): { bbl: string; cited: Cited } | null {
+  const bibs = (names ?? bibNames(texts)).map(read).filter((t): t is string => typeof t === "string");
   const c = cited ?? citedKeys(texts);
   return bibs.length ? { bbl: bibToBbl(bibs, c), cited: c } : null;
 }

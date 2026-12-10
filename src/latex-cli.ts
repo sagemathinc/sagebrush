@@ -184,7 +184,10 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
   // (cited: the keys a render cited, when they differ from those the .bbl was first made for (a \cite inside a macro): the
   //  .bbl made again for them, as LaTeX's second run, citesDiffer)
   let cited: { all: boolean; keys: string[] } | undefined;
-  const inputsNow = () => { const ei = engineInputs(doc ?? "/", known, true, text, bblFor, cited); return { ei, opt: { files: ei.files, resolve: doc ? ei.resolve : () => ({ why: "the .tex is outside the folder the command runs in" }), jobname: ei.jobname, version: known.size } }; };
+  // (names: the .bib names the render's \bibliography gave, macros expanded, when they differ from those the texts show
+  //  (\bibliography{\db}): the .bbl made from them, inputs.ts renderInputs)
+  let names: string[] | undefined;
+  const inputsNow = () => { const ei = engineInputs(doc ?? "/", known, true, text, bblFor, cited, names); return { ei, opt: { files: ei.files, resolve: doc ? ei.resolve : () => ({ why: "the .tex is outside the folder the command runs in" }), jobname: ei.jobname, version: known.size } }; };
   let first: any;
   for (let round = 0; ; round++) {
     const { ei, opt } = inputsNow();
@@ -204,7 +207,11 @@ export function renderTex(file: string, text: string): { result: CheckResult; ht
       known.set(w, k);
     }
   }
-  { const { ei } = inputsNow(), want = citesWanted(first.cites); if (citesDiffer(ei.cited, want)) cited = want; }
+  {
+    const { ei } = inputsNow(), want = citesWanted(first.cites), bibs: string[] | undefined = Array.isArray(first.bibs) ? first.bibs : undefined;
+    const namesDiffer = !!ei.bibs && !!bibs && ei.bibs.join("\n") !== bibs.join("\n");
+    if (citesDiffer(ei.cited, want) || namesDiffer) { cited = want; names = bibs; }
+  }
   let kept = 0;
   for (const name of first.imageRefs as string[]) {
     const c = doc ? imageCandidates(name, doc, dirs) : { ok: false as const, why: "the .tex is outside the folder the command runs in: run it from a folder that holds it" };

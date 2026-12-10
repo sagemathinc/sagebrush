@@ -715,6 +715,12 @@ $\sage{1/0}$ then $\sage{2+2}$.
   const rcite = await run(dir, "render", "cites.tex", "-o", "cites.html");
   const hc = existsSync(join(dir, "cites.html")) ? readFileSync(join(dir, "cites.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
   check("render-cite-in-macro", rcite.code === 0 && /See \[1\]\./.test(hc) && /Bob Writer/.test(hc) && !/Ann Other/.test(hc), { code: rcite.code, err: rcite.err.slice(0, 300), h: hc.slice(0, 300) });
+  // (#3590: \bibliography{\db}, \db defined as refs: refs.bib read and the .bbl made from it, as BibTeX reads the
+  //  .aux's \bibdata, macros expanded; without it, the "BibTeX is not run" placeholder and [tr])
+  writeFileSync(join(dir, "dbname.tex"), "\\documentclass{article}\n\\newcommand{\\db}{refs}\n\\begin{document}\nSee \\cite{tr}.\n\\bibliographystyle{plain}\n\\bibliography{\\db}\n\\end{document}\n");
+  const rdb = await run(dir, "render", "dbname.tex", "-o", "dbname.html");
+  const hdb = existsSync(join(dir, "dbname.html")) ? readFileSync(join(dir, "dbname.html"), "utf8").replace(/<[^>]+>/g, "").replace(/\s+/g, " ") : "";
+  check("render-bibliography-name-macro", rdb.code === 0 && /See \[1\]\./.test(hdb) && /Bob Writer/.test(hdb) && !/BibTeX is not run/.test(hdb), { code: rdb.code, err: rdb.err.slice(0, 300), h: hdb.slice(0, 300) });
   rmSync(dir, { recursive: true, force: true });
 }
 const bad = results.filter(([, ok]) => !ok);

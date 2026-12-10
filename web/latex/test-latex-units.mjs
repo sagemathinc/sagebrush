@@ -1319,7 +1319,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // and only that entry, each)
   const { renderInputs, inputsVersion } = await import("./inputs.ts");
   const KNOWN = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: FIX }]]);
-  const live = (eng, main, version = 1, cold = false) => renderInputs((cited) => engineInputs("/ex/paper.tex", KNOWN, false, main, B.bblFor, cited),
+  const live = (eng, main, version = 1, cold = false) => renderInputs((cited, names) => engineInputs("/ex/paper.tex", KNOWN, false, main, B.bblFor, cited, names),
     (ei) => eng.update(main, { cold, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, version) } })).r;
   const doc = (body, pre = "") => "\\documentclass{article}\n" + pre + "\\begin{document}\n" + body + "\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n";
   const mc = plain(live(new Engine(), doc("See \\sourcecite{tr}.", "\\newcommand{\\sourcecite}[1]{\\cite{#1}}\n"), 1, true).chunks.join(""));
@@ -1356,8 +1356,27 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   check("bib-cite-in-math", /Also see \[1\]\./.test(mathC) && /\[2\] Bob Writer/.test(mathC) && /\[1\] Donald E\. Knuth/.test(mathC), mathC.slice(0, 300));
   const TIE = "@book{a, author={Same Author}, title={Same}, publisher={P}, year=2000, note={A}}\n@book{b, author={Same Author}, title={Same}, publisher={P}, year=2000, note={B}}\n";
   const KT = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: TIE }]]);
-  const liveK = (known, main) => renderInputs((cited) => engineInputs("/ex/paper.tex", known, false, main, B.bblFor, cited),
+  const liveK = (known, main) => renderInputs((cited, names) => engineInputs("/ex/paper.tex", known, false, main, B.bblFor, cited, names),
     (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } })).r;
+  // (#3590: \bibliography's names as LaTeX writes them to the .aux's \bibdata, macros expanded (pdfLaTeX with BibTeX's
+  //  plain: refs.bib read, [1]): a macro, \jobname, a macro giving two names, one of them not there; a macro that wants
+  //  an argument the names don't give reads no further than them (the text after it still shown))
+  const bibDoc = (arg, pre = "", after = "") => "\\documentclass{article}\n" + pre + "\\begin{document}\nSee \\cite{tr}.\n\\bibliographystyle{plain}\n\\bibliography{" + arg + "}\n" + after + "\\end{document}\n";
+  const bm = live(new Engine(), bibDoc("\\db", "\\newcommand{\\db}{refs}\n"), 1, true), bmT = plain(bm.chunks.join(""));
+  check("bib-name-macro", /See \[1\]\./.test(bmT) && /\[1\] Bob Writer\. A report\./.test(bmT) && !/BibTeX is not run/.test(bmT)
+    && JSON.stringify(bm.bibs) === JSON.stringify(["refs.bib"]) && bm.inputRefs.includes("refs.bib") && !bm.inputRefs.some((x) => /db/.test(x)), { t: bmT.slice(0, 300), bibs: bm.bibs, refs: bm.inputRefs });
+  const KJ = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/paper.bib", { text: FIX }]]);
+  const bj = plain(liveK(KJ, bibDoc("\\jobname")).chunks.join(""));
+  check("bib-name-jobname", /See \[1\]\./.test(bj) && /\[1\] Bob Writer/.test(bj) && !/BibTeX is not run/.test(bj), bj.slice(0, 300));
+  const K2 = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/other.bib", { absent: true }], ["/ex/refs.bib", { text: FIX }]]);
+  const b2 = liveK(K2, bibDoc("\\dbs", "\\newcommand{\\dbs}{other, refs}\n")), b2T = plain(b2.chunks.join(""));
+  check("bib-name-macro-two", /See \[1\]\./.test(b2T) && /Bob Writer/.test(b2T) && JSON.stringify(b2.bibs) === JSON.stringify(["other.bib", "refs.bib"]), { t: b2T.slice(0, 300), bibs: b2.bibs });
+  const ba = plain(liveK(KNOWN, bibDoc("refs\\two", "\\newcommand{\\two}[2]{#1#2}\n", "After the list.\n")).chunks.join(""));
+  check("bib-name-macro-short-of-args", /After the list\./.test(ba), ba.slice(0, 400));
+  // (the names the texts show, refs.bib, and the render's the same: one render, as before)
+  let renders = 0;
+  renderInputs((cited, names) => engineInputs("/ex/paper.tex", KNOWN, false, doc("\\cite{tr}"), B.bblFor, cited, names), (ei) => { renders++; return new Engine().update(doc("\\cite{tr}"), { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } }); });
+  check("bib-name-plain-one-render", renders === 1, renders);
   const tie = plain(liveK(KT, doc("First \\cite{b}, then \\latercite.", "\\newcommand{\\latercite}{\\cite{a}}\n")).chunks.join(""));
   check("bib-tie-keeps-cite-order", /First \[1\], then \[2\]\./.test(tie) && /\[1\][^\[]*B\./.test(tie) && /\[2\][^\[]*A\./.test(tie), tie.slice(0, 400));
   const CRX = "@inproceedings{c1, author={Ann Tan}, title={One}, crossref={proc}, pages={1--2}}\n@inproceedings{c2, author={Bo Tan}, title={Two}, crossref={proc}, pages={3--4}}\n@proceedings{Proc, editor={Eve Tan}, title={The Proceedings}, year=2001, publisher={P}}\n";

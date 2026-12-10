@@ -18,7 +18,7 @@ export type Known = { text: string } | { why: string } | { absent: true };
  * be it). The .tex itself is the engine's main.tex; `jobname` is its name, as TeX's \jobname, and `jobname`.bbl is looked
  * for by that exact name. `relativeToFile`: the folders named from the file's (the CLI). */
 type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
-export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => string | undefined, cited?: Cited) => { bbl: string; cited: Cited } | null, cited?: Cited) {
+export function engineInputs(docPath: string, known: Map<string, Known>, relativeToFile = false, main?: string, makeBbl?: (texts: string[], read: (name: string) => string | undefined, cited?: Cited, names?: string[]) => { bbl: string; cited: Cited } | null, cited?: Cited, names?: string[]) {
   const files = new Map<string, string>();
   for (const [p, k] of known) if ("text" in k && p !== docPath) files.set(p, k.text);
   // (TeX's \jobname: the .tex's name without its folder and ".tex"; \bibliography reads \jobname.bbl by that exact name,
@@ -60,14 +60,17 @@ export function engineInputs(docPath: string, known: Map<string, Known>, relativ
   // (no .bbl beside the .tex, and the .bib files its \bibliography names read: the .bbl BibTeX would make, in plain's
   //  style (`makeBbl`: bib.ts's bblFor, a chunk the worker fetches), given to the engine as that .bbl. `main`: the .tex's
   //  text, for its \bibliography and its \cite's (with the included files'); without it or `makeBbl`, or with a .bbl
-  //  there or not yet known, nothing is made)
+  //  there or not yet known, nothing is made. `names`: the .bib names a render gave, else the texts'; `bibs`: those
+  //  asked for, made or not, so renderInputs sees when the render's differ)
   const k0 = known.get(bblPath);
   if (main !== undefined && makeBbl && k0 !== undefined && "absent" in k0) {
     const texts = [main, ...[...files].filter(([p]) => !/\.bib$/i.test(p)).map(([, t]) => t)];
-    const m = makeBbl(texts, (nm) => { const r = resolve(nm); return r.key ? files.get(r.key) : undefined; }, cited);
-    if (m !== null) { files.set(bblPath, m.bbl); made = true; return { files, resolve, wanted, jobname, bbl: m.bbl, cited: m.cited }; }
+    const bibs: string[] = [];
+    const m = makeBbl(texts, (nm) => { bibs.push(nm); const r = resolve(nm); return r.key ? files.get(r.key) : undefined; }, cited, names);
+    if (m !== null) { files.set(bblPath, m.bbl); made = true; return { files, resolve, wanted, jobname, bbl: m.bbl, cited: m.cited, bibs }; }
+    return { files, resolve, wanted, jobname, bbl: undefined as string | undefined, cited: undefined as Cited | undefined, bibs: bibs as string[] | undefined };
   }
-  return { files, resolve, wanted, jobname, bbl: undefined as string | undefined, cited: undefined as Cited | undefined };
+  return { files, resolve, wanted, jobname, bbl: undefined as string | undefined, cited: undefined as Cited | undefined, bibs: undefined as string[] | undefined };
 }
 
 /** An included file's bytes as the engine's text, or why not, against what is already kept (`kept` bytes, `count`
@@ -93,13 +96,17 @@ export function inputsVersion(ei: Made, host: number): string | number {
   let h = 0x811c9dc5; for (let i = 0; i < ei.bbl.length; i++) { h ^= ei.bbl.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return host + ":" + (h >>> 0).toString(16);
 }
-/** A render with a .bib's .bbl made for the keys it cites: `make(cited)` the inputs (cited: the keys a render cited, or none
- * for those the texts show), `render` with them; when the render cited other keys than the .bbl was made for, made again
- * for those and rendered again, once (citesDiffer). The worker's and the tests' one way. */
-export function renderInputs<R extends { cites?: Cited }>(make: (cited?: Cited) => Made, render: (ei: Made) => R): { r: R; ei: Made } {
+/** A render with a .bib's .bbl made for the keys it cites: `make(cited, names)` the inputs (cited: the keys a render cited,
+ * or none for those the texts show; names: the .bib names its \bibliography gave, macros expanded, or none for the
+ * texts'), `render` with them; when the render cited other keys than the .bbl was made for, or named other .bib files
+ * than were asked for (\bibliography{\db}), made again for its own and rendered again, once (citesDiffer). The worker's
+ * and the tests' one way. */
+export function renderInputs<R extends { cites?: Cited; bibs?: string[] }>(make: (cited?: Cited, names?: string[]) => Made, render: (ei: Made) => R): { r: R; ei: Made } {
   let ei = make(), r = render(ei);
   const want = citesWanted(r.cites);
-  if (citesDiffer(ei.cited, want)) { ei = make(want); r = render(ei); }
+  const names = Array.isArray(r.bibs) ? r.bibs : undefined;
+  const namesDiffer = !!ei.bibs && !!names && ei.bibs.join("\n") !== names.join("\n");
+  if (citesDiffer(ei.cited, want) || namesDiffer) { ei = make(want, names); r = render(ei); }
   return { r, ei };
 }
 /** The keys a .bbl is made for from a render's: its own, or, when it cited more different keys than the render records

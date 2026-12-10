@@ -553,7 +553,16 @@ export class Machine extends CoreMachine {
         this.mark({ k: "inref", name });
         // (each name's .bib asked for, up to BIB_NAMES, the host's own bound on the files it reads (inputs.ts INPUT_BOUNDS.files);
         //  past it, said, never dropped unseen)
-        const bibs = this.toks2str(arg).split(",").map((x) => x.trim()).filter(Boolean);
+        // (the names expanded, as LaTeX writes them to the .aux's \bibdata for BibTeX: \bibliography{\db}, \db defined
+        //  as refs, reads refs.bib; macros declared \protected kept, as \write keeps them. Expanded on a stack of their
+        //  own, so a macro that wants more arguments than the names give reads no further than them)
+        const save = this.stack; this.stack = []; this.edefDepth++;
+        let names;
+        try { this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]); names = this.toks2str(this.readGroupExpanded()); }
+        finally { this.edefDepth--; this.stack = save; }
+        const bibs = names.split(",").map((x) => x.trim()).filter(Boolean);
+        // (and all of them, as the render reports them (pipeline.mjs bibs): the .bbl is made from these, inputs.ts renderInputs)
+        this.mark({ k: "bibdata", names: bibs.map((b) => (/\.bib$/i.test(b) ? b : b + ".bib")) });
         for (const b of bibs.slice(0, BIB_NAMES)) this.mark({ k: "inref", name: /\.bib$/i.test(b) ? b : b + ".bib" });
         if (bibs.length > BIB_NAMES) this.mark({ k: "err", code: "input", name: bibs[BIB_NAMES] + (bibs.length > BIB_NAMES + 1 ? " and " + (bibs.length - BIB_NAMES - 1) + " more" : ""), text: "past the " + BIB_NAMES + " files the preview reads" });
         const r = INPUT_RESOLVE(name);
@@ -561,6 +570,10 @@ export class Machine extends CoreMachine {
       }
       this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
     });
+    // (\jobname: the host's, the .tex's name, as TeX's is, so \bibliography{\jobname} reads paper.bib for paper.tex;
+    //  without one, the core's)
+    const coreJobname = core("jobname");
+    P.xprim("jobname", function (t) { if (INPUT_JOB) this.pushList(this.str2toks(INPUT_JOB)); else coreJobname.call(this, t); });
     // (the classes that make "|" (and l3doc also '"') short verbatim at \begin{document})
     P.shortVerbAtBegin = (cls) => { for (const ch of SHORTVERB_CLASSES.get(cls) ?? "") shortVerb(this, ch.codePointAt(0)); };
   }

@@ -215,7 +215,10 @@ export const LATEX_LAZY = {
 //  323,172 / 110,132), + 64)
 // (337,705 raw / 115,961 gzip: Dec 7 2026, R0 above on its merge with master 9e09a708, after the clean-room TikZ
 //  (#5731): 337,641 / 115,897 measured on the shipped build (+11,342 / +4,371 over master's 326,299 / 111,526), + 64)
-export const LATEX_CAPS = { raw: 337705, gzip: 115961 };
+// (338,524 raw / 116,241 gzip: Dec 10 2026, \bibliography's names expanded, as LaTeX writes them to the .aux's \bibdata,
+//  and the .bbl made from the render's names, and \jobname the .tex's name (#3590): 338,460 / 116,177 measured on the
+//  shipped build, with bun 1.4.4 and node 24.21.0 (+819 / +280 over master efe89abe's 337,641 / 115,897), + 64)
+export const LATEX_CAPS = { raw: 338524, gzip: 116241 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

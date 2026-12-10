@@ -89,7 +89,9 @@ export class Engine {
     // every earlier version through the resumed machine's checkpoint callback
     res.m = null;
     const t1 = now();
-    const events = [], inputRefs = new Set();
+    // (bibs: the .bib names the document's \bibliography's give, expanded (demo-machine.mjs), in order, each once)
+    const events = [], inputRefs = new Set(), bibs = [];
+    const bibdata = (e) => { if (e.k === "bibdata") for (const nm of e.names) if (!bibs.includes(nm) && bibs.length < 1024) bibs.push(nm); };
     // (source positions in events reused from the last run, from units the edit didn't re-expand: those past the edit
     //  move by its length change; markers made in this run are already right)
     const shift = edit && mode !== "cold" ? { end: edit.end, d: edit.text.length - (edit.end - edit.start) } : null;
@@ -98,6 +100,7 @@ export class Engine {
       // (and a code item's id, H: demo-machine.mjs item)
       if (typeof e !== "number" && e.ep !== undefined && e.ep !== this.epoch) { const f = e.k === "pos" ? "at" : "h"; if (shift && e[f] >= shift.end) e[f] += shift.d; e.ep = this.epoch; }
       if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
+      if (typeof e !== "number") bibdata(e);
       events.push(e);
     }
     let out = render(events, res.intern, this.opts), outcome = res.outcome;
@@ -130,7 +133,7 @@ export class Engine {
     this.prev = res; this.text = text;
     return {
       chunks: out.chunks, chunkPos: out.chunkPos, sageItems: out.sageItems, sageStates: out.sageStates || [], imageRefs: out.imageRefs || [], inputRefs: [...inputRefs],
-      frames: out.frames || [], problems: out.problems || [], cites: out.cites, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needPy: needPy && !resultsPass,
+      frames: out.frames || [], problems: out.problems || [], cites: out.cites, bibs, beamer: !!out.beamer, needBeamer: !!out.needBeamer, needPy: needPy && !resultsPass,
       stats: Object.assign({}, out.stats, {
         mode, outcome, expandMs: +(t1 - t0).toFixed(1), renderMs: +(t2 - t1).toFixed(1), units: res.units.length, events: events.length,
         reused: inc ? inc.stats.reusedUnits : 0, reexpanded: inc ? inc.stats.reexpandedUnits : res.units.length, chars: text.length,

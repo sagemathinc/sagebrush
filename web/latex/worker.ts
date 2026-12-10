@@ -49,7 +49,7 @@ self.onmessage = async (e: MessageEvent) => {
     const optsOf = (x: ReturnType<typeof engineInputs> | null) => x ? { inputs: { files: x.files, resolve: x.resolve, jobname: x.jobname, version: inputsVersion(x, inputs!.version) } } : {};
     let opts = {} as ReturnType<typeof optsOf>, r: any;
     if (inputs) {
-      const got = renderInputs((cited) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited), (x) => { const o = optsOf(x); const res = eng!.update(text, { cold: !!m.cold, ...o }); opts = o; return res; });
+      const got = renderInputs((cited, names) => engineInputs(inputs!.docPath, inputs!.known, false, text, makeBbl, cited, names), (x) => { const o = optsOf(x); const res = eng!.update(text, { cold: !!m.cold, ...o }); opts = o; return res; });
       r = got.r;
     } else r = eng.update(text, { cold: !!m.cold });
     // (rendered again with beamer's code: the same text, so not expanded again)
