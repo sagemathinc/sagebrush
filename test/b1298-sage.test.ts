@@ -43,3 +43,20 @@ sage("#5347 a string into GF(p) and Integers(n)", [
   ["Mod('23', 5)", ["ok", "3"]],
   ["matrix(GF(3), [['2', '4']]).list()", ["ok", "[2, 1]"]],
 ]);
+// Sage 10.10 (Codex review of #10430): the residue conversion is stricter than ZZ's string reading
+sage("#5347 a string into GF(p): spaces and radix prefixes", [
+  ["GF(7)('1\\u00a02')", ["TypeError"]],
+  ["GF(3)('\\u00a012\\u00a0')", ["TypeError"]],
+  ["Mod('1\\u00a02', 7)", ["TypeError"]],
+  ["matrix(GF(7), [['1\\u00a02']])", ["TypeError"]],
+  ["GF(7)('0 x10')", ["TypeError"]],
+  ["GF(7)('0x-10')", ["TypeError"]],
+  ["GF(7)('0x10')", ["ok", "2"]],
+  ["GF(7)(' -12 ')", ["ok", "2"]],
+]);
+// Sage 10.10: an extension field refuses a string coefficient in a list, a decimal one too
+sage("#5347 string coefficients into GF(p^n)", [
+  ["GF(9, 'a')(['0x10', '0'])", ["TypeError"]],
+  ["GF(9, 'a')(['1', '0'])", ["TypeError"]],
+  ["GF(9, 'a')([1, 2])", ["ok", "2*a + 1"]],
+]);
