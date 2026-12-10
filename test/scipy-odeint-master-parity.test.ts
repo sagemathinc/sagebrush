@@ -51,10 +51,10 @@ def call(st,f,y,t,tout,itask,istate,opt,tcrit,yh,ewt,savf,acor,wm,ipiv):
             raise RuntimeError("dense storage allocated before method selection")
     states.append(st)
     return original_call(st,f,y,t,tout,itask,istate,opt,tcrit,yh,ewt,savf,acor,wm,ipiv)
-def admit(n,dense):
+def admit(n,dense,reserved=0):
     if dense:
         events.append((states[-1].meth,states[-1].nst > 0))
-    return original_admit(n,dense)
+    return original_admit(n,dense,reserved)
 _lsoda._lsoda,_lsoda._admit_workspace=call,admit
 try:
     odeint(lambda y,t:[-1000*y[0]],[1.],[0.,1.])
@@ -89,13 +89,48 @@ try:
     try:
         odeint(rhs,[1.]*12,[0.,1.])
     except MemoryError as exc:
-        print(calls[0] > 0,exc.fixed,exc.need_bytes == 2904,exc.limit_bytes == 2000)
+        print(calls[0] > 0,exc.fixed,exc.need_bytes == 2904+8*2*12,exc.limit_bytes == 2000)
     else:
         raise RuntimeError("dense admission predicate failed")
 finally:
     _lsoda._WORKSPACE_LIMIT=limit
 print(odeint(lambda y,t:[0.],[1.],[0.,.1]).tolist())
 `), "True True True True\n[[1.0], [1.0]]\n");
+});
+
+test("odeint: the workspace and the outputs are admitted together, at the start and at the BDF switch", () => {
+  assert.equal(py(`
+import numpy as np
+from scipy import _lsoda
+from scipy.integrate import odeint
+saved=_lsoda._WORKSPACE_LIMIT
+calls=[0]
+def stiff(y,t):
+    calls[0]+=1
+    return [-1000*v for v in y]
+def run(cap,rhs,y0,grid,full_output=False):
+    calls[0]=0
+    _lsoda._WORKSPACE_LIMIT=cap
+    try:
+        odeint(rhs,y0,grid,full_output=full_output)
+    except MemoryError as exc:
+        return (calls[0] > 0,exc.need_bytes,"outputs" in str(exc))
+    finally:
+        _lsoda._WORKSPACE_LIMIT=saved
+    return "admitted"
+# n=12, two rows: dense scratch 2904 bytes, the result 192, the infodict 52.
+print(run(3000,stiff,[1.]*12,[0.,1.]))
+print(run(3096,stiff,[1.]*12,[0.,1.]))
+print(run(3100,stiff,[1.]*12,[0.,1.]))
+print(run(3100,stiff,[1.]*12,[0.,1.],True))
+print(run(3148,stiff,[1.]*12,[0.,1.],True))
+# Adams: 232 bytes of scratch for one state, 1600 for 200 rows; no RHS call.
+print(run(1000,lambda y,t:[0.],[1.],np.linspace(0.,1.,200)))
+print(run(1832,lambda y,t:[0.],[1.],np.linspace(0.,1.,200)))
+sol,info=odeint(stiff,[1.]*3,np.linspace(0.,1.,7),full_output=True)
+print(_lsoda._output_bytes(3,7,True) == sol.nbytes+sum(v.nbytes for v in info.values() if isinstance(v,np.ndarray)),
+      _lsoda._output_bytes(3,7,False) == sol.nbytes)
+`), "(True, 3096, True)\nadmitted\nadmitted\n(True, 3148, True)\nadmitted\n(False, 1832, True)\nadmitted\nTrue True\n");
 });
 
 test("odeint: an oversized stiff matrix is refused at the switch before allocation", {
@@ -108,9 +143,9 @@ from scipy.integrate import odeint
 original=_lsoda._admit_workspace
 events=[]
 calls=[0]
-def admit(n,dense):
+def admit(n,dense,reserved=0):
     events.append((dense,calls[0] > 0))
-    return original(n,dense)
+    return original(n,dense,reserved)
 def rhs(y,t):
     calls[0]+=1
     return -1000*y
