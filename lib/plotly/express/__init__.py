@@ -555,6 +555,8 @@ def _json_column(values, dtype=None):
     import base64
     import math
     import struct
+    if type(values).__name__ == "ndarray" and (values.ndim > 1 or str(values.dtype) in ("float32", "float64")):
+        return _json_ndarray(values)
     dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
     values = values.tolist() if hasattr(values, "tolist") else list(values)
     # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
@@ -580,6 +582,33 @@ def _json_column(values, dtype=None):
         return values
     fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}[code]
     return dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
+
+
+def _json_ndarray(a):
+    """An N-d (or float) ndarray as plotly's JSON writes it: a typed array of its values in C order (NaN and
+    infinities as they are) with an N-d one's shape ("2, 2"), int64 narrowed to i1/i2/i4 and uint64 to u1/u2/u4; nested lists for
+    any other dtype, an int64 or uint64 array that doesn't fit 32 bits, or an empty array."""
+    import base64
+    import struct
+    values = a.reshape(-1).tolist()
+    kind, dtype = a.dtype.kind, str(a.dtype)
+    code = None
+    if values and dtype in ("float32", "float64"):
+        code = "f4" if dtype == "float32" else "f8"
+    elif values and dtype in _TYPED_INT:
+        code = _TYPED_INT[dtype]
+    elif values and dtype in ("int64", "uint64"):
+        lo, hi = min(values), max(values)
+        ranges = (("i1", -128, 127), ("i2", -32768, 32767), ("i4", -2147483648, 2147483647)) if kind == "i" else \
+            (("u1", 0, 255), ("u2", 0, 65535), ("u4", 0, 4294967295))
+        code = next((c for c, low, high in ranges if low <= lo and hi <= high), None)
+    if code is None:
+        return a.tolist()
+    fmt = {"f4": "f", "f8": "d", "i1": "b", "i2": "h", "i4": "i", "u1": "B", "u2": "H", "u4": "I"}[code]
+    out = dict(dtype=code, bdata=base64.b64encode(struct.pack("<" + fmt * len(values), *values)).decode("ascii"))
+    if a.ndim > 1:
+        out["shape"] = ", ".join(str(n) for n in a.shape)
+    return out
 
 
 def _column(data, key, what):
