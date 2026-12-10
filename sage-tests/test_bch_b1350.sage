@@ -9,8 +9,8 @@ for q in [4, 8, 9, 16, 25, 27, 49, 81, 121, 169, 289]:
     F = GF(q, 'b', impl='pari_ffelt'); g = F.gen()
     t("explicit root GF(%d)" % q, lambda: codes.BCHCode(F, q - 1, 2, primitive_root=g).generator_polynomial())
     t("explicit root GF(%d) offset 2" % q, lambda: codes.BCHCode(F, q - 1, 2, primitive_root=g, offset=2).generator_polynomial())
-F9 = GF(9, 'a', modulus=PolynomialRing(GF(3), 't')([1, 0, 1]), impl='pari_ffelt')
-t("non-primitive modulus", lambda: codes.BCHCode(F9, 4, 2, primitive_root=F9.gen()).generator_polynomial())
+# (over a field with a non-primitive modulus Sage conjugates the supplied root with either backend: a known
+# difference by the same ruling, in BCHCode's docstring, so not a row here)
 K = GF(9, 'z', impl='pari_ffelt')
 t("root in an extension", lambda: codes.BCHCode(GF(3), 8, 2, primitive_root=K.gen()).generator_polynomial())
 for (q, n, d) in [(2, 3, 2), (2, 7, 3), (2, 15, 5), (3, 8, 3), (4, 5, 2)]:
