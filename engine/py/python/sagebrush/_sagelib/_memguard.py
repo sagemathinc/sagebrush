@@ -223,7 +223,10 @@ def engine_refusal(m):
     reservation (an engine call's "memory" reply, m its figures): what was
     refused, its need, and the room the ledger had left: phi (live +
     retired + outstanding + x) <= allowance, phi = 21/8, so the largest x
-    admitted is 8/21 of the allowance less what is held.
+    admitted is 8/21 of the allowance less what is held; and when an
+    availability check refused ("available": the room under the machine's
+    or a cgroup's figure, less the reserve), at most that room less what
+    is outstanding.
 
     EXAMPLES::
 
@@ -235,10 +238,18 @@ def engine_refusal(m):
         ('SagebrushMemoryError', 'The quadratic sieve', 5964089, 337221, 'shared')
         sage: print(str(e).splitlines()[1])
         The quadratic sieve needs about 6.0 MB, but Sagebrush allows about 337 kB for the engine's computations here.
+
+    A cgroup with little room left (its other processes' memory):
+
+        sage: m = dict(m, row="native", need=50000000, live=130000000, allowance=4056154112, available=20000000, outstanding=4096)
+        sage: print(str(engine_refusal(m)).splitlines()[1])
+        The quadratic sieve needs about 50 MB, but Sagebrush allows about 19 MB for the engine's computations here.
     """
     what = str(m.get("what") or "the computation")
     held = int(m["live"]) + int(m.get("retired") or 0) + int(m["outstanding"])
     room = max(0, int(m["allowance"]) * 8 // 21 - held)
+    if m.get("available") is not None:
+        room = min(room, max(0, int(m["available"]) - int(m["outstanding"])))
     return memory_guard(what[:1].upper() + what[1:], m["need"], room, "the engine's computations", record=m)
 
 

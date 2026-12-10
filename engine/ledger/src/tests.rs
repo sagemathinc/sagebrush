@@ -350,6 +350,34 @@ fn fixture(dir: &std::path::Path, name: &str, text: &str) -> String {
     p.to_str().unwrap().to_string()
 }
 
+/// A cgroup row's figure in the cgroup tests (about 16.5 GB: the engine's
+/// share of it, E / phi, about 1.57 GB, is far above this test process's own
+/// anonymous memory), and the scale that makes their usage figures, written
+/// as small numbers, cgroup-sized: 1000000 scaled is 100 MB below the
+/// figure (no room past D0's reserve), 50000 scaled about 820 MB.
+const CG_FIGURE: u64 = 16_484_000_000;
+const CG_SCALE: u64 = 16384;
+
+/// The text with each number scaled by CG_SCALE.
+fn cg(text: &str) -> String {
+    let mut out = String::new();
+    let mut num = String::new();
+    for ch in text.chars().chain(std::iter::once('\0')) {
+        if ch.is_ascii_digit() {
+            num.push(ch);
+            continue;
+        }
+        if !num.is_empty() {
+            out += &(num.parse::<u64>().unwrap() * CG_SCALE).to_string();
+            num.clear();
+        }
+        if ch != '\0' {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 #[cfg(target_os = "linux")]
 fn scratch_dir(tag: &str) -> std::path::PathBuf {
     let d = std::env::temp_dir().join(format!("sb-ledger-{}-{}", tag, std::process::id()));
@@ -367,9 +395,9 @@ fn a_measure_that_becomes_unreadable_uncertifies_and_refuses() {
     let _g = fresh(total_for_usable(1000));
     hooks::set_fake_usage(None);
     let d = scratch_dir("unreadable");
-    let path = fixture(&d, "memory.current", "1000000\n");
-    let t = Some(Total { bytes: 1 << 20, status: TotalStatus::Observed, joint: true, uncertified: false });
-    set_total_and_measure(t, &[Row { kind: MeasureKind::Cgroup(path.clone()), figure: 1 << 20 }]);
+    let path = fixture(&d, "memory.current", &cg("1000000\n"));
+    let t = Some(Total { bytes: CG_FIGURE, status: TotalStatus::Observed, joint: true, uncertified: false });
+    set_total_and_measure(t, &[Row { kind: MeasureKind::Cgroup(path.clone()), figure: CG_FIGURE }]);
     assert!(certified());
     assert!(matches!(reserve("x", 1024), Err(EngineError::Memory(r)) if r.measured), "high usage refuses");
     // the source changes between the certification and the admission
@@ -384,7 +412,7 @@ fn a_measure_that_becomes_unreadable_uncertifies_and_refuses() {
     drop(r);
     // one invalid source among good rows
     let bad = fixture(&d, "bad.current", "abc\n");
-    set_total_and_measure(t, &[Row { kind: MeasureKind::Physical, figure: 1 << 40 }, Row { kind: MeasureKind::Cgroup(path.clone()), figure: 1 << 20 }, Row { kind: MeasureKind::Cgroup(bad), figure: 1 << 20 }]);
+    set_total_and_measure(t, &[Row { kind: MeasureKind::Physical, figure: 1 << 40 }, Row { kind: MeasureKind::Cgroup(path.clone()), figure: CG_FIGURE }, Row { kind: MeasureKind::Cgroup(bad), figure: CG_FIGURE }]);
     assert!(!certified());
     assert!(matches!(reserve("x", 1024), Err(EngineError::Memory(r)) if !r.measured));
     std::fs::remove_dir_all(&d).unwrap();
@@ -409,9 +437,9 @@ fn any_number_of_rows_is_measured_no_cutoff() {
     let _g = fresh(total_for_usable(1000));
     hooks::set_fake_usage(None);
     let d = scratch_dir("rows");
-    let t = Some(Total { bytes: 1 << 20, status: TotalStatus::Observed, joint: true, uncertified: false });
+    let t = Some(Total { bytes: CG_FIGURE, status: TotalStatus::Observed, joint: true, uncertified: false });
     for n in [16usize, 17, 70] {
-        let mut rows: Vec<Row> = (0..n).map(|i| Row { kind: MeasureKind::Cgroup(fixture(&d, &format!("g{}", i), "1000\n")), figure: 1 << 20 }).collect();
+        let mut rows: Vec<Row> = (0..n).map(|i| Row { kind: MeasureKind::Cgroup(fixture(&d, &format!("g{}", i), "1000\n")), figure: CG_FIGURE }).collect();
         rows.push(Row { kind: MeasureKind::Physical, figure: 1 << 40 });
         set_total_and_measure(t, &rows);
         assert!(certified(), "{} cgroup rows + physical must certify", n);
@@ -421,8 +449,9 @@ fn any_number_of_rows_is_measured_no_cutoff() {
         let r = reserve("x", 1024).unwrap();
         drop(r);
     }
-    std::fs::write(d.join("g42"), "1000000\n").unwrap();
-    assert!(matches!(reserve("x", 1024), Err(EngineError::Memory(r)) if r.measured && r.live == 1000000), "the 43rd row refuses");
+    std::fs::write(d.join("g42"), cg("1000000\n")).unwrap();
+    // (by its room: 100 MB left under its figure, below D0's reserve)
+    assert!(matches!(reserve("x", 1024), Err(EngineError::Memory(r)) if r.measured && r.available == Some(0)), "the 43rd row refuses");
     std::fs::remove_dir_all(&d).unwrap();
 }
 
@@ -437,13 +466,13 @@ fn a_certified_operation_is_not_downgraded_by_a_refresh() {
     hooks::set_fake_usage(None);
     let d = scratch_dir("refresh");
     let path = fixture(&d, "memory.current", "1000\n");
-    let t = Some(Total { bytes: 1 << 30, status: TotalStatus::Observed, joint: true, uncertified: false });
-    let good = [Row { kind: MeasureKind::Cgroup(path.clone()), figure: 1 << 30 }];
+    let t = Some(Total { bytes: CG_FIGURE, status: TotalStatus::Observed, joint: true, uncertified: false });
+    let good = [Row { kind: MeasureKind::Cgroup(path.clone()), figure: CG_FIGURE }];
     set_total_and_measure(t, &good);
     let op = Operation::enter_certified().expect("certified at entry");
     let r = reserve("held", 4096).unwrap();
     // a refresh replaces the measure with an unknown row
-    set_total_and_measure(t, &[Row { kind: MeasureKind::Unknown, figure: 1 << 30 }]);
+    set_total_and_measure(t, &[Row { kind: MeasureKind::Unknown, figure: CG_FIGURE }]);
     assert!(matches!(reserve("next", 1024), Err(EngineError::Memory(e)) if !e.measured), "an unknown refreshed row must refuse");
     // a refresh whose host source failed: no total, no rows
     set_total_and_measure(None, &[]);
@@ -480,8 +509,8 @@ fn a_nested_certified_entry_keeps_the_outer_mark() {
     hooks::set_fake_usage(None);
     let d = scratch_dir("nested");
     let path = fixture(&d, "memory.current", "1000\n");
-    let t = Some(Total { bytes: 1 << 30, status: TotalStatus::Observed, joint: true, uncertified: false });
-    set_total_and_measure(t, &[Row { kind: MeasureKind::Cgroup(path), figure: 1 << 30 }]);
+    let t = Some(Total { bytes: CG_FIGURE, status: TotalStatus::Observed, joint: true, uncertified: false });
+    set_total_and_measure(t, &[Row { kind: MeasureKind::Cgroup(path), figure: CG_FIGURE }]);
     let outer = Operation::enter_certified().unwrap();
     let inner = Operation::enter_certified().unwrap();
     assert_eq!(inner.finish(), Ok(()));
@@ -939,14 +968,14 @@ fn a_cgroup_rows_inactive_file_pages_are_not_live() {
     // version reads its own key.
     let _g = fresh(total_for_usable(1000));
     hooks::set_fake_usage(None);
-    let t = Some(Total { bytes: 1 << 20, status: TotalStatus::Observed, joint: true, uncertified: false });
+    let t = Some(Total { bytes: CG_FIGURE, status: TotalStatus::Observed, joint: true, uncertified: false });
     let case = |tag: &str, usage_name: &str, stat: Option<&str>| {
         let d = scratch_dir(tag);
-        let usage = fixture(&d, usage_name, "1000000\n");
+        let usage = fixture(&d, usage_name, &cg("1000000\n"));
         if let Some(text) = stat {
-            fixture(&d, "memory.stat", text);
+            fixture(&d, "memory.stat", &cg(text));
         }
-        set_total_and_measure(t, &[Row { kind: MeasureKind::Cgroup(usage), figure: 1 << 20 }]);
+        set_total_and_measure(t, &[Row { kind: MeasureKind::Cgroup(usage), figure: CG_FIGURE }]);
         assert!(certified(), "{}: the usage is measured", tag);
         let admitted = match reserve("x", 1024) {
             Ok(r) => {
@@ -975,6 +1004,57 @@ fn a_cgroup_rows_inactive_file_pages_are_not_live() {
     // (each version's key: v2 does not read v1's hierarchical total, nor the reverse)
     assert!(!case("v2-key", "memory.current", Some("total_inactive_file 990000\ninactive_file 0\n")), "v2 reads inactive_file");
     assert!(!case("v1-key", "memory.usage_in_bytes", Some("inactive_file 990000\ntotal_inactive_file 0\n")), "v1 reads total_inactive_file");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_cgroup_rows_working_set_is_room_not_the_engines_share() {
+    // the CI runners' refusals (the memory-guard shadow's under-load probe):
+    // a 16.2 GB container whose working set (memory.current less
+    // inactive_file) was 1.92 GB, the engine's own process about 130 MB of
+    // anonymous memory; every engine call was refused, the working set
+    // standing as the engine's live against E / phi = 1.545 GB.  The
+    // working set is the row's room now: admitted.  A cgroup with 100 MB
+    // left refuses by its room, and the reading is this process's own
+    // anonymous memory and the figure less the working set.
+    let _g = fresh(total_for_usable(1000));
+    hooks::set_fake_usage(None);
+    let figure = 16_224_616_448u64;
+    let t = Some(Total { bytes: figure, status: TotalStatus::Observed, joint: true, uncertified: false });
+    let d = scratch_dir("working-set");
+    let usage = fixture(&d, "memory.current", "9503000000\n");
+    fixture(&d, "memory.stat", "anon 1100000000\nfile 8300000000\nshmem 51000000\nactive_file 359000000\ninactive_file 7581000000\n");
+    set_total_and_measure(t, &[Row { kind: MeasureKind::Cgroup(usage.clone()), figure }]);
+    assert!(certified());
+    let mut seen = Vec::new();
+    assert!(state().measure.read_each(|r| seen.push(r)));
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].available, Some(figure - (9_503_000_000 - 7_581_000_000)), "the room: the figure less the working set");
+    assert!(seen[0].usage > 0 && seen[0].usage < 9_503_000_000 - 7_581_000_000, "live: this process's anonymous memory, not the cgroup's");
+    let r = reserve("a JSON request's parsed form", 1517).expect("others' 1.92 GB is not the engine's live");
+    drop(r);
+    // a full cgroup refuses, by its room
+    std::fs::write(&usage, format!("{}\n", figure - 100_000_000 + 7_581_000_000)).unwrap();
+    match reserve("x", 1024) {
+        Err(EngineError::Memory(r)) => {
+            assert!(r.measured && r.available == Some(0), "{:?}", r);
+            assert!(r.live < 1 << 30, "the refusal's live is the process's own: {}", r.live);
+        }
+        other => panic!("a full cgroup must refuse: {:?}", other.map(|_| ())),
+    }
+    std::fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn a_cgroup_row_without_the_status_keeps_its_working_set() {
+    // the process's own anonymous memory for the share and the room under the
+    // figure; without the status (denied, or a forked child's parent gone),
+    // the working set stands as live with no room check (the stricter reading
+    // of before, never an admission the old reading would refuse)
+    use crate::measure::cgroup_reading;
+    assert_eq!(cgroup_reading(1000, 300, Some(50)), (50, Some(700)));
+    assert_eq!(cgroup_reading(1000, 1300, Some(50)), (50, Some(0)), "over the figure: no room");
+    assert_eq!(cgroup_reading(1000, 300, None), (300, None));
 }
 
 #[test]
@@ -1013,13 +1093,14 @@ fn a_cache_that_changes_mid_read_is_not_subtracted() {
     // 1000000 - 990000 = 10000, or 20000 - 20000 = 0)
     let _g = fresh(total_for_usable(1000));
     hooks::set_fake_usage(None);
-    let t = Some(Total { bytes: 1 << 20, status: TotalStatus::Observed, joint: true, uncertified: false });
+    let t = Some(Total { bytes: CG_FIGURE, status: TotalStatus::Observed, joint: true, uncertified: false });
     let admitted = |tag: &str, usage0: &str, stat0: &str, script: &dyn Fn(&str, &str) -> Vec<(u8, String, String)>| {
         let d = scratch_dir(tag);
-        let usage = fixture(&d, "memory.current", usage0);
-        let stat = fixture(&d, "memory.stat", stat0);
-        set_total_and_measure(t, &[Row { kind: MeasureKind::Cgroup(usage.clone()), figure: 1 << 20 }]);
-        hooks::set_between_reads(script(&usage, &stat));
+        let usage = fixture(&d, "memory.current", &cg(usage0));
+        let stat = fixture(&d, "memory.stat", &cg(stat0));
+        set_total_and_measure(t, &[Row { kind: MeasureKind::Cgroup(usage.clone()), figure: CG_FIGURE }]);
+        // (the script's texts scaled as the files' are)
+        hooks::set_between_reads(script(&usage, &stat).into_iter().map(|(k, p, text)| (k, p, cg(&text))).collect());
         let ok = match reserve("x", 1024) {
             Ok(r) => {
                 drop(r);
