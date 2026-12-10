@@ -53,15 +53,26 @@ with tempfile.TemporaryDirectory() as d:
         print("pyjs: skipped (no %s; run pnpm run build)" % CLI)
     # the CPython package (pip install sagebrush, or a development build)
     py = os.environ.get("SAGEBRUSH_PYTHON", sys.executable)
-    if subprocess.run([py, "-c", "import sagebrush.sage"], capture_output=True).returncode:
+    probe = subprocess.run([py, "-c", "import sagebrush.sage"], capture_output=True, text=True)
+    crashed = 0
+    if probe.returncode < 0:
+        # (killed by a signal: a crash on import, not a missing package)
+        print("CPython: import sagebrush.sage in %s killed by signal %d" % (py, -probe.returncode), probe.stderr[-300:])
+        crashed = 1
+    elif probe.returncode:
         print("CPython: skipped (no sagebrush package in %s)" % py)
     else:
         runs["CPython"] = [py, "-c", "from sagebrush.preparse import preparse\nfrom sagebrush.sage import *\n"
                            "exec(preparse(open(%r).read()))" % path]
-    bad = 0
+    bad = crashed
     results = []
     for name, cmd in runs.items():
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        if p.returncode:
+            # a crash or a kill after a full transcript (a WebAssembly abort at exit) is still a failure
+            how = "killed by signal %d" % -p.returncode if p.returncode < 0 else "exited with %d" % p.returncode
+            print("%-12s %s" % (name, how), p.stderr[-300:])
+            bad += 1
         got = outputs(p.stdout)
         des, got = got[:len(odes)], got[len(odes):]
         lims, got = got[:len(limits)], got[len(limits):]
