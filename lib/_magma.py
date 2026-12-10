@@ -4960,8 +4960,24 @@ def _cat_field(a, b, pos):
 def _join(a, b, pos=None):
     _set_pair("join", a, b, pos, "No valid universe containing all elements")
     a, b = _ff_sets(a, b, "join", pos, "No valid universe containing all elements")
-    k = a.kind if a.kind == b.kind else "set"
+    k = _set_kind(a, b)
     return _set_result(MSet(list(a) + list(b), k), "join", a, b, pos, "No valid universe containing all elements")
+
+
+def _set_kind(a, b):
+    """The kind of a join, meet, diff or sdiff of a and b, as Magma 2.18-5's: an indexed set's with an indexed or an
+    enumerated set second, its own kind; any other mix, an enumerated set."""
+    if a.kind == b.kind or (a.kind == "indexed" and b.kind == "set"):
+        return a.kind
+    return "set"
+
+
+def _set_order(r):
+    """An indexed set made by meet, diff or sdiff, in the order Magma 2.18-5 gives it: its elements' order as an
+    enumerated set's ({@ 2, 1 @} diff {@ @} is {@ 1, 2 @}), not the operands' (join keeps them in order)."""
+    if r.kind == "indexed":
+        r.items = MSet(r.items, "set").ordered()
+    return r
 
 
 def _multiplicity(x, s):
@@ -4987,8 +5003,8 @@ def _meet(a, b, pos=None):
     if a.kind == b.kind == "multi":
         r = _multi_counts(a, b, min)
     else:
-        r = MSet((x for x in a if _cmpeq_in(x, b)), a.kind if a.kind == b.kind else "set")
-    return _set_result(r, "meet", a, b, pos, "No valid universe containing all elements", mode="meet")
+        r = MSet((x for x in a if _cmpeq_in(x, b)), _set_kind(a, b))
+    return _set_order(_set_result(r, "meet", a, b, pos, "No valid universe containing all elements", mode="meet"))
 
 
 def _diff(a, b, pos=None):
@@ -4997,15 +5013,15 @@ def _diff(a, b, pos=None):
     if a.kind == b.kind == "multi":
         r = _multi_counts(a, b, lambda m, n: max(m - n, 0))
     else:
-        r = MSet((x for x in a if not _cmpeq_in(x, b)), a.kind if a.kind == b.kind else "set")
-    return _set_result(r, "diff", a, b, pos, "No valid universe containing all elements", mode="first")
+        r = MSet((x for x in a if not _cmpeq_in(x, b)), _set_kind(a, b))
+    return _set_order(_set_result(r, "diff", a, b, pos, "No valid universe containing all elements", mode="first"))
 
 
 def _sdiff(a, b, pos=None):
     _set_pair("sdiff", a, b, pos, "No valid universe containing all elements")
     a, b = _ff_sets(a, b, "sdiff", pos, "No valid universe containing all elements")
-    return _set_result(MSet([x for x in a if not _cmpeq_in(x, b)] + [x for x in b if not _cmpeq_in(x, a)],
-                            a.kind if a.kind == b.kind else "set"), "sdiff", a, b, pos, "No valid universe containing all elements")
+    return _set_order(_set_result(MSet([x for x in a if not _cmpeq_in(x, b)] + [x for x in b if not _cmpeq_in(x, a)],
+                                       _set_kind(a, b)), "sdiff", a, b, pos, "No valid universe containing all elements"))
 
 
 def _opassign(f, a, b, pos, name):
@@ -10668,6 +10684,9 @@ def Append(s, x):
         t = _own(s)
         t.append(_own(x))
         return t
+    if type(s) is MTuple:
+        # (a tuple stays a tuple, of the product with x's parent as one more factor: any value goes in, as Magma's)
+        return MTuple(tuple(s) + (_own(x),))
     x = _lift("Append", s, x, "Cannot coerce element into the universe")
     s = _own(s) if isinstance(s, MSeq) else _as_seq(s)
     s.append(x)

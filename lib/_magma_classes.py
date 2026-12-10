@@ -130,12 +130,12 @@ def change_ring_curve(E, F):
 _CLASS_BYTES = 2048
 
 
-def _classes_refusal(n, count, allow):
+def _classes_refusal(n, count, allow, group=None, each=_CLASS_BYTES):
     """The collection memory guard's refusal, for more classes than the
     allowance holds (count, or more than count)."""
     import _capacity
-    e = _m._memory_error(_m._memguard.memory_guard("A list of more than %d conjugacy classes of Sym(%d)" % (allow // _CLASS_BYTES, n),
-                                                   count * _CLASS_BYTES, allow, "one collection",
+    e = _m._memory_error(_m._memguard.memory_guard("A list of more than %d conjugacy classes of %s" % (allow // each, group or "Sym(%d)" % n),
+                                                   count * each, allow, "one collection",
                                                    fixed=_m._COLLECT_MAX == 10 ** 6))
     e.capacity = _capacity.capacity()
     return e
@@ -266,6 +266,30 @@ def conjugacy_classes(G):
     modelled (DihedralGroup(3) is Sym(3))."""
     if isinstance(G, _MDihedralGroup) and G.n != 3:
         raise MagmaError("ConjugacyClasses of a dihedral group is not supported yet", "'ConjugacyClasses'")
+    if not isinstance(G, (_MSymGroup, _MDihedralGroup)):
+        # (any other permutation group: Sym(n)'s cycle types are not its classes (Alt(n), CyclicGroup(n) and
+        # subgroups have other classes, other counts); a trivial group's one class is its identity's, and the
+        # rest is refused in words, as Magma's own representatives are not modelled)
+        n = G.n
+        if not G.gens or all(tuple(g) == tuple(range(1, n + 1)) for g in G.gens):
+            C = _MClasses([MTuple([1, 1, G._identity()])])
+            C._G, C._classes_table = G, True
+            return C
+        if len(G.gens) == 1 and tuple(G.gens[0]) == tuple(range(2, n + 1)) + (1,):
+            # (the cyclic group of (1, 2, ..., n), CyclicGroup(n)'s: each power g^k its own class, listed by its
+            # order, then by k, as Magma 2.18 lists them (checked for every n up to 120 and others to 500); n
+            # classes of n points each, admitted first)
+            allow = _m._COLLECT_MAX * _m._COLLECT_COST
+            if n * (_CLASS_BYTES + 8 * n) > allow:
+                raise _classes_refusal(n, n, allow, "CyclicGroup(%d)" % n, _CLASS_BYTES + 8 * n)
+            order = [n // _math.gcd(n, k) for k in range(n)]
+            rows = []
+            for k in sorted(range(n), key=lambda k: (order[k], k)):
+                rows.append(MTuple([order[k], 1, _MPerm(G, tuple((i + k) % n + 1 for i in range(n)))]))
+            C = _MClasses(rows)
+            C._G, C._classes_table = G, True
+            return C
+        raise MagmaError("ConjugacyClasses of a permutation group other than Sym(n) is not supported yet", "'ConjugacyClasses'")
     n = G.n
     # (the classes are one collection, admitted before any is made by their
     # peak while they are made: _CLASS_BYTES each against the collection
