@@ -4548,12 +4548,25 @@ def cross(a, b, axisa=-1, axisb=-1, axisc=-1, axis=None):
     return stack([a1 * b2 - a2 * b1, a2 * b0 - a0 * b2, a0 * b1 - a1 * b0], axis=-1)
 
 
+def _interp_asarray(v, dt):
+    """asarray(v, dtype=dt), a Python complex into float64 refused in float()'s words, as NumPy's"""
+    try:
+        return asarray(v, dtype=dt)
+    except TypeError as e:
+        if str(e) != "can't convert complex to float":
+            raise
+        raise TypeError("float() argument must be a string or a real number, not 'complex'") from None
+
+
 def _interp_array(v, dt, one_d):
     """NumPy's PyArray_ContiguousFromAny(v, dt, n, n) as its arr_interp takes its arguments (x any shape, xp and fp
     1-d): an ndarray cast to dt under the safe rule (from a bool, integer or float dtype, or a complex one into
     complex128), a NumPy scalar cast as it is (a complex one into float64 with the ComplexWarning), anything else
     made an array in dt; NumPy's errors"""
     if isinstance(v, generic):
+        # (one value: no 1-d array, refused before any cast, as NumPy's)
+        if one_d:
+            raise ValueError("object of too small depth for desired array")
         v = asarray(v)
         return v if v.dtype == dt else v.astype(dt)
     if isinstance(v, ndarray):
@@ -4566,13 +4579,7 @@ def _interp_array(v, dt, one_d):
             # (a bool's every nonzero byte 1, as NumPy's cast reads it)
             v = (v != 0).astype(dt) if v.dtype.kind == "b" else v.astype(dt)
         return v
-    try:
-        a = asarray(v, dtype=dt)
-    except TypeError as e:
-        # (a Python complex into float64: float()'s words, as NumPy's)
-        if str(e) != "can't convert complex to float":
-            raise
-        raise TypeError("float() argument must be a string or a real number, not 'complex'") from None
+    a = _interp_asarray(v, dt)
     if one_d and a.ndim != 1:
         if a.ndim > 1:
             raise ValueError("setting an array element with a sequence. The requested array would exceed the maximum "
@@ -4587,8 +4594,19 @@ def _interp_real(v):
     if isinstance(v, float):
         return float.__float__(v)
     # (an array of one value but some dimensions: NumPy 2.5's ndarray.__float__ refuses it)
-    if isinstance(v, ndarray) and v.ndim:
-        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    if isinstance(v, ndarray):
+        if v.ndim:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        # (a complex value: ndarray.__float__'s float() of the Python complex)
+        if v.dtype.kind == "c":
+            raise TypeError("float() argument must be a string or a real number, not 'complex'")
+    # (a NumPy complex scalar: its __float__, the real part with NumPy's ComplexWarning)
+    if isinstance(v, complexfloating):
+        import warnings
+
+        warnings.warn("Casting complex values to real discards the imaginary part", exceptions.ComplexWarning,
+                       stacklevel=3)
+        return float(complex.real.__get__(complex(v)))
     t = type(v)
     if hasattr(t, "__float__"):
         return float(v)
@@ -4597,19 +4615,59 @@ def _interp_real(v):
     raise TypeError("must be real number, not %s" % t.__name__)
 
 
+def _interp_complex_hook(v, hook):
+    """CPython's try_complex_special_method: the type's __complex__ called (never an instance attribute's), its
+    result a complex (a strict subclass with the DeprecationWarning, its own value read, never its properties')"""
+    c = hook(v)
+    if type(c) is not complex:
+        if not isinstance(c, complex):
+            raise TypeError("__complex__ returned non-complex (type %s)" % type(c).__name__)
+        import warnings
+
+        warnings.warn("__complex__ returned non-complex (type %s).  The ability to return an instance of a strict "
+                       "subclass of complex is deprecated, and may be removed in a future version of Python."
+                       % type(c).__name__, DeprecationWarning, stacklevel=4)
+    return c
+
+
 def _interp_complex(v):
     """PyComplex_RealAsDouble(v) and PyComplex_ImagAsDouble(v), as arr_interp_complex converts left and right: a
-    complex's parts, else its __complex__'s, else PyFloat_AsDouble's real value and 0.0"""
+    complex's parts, else its type's __complex__'s, called once for each part, as CPython 3.14's two calls, else
+    PyFloat_AsDouble's real value and 0.0"""
     if isinstance(v, complex):
         return complex.real.__get__(v), complex.imag.__get__(v)
     if isinstance(v, ndarray) and v.ndim:
         raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
-    if hasattr(type(v), "__complex__"):
-        c = v.__complex__()
-        if not isinstance(c, complex):
-            raise TypeError("__complex__ returned non-complex (type %s)" % type(c).__name__)
-        return c.real, c.imag
+    hook = getattr(type(v), "__complex__", None)
+    if hook is not None:
+        re = complex.real.__get__(_interp_complex_hook(v, hook))
+        return re, complex.imag.__get__(_interp_complex_hook(v, hook))
     return _interp_real(v), 0.0
+
+
+def _interp_float64(v, dt):
+    """np.asarray(v, dtype=dt) as interp's periodic branch converts x, xp and fp: a bool array's every nonzero byte
+    1, as NumPy's cast reads it"""
+    if isinstance(v, ndarray) and v.dtype.kind == "b":
+        return (v != 0).astype(dt)
+    return _interp_asarray(v, dt)
+
+
+def _interp_remainder(v, period):
+    """v % period (a float64 array, period positive or NaN) with NumPy's floating-point error: the remainder of an
+    infinity by any period not NaN is invalid, under np.errstate's mode (the one flag NumPy's float64 remainder
+    raises here, measured over signed zeros, subnormals, huge values, infinities and NaN)"""
+    r = v % period
+    if period == period and v.size and bool(isinf(v).any()):
+        msg = "invalid value encountered in remainder"
+        mode = geterr()["invalid"]
+        if mode == "raise":
+            raise FloatingPointError(msg)
+        if mode == "warn":
+            import warnings
+
+            warnings.warn(msg, RuntimeWarning, stacklevel=3)
+    return r
 
 
 def interp(x, xp, fp, left=None, right=None, period=None):
@@ -4628,19 +4686,22 @@ def interp(x, xp, fp, left=None, right=None, period=None):
     if period is not None:
         if period == 0:
             raise ValueError("period must be a non-zero value")
+        # (a 0-d object array's abs its value's, as NumPy's ufunc returns that object)
+        if isinstance(period, ndarray) and period.ndim == 0 and period.dtype.kind == "O":
+            period = period[()]
         period = _builtins.abs(period)
         left = right = None
-        x = asarray(x, dtype=float64)
-        xp = asarray(xp, dtype=float64)
-        fp = asarray(fp, dtype=dt)
+        x = _interp_float64(x, float64)
+        xp = _interp_float64(xp, float64)
+        fp = _interp_float64(fp, dt)
         if xp.ndim != 1 or fp.ndim != 1:
             raise ValueError("Data points must be 1-D sequences")
         if xp.shape[0] != fp.shape[0]:
             raise ValueError("fp and xp are not of the same length")
         # (NumPy's normalizing of the periodic boundaries: x and xp modulo the period, xp sorted with fp, and one
         # knot of the next period's continuation each side)
-        x = x % period
-        xp = xp % period
+        x = _interp_remainder(x, period)
+        xp = _interp_remainder(xp, period)
         asort_xp = argsort(xp)
         xp = xp[asort_xp]
         fp = fp[asort_xp]

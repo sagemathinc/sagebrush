@@ -200,3 +200,100 @@ for case in range(300):
     show("grid %d reversed" % case, lambda: np.interp(xv[::-1].copy(), xpa, fpa, **kw))
     show("grid %d first" % case, lambda: np.interp(xs[0], xpa, fpa, **kw))
     show("grid %d last" % case, lambda: np.interp(np.float64(xs[-1]), xpa, fpa, **kw))
+
+
+# Codex review of #9994, round 1: each case's result or exception, and the warnings it gives (category and text)
+def show_w(tag, f):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        try:
+            r = f()
+            out = hx(r)
+        except Exception as e:
+            out = "!! %s %s" % (type(e).__name__, e)
+    print(tag, "|", out, "|", [("%s: %s" % (x.category.__name__, x.message)) for x in w])
+
+
+# (item 2) periodic x, xp and fp of bool buffers with a nonzero byte other than 1: read as True
+b2 = np.frombuffer(b"\x02\x00", dtype=bool)
+show_w("periodic bool fp", lambda: np.interp(.5, [0, 1], b2, period=3))
+show_w("periodic bool fp complex x", lambda: np.interp([.5, 2.5], [0, 1], b2, period=3))
+show_w("periodic bool x", lambda: np.interp(np.frombuffer(b"\x02", dtype=bool), [0, 1.5], [1, 3], period=3))
+show_w("periodic bool xp", lambda: np.interp(.5, np.frombuffer(b"\x00\x02", dtype=bool), [1, 3], period=3))
+show_w("bool fp", lambda: np.interp(.5, [0, 1], b2))
+# (item 3) a 0-d object period: its value's abs
+for p in [np.array(3, dtype=object), np.array(-3, dtype=object), np.array(3.0), np.array([3.0]), np.array(2.5, dtype=object)]:
+    show_w("period %r" % (p,), lambda: np.interp([.5, 4.25], [0, 1], [1, 3], period=p))
+    show_w("period %r complex" % (p,), lambda: np.interp([.5], [0, 1], [1j, 3j], period=p))
+# (items 5, 8) NumPy complex scalars as real fill values, x and knots: their real part with the ComplexWarning; a Python
+# complex or a complex array refused
+c = np.complex128(2 + 3j)
+for kw in [{"left": c}, {"right": c}, {"left": np.complex64(2 + 3j)}, {"left": np.array(2 + 3j)}, {"left": 2 + 3j}]:
+    for q in [.5, -1, 2, [-1, .5, 2]]:
+        show_w("real fill %r x %r" % (kw, q), lambda: np.interp(q, [0, 1], [1, 3], **kw))
+q = np.complex128(.5 + 1j)
+for per in [None, 3]:
+    show_w("complex128 x period %r" % per, lambda: np.interp(q, [0, 1], [1, 3], period=per))
+    show_w("complex128 x list period %r" % per, lambda: np.interp([q, 0.25], [0, 1], [1, 3], period=per))
+    show_w("complex64 xp period %r" % per, lambda: np.interp(.5, [0, np.complex64(1 + 1j)], [1, 3], period=per))
+    show_w("Python complex x list period %r" % per, lambda: np.interp([.5 + 1j], [0, 1], [1, 3], period=per))
+    show_w("complex array x period %r" % per, lambda: np.interp(np.array([.5 + 1j]), [0, 1], [1, 3], period=per))
+    show_w("complex128 fp period %r" % per, lambda: np.interp(.5, [0, 1], [np.complex128(1 + 1j), 3], period=per))
+
+
+# (item 6) a complex fill's __complex__ looked up on its type, called once for each part; a complex subclass's own
+# value, with CPython's DeprecationWarning
+class Cx:
+    def __complex__(self):
+        return 2 + 3j
+
+
+cx = Cx()
+cx.__complex__ = lambda: 7 + 8j
+
+
+class CS(complex):
+    real = property(lambda self: 99.0)
+    imag = property(lambda self: 98.0)
+
+
+class Csub:
+    def __complex__(self):
+        return CS(2 + 3j)
+
+
+class Ccount:
+    n = 0
+
+    def __complex__(self):
+        Ccount.n += 1
+        return complex(Ccount.n, 10 * Ccount.n)
+
+
+class Cbad:
+    def __complex__(self):
+        return 2.0
+
+
+for v in [cx, Csub(), Ccount(), Cbad(), CS(2 + 3j), np.complex128(2 + 3j), 4, np.float32(0.5)]:
+    show_w("complex fill %s" % type(v).__name__, lambda: np.interp([-1, .5, 2], [0, 1], [1j, 3j], left=v, right=v))
+# (item 7) a NumPy scalar or a float as xp or fp: no 1-d array, refused before any cast
+for xpv, fpv in [(np.float64(0), [1]), ([0.], np.float64(1)), (np.int64(0), [1]), (np.complex128(0), [1]), (0.0, [1]),
+                 (np.float64(0), np.float64(1)), (np.bool_(True), [1])]:
+    show_w("scalar knots %r %r" % (xpv, fpv), lambda: np.interp(.5, xpv, fpv))
+
+
+# (item 9) the periodic remainder's invalid value under np.errstate: an infinite x or xp with a period not NaN
+def under(mode, f):
+    def g():
+        with np.errstate(invalid=mode):
+            return f()
+    return g
+
+
+for mode in ["ignore", "warn", "raise"]:
+    for per in [3, 0.5, inf, -inf, nan, 1e308]:
+        show_w("remainder %s period %r x" % (mode, per), under(mode, lambda: np.interp([inf, 0.5], [0, 1], [1, 3], period=per)))
+        show_w("remainder %s period %r -x" % (mode, per), under(mode, lambda: np.interp(-inf, [0, 1], [1, 3], period=per)))
+        show_w("remainder %s period %r xp" % (mode, per), under(mode, lambda: np.interp([0.5], [0, inf, 1], [1, 3, 4], period=per)))
+        show_w("remainder %s period %r finite" % (mode, per), under(mode, lambda: np.interp([0.5, -1e308], [0, 1], [1, 3], period=per)))
