@@ -1030,3 +1030,17 @@ assert (_n < _a, _n <= _a, _n > _a, _n >= _a) == (False, False, True, True)
 assert (_a > _n, _a >= _n, _a < _n, _a <= _n) == (True, True, False, False)
 assert (26 < _a, 26 > _a, _ZZ(27) < _a, _ZZ(2) == _a) == (True, False, False, True)
 print("p-adic integer-left order: ok")
+
+# binomial with a bool n: an int with a Python k (int, float or text), an
+# Integer with a Sage k (Integer, RR, RDF), as Sage's binomial(True, '2') is
+# int 0 and binomial(True, RR(2)) Integer 0 (#4674)
+from sagebrush.sage import binomial as _binom, Integer as _Int, RR as _RR, RDF as _RDF, RealField as _RF
+
+for _b in (True, False):
+    for _k, _t in ((2, int), (-1, int), (2.0, int), ("2", int), ("0", int),
+                   (_Int(2), _Int), (_Int(-1), _Int), (_RR(2), _Int), (_RR(0), _Int),
+                   (_RR(-1), _Int), (_RDF(2), _Int), (_RF(80)(1), _Int)):
+        _r = _binom(_b, _k)
+        assert type(_r) is _t, (_b, _k, _r, type(_r))
+        assert _r == {2: 0, -1: 0, 0: 1, 1: int(_b)}[int(_k)], (_b, _k, _r)
+print("binomial of a bool, the result's type by k's: ok")
