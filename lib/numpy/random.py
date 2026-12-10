@@ -291,8 +291,7 @@ class RandomState:
         # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
         # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
         length = _bytes_length(length)
-        q = length - 1
-        n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+        n = _bytes_words(length)
         words = self.randint(0, 4294967296, size=n, dtype=_np.uint32).tolist()
         return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
@@ -315,6 +314,18 @@ def _bytes_length(length):
         n = int(n)
     if not -2 ** 63 <= n < 2 ** 63:
         raise OverflowError("Python int too large to convert to C long")
+    return n
+
+
+def _bytes_words(length):
+    # (the count of uint32 words, (length - 1) / 4 + 1 in C's long arithmetic: length - 1 wraps at -2**63, and a
+    # count past the largest array is refused before anything is drawn, as NumPy 2.5.1's)
+    q = length - 1
+    if q < -2 ** 63:
+        q += 2 ** 64
+    n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+    if 4 * n >= 2 ** 63:
+        raise ValueError("array is too big; `arr.size * arr.dtype.itemsize` is larger than the maximum possible size.")
     return n
 
 
@@ -832,8 +843,7 @@ class Generator:
         # (as NumPy's: (length - 1) / 4 + 1 whole uint32 draws, the division C's, toward zero, so a length of 0 or
         # -1 still draws one word; their little-endian bytes then cut to length as a Python slice)
         length = _bytes_length(length)
-        q = length - 1
-        n = (q // 4 if q >= 0 else -((-q) // 4)) + 1
+        n = _bytes_words(length)
         words = self.integers(0, 4294967296, size=n, dtype=_np.uint32).tolist()
         return b"".join(int(w).to_bytes(4, "little") for w in words)[:length]
 
