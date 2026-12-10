@@ -1499,12 +1499,17 @@
     {
       "case": "qcut.int32-column",
       "message": "pandas.qcut of int32 values is not in Sagebrush's pandas 0.x subset",
-      "reason": "qcut of int8, int16, int32 or unsigned values: the subset's Index doesn't hold these dtypes, so qcut keeps to int64, float64 and bool; it raises before any work"
+      "reason": "qcut of an int8, int16, int32 or unsigned Series or Index: the subset's Index doesn't hold these dtypes (an array or a list of them is binned, in its dtype as numpy computes it); it raises before any work"
     },
     {
       "case": "qcut.list-none",
       "message": "pandas.qcut of a list or tuple holding None (use NaN) is not in Sagebrush's pandas 0.x subset",
       "reason": "qcut of a list or tuple holding None: numpy makes an object array of it, and pandas' result (a TypeError comparing None, or bins of object dtype) depends on the other values' types; NaN works; it raises before any work"
+    },
+    {
+      "case": "qcut.list-object-0d",
+      "message": "pandas.qcut of a list or tuple holding an object array is not in Sagebrush's pandas 0.x subset",
+      "reason": "qcut of a list or tuple holding a 0-d object array: numpy makes an object array of it, whose quantiles pandas computes as objects (bins of object dtype, all missing when a NaN is among them); it raises before any work"
     },
     {
       "case": "interval.str-ends",

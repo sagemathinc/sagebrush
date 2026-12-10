@@ -320,6 +320,30 @@ You can drop duplicate edges by setting the 'duplicates' kwarg
 !! TypeError: unsupported operand type(s) for -: 'str' and 'str'
 == bad-nested-1d-arrays
 !! ValueError: Input array must be 1 dimensional
+== zero-d-int32-limits
+([0, 0], (['-0x1.0000000000000p+31', '0x1.fffffffe00000p+30', '0x1.fffffffc00000p+30'], 'float64'))
+== zero-d-int16-limits-q4
+([0, 1], (['-0x1.0000000000000p+15', '-0x1.0000800000000p+15', '0x1.fffe000000000p+14', '0x1.fffd000000000p+14', '0x1.fffc000000000p+14'], 'float64'))
+== zero-d-int8-limits
+([0, 0], (['-0x1.0000000000000p+7', '0x1.fe00000000000p+6', '0x1.fc00000000000p+6'], 'float64'))
+== zero-d-int32-with-int64
+([0, 1], (['-0x1.0000000000000p+31', '-0x1.0000000000000p-1', '0x1.fffffffc00000p+30'], 'float64'))
+== zero-d-uint32-limits
+([0, 1], (['0x0.0p+0', '0x1.fffffffe00000p+30', '0x1.fffffffe00000p+31'], 'float64'))
+== int32-scalars-limits
+([0, 0], (['-0x1.0000000000000p+31', '0x1.fffffffe00000p+30', '0x1.fffffffc00000p+30'], 'float64'))
+== int32-array-limits
+([0, 0, 1], (['-0x1.0000000000000p+31', '0x0.0p+0', '0x1.fffffffc00000p+30'], 'float64'))
+== int8-array
+([0, 1, 1, 0], ['(0.999, 4.0]', '(4.0, 9.0]'], True, 'int8')
+== zero-d-bool-float
+([0, 1], (['0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1'], 'float64'))
+== zero-d-bool-int
+([0, 1], (['0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1'], 'float64'))
+== bool-float-list
+([0, 1, 0], (['0x0.0p+0', '0x1.0000000000000p+0', '0x1.0000000000000p+1'], 'float64'))
+== int-bool-list
+([0, 0, 0], ['(0.999, 3.0]'], True, 'int8')
 == bad-strings
 !! TypeError: unsupported operand type(s) for -: 'str' and 'str'
 == bad-strings-series

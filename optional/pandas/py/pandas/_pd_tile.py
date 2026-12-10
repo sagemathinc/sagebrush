@@ -72,16 +72,21 @@ def _values(x):
         if not _is_list_like(x) or isinstance(x, (set, frozenset, dict)):
             # (numpy makes a 0-d array of a scalar, a set or a dict)
             raise ValueError("Input array must be 1 dimensional")
-        # (a 0-d array element is its scalar, as numpy's array of the list takes it)
-        items = [v[()] if isinstance(v, np.ndarray) and v.ndim == 0 else v for v in x]
-        if any(isinstance(v, (list, tuple, np.ndarray)) for v in items):
+        items = list(x)
+        if any(isinstance(v, (list, tuple)) or (isinstance(v, np.ndarray) and v.ndim) for v in items):
             raise ValueError("Input array must be 1 dimensional")
         if not items:
             return np.array([], dtype=np.float64)
         if any(v is None for v in items):
             # (numpy makes an object array of them, whose quantiles pandas computes or fails on by the values' types)
             raise _refuse("qcut of a list or tuple holding None (use NaN)")
-        col = Index(items)._pd_column()
+        if any(isinstance(v, np.ndarray) and v.dtype.kind == "O" for v in items):
+            # (likewise an object 0-d array: an object array of the list)
+            raise _refuse("qcut of a list or tuple holding an object array")
+        # (the values are numpy's array of the list, as pandas takes them: its dtype is the elements' common one, so
+        # [False, 2.0] is float64 and int32 0-d arrays stay int32, whose quantiles numpy computes in int32)
+        col = None
+        arr = np.array(items)
     if col is not None:
         if isinstance(col, CatColumn):
             raise _refuse("qcut of a category column")
@@ -99,7 +104,7 @@ def _values(x):
         return None
     if kind == "b":
         return arr.astype(np.int64)
-    if str(arr.dtype) not in ("int64", "float64"):
+    if kind not in "iu" and str(arr.dtype) != "float64":
         raise _refuse("qcut of %s values" % arr.dtype)
     return arr.copy()
 

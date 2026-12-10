@@ -606,6 +606,8 @@
 !! NotImplementedError: pandas.qcut of int32 values is not in Sagebrush's pandas 0.x subset
 == qcut.list-none
 !! NotImplementedError: pandas.qcut of a list or tuple holding None (use NaN) is not in Sagebrush's pandas 0.x subset
+== qcut.list-object-0d
+!! NotImplementedError: pandas.qcut of a list or tuple holding an object array is not in Sagebrush's pandas 0.x subset
 == interval.str-ends
 !! NotImplementedError: pandas.Interval of str and str ends (numbers only) is not in Sagebrush's pandas 0.x subset
 == interval.dtype-new
