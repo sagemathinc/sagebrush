@@ -25,7 +25,9 @@ What R does, observed with the corpus oracle (R 4.5.3) as a black box:
   - tolerance and scale may be given by a partial name (tol = 0.01), as R's numeric method matches them: exact
     names first, and one formal matched twice (tol = 1, toler = 0) is 'formal argument "tolerance" matched by
     multiple actual arguments' in all.equal.numeric(...).
-- Lists, factors, matrices and other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
+- Matrices with the same dim and dimnames (and mode) are compared as their values; different ones are
+  refused.
+- Lists, factors, other attributes, complex values, other arguments, a NaN or NA tolerance or scale,
   finite numbers whose summed differences overflow, and a missing current are refused, not guessed.
 
 Memory (design section 8.5): the comparisons stream over the vectors without copies; the result's few strings
@@ -77,15 +79,43 @@ def _checked(v, what):
         return v
     if isinstance(v, RList) or not isinstance(v, RVector) or _mode(v) is None:
         raise NotSupported("all.equal() of this kind of value")
-    if v.attrs and set(v.attrs) != {"names"}:
+    if v.attrs and not (set(v.attrs) <= {"names"} or set(v.attrs) <= {"dim", "dimnames"}):
         raise NotSupported("all.equal() of a value with attributes other than names")
     return v
 
 
+def _same(a, b):
+    """a and b the same value, attributes and all (dim and dimnames: vectors, lists and NULL)."""
+    if a is NULL or b is NULL:
+        return a is b
+    if type(a) is not type(b) or not isinstance(a, (RVector, RList)) or a.type != b.type:
+        return False
+    if len(a.data) != len(b.data) or set(a.attrs or ()) != set(b.attrs or ()):
+        return False
+    if any(not _same(a.attrs[k], b.attrs[k]) for k in a.attrs or ()):
+        return False
+    if isinstance(a, RList):
+        return all(_same(x, y) for x, y in zip(a.data, b.data))
+    return all(x == y or (_missing(x) and _missing(y)) for x, y in zip(a.data, b.data))
+
+
+def _dims_checked(target, current):
+    """For matrices and arrays: their dim and dimnames, the same on both sides, add nothing to the values'
+    messages (all.equal(matrix(1:4, 2), matrix(c(1, 2, 3, 5), 2)) is "Mean relative difference: 0.25"); different
+    ones (R's "Attributes: < ... >" messages), different modes or one side without them are refused."""
+    def dims(v):
+        return {} if v is NULL or not v.attrs or "names" in v.attrs else v.attrs
+    dt, dc = dims(target), dims(current)
+    if not dt and not dc:
+        return
+    if set(dt) != set(dc) or any(not _same(dt[k], dc[k]) for k in dt) or _mode(target) != _mode(current):
+        raise NotSupported("all.equal() of matrices or arrays with different modes, dim or dimnames")
+
+
 def _names(v):
-    if v is NULL or not v.attrs:
+    if v is NULL or not v.attrs or "names" not in v.attrs:
         return None
-    return v.attrs.get("names").data
+    return v.attrs["names"].data
 
 
 def _plural(n, one, many):
@@ -193,7 +223,9 @@ def _numeric(t, c, tol, scale):
     else:
         xn = sum_t / n
         if math.isfinite(xn) and xn > tol:
-            what, xy = "relative", sum_d / sum_t
+            # (a target of zeros is relative only for a negative tolerance: all.equal(0, 1e-10, tolerance = -1)
+            # is "Mean relative difference: Inf")
+            what, xy = "relative", (sum_d / sum_t if sum_t else math.inf)
         else:
             what, xy = "absolute", sum_d / n
     if xy != xy or xy > tol:
@@ -207,6 +239,7 @@ def all_equal(sess, call, args):
     if target is None or current is None:
         raise NotSupported("all.equal() without both a target and a current")
     target, current = _checked(target, "target"), _checked(current, "current")
+    _dims_checked(target, current)
     tol, scale = _options(call, args, _mode(target) == "numeric")
     mt, mc = _mode(target), _mode(current)
     nt = 0 if target is NULL else len(target.data)

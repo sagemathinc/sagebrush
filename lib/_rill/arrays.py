@@ -115,7 +115,8 @@ def _dimnames(dn, dims, call):
         else:
             from .base import coerce
             entries.append(RVector("character", coerce(d, "character")))
-    if all(e is NULL for e in entries):
+    if not dn.data:
+        # (array(1:4, 4, dimnames = list()) has none; a list of NULLs is kept as given, list(NULL))
         return None
     return RList(entries)
 
