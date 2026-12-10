@@ -48,26 +48,42 @@ class _Signature:
         self.parameters = parameters
 
 
-def wrapped_inspect_signature(callback):
-    # (no inspect module here: a callback's parameter names from its code, as inspect.signature has them, a bound
-    # method's or a callable object's self left out; only _wrap_callback asks, for the intermediate_result form)
-    skip = 0
-    f = callback
+def _callback_names(f):
+    # (a callable's parameter names in order, and how many of them lead as positional ones; a bound method's or a
+    # callable object's self left out, and a functools.partial's bound positions: inspect.signature drops each
+    # positional parameter a partial's args fill (not a Placeholder), keeps *args, and keeps a name its keywords
+    # give, then keyword-only with a default)
+    if isinstance(f, functools.partial):
+        names, npos = _callback_names(f.func)
+        filled = [i for i, a in enumerate(f.args[:npos]) if a is not functools.Placeholder]
+        return [n for i, n in enumerate(names) if i not in filled], npos - len(filled)
     if hasattr(f, "__func__"):
         f, skip = f.__func__, 1
     elif not hasattr(f, "__code__") and hasattr(getattr(type(f), "__call__", None), "__code__"):
         f, skip = type(f).__call__, 1
+    else:
+        skip = 0
+    if skip and isinstance(f, functools.partial):
+        names, npos = _callback_names(f)
+        return (names[1:], npos - 1) if npos else (names, npos)
     c = getattr(f, "__code__", None)
     if c is None:
-        return _Signature({})
-    n = c.co_argcount + c.co_kwonlyargcount
-    names = list(c.co_varnames[skip:n])
+        return [], 0
+    skip = min(skip, c.co_argcount)
+    a, n = c.co_argcount, c.co_argcount + c.co_kwonlyargcount
+    names = list(c.co_varnames[skip:a])
     if c.co_flags & 4:
         names.append(c.co_varnames[n])
-        n += 1
+    names += c.co_varnames[a:n]
     if c.co_flags & 8:
-        names.append(c.co_varnames[n])
-    return _Signature(dict.fromkeys(names))
+        names.append(c.co_varnames[n + (1 if c.co_flags & 4 else 0)])
+    return names, c.co_argcount - skip
+
+
+def wrapped_inspect_signature(callback):
+    # (no inspect module here: a callback's parameter names from its code, as inspect.signature has them; only
+    # _wrap_callback asks, for the intermediate_result form)
+    return _Signature(dict.fromkeys(_callback_names(callback)[0]))
 
 
 def issymmetric(a):

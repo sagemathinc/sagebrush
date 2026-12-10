@@ -64,6 +64,40 @@ print(sorted(set(got)))
   assert.equal(out, "[('call', 'OptimizeResult'), ('classic', 'ndarray'), ('def', 'OptimizeResult'), ('method', 'OptimizeResult'), ('varargs', 'ndarray')]\n");
 });
 
+// #6624: a functools.partial callback's form is the one inspect.signature
+// gives it: the positions its args fill dropped (not a Placeholder's), the
+// names its keywords give kept (CPython 3.14 and SciPy 1.18, black-box).
+test("scipy.optimize: a functools.partial callback is read as inspect.signature reads it", () => {
+  const out = py(`
+import numpy as np
+from functools import partial, Placeholder
+from scipy.optimize import minimize
+got = []
+def tagged(tag, *, intermediate_result):
+    got.append((tag, type(intermediate_result).__name__))
+def tag_last(intermediate_result, tag):
+    got.append((tag, type(intermediate_result).__name__))
+class Obj:
+    def cb(self, tag, intermediate_result):
+        got.append((tag, type(intermediate_result).__name__))
+r = minimize(lambda x: sum((x - 2) ** 2), np.array([0., 1.]), method="BFGS", callback=partial(tagged, "bfgs"))
+print(np.round(r.x, 6).tolist(), r.success)
+for cb in (partial(tagged, "cg"), partial(tag_last, tag="keyword"), partial(Obj().cb, "method")):
+    minimize(lambda x: float(np.sum((x - 1.0) ** 2)), [0.0, 0.0], method="CG", callback=cb, options={"maxiter": 1})
+print(sorted(set(got)))
+from scipy.optimize import wrapped_inspect_signature
+def f(a, b, c, *, d): pass
+def h(a, *args, k): pass
+for p in (partial(f, 1), partial(f, 1, 2, 3), partial(f, Placeholder, 2), partial(f, b=2), partial(f, 1, d=3),
+          partial(h, 1, 2, 3), partial(partial(f, 1), 2), partial(tag_last, Placeholder, "x")):
+    print(list(wrapped_inspect_signature(p).parameters))
+`);
+  assert.equal(out, "[2.0, 2.0] True\n" +
+    "[('bfgs', 'OptimizeResult'), ('cg', 'OptimizeResult'), ('keyword', 'ndarray'), ('method', 'OptimizeResult')]\n" +
+    "['b', 'c', 'd']\n['d']\n['a', 'c', 'd']\n['a', 'b', 'c', 'd']\n['b', 'c', 'd']\n['args', 'k']\n['c', 'd']\n" +
+    "['intermediate_result']\n");
+});
+
 // OPT671-WORK-1 (astra): what an optimizer step keeps at once is admitted
 // together against the array limit, before its first array (_numpy's
 // _admit_work, admitWork's message). Each pair: one byte under the step's
