@@ -2167,6 +2167,17 @@ def CyclotomicField(n, name="zeta", names=None):
         Cyclotomic Field of order 5 and degree 4
         sage: z^5, K.degree(), K.discriminant()
         (1, 4, 125)
+
+    Q(zeta_m) maps into Q(zeta_n) when zeta_m lies in it, as in Sage, and
+    elements of different cyclotomic fields compare through that map. Known
+    difference from Sage, under the correctness-over-bug-compatibility rule
+    (#9716): equal elements of different cyclotomic fields hash alike here,
+    so a set holds one of them. Sage's zeta9^3 == zeta3 is True but their
+    hashes differ, so a Sage set holds both:
+
+        sage: A.<z3> = CyclotomicField(3); B.<z6> = CyclotomicField(6); D.<z9> = CyclotomicField(9)
+        sage: B.coerce(z3), z6^2 == z3, z9^3 == z3, len({z9^3, z3})
+        (z6 - 1, True, True, 1)
     """
     if names is not None:
         name = names[0] if isinstance(names, (list, tuple)) else names
