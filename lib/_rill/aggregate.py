@@ -124,11 +124,16 @@ def aggregate(sess, call, args):
             # written there is taken, so nothing is forced before FUN, as R forces it; one-sided, R's error in that
             # method; simplify or drop, which R passes on to aggregate.data.frame; and FUN as a string, which R
             # looks up in the caller's frame: none fitted)
-            fun = got.get("FUN")
-            fun_expr = fun.expr if isinstance(fun, LazyArg) else fun
-            if len(by_expr.args) != 2 or "simplify" in got or "drop" in got or \
-                    (isinstance(fun_expr, RVector) and fun_expr.type == "character"):
+            if len(by_expr.args) != 2 or "simplify" in got or "drop" in got:
                 raise NotSupported("aggregate() of a data frame by a formula in this form")
+            # (FUN is forced first, as R's match.fun forces it; a string, however it is written or computed
+            # (fun <- "mean", paste0("me", "an")), R looks up in the caller's frame: refused)
+            fun = got.get("FUN")
+            if fun is not None:
+                fun_value = force_arg(sess, fun)
+                if isinstance(fun_value, RVector) and fun_value.type == "character":
+                    raise NotSupported("aggregate() of a data frame by a formula with FUN given as a string")
+                rest = [(n, fun_value if v is fun else v) for n, v in rest]
             by = force_arg(sess, got["by"])
             if is_formula(by):
                 return _formula_method(sess, call, by, [("data", x)] + [(n, v) for n, v in rest if v is not got["by"]])
