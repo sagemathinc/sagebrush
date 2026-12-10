@@ -121,6 +121,7 @@ export class Machine {
     this.unitOut = { n: 0, h1: 0x811c9dc5, h2: 0x01000193 };
     this.readSet = new Set(); this.writeSet = new Set();
     this.prefix = 0;            // 1 global, 2 long, 4 protected, 8 outer
+    this.chLen = 1;             // the length in the line of the character charAt last read
     this.afterAssign = null;
     this.noexpandNext = false;
     this.edefDepth = 0;
@@ -220,6 +221,19 @@ export class Machine {
     f.line = line; f.li = 0; f.st = 0;   // state N
     return true;
   }
+  // (the character at L[i], read through TeX's ^^ notation (^^ and two lowercase hex digits, or ^^ and a character
+  //  below 128, its code shifted by 64; ^^ before a character of 128 or more is not reduced), again while the result
+  //  starts another (^^5e^0d is ^^0d), as TeX rescans: its code; its length in L is left in this.chLen)
+  charAt(L, i) {
+    let c = L.codePointAt(i), j = i + (c > 0xffff ? 2 : 1);
+    while (this.cat(c) === CAT.SUP && L.codePointAt(j) === c && j + 1 < L.length) {
+      const h = L.slice(j + 1, j + 3);
+      if (/^[0-9a-f]{2}$/.test(h)) { c = parseInt(h, 16); j += 3; continue; }
+      const x = L.charCodeAt(j + 1); if (x >= 128) break;
+      c = x < 64 ? x + 64 : x - 64; j += 2;
+    }
+    this.chLen = j - i; return c;
+  }
   atLineStart(f) { return f.line === null || f.li >= f.line.length; }
   readTok(f) {
     for (;;) {
@@ -228,24 +242,26 @@ export class Machine {
       const tstart = f.li;
       let c = L.codePointAt(f.li), clen = c > 0xffff ? 2 : 1;
       let cat = this.cat(c);
-      if (cat === CAT.SUP && L.codePointAt(f.li + 1) === c && f.li + 2 < L.length) {   // ^^ notation
-        const h = L.slice(f.li + 2, f.li + 4);
-        if (/^[0-9a-f]{2}$/.test(h)) { c = parseInt(h, 16); clen = 4; }
-        else { const x = L.charCodeAt(f.li + 2); c = x < 64 ? x + 64 : x - 64; clen = 3; }
-        cat = this.cat(c);
-      }
+      if (cat === CAT.SUP) { c = this.charAt(L, f.li); clen = this.chLen; cat = this.cat(c); }   // ^^ notation
       switch (cat) {
         case CAT.ESC: {
+          // (the name's characters in ^^ notation are reduced first, as TeX does: \^^M is \<return>, \h^^65llo is \hello)
           let j = f.li + clen;
           if (j >= L.length) { f.li = j; this.charge(1); this.countSrc(f, tstart); return this.intern.tok(""); }
-          const c2 = L.codePointAt(j);
+          const c2 = this.charAt(L, j), w2 = this.chLen;
           if (this.cat(c2) === CAT.LETTER) {
-            let k = j; while (k < L.length && this.cat(L.codePointAt(k)) === CAT.LETTER) k += L.codePointAt(k) > 0xffff ? 2 : 1;
-            const name = L.slice(j, k); f.li = k; f.st = 2;    // state S
+            let name = String.fromCodePoint(c2), k = j + w2;
+            for (;;) {
+              let e = k; while (e < L.length && this.cat(L.codePointAt(e)) === CAT.LETTER) e += L.codePointAt(e) > 0xffff ? 2 : 1;
+              name += L.slice(k, e); k = e;
+              if (k >= L.length) break;
+              const y = this.charAt(L, k); if (this.chLen < 3 || this.cat(y) !== CAT.LETTER) break;   // (a letter in ^^ notation goes on)
+              name += String.fromCodePoint(y); k += this.chLen;
+            }
+            f.li = k; f.st = 2;    // state S
             this.charge(1); this.countSrc(f, tstart); return this.csTok(name);
           }
-          const w = c2 > 0xffff ? 2 : 1;
-          f.li = j + w; f.st = this.cat(c2) === CAT.SPACE ? 2 : 1;
+          f.li = j + w2; f.st = this.cat(c2) === CAT.SPACE ? 2 : 1;
           this.charge(1); this.countSrc(f, tstart); return this.csTok(String.fromCodePoint(c2));
         }
         case CAT.EOL: {
@@ -787,6 +803,10 @@ export class Machine {
     // --- unexpandable
     P.prim("relax", function () {});
     P.prim("par", function (t) { this.emit(t); });
+    // the control space, a primitive; \^^M and \^^I (\<return>, \<tab>) are defined as it, as plain TeX and LaTeX do
+    // (\def\^^M{\ }), so \ifdefined and \let see all three (#3583)
+    P.prim(" ", function () { this.emit(this.csTok(" ")); });
+    for (const nm of ["\r", "\t"]) P.A = P.A.set("m:" + nm, meaning("macro", { pre: [], delims: [], body: [P.csTok(" ")], long: false, prot: false }));
     P.prim("global", function () { this.prefix |= 1; });
     P.prim("long", function () { this.prefix |= 2; });
     P.prim("protected", function () { this.prefix |= 4; });

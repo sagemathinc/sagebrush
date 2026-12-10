@@ -1679,6 +1679,34 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   }
   const m = new Engine().update(doc(["$a\\", "b$ end."], "\r\n"));
   check("control-return-in-math", !m.problems.length && !/\r/.test(m.chunks.join("")) && m.chunks.join("").includes("a\\ b"), [m.chunks.join("").slice(0, 300), m.problems]);
+  // (#3583: written out in ^^ notation, \^^M and \^^I, or \^^0d and \^^09, they are the same control spaces, the name's
+  //  ^^ reduced as TeX does (\h^^65llo is \hello); and \ifdefined and \let see them, and \ itself, as defined.
+  //  TeX's text for each is the expected string)
+  for (const [name, body, want] of [
+    ["control-return-hat", ["Hello\\^^Mworld. Tab\\^^Ithere."], "Hello world. Tab there."],
+    ["control-return-hat-hex", ["A\\^^0d B\\^^09C, \\def\\hello{hi}\\h^^65llo."], "A B C, hi."],
+    ["control-return-ifdefined", ["\\ifdefined\\", "yes\\else no\\fi"], "yes"],
+    ["control-tab-ifdefined", ["\\ifdefined\\\tyes\\else no\\fi"], "yes"],
+    ["control-space-ifdefined", ["\\ifdefined\\ yes\\else no\\fi"], "yes"],
+    ["control-return-hat-ifdefined", ["\\ifdefined\\^^M yes\\else no\\fi"], "yes"],
+    ["control-return-let", ["\\let\\x=\\", "a\\x b"], "a b"],
+    ["control-tab-hat-let", ["\\let\\x=\\^^I a\\x b"], "a b"],
+    ["control-space-let", ["\\let\\x=\\ a\\x b"], "a b"],
+    ["control-return-hat-in-macro", ["\\def\\y{p\\^^Mq}\\y"], "p q"],
+    // (TeX doesn't reduce ^^ before a character of 128 or more, so \^^é is \^ then ^é; and it reduces again while the
+    //  result starts another ^^, so ^^5e^0d is ^^0d, in a name too: review of #8026)
+    ["hat-hat-before-non-ascii", ["\\def\\^{HAT}\\def\\take#1#2\\STOP{\\ifx#1\\^YES\\else NO\\fi}\\take\\^^é\\STOP"], "YES"],
+    ["hat-hat-before-astral", ["\\def\\^{HAT}\\def\\take#1#2\\STOP{\\ifx#1\\^YES\\else NO\\fi}\\take\\^^😀\\STOP"], "YES"],
+    ["hat-hat-repeated", ["a\\^^5e^0db"], "a b"],
+    ["hat-hat-repeated-in-name", ["\\def\\hello{OK}\\h^^5e^65llo!"], "OK!"],
+  ]) {
+    const r = new Engine().update(doc(body, "\n"));
+    check(name, text(r) === want && !r.problems.length && !/class="unk"/.test(r.chunks.join("")), [text(r), r.problems]);
+  }
+  const mh = new Engine().update(doc(["$a\\^^Mb+c\\^^Id$"], "\n"));
+  check("control-return-hat-in-math", !mh.problems.length && mh.chunks.join("").includes("a\\ b+c\\ d"), [mh.chunks.join("").slice(0, 300), mh.problems]);
+  const ch = new Engine().update(doc(["See \\cite[Hello\\^^Mworld]{k}.", "\\begin{thebibliography}{1}\\bibitem{k} K.\\end{thebibliography}"], "\n"));
+  check("control-return-hat-in-cite-note", /See \[ ?1 ?, Hello world\]\./.test(text(ch)) && !ch.problems.length, [text(ch).slice(0, 120), ch.problems]);
 }
 
 const failed = results.filter(([, ok]) => !ok).map(([n]) => n);
