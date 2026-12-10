@@ -592,8 +592,6 @@
 !! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
 == apply.changing-frame-columns-name-signed-nan-axis1
 !! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
-== apply.changing-frame-partial-write-axis1
-!! NotImplementedError: DataFrame.apply: the function modified the DataFrame being applied over; Sagebrush does not support this
 == qcut.category
 !! NotImplementedError: pandas.qcut of a category column is not in Sagebrush's pandas 0.x subset
 == qcut.datetime

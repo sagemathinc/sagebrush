@@ -38,6 +38,11 @@ def _is_scalar(v):
     return X.is_scalar_key(v) and not isinstance(v, (Index, Series, DataFrame))
 
 
+def _shown(value, vals):
+    # (a list-like value as pandas' TypeError names it: as given, an iterator by the list it gave)
+    return value if isinstance(value, (list, tuple, range, np.ndarray, Series)) else vals
+
+
 def _union(indexes):
     """The union of differently-labelled indexes, sorted where it can be
     (pandas' default for dict-of-Series alignment)."""
@@ -1400,7 +1405,7 @@ class DataFrame(object):
         if nc == 1:
             if len(vals) != nr:
                 raise ValueError("Must have equal len keys and value when setting with an iterable")
-            self._pd_cols[cols[0]] = set_values(self._pd_cols[cols[0]], rows, vals)
+            self._pd_cols[cols[0]] = set_values(self._pd_cols[cols[0]], rows, vals, _shown(value, vals))
             return
         if nr == 1 and len(vals) == nc and not any(isinstance(v, (list, tuple)) for v in vals):
             for j, v in zip(cols, vals):
@@ -1408,7 +1413,8 @@ class DataFrame(object):
             return
         if len(vals) == nr and all(isinstance(v, (list, tuple)) and len(v) == nc for v in vals):
             for k, j in enumerate(cols):
-                self._pd_cols[j] = set_values(self._pd_cols[j], rows, [r[k] for r in vals])
+                col_vals = [r[k] for r in vals]
+                self._pd_cols[j] = set_values(self._pd_cols[j], rows, col_vals, col_vals)
             return
         raise ValueError("Must have equal len keys and value when setting with an iterable")
 

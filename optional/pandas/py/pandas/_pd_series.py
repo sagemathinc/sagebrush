@@ -821,7 +821,8 @@ class Series(object):
 
     def _pd_set_positions(self, positions, value):
         values = _broadcast(value, len(positions))
-        self._pd_col = set_values(self._pd_col, positions, values)
+        shown = value.to_numpy() if isinstance(value, Series) else value if isinstance(value, (list, tuple, range, np.ndarray)) else None
+        self._pd_col = set_values(self._pd_col, positions, values, shown)
 
     @property
     def loc(self):

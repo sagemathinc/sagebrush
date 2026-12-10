@@ -107,17 +107,21 @@ def _invalid(v, dtype):
     return TypeError("Invalid value '%s' for dtype '%s'" % (v, dtype))
 
 
-def _holdable(dtype, v):
+def _holdable(dtype, v, in_list=False):
     """v as stored in a column of dtype, or raise pandas 3.1's TypeError
-    (setting never upcasts, except a missing value into int64)."""
+    (setting never upcasts, except a missing value into int64). in_list: v
+    is one of a list's values, where an int past int64 is a TypeError too."""
     if dtype == "int64":
         if isinstance(v, (bool, np.bool_)):
             raise _invalid(v, dtype)
         if isinstance(v, (int, np.integer)):
             if not _I64[0] <= int(v) <= _I64[1]:
+                if in_list:
+                    raise _invalid(v, dtype)
                 raise ValueError("Invalid integer data type 'O'.")
             return int(v)
-        if isinstance(v, (float, np.floating)) and v == v and float(v).is_integer():
+        # (float(v), a Python float, compares exactly with the int bounds: 2.0 ** 63 is past them)
+        if isinstance(v, (float, np.floating)) and v == v and float(v).is_integer() and _I64[0] <= float(v) <= _I64[1]:
             return int(v)
         raise _invalid(v, dtype)
     if dtype in FLOATS:
@@ -152,18 +156,27 @@ def _holdable(dtype, v):
 _I64 = (-(2 ** 63), 2 ** 63 - 1)
 
 
-def set_values(col, positions, values):
+def set_values(col, positions, values, shown=None):
     """Set values (a list, one per position) at positions in col, in place,
     with pandas 3.1's rules; returns the column, a new float64 one when a
-    missing value goes into int64."""
+    missing value goes into int64. Every value is checked before any is
+    written, so a refused one leaves col as it was. shown: the list-like
+    value as given (values from a list, not a scalar repeated), which
+    pandas' TypeError names whole."""
     d = col.dtype
     if d == "int64" and any(is_missing(v) for v in values):
         col = Column("float64", col._pd_values.astype("float64"))
         d = "float64"
-    held = [_holdable(d, v) for v in values]
+    try:
+        held = [_holdable(d, v, shown is not None) for v in values]
+    except TypeError:
+        if shown is None:
+            raise
+        if d is STR:
+            raise TypeError("Invalid value for dtype 'str'. Value should be a string or missing value (or array of those).") from None
+        raise TypeError("Invalid value '%s' for dtype '%s'" % (shown, "datetime64[us]" if d is DT else d)) from None
     if len(positions) and len(held):
-        # (counted before writing, so a write that fails midway still counts; an empty selection leaves the
-        # column as it was and does not)
+        # (an empty selection leaves the column as it was and is not counted)
         col._pd_writes += 1
     vals = col._pd_values
     for p, v in zip(positions, held):

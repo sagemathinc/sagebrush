@@ -51,3 +51,58 @@ case("s.loc-enlarge-str", lambda: assign(pd.Series([1, 2]), 2, "x", "loc"))
 for d, vals in [("int64", [1, 2]), ("float64", [1.0, 2.0]), ("bool", [True, False]), ("str", ["a", "b"]), ("object", ["a", 1])]:
     for i, v in enumerate([5, 2.0, 2.5, True, np.nan, None, "x", np.int64(3), np.float64(4.0), np.bool_(False), 2 ** 70]):
         case("hold.%s-%d" % (d, i), lambda d=d, vals=vals, v=v: assign(pd.Series(vals, dtype=d), 0, v, "iloc"))
+
+# A refused list leaves the column as it was (every value checked before any is written), and pandas' TypeError
+# names the whole value; a float past int64 is refused as an int past it is (#3929)
+def frame_after(key, value):
+    d = pd.DataFrame([[1, 2], [3, 4]])
+    try:
+        d.iloc[key] = value
+    except Exception as e:
+        print("!! %s: %s" % (type(e).__name__, e))
+    return d
+
+
+def series_after(key, value, base=(1, 2, 3), dtype=None):
+    t = pd.Series(list(base), dtype=dtype)
+    try:
+        t[key] = value
+    except Exception as e:
+        print("!! %s: %s" % (type(e).__name__, e))
+    return t
+
+
+for i, v in enumerate([float(2 ** 63), 2 ** 63, -(2 ** 63) - 1, 2 ** 70, float(-(2 ** 64)), np.float64(2 ** 63), float("inf"), 1.5, "a"]):
+    case("partial.frame-col-%d" % i, lambda v=v: frame_after((slice(None), 0), [99, v]))
+    case("partial.series-%d" % i, lambda v=v: series_after(slice(None), [99, 98, v]))
+case("partial.frame-tuple", lambda: frame_after((slice(None), 0), (99, float(2 ** 63))))
+case("partial.frame-ndarray", lambda: frame_after((slice(None), 0), np.array([99.0, 2.0 ** 63])))
+case("partial.frame-series", lambda: frame_after((slice(None), 0), pd.Series([99.0, 2.0 ** 63])))
+case("partial.frame-block", lambda: frame_after((slice(None), slice(None)), [[99, 98], [97, float(2 ** 63)]]))
+case("partial.frame-scalar-float", lambda: frame_after((slice(None), 0), float(2 ** 63)))
+case("partial.series-positions", lambda: series_after([0, 2], [99, 2 ** 63]))
+case("partial.series-mask", lambda: series_after(np.array([True, False, True]), [99, float(2 ** 63)]))
+case("partial.series-ndarray", lambda: series_after(slice(None), np.array([99.0, 98.0, 2.0 ** 63])))
+case("partial.series-ndarray-fits", lambda: series_after(slice(None), np.array([99.0, 98.0, 2.0 ** 62])))
+case("partial.float32-list", lambda: series_after(slice(None), [9.0, "x", 7.0], dtype="float32"))
+case("partial.bool-list", lambda: series_after(slice(None), [False, "x", True], (True, False, True)))
+case("partial.str-list", lambda: series_after(slice(None), ["c", 5, "d"], ("a", "b", "e")))
+case("partial.datetime-list", lambda: series_after(slice(None), [pd.Timestamp("2021-01-01"), 5], pd.to_datetime(["2020-01-01", "2020-01-02"])))
+for v in [float(-(2 ** 63)), float(2 ** 62), float(2 ** 53 + 2)]:
+    case("partial.scalar-fits-%r" % v, lambda v=v: assign(pd.Series([1, 2, 3]), 0, v, "iloc"))
+
+
+def _apply_after_refused_write():
+    # (the refused write changes nothing, so DataFrame.apply's check that its func left the frame alone passes)
+    d = pd.DataFrame([[1, 2], [3, 4]])
+
+    def f(row):
+        try:
+            d.iloc[:, 0] = [99, float(2 ** 63)]
+        except TypeError:
+            pass
+        return d.iloc[0, 0]
+    return d.apply(f, axis=1)
+
+
+case("partial.apply-refused-write-axis1", _apply_after_refused_write)
