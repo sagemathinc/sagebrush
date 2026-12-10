@@ -184,7 +184,12 @@ class Visitor {
     // reading the previous value; in a function, a later assignment makes
     // the name its own, as marimo has it)
     const deferred = (r: RefData) => this.strict || block !== this.blocks[0] || !!r.global;
-    const list = (this.refs.get(name) ?? []).filter((r) => !(r.parents.includes(block) && deferred(r)));
+    // (a read under a `global x` between `block` and it is the module's x,
+    // not `block`'s: in the reading block itself, or in a function around it;
+    // a class body's `global x` does not reach the functions inside it)
+    const throughGlobal = (r: RefData) =>
+      block !== this.blocks[0] && (r.block.globalNames.has(name) || r.parents.slice(r.parents.indexOf(block) + 1).some((b) => b.scope !== Scope.Class && b.globalNames.has(name)));
+    const list = (this.refs.get(name) ?? []).filter((r) => !(r.parents.includes(block) && deferred(r)) || throughGlobal(r));
     if (list.length) this.refs.set(name, list);
     else this.refs.delete(name);
   }

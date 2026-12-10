@@ -91,6 +91,23 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("def f():\n    return x\nx = 0"), ["x"]);
   assert.deepEqual(refs("def f():\n    def g():\n        return x\n    x = 0"), []);
   assert.deepEqual(refs("def g():\n    global h\n    h = 1"), []);
+  // (#5570: a read under `global x` is the module's x, though a function
+  // around it assigns x later; a function's `global x` reaches the scopes in
+  // it, a class body's not its methods, as CPython 3.14)
+  for (const strict of [false, true]) {
+    const r = (code: string) => sorted(analyzeCell(code, "c1", { strict }).refs);
+    const f = (g: string) => "def f():\n" + g.split("\n").map((l) => "    " + l).join("\n") + "\n    x = 1\n    return g";
+    assert.deepEqual(r(f("def g():\n    global x\n    return x")), ["x"]);
+    assert.deepEqual(r(f("def g():\n    global x\n    def h():\n        return x\n    return h()")), ["x"]);
+    assert.deepEqual(r(f("def g():\n    global x\n    return (lambda: x)(), [x for _ in 'a']")), ["x"]);
+    assert.deepEqual(r(f("def g():\n    global x\n    del x")), ["x"]);
+    assert.deepEqual(r(f("def g():\n    return x")), []);
+    assert.deepEqual(r(f("def g():\n    class C:\n        global x\n    return C.y")), ["x"]);
+    assert.deepEqual(r(f("class g:\n    global y\n    def m(self):\n        return x")), ["y"]);
+    const cells = ["def f():\n    def g():\n        global x\n        return x\n    x = 1\n    return g()\nprint(f())", "x = 7"];
+    const graph = new NotebookGraph(cells.map((code, i) => ({ id: `c${i}`, code })), { strict, analyze: (code, id) => analyzeCell(code, id, { strict }) });
+    assert.deepEqual([...graph.parents("c0")], ["c1"]);
+  }
   assert.deepEqual([...(analyzeCell("try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass").unbinds ?? [])], ["x"]);
 });
 
