@@ -337,10 +337,15 @@ class Figure:
     def _figure(self):
         """The documented Plotly.js data/layout contract; no plotting package is shipped in Python."""
         import math
+        def finite(v):
+            try:
+                return math.isfinite(v)
+            except TypeError:
+                return True  # (a category string, as plotly's JSON writes it)
         def coords(values):
             if hasattr(values, "tolist"):
                 values = values.tolist()
-            return [v if v is None or math.isfinite(v) else None for v in values]
+            return [v if v is None or finite(v) else None for v in values]
         data = []
         for t in self.data:
             encoded = []
@@ -395,13 +400,22 @@ class Figure:
                 if rgb is not None:
                     return rgb
             return None
+        def column(values):
+            # (a 0-d array is one point, as in the Plotly figure)
+            return [values.item()] if getattr(values, "ndim", None) == 0 else values
+        def finite(v, axis):
+            try:
+                return math.isfinite(v)
+            except TypeError:
+                raise NotImplementedError("Sagebrush's SVG drawing of a plotly figure takes numbers only: "
+                                          "scatter3d.%s has %r (a category axis needs the Plotly renderer)" % (axis, v))
         prims, every = [], []
         for i, t in enumerate(self.data):
             if t.visible is not None and t.visible is not True:
                 continue
             own = _qualitative.Plotly[i % len(_qualitative.Plotly)]
-            pts = [p if all(v is not None and math.isfinite(v) for v in p) else None
-                   for p in zip(t.x, t.y, t.z)]
+            pts = [p if all(v is not None and finite(v, axis) for v, axis in zip(p, "xyz")) else None
+                   for p in zip(*(column(values) for values in (t.x, t.y, t.z)))]
             flags = (t.mode or "lines").split("+")
             if "lines" in flags:
                 prims.append(Lines(pts, color=color(t.line.color, own),
@@ -556,7 +570,13 @@ def _json_column(values, dtype=None):
     import math
     import struct
     dtype = str(dtype if dtype is not None else getattr(values, "dtype", ""))
+    original = values
     values = values.tolist() if hasattr(values, "tolist") else list(values)
+    if getattr(original, "ndim", None) == 0:
+        # (a 0-d array: plotly's one-element typed array, or its value itself where plotly has no typed array)
+        column = _json_column([values], dtype)
+        # (NaN stays a one-point gap, as in a float array's column)
+        return column if isinstance(column, dict) or dtype in ("float32", "float64") else column[0]
     # JSON has no NaN or infinity literals. Missing values remain explicit gaps,
     # including a column that mixes None with a non-finite floating-point value.
     values = [None if isinstance(v, float) and not math.isfinite(v) else v for v in values]
