@@ -38,6 +38,12 @@ const INCOMPLETE: [string, number, string, number][] = [
   ["s = '''abc", 1, "s = '''abc", 4],
   ["print(1)\ndef f():", 2, "def f():", 8],
   ["@decorator", 1, "@decorator", 10],
+  // (a single-quoted string whose line ends in a backslash, at the string's start as a triple-quoted one; and a cell
+  //  typed with a line break after its last backslash, as CPython 3.14.10 compiles them with incomplete input allowed)
+  ["s = 'hello\\", 1, "s = 'hello\\", 4],
+  ["f('a\\", 1, "f('a\\", 2],
+  ["s = 'a\\\nb\\", 1, "s = 'a\\", 4],
+  ["x = 1 + \\\n", 1, "x = 1 + \\", 9],
 ];
 
 test("notebook: a cell whose input stops too soon raises _IncompleteInputError at its last line's end", async () => {
@@ -56,12 +62,18 @@ test("notebook: more incomplete shapes, and code wrong before or inside an unfin
   const run = await session();
   for (const code of ["@dec(\n  1\n)", "@dec\n# comment", "def f():\n    @dec", "s = f\'\'\'abc", "s = t\'\'\'abc", "def f(x: '😀'):", "def f():  # 😀",
     "try:\n    pass", "def f():\n    if x:", "x = [1,\n 2", "if x:\n    pass\nelif y:", "x = 1 \\", "lambda: (", "f(a,\n  b,", "try:",
-    "x = {1:", "x = [i for i in", "x = (1 +", "def f(x=", "x = f\"{1 +", "class A(B", "if (a and", "f(x)(", "d = {\"a\": [1,"]) {
+    "x = {1:", "x = [i for i in", "x = (1 +", "def f(x=", "x = f\"{1 +", "class A(B", "if (a and", "f(x)(", "d = {\"a\": [1,",
+    "s = \"hello\\", "s = b'a\\", "s = rb'a\\", "x = [1, 'a\\", "s = 'a'\nt = 'b\\", "if x:\n    s = 'a\\", "s = 'a\\\\\\", "s = 'hello\\\n",
+    "s = 'hello\\\r\n", "f('a\\\n"]) {
     assert.equal((await run(code)).ename, "_IncompleteInputError", JSON.stringify(code));
   }
   for (const [code, ename, evalue] of [["@", "SyntaxError", "invalid syntax"], ["@dec +", "SyntaxError", "invalid syntax"], ["x = (1 2", "SyntaxError", "'(' was never closed"],
     ["x = 1 +\ns = \'\'\'abc", "SyntaxError", "unterminated triple-quoted string literal (detected at line 2)"], ["print(\'\'\'a\nb\'\'\'\nfor i in x:", "SyntaxError", "'(' was never closed"],
-    ["x = 1 +", "SyntaxError", "invalid syntax"], ["f(1 2", "SyntaxError", "'(' was never closed"], ["x = f\"abc", "SyntaxError", "unterminated f-string literal (detected at line 1)"]] as const) {
+    ["x = 1 +", "SyntaxError", "invalid syntax"], ["f(1 2", "SyntaxError", "'(' was never closed"], ["x = f\"abc", "SyntaxError", "unterminated f-string literal (detected at line 1)"],
+    ["s = f'a\\", "SyntaxError", "unterminated f-string literal (detected at line 1)"], ["s = t'a\\", "SyntaxError", "unterminated t-string literal (detected at line 1)"],
+    ["s = 'a\\\\", "SyntaxError", "unterminated string literal (detected at line 1)"], ["s = 'a\\\nb", "SyntaxError", "unterminated string literal (detected at line 2)"],
+    ["s = 'hello\\\n\n", "SyntaxError", "unterminated string literal (detected at line 2)"], ["x = 1 +\ns = 'a\\", "SyntaxError", "unterminated string literal (detected at line 2)"],
+    ["x = 1 + \\\n\n", "SyntaxError", "invalid syntax"]] as const) {
     const r = await run(code);
     assert.deepEqual([r.ename, (r.evalue ?? "").replace(/ \(<cell>, line \d+\)$/, "")], [ename, evalue], JSON.stringify(code));
   }

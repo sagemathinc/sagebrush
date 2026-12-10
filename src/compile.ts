@@ -71,9 +71,9 @@ export function compile(source: string, filename: string, moduleName: string, ev
  * cell with incomplete input allowed): CPython's _IncompleteInputError, "incomplete input".  The cell is incomplete
  * when one of the shortest ways to go on makes it valid Python: the brackets left open closed, a triple-quoted string
  * ended, a block given its body (`pass`), a decorator given its `def`, a `try` its `finally`, a line continued after
- * its backslash.  Code wrong in itself (`x = 1 +`, `x = (1 2`, `@`) stays the cell's own error.  Reported on the
- * cell's last line (one line break dropped, as IPython reads a cell) one past its end in code points, an unterminated
- * string at its start.  Null for any other error. */
+ * its backslash, a single-quoted string after the backslash ending its line.  Code wrong in itself (`x = 1 +`,
+ * `x = (1 2`, `@`) stays the cell's own error.  Reported on the cell's last line (one line break dropped, as IPython
+ * reads a cell) one past its end in code points, an unterminated string at its start.  Null for any other error. */
 export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptions = {}): PySyntaxError | null {
   const norm = src.replace(/\r\n?/g, "\n");
   const body = norm.replace(/\n$/, "");
@@ -100,6 +100,17 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
     const ls = body.split("\n"), at = e.lineno - 1, col = [...(ls[at] ?? "")].slice(0, Math.max(0, (e.offset ?? 1) - 1)).join("");
     if (at >= 0 && at < ls.length) tries.push([...ls.slice(0, at), col + "0"].join("\n") + openBrackets([...ls.slice(0, at), col].join("\n")));
   }
+  // (a line ended by a backslash goes on at the next one: the cell's own last line break dropped too, as IPython
+  //  reads `x = 1 + \` typed with a line break after it)
+  const cont = /\\$/.test(body.replace(/\n$/, "")) ? body.replace(/\n$/, "") : null;
+  // (so does a single-quoted string, `s = 'abc\`, as CPython's tokenizer reads it; an f- or t-string so left stays
+  //  CPython's SyntaxError)
+  const single = /^unterminated string literal/.test(e.msg) && cont !== null;
+  if (single) {
+    const at = body.split("\n")[e.lineno - 1] ?? "";
+    const q = /^[A-Za-z]*(['"])/.exec([...at].slice(Math.max(0, (e.offset ?? 1) - 1)).join(""));
+    if (q) { const b = cont + "\n" + q[1]; tries.push(b + openBrackets(b)); }
+  }
   if (closers) {
     // (a bracket left open may also be missing its last value, a header after it its body: `x = (1 +`, `def f(x=`,
     //  `class A(B`; a value is never supplied with nothing open, so `x = 1 +` stays the cell's own error)
@@ -112,7 +123,7 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   // (an f-string's replacement field left open: `x = f"{1 +`)
   const fq = /[fFtT][rR]?(["'])[^"'\n]*\{[^}"'\n]*$/.exec(lastText);
   if (fq) for (const more of ["", " 0"]) { const b = body + more + "}" + fq[1]; tries.push(b + openBrackets(b)); }
-  if (/\\$/.test(body)) for (const more of ["0", "+0", ".real"]) tries.push(body + "\n" + more);
+  if (cont !== null) for (const more of ["0", "+0", ".real"]) tries.push(cont + "\n" + more);
   if (!closers && !triple) {
     const ind = indent(lastText);
     tries.push(body + "\n" + ind + "    pass", body + "\n" + ind + "def _f(): pass");
@@ -135,7 +146,7 @@ export function incompleteCell(e: PySyntaxError, src: string, opts: CompileOptio
   }
   if (!tries.some(parses)) return null;
   const cp = (s: string) => [...s].length;
-  if (triple && e.lineno >= 1) {
+  if ((triple || single) && e.lineno >= 1) {
     const line = norm.split("\n")[e.lineno - 1] ?? "";
     return new PySyntaxError("incomplete input", e.filename, e.lineno, line + "\n", e.offset ?? 1, e.lineno, -1, "_IncompleteInputError");
   }
