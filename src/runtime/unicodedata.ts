@@ -108,10 +108,10 @@ function compose(chars: number[], combining: (cp: number) => number, pairs: Read
 // second of a composition pair (nor a Hangul V or T jamo). No mark is
 // reordered across it, and nothing before it composes with what follows. So
 // the text is normalized segment by segment, each from one boundary to the
-// next. A segment that is one inert code point (a boundary its form leaves
-// alone) is skipped, and segments that come out unchanged are copied, as
-// CPython's quick check does: an unchanged string is returned itself, and
-// the work space is one segment's.
+// next. A segment the quick check keeps (UAX #15, section 9: no code point the
+// form changes or may compose, marks in canonical order) is skipped without
+// work space, and segments that come out unchanged are copied: an unchanged
+// string is returned itself, and the work space is one segment's.
 type Tables = ReturnType<typeof normalizationTables>;
 // (whether a code point with a decomposition recomposes to itself, per form: only code points the tables
 // map are kept, so each cache stays within the tables' size whatever text is normalized)
@@ -154,6 +154,18 @@ function normalizePoints(chars: number[], t: Tables, composed: boolean): number[
 }
 
 export function normalize(source: string, compatibility: boolean, composed: boolean): string {
+  return normalized(source, compatibility, composed, false)!;
+}
+
+// (whether the source is already in the form: false at the first segment that
+// changes, without building the result)
+export function isNormalized(source: string, compatibility: boolean, composed: boolean): boolean {
+  return normalized(source, compatibility, composed, true) === source;
+}
+
+const YES = 0, MAYBE = 1, NO = 2;
+
+function normalized(source: string, compatibility: boolean, composed: boolean, check: boolean): string | null {
   if (!/[^\x00-\x7f]/.test(source)) return source;
   const t = tables ??= normalizationTables();
   const decomposition = (cp: number) => (compatibility ? t.compatibility.get(cp) : undefined) ?? t.canonical.get(cp);
@@ -170,21 +182,48 @@ export function normalize(source: string, compatibility: boolean, composed: bool
     const first = decomposition(cp)?.[0] ?? cp;
     return (t.classes.get(first) ?? 0) === 0 && !second(first);
   };
-  const inert = (cp: number): boolean => {
-    if (cp < 0x80) return true;
-    if ((t.classes.get(cp) ?? 0) !== 0 || second(cp)) return false;
+  // (a code point's quick check, UAX #15's NF*_QC: YES when the form keeps it
+  // as it is, MAYBE when it may compose with what precedes it, NO when the
+  // form changes it)
+  const quick = (cp: number): number => {
+    if (cp < 0x80) return YES;
+    if (second(cp)) return MAYBE;
     // (a syllable recomposes to itself; decomposing forms take it apart)
-    if (hangul(cp)) return composed;
+    if (hangul(cp)) return composed ? YES : NO;
     const mapping = decomposition(cp);
-    if (mapping === undefined) return true;
-    if (!composed) return false;
+    if (mapping === undefined) return YES;
+    if (!composed) return NO;
     let v = recomposes.get(cp);
     if (v === undefined) {
       const back = normalizePoints(mapping.slice(), t, true);
       v = back.length === 1 && back[0] === cp;
       recomposes.set(cp, v);
     }
-    return v;
+    if (!v) return NO;
+    // (one that recomposes to itself may still compose with what precedes it
+    // when its decomposition starts with a second of a pair or a mark:
+    // U+113C5 after U+1138B is U+1138E U+113C2)
+    return second(mapping[0]) || (t.classes.get(mapping[0]) ?? 0) !== (t.classes.get(cp) ?? 0) ? MAYBE : YES;
+  };
+  // (a segment's quick check, UAX #15's: YES when every code point is YES and
+  // the marks are in canonical order, so the segment is unchanged and needs no
+  // work space, NO at a NO code point or marks out of order; a MAYBE code point
+  // with no class-0 code point before it in the segment has nothing to compose
+  // with, as at the start of a text of marks)
+  const segment = (from: number, to: number): number => {
+    let result = YES, last = 0, starter = false;
+    for (let k = from; k < to;) {
+      const cp = source.codePointAt(k)!;
+      k += cp > 0xffff ? 2 : 1;
+      const ccc = cp < 0x80 ? 0 : t.classes.get(cp) ?? 0;
+      if (ccc !== 0 && last > ccc) return NO;
+      last = ccc;
+      const q = quick(cp);
+      if (q === NO) return NO;
+      if (q === MAYBE && starter) result = MAYBE;
+      if (ccc === 0) starter = true;
+    }
+    return result;
   };
   // (pieces of the result: copied runs of the source and normalized segments,
   // joined 4096 at a time into flat strings, so a text of many short
@@ -228,11 +267,13 @@ export function normalize(source: string, compatibility: boolean, composed: bool
       j += next > 0xffff ? 2 : 1;
       if ((seen++ & 65535) === 0) pollInterrupt();
     }
-    // (one inert code point: nothing to do)
-    if (j === i + w && inert(cp)) {
+    // (a segment the quick check keeps: nothing to do)
+    const q = segment(i, j);
+    if (q === YES) {
       i = j;
       continue;
     }
+    if (check && q === NO) return null;
     const chars: number[] = [];
     let n = 0, admitAt = 65536;
     for (let k = i; k < j;) {
@@ -249,6 +290,7 @@ export function normalize(source: string, compatibility: boolean, composed: bool
     let text = "";
     for (let k = 0; k < chars.length; k += 1024) text += String.fromCodePoint(...chars.slice(k, k + 1024));
     if (text !== source.slice(i, j)) {
+      if (check) return null;
       if (!admitted) admitRest(i);
       if (copyFrom < i) add(source.slice(copyFrom, i));
       units += i - copyFrom + text.length;
