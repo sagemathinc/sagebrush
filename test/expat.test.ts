@@ -38,9 +38,13 @@ test("expat_corpus.json: recorded on CPython 3.14.10's expat 2.9.0 by the commit
   for (const g of ["well-formed", "line-ends", "malformed", "encoded", "protocol", "handlers", "namespaces", "amplification", "amplification-defaults", "long"]) assert.ok(groups.has(g), g);
 });
 
-test("CPython's own pyexpat replays the recording, every case", () => {
-  const v = py(["-c", "import sys, pyexpat; print(sys.version.split()[0], pyexpat.EXPAT_VERSION)"]).trim();
-  assert.equal(v.split(" ")[1], corpus.provenance.expat, `python3 ${v}: the oracle is CPython 3.14.10 (expat 2.9.0)`);
+// (the recording's provenance: the machine's CPython, when it is the oracle (3.14.10 with its bundled expat 2.9.0),
+// replays it. Another python3 (another version, or 3.14.10 linked against a system libexpat, 2.11.0 on some images) isn't
+// the oracle: skipped, never failed, as test/etree.test.ts does. The CLI is checked against the recording itself below)
+test("CPython's own pyexpat replays the recording, every case", (t) => {
+  const v = py(["-I", "-c", "import sys, pyexpat; print(sys.version.split()[0], pyexpat.EXPAT_VERSION)"]).trim();
+  const [ver, expat] = v.split(" ");
+  if (ver !== "3.14.10" || expat !== corpus.provenance.expat) return t.skip(`python3 is ${v}, not the recording's oracle (3.14.10, ${corpus.provenance.expat})`);
   const r = JSON.parse(py([T("expat_run.py")]));
   assert.deepEqual(r.mismatches, []);
   assert.deepEqual([r.cases, r.mismatch_count, r.tables_equal], [corpus.cases.length, 0, true]);
@@ -63,10 +67,12 @@ test("the CLI's pyexpat gives every case CPython's events, errors and positions,
   }
 });
 
+// (against the recording, test/expat_api_cases.out, what CPython 3.14.10 with expat 2.9.0 prints: never the machine's own
+// python3, whose expat may be another one (2.11.0 on the pretest image); its provenance is checked just below)
 test("expat_api_cases.py: the module, ParserCreate, the parser's attributes and methods, as CPython 3.14.10 prints them", () => {
-  const want = py([T("expat_api_cases.py")]).split("\n");
+  const want = readFileSync(T("expat_api_cases.out"), "utf8").split("\n");
   const got = cli([T("expat_api_cases.py")]).split("\n");
-  assert.ok(want.length > 50, "the cases ran under CPython");
+  assert.ok(want.length > 50, "the recording holds the cases' lines");
   for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `expat_api_cases.py line ${i + 1}`);
 });
 
@@ -261,6 +267,13 @@ for (const mode of ["parse", "expansion"]) {
     assert.deepEqual([r.events_after, r.owned, r.buffers, r.held, r.again], [0, 0, 0, [0, 0, 0, 0], 36]);
   });
 }
+
+// (the recording's provenance: the machine's CPython, when it is the oracle, prints the committed .out)
+test("expat_api_cases.out is what CPython 3.14.10 with expat 2.9.0 prints", (t) => {
+  const v = py(["-I", "-c", "import sys, pyexpat; print(sys.version.split()[0], pyexpat.EXPAT_VERSION)"]).trim();
+  if (v !== "3.14.10 expat_2.9.0") return t.skip(`python3 is ${v}, not the recording's oracle (3.14.10 expat_2.9.0)`);
+  assert.equal(py(["-I", T("expat_api_cases.py")]), readFileSync(T("expat_api_cases.out"), "utf8"));
+});
 
 test("lib/pyexpat.py imports re, types and sys (for sys.modules alone), and names nothing that reaches a file or runs code", () => {
   const census = JSON.parse(py(["-c", [

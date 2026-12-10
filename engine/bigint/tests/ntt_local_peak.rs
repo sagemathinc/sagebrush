@@ -283,6 +283,8 @@ fn another_thread_allocating_does_not_reach_a_measurement() {
 #[cfg(not(feature = "num-backend"))]
 #[test]
 fn gcd_and_xgcd_peaks_within_their_bounds() {
+    // (gcd and xgcd poll Stop: never while peak_within_64n_plus_8m has one armed)
+    let _hooks = INTERRUPT_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
     use dashu_base::BitTest;
     use dashu_int::UBig;
     use sagebrush_bigint::hgcd::{gcd, gcd_peak_bytes, xgcd, xgcd_peak_bytes};
@@ -358,4 +360,142 @@ fn gcd_and_xgcd_peaks_within_their_bounds() {
     // (the fixed part steps at 2^16 bits)
     assert_eq!(gcd_peak_bytes((1 << 16) - 1, 1), Some(1024 * 8 * 96 + (64 << 10)));
     assert_eq!(gcd_peak_bytes(1 << 16, 1), Some(1024 * 8 * 96 + (1 << 20)));
+}
+
+/// `gcd_call_peak_bytes` bounds the live bytes of the checked extended gcd,
+/// the checked inverse and the gcd through the facade (what an engine op
+/// calls), the results included, with the transform tables built inside
+/// each call: random, Fibonacci and unequal operands from 2^10 to 2^22 bits,
+/// signed operands, sizes just past a transform length, and the smaller
+/// operand a bit short of each threshold.  (dashu's facade: num-backend's
+/// calls are num-bigint's.)
+#[cfg(not(feature = "num-backend"))]
+#[test]
+fn facade_gcd_calls_within_their_bound() {
+    // (gcd and xgcd poll Stop: never while peak_within_64n_plus_8m has one armed)
+    let _hooks = INTERRUPT_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
+    use num_integer::Integer;
+    use sagebrush_bigint::{extended_gcd_metered, gcd_call_peak_bytes, modinv_metered, BigInt, Sign};
+    let mut s = 0x6763_6463_616c_6cu64;
+    let mut rand = |bits: usize| {
+        let n = bits.div_ceil(8);
+        let mut v: Vec<u8> = (0..n)
+            .map(|_| {
+                s ^= s << 13;
+                s ^= s >> 7;
+                s ^= s << 17;
+                s as u8
+            })
+            .collect();
+        let top = (bits - 1) % 8;
+        let last = v.len() - 1;
+        v[last] &= ((1u16 << (top + 1)) - 1) as u8;
+        v[last] |= 1 << top;
+        BigInt::from_bytes_le(Sign::Plus, &v)
+    };
+    // consecutive Fibonacci numbers (F(n+1), F(n)) of about `bits` bits, by doubling
+    let fib = |bits: usize| {
+        let n = (bits as f64 / 0.694_241_913_6) as u64;
+        let (mut f, mut g) = (BigInt::from(0u32), BigInt::from(1u32));
+        for i in (0..64 - n.leading_zeros()).rev() {
+            let two_g = &g + &g;
+            let (f2, g2) = (&f * &(&two_g - &f), &(&f * &f) + &(&g * &g));
+            (f, g) = if n >> i & 1 == 1 { (g2.clone(), &f2 + &g2) } else { (f2, g2) };
+        }
+        (g, f)
+    };
+    let mut cases: Vec<(String, BigInt, BigInt)> = Vec::new();
+    for e in [10usize, 14, 16, 18, 20, 22] {
+        cases.push((format!("random 2^{e}"), rand(1 << e), rand(1 << e)));
+    }
+    for e in [17usize, 18, 20] {
+        let (f1, f0) = fib(1 << e);
+        cases.push((format!("Fibonacci 2^{e}"), f1, f0));
+    }
+    for e in [18usize, 19, 20] {
+        cases.push((format!("2^{e} and a bit fewer"), rand(1 << e), rand((1 << e) - 1)));
+    }
+    cases.push(("unequal 2^22 and 2^19".into(), rand(1 << 22), rand(1 << 19)));
+    cases.push(("unequal 2^19 and 2^22".into(), rand(1 << 19), rand(1 << 22)));
+    let neg = |x: BigInt| &BigInt::from(0u32) - &x;
+    cases.push(("signed 2^20, a negative".into(), neg(rand(1 << 20)), rand(1 << 20)));
+    cases.push(("signed 45 2^16, a negative".into(), neg(rand(45 << 16)), rand(45 << 16)));
+    cases.push(("43 2^16".into(), rand(43 << 16), rand(43 << 16)));
+    let mut worst = 0f64;
+    for (what, a, b) in &cases {
+        for op in ["gcd", "xgcd", "modinv"] {
+            sagebrush_bigint::clear_transform_caches();
+            let base = live();
+            set_peak(base);
+            match op {
+                "gcd" => drop(std::hint::black_box(a.gcd(b))),
+                "xgcd" => drop(std::hint::black_box(extended_gcd_metered(a, b))),
+                _ => drop(std::hint::black_box(modinv_metered(a, b))),
+            }
+            let used = (peak() - base) as u64;
+            let (ba, bb) = (a.bits(), b.bits());
+            let bound = gcd_call_peak_bytes(ba, bb).unwrap();
+            let per = used as f64 / (8 * ba.max(bb).div_ceil(64)) as f64;
+            worst = worst.max(per);
+            println!("{op} {what}: {used} bytes = {per:.2} x the larger operand's bytes; bound {bound}");
+            assert!(used <= bound, "{op} {what}: {used} bytes > bound {bound}");
+        }
+    }
+    println!("worst {worst:.2} x");
+    assert_eq!(gcd_call_peak_bytes(u64::MAX, 1), None);
+}
+
+/// (Measurement only, run with --ignored: peaks of the direct half-gcd
+/// functions and the signed facade calls across sizes between powers of
+/// two, as multiples of the larger operand's bytes.)
+#[cfg(not(feature = "num-backend"))]
+#[test]
+#[ignore]
+fn gcd_peaks_sweep() {
+    // (gcd and xgcd poll Stop: never while peak_within_64n_plus_8m has one armed)
+    let _hooks = INTERRUPT_HOOKS.lock().unwrap_or_else(|e| e.into_inner());
+    use num_integer::Integer;
+    use sagebrush_bigint::{extended_gcd_metered, modinv_metered, BigInt, Sign};
+    use dashu_int::UBig;
+    // xorshift64 (13, 7, 17), the low byte after each step, little-endian, the top bit set
+    let gen = |bits: usize, seed: u64| -> Vec<u8> {
+        let mut s = seed;
+        let mut v: Vec<u8> = (0..bits.div_ceil(8))
+            .map(|_| {
+                s ^= s << 13;
+                s ^= s >> 7;
+                s ^= s << 17;
+                s as u8
+            })
+            .collect();
+        let (top, last) = ((bits - 1) % 8, v.len() - 1);
+        v[last] &= ((1u16 << (top + 1)) - 1) as u8;
+        v[last] |= 1 << top;
+        v
+    };
+    let mut sizes: Vec<usize> = (4..=64).map(|k| k << 16).collect();
+    sizes.extend((5..=16).filter(|k| k % 4 != 0).map(|k| k << 20));
+    sizes.extend([2_949_120, 11_534_336]);
+    for bits in sizes {
+        let (va, vb) = (gen(bits, 0x1234_5678_9abc_def0), gen(bits, 0xfedc_ba98_7654_3210));
+        let (ua, ub) = (UBig::from_le_bytes(&va), UBig::from_le_bytes(&vb));
+        let (fa, fb) = (BigInt::from_bytes_le(Sign::Minus, &va), BigInt::from_bytes_le(Sign::Plus, &vb));
+        let bytes = 8 * bits.div_ceil(64);
+        let mut line = format!("{bits:>9} bits:");
+        for op in ["gcd", "xgcd", "Fgcd", "Fxgcd", "Fmodinv"] {
+            sagebrush_bigint::clear_transform_caches();
+            let base = live();
+            set_peak(base);
+            match op {
+                "gcd" => drop(std::hint::black_box(sagebrush_bigint::hgcd::gcd(&ua, &ub))),
+                "xgcd" => drop(std::hint::black_box(sagebrush_bigint::hgcd::xgcd(&ua, &ub))),
+                "Fgcd" => drop(std::hint::black_box(fa.gcd(&fb))),
+                "Fxgcd" => drop(std::hint::black_box(extended_gcd_metered(&fa, &fb))),
+                _ => drop(std::hint::black_box(modinv_metered(&fa, &fb))),
+            }
+            let used = (peak() - base) as u64;
+            line += &format!(" {op} {:.1}", used as f64 / bytes as f64);
+        }
+        println!("{line}");
+    }
 }

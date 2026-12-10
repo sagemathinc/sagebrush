@@ -248,5 +248,15 @@
   "class": "none",
   "owner": "partitions (HRR)",
   "reason": "the HRR route's range in n (100 to 5e10; its balls keep a radius within 2^20 bits of the midpoint): the Sage layer decides from n alone and sends other n to the Euler-product route; the engine's check only types a request outside it"
+ },
+ "engine/web/src/lib.rs :: zz_gcd_op :: let digits = |t: &str| u64::try_from(t.trim_start_matches('-').len()).unwrap_or(u64::MAX); #0": {
+  "class": "none",
+  "owner": "integer gcd ops",
+  "reason": "a length as u64, exact on every target (usize has at most 64 bits); refuses nothing"
+ },
+ "engine/web/src/lib.rs :: zz_gcd_op :: let need = zz_gcd_reservation(digits(ta), digits(tb)).ok_or_else(|| format!(\"{}: operands too large to bound\", f))?; #0": {
+  "class": "none",
+  "owner": "integer gcd ops",
+  "reason": "the call's memory bound (zz_gcd_reservation) overflowing u64: operands of about 2^58 bits, which no request can carry (its text is bounded far below); every reachable size is admitted or refused by the memory ledger, the typed memory reply"
  }
 }
