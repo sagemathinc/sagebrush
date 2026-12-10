@@ -97,6 +97,21 @@ def lu_gate():
         check('LU solution '+str(number),b,1e-12,1e-12)
         if number == 1000:
             print('subnormal LU',[float(v).hex() for v in b])
+    # Issue #5015: a pivot below DBL_MIN leaves the column under it unscaled
+    # (DBL_MIN itself scales). Compared bit for bit, factors only.
+    tiny,nan,inf = 2.2250738585072014e-308,float('nan'),float('inf')
+    for a in ([-1e-310,1e-311,0.,1.],[tiny,5e-309,0.,1.],[math.nextafter(tiny,0.),1e-311,0.,1.],
+              [5e-324,5e-324,0.,1.],[-5e-324,-5e-324,0.,1.],[1e-310,-0.,0.,1.],[-1e-310,0.,0.,1.],
+              [1e-310,nan,0.,1.],[1e-310,1e-312,inf,1.],[nan,1.,0.,1.],
+              [1e-310,1e-311,-1e-312,0.,1.,0.,0.,0.,1.],[1.,2.,0.,1e-310,3e-310,1e-311,0.,1.,1.],
+              [1e-310,1e-311,2e-311,3e-311,1.,2.,3.,4.,0.,1.,0.,0.,0.,0.,1.,0.]):
+        n = math.isqrt(len(a))
+        if target:
+            piv,info = _getrf(a,n)
+        else:
+            lu,piv,info = dgetrf(np.array(a).reshape(n,n,order='F'))
+            a = lu.ravel(order='F').tolist()
+        print('subnormal pivot LU',[int(v) for v in piv],int(info),[float(v).hex() for v in a])
 
 
 def wrapper_checks():

@@ -61,18 +61,14 @@ def _getrf(a, n, offset=0):
                 for k in range(n):
                     a[offset + j + k*n], a[offset + jp + k*n] = a[offset + jp + k*n], a[offset + j + k*n]
             pivot = a[offset + j + j*n]
-            # A reciprocal overflows for a subnormal pivot. Direct division
-            # preserves finite multipliers. The Haswell black-box control
-            # leaves an exactly zero multiplier's sign unchanged in this
-            # branch (frozen implementation requirement 2).
+            # A subnormal pivot (|pivot| < DBL_MIN) leaves the column below it
+            # unscaled, as the pinned OpenBLAS dgetrf does by black-box
+            # experiment (Haswell and SkylakeX): its reciprocal would overflow
+            # (frozen implementation requirement 2; issue #5015).
             if abs(pivot) >= _SAFE_MIN:
                 r = 1.0 / pivot
                 for i in range(j + 1, n):
                     a[offset + i + j*n] = a[offset + i + j*n] * r
-            else:
-                for i in range(j + 1, n):
-                    if a[offset + i + j*n] != 0.0:
-                        a[offset + i + j*n] = a[offset + i + j*n] / pivot
         elif info == 0:
             info = j + 1
     return piv, info
