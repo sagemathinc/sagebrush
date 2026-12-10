@@ -265,3 +265,126 @@ for ch in [p.getchannel(0), p.getchannel("P"), p.split()[0]]:
 dd = Image.open("data/p_dup.png")
 print("p_dup eq", dd == Image.open("data/p_dup.png"), dd.copy() == dd.copy(), dd == dd.copy(),
       dd.getchannel(0).mode, dd.getchannel(0).info, type(dd._repr_png_()).__name__)
+
+# a P image's indices are the file's, also when its palette repeats a color (#4503): equality of a flipped
+# image, of thumbnails made two ways, getpixel, asarray, save and changed transparency
+import io
+import struct
+import zlib
+
+from _imgs import chunk, png
+dup = png(2, 1, 8, 3, b"\0\0\1", plte=b"\x0a\x14\x1e" * 2)
+dd = Image.open(io.BytesIO(dup))
+print("p_dup flipped", dd.copy() == dd.transpose(Image.Transpose.FLIP_LEFT_RIGHT),
+      dd == dd.transpose(Image.Transpose.FLIP_LEFT_RIGHT).transpose(Image.Transpose.FLIP_LEFT_RIGHT))
+d = Image.open("data/p_dup.png")
+print("p_dup getpixel", d.getpixel((0, 0)), d.getpixel((1, 0)), digest(np.asarray(d)))
+f = io.BytesIO()
+d.save(f, "PNG")
+run("p_dup saved", lambda: Image.open(io.BytesIO(f.getvalue())))
+dup4 = png(4, 1, 8, 3, b"\0\0\1\0\1", plte=b"\x0a\x14\x1e" * 2)
+t1, t2 = Image.open(io.BytesIO(dup4)), Image.open(io.BytesIO(dup4))
+t1.thumbnail((1, 1), Image.Resampling.NEAREST)
+t2.thumbnail((2, 1), Image.Resampling.NEAREST)
+t2.thumbnail((1, 1), Image.Resampling.NEAREST)
+print("p_dup thumbnail eq", t1 == t2)
+dt = Image.open(io.BytesIO(png(2, 1, 8, 3, b"\0\0\1", plte=b"\1\2\3\1\2\3", extra=chunk(b"tRNS", b"\x09\x09"))))
+dt.info["transparency"] = 0
+run("p_dup transparency 0", lambda: dt.convert("RGBA"))
+
+
+# palette files with 1-, 2-, 4- and 8-bit indices, every filter type and interlacing, written here (the
+# PNG specification's filters and Adam7 passes); an 8-bit file's indices past its palette's end
+def _paeth(a, b, c):
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    return a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+
+
+def _filtered(rows, first):
+    out, prior = b"", [0] * len(rows[0])
+    for y, row in enumerate(rows):
+        f = (first + y) % 5
+        line = []
+        for i, x in enumerate(row):
+            a, b, c = (row[i - 1] if i else 0), prior[i], (prior[i - 1] if i else 0)
+            line.append((x - [0, a, b, (a + b) // 2, _paeth(a, b, c)][f]) & 255)
+        out += bytes([f] + line)
+        prior = row
+    return out
+
+
+def _packed(idx, depth):
+    rows = []
+    for r in idx:
+        bits = "".join(format(v, "0%db" % depth) for v in r)
+        bits += "0" * (-len(bits) % 8)
+        rows.append([int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)])
+    return rows
+
+
+def _pfile(w, h, depth, idx, plte, interlace):
+    passes = ([(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2)]
+              if interlace else [(0, 0, 1, 1)])
+    raw = b""
+    for k, (x0, y0, dx, dy) in enumerate(passes):
+        sub = [r[x0::dx] for r in idx[y0::dy]]
+        if sub and sub[0]:
+            raw += _filtered(_packed(sub, depth), k)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, depth, 3, 0, 0, interlace))
+            + chunk(b"PLTE", plte) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+for depth in [1, 2, 4, 8]:
+    for w, h in [(1, 1), (7, 5), (9, 10)]:
+        for interlace in [0, 1]:
+            top = 1 << depth
+            idx = [[(x * 7 + y * 13 + x * y) % top for x in range(w)] for y in range(h)]
+            # (every color twice; an 8-bit file's palette ends at 5 entries)
+            plte = b"".join(bytes([40 * (i % 3), 10, 200]) for i in range(min(top, 6) - (depth == 8)))
+            im = Image.open(io.BytesIO(_pfile(w, h, depth, idx, plte, interlace)))
+            print("p%d %dx%d interlace=%d" % (depth, w, h, interlace), im.mode, im.size,
+                  digest(np.asarray(im)), digest(np.asarray(im.convert("RGBA"))),
+                  im.copy() == im.transpose(Image.Transpose.FLIP_LEFT_RIGHT))
+
+# review of #4503's fix: the header's interlace field, not a text chunk's; only the scanlines' bytes inflated
+# (surplus data and a bad checksum after them); a palette's alpha kept between conversions; saved indices in
+# the bits the palette needs
+for il, txt in [(0, b"interlace\0yes"), (1, b"interlace\0")]:
+    idx = [[0, 1, 2]]
+    f = _pfile(3, 1, 8, idx, b"\x0a\x14\x1e" * 3, il)
+    f = f[:-12] + chunk(b"tEXt", txt) + f[-12:]
+    print("interlace %d tEXt" % il, list(Image.open(io.BytesIO(f)).tobytes()))
+co = zlib.compressobj()
+z = co.compress(b"\0\1" + b"\0" * 32768) + co.flush()
+z = z[:-4] + bytes(b ^ 255 for b in z[-4:])
+surplus = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 3, 0, 0, 0))
+           + chunk(b"PLTE", b"\1\2\3\4\5\6") + chunk(b"IDAT", z) + chunk(b"IEND", b""))
+print("surplus after scanlines", case("surplus", lambda: list(Image.open(io.BytesIO(surplus)).tobytes())))
+for pal in [b"\1\2\3" * 2, b"\1\2\3\4\5\6"]:
+    pa = Image.open(io.BytesIO(png(2, 1, 8, 3, b"\0\0\1", plte=pal)))
+    out = []
+    for t in [bytes([9, 18]), bytes([51]), None, 1, None]:
+        if t is None:
+            pa.info.pop("transparency", None)
+        else:
+            pa.info["transparency"] = t
+        out.append(np.asarray(pa.convert("RGBA"))[0, :, 3].tolist())
+    out.append(np.asarray(pa.copy().convert("LA"))[0, :, 1].tolist())
+    out.append(np.asarray(pa.transpose(Image.Transpose.FLIP_LEFT_RIGHT).convert("RGBA"))[0, :, 3].tolist())
+    pb = Image.open(io.BytesIO(png(2, 1, 8, 3, b"\0\0\1", plte=pal)))
+    pc = pb.copy()
+    pb.info["transparency"] = bytes([5, 6])
+    pb.convert("RGB")
+    pb.info.pop("transparency")
+    pc.info["transparency"] = bytes([5, 6])
+    pc.convert("RGBA")
+    out.append(np.asarray(pb.convert("RGBA"))[0, :, 3].tolist())
+    out.append(np.asarray(Image.open(io.BytesIO(png(2, 1, 8, 3, b"\0\0\1", plte=pal))).convert("RGBA"))[0, :, 3].tolist())
+    print("palette alpha", pal, out)
+for n in [1, 2, 3, 4, 5, 16, 17, 256]:
+    src = Image.open(io.BytesIO(png(5, 1, 8, 3, b"\0\0\3\x0f\xfe\xff", plte=bytes(i % 256 for i in range(3 * n)))))
+    f = io.BytesIO()
+    src.save(f, "PNG")
+    back = Image.open(io.BytesIO(f.getvalue()))
+    print("save %d colors" % n, f.getvalue()[24], list(back.tobytes()), back == src, back.convert("RGBA").getpixel((4, 0)))

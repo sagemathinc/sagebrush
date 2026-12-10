@@ -44,10 +44,6 @@ tobytes encoder: NotImplementedError: PIL.Image.Image.tobytes with encoder argum
 frombytes rawmode: NotImplementedError: PIL.Image.frombytes with a decoder or raw mode is not in Sagebrush yet (only the default raw form)
 P palette: NotImplementedError: PIL.Image.Image.palette (a P image's ImagePalette) is not in Sagebrush yet; im.convert('RGB') gives its colors
 P putpixel rgb: NotImplementedError: PIL.Image.Image.putpixel with an RGB value for a P image is not in Sagebrush yet (give the palette index)
-P dup getpixel: NotImplementedError: PIL.Image.Image.getpixel for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
-P dup asarray: NotImplementedError: PIL.Image.Image.__array__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
-P dup save: NotImplementedError: PIL.Image.Image.save for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
-P dup convert [[[10, 20, 30], [10, 20, 30], [200, 100, 50]], [[200, 100, 50], [10, 20, 30], [10, 20, 30]]]
 PIL.ImageDraw: NotImplementedError: PIL.ImageDraw is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
 PIL.ImageOps: NotImplementedError: PIL.ImageOps is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
 PIL.ImageFilter: NotImplementedError: PIL.ImageFilter is not in Sagebrush yet (Sagebrush's PIL has PIL.Image and PIL.ImageColor)
@@ -67,12 +63,9 @@ im.nosuch: !! AttributeError: 'Image' object has no attribute 'nosuch'
 display b'\x89PNG\r\n\x1a\n' b'\x89PNG\r\n\x1a\n'
 open 16385 x 1: NotImplementedError: PIL.Image.open for a PNG image of 16385 x 1 pixels is not in Sagebrush yet: Sagebrush's PNG decoder reads at most 16384 pixels on a side and 16777216 in all
 open 1 x 16385: NotImplementedError: PIL.Image.open for a PNG image of 1 x 16385 pixels is not in Sagebrush yet: Sagebrush's PNG decoder reads at most 16384 pixels on a side and 16777216 in all
-P dup transparency 0: NotImplementedError: PIL.Image.Image.convert of this P image with its transparency changed is not in Sagebrush yet: its palette repeats a color the image uses, and the repeats now differ in transparency, so Sagebrush can't tell which index a pixel has
-P dup eq transposed: NotImplementedError: PIL.Image.Image.__eq__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
 open PPM: NotImplementedError: PIL.Image.open for PPM files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 open PGM text: NotImplementedError: PIL.Image.open for PPM files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 open SGI: NotImplementedError: PIL.Image.open for SGI files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 open PCX: NotImplementedError: PIL.Image.open for PCX files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 open TGA: NotImplementedError: PIL.Image.open for TGA files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 open WEBP: NotImplementedError: PIL.Image.open for WEBP files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
-p_dup thumbnail eq: NotImplementedError: PIL.Image.Image.__eq__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
