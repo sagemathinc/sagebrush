@@ -441,6 +441,136 @@ try {
     await ev(`${tpl}?.remove()`);
   }
 
+  // (#6019) a Remove or Save outline whose write fails changes nothing: the outline written before stays in the
+  // notebook and in its store, and Remove outline stays there to try again; nothing saved stays nothing (no Remove
+  // outline). Through the notebook's own save queue, with a store that writes, fails or holds its writes
+  {
+    const tpl = `document.querySelector("dialog.gs-tpl")`;
+    const removeShown = `(() => { const b = [...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Remove outline"); return !b.hidden && !b.disabled; })()`;
+    const settledR = `${tpl}.querySelectorAll("tr").length === 4 && !/Measuring|Saving…/.test(${tpl}.innerText)`;
+    const inStore = () => ev(`JSON.stringify(window.__gsR.doc.metadata?.gradescope ?? null)`);
+    const view = async () => JSON.stringify({ remove: await ev(`!!${tpl} && ${removeShown}`), note: (await ev(`${tpl}?.innerText ?? ""`)).match(/Not saved[^\n]*|Saved in[^\n]*/)?.[0], saved: await saved(), store: await inStore() });
+    const mode = (m) => ev(`(window.__gsR.mode = "${m}", 1)`);
+    // (every save asked for so far made, whatever its outcome)
+    const flushed = () => ev(`(async () => { await new Promise((r) => setTimeout(r, 400)); await sagebrush.notebook.saved().catch(() => {}); return 1; })()`);
+    await ev(`(() => {
+      window.__gsStore0 = sagebrush.notebook.store;
+      window.__gsMkR = (id, doc) => (window.__gsR = { id, readOnly: false, doc, mode: "ok", held: [],
+        load() { return JSON.parse(JSON.stringify(this.doc)); },
+        save(d) {
+          const settle = (ok, no) => (this.mode === "fail" ? no(new Error("write " + id + " timed out")) : ((this.doc = JSON.parse(JSON.stringify(d))), ok(undefined)));
+          return this.mode === "hold" ? new Promise((ok, no) => this.held.push({ ok, no, settle })) : new Promise(settle);
+        },
+        release(mode) { this.mode = mode; for (const h of this.held.splice(0)) h.settle(h.ok, h.no); } });
+      return 1;
+    })()`);
+    const attachR = (id, doc) => ev(`(async () => { await sagebrush.notebook.attach(window.__gsMkR(${JSON.stringify(id)}, ${JSON.stringify(doc)})); return 1; })()`);
+    const before = JSON.stringify(outline([1, 3, 1]).gradescope);
+    await attachR("r1", notebook(outline([1, 3, 1])));
+    await mode("fail");
+    await openT();
+    await until(`${settledR} && ${removeShown}`, 20000);
+    await click("Remove outline");
+    let v = await until(`/Not saved: write r1 timed out/.test(${tpl}.innerText) && ${removeShown}`, 5000);
+    ok(v && (await saved()) === before && (await inStore()) === before, `a Remove outline whose write fails keeps the outline, and Remove outline to try again: ${await view()}`);
+    await openT();
+    v = await until(`${settledR} && /Not saved: write r1 timed out/.test(${tpl}.innerText) && ${removeShown}`, 20000);
+    ok(v && (await saved()) === before, `...and so does the template opened again: ${await view()}`);
+    await mode("ok");
+    await flushed();
+    ok((await inStore()) === before, `...and the next save that is written keeps the outline: ${await view()}`);
+    // (the issue's own: the template closed and opened again while an exercise's image is decoded, then the write fails)
+    const pic = notebook(outline([1, 3, 1]));
+    pic.cells[1] = md("e1", "## Exercise 1. Sums\n\n![a dot](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==)");
+    await attachR("r2", pic);
+    await openT();
+    await until(`${settledR} && ${removeShown}`, 20000);
+    await mode("hold");
+    await click("Remove outline");
+    await until(`/Saving…/.test(${tpl}.innerText)`, 5000);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(() => { window.__gsDecode = HTMLImageElement.prototype.decode; window.__gsImgs = []; HTMLImageElement.prototype.decode = function () { return new Promise((r) => window.__gsImgs.push(r)); }; return 1; })()`);
+    await openT();
+    await until(`/Measuring/.test(${tpl}.innerText) && window.__gsImgs.length > 0`, 10000);
+    await ev(`(window.__gsR.release("fail"), 1)`);
+    v = await until(`/Measuring/.test(${tpl}.innerText) && /Not saved: write r2 timed out/.test(${tpl}.innerText) && ${removeShown}`, 5000);
+    ok(v && (await saved()) === before, `...and the template opened again while an image is decoded, the write failing then: Remove outline shown: ${await view()}`);
+    await ev(`(() => { HTMLImageElement.prototype.decode = window.__gsDecode; window.__gsImgs.forEach((r) => r()); return 1; })()`);
+    v = await until(`!/Measuring/.test(${tpl}.innerText) && /Not saved: write r2 timed out/.test(${tpl}.innerText) && ${removeShown}`, 20000);
+    ok(v && (await saved()) === before && (await inStore()) === before, `...and still once the exercises are measured: ${await view()}`);
+    await ev(`${tpl}?.remove()`);
+    // (the Figures choice changed while the removal is written, which then fails: PNG saved with the outline kept)
+    await attachR("r3", notebook(outline([1, 3, 1])));
+    await openT();
+    await until(`${settledR} && ${removeShown}`, 20000);
+    await mode("hold");
+    await click("Remove outline");
+    await until(`/Saving…/.test(${tpl}.innerText)`, 5000);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(sagebrush.notebook.setFigures("png"), 1)`);
+    await ev(`(window.__gsR.release("fail"), 1)`);
+    await until(`(sagebrush.notebook.snapshot().metadata?.gradescope ?? null) !== null`, 5000);
+    await mode("ok");
+    await flushed();
+    await openT();
+    v = await until(`${settledR} && ${removeShown}`, 20000);
+    ok(v && (await saved()) === before && (await inStore()) === before && (await ev(`window.__gsR.doc.metadata?.sagebrush?.figures`)) === "png", `a removal that fails after Figures was changed: PNG saved, the outline and Remove outline kept: ${await view()}`);
+    await ev(`${tpl}?.remove()`);
+    // (a newer revision from elsewhere that removed the outline arrives while the removal here is written, which fails:
+    // the outline stays removed, here and in the store)
+    await attachR("r4", notebook(outline([1, 3, 1])));
+    await openT();
+    await until(`${settledR} && ${removeShown}`, 20000);
+    await mode("hold");
+    await click("Remove outline");
+    await until(`/Saving…/.test(${tpl}.innerText)`, 5000);
+    await ev(`(() => { const d = { ...sagebrush.notebook.snapshot(), metadata: {} }; window.__gsR.doc = JSON.parse(JSON.stringify(d)); sagebrush.notebook.applyRemote({ ...d, rev: 7 }); return 1; })()`);
+    await ev(`(window.__gsR.release("fail"), 1)`);
+    v = await until(`/Not saved: write r4 timed out/.test(${tpl}.innerText)`, 5000);
+    await mode("ok");
+    await flushed();
+    ok(v && (await saved()) === "null" && (await inStore()) === "null", `a removal made elsewhere meanwhile isn't undone by this one failing: ${await view()}`);
+    await ev(`${tpl}?.remove()`);
+    // (a first Save outline whose write fails: nothing in the notebook, no Remove outline)
+    await attachR("r5", notebook({}));
+    await openT();
+    await until(settledR, 20000);
+    await mode("fail");
+    await click("Save outline");
+    v = await until(`/Not saved: write r5 timed out/.test(${tpl}.innerText)`, 5000);
+    ok(v && !(await ev(`[...${tpl}.querySelectorAll("button")].find((b) => b.textContent === "Remove outline").hidden === false`)) && (await saved()) === "null", `a first Save outline whose write fails leaves no outline and no Remove outline: ${await view()}`);
+    await ev(`${tpl}?.remove()`);
+    // (a save written in this notebook while saved() fails for another one's copy that couldn't be kept: the outline
+    // written stays)
+    await ev(`(() => { window.__gsKeep0 = sagebrush.notebook.onDetachedConflict(() => { throw new Error("no room for a copy"); }); return 1; })()`);
+    await attachR("r6a", { ...notebook({}), name: "Homework A" });
+    await openT();
+    await until(settledR, 20000);
+    await mode("fail");
+    await click("Save outline");
+    await until(`/Not saved/.test(${tpl}.innerText)`, 5000);
+    await ev(`${tpl}?.remove()`);
+    await attachR("r6b", notebook(outline([1, 3, 1])));
+    await openT();
+    await until(`${settledR} && ${removeShown}`, 20000);
+    await ev(`(() => { const i = [...${tpl}.querySelectorAll("tr")][2].querySelector("input[type=number]"); i.value = "5"; i.dispatchEvent(new Event("input")); return 1; })()`);
+    await click("Save outline");
+    await until(`!/Saving…/.test(${tpl}.innerText)`, 5000);
+    await flushed();
+    const five = JSON.stringify(outline([1, 5, 1]).gradescope);
+    ok((await saved()) === five && (await inStore()) === five, `a save written while another notebook's copy can't be kept: the outline written stays, here and in the store: ${await view()}`);
+    await ev(`${tpl}?.remove()`);
+    // (and once the store writes, Remove outline takes the outline out)
+    await openT();
+    await until(`${settledR} && ${removeShown}`, 20000);
+    await ev(`(() => { const nb = sagebrush.notebook; nb.onDetachedConflict(window.__gsKeep0); nb.discardUnsaved(); return 1; })()`);
+    await click("Remove outline");
+    v = await until(`!/Saving…/.test(${tpl}.innerText)`, 10000);
+    ok(v && (await saved()) === "null" && (await inStore()) === "null" && !/Not saved:/.test(await ev(`${tpl}.innerText`)), `...and a Remove outline written then takes it out: ${await view()}`);
+    await ev(`${tpl}?.remove()`);
+    await ev(`(async () => { const nb = sagebrush.notebook; nb.detach(); nb.discardUnsaved(); if (window.__gsStore0) await nb.attach(window.__gsStore0); return 1; })()`);
+  }
+
   // a failed save is its notebook's own: another notebook then shown in this page, with its own store, has its own status
   {
     await ev(`(() => { const nb = sagebrush.notebook; window.__gsStoreA = Object.getOwnPropertyDescriptor(nb, "store"); window.__gsSavedA = nb.saved; const a = { readOnly: false }; Object.defineProperty(nb, "store", { get: () => a, configurable: true }); nb.saved = () => Promise.reject(new Error("the write timed out")); return 1; })()`);
