@@ -98,6 +98,11 @@ def observe(case):
             mode = case['observe']
             if mode == 'root':
                 row['value'] = root_result(result, scope)
+            elif mode == 'root-counted':
+                # The case's callbacks count their own invocations in `calls`, so the
+                # real number of calls is pinned beside the reported function_calls.
+                row['value'] = root_result(result, scope)
+                row['value']['callback_calls'] = encode(list(scope['calls']))
             elif mode == 'root-pair':
                 if not isinstance(result, tuple) or len(result) != 2:
                     raise TypeError('brentq full_output must return a pair')
