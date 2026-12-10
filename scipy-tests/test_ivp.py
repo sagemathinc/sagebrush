@@ -114,3 +114,32 @@ for bad in [dict(t_eval=[0, 20]), dict(t_eval=[[0, 1]]), dict(first_step=-1), di
         solve_ivp(lambda t, y: -y, [0, 10], [1.0], **bad)
     except ValueError as e:
         print("ValueError", str(e)[:24])
+
+# fun's return is stored into an array of y0's shape, as SciPy's K[s] = f: NumPy's assignment rule (leading axes of
+# length 1 dropped, then broadcast), an empty state taking any shape (#3820); an infinite derivative ends the run with
+# status -1, not a ZeroDivisionError
+for _m in ("RK45", "RK23", "DOP853"):
+    for _lab, _f, _y0, _kw in (("vectorized scalar", lambda t, y: 2.0, [1.0, 2.0], dict(vectorized=True)),
+                               ("vectorized (1,)", lambda t, y: -y.sum(axis=0) * 0.5, [1.0, 2.0], dict(vectorized=True)),
+                               ("[2.0]", lambda t, y: [2.0], [1.0, 2.0], {}),
+                               ("(1, 2)", lambda t, y: -np.array([y]), [1.0, 2.0], {}),
+                               ("(1, 1, 2)", lambda t, y: np.ones((1, 1, 2)), [1.0, 2.0], {}),
+                               ("(1, 1)", lambda t, y: np.array([[-y[0]]]), [1.0], {}),
+                               ("[array([v])]", lambda t, y: [np.array([-y[0]])], [1.0], {}),
+                               ("0-d list", lambda t, y: [np.array(1.0), np.array(2.0, dtype=object)], [1.0, 2.0], {}),
+                               ("empty (0, 1)", lambda t, y: np.zeros((0, 1)), [], {}),
+                               ("empty (2,)", lambda t, y: np.zeros(2), [], {}),
+                               ("inf", lambda t, y: [np.inf], [1.0], {}),
+                               ("-inf at 0", lambda t, y: [-np.inf, 1.0], [0.0, 2.0], {}),
+                               ("inf first_step", lambda t, y: [np.inf], [1.0], dict(first_step=0.1))):
+        with np.errstate(invalid="ignore"):
+            summary("%s %s" % (_m, _lab), solve_ivp(_f, (0, 1), _y0, method=_m, **_kw))
+    for _lab, _f, _y0 in (("(2, 1)", lambda t, y: np.ones((2, 1)), [1.0, 2.0]),
+                          ("(1, 2, 1)", lambda t, y: np.ones((1, 2, 1)), [1.0, 2.0]),
+                          ("[array, array]", lambda t, y: [np.array([1.0]), np.array([2.0])], [1.0, 2.0]),
+                          ("[] for one value", lambda t, y: [], [1.0])):
+        try:
+            with np.errstate(invalid="ignore"):
+                solve_ivp(_f, (0, 1), _y0, method=_m)
+        except ValueError as e:
+            print(_m, _lab, "ValueError", e)

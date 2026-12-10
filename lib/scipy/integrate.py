@@ -293,11 +293,15 @@ def _initial_step(fun, t0, y0, f0, direction, order, rtol, atol, interval_length
     h0 = min(h0, interval_length)
     y1 = [y0[j] + h0 * direction * f0[j] for j in range(len(y0))]
     f1 = fun(t0 + h0 * direction, y1)
-    d2 = _rms([(f1[j] - f0[j]) / scale[j] for j in range(len(y0))]) / h0
+    d2 = _rms([(f1[j] - f0[j]) / scale[j] for j in range(len(y0))])
+    # (NumPy's division, as SciPy's: an infinite derivative makes d1 infinite and h0 zero, and x / 0 is inf, or NaN
+    # for 0 or NaN; the step is then too small, status -1, not a ZeroDivisionError)
+    d2 = d2 / h0 if h0 else (math.inf if d2 > 0 else math.nan)
     if d1 <= 1e-15 and d2 <= 1e-15:
         h1 = max(1e-6, h0 * 1e-3)
     else:
-        h1 = (0.01 / max(d1, d2)) ** (1 / (order + 1))
+        m = max(d1, d2)
+        h1 = (0.01 / m) ** (1 / (order + 1)) if m else math.inf
     return min(100 * h0, h1, interval_length, max_step)
 
 
@@ -394,7 +398,10 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
         if who == "odeint" and isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
             # (odeint casts a zero-dimensional array safely, as SciPy: a complex or object one is refused)
             raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
-        if not vectorized and type(r) is list and len(r) == n:
+        if not vectorized and type(r) is list and len(r) == n and all(
+                isinstance(v, (complex, float, int)) or (isinstance(v, np.ndarray) and v.ndim == 0) for v in r):
+            # (a list of scalars or 0-d arrays; one holding arrays of values takes the general path, whose asarray gives
+            # its shape)
             try:
                 return [conv(v) for v in r]
             except TypeError:
@@ -412,13 +419,20 @@ def _wrap_fun(fun, n, is_complex, y_first, args, vectorized, who):
                     raise RuntimeError("The size of the array returned by func (%d) does not match the size of y0 (%d)."
                                        % (a.size, n))
                 a = a.reshape(n)
-            elif a.ndim == 0:
-                # (solve_ivp's: SciPy broadcasts what fun returns into y0's shape, so a scalar is every value's
-                # derivative)
-                a = np.broadcast_to(a.reshape(()), (n,))
+            elif n == 0:
+                # (an empty state's steps never store a derivative, so SciPy takes any shape there)
+                return []
             else:
-                raise ValueError("%s: the function returned an array of shape %s; it must have the shape of y0, (%d,)"
-                                 % (who, tuple(a.shape), n))
+                # (solve_ivp's: SciPy stores what fun returns into an array of y0's shape, K[s] = f, so NumPy's
+                # assignment rule: leading axes of length 1 dropped, then broadcast; a scalar or one value is every
+                # value's derivative, a (1, n) array a (n,) one)
+                s = tuple(a.shape)
+                while s and s[0] == 1:
+                    s = s[1:]
+                if len(s) > 1 or (s and s[0] != n):
+                    raise ValueError("could not broadcast input array from shape (%s) into shape (%d,)"
+                                     % (",".join(str(d) for d in s) + ("," if len(s) == 1 else ""), n))
+                a = np.broadcast_to(a.reshape(s), (n,))
         return a.tolist()
     return g
 

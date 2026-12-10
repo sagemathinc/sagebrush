@@ -108,3 +108,17 @@ for _lab, _v in (("complex 0-d", np.array(2 + 3j)), ("object 0-d", np.array(2.0,
             print(_lab, np.round(odeint(lambda y, t: _v, [1.0], [0.0, 0.25])[-1], 6).tolist())
     except TypeError as e:
         print(_lab, "TypeError", e)
+# what func returns is converted as SciPy's: an ndarray of any dimension cast safely (complex, object and text refused),
+# a list of arrays of values two-dimensional (#3820)
+for _lab, _v, _y0 in (("complex 1-d", np.array([1 + 0j]), [1.0]), ("complex64 1-d", np.array([1 + 0j], dtype=np.complex64), [1.0]),
+                      ("object 1-d", np.array([1.0], dtype=object), [1.0]), ("text 1-d", np.array(["1.5"]), [1.0]),
+                      ("complex 2-d", np.array([[1 + 0j]]), [1.0]), ("[array([2.0])]", [np.array([2.0])], [1.0]),
+                      ("[array, array]", [np.array([1.0]), np.array([2.0])], [1.0, 1.0]),
+                      ("[array, float]", [np.array([1.0]), 2.0], [1.0, 1.0]),
+                      ("[0-d, 0-d object]", [np.array(1.0), np.array(2.0, dtype=object)], [1.0, 1.0]),
+                      ("[float32 array]", [np.array([1.0], dtype=np.float32)], [1.0]), ("[[2.0]]", [[2.0]], [1.0]),
+                      ("uint64 1-d", np.array([1], dtype=np.uint64), [1.0]), ("bool 1-d", np.array([True]), [1.0])):
+    try:
+        print(_lab, np.round(odeint(lambda y, t: _v, _y0, [0.0, 0.25]), 6).tolist())
+    except (TypeError, ValueError, RuntimeError) as e:
+        print(_lab, type(e).__name__, e)
