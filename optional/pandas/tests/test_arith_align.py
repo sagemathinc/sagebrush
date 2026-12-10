@@ -146,3 +146,159 @@ t("block-one-row-rows", lambda: D({"a": [1], "b": [3]}).add(np.array([[1]]), axi
 case("block-row-short", lambda: D({"a": [1, 2]}).add(np.array([[1, 2]]), axis=0))
 t("block-row-fill", lambda: D({"a": [1.0, np.nan], "b": [np.nan, 4.0]}).add(np.array([[np.nan, 2.0]]), axis=0,
                                                                             fill_value=0))
+
+# object values: pandas' object arithmetic, value by value, an object result (missing values masked out on a
+# TypeError); signed and unsigned numpy numbers together are object, numpy numbers pandas makes uint64 promote
+# as uint64 (with int64, float64)
+for name, f in [("list-mixed-fill", lambda: S([1, 2]).add([np.int8(2), np.uint8(3)], fill_value=0)),
+                ("list-mixed", lambda: S([1, 2]) + [np.int8(2), np.uint8(3)]),
+                ("list-mixed-mul", lambda: S([1, 2]) * [np.int8(2), np.uint8(3)]),
+                ("list-mixed-then", lambda: S([1, 2]).add([np.int8(2), np.uint8(3)], fill_value=0) + 1),
+                ("frame-row-mixed", lambda: D({"a": [1], "b": [2]}).add([np.int8(2), np.uint8(3)])),
+                ("frame-row-mixed-fill", lambda: D({"a": [1], "b": [2]}).add([np.int8(2), np.uint8(3)], fill_value=0)),
+                ("frame-column-mixed", lambda: D({"a": [1, 2]}).add([np.int8(2), np.uint8(3)], axis=0)),
+                ("index", lambda: S([1, 2]).add(I([1, 2], dtype="object"))),
+                ("index-op", lambda: S([1, 2]) + I([1, 2], dtype="object")),
+                ("index-float", lambda: S([1, 2]) + I([1.5, 2], dtype="object")),
+                ("index-float-series", lambda: S([1.0, 2]) + I([1, 2], dtype="object")),
+                ("index-broadcast", lambda: S([1, 2]) + I([1], dtype="object")),
+                ("index-bool", lambda: S([1, 2]) + I([True, False], dtype="object")),
+                ("index-radd", lambda: I([1, 2], dtype="object") + S([1, 2])),
+                ("index-missing", lambda: S([1, 2]).add(I([1, None], dtype="object"))),
+                ("index-sub", lambda: S([1, 2]) - I([1, 2], dtype="object")),
+                ("index-rsub", lambda: S([1, 2]).rsub(I([1, 5], dtype="object"))),
+                ("index-div", lambda: S([1, 2]) / I([2, 4], dtype="object")),
+                ("index-floordiv", lambda: S([1, 2]) // I([2, 4], dtype="object")),
+                ("index-mod", lambda: S([1, 2]) % I([2, 3], dtype="object")),
+                ("index-pow", lambda: S([1, 2]) ** I([2, -1], dtype="object")),
+                ("index-float-missing", lambda: S([1.5, np.nan]) + I([1, 2], dtype="object")),
+                ("index-bool-series", lambda: S([True, False]) + I([1, 2], dtype="object")),
+                ("frame-index-rows", lambda: D({"a": [1, 2]}).add(I([1, 2], dtype="object"), axis=0, fill_value=0)),
+                ("frame-index-columns", lambda: D({"a": [1], "b": [2]}) + I([1, 2], dtype="object")),
+                ("column-add", lambda: S([1, None], dtype=object) + 1),
+                ("column-radd", lambda: 1 + S([1, None], dtype=object)),
+                ("column-str", lambda: S(["a", "b"], dtype=object) + "x"),
+                ("column-nan", lambda: S([1, np.nan], dtype=object) + 1),
+                ("column-pow", lambda: S([1, None], dtype=object) ** 2),
+                ("with-column", lambda: S([1, 2]) + S([1, None], dtype=object)),
+                ("with-column-int8", lambda: S([1, None], dtype=object) + S([1, 2]).astype("int8")),
+                ("with-column-float32", lambda: S([1, None], dtype=object) + S([1.5, 2.5], dtype="float32")),
+                ("numpy-add", lambda: S([np.int8(2), np.uint8(3)]) + 1),
+                ("numpy-add-numpy", lambda: S([np.int8(2), np.uint8(3)]) + np.uint8(1)),
+                ("numpy-mul-float", lambda: S([np.int8(2), np.uint8(3)]) * 2.5),
+                ("numpy-missing", lambda: S([np.int8(2), np.uint8(3), None]) + 1),
+                ("numpy-missing-series", lambda: S([np.int8(2), np.uint8(3), None]) + S([1, 2, 3])),
+                ("numpy-pow", lambda: S([np.int8(2), np.uint8(3)]) ** 2),
+                ("uint64-list-fill", lambda: S([1, 2]).add([np.uint8(2), 3], fill_value=0)),
+                ("uint64-list", lambda: S([1, 2]) + [np.uint8(2), 3]),
+                ("uint64-list-float32", lambda: S([1, 2]).astype("float32") + [np.uint8(2), 3]),
+                ("uint64-array", lambda: S([1, 2]).add(np.array([2, 3], dtype="uint64"))),
+                ("uint64-list-floordiv", lambda: S([1.5, 2]).floordiv([np.uint8(0), 3])),
+                ("uint64-list-mod-op", lambda: S([1, 2]) % [np.uint8(0), 3]),
+                ("uint64-list-mod", lambda: S([1, 2]).mod([np.uint8(0), 3])),
+                ("frame-uint64-column", lambda: D({"a": [1, 2]}).add([np.uint8(2), 3], axis=0)),
+                ("frame-zerodim-uint64", lambda: D({"a": [1]}).add(np.array(1, dtype="uint64"))),
+                ("frame-zerodim-uint64-op", lambda: D({"a": [1]}) + np.array(1, dtype="uint64")),
+                ("series-zerodim-uint64", lambda: S([1]).add(np.array(1, dtype="uint64"))),
+                ("frame-npscalar-uint64", lambda: D({"a": [1]}).add(np.uint64(1)))]:
+    t("object-" + name, f)
+for name, f in [("index-str", lambda: S([1, 2]) + I([1, "a"], dtype="object")),
+                ("index-zero", lambda: S([1]) // I([0], dtype="object")),
+                ("index-zero-div", lambda: S([1]) / I([0], dtype="object")),
+                ("index-zero-float", lambda: S([1.0]) / I([0], dtype="object")),
+                ("index-fill", lambda: S([1, 2]).add(I([1, 2], dtype="object"), fill_value=0)),
+                ("frame-index-columns-bad", lambda: D({"a": [1, 2]}).add(I([1, 2], dtype="object"))),
+                ("frame-row-str", lambda: D({"a": [1], "b": [2]}) + [1, "x"]),
+                ("column-str-int", lambda: S([1, None, "a"], dtype=object) + S([5, 2, 3]))]:
+    case("object-" + name, f)
+for name, v in [("i32-u8-f32", [np.int32(16777217), np.uint8(2), np.float32(0.5)]), ("i8-u8-none", [np.int8(3), np.uint8(3), None]),
+                ("u8-negint", [np.uint8(2), -3]), ("u8-negint-none", [np.uint8(3), -1, None]), ("u8-negfloat", [np.uint8(3), -1.5]),
+                ("u8-nan", [np.uint8(3), np.nan]), ("u8-i8-nan", [np.uint8(3), np.int8(-1), np.nan]),
+                ("i8-u8-float", [np.int8(3), np.uint8(3), 0.5]), ("i8-u8-f64", [np.int8(3), np.uint8(3), np.float64(0.5)]),
+                ("i32-f32", [np.int32(16777217), np.float32(0.5)]), ("i64-f32", [np.int64(16777217), np.float32(0.5)]),
+                ("u32-f32", [np.uint32(3), np.float32(0.5)]), ("i8-f32-none", [np.int8(3), np.float32(3), None])]:
+    case("construct-" + name, lambda v=v: (str(S(v).dtype), S(v).tolist(), str(I(v).dtype)))
+
+def _message(f):
+    try:
+        f()
+    except Exception as e:
+        return "%s: %s" % (type(e).__name__, str(e).rstrip())
+
+
+# a str operand's lengths: pandas' str array checks them itself, so a one-label Index doesn't broadcast
+for name, f in [("str-index", lambda: S(["a", "b"]).add(I(["x"]))), ("str-index-op", lambda: S(["a", "b"]) + I(["x"])),
+                ("str-index-int", lambda: S(["a", "b"]) + I([1])), ("int-index-str", lambda: S([1, 2]) + I(["x"])),
+                ("str-index-radd", lambda: I(["x"]) + S(["a", "b"])), ("str-radd-index", lambda: S(["a", "b"]).radd(I(["x"]))),
+                ("str-index-mul", lambda: S(["a", "b"]) * I([2])), ("str-index-longer", lambda: S(["a"]) + I(["x", "y"])),
+                ("str-index-object", lambda: S(["a", "b"]).add(I(["x"], dtype=object))),
+                ("object-index-str", lambda: S(["a", "b"], dtype=object) + I(["x"])),
+                ("str-empty-index", lambda: S([], dtype=str) + I(["x"])), ("int-mul-str-index", lambda: S([2, 3]) * I(["x"])),
+                ("str-index-fill", lambda: S(["a", "b"]).add(I(["x"]), fill_value="z")),
+                ("str-index-nan", lambda: S(["a", "b"]) + I([np.nan]))]:
+    case("lengths-" + name, f)
+# (numpy's broadcast message, its trailing space dropped, where neither length is 1)
+for name, f in [("str-index-empty", lambda: S(["a", "b"]) + I([], dtype=str)),
+                ("str-index-three", lambda: S(["a", "b", "c"]) + I(["x", "y"]))]:
+    case("lengths-" + name, lambda f=f: _message(f))
+t("lengths-str-index-same", lambda: S(["a"]) + I(["x"]))
+t("lengths-str-index-two", lambda: S(["a", "b"]) + I(["x", "y"]))
+
+
+def labels(name, f):
+    # (a frame's columns, or a Series' or frame's row index: labels, dtype, name)
+    case(name, f)
+    case(name + ".columns", lambda: (f().columns.tolist(), str(f().columns.dtype), f().columns.name)
+         if isinstance(f(), D) else None)
+    case(name + ".index", lambda: (f().index.tolist(), str(f().index.dtype), f().index.name))
+
+
+# a row Series in another order: the frame's columns' name, a dtype both share, pandas' sorted order (numbers
+# before strings, missing labels last)
+i8a, i8b = I(np.array([2, 1], dtype="int8")), I(np.array([1, 2], dtype="int8"))
+for name, f in [("names", lambda: D([[1, 2]], columns=I(["b", "a"], name="cols")).add(S([3, 5], index=I(["a", "b"], name="series")))),
+                ("names-op", lambda: D([[1, 2]], columns=I(["b", "a"], name="cols")) + S([3, 5], index=I(["a", "b"], name="series"))),
+                ("names-same-order", lambda: D([[1, 2]], columns=I(["b", "a"], name="cols")).add(S([3, 5], index=I(["b", "a"], name="s")))),
+                ("names-frame-none", lambda: D([[1, 2]], columns=I(["b", "a"])).add(S([3, 5], index=I(["a", "b"], name="series")))),
+                ("names-both", lambda: D([[1, 2]], columns=I(["b", "a"], name="c")).add(S([3, 5], index=I(["a", "b"], name="c")))),
+                ("names-fill", lambda: D([[1, 2]], columns=I([2, 1], name="x")).sub(S([3, 5], index=I([1, 2], name="x")), fill_value=0)),
+                ("int8", lambda: D([[1, 2]], columns=i8a).add(S([3, 5], index=i8b))),
+                ("int8-int64", lambda: D([[1, 2]], columns=i8a).add(S([3, 5], index=I([1, 2])))),
+                ("int64-int8", lambda: D([[1, 2]], columns=I([2, 1])).add(S([3, 5], index=i8b))),
+                ("float-int", lambda: D([[1, 2]], columns=I([2.0, 1.0])).add(S([3, 5], index=I([1, 2])))),
+                ("mixed", lambda: D([[1, 2, 3]], columns=["b", 2, "a"]).add(S([3, 5, 7], index=[2, "a", "b"]))),
+                ("mixed-other", lambda: D([[1, 2, 3]], columns=["b", 2, "a"]).add(S([3, 5, 7], index=["a", "b", 2]))),
+                ("nan-last", lambda: D([[1, 2]], columns=[1.0, np.nan]).add(S([3, 5], index=[np.nan, 1.0]))),
+                ("nan-first", lambda: D([[1, 2]], columns=[np.nan, 1.0]).add(S([3, 5], index=[1.0, np.nan]))),
+                ("nan-three", lambda: D([[1, 2, 3]], columns=[3.0, np.nan, 1.0]).add(S([3, 5, 7], index=[np.nan, 1.0, 3.0]))),
+                ("none", lambda: D([[1, 2]], columns=["b", None]).add(S([3, 5], index=[None, "b"]))),
+                ("bool-float", lambda: D([[1, 2]], columns=[True, 1.5]).add(S([3, 5], index=[1.5, True])))]:
+    labels("row-" + name, f)
+
+# outer joins of row labels: missing labels last (a repeated one as merge repeats it), a dtype both share, the
+# left name unless only the left side is empty
+ei8 = lambda v: I(np.array(v, dtype="int8"))
+for name, f in [("nan", lambda: D(index=[np.nan, np.nan, 0]).add(D(index=[np.nan, 1]))),
+                ("int8-repeated", lambda: D(index=ei8([0, 0])).add(D(index=ei8([1])))),
+                ("int8", lambda: D(index=ei8([0, 1])).add(D(index=ei8([2])))),
+                ("nan-unique", lambda: D(index=[np.nan, 0]).add(D(index=[1, np.nan]))),
+                ("str-none", lambda: D(index=["b", None, "a", "a"]).add(D(index=["a"]))),
+                ("float32", lambda: D(index=I([0, 0], dtype="float32")).add(D(index=I([1], dtype="float32")))),
+                ("int8-int64", lambda: D(index=ei8([0, 0])).add(D(index=I([1])))),
+                ("nan-only", lambda: D(index=[np.nan, np.nan]).add(D(index=[np.nan]))),
+                ("mixed", lambda: D(index=[1, "a", 1]).add(D(index=["a"]))),
+                ("series-int8", lambda: S([1.0, 2.0], index=ei8([2, 1])) + S([1.0], index=ei8([3]))),
+                ("frame-int8", lambda: D({"a": [1]}, index=ei8([2])) + D({"a": [1]}, index=ei8([3]))),
+                ("series-mixed", lambda: S([1, 2], index=[2, "a"]) + S([1], index=["b"])),
+                ("series-nan", lambda: S([1, 2], index=[np.nan, 1.0]) + S([1], index=[0.0])),
+                ("empty-left", lambda: D(index=I([], name="left")).add(D(index=I([0, 0], name="right")))),
+                ("empty-left-series", lambda: S([], dtype="float64", index=I([], name="l")) + S([1.0], index=I([0], name="r"))),
+                ("empty-right-series", lambda: S([1.0], index=I([0], name="l")) + S([], dtype="float64", index=I([], name="r"))),
+                ("empty-right", lambda: D(index=I([0, 0], name="left")).add(D(index=I([], name="right")))),
+                ("empty-left-unique", lambda: D(index=I([], name="left")).add(D(index=I([0], name="right")))),
+                ("empty-both", lambda: D(index=I([], name="left")).add(D(index=I([], name="right")))),
+                ("empty-both-series", lambda: S([], dtype="float64", index=I([], name="l")) + S([], dtype="float64", index=I([], name="r"))),
+                ("empty-left-int", lambda: S([], dtype="int64", index=I([], name="l")) + S([1], index=I([0], name="r")))]:
+    labels("join-" + name, f)
+case("join-empty-left-frame.index", lambda: (D({"a": []}, index=I([], name="l")) + D({"a": [1.0]}, index=I([0], name="r"))).index)
+case("join-int8-column", lambda: D(index=ei8([0, 0])).add(S([1.0], index=ei8([1])), axis=0))

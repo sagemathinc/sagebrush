@@ -162,6 +162,8 @@
 !! NotImplementedError: pandas.Series.clip with a bool bound is not in Sagebrush's pandas 0.x subset
 == clip.frame-other-labels
 !! NotImplementedError: pandas.DataFrame.clip with a DataFrame bound of other labels is not in Sagebrush's pandas 0.x subset
+== clip.bool-2d-bound
+!! NotImplementedError: pandas.DataFrame.clip with a bound of bool values is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int32
 !! NotImplementedError: pandas: astype of float values beyond int32's range (numpy's cast is undefined) is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int64
@@ -304,16 +306,8 @@
 !! NotImplementedError: pandas.Series.add(level=, axis=) is not in Sagebrush's pandas 0.x subset
 == arith.matmul
 !! NotImplementedError: pandas.Series.__matmul__ (a dot product) is not in Sagebrush's pandas 0.x subset
-== arith.object-add
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
-== arith.object-radd
-!! NotImplementedError: pandas.Series.radd of an object column is not in Sagebrush's pandas 0.x subset
-== arith.object-str
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
-== arith.object-nan
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
-== arith.with-object-series
-!! NotImplementedError: pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset
+== arith.object-numpy-zero-divisor
+!! NotImplementedError: pandas.Series.floordiv of object values with a numpy number and a zero divisor is not in Sagebrush's pandas 0.x subset
 == arith.object-neg
 !! NotImplementedError: pandas.Series.__neg__ of an object column is not in Sagebrush's pandas 0.x subset
 == compare.repeated-columns
@@ -384,8 +378,6 @@
 !! NotImplementedError: pandas.DataFrame.add with a 3-dimensional array is not in Sagebrush's pandas 0.x subset
 == frame-arith.matmul
 !! NotImplementedError: pandas.DataFrame.__matmul__ (a matrix product) is not in Sagebrush's pandas 0.x subset
-== frame-arith.object-row
-!! NotImplementedError: pandas.DataFrame.add with a row of object values is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-min_count
 !! NotImplementedError: pandas.Series.sum(min_count=) is not in Sagebrush's pandas 0.x subset
 == param.Series.sum-axis

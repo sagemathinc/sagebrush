@@ -232,6 +232,11 @@
       "reason": "pandas aligns a frame bound on both axes and gives the added all-missing columns a dtype from its internal blocks, as in frame arithmetic with other columns"
     },
     {
+      "case": "clip.bool-2d-bound",
+      "message": "pandas.DataFrame.clip with a bound of bool values is not in Sagebrush's pandas 0.x subset",
+      "reason": "a 2-D bool bound, like any bool bound: pandas' where puts it into a number column as an object column of bools and numbers, which the subset doesn't build"
+    },
+    {
       "case": "name.Series.str",
       "message": "pandas.Series.str is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas.Series.str is outside M1's frozen support table (plan r7 C4); it raises before any work"
@@ -312,34 +317,14 @@
       "reason": "@ is a dot product, outside the subset's elementwise arithmetic; it raises before any work"
     },
     {
-      "case": "arith.object-add",
-      "message": "pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
-    },
-    {
-      "case": "arith.object-radd",
-      "message": "pandas.Series.radd of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
-    },
-    {
-      "case": "arith.object-str",
-      "message": "pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
-    },
-    {
-      "case": "arith.object-nan",
-      "message": "pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
-    },
-    {
-      "case": "arith.with-object-series",
-      "message": "pandas.Series.add of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
-    },
-    {
       "case": "arith.object-neg",
       "message": "pandas.Series.__neg__ of an object column is not in Sagebrush's pandas 0.x subset",
-      "reason": "arithmetic on an object column masks its missing values out in pandas (Series([1, None], dtype=object) + 1 gives [2, nan] as object); the subset refuses object columns here rather than give another dtype or an error, as it does for object columns elsewhere; it raises before any work"
+      "reason": "unary -, + and abs of an object column: pandas applies numpy's object loop value by value (-np.uint8(3) is np.uint8(253)); the subset computes binary operators on object values but not the unary ones yet; it raises before any work"
+    },
+    {
+      "case": "arith.object-numpy-zero-divisor",
+      "message": "pandas.Series.floordiv of object values with a numpy number and a zero divisor is not in Sagebrush's pandas 0.x subset",
+      "reason": "object values divided by zero where a numpy number is in the pair: numpy's own result (np.int8(2) // 0 is 0 with a warning) then goes through pandas' zero-division masks, which turn an object result into float64 infinities or, for a numpy zero divisor, raise numpy's signbit TypeError; Python numbers raise ZeroDivisionError as in pandas; it raises before any work"
     },
     {
       "case": "frame-arith.other-columns",
@@ -370,11 +355,6 @@
       "case": "frame-arith.matmul",
       "message": "pandas.DataFrame.__matmul__ (a matrix product) is not in Sagebrush's pandas 0.x subset",
       "reason": "a frame's matrix product (@, dot) isn't in the subset yet; it raises before any work"
-    },
-    {
-      "case": "frame-arith.object-row",
-      "message": "pandas.DataFrame.add with a row of object values is not in Sagebrush's pandas 0.x subset",
-      "reason": "a row of mixed values is an object Series in pandas, and object columns aren't in the subset's arithmetic; it raises before any work"
     },
     {
       "case": "compare.repeated-columns",

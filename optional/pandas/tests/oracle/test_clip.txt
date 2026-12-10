@@ -493,3 +493,494 @@ Name: where, dtype: int64
 
 0    1
 Name: b, dtype: int64
+== scalar-int8-np-int16
+
+0    200
+dtype: int16
+== scalar-int8-np-int16.dtypes
+'int16'
+== scalar-int8-128
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int8-128.dtypes
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int8-np-int16-fits
+
+0    100
+dtype: int8
+== scalar-int8-np-int16-fits.dtypes
+'int8'
+== scalar-int8-np-int16-below
+
+0    0
+dtype: int8
+== scalar-int8-np-int16-below.dtypes
+'int8'
+== scalar-int8-upper-np-int16
+
+0   -200
+dtype: int16
+== scalar-int8-upper-np-int16.dtypes
+'int16'
+== scalar-int8-np-uint8
+
+0    200
+dtype: int16
+== scalar-int8-np-uint8.dtypes
+'int16'
+== scalar-int8-np-int64-fits
+
+0    5
+dtype: int8
+== scalar-int8-np-int64-fits.dtypes
+'int8'
+== scalar-int8-np-float32-integral
+
+0    5
+dtype: int8
+== scalar-int8-np-float32-integral.dtypes
+'int8'
+== scalar-int8-np-float64
+
+0    5.5
+dtype: float64
+== scalar-int8-np-float64.dtypes
+'float64'
+== scalar-int8-np-float32
+
+0    5.5
+dtype: float32
+== scalar-int8-np-float32.dtypes
+'float32'
+== scalar-int8-300
+
+0    300
+dtype: int16
+== scalar-int8-300.dtypes
+'int16'
+== scalar-int8-minus-129
+
+0    0
+dtype: int8
+== scalar-int8-minus-129.dtypes
+'int8'
+== scalar-int8-127
+
+0    127
+dtype: int8
+== scalar-int8-127.dtypes
+'int8'
+== scalar-int8-200.0
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int8-200.0.dtypes
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int8-128.0
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int8-128.0.dtypes
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int16-32768
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int16-32768.dtypes
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int16-40000
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int16-40000.dtypes
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int64-np-uint64
+
+0    9.223372e+18
+dtype: float64
+== scalar-int64-np-uint64.dtypes
+'float64'
+== scalar-int64-2**63
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-int64-2**63.dtypes
+!! AssertionError: Something has gone wrong, please report a bug at https://github.com/pandas-dev/pandas/issues
+== scalar-uint8-256
+
+0    256
+dtype: uint16
+== scalar-uint8-256.dtypes
+'uint16'
+== scalar-uint8-np-int8
+
+0    5
+dtype: uint8
+== scalar-uint8-np-int8.dtypes
+'uint8'
+== scalar-uint8-upper-np-int8
+
+0   -1
+dtype: int16
+== scalar-uint8-upper-np-int8.dtypes
+'int16'
+== scalar-uint8-upper-minus-1
+
+0   -1
+dtype: int16
+== scalar-uint8-upper-minus-1.dtypes
+'int16'
+== scalar-float32-np-float64-big
+
+0    1.000000e+39
+dtype: float64
+== scalar-float32-np-float64-big.dtypes
+'float64'
+== scalar-float32-np-int64
+
+0    16777217.0
+dtype: float64
+== scalar-float32-np-int64.dtypes
+'float64'
+== scalar-float32-big
+
+0    inf
+dtype: float32
+== scalar-float32-big.dtypes
+'float32'
+== scalar-float32-int
+
+0    16777216.0
+dtype: float32
+== scalar-float32-int.dtypes
+'float32'
+== scalar-float32-np-float64-exact
+
+0    0.5
+dtype: float32
+== scalar-float32-np-float64-exact.dtypes
+'float32'
+== scalar-float32-np-float64
+
+0    0.1
+dtype: float64
+== scalar-float32-np-float64.dtypes
+'float64'
+== scalar-float32-np-int8
+
+0    1.0
+dtype: float32
+== scalar-float32-np-int8.dtypes
+'float32'
+== scalar-float32-np-int32
+
+0    16777217.0
+dtype: float64
+== scalar-float32-np-int32.dtypes
+'float64'
+== scalar-float32-np-float32
+
+0    0.1
+dtype: float32
+== scalar-float32-np-float32.dtypes
+'float32'
+== scalar-float32-float
+
+0    0.1
+dtype: float32
+== scalar-float32-float.dtypes
+'float32'
+== scalar-float32-np-uint64
+
+0    3.0
+dtype: float32
+== scalar-float32-np-uint64.dtypes
+'float32'
+== scalar-float64-np-float32
+
+0    0.1
+dtype: float64
+== scalar-float64-np-float32.dtypes
+'float64'
+== scalar-float32-upper-np-float64
+
+0   -1.000000e+39
+dtype: float64
+== scalar-float32-upper-np-float64.dtypes
+'float64'
+== scalar-frame-int8-np-int16
+
+     a
+0  200
+== scalar-frame-int8-np-int16.dtypes
+['int16']
+== zerodim-int8-uint8
+
+0    200
+dtype: int16
+== zerodim-int8-uint8.dtypes
+'int16'
+== zerodim-int8-int16
+
+0    200
+dtype: int16
+== zerodim-int8-int16.dtypes
+'int16'
+== zerodim-float32-float64
+
+0    1.000000e+39
+dtype: float64
+== zerodim-float32-float64.dtypes
+'float64'
+== zerodim-int8-int64
+
+0    5
+dtype: int64
+== zerodim-int8-int64.dtypes
+'int64'
+== zerodim-int8-float
+
+0    5.5
+dtype: float64
+== zerodim-int8-float.dtypes
+'float64'
+== zerodim-frame-int8-int64
+!! ValueError: other must be the same shape as self when an ndarray
+== zerodim-frame-int8-int64.dtypes
+!! ValueError: other must be the same shape as self when an ndarray
+== zerodim-frame-kept
+!! ValueError: other must be the same shape as self when an ndarray
+== zerodim-frame-kept.dtypes
+!! ValueError: other must be the same shape as self when an ndarray
+== zerodim-frame-upper
+!! ValueError: other must be the same shape as self when an ndarray
+== zerodim-frame-upper.dtypes
+!! ValueError: other must be the same shape as self when an ndarray
+== zerodim-frame-missing
+
+   a
+0  0
+== zerodim-frame-missing.dtypes
+['int64']
+== zerodim-both
+
+0    3
+1    1
+dtype: int64
+== zerodim-both.dtypes
+'int64'
+== array-int8-uint8
+
+0    200
+dtype: int16
+== array-int8-uint8.dtypes
+'int16'
+== array-uint8-int8
+
+0   -1
+dtype: int16
+== array-uint8-int8.dtypes
+'int16'
+== array-frame-int8-uint8
+
+     a
+0  200
+== array-frame-int8-uint8.dtypes
+['int16']
+== array-int8-uint8-fits
+
+0    100
+dtype: int16
+== array-int8-uint8-fits.dtypes
+'int16'
+== array-int8-int16-fits
+
+0    100
+dtype: int16
+== array-int8-int16-fits.dtypes
+'int16'
+== array-int8-int16
+
+0    1000
+dtype: int16
+== array-int8-int16.dtypes
+'int16'
+== array-int8-uint8-series
+
+0    200
+dtype: int16
+== array-int8-uint8-series.dtypes
+'int16'
+== array-uint8-int8-fits
+
+0    5
+dtype: uint8
+== array-uint8-int8-fits.dtypes
+'uint8'
+== array-uint16-int8
+
+0   -1
+dtype: int32
+== array-uint16-int8.dtypes
+'int32'
+== array-uint32-int64
+
+0   -1
+dtype: int64
+== array-uint32-int64.dtypes
+'int64'
+== array-int64-float32
+
+0    1.5
+dtype: float64
+== array-int64-float32.dtypes
+'float64'
+== array-int8-float32
+
+0    1.5
+dtype: float32
+== array-int8-float32.dtypes
+'float32'
+== array-int32-float32
+
+0    1.5
+dtype: float64
+== array-int32-float32.dtypes
+'float64'
+== array-int8-list
+
+0    200
+dtype: int64
+== array-int8-list.dtypes
+'int64'
+== array-int8-float64
+
+0    300.0
+dtype: float64
+== array-int8-float64.dtypes
+'float64'
+== array-frame-2d-uint64
+
+     a
+0  3.0
+== array-frame-2d-uint64.dtypes
+['float64']
+== array-frame-2d-uint8
+
+   a
+0  3
+== array-frame-2d-uint8.dtypes
+['int64']
+== array-frame-int8-2d-uint8
+
+   a
+0  3
+== array-frame-int8-2d-uint8.dtypes
+['int16']
+== array-frame-float32-2d-float64
+
+     a
+0  0.1
+== array-frame-float32-2d-float64.dtypes
+['float64']
+== array-frame-2d-float
+
+     a
+0  3.5
+== array-frame-2d-float.dtypes
+['float64']
+== repeated-series-target
+
+a    1
+a    1
+dtype: int64
+== repeated-series-target.dtypes
+'int64'
+== repeated-series-target-two
+
+a    2
+a    2
+b    5
+dtype: int64
+== repeated-series-target-two.dtypes
+'int64'
+== repeated-series-target-extra
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-series-target-extra.dtypes
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-series-target-missing
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-series-target-missing.dtypes
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-series-same
+
+a    1
+a    2
+dtype: int64
+== repeated-series-same.dtypes
+'int64'
+== repeated-series-unsorted
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-series-unsorted.dtypes
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-series-unsorted-two
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-series-unsorted-two.dtypes
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-series-sorted-two
+
+a    1
+a    1
+b    2
+dtype: int64
+== repeated-series-sorted-two.dtypes
+'int64'
+== repeated-series-bound-repeats-other
+
+a    3.0
+b    NaN
+dtype: float64
+== repeated-series-bound-repeats-other.dtypes
+'float64'
+== repeated-series-int-labels
+
+1    1.5
+1    1.5
+dtype: float64
+== repeated-series-int-labels.dtypes
+'float64'
+== repeated-series-upper-unsorted
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-series-upper-unsorted.dtypes
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-series-list
+
+a    1
+a    2
+dtype: int64
+== repeated-series-list.dtypes
+'int64'
+== repeated-frame-columns-list
+
+   a  a
+0  1  2
+== repeated-frame-columns-list.dtypes
+['int64', 'int64']
+== repeated-frame-columns-series
+
+   a  a
+0  1  1
+== repeated-frame-columns-series.dtypes
+['int64', 'int64']
+== repeated-frame-rows-series
+
+   x
+a  1
+a  1
+== repeated-frame-rows-series.dtypes
+['int64']
+== repeated-frame-columns-extra
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-frame-columns-extra.dtypes
+!! ValueError: cannot reindex on an axis with duplicate labels
+== repeated-frame-scalar
+
+   a  a
+0  1  1
+== repeated-frame-scalar.dtypes
+['int64', 'int64']
+== repeated-frame-2d
+
+   a  a
+0  1  2
+== repeated-frame-2d.dtypes
+['int64', 'int64']

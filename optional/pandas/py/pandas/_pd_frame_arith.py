@@ -32,11 +32,14 @@ are matched by label.
 import numpy as np
 
 from ._pd_column import Column
+from ._pd_dtypes import is_missing
 from ._pd_index import Index
 
 
 # (numpy dtypes a 0-d array or an Index operand keeps as an array of its own)
 _STRONG_DTYPES = ("bool", "int8", "int16", "int32", "int64", "uint8", "uint16", "uint32", "float32", "float64")
+# (a named method's 0-d array: those, and uint64, which promotes int64 to float64 as numpy's uint64 does)
+_STRONG_ZERODIM = _STRONG_DTYPES + ("uint64",)
 
 
 def _unsupported(what):
@@ -87,13 +90,14 @@ def _apply(f, op, reflected, fill_value, rights):
     included, and keeps the masks."""
     from ._pd_series import Series
     from . import _pd_reshape as RS
+    from . import _pd_arith as A
     cols = []
     index = f._pd_index.copy()
     for j, right in enumerate(rights):
         left = _series_of(f, j)
         if isinstance(right, np.ndarray):
             # (an array for the rows is a Series on them, so fill_value fills either side as pandas' does)
-            right = Series(right, index=f._pd_index.copy())
+            right = Series._pd_new(A.operand_column(right), f._pd_index.copy(), None)
         elif not isinstance(right, Series) and fill_value is not None:
             left = Series._pd_new(RS.fill_column(left._pd_col, fill_value), left._pd_index, left._pd_name)
         if not isinstance(right, Series):
@@ -111,20 +115,28 @@ def _apply(f, op, reflected, fill_value, rights):
 def _series_row(f, s, owner):
     # (a row for the columns, as pandas takes a Series or list-like on axis='columns': each column gets an array of
     # its value in the row's dtype, not a weak scalar)
+    from ._pd_series import Series
     d = s._pd_col.dtype
-    if d == "object" or not isinstance(d, str):
-        raise _unsupported("%s with a row of %s values" % (owner, d))
     n = len(f)
+    if d == "object":
+        # (an object row: each column gets an object Series of its value, so the results are object too)
+        vals = s._pd_col.tolist()
+        return [Series._pd_new(Column("object", [vals[j]] * n), f._pd_index.copy(), None) for j in range(len(vals))]
+    if not isinstance(d, str):
+        raise _unsupported("%s with a row of %s values" % (owner, d))
     vals = s._pd_col._pd_values
     return [np.full(n, vals[j], dtype=d) for j in range(len(f._pd_cols))]
 
 
 def _column_values(f, values):
     from ._pd_series import Series
+    from . import _pd_arith as A
     n = len(f)
     if len(values) != n:
         raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (n, len(values)))
-    return Series(values, index=f._pd_index.copy())
+    if isinstance(values, Column):
+        return Series._pd_new(values, f._pd_index.copy(), None)
+    return Series._pd_new(A.operand_column(values), f._pd_index.copy(), None)
 
 
 def _unique_columns(f, owner):
@@ -142,7 +154,7 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
     ax = _axis(axis)
     # (a range or a tuple warns with the operators' wording, the named methods' too; a 0-d array is its value, a
     # strong numpy scalar for a named method)
-    if method and isinstance(other, np.ndarray) and other.ndim == 0 and str(other.dtype) in _STRONG_DTYPES:
+    if method and isinstance(other, np.ndarray) and other.ndim == 0 and str(other.dtype) in _STRONG_ZERODIM:
         return _apply(f, op, reflected, fill_value, [_Strong(other[()])] * len(f._pd_cols))
     other = A.operand(other, owner, False)
     k = len(f._pd_cols)
@@ -153,7 +165,7 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
             if not k:
                 # (no columns to carry the alignment: the rows are still the outer join, as in pandas; a frame
                 # with repeated row labels can't be reindexed to another)
-                rows = _outer_rows(f._pd_index, other._pd_index)
+                rows = outer_rows(f._pd_index, other._pd_index)
                 fi = f._pd_index
                 if not fi.is_unique and not fi.equals(other._pd_index) and not (
                         _increasing(fi) and _increasing(other._pd_index) and rows.equals(fi)):
@@ -168,12 +180,22 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
             # (the same labels in another order: pandas aligns both on the outer join, the sorted labels)
             from . import _pd_combine as CB
             labels = CB.join_labels([f._pd_columns, other._pd_index], "outer", True)
+            # (the frame's columns' name, as pandas' join keeps the left one's)
+            labels._pd_name = CB.join_name(f._pd_columns, other._pd_index)
             f = _take_columns(f, labels)
             other = other._pd_reindex(labels)
         return _apply(f, op, reflected, fill_value, _series_row(f, other, owner))
     if isinstance(other, Index):
         # (an Index is a row or column of its own dtype, as pandas makes it a Series: a float32 one stays float32)
         col = other._pd_column()
+        if col.dtype == "object":
+            # (an object Index: an object Series, so the results are object, as pandas')
+            if ax == 0:
+                return _apply(f, op, reflected, fill_value, [_column_values(f, col.copy())] * k)
+            if len(col) != k:
+                raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (k, len(col)))
+            row = Series._pd_new(col.copy(), Index(range(k)), None)
+            return _apply(f, op, reflected, fill_value, _series_row(f, row, owner))
         other = col._pd_values.copy() if str(col.dtype) in _STRONG_DTYPES else other.tolist()
     if isinstance(other, range):
         other = list(other)
@@ -187,7 +209,8 @@ def binary(f, other, op, reflected=False, fill_value=None, axis="columns", level
             return _apply(f, op, reflected, fill_value, [_column_values(f, values)] * k)
         if len(values) != k:
             raise ValueError("Unable to coerce to Series, length must be %d: given %d" % (k, len(values)))
-        return _apply(f, op, reflected, fill_value, _series_row(f, Series(values), owner))
+        row = Series._pd_new(A.operand_column(values), Index(range(k)), None)
+        return _apply(f, op, reflected, fill_value, _series_row(f, row, owner))
     return _apply(f, op, reflected, fill_value, [other] * k)
 
 
@@ -241,7 +264,7 @@ def _with_frame(f, g, op, reflected, fill_value, owner):
         cols.append(s._pd_col)
         index = s._pd_index
     if index is None:
-        index = _outer_rows(f._pd_index, g._pd_index)
+        index = outer_rows(f._pd_index, g._pd_index)
     return _frame(cols, labels, index)
 
 
@@ -253,35 +276,37 @@ def _increasing(index):
         return False
 
 
-def _outer_rows(a, b):
+def outer_rows(a, b):
     """The outer join of two row indexes, as pandas' align makes it: a when
-    they're equal; else the sorted union of their labels, a label both have
-    repeated as many times as the product of its counts (merge's outer
-    join: [0, 0] with [0] is [0, 0], [0, 0, 1] with [0, 0, 2] has four 0s)."""
+    they're equal; else the sorted union of their labels (safe_sorted: the
+    missing ones last), a label both have repeated as many times as the
+    product of its counts (merge's outer join: [0, 0] with [0] is [0, 0],
+    [0, 0, 1] with [0, 0, 2] has four 0s); a dtype both have kept; the left
+    one's name, the right one's when only the left one is empty."""
     from . import _pd_combine as CB
+    name = CB.join_name(a, b)
     if a.equals(b) or (a.is_unique and b.is_unique):
         rows = CB.join_labels([a, b], "outer", True)
         if rows is None:
             return a.copy()
-        # (pandas' join keeps the left index's name)
-        rows._pd_name = a.name
+        rows._pd_name = name
         return rows
     counts = [{}, {}]
-    order = []
+    first = {}
     for c, ix in zip(counts, (a, b)):
         for lab in ix.tolist():
-            if lab not in counts[0] and lab not in counts[1]:
-                order.append(lab)
-            c[lab] = c.get(lab, 0) + 1
-    try:
-        order = sorted(order)
-    except TypeError:
-        pass
+            key = _MISSING if is_missing(lab) else lab
+            first.setdefault(key, lab)
+            c[key] = c.get(key, 0) + 1
     labels = []
-    for lab in order:
-        n0, n1 = counts[0].get(lab, 0), counts[1].get(lab, 0)
+    for lab in CB.safe_sorted(list(first.values())):
+        key = _MISSING if is_missing(lab) else lab
+        n0, n1 = counts[0].get(key, 0), counts[1].get(key, 0)
         labels.extend([lab] * (n0 * n1 if n0 and n1 else n0 or n1))
-    return Index(labels, name=a.name)
+    return CB.labels_index(labels, CB.shared_dtype([a, b]), name)
+
+
+_MISSING = object()
 
 
 def unary(f, op):

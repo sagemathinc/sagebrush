@@ -640,3 +640,772 @@ dtype: int64
 1  2.0  6.0
 == block-row-fill.dtypes
 ['float64', 'float64']
+== object-list-mixed-fill
+
+0    3
+1    5
+dtype: object
+== object-list-mixed-fill.dtypes
+'object'
+== object-list-mixed
+
+0    3
+1    5
+dtype: object
+== object-list-mixed.dtypes
+'object'
+== object-list-mixed-mul
+
+0    2
+1    6
+dtype: object
+== object-list-mixed-mul.dtypes
+'object'
+== object-list-mixed-then
+
+0    4
+1    6
+dtype: object
+== object-list-mixed-then.dtypes
+'object'
+== object-frame-row-mixed
+
+   a  b
+0  3  5
+== object-frame-row-mixed.dtypes
+['object', 'object']
+== object-frame-row-mixed-fill
+
+   a  b
+0  3  5
+== object-frame-row-mixed-fill.dtypes
+['object', 'object']
+== object-frame-column-mixed
+
+   a
+0  3
+1  5
+== object-frame-column-mixed.dtypes
+['object']
+== object-index
+
+0    2
+1    4
+dtype: object
+== object-index.dtypes
+'object'
+== object-index-op
+
+0    2
+1    4
+dtype: object
+== object-index-op.dtypes
+'object'
+== object-index-float
+
+0    2.5
+1      4
+dtype: object
+== object-index-float.dtypes
+'object'
+== object-index-float-series
+
+0    2.0
+1    4.0
+dtype: object
+== object-index-float-series.dtypes
+'object'
+== object-index-broadcast
+
+0    2
+1    3
+dtype: object
+== object-index-broadcast.dtypes
+'object'
+== object-index-bool
+
+0    2
+1    2
+dtype: object
+== object-index-bool.dtypes
+'object'
+== object-index-radd
+
+0    2
+1    4
+dtype: object
+== object-index-radd.dtypes
+'object'
+== object-index-missing
+
+0      2
+1    NaN
+dtype: object
+== object-index-missing.dtypes
+'object'
+== object-index-sub
+
+0    0
+1    0
+dtype: object
+== object-index-sub.dtypes
+'object'
+== object-index-rsub
+
+0    0
+1    3
+dtype: object
+== object-index-rsub.dtypes
+'object'
+== object-index-div
+
+0    0.5
+1    0.5
+dtype: object
+== object-index-div.dtypes
+'object'
+== object-index-floordiv
+
+0    0
+1    0
+dtype: object
+== object-index-floordiv.dtypes
+'object'
+== object-index-mod
+
+0    1
+1    2
+dtype: object
+== object-index-mod.dtypes
+'object'
+== object-index-pow
+
+0      1
+1    0.5
+dtype: object
+== object-index-pow.dtypes
+'object'
+== object-index-float-missing
+
+0    2.5
+1    NaN
+dtype: object
+== object-index-float-missing.dtypes
+'object'
+== object-index-bool-series
+
+0    2
+1    2
+dtype: object
+== object-index-bool-series.dtypes
+'object'
+== object-frame-index-rows
+
+   a
+0  2
+1  4
+== object-frame-index-rows.dtypes
+['object']
+== object-frame-index-columns
+
+   a  b
+0  2  4
+== object-frame-index-columns.dtypes
+['object', 'object']
+== object-column-add
+
+0      2
+1    NaN
+dtype: object
+== object-column-add.dtypes
+'object'
+== object-column-radd
+
+0      2
+1    NaN
+dtype: object
+== object-column-radd.dtypes
+'object'
+== object-column-str
+
+0    ax
+1    bx
+dtype: object
+== object-column-str.dtypes
+'object'
+== object-column-nan
+
+0      2
+1    NaN
+dtype: object
+== object-column-nan.dtypes
+'object'
+== object-column-pow
+
+0      1
+1    NaN
+dtype: object
+== object-column-pow.dtypes
+'object'
+== object-with-column
+
+0      2
+1    NaN
+dtype: object
+== object-with-column.dtypes
+'object'
+== object-with-column-int8
+
+0      2
+1    NaN
+dtype: object
+== object-with-column-int8.dtypes
+'object'
+== object-with-column-float32
+
+0    2.5
+1    NaN
+dtype: object
+== object-with-column-float32.dtypes
+'object'
+== object-numpy-add
+
+0    3
+1    4
+dtype: object
+== object-numpy-add.dtypes
+'object'
+== object-numpy-add-numpy
+
+0    3
+1    4
+dtype: object
+== object-numpy-add-numpy.dtypes
+'object'
+== object-numpy-mul-float
+
+0    5.0
+1    7.5
+dtype: object
+== object-numpy-mul-float.dtypes
+'object'
+== object-numpy-missing
+
+0      3
+1      4
+2    NaN
+dtype: object
+== object-numpy-missing.dtypes
+'object'
+== object-numpy-missing-series
+
+0      3
+1      5
+2    NaN
+dtype: object
+== object-numpy-missing-series.dtypes
+'object'
+== object-numpy-pow
+
+0    4
+1    9
+dtype: object
+== object-numpy-pow.dtypes
+'object'
+== object-uint64-list-fill
+
+0    3.0
+1    5.0
+dtype: float64
+== object-uint64-list-fill.dtypes
+'float64'
+== object-uint64-list
+
+0    3.0
+1    5.0
+dtype: float64
+== object-uint64-list.dtypes
+'float64'
+== object-uint64-list-float32
+
+0    3.0
+1    5.0
+dtype: float64
+== object-uint64-list-float32.dtypes
+'float64'
+== object-uint64-array
+
+0    3.0
+1    5.0
+dtype: float64
+== object-uint64-array.dtypes
+'float64'
+== object-uint64-list-floordiv
+
+0    inf
+1    0.0
+dtype: float64
+== object-uint64-list-floordiv.dtypes
+'float64'
+== object-uint64-list-mod-op
+
+0    NaN
+1    2.0
+dtype: float64
+== object-uint64-list-mod-op.dtypes
+'float64'
+== object-uint64-list-mod
+
+0    NaN
+1    2.0
+dtype: float64
+== object-uint64-list-mod.dtypes
+'float64'
+== object-frame-uint64-column
+
+     a
+0  3.0
+1  5.0
+== object-frame-uint64-column.dtypes
+['float64']
+== object-frame-zerodim-uint64
+
+     a
+0  2.0
+== object-frame-zerodim-uint64.dtypes
+['float64']
+== object-frame-zerodim-uint64-op
+
+   a
+0  2
+== object-frame-zerodim-uint64-op.dtypes
+['int64']
+== object-series-zerodim-uint64
+
+0    2
+dtype: int64
+== object-series-zerodim-uint64.dtypes
+'int64'
+== object-frame-npscalar-uint64
+
+   a
+0  2
+== object-frame-npscalar-uint64.dtypes
+['int64']
+== object-index-str
+!! TypeError: unsupported operand type(s) for +: 'int' and 'str'
+== object-index-zero
+!! ZeroDivisionError: division by zero
+== object-index-zero-div
+!! ZeroDivisionError: division by zero
+== object-index-zero-float
+!! ZeroDivisionError: division by zero
+== object-index-fill
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== object-frame-index-columns-bad
+!! ValueError: Unable to coerce to Series, length must be 1: given 2
+== object-frame-row-str
+!! TypeError: unsupported operand type(s) for +: 'int' and 'str'
+== object-column-str-int
+!! TypeError: can only concatenate str (not "int") to str
+== construct-i32-u8-f32
+('object', [np.int32(16777217), np.uint8(2), np.float32(0.5)], 'object')
+== construct-i8-u8-none
+('object', [np.int8(3), np.uint8(3), None], 'object')
+== construct-u8-negint
+('object', [np.uint8(2), -3], 'object')
+== construct-u8-negint-none
+('object', [np.uint8(3), -1, None], 'object')
+== construct-u8-negfloat
+('float64', [3.0, -1.5], 'float64')
+== construct-u8-nan
+('float64', [3.0, nan], 'float64')
+== construct-u8-i8-nan
+('object', [np.uint8(3), np.int8(-1), nan], 'object')
+== construct-i8-u8-float
+('object', [np.int8(3), np.uint8(3), 0.5], 'object')
+== construct-i8-u8-f64
+('object', [np.int8(3), np.uint8(3), np.float64(0.5)], 'object')
+== construct-i32-f32
+('float32', [16777216.0, 0.5], 'float32')
+== construct-i64-f32
+('float64', [16777217.0, 0.5], 'float64')
+== construct-u32-f32
+('float32', [3.0, 0.5], 'float32')
+== construct-i8-f32-none
+('float64', [3.0, 3.0, nan], 'float64')
+== lengths-str-index
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-str-index-op
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-str-index-int
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-int-index-str
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-index-radd
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-radd-index
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-index-mul
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-str-index-longer
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-index-object
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-object-index-str
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-empty-index
+!! ValueError: Lengths of operands do not match: 0 != 1
+== lengths-int-mul-str-index
+!! ValueError: Lengths of operands do not match: 1 != 2
+== lengths-str-index-fill
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-str-index-nan
+!! ValueError: Lengths of operands do not match: 2 != 1
+== lengths-str-index-empty
+'ValueError: operands could not be broadcast together with shapes (2,) (0,)'
+== lengths-str-index-three
+'ValueError: operands could not be broadcast together with shapes (3,) (2,)'
+== lengths-str-index-same
+
+0    ax
+dtype: str
+== lengths-str-index-same.dtypes
+'str'
+== lengths-str-index-two
+
+0    ax
+1    by
+dtype: str
+== lengths-str-index-two.dtypes
+'str'
+== row-names
+
+cols  a  b
+0     5  6
+== row-names.columns
+(['a', 'b'], 'str', 'cols')
+== row-names.index
+([0], 'int64', None)
+== row-names-op
+
+cols  a  b
+0     5  6
+== row-names-op.columns
+(['a', 'b'], 'str', 'cols')
+== row-names-op.index
+([0], 'int64', None)
+== row-names-same-order
+
+cols  b  a
+0     4  7
+== row-names-same-order.columns
+(['b', 'a'], 'str', 'cols')
+== row-names-same-order.index
+([0], 'int64', None)
+== row-names-frame-none
+
+   a  b
+0  5  6
+== row-names-frame-none.columns
+(['a', 'b'], 'str', None)
+== row-names-frame-none.index
+([0], 'int64', None)
+== row-names-both
+
+c  a  b
+0  5  6
+== row-names-both.columns
+(['a', 'b'], 'str', 'c')
+== row-names-both.index
+([0], 'int64', None)
+== row-names-fill
+
+x  1  2
+0 -1 -4
+== row-names-fill.columns
+([1, 2], 'int64', 'x')
+== row-names-fill.index
+([0], 'int64', None)
+== row-int8
+
+   1  2
+0  5  6
+== row-int8.columns
+([1, 2], 'int8', None)
+== row-int8.index
+([0], 'int64', None)
+== row-int8-int64
+
+   1  2
+0  5  6
+== row-int8-int64.columns
+([1, 2], 'int64', None)
+== row-int8-int64.index
+([0], 'int64', None)
+== row-int64-int8
+
+   1  2
+0  5  6
+== row-int64-int8.columns
+([1, 2], 'int64', None)
+== row-int64-int8.index
+([0], 'int64', None)
+== row-float-int
+
+   1.0  2.0
+0    5    6
+== row-float-int.columns
+([1.0, 2.0], 'float64', None)
+== row-float-int.index
+([0], 'int64', None)
+== row-mixed
+
+   2  a  b
+0  5  8  8
+== row-mixed.columns
+([2, 'a', 'b'], 'object', None)
+== row-mixed.index
+([0], 'int64', None)
+== row-mixed-other
+
+   2  a  b
+0  9  6  6
+== row-mixed-other.columns
+([2, 'a', 'b'], 'object', None)
+== row-mixed-other.index
+([0], 'int64', None)
+== row-nan-last
+
+   1.0  NaN
+0    6    5
+== row-nan-last.columns
+([1.0, nan], 'float64', None)
+== row-nan-last.index
+([0], 'int64', None)
+== row-nan-first
+
+   1.0  NaN
+0    5    6
+== row-nan-first.columns
+([1.0, nan], 'float64', None)
+== row-nan-first.index
+([0], 'int64', None)
+== row-nan-three
+
+   1.0  3.0  NaN
+0    8    8    5
+== row-nan-three.columns
+([1.0, 3.0, nan], 'float64', None)
+== row-nan-three.index
+([0], 'int64', None)
+== row-none
+
+   b  NaN
+0  6    5
+== row-none.columns
+(['b', nan], 'str', None)
+== row-none.index
+([0], 'int64', None)
+== row-bool-float
+
+   True  1.5
+0     6    5
+== row-bool-float.columns
+([True, 1.5], 'object', None)
+== row-bool-float.index
+([0], 'int64', None)
+== join-nan
+
+Empty DataFrame
+Columns: []
+Index: [0.0, 1.0, nan, nan]
+== join-nan.columns
+([], 'int64', None)
+== join-nan.index
+([0.0, 1.0, nan, nan], 'float64', None)
+== join-int8-repeated
+
+Empty DataFrame
+Columns: []
+Index: [0, 0, 1]
+== join-int8-repeated.columns
+([], 'int64', None)
+== join-int8-repeated.index
+([0, 0, 1], 'int8', None)
+== join-int8
+
+Empty DataFrame
+Columns: []
+Index: [0, 1, 2]
+== join-int8.columns
+([], 'int64', None)
+== join-int8.index
+([0, 1, 2], 'int8', None)
+== join-nan-unique
+
+Empty DataFrame
+Columns: []
+Index: [0.0, 1.0, nan]
+== join-nan-unique.columns
+([], 'int64', None)
+== join-nan-unique.index
+([0.0, 1.0, nan], 'float64', None)
+== join-str-none
+
+Empty DataFrame
+Columns: []
+Index: [a, a, b, nan]
+== join-str-none.columns
+([], 'int64', None)
+== join-str-none.index
+(['a', 'a', 'b', nan], 'str', None)
+== join-float32
+
+Empty DataFrame
+Columns: []
+Index: [0.0, 0.0, 1.0]
+== join-float32.columns
+([], 'int64', None)
+== join-float32.index
+([0.0, 0.0, 1.0], 'float32', None)
+== join-int8-int64
+
+Empty DataFrame
+Columns: []
+Index: [0, 0, 1]
+== join-int8-int64.columns
+([], 'int64', None)
+== join-int8-int64.index
+([0, 0, 1], 'int64', None)
+== join-nan-only
+
+Empty DataFrame
+Columns: []
+Index: [nan, nan]
+== join-nan-only.columns
+([], 'int64', None)
+== join-nan-only.index
+([nan, nan], 'float64', None)
+== join-mixed
+
+Empty DataFrame
+Columns: []
+Index: [1, 1, a]
+== join-mixed.columns
+([], 'int64', None)
+== join-mixed.index
+([1, 1, 'a'], 'object', None)
+== join-series-int8
+
+1   NaN
+2   NaN
+3   NaN
+dtype: float64
+== join-series-int8.columns
+None
+== join-series-int8.index
+([1, 2, 3], 'int8', None)
+== join-frame-int8
+
+    a
+2 NaN
+3 NaN
+== join-frame-int8.columns
+(['a'], 'str', None)
+== join-frame-int8.index
+([2, 3], 'int8', None)
+== join-series-mixed
+
+2   NaN
+a   NaN
+b   NaN
+dtype: float64
+== join-series-mixed.columns
+None
+== join-series-mixed.index
+([2, 'a', 'b'], 'object', None)
+== join-series-nan
+
+0.0   NaN
+1.0   NaN
+NaN   NaN
+dtype: float64
+== join-series-nan.columns
+None
+== join-series-nan.index
+([0.0, 1.0, nan], 'float64', None)
+== join-empty-left
+
+Empty DataFrame
+Columns: []
+Index: [0, 0]
+== join-empty-left.columns
+([], 'int64', None)
+== join-empty-left.index
+([0, 0], 'int64', 'right')
+== join-empty-left-series
+
+r
+0   NaN
+dtype: float64
+== join-empty-left-series.columns
+None
+== join-empty-left-series.index
+([0], 'int64', 'r')
+== join-empty-right-series
+
+l
+0   NaN
+dtype: float64
+== join-empty-right-series.columns
+None
+== join-empty-right-series.index
+([0], 'int64', 'l')
+== join-empty-right
+
+Empty DataFrame
+Columns: []
+Index: [0, 0]
+== join-empty-right.columns
+([], 'int64', None)
+== join-empty-right.index
+([0, 0], 'int64', 'left')
+== join-empty-left-unique
+
+Empty DataFrame
+Columns: []
+Index: [0]
+== join-empty-left-unique.columns
+([], 'int64', None)
+== join-empty-left-unique.index
+([0], 'int64', 'right')
+== join-empty-both
+
+Empty DataFrame
+Columns: []
+Index: []
+== join-empty-both.columns
+([], 'int64', None)
+== join-empty-both.index
+([], 'object', 'left')
+== join-empty-both-series
+
+Series([], dtype: float64)
+== join-empty-both-series.columns
+None
+== join-empty-both-series.index
+([], 'object', 'l')
+== join-empty-left-int
+
+r
+0   NaN
+dtype: float64
+== join-empty-left-int.columns
+None
+== join-empty-left-int.index
+([0], 'int64', 'r')
+== join-empty-left-frame.index
+Index([0], dtype='int64', name='r')
+== join-int8-column
+!! ValueError: cannot reindex on an axis with duplicate labels

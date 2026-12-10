@@ -494,8 +494,8 @@ class Series(object):
             raise _unsupported("%s of Series with other, repeated labels" % owner)
         from . import _pd_combine as CB
         labels = CB.join_labels([self._pd_index, other._pd_index], "outer", True)
-        # (pandas' join keeps this Series' index name)
-        labels._pd_name = self._pd_index.name
+        # (pandas' join keeps this Series' index name, the other's when this one is empty)
+        labels._pd_name = CB.join_name(self._pd_index, other._pd_index)
         return self._pd_aligned(labels), other._pd_aligned(labels), labels, name
 
     def _pd_aligned(self, labels):
@@ -541,7 +541,7 @@ class Series(object):
             raise ValueError("Lengths must be equal")
         if fill_value is not None and flex and not isinstance(right, Column):
             # (pandas' flex path makes a list, tuple or array a Series first, so fill_value fills either side)
-            right = column_from(right.copy() if isinstance(right, np.ndarray) else list(right))
+            right = A.operand_column(right)
         if fill_value is not None and isinstance(right, Column):
             # (fill_value where one side is missing and the other isn't, each column keeping its dtype)
             lm, rm = left.isna().tolist(), right.isna().tolist()
@@ -560,7 +560,9 @@ class Series(object):
         """This Series op an Index, as pandas 3.1 computes it: the Index's
         labels as an array of its own dtype (a float32 Index stays float32)
         with numpy's broadcasting, the result on this Series' index (pandas'
-        length error when the broadcast changes its length); the name kept
+        length error when the broadcast changes its length; a str operand's
+        own lengths error, as pandas' str array checks them before numpy
+        broadcasts); an object Index is object values; the name kept
         only when the Index has the same one. A named method takes an Index
         as a scalar for fill_value: when isna(index) is true (an Index of one
         missing label) the result is this Series op fill_value, else this
@@ -584,11 +586,18 @@ class Series(object):
             if m != 1 and n != 1:
                 shapes = (m, n) if reflected else (n, m)
                 raise ValueError("operands could not be broadcast together with shapes (%d,) (%d,) " % shapes)
+            if self._pd_col.dtype is STR or right.dtype is STR:
+                # (pandas' str array checks the lengths itself, its own first: the Index's when only it is str, or
+                # when both are and it is the left operand)
+                first = m if right.dtype is STR and (reflected or self._pd_col.dtype is not STR) else n
+                raise ValueError("Lengths of operands do not match: %d != %d" % (first, m + n - first))
             if m != 1:
                 raise ValueError("Length of values (%d) does not match length of index (%d)" % (m, n))
             # (one label, broadcast to this Series' length)
             d = right.dtype
-            if isinstance(d, str) and d != "object":
+            if d == "object":
+                right = Column("object", right.tolist() * n)
+            elif isinstance(d, str):
                 right = Column(d, np.full(n, right._pd_values[0], dtype=d))
             else:
                 right = column_from(right.tolist() * n, None if d == "object" else d)

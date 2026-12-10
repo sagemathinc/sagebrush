@@ -104,3 +104,80 @@ t("column-clip", lambda: D({"clip": [-3]}).clip(0))
 t("column-eq", lambda: D({"eq": [1]}).eq(1))
 case("column-where-item", lambda: D({"where": [-3]})["where"])
 case("column-attribute", lambda: D({"b": [1]}).b)
+
+# a scalar bound's dtype: kept when the column holds it (np.int64(5) in int8); else a Python number (or an
+# integral float) weak, a numpy number strong (int8 at np.int16(200) is int16); pandas' AssertionError where its
+# pick still can't hold the bound (int8 at 128)
+i8, u8, f32 = S([0]).astype("int8"), S([0]).astype("uint8"), S([0.0], dtype="float32")
+for name, f in [("int8-np-int16", lambda: i8.clip(np.int16(200))), ("int8-128", lambda: i8.clip(128)),
+                ("int8-np-int16-fits", lambda: i8.clip(np.int16(100))), ("int8-np-int16-below", lambda: i8.clip(np.int16(-200))),
+                ("int8-upper-np-int16", lambda: i8.clip(upper=np.int16(-200))), ("int8-np-uint8", lambda: i8.clip(np.uint8(200))),
+                ("int8-np-int64-fits", lambda: i8.clip(np.int64(5))), ("int8-np-float32-integral", lambda: i8.clip(np.float32(5.0))),
+                ("int8-np-float64", lambda: i8.clip(np.float64(5.5))), ("int8-np-float32", lambda: i8.clip(np.float32(5.5))),
+                ("int8-300", lambda: i8.clip(300)), ("int8-minus-129", lambda: i8.clip(-129)), ("int8-127", lambda: i8.clip(127)),
+                ("int8-200.0", lambda: i8.clip(200.0)), ("int8-128.0", lambda: i8.clip(128.0)),
+                ("int16-32768", lambda: S([0]).astype("int16").clip(32768)), ("int16-40000", lambda: S([0]).astype("int16").clip(40000)),
+                ("int64-np-uint64", lambda: S([0]).clip(np.uint64(2 ** 63))), ("int64-2**63", lambda: S([0]).clip(2 ** 63)),
+                ("uint8-256", lambda: u8.clip(256)), ("uint8-np-int8", lambda: u8.clip(np.int8(5))),
+                ("uint8-upper-np-int8", lambda: u8.clip(upper=np.int8(-1))), ("uint8-upper-minus-1", lambda: u8.clip(upper=-1)),
+                ("float32-np-float64-big", lambda: f32.clip(np.float64(1e39))), ("float32-np-int64", lambda: f32.clip(np.int64(16777217))),
+                ("float32-big", lambda: f32.clip(1e39)), ("float32-int", lambda: f32.clip(16777217)),
+                ("float32-np-float64-exact", lambda: f32.clip(np.float64(0.5))), ("float32-np-float64", lambda: f32.clip(np.float64(0.1))),
+                ("float32-np-int8", lambda: f32.clip(np.int8(1))), ("float32-np-int32", lambda: f32.clip(np.int32(16777217))),
+                ("float32-np-float32", lambda: f32.clip(np.float32(0.1))), ("float32-float", lambda: f32.clip(0.1)),
+                ("float32-np-uint64", lambda: f32.clip(np.uint64(3))), ("float64-np-float32", lambda: S([0.0]).clip(np.float32(0.1))),
+                ("float32-upper-np-float64", lambda: f32.clip(upper=np.float64(-1e39))),
+                ("frame-int8-np-int16", lambda: D({"a": [0]}).astype("int8").clip(np.int16(200)))]:
+    t("scalar-" + name, f)
+
+# a 0-d array bound: an array of its dtype, as pandas' where takes it
+for name, f in [("int8-uint8", lambda: i8.clip(np.array(200, dtype="uint8"))), ("int8-int16", lambda: i8.clip(np.array(200, dtype="int16"))),
+                ("float32-float64", lambda: f32.clip(np.array(1e39))), ("int8-int64", lambda: i8.clip(np.array(5, dtype="int64"))),
+                ("int8-float", lambda: i8.clip(np.array(5.5))), ("frame-int8-int64", lambda: D({"a": [0]}).astype("int8").clip(np.array(5))),
+                ("frame-kept", lambda: D({"a": [5]}).clip(np.array(2))), ("frame-upper", lambda: D({"a": [0]}).clip(upper=np.array(2))),
+                ("frame-missing", lambda: D({"a": [0]}).clip(np.array(np.nan))),
+                ("both", lambda: S([0, 5]).clip(np.array(3), np.array(1)))]:
+    t("zerodim-" + name, f)
+
+# an array bound: np.where's promotion for integers of another kind or size, the column's dtype for one it holds
+for name, f in [("int8-uint8", lambda: i8.clip(np.array([200], dtype="uint8"))),
+                ("uint8-int8", lambda: u8.clip(upper=np.array([-1], dtype="int8"))),
+                ("frame-int8-uint8", lambda: D({"a": [0]}).astype("int8").clip(np.array([200], dtype="uint8"))),
+                ("int8-uint8-fits", lambda: i8.clip(np.array([100], dtype="uint8"))),
+                ("int8-int16-fits", lambda: i8.clip(np.array([100], dtype="int16"))),
+                ("int8-int16", lambda: i8.clip(np.array([1000], dtype="int16"))),
+                ("int8-uint8-series", lambda: i8.clip(S([200]).astype("uint8"))),
+                ("uint8-int8-fits", lambda: u8.clip(np.array([5], dtype="int8"))),
+                ("uint16-int8", lambda: S([0]).astype("uint16").clip(upper=np.array([-1], dtype="int8"))),
+                ("uint32-int64", lambda: S([0]).astype("uint32").clip(upper=np.array([-1], dtype="int64"))),
+                ("int64-float32", lambda: S([0]).clip(np.array([1.5], dtype="float32"))),
+                ("int8-float32", lambda: i8.clip(np.array([1.5], dtype="float32"))),
+                ("int32-float32", lambda: S([0]).astype("int32").clip(np.array([1.5], dtype="float32"))),
+                ("int8-list", lambda: i8.clip([200])), ("int8-float64", lambda: i8.clip(np.array([300.0]))),
+                ("frame-2d-uint64", lambda: D({"a": [0]}).clip(np.array([[3]], dtype="uint64"))),
+                ("frame-2d-uint8", lambda: D({"a": [0]}).clip(np.array([[3]], dtype="uint8"))),
+                ("frame-int8-2d-uint8", lambda: D({"a": [0]}).astype("int8").clip(np.array([[3]], dtype="uint8"))),
+                ("frame-float32-2d-float64", lambda: D({"a": [0.0]}, dtype="float32").clip(np.array([[0.1]]))),
+                ("frame-2d-float", lambda: D({"a": [0]}).clip(np.array([[3.5]])))]:
+    t("array-" + name, f)
+
+# repeated labels: the bound lines up when the target's repeated labels are already the sorted join
+for name, f in [("series-target", lambda: S([0, 0], index=["a", "a"]).clip(S([1], index=["a"]))),
+                ("series-target-two", lambda: S([0, 0, 5], index=["a", "a", "b"]).clip(S([1, 2], index=["b", "a"]))),
+                ("series-target-extra", lambda: S([0, 0], index=["a", "a"]).clip(S([1, 2], index=["a", "b"]))),
+                ("series-target-missing", lambda: S([0, 0], index=["a", "a"]).clip(S([1], index=["b"]))),
+                ("series-same", lambda: S([0, 0], index=["a", "a"]).clip(S([1, 2], index=["a", "a"]))),
+                ("series-unsorted", lambda: S([0, 0, 0], index=["b", "a", "a"]).clip(S([1], index=["a"]))),
+                ("series-unsorted-two", lambda: S([0, 0, 0], index=["b", "a", "a"]).clip(S([1, 2], index=["a", "b"]))),
+                ("series-sorted-two", lambda: S([0, 0, 0], index=["a", "a", "b"]).clip(S([1, 2], index=["a", "b"]))),
+                ("series-bound-repeats-other", lambda: S([0, 0], index=["a", "b"]).clip(S([1, 2, 3], index=["c", "c", "a"]))),
+                ("series-int-labels", lambda: S([0, 0], index=[1, 1]).clip(S([1.5], index=[1]))),
+                ("series-upper-unsorted", lambda: S([0, 0, 0], index=["b", "a", "a"]).clip(upper=S([-1], index=["a"]))),
+                ("series-list", lambda: S([0, 0], index=["a", "a"]).clip([1, 2])),
+                ("frame-columns-list", lambda: D([[0, 0]], columns=["a", "a"]).clip([1, 2])),
+                ("frame-columns-series", lambda: D([[0, 0]], columns=["a", "a"]).clip(S([1], index=["a"]), axis=1)),
+                ("frame-rows-series", lambda: D({"x": [0, 0]}, index=["a", "a"]).clip(S([1], index=["a"]), axis=0)),
+                ("frame-columns-extra", lambda: D([[0, 0]], columns=["a", "a"]).clip(S([1, 2], index=["a", "b"]), axis=1)),
+                ("frame-scalar", lambda: D([[0, 0]], columns=["a", "a"]).clip(1)),
+                ("frame-2d", lambda: D([[0, 0]], columns=["a", "a"]).clip(np.array([[1, 2]])))]:
+    t("repeated-" + name, f)

@@ -80,12 +80,13 @@ case("name.DataFrame.unknown-is-AttributeError", lambda: df.no_such_name)
 for name in ["where", "mask", "rank"]:
     case("name.DataFrame.column-" + name, lambda name=name: getattr(pd.DataFrame({name: [-3]}), name))
 
-# clip's refusals: inplace, columns other than numbers, a bool bound, a frame bound of other labels
+# clip's refusals: inplace, columns other than numbers, a bool bound (a 2-D one too), a frame bound of other labels
 case("clip.inplace", lambda: pd.Series([0, 5]).clip(1, inplace=True))
 case("clip.bool-column", lambda: pd.Series([True, False]).clip(1))
 case("clip.str-column", lambda: pd.DataFrame({"s": ["a"]}).clip("b"))
 case("clip.bool-bound", lambda: pd.Series([0, 5]).clip(True))
 case("clip.frame-other-labels", lambda: pd.DataFrame({"x": [0]}).clip(pd.DataFrame({"y": [1]})))
+case("clip.bool-2d-bound", lambda: pd.DataFrame({"a": [0]}).clip(np.array([[True]])))
 
 # Sorting and reshaping's refusals: forms of those methods outside the subset, and the dtypes they don't take yet
 su = pd.Series([1, 2]).astype("uint8")
@@ -172,11 +173,7 @@ case("arith.with-frame", lambda: s + df)
 case("arith.datetime", lambda: sdt - sdt)
 case("arith.level", lambda: s.add(s, level=0))
 case("arith.matmul", lambda: s @ s)
-case("arith.object-add", lambda: pd.Series([1, None], dtype=object) + 1)
-case("arith.object-radd", lambda: 1 + pd.Series([1, None], dtype=object))
-case("arith.object-str", lambda: pd.Series(["a", "b"], dtype=object) + "x")
-case("arith.object-nan", lambda: pd.Series([1, np.nan], dtype=object) + 1)
-case("arith.with-object-series", lambda: s + pd.Series([1, None], dtype=object))
+case("arith.object-numpy-zero-divisor", lambda: pd.Series([np.int8(2), np.uint8(3)]) // 0)
 case("arith.object-neg", lambda: -pd.Series([1, None], dtype=object))
 
 # the frame arithmetic whose added all-missing columns take pandas' block-dependent dtype, and comparisons outside
@@ -216,7 +213,6 @@ case("frame-arith.repeated-columns", lambda: pd.DataFrame([[1, 2]], columns=["a"
 case("frame-arith.level", lambda: df.add(1, level=0))
 case("frame-arith.3d", lambda: df + np.ones((2, 1, 1)))
 case("frame-arith.matmul", lambda: df @ df)
-case("frame-arith.object-row", lambda: pd.DataFrame({"a": [1], "b": [2]}) + [1, "x"])
 
 # parameters outside the subset
 case("param.Series.sum-min_count", lambda: s.sum(min_count=1))
