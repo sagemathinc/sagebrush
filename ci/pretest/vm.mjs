@@ -32,8 +32,11 @@ export const DEFAULTS = Object.freeze({
   imageFamily: "pretest-img",
   diskGb: 100,
   maxRunSeconds: 3 * 3600,
-  workers: 32,      // the 128 spot-vCPU quota (setup script SPOT_VCPUS) / 4
+  workers: 32,      // the 128 spot-vCPU quota (setup script SPOT_VCPUS) / 4; ci/pretest/app.json's "workers" overrides it
   dayUsd: 40,       // the $1200 monthly budget / 30
+  // (a day's own cap, by UTC day, over dayUsd: the coordinator's approval of $80 for the replay and the own-CI cutover,
+  //  UTC Dec 10 and 11 2026 only; every other day is dayUsd's)
+  dayUsdByDay: Object.freeze({ "2026-12-10": 80, "2026-12-11": 80 }),
   readyMs: 5 * 60_000,
 });
 // (us-central1 spot prices, USD per hour, read by hand from the pricing page Dec 4 2026: an over-estimate is safe here,
@@ -227,7 +230,9 @@ export function pretestVm(opts = {}) {
 
   async function capacity() {
     const n = (await live()).length;
-    return { free: Math.max(0, o.workers - n), dayUsdLeft: Math.max(0, o.dayUsd - spentToday()) };
+    const day = new Date(now()).toISOString().slice(0, 10);
+    const cap = Object.hasOwn(o.dayUsdByDay ?? {}, day) ? o.dayUsdByDay[day] : o.dayUsd;
+    return { free: Math.max(0, o.workers - n), dayUsdLeft: Math.max(0, cap - spentToday()) };
   }
 
   /**

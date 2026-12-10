@@ -365,6 +365,24 @@ test("pretest vm: capacity counts live pretest-w-* VMs from the API and the day'
   assert.ok(next > 0.999, String(next));
 });
 
+test("pretest vm: a day's own cap (dayUsdByDay) holds only on its UTC day; the defaults approve $80 on Dec 10 and 11 2026 only", async () => {
+  const { DEFAULTS } = await load();
+  assert.deepEqual({ ...DEFAULTS.dayUsdByDay }, { "2026-12-10": 80, "2026-12-11": 80 });
+  assert.equal(DEFAULTS.dayUsd, 40);
+  assert.equal(DEFAULTS.workers, 32);
+  // (setup's clock is Dec 4 12:00Z: a cap named for that day is used, the next day is dayUsd's again)
+  const s = await setup({}, undefined, { dayUsd: 1, dayUsdByDay: { "2026-12-04": 5 } });
+  assert.equal((await s.vm.capacity()).dayUsdLeft, 5);
+  s.advance(24 * 3_600_000);
+  assert.equal((await s.vm.capacity()).dayUsdLeft, 1);
+  // (the defaults on Dec 4: dayUsd's, not $80)
+  const d = await setup({}, undefined, { dayUsd: 1 });
+  assert.equal((await d.vm.capacity()).dayUsdLeft, 1);
+  // (and on Dec 10: the approved $80)
+  d.advance(6 * 24 * 3_600_000);
+  assert.equal((await d.vm.capacity()).dayUsdLeft, 80);
+});
+
 test("pretest vm (SEC C2): DAY_USD fails closed: no ledger refuses to start, and a ledger that can't be read or parsed is no budget", async () => {
   const { pretestVm } = await load();
   const dir = mkdtempSync(join(tmpdir(), "pretest-vm-"));

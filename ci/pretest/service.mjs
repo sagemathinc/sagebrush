@@ -327,6 +327,8 @@ export const PASS_GAP_MS = 10 * 60_000;
 export const RIGHTS_GAP_MS = 60 * 60_000;
 export const APP_FILE = new URL("./app.json", import.meta.url);
 export const MAX_LANES = 4;
+// (the most workers app.json may name: a 512 spot-vCPU quota / 4)
+export const MAX_WORKERS = 128;
 export function readApp(path = APP_FILE) {
   let text;
   try { text = readFileSync(path, "utf8"); } catch (e) { if (e?.code === "ENOENT") return null; throw e; }
@@ -349,12 +351,14 @@ export function readApp(path = APP_FILE) {
   if (j.installation_id !== undefined && !num("installation_id", 999_999_999_999)) throw new Error("ci/pretest/app.json: installation_id isn't the installation's number");
   if (j.kms_key_version !== undefined && !num("kms_key_version", 9999)) throw new Error("ci/pretest/app.json: kms_key_version isn't 1 to 9999");
   if (j.shadow !== undefined && typeof j.shadow !== "boolean") throw new Error("ci/pretest/app.json: shadow isn't true or false");
-  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of vm.mjs's 32 workers)
+  // (lanes: how many PRs at once, 1 to MAX_LANES; absent: 1. Each takes up to 8 of the workers)
   if (j.lanes !== undefined && !(num("lanes", MAX_LANES))) throw new Error(`ci/pretest/app.json: lanes isn't 1 to ${MAX_LANES}`);
-  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version), shadow: j.shadow === true, lanes: j.lanes === undefined ? 1 : Number(src.lanes) };
+  // (workers: the VMs at once, 1 to MAX_WORKERS (the project's spot-vCPU quota / 4 must hold them); absent: vm.mjs's 32)
+  if (j.workers !== undefined && !(num("workers", MAX_WORKERS))) throw new Error(`ci/pretest/app.json: workers isn't 1 to ${MAX_WORKERS}`);
+  return { appId: src.app_id, installationId: j.installation_id === undefined ? null : src.installation_id, kmsKeyVersion: j.kms_key_version === undefined ? 1 : Number(src.kms_key_version), shadow: j.shadow === true, lanes: j.lanes === undefined ? 1 : Number(src.lanes), ...(j.workers === undefined ? {} : { workers: Number(src.workers) }) };
 }
 export function unitArgs(app, state = STATE) {
-  return { ...unitArgsOnly(app, state), lanes: app?.lanes ?? 1 };
+  return { ...unitArgsOnly(app, state), lanes: app?.lanes ?? 1, ...(app?.workers ? { workers: app.workers } : {}) };
 }
 function unitArgsOnly(app, state) {
   return parseArgs(["--bare", join(state, "bare.git"), "--master-checkout", join(state, "master"), "--out", join(state, "runs.jsonl"),
@@ -577,7 +581,18 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
     log(`replay ${sha256.slice(0, 12)}: the header's ci_local ${header.ci_local.slice(0, 8)} isn't the image's own sha: not run`);
     return { skipped: "ci_local" };
   }
-  log(`replay ${sha256.slice(0, 12)}: ${pins.length} heads, ${header.lanes} at once, cap $${header.usd_cap}, image ${header.image}`);
+  // (heads at once: the header's lanes, but never more than the workers hold whole: each head's shards wait for free VMs
+  //  inside the head's own run budget, so a head waiting on another head's VMs would end as infra (run_budget), be
+  //  counted as started and never run again. The cap: floor(workers / shards per head); without a whole worker count
+  //  the list isn't run (nor marked done))
+  const perHead = Number.isInteger(a.shards) && a.shards > 0 ? a.shards : C.SHARDS;
+  const fit = Number.isInteger(d.workers) && d.workers > 0 ? Math.floor(d.workers / perHead) : 0;
+  if (fit < 1) {
+    log(`replay ${sha256.slice(0, 12)}: ${d.workers ?? "no"} workers can't hold one head's ${perHead} shards: not run`);
+    return { skipped: "workers" };
+  }
+  const width = Math.min(header.lanes, fit);
+  log(`replay ${sha256.slice(0, 12)}: ${pins.length} heads, ${width} at once (lanes ${header.lanes}, ${d.workers} workers / ${perHead} shards), cap $${header.usd_cap}, image ${header.image}`);
   // (progress kept in state, keyed by the list's sha256: which heads were started and when the list first started. A
   //  restart (a deploy) resumes after the heads already started, never starting one twice, and the window's spend is the
   //  workers' spend since that first start, from the ledger, so neither a restart nor a new UTC day resets the cap (cx16
@@ -610,7 +625,7 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
       try { await d.replayOne(p, { sha256, image: header.image }); ran++; } catch (e) { failed++; log(`replay ${sha256.slice(0, 12)}: PR ${p.pr}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
     }
   };
-  await Promise.allSettled(Array.from({ length: Math.max(1, Math.min(header.lanes, todo.length)) }, lane));
+  await Promise.allSettled(Array.from({ length: Math.max(1, Math.min(width, todo.length)) }, lane));
   // (a deploy that stopped it: not done, so the next start runs the rest of the list again)
   if (stopped === "a deploy of master is waiting" || String(stopped ?? "").startsWith("a spend or deploy read failed")) {
     log(`replay ${sha256.slice(0, 12)}: ${ran} run, stopped (${stopped}): not marked done, resumes at the next start`);
@@ -642,6 +657,8 @@ export async function deps(a, { started = Date.now() } = {}) {
   const replayOne = (p, { sha256, image }) => marked(state, async (started, budgetStart) => C.main({ ...a, post: false, prs: [p.pr], pinned: new Map([[p.pr, { head: p.head, base: p.base, tree: p.tree }]]), pinsSha256: sha256, runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, pinnedVm(image), console.log, Date.now, undefined, C.runPreflight, null));
   return {
     list: () => listOpen(), get: (n) => getPull(n), measure, replayOne, newestImage: () => vm.newestImage(),
+    // (the workers' cap the pinned client enforces: a replay runs no more heads at once than it holds whole)
+    workers: a.workers ?? vmModule.DEFAULTS?.workers,
     deployWaiting: () => deployWaiting(state), spentSince: (t) => vm.spentSince(t),
     // (the day's budget left, for a lane beyond the first)
     budget: async () => (await vm.capacity()).dayUsdLeft,

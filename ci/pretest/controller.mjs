@@ -538,7 +538,8 @@ const WORKER_DIAG = Symbol("worker diagnostics");
 export const recorded = (line) => ({ ...line, ...(line?.[WORKER_DETAILS] ? { worker_details: line[WORKER_DETAILS] } : {}), ...(line?.[WORKER_DIAG] ? { worker_diag: line[WORKER_DIAG] } : {}) });
 
 // (8 shards (@sagebrush, Dec 8): GitHub's ~440 job-minutes over 8 VMs near its own wall time.  vm.mjs caps workers at
-//  32 (the 128 spot-vCPU quota / 4): a run uses 8, two at once 16, leaving 16 for retries and a deploy's overlap)
+//  32 by default (the 128 spot-vCPU quota / 4; app.json's "workers" overrides it): a run uses 8; a replay runs at most
+//  floor(workers / 8) heads at once)
 export const SHARDS = 8;
 export function parseArgs(argv) {
   const a = { shards: SHARDS, vm: new URL("./vm.mjs", import.meta.url).href, repo: REPO, long: false, post: false, ledger: LEDGER };
@@ -601,7 +602,8 @@ export function makeVm(vmModule, a) {
   if (typeof a.ledger !== "string" || !a.ledger.startsWith("/")) throw new Error("--ledger is an absolute path");
   // (on the budget's steady clock, so vm.create's deadline check and the budget agree even after a wall-clock step: sec2)
   // (a replay's pinned worker image: every worker must boot exactly that one, else no VM is made (cx16's receipt 3))
-  return vmModule.pretestVm({ ledger: a.ledger, ...(a.pinImage ? { pinImage: a.pinImage } : {}) });
+  // (the workers' cap: app.json's "workers" when set (the service's), else vm.mjs's default)
+  return vmModule.pretestVm({ ledger: a.ledger, ...(a.pinImage ? { pinImage: a.pinImage } : {}), ...(Number.isInteger(a.workers) ? { workers: a.workers } : {}) });
 }
 
 // ---- the §4 preflight (ci/pretest/preflight.mjs, as pretest-controller), run at every start: true only on exit 0
