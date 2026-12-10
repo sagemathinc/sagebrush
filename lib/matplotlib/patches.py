@@ -63,7 +63,7 @@ class Patch:
     """A shape on an Axes (the common options of matplotlib's patches)."""
 
     def __init__(self, *, color=None, facecolor=None, fc=None, edgecolor=None, ec=None, fill=True, alpha=None,
-                 linewidth=None, lw=None, label=None, linestyle=None, ls=None, zorder=None, hatch=None, **kw):
+                 linewidth=None, lw=None, label=None, linestyle=None, ls=None, zorder=None, hatch=None, visible=True, **kw):
         face = facecolor if facecolor is not None else fc
         edge = edgecolor if edgecolor is not None else ec
         # (color sets both, as matplotlib's; a facecolor or edgecolor given overrides it)
@@ -78,6 +78,7 @@ class Patch:
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
+        self._visible = visible
         self.axes = None
 
     def __repr__(self):
@@ -95,7 +96,14 @@ class Patch:
         return self._alpha
 
     def get_visible(self):
-        return True
+        return self._visible
+
+    def set_visible(self, b):
+        # (kept as given, as matplotlib's Artist; the shape drawn hidden or shown again, a table's cell not drawn)
+        self._visible = b
+        pr = self._drawn()
+        if pr is not None:
+            pr.options["hidden"] = not b
 
     def get_zorder(self):
         return 1  # (matplotlib's patches')
@@ -359,7 +367,7 @@ class FancyArrow(Polygon):
     length unless length_includes_head; shape 'full', 'left' or 'right';
     overhang the fraction its head's back is swept; head_starts_at_zero."""
 
-    _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label"}
+    _KW = {"color", "facecolor", "fc", "edgecolor", "ec", "fill", "alpha", "linewidth", "lw", "label", "visible"}
 
     def __init__(self, x, y, dx, dy, *, width=0.001, length_includes_head=False, head_width=None,
                  head_length=None, shape="full", overhang=0, head_starts_at_zero=False, **kw):

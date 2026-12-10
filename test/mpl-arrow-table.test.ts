@@ -285,3 +285,28 @@ for v in ('x', None, 1.5, D(), E()):
     "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a __main__.D",
     "TypeError: 'cell' must be an instance of matplotlib.table.Cell, not a formatted_module.E", ""].join("\n"));
 });
+
+test("review row: set_visible on a table's cell and an added patch; visible= given; hidden ones not drawn (#4395)", () => {
+  const out = py(pre + `
+from matplotlib.patches import Rectangle, Circle
+def svg(fig):
+    b = io.StringIO(); fig.savefig(b, format='svg'); return b.getvalue()
+fig, ax = plt.subplots(); t = ax.table(cellText=[['xq', 'yq']]); c = t[0, 0]
+print(c.get_visible(), c.set_visible(False), c.get_visible())
+s = svg(fig); print('>xq<' in s, '>yq<' in s)
+c.set_visible(True); s = svg(fig); print('>xq<' in s, '>yq<' in s)
+fig, ax = plt.subplots(); r = ax.add_patch(Rectangle((0, 0), 2, 1, facecolor='#ffa500')); r.set_visible(False)
+print(r.get_visible(), '#ffa500' in svg(fig), ax.get_xlim()); r.set_visible(True); print('#ffa500' in svg(fig))
+fig, ax = plt.subplots(); r = ax.add_patch(Circle((0, 0), 1, facecolor='#ffa500', visible=False))
+print(r.get_visible(), '#ffa500' in svg(fig), Rectangle((0, 0), 1, 1).get_visible())
+print(ax.arrow(0, 0, 1, 1, visible=False).get_visible())
+`);
+  assert.equal(out, [
+    "True None False",
+    "False True",
+    "True True",
+    "False False (np.float64(-0.1), np.float64(2.1))",
+    "True",
+    "False False True",
+    "False", ""].join("\n"));
+});

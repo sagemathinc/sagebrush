@@ -2743,6 +2743,8 @@ class Axes:
         """
         p._face_default = self._cycle()[0]
         p._prim = self._add(_patch_prim(p, p._face_default))
+        if not p.get_visible():
+            p._prim.options["hidden"] = True  # (an invisible patch not drawn, as matplotlib's)
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
         p.axes = self
         if hasattr(p, "_live"):
