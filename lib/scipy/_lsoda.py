@@ -738,11 +738,11 @@ def _finish(st, t, istate):
 
 def _admit_workspace(n, dense, reserved=0):
     # The fixed workspace limit is independent of available host memory.
-    # The Adams lists hold 13*n history slots and three n-vectors. Dense
-    # factorization adds n*n+2 slots and n pivots, only upon a BDF switch.
-    # reserved is the bytes of odeint's outputs, admitted together with the
-    # workspace (design/odeint-runtime-core.md, open item 2).
-    slots = 16*n + 13
+    # The Adams lists hold 13*n history slots, three n-vectors and the work
+    # vector y. Dense factorization adds n*n+2 slots and n pivots, only upon
+    # a BDF switch. reserved is the bytes of odeint's outputs, admitted
+    # together with the workspace (design/odeint-runtime-core.md, open item 2).
+    slots = 17*n + 13
     if dense:
         slots += n*n + n + 2
     need = 8*slots + reserved

@@ -89,7 +89,7 @@ try:
     try:
         odeint(rhs,[1.]*12,[0.,1.])
     except MemoryError as exc:
-        print(calls[0] > 0,exc.fixed,exc.need_bytes == 2904+8*2*12,exc.limit_bytes == 2000)
+        print(calls[0] > 0,exc.fixed,exc.need_bytes == 3000+8*2*12,exc.limit_bytes == 2000)
     else:
         raise RuntimeError("dense admission predicate failed")
 finally:
@@ -118,19 +118,22 @@ def run(cap,rhs,y0,grid,full_output=False):
     finally:
         _lsoda._WORKSPACE_LIMIT=saved
     return "admitted"
-# n=12, two rows: dense scratch 2904 bytes, the result 192, the infodict 52.
-print(run(3000,stiff,[1.]*12,[0.,1.]))
-print(run(3096,stiff,[1.]*12,[0.,1.]))
+# n=12, two rows: dense scratch 3000 bytes, the result 192, the infodict 52.
 print(run(3100,stiff,[1.]*12,[0.,1.]))
-print(run(3100,stiff,[1.]*12,[0.,1.],True))
-print(run(3148,stiff,[1.]*12,[0.,1.],True))
-# Adams: 232 bytes of scratch for one state, 1600 for 200 rows; no RHS call.
-print(run(1000,lambda y,t:[0.],[1.],np.linspace(0.,1.,200)))
-print(run(1832,lambda y,t:[0.],[1.],np.linspace(0.,1.,200)))
+print(run(3192,stiff,[1.]*12,[0.,1.]))
+print(run(3200,stiff,[1.]*12,[0.,1.]))
+print(run(3200,stiff,[1.]*12,[0.,1.],True))
+print(run(3244,stiff,[1.]*12,[0.,1.],True))
+# Adams: 240 bytes of scratch for one state, 1600 for 200 rows; no RHS call.
+def zero(y,t):
+    calls[0]+=1
+    return [0.]
+print(run(1000,zero,[1.],np.linspace(0.,1.,200)))
+print(run(1840,zero,[1.],np.linspace(0.,1.,200)))
 sol,info=odeint(stiff,[1.]*3,np.linspace(0.,1.,7),full_output=True)
 print(_lsoda._output_bytes(3,7,True) == sol.nbytes+sum(v.nbytes for v in info.values() if isinstance(v,np.ndarray)),
       _lsoda._output_bytes(3,7,False) == sol.nbytes)
-`), "(True, 3096, True)\nadmitted\nadmitted\n(True, 3148, True)\nadmitted\n(False, 1832, True)\nadmitted\nTrue True\n");
+`), "(True, 3192, True)\nadmitted\nadmitted\n(True, 3244, True)\nadmitted\n(False, 1840, True)\nadmitted\nTrue True\n");
 });
 
 test("odeint: an oversized stiff matrix is refused at the switch before allocation", {
@@ -161,4 +164,25 @@ finally:
     _lsoda._admit_workspace=original
 print(events)
 `), "True True True\n[(False, False), (True, True)]\n");
+});
+
+test("odeint: the work vector and the outputs count at the real cap's switch", {
+  skip: process.env.SAGEBRUSH_FULL_TIER !== "true", timeout: 120_000,
+}, () => {
+  assert.equal(py(`
+import numpy as np
+from scipy.integrate import odeint
+calls=[0]
+def rhs(y,t):
+    calls[0]+=1
+    return -1000*y
+# Dense scratch with y 4,294,419,960 bytes and three result rows 555,840:
+# over 2**32 only together.
+try:
+    odeint(rhs,np.ones(23160),[0.,.5,1.])
+except MemoryError as exc:
+    print(calls[0] > 0,exc.fixed,exc.need_bytes,exc.limit_bytes == 2**32)
+else:
+    raise RuntimeError("the combined boundary was admitted")
+`), "True True 4294975800 True\n");
 });
