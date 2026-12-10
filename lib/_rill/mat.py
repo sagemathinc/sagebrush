@@ -25,13 +25,26 @@ def dims(v):
     return d.data[0], d.data[1]
 
 
-def dimnames(v):
-    """(row names, column names) of a matrix, each an RVector or None."""
+def dimnames(v, named=False):
+    """(row names, column names) of a matrix, each an RVector or None.  Dimnames with names (matrix(dimnames =
+    list(rows = ..., cols = ...))) are refused unless the caller keeps or prints those names itself (named=True):
+    an operation that rebuilt the dimnames from these two parts would silently drop them."""
     dn = v.attrs.get("dimnames") if v.attrs else None
     if dn is None:
         return None, None
+    if not named and dn.attrs and "names" in dn.attrs:
+        raise NotSupported("this operation on a matrix with named dimnames")
     r, c = dn.data
     return (None if r is NULL else r), (None if c is NULL else c)
+
+
+def dimnames_titles(v):
+    """The names of a matrix's dimnames, (rows' title, columns' title), or None when they have none."""
+    dn = v.attrs.get("dimnames") if v.attrs else None
+    if dn is None or not dn.attrs or "names" not in dn.attrs:
+        return None
+    r, c = dn.attrs["names"].data
+    return ("<NA>" if r is None else r), ("<NA>" if c is None else c)
 
 
 def _make(type, data, nr, nc, rn=None, cn=None):
@@ -71,12 +84,20 @@ def _extent(sess, v, which, call, fn="matrix"):
 
 
 def _dimnames_arg(v, nr, nc, call):
+    """matrix(dimnames =)'s (row names, column names, the list's names or None).  The list's names are kept,
+    padded with "" to two (matrix(1:4, 2, dimnames = list(rows = c("a", "b"))), R 4.5.3)."""
     if v is NULL:
-        return None, None
+        return None, None, None
     if not isinstance(v, RList):
         raise RError("'dimnames' must be a list", call)
+    titles = None
     if v.attrs:
-        raise NotSupported("matrix(dimnames =) with names")
+        if set(v.attrs) != {"names"}:
+            raise NotSupported("matrix(dimnames =) with attributes other than names")
+        given = list(v.attrs["names"].data)
+        if any(e is None for e in given):
+            raise NotSupported("matrix(dimnames =) with NA names")
+        titles = (given + ["", ""])[:2]
     if len(v.data) > 2:
         raise RError("length of 'dimnames' [%d] must match that of 'dims' [2]" % len(v.data), call)
     out = []
@@ -89,7 +110,7 @@ def _dimnames_arg(v, nr, nc, call):
         if len(part.data) != n:
             raise RError("length of 'dimnames' [%d] not equal to array extent" % (k + 1), call)
         out.append(RVector("character", part.data))
-    return out[0], out[1]
+    return out[0], out[1], titles
 
 
 def matrix(sess, call, args):
@@ -130,7 +151,7 @@ def matrix(sess, call, args):
             sess.warn("data length differs from size of matrix: [%d != %d x %d]" % (n, nr, nc), call)
     elif n > 1 and size == 0:
         sess.warn("non-empty data for zero-extent matrix", call)
-    rn, cn = _dimnames_arg(a.get("dimnames", NULL), nr, nc, call)
+    rn, cn, titles = _dimnames_arg(a.get("dimnames", NULL), nr, nc, call)
     with mem.reserve(size, data.type):
         if n == 0:
             out = [None] * size
@@ -138,7 +159,12 @@ def matrix(sess, call, args):
             out = [vals[(i * nc + j) % n] for j in range(nc) for i in range(nr)]
         else:
             out = [vals[k % n] for k in range(size)]
-        return _make(data.type, out, nr, nc, rn, cn)
+        made = _make(data.type, out, nr, nc, rn, cn)
+        if titles is not None:
+            # (named dimnames stay even when both parts are NULL: they print as titles, R 4.5.3)
+            made.attrs["dimnames"] = RList([NULL if rn is None else rn, NULL if cn is None else cn],
+                                           {"names": RVector("character", titles)})
+        return made
 
 
 # ---------------------------------------------------------------- t()
@@ -150,7 +176,15 @@ def t(sess, call, args):
         if dims(x) is None:
             names = x.attrs.get("names") if x.attrs else None
             return _make(x.type, list(x.data), 1, len(x.data), None, names)
-        return _transposed(x)
+        titles = dimnames_titles(x)
+        if titles is None:
+            return _transposed(x)
+        # (named dimnames swap with their parts, and stay even when both parts are NULL, R 4.5.3)
+        dn = x.attrs["dimnames"]
+        out = _transposed(RVector(x.type, x.data, {"dim": x.attrs["dim"]}))
+        out.attrs["dimnames"] = RList([dn.data[1], dn.data[0]],
+                                      {"names": RVector("character", [dn.attrs["names"].data[1], dn.attrs["names"].data[0]])})
+        return out
 
 
 # ---------------------------------------------------------------- %*%, crossprod, tcrossprod
@@ -1534,7 +1568,9 @@ def print_need(x, row_padding=True):
     padding component here and reserve their actual row-prefix layout separately."""
     from .base import ESCAPE_BOUND
     nr, nc = dims(x)
-    rn, cn = dimnames(x)
+    rn, cn = dimnames(x, named=True)
+    # (a table reserves its own titled layout: only print_matrix's rows are charged for the titles here)
+    titles = dimnames_titles(x) if row_padding else None
     n = len(x.data)
     if x.type == "character":
         w = total = 0
@@ -1551,6 +1587,11 @@ def print_need(x, row_padding=True):
             rw = max(rw, 4 if s is None else ESCAPE_BOUND * len(s))
     else:
         rw = len("[%d,]" % nr)
+    lines = nr + 1
+    if titles is not None:
+        # (named dimnames: the labels indented by two under the rows' title, and a line for the columns' title)
+        rw = max(ESCAPE_BOUND * len(titles[0]), rw + 2)
+        lines += 1
     heads = widths = 0
     for j in range(nc):
         s = cn.data[j] if cn is not None else None
@@ -1558,7 +1599,9 @@ def print_need(x, row_padding=True):
         heads += h
         widths += max(w, h) + 1
     # Tables reserve their actual repeated row prefixes after determining the block layout.
-    laid_out = (nr + 1) * ((rw * max(nc, 1) if row_padding else 0) + widths + max(nc, 1))
+    laid_out = lines * ((rw * max(nc, 1) if row_padding else 0) + widths + max(nc, 1))
+    if titles is not None:
+        laid_out += max(nc, 1) * ESCAPE_BOUND * len(titles[1])
     return n + nr + nc, total + heads + nr * rw + 2 * laid_out
 
 
@@ -1569,7 +1612,8 @@ def print_matrix(x, write, opts, quote=True):
     if nr == 0 and nc == 0:
         write("<0 x 0 matrix>\n")
         return True
-    rn, cn = dimnames(x)
+    rn, cn = dimnames(x, named=True)
+    titles = dimnames_titles(x)
     # (labels print escaped, as names do: a newline in one is \n, R 4.5.3)
     heads = [("<NA>" if s is None else fmt.escape_string(s, "")) for s in cn.data] if cn is not None else \
         ["[,%d]" % (j + 1) for j in range(nc)]
@@ -1578,11 +1622,24 @@ def print_matrix(x, write, opts, quote=True):
     cols = _column_strings(x, nr, nc, opts, quote)
     # (an empty complex column needs space for the "+" and "i": R 4.5.3, outer(complex(), c(a = 1), "+"))
     empty = 2 if x.type == "complex" and nr == 0 else 0
-    return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty)
+    if titles is not None:
+        if nc == 0:
+            raise NotSupported("printing a matrix of no columns with named dimnames")
+        # (R prints the titles as they are, unescaped, and pads them by their bytes: printable ASCII prints the
+        # same either way; a control or non-ASCII character in a title is refused rather than laid out differently)
+        if any(not all(" " <= ch <= "~" for ch in t_) for t_ in titles):
+            raise NotSupported("printing named dimnames whose names have control or non-ASCII characters")
+        # (the label column is as wide as the rows' title escaped, though the title prints raw: "r\\s" takes 4)
+        titles = (titles[0], titles[1], fmt.width(fmt.escape_string(titles[0], "")))
+    return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty,
+                         titles=titles)
 
 
-def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None):
-    """Print preformatted matrix columns, repeating row labels when they wrap."""
+def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0, left_head=False, row_width=None,
+                  titles=None):
+    """Print preformatted matrix columns, repeating row labels when they wrap.  With titles (the names of
+    named dimnames), each block starts with a line of the columns' title, then the rows' title before the column
+    heads, the row labels indented by two (as a table prints, R 4.5.3)."""
     nc = len(heads)
     if rn is not None:
         rlab = ["<NA>" if s is None else s for s in rn.data]
@@ -1591,6 +1648,12 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
     else:
         rw = len("[%d,]" % nr) if row_width is None else row_width
         rlab = [("[%d,]" % (i + 1)).rjust(rw) for i in range(nr)]
+    corner = ""
+    if titles is not None:
+        lw = rw
+        rw = max(titles[2] if len(titles) > 2 else fmt.width(titles[0]), lw + 2)
+        rlab = [fmt._pad(s, rw, False) for s in rlab]
+        corner = titles[0] + " " * max(0, rw - len(titles[0]))
     widths = [max([fmt.width(heads[j]), empty] + [fmt.width(s) for s in cols[j]]) for j in range(nc)]
     if nc == 0:
         write(" " * rw + "\n")
@@ -1600,15 +1663,18 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
     spacer = " " * gap
     # (a matrix of no rows wraps its headings one column earlier: a line of exactly width doesn't fit, R 4.5.3,
     # print(matrix(integer(), 0, 15), width = 85) puts [,15] on a second line, widths 84 and 86 as below)
-    room = width - 1 if nr == 0 else width
+    # (with titles too: a block as wide as width wraps its last column, R 4.5.3, as a table's does)
+    room = width - 1 if nr == 0 or titles is not None else width
     j0 = 0
     while j0 < nc:
         j1, w = j0, rw
         while j1 < nc and (j1 == j0 or w + widths[j1] + gap <= room):
             w += widths[j1] + gap
             j1 += 1
-        write(" " * rw + "".join(spacer + fmt._pad(heads[j], widths[j], left or left_head)
-                                 for j in range(j0, j1)) + "\n")
+        if titles is not None:
+            write(" " * rw + titles[1] + "\n")
+        write((corner or " " * rw) + "".join(spacer + fmt._pad(heads[j], widths[j], left or left_head)
+                                             for j in range(j0, j1)) + "\n")
         for i in range(nr):
             write(rlab[i] + "".join(spacer + fmt._pad(cols[j][i], widths[j], left) for j in range(j0, j1)) + "\n")
         j0 = j1

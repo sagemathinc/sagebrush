@@ -1,0 +1,51 @@
+# Rill corpus: matrix(dimnames =) with names. The list's names are kept (padded with "" to two) and print as
+# titles: the columns' title on a line of its own, the rows' title before the column heads, the row labels indented
+# by two; t() swaps them with their parts; elementwise operations keep them.
+#-- mdn-both-titles
+m <- matrix(1:4, 2, dimnames = list(rows = c("a", "b"), cols = c("x", "y")))
+m
+dimnames(m)
+names(dimnames(m))
+#-- mdn-one-title
+matrix(1:6, 2, dimnames = list(rows = c("a", "b"), c("x", "y", "z")))
+matrix(1:4, 2, dimnames = list(NULL, cols = c("x", "y")))
+matrix(1:4, 2, dimnames = list(rows = c("a", "b")))
+#-- mdn-null-parts
+m <- matrix(1:4, 2, dimnames = list(rows = NULL, cols = NULL))
+m
+dimnames(m)
+dimnames(matrix(1:4, 2, dimnames = list(a = NULL)))
+#-- mdn-types
+matrix(c(1.5, 2, 3, 4), 2, dimnames = list(r = c("a", "b"), c = c("x", "y")))
+matrix(letters[1:4], 2, dimnames = list(r = c("a", "b"), c = c("x", "y")))
+matrix(c(TRUE, NA, FALSE, TRUE), 2, dimnames = list(r = c("a", "b"), c = c("x", "y")))
+#-- mdn-label-widths
+matrix(1:4, 2, dimnames = list(r = c("alpha", "b"), c = c("x", "yy")))
+matrix(1:4, 2, dimnames = list(longrowname = c("a", NA), c = c("x", NA)))
+matrix(integer(0), 0, 2, dimnames = list(r = NULL, c = c("x", "y")))
+#-- mdn-wrap
+matrix(1:40, 2, dimnames = list(rows = c("a", "b"), cols = paste0("col", 1:20)))
+#-- mdn-transpose
+m <- matrix(1:4, 2, dimnames = list(rows = c("a", "b"), cols = c("x", "y")))
+t(m)
+t(t(m))
+n <- matrix(1:4, 2, dimnames = list(rows = NULL, cols = NULL))
+t(n)
+dimnames(t(n))
+#-- mdn-elementwise
+m <- matrix(1:4, 2, dimnames = list(r = c("a", "b"), c = c("x", "y")))
+m + 1L
+m > 2
+-m
+sqrt(m)
+is.na(m)
+#-- mdn-wrap-boundary
+options(width = 20)
+matrix(1:4, 2, dimnames = list(verylongrowtitle = c("a", "b"), c = c("x", "y")))
+matrix(integer(0), 0, 2, dimnames = list(verylongrowtitle = NULL, c = c("x", "y")))
+options(width = 21)
+matrix(1:4, 2, dimnames = list(verylongrowtitle = c("a", "b"), c = c("x", "y")))
+matrix(integer(0), 0, 2, dimnames = list(verylongrowtitle = NULL, c = c("x", "y")))
+#-- mdn-titles-raw
+matrix(1:4, 2, dimnames = list("r\\s" = c("a", "b"), "q\"t" = c("x", "y")))
+matrix(1:4, 2, dimnames = list("\\\\\\" = c("aaaaaa", "b"), c = c("x", "y")))
