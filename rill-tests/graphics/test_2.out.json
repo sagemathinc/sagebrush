@@ -1,0 +1,361 @@
+{
+ "cases": [
+  {
+   "id": "par-set-returns-old",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$mfrow\n[1] 1 1\n\n[1] 2 1\n[1] 2 1\n"
+  },
+  {
+   "id": "par-restore",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1\n"
+  },
+  {
+   "id": "par-mai-mar",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$mai\n[1] 1.02 0.82 0.82 0.42\n\n[1] 5 5 5 5\n[1] 5.1 4.1 4.1 2.1\n[1] 1.02 0.82 0.82 0.42\n"
+  },
+  {
+   "id": "par-mar-mgp",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ mar: num [1:4] 5.1 4.1 4.1 2.1\n $ mgp: num [1:3] 3 1 0\n[1] 0.4 0.4 0.2 0.2\n"
+  },
+  {
+   "id": "par-mex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.1 4.1 4.1 2.1\n[1] 2.04 1.64 1.64 0.84\n"
+  },
+  {
+   "id": "par-oma",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.2 0.4 0.6 0.8\n"
+  },
+  {
+   "id": "par-query-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "List of 2\n $ mfrow: int [1:2] 1 1\n $ cex  : num 1\nList of 2\n $ mfrow: int [1:2] 1 1\n $ cex  : num 1\n"
+  },
+  {
+   "id": "par-query-one-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] \"m\"\n[1] 0 1 0 1\n[1] 0\n"
+  },
+  {
+   "id": "par-set-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "par-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "par-mfcol",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 1 2\n"
+  },
+  {
+   "id": "par-truncates",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "par-defaults",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.1 4.1 4.1 2.1\n[1] 1.02 0.82 0.82 0.42\n[1] 3 1 0\n[1] 0 0 0 0\n[1] \"m\"\n[1] 1\n[1] 1.2\n[1] 0\n[1] \"solid\"\n[1] 1\n[1] \"black\"\n[1] 1\n[1] \"transparent\"\n[1] \"black\"\n[1] FALSE\n[1] 0.5\n[1] TRUE\n[1] \"o\"\n[1] 2\n[1] \"round\"\n[1] -0.5\n[1] \"r\"\n[1] \"s\"\n[1] FALSE\n[1] 0\n[1] 5 5 7\n[1] 7 7\n[1] 0.15 0.20\n[1] 10.8 14.4\n[1] 0.2\n[1] TRUE\n"
+  },
+  {
+   "id": "par-unknown-set",
+   "status": 0,
+   "stderr": "Warning message:\nIn par(foo = 1) : \"foo\" is not a graphical parameter\n",
+   "stdout": "List of 1\n $ foo: NULL\n"
+  },
+  {
+   "id": "par-unknown-get",
+   "status": 0,
+   "stderr": "Warning message:\nIn par(\"foo\") : \"foo\" is not a graphical parameter\n",
+   "stdout": " NULL\n"
+  },
+  {
+   "id": "par-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0\ncharacter(0)\n[1] 0\n[1] \"list\"\n"
+  },
+  {
+   "id": "par-not-a-name",
+   "status": 0,
+   "stderr": "Warning message:\nIn par(1) : argument 1 does not name a graphical parameter\n",
+   "stdout": ""
+  },
+  {
+   "id": "par-wrong-length",
+   "status": 1,
+   "stderr": "Error in par(mfrow = 3) : \n  graphical parameter \"mfrow\" has the wrong length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "par-wrong-length-mar",
+   "status": 1,
+   "stderr": "Error in par(mar = c(1, 2)) : \n  graphical parameter \"mar\" has the wrong length\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "par-invalid-pty",
+   "status": 1,
+   "stderr": "Error in par(pty = \"q\") : \n  invalid value specified for graphical parameter \"pty\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "par-invalid-pty-number",
+   "status": 1,
+   "stderr": "Error in par(pty = 1) : \n  invalid value specified for graphical parameter \"pty\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "par-invalid-mfrow",
+   "status": 1,
+   "stderr": "Error in par(mfrow = c(0, 1)) : \n  invalid value specified for graphical parameter \"mfrow\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "par-invalid-mar",
+   "status": 1,
+   "stderr": "Error in par(mar = c(-1, 1, 1, 1)) : \n  invalid value specified for graphical parameter \"mar\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "par-invalid-mex",
+   "status": 1,
+   "stderr": "Error in par(mex = 0) : \n  invalid value specified for graphical parameter \"mex\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "par-invalid-cex",
+   "status": 1,
+   "stderr": "Error in par(cex = -1) : \n  invalid value specified for graphical parameter \"cex\"\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "par-usr-plot",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  0.64 10.36  0.64 10.36\n[1]  0 10  0 10\n"
+  },
+  {
+   "id": "dev-off",
+   "status": 0,
+   "stderr": "",
+   "stdout": "null device \n          1 \n"
+  },
+  {
+   "id": "dev-off-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "null device \n          1 \n[1] \"null device\"\n[1] \"integer\"\n"
+  },
+  {
+   "id": "dev-off-none",
+   "status": 1,
+   "stderr": "Error in dev.off() : cannot shut down device 1 (the null device)\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "dev-off-twice",
+   "status": 1,
+   "stderr": "Error in dev.off() : cannot shut down device 1 (the null device)\nExecution halted\n",
+   "stdout": "null device \n          1 \n"
+  },
+  {
+   "id": "dev-off-after-par",
+   "status": 0,
+   "stderr": "",
+   "stdout": "null device \n          1 \n"
+  },
+  {
+   "id": "graphics-off",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n"
+  },
+  {
+   "id": "text-no-plot",
+   "status": 1,
+   "stderr": "Error in text.default(1, 1, \"a\") : plot.new has not been called yet\nCalls: text -> text.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mtext-no-plot",
+   "status": 1,
+   "stderr": "Error in mtext(\"a\") : plot.new has not been called yet\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "title-no-plot",
+   "status": 1,
+   "stderr": "Error in title(\"a\") : plot.new has not been called yet\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "axis-no-plot",
+   "status": 1,
+   "stderr": "Error in axis(1) : plot.new has not been called yet\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "box-no-plot",
+   "status": 1,
+   "stderr": "Error in box() : plot.new has not been called yet\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "segments-no-plot",
+   "status": 1,
+   "stderr": "Error in segments(0, 0, 1, 1) : plot.new has not been called yet\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arrows-no-plot",
+   "status": 1,
+   "stderr": "Error in arrows(0, 0, 1, 1) : plot.new has not been called yet\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "rect-no-plot",
+   "status": 1,
+   "stderr": "Error in rect(0, 0, 1, 1) : plot.new has not been called yet\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "polygon-no-plot",
+   "status": 1,
+   "stderr": "Error in polygon(c(0, 1, 1), c(0, 0, 1)) : \n  plot.new has not been called yet\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "no-plot-opens-device",
+   "status": 0,
+   "stderr": "",
+   "stdout": "null device \n          1 \n"
+  },
+  {
+   "id": "annotations-silent",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "annotation-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\nNULL\nNULL\nNULL\nNULL\nNULL\nNULL\nNULL\n"
+  },
+  {
+   "id": "axis-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  2  4  6  8 10\n[1] 2.5 7.0\n[1] 1 2 3\n"
+  },
+  {
+   "id": "axis-labels-length",
+   "status": 1,
+   "stderr": "Error in axis(1, at = 1:3, labels = c(\"a\", \"b\")) : \n  'at' and 'labels' lengths differ, 3 != 2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "curve-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] -1.0 -0.5  0.0  0.5  1.0\n\n$y\n[1] 1.00 0.25 0.00 0.25 1.00\n\n"
+  },
+  {
+   "id": "curve-invisible",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "curve-add-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1]  0  5 10\n\n$y\n[1] 0.000000 2.236068 3.162278\n\n"
+  },
+  {
+   "id": "curve-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 0 1 2\n\n$y\n[1] 0 1 8\n\n"
+  },
+  {
+   "id": "curve-defaults",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 0.0 0.5 1.0\n\n$y\n[1] 1.0 1.5 2.0\n\n"
+  },
+  {
+   "id": "plot-function-anon",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] -1800.918939    -1.043939\n"
+  },
+  {
+   "id": "plot-function-curve-add",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "plot-list",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "plot-list-no-xy",
+   "status": 1,
+   "stderr": "Error in xy.coords(x, y, xlabel, ylabel, log) : \n  'x' is a list, but does not have components 'x' and 'y'\nCalls: plot -> plot.default -> xy.coords\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "plot-data-frame",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "plot-matrix",
+   "status": 0,
+   "stderr": "",
+   "stdout": ""
+  },
+  {
+   "id": "mfrow-pages",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2\n"
+  },
+  {
+   "id": "on-exit-par",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 1 1 1\n[1] 1.02 0.82 0.82 0.42\n"
+  }
+ ],
+ "file": "rill-tests/graphics/test_2.R",
+ "format": "rill-out",
+ "v": 1
+}
