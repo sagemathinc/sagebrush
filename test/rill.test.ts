@@ -3930,3 +3930,18 @@ print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
 });
+
+test("#3523: prop.table() truncates a fractional margin toward zero, as R does", () => {
+  const t2 = 't2 <- table(c(1, 2, 2, 3), c("u", "v", "v", "u")); ';
+  for (const [fractional, whole] of [
+    ["prop.table(table(1:2), 1.5)", "prop.table(table(1:2), 1)"],
+    [t2 + "prop.table(t2, 1.5)", t2 + "prop.table(t2, 1)"],
+    [t2 + "prop.table(t2, 2.9)", t2 + "prop.table(t2, 2)"],
+    [t2 + "prop.table(t2, c(2.5, 1.2))", t2 + "prop.table(t2, c(2, 1))"],
+    ["prop.table(table(1:2), 2.5)", "prop.table(table(1:2), 2)"],
+  ]) {
+    const got = rill(fractional, ROOT), want = rill(whole, ROOT);
+    assert.deepEqual(got, want, fractional);
+  }
+  assert.deepEqual(rill("prop.table(table(1:2), 1.5)", ROOT), { stdout: "\n1 2 \n1 1 \n", stderr: "", status: 0 });
+});
