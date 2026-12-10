@@ -2775,8 +2775,10 @@ class MMap:
         # (any structure as a whole: a ring or field, a vector or matrix space, a permutation group; #3456)
         if _is_perm_group(x) or _is_struct(x) or _is_ring(x) or \
                 isinstance(x, (_MVectorSpace, _MSubspace, _MFFVecSpace, _MFFMatSpace, _MModSpace)):
+            # (a structure is an element only of a collection: not of a ring or space, whose membership
+            # Sagebrush may not test, as for an order or a matrix space over a finite field)
             try:
-                element = _in(x, self.dom)
+                element = isinstance(self.dom, (MSet, MSeq, MRange)) and _in(x, self.dom)
             except MagmaError:
                 element = False
             if not element:
@@ -2786,7 +2788,7 @@ class MMap:
                 at = _CALLPOS[-1][0] if _CALLPOS else None
                 if _is_perm_group(x) and _is_perm_group(self.dom) and _perm_subgroup(x, self.dom):
                     raise MagmaError("the image of a GrpPerm under a map is not supported yet", "map application", True, at)
-                raise MagmaError("Element is not in the domain of the map", "map application", True, at)
+                raise MagmaError(self._struct_miss(), "map application", True, at)
         if self.parts is not None:
             return self.parts[1](self.parts[0](x))
         if self.inverse_of is not None:
@@ -2804,6 +2806,31 @@ class MMap:
         if not _in(image, self.cod):
             raise MagmaError("Element is not in the codomain of the map", "map application")
         return _coerce(self.cod, image) if hasattr(self.cod, "_magma_coerce") else image
+
+    def _struct_miss(self):
+        """Magma's error for a structure that isn't in the domain: the first
+        map applied decides it (checked against Magma 2.18-5, #3456): a rule's
+        domain error, a graph's failed application, and for an inverse the
+        error its preimage gives first (the last part of a composition first)."""
+        if self.parts is not None:
+            return self.parts[0]._struct_miss()
+        if self.inverse_of is not None:
+            return self.inverse_of._struct_preimage_miss()
+        if self.graph is not None:
+            return "Application of map failed"
+        return "Element is not in the domain of the map"
+
+    def _struct_preimage_miss(self):
+        """_struct_miss for the inverse of this map, in _preimage's order."""
+        if self.parts is not None:
+            return self.parts[1]._struct_preimage_miss()
+        if self.inverse_of is not None:
+            return self.inverse_of._struct_miss()
+        if self.graph is not None:
+            return "Map has no inverse"
+        if self.inv is None:
+            return "There is no rule for calculating the preimage"
+        return "Element is not in the codomain of the map"
 
     def _preimage(self, y, where):
         """The preimage of y, as Magma computes it: through the inverses of
