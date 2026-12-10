@@ -122,6 +122,16 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "False 'off by about $2.65 \\\\times 10^{-6}$, more than the tolerance'",
     "ValueError: close: a tolerance is a finite real number (an int, a fraction, a float or a Sage real), at least 0",
     "False 'they differ at $t = 2/3$'",
+    // (B1320)
+    "False 'it is finite, not infinite'",
+    "False 'it is a complex infinity, not a complex infinity'",
+    "True True",
+    "False False",
+    "True True True",
+    "ValueError: parse_expression: two numbers side by side: write 2*3",
+    "True True",
+    "TypeError: same_permutation: the answer: '(1 2)' is not a permutation (invalid literal for int() with base 10: '1 2')",
+    "True True",
   ]);
 });
 

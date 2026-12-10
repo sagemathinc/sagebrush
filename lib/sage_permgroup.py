@@ -80,12 +80,26 @@ def _named_degree(n):
 
 
 def _parse_cycles(s):
-    s = s.strip().replace(" ", "")
-    if s in ("", "()"):
+    import re
+    s = s.strip()
+    if re.fullmatch(r"\(\s*\)", s) or s == "":
         return []
     if not (s.startswith("(") and s.endswith(")")):
         raise ValueError("cannot read %r as cycles" % s)
-    return [tuple(int(x) for x in c.split(",") if x) for c in s[1:-1].split(")(")]
+    # (spaces around a comma or a parenthesis, and between cycles, are read as Sage reads them; a space inside a
+    # point is an error, as Sage's: "(1 2)" is never the 1-cycle (12), B1320)
+    cycles = []
+    for c in re.split(r"\)\s*\(", s[1:-1]):
+        pts = []
+        for x in c.split(","):
+            x = x.strip()
+            if not x:
+                continue
+            if re.search(r"\s", x):
+                raise ValueError("invalid literal for int() with base 10: %r" % x)
+            pts.append(int(x))
+        cycles.append(tuple(pts))
+    return cycles
 
 
 def _cycles_of(g):

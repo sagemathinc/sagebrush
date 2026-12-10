@@ -4655,6 +4655,10 @@ class ComplexNumberMP:
         return complex(float(self._re), float(self._im))
 
     def __hash__(self):
+        # (a complex number with no imaginary part hashes as its real part, which equals it: a set of
+        # ComplexField(54)(1) is the set of 1, as Sage's, B1320)
+        if self._im == 0:
+            return hash(self._re)
         return hash((self._re, self._im))
 
     def _c(self, o):
