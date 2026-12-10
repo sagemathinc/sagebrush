@@ -1814,6 +1814,14 @@ class Polynomial:
             sage: (x^2 - 2).resultant(x^2 - 3)
             1
 
+        With an inexact constant c, c^deg in its field (a Python float's is
+        RDF)::
+
+            sage: r = (x + 1).resultant(float(0.5)); r, parent(r)
+            (0.5, Real Double Field)
+            sage: (x^2 + 1).resultant(RDF(-2)), (x^3 - x).resultant(RDF(0))
+            (4.0, 0.0)
+
         The result is admitted before it is computed: five times its size
         bound (Hadamard's, ||a||^deg b ||b||^deg a), against the memory
         share of one polynomial computation::
@@ -1830,6 +1838,23 @@ class Polynomial:
             # (a Python Fraction is not a Sage number: Sage refuses it here)
             raise TypeError("the resultant needs a polynomial in %s or a Sage number" % self._ring._name)
         o = self._coerce(other)
+        if o is None:
+            # (an inexact scalar c moves to its field, as the arithmetic
+            # operators do (a Python float meets as RDF): the resultant with a
+            # constant is c^deg(self), 0 when either is 0, as the exact case;
+            # the power by products, as the Sylvester matrix's determinant)
+            L = self._inexact(other)
+            if L is not None:
+                B = L.parent().base_ring()
+                c = B(other)
+                if not self or not c:
+                    return B(0)
+                r, n = B(1), self.degree()
+                while n:
+                    if n & 1:
+                        r = r * c
+                    c, n = c * c, n >> 1
+                return r
         if o is None:
             # (a polynomial in the same variable over another ring: its
             # coefficients read exactly over QQ, as before; the result stays
