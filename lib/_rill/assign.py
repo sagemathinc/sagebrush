@@ -254,10 +254,12 @@ def _as_text(value):
 
 
 def names_assign(sess, call, args):
-    """`names<-`(x, value)."""
+    """`names<-`(x, value): of an atomic vector or a list (a data frame too), by the same rules, R 4.5.3 (x <-
+    list(1, 2); names(x) <- c("", "x") prints [[1]] and $x)."""
     x, value = args[0][1], args[1][1]
-    if not isinstance(x, RVector):
+    if not isinstance(x, (RVector, RList)):
         raise NotSupported("names<- of this kind of value")
+    rebuild = (lambda a: RList(x.data, a)) if isinstance(x, RList) else (lambda a: RVector(x.type, x.data, a))
     n = len(x.data)
     attrs = dict(x.attrs) if x.attrs else {}
     # (an array of one extent keeps its names as its dimnames, R 4.5.3: names(x) <- c("u", "v") replaces the
@@ -268,7 +270,7 @@ def names_assign(sess, call, args):
         if one_extent and n:
             # (an array of no elements keeps its list(NULL) dimnames, R 4.5.3)
             attrs.pop("dimnames", None)
-        return RVector(x.type, x.data, attrs or None)
+        return rebuild(attrs or None)
     if not isinstance(value, RVector):
         raise NotSupported("names<- with this kind of value")
     if len(value.data) > n:
@@ -283,4 +285,4 @@ def names_assign(sess, call, args):
             attrs["dimnames"] = RList([RVector("character", names) if n else NULL])
         else:
             attrs["names"] = RVector("character", names)
-        return RVector(x.type, x.data, attrs)
+        return rebuild(attrs)
