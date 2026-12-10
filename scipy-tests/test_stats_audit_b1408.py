@@ -372,3 +372,24 @@ for how, g in (("copy", copy.copy), ("deepcopy", copy.deepcopy), ("pickle", lamb
     c = g(d)
     print("describe", how, type(c).__name__, len(c), c._fields, fmt(c.mean), fmt(c.minmax[1]), fmt(c.kurtosis))
 print("describe one", len(copy.copy(st.describe([1.0]))), len(pickle.loads(pickle.dumps(st.describe([1.0])))))
+
+# ------------------------------------------------------------------ review round: NaN signs of an inf sample
+# (x - inf's NaN is negative; NumPy's clip, maximum and minimum keep the NaN operand itself, sign and all)
+for lab, a, b in (("x inf", [0.0, 1.0, np.inf], [1.0, 2.0, 3.0]), ("y inf", [1.0, 2.0, 3.0], [0.0, 1.0, np.inf]),
+                  ("x -inf", [0.0, 1.0, -np.inf], [1.0, 2.0, 3.0]), ("both inf", [np.inf, 1.0, 2.0], [-np.inf, 3.0, 4.0]),
+                  ("inf 4", [0.0, 1.0, np.inf, 3.0], [1.0, 2.0, 3.0, 4.0]), ("y -inf 4", [1.0, 2.0, 3.0, 4.0], [5.0, -np.inf, 7.0, 8.0])):
+    for dt in (np.float64, f32):
+        r, err = call("linregress signs %s %s" % (lab, dt.__name__), lambda: st.linregress(np.array(a, dt), np.array(b, dt)))
+        if not err:
+            print("linregress signs %s %s" % (lab, dt.__name__),
+                  [bool(np.signbit(v)) for v in (r.slope, r.intercept, r.rvalue, r.pvalue, r.stderr, r.intercept_stderr)])
+NEG_NAN = np.array([np.inf]) - np.inf
+for dt in (np.float64, f32):
+    n1, one = NEG_NAN.astype(dt), np.ones(1, dt)
+    for name, g in (("maximum", np.maximum), ("minimum", np.minimum)):
+        print("nan sign", name, dt.__name__, np.signbit(g(n1, one)).tolist(), np.signbit(g(one, n1)).tolist(),
+              np.signbit(g(n1, np.abs(n1))).tolist(), np.signbit(g(np.abs(n1), n1)).tolist(),
+              np.signbit(g(np.repeat(n1, 9), 1.0)).tolist(), np.signbit(g(n1[0], 1.0)).tolist())
+    print("nan sign clip", dt.__name__, np.signbit(np.clip(n1, -1, 1)).tolist(), np.signbit(np.clip(np.repeat(n1, 9), -1.0, 1.0)).tolist())
+for alt in ("two-sided", "less", "greater"):
+    test("pearsonr arcsine %s" % alt, lambda: st.pearsonr([-1.3, 1.0, -2.0], [-3.967547, 1.78464, -2.0], alternative=alt))

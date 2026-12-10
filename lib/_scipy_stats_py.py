@@ -195,17 +195,8 @@ class TtestResult(tuple):
         return ConfidenceInterval(np.float64(float(lo)), np.float64(float(hi)))
 
 
-class LeveneResult(tuple):
-    """(statistic, pvalue): SciPy's LeveneResult"""
-
-    def __new__(cls, statistic, pvalue):
-        return tuple.__new__(cls, (statistic, pvalue))
-
-    statistic = property(lambda self: self[0])
-    pvalue = property(lambda self: self[1])
-
-    def __repr__(self):
-        return "LeveneResult(statistic=%r, pvalue=%r)" % (self[0], self[1])
+# (SciPy's LeveneResult, BartlettResult and FlignerResult are named tuples: _asdict, _replace, _make)
+LeveneResult = _namedtuple("LeveneResult", ["statistic", "pvalue"])
 
 
 # ------------------------------------------------------------------ input handling
@@ -1272,20 +1263,8 @@ _TOO_SMALL_ND_OMIT = ("After omitting NaNs, one or more axis-slices of one or mo
                       "requirements.")
 
 
-def _named_result(name, fields=("statistic", "pvalue")):
-    def __new__(cls, *vals):
-        return tuple.__new__(cls, vals)
-
-    def __repr__(self):
-        return "%s(%s)" % (name, ", ".join("%s=%r" % (f, v) for f, v in zip(fields, self)))
-    ns = {"__new__": __new__, "__repr__": __repr__, "_fields": fields, "__doc__": "(%s): SciPy's %s" % (", ".join(fields), name)}
-    for i, f in enumerate(fields):
-        ns[f] = property(lambda self, i=i: self[i])
-    return type(name, (tuple,), ns)
-
-
-BartlettResult = _named_result("BartlettResult")
-FlignerResult = _named_result("FlignerResult")
+BartlettResult = _namedtuple("BartlettResult", ["statistic", "pvalue"])
+FlignerResult = _namedtuple("FlignerResult", ["statistic", "pvalue"])
 
 
 def _anp_shapes(shapes, axis):
@@ -1293,7 +1272,7 @@ def _anp_shapes(shapes, axis):
     integers, in range, distinct); each sample's own shape with its axis lengths kept (axis None: one shape)"""
     if axis is not None:
         msg = "`axis` must be an integer, a tuple of integers, or `None`."
-        items = list(axis) if isinstance(axis, (tuple, list, np.ndarray)) else [axis]
+        items = np.atleast_1d(axis).tolist() if isinstance(axis, np.ndarray) else list(axis) if isinstance(axis, (tuple, list)) else [axis]
         ints = []
         for a in items:
             try:
@@ -1349,7 +1328,24 @@ def _anp_contains_nan(a, nan_policy):
 
 
 def _anp_add_axes(res, reduced_axes, keepdims):
-    return [np.expand_dims(o, reduced_axes) for o in res] if keepdims else list(res)
+    """SciPy's _add_reduced_axes: with keepdims, each output (but a Python int) through array_api_extra's
+    expand_dims, which takes an int or a tuple (a list or an array axis fails there, as in SciPy)"""
+    if not keepdims:
+        return list(res)
+    out = []
+    for o in res:
+        if isinstance(o, int):
+            out.append(o)
+            continue
+        axis = reduced_axes if isinstance(reduced_axes, tuple) else (reduced_axes,)
+        ndim = np.ndim(o) + len(axis)
+        if axis != () and (min(axis) < -ndim or max(axis) >= ndim):
+            raise IndexError("a provided axis position is out of bounds for array of dimension %d" % np.ndim(o))
+        axis = tuple(dim % ndim for dim in axis)
+        if len(set(axis)) != len(axis):
+            raise ValueError("Duplicate dimensions specified in `axis`.")
+        out.append(np.expand_dims(o, axis=axis))
+    return out
 
 
 def _axis_nan_policy(fn, result, samples, kwds, axis, nan_policy, keepdims, n_out=2, *, paired=False, too_small=0,
@@ -1381,8 +1377,8 @@ def _axis_nan_policy(fn, result, samples, kwds, axis, nan_policy, keepdims, n_ou
         else:
             shapes = _anp_shapes([s.shape for s in samples], axis)
         samples = [np.broadcast_to(s, sh) for s, sh in zip(samples, shapes)]
-        ax = (axis,) if np.isscalar(axis) else tuple(axis)
-        n = len(ax)
+        ax = (axis,) if np.isscalar(axis) else axis
+        n = len(ax)  # (a 0-d array axis: TypeError, as SciPy's)
         samples = [np.moveaxis(s, ax, tuple(range(-n, 0))) for s in samples]
         # (one axis: the moved view itself, its layout kept, as NumPy's reshape to the same shape)
         samples = [s if n == 1 else s.reshape(s.shape[:-n] + (int(np.prod(s.shape[-n:])),)) for s in samples]
@@ -1775,7 +1771,9 @@ def _fligner(*samples, center="median", proportiontocut=0.05, axis=-1):
     if k < 2:
         raise ValueError("Must provide at least two samples.")
     dtype = np.result_type(*samples, 1.0)
-    samples = [s.astype(dtype) for s in samples]
+    # (astype keeps each sample's memory layout, order 'K', as NumPy's: a mean along a strided axis then sums in
+    # NumPy's order)
+    samples = [_k_order(s.astype(dtype), s) for s in samples]
     for s in samples:
         if s.size == 0:
             nan = np.full((), np.nan, dtype=dtype)[()]

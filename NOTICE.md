@@ -237,6 +237,11 @@ University of Illinois/NCSA Open Source License and the BSD 3-Clause
 license. The MT19937 and PCG64 generators are by Makoto Matsumoto and
 Takuji Nishimura (BSD) and Melissa O'Neill (MIT OR Apache-2.0).
 
+`src/runtime/libm.ts`'s `numpyLogf` (the float32 log) ports `simd_log_FLOAT`, NumPy's AVX2/FMA3
+float32 log loop, from `numpy/_core/src/umath/loops_exponent_log.dispatch.c.src`, with its rational
+coefficients from `numpy/_core/src/umath/npy_simd_data.h`, step for step, so that float32 logs round
+as NumPy's.
+
 `lib/_scipy_stats_py.py`'s `_partition` and `_introselect` (the trimmed
 mean of `levene` and `fligner`) port `np.partition`'s selection with several
 kth, `introselect_` with its median-of-3 and median-of-medians pivots, from

@@ -153,3 +153,48 @@ for label, t, kw in (("bad alternative", [[1, 2], [3, 4]], {"alternative": "both
                      ("empty", np.zeros((0, 3)), {}), ("floats", [[1.7, 2.0], [3.0, 4.2]], {}),
                      ("zero margin", [[0, 0], [3, 4]], {}), ("zero column", [[0, 5], [0, 4]], {})):
     out("fisher_exact %s" % label, lambda: st.fisher_exact(t, **kw))
+
+# 8. review round: Bartlett's nearly equal float32 samples (NumPy's float32 log, its own AVX2 loop, decides whether
+# the statistic cancels to 0 or a tiny negative, whose p-value is NaN), the result types' named-tuple methods, an
+# invalid axis with keepdims, a mean center along a strided axis
+x32 = np.array([1, 2, 4], dtype=np.float32)
+for k in range(8):
+    for label, y32 in (("2^-22", x32 * (1 + k * 2 ** -22)), ("2^-23", x32 * np.float32(1 + k * 2 ** -23))):
+        r = st.bartlett(x32, y32)
+        print("bartlett float32 near %s %d" % (label, k), type(r[0]).__name__, np.asarray(r[0]).dtype, float(r[0]).hex(),
+              "p nan", bool(np.isnan(r[1])), np.asarray(r[1]).dtype)
+        check("bartlett float32 near %s %d p" % (label, k), [float(r[1])], 1e-6)
+print("bartlett float32 three", float(st.bartlett(x32, x32, x32 * (1 + 3 * 2 ** -22))[0]).hex())
+lg = np.array([2.333336591720581, 2.3333334922790527, 2.333335, 2.333336114883423, 0.5, 1e-40, 3.0, 7.0, 1e30, 0.7071067,
+               0.7071068, 1.0000001, 0.99999994, 2.0 ** -126, 2.0 ** -149], dtype=np.float32)
+print("float32 log", " ".join(float(v).hex() for v in np.log(lg).tolist()), float(np.log(lg[0])).hex(),
+      " ".join(float(v).hex() for v in np.log(lg[::-3]).tolist()), np.log(np.array([7, 300], np.int16)).dtype)
+with np.errstate(all="ignore"):
+    print("float32 log special", np.log(np.array([0.0, -1.0, np.inf, np.nan, -np.inf], np.float32)).tolist(),
+          np.signbit(np.log(np.array([0.0, -1.0, np.inf, np.nan, -np.inf], np.float32))).tolist())
+for name, f, centered in TESTS:
+    r = f([1., 2., 4.], [1., 2., 8.])
+    print(name, "named tuple", type(r).__name__, r._fields, sorted(r._asdict()), type(r._replace(pvalue=0.5)).__name__,
+          r._replace(pvalue=0.5)[1], len(r), r.statistic == r[0], r.pvalue == r[1])
+    check(name + " _asdict", [r._asdict()["statistic"], r._asdict()["pvalue"]], 1e-12)
+    for ax in ([0], np.array([0]), np.array(0), [0.0], (0,), [-1]):
+        for kd in (True, False):
+            out("%s axis %r keepdims %r" % (name, ax, kd), lambda: f([0, 1, 4], [0, 1, 8], axis=ax, keepdims=kd))
+    out("%s 2-d axis list keepdims" % name, lambda: f([[0, 1, 4]], [[0, 1, 8]], axis=[0, 1], keepdims=True))
+r = st.fisher_exact([[8, 2], [1, 5]])
+print("fisher_exact named", type(r).__name__, sorted(r._asdict()))
+
+
+def col(v):
+    return [[2. ** 52 + t, 0.] for t in v]
+
+
+ca, cb = [-11, 32, -41, 1, 28, -10, 19, -36, -35, -47], [-300, -80, -160, -160, 290, 20]
+for name, f, centered in TESTS:
+    for c in ("mean", "median", "trimmed") if centered else ("",):
+        kw = {"center": c} if c else {}
+        out("%s strided column %s" % (name, c), lambda: f(col(ca), col(cb), **kw))
+        out("%s strided column 1-d %s" % (name, c), lambda: f(np.array(col(ca))[:, 0], np.array(col(cb))[:, 0], **kw))
+        out("%s strided column axis 1 %s" % (name, c), lambda: f(np.array(col(ca)).T, np.array(col(cb)).T, axis=1, **kw))
+        out("%s float32 column %s" % (name, c), lambda: f(np.array(col(ca), np.float32) - 2. ** 52,
+                                                          np.array(col(cb), np.float32), **kw))
