@@ -1,4 +1,6 @@
 // ci: none (shared browser/page test deadlines; not shipped)
+import { spawn } from "node:child_process";
+
 export const WAIT_MS = 30_000;
 
 export class TestTimeout extends Error {
@@ -41,4 +43,20 @@ export function waitFor(helper, what, probe, ms = WAIT_MS) {
     }
     throw signal.reason;
   }, ms);
+}
+
+// A child run to its end without blocking the event loop (execFileSync blocks it): a suite's watchdog timer can then fire
+// while a build hangs or runs long, not only once it has finished (#5715). Stdio is inherited unless options say
+// otherwise. The promise resolves with the child's stdout (when piped; "" otherwise) once it exits 0, and rejects
+// naming the command and its exit code or signal (or the spawn error); its `child` is there for the watchdog to kill.
+export function runChild(command, args = [], options = {}) {
+  const child = spawn(command, args, { stdio: "inherit", ...options });
+  let stdout = "";
+  child.stdout?.setEncoding("utf8").on("data", (d) => { stdout += d; });
+  const what = [command, ...args].join(" ").replace(/[\r\n]/g, " ").slice(0, 240);
+  const done = new Promise((resolve, reject) => {
+    child.once("error", (e) => reject(new Error(`${what}: ${e?.message ?? e}`)));
+    child.once("close", (code, signal) => code === 0 ? resolve(stdout) : reject(new Error(`${what} exited with ${signal ? `signal ${signal}` : `code ${code}`}`)));
+  });
+  return Object.assign(done, { child });
 }

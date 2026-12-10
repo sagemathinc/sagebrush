@@ -16,22 +16,24 @@
 // The hub and the project's files come from the loopback test seam (__SAGEBRUSH_TEST_COCALC__, 127.0.0.1 only), each
 // tab's project taken from its landing fragment. Build web/dist first (bun web/build.ts), then
 //   node web/test-cocalc-entry-tabs.mjs
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { devtoolsPort } from "./test-port.mjs";
+import { runChild } from "./test-deadline.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0, count = 0;
 const ok = (c, what) => { count++; console.log((c ? "ok   " : "FAIL ") + what); if (!c) failures++; };
-let at = "building the entry";
-setTimeout(() => { console.log(`FAIL the test did not end within 420 s; it was at: ${at}`); process.exit(1); }, 420_000).unref();
+let at = "building the entry", build;
+// (the entry is built by a child awaited, not run synchronously, so this can fire during the build too and stop it, #5715)
+setTimeout(() => { console.log(`FAIL the test did not end within 420 s; it was at: ${at}`); build?.child.kill("SIGKILL"); process.exit(1); }, 420_000).unref();
 
 const out = mkdtempSync(join(tmpdir(), "sb-entry-tabs-"));
-execFileSync(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"), join(here, "dist"), out], { stdio: "inherit" });
+await (build = runChild(process.env.BUN ?? "bun", [join(here, "cocalc-entry.mts"), join(here, "dist"), out]));
 const server = spawn("python3", [join(here, "serve.py"), "0"], { env: { ...process.env, SB_DIST: out }, stdio: ["ignore", "pipe", "ignore"] });
 const port = await new Promise((r) => server.stdout.once("data", (d) => r(Number(String(d).trim()))));
 const base = `http://127.0.0.1:${port}/`;

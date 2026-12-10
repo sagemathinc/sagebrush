@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deadline, waitFor, WAIT_MS, TestTimeout } from "../web/test-deadline.mjs";
+import { deadline, runChild, waitFor, WAIT_MS, TestTimeout } from "../web/test-deadline.mjs";
 import { until } from "../web/test-broker-lib.mjs";
 import { waitForPort } from "./wait-for-port.mjs";
 
@@ -52,6 +52,29 @@ try {
   assert.equal(longer.status, 0, longer.stdout + longer.stderr);
 } finally { rmSync(dir, { recursive: true, force: true }); }
 
+// runChild (#5715): a suite's watchdog fires while the child it awaits still runs (execFileSync blocked it until the
+// child ended) and can kill it; a failed exit, a signal and a spawn error reject, naming the command; piped stdout is kept.
+{
+  const t0 = performance.now();
+  let firedAt;
+  const sleeper = runChild(process.execPath, ["-e", "setTimeout(() => {}, 5000)"]);
+  const watchdog = setTimeout(() => { firedAt = performance.now() - t0; sleeper.child.kill("SIGKILL"); }, 30);
+  await assert.rejects(sleeper, /setTimeout.* exited with signal SIGKILL/);
+  clearTimeout(watchdog);
+  assert(firedAt !== undefined && firedAt < 2000, `watchdog fired at ${firedAt} ms`);
+  assert(performance.now() - t0 < 4000);
+  assert.throws(() => process.kill(sleeper.child.pid, 0), { code: "ESRCH" });
+  await assert.rejects(runChild(process.execPath, ["-e", "process.exit(3)"]), /exited with code 3$/);
+  await assert.rejects(runChild(join(tmpdir(), "no-such-command-5715"), []), /no-such-command-5715: .*ENOENT/);
+  assert.equal(await runChild(process.execPath, ["-e", "console.log('a'); console.log('b')"], { stdio: ["ignore", "pipe", "inherit"] }), "a\nb\n");
+  assert.equal(await runChild(process.execPath, ["-e", "0"]), "");
+  // (the suites that build before their browser checks build this way, under their watchdog)
+  for (const f of ["test-cocalc-entry-page.mjs", "test-cocalc-entry-tabs.mjs", "test-pkgset-page.mjs", "cocalc/test-signout-tabs-browser.mjs"]) {
+    const src = readFileSync(new URL(`../web/${f}`, import.meta.url), "utf8");
+    assert(!/\b(execFileSync|execSync|spawnSync)\b/.test(src) && /\brunChild\(/.test(src) && /\.child\.kill\("SIGKILL"\); process\.exit\(1\)/.test(src), f);
+  }
+}
+
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
 for (const line of ci.split("\n").filter(l => l.includes("node --test "))) assert(line.includes("--test-timeout=300000"), line);
 const servers = [...ci.matchAll(/python3 web\/serve\.py 8765 &[\s\S]*?kill -0 "\$server_pid"/g)];
@@ -61,4 +84,4 @@ for (const [block] of servers) {
   assert(block.includes("node scripts/wait-for-port.mjs 8765"));
   assert(!block.includes("sleep 1"));
 }
-console.log("test-test-timeouts: deadlines, hung polls, readiness, node per-test override and CI wiring pass");
+console.log("test-test-timeouts: deadlines, hung polls, awaited children, readiness, node per-test override and CI wiring pass");
