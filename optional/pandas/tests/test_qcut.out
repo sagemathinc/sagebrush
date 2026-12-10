@@ -339,5 +339,17 @@ True
 !! ValueError: Storage must be 'python' or 'pyarrow'. Got disk instead.
 == str-dtype-bad-na
 !! ValueError: 'na_value' must be np.nan or pd.NA, got 0
+== str-dtype-np-str-storage
+(('str_', "np.str_('python')"), True, True, True, "<StringDtype(storage='python', na_value=nan)>", 'str')
+== str-dtype-storage-default
+(('str', "'python'"), ('str', "'python'"), ('str', "'python'"))
+== str-dtype-np-str-storage-pickle
+[('str_', "np.str_('python')"), ('str_', "np.str_('python')"), ('str_', "np.str_('python')"), ('str_', "np.str_('python')")]
+== str-dtype-np-str-storage-copy
+(('str_', "np.str_('python')"), ('str_', "np.str_('python')"))
+== str-dtype-no-arg-subclass-pickle
+[('str', "'python'"), ('str', "'python'")]
+== str-dtype-np-str-bad-storage
+!! ValueError: Storage must be 'python' or 'pyarrow'. Got disk instead.
 == str-dtype-no-args
 (['x'], True)

@@ -40,9 +40,9 @@ class StringDtype(object):
     """pandas' StringDtype, its default str dtype: storage 'python', missing
     values NaN (there is no pyarrow here)."""
 
-    __slots__ = ()
+    # (_storage: the storage given, kept as pandas keeps it, a str subclass's (np.str_) too; None gives 'python')
+    __slots__ = ("_storage",)
     name = "str"
-    storage = "python"
     kind = "O"
 
     def __new__(cls, storage=None, na_value=_NA_DEFAULT):
@@ -56,14 +56,27 @@ class StringDtype(object):
                                       "subset (there is no pyarrow here)")
         if storage not in (None, "python"):
             raise ValueError("Storage must be 'python' or 'pyarrow'. Got %s instead." % (storage,))
-        if na_value is _NA_DEFAULT:
-            return object.__new__(cls)
-        if not (isinstance(na_value, float) and na_value != na_value):
+        if na_value is not _NA_DEFAULT and not (isinstance(na_value, float) and na_value != na_value):
             raise ValueError("'na_value' must be np.nan or pd.NA, got %r" % (na_value,))
-        return object.__new__(cls)
+        self = object.__new__(cls)
+        self._storage = "python" if storage is None else storage
+        return self
 
     def __getnewargs__(self):
-        return ("python", float("nan"))
+        return (self.storage, float("nan"))
+
+    def __getstate__(self):
+        # (object's, the slot and any attributes; defined, so that copyreg pickles the class with __slots__ by protocols 0
+        # and 1 too, which make the instance without __new__, as before the slot)
+        return object.__getstate__(self)
+
+    @property
+    def storage(self):
+        # ('python' for an instance without the slot: one a protocol 0 or 1 pickle written before it existed loads)
+        try:
+            return self._storage
+        except AttributeError:
+            return "python"
 
     @property
     def na_value(self):

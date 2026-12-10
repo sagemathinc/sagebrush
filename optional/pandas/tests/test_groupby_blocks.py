@@ -6,6 +6,8 @@
 # blocks.added-f32-std (pandas float32 and float64: the added column's std doesn't fit float32, a's does, each in its
 # own block; Sagebrush float64 for both).
 # Sagebrush's own output (sagebrush-only.txt).
+import pickle
+
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -42,3 +44,11 @@ case("blocks.added-f32-std", lambda: [str(d) for d in added_f32_col().groupby("k
 # 'string' dtype with pd.NA, which the subset lacks; a missing value shows NaN here, pd.NA in pandas)
 case("str-dtype.no-na-value", lambda: (str(pd.StringDtype()), pd.StringDtype() == "str",
                                        pd.Series(["x", None], dtype=pd.StringDtype()).tolist()))
+# (a StringDtype pickled by protocol 0 or 1 before it kept its storage (#4855), with Sagebrush's bytes of then: it loads
+# with storage 'python'; and protocol 2's of then)
+old_pickles = [b"ccopy_reg\n_reconstructor\np0\n(cpandas\nStringDtype\np1\nc__builtin__\nobject\np2\nNtp3\nRp4\n.",
+               b"ccopy_reg\n_reconstructor\nq\x00(cpandas\nStringDtype\nq\x01c__builtin__\nobject\nq\x02Ntq\x03Rq\x04.",
+               b"\x80\x02cpandas\nStringDtype\nq\x00X\x06\x00\x00\x00pythonq\x01G\x7f\xf8\x00\x00\x00\x00\x00\x00\x86q\x02\x81q\x03."]
+case("str-dtype.old-pickles", lambda: [(lambda d: (type(d).__name__, type(d.storage).__name__, d.storage, d == "str",
+                                                   pickle.loads(pickle.dumps(d, 0)).storage))(pickle.loads(b))
+                                       for b in old_pickles])
