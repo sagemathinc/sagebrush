@@ -82,8 +82,10 @@ impl Progress {
         for (a, &x) in self.0.iter().zip(&u.0) {
             a.store(x, Relaxed);
         }
+        // (try_with: a publish from a thread-local destructor, after the
+        // record's own is gone, records nothing and never aborts)
         #[cfg(feature = "test-hooks")]
-        PUBLISHED.with(|p| {
+        let _ = PUBLISHED.try_with(|p| {
             if let Some(v) = p.borrow_mut().as_mut() {
                 v.push(*u);
             }
@@ -98,26 +100,42 @@ thread_local! {
 }
 
 /// Tests (feature `test-hooks`): runs `f` and returns, with its result, every
-/// value a metered region on this thread published to its progress cell
+/// value a metered region on this thread published to a progress cell
 /// meanwhile, in order: at the kernels' Stop polls and at the end.  The
 /// publishing is on the computing thread, so the record is the same on any
 /// machine, however loaded (a watcher thread sampling the cell can miss the
-/// values in between).
+/// values in between).  Recorders nest: an inner one's values are also the
+/// outer one's, in place (on an unwinding too).
 #[cfg(feature = "test-hooks")]
 #[doc(hidden)]
 pub fn with_publishes_recorded<T>(f: impl FnOnce() -> T) -> (T, Vec<Units>) {
-    struct Reset(Option<Vec<Units>>);
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            let prev = self.0.take();
-            PUBLISHED.with(|p| *p.borrow_mut() = prev);
+    /// Restores the enclosing record, its own values followed by this
+    /// one's, and gives back this one's.
+    struct Recording(Option<Option<Vec<Units>>>);
+    impl Recording {
+        fn end(&mut self) -> Vec<Units> {
+            let Some(prev) = self.0.take() else { return Vec::new() };
+            PUBLISHED
+                .try_with(|p| {
+                    let mut p = p.borrow_mut();
+                    let seen = p.take().unwrap_or_default();
+                    *p = prev.map(|mut outer| {
+                        outer.extend_from_slice(&seen);
+                        outer
+                    });
+                    seen
+                })
+                .unwrap_or_default()
         }
     }
-    let prev = PUBLISHED.with(|p| p.borrow_mut().replace(Vec::new()));
-    let reset = Reset(prev);
+    impl Drop for Recording {
+        fn drop(&mut self) {
+            self.end();
+        }
+    }
+    let mut rec = Recording(PUBLISHED.try_with(|p| p.borrow_mut().replace(Vec::new())).ok());
     let r = f();
-    let seen = PUBLISHED.with(|p| p.borrow_mut().take()).unwrap_or_default();
-    drop(reset);
+    let seen = rec.end();
     (r, seen)
 }
 
