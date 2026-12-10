@@ -88,7 +88,7 @@ print(dec(b.get_xticks()), dec(a.get_xticks()), len(b.get_xticklabels()))
 c = fig.add_subplot(223); c.sharex(b)
 print(dec(c.get_xticks()))
 b.set_xscale("linear"); b.set_xlim(0, 9)
-print([float(t) for t in b.get_xticks()] == [float(t) for t in a.get_xticks()] == [float(t) for t in c.get_xticks()] == list(map(float, range(10))))
+print([float(t) for t in b.get_xticks()] == [float(t) for t in a.get_xticks()] == [float(t) for t in c.get_xticks()], [float(t) for t in c.get_xticks()])
 print([t.get_text() for t in b.get_xticklabels()])
 fig = plt.figure(figsize=(6.4, 4.8))
 a = fig.add_subplot(121); b = fig.add_subplot(222)
@@ -101,9 +101,54 @@ print([float(t) for t in b.get_yticks()] == [float(t) for t in a.get_yticks()])
   assert.deepEqual(out.trim().split("\n"), [
     "[-2, 0, 2, 4, 6, 8, 10, 12, 14] [-2, 0, 2, 4, 6, 8, 10, 12, 14] 9",
     "[-2, 0, 2, 4, 6, 8, 10, 12, 14]",
-    "True",
-    "['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']",
+    // (the scale set after c joined: its locator set on each Axes in turn, c's last (Grouper.join keeps the larger
+    // group first), so all three measure c's narrow box, as matplotlib 3.11.2's [0, 2, ..., 10])
+    "True [0.0, 2.0, 4.0, 6.0, 8.0, 10.0]",
+    "['0', '2', '4', '6', '8', '10']",
     "True [-2, 0, 2, 4, 6, 8, 10, 12, 14]",
     "True",
+  ]);
+});
+
+test("a shared axis's Ticker as matplotlib's: taken when joining, set on the last Axes by a scale, with its label size, its box after an aspect, and drawn as the getters list it (#4614)", () => {
+  const out = run(["-c", `
+import math, re, matplotlib.pyplot as plt
+dec = lambda ts: [round(math.log10(t)) for t in ts]
+fl = lambda ts: [float(t) for t in ts]
+fig = plt.figure(figsize=(6.4, 4.8)); a = fig.add_subplot(211); b = fig.add_subplot(224)
+b.sharex(a); a.set_xscale("log"); a.set_xlim(1, 1e12); a.set_ylim(0, 1)
+a.set_aspect("equal", adjustable="box"); a.set_yticklabels([])
+print(dec(b.get_xticks()))
+fig = plt.figure(figsize=(6.4, 4.8))
+a = fig.add_axes([.1, .1, .78, .2]); b = fig.add_axes([.1, .4, .33, .2]); c = fig.add_axes([.5, .4, .33, .2])
+a.set_xlim(0, 9); b.set_xlim(0, 9); c.sharex(b); b.sharex(a)
+print(fl(c.get_xticks()))
+fig = plt.figure(figsize=(6.4, 4.8))
+a = fig.add_axes([.1, .1, .78, .2]); b = fig.add_axes([.1, .4, .33, .2]); c = fig.add_axes([.5, .4, .33, .2])
+b.sharex(a); c.sharex(b); b.set_xscale("log"); b.set_xlim(1, 1e12)
+print(dec(b.get_xticks()), dec(c.get_xticks()))
+fig = plt.figure(figsize=(6.4, 4.8)); a = fig.add_axes([.1, .1, .70, .2]); b = fig.add_axes([.1, .4, .27, .2])
+b.sharex(a); a.tick_params(axis="x", labelsize=25); a.set_xlim(0, 9)
+print(fl(b.get_xticks()))
+fig = plt.figure(figsize=(6.4, 4.8)); a = fig.add_axes([.1, .1, .78, .15]); b = fig.add_axes([.1, .4, .13, .15])
+b.sharex(a); a.set_aspect("equal", adjustable="box"); a.set_ylim(0, 20); a.set_xlim(0, 9)
+print(fl(b.get_xticks()))
+import io
+fig = plt.figure(figsize=(6.4, 4.8)); a = fig.add_subplot(211); b = fig.add_subplot(224)
+b.sharex(a); b.set_xscale("log"); b.set_xlim(1, 1e12)
+a.tick_params(axis="x", labelbottom=False); a.set_yticks([]); b.set_yticks([])
+f = io.StringIO(); fig.savefig(f, format="svg")
+print(re.findall(r'dy="-0.55em">([^<]*)<', f.getvalue()))
+`]);
+  // (matplotlib 3.11.2's, each line: an aspect on the leader no RecursionError; c keeps b's Ticker when b joins a
+  // later; a scale set after c joined measures c's box; the leader's 25-point labels; the leader's box after its
+  // aspect, about 0.05 wide; the follower's drawn decades those its getter lists)
+  assert.deepEqual(out.trim().split("\n"), [
+    "[-2, 0, 2, 4, 6, 8, 10, 12, 14]",
+    "[0.0, 2.0, 4.0, 6.0, 8.0, 10.0]",
+    "[-3, 0, 3, 6, 9, 12, 15] [-3, 0, 3, 6, 9, 12, 15]",
+    "[0.0, 2.5, 5.0, 7.5, 10.0]",
+    "[0.0, 5.0, 10.0]",
+    "['0', '2', '4', '6', '8', '10', '12']",
   ]);
 });
