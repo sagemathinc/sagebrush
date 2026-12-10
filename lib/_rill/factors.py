@@ -219,6 +219,17 @@ def droplevels(sess, call, args):
 
 # ---------------------------------------------------------------- as.vector
 
+# (the classes as.vector() takes to their stored values, every attribute dropped: none has an as.vector method of
+# its own, R 4.5.3: as.vector(as.Date(0:1)) and array(as.Date(0:1), 2) are 0:1; a factor's is its labels)
+STORAGE_CLASSES = {"Date", "difftime", "POSIXct", "POSIXt"}
+
+
+def storage_classed(x):
+    """Whether x is a vector whose class is only STORAGE_CLASSES (as.vector(x) is its values)."""
+    cls = (getattr(x, "attrs", None) or {}).get("class")
+    return isinstance(x, RVector) and cls is not None and bool(cls.data) and set(cls.data) <= STORAGE_CLASSES
+
+
 def as_vector(sess, call, args):
     """as.vector(x) (mode "any"): a factor's labels as strings; an atomic vector without its attributes."""
     x = _arg(args, "x")
@@ -233,9 +244,9 @@ def as_vector(sess, call, args):
     if is_factor(x):
         with mem.reserve(n, "character"):
             return RVector("character", labels_of(x))
-    if x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}:
+    if x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"} and not storage_classed(x):
         # (a matrix's or array's dim and dimnames go with its names, R 4.5.3: as.vector(array(1:8, c(2, 2, 2))) is
-        # 1:8; a classed value keeps its refusal)
+        # 1:8; another classed value keeps its refusal)
         raise NotSupported("as.vector() of a vector with these attributes")
     with mem.reserve(n, x.type):
         return RVector(x.type, list(x.data))

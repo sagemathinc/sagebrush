@@ -19,14 +19,16 @@ What R does, observed with the corpus oracle (R 4.5.3 on x86-64 glibc 2.43) as a
 - Built-in functions that haven't been checked on such an array refuse it (base.ARRAY_BUILTINS, eval._apply),
   never a result that drops what R keeps.
 
-Refused: a list or factor data, named dimnames (their headers), an extent of 0 past the second (R prints a summary
-line), and printing past the second dimension of more than 100000 values.
+Refused: a list, a factor or other classed data (a Date's or a difftime's values are kept, as as.vector gives
+them), named dimnames (their headers), an extent of 0 past the second (R prints a summary line), and printing past
+the second dimension of more than 100000 values.
 """
 
 import itertools
 
 from . import mem
 from .eval import NotSupported, RError
+from .factors import storage_classed
 from .values import NULL, RList, RVector
 
 MAX_PRINT = 100000
@@ -86,7 +88,8 @@ def _extents(sess, call, v, what):
 def _atomic_data(v, what):
     if v is NULL:
         return "logical", []
-    if not isinstance(v, RVector) or (v.attrs and "class" in v.attrs):
+    if not isinstance(v, RVector) or (v.attrs and "class" in v.attrs and not storage_classed(v)):
+        # (a date's or a difftime's values, as as.vector gives them, R 4.5.3: array(as.Date(0:1), 2) is 0:1)
         raise NotSupported("%s of this kind of value" % what)
     return v.type, v.data
 
