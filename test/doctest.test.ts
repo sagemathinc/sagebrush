@@ -65,6 +65,22 @@ test("doctest --optional and unknown options", () => {
     assert.equal(summary("--optional=all"), "doctest_optional_case: 3 examples, 3 failed");
     assert.equal(summary("--optional=sage,audit_feature"), "doctest_optional_case: 3 examples, 3 failed");
     assert.equal(summary("--optional=sage"), "doctest_optional_case: 2 examples, 2 failed");
+    // (mixed and repeated clauses: the examples Sage 10.10 selects, one failing example per tag)
+    for (const [tag, args, selected] of [
+      ["optional - foo; optional - bar", ["--optional=sage,foo"], 0],
+      ["optional - foo; optional - bar", ["--optional=sage,foo,bar"], 1],
+      ["not optional - foo; optional - bar", ["--optional=sage,bar"], 1],
+      ["not optional - foo; optional - bar", ["--optional=sage,foo"], 0],
+      ["optional - foo, long time", ["--long", "--optional=sage,foo"], 1],
+      ["optional - foo, long time", ["--optional=sage,foo"], 0],
+      ["optional - foo, bar", ["--long", "--optional=sage,foo"], 1],
+      ["optional - foo bar", ["--optional=sage,foo"], 0],
+      ["hello optional - foo", [], 1],
+    ] as const) {
+      writeFileSync(join(dir, "doctest_tag_case.py"), `def check():\n    r"""\n    sage: print('actual')  # ${tag}\n    expected\n    """\n`);
+      const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-m", "_pyjs_doctest", ...args, "doctest_tag_case"], { cwd: dir, encoding: "utf8" });
+      assert.equal(r.stdout.trim().split("\n").at(-1), `doctest_tag_case: ${selected} examples, ${selected} failed`, `${tag} ${args.join(" ")}`);
+    }
     const bogus = run("--optionall=all");
     assert.equal(bogus.status, 2);
     assert.match(bogus.stderr, /unknown option --optionall=all/);

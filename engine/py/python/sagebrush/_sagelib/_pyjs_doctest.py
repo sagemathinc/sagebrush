@@ -215,21 +215,43 @@ _OPTIONS = ("DONT_ACCEPT_TRUE_FOR_1", "DONT_ACCEPT_BLANKLINE", "NORMALIZE_WHITES
             "FAIL_FAST")
 
 
+def _sage_tags(comment):
+    """The tags of a Sage example's comment, as Sage 10.10's parser reads them (black box: its parse_optional_tags):
+    clauses split at ",", ";" and "#", each starting with its tag ("# hello optional - foo" has none); a clause
+    after "not" is no tag ("not tested" is one); "long time", "not tested", "known bug" (the feature "bug"), and
+    "optional - a b" (also "optional: a", "optional a"), whose features are its own clause's words.  Every active
+    optional clause's features are required together."""
+    re = _re()
+    tags, features = {}, []
+    for clause in re.split(r"[,;#]", comment):
+        c = clause.strip()
+        if c.startswith("not tested"):
+            tags["not tested"] = True
+        elif re.match(r"not\s", c):
+            continue
+        elif c.startswith("long time"):
+            tags["long time"] = True
+        elif c.startswith("known bug"):
+            features.append("bug")
+        else:
+            m = re.match(r"optional\b\s*(?:-+|:)?\s*(.*)$", c)
+            if m:
+                features.extend(w for w in m.group(1).split() if re.match(r"[\w.]+$", w))
+                tags["optional"] = True
+    if "optional" in tags or features:
+        tags["optional"] = features
+    return tags
+
+
 def _flags(src, sage):
     re = _re()
     flags = {}
     if sage:
-        # Sage's tags are substring matches in comments on the first line.
+        # (the first line's comments: "random" anywhere in them, the other tags by clause, _sage_tags)
         c = next(_comments(src[0]), "").lower()
-        for key in ("random", "not tested", "long time", "optional", "known bug"):
-            # (a tag after "not" is no tag: "# not long time" and "# not optional - x" are ordinary examples,
-            # Sage 10.10; "not tested" is itself a tag)
-            if any(not re.search(r"\bnot\s+$", c[:m.start()]) for m in re.finditer(re.escape(key), c)):
-                flags[key] = True
-        if flags.get("optional"):
-            # (the features an optional example needs: "# optional - foo bar", run with --optional=foo,bar or all)
-            m = re.search(r"\boptional\b\s*[-:]?\s*([\w ,]*)", c)
-            flags["optional"] = [w for w in re.split(r"[\s,]+", m.group(1) if m else "") if w]
+        if "random" in c:
+            flags["random"] = True
+        flags.update(_sage_tags(c))
         t = re.search(r"(abs|rel) tol(?:erance)?\s+(" + r"[-+]?" + _MAGNITUDE + r")", c)
         if t:
             flags[t.group(1) + " tol"] = t.group(2)
@@ -581,7 +603,7 @@ def run_docstring(name, doc, long=False, verbose=False, report=None, globs=None,
     ns = {}
     tried, failed = 0, []
     for ex in exs:
-        if ex.flags.get("not tested") or ex.flags.get("known bug") or ex.flags.get("SKIP"):
+        if ex.flags.get("not tested") or ex.flags.get("SKIP"):
             continue
         if "optional" in ex.flags and not _runs_optional(ex.flags["optional"], optional):
             continue
