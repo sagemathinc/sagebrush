@@ -124,3 +124,57 @@ identical(complex(real = 1, imaginary = NA_real_), complex(real = 1, imaginary =
 identical(c(1+2i, 3-1i), c(1+2i, 3-1i)); identical(1+2i, 1+3i)
 #-- identical-function-other-value
 f <- function(x) x; identical(f, 1); identical(NULL, f)
+#-- identical-complex-na-vs-nan-real
+identical(complex(real = NA_real_), complex(real = NaN))
+#-- identical-deep-lists
+x <- 1; y <- 1; for (i in 1:600) {x <- list(x); y <- list(y)}; identical(x, y)
+#-- identical-deep-lists-differ
+x <- 1; y <- 2; for (i in 1:600) {x <- list(x); y <- list(y)}; identical(x, y)
+#-- identical-array
+identical(array(1:2, 2), array(1:2, 2)); identical(array(1:2, 2), 1:2)
+#-- identical-table
+a <- table(c(1, 2)); identical(a, a); identical(a, table(c(1, 2))); identical(a, table(c(1, 1)))
+#-- identical-argument-order
+identical(y = {cat("y\n"); 1}, x = {cat("x\n"); 1})
+#-- identical-missing-x
+identical(y = {cat("y\n"); 1})
+#-- stopifnot-forwarded-dots
+f <- function(...) stopifnot(...); f(1 == 2)
+#-- stopifnot-forwarded-dots-second
+f <- function(...) stopifnot(TRUE, ...); f(TRUE, 1 == 2)
+#-- stopifnot-named-function
+stopifnot("wanted a logical" = sum)
+#-- stopifnot-brace
+stopifnot({ cat("before\n"); FALSE })
+#-- stopifnot-long-expression
+stopifnot(c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17) == 1)
+#-- stopifnot-long-expression-2
+stopifnot(c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19) == 1)
+#-- stopifnot-just-short-expression
+stopifnot(c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14) == 1)
+#-- stopifnot-all-equal-na
+all.equal <- function(x, y) NA_character_; stopifnot(all.equal(1, 2))
+#-- stopifnot-all-equal-many
+all.equal <- function(x, y) rep("difference", 10); stopifnot(all.equal(1, 2))
+#-- stopifnot-all-equal-four
+all.equal <- function(x, y) c("a", "b", "c", "d"); stopifnot(all.equal(1, 2))
+#-- stopifnot-all-equal-three
+all.equal <- function(x, y) c("a", "b", "c"); stopifnot(all.equal(1, 2))
+#-- stopifnot-argument-error
+stopifnot(sqrt("a"))
+#-- stopifnot-stop-in-argument
+f <- function() stopifnot(stop("x")); f()
+#-- stopifnot-array
+stopifnot(array(TRUE, c(2, 1, 2))); cat("ok\n")
+#-- try-warning-pending
+try({log(-1); stop("boom")})
+#-- try-warning-pending-loop
+for (i in 1:2) try({log(-1); stop("boom")})
+#-- try-warning-pending-silent
+r <- try({log(-1); stop("boom")}, silent = TRUE); cat("after\n")
+#-- try-return-top-level
+r <- try(return(2)); cat("done\n"); class(r)
+#-- try-interrupted-promise
+f <- function(x) {try(x, TRUE); try(x, TRUE)}; f(stop("boom"))
+#-- try-partial-match-warnings
+options(warnPartialMatchArgs = TRUE); try(ex = 1, si = TRUE)

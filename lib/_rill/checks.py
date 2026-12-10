@@ -11,7 +11,7 @@
 import math
 
 from .eval import Callback, LazyArg, NotSupported, RError
-from .values import NULL, Lang, RClosure, RList, RVector, Sym, cplx_parts, lgl
+from .values import MISSING, NULL, Lang, RClosure, RList, RVector, Sym, cplx_parts, lgl
 
 
 def _same_element(a, b, rtype):
@@ -28,21 +28,33 @@ def _same_element(a, b, rtype):
 
 
 def same(x, y):
-    """Whether R's identical(x, y) is TRUE; NotSupported for a kind of value it doesn't compare."""
+    """Whether R's identical(x, y) is TRUE; NotSupported for a kind of value it doesn't compare.  (Iterative: a
+    list nested hundreds deep compares as any other.)"""
+    pending = [(x, y)]
+    while pending:
+        a, b = pending.pop()
+        if not _same_level(a, b, pending):
+            return False
+    return True
+
+
+def _same_level(x, y, pending):
+    """x and y alike at their own level, their elements and attributes' pairs added to pending."""
     if x is y:
         return True
     if x is NULL or y is NULL:
-        return x is y
+        return False
     if isinstance(x, RVector) and isinstance(y, RVector):
         if x.type != y.type or len(x.data) != len(y.data):
             return False
         if not all(_same_element(a, b, x.type) for a, b in zip(x.data, y.data)):
             return False
-        return _same_attrs(x.attrs, y.attrs)
+        return _attrs_pending(x.attrs, y.attrs, pending)
     if isinstance(x, RList) and isinstance(y, RList):
-        if len(x.data) != len(y.data) or not all(same(a, b) for a, b in zip(x.data, y.data)):
+        if len(x.data) != len(y.data):
             return False
-        return _same_attrs(x.attrs, y.attrs)
+        pending.extend(zip(x.data, y.data))
+        return _attrs_pending(x.attrs, y.attrs, pending)
     if isinstance(x, (RVector, RList)) or isinstance(y, (RVector, RList)):
         return False
     if isinstance(x, RClosure) and isinstance(y, RClosure):
@@ -53,24 +65,37 @@ def same(x, y):
     raise NotSupported("identical() of this kind of value")
 
 
-def _same_attrs(a, b):
+def _attrs_pending(a, b, pending):
     a, b = a or {}, b or {}
-    return set(a) == set(b) and all(same(a[k], b[k]) for k in a)
+    if set(a) != set(b):
+        return False
+    pending.extend((a[k], b[k]) for k in a)
+    return True
+
+
+def _identical(sess, call, args):
+    # (every argument but x and y is refused before any is evaluated; then x, then y, as R forces them)
+    for name, arg in args:
+        if name not in (None, "x", "y"):
+            raise NotSupported("identical(%s =)" % name)
+        if arg is MISSING:
+            raise NotSupported("identical() with an empty argument")
+    if len(args) > 2:
+        raise NotSupported("identical() with more than two arguments")
+    named = dict((n, a) for n, a in args if n is not None)
+    pos = [a for n, a in args if n is None]
+    x = named["x"] if "x" in named else (pos.pop(0) if pos else MISSING)
+    y = named["y"] if "y" in named else (pos.pop(0) if pos else MISSING)
+    values = []
+    for formal, arg in (("x", x), ("y", y)):
+        if arg is MISSING:
+            raise RError('argument "%s" is missing, with no default' % formal, call)
+        values.append((yield arg.expr) if isinstance(arg, LazyArg) else arg)
+    return lgl([same(*values)])
 
 
 def identical(sess, call, args):
-    for name, _ in args[2:]:
-        raise NotSupported("identical() with more than two arguments")
-    for name, _ in args:
-        if name not in (None, "x", "y"):
-            raise NotSupported("identical(%s =)" % name)
-    if len(args) < 2:
-        raise RError('argument "%s" is missing, with no default' % ("x" if not args else "y"), call)
-    named = dict(args)
-    pos = [v for n, v in args if n is None]
-    x = named["x"] if "x" in named else pos.pop(0)
-    y = named["y"] if "y" in named else pos.pop(0)
-    return lgl([same(x, y)])
+    return Callback(_identical(sess, call, args))
 
 
 def _all_true(v):
@@ -78,13 +103,23 @@ def _all_true(v):
     return isinstance(v, RVector) and v.type == "logical" and all(e is True for e in v.data)
 
 
-def _message(expr, value, sess):
-    from .fmt import deparse_call_line
-    text = deparse_call_line(expr) if isinstance(expr, (Lang, Sym)) else _constant(expr)
+def _text(expr):
+    """expr as stopifnot's message names it: its deparse's first line, " ...." after it when there are more."""
+    from .fmt import deparse_lines
+    if not isinstance(expr, (Lang, Sym)):
+        return _constant(expr)
+    lines = deparse_lines(expr)
+    return lines[0] + " ...." if len(lines) > 1 else lines[0]
+
+
+def _message(expr, value, text):
     if (isinstance(value, RVector) and value.type == "character" and isinstance(expr, Lang)
-            and isinstance(expr.fn, Sym) and expr.fn.name == "all.equal" and len(expr.args) >= 2):
-        x, y = (deparse_call_line(a) if isinstance(a, (Lang, Sym)) else _constant(a) for _, a in expr.args[:2])
-        return "%s and %s are not equal:\n  %s" % (x, y, "\n  ".join(e for e in value.data if e is not None))
+            and isinstance(expr.fn, Sym) and expr.fn.name == "all.equal" and len(expr.args) >= 2
+            and all(tag is None for tag, _ in expr.args[:2])):
+        x, y = (_text(a) for _, a in expr.args[:2])
+        # (the first three differences, then "...." for more; NA is "NA")
+        lines = ["NA" if e is None else e for e in value.data[:3]] + (["...."] if len(value.data) > 3 else [])
+        return "%s and %s are not equal:\n  %s" % (x, y, "\n  ".join(lines))
     one = isinstance(value, (RVector, RList)) and len(value.data) == 1
     return "%s %s" % (text, "is not TRUE" if one else "are not all TRUE")
 
@@ -99,29 +134,47 @@ def _constant(v):
     return text
 
 
+def _dots_positions(call, n):
+    """For each of stopifnot's n arguments, its place k in a forwarded `...` (R names it ..k), or None."""
+    written = [isinstance(a, Sym) and a.name == "..." for _, a in call.args]
+    if written.count(True) != 1:
+        return [None] * n
+    at = written.index(True)
+    count = n - (len(written) - 1)
+    return [j - at + 1 if at <= j < at + count else None for j in range(n)]
+
+
 def _stopifnot(sess, call, args):
     for name, arg in args:
         if name in ("exprs", "exprObject", "local"):
             raise NotSupported("stopifnot(%s =)" % name)
-    for name, arg in args:
+        if arg is MISSING:
+            raise NotSupported("stopifnot() with an empty argument")
+    dots = _dots_positions(call, len(args))
+    for (name, arg), k in zip(args, dots):
         expr = arg.expr if isinstance(arg, LazyArg) else arg
         value = (yield expr) if isinstance(arg, LazyArg) else arg
         if _all_true(value):
             continue
-        if value is NULL or isinstance(value, (RVector, RList)):
-            msg = name if name else _message(expr, value, sess)
+        if name:
+            # (a named argument's name is the whole message, whatever its value)
+            msg = name
+        elif value is NULL or isinstance(value, (RVector, RList)):
+            msg = _message(expr, value, "..%d" % k if k is not None else _text(expr))
         else:
             raise NotSupported("stopifnot() of a value of this kind")
-        # (R names the caller's call, none at top level, with stopifnot on the "Calls:" line)
+        # (R names the caller's call, none at top level; the "Calls:" line ends in the name stopifnot was called by)
         err = RError(msg, sess.frame.call if sess.frame is not None else None)
-        err.frames = ["stopifnot"]
+        err.frames = [call.fn.name if isinstance(call.fn, Sym) else "<Anonymous>"]
         raise err
     sess.visible = False
     return NULL
 
 
 def stopifnot(sess, call, args):
-    return Callback(_stopifnot(sess, call, args), preserve_visibility=True)
+    # (its arguments run under stopifnot's own frame, as R's is a closure: a stop() in one names stopifnot's call,
+    # and an error in one has stopifnot on its "Calls:" line)
+    return Callback(_stopifnot(sess, call, args), preserve_visibility=True, frame_call=call)
 
 
 ENTRIES = {"identical": identical, "stopifnot": stopifnot}

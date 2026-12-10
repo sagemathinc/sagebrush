@@ -110,6 +110,9 @@ class _ErrorCondition:
         self.message = message
 
 
+RETURN_AT_TOP = "no function to return from, jumping to top level"
+
+
 class _TryHandler:
     """try()'s handler on the continuation stack (catch_error): the call and its silent flag."""
     __slots__ = ("call", "silent")
@@ -119,15 +122,25 @@ class _TryHandler:
         self.silent = silent
 
 
-def _try_condition(message):
-    """try-error's "condition" attribute as R 4.5.3 gives it: a simpleError whose call is try's own internals
-    (printing it, $ and str() of it stay refused, so only class(), names() and length() read it)."""
-    from .parse import parse
-    return RList([chr_([message]), parse("doTryCatch(return(expr), name, parentenv, handler)")[0]],
+# (the call R's try evaluates its expression under: a warning in it names this, R 4.5.3)
+_TRY_INTERNALS = "doTryCatch(return(expr), name, parentenv, handler)"
+
+
+def _try_condition(message, call):
+    """try-error's "condition" attribute as R 4.5.3 gives it: a simpleError with the error's call, try's own
+    internals for an error try's report names try by, NULL for none (printing it, $ and str() of it stay refused,
+    so only class(), names() and length() read it)."""
+    return RList([chr_([message]), call],
                  {"names": chr_(["message", "call"]), "class": chr_(["simpleError", "error", "condition"])})
 
 
-def _run_one(expr):
+def _try_internals():
+    from .parse import parse
+    return parse(_TRY_INTERNALS)[0]
+
+
+def _try_body(expr):
+    """try's expression, run as a callback (a warning in it names try's internals: Session.warn)."""
     return (yield expr)
 
 
@@ -252,7 +265,7 @@ class Session:
             from .withdata import warning_call
             call = warning_call(self)
         if call is None:
-            call = self._callback_call()
+            call = self._callback_call(for_warning=True)
         # (R 4.5.3 keeps a warning's first 1000 bytes, then " [... truncated]"; a character cut there leaves its
         # bytes' places to as many characters of that suffix: 999 bytes of "é" end "é  [... truncated]")
         if len(message) > 250 and len(message.encode("utf-8")) > 1000:
@@ -571,7 +584,7 @@ class Session:
                             break
                     else:
                         if self._eval_level == 1:
-                            raise RError("no function to return from, jumping to top level")
+                            raise RError(RETURN_AT_TOP)
                         raise
                 except RError as err:
                     if self.scopes:
@@ -630,6 +643,9 @@ class Session:
         if isinstance(target, RBuiltin):
             if target.name == "ifelse":
                 return self._closure_special(target.name, Lang(sym(target.name), call.args), konts)
+            if target.name == "stopifnot" and not (isinstance(call.fn, Sym) and call.fn.name == "stopifnot"):
+                # (R's "Calls:" line names the name it was called by, which the call below no longer has)
+                raise NotSupported("stopifnot() called by another name")
             return self._enter_builtin(target.name, Lang(sym(target.name), call.args), konts)
         raise RError("attempt to apply non-function")
 
@@ -775,8 +791,14 @@ class Session:
         invisible "try-error" string.  expr runs under try's own frame (a stop() in it names try's call, as R's
         try is a closure); silent must be TRUE or FALSE as written."""
         from .args import Closure, match
+        if any(isinstance(value, Sym) and value.name == "..." for _, value in call.args):
+            raise NotSupported("try(...)")
         plan = match(call, Closure("expr", "silent", "outFile"), "try")
         vals = {name: value for (_, value), name in zip(call.args, plan)}
+        if self.options.get("warnPartialMatchArgs"):
+            for (tag, _), name in zip(call.args, plan):
+                if tag is not None and name is not None and tag != name:
+                    self.warn("partial argument match of '%s' to '%s'" % (tag, name), call)
         if "outFile" in vals:
             raise NotSupported("try(outFile =)")
         expr = vals.get("expr", MISSING)
@@ -787,7 +809,7 @@ class Session:
                 and silent.data[0] is not None and not silent.attrs):
             raise NotSupported("try(silent =) other than TRUE or FALSE")
         konts.append(("catch_error", _TryHandler(call, silent.data[0])))
-        return self._resume(Callback(_run_one(expr), preserve_visibility=True, frame_call=call), None, konts)
+        return self._resume(Callback(_try_body(expr), preserve_visibility=True, frame_call=call), None, konts)
 
     def _on_exit(self, call):
         from .args import Closure, match
@@ -855,15 +877,29 @@ class Session:
         if isinstance(handler, _TryHandler):
             # (the error's report as R's try writes it, its call or try's own, never a "Calls:" line; the
             #  catch_error entry unwound above is no call of its own)
-            from . import _error_text
+            from . import _error_text, _warning_lines
+            err_call = signal.call
+            if err_call is None and signal.message == RETURN_AT_TOP:
+                # (return() reaching top level inside try is try's own error, R 4.5.3)
+                err_call = handler.call
             # (an error with no call is "Error : message" in try's report, R 4.5.3)
-            text = (_error_text(signal.message, signal.call) if signal.call is not None
+            text = (_error_text(signal.message, err_call) if err_call is not None
                     else "Error : " + signal.message) + "\n"
+            # (the condition's call: the error's own, or try's internals for one try's report names try by)
+            cond_call = (_try_internals() if err_call is handler.call else NULL if err_call is None
+                         else err_call)
+            condition = _try_condition(signal.message, cond_call)
             if not handler.silent:
-                self.write_err(text)
+                if self.warnings:
+                    # (a warning raised before the error is reported with it, R 4.5.3; silent, it stays pending)
+                    report = text + "In addition: " + _warning_lines(self.warnings, self.options["scipen"])
+                    self.warnings = []
+                    self.write_err(report)
+                else:
+                    self.write_err(text)
             self.visible = False
             return "return", None, RVector("character", [text], {"class": chr_(["try-error"]),
-                                                                "condition": _try_condition(signal.message)})
+                                                                "condition": condition})
         if handler is not None:
             return "eval", Callback.call(handler, [(None, _ErrorCondition(signal.message))]), None
         raise signal
@@ -956,12 +992,15 @@ class Session:
     def stop_call(self):
         return self._callback_call() or (self.frame.call if self.frame is not None else None)
 
-    def _callback_call(self):
+    def _callback_call(self, for_warning=False):
         """The frame call of a closure-in-R builtin's callback running innermost, above any closure: or None."""
         for k in reversed(self.stacks[-1] if self.stacks else ()):
             if k[0] in ("closure", "closure_exit"):
                 return None
             if k[0] == "callback" and k[1].frame_call is not None:
+                # (in try's expression a warning names try's internals, R 4.5.3; a stop() names try)
+                if for_warning and getattr(k[1].steps, "__name__", None) == "_try_body":
+                    return _try_internals()
                 return k[1].frame_call
         return None
 
@@ -1097,7 +1136,7 @@ class Session:
             if len(args) > 1:
                 raise RError("multi-argument returns are not permitted", e)
             if self.frame is None:
-                raise RError("no function to return from, jumping to top level")
+                raise RError(RETURN_AT_TOP)
             konts.append(("return_value",))
             return "eval", _control_arg(e, 0) if args else NULL, None
         if name in CONTROL_ARITY and len(args) != CONTROL_ARITY[name]:

@@ -371,6 +371,168 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] FALSE\n[1] FALSE\n"
+  },
+  {
+   "id": "identical-complex-na-vs-nan-real",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-deep-lists",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
+  },
+  {
+   "id": "identical-deep-lists-differ",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\n"
+  },
+  {
+   "id": "identical-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "identical-table",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] TRUE\n[1] FALSE\n"
+  },
+  {
+   "id": "identical-argument-order",
+   "status": 0,
+   "stderr": "",
+   "stdout": "x\ny\n[1] TRUE\n"
+  },
+  {
+   "id": "identical-missing-x",
+   "status": 1,
+   "stderr": "Error in identical(y = { : argument \"x\" is missing, with no default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-forwarded-dots",
+   "status": 1,
+   "stderr": "Error in f(1 == 2) : ..1 is not TRUE\nCalls: f -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-forwarded-dots-second",
+   "status": 1,
+   "stderr": "Error in f(TRUE, 1 == 2) : ..2 is not TRUE\nCalls: f -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-named-function",
+   "status": 1,
+   "stderr": "Error: wanted a logical\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-brace",
+   "status": 1,
+   "stderr": "Error: { .... is not TRUE\nExecution halted\n",
+   "stdout": "before\n"
+  },
+  {
+   "id": "stopifnot-long-expression",
+   "status": 1,
+   "stderr": "Error: c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17) ==  .... are not all TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-long-expression-2",
+   "status": 1,
+   "stderr": "Error: c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,  .... are not all TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-just-short-expression",
+   "status": 1,
+   "stderr": "Error: c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14) == 1 are not all TRUE\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-all-equal-na",
+   "status": 1,
+   "stderr": "Error: 1 and 2 are not equal:\n  NA\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-all-equal-many",
+   "status": 1,
+   "stderr": "Error: 1 and 2 are not equal:\n  difference\n  difference\n  difference\n  ....\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-all-equal-four",
+   "status": 1,
+   "stderr": "Error: 1 and 2 are not equal:\n  a\n  b\n  c\n  ....\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-all-equal-three",
+   "status": 1,
+   "stderr": "Error: 1 and 2 are not equal:\n  a\n  b\n  c\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-argument-error",
+   "status": 1,
+   "stderr": "Error in sqrt(\"a\") : non-numeric argument to mathematical function\nCalls: stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-stop-in-argument",
+   "status": 1,
+   "stderr": "Error in stopifnot(stop(\"x\")) : x\nCalls: f -> stopifnot\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "stopifnot-array",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "try-warning-pending",
+   "status": 0,
+   "stderr": "Error in try({ : boom\nIn addition: Warning message:\nIn log(-1) : NaNs produced\n",
+   "stdout": ""
+  },
+  {
+   "id": "try-warning-pending-loop",
+   "status": 0,
+   "stderr": "Error in try({ : boom\nIn addition: Warning message:\nIn log(-1) : NaNs produced\nError in try({ : boom\nIn addition: Warning message:\nIn log(-1) : NaNs produced\n",
+   "stdout": ""
+  },
+  {
+   "id": "try-warning-pending-silent",
+   "status": 0,
+   "stderr": "Warning message:\nIn log(-1) : NaNs produced\n",
+   "stdout": "after\n"
+  },
+  {
+   "id": "try-return-top-level",
+   "status": 0,
+   "stderr": "Error in try(return(2)) : \n  no function to return from, jumping to top level\n",
+   "stdout": "done\n[1] \"try-error\"\n"
+  },
+  {
+   "id": "try-interrupted-promise",
+   "status": 0,
+   "stderr": "Warning message:\nIn doTryCatch(return(expr), name, parentenv, handler) :\n  restarting interrupted promise evaluation\n",
+   "stdout": ""
+  },
+  {
+   "id": "try-partial-match-warnings",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In try(ex = 1, si = TRUE) : partial argument match of 'ex' to 'expr'\n2: In try(ex = 1, si = TRUE) : partial argument match of 'si' to 'silent'\n",
+   "stdout": "[1] 1\n"
   }
  ],
  "file": "rill-tests/checks/test_1.R",
