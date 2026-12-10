@@ -13,7 +13,7 @@
 // The approve is a signed write, the signer origin's alone (signer-session-gate-d1.md §3): only under the signer's deps
 // (person.ts PersonDeps.signedWrites); on the public path it is 403 signer_required before its body is read. The lookup binds
 // nothing and stays on both origins.
-import { HOST_ROWS_MAX, HOSTS_MAX, loadChain, pairHost, type WriterCore } from "./writers.ts";
+import { AUTH_MAX_AGE_MS, AUTH_SKEW_MS, HOST_ROWS_MAX, HOSTS_MAX, loadChain, pairHost, type WriterCore } from "./writers.ts";
 import { ATTEST_SKEW_S, verifyAttestation } from "./attestation.ts";
 import { ATTEST_AUD_REQUIRED, attestKeysFor } from "./attest-keys.ts";
 import { attestationSpent, attestedPairStmts, bucket, type D1 } from "./store.ts";
@@ -29,8 +29,6 @@ export const PAIRING_HOST_RESUME_MAX_MS = 7 * 24 * 3600_000;
  * limit is CPU time, not time spent awaiting D1, so a lapsed holder may still reach pairHost. What keeps a host in one
  * fleet is fleet_hosts.host, a global key that pairHost inserts only where it is absent. */
 export const PAIRING_CLAIM_MS = 60_000;
-/** A host-pair approval's sign-in age at the claim: the core's own (freshAuth's AUTH_MS, 5 minutes). */
-const AUTH_FRESH_MS = 5 * 60_000;
 /** A pairing request's body cap. */
 export const PAIRING_BODY_MAX = 4096;
 /** An approval's body: a person's approval and the host's certificate, each one signed object. Fixed, not SIGNED_MAX:
@@ -405,7 +403,8 @@ async function approve(db: D1, core: PairingCore, aud: string, now: () => number
   // the lease runs from it: a claim can't cross an expiry that the earlier sample didn't see
   const tc = now();
   if (tc >= a.not_after_ms || tc < a.at_ms - 5 * 60_000) no("approval_stale");
-  if (!(tc - a.auth_time_ms <= AUTH_FRESH_MS && a.auth_time_ms <= tc + AUTH_FRESH_MS)) no("stale_auth");
+  // (a host-pair approval's sign-in at the claim: the core's own window, writers.ts's AUTH_MAX_AGE_MS old, AUTH_SKEW_MS ahead)
+  if (!(tc - a.auth_time_ms <= AUTH_MAX_AGE_MS && a.auth_time_ms <= tc + AUTH_SKEW_MS)) no("stale_auth");
   // (and that sign-in is this request session's own re-authentication, as for a chain append: the approval's signed
   // auth_time alone could claim a fresh sign-in under a session that last signed in long ago, or under another session)
   if (!reauthCovers(reauthMs, a.auth_time_ms, tc)) no("stale_auth");
