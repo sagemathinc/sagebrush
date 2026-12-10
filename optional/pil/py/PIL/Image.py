@@ -1559,16 +1559,26 @@ def _pil_open_png(data, filename):
         ambig = False
         table_k = []
         table_v = []
+        # (the decoder shows an index past the palette's end as opaque black,
+        # code 255: a color not in the palette, or one that is when the
+        # palette has opaque black; and it ignores a tRNS chunk longer than
+        # the palette.  Then the colors don't give the indices, which are
+        # read from the file itself, as Pillow keeps them)
+        far = n < (1 << chunks["depth"]) and (0, 0, 0, 255) in lut and 255 in uniq
         for c in uniq:
             key = ((c >> 24) & 255, (c >> 16) & 255, (c >> 8) & 255, c & 255)
-            if key in dup or key not in lut:
-                ambig = True
+            if key not in lut:
+                far = True
                 break
+            if key in dup:
+                ambig = True
             table_k.append(c)
             table_v.append(lut[key])
         im._pil_pal = pal
         del im.palette
-        if ambig:
+        if far:
+            im._pil_a = _pil_png.indices(data, chunks)
+        elif ambig:
             im._pil_ambig = True
             im._pil_a = a
             im._pil_pad = (pal[0], pal[1], pal[2], trns[0] if trns else 255) if n else (0, 0, 0, 255)

@@ -30,5 +30,6 @@ known.json lists the accepted differences (the bytes of a saved file; the file r
 
 - `test_open.py`, `test_convert.py`, `test_resize.py`, `test_image.py`, `test_save.py`: their `.out` is Pillow 12.3.0's output (CPython 3.14, NumPy 2.5.1), recorded with `cd tests && python3 -I -c 'import runpy, sys; sys.path.insert(0, "."); runpy.run_path("test_X.py", run_name="__main__")' > test_X.out`. They compare every pixel (a digest of each image's array), the modes, sizes and `info`, and the errors.
 - `test_refusals.py`: the refusals above, Sagebrush's own output.
+- `test_indices.py`: P images whose stored indices lie past the palette's end (Pillow keeps them; the PNG decoder shows them as opaque black, so they are read from the file itself). Its `.out` was recorded under Sagebrush: every line is the indices the file was built with, as Pillow gives them.
 
 `tests/data/` holds the files they open, written by Pillow 12.3.0 (`cd tests && python3 -I gen-data.py`). After changing a file under `py/`, run `python3 -I optional/pil/tests/gen-manifest.py optional/pil` to update `sagebrush.json`.

@@ -1,0 +1,15 @@
+8-bit past end P uint8 True [[2, 255]] 255 True True
+8-bit past end, black entry P uint8 True [[0, 1, 5]] 5 True True
+8-bit past end, tRNS P uint8 True [[1, 0, 7]] 7 True True
+8-bit past end, repeated color P uint8 True [[0, 1, 3]] 3 True True
+8-bit tRNS longer than palette P uint8 True [[1, 0, 1]] 1 True True
+1-bit past end P uint8 True  0 True True
+2-bit past end P uint8 True  0 True True
+4-bit past end P uint8 True  4 True True
+filter 0 past end P uint8 True  87 True True
+filter 1 past end P uint8 True  87 True True
+filter 2 past end P uint8 True  87 True True
+filter 3 past end P uint8 True  87 True True
+filter 4 past end P uint8 True  87 True True
+interlaced 8-bit past end P uint8 True  187 True True
+interlaced 2-bit past end P uint8 True  3 True True
