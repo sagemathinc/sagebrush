@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -69,4 +70,55 @@ test("seaborn 0.13.2: 100 real-reference artist-data observations", { timeout: 1
     else { matches++; if (isDeepStrictEqual(got, want)) bitwise++; if (entry) { fixed++; t.diagnostic(`FIXED ${ids[i]}: remove its annotation`); } }
   });
   t.diagnostic(`seaborn: ${matches} matches (${bitwise} bitwise), ${pinned} KNOWN, ${fixed} newly conforming`);
+});
+
+test("seaborn 001 recorder: pin validation survives -O and PYTHONOPTIMIZE (#3910)", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "seaborn-record-"));
+  try {
+    const golden = read("golden.json");
+    // A stand-in reference that prints a recording; it refuses to run if PYTHONOPTIMIZE reaches it.
+    const fake = (name: string, output: any) => {
+      writeFileSync(join(tmp, name + ".json"), JSON.stringify(output));
+      writeFileSync(join(tmp, name), `#!/bin/sh\n[ -n "$PYTHONOPTIMIZE" ] && { echo PYTHONOPTIMIZE reached the reference >&2; exit 3; }\nexec cat '${join(tmp, name + ".json")}'\n`);
+      chmodSync(join(tmp, name), 0o755);
+      return join(tmp, name);
+    };
+    const record = (python: string, flags: string[], extraEnv: Record<string, string>) => {
+      const out = mkdtempSync(join(tmp, "out-"));
+      const env: Record<string, string | undefined> = { ...process.env, ...extraEnv };
+      if (!("PYTHONOPTIMIZE" in extraEnv)) delete env.PYTHONOPTIMIZE;
+      const r = spawnSync("python3", ["-I", ...flags, join(dir, "record.py"), "--python", python, "--output-dir", out], { encoding: "utf8", timeout: 60000, env });
+      assert.ifError(r.error);
+      return { r, out };
+    };
+    const modes: [string[], Record<string, string>][] = [[[], {}], [["-O"], {}], [["-OO"], {}], [[], { PYTHONOPTIMIZE: "1" }], [[], { PYTHONOPTIMIZE: "2" }]];
+    const mutate = (f: (d: any) => void) => { const d = structuredClone(golden); f(d); return d; };
+    const wrong: [string, any, RegExp][] = [
+      ["python", mutate(d => { d.oracle.python = "3.14.4"; }), /CPython pin mismatch/],
+      ["seaborn", mutate(d => { d.oracle.version = "0.13.1"; }), /seaborn pin mismatch/],
+      ["numpy", mutate(d => { d.oracle.numpy = "2.4.0"; }), /numpy pin mismatch/],
+      ["ids", mutate(d => { d.cases[0].id = "renamed"; }), /case ids mismatch/],
+      ["driver", mutate(d => { d.oracle.driver_sha256 = "0".repeat(64); }), /driver\.py changed/],
+    ];
+    for (const [name, output, message] of wrong) {
+      const python = fake(name, output);
+      for (const [flags, env] of modes) {
+        const { r, out } = record(python, flags, env);
+        assert.notEqual(r.status, 0, `${name} ${flags} ${JSON.stringify(env)} must be rejected`);
+        assert.match(r.stderr, message);
+        assert.deepEqual(readdirSync(out), [], "a rejected recording changes no artifacts");
+      }
+    }
+    // Control: the stand-in replaying the reviewed golden is accepted in every mode, PYTHONOPTIMIZE never reaches it,
+    // and the recorder reproduces the reviewed provenance byte for byte.
+    const good = fake("good", golden);
+    for (const [flags, env] of modes) {
+      const { r, out } = record(good, flags, env);
+      assert.equal(r.status, 0, r.stderr);
+      assert.deepEqual(readdirSync(out).sort(), ["golden.json", "provenance.json"]);
+      assert.deepEqual(JSON.parse(readFileSync(join(out, "provenance.json"), "utf8")), { ...read("provenance.json"), "golden.json": createHash("sha256").update(readFileSync(join(out, "golden.json"))).digest("hex") });
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
