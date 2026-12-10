@@ -455,7 +455,21 @@ export class DeviceKeys implements OpKeys {
     await this.live();
     const r = await appendBytes(this.t, this.account, p.pkg.seq, p.pkg.entryHash, p.pkg.requestBytes);
     if (r === "pending") throw new DeviceKeysError("server", "the removal couldn't be confirmed; check the devices list again");
-    await pendingDelete(key);
+    // (only this record: another call's newer request for the device, stored meanwhile, is kept)
+    await pendingDeleteR(key, p.pkg.entryHash);
+    if (r === "done" && this.state.seq + 1 === p.pkg.seq) {
+      // (the entry the chain now holds at seq, applied to this device's state as a fresh removal's is: a read that
+      //  fails after the append's 201 doesn't turn a committed removal into a failure)
+      const E = e2eCore();
+      const entry = new TextEncoder().encode((JSON.parse(p.pkg.requestBytes) as { entry: string }).entry);
+      const next = await E.applyChainEntry(this.state, entry, this.ctx).then((x: { state: unknown }) => x.state as State, () => null);
+      if (next) {
+        await advance(this.account, E.pinOf(next), next.hashes, next.base);
+        this.state = next;
+        this.#derived.delete(next.epoch.n);
+        return true;
+      }
+    }
     // (the chain as it is now; the new epoch's secret is then read from this device's wrapper, as on any other device)
     await this.chain(true);
     const d = this.state.devices.get(id);
@@ -489,9 +503,14 @@ export class DeviceKeys implements OpKeys {
       const pkg = { seq: state.seq + 1, entryHash: F.b64(await F.sha256(F.enc(text))), requestBytes: F.canonText({ entry: text, keyring, wrappers }) };
       // (the exact request, durably, before the first append: a retry after a reload re-sends these bytes)
       const key = rKey(this.account, id);
-      await pendingPut<PendingR>(key, { role: "R", device: id, created: Date.now(), pkg });
+      if (!(await pendingPutNew<PendingR>(key, { role: "R", device: id, created: Date.now(), pkg }))) {
+        // (another call stored its request for this device meanwhile: that one is what is sent, never replaced; this
+        //  entry is dropped, and a stale or refused outcome rebuilds on the chain as it is then)
+        if (await this.#resumeRemoval(id)) return;
+        throw new DeviceKeysError("stale", "another removal of this device was pending; try again");
+      }
       const r = await appendBytes(this.t, this.account, pkg.seq, pkg.entryHash, pkg.requestBytes);
-      if (r !== "pending") await pendingDelete(key);
+      if (r !== "pending") await pendingDeleteR(key, pkg.entryHash);
       if (r === "stale") throw new DeviceKeysError("stale", "another change reached the key chain first; try again");
       if (r === "refused") throw new DeviceKeysError("server", "the server refused the removal");
       if (r === "pending") throw new DeviceKeysError("server", "the removal couldn't be confirmed; check the devices list again");
@@ -647,9 +666,21 @@ async function pendingStep<T extends { phase: number }>(key: string, from: numbe
   await done(tx);
 }
 async function pendingGet<T>(key: string): Promise<T | undefined> { return get<T>("pending", key); }
-async function pendingPut<T>(key: string, value: T): Promise<void> {
+/** Store `value` only if `key` holds nothing (one transaction); false when another record is already there. */
+async function pendingPutNew<T>(key: string, value: T): Promise<boolean> {
   const tx = (await open()).transaction("pending", "readwrite");
-  tx.objectStore("pending").put(value, key);
+  const st = tx.objectStore("pending");
+  const fresh = (await req(st.get(key))) === undefined;
+  if (fresh) st.put(value, key);
+  await done(tx);
+  return fresh;
+}
+/** Delete a removal's record only if it is still the request with this entry hash (compare-and-delete, one
+ * transaction): a call that finishes late never erases another call's newer request for the device. */
+async function pendingDeleteR(key: string, entryHash: string): Promise<void> {
+  const tx = (await open()).transaction("pending", "readwrite");
+  const st = tx.objectStore("pending");
+  if (((await req(st.get(key))) as PendingR | undefined)?.pkg.entryHash === entryHash) st.delete(key);
   await done(tx);
 }
 async function pendingDelete(key: string): Promise<void> {
