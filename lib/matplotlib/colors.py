@@ -671,6 +671,12 @@ del _XKCD
 BASE_COLORS = {"b": (0, 0, 1), "g": (0, 0.5, 0), "r": (1, 0, 0), "c": (0, 0.75, 0.75), "m": (0.75, 0, 0.75),
                "y": (0.75, 0.75, 0), "k": (0, 0, 0), "w": (1, 1, 1)}
 
+# (the names to_rgba reads, copied once here, as matplotlib's own map: a program that changes the dicts above changes
+# no color; each xkcd "grey" name also as "gray", as matplotlib's)
+_BASE = {k: tuple(float(v) for v in t) + (1,) for k, t in BASE_COLORS.items()}
+_NAMED = {**CSS4_COLORS, **TABLEAU_COLORS, **XKCD_COLORS,
+          **{k.replace("grey", "gray"): h for k, h in XKCD_COLORS.items() if "grey" in k}}
+
 
 def _hex_rgba(h, c):
     """"#rgb", "#rgba", "#rrggbb" or "#rrggbbaa" (ASCII hex digits only:
@@ -709,20 +715,16 @@ def to_rgba(c, alpha=None):
         lc = c.lower()
         if lc == "none":
             return (0.0, 0.0, 0.0, 0.0)
-        if c in BASE_COLORS:
-            rgba = tuple(float(v) for v in BASE_COLORS[c]) + (1,)
+        if c in _BASE:
+            rgba = _BASE[c]
         elif _re.fullmatch(r"C[0-9]+", c):  # (the color cycle's, round and round)
             cyc = _cycle_colors()
             if cyc is None:
                 rgba = _hex_rgba(_TAB10[int(c[1:]) % 10], c)[:3] + (1,)
             else:
                 rgba = to_rgba(cyc[int(c[1:]) % len(cyc)])[:3] + (1,)
-        elif lc in XKCD_COLORS:  # (any case)
-            rgba = _hex_rgba(XKCD_COLORS[lc], c)
-        elif lc.startswith("xkcd:") and "grey" not in lc and lc.replace("gray", "grey") in XKCD_COLORS:
-            rgba = _hex_rgba(XKCD_COLORS[lc.replace("gray", "grey")], c)  # (each "grey" name also as "gray", as matplotlib's)
-        elif lc in TABLEAU_COLORS or lc in CSS4_COLORS:  # (names in any case)
-            rgba = _hex_rgba(TABLEAU_COLORS.get(lc) or CSS4_COLORS[lc], c)
+        elif lc in _NAMED:  # (names in any case)
+            rgba = _hex_rgba(_NAMED[lc], c)
         elif c.startswith("#"):
             rgba = _hex_rgba(c, c)
         else:
