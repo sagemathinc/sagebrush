@@ -12,7 +12,7 @@
 //     the same task; its next round replaces the one shown, in place).
 // Shown only for an agent on this computer whose hello offers delegate.1: nothing changes for any other.
 import type { Thread, Turn } from "../workspace/agent-chat/events";
-import { AgentError } from "../workspace/agent-pair";
+import { AgentError, type AgentPairing, type Hello } from "../workspace/agent-pair";
 import { chipOf, currentOf, DELEGATE_LIMITS, DELEGATE_MISSING_TEXT, DELEGATE_TEXT, type DelegateDoc, type DelegateTasks } from "./delegate";
 import { MergeError, clearPicks, closeRest, isDone, loadPicks, mergedParams, newRecord, prepare, recordOf, revise, run, savePicks, unpicked, unresolved, type FileMerge, type MergeIO, type MergeRecord, type Picks, type Pinned } from "./delegate-merge";
 
@@ -104,6 +104,18 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string,
 
 // (a document named for a task that isn't in the workspace: said as it is, not as the agent's refusal)
 class MissingDoc extends Error {}
+
+/** The Allow dialog's Delegate tasks box (agent-ui.ts grantExtra), on the Agents page only: for an agent on this computer
+ * that offers delegate.1, ticked as this browser last chose for that agent, so a new pairing needn't be turned on again
+ * each time; the header's switch still turns it on or off at any time. Null: nothing to ask. */
+export function grantField(p: AgentPairing, wanted: (agent: Hello["agent"]) => boolean, chosen: (agent: Hello["agent"], on: boolean) => void): { nodes: Node[]; grant(): { delegate?: true }; allowed(): void } | null {
+  const hello = p.hello;
+  if (p.link || !hello?.features?.includes("delegate.1")) return null;
+  const box = el("input", { type: "checkbox", checked: wanted(hello.agent) });
+  const label = el("label", {}, box, "Delegate tasks");
+  const note = el("div", { className: "note", textContent: `${hello.agent.name.trim().slice(0, 40) || "The agent"} may work by itself on its own copy of the documents you choose, and propose the changes back to you. This page may then read every Delegate task of this agent installation.` });
+  return { nodes: [label, note], grant: () => (box.checked ? { delegate: true } : {}), allowed: () => chosen(hello.agent, box.checked) };
+}
 
 /** A task's title when none is given: its first line, at most 80 characters. */
 export const titleOf = (task: string) => { const l = task.trim().split("\n")[0].trim(); return l.length > 80 ? `${l.slice(0, 79)}…` : l; };
