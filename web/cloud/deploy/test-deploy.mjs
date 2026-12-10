@@ -1195,22 +1195,49 @@ test("REMOTE_TIERS (CoCalc tiers, gone with CoCalc's sign-in): bound nowhere, in
   assert.equal(find(JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"))), undefined);
 });
 
+// The DEV text bindings of cloudflare.config.ts, name -> DEV value: each text binding before the production branch, its
+// argument a literal "<value>" or dev ? "<DEV's>" : "<PROD's>".  A computed argument is accepted only as listed in
+// COMPUTED_TEXT (name and exact argument; its value undefined, so checked by name and type only); any other argument (a
+// template literal, a single-quoted string, !dev ? … : …) throws, so a wrong DEV value can't pass by its form (#3666).
+const COMPUTED_TEXT = new Map([["FILES_ORIGIN", 'filesOrigin("dev")']]);
+function devTextBindings(cfg) {
+  const envDev = cfg.indexOf("...(dev\n          ? {"), envEnd = cfg.indexOf("\n          : {", envDev);
+  assert.ok(envDev > 0 && envEnd > envDev);
+  const dev = new Map();
+  for (const m of cfg.matchAll(/\b([A-Z][A-Z0-9_]*): bindings\.text\(([^)]*\)?)\)/g)) {
+    if (m.index > envEnd) continue;
+    const v = /^"([^"\\]*)"$/.exec(m[2]) ?? /^dev \? "([^"\\]*)" : "[^"\\]*"$/.exec(m[2]);
+    assert.ok(v || COMPUTED_TEXT.get(m[1]) === m[2], `${m[1]}: bindings.text(${m[2]}) isn't a form this test reads ("<value>" or dev ? "<DEV's>" : "<PROD's>") nor in COMPUTED_TEXT`);
+    assert.ok(!dev.has(m[1]), `${m[1]} is bound twice for DEV`);
+    dev.set(m[1], v ? v[1] : undefined);
+  }
+  return dev;
+}
+
+test("devTextBindings: reads a literal and dev ? … : …, accepts only COMPUTED_TEXT's computed arguments, refuses any other form", () => {
+  const cfg = (body) => `export default {\n  env: {\n    ${body}\n        ...(dev\n          ? {\n              X: 1,\n          : {\n              PROD_ONLY: bindings.text(\`p\`),\n          }),\n  },\n};\n`;
+  assert.deepEqual(devTextBindings(cfg('A: bindings.text("x"),')), new Map([["A", "x"]]));
+  assert.deepEqual(devTextBindings(cfg('A: bindings.text(dev ? "D" : "P"),')), new Map([["A", "D"]]));
+  assert.deepEqual(devTextBindings(cfg('FILES_ORIGIN: bindings.text(filesOrigin("dev")),')), new Map([["FILES_ORIGIN", undefined]]));
+  for (const body of [
+    "A: bindings.text(`x`),",
+    "A: bindings.text('x'),",
+    'A: bindings.text(!dev ? "P" : "D"),',
+    "A: bindings.text(dev ? 'D' : 'P'),",
+    'A: bindings.text(dev ? `D` : "P"),',
+    'A: bindings.text("a\\nb"),',
+    'A: bindings.text(someOrigin("dev")),',
+    'FILES_ORIGIN: bindings.text(filesOrigin("prod")),',
+    "FILES_ORIGIN: bindings.text(`https://files.example`),",
+  ])
+    assert.throws(() => devTextBindings(cfg(body)), /isn't a form this test reads/, body);
+});
+
 test("text bindings: every one the config gives DEV is in dev-output.expected.json and the fixture, with its DEV value, and no other", () => {
   // (run 47136286685: the signer origin's SIGNER_ORIGIN was bound in the config but not added here, and the deploy
   // stopped at check-artifact; this test sees such a change in CI, where the fixture alone never did)
   const root = fileURLToPath(new URL("../../..", import.meta.url));
-  const cfg = readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8");
-  const envDev = cfg.indexOf("...(dev\n          ? {"), envEnd = cfg.indexOf("\n          : {", envDev);
-  assert.ok(envDev > 0 && envEnd > envDev);
-  // (each text binding before the production branch: a literal, or dev ? "<DEV's>" : "<PROD's>"; any other argument,
-  // filesOrigin("dev") say, is checked by name and type only)
-  const dev = new Map();
-  for (const m of cfg.matchAll(/\b([A-Z][A-Z0-9_]*): bindings\.text\(([^)]*\)?)\)/g)) {
-    if (m.index > envEnd) continue;
-    const v = /^"([^"]*)"$/.exec(m[2]) ?? /^dev \? "([^"]*)" : "[^"]*"$/.exec(m[2]);
-    assert.ok(!dev.has(m[1]), `${m[1]} is bound twice for DEV`);
-    dev.set(m[1], v ? v[1] : undefined);
-  }
+  const dev = devTextBindings(readFileSync(join(root, "web/cloud/site/cloudflare.config.ts"), "utf8"));
   assert.ok(dev.has("SIGNER_ORIGIN") && dev.has("FLEET_AUD") && dev.has("FILES_ORIGIN"), [...dev.keys()].join(", "));
   const texts = (env) => new Map(Object.entries(env).filter(([, b]) => b.type === "text").map(([k, b]) => [k, b.value]));
   const fixture = JSON.parse(readFileSync(join(FIX, "v0/workers/default/worker.config.json"), "utf8"));
