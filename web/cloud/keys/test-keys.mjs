@@ -183,8 +183,11 @@ try {
   const unforwarded = (r) => r.status === 404 && r.text === "" && r.echo === null && headersOk(r);
   const valid = { "/auth/login": "?return=%2Ffleet&reauth=1", "/auth/callback": "?code=abc&state=def", "/api/fleet/v1/chain": "?after=12" };
   // F1 (H1): the table, iterated: each entry is forwarded, exactly; its near-misses are 404 and reach nothing
-  ok(allow.SIGNER_ROUTES.length === 10, "F1: the shared table has G2's ten routes", allow.SIGNER_ROUTES.length);
-  for (const route of allow.SIGNER_ROUTES) {
+  ok(allow.SIGNER_ROUTES.length === 11, "F1: the shared table has G2's ten routes and the host grant's", allow.SIGNER_ROUTES.length);
+  // (a "{host}" segment, sent as a real fleet id)
+  const HOST = "rwpehpiivqhr3i2qqz45o4gqx4";
+  for (const r0 of allow.SIGNER_ROUTES) {
+    const route = { ...r0, path: r0.path.replace("{host}", HOST) };
     const q = route.method === "GET" ? (valid[route.path] ?? "") : "";
     const init = (method) => ({ method, ...(method === "POST" ? { body: "{}" } : {}) });
     const r = await send(route.path + q, init(route.method));
@@ -196,6 +199,9 @@ try {
     ok(unforwarded(await send(route.path + (q ? q + "&zz=1" : "?zz=1"), init(route.method))), `F1: ${route.method} ${route.path} with an extra query key: 404, not forwarded`);
     ok(unforwarded(await send(route.path.replace("/v1/", "/v2/").replace("/auth/", "/Auth/") + q, init(route.method))), `F1: ${route.method} a near path of ${route.path}: 404`);
   }
+  // F1b: the "{host}" segment forwards exactly a fleet id: anything else there is 404, not forwarded
+  for (const seg of ["x", HOST.toUpperCase(), HOST + "a", HOST.slice(1), "..", "%2e%2e", `${HOST}/x`])
+    ok(unforwarded(await send(`/api/fleet/v1/hosts/${seg}/grants`, { method: "POST", body: "{}" })), `F1b: POST /api/fleet/v1/hosts/${seg}/grants: 404, not forwarded`);
   // F2 (H3): the closed query schemas
   for (const q of ["?after=1234567890123456", "?after=", "?after=1&after=2", "?after=-1", "?before=1"]) ok(unforwarded(await send(`/api/fleet/v1/chain${q}`)), `F2: GET /chain${q}: 404, not forwarded`);
   ok((await send("/api/fleet/v1/chain?after=123456789012345")).status === 299, "F2: GET /chain?after= with 15 digits: forwarded");

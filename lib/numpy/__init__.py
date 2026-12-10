@@ -4807,9 +4807,12 @@ def einsum(subscripts, *operands, optimize=False):
             c = next(c for c in spec if spec.count(c) > 1)
             i = spec.index(c)
             j = spec.index(c, i + 1)
-            shape = op.shape[:i] + op.shape[i + 1:j] + op.shape[j + 1:] + (op.shape[i],)
-            # (an empty operand's diagonal is empty: made, not gathered)
-            op = empty(shape, op.dtype) if op.size == 0 else diagonal(op, 0, i, j).copy()
+            # (a view of the diagonal, as NumPy's, for every dtype: a lone operand's result left a view of it, writes
+            # going through, read-only where it is; where letters are summed or operands multiplied, a contiguous
+            # copy of it, so the sums run in the order they did before views)
+            op = _np.diagonal_view(op, i, j)
+            if not lone_view:
+                op = op.copy()
             spec = spec[:i] + spec[i + 1:j] + spec[j + 1:] + c
         ins[k], ops[k] = spec, op
     # (each index's length across the operands, a length 1 broadcasting, as NumPy's; else its error)
@@ -4830,7 +4833,9 @@ def einsum(subscripts, *operands, optimize=False):
     common = result_type(*ops) if numeric else None
     # (an operand with no elements: the result is empty, or zeros where the empty letters are summed, made at its
     # size; nothing is cast or multiplied)
-    if numeric and _builtins.any(op.size == 0 for op in ops):
+    # (not for a lone operand only viewed, no letter summed: that stays a view, read-only where it is, as NumPy's)
+    viewed = len(ops) == 1 and set(out) == set(ins[0]) and ops[0].dtype == common
+    if numeric and not viewed and _builtins.any(op.size == 0 for op in ops):
         r = zeros(tuple(dims[c] for c in out), dtype=common)
         return r if r.ndim else r[()]
     acc = None
