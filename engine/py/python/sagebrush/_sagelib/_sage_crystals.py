@@ -189,6 +189,16 @@ class _FiniteWords:
             i = _integer_value(letter)
             if i is not None:
                 return i in self._letters
+            if isinstance(letter, complex):
+                # (a complex letter has no integer value and no order against
+                # the integers: one equal to an integer of the alphabet is a
+                # TypeError, as Word([complex(1), 2], alphabet=3).is_lyndon()
+                # is in Sage 10.10, never a letter ranked as that integer;
+                # one equal to none of them is not in the alphabet)
+                r = letter.real
+                if letter.imag == 0 and r.is_integer() and int(r) in self._letters:
+                    raise TypeError("the complex letter %s is not comparable with the integers of the alphabet" % (letter,))
+                return False
             # (no integer value found: compared with each integer, as Sage's
             # alphabet does, only for an alphabet small enough to compare)
             # (the range's size by its ends: len() overflows past 2^63)
