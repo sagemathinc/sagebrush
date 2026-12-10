@@ -317,19 +317,32 @@ test("all.equal() of matrices compares their values, and refuses different dim o
     ["isTRUE(all.equal(sqrt(matrix(c(1,4,9,16), 2)), matrix(1:4, 2)))", "[1] TRUE\n"],
     ["all.equal(matrix(1:4, 2), matrix(c(1, 2, 3, 5), 2))", "[1] \"Mean relative difference: 0.25\"\n"],
     ["m <- matrix(1:4, 2, dimnames = list(c(\"a\", \"b\"), NULL)); all.equal(m, m + 0.5)", "[1] \"Mean relative difference: 0.2\"\n"],
-    ["all.equal(matrix(c(\"a\", \"b\"), 1), matrix(c(\"a\", \"c\"), 1))", "[1] \"1 string mismatch\"\n"]] as const) {
+    ["all.equal(matrix(c(\"a\", \"b\"), 1), matrix(c(\"a\", \"c\"), 1))", "[1] \"1 string mismatch\"\n"],
+    // (#7973 review) a target of zeros with a negative tolerance is relative, Inf, not a ZeroDivisionError
+    ["all.equal(matrix(0), matrix(1e-10), tolerance = -1)", "[1] \"Mean relative difference: Inf\"\n"],
+    ["all.equal(0, 1e-10, tolerance = -1)", "[1] \"Mean relative difference: Inf\"\n"],
+    ["m <- matrix(1:4, 2, dimnames = list(NULL, NULL)); all.equal(m, m + 0.5)", "[1] \"Mean relative difference: 0.2\"\n"]] as const) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 0, `${src}\n${r.stderr}`);
     assert.equal(r.stdout, out, src);
   }
   for (const src of ["all.equal(matrix(1:4, 2), 1:4)", "all.equal(matrix(1:4, 2), matrix(1:4, 1))",
                      "m <- matrix(1:4, 2, dimnames = list(c(\"a\", \"b\"), NULL)); all.equal(m, matrix(1:4, 2))",
-                     "all.equal(matrix(1:4, 2), matrix(letters[1:4], 2))"]) {
+                     "all.equal(matrix(1:4, 2), matrix(letters[1:4], 2))",
+                     // (#7973 review) dimnames list(NULL, NULL), kept as given, aren't none (R: "Attributes: < Length
+                     // mismatch: ... >")
+                     "all.equal(matrix(1:4, 2, dimnames = list(NULL, NULL)), matrix(1:4, 2))",
+                     "all.equal(array(1:4, c(2, 2), dimnames = list(NULL, NULL)), matrix(1:4, 2))"]) {
     const r = rill(src, ROOT);
     assert.equal(r.status, 1, src);
     assert.equal(r.stdout, "", src);
     assert.match(r.stderr, /doesn't support all\.equal\(\) of matrices or arrays with different modes, dim or dimnames yet/, src);
-  }
+  }  // (#7973 review) a named dimnames entry is refused by matrix(), not dropped (R keeps the names, and all.equal()
+  // reports them)
+  const r = rill("all.equal(matrix(1, dimnames = list(c(tag = \"a\"), \"b\")), matrix(1, dimnames = list(\"a\", \"b\")))", ROOT);
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, "");
+  assert.match(r.stderr, /doesn't support matrix\(dimnames =\) with a named entry yet/);
 });
 
 // (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and

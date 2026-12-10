@@ -223,7 +223,9 @@ def _numeric(t, c, tol, scale):
     else:
         xn = sum_t / n
         if math.isfinite(xn) and xn > tol:
-            what, xy = "relative", sum_d / sum_t
+            # (a target of zeros is relative only for a negative tolerance: all.equal(0, 1e-10, tolerance = -1)
+            # is "Mean relative difference: Inf")
+            what, xy = "relative", (sum_d / sum_t if sum_t else math.inf)
         else:
             what, xy = "absolute", sum_d / n
     if xy != xy or xy > tol:

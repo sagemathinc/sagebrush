@@ -86,6 +86,9 @@ def _dimnames_arg(v, nr, nc, call):
             continue
         if not isinstance(part, RVector) or part.type != "character":
             raise NotSupported("dimnames other than character vectors")
+        if part.attrs:
+            # (R keeps the entry's names: matrix(1, dimnames = list(c(tag = "a"), "b")))
+            raise NotSupported("matrix(dimnames =) with a named entry")
         if len(part.data) != n:
             raise RError("length of 'dimnames' [%d] not equal to array extent" % (k + 1), call)
         out.append(RVector("character", part.data))
@@ -130,7 +133,8 @@ def matrix(sess, call, args):
             sess.warn("data length differs from size of matrix: [%d != %d x %d]" % (n, nr, nc), call)
     elif n > 1 and size == 0:
         sess.warn("non-empty data for zero-extent matrix", call)
-    rn, cn = _dimnames_arg(a.get("dimnames", NULL), nr, nc, call)
+    dn_arg = a.get("dimnames", NULL)
+    rn, cn = _dimnames_arg(dn_arg, nr, nc, call)
     with mem.reserve(size, data.type):
         if n == 0:
             out = [None] * size
@@ -138,7 +142,11 @@ def matrix(sess, call, args):
             out = [vals[(i * nc + j) % n] for j in range(nc) for i in range(nr)]
         else:
             out = [vals[k % n] for k in range(size)]
-        return _make(data.type, out, nr, nc, rn, cn)
+        m = _make(data.type, out, nr, nc, rn, cn)
+        if isinstance(dn_arg, RList) and dn_arg.data and "dimnames" not in m.attrs:
+            # (R keeps a dimnames of NULLs, list(NULL, NULL), as given: all.equal() tells it from none)
+            m.attrs["dimnames"] = RList([NULL, NULL])
+        return m
 
 
 # ---------------------------------------------------------------- t()
