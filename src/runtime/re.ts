@@ -1103,6 +1103,8 @@ newBuiltinModule("re", (mod) => {
       const t = Ty.decode(s, "latin1");
       return new PyBytes(new Uint8Array(Buffer.from([...t].map((c) => (SPECIAL.has(c) ? "\\" + c : c)).join(""), "latin1")));
     }
+    // (a str subclass by its value, as CPython's str.translate of it; the result a str)
+    if (typeof s !== "string" && isinstance(s, T.str) && typeof (s as any).$v === "string") s = (s as any).$v;
     if (typeof s !== "string") raise(T.TypeError, `expected str or bytes, not ${typeName(s)}`);
     return [...s].map((c) => (SPECIAL.has(c) ? "\\" + c : c)).join("");
   }, ["pattern"]);

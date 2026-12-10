@@ -4,7 +4,7 @@
 
 import * as SP from "./strpos";
 import {
-  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
+  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, isOwnSlot, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
@@ -25,7 +25,7 @@ export const plainArr = (o: any): boolean => o.$cls === undefined;
 const plainSubclassUnpackArr = (c: any, tupleLayout: boolean): boolean => {
   if (c.$unpackIterVer !== c.$ver) {
     c.$unpackIterVer = c.$ver;
-    c.$unpackIterPlain = lookupType(c, "__iter__") === lookupType(tupleLayout ? T.tuple : T.list, "__iter__");
+    c.$unpackIterPlain = isOwnSlot(lookupType(c, "__iter__"), lookupType(tupleLayout ? T.tuple : T.list, "__iter__"));
   }
   return c.$unpackIterPlain;
 };
@@ -1117,7 +1117,8 @@ export function iadd(a: any, b: any): any {
   if (typeof a === "string" && typeof b === "string") return SP.glue(a, b);
   // (a Python subclass of list with its own __iadd__ goes through it)
   if (Array.isArray(a) && (a as any).$t !== true && !overrides(a, "__iadd__")) {
-    if (Array.isArray(b)) {
+    // (by items only for an exact list or tuple, or a subclass keeping the base __iter__, as PySequence_Fast)
+    if (arrayByItems(b)) {
       const n = b.length;
       for (let i = 0; i < n; i++) a.push(b[i]);
     } else forEach(b, (v) => void a.push(v));
@@ -2340,8 +2341,11 @@ export function stopIteration(value: any): any {
 
 // (Stop is polled every 1024 items: a builtin consuming a long iterable,
 // math.fsum(range(10**12)) say, can be interrupted)
+// (an array: by its items when it is an exact list or tuple, or a subclass keeping the base __iter__; a subclass with
+// its own __iter__ through the iteration protocol, as CPython's PySequence_Fast and PySequence_Tuple iterate it)
+const arrayByItems = (x: any): boolean => Array.isArray(x) && ((x as any).$cls === undefined || plainSubclassUnpackArr((x as any).$cls, (x as any).$t === true));
 export function forEach(x: any, f: (v: any) => void) {
-  if (Array.isArray(x)) {
+  if (arrayByItems(x)) {
     for (let i = 0; i < x.length; i++) {
       if ((i & 1023) === 1023) pollInterrupt();
       f(x[i]);
@@ -2364,7 +2368,7 @@ export function pollInterrupt() {
 }
 
 export function toArray(x: any): any[] {
-  if (Array.isArray(x)) return x.slice();
+  if (arrayByItems(x)) return x.slice();
   const it = iter(x);
   if (it instanceof DictIter) return it.rest();
   const out: any[] = [];
@@ -2520,13 +2524,16 @@ export function dictCopy(d: PyDict): PyDict {
   return r;
 }
 export function dictUpdate(d: PyDict, other: any) {
-  if (other instanceof PyDict) {
+  // (by its table only when its type keeps dict's __iter__, as CPython's dict_merge; a subclass with its own goes
+  // through keys() and [])
+  if (other instanceof PyDict && (typeOf(other) === T.dict || isOwnSlot(lookupType(typeOf(other), "__iter__"), lookupType(T.dict, "__iter__")))) {
     for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v);
     return;
   }
   const keys = special(other, "keys");
   if (keys !== undefined) {
-    forEach(keys(other), (k) => dictSet(d, k, getitem(other, k)));
+    // (every key taken first, as CPython's PyMapping_Keys, then each looked up)
+    for (const k of toArray(keys(other))) dictSet(d, k, getitem(other, k));
     return;
   }
   let i = 0;

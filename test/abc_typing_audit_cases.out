@@ -1,0 +1,28 @@
+items in False True False False False
+items xor [] [('a', 1), ('b', 2)]
+dict of subclass {'a': 1} {'a': 1}
+update {'a': 1}
+dict keeping __iter__ {'z': 1}
+parameters () (~T, ~U)
+same list twice (~T,)
+unpacked args list[str]
+iteration [9] [9] [9] (9,) [0, 9, 9]
+plain subclass (~T,) (1, 2) [3]
+new_class bases Bases True
+type bases (<class '__main__.C2'>, <class 'int'>, <class 'object'>) True True (<class 'object'>,)
+AttributeError 'object' object has no attribute 'x' and no __dict__ for setting new attributes
+AttributeError 'object' object has no attribute 'x' and no __dict__ for setting new attributes
+AttributeError 'object' object has no attribute 'x' and no __dict__ for setting new attributes
+AttributeError 'object' object has no attribute '__dict__'
+object dict False
+TypeError vars() argument must have __dict__ attribute
+orig_class None None __main__.Plain[int]
+del NoneType 'NoneType' object has no attribute 'zz' and no __dict__ for setting new attributes
+del int 'int' object has no attribute 'zz' and no __dict__ for setting new attributes
+del str 'str' object has no attribute 'zz' and no __dict__ for setting new attributes
+del function 'function' object has no attribute 'zz'
+del Plain 'Plain' object has no attribute 'zz'
+translate (?s:a)\z (?s:a)\z {'pat': 'a'}
+TypeError keywords must be strings
+TypeError keywords must be strings
+seps (?s:[^/.][^/]*)\z str
