@@ -1,0 +1,10 @@
+TemporaryFile b'abc\n'
+closed True
+text ['héllo\n', 'wörld\n']
+named b'xy' True True
+named closed False
+kept kept
+codecs 'héllo\r\nend'
+codecs bytes b'h\xc3\xa9llo\r\nend'
+warnings [('DeprecationWarning', 'codecs.open() is deprecated. Use open() instead.'), ('DeprecationWarning', 'codecs.open() is deprecated. Use open() instead.'), ('DeprecationWarning', 'codecs.open() is deprecated. Use open() instead.')]
+LookupError unknown encoding: no-such-codec
