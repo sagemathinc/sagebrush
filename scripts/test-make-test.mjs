@@ -132,6 +132,13 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     "this repository's full plan has the long tier's own jobs; the fast one doesn't");
   const runs = (r, n) => JSON.parse(r.stdout).jobs.find((j) => j.name === n)?.runs;
   ok(runs(longPlan, "web-sync") > runs(shortPlan, "web-sync") || runs(longPlan, "mpmath-suite") > runs(shortPlan, "mpmath-suite"), "and the long tier's matrix values (more web-sync or mpmath-suite runs)");
+  // (--only a job this repository's ci-local skips: refused with ci-local's reason, in either tier)
+  const realTiers = JSON.parse(readFileSync(join(ROOT, "ci", "test-tiers.json"), "utf8"));
+  for (const [tier, r] of [["fast", shortPlan], ["full", longPlan]]) {
+    let m = null;
+    try { T.tierPlan(JSON.parse(r.stdout), realTiers, { tier, only: ["examples-census"], engine: "rebuilt" }); } catch (e) { m = e.message; }
+    ok(/^--only: examples-census: ci-local skips it: .*only CI passes between jobs/.test(m ?? ""), `--only examples-census, ${tier} tier: ci-local's reason (${m})`);
+  }
 }
 {
   // (per-combination units: a matrix job split, spread across lanes, and folded back into the job's status)
@@ -316,10 +323,26 @@ ok(T.tierPlan(plan, tiers, { tier: "fast", only: ["web-browser"], engine: "pinne
   //  results, or of fewer jobs than named)
   const refusal = (opts) => { try { T.tierPlan(plan, tiers, opts); return null; } catch (e) { return e.message; } };
   const none = refusal({ tier: "fast", only: ["nonexistent"], engine: "pinned" });
-  ok(/^--only: nonexistent: no such job in ci\.yml's fast plan/.test(none ?? "") && /--tier full/.test(none), `an unknown job: refused (${none})`);
-  ok(/^--only: nonexistent: no such job in ci\.yml's full plan$/.test(refusal({ tier: "full", only: ["nonexistent"], engine: "rebuilt" }) ?? ""), "an unknown job of the full tier: refused, no --tier hint");
+  ok(none === "--only: nonexistent: no such job in ci.yml's fast plan", `an unknown job: refused (${none})`);
+  ok(refusal({ tier: "full", only: ["nonexistent"], engine: "rebuilt" }) === "--only: nonexistent: no such job in ci.yml's full plan", "an unknown job of the full tier: refused");
   const some = refusal({ tier: "fast", only: ["checks", "nonexistent", "nonexistent"], engine: "pinned" });
-  ok(some === "--only: nonexistent: no such job in ci.yml's fast plan (the long tier's own jobs: --tier full)", `a known job beside an unknown one: refused, the unknown one named once (${some})`);
+  ok(some === "--only: nonexistent: no such job in ci.yml's fast plan", `a known job beside an unknown one: refused, the unknown one named once (${some})`);
+  {
+    // (a job ci-local's plan skips, as --list-json gives it (in skipped, never in jobs): refused with ci-local's own
+    //  reason, in either tier; a long-tier job in the fast tier points at --tier full)
+    const skipping = { ...plan, skipped: [
+      { name: "examples-census", why: "the census of the examples jobs' runs: their artifacts, which only CI passes between jobs" },
+      { name: "export-controls", why: "the long tier's: the export's controls, scale test and campaign check (run with --long)" },
+    ] };
+    skipping.jobs = plan.jobs.filter((j) => j.name !== "examples-census");
+    const skip = (opts) => { try { T.tierPlan(skipping, tiers, opts); return null; } catch (e) { return e.message; } };
+    for (const [tier, engine] of [["fast", "pinned"], ["full", "rebuilt"]]) {
+      const m = skip({ tier, only: ["examples-census"], engine });
+      ok(m === "--only: examples-census: ci-local skips it: the census of the examples jobs' runs: their artifacts, which only CI passes between jobs", `a job ci-local skips, ${tier} tier: refused with its reason (${m})`);
+    }
+    const long = skip({ tier: "fast", only: ["export-controls"], engine: "pinned" });
+    ok(/^--only: export-controls: ci-local skips it: the long tier's: .*\(run with --tier full\)$/.test(long ?? ""), `a long-tier job in the fast tier: refused, pointing at --tier full (${long})`);
+  }
   ok(/examples-census: it reads another job's artifacts/.test(refusal({ tier: "full", only: ["examples-census"], engine: "rebuilt" }) ?? ""), "a job that can't run alone: refused, saying why");
   ok(/checks: it runs only on another platform's runner/.test(refusal({ tier: "full", only: ["checks"], engine: "rebuilt", elsewhere: ["checks"] }) ?? ""), "a job of another platform: refused, saying why");
   const pinned = refusal({ tier: "fast", only: ["engine-wasm", "checks"], engine: "pinned" });

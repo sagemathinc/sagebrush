@@ -8,8 +8,8 @@
 //
 // --tier: fast (the default) leaves out ci/test-tiers.json's full_only jobs; full runs every job, as ci-local --long
 //         plans them (the long tier's own jobs and its matrix values).
-// --only: just these jobs, of either tier; a name that won't run here (no such job, one that can't run alone, another
-//         platform's, engine-wasm with the pinned engine) is refused, saying why.
+// --only: just these jobs, of either tier; a name that won't run here (no such job, one ci-local skips or that can't run
+//         alone, another platform's, engine-wasm with the pinned engine) is refused, saying why.
 // One run at a time in a work directory (its lock file): a second is refused, never let delete the first's lanes.
 // --lanes: jobs at once, each in its own local clone (default: one per 3 CPUs, at most 12: the browser jobs use
 //         well under their share of CPU).
@@ -175,7 +175,10 @@ export function tierPlan(plan, tiers, { tier, only, engine, elsewhere = [] }) {
     .map((j) => ({ ...j, timeout_minutes: Number(tiers.minutes?.[j.name]) > 0 ? Number(tiers.minutes[j.name]) : j.timeout_minutes }));
   const unrun = [...new Set(only ?? [])].filter((n) => !jobs.some((j) => j.name === n));
   if (unrun.length) {
-    const why = (n) => (!plan.jobs.some((j) => j.name === n) ? `no such job in ci.yml's ${tier} plan${tier === "full" ? "" : " (the long tier's own jobs: --tier full)"}`
+    // (a job ci-local skips: its own reason, as --list-json records it; ci-local's --long is make test's --tier full)
+    const skipped = new Map((plan.skipped ?? []).map((x) => [x.name, x.why]));
+    const why = (n) => (skipped.has(n) ? `ci-local skips it: ${String(skipped.get(n)).replace("run with --long", "run with --tier full")}`
+      : !plan.jobs.some((j) => j.name === n) ? `no such job in ci.yml's ${tier} plan`
       : NOT_ALONE.includes(n) ? "it reads another job's artifacts, so it never runs alone"
       : elsewhere.includes(n) ? "it runs only on another platform's runner"
       : engine === "pinned" && n === "engine-wasm" ? "the engine is the pinned one (the tree doesn't change engine/): nothing to build"
