@@ -1267,6 +1267,117 @@ function gelsd(A: Float64Array, m: number, n: number, B0: Float64Array, k: numbe
 
 // ------------------------------------------------------------------ symmetric eigenproblem (tred2 + tql2)
 
+// Whether LAPACK's dsyevd (NumPy's eigh and eigvalsh) reports "Eigenvalues did not converge" for the symmetric S
+// (n x n, both triangles from the one referenced) holding a NaN or an Inf: its QL/QR iteration never converges
+// on an unreduced block of 3 or more rows with a nonfinite entry. Modeled on dsyevd's documented steps (LAPACK,
+// modified BSD): S scaled by rmax/anrm when its largest entry anrm is Inf (so Infs become NaN and the rest 0); the
+// tridiagonal (d, e) of dsytrd's Householder reduction (the upper triangle's from the last column, the lower's
+// from the first); then the blocks split where |e[k]| <= sqrt|d[k]| sqrt|d[k+1]| eps, or where the iteration
+// deflates (an e[k] whose square underflows): dsterf's e[k]^2 <= eps^2 |d[k] d[k+1]|, dsteqr's (the eigenvectors')
+// e[k]^2 <= eps^2 |d[k]| |d[k+1]| + safmin; and for the eigenvectors also where e[k] is 0. Past 25 rows the eigenvectors come from divide and conquer (dstedc), which
+// doesn't raise. Checked black-box against NumPy 2.5.1 (OpenBLAS): a 3 x 3 NaN matrix raises, a 2 x 2 doesn't.
+function symEigNoconv(S: Float64Array, n: number, upper: boolean, vectors: boolean): boolean {
+  if (n < 3 || (vectors && n > 25)) return false;
+  // (the upper triangle's reduction is the lower one's on the matrix with its rows and columns reversed)
+  const A: number[][] = [];
+  for (let i = 0; i < n; i++) {
+    const r = upper ? n - 1 - i : i;
+    A.push(Array.from({ length: n }, (_, j) => S[r * n + (upper ? n - 1 - j : j)]));
+  }
+  let anrm = 0;
+  // (a NaN is the norm, as dlansy's)
+  for (const row of A) for (const x of row) if (!(Math.abs(x) <= anrm) && anrm === anrm) anrm = Math.abs(x);
+  if (anrm === Infinity) for (const row of A) for (let j = 0; j < n; j++) row[j] *= 0;
+  const d = new Array(n).fill(0), e = new Array(n - 1).fill(0);
+  // (dlarfg on A[i+1..][i], in place: e[i] = beta, and tau, 0 when the part below its first entry is 0)
+  const larfg = (i: number): number => {
+    let alpha = A[i + 1][i], xnorm = 0, tau = 0;
+    for (let k = i + 2; k < n; k++) xnorm = Number.isNaN(A[k][i]) || Number.isNaN(xnorm) ? NaN : hypot(xnorm, A[k][i]);
+    if (xnorm !== 0) {
+      const h = Number.isNaN(alpha) ? NaN : hypot(alpha, xnorm);
+      const beta = alpha > 0 || Object.is(alpha, 0) ? -h : h;
+      tau = (beta - alpha) / beta;
+      for (let k = i + 2; k < n; k++) A[k][i] /= alpha - beta;
+      alpha = beta;
+    }
+    e[i] = alpha;
+    return tau;
+  };
+  // (dsytrd past nx = 32 rows: its first ceil((n - 32) / 32) panels of 32 columns by dlatrd, which forms W also
+  // when tau is 0, so a NaN of the trailing block reaches W (0 NaN is NaN); the trailing block, read from its lower
+  // triangle, updated after each panel)
+  const at = (r: number, c: number) => (r >= c ? A[r][c] : A[c][r]);
+  let p = 0;
+  for (; n > 32 && p < n - 32; p += 32) {
+    const W = Array.from({ length: n }, () => new Array(32).fill(0));
+    for (let j = 0; j < 32; j++) {
+      const i = p + j;
+      for (let r = i; r < n; r++) for (let c = 0; c < j; c++) A[r][i] -= A[r][p + c] * W[i][c] + W[r][c] * A[i][p + c];
+      const tau = larfg(i);
+      A[i + 1][i] = 1;
+      const y = new Array(j).fill(0), z = new Array(j).fill(0);
+      for (let r = i + 1; r < n; r++) {
+        let t = 0;
+        for (let c = i + 1; c < n; c++) t += at(r, c) * A[c][i];
+        W[r][j] = t;
+        for (let c = 0; c < j; c++) {
+          y[c] += W[r][c] * A[r][i];
+          z[c] += A[r][p + c] * A[r][i];
+        }
+      }
+      let dot = 0;
+      for (let r = i + 1; r < n; r++) {
+        for (let c = 0; c < j; c++) W[r][j] -= A[r][p + c] * y[c] + W[r][c] * z[c];
+        W[r][j] *= tau;
+        dot += W[r][j] * A[r][i];
+      }
+      for (let r = i + 1; r < n; r++) W[r][j] += -0.5 * tau * dot * A[r][i];
+    }
+    for (let r = p + 32; r < n; r++) {
+      for (let c = p + 32; c <= r; c++) {
+        for (let k = 0; k < 32; k++) A[r][c] -= A[r][p + k] * W[c][k] + W[r][k] * A[c][p + k];
+        A[c][r] = A[r][c];
+      }
+    }
+    for (let i = p; i < p + 32; i++) {
+      A[i + 1][i] = e[i];
+      d[i] = A[i][i];
+    }
+  }
+  // (the rest by dsytd2, which skips a reflector whose tau is 0)
+  for (let i = p; i < n - 1; i++) {
+    const tau = larfg(i);
+    if (tau !== 0) {
+      // (H = I - tau v v^T applied on both sides of the trailing block, v = (1, A[i+2..][i]))
+      const m = n - i - 1, v = [1], w: number[] = [];
+      for (let k = i + 2; k < n; k++) v.push(A[k][i]);
+      for (let r = 0; r < m; r++) {
+        let t = 0;
+        for (let c = 0; c < m; c++) t += A[i + 1 + r][i + 1 + c] * v[c];
+        w.push(tau * t);
+      }
+      let dot = 0;
+      for (let k = 0; k < m; k++) dot += w[k] * v[k];
+      for (let k = 0; k < m; k++) w[k] -= 0.5 * tau * dot * v[k];
+      for (let r = 0; r < m; r++) for (let c = 0; c < m; c++) A[i + 1 + r][i + 1 + c] -= v[r] * w[c] + w[r] * v[c];
+    }
+    d[i] = A[i][i];
+  }
+  d[n - 1] = A[n - 1][n - 1];
+  const eps = 2 ** -53;
+  let start = 0;
+  for (let k = 0; k < n; k++) {
+    const split = k === n - 1 || (vectors && e[k] === 0) || Math.abs(e[k]) <= Math.sqrt(Math.abs(d[k])) * Math.sqrt(Math.abs(d[k + 1])) * eps ||
+      (vectors ? e[k] * e[k] <= eps * eps * Math.abs(d[k]) * Math.abs(d[k + 1]) + 2 ** -1022 : e[k] * e[k] <= eps * eps * Math.abs(d[k] * d[k + 1]));
+    if (!split) continue;
+    if (k - start >= 2) {
+      for (let j = start; j <= k; j++) if (!Number.isFinite(d[j]) || (j < k && !Number.isFinite(e[j]))) return true;
+    }
+    start = k + 1;
+  }
+  return false;
+}
+
 function symEig(A: Float64Array, n: number): [Float64Array, Float64Array] {
   const ws = wasmSymEig(A, n);
   if (ws === "noconv") linalgError("Eigenvalues did not converge");
@@ -2631,7 +2742,7 @@ newBuiltinModule("_nplinalg", (m) => {
     const t = ndThreads();
     return tuple([t.threads, t.state, t.why, tuple(ndProducts().map(([k, c]) => tuple([k, c])))]);
   });
-  fn("eigh", (a: NDArray, upper: any) => {
+  fn("eigh", (a: NDArray, upper: any, valuesOnly: any) => {
     // (mat's copies, the symmetric copy, the eigenvectors in and out of
     // WebAssembly, the outputs)
     const [r0, c0] = dims(a);
@@ -2640,7 +2751,16 @@ newBuiltinModule("_nplinalg", (m) => {
     // use one triangle, as LAPACK (UPLO='L' by default)
     const S = new Float64Array(n * n);
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) S[i * n + j] = upper ? (i <= j ? A[i * n + j] : A[j * n + i]) : i >= j ? A[i * n + j] : A[j * n + i];
+    // (LAPACK's "did not converge" for some matrices with a NaN or an Inf: eigvalsh's dsterf and eigh's dsteqr)
+    let finite = true;
+    for (let k = 0; k < n * n; k++) if (!Number.isFinite(S[k])) finite = false;
+    if (!finite && symEigNoconv(S, n, upper === true, valuesOnly !== true)) linalgError("Eigenvalues did not converge");
     const [w, v] = n ? symEig(S, n) : [new Float64Array(0), new Float64Array(0)];
+    if (n === 1) {
+      // (dsyevd's 1 x 1 case: the entry itself, a NaN or -0 too, and the eigenvector 1)
+      w[0] = S[0];
+      v[0] = 1;
+    }
     return tuple([out(w, [n]), out(v, [n, n])]);
   });
   fn("eig", (a: NDArray, nobalance: any) => {
