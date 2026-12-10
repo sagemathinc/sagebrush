@@ -67,19 +67,19 @@ C MF(23,4) default prec, dim | ([11], 7)
 C MF(37,4) default prec, dim | ([16], 11)
 C CF(1,72) row 5 coefficient 7 | -144
 C CF(1,72) last row | q^6 - 144*q^7 + 10152*q^8 - 466752*q^9 + O(q^10)
-C Gamma0(29) weight 3.20000000000000 (RealNumber) | (8, Integer Ring)
-C Gamma0(29) weight 3.2 (RealDoubleElement_gsl) | (8, Integer Ring)
-C Gamma0(29) weight 0.400000000000000 (RealNumber) | (1, Integer Ring)
-C Gamma0(29) weight 0.4 (RealDoubleElement_gsl) | (1, Integer Ring)
-C Gamma0(29) weight 4.0000000000000000000000000000 (RealNumber) | (10, Integer Ring)
-C Gamma0(29) weight 4 (AlgebraicReal) | (10, Integer Ring)
-C Gamma0(29) weight 4 (RealIntervalFieldElement) | (10, Integer Ring)
-C Gamma0(29) weight 1.732050807568878? (AlgebraicReal) | (5, Integer Ring)
-C Gamma0(29) weight 4.10000000000000 (RealLiteral) | (11, Integer Ring)
-C Gamma0(29) weight 9/2 (Rational) | (12, Integer Ring)
-C Gamma0(29) weight -3 (Integer) | (-7, Integer Ring)
-C Gamma0(29) weight -1/2 (Rational) | (-1, Integer Ring)
-C Gamma0(29) weight 0 (Integer) | (0, Integer Ring)
-C Gamma0(29) weight '9/2' (str) | ERR TypeError
-C Gamma0(29) weight '4.5' (str) | ERR TypeError
-C Gamma0(29) weight 4.0 (float) | ERR AttributeError
+C Gamma0(29) weight RR 3.2 | (8, Integer Ring)
+C Gamma0(29) weight RDF 3.2 | (8, Integer Ring)
+C Gamma0(29) weight RR 0.4 | (1, Integer Ring)
+C Gamma0(29) weight RDF 0.4 | (1, Integer Ring)
+C Gamma0(29) weight RealField(100) 4 | (10, Integer Ring)
+C Gamma0(29) weight AA 4 | (10, Integer Ring)
+C Gamma0(29) weight RIF 4 | (10, Integer Ring)
+C Gamma0(29) weight AA sqrt 3 | (5, Integer Ring)
+C Gamma0(29) weight RR 4.1 | (11, Integer Ring)
+C Gamma0(29) weight QQ 9/2 | (12, Integer Ring)
+C Gamma0(29) weight ZZ -3 | (-7, Integer Ring)
+C Gamma0(29) weight QQ -1/2 | (-1, Integer Ring)
+C Gamma0(29) weight ZZ 0 | (0, Integer Ring)
+C Gamma0(29) weight str 9/2 | ERR TypeError
+C Gamma0(29) weight str 4.5 | ERR TypeError
+C Gamma0(29) weight float 4 | ERR AttributeError

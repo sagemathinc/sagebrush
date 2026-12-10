@@ -31,5 +31,5 @@ t("C CF(1,72) row 5 coefficient 7", lambda: CuspForms(1,72).q_expansion_basis()[
 t("C CF(1,72) last row", lambda: CuspForms(1,72).q_expansion_basis()[-1])
 # the Sturm bound of a weight in its own arithmetic: (weight * index / 12).ceil()
 G29 = Gamma0(29)
-for w in [RR('3.2'), RDF('3.2'), RR('0.4'), RDF('0.4'), RealField(100)(4), AA(4), RIF(4), AA(3).sqrt(), RR(4.1), QQ(9)/2, -3, QQ(-1)/2, 0, '9/2', '4.5', float(4)]:
-    t("C Gamma0(29) weight %r (%s)" % (w, type(w).__name__), lambda: (G29.sturm_bound(w), G29.sturm_bound(w).parent()))
+for lab, w in [("RR 3.2", RR('3.2')), ("RDF 3.2", RDF('3.2')), ("RR 0.4", RR('0.4')), ("RDF 0.4", RDF('0.4')), ("RealField(100) 4", RealField(100)(4)), ("AA 4", AA(4)), ("RIF 4", RIF(4)), ("AA sqrt 3", AA(3).sqrt()), ("RR 4.1", RR(4.1)), ("QQ 9/2", QQ(9)/2), ("ZZ -3", ZZ(-3)), ("QQ -1/2", QQ(-1)/2), ("ZZ 0", ZZ(0)), ("str 9/2", '9/2'), ("str 4.5", '4.5'), ("float 4", float(4))]:
+    t("C Gamma0(29) weight %s" % lab, lambda: (G29.sturm_bound(w), G29.sturm_bound(w).parent()))
