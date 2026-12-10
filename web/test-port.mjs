@@ -9,7 +9,7 @@
 // port 0, says the port it took once it is listening, and startServe() waits
 // for that (no port chosen here that something else can take first).
 import { readdirSync, readFileSync, rmSync } from "node:fs";
-import { createServer } from "node:net";
+import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import { deadline } from "./test-deadline.mjs";
 
@@ -92,28 +92,58 @@ export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill 
  * the profile: none or an empty one is a Chrome that never started, a populated
  * one a Chrome slow to say its port (the Chrome-start reds of Nov 3).  Given its
  * process, { child } (spawned with stderr piped), a Chrome that exits or can't
- * start fails at once instead of after `ms`, and either failure carries the last
- * CHROME_STDERR_TAIL bytes of its stderr.
+ * start fails at once instead of after `ms`, and its port is given only once a
+ * TCP connect to it on 127.0.0.1 succeeds while it runs (a launcher that says a
+ * port and dies, or whose port never answers, is no browser: #3676); either
+ * failure carries the last CHROME_STDERR_TAIL bytes of its stderr.  A port is
+ * decimal digits, 1 through 65535; anything else in the file is not one yet.
  * @param {string} profile
  * @param {number} [ms]
  * @param {{ child?: import("node:child_process").ChildProcess }} [options] */
 export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}) {
   const watch = child ? watchChrome(child) : null;
   const t = Date.now();
+  /** the last port said that did not answer, and why */
+  let silent = "";
   for (;;) {
+    let port = 0;
     try {
-      const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
-      if (port > 0) return port;
+      const line = readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0].trim();
+      if (/^\d{1,5}$/.test(line) && +line <= 65535) port = Number(line);
     } catch {}
+    if (port > 0) {
+      if (!child) return port;
+      // (a port said by a process that then exits is no browser (#3676): the port must answer, which a dead launcher's
+      // cannot whenever Node learns of its exit, and the process must still be running after; else poll on, and an
+      // exit is the same failure as one that never said it)
+      const answer = await answers(port, Math.max(100, Math.min(1000, ms - (Date.now() - t))));
+      if (answer === true && child.exitCode === null && child.signalCode === null) return port;
+      if (answer !== true) silent = `; its port ${port} does not answer (${answer})`;
+    }
     if (watch?.error) throw new Error(`Chrome couldn't start (${watch.error.code ?? watch.error.message}) (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     if (child && (child.exitCode !== null || child.signalCode !== null)) {
       // (its last stderr can arrive after the exit: wait for the pipe to close, a second at most)
       await Promise.race([watch.closed, new Promise((r) => setTimeout(r, 1000))]);
-      throw new Error(`Chrome exited (${child.exitCode ?? child.signalCode}) before saying its DevTools port (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
+      const when = port > 0 ? `after saying its DevTools port ${port}` : "before saying its DevTools port";
+      throw new Error(`Chrome exited (${child.exitCode ?? child.signalCode}) ${when} (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     }
-    if (Date.now() - t > ms) throw new Error(`devtoolsPort(Chrome DevTools port) timed out after ${(Date.now() - t) / 1000} s; Chrome did not say its DevTools port within ${ms / 1000} s (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
+    if (Date.now() - t > ms) throw new Error(`devtoolsPort(Chrome DevTools port) timed out after ${(Date.now() - t) / 1000} s; Chrome did not say its DevTools port within ${ms / 1000} s${silent} (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     await new Promise((r) => setTimeout(r, 50));
   }
+}
+
+/** Whether something accepts a TCP connection on 127.0.0.1:port within `ms`: true, or why not.
+ * @param {number} port
+ * @param {number} ms
+ * @returns {Promise<true | string>} */
+function answers(port, ms) {
+  return new Promise((resolve) => {
+    const socket = connect({ host: "127.0.0.1", port });
+    const done = (/** @type {true | string} */ v) => { clearTimeout(timer); socket.destroy(); resolve(v); };
+    const timer = setTimeout(() => done(`no connection within ${ms / 1000} s`), ms);
+    socket.once("connect", () => done(true));
+    socket.once("error", (e) => done(/** @type {NodeJS.ErrnoException} */ (e).code ?? e.message));
+  });
 }
 
 // (one watcher a process, kept for its life: its stderr is drained into the tail, so a chatty Chrome never blocks on
