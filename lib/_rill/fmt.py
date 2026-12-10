@@ -230,7 +230,7 @@ def print_value(v, write, opts=DEFAULT, quote=True):
         write("NULL\n")
         return True
     if isinstance(v, RClosure) and v.enclosing is None:
-        write(deparse(v) + "\n")
+        write(deparse(v, opts.scipen) + "\n")
         return True
     if isinstance(v, RVector) and v.attrs and "dim" in v.attrs:
         from .mat import dims, print_matrix
@@ -366,19 +366,19 @@ def deparse_constant(v, scipen=None):
             return "NA_complex_"
         if x.real != x.real or x.imag != x.imag:
             # (a part NA or NaN: R 4.5.3 writes complex(real=NA, imaginary=1), complex(real=1, imaginary=NaN))
-            part = lambda e: "NA" if e is None else deparse_number(e)
+            part = lambda e: "NA" if e is None else deparse_number(e, scipen=scipen)
             return "complex(real=%s, imaginary=%s)" % tuple(part(e) for e in cplx_parts(x))
         im = x.imag
         sign = "-" if im < 0 else "+"
-        return deparse_number(x.real) + sign + deparse_number(abs(im)) + "i"
+        return deparse_number(x.real, scipen=scipen) + sign + deparse_number(abs(im), scipen=scipen) + "i"
     return None
 
 
-def _operand(e, tight=False):
+def _operand(e, tight=False, scipen=None):
     """An operator's operand: a complex constant in parentheses, as R deparses 1 + (0+2i) and -(0+2i); NA_complex_
     only as a unary or tight operator's operand (R 4.5.3: -(NA_complex_), (NA_complex_):1, NA_complex_ - 1)."""
     if isinstance(e, RVector) and e.type == "complex" and len(e.data) == 1 and not e.attrs and (e.data[0] is not None or tight):
-        return "(" + deparse_constant(e) + ")"
+        return "(" + deparse_constant(e, scipen) + ")"
     return e
 
 
@@ -441,13 +441,13 @@ def _expand(e, scipen=None, closure_block=False):
         if n == 2 and all(a[0] is None for a in args):
             a, b = args[0][1], args[1][1]
             if f in ARITH_TIGHT:
-                return [_operand(a), f, _operand(b)]
+                return [_operand(a, scipen=scipen), f, _operand(b, scipen=scipen)]
             if f in BINARY_SPACED or (f.startswith("%") and f.endswith("%") and len(f) > 1):
-                return [_operand(a), " %s " % f, BREAK, _operand(b)]
+                return [_operand(a, scipen=scipen), " %s " % f, BREAK, _operand(b, scipen=scipen)]
             if f in BINARY_TIGHT:
-                return [_operand(a, True), f, _operand(b, True)]
+                return [_operand(a, True, scipen), f, _operand(b, True, scipen)]
         if n == 1 and args[0][0] is None and f in UNARY:
-            return [f, _operand(args[0][1], True)]
+            return [f, _operand(args[0][1], True, scipen)]
         if f == "(" and n == 1:
             return ["(", args[0][1], ")"]
         if f in ("[", "[[") and n >= 1:
@@ -529,9 +529,9 @@ def deparse_lines(e, cutoff=DEPARSE_CUTOFF, first_only=False, scipen=None):
     return lines
 
 
-def deparse(e):
-    """R source for a language object, its lines joined."""
-    return "\n".join(deparse_lines(e))
+def deparse(e, scipen=None):
+    """R source for a language object, its lines joined (numbers under options(scipen), as R 4.5.3 deparses them)."""
+    return "\n".join(deparse_lines(e, scipen=scipen))
 
 
 def deparse_call_line(e, scipen=None):
