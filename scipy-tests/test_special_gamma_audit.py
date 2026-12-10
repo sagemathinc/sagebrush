@@ -101,3 +101,12 @@ for label, fn in [
     except Exception as e:
         print(label, "raises", type(e).__name__)
 print("gammasgn" in sp.__all__)
+import numpy as np, scipy.special as sp
+for h in ["341200000000f87f", "010000000000f0ff", "000000000000f87f"]:
+    a = np.frombuffer(bytes.fromhex(h), dtype="<f8")
+    print(h, [f(a).tobytes().hex() for f in (sp.gammasgn, sp.gammaln, sp.loggamma)], sp.gammasgn(a[0]).tobytes().hex() if hasattr(sp.gammasgn(a[0]),'tobytes') else '')
+    a32 = np.frombuffer(bytes.fromhex(h[8:]), dtype="<f4")
+    print(' f32', [f(a32).tobytes().hex() for f in (sp.gammasgn, sp.gammaln, sp.loggamma)])
+b = np.frombuffer(bytes.fromhex("341200000000f87f"+"000000000000e03f"), dtype="<f8")
+print([f(b).tobytes().hex() for f in (sp.gammasgn, sp.gammaln)])
+print([sp.gammasgn(x) for x in (-2147483648.25, -2147483647.5, -4503599627370495.5, -1e300, -171.5)])
