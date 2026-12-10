@@ -1,0 +1,75 @@
+
+>> s cat [{"a"}];
+     ^
+Runtime error in 'cat': Incompatible sequences
+
+[ 1/2 ]
+Rational Field
+[ 2 ]
+[ 3/2 ]
+Rational Field
+[ 3/2 ]
+[]
+[ 3 ]
+Integer Ring
+
+>> s cat [{"a"}];
+     ^
+Runtime error in 'cat': Incompatible sequences
+
+[
+    { 2 }
+]
+Rational Field
+[ 3/2 ]
+Rational Field
+[ 1/2 ]
+Integer Ring
+[ 1, 1/2 ]
+Rational Field
+[ 1/3 ]
+[ 1, 2, 3, 1/2 ]
+Rational Field
+Integer Ring
+
+>> [{1}] cat [{"a"}];
+         ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> s := [{1}]; Remove(~s, 1); s cat [{"a"}];
+                                ^
+Runtime error in 'cat': Incompatible sequences
+
+[
+    { 1 },
+    { 1/2 }
+]
+
+>> [{* 1 *}] cat [{* "a" *}];
+             ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> {{1}} join {{"a"}};
+         ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> {{1}} meet {{"a"}};
+         ^
+Runtime error in 'meet': No valid universe containing all elements
+
+
+>> a := []; a[2] := 1; [a] cat [["x"]];
+                           ^
+Runtime error in 'cat': Incompatible sequences
+
+[
+    [ undef, 1 ],
+    [ 2 ]
+]
+[
+    [ 1 ],
+    [ 1/2 ]
+]

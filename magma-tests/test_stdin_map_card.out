@@ -1,0 +1,37 @@
+
+>> F := map<Integers() -> {[1], [1,2,3]} | n :-> [1,2,3]>; #F;
+                                                           ^
+Runtime error in '#': Map is not a coset table
+
+
+>> f := map<{1,2} -> {1,2} | [<1,2>,<2,1>]>; #f;
+                                             ^
+Runtime error in '#': Map is not a coset table
+
+
+>> f := pmap<{1,2} -> {1,2} | [<1,2>]>; #f;
+                                        ^
+Runtime error in '#': Map is not a coset table
+
+
+>> #(f*f);
+   ^
+Runtime error in '#': Map is not a coset table
+
+
+>> #Inverse(f);
+   ^
+Runtime error in '#': Map is not a coset table
+
+
+>> #Coercion(Integers(), Rationals());
+   ^
+Runtime error in '#': Map is not a coset table
+
+
+>> #f; "continued";
+   ^
+Runtime error in '#': Map is not a coset table
+
+continued
+1

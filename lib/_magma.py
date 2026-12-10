@@ -670,8 +670,14 @@ class MSeq(list):
         # defined element, are set only once known: unset, they cost a
         # sequence nothing, as a large copy needs, HARD-756-1)
         # an element that stands for the universe when none is declared, kept
-        # when the sequence is emptied (Magma's sequence keeps its universe)
-        self.sample = sample if sample is not None or not len(self) else self[0]
+        # when the sequence is emptied (Magma's sequence keeps its universe):
+        # the first defined one, never the mark of a hole (s[2] := 7 on
+        # [], then emptied, keeps the integers, #3491)
+        if sample is None and len(self):
+            sample = self[0]
+            if sample is _UNDEF:
+                sample = next((x for x in self if x is not _UNDEF), None)
+        self.sample = sample
 
     def __repr__(self):
         return _str(self)
@@ -2767,6 +2773,12 @@ class MMap:
             return head + " given by a rule" + ("" if self.inv is not None else " [no inverse]")
         return head
 
+    def _magma_card(self):
+        # (# of any map is Magma's coset-table error, checked against Magma
+        # 2.18-5 for rule, graph, partial, composed, inverse and coercion
+        # maps, #3491)
+        raise MagmaError("Map is not a coset table", "'#'", True)
+
     def __call__(self, x):
         # A set that is itself in dom is one scalar argument. Otherwise
         # lift the map over its elements, including for an empty set.
@@ -4457,9 +4469,21 @@ def _compatible(x, y):
         return _struct_cat(x) == _struct_cat(y)
     if kx == "tup":
         return len(x) == len(y) and all(_compatible(u, v) for u, v in zip(x, y))
-    if kx == "seq":
-        return not (len(x) and len(y)) or _compatible(x[0], y[0])
+    if kx in ("seq", "set", "mset"):
+        # (by their first defined elements: [ undef, 1 ] with [ "x" ] has
+        # none, {1} with {"a"} none, as Magma's, #3491)
+        ex, ey = _first_elt(x), _first_elt(y)
+        return ex is None or ey is None or _compatible(ex, ey)
     return True
+
+
+def _first_elt(s):
+    """The first defined element of the sequence or set s, None if none."""
+    if isinstance(s, MSet):
+        return s.items[0] if s.items else None
+    if not len(s):
+        return None
+    return s[0] if isinstance(s, MRange) or s[0] is not _UNDEF else _first_defined(s)
 
 
 def _set_pair(op, a, b, pos, message):
@@ -4897,8 +4921,23 @@ def _cat(a, b, pos=None):
                 raise MagmaError("Incompatible sequences", "'cat'", True, pos)
         u = getattr(a, "universe", None) or getattr(b, "universe", None)
         items = list(a) + list(b) if u is not None else _zq_items(list(a) + list(b), "'cat'")
-        return _carry(MSeq(items, u,
-                           getattr(a, "sample", None) or getattr(b, "sample", None)), a, b)
+        sample = getattr(a, "sample", None) or getattr(b, "sample", None)
+        inf = None
+        if u is None and items:
+            # (the integers' with the rationals', by an element or by an
+            # emptied side's universe, are the rationals', as Magma's: an
+            # emptied [ 7 ] cat [ 1/2 ] keeps them when emptied, #3491; an
+            # empty result's is _carry's)
+            sides = [w[1] if w[0] == "elt" else 0 if w[1] is _ZZ else _Fraction(0) if w[1] is _QQ else None
+                     for w in (_universe(a, True), _universe(b, True)) if w is not None]
+            inf = _infer_from(sides + items) if None not in sides else _NOINF
+            if inf is _QQ:
+                items = _as_inferred(items, inf)
+                sample = _qelt(sample) if isinstance(sample, int) and not isinstance(sample, bool) else sample
+        t = MSeq(items, u, sample)
+        if inf is _ZZ or inf is _QQ:
+            t._inf = inf
+        return _carry(t, a, b)
     raise _bad_types("cat", (a, b), pos)
 
 
