@@ -196,3 +196,206 @@ show("r broadcast_to object", lambda: np.broadcast_to(p, (2,)))
 show("r subtract str", lambda: np.subtract(np.array(["a"]), np.array(["b"])))
 show("r maximum str int", lambda: np.maximum(np.array(["a"]), np.array([1])))
 show("r 4 ndarray and E", lambda: np.diff(np.array([1, 2]), append=E()))
+
+# Codex review, round 1 (each finding, with its neighbours)
+# R1: an object subtract visits the elements in memory order (NumPy's iterator, order 'K'), a concatenated array's as
+# np.concatenate lays it out
+def ticks(a, **kw):
+    T.count = 0
+    return np.diff(a, **kw).tolist()
+
+
+def tfull(s):
+    return np.full(s, T(), dtype=object)
+
+
+show("R1 fortran axis0", lambda: ticks(tfull((3, 3)).T, axis=0))
+show("R1 fortran axis1", lambda: ticks(tfull((3, 3)).T, axis=1))
+show("R1 fortran prepend", lambda: ticks(tfull((3, 3)).T, axis=0, prepend=T()))
+show("R1 fortran prepend axis1", lambda: ticks(tfull((3, 3)).T, axis=1, prepend=T()))
+show("R1 C prepend", lambda: ticks(tfull((2, 3)), axis=0, prepend=T()))
+show("R1 fortran append array", lambda: ticks(tfull((3, 3)).T, axis=0, append=tfull((1, 3))))
+show("R1 fortran append C", lambda: ticks(tfull((2, 2)).T, axis=0, append=tfull((2, 2))))
+show("R1 C append fortran", lambda: ticks(tfull((2, 2)), axis=0, append=tfull((2, 2)).T))
+show("R1 transposed 3-d", lambda: ticks(tfull((2, 3, 4)).transpose(2, 0, 1), axis=1))
+show("R1 fortran 3-d prepend", lambda: ticks(tfull((2, 3, 4)).T, axis=2, prepend=T()))
+show("R1 fortran n=2", lambda: ticks(tfull((4, 3)).T, axis=1, n=2))
+show("R1 reversed", lambda: ticks(tfull((3, 3)).T[::-1], axis=1))
+show("R1 reversed 1-d", lambda: ticks(tfull(5)[::-1]))
+show("R1 strided", lambda: ticks(tfull((4, 6))[:, ::2], axis=0))
+show("R1 broadcast", lambda: ticks(np.broadcast_to(tfull((3, 1)), (3, 3)), axis=1))
+
+# R2: a large buffer converted from its bytes, never through a list
+show("R2 large memoryview", lambda: np.asarray(memoryview(bytes(8 * 1024 * 1024))).shape)
+show("R2 large bytearray", lambda: np.asarray(bytearray(4 * 1024 * 1024))[-3:])
+show("R2 strided memoryview", lambda: np.asarray(memoryview(bytes(range(10)))[1::3]))
+show("R2 int16 strided", lambda: np.asarray(memoryview(bytearray(range(12))).cast("h")[::2]))
+show("R2 int8", lambda: np.asarray(memoryview(bytes([1, 255, 128])).cast("b")))
+show("R2 bool", lambda: np.asarray(memoryview(bytes([0, 1, 0])).cast("?")))
+show("R2 float32", lambda: np.asarray(memoryview(bytearray(b"\x00\x00\xc0\x3f")).cast("f")))
+show("R2 float64 to int32", lambda: np.asarray(memoryview(bytearray(b"\x00" * 6 + b"\xf8\x3f")).cast("d"), dtype=np.int32))
+
+
+# R3: a 0-d array kept among Decimals, and ndarray's operators with a Decimal or Fraction: NumPy's object loop
+from fractions import Fraction
+
+
+class DD(Decimal):
+    pass
+
+
+show("R3 decimal and 0-d", lambda: np.diff([Decimal(3), np.array(7)]))
+show("R3 0-d and decimal", lambda: np.diff([np.array(7), Decimal(3)]))
+show("R3 asarray", lambda: [type(v).__name__ for v in np.asarray([Decimal(3), np.array(7)])])
+show("R3 0-d minus", lambda: np.array(7) - Decimal(3))
+show("R3 reflected", lambda: Decimal(3) - np.array(7))
+show("R3 1-d", lambda: np.array([7, 8]) - Decimal(3))
+show("R3 2-d transposed", lambda: np.arange(4).reshape(2, 2).T - Decimal(1))
+show("R3 float fraction", lambda: np.array([7.5]) * Fraction(1, 2))
+show("R3 bool", lambda: np.array([True]) + Decimal(1))
+show("R3 complex", lambda: np.array([1 + 2j]) + Fraction(1, 2))
+show("R3 float32", lambda: np.array([1.5], np.float32) + Fraction(1, 2))
+show("R3 pow", lambda: np.array([2]) ** Decimal(3))
+show("R3 mod", lambda: np.array([7]) % Decimal(3))
+show("R3 truediv", lambda: np.array([7]) / Decimal(2))
+show("R3 rfloordiv", lambda: Decimal(7) // np.array([2]))
+show("R3 and", lambda: np.array([7]) & Fraction(3))
+show("R3 subclass", lambda: np.array([7]) - DD(3))
+show("R3 empty", lambda: np.zeros((0,)) - Decimal(3))
+show("R3 eq", lambda: np.array([1, 2]) == Decimal(1))
+show("R3 lt 0-d", lambda: np.array(7) < Decimal(3))
+show("R3 ge fraction", lambda: np.array([1, 2]) >= Fraction(3, 2))
+
+
+# R4: a released memoryview is one object
+def released():
+    v = memoryview(b"ab")
+    v.release()
+    return v
+
+
+show("R4 released append", lambda: np.diff([True], append=released()))
+show("R4 released asarray", lambda: (np.asarray(released()).dtype, np.asarray(released()).shape))
+show("R4 released nested", lambda: (np.asarray([released(), released()]).dtype, np.asarray([released(), released()]).shape))
+
+# R5: copy=False of a buffer that needs a cast is NumPy's ValueError; copy=True copies
+show("R5 cast copy=False", lambda: np.asarray(bytearray([1, 2]), dtype=np.int16, copy=False))
+show("R5 array cast copy=False", lambda: np.array(memoryview(bytearray([1, 2])), dtype=float, copy=False))
+
+
+def copied():
+    b = bytearray([1, 2])
+    a = np.array(b)
+    b[0] = 7
+    return a
+
+
+show("R5 array copies", copied)
+
+# R6: a 64-bit integer buffer past 2**53 cast to a dtype, from its integers
+def wide(fmt, *vals):
+    v = memoryview(bytearray(8 * len(vals))).cast(fmt)
+    for i, x in enumerate(vals):
+        v[i] = x
+    return v
+
+
+show("R6 int64 to float", lambda: layout(np.asarray(wide("q", 2 ** 53 + 1, 2 ** 53 + 2), dtype=float)))
+show("R6 uint64 to float", lambda: layout(np.asarray(wide("Q", 2 ** 53 + 1, 2 ** 64 - 1), dtype=float)))
+show("R6 to float32 rounded once", lambda: layout(np.asarray(wide("q", (1 << 62) + (1 << 38) + 1, 2 ** 53 + 2), dtype=np.float32)))
+show("R6 to complex", lambda: layout(np.asarray(wide("q", 2 ** 53 + 1, -2 ** 63), dtype=complex)))
+show("R6 to complex64", lambda: layout(np.asarray(wide("q", 2 ** 53 + 1), dtype=np.complex64)))
+show("R6 to int32", lambda: layout(np.asarray(wide("q", 2 ** 53 + 1, -2 ** 63), dtype=np.int32)))
+show("R6 to uint8", lambda: layout(np.asarray(wide("Q", 2 ** 64 - 1, 2 ** 63), dtype=np.uint8)))
+show("R6 to int8", lambda: layout(np.asarray(wide("Q", 2 ** 64 - 1, 2 ** 63), dtype=np.int8)))
+show("R6 to bool", lambda: layout(np.asarray(wide("q", 2 ** 53 + 1, 0), dtype=bool)))
+show("R6 uint64 to int64", lambda: layout(np.asarray(wide("Q", 2 ** 64 - 1, 2 ** 63), dtype=np.int64)))
+show("R6 held exactly", lambda: layout(np.asarray(wide("q", 2 ** 53 + 2, -5))))
+show("R6 small", lambda: layout(np.diff(wide("q", 3, 10))))
+
+# R7: a buffer nested in a list is a sequence of its items
+show("R7 nested pad", lambda: np.diff([[True, False]], axis=0, append=[bytearray([2, 3])]))
+show("R7 nested memoryview", lambda: np.diff([memoryview(b"\x02\x03")]))
+show("R7 two bytearrays", lambda: np.asarray([bytearray([2, 3]), bytearray([4, 5])]))
+show("R7 bytearray and list", lambda: np.asarray([bytearray([2, 3]), [4, 5]]))
+show("R7 bytearray and floats", lambda: np.asarray([bytearray(b"ab"), [1.5, 2]]))
+show("R7 int16 view and list", lambda: np.asarray([memoryview(b"\x01\x02").cast("h"), [1]]))
+show("R7 with dtype", lambda: np.asarray([bytearray(b"ab")], dtype=float))
+show("R7 empty", lambda: np.asarray([bytearray(b"")]))
+show("R7 nested twice", lambda: np.array([[bytearray(b"a")], [bytearray(b"b")]]))
+show("R7 inhomogeneous decimal", lambda: np.asarray([bytearray(b"ab"), Decimal(1)]))
+show("R7 inhomogeneous str", lambda: np.asarray([bytearray(b"ab"), "xy"]))
+
+
+# R8: __array_function__ read from the type: a staticmethod or classmethod gets the operand too, a property is no callable
+class S4:
+    @staticmethod
+    def __array_function__(func, types, args, kwargs):
+        return 7
+
+
+class S5:
+    @staticmethod
+    def __array_function__(self, func, types, args, kwargs):
+        return 8
+
+
+class C5:
+    @classmethod
+    def __array_function__(cls, func, types, args, kwargs):
+        return 7
+
+
+class C6:
+    @classmethod
+    def __array_function__(cls, self, func, types, args, kwargs):
+        return (cls.__name__, type(self).__name__)
+
+
+class P:
+    @property
+    def __array_function__(self):
+        return lambda func, types, args, kwargs: 7
+
+
+show("R8 staticmethod four", lambda: np.diff(S4()))
+show("R8 staticmethod five", lambda: np.diff(S5()))
+show("R8 classmethod", lambda: np.diff(C5()))
+show("R8 classmethod six", lambda: np.diff(C6()))
+show("R8 property", lambda: np.diff(P()))
+
+
+# R9: the public function's __wrapped__ is the implementation
+class W:
+    def __array_function__(self, func, types, args, kwargs):
+        return func.__wrapped__([1, 4])
+
+
+show("R9 wrapped", lambda: np.diff(W()))
+show("R9 names", lambda: (np.diff.__name__, np.diff.__wrapped__.__name__))
+show("R9 wrapped call", lambda: np.diff.__wrapped__([[1, 3], [2, 7]], axis=0))
+
+# R10: a string array with an object array: the object loop
+us, ob = np.array(["a"]), np.array(["b"], dtype=object)
+show("R10 maximum", lambda: np.maximum(us, ob))
+show("R10 minimum", lambda: np.minimum(us, ob))
+show("R10 fmax", lambda: np.fmax(ob, us))
+show("R10 fmin", lambda: np.fmin(us, ob))
+show("R10 subtract", lambda: np.subtract(us, ob))
+show("R10 subtract reflected", lambda: np.subtract(ob, us))
+show("R10 maximum int object", lambda: np.maximum(us, np.array([1], dtype=object)))
+show("R10 broadcast", lambda: np.maximum(np.array(["a", "c"]), np.array("b", dtype=object)))
+show("R10 control no object", lambda: np.maximum(us, np.array(["b"])))
+show("R10 control int", lambda: np.subtract(us, 1))
+
+
+# R11: an object with __array__ among Decimals is kept itself
+class A7:
+    def __array__(self, dtype=None, copy=None):
+        return np.array(7)
+
+
+show("R11 first", lambda: [type(v).__name__ for v in np.asarray([A7(), Decimal(3)])])
+show("R11 last", lambda: [type(v).__name__ for v in np.asarray([Decimal(3), A7()])])
+show("R11 with str", lambda: [type(v).__name__ for v in np.asarray([A7(), "x", Decimal(3)])])
+show("R11 nested", lambda: [[type(v).__name__ for v in r] for r in np.asarray([[A7(), Decimal(3)], [1, 2]])])

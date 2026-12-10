@@ -657,7 +657,7 @@ def array(object, dtype=None, *, copy=True, order="K", subok=False, ndmin=0, lik
 
 
 def asarray(a, dtype=None, order=None, *, copy=None, like=None):
-    return _np.asarray(a, dtype)
+    return _np.asarray(a, dtype, copy)
 
 
 asanyarray = asarray
@@ -1217,12 +1217,32 @@ def _dtype_class(dt):
 _NO_STRING_LOOP = frozenset(["subtract", "maximum", "minimum", "fmax", "fmin"])
 
 
+# (their object loops, NumPy's: Python's subtraction; npy_ObjectMax and npy_ObjectMin, the first operand where it
+# compares >= (<=) with the second, else the second)
+_OBJECT_LOOPS = {"subtract": _operator.sub,
+                 "maximum": lambda x, y: x if x >= y else y, "fmax": lambda x, y: x if x >= y else y,
+                 "minimum": lambda x, y: x if x <= y else y, "fmin": lambda x, y: x if x <= y else y}
+
+
 def _no_string_loop(uf, args):
+    """A binary ufunc the runtime refused, of a string array: with an object operand NumPy's object loop (the strings
+    cast to str objects), each pair by _OBJECT_LOOPS in C order, an object array (of 0-d operands the element);
+    without one, NumPy's UFuncTypeError. Else None"""
     if uf._op in _NO_STRING_LOOP:
-        dts = [asarray(x).dtype for x in args]
+        xs = [asarray(x) for x in args]
+        dts = [x.dtype for x in xs]
         if _builtins.any(d.kind in "US" for d in dts):
+            if _builtins.any(d.kind == "O" for d in dts):
+                f = _OBJECT_LOOPS[uf._op]
+                shape = broadcast_shapes(*[x.shape for x in xs])
+                x, y = (broadcast_to(v.astype(object), shape) for v in xs)
+                r = empty(shape, dtype=object)
+                for ix in _itertools.product(*[range(k) for k in shape]):
+                    r[ix] = f(x[ix], y[ix])
+                return r[()] if r.ndim == 0 else r
             raise _UFuncTypeError("ufunc '%s' did not contain a loop with signature matching types (%s) -> None"
                                   % (uf.__name__, ", ".join(repr(d) for d in dts)))
+    return None
 
 
 class ufunc:
@@ -1413,8 +1433,10 @@ class ufunc:
         try:
             return _np.binary(self._op, args[0], args[1])
         except NotImplementedError:
-            _no_string_loop(self, args)
-            raise
+            r = _no_string_loop(self, args)
+            if r is None:
+                raise
+            return r
 
     def _apply_cast(self, pairs):
         """The ufunc of (array, dtype) pairs, each array cast to its dtype:
@@ -4414,14 +4436,79 @@ def setdiff1d(a, b, assume_unique=False):
     return unique(array([v for v in asarray(a).ravel().tolist() if v not in bs], dtype=asarray(a).dtype))
 
 
-def _object_subtract(x, y):
-    """x - y for object arrays of one shape, each element's difference by Python's operator, in the result's
-    row-major order, as NumPy's object subtract loop runs over the whole operands (its own results or errors, a list
-    stored as one element)"""
+def _iter_axes(strides):
+    """The axes in the order NumPy's iterator visits them for an operand of these strides (an allocated output has
+    none yet), outermost first: npyiter_find_best_axis_ordering's insertion sort (NumPy 2.5.1,
+    numpy/_core/src/multiarray/nditer_constr.c, BSD 3-Clause) from C order, an axis moved inward past one of a larger
+    stride, a zero stride saying nothing"""
+    nd = len(strides)
+    perm = list(range(nd - 1, -1, -1))
+    for i0 in range(1, nd):
+        ipos, a0 = i0, perm[i0]
+        for i1 in range(i0 - 1, -1, -1):
+            s0, s1 = strides[a0], strides[perm[i1]]
+            if s0 == 0 or s1 == 0:
+                continue
+            if _builtins.abs(s1) <= _builtins.abs(s0):
+                break
+            ipos = i1
+        if ipos != i0:
+            del perm[i0]
+            perm.insert(ipos, a0)
+    return perm[::-1]
+
+
+def _concat_axes(arrays):
+    """The axes of np.concatenate's result, outermost first, in the memory order NumPy gives it from its inputs:
+    PyArray_CreateMultiSortedStridePerm (NumPy 2.5.1, numpy/_core/src/multiarray/shape.c, BSD 3-Clause), an insertion
+    sort by decreasing stride over the arrays whose axes both have more than one element, C order winning a conflict"""
+    nd = arrays[0].ndim
+    perm = list(range(nd))
+    for i0 in range(1, nd):
+        ipos, a0 = i0, perm[i0]
+        for i1 in range(i0 - 1, -1, -1):
+            a1 = perm[i1]
+            ambig, swap = True, False
+            for x in arrays:
+                if x.shape[a0] != 1 and x.shape[a1] != 1:
+                    if _builtins.abs(x.strides[a0]) <= _builtins.abs(x.strides[a1]):
+                        swap = False
+                    elif ambig:
+                        swap = True
+                    ambig = False
+            if not ambig:
+                if not swap:
+                    break
+                ipos = i1
+        if ipos != i0:
+            del perm[i0]
+            perm.insert(ipos, a0)
+    return perm
+
+
+def _laid_out(shape, axes):
+    """The strides of a new array of this shape whose axes lie in memory in this order, outermost first"""
+    st = [0] * len(shape)
+    step = 1
+    for ax in reversed(axes):
+        st[ax] = step
+        step *= shape[ax]
+    return st
+
+
+def _object_subtract(x, y, strides):
+    """x - y for object slices of one array (strides its strides, as NumPy's would have them), each element's
+    difference by Python's operator, in the order NumPy's object subtract loop visits them: its iterator's (order 'K'),
+    the operands' memory order; a list stored as one element. With the strides NumPy's result would have"""
     r = empty(x.shape, dtype=object)
-    for ix in _itertools.product(*[range(k) for k in x.shape]):
+    axes = _iter_axes(strides)
+    for jx in _itertools.product(*[range(x.shape[k]) for k in axes]):
+        ix = [0] * len(axes)
+        for k, j in zip(axes, jx):
+            ix[k] = j
+        ix = tuple(ix)
         r[ix] = x[ix] - y[ix]
-    return r
+    return r, _laid_out(x.shape, axes)
 
 
 def diff(a, n=1, axis=-1, prepend=_NoValue, append=_NoValue):
@@ -4470,8 +4557,14 @@ def diff(a, n=1, axis=-1, prepend=_NoValue, append=_NoValue):
     slice1 = tuple(slice1)
     slice2 = tuple(slice2)
 
-    # (an object array's subtract by its elements' own operator: _object_subtract)
-    op = not_equal if a.dtype == bool_ else _object_subtract if a.dtype.kind == "O" else subtract
+    # (an object array's subtract by its elements' own operator, _object_subtract, in NumPy's memory order: the
+    # strides NumPy's array would have, a concatenated one's as np.concatenate lays it out)
+    if a.dtype.kind == "O":
+        strides = _laid_out(a.shape, _concat_axes(combined)) if len(combined) > 1 else a.strides
+        for _ in range(n):
+            a, strides = _object_subtract(a[slice1], a[slice2], strides)
+        return a
+    op = not_equal if a.dtype == bool_ else subtract
     for _ in range(n):
         a = op(a[slice1], a[slice2])
 

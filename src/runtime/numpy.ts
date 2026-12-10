@@ -960,6 +960,9 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
     if (items.length === 0 && shape.length === depth + 1) return;
     return;
   }
+  // (a bytearray or memoryview among the elements: an array of its items, as NumPy's discovery reads its buffer)
+  const buf = nestedBuffer(x);
+  if (buf !== null) return discover(buf, depth, shape, kinds, shapeOnly);
   if (shape.length > depth) {
     if (hasArrayProtocol(x)) throw PROTOCOL;
     inhomogeneous(depth, shape);
@@ -1023,11 +1026,50 @@ function inhomogeneous(d: number, shape: number[]): never {
   return raise(T.ValueError, `setting an array element with a sequence. The requested array has an inhomogeneous shape after ${d} dimensions. The detected shape was ${shown} + inhomogeneous part.`);
 }
 
+// (an object array made from data whose elements the protocol converted: an element that is an object with the protocol
+// (its 0-d array an element of the object array) is kept itself, as NumPy's object array stores the object it was
+// given; x the data, y the converted data, walked together)
+function protocolLeaves(r: ObjArray, x: any, y: any) {
+  const nd = r.ndim, d = r.data;
+  const walk = (xv: any, yv: any, k: number, off: number) => {
+    if (xv === yv) return;
+    if (k === nd) {
+      if (d[off] === yv) d[off] = xv;
+      return;
+    }
+    if (!isSeq(xv) || !isSeq(yv)) return;
+    const xs = seqItems(xv), ys = seqItems(yv);
+    if (xs.length !== ys.length || xs.length !== r.shape[k]) return;
+    for (let i = 0; i < xs.length; i++) walk(xs[i], ys[i], k + 1, off + i * r.strides[k]);
+  };
+  walk(x, y, 0, r.offset);
+}
+// NumPy's object loop of a numeric array and one object o (a Decimal, a Fraction): each element as an object cast makes
+// it (a Python bool, int, float or complex) with o by f, Python's operator, in the array's order; an object array of
+// the results, or with cmp a bool array of their truth (NumPy's OO->? loop); of a 0-d array the element itself (a
+// NumPy bool for cmp), as NumPy's ufunc unwraps it
+function stdNumberLoop(a: NDArray, o: any, f: (x: any, y: any) => any, cmp: boolean): any {
+  const out: any = cmp ? empty(a.shape, D.bool) : objEmpty(a.shape), d = a.data, od = out.data;
+  loop1(a.shape, a.strides, a.offset, (p, k) => {
+    const r = f(pyPlain(a.dt, d, p), o);
+    od[k] = cmp ? (r ? 1 : 0) : r;
+  });
+  if (a.ndim > 0) return out;
+  return cmp ? pyScalarOf(D.bool, od, 0) : od[0];
+}
+// (an element that is a bytearray or a live memoryview: its items as an array, bufferArray's; anything else null)
+function nestedBuffer(x: any): NDArray | null {
+  if (x === null || typeof x !== "object" || x instanceof NDArray || x instanceof Obj.FloatBox) return null;
+  const b = bufferItems(x);
+  return b === null ? null : bufferArray(b, null);
+}
+
 // Write nested Python data into a fresh array.
 function fill(out: NDArray, x: any) {
   const d = out.data, cplx = out.dt.cplx, dt = out.dt;
   let k = 0;
   const put = (v: any) => {
+    v = nestedBuffer(v) ?? v;
     if (v instanceof NDArray) {
       const c = copy(v, dt);
       const w = cplx ? 2 : 1;
@@ -1376,24 +1418,95 @@ function flatDtype(x: any): DType | null | undefined {
   return dt === D.float64 || dt === D.int64 ? dt : undefined;
 }
 
-// (strOK: the caller takes a string array, which is returned for data with
-// strings in it or a string dtype; any other caller gets none: refused)
 // (a memoryview's struct format's dtype, as NumPy reads a buffer's: 'c' (bytes) and 'e' (float16) have none here)
 const BUFFER_DTYPES: Record<string, string> = Obj.table({ B: "uint8", b: "int8", "?": "bool", h: "int16", H: "uint16", i: "int32", I: "uint32", l: "int64", L: "uint64", q: "int64", Q: "uint64", n: "int64", N: "uint64", f: "float32", d: "float64" });
-let memoryviewType: any = null;
-function bufferArray(x: any): NDArray | null {
+// (a bytearray's or a live memoryview's items where they lie: its bytes, the item format, the first item's byte offset,
+// the count, the step between items in items, the item size and the dtype NumPy reads them as; null for anything else,
+// a released memoryview too (NumPy's discovery takes it as one object, the buffer refusing it) and a format with no
+// dtype here)
+type BufferItems = { raw: Uint8Array; fmt: string; start: number; n: number; step: number; size: number; dt: DType };
+function bufferItems(x: any): BufferItems | null {
   if (x === null || typeof x !== "object") return null;
   if (x instanceof Obj.PyByteArray) {
-    const raw = O.bufferOf(x)!, out = empty([raw.length], D.uint8);
-    out.data.set(raw);
-    return out;
+    const raw = O.bufferOf(x)!;
+    return { raw, fmt: "B", start: 0, n: raw.length, step: 1, size: 1, dt: D.uint8 };
   }
-  memoryviewType ??= Obj.getattr(Obj.hooks.importModule("builtins"), "memoryview");
-  if (Obj.typeOf(x) !== memoryviewType) return null;
-  const name = BUFFER_DTYPES[String(Obj.getattr(x, "format"))];
+  if (Obj.typeOf(x) !== T.memoryview || x.released) return null;
+  const name = BUFFER_DTYPES[x.fmt];
   if (name === undefined) return null;
-  return fromPy(Obj.callObj(Obj.getattr(x, "tolist"), []), D[name]);
+  return { raw: x.raw(), fmt: x.fmt, start: x.start, n: x.n, step: x.step, size: x.itemsize, dt: D[name] };
 }
+// (a 64-bit integer as a float32: rounded once, to nearest, ties to even, as NumPy's C cast; through a double it would
+// be rounded twice, (1 << 62) + (1 << 38) + 1 then landing on 2**62)
+function bigToF32(v: bigint): number {
+  const neg = v < 0n;
+  let m = neg ? -v : v;
+  const bits = m.toString(2).length;
+  if (bits > 24) {
+    const sh = BigInt(bits - 24), q = m >> sh, r = m - (q << sh), half = 1n << (sh - 1n);
+    m = (r > half || (r === half && (q & 1n) === 1n) ? q + 1n : q) << sh;
+  }
+  return Math.fround(neg ? -Number(m) : Number(m));
+}
+// (a 64-bit integer item cast to dt as NumPy's C casts cast it: to a float rounded once, to a narrower integer wrapped,
+// to bool its truth; into int64 or uint64 wrapped and kept where a double holds it, else refused)
+function wideItemTo(dt: DType, v: bigint): number {
+  if (dt.kind === "b") return v !== 0n ? 1 : 0;
+  if (dt.kind === "f" || dt.kind === "c") return dt === D.float32 || dt === D.complex64 ? bigToF32(v) : Number(v);
+  const w = dt.kind === "u" ? BigInt.asUintN(8 * dt.itemsize, v) : BigInt.asIntN(8 * dt.itemsize, v);
+  const f = Number(w);
+  if (BigInt(f) !== w) wideRefuse(dt);
+  return f;
+}
+// A bytearray or memoryview as NumPy's buffer protocol reads it (b), a copy of its items, where NumPy's array shares the
+// memory: a bytearray's as uint8, a memoryview's as its format's dtype, each item read where it lies (a strided view's
+// too), never through a list of Python values. Then cast to dt, if given; a 64-bit item a double doesn't hold
+// exactly cast straight from its integer (int64 storage holds doubles: without a dtype, refused)
+function bufferArray(b: BufferItems, dt: DType | null): NDArray {
+  const { raw, fmt, start, n, step, size } = b;
+  const dv = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  const at = (i: number) => start + i * step * size;
+  if (b.dt.itemsize === 8 && b.dt.isInt) {
+    const signed = b.dt.kind === "i";
+    const get = (i: number) => (signed ? dv.getBigInt64(at(i), true) : dv.getBigUint64(at(i), true));
+    let exact = true;
+    for (let i = 0; i < n && exact; i++) {
+      const v = get(i);
+      exact = BigInt(Number(v)) === v;
+    }
+    const target = exact || dt === null ? b.dt : dt;
+    const out = empty([n], target), d = out.data, w = target.cplx ? 2 : 1;
+    for (let i = 0; i < n; i++) d[w * i] = target === b.dt ? (exact ? Number(get(i)) : wideRefuse(b.dt)) : wideItemTo(target, get(i));
+    return dt === null || target === dt ? out : asarray(out, dt);
+  }
+  const out = empty([n], b.dt), d = out.data;
+  if (fmt === "B" && step === 1) d.set(raw.subarray(start, start + n));
+  else for (let i = 0; i < n; i++) {
+    const p = at(i);
+    switch (fmt) {
+      case "?": d[i] = raw[p] !== 0 ? 1 : 0; break;
+      case "B": d[i] = raw[p]; break;
+      case "b": d[i] = dv.getInt8(p); break;
+      case "h": d[i] = dv.getInt16(p, true); break;
+      case "H": d[i] = dv.getUint16(p, true); break;
+      case "i": d[i] = dv.getInt32(p, true); break;
+      case "I": d[i] = dv.getUint32(p, true); break;
+      case "f": d[i] = dv.getFloat32(p, true); break;
+      default: d[i] = dv.getFloat64(p, true);
+    }
+  }
+  return dt === null ? out : asarray(out, dt);
+}
+// (copy=False of a buffer: a cast is a copy, refused in NumPy's words; without one NumPy's array would share the
+// buffer's memory, which Sagebrush's arrays don't: refused, never a copy made where none was allowed)
+function bufferNoCopy(x: any, dtype: any) {
+  const b = bufferItems(x);
+  if (b === null) return;
+  if (dtype !== null && dtype !== undefined && toDtype(dtype) !== b.dt) raise(T.ValueError, NO_COPY_ERROR);
+  raise(T.NotImplementedError, "an array sharing a bytearray's or memoryview's memory (copy=False) is not supported yet: Sagebrush's arrays copy a buffer's items");
+}
+// (strOK: the caller takes a string array, which is returned for data with
+// strings in it or a string dtype; any other caller gets none: refused)
 export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK = false): NDArray {
   const shape: number[] & { leaf?: number } = [];
   const given = dtype !== null && dtype !== undefined;
@@ -1417,8 +1530,9 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   if (strOK && given && strSpec(dtype) !== null) return strFromPy(x, dtype) as any;
   // (a bytearray or memoryview: its buffer's items, as NumPy's buffer protocol reads them: a bytearray's as uint8, a
   // memoryview's as its format's dtype; then cast to a given dtype. A copy, where NumPy's shares the memory)
-  const buf = bufferArray(x);
-  if (buf !== null) return given ? asarray(buf, dtype) : buf;
+  if (copyKw === false) bufferNoCopy(x, dtype);
+  const buf = bufferItems(x);
+  if (buf !== null) return bufferArray(buf, given ? toDtype(dtype) : null);
   const flat = flatFromPy(x, dtype);
   if (flat !== null) return flat;
   // (a non-number among the elements: an object array for a caller that takes one, as NumPy's; else NumPy's
@@ -1457,7 +1571,9 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
     // (an object array from the method, for a caller that takes one and gave no dtype: kept)
     if (y instanceof ObjArray) return y as any;
     if (y instanceof NDArray) return asarray(y, dtype);
-    return fromPy(y, dtype, undefined, strOK);
+    const r = fromPy(y, dtype, undefined, strOK);
+    if (r instanceof ObjArray) protocolLeaves(r, x, y);
+    return r;
   }
   const dt = given ? toDtype(dtype) : (kinds.dt ?? D.float64);
   const out = empty(shape, dt);
@@ -6067,9 +6183,11 @@ function arrayFunctionDispatch(fn: any, relevant: string[], label: string): any 
       const operand = bound[i];
       if (operand == null) continue;
       const isArray = operand instanceof NDArray || operand instanceof StrArray || operand instanceof ObjArray;
-      const method = isArray ? undefined : Obj.hooks.special(operand, "__array_function__");
-      if (method === undefined && !isArray) continue;
       const type = Obj.typeOf(operand);
+      // (the attribute of the type, as NumPy's PyArray_LookupSpecial reads it: a function as it is, a staticmethod's
+      // function, a classmethod bound to the class, a property itself; then called with the operand and four more)
+      const method = isArray || Obj.lookupType(type, "__array_function__") === undefined ? undefined : Obj.getattr(type, "__array_function__");
+      if (method === undefined && !isArray) continue;
       if (candidates.some((e) => e.type === type)) continue;
       const before = candidates.findIndex((e) => type.$mro.includes(e.type));
       candidates.splice(before < 0 ? candidates.length : before, 0, { type, operand, method });
@@ -6082,7 +6200,7 @@ function arrayFunctionDispatch(fn: any, relevant: string[], label: string): any 
     for (const { operand, method } of candidates) {
       // (an ndarray's default defers to the other types: they are no ndarray subclasses)
       if (method === undefined) continue;
-      const result = method(operand, wrapped, types, args, kwargs);
+      const result = Obj.callObj(method, [operand, wrapped, types, args, kwargs]);
       if (result !== NotImplemented) return result;
     }
     const namesText = candidates.map((e) => Obj.hooks.repr(e.type)).join(", ");
@@ -6092,6 +6210,10 @@ function arrayFunctionDispatch(fn: any, relevant: string[], label: string): any 
   Object.assign(wrapped, fn);
   wrapped.$kw = invoke;
   wrapped.$kwPos = true;
+  // (__wrapped__ the implementation, as functools.wraps sets it on NumPy's public function; its own attributes, not
+  // the implementation's)
+  wrapped.$attrs = new Map(fn.$attrs ?? []);
+  wrapped.$attrs.set("__wrapped__", fn);
   return wrapped;
 }
 
@@ -6344,6 +6466,12 @@ newBuiltinModule("_numpy", (m) => {
   ];
   const isOperand = (o: any) => o instanceof NDArray || pyScalar(o) !== null || Array.isArray(o) || hasArrayProtocol(o);
   const boolOp = (op: string) => (op === "bitwise_and" ? "logical_and" : op === "bitwise_or" ? "logical_or" : op === "bitwise_xor" ? "logical_xor" : op);
+  // (a decimal.Decimal or fractions.Fraction operand, one of a subclass too: no number NumPy discovers, so NumPy's
+  // operator takes it as a 0-d object array and runs the object loop, stdNumberLoop)
+  const stdNumber = (o: any): boolean => {
+    if (o === null || typeof o !== "object" || o instanceof NDArray || o instanceof Obj.FloatBox) return false;
+    return Obj.typeOf(o).$mro.some((t: any) => t.$tpName === "decimal.Decimal" || (t.$name === "Fraction" && t.$dict.get("__module__") === "fractions"));
+  };
   for (const [py, op] of BINOPS) {
     const pick = (a: any, b: any) => {
       const both = operand(a).arr.dt.kind === "b" && operand(b).arr.dt.kind === "b";
@@ -6351,13 +6479,15 @@ newBuiltinModule("_numpy", (m) => {
     };
     M(`__${py}__`, (a: NDArray, o: any) => {
       if (isO(a) || isO(o)) objRefuse();
-      if (!isOperand(o)) return NotImplemented;
+      if (!isOperand(o)) return stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(x, y, py), false) : NotImplemented;
       const f = py === "pow" ? fastScalarPower(a, o) : null;
       return (O.FRESH.v = f !== null ? unary(f, a) : binary(pick(a, o), a, o));
     }).$fresh = true;
-    M(`__r${py}__`, (a: NDArray, o: any) => (isO(a) || isO(o) ? objRefuse() : isOperand(o) ? (O.FRESH.v = binary(pick(o, a), o, a)) : NotImplemented)).$fresh = true;
+    M(`__r${py}__`, (a: NDArray, o: any) => (isO(a) || isO(o) ? objRefuse() : isOperand(o) ? (O.FRESH.v = binary(pick(o, a), o, a)) : stdNumber(o) && !isS(a) ? stdNumberLoop(a, o, (x, y) => O.binaryDunder(y, x, py), false) : NotImplemented)).$fresh = true;
     M(`__i${py}__`, (a: NDArray, o: any) => {
       if (isO(a) || isO(o)) objRefuse();
+      // (the object loop's result can't be cast back into a numeric array: NumPy's error)
+      if (!isOperand(o) && stdNumber(o) && !isS(a)) raise(T.UFuncTypeError ?? T.TypeError, `Cannot cast ufunc '${op}' output from dtype('O') to dtype('${a.dt.name}') with casting rule 'same_kind'`);
       if (!isOperand(o)) return NotImplemented;
       // (the target is the output: NumPy's words, before any computing)
       outWritable(a);
@@ -6382,7 +6512,8 @@ newBuiltinModule("_numpy", (m) => {
   M("__rmatmul__", (a: NDArray, o: any) => matmul(o, a));
   M("__divmod__", (a: NDArray, o: any) => tuple([binary("floor_divide", a, o), binary("remainder", a, o)]));
   const CMPS: [string, string][] = [["eq", "equal"], ["ne", "not_equal"], ["lt", "less"], ["le", "less_equal"], ["gt", "greater"], ["ge", "greater_equal"]];
-  for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => (isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binary(op, a, o) : py === "eq" ? false : py === "ne" ? true : NotImplemented));
+  const CMP_PY: Record<string, (x: any, y: any) => any> = { eq: O.eq, ne: O.ne, lt: O.lt, le: O.le, gt: O.gt, ge: O.ge };
+  for (const [py, op] of CMPS) M(`__${py}__`, (a: NDArray, o: any) => (isO(a) ? objCompareOut(op, a, o) : isO(o) ? objCompareOut(op, o, a, true) : isS(a) ? strCompareOut(op, a, o) : isOperand(o) ? binary(op, a, o) : stdNumber(o) ? stdNumberLoop(a, o, (x, y) => O.truth(CMP_PY[py](x, y)), true) : py === "eq" ? false : py === "ne" ? true : NotImplemented));
   M("__neg__", (a: NDArray) => (O.FRESH.v = unary("negative", a))).$fresh = true;
   // reuse a temporary operand t (see FRESH in ops.ts) for t op o or o op t
   const REUSE: Record<string, string> = { add: "add", sub: "subtract", mul: "multiply", truediv: "true_divide" };
@@ -6475,7 +6606,9 @@ newBuiltinModule("_numpy", (m) => {
     while (r.ndim < Number(ndmin)) r = rs(r, [1, ...r.shape]);
     return r;
   });
-  fn("asarray", (obj: any, dtype: any = null) => {
+  fn("asarray", (obj: any, dtype: any = null, copyKw: any = null) => {
+    // (copy=False: only a buffer's checked here, bufferNoCopy)
+    if (copyKw === false) bufferNoCopy(obj, dtype);
     if (obj instanceof ObjArray) return dtype === null || objSpec(dtype) ? obj : objAstype(obj, dtype);
     if ((obj instanceof NDArray || obj instanceof StrArray) && dtype !== null && objSpec(dtype)) return toObj(obj);
     // (with a dtype, a new array, as NumPy's for a string array)
