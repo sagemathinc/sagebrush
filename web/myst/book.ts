@@ -4,12 +4,13 @@
 // the TOC's order, and each present chapter's labels indexed by P1's reader and indexer, as that chapter numbers them.
 // The page's capability (web/workspace/book-cap.ts) does every read, confined to the book's folder; this module only
 // asks, one chapter at a time, and stops when the document it was built for isn't the open one any more.
-import { badChapterName, chapterFile } from "../workspace/book-names";
+import { chapterFile } from "../workspace/book-names";
+import { BOUNDS, parseToc, tocLists, type Toc } from "../workspace/book-toc";
 import { isMystHead, frontMatter, lf, TEXT } from "../notebook/myst-head.js";
 import { buildIndex, headingText } from "./index";
 
-/** The bounds (r3 §8.3): past any, the book isn't linked, and the notebook is drawn on its own. */
-export const BOUNDS = { toc: 64 * 1024, chapters: 200, chapter: 2 * 1024 * 1024, total: 32 * 1024 * 1024, labels: 20000, scalar: 255 };
+// (the TOC's grammar and the bounds: web/workspace/book-toc.ts, which the page's capability reads too)
+export { BOUNDS, parseToc, type Toc };
 
 /** The page's book capability, as this asset sees it (web/workspace/book-cap.ts makes it). */
 export type BookCap = {
@@ -32,7 +33,6 @@ export type OpenTarget = { label?: string; cell?: string; number?: number; title
 export type OpenResult = "opened" | "cancelled" | { refused: string };
 export type Pending = { label?: string; cell?: string; back?: { name: string; cell: string; number: number } };
 
-export type Toc = { root: string | null; parts: { caption: string; numbered: boolean; chapters: string[] }[] };
 export type BookChapter = {
   entry: string; file: string | null; number: number; title: string; present: boolean; myst: boolean; part: number; root: boolean;
   // (an unnumbered chapter's: each kind's count before it, as the book numbers those on through its chapters)
@@ -41,122 +41,6 @@ export type BookChapter = {
 export type BookLabel = { chapter: number; kind: string; display: string; number?: string };
 export type Book = { parts: { caption: string; numbered: boolean }[]; chapters: BookChapter[]; labels: Map<string, BookLabel>; dups: Set<string>; own: number };
 export type BookResult = { book: Book } | { refused: "unsupported" | "large"; why: string } | null;
-
-// ------------------------------------------------------------------ the TOC's closed grammar
-
-// YAML 1.1's booleans (PyYAML's, as jupyter-book reads its TOC), and the plain scalars that aren't text
-const YAML_BOOL = new Map<string, boolean>([..."true True TRUE yes Yes YES on On ON".split(" ").map((w) => [w, true] as [string, boolean]), ..."false False FALSE no No NO off Off OFF".split(" ").map((w) => [w, false] as [string, boolean])]);
-// (a float has a digit: "." alone is text; sexagesimal numbers (1:20) and dates (2026-12-07) are YAML 1.1's too)
-const YAML_NOT_TEXT = /^(?:[-+]?(?:0|[1-9][0-9_]*|0[0-7_]+|0x[0-9a-fA-F_]+|0b[01_]+)|[-+]?(?=\.?[0-9])(?:[0-9][0-9_]*)?\.[0-9_]*(?:[eE][-+][0-9]+)?|[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+(?:\.[0-9_]*)?|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}(?:(?:[Tt]|[ \t]+)[0-9]{1,2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]*)?(?:[ \t]*(?:Z|[-+][0-9]{1,2}(?::[0-9]{2})?))?)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN)|true|True|TRUE|false|False|FALSE|yes|Yes|YES|no|No|NO|on|On|ON|off|Off|OFF|null|Null|NULL|~)$/;
-
-type Line = { indent: number; dash: number; key: string; value: string | null; quoted: boolean; n: number };
-
-/** A _toc.yml's chapters, or why it isn't read (the whole TOC refused: no partial book). */
-export function parseToc(text: string): { toc: Toc } | { refused: string } {
-  const lines: Line[] = [];
-  const src = text.replace(/\r\n?/g, "\n").split("\n");
-  for (let n = 0; n < src.length; n++) {
-    const raw = src[n];
-    if (!raw.trim() || /^ *#/.test(raw)) continue;
-    if (raw.includes("\t")) return { refused: `line ${n + 1}: a tab` };
-    const m = /^( *)(- +)?([A-Za-z_]+):(?: +(.*?))? *$/.exec(raw);
-    if (!m) return { refused: `line ${n + 1}: not "key: value"` };
-    let value: string | null = m[4] ?? null;
-    const quoted = value !== null && /^["']/.test(value);
-    if (value !== null) {
-      const v = scalar(value);
-      if (v === null) return { refused: `line ${n + 1}: not a plain or quoted value` };
-      value = v;
-    }
-    lines.push({ indent: m[1].length, dash: m[2]?.length ?? 0, key: m[3], value, quoted, n: n + 1 });
-  }
-  let i = 0;
-  const why = (l: Line | undefined, w: string) => (l ? `line ${l.n}: ${w}` : w);
-  // (jupyter-book refuses a jb-book without its root; read here, as nothing a valid book shows changes by it)
-  const toc: Toc = { root: null, parts: [] };
-  // a chapters list under a key at indent `key`: "- file: <name>" items, at one indent, at least the key's (YAML lets a
-  // list sit at its key's own indent, as jupyter-book's TOCs do); each item that one key only
-  const chapters = (key: number, into: string[]): string | null => {
-    const first = lines[i];
-    if (!first || !first.dash || first.indent < key) return why(first, "a chapters list is \"- file: <name>\" items");
-    const at = first.indent;
-    while (i < lines.length && lines[i].dash && lines[i].indent === at) {
-      const l = lines[i++];
-      if (l.key !== "file" || l.value === null) return why(l, 'a chapter is "- file: <name>"');
-      if (i < lines.length && !lines[i].dash && lines[i].indent === at + l.dash) return why(lines[i], 'a chapter is "- file: <name>" only');
-      into.push(l.value);
-    }
-    return null;
-  };
-  // the parts list: "- caption: ...", "numbered: ...", "chapters:" (each once) per item
-  const parts = (): string | null => {
-    const first = lines[i];
-    if (!first || !first.dash) return why(first, "parts is a list");
-    const at = first.indent;
-    while (i < lines.length && lines[i].dash && lines[i].indent === at) {
-      const ci = at + lines[i].dash, part = { caption: "", numbered: false, chapters: [] as string[] }, keys = new Set<string>();
-      // (the item's keys: its "- key" line, then lines at its content's indent, none with a dash)
-      for (let first = true; i < lines.length; first = false) {
-        const l = lines[i];
-        if (!first && (l.dash || l.indent !== ci)) break;
-        i++;
-        if (keys.has(l.key)) return why(l, `"${l.key}" twice`);
-        keys.add(l.key);
-        // (a caption is a YAML string: unquoted, a number, a boolean or null isn't one, which jupyter-book refuses)
-        if (l.key === "caption") { if (l.value === null || (!l.quoted && YAML_NOT_TEXT.test(l.value))) return why(l, "a caption is text"); part.caption = l.value; }
-        // (a YAML 1.1 boolean: true, yes, on in any of their cases; quoted, 'true' is a string, which jupyter-book refuses)
-        else if (l.key === "numbered") { const b = l.quoted ? undefined : YAML_BOOL.get(l.value ?? ""); if (b === undefined) return why(l, "numbered is true or false"); part.numbered = b; }
-        else if (l.key === "chapters") { if (l.value !== null) return why(l, "chapters is a list"); const w = chapters(ci, part.chapters); if (w) return w; }
-        else return why(l, `"${l.key}" isn't read`);
-      }
-      // (jupyter-book: a part has its chapters)
-      if (!keys.has("chapters")) return why(lines[i - 1], "a part has chapters");
-      toc.parts.push(part);
-    }
-    return null;
-  };
-  const seen = new Set<string>();
-  while (i < lines.length) {
-    const l = lines[i];
-    if (l.indent !== 0 || l.dash) return { refused: why(l, "unexpected indentation") };
-    if (seen.has(l.key)) return { refused: why(l, `"${l.key}" twice`) };
-    seen.add(l.key);
-    i++;
-    let w: string | null = null;
-    if (l.key === "format") { if (l.value !== "jb-book") w = why(l, 'format is "jb-book"'); }
-    else if (l.key === "root") { if (l.value === null) w = why(l, "root is a name"); else toc.root = l.value; }
-    else if (l.key === "chapters" && l.value === null && !seen.has("parts")) {
-      // (unnumbered, as jupyter-book has a TOC without parts unless its defaults say otherwise, which aren't read)
-      const part = { caption: "", numbered: false, chapters: [] as string[] };
-      w = chapters(0, part.chapters);
-      toc.parts.push(part);
-    } else if (l.key === "parts" && l.value === null && !seen.has("chapters")) w = parts();
-    else w = why(l, `"${l.key}" isn't read here`);
-    if (w) return { refused: w };
-  }
-  if (!seen.has("format")) return { refused: 'no "format: jb-book"' };
-  // (every name, root and chapters, checked here first: D1)
-  for (const name of [toc.root, ...toc.parts.flatMap((p) => p.chapters)]) {
-    if (name === null) continue;
-    const bad = badChapterName(name);
-    if (bad) return { refused: `a chapter name (${bad})` };
-  }
-  if (toc.parts.reduce((n, p) => n + p.chapters.length, 0) + (toc.root ? 1 : 0) > BOUNDS.chapters) return { refused: "large" };
-  return { toc };
-}
-
-// a plain or quoted scalar (no escapes), at most BOUNDS.scalar bytes; null for anything else (a trailing comment, a
-// flow collection, an anchor, an alias, a tag, a block scalar, a document marker)
-function scalar(v: string): string | null {
-  let s: string;
-  const q = /^"([^"\\]*)"$|^'([^']*)'$/.exec(v);
-  if (q) s = q[1] ?? q[2];
-  else {
-    if (/^[&*!|>{[%@`#'"]/.test(v) || /\s#/.test(v) || v === "---" || v === "...") return null;
-    s = v;
-  }
-  return new TextEncoder().encode(s).length <= BOUNDS.scalar ? s : null;
-}
 
 // ------------------------------------------------------------------ the book
 
@@ -206,7 +90,7 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   const own = cap.self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
   // (a notebook in a folder below the book's that the TOC doesn't list: not this book's chapter, no book, before any
   // chapter is read, so none of them can refuse it)
-  if (own.includes("/") && !entries.some((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
+  if (own.includes("/") && !tocLists(toc, cap.self)) return null;
   for (const e of entries) {
     const numbered = !e.root && toc.parts[e.part].numbered;
     const file = chapterFile(e.entry);
