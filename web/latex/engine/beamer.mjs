@@ -103,10 +103,10 @@ export function install(proto, CMDS, deps) {
     // a frame's content shown on some steps only: mode only (no room otherwise), uncover (its room kept), invisible (hidden
     // on those steps), onlynot (shown on the others); a block's content in a div, an inline one in a span
     ovWrap(a, spec, mode, ctx, flow) {
-      if (!spec) { if (mode === "invisible") flow.html('<span class="invisible">' + this.inline(a, ctx) + "</span>", ctx.st); else if (mode !== "onlynot") this.walk(a, ctx, flow); return; }
+      if (!spec) { if (mode === "invisible") flow.html('<span class="invisible">' + this.inline(a, this.alertCtx(ctx)) + "</span>", ctx.st); else if (mode !== "onlynot") this.walk(a, ctx, flow); return; }
       const attrs = ' class="ov" data-ov="' + esc(spec) + '" data-ovm="' + mode + '"';
       if (a.some((x) => x.t === "e" || this.csName(x) === "par" || x.t === "V")) { const b = flow.open("div", attrs); this.walk(a, ctx, flow); flow.close(b); }
-      else flow.html("<span" + attrs + ">" + this.inline(a, ctx) + "</span>", ctx.st);
+      else flow.html("<span" + attrs + ">" + this.inline(a, this.alertCtx(ctx)) + "</span>", ctx.st);
     },
     // an overlay command's argument (after its <spec>): shown, as every step is; \invisible's takes its room, unseen
     overlayArg(nodes, i, ctx, flow, mode) {
