@@ -299,7 +299,7 @@ for mode in ["ignore", "warn", "raise"]:
         show_w("remainder %s period %r finite" % (mode, per), under(mode, lambda: np.interp([0.5, -1e308], [0, 1], [1, 3], period=per)))
 
 
-# (astra2's review of #9994) __complex__ found on the type and bound through the descriptor protocol before the call,
+# (a TESTS review of #9994) __complex__ found on the type and bound through the descriptor protocol before the call,
 # as CPython's _PyObject_LookupSpecial: a staticmethod, a classmethod, a property returning a callable, a function, a
 # callable instance (called unbound), a non-callable value or None, another descriptor; looked up again for each part
 class DS:
