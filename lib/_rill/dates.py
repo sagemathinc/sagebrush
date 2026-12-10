@@ -932,7 +932,9 @@ def _calendar_seq(a, b, months, n, by_years=False):
     if n == 0:
         return _date(dbl([]))
     if n is None:
-        stop = b.data[0]
+        # (a fractional to is its day, floored, as R 4.5.3 reads it: from 2020-02-29 to as.Date(17956.25) by "-1 year"
+        # keeps 2019-03-01 (17956), and to as.Date(-830.5) keeps -831)
+        stop = float(math.floor(b.data[0]))
         if months == 0 or (stop - a.data[0]) * months < 0:
             raise NotSupported("seq.Date() with a zero or wrong-sign calendar step")
         end, end_y = _parts(stop)

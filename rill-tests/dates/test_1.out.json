@@ -1211,6 +1211,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1]        18292 784351576442\n[1]         18292 -784351540223\n[1]        18292 365242518292\n"
+  },
+  {
+   "id": "seq-date-calendar-fractional-to",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 18321 17956\n[1] 18321 17956\n[1] -100 -465 -831\n[1] 17956\n[1] 18352 18323\n"
   }
  ],
  "file": "rill-tests/dates/test_1.R",
