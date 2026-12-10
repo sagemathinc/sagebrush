@@ -59,6 +59,9 @@ TypeError: normalize() argument 2 must be str, not int
 '\u1e61'
 '\u017f\u0307'
 's\u0307'
+'\U0001138e\U000113c2'
+'\U00016126'
+'\U00016d6a'
 True
 True
 True
@@ -78,3 +81,9 @@ True
 False
 False
 True
+False
+False
+False
+False
+True
+False

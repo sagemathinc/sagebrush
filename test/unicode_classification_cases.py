@@ -59,6 +59,9 @@ elif group == "data":
         # (a canonical recomposition doesn't decide a compatibility one: U+1E9B stays under
         # NFC, becomes U+1E61 under NFKC)
         ("NFC", "\u1e9b"), ("NFKC", "\u1e9b"), ("NFD", "\u1e9b"), ("NFKD", "\u1e9b"),
+        # (a code point that recomposes to itself, but whose decomposition starts with the
+        # second of a pair, composes with what precedes it)
+        ("NFC", "\U0001138b\U000113c5"), ("NFKC", "\U0001611e\U00016123"), ("NFC", "\U00016d63\U00016d68"),
     ):
         show(u.normalize, form, s)
     for form, s in (
@@ -66,6 +69,8 @@ elif group == "data":
         ("NFC", "e\u0301"), ("NFD", "e\u0301"), ("NFC", "\u00e9"), ("NFD", "\u00e9"),
         ("NFC", "\u1e9b"), ("NFKC", "\u1e9b"), ("NFKD", "\u1e9b\u0323"), ("NFD", "a\u0f72\u0f73"),
         ("NFC", "\uac01"), ("NFD", "\uac01"), ("NFKC", "\uff21"), ("NFC", "\uff21"),
+        ("NFC", "\U0001138b\U000113c5"), ("NFKC", "\U0001138b\U000113c5"), ("NFC", "\U0001611e\U00016123"),
+        ("NFKC", "\U00016d63\U00016d68"), ("NFC", "\U000113c5"), ("NFD", "\U0001138b\U000113c5"),
     ):
         show(u.is_normalized, form, s)
 elif group == "args":

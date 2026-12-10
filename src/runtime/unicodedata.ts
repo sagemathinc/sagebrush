@@ -199,7 +199,11 @@ function normalized(source: string, compatibility: boolean, composed: boolean, c
       v = back.length === 1 && back[0] === cp;
       recomposes.set(cp, v);
     }
-    return v ? YES : NO;
+    if (!v) return NO;
+    // (one that recomposes to itself may still compose with what precedes it
+    // when its decomposition starts with a second of a pair or a mark:
+    // U+113C5 after U+1138B is U+1138E U+113C2)
+    return second(mapping[0]) || (t.classes.get(mapping[0]) ?? 0) !== (t.classes.get(cp) ?? 0) ? MAYBE : YES;
   };
   // (a segment's quick check, UAX #15's: YES when every code point is YES and
   // the marks are in canonical order, so the segment is unchanged and needs no
