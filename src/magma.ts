@@ -293,6 +293,9 @@ export function bracketDepth(code: string): number {
   return deepest;
 }
 
+/** A comprehension set's code after its early reads (none: the set). */
+const earlyReads = (reads: string[], set: string) => (reads.length ? `((${reads.join(", ")},), ${set})[1]` : set);
+
 class Parser {
   private i = 0;
   private out: string[] = [];
@@ -320,10 +323,31 @@ class Parser {
         q += 2;
         if (toks[q - 1].v === ")") break;
       }
-      if (toks[q - 1]?.v === ")" && toks[q]?.v === "{") names.forEach((n) => this.witnesses.add(n));
+      if (toks[q - 1]?.v === ")" && toks[q]?.v === "{") names.forEach((n) => {
+        const at = this.witnesses.get(n);
+        if (at) at.push(k);
+        else this.witnesses.set(n, [k]);
+      });
     }
   }
-  private witnesses = new Set<string>();
+  // (each witness name, with where its quantifiers are: the token indexes of exists or forall, ascending)
+  private witnesses = new Map<string, number[]>();
+  /** Whether name is a witness of a quantifier at a token index in [from, to). */
+  private witnessIn(name: string, from: number, to: number): boolean {
+    const at = this.witnesses.get(name);
+    if (!at) return false;
+    let lo = 0, hi = at.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (at[mid] < from) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < at.length && at[lo] < to;
+  }
+  // a comprehension set whose early reads include a witness name with a quantifier later in the program: a marker
+  // in the code (\0w<k>\0) until the top-level statement ends, then the set with its reads, without those of a name
+  // one of the statement's quantifiers may assign (null outside a top-level statement: such a name is never read)
+  private witnessReads: { set: string; reads: (string | { name: string; read: string })[] }[] | null = null;
   // the witnesses a top-level statement assigns (with no witness, unassigns):
   // unbound when it ends, so that later cells, compiled on their own, don't
   // read the no-value marker (CORR-39D-1)
@@ -561,6 +585,21 @@ class Parser {
     this.ind = saved;
   }
 
+  /** The witness reads of the top-level statement from token i0, now ended, in its code from out[n]: None for a name
+   * a quantifier of the statement may assign (Magma's error isn't that it is undeclared), else the read. */
+  private resolveWitnessReads(n: number, i0: number) {
+    const w = this.witnessReads!;
+    this.witnessReads = null;
+    if (!w.length) return;
+    const resolve = (code: string): string =>
+      code.replace(/\0w(\d+)\0/g, (_, k) => {
+        const { set, reads } = w[+k];
+        const kept = reads.flatMap((r) => (typeof r === "string" ? [r] : this.witnessIn(r.name, i0, this.i) ? [] : [r.read]));
+        return earlyReads(kept, resolve(set));
+      });
+    for (let j = n; j < this.out.length; j++) this.out[j] = resolve(this.out[j]);
+  }
+
   // -------- program
   program(): string {
     this.emit("from _magma import *");
@@ -584,6 +623,7 @@ class Parser {
         // error does is up to _m._report (a file stops, a session goes on)
         this.rejected = null;
         this.topWitnesses = [];
+        this.witnessReads = [];
         this.stmtFrom = i0;
         this.depth = 0;
         this.emit("try:");
@@ -591,6 +631,7 @@ class Parser {
           this.emit(`_m._here(${t.line}, ${t.col})`);
           this.statement(true);
         });
+        this.resolveWitnessReads(saved.n, i0);
         // (a statement already rejected emits none of this code, and keeps its own words)
         if (!this.rejected && tooDeep(this.out.slice(saved.n))) throw new MagmaSyntaxError(TOO_DEEP, t.line, t.col, true);
         this.emit("except Exception as _e:");
@@ -2260,17 +2301,26 @@ class Parser {
       // (a set reading its own variable reads its other names first, in their order, a nested comprehension's
       // reads from outside it too: an undeclared one is Magma's error, said before the statement runs, not the
       // uninitialized read; never a quantifier's witness, which the set itself assigns)
-      clauses.forEach((c, k) => {
-        if (!owns.has(k)) return;
-        const seen = new Set<string>(), reads: string[] = [];
+      // (each read where it is, so that an undeclared one is said there)
+      const early = clauses.map((c, k) => {
+        const reads: (string | { name: string; read: string })[] = [];
+        if (!owns.has(k)) return reads;
+        const seen = new Set<string>();
         for (const u of this.uses.slice(c.from, c.to)) {
-          if (u.bound || u.kind !== "r" || seen.has(u.name) || this.witnesses.has(magmaName(u.name))) continue;
-          const read = !u.done ? u.name : u.res?.startsWith("_m._read_at(") ? u.res : null;
+          if (u.bound || u.kind !== "r" || seen.has(u.name)) continue;
+          const at = u.tok ? `(${u.tok.line}, ${u.tok.col})` : "None";
+          const read = !u.done ? `_m._read_at(lambda: ${u.name}, ${at})` : u.res?.startsWith("_m._read_at(") ? u.res : null;
           if (read === null) continue;
+          // (a witness's quantifier in this statement so far, in the set or before it: not read; one later in the
+          // program: decided when the statement ends; only in earlier statements: read, it is unbound if unassigned)
+          const name = magmaName(u.name);
+          if (this.witnessIn(name, this.stmtFrom, this.i)) continue;
           seen.add(u.name);
-          reads.push(read);
+          if (this.witnessIn(name, this.i, Infinity)) {
+            if (this.witnessReads) reads.push({ name, read });
+          } else reads.push(read);
         }
-        if (reads.length) c.set = `((${reads.join(", ")},), ${c.set})[1]`;
+        return reads;
       });
       // (outside functions the reads recorded in the sets are plain names,
       // or the above; resolved here, as a function resolves its own)
@@ -2280,7 +2330,11 @@ class Parser {
         u.done = true;
         u.res = u.kind === "a" ? `_m._assigned_name(lambda: ${u.name})` : u.name;
       }
-      for (const c of clauses) c.set = this.resolveUses(c.set, r0, this.uses.length);
+      clauses.forEach((c, k) => {
+        const set = this.resolveUses(c.set, r0, this.uses.length), reads = early[k];
+        if (reads.every((r) => typeof r === "string")) c.set = earlyReads(reads as string[], set);
+        else c.set = `\0w${this.witnessReads!.push({ set, reads }) - 1}\0`;
+      });
       this.uses.length = r0;
     }
     for (const { vars, set } of clauses) {
