@@ -151,6 +151,25 @@ def _is_symbolic(x):
         return False
     return issubclass(type(x), Expression)
 
+
+# Sagebrush's own polynomials, vectors and series, which GF(p^n) reads by their coefficients (module, class); a
+# class's module is loaded once it has an instance, so none is imported here
+_COEFFICIENT_TYPES = (("_sage_poly", "Polynomial"), ("_sage_rpoly", "PolynomialInexact"), ("_sage_nfpoly", "Polynomial_nf"),
+                      ("_sage_padic_ext", "Polynomial_padic"), ("_sage_modular", "Polynomial"), ("_sage_ffmat", "FFVector"),
+                      ("_sage_series", "Series"))
+
+
+def _has_coefficients(x):
+    """Whether x is one of Sagebrush's polynomials, vectors or series (by type(), as _is_symbolic), never any other
+    object that merely has list() and degree(), which Sage refuses (a parent such as Integers(9) too)."""
+    if issubclass(type(x), Polynomial_ff):
+        return True
+    for mod, name in _COEFFICIENT_TYPES:
+        cls = getattr(_sys.modules.get(mod), name, None)
+        if cls is not None and issubclass(type(x), cls):
+            return True
+    return False
+
 class IntegerModRing_:
     """The ring Z/nZ: Integers(n), IntegerModRing(n), Zmod(n); GF(p) is the
     prime field (printed as a finite field).
@@ -2308,6 +2327,23 @@ class FiniteField_ext:
 
             sage: k('1/2')  # sagebrush only
             2
+
+        A polynomial converts by its coefficients, but no other object with
+        list() and degree(), nor a parent::
+
+            sage: k(ZZ['x']([1, 2]))
+            2*a + 1
+            sage: class Coefficients:
+            ....:     def degree(self): return 1
+            ....:     def list(self): return [1, 2]
+            sage: for v in (Coefficients(), Integers(9), GF(27, 'b')):
+            ....:     try:
+            ....:         k(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
+            TypeError
         """
         if isinstance(x, FiniteFieldElement):
             if x._parent is self:
@@ -2332,7 +2368,7 @@ class FiniteField_ext:
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
             # look like a polynomial, and SR(1/2) became 2)
             raise TypeError("unable to convert %r to %r" % (x, self))
-        if isinstance(x, Polynomial_ff) or (hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, str)):
+        if _has_coefficients(x):
             return self._reduce([int(GF(self._p)(c)) for c in x.list()])
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: self._make([n]))
@@ -3994,6 +4030,19 @@ class PolynomialRing_ff_:
 
             sage: R.<x> = GF(7)[]; R([1, 2, 3]), R(9)
             (3*x^2 + 2*x + 1, 2)
+
+        Another object with list() and degree() is not a polynomial::
+
+            sage: class Coefficients:
+            ....:     def degree(self): return 1
+            ....:     def list(self): return [1, 2]
+            sage: for v in (Coefficients(), Integers(9)):
+            ....:     try:
+            ....:         R(v)
+            ....:     except TypeError:
+            ....:         print("TypeError")
+            TypeError
+            TypeError
         """
         B = self._base
         if isinstance(x, Polynomial_ff):
@@ -4005,7 +4054,7 @@ class PolynomialRing_ff_:
         if isinstance(x, str):
             r = _eval_str(x, self._name, self.gen(), lambda n: Polynomial_ff(self, [B(n)]))
             return r if isinstance(r, Polynomial_ff) and r._ring is self else self(r)
-        if hasattr(x, "list") and hasattr(x, "degree") and not isinstance(x, (FiniteFieldElement, IntegerMod)):
+        if _has_coefficients(x) or _is_symbolic(x):
             return Polynomial_ff(self, [B(c) for c in x.list()])
         return Polynomial_ff(self, [B(x)])
 
