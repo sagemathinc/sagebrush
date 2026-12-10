@@ -35,6 +35,15 @@ const number = (x: number) => { const b = Buffer.alloc(8); b.writeDoubleBE(x); r
 test("seaborn 001 matcher: values, counts, structure, warnings and KNOWN controls", () => {
   assert.ok(equal(number(1), number(1 + 1e-14)));
   for (const [a, b] of [[number(1.01), number(1)], [number(0), number(-0)], [number(Infinity), number(3)], [[1], [1, 2]], [{ counts: [3] }, { counts: [4] }], [{ warnings: [] }, { warnings: ["warning"] }]]) assert.ok(!equal(a, b));
+  // #3921: legend_labels reads the Axes' labelled handles even when no Legend exists, so the Legend itself is observed.
+  const drawn = { legend_labels: ["a", "b"], legend: { title: "", labels: ["a", "b"] } };
+  assert.ok(!equal({ ...drawn, legend: null }, drawn), "a missing legend is a mismatch");
+  assert.ok(!equal(drawn, { ...drawn, legend: null }), "an extra legend is a mismatch");
+  assert.ok(!equal({ ...drawn, legend: { title: "", labels: ["a"] } }, drawn));
+  assert.ok(!equal({ ...drawn, legend: { title: "hue", labels: ["a", "b"] } }, drawn));
+  const golden = read("golden.json"), scatter = golden.cases.find((c: any) => c.id === "SNS-scatter-016");
+  assert.deepEqual(scatter.value.legend, { title: "", labels: ["a", "b"] }, "the reference records seaborn's hue legend");
+  assert.ok(golden.cases.every((c: any) => "error" in c || "legend" in c.value), "every reference observation records its Legend or null");
   const want = { id: "control", value: [number(1)] }, wrong = { id: "control", value: [number(2)] };
   assert.throws(() => check(wrong, want), /unmarked mismatch/);
   const known = { reason: "control", observed: wrong };

@@ -43,7 +43,16 @@ def artists(ax):
         'xlim':floats(ax.get_xlim()),'ylim':floats(ax.get_ylim()),'xlabel':ax.get_xlabel(),'ylabel':ax.get_ylabel(),
         'xticks':floats(ax.get_xticks()),'yticks':floats(ax.get_yticks()),
         'xtick_labels':[x.get_text() for x in ax.get_xticklabels()],'ytick_labels':[x.get_text() for x in ax.get_yticklabels()],
-        'legend_labels':list(ax.get_legend_handles_labels()[1])}
+        'legend_labels':list(ax.get_legend_handles_labels()[1]),'legend':legend(ax)}
+
+
+def legend(ax):
+    # get_legend_handles_labels() reads the Axes' labelled artists, whether or not a Legend was drawn;
+    # the Legend itself (None when there is none) is what the plot shows.
+    lg=ax.get_legend()
+    if lg is None:
+        return None
+    return {'title':lg.get_title().get_text(),'labels':[t.get_text() for t in lg.get_texts()]}
 
 
 def encode(v):
