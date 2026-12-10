@@ -346,3 +346,45 @@ for depth in [1, 2, 4, 8]:
             print("p%d %dx%d interlace=%d" % (depth, w, h, interlace), im.mode, im.size,
                   digest(np.asarray(im)), digest(np.asarray(im.convert("RGBA"))),
                   im.copy() == im.transpose(Image.Transpose.FLIP_LEFT_RIGHT))
+
+# review of #4503's fix: the header's interlace field, not a text chunk's; only the scanlines' bytes inflated
+# (surplus data and a bad checksum after them); a palette's alpha kept between conversions; saved indices in
+# the bits the palette needs
+for il, txt in [(0, b"interlace\0yes"), (1, b"interlace\0")]:
+    idx = [[0, 1, 2]]
+    f = _pfile(3, 1, 8, idx, b"\x0a\x14\x1e" * 3, il)
+    f = f[:-12] + chunk(b"tEXt", txt) + f[-12:]
+    print("interlace %d tEXt" % il, list(Image.open(io.BytesIO(f)).tobytes()))
+co = zlib.compressobj()
+z = co.compress(b"\0\1" + b"\0" * 32768) + co.flush()
+z = z[:-4] + bytes(b ^ 255 for b in z[-4:])
+surplus = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 3, 0, 0, 0))
+           + chunk(b"PLTE", b"\1\2\3\4\5\6") + chunk(b"IDAT", z) + chunk(b"IEND", b""))
+print("surplus after scanlines", case("surplus", lambda: list(Image.open(io.BytesIO(surplus)).tobytes())))
+for pal in [b"\1\2\3" * 2, b"\1\2\3\4\5\6"]:
+    pa = Image.open(io.BytesIO(png(2, 1, 8, 3, b"\0\0\1", plte=pal)))
+    out = []
+    for t in [bytes([9, 18]), bytes([51]), None, 1, None]:
+        if t is None:
+            pa.info.pop("transparency", None)
+        else:
+            pa.info["transparency"] = t
+        out.append(np.asarray(pa.convert("RGBA"))[0, :, 3].tolist())
+    out.append(np.asarray(pa.copy().convert("LA"))[0, :, 1].tolist())
+    out.append(np.asarray(pa.transpose(Image.Transpose.FLIP_LEFT_RIGHT).convert("RGBA"))[0, :, 3].tolist())
+    pb = Image.open(io.BytesIO(png(2, 1, 8, 3, b"\0\0\1", plte=pal)))
+    pc = pb.copy()
+    pb.info["transparency"] = bytes([5, 6])
+    pb.convert("RGB")
+    pb.info.pop("transparency")
+    pc.info["transparency"] = bytes([5, 6])
+    pc.convert("RGBA")
+    out.append(np.asarray(pb.convert("RGBA"))[0, :, 3].tolist())
+    out.append(np.asarray(Image.open(io.BytesIO(png(2, 1, 8, 3, b"\0\0\1", plte=pal))).convert("RGBA"))[0, :, 3].tolist())
+    print("palette alpha", pal, out)
+for n in [1, 2, 3, 4, 5, 16, 17, 256]:
+    src = Image.open(io.BytesIO(png(5, 1, 8, 3, b"\0\0\3\x0f\xfe\xff", plte=bytes(i % 256 for i in range(3 * n)))))
+    f = io.BytesIO()
+    src.save(f, "PNG")
+    back = Image.open(io.BytesIO(f.getvalue()))
+    print("save %d colors" % n, f.getvalue()[24], list(back.tobytes()), back == src, back.convert("RGBA").getpixel((4, 0)))

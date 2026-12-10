@@ -621,6 +621,10 @@ class Image:
         self._pil_a = np.zeros((0, 0), dtype=np.uint8)
         self._pil_is_closed = False
         self._pil_pal = None
+        # (a P image's palette alpha, 256 bytes, None for all opaque: as
+        # Pillow's, set by convert to LA or RGBA from info's transparency and
+        # kept by later conversions and derived images)
+        self._pil_palpha = None
         self.info = {}
         self.readonly = 0
         self.palette = None
@@ -666,6 +670,7 @@ class Image:
         im.info = dict(self.info) if info is None else info
         if mode == "P":
             im._pil_pal = self._pil_pal if pal is None else pal
+            im._pil_palpha = self._pil_palpha if pal is None else None
             del im.palette
         return im
 
@@ -940,9 +945,12 @@ class Image:
         pal = np.frombuffer(self._pil_pal, dtype=np.uint8).reshape((-1, 3))
         n = pal.shape[0]
         alpha = np.full(256, 255, dtype=np.uint8)
+        if self._pil_palpha is not None:
+            alpha[:] = np.frombuffer(self._pil_palpha, dtype=np.uint8)
         t = info.get("transparency")
         if mode in ("LA", "RGBA") and t is not None:
             if isinstance(t, bytes):
+                # (the entries it gives; the others keep their alpha)
                 for i, v in enumerate(t[:256]):
                     alpha[i] = v
             elif isinstance(t, int):
@@ -951,6 +959,7 @@ class Image:
             else:
                 raise ValueError("Transparency for P mode should be bytes or int")
             del info["transparency"]
+            self._pil_palpha = alpha.tobytes()
         full = np.zeros((256, 3), dtype=np.uint8)
         full[:min(n, 256)] = pal[:256]
         idx = a.astype(np.int64)

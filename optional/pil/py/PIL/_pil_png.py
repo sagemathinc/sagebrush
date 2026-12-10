@@ -79,7 +79,7 @@ def parse(data):
         raise SyntaxError("not a PNG file")
     pos = 8
     out = {"size": None, "mode": None, "palette": None, "trns": None, "info": {}, "apng": False,
-           "depth": None, "ctype": None}
+           "depth": None, "ctype": None, "interlace": 0}
     info = out["info"]
     n = len(data)
     memory = [0]
@@ -106,6 +106,8 @@ def parse(data):
             out["mode"] = _pil_modes[(s[8], s[9])]
             if s[12]:
                 info["interlace"] = 1
+            # (the header's own field: a text chunk may set info's key too)
+            out["interlace"] = s[12]
             if s[11]:
                 raise SyntaxError("unknown filter category")
         elif cid == b"PLTE":
@@ -287,15 +289,20 @@ def _pil_indices(data, chunks):
         elif cid == b"IEND":
             break
         pos += 12 + length
-    raw = zlib.decompressobj().decompress(b"".join(idat))
-    passes = _pil_adam7 if chunks["info"].get("interlace") else ((0, 0, 1, 1),)
-    out = np.zeros((h, w), dtype=np.uint8)
-    pos = 0
+    passes = _pil_adam7 if chunks["interlace"] else ((0, 0, 1, 1),)
+    shapes = []
     for x0, y0, dx, dy in passes:
         pw = (w - x0 + dx - 1) // dx if w > x0 else 0
         ph = (h - y0 + dy - 1) // dy if h > y0 else 0
-        if pw == 0 or ph == 0:
-            continue
+        if pw and ph:
+            shapes.append((x0, y0, dx, dy, pw, ph))
+    # (only the scanlines' bytes, as Pillow's decoder: data after them, and
+    # the stream's checksum, are not read)
+    need = sum(ph * (1 + (pw * depth + 7) // 8) for _, _, _, _, pw, ph in shapes)
+    raw = zlib.decompressobj().decompress(b"".join(idat), need)
+    out = np.zeros((h, w), dtype=np.uint8)
+    pos = 0
+    for x0, y0, dx, dy, pw, ph in shapes:
         rows, pos = _pil_unfilter(raw, pos, ph, (pw * depth + 7) // 8)
         if depth < 8:
             # (most significant bits first)
@@ -355,8 +362,13 @@ def encode(mode, a, palette=None, transparency=None, dpi=None, compress_level=-1
     default); `icc` an ICC profile (bytes) for an iCCP chunk."""
     h, w = a.shape[0], a.shape[1]
     out = [SIGNATURE]
+    # (Pillow's palette size: the entries, 1 to 256; tRNS no longer)
+    colors = max(min(len(palette or b"") // 3, 256), 1)
     if mode == "1":
         depth, ctype = 1, 0
+    elif mode == "P":
+        # (as Pillow: the fewest bits for the palette's entries)
+        depth, ctype = (1 if colors <= 2 else 2 if colors <= 4 else 4 if colors <= 16 else 8), 3
     elif mode == "I;16":
         depth, ctype = 16, 0
     else:
@@ -366,8 +378,6 @@ def encode(mode, a, palette=None, transparency=None, dpi=None, compress_level=-1
     if icc:
         # (as Pillow's _save: the profile from the save option or info, any bytes-like object, a memoryview too)
         out.append(_pil_chunk(b"iCCP", b"ICC Profile\0\0" + zlib.compress(bytes(memoryview(icc)))))
-    # (Pillow's palette size: the entries, 1 to 256; tRNS no longer)
-    colors = max(min(len(palette or b"") // 3, 256), 1)
     if mode == "P":
         out.append(_pil_chunk(b"PLTE", (palette or b"")[:colors * 3].ljust(colors * 3, b"\0")))
     if transparency is not None:
@@ -397,13 +407,15 @@ def encode(mode, a, palette=None, transparency=None, dpi=None, compress_level=-1
         raise ValueError("cannot write empty image")
     if not -1 <= compress_level <= 9:
         raise OSError("codec configuration error when writing image file")
-    if mode == "1":
-        bits = (a != 0).astype(np.uint8)
-        padded = (w + 7) // 8 * 8
+    if depth < 8:
+        # (as Pillow's packers: at 1 bit any nonzero value sets the bit, at 2 and 4 bits the low bits)
+        bits = (a != 0).astype(np.uint8) if depth == 1 else (a & ((1 << depth) - 1)).astype(np.uint8)
+        per = 8 // depth
+        padded = (w + per - 1) // per * per
         if padded != w:
             bits = np.concatenate([bits, np.zeros((h, padded - w), dtype=np.uint8)], axis=1)
-        bits = bits.reshape((h, padded // 8, 8)).astype(np.int64)
-        weights = np.array([128, 64, 32, 16, 8, 4, 2, 1], dtype=np.int64)
+        bits = bits.reshape((h, padded // per, per)).astype(np.int64)
+        weights = np.array([1 << (8 - depth * (k + 1)) for k in range(per)], dtype=np.int64)
         rows = (bits * weights).sum(axis=2).astype(np.uint8)
     elif mode == "I;16":
         hi = (a.astype(np.int64) >> 8).astype(np.uint8)

@@ -501,3 +501,16 @@ p8 7x5 interlace=0 P (7, 5) (5, 7) uint8 crc=24af8328 head=[0, 7, 14, 21, 28, 35
 p8 7x5 interlace=1 P (7, 5) (5, 7) uint8 crc=24af8328 head=[0, 7, 14, 21, 28, 35] (5, 7, 4) uint8 crc=25effbf3 head=[0, 10, 200, 255, 0, 0] False
 p8 9x10 interlace=0 P (9, 10) (10, 9) uint8 crc=7ec7b882 head=[0, 7, 14, 21, 28, 35] (10, 9, 4) uint8 crc=2815a9b1 head=[0, 10, 200, 255, 0, 0] False
 p8 9x10 interlace=1 P (9, 10) (10, 9) uint8 crc=7ec7b882 head=[0, 7, 14, 21, 28, 35] (10, 9, 4) uint8 crc=2815a9b1 head=[0, 10, 200, 255, 0, 0] False
+interlace 0 tEXt [0, 1, 2]
+interlace 1 tEXt [0, 1, 2]
+surplus after scanlines [1]
+palette alpha b'\x01\x02\x03\x01\x02\x03' [[9, 18], [51, 18], [51, 18], [51, 0], [51, 0], [51, 0], [0, 51], [255, 255], [255, 255]]
+palette alpha b'\x01\x02\x03\x04\x05\x06' [[9, 18], [51, 18], [51, 18], [51, 0], [51, 0], [51, 0], [0, 51], [255, 255], [255, 255]]
+save 1 colors 1 [0, 1, 1, 1, 1] False (0, 0, 0, 255)
+save 2 colors 1 [0, 1, 1, 1, 1] False (3, 4, 5, 255)
+save 3 colors 2 [0, 3, 3, 2, 3] False (0, 0, 0, 255)
+save 4 colors 2 [0, 3, 3, 2, 3] False (9, 10, 11, 255)
+save 5 colors 4 [0, 3, 15, 14, 15] False (0, 0, 0, 255)
+save 16 colors 4 [0, 3, 15, 14, 15] False (45, 46, 47, 255)
+save 17 colors 8 [0, 3, 15, 254, 255] True (0, 0, 0, 255)
+save 256 colors 8 [0, 3, 15, 254, 255] True (253, 254, 255, 255)
