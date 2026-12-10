@@ -482,7 +482,7 @@ test("--pkgset FILE, SAGEBRUSH_PKGSET and the notebook's pin each give its cells
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
-test("--pkgset beats the notebook's pin, and the pin beats SAGEBRUSH_PKGSET; a set that can't be had stops the run first", () => {
+test("--pkgset beats the notebook's pin, and the pin beats SAGEBRUSH_PKGSET; a named set that can't be had stops the run first, a pin is said and off", () => {
   const d = folder();
   try {
     const s = setOnDisk(d);
@@ -490,16 +490,23 @@ test("--pkgset beats the notebook's pin, and the pin beats SAGEBRUSH_PKGSET; a s
     const gone = "e".repeat(64), missing = join(d, "set", "pkgset", "f".repeat(64) + ".json");
     writeFileSync(join(d, "gone.ipynb"), nb([{ id: "w", src: "open('ran.txt', 'w').write('x')" }], { metadata: { sagebrush: { pkgset: gone } } }));
     writeFileSync(join(d, "p.ipynb"), nb(GREET, { metadata: { sagebrush: { pkgset: s.S } } }));
+    writeFileSync(join(d, "n.ipynb"), nb([{ id: "w", src: "open('ran.txt', 'w').write('x')" }]));
     const flag = runSet(d, ["gone.ipynb", "--pkgset", s.file]);
     assert.equal(flag.status, 0, flag.stdout + flag.stderr);
     rmSync(join(d, "ran.txt"));
     const pin = runSet(d, ["p.ipynb", "--json"], { SAGEBRUSH_PKGSET: missing });
     assert.equal(pin.status, 0, pin.stdout + pin.stderr);
-    for (const [what, r] of [["a pin", runSet(d, ["gone.ipynb"])], ["--pkgset", runSet(d, ["gone.ipynb", "--pkgset", missing])]] as const) {
+    for (const [what, r] of [["--pkgset", runSet(d, ["gone.ipynb", "--pkgset", missing])], ["SAGEBRUSH_PKGSET", runSet(d, ["n.ipynb"], { SAGEBRUSH_PKGSET: "e".repeat(64) })]] as const) {
       assert.equal(r.status, 2, `${what}: ${r.stdout}${r.stderr}`);
       assert.match(r.stderr, /sagebrush notebook run: package set: /, what);
       assert.equal(existsSync(join(d, "ran.txt")), false, `${what}: nothing ran`);
     }
+    // (the notebook's own pin that can't be had (offline, say): said, and its cells run without optional packages, as
+    //  on the page; a cell that needs none is ok, as without a pin (#8425 review: the Delegate runner's pinned notebook))
+    const pinGone = runSet(d, ["gone.ipynb"]);
+    assert.equal(pinGone.status, 0, pinGone.stdout + pinGone.stderr);
+    assert.match(pinGone.stderr, /gone\.ipynb: its package set \(metadata\.sagebrush\.pkgset\) can't be had: optional packages are off/);
+    assert.equal(existsSync(join(d, "ran.txt")), true, "its cell ran");
     const bare = runSet(d, ["p.ipynb", "--pkgset"]);
     assert.equal(bare.status, 2);
     assert.match(bare.stderr, /--pkgset takes a set id/);
@@ -528,4 +535,69 @@ test("readNotebook: the pin is metadata.sagebrush.pkgset's set id; anything else
   assert.deepEqual([r({ sagebrush: { pkgset: S } }).pin, r({ sagebrush: { pkgset: S } }).badPin], [S, false]);
   assert.deepEqual([r({}).pin, r({}).badPin], [null, false]);
   for (const bad of ["A".repeat(64), "a".repeat(63), 7, null, "pkgset/" + S + ".json"]) assert.deepEqual([r({ sagebrush: { pkgset: bad } }).pin, r({ sagebrush: { pkgset: bad } }).badPin], [null, true], JSON.stringify(bad));
+});
+
+test("a local set missing a chunk stops the run before any cell runs, as one by id does (#8425 review)", () => {
+  const d = folder();
+  try {
+    const s = setOnDisk(d);
+    rmSync(join(d, "set", "pkg"), { recursive: true });
+    writeFileSync(join(d, "m.ipynb"), nb([{ id: "w", src: "open('ran.txt', 'w').write('x')\nprint(42)" }, ...GREET]));
+    const r = runSet(d, ["m.ipynb", "--pkgset", s.file]);
+    assert.equal(r.status, 2, r.stdout + r.stderr);
+    assert.match(r.stderr, /sagebrush notebook run: package set: /);
+    assert.equal(existsSync(join(d, "ran.txt")), false, "nothing ran");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+test("the set is fetched once, by the run: its interpreter fetches nothing, so a cache trimmed and a server failing since can't fail its start (#8425 review)", async () => {
+  const d = folder();
+  const http = require("node:http");
+  const s = setOnDisk(d);
+  const asked = new Map<string, number>();
+  // (each file served once; asked again, the server fails, as the review's 503)
+  const server = http.createServer((q: any, a: any) => {
+    const n = (asked.get(q.url) ?? 0) + 1;
+    asked.set(q.url, n);
+    const m = /^\/(pkgset|pkg)\/([0-9a-f]{64})\.json$/.exec(q.url);
+    const f = m && join(d, "set", m[1], m[2] + ".json");
+    if (n > 1 || !f || !existsSync(f)) { a.writeHead(503); return a.end(); }
+    a.writeHead(200); a.end(readFileSync(f));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    rmSync(join(d, "cache"), { recursive: true });
+    const saved = [{ output_type: "stream", name: "stdout", text: ["kept\n"] }];
+    const doc = JSON.parse(nb(GREET, { metadata: { sagebrush: { pkgset: s.S } } }));
+    doc.cells[0].outputs = saved;
+    writeFileSync(join(d, "w.ipynb"), JSON.stringify(doc));
+    const { SAGEBRUSH_PKGSET: _p, ...base } = process.env;
+    const r = await runAsync(process.execPath, [CLI, "notebook", "run", "w.ipynb", "--json", "--write"], { cwd: d, env: { ...base, XDG_CACHE_HOME: join(d, "cache"), SAGEBRUSH_PKG_CACHE_ENTRIES: "1", SAGEBRUSH_PKG_BASE: `http://127.0.0.1:${server.address().port}` } });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(cell(json(r), "g").stdout, "from the set\n");
+    assert.ok([...asked.values()].every((n) => n === 1), `each file fetched once: ${JSON.stringify([...asked])}`);
+    assert.deepEqual(JSON.parse(readFileSync(join(d, "w.ipynb"), "utf8")).cells[0].outputs.map((o: any) => [o.text].flat().join("")), ["from the set\n"]);
+  } finally {
+    server.close();
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("Deno, the runner's flags: a pinned notebook's cells run (its set from the cache in HOME, or off when not there), never refused for the home folder (#8425 review)", { skip: skipDeno }, () => {
+  const root = folder(), work = join(root, "work"), runTmp = join(root, "run-1");
+  mkdirSync(work); mkdirSync(runTmp, { mode: 0o700 });
+  try {
+    const s = setOnDisk(root);
+    writeFileSync(join(work, "plain.ipynb"), nb([{ id: "a", src: "print(42)" }], { metadata: { sagebrush: { pkgset: "e".repeat(64) } } }));
+    const plain = underDeno(work, runTmp, ["plain.ipynb", "--json"]);
+    assert.equal(plain.status, 0, plain.stderr.slice(0, 2000));
+    assert.equal(cell(json(plain), "a").stdout, "42\n");
+    // (the set staged in the default cache, HOME/.cache, inside the folder the run may read)
+    mkdirSync(join(work, ".cache", "sagebrush"), { recursive: true });
+    spawnSync("cp", ["-r", join(root, "cache", "sagebrush", "pkg"), join(work, ".cache", "sagebrush", "pkg")]);
+    writeFileSync(join(work, "p.ipynb"), nb(GREET, { metadata: { sagebrush: { pkgset: s.S } } }));
+    const r = underDeno(work, runTmp, ["p.ipynb", "--json"]);
+    assert.equal(r.status, 0, r.stderr.slice(0, 2000));
+    assert.equal(cell(json(r), "g").stdout, "from the set\n");
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -44,9 +44,9 @@ export interface Interpreter {
  * directory of its own, warmed up. `label` names a cell in what it says when one is stopped. `dir`: its working
  * directory instead (`notebook run`: the notebook's folder, also on sys.path, so the files beside it are there and
  * import), which is the caller's and is never removed. `confine`: the only folders its program may use
- * (src/runtime/modules.ts setConfine). `pkgset`: its optional package set (src/pkgcache.ts prepareSet's ID|FILE), which
- * the caller has fetched and checked already. */
-export async function startInterpreter(o: { mode: Mode; label?: (cell: string) => string; dir?: string; confine?: string[]; pkgset?: string }): Promise<Interpreter> {
+ * (src/runtime/modules.ts setConfine). `pkgset`: its optional package set, read whole and checked by the caller
+ * (src/notebook-run.ts prepareWhole): the worker installs it from these bytes, fetching nothing. */
+export async function startInterpreter(o: { mode: Mode; label?: (cell: string) => string; dir?: string; confine?: string[]; pkgset?: { S: string; index: Uint8Array; chunks: Record<string, Uint8Array> } }): Promise<Interpreter> {
   const own = o.dir === undefined;
   const dir = o.dir ?? mkdtempSync(join(tmpdir(), "sagebrush-run-"));
   const label = o.label ?? ((c: string) => c);

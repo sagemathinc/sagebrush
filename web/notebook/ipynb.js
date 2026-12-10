@@ -28,8 +28,12 @@ export function toIpynb(doc) {
 export function ipynbObject(doc, toLines = (t) => lines(joinText(t))) {
   const md = doc.metadata ?? {};
   const same = md.kernelspec && modeOf(md) === doc.mode;
+  // (the notebook's package set pin, doc.pkgset (web/index.html notebookPkgset), in Sagebrush's namespace of the
+  //  notebook's metadata: where `sagebrush notebook run` reads it, so a downloaded notebook runs with the same set)
+  const sb = md.sagebrush && typeof md.sagebrush === "object" && !Array.isArray(md.sagebrush) ? md.sagebrush : {};
   const metadata = {
     ...md,
+    ...(doc.pkgset !== undefined ? { sagebrush: { ...sb, pkgset: doc.pkgset } } : {}),
     kernelspec: same ? md.kernelspec : KERNELSPEC[doc.mode] ?? KERNELSPEC.python,
     language_info: same && md.language_info ? md.language_info : { name: (KERNELSPEC[doc.mode] ?? KERNELSPEC.python).language },
   };
@@ -55,7 +59,10 @@ export function fromFile(name, text, mode = "python") {
     const v3 = Array.isArray(j.worksheets) || (typeof j.nbformat === "number" && j.nbformat < 4);
     const cells = (j.cells ?? (j.worksheets ?? []).flatMap((w) => w?.cells ?? [])).map((c) => cellOf(c, v3));
     const extra = j.metadata && Object.keys(j.metadata).length ? { metadata: j.metadata } : {};
-    return { name: base, mode: modeOf(j.metadata), cells, ...extra, ...(j.nbformat === 4 && j.nbformat_minor > 5 ? { nbformat_minor: j.nbformat_minor } : {}) };
+    // (its package set pin, metadata.sagebrush.pkgset, the page's doc.pkgset: whatever it is, the page refuses one that
+    //  isn't a set id, as `notebook run` does)
+    const pin = j.metadata?.sagebrush?.pkgset;
+    return { name: base, mode: modeOf(j.metadata), cells, ...extra, ...(pin !== undefined ? { pkgset: pin } : {}), ...(j.nbformat === 4 && j.nbformat_minor > 5 ? { nbformat_minor: j.nbformat_minor } : {}) };
   }
   // a marimo notebook (web/notebook/marimo.js)
   if (/\.py$/i.test(name) && isMarimo(text)) return fromMarimo(name, text, cellId);
