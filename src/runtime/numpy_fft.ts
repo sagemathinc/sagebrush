@@ -270,8 +270,32 @@ function dispatchFFT(fn: any): any {
   return wrapped;
 }
 
+// Whether out shares a's memory other than as the very same view (NumPy's ufunc then computes into a copy, and
+// reports its errors before out is written): one buffer, and their element ranges meet (a view of the buffer as
+// another dtype taken to meet).
+function overlaps(a: any, o: any): boolean {
+  if (!(a instanceof NDArray) || !(o instanceof NDArray) || a.data !== o.data) return false;
+  if (a.dt !== o.dt) return true;
+  const same = a.offset === o.offset && a.shape.length === o.shape.length
+    && a.shape.every((k, i) => k === o.shape[i] && (k === 1 || a.strides[i] === o.strides[i]));
+  if (same) return false;
+  const range = (x: NDArray) => {
+    let lo = x.offset, hi = x.offset;
+    for (let i = 0; i < x.shape.length; i++) {
+      if (x.shape[i] === 0) return null;
+      const s = x.strides[i] * (x.shape[i] - 1);
+      if (s < 0) lo += s;
+      else hi += s;
+    }
+    return [lo, hi];
+  };
+  const ra = range(a), ro = range(o);
+  return ra !== null && ro !== null && ra[0] <= ro[1] && ro[0] <= ra[1];
+}
+
 newBuiltinModule("_npfft", (m) => {
   m.dispatch = Obj.builtin(dispatchFFT, "dispatch");
+  m.overlaps = Obj.builtin((a: any, o: any) => overlaps(a, o), "overlaps");
   // fft and ifft: the rows of a contiguous complex128 buffer (rows x n), transformed in place, times fct
   m.rows = Obj.builtin((data: any, rows: any, n: any, inverse: any, fct: any = 1, single: any = false, under: any = false) => {
     const R = Number(rows), N = Number(n), s = num(fct), sg = !!single, fwd = !inverse;

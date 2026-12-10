@@ -3,6 +3,7 @@ kernels/pocketfft, run row by row by src/runtime/numpy_fft.ts) with numpy's API:
 factor differs in its last bit (pocketfft takes them from the C library's cos and sin)."""
 
 import numpy as _np
+import array as _pyarray
 import operator as _operator
 import warnings as _warnings
 from numpy.exceptions import DTypePromotionError as _DTypePromotionError
@@ -27,12 +28,18 @@ def _swap_direction(norm):
         raise _bad_norm(norm, True) from None
 
 
+# (a buffer's struct format, native, as NumPy reads it: the dtype of its items)
+_BUFFER_FORMATS = {"c": "S1", "b": _np.int8, "B": _np.uint8, "h": _np.int16, "H": _np.uint16, "i": _np.int32,
+                   "I": _np.uint32, "l": _np.int64, "L": _np.uint64, "q": _np.int64, "Q": _np.uint64, "n": _np.int64,
+                   "N": _np.uint64, "f": _np.float32, "d": _np.float64, "?": _np.bool_}
+
+
 def _asarray(a):
     # (a buffer: its items as NumPy reads them through the buffer protocol, which this runtime's asarray doesn't)
-    if isinstance(a, (memoryview, bytearray)):
+    if isinstance(a, (memoryview, bytearray, _pyarray.array)):
         m = memoryview(a)
-        fmt = {"c": "S1"}.get(m.format, m.format)
-        return _np.frombuffer(m.tobytes(), fmt).reshape(m.shape)
+        fmt = m.format[1:] if m.format[:1] == "@" else m.format
+        return _np.frombuffer(m.tobytes(), _BUFFER_FORMATS.get(fmt, fmt)).reshape(m.shape)
     return _np.asarray(a)
 
 
@@ -86,11 +93,12 @@ def _resize(a, n, axis):
 
 
 def _out_arg(out):
-    # (a ufunc's out=: an array, or a tuple of one)
+    # (a ufunc's out=: an array, or a tuple of one; a tuple of None, an output to allocate, is returned as it is)
     if isinstance(out, tuple):
         if len(out) != 1:
             raise ValueError("The 'out' tuple must have exactly one entry per ufunc output")
-        out = out[0]
+        if out[0] is not None:
+            out = out[0]
     return out
 
 
@@ -147,14 +155,25 @@ def _out(r, out, dtype, like):
     return _array_core._own(result)
 
 
-def _cast_overflow(r, dtype):
-    # Whether casting the float64 or complex128 result r to a single-precision dtype makes a finite part infinite.
+def _cast_flags(r, dtype):
+    # The IEEE flags of casting the float64 or complex128 result r to a single-precision dtype: overflow where a finite
+    # part becomes infinite; underflow (looked for only when np.errstate reports it) where a part is tiny, below the
+    # smallest normal float32 once rounded to float32's precision (x86's tininess, after rounding), and inexact.
+    flags = 0
     if dtype not in (_F32, _C64):
-        return False
+        return flags
+    under = _np.geterr()["under"] != "ignore"
     for part in ((r.real, r.imag) if r.dtype.kind == "c" else (r,)):
-        if bool(_np.any(_np.isfinite(part) & ~_np.isfinite(part.astype(_np.float32)))):
-            return True
-    return False
+        p32 = part.astype(_np.float32)
+        if bool(_np.any(_np.isfinite(part) & ~_np.isfinite(p32))):
+            flags |= 1
+        if under:
+            a = _np.abs(part)
+            near = (a != 0) & (a <= 2.0 ** -126) & (p32 != part)
+            # (scaled by 2^200, exact, the part's float32 rounding at an unbounded exponent)
+            if bool(_np.any(near & ((a * 2.0 ** 200).astype(_np.float32) < 2.0 ** 74))):
+                flags |= 2
+    return flags
 
 
 def _check_text(a):
@@ -182,10 +201,6 @@ def _report_flags(name, flags):
     for bit, kind in ((1, "over"), (2, "under"), (4, "invalid")):
         if flags & bit:
             _report_error(name, kind)
-
-
-def _report_overflow(name):
-    _report_error(name, "over")
 
 
 def _report_error(name, kind):
@@ -239,7 +254,6 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     # (src: the input before hfft's conjugate, whose bits tell a signaling NaN)
     src = a if src is None else src
     like = a if like is None else like
-    out = _out_arg(out)
     if n is None:
         n = a.shape[axis]
         if real and inverse:
@@ -252,6 +266,11 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     if not inverse:
         _check_norm(norm, inverse)
     axis = _np._normalize_axis_index(axis, a.ndim)
+    # (out= read after the axis, as NumPy's ufunc reads it: a tuple's arity refused only then)
+    out = _out_arg(out)
+    allocate = isinstance(out, tuple)
+    if allocate:
+        out = None
     # NumPy's length along the axis: the output's, through out= when it is given
     m = n // 2 + 1 if real and not inverse else n
     _check_out(out, a, axis, m)
@@ -290,6 +309,13 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     if out is not None:
         _np._out_writeable(out)
     _check_input(a, name, real and not inverse)
+    if allocate:
+        # (out=(None,): the ufunc allocates an output whose core length it cannot tell)
+        raise ValueError("%s: Output operand 0 has core dimension 0 unspecified, with gufunc signature %s"
+                         % (name, "(m),()->(n)" if inverse else "(n),()->(m)"))
+    # (an out sharing the input's memory, but as another view: NumPy's ufunc computes into a copy, and reports its
+    # errors before out is written)
+    overlap = out is not None and _npfft.overlaps(a, out)
     if out is not None:
         dtype = out.dtype
         if out.dtype.kind not in "OUS":
@@ -343,15 +369,15 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
         r = r.astype(loop)
     if not last:
         r = _np.moveaxis(r, -1, axis)
-    if flags and dtype != loop:
-        # (NumPy computes into a buffer when the result is cast, and reports before anything is written)
+    if flags and (dtype != loop or overlap):
+        # (NumPy computes into a buffer when the result is cast or out overlaps the input, and reports before
+        # anything is written)
         _report_flags(name, flags)
         flags = 0
-    cast = not single and _cast_overflow(r, dtype)
+    cast = 0 if single else _cast_flags(r, dtype)
     result = _out(r, out, dtype, like)
     _report_flags(name, flags)
-    if cast:
-        _report_overflow("cast")
+    _report_flags("cast", cast)
     if conjugate:
         # (ihfft: NumPy conjugates the result in place, which a string array refuses)
         if dtype.kind in "US":
@@ -400,6 +426,32 @@ def ihfft(a, n=None, axis=-1, norm=None, out=None):
     return _transform(a, n, axis, _swap_direction(norm), out, real=True, conjugate=True)
 
 
+def _take_shape(shape, axes):
+    # NumPy's take(a.shape, axes), axes read as an intp array: a sequence's items (a list subclass's too, iterated as
+    # a list) each converted by int(), as NumPy's integer setitem converts them (a bool is 0 or 1, a float truncated,
+    # None refused); anything else not a sequence (a set, a dict, an iterator) converted whole by int()
+    if isinstance(axes, _np.ndarray):
+        # (a bool array cast to intp, same_kind: no mask; a float or complex one refused by that rule)
+        if axes.dtype.kind in "fc":
+            raise TypeError("Cannot cast %s from dtype('%s') to dtype('int64') according to the rule 'same_kind'"
+                            % ("array data" if axes.ndim else "scalar", axes.dtype.name))
+        return _np.take(shape, axes.astype(_np.intp) if axes.dtype.kind == "b" else axes)
+    t = type(axes)
+    if isinstance(axes, (str, bytes, dict)) or not (hasattr(t, "__getitem__") and hasattr(t, "__len__")):
+        return _np.take(shape, _np.array(_c_long(axes), _np.intp))
+    items = list(axes)
+    if any(isinstance(v, (_np.ndarray, list, tuple)) for v in items):
+        return _np.take(shape, _np.array(items, _np.intp))
+    return _np.take(shape, _np.array([_c_long(v) for v in items], _np.intp))
+
+
+def _c_long(v):
+    v = int(v)
+    if not -2 ** 63 <= v < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C long")
+    return v
+
+
 def _axes(a, s, axes, inverse_real=False):
     # NumPy's _cook_nd_args
     if s is None:
@@ -408,12 +460,8 @@ def _axes(a, s, axes, inverse_real=False):
             s = list(a.shape)
         elif isinstance(axes, (tuple, list)) and not axes:
             s = []
-        elif hasattr(type(axes), "__next__"):
-            # (NumPy's take, converting an iterator as an index)
-            raise TypeError("int() argument must be a string, a bytes-like object or a real number, not '%s'"
-                            % type(axes).__name__)
         else:
-            s = _np.take(a.shape, axes)
+            s = _take_shape(a.shape, axes)
     else:
         shapeless = False
     s = list(s)
@@ -493,11 +541,12 @@ def irfft2(a, s=None, axes=(-2, -1), norm=None, out=None):
     return irfftn(a, s, axes, norm, out)
 
 
+# (NumPy's integer_types; a NumPy bool is none of them)
 _integer_types = (int, _np.integer)
 
 
 def fftfreq(n, d=1.0, device=None):
-    if not isinstance(n, _integer_types):
+    if not isinstance(n, _integer_types) or isinstance(n, _np.bool_):
         raise ValueError("n should be an integer")
     val = 1.0 / (n * d)
     results = _np.empty(n, int)
@@ -508,24 +557,24 @@ def fftfreq(n, d=1.0, device=None):
 
 
 def rfftfreq(n, d=1.0, device=None):
-    if not isinstance(n, _integer_types):
+    if not isinstance(n, _integer_types) or isinstance(n, _np.bool_):
         raise ValueError("n should be an integer")
     val = 1.0 / (n * d)
     return _np.arange(0, n // 2 + 1, dtype=int) * val
 
 
 def _shift(x, axes, direction):
-    x = _np.asarray(x)
+    x = _asarray(x)
     if axes is None:
         axes = tuple(range(x.ndim))
     elif isinstance(axes, (int, _np.integer)):
         return _np.roll(x, direction * (x.shape[axes] // 2), axes)
     # (any other axes, an array too, is iterated once for the shifts, and then passed to roll as it is, as NumPy's:
-    # a one-shot iterator reaches roll empty)
+    # an iterator, its own iter(), reaches roll empty; a list or a list subclass is iterated afresh)
     shift = [direction * (x.shape[ax] // 2) for ax in axes]
     if x.ndim == 0:
         raise ValueError("not enough values to unpack (expected 2, got 0)")
-    axes = () if hasattr(type(axes), "__next__") else tuple(axes)
+    axes = () if iter(axes) is axes else tuple(axes)
     return _np.roll(x, shift, axes)
 
 

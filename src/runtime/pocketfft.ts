@@ -36,7 +36,6 @@ function sumFlags(a: number, b: number, r: number): void {
     if (a === a && b === b) FL |= FLAG_INVALID;
   } else if ((r === Infinity || r === -Infinity) && Number.isFinite(a) && Number.isFinite(b)) FL |= FLAG_OVER;
 }
-// (a and b are finite and nonzero, r = a * b rounded, nonzero and below the smallest normal: whether it is inexact)
 // (x times 2^e in steps that stay in range: exact where the result is normal, or where it grows)
 const scale = (x: number, e: number) => {
   for (; e > 600; e -= 600) x *= 2 ** 600;
@@ -46,7 +45,11 @@ const scale = (x: number, e: number) => {
 function exponent(x: number): number {
   return Math.floor(Math.log2(Math.abs(x)));
 }
-function inexactProduct(a: number, b: number, r: number): boolean {
+// (a and b are finite and nonzero, r = a * b rounded, nonzero and at most the smallest normal: whether the product
+// underflows, as x86 tells it: tiny, below the smallest normal once rounded to the double's precision at an unbounded
+// exponent (tininess after rounding, so a product just below it that rounds up to it at that precision is not tiny),
+// and inexact)
+function underflowProduct(a: number, b: number, r: number): boolean {
   // scaled to [1, 2) (powers of two: exact), the product's high and low parts by Dekker's splitting
   let ea = exponent(a), eb = exponent(b);
   let as = scale(a, -ea), bs = scale(b, -eb);
@@ -62,7 +65,14 @@ function inexactProduct(a: number, b: number, r: number): boolean {
   };
   const [ah, al] = split(as), [bh, bl] = split(bs);
   const lo = al * bl - (((hi - ah * bh) - al * bh) - ah * bl);
+  // (hi: the product rounded at an unbounded exponent, scaled as the smallest normal is here, exactly)
+  if (Math.abs(hi) >= scale(TINY, -(ea + eb))) return false;
   return lo !== 0 || scale(r, -(ea + eb)) !== hi;
+}
+// (single precision: p, the double product of two floats, is exact; its float rounding at an unbounded exponent, scaled
+// by 2^200 into float's normal range, exactly)
+function underflowSingle(p: number, r: number): boolean {
+  return r !== p && Math.abs(Math.fround(p * 2 ** 200)) < 2 ** 74;
 }
 function productFlags(a: number, b: number, p: number, r: number): void {
   if (r !== r) {
@@ -71,9 +81,9 @@ function productFlags(a: number, b: number, p: number, r: number): void {
   }
   if (!Number.isFinite(a) || !Number.isFinite(b)) return;
   if (r === Infinity || r === -Infinity) FL |= FLAG_OVER;
-  else if (a !== 0 && b !== 0 && Math.abs(r) < TINY) {
-    // (single precision: p, the double product of two floats, is exact)
-    if (r === 0 || (SG ? r !== p : inexactProduct(a, b, r))) FL |= FLAG_UNDER;
+  else if (a !== 0 && b !== 0 && Math.abs(r) <= TINY) {
+    // (the smallest normal itself too: a tiny product can round up to it)
+    if (r === 0 || (SG ? underflowSingle(p, r) : underflowProduct(a, b, r))) FL |= FLAG_UNDER;
   }
 }
 // (kept small, so that the passes' many calls are inlined: the plain double operation unless SLOW)

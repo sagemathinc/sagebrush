@@ -226,3 +226,157 @@ for fn in ["fft", "ifft", "rfft", "irfft", "hfft", "ihfft", "fft2", "ifft2", "rf
                 except Exception as e:
                     r = type(e).__name__
                 print("owns", fn, name, norm, n, r)
+
+# Review round (Codex 1): axes as take() reads them, reusable axes, out= after the axis, signed buffers, underflow at
+# the smallest normal and in the result's cast, overlapping out=, a NumPy bool as a length
+for ax in [(True,), (False,), (0.0,), (np.bool_(True),), (np.int64(0),), (True, False), [True], (None,), ("0",), {0},
+           {0: 0}, np.array([0.0]), np.array([True]), np.array([1]), [2 ** 70], [5], [-1], [[0]], (1.5,),
+           [np.float64(0)], [1j], (None, 1), [0, 0.0]]:
+    for fn in ["fftn", "fft2", "rfftn", "irfftn"]:
+        # (irfftn reads a.shape[axes[-1]]: a tuple indexed by a NumPy bool or float, in the runtime's own words)
+        if fn == "irfftn" and repr(ax) in ("(np.True_,)", "array([ True])", "[np.float64(0.0)]"):
+            continue
+        show("%s axes %r" % (fn, ax), lambda: getattr(f, fn)([[1, 2], [3, 4]], axes=ax))
+for ax in [(True,), (False,), (0.0,), (np.int64(0),), (True, False), [True], (None,), ("0",)]:
+    show("fftshift axes %r" % (ax,), lambda: f.fftshift([[1, 2], [3, 4]], axes=ax))
+
+
+class Axes(list):
+    def __next__(self):
+        raise StopIteration
+
+
+class AxesIter:
+    def __iter__(self):
+        return iter([0])
+
+
+class AxesSeq:
+    def __len__(self):
+        return 1
+
+    def __getitem__(self, i):
+        if i:
+            raise IndexError
+        return 0
+
+
+for name, mk in [("list subclass", lambda: Axes([0])), ("iterable", AxesIter), ("sequence", AxesSeq),
+                 ("range", lambda: range(1)), ("generator", lambda: (i for i in [0]))]:
+    for fn in ["fftshift", "ifftshift", "fftn", "rfftn", "irfftn"]:
+        show("%s axes %s" % (fn, name), lambda: getattr(f, fn)([1, 2, 3], axes=mk()))
+show("fftn s list subclass", lambda: f.fftn([1, 2, 3], s=Axes([4])))
+for fn in ["fft", "ifft", "rfft", "irfft", "hfft", "ihfft"]:
+    for out in [(None, None), (), [None], 5]:
+        show("%s axis 2 out %r" % (fn, out), lambda: getattr(f, fn)([1.], axis=2, out=out))
+    show("%s out (None,)" % fn, lambda: getattr(f, fn)([1., 2.], out=(None,)))
+show("fft axis 0 out 2-tuple", lambda: f.fft([1], axis=0, out=(None, None)))
+show("fft n 0 out 2-tuple", lambda: f.fft([1], n=0, out=(None, None)))
+show("fft bad norm out 2-tuple", lambda: f.fft([1], norm="x", out=(None, None)))
+show("fft object out (None,)", lambda: f.fft(np.array([object()]), out=(None,)))
+show("rfft complex out (None,)", lambda: f.rfft([1j, 2], out=(None,)))
+show("fft empty out (None,)", lambda: f.fft(np.zeros((0, 2)), out=(None,)))
+show("fftn out (None,)", lambda: f.fftn([[1., 2.]], out=(None,)))
+show("fft out (array,)", lambda: f.fft([1., 2.], out=(np.zeros(2, complex),)))
+from array import array as _pyarray
+for code, raw in [("b", b"\xff\x02"), ("h", b"\xff\xff\x02\x00"), ("i", b"\xff\xff\xff\xff\x02\x00\x00\x00"),
+                  ("q", b"\xff" * 8 + b"\x02" + b"\0" * 7), ("H", b"\xff\xff\x02\x00"), ("B", b"\xff\x02"),
+                  ("f", np.array([1, 2], np.float32).tobytes()), ("d", np.array([1, 2.]).tobytes()), ("?", b"\x01\x00")]:
+    for fn in ["fft", "rfft", "fftshift"]:
+        show("memoryview %s %s" % (code, fn), lambda: getattr(f, fn)(memoryview(raw).cast(code)))
+show("fftshift bytearray", lambda: f.fftshift(bytearray([1, 2])))
+show("fft array d", lambda: f.fft(_pyarray("d", [1., 2.])))
+show("fft array b", lambda: f.fft(_pyarray("b", [-1, 2])))
+show("fftshift array i", lambda: f.fftshift(_pyarray("i", [1, 2, 3])))
+
+
+def under(mode, fn):
+    def g():
+        with np.errstate(under=mode):
+            return fn()
+    return g
+
+
+for v in ["0x1.fffffffffffffp-1022", "0x1.ffffffffffffep-1022", "0x1.0p-1022", "0x1.0000000000001p-1022", "0x1.0p-1021",
+          "0x1.fffffffffffffp-1021"]:
+    x = float.fromhex(v)
+    for norm in ["forward", "ortho", None]:
+        show("underflow rfft %s %s" % (v, norm), under("raise", lambda: f.rfft([x, 0.], norm=norm)))
+        show("underflow fft %s %s" % (v, norm), under("raise", lambda: f.fft([x, 0.], norm=norm)))
+        show("underflow warn rfft %s %s" % (v, norm), under("warn", lambda: f.rfft([x, 0.], norm=norm)))
+    show("underflow ifft %s" % v, under("raise", lambda: f.ifft([x, 0.])))
+    show("underflow irfft %s" % v, under("raise", lambda: f.irfft([x, 0.])))
+    show("underflow fft 3 %s" % v, under("raise", lambda: f.fft([x, 0., 0.], norm="forward")))
+    show("underflow fft 4 %s" % v, under("raise", lambda: f.fft([2 * x, 0., 0., 0.], norm="forward")))
+x32u = np.array([np.nextafter(np.float32(2.0 ** -125), np.float32(0)), 0], np.float32)
+for norm in ["forward", "ortho", None]:
+    show("underflow rfft float32 %s" % norm, under("raise", lambda: f.rfft(x32u, norm=norm)))
+    show("underflow fft complex64 %s" % norm, under("raise", lambda: f.fft(x32u.astype(np.complex64), norm=norm)))
+show("underflow irfft complex64", under("raise", lambda: f.irfft(x32u.astype(np.complex64))))
+
+
+def into(out, inp, mode="raise", **kw):
+    def g():
+        try:
+            with np.errstate(under=mode, over=mode):
+                f.fft(inp, out=out, **kw)
+        except Exception as e:
+            return ("raised", type(e).__name__, str(e), bits(out))
+        return out
+    return g
+
+
+show("cast underflow out complex64", into(np.empty(1, np.complex64), [1e-46]))
+show("cast underflow out complex64 two", into(np.empty(2, np.complex64), [1e-46, 0.]))
+show("cast normal out complex64", into(np.empty(1, np.complex64), [1e-30]))
+show("cast subnormal out complex64", into(np.empty(1, np.complex64), [1e-40]))
+show("cast underflow warn out complex64", into(np.empty(1, np.complex64), [1e-46], "warn"))
+show("cast overflow out complex64", into(np.empty(1, np.complex64), [1e300]))
+show("cast float32 exact subnormal", under("raise", lambda: f.fft(np.array([1e-40], np.float32))))
+show("cast float32 forward", under("raise", lambda: f.fft(np.array([1e-30, 0], np.float32), norm="forward")))
+show("cast float32 n3", under("raise", lambda: f.fft(np.array([0, 1e-40, 0], np.float32))))
+show("cast float32 n3 rfft", under("raise", lambda: f.rfft(np.array([0, 1e-40, 0], np.float32))))
+show("cast complex64 n3 fft", under("raise", lambda: f.fft(np.array([0, 1e-38, 0], np.complex64))))
+show("cast complex64 n3 ifft", under("raise", lambda: f.ifft(np.array([0, 1e-38, 0], np.complex64))))
+show("cast complex64 irfft", under("raise", lambda: f.irfft(np.array([0, 1e-38, 0], np.complex64))))
+show("cast complex64 hfft", under("raise", lambda: f.hfft(np.array([0, 1e-38, 0], np.complex64))))
+
+
+def irfft32():
+    o = np.empty(2, np.float32)
+    try:
+        with np.errstate(under="raise"):
+            f.irfft([1e-46, 0], out=o)
+    except Exception as e:
+        return ("raised", type(e).__name__, str(e), bits(o))
+    return o
+
+
+show("cast underflow irfft out float32", irfft32)
+
+
+def overlapping(vals, err, call):
+    def g():
+        a = np.array(vals, dtype=complex)
+        try:
+            with np.errstate(**{err: "raise"}):
+                call(a)
+        except Exception as e:
+            return ("raised", type(e).__name__, str(e), bits(a))
+        return ("ok", bits(a))
+    return g
+
+
+show("overlap reversed invalid", overlapping([np.inf, -np.inf], "invalid", lambda a: f.fft(a, out=a[::-1])))
+show("overlap reversed invalid 3", overlapping([np.inf, -np.inf, 1], "invalid", lambda a: f.fft(a, out=a[::-1])))
+show("overlap same array", overlapping([np.inf, -np.inf], "invalid", lambda a: f.fft(a, out=a)))
+show("overlap reversed overflow", overlapping([1e308, 1e308], "over", lambda a: f.fft(a, out=a[::-1])))
+show("overlap reversed ifft", overlapping([np.inf, -np.inf], "invalid", lambda a: f.ifft(a, out=a[::-1])))
+q = [np.inf, -np.inf, 1, 2]
+show("overlap shifted", overlapping(q, "invalid", lambda a: f.fft(a[:2], out=a[1:3])))
+show("overlap disjoint", overlapping(q, "invalid", lambda a: f.fft(a[:2], out=a[2:])))
+show("overlap same view", overlapping(q, "invalid", lambda a: f.fft(a[:2], out=a[:2])))
+show("overlap ihfft another buffer", overlapping([np.inf, -np.inf], "invalid", lambda a: f.ihfft(a.real.copy(), out=a[::-1])))
+for n in [np.bool_(True), np.bool_(False), True, False, np.int8(3), 3.0, np.float64(3)]:
+    show("rfftfreq %r" % (n,), lambda: f.rfftfreq(n))
+    show("fftfreq %r" % (n,), lambda: f.fftfreq(n))
