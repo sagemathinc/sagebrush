@@ -169,6 +169,34 @@ for u, x in [(np.floor_divide, np.ones((2, 2), complex)), (np.remainder, np.ones
         print(u.__name__, x.dtype, "axis None: no error")
     except Exception as e:
         print(u.__name__, x.dtype, "axis None:", type(e).__name__)  # (the type only: the messages differ, KNOWN)
+# (a unary ufunc's reduce refused before anything else; initial=None's missing identity only after the loop and the
+# axes, NumPy's order: Codex review of #8403)
+for u, x in [(np.negative, B23), (np.positive, B23), (np.negative, np.ones((2, 2))), (np.ceil, np.ones((2, 2), complex)),
+             (np.sqrt, np.ones(3)), (np.logical_not, B23), (np.invert, np.ones((2, 2), np.int8))]:
+    show("%s.reduce %s axis None" % (u.__name__, x.dtype), lambda: u.reduce(x, axis=None))
+    show("%s.reduce %s axis 0" % (u.__name__, x.dtype), lambda: u.reduce(x, axis=0))
+show("sin.reduce into out", lambda: np.sin.reduce(np.ones((2, 2)), axis=None, out=A(0.)))
+E02 = np.empty((0, 2), bool)
+show("bool subtract empty axis None initial None", lambda: np.subtract.reduce(E02, axis=None, initial=None))
+show("bool subtract empty axis 0 initial None", lambda: np.subtract.reduce(E02, axis=0, initial=None))
+show("bool subtract axis None initial None where", lambda: np.subtract.reduce(np.ones((2, 2), bool), axis=None, initial=None, where=False))
+show("bool subtract axis 0 initial None where", lambda: np.subtract.reduce(np.ones((2, 2), bool), axis=0, initial=None, where=False))
+show("bool subtract list initial None where", lambda: np.subtract.reduce([[True]], axis=None, initial=None, where=False))
+show("bool subtract empty initial None dtype int", lambda: np.subtract.reduce(E02, axis=None, initial=None, dtype=int))
+show("bool subtract empty axis 0 initial None dtype bool", lambda: np.subtract.reduce(E02, axis=0, initial=None, dtype=bool))
+show("bool subtract empty initial None into bool out", lambda: np.subtract.reduce(E02, axis=None, initial=None, out=A(False)))
+show("int equal empty initial None", lambda: np.equal.reduce(np.empty((0, 2), int), axis=0, initial=None))
+show("bool less empty initial None", lambda: np.less.reduce(E02, axis=0, initial=None))
+show("float bitwise_and empty initial None", lambda: np.bitwise_and.reduce(np.empty((0, 2)), axis=0, initial=None))
+show("bool left_shift empty initial None dtype bool", lambda: np.left_shift.reduce(E02, axis=0, initial=None, dtype=bool))
+show("float maximum empty initial None", lambda: np.maximum.reduce(np.empty((0, 2)), axis=0, initial=None))
+show("float subtract empty axis None initial None", lambda: np.subtract.reduce(np.empty((0, 2)), axis=None, initial=None))
+for u in [np.floor_divide, np.arctan2]:
+    try:
+        u.reduce(np.empty((0, 2), complex), axis=0, initial=None)
+        print(u.__name__, "complex empty initial None: no error")
+    except Exception as e:
+        print(u.__name__, "complex empty initial None:", type(e).__name__)  # (the type only: the messages differ, KNOWN)
 show("fmax 0-d", lambda: np.fmax.reduce(A(5.0)))
 show("fmax ints", lambda: np.fmax.reduce(A([3, 5, 1])))
 show("fmax ints initial", lambda: np.fmax.reduce(A([3, 5, 1]), initial=7))

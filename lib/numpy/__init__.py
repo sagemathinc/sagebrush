@@ -1423,6 +1423,8 @@ class ufunc:
         return res
 
     def reduce(self, a, axis=0, dtype=None, out=None, keepdims=False, initial=_NoValue, where=True):
+        if self.nin != 2:
+            raise ValueError("reduce only supported for binary functions")  # (before any argument, as NumPy's)
         axis = _axis_ints(axis)
         dtype_given = dtype is not None
         # (an explicit initial=None leaves the reduction without an identity, refused as NumPy refuses it; omitted, the
@@ -1430,6 +1432,7 @@ class ufunc:
         where = _where_once(where)
         first = initial is None
         if first and out is None:
+            self._reduce_loop_first(asarray(a), axis, dtype)
             _no_identity(asarray(a), axis, where, self.__name__)
         if out is not None:
             out = _one_out(out)
@@ -1834,6 +1837,21 @@ class ufunc:
             acc = a[i].astype(rdt) if acc is None else self(acc, a[i])
             res.append(acc)
         return moveaxis(array(res, dtype=rdt), 0, axis)
+
+    def _reduce_loop_first(self, a, axis, dtype):
+        """NumPy's order before a reduction's own checks (its identity's): the loop resolved, its TypeError where the
+        ufunc has none (a bool subtract's, a comparison's of non-bools), then the axes a reduction that isn't
+        reorderable may take (#3726); a loop NumPy has and the runtime lacks (float16) passes"""
+        dt = a.dtype if dtype is None else self._loop(dtype)
+        if self._op in _BOOL_OUT and self._op not in ("logical_and", "logical_or", "logical_xor") and dt.kind != "b":
+            raise TypeError("No loop matching the specified signature and casting was found for ufunc %s" % self.__name__)
+        if self._op not in ("logical_and", "logical_or", "logical_xor"):
+            try:
+                self._acc_loop(dt, dt)
+            except NotImplementedError:
+                pass
+        if self._op not in _REORDERABLE and len(_reduce_axes(a, axis)) > 1:
+            raise ValueError("reduction operation '%s' is not reorderable, so at most one axis may be specified" % self.__name__)
 
     def _acc_loop(self, dt1, dt2):
         """accumulate's loop dtype for operands of dt1 and dt2, as NumPy resolves it, no value computed: the ufunc's on
