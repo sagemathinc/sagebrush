@@ -70,20 +70,32 @@ fn poly(len: usize, bits: u32, den: u64, seed: u64) -> String {
     out.join(",")
 }
 
-/// (reserved bytes for the composition, observed peak bytes)
-fn measure(a: &str, b: &str) -> (u64, u64) {
+/// (reserved bytes for the composition, observed peak bytes). Every
+/// reservation is requested before the heap outgrows the earlier ones, and
+/// a request past `cap` bytes in all is refused, as the ledger would.
+fn measure_capped(a: &str, b: &str, cap: u64) -> (Result<String, String>, u64, u64) {
     let (fa, fb) = (scan(a).unwrap(), scan(b).unwrap());
-    let mut reserved = Vec::new();
+    let mut reserved = 0u64;
     let base = LIVE.load(Relaxed);
     PEAK.store(base, Relaxed);
     let reply = compose_reply(&fa, &fb, (a.len() + b.len()) as u64, |bytes| {
-        reserved.push(bytes);
+        let peak = (PEAK.load(Relaxed) - base) as u64;
+        assert!(peak <= reserved, "the heap reached {peak} bytes before reserving past {reserved}");
+        if reserved + bytes > cap {
+            return Err("ledger cap".to_string());
+        }
+        reserved += bytes;
         Ok::<(), String>(())
     });
     let peak = (PEAK.load(Relaxed) - base) as u64;
+    (reply, reserved, peak)
+}
+
+fn measure(a: &str, b: &str) -> (u64, u64) {
+    let (reply, reserved, peak) = measure_capped(a, b, u64::MAX);
     assert!(reply.is_ok(), "{:?}", reply.err());
     drop(reply);
-    (reserved.iter().sum(), peak)
+    (reserved, peak)
 }
 
 #[test]
@@ -133,4 +145,10 @@ fn composition_reserves_its_peak_within_a_small_factor() {
         assert!(reserved >= peak, "{name}: reserved {reserved} < peak {peak}");
         assert!(reserved <= 5 * peak, "{name}: reserved {reserved} > 5 x peak {peak}");
     }
+    // A long inner polynomial under a small cap is refused before it is
+    // cleared: 1 + x^2 composed with 1 + x + ... + x^131071, 1 MB.
+    let long = vec!["1"; 131072].join(",");
+    let (reply, reserved, peak) = measure_capped("1,0,1", &long, 1_000_000);
+    assert_eq!(reply, Err("ledger cap".to_string()));
+    assert!(peak <= reserved, "refused at {peak} bytes with {reserved} reserved");
 }
