@@ -103,6 +103,8 @@ async function selfTest() {
     const key = req.url.split("?")[0].split("/").pop();
     if (mode === "500") return res.writeHead(500).end();
     if (mode === "slow") return; // never answers: the headers limit must fire
+    // answers, with the right bytes, only after the header limit and before the download limit of the control below
+    if (mode === "late") return void setTimeout(() => res.destroyed || res.writeHead(200, { "content-type": "application/wasm" }).end(served.get(key)), 650);
     if (mode === "stall") return res.writeHead(200, { "content-type": "application/wasm" }).write("\0asm"); // headers, then a body that never ends
     if (mode === "stream500") return res.writeHead(500).write("error page that never ends");
     if (mode === "biglen") return res.writeHead(200, { "content-length": String(1 << 30) }).write("\0asm");
@@ -166,6 +168,10 @@ async function selfTest() {
     }
     mode = "slow";
     await expect("an origin that never answers fails within the limits", () => fetchModules(opts(root("r-slow"), { limits: { ...fast, headersMs: 300, downloadMs: 1_000, deadlineMs: 5_000 } })), /no response headers within 0\.3 s/);
+    // the header limit is its own timer: an answer that comes after it, though well within the download limit, is
+    // refused (the server's 650 ms timer starts after the fetch's 300 ms one, so this holds however loaded the machine)
+    mode = "late";
+    await expect("an origin that answers only after the header limit fails on it", () => fetchModules(opts(root("r-late"), { limits: { ...fast, headersMs: 300, downloadMs: 1_000 } })), /no response headers within 0\.3 s/);
     mode = "ok";
     // stopping: the whole-run deadline, a stalled body, and responses that are rejected mid-stream
     // the server sees a rejected response close a little after the fetch aborts it (later on a loaded machine):
