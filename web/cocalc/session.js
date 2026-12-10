@@ -259,7 +259,10 @@ export async function openSession(o) {
   const RETRIED = new Set(["TOKEN_EXPIRED", "PLACEMENT_STALE"]);
   const call = (name, args) => {
     // (past the deadline nothing more is sent: a retry after it could still act, an unlink after the caller saw OFFLINE)
+    // (the clock decides, not only the timeout's callback: a refusal or a renew landing after the deadline but before
+    //  that callback has run sends nothing more either, #6209)
     let over = false;
+    const end = now() + CALL_TIMEOUT_MS, past = () => over || now() >= end;
     return bounded((async () => {
     const g = gen;
     try {
@@ -267,10 +270,10 @@ export async function openSession(o) {
       try { return await attempt(name, args); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
-        if (over) throw fault("OFFLINE", "past the call's deadline"); // (nor after the caller saw OFFLINE, #6209)
+        if (past()) throw fault("OFFLINE", "past the call's deadline"); // (nor after the caller saw OFFLINE, #6209)
         await refresh();
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
-        if (over) throw fault("OFFLINE", "past the call's deadline");
+        if (past()) throw fault("OFFLINE", "past the call's deadline");
         if (connN === n) connectNow(); // (the renew kept the host: a fresh connection all the same)
         try { return await attempt(name, args); } catch (e2) {
           if (!RETRIED.has(e2.reason)) throw e2;

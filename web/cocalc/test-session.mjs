@@ -27,6 +27,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
       for (;;) { const due = [...timers].filter(([, x]) => x.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
         if (!due) break; t = Math.max(t, due[1].at); timers.delete(due[0]); due[1].f(); await settle(); }
       t = end; },
+    jump(ms) { t += ms; }, // (the clock moves on, the due timers not yet run: a timer that fires late)
     storage: new Map(saved ? [["sb-cocalc-session", saved]] : []),
     location: { hash, pathname: "/", search: "" },
     chans: new Map(),
@@ -565,6 +566,33 @@ for (const reason of ["PLACEMENT_STALE", "TOKEN_EXPIRED"]) {
   ok(st === "OFFLINE" && renews() === 0, `read: OFFLINE at 30 s, no renew yet (${reason})`, { st, renews: renews() });
   await w.advance(5000); refuse(); await settle();
   ok(renews() === 0 && w.hosts.length === hosts, `…and ${reason} landing at 35 s sends no renew and opens no connection`, { renews: renews(), hosts: w.hosts.length - hosts });
+}
+for (const reason of ["PLACEMENT_STALE", "TOKEN_EXPIRED"]) {
+  // (the same with the timeout's callback still pending when the refusal lands at 35 s, as a late native timer
+  //  leaves it: OFFLINE, no renew, one unlink, #6209)
+  const w = world();
+  const { files } = await w.open();
+  let refuse; const refusedAt = new Promise((r) => { refuse = r; });
+  w.wire.unlink = [{ after: refusedAt, err: { code: reason } }, { ret: {} }];
+  let st = "pending"; code(files.unlink("x")).then((x) => { st = x; });
+  const renews = () => w.requests.filter((r) => r.url.endsWith("/renew")).length;
+  await settle(); w.jump(35_000); refuse(); await settle();
+  ok(st === "OFFLINE" && renews() === 0 && w.wire.unlink.length === 1, `unlink: ${reason} at 35 s with the timeout not yet run: OFFLINE, no renew, one unlink`, { st, renews: renews(), left: w.wire.unlink.length });
+  await w.advance(0);
+}
+{
+  // (a renew begun at 25 s answering at 35 s, the timeout's callback still pending: OFFLINE and no second unlink)
+  const w = world();
+  const { files } = await w.open();
+  let stale; const staleAt = new Promise((r) => { stale = r; });
+  let renewGo; w.answers["/api/sagebrush/renew"] = [{ defer: new Promise((r) => { renewGo = r; }), res: { status: 200, body: { token: "t2", exp: w.now() + 1_800_000, host: w.host } } }];
+  w.wire.unlink = [{ after: staleAt, err: { code: "PLACEMENT_STALE" } }, { ret: {} }];
+  let st = "pending"; code(files.unlink("x")).then((x) => { st = x; });
+  await w.advance(25_000); stale(); await settle();
+  ok(w.requests.filter((r) => r.url.endsWith("/renew")).length === 1, "unlink: PLACEMENT_STALE at 25 s renews");
+  w.jump(10_000); renewGo(); await settle();
+  ok(st === "OFFLINE" && w.wire.unlink.length === 1, "…and the renew answering at 35 s, the timeout not yet run: OFFLINE, no second unlink", { st, left: w.wire.unlink.length });
+  await w.advance(0);
 }
 {
   // (a renew whose body stalls after the headers: timed out at 30 s, retried 1 s later)
