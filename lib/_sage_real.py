@@ -862,6 +862,25 @@ def _dec_format(neg, digits, exp, spec):
     return _pad(s, body, m)
 
 
+def _real_format(r, special, spec):
+    """format(x, spec) of a real number of Sage printed as r (its repr):
+    Decimal(r) formatted, as Sage's RealNumber.__format__; special is
+    None, "+inf", "-inf" or "nan"."""
+    if special:
+        m = _SPEC.match(spec)
+        if m is None:
+            raise ValueError("invalid format specifier %r" % spec)
+        body = ("NaN" if special == "nan" else "Infinity") + ("%" if m.group("type") == "%" else "")
+        neg = special == "-inf"
+        sign = m.group("sign") or "-"
+        if m.group("zero") and not m.group("align"):
+            # (no zero padding of a non-number: spaces, as Decimal)
+            m = _SPEC.match(spec.replace("0", "", 1)) if not m.group("fill") else m
+        return _pad("-" if neg else {"+": "+", " ": " "}.get(sign, ""), body, m)
+    neg, digits, exp = _dec_parse(r)
+    return _dec_format(neg, digits, exp, spec)
+
+
 def _pad(sign, body, m):
     grouping = m.group("grouping")
     width = int(m.group("width") or 0)
@@ -1798,19 +1817,7 @@ class RealNumberMP:
         """
         if spec == "":
             return repr(self)
-        if self._special:
-            m = _SPEC.match(spec)
-            if m is None:
-                raise ValueError("invalid format specifier %r" % spec)
-            body = ("NaN" if self._special == "nan" else "Infinity") + ("%" if m.group("type") == "%" else "")
-            neg = self._special == "-inf"
-            sign = m.group("sign") or "-"
-            if m.group("zero") and not m.group("align"):
-                # (no zero padding of a non-number: spaces, as Decimal)
-                m = _SPEC.match(spec.replace("0", "", 1)) if not m.group("fill") else m
-            return _pad("-" if neg else {"+": "+", " ": " "}.get(sign, ""), body, m)
-        neg, digits, exp = _dec_parse(repr(self))
-        return _dec_format(neg, digits, exp, spec)
+        return _real_format(repr(self), self._special, spec)
 
     # ---- conversion
     def __float__(self):

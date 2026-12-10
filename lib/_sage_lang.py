@@ -316,8 +316,23 @@ class RealNumber(float):
     __str__ = __repr__
 
     def __format__(self, spec):
-        # f"{x}" prints as Sage does; f"{x:.3f}" formats the float
-        return repr(self) if spec == "" else float.__format__(float(self), spec)
+        """format(x, spec): Sage's printed digits formatted as a Decimal
+        (as RealField(p)'s elements), not the double's.
+
+        EXAMPLES::
+
+            sage: x = RR('2.5')
+            sage: format(x, '>20'), format(x, 'e'), format(x, '.3f'), f"{RR(0.1):g}"
+            ('    2.50000000000000', '2.50000000000000e+0', '2.500', '0.100000000000000')
+            sage: format(RR(2.675), '.2f'), format(-RR(oo), '+'), format(RR(NaN), '08')
+            ('2.68', '-Infinity', '     NaN')
+        """
+        if spec == "":
+            return repr(self)
+        import _sage_real
+        x = float(self)
+        special = "nan" if x != x else "+inf" if x == _INF else "-inf" if x == -_INF else None
+        return _sage_real._real_format(repr(self), special, spec)
 
     def _repr_latex_(self):
         return "$" + repr(self) + "$"
