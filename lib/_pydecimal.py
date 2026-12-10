@@ -761,7 +761,7 @@ class Decimal(object):
         object.__delattr__(self, name)
 
     @classmethod
-    def from_number(cls, number):
+    def from_number(cls, *args, **kwargs):
         """Converts a real number to a decimal number, exactly.
 
         >>> Decimal.from_number(314)              # int
@@ -771,9 +771,17 @@ class Decimal(object):
         >>> Decimal.from_number(Decimal('3.14'))  # another decimal instance
         Decimal('3.14')
         """
+        # (as CPython's dec_from_number: one positional argument; Decimal's own exact conversion, a float
+        # signalling FloatOperation as the constructor's does, then the subclass called with that Decimal)
+        if kwargs:
+            raise TypeError("Decimal.from_number() takes no keyword arguments")
+        if len(args) != 1:
+            raise TypeError("Decimal.from_number() takes exactly one argument (%d given)" % len(args))
+        number, = args
         if isinstance(number, (int, Decimal, float)):
-            return cls(number)
-        raise TypeError("Cannot convert %r to Decimal" % number)
+            result = Decimal(number)
+            return result if cls is Decimal else cls(result)
+        raise TypeError("conversion from %s to Decimal is not supported" % type(number).__name__)
 
     @classmethod
     def from_float(cls, f, /):
@@ -931,8 +939,8 @@ class Decimal(object):
         if self > other.  This routine is for internal use only."""
 
         if self._is_special or other._is_special:
-            self_inf = self._isinfinity()
-            other_inf = other._isinfinity()
+            self_inf = Decimal._isinfinity(self)
+            other_inf = Decimal._isinfinity(other)
             if self_inf == other_inf:
                 return 0
             elif self_inf < other_inf:
@@ -941,12 +949,13 @@ class Decimal(object):
                 return 1
 
         # check for zeros;  Decimal('0') == Decimal('-0')
-        if not self:
-            if not other:
+        # (on the stored fields: a subclass's __bool__ or adjusted() is not consulted, as CPython's)
+        if self._int == '0':
+            if other._int == '0':
                 return 0
             else:
                 return -((-1)**other._sign)
-        if not other:
+        if other._int == '0':
             return (-1)**self._sign
 
         # If different signs, neg one is less
@@ -955,8 +964,8 @@ class Decimal(object):
         if self._sign < other._sign:
             return 1
 
-        self_adjusted = self.adjusted()
-        other_adjusted = other.adjusted()
+        self_adjusted = self._exp + len(self._int) - 1
+        other_adjusted = other._exp + len(other._int) - 1
         if self_adjusted == other_adjusted:
             self_padded = self._int + _pad('0', self._exp - other._exp)
             other_padded = other._int + _pad('0', other._exp - self._exp)
@@ -1084,7 +1093,7 @@ class Decimal(object):
         _check_allocation(16 * len(self._int))
         return DecimalTuple(self._sign, tuple(map(int, self._int)), self._exp)
 
-    def as_integer_ratio(self):
+    def as_integer_ratio(self, /):
         """Express a finite Decimal instance in the form n / d.
 
         Returns a pair (n, d) of integers.  When called on an infinity
@@ -1098,13 +1107,15 @@ class Decimal(object):
         (0, 1)
 
         """
+        # (the stored fields, as CPython's: a subclass's is_nan or __bool__ is not consulted)
+        _check_receiver(self, 'as_integer_ratio')
         if self._is_special:
-            if self.is_nan():
+            if self._exp in ('n', 'N'):
                 raise ValueError("cannot convert NaN to integer ratio")
             else:
                 raise OverflowError("cannot convert Infinity to integer ratio")
 
-        if not self:
+        if self._int == '0':
             return 0, 1
 
         # Find n, d in lowest terms such that abs(self) == n / d;
@@ -3076,6 +3087,8 @@ class Decimal(object):
         value. Note that a total ordering is defined for all possible
         abstract representations.
         """
+        # (on the stored fields, as CPython's mpd_compare_total: a subclass's comparisons are not consulted)
+        _context_arg(context)
         other = _convert_other(other, raiseit=True)
 
         # if one is negative and the other is positive, it's easy
@@ -3086,8 +3099,8 @@ class Decimal(object):
         sign = self._sign
 
         # let's handle both NaN types
-        self_nan = self._isnan()
-        other_nan = other._isnan()
+        self_nan = Decimal._isnan(self)
+        other_nan = Decimal._isnan(other)
         if self_nan or other_nan:
             if self_nan == other_nan:
                 # compare payloads as though they're integers
@@ -3124,9 +3137,10 @@ class Decimal(object):
                 if other_nan == 2:
                     return _NegativeOne
 
-        if self < other:
+        c = Decimal._cmp(self, other)
+        if c < 0:
             return _NegativeOne
-        if self > other:
+        if c > 0:
             return _One
 
         if self._exp < other._exp:
@@ -3503,16 +3517,17 @@ class Decimal(object):
         return True
 
     def _fill_logical(self, context, opa, opb):
-        dif = context.prec - len(opa)
+        prec = _context_field(context, 'prec')
+        dif = prec - len(opa)
         if dif > 0:
             opa = _pad('0', dif) + opa
         elif dif < 0:
-            opa = opa[-context.prec:]
-        dif = context.prec - len(opb)
+            opa = opa[-prec:]
+        dif = prec - len(opb)
         if dif > 0:
             opb = _pad('0', dif) + opb
         elif dif < 0:
-            opb = opb[-context.prec:]
+            opb = opb[-prec:]
         return opa, opb
 
     def logical_and(self, other, context=None):
@@ -3520,16 +3535,16 @@ class Decimal(object):
 
         Both self and other must be logical numbers.
         """
-        if context is None:
-            context = getcontext()
+        # (the context's own precision and the operands' stored fields, as CPython's)
+        context = _context_arg(context)
 
         other = _convert_other(other, raiseit=True)
 
-        if not self._islogical() or not other._islogical():
+        if not Decimal._islogical(self) or not Decimal._islogical(other):
             return context._raise_error(InvalidOperation)
 
         # fill to context.prec
-        (opa, opb) = self._fill_logical(context, self._int, other._int)
+        (opa, opb) = Decimal._fill_logical(self, context, self._int, other._int)
 
         # make the operation, and clean starting zeroes
         result = "".join([_dstr(_dint(a)&_dint(b)) for a,b in zip(opa,opb)])
@@ -3550,16 +3565,16 @@ class Decimal(object):
 
         Both self and other must be logical numbers.
         """
-        if context is None:
-            context = getcontext()
+        # (the context's own precision and the operands' stored fields, as CPython's)
+        context = _context_arg(context)
 
         other = _convert_other(other, raiseit=True)
 
-        if not self._islogical() or not other._islogical():
+        if not Decimal._islogical(self) or not Decimal._islogical(other):
             return context._raise_error(InvalidOperation)
 
         # fill to context.prec
-        (opa, opb) = self._fill_logical(context, self._int, other._int)
+        (opa, opb) = Decimal._fill_logical(self, context, self._int, other._int)
 
         # make the operation, and clean starting zeroes
         result = "".join([_dstr(_dint(a)|_dint(b)) for a,b in zip(opa,opb)])
@@ -3570,16 +3585,16 @@ class Decimal(object):
 
         Both self and other must be logical numbers.
         """
-        if context is None:
-            context = getcontext()
+        # (the context's own precision and the operands' stored fields, as CPython's)
+        context = _context_arg(context)
 
         other = _convert_other(other, raiseit=True)
 
-        if not self._islogical() or not other._islogical():
+        if not Decimal._islogical(self) or not Decimal._islogical(other):
             return context._raise_error(InvalidOperation)
 
         # fill to context.prec
-        (opa, opb) = self._fill_logical(context, self._int, other._int)
+        (opa, opb) = Decimal._fill_logical(self, context, self._int, other._int)
 
         # make the operation, and clean starting zeroes
         result = "".join([_dstr(_dint(a)^_dint(b)) for a,b in zip(opa,opb)])
@@ -3744,23 +3759,21 @@ class Decimal(object):
           +Normal
           +Infinity
         """
-        if self.is_snan():
+        # (the stored fields and the context's own Emin, as CPython's: a subclass's predicates are not
+        # consulted)
+        context = _context_arg(context)
+        if self._exp == 'N':
             return "sNaN"
-        if self.is_qnan():
+        if self._exp == 'n':
             return "NaN"
-        inf = self._isinfinity()
-        if inf == 1:
-            return "+Infinity"
-        if inf == -1:
-            return "-Infinity"
-        if self.is_zero():
+        if self._exp == 'F':
+            return "-Infinity" if self._sign else "+Infinity"
+        if self._int == '0':
             if self._sign:
                 return "-Zero"
             else:
                 return "+Zero"
-        if context is None:
-            context = getcontext()
-        if self.is_subnormal(context=context):
+        if self._exp + len(self._int) - 1 < _context_field(context, 'Emin'):
             if self._sign:
                 return "-Subnormal"
             else:
@@ -4119,10 +4132,12 @@ class Context(object):
             lo, hi, message = _context_integer_fields[name]
             if not lo <= value <= hi:
                 raise ValueError(message)
-            return object.__setattr__(self, name, value)
+            object.__getattribute__(self, '__dict__')[name] = value
+            return
         elif name == 'rounding':
             _check_rounding(value)
-            return object.__setattr__(self, name, value)
+            object.__getattribute__(self, '__dict__')[name] = value
+            return
         elif name == 'flags' or name == 'traps':
             getattr(self, name)._values = _SignalDict._read(value)
         elif name == '_ignored_flags':
@@ -4448,7 +4463,7 @@ class Context(object):
         Decimal('-1')
         """
         a = _convert_other(a, raiseit=True)
-        return a.compare_total(b)
+        return Decimal.compare_total(a, b)
 
     def compare_total_mag(self, a, b):
         """Compares two operands using their abstract representation ignoring sign.
@@ -4927,7 +4942,7 @@ class Context(object):
         Decimal('100')
         """
         a = _convert_other(a, raiseit=True)
-        return a.logical_and(b, context=self)
+        return Decimal.logical_and(a, b, context=self)
 
     def logical_invert(self, a):
         """Invert all the digits in the operand.
@@ -4973,7 +4988,7 @@ class Context(object):
         Decimal('1111')
         """
         a = _convert_other(a, raiseit=True)
-        return a.logical_or(b, context=self)
+        return Decimal.logical_or(a, b, context=self)
 
     def logical_xor(self, a, b):
         """Applies the logical operation 'xor' between each operand's digits.
@@ -5000,7 +5015,7 @@ class Context(object):
         Decimal('1011')
         """
         a = _convert_other(a, raiseit=True)
-        return a.logical_xor(b, context=self)
+        return Decimal.logical_xor(a, b, context=self)
 
     def max(self, a, b):
         """max compares two values numerically and returns the maximum.
@@ -5286,7 +5301,7 @@ class Context(object):
         '+Normal'
         """
         a = _convert_other(a, raiseit=True)
-        return a.number_class(context=self)
+        return Decimal.number_class(a, context=self)
 
     def plus(self, a):
         """Plus corresponds to unary prefix plus in Python.
@@ -6177,6 +6192,25 @@ def _log10_lb(c, correction = {
 
 ##### Helper Functions ####################################################
 
+def _context_arg(context):
+    """A method's optional context argument, as CPython's CONTEXT_CHECK_VA: None for the current context, else
+    a Context."""
+    if context is None:
+        return getcontext()
+    if not isinstance(context, Context):
+        raise TypeError("optional argument must be a context")
+    return context
+
+def _context_field(context, name):
+    """A context's own stored field (prec, Emin, ...), as CPython's C code reads it: a subclass's property or
+    __getattribute__ is not consulted."""
+    return object.__getattribute__(context, '__dict__')[name]
+
+def _check_receiver(self, name):
+    if not isinstance(self, Decimal):
+        raise TypeError("descriptor '%s' for 'decimal.Decimal' objects doesn't apply to a '%s' object"
+                        % (name, type(self).__name__))
+
 def _convert_other(other, raiseit=False, allow_float=False):
     """Convert other to Decimal.
 
@@ -6193,7 +6227,8 @@ def _convert_other(other, raiseit=False, allow_float=False):
         return Decimal.from_float(other)
 
     if raiseit:
-        raise TypeError("Unable to convert %s to Decimal" % other)
+        # (CPython's message: the type's name, the object itself not formatted)
+        raise TypeError("conversion from %s to Decimal is not supported" % type(other).__name__)
     return NotImplemented
 
 def _convert_for_comparison(self, other, equality_op=False):

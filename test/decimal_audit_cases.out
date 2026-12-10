@@ -1,0 +1,48 @@
+from_number int Decimal('2')
+from_number Decimal Decimal('2')
+from_number float Decimal('2')
+from_number plain (Decimal('0.5'), Decimal('1'), Decimal('1.50'))
+from_number trapped FloatOperation [<class 'decimal.FloatOperation'>]
+from_number trapped plain FloatOperation [<class 'decimal.FloatOperation'>]
+from_float trapped Decimal('0.5')
+from_number flag (Decimal('0.25'), True)
+from_number unsupported TypeError conversion from str to Decimal is not supported
+compare_total unsupported TypeError conversion from str to Decimal is not supported
+logical_and unsupported TypeError conversion from str to Decimal is not supported
+from_number unsupported TypeError conversion from complex to Decimal is not supported
+compare_total unsupported TypeError conversion from complex to Decimal is not supported
+logical_and unsupported TypeError conversion from complex to Decimal is not supported
+from_number unsupported TypeError conversion from NoneType to Decimal is not supported
+compare_total unsupported TypeError conversion from NoneType to Decimal is not supported
+logical_and unsupported TypeError conversion from NoneType to Decimal is not supported
+from_number unsupported TypeError conversion from Bad to Decimal is not supported
+compare_total unsupported TypeError conversion from Bad to Decimal is not supported
+logical_and unsupported TypeError conversion from Bad to Decimal is not supported
+from_number keyword TypeError Decimal.from_number() takes no keyword arguments
+from_number none TypeError Decimal.from_number() takes exactly one argument (0 given)
+from_number two TypeError Decimal.from_number() takes exactly one argument (2 given)
+as_integer_ratio (1, 1)
+as_integer_ratio nan ValueError cannot convert NaN to integer ratio
+as_integer_ratio inf OverflowError cannot convert Infinity to integer ratio
+as_integer_ratio keyword TypeError
+as_integer_ratio receiver TypeError descriptor 'as_integer_ratio' for 'decimal.Decimal' objects doesn't apply to a 'int' object
+number_class 1 '+Normal'
+number_class 0 '+Zero'
+number_class -0 '-Zero'
+number_class 1E-999999 '+Normal'
+number_class NaN 'NaN'
+number_class sNaN 'sNaN'
+number_class -Inf '-Infinity'
+number_class Inf '+Infinity'
+compare_total (Decimal('-1'), Decimal('1'), Decimal('-1'))
+Context companions (Decimal('-1'), '+Normal', Decimal('1'), Decimal('11'), Decimal('10'))
+Fixed logical (1, Decimal('11'), Decimal('11'), Decimal('11'), Decimal('11'))
+Fixed number_class ('+Normal', '+Normal', '+Subnormal')
+Props logical (1, Decimal('11'), Decimal('11'), Decimal('11'), Decimal('11'))
+Props number_class ('+Normal', '+Normal', '+Subnormal')
+context=0 number_class TypeError optional argument must be a context
+context=0 compare_total TypeError optional argument must be a context
+context=0 logical_and TypeError optional argument must be a context
+context=0 logical_or TypeError optional argument must be a context
+context=0 logical_xor TypeError optional argument must be a context
+logical prec (Decimal('1'), Decimal('11'))
