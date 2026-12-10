@@ -1045,9 +1045,12 @@ test("a changed path with a UTF-8 name is classified by its own name, from a rea
   };
   const pr = run({ GITHUB_EVENT_NAME: "pull_request", GITHUB_BASE_REF: "master", CI_PR_LIGHT: "true" });
   assert.deepEqual([pr.files, pr.full, pr.pr_light], ["1", "true", "false"]);
-  assert.equal(run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: before }).files, "1");
-  const first = run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: "0000000000000000000000000000000000000000" });
-  assert.equal(first.files, "1");
+  // (a push classifies it too: a fixture alone runs no engine smoke, mode or census job; read as the quoted name, an
+  // unknown path, it ran them all.  Each push branch: a before, the first push (all-zero before), an unreachable before)
+  for (const b of [before, "0000000000000000000000000000000000000000", "1".repeat(40)]) {
+    const push = run({ GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/x", GITHUB_EVENT_BEFORE: b });
+    assert.deepEqual([push.files, push.engine_smoke, push.modes, push.census, push.engine_cpython], ["1", "false", "false", "false", "false"], b);
+  }
 });
 
 test("the pin group in a real repository: its diff from master's merge-base decides, not its diff from base_sha", () => {
