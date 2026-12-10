@@ -884,7 +884,7 @@ def seq(sess, call, args):
         else:
             by = dbl([step * (7 if unit == "week" else 1)])
     if months is not None:
-        return _calendar_seq(a, b, months, n)
+        return _calendar_seq(a, b, months, n, unit == "year")
     if n == 0:
         return _date(dbl([]))
     if by is None:
@@ -908,10 +908,22 @@ def seq(sess, call, args):
     return _date(seqrep._seq_length(bare(a), bare(b), by, length, n, call))
 
 
-def _calendar_seq(a, b, months, n):
+def _calendar_seq(a, b, months, n, by_years=False):
     anchor = a if a is not None else b
     d, y = _parts(anchor.data[0])
     start = 12 * y + d.month - 1
+
+    def check_years(n, backward=False):
+        # (by years R steps the year, and its date arithmetic holds year + 1900 as an integer: past that range R 4.5.3
+        # wraps to a wrong negative date (from 2020-01-31 by "2147481628 years" the second is -784353144368, while
+        # 2147481627 years is right). Refused there, never a date R itself would get wrong)
+        if by_years and n:
+            step = months // 12
+            for i in ((1 - n, 0) if backward else (0, n - 1)):
+                if y + i * step > 2147483647 or y + i * step - 1900 < -2147483647:
+                    raise NotSupported("seq.Date() by years past the integer year range")
+
+    check_years(n, a is None)
 
     def at(i):
         year, month = divmod(start + i * months, 12)
@@ -926,7 +938,14 @@ def _calendar_seq(a, b, months, n):
         end, end_y = _parts(stop)
         # (a date per month from from's month to to's, then those past to dropped: month overflow never adds one,
         # R 4.5.3: from 2024-03-31 to 2024-03-01 by -1 month is 2024-03-31 alone)
-        n = max(0, (12 * end_y + end.month - 1 - start) // months + 1)
+        if by_years:
+            # (by years R counts from the years alone, then drops the dates past to: R 4.5.3, from 2020-02-29 to
+            # 2014-03-01 by "-3 years" is 2020-02-29, 2017-03-01 and 2014-03-01, though by "-36 months" stops at
+            # 2017; from 2020-02-29 to 2019-03-01 by "-1 year" has two dates, by "-12 months" one)
+            n = max(0, (end_y - y) // (months // 12) + 1)
+        else:
+            n = max(0, (12 * end_y + end.month - 1 - start) // months + 1)
+        check_years(n)
         with mem.reserve(n, "double"):
             return _date(dbl([float(d) for d in (at(i) for i in range(n)) if (d - stop) * months <= 0]))
     with mem.reserve(n, "double"):
