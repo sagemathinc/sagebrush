@@ -51,6 +51,11 @@ def _sa_RDF():
     return sage_all.RDF
 
 
+def _sa_mod():
+    import sage_all
+    return sage_all
+
+
 class _Iv:
     """A real interval [lo, hi] with endpoints of PREC bits."""
     __slots__ = ("lo", "hi")
@@ -1033,11 +1038,9 @@ class AlgebraicNumber:
         if mod is not None:
             # (Sage's TypeError: the modulus was dropped, pow(AA(2), 3, 5) was 8; audit B1876)
             raise TypeError("pow() with a modulus is not supported for algebraic numbers")
-        if isinstance(e, float) or type(e).__name__ in ("RealDoubleElement", "RealNumber", "RealNumberMP", "RealLiteral"):
-            # (an inexact exponent: in its own field, as Sage's AA(2)^RDF(3) is 7.999999999999998 in RDF,
-            # not the exact 8; audit B1876)
-            P = e.parent() if hasattr(e, "parent") else _sa_RDF()
-            return P(self) ** e
+        r = self._inexact_pow(e)
+        if r is not NotImplemented:
+            return r
         e = _F(e) if not isinstance(e, AlgebraicNumber) else e
         if isinstance(e, AlgebraicNumber):
             if not e._is_rational():
@@ -1058,6 +1061,26 @@ class AlgebraicNumber:
             if n:
                 b = b * b
         return r
+
+    def _inexact_pow(self, e):
+        """self^e for an inexact real exponent, as Sage's (audit B1876, Codex review of #9255), else
+        NotImplemented: a Python float gives Python's own power of float(self) for an algebraic real
+        (8.0; a complex number for a negative base) and CDF's for any other; an RDF or RealField(p)
+        exponent computes in that field for an algebraic real and in CDF or ComplexField(p) otherwise.
+        An int, rational or algebraic exponent (an int subclass included, whatever its name) is exact."""
+        if isinstance(e, (int, _F, AlgebraicNumber)):
+            return NotImplemented
+        sa = _sa_mod()
+        real = isinstance(self, AlgebraicReal)
+        if type(e) is float:
+            return float(self) ** e if real else sa.CDF(self) ** sa.RDF(e)
+        P = e.parent() if hasattr(e, "parent") else None
+        if P is None or getattr(P, "is_exact", lambda: True)() or not str(P).startswith("Real"):
+            return NotImplemented
+        if real:
+            return P(self) ** e
+        CP = sa.CDF if P is sa.RDF else sa.ComplexField(P.precision())
+        return CP(self) ** e
 
     def __abs__(self):
         return self.abs()

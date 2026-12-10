@@ -1511,7 +1511,7 @@ def _to_real(R, x, base=10):
                 raise TypeError("unable to convert %r to a real number" % (x,))
             v = v._re
         return _to_real(R, v)
-    if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+    if _is_algebraic(x):
         # correctly rounded from certified balls (a fixed prec + 10 digits
         # gave wrong digits, 0 or the wrong sign after cancellation)
         if not x._is_real():
@@ -4405,7 +4405,7 @@ class ComplexField_:
             if isinstance(v, ComplexNumberMP):
                 return ComplexNumberMP(self, R(v._re), R(v._im))
             return ComplexNumberMP(self, R(v), R(0))
-        if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+        if _is_algebraic(x):
             # each part correctly rounded, from certified balls
             re, im = x._rounded(R, self._prec)
             return ComplexNumberMP(self, R(re), R(im))
@@ -5511,6 +5511,15 @@ def _simplify(v):
     return v
 
 
+def _is_algebraic(x):
+    """Whether x is an element of AA or QQbar (by its class, not its class's name: an int subclass named
+    AlgebraicReal is an int; Codex review of #9255)."""
+    if type(x).__name__ not in ("AlgebraicNumber", "AlgebraicReal"):
+        return False
+    from _sage_qqbar import AlgebraicNumber
+    return isinstance(x, AlgebraicNumber)
+
+
 def N(x, prec=None, digits=None):
     """A numerical approximation to prec bits or digits decimal digits.
 
@@ -5709,15 +5718,23 @@ class RealIntervalField_:
             return self._mk(min(_exact_lo(x, p), _exact_lo(y, p)), max(_exact_hi(x, p), _exact_hi(y, p)))
         if isinstance(x, RealIntervalElement):
             return self._mk(x._lo, x._hi)
-        if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+        if _is_algebraic(x):
             # (an algebraic real: a rational one is a point, another its certified ball rounded
-            # outward, as Sage's RIF(AA(2).sqrt()); it was a TypeError, audit B1876)
+            # outward, as Sage's RIF(AA(2).sqrt()); it was a TypeError, audit B1876. The ball is refined
+            # until it is narrower than the field's precision at its value, so a value left by cancellation,
+            # 10^40 sqrt(2) less a close integer, gets an enclosure of its own size; Codex review of #9255)
             if not x._is_real():
                 raise TypeError("unable to convert %r to a real interval" % (x,))
             if x._is_rational():
                 return self._mk(x._q(), x._q())
-            re, im, err = x._ball(int(self._prec * 0.30103) + 20)
-            return self._mk(_F(re) - _F(err), _F(re) + _F(err))
+            d = int(self._prec * 0.30103) + 20
+            for _ in range(12):
+                re, im, err = x._ball(d)
+                re, err = _F(re), _F(err)
+                if err == 0 or (re != 0 and err * (2 ** (self._prec + 2)) <= abs(re)):
+                    break
+                d *= 2
+            return self._mk(re - err, re + err)
         if isinstance(x, (int, _F)) or type(x).__name__ in ("Integer", "Rational"):
             q = _F(x)
             return self._mk(q, q)
@@ -5980,7 +5997,7 @@ class RealIntervalElement:
         return self._lo <= 0 <= self._hi
 
     def __contains__(self, x):
-        if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+        if _is_algebraic(x):
             # (an algebraic real by its enclosure: AA(1) in RIF(0, 2) was False, audit B1876)
             try:
                 x = self._F_(x)

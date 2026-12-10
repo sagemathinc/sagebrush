@@ -1912,7 +1912,7 @@ def _int_value(x=0, base=0):
         if x.denominator != 1:
             raise TypeError("no conversion of this rational to integer")
         return int(x.numerator)
-    if type(x).__name__ in ("AlgebraicNumber", "AlgebraicReal"):
+    if __import__("_sage_real")._is_algebraic(x):
         # (an algebraic integer that is rational, or Sage's ValueError: int() truncated AA(3/2) to 1, audit B1876)
         if x._is_rational() and x._q().denominator == 1:
             return int(x._q().numerator)
