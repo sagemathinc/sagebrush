@@ -14,7 +14,9 @@
 // function's parameter, or declared global or persistent; and a cell using
 // eval, evalin, evalc, assignin, exist, clear, clearvars, save, load, who,
 // whos, inputname or isvarname where a string or a command's word names it
-// (they reach the workspace by name, which renaming the code does not change).
+// (they reach the workspace by name, which renaming the code does not change);
+// such a name the cell assigns (`exist = 7`) is its variable from there on, and
+// only its uses before that count.
 import { lex, matlabToPython } from "./matlab";
 
 type Tok = ReturnType<typeof lex>[number];
@@ -40,10 +42,22 @@ const word = (name: string) => new RegExp(`(?<![A-Za-z0-9_\u02b9])${name.replace
 function occurrences(toks: Tok[], name: string): Occ[] | null {
   const named = word(name);
   if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
-  const dynamic = toks.some((t) => (t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v));
+  const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
+  // (a store `exist = 7`, outside brackets: `==` is its own token, and `exist =` is never command syntax; audit B1303)
+  const assigned = new Set<string>();
+  let dynamic = false;
+  for (let k = 0, d = 0; k < toks.length && !dynamic; k++) {
+    const t = toks[k];
+    if (t.t === "op" && "([{".includes(t.v)) d++;
+    else if (t.t === "op" && ")]}".includes(t.v)) d--;
+    else if (t.t === "kw" && t.v === "function") assigned.clear(); // (a function's own workspace)
+    else if ((t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v) && !assigned.has(t.v)) {
+      if (t.t === "id" && d <= 0 && isOp(toks[k + 1], "=")) assigned.add(t.v);
+      else dynamic = true;
+    }
+  }
   if (dynamic && toks.some((t) => (t.t === "str" || t.t === "dqstr") && named.test(t.v))) return null;
   const out: Occ[] = [];
-  const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
   // (a statement's end: a newline, or a ; or , outside brackets; a newline in [ ] or { } separates rows, and the
   // lexer makes ( )'s newlines and a continuation's (...) space, the REACT review of 14073a7a)
   const stmtEnd = (from: number): number => {
@@ -86,6 +100,7 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
   let depth = 0; // brackets
   let atStmt = true;
   let fnBlock = -1; // the block index of the function being skipped, or -1
+  let argsNext = false; // at a function body's start, where an arguments block may come (src/matlab.ts atArgumentsBlock)
   let lhsEnd = -1; // in `[a, b] = ...`: the index of the `]`
   let stmt: [number, number] = [0, stmtEnd(0)];
   for (let k = 0; k < toks.length; k++) {
@@ -94,6 +109,15 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
     if (startsStmt) stmt = [k, stmtEnd(k)];
     atStmt = false;
     if (t.t === "nl") { if (depth <= 0) atStmt = true; continue; }
+    // (an arguments block, before a function's first statement, closes with its own end: not the function's)
+    if (startsStmt && !isOp(t, ";") && !isOp(t, ",")) {
+      const u = toks[k + 1];
+      if (argsNext && t.t === "id" && t.v === "arguments" && (u?.t === "nl" || (isOp(u, "(") && u.line === t.line) || isOp(u, ";"))) {
+        blocks.push("arguments");
+        continue;
+      }
+      argsNext = false;
+    }
     if (t.t === "op") {
       if ("([{".includes(t.v)) depth++;
       else if (")]}".includes(t.v)) depth--;
@@ -115,9 +139,11 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
       if (t.v === "function") {
         blocks.push("function");
         if (fnBlock < 0) fnBlock = blocks.length - 1;
+        argsNext = true;
       } else if (OPENERS.has(t.v)) blocks.push(t.v);
       else if (t.v === "end") {
-        blocks.pop();
+        // (another arguments block may follow one)
+        argsNext = blocks.pop() === "arguments";
         if (fnBlock >= blocks.length) fnBlock = -1;
       }
       if (fnBlock < 0 && (t.v === "global" || t.v === "persistent")) {
@@ -147,6 +173,25 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
     out.push({ tok: k, store: false, partial: false, stmt });
   }
   return out;
+}
+
+/** whether the cell defines a function `name`: function name(...), function y = name(...), function [a, b] = name */
+function definesFunction(toks: Tok[], name: string): boolean {
+  for (let k = 0; k < toks.length; k++) {
+    if (toks[k].t !== "kw" || toks[k].v !== "function") continue;
+    let first: Tok | undefined, afterEq: Tok | undefined, depth = 0;
+    for (let j = k + 1; j < toks.length && toks[j].t !== "nl" && toks[j].t !== "eof"; j++) {
+      const t = toks[j];
+      if (t.t === "op" && "([{".includes(t.v)) depth++;
+      else if (t.t === "op" && ")]}".includes(t.v)) depth--;
+      else if (depth <= 0 && t.t === "op" && (t.v === ";" || t.v === ",")) break;
+      else if (depth <= 0 && t.t === "op" && t.v === "=") afterEq = toks[j + 1];
+      else if (!first && t.t === "id") first = t;
+    }
+    const fn = afterEq ?? first;
+    if (fn?.t === "id" && fn.v === name) return true;
+  }
+  return false;
 }
 
 /**
@@ -179,6 +224,8 @@ export function renameMatlabCell(source: string, name: string, to: string, opts:
     if (first.partial) {
       // (a block comment must start its line: nothing can go before it)
       if (/^[ \t]*[%#]\{[ \t]*\r?$/.test(source.split("\n")[0])) return null;
+      // (nor can the initialization's exist be the cell's own: a function or a variable exist it defines; audit B1303)
+      if (definesFunction(toks, "exist") || (occurrences(toks, "exist")?.some((o) => o.store) ?? true)) return null;
       prefix = `if exist('${old}', 'var'), ${to} = ${old}; end; `;
       for (const o of occ) target.set(o, to);
     } else {
