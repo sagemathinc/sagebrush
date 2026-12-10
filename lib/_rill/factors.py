@@ -276,24 +276,30 @@ def cut(sess, call, args):
         raise NotSupported("cut() of this kind of value")
     if not (isinstance(br, RVector) and br.type in ("integer", "double") and br.data):
         raise NotSupported("cut() with these breaks")
-    ordered = _ordered(args)
-    codes, levels, k = _cut(call, x, br, args, True)
+    codes, levels, k, ordered = _cut(call, x, br, args, True)
     if levels is None:
         return RVector("integer", codes)
-    return make(codes, levels, ordered)
+    return _merged(codes, levels, ordered)
 
 
-def _ordered(args):
-    o = _arg(args, "ordered_result")
-    return False if o is MISSING else _flag(o, "cut(ordered_result =)")
+def _merged(codes, levels, ordered):
+    """The factor of codes and levels, levels written alike made one (R's levels<-: cut(c(1, 5, 9), 2, labels =
+    c("a", "a")) has the one level "a", and cut(as.Date(c(0.1, 0.3)), 2) the one level "1970-01-01")."""
+    first = {}
+    to = [first.setdefault(l, len(first) + 1) for l in levels]
+    if len(first) == len(levels):
+        return make(codes, levels, ordered)
+    return make([None if c is None else to[c - 1] for c in codes], list(first), ordered)
 
 
 def _cut(call, x, br, args, right_default, dated=False):
     """The codes, the levels (None for labels = FALSE) and the number of intervals of cut.default(x, br, ...): x a
     numeric vector, br numeric breaks (one, a number of intervals).  dated: the default levels are left to the
-    caller (cut.Date's), None here."""
+    caller (cut.Date's), None here; and ordered_result."""
     right = right_default if _arg(args, "right") is MISSING else _flag(_arg(args, "right"), "cut(right =)")
     lowest = False if _arg(args, "include.lowest") is MISSING else _flag(_arg(args, "include.lowest"), "cut(include.lowest =)")
+    o = _arg(args, "ordered_result")
+    ordered = False if o is MISSING else _flag(o, "cut(ordered_result =)")
     dl = _arg(args, "dig.lab")
     dig = 3
     if dl is not MISSING:
@@ -334,13 +340,19 @@ def _cut(call, x, br, args, right_default, dated=False):
                 raise NotSupported("cut() of no finite values")
             dx = hi - lo
             if dx == 0:
-                raise NotSupported("cut() of values that are all equal")
-            step = dx / k
-            breaks = [lo + j * step for j in range(k + 1)]
-            breaks[0], breaks[-1] = lo - dx / 1000, hi + dx / 1000
+                # (R: values all equal to v are cut over v -/+ |v| / 1000, or -/+ 1/1000 for 0: cut(c(4, 4), 2) has
+                # levels "(3.996,4]" "(4,4.004]")
+                dx = abs(lo) or 1.0
+                lo, hi = lo - dx / 1000, hi + dx / 1000
+                step = (hi - lo) / k
+                breaks = [lo + j * step for j in range(k)] + [hi]
+            else:
+                step = dx / k
+                breaks = [lo + j * step for j in range(k + 1)]
+                breaks[0], breaks[-1] = lo - dx / 1000, hi + dx / 1000
         else:
             breaks = sorted(float(e) for e in br.data if e is not None)
-            if len(breaks) != len(br.data) or any(math.isinf(b) or b != b for b in breaks):
+            if len(breaks) != len(br.data) or any(b != b or math.isinf(b) and not dated for b in breaks):
                 raise NotSupported("cut() with NA or infinite breaks")
             if len(set(breaks)) != len(breaks):
                 raise RError("'breaks' are not unique", call)
@@ -351,12 +363,15 @@ def _cut(call, x, br, args, right_default, dated=False):
             levels = None
         else:
             levels = _strings(lab, "cut(labels =)")
-            if len(levels) != k or len(set(levels)) != k or any(l is None for l in levels):
-                raise NotSupported("cut() with these labels")
+            if len(levels) != k:
+                raise RError("number of intervals and length of 'labels' differ", call)
+            if any(l is None for l in levels):
+                # (R keeps an NA level, which Rill's factors don't model)
+                raise NotSupported("cut() with NA labels")
         codes = []
         for e in xs:
             codes.append(None if e is None else _interval(e, breaks, right, lowest))
-        return codes, levels, k
+        return codes, levels, k, ordered
 
 
 # cut.Date's interval units (?cut.Date: "day", "week", "month", "quarter" or "year", optionally preceded by an
@@ -380,93 +395,108 @@ def _cut_date(call, args, x):
     if set(x.attrs) - {"names", "class"} or x.attrs["class"].data != ["Date"] or x.type not in ("integer", "double"):
         raise NotSupported("cut() of this kind of Date")
     # (cut.Date's fourth formal is start.on.monday and its fifth right, not cut.default's: those after labels are
-    # taken only by name)
+    # taken only by name; start.on.monday by any prefix, R: cut(d, "week", start = FALSE))
     named = [name for name, _ in call.args if name]
-    if any(name not in _DATE_ARGS or name not in ("x", "breaks", "labels", "start.on.monday")
-           and not any(name.startswith(n) for n in named) for name, _ in args):
-        raise NotSupported("cut() of a Date with these arguments")
+    monday = MISSING
+    for name, v in args:
+        if name and name not in _DATE_ARGS and "start.on.monday".startswith(name):
+            monday = v
+        elif name not in _DATE_ARGS or name not in ("x", "breaks", "labels", "start.on.monday") \
+                and not any(name.startswith(n) for n in named):
+            raise NotSupported("cut() of a Date with these arguments")
     br = _arg(args, "breaks")
     if br is MISSING:
         raise method_error('argument "breaks" is missing, with no default')
-    ordered = _ordered(args)
-    monday = _arg(args, "start.on.monday")
-    monday = True if monday is MISSING else _flag(monday, "cut(start.on.monday =)")
-    days = [None if e is None or e != e else float(e) for e in x.data]
-    plain = RVector("double", days)
-    count = False
-    if has_class(br, "Date"):
-        if set(br.attrs) - {"names", "class"} or br.attrs["class"].data != ["Date"] or br.type not in ("integer", "double"):
+    monday = _arg(args, "start.on.monday", monday)
+    n = len(x.data)
+    count = None
+    week = False
+    # (the day numbers and their finite copy, reserved before they are built)
+    with mem.reserve(n, "double", (n, "double")):
+        days = [None if e is None or e != e else float(e) for e in x.data]
+        plain = RVector("double", days)
+        if has_class(br, "Date"):
+            if set(br.attrs) - {"names", "class"} or br.attrs["class"].data != ["Date"] or br.type not in ("integer", "double"):
+                raise NotSupported("cut() of a Date with these breaks")
+            # (sorted, which drops NA, R: cut(d, as.Date(c(0, NA, 10))) has the one interval [0, 10); one break left
+            # is a number of intervals, cut(as.Date(0:4), as.Date(c(3, NA)), labels = FALSE) is 1 1 2 3 3)
+            breaks = sorted(float(e) for e in br.data if e is not None and e == e)
+            if len(breaks) == 1:
+                count = RVector("double", breaks)
+            elif len(breaks) < 2:
+                raise NotSupported("cut() with this number of breaks")
+        elif isinstance(br, RVector) and br.attrs and set(br.attrs) != {"names"}:
             raise NotSupported("cut() of a Date with these breaks")
-        # (sorted, which drops NA, R: cut(d, as.Date(c(0, NA, 10))) has the one interval [0, 10))
-        breaks = sorted(float(e) for e in br.data if e is not None and e == e)
-        if len(breaks) < 2:
-            raise NotSupported("cut() with this number of breaks")
-    elif isinstance(br, RVector) and br.attrs:
-        raise NotSupported("cut() of a Date with these breaks")
-    elif isinstance(br, RVector) and br.type in ("integer", "double") and len(br.data) == 1:
-        count = True
-        breaks = None
-    elif isinstance(br, RVector) and br.type == "character" and len(br.data) == 1 and br.data[0]:
-        spec = br.data[0].split(" ")
-        unit = spec[-1][:-1] if spec[-1].endswith("s") else spec[-1]
-        # (R also takes a partial unit, "mon", and a count such as "1.5" or "1e1", as as.integer reads it: refused)
-        if len(spec) > 2 or unit not in _DATE_UNITS or len(spec) == 2 and not (spec[0].isdigit() and spec[0].isascii()):
-            raise NotSupported("cut() of a Date by this interval")
-        step = int(spec[0]) if len(spec) == 2 else 1
-        if step < 1:
-            raise NotSupported("cut() of a Date by this interval")
-        finite = [e for e in days if e is not None]
-        if not finite or not all(math.isfinite(e) for e in finite):
-            # (R warns and stops for no dates, and stops for an infinite one)
-            raise NotSupported("cut() of a Date by an interval without finite dates")
-        lo, hi = math.floor(min(finite)), max(finite)
-        each_day, each_month = _DATE_UNITS[unit]
-        if each_day:
-            if each_day == 7:
-                # (back to the Monday, or the Sunday, on or before the first date: 1970-01-01 was a Thursday)
-                lo -= (lo + (3 if monday else 4)) % 7
-            step *= each_day
-            k = int((hi - lo) // step) + 1
-        else:
-            d, year = dates._parts(lo)
-            first = year * 12 + d.month - 1
-            first -= first % each_month
-            step *= each_month
-            d, year = dates._parts(hi)
-            k = (year * 12 + d.month - 1 - first) // step + 1
-        # (the breaks run from the interval's start through the first break past the last date)
-        if k > MAX_INTERVALS:
-            raise NotSupported("cut() with this number of breaks")
-        with mem.reserve(k + 1, "double"):
+        elif isinstance(br, RVector) and br.type in ("integer", "double") and len(br.data) == 1:
+            count = RVector(br.type, br.data)
+        elif isinstance(br, RVector) and br.type == "character" and len(br.data) == 1 and br.data[0]:
+            spec = br.data[0].split(" ")
+            # (R takes any prefix of a unit, "d" or "mon"; anything else is its error)
+            units = [u for u in ("days", "weeks", "months", "quarters", "years") if spec[-1] and u.startswith(spec[-1])]
+            if len(spec) > 2 or not units:
+                raise method_error("invalid specification of 'breaks'")
+            # (R reads the count as as.integer does, "1.5" as 1 and "1e1" as 10, an integer's range or its error:
+            # only digits here)
+            if len(spec) == 2 and not (spec[0].isdigit() and spec[0].isascii()):
+                raise NotSupported("cut() of a Date by this interval")
+            step = int(spec[0]) if len(spec) == 2 else 1
+            if not 1 <= step <= 2 ** 31 - 1:
+                raise NotSupported("cut() of a Date by this interval")
+            finite = [e for e in days if e is not None]
+            if not finite or not all(math.isfinite(e) and dates.writable(e) for e in finite):
+                # (R warns and stops for no dates, and stops for an infinite one or one past the years it writes:
+                # "'from' must be a finite number")
+                raise NotSupported("cut() of a Date by an interval without finite dates in R's years")
+            lo, hi = math.floor(min(finite)), max(finite)
+            each_day, each_month = _DATE_UNITS[units[0][:-1]]
+            week = each_day == 7
             if each_day:
-                breaks = [lo + j * step for j in range(k + 1)]
+                if week:
+                    monday = True if monday is MISSING else _flag(monday, "cut(start.on.monday =)")
+                    # (back to the Monday, or the Sunday, on or before the first date: 1970-01-01 was a Thursday)
+                    lo -= (lo + (3 if monday else 4)) % 7
+                step *= each_day
+                k = int((hi - lo) // step) + 1
             else:
-                breaks = []
-                for j in range(k + 1):
-                    year, month = divmod(first + j * step, 12)
-                    breaks.append(float(dates._days(year, month + 1, 1)))
-    elif isinstance(br, RVector) and br.type in ("logical", "integer", "double", "character"):
-        # (R: cut(d, c(2, 3)), cut(d, TRUE), cut(d, NA) and cut(d, c("month", "year")))
-        raise method_error("invalid specification of 'breaks'")
-    else:
-        raise NotSupported("cut() of a Date with these breaks")
-    try:
-        codes, levels, k = _cut(call, plain, br if count else RVector("double", breaks), args, False, dated=True)
-    except RError as err:
-        if err.call is call:
-            err.call = Lang(sym("cut.default"), [(None, Lang(sym("unclass"), [(None, sym("x"))])),
-                                                 (None, Lang(sym("unclass"), [(None, sym("breaks"))])),
-                                                 ("labels", sym("labels")), ("right", sym("right")), (None, sym("..."))])
-            err.frames = ["cut", "cut.Date", "cut", "cut.default"]
-        raise
+                d, year = dates._parts(lo)
+                first = year * 12 + d.month - 1
+                first -= first % each_month
+                step *= each_month
+                d, year = dates._parts(hi)
+                k = (year * 12 + d.month - 1 - first) // step + 1
+            # (the breaks run from the interval's start through the first break past the last date)
+            if k > MAX_INTERVALS:
+                raise NotSupported("cut() with this number of breaks")
+            with mem.reserve(k + 1, "double"):
+                if each_day:
+                    breaks = [lo + j * step for j in range(k + 1)]
+                else:
+                    breaks = []
+                    for j in range(k + 1):
+                        year, month = divmod(first + j * step, 12)
+                        breaks.append(float(dates._days(year, month + 1, 1)))
+        elif isinstance(br, RVector) and br.type in ("logical", "integer", "double", "character"):
+            # (R: cut(d, c(2, 3)), cut(d, TRUE), cut(d, NA) and cut(d, c("month", "year")))
+            raise method_error("invalid specification of 'breaks'")
+        else:
+            raise NotSupported("cut() of a Date with these breaks")
+        try:
+            codes, levels, k, ordered = _cut(call, plain, count or RVector("double", breaks), args, False, dated=True)
+        except RError as err:
+            if err.call is call:
+                err.call = Lang(sym("cut.default"), [(None, Lang(sym("unclass"), [(None, sym("x"))])),
+                                                     (None, Lang(sym("unclass"), [(None, sym("breaks"))])),
+                                                     ("labels", sym("labels")), ("right", sym("right")), (None, sym("..."))])
+                err.frames = ["cut", "cut.Date", "cut", "cut.default"]
+            raise
     lab = _arg(args, "labels")
     if lab is MISSING or lab is NULL:
-        if count:
+        if count is not None:
             # (R: each interval's level is the first element of x in it, in x's order, not the intervals':
-            # cut(as.Date(c(9, 0, 5)), 2) has levels "1970-01-10" "1970-01-01"; NA among x, or an interval no
-            # element is in, gives R's odd levels or its error "number of levels differs")
-            if None in days:
-                raise NotSupported("cut() of a Date with NA into a number of intervals")
+            # cut(as.Date(c(9, 0, 5)), 2) has levels "1970-01-10" "1970-01-01"; NA among x, an interval no element
+            # is in, or one Date break, gives R's odd levels or its error "number of levels differs")
+            if None in days or has_class(br, "Date"):
+                raise NotSupported("cut() of a Date into a number of intervals with these values and labels")
             seen = {}
             for c, e in zip(codes, days):
                 seen.setdefault(c, e)
@@ -479,7 +509,7 @@ def _cut_date(call, args, x):
             levels = dates.text_of(RVector("double", left, {"class": chr_(["Date"])}))
     if levels is None:
         return RVector("integer", codes)
-    return make(codes, levels, ordered)
+    return _merged(codes, levels, ordered)
 
 
 def _interval(e, breaks, right, lowest):
