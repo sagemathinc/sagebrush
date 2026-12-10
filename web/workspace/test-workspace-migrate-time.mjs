@@ -36,9 +36,18 @@ const MAX_MS = Number(process.env.MAX_MS) || 1000;
 const TASK_RATIO = 8, LATE_RATIO = 9;
 const here = new URL(".", import.meta.url).pathname;
 const site = mkdtempSync(join(tmpdir(), "sb-ws-time-site-"));
-const built = await Bun.build({ entrypoints: [join(here, "index.ts")], outdir: site, naming: "ws.js", target: "browser", format: "esm" });
+// (a build that fails, whether Bun.build throws (bun 1.4.4 on an unresolved import, its error printed as before) or
+// reports it, removes the site directory before exiting 1: the finally below covers only the migration)
+let built;
+try {
+  built = await Bun.build({ entrypoints: [join(here, "index.ts")], outdir: site, naming: "ws.js", target: "browser", format: "esm" });
+} catch (e) {
+  rmSync(site, { recursive: true, force: true });
+  throw e;
+}
 if (!built.success) {
   console.error(built.logs.join("\n"));
+  rmSync(site, { recursive: true, force: true });
   process.exit(1);
 }
 const SIZE = 200 * 2 ** 20;
