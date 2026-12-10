@@ -1160,43 +1160,43 @@
   },
   "builtin:Sys.getenv": {
    "decision": "internal",
-   "why": "reads or writes only the session's synthetic environment map (session.py: a fixed allow-list); never the host process's environment"
+   "why": "reads or writes only the session's synthetic environment map (sysenv.py: a fixed allow-list); never the host process's environment"
   },
   "builtin:Sys.setenv": {
    "decision": "internal",
-   "why": "reads or writes only the session's synthetic environment map (session.py: a fixed allow-list); never the host process's environment"
+   "why": "reads or writes only the session's synthetic environment map (sysenv.py: a fixed allow-list); never the host process's environment"
   },
   "builtin:Sys.unsetenv": {
    "decision": "internal",
-   "why": "reads or writes only the session's synthetic environment map (session.py: a fixed allow-list); never the host process's environment"
+   "why": "reads or writes only the session's synthetic environment map (sysenv.py: a fixed allow-list); never the host process's environment"
   },
   "builtin:R.Version": {
    "decision": "internal",
-   "why": "returns fixed session constants (session.py); no host effect"
+   "why": "returns fixed session constants (sysenv.py); no host effect"
   },
   "builtin:interactive": {
    "decision": "internal",
-   "why": "returns fixed session constants (session.py); no host effect"
+   "why": "returns fixed session constants (sysenv.py); no host effect"
   },
   "builtin:commandArgs": {
    "decision": "internal",
-   "why": "returns fixed session constants (session.py); no host effect"
+   "why": "returns fixed session constants (sysenv.py); no host effect"
   },
   "builtin:l10n_info": {
    "decision": "internal",
-   "why": "returns fixed session constants (session.py); no host effect"
+   "why": "returns fixed session constants (sysenv.py); no host effect"
   },
   "builtin:Sys.getlocale": {
    "decision": "internal",
-   "why": "returns fixed session constants (session.py); no host effect"
+   "why": "returns fixed session constants (sysenv.py); no host effect"
   },
   "builtin:capabilities": {
    "decision": "internal",
-   "why": "returns fixed session constants (session.py); no host effect"
+   "why": "returns fixed session constants (sysenv.py); no host effect"
   },
   "builtin:R.home": {
    "decision": "internal",
-   "why": "returns fixed session constants (session.py); no host effect"
+   "why": "returns fixed session constants (sysenv.py); no host effect"
   },
   "value:R.version": {
    "decision": "internal",

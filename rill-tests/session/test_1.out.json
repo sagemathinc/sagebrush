@@ -53,6 +53,48 @@
    "status": 0,
    "stderr": "",
    "stdout": " [1] \"jpeg\"        \"png\"         \"tiff\"        \"tcltk\"       \"X11\"        \n [6] \"aqua\"        \"http/ftp\"    \"sockets\"     \"libxml\"      \"fifo\"       \n[11] \"cledit\"      \"iconv\"       \"NLS\"         \"Rprof\"       \"profmem\"    \n[16] \"cairo\"       \"ICU\"         \"long.double\" \"libcurl\"    \n[1] TRUE\n[1] \"png\"  \"jpeg\"\n"
+  },
+  {
+   "id": "getenv-unset-coerced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"TRUE\"\n[1] \"FALSE\"\n[1] NA\n[1] TRUE\n"
+  },
+  {
+   "id": "setenv-value-strings",
+   "status": 0,
+   "stderr": "",
+   "stdout": "            RILL_V1             RILL_V2             RILL_V3             RILL_V4 \n               \"NA\"                \"NA\"                \"NA\"              \"TRUE\" \n            RILL_V5             RILL_V6             RILL_V7             RILL_V8 \n            \"FALSE\"             \"1e+05\" \"0.333333333333333\"                 \"5\" \n[1] FALSE\n"
+  },
+  {
+   "id": "setenv-na-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"rill_na_name\"\n             <NA> RILL_TEST_NOT_SET \n   \"rill_na_name\"                \"\" \n[1] TRUE\n[1] \"gone\"\n"
+  },
+  {
+   "id": "setenv-invalid-name",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE  TRUE\nRILL_BAD=NAME       RILL_OK \n    \"not-set\"           \"w\" \n"
+  },
+  {
+   "id": "setenv-no-arguments",
+   "status": 1,
+   "stderr": "Error in Sys.setenv() : all arguments must be named\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "r-home-follows-the-environment",
+   "status": 1,
+   "stderr": "Error in R.home() : unable to determine R home location\nExecution halted\n",
+   "stdout": "[1] FALSE\n[1] \"/rill/synthetic/home\"\n[1] \"\"\n"
+  },
+  {
+   "id": "setenv-values-combined",
+   "status": 0,
+   "stderr": "",
+   "stdout": "RILL_W1 RILL_W2 RILL_W3 RILL_W4 \n    \"1\"   \"2.5\"    \"NA\"     \"7\" \nRILL_W5 RILL_W6 \n    \"1\"     \"3\" \n[1] \"FALSE\"\n"
   }
  ],
  "file": "rill-tests/session/test_1.R",

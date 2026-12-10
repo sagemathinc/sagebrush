@@ -19,3 +19,23 @@ print(Sys.unsetenv("RILL_A")); print(Sys.getenv("RILL_A")); Sys.setenv(RILL_Q = 
 Sys.setenv("x")
 #-- capabilities-names
 print(names(capabilities())); print(is.logical(capabilities("png"))); print(names(capabilities(c("png", "jpeg"))))
+#-- getenv-unset-coerced
+print(Sys.getenv("RILL_TEST_NOT_SET", unset = TRUE)); print(Sys.getenv("RILL_TEST_NOT_SET", unset = FALSE))
+print(Sys.getenv("RILL_TEST_NOT_SET", unset = NA)); print(is.na(Sys.getenv("RILL_TEST_NOT_SET", unset = NA)))
+#-- setenv-value-strings
+Sys.setenv(RILL_V1 = NA_character_, RILL_V2 = NA, RILL_V3 = NA_integer_, RILL_V4 = TRUE, RILL_V5 = FALSE, RILL_V6 = 100000, RILL_V7 = 1/3, RILL_V8 = 5L)
+print(Sys.getenv(paste0("RILL_V", 1:8))); print(is.na(Sys.getenv("RILL_V1")))
+#-- setenv-na-name
+Sys.setenv(`NA` = "rill_na_name"); print(Sys.getenv(NA_character_, unset = "missing")); print(Sys.getenv(c(NA, "RILL_TEST_NOT_SET")))
+print(Sys.unsetenv(NA_character_)); print(Sys.getenv("NA", unset = "gone"))
+#-- setenv-invalid-name
+print(Sys.setenv("RILL_BAD=NAME" = "v", RILL_OK = "w")); print(Sys.getenv(c("RILL_BAD=NAME", "RILL_OK"), unset = "not-set"))
+#-- setenv-no-arguments
+Sys.setenv()
+#-- r-home-follows-the-environment
+p <- R.home(); Sys.setenv(R_HOME = "/rill/synthetic/home"); print(R.home() == p); print(R.home())
+Sys.setenv(R_HOME = ""); print(R.home())
+Sys.unsetenv("R_HOME"); R.home()
+#-- setenv-values-combined
+Sys.setenv(RILL_W1 = TRUE, RILL_W2 = 2.5, RILL_W3 = NA, RILL_W4 = 7L); print(Sys.getenv(paste0("RILL_W", 1:4)))
+Sys.setenv(RILL_W5 = TRUE, RILL_W6 = 3L); print(Sys.getenv(c("RILL_W5", "RILL_W6"))); Sys.setenv(RILL_W7 = FALSE); print(Sys.getenv("RILL_W7"))

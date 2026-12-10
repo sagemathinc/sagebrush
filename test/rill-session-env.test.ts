@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
-// Rill's environment is a session-local synthetic one (lib/_rill/session.py, the lead's X3-R ruling): a fixed
+// Rill's environment is a session-local synthetic one (lib/_rill/sysenv.py, the X3-R ruling): a fixed
 // allow-list, nothing read from the host process, whose environment can hold secrets. Sys.setenv() and
 // Sys.unsetenv() change only the session's map, and a new session starts from the allow-list again. Sagebrush's own
 // version is Sys.getenv("SAGEBRUSH_VERSION"). The host's environment here is set by the test itself (two variables
@@ -45,11 +45,49 @@ test("Sys.setenv and Sys.unsetenv change only the session's map; a new session s
   assert.deepEqual(res[2], ['[1] "development"\n', "", 0]);
 });
 
+// (the host's state is set inside the child for each case, absent and present, never taken from the machine)
 test("Sys.setenv and Sys.unsetenv never write the host process's environment", { timeout: 300000 }, () => {
-  const src = "import json, os, _rill\nos.environ['RILL_HOST_KEEP'] = 'kept'\n" +
-    "r = _rill.run_cases([('0', 'Sys.setenv(RILL_SET_IN_R = \"v\"); Sys.unsetenv(\"RILL_HOST_KEEP\")\\n')])[0]\n" +
-    "print(json.dumps([r['status'], os.environ.get('RILL_SET_IN_R'), os.environ.get('RILL_HOST_KEEP')]))\n";
+  const src = "import json, os, _rill\nout = []\nfor before in (None, 'controlled-existing'):\n" +
+    "    os.environ['RILL_HOST_KEEP'] = 'kept'\n" +
+    "    if before is None: os.environ.pop('RILL_SET_IN_R', None)\n" +
+    "    else: os.environ['RILL_SET_IN_R'] = before\n" +
+    "    r = _rill.run_cases([('0', 'Sys.setenv(RILL_SET_IN_R = \"v\"); Sys.unsetenv(\"RILL_HOST_KEEP\")\\n')])[0]\n" +
+    "    out.append([r['status'], os.environ.get('RILL_SET_IN_R'), os.environ.get('RILL_HOST_KEEP')])\n" +
+    "print(json.dumps(out))\n";
   const r = spawnSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", timeout: 240000, env: { ...process.env, ...HOST } });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), [0, null, "kept"]);
+  assert.deepEqual(JSON.parse(r.stdout), [[0, null, "kept"], [0, "controlled-existing", "kept"]]);
+});
+
+// (the module is first-use and must not take the name of _rill.session, the function run_cell calls: a notebook's
+// next cell after Sys.getenv() still runs)
+test("a notebook's cells go on after the environment functions load", { timeout: 300000 }, () => {
+  const src = "import json, _rill\n_rill.reset()\n" +
+    "a = _rill.run_cell('invisible(Sys.getenv(\"HOME\"))')\nb = _rill.run_cell('x <- 1 + 1')\nc = _rill.run_cell('print(x)')\n" +
+    "print(json.dumps([a, b, c, callable(_rill.session)]))\n";
+  const r = spawnSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split("\n"), ["[1] 2", "[0, 0, 0, true]"]);
+});
+
+// (design §8.5) a large Sys.getenv() query reserves its result and names first: with the input built beforehand
+// under an adequate allowance, a 64 KiB one refuses the query (and Sys.unsetenv's) as R's allocation error, and an
+// adequate one runs them; nothing is held afterwards
+test("a large Sys.getenv() query is admitted against the memory allowance", { timeout: 300000 }, () => {
+  const src = "import json, _rill\nfrom _rill import mem\nout = []\nfor allow in (64 << 10, 1 << 30):\n" +
+    "    _rill.reset()\n    mem._allowance = lambda: ((1 << 30) - mem.open_bytes(), None)\n" +
+    "    _rill.run_cell('keys <- rep(\"HOME\", 150000)')\n" +
+    "    mem._allowance = lambda a=allow: (a - mem.open_bytes(), None)\n" +
+    "    s1 = _rill.run_cell('n <- length(Sys.getenv(keys))')\n" +
+    "    s2 = _rill.run_cell('m <- length(Sys.unsetenv(keys))')\n" +
+    "    s3 = _rill.run_cell('print(n)')\n" +
+    "    out.append([s1, s2, s3, mem.open_bytes()])\n" +
+    "print(json.dumps(out))\n";
+  const r = spawnSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", timeout: 240000 });
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.trim().split("\n");
+  // (low: both refused, so n is never made; adequate: both run)
+  assert.deepEqual(JSON.parse(lines.pop()!), [[1, 1, 1, 0], [0, 0, 0, 0]]);
+  assert.match(r.stderr, /cannot allocate vector of size/);
+  assert.deepEqual(lines, ["[1] 150000"]);
 });

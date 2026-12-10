@@ -7,11 +7,13 @@
   version is Sys.getenv("SAGEBRUSH_VERSION"), never a new name in base;
 - interactive() is FALSE (Rscript's), commandArgs() is "R", the locale is C.UTF-8 (LC_NUMERIC and a few others C, as
   R 4.5.3 reports them under C.UTF-8).
-A first-use module, so it adds nothing to Rill's start."""
+A first-use module, so it adds nothing to Rill's start. (Not named session.py: importing it would bind
+_rill.session, the function run_cell calls, to the module.)"""
+from . import mem
 from .eval import NotSupported, RError
 from .values import NULL, RList, RVector, chr_
 
-from .base import platform_list, r_version_list  # (the constants' data, in base.py: R.version is a start value)
+from .base import coerce, platform_list, r_version_list  # (the constants' data, in base.py: R.version is a start value)
 
 
 # (capabilities(): R's names in R's order; TRUE only where Sagebrush really has it: long.double, as Rill's sums use
@@ -58,43 +60,75 @@ def Sys_getenv(sess, call, args):
     env = _env(sess)
     x = a.get("x", NULL)
     if x is NULL:
-        keys = sorted(env)
-        return RVector("character", [env[k] for k in keys], {"names": chr_(keys), "class": chr_(["Dlist"])})
+        with mem.reserve(len(env), "character", (len(env), "character")):
+            keys = sorted(env)
+            return RVector("character", [env[k] for k in keys], {"names": chr_(keys), "class": chr_(["Dlist"])})
     keys = _strings(x, "x", call)
     unset = a.get("unset", chr_([""]))
-    if not (isinstance(unset, RVector) and len(unset.data) == 1 and unset.type in ("character", "logical")):
+    if not (isinstance(unset, RVector) and len(unset.data) == 1
+            and unset.type in ("character", "logical", "integer", "double") and not unset.attrs):
         raise NotSupported("Sys.getenv(unset =) of this kind")
-    miss = unset.data[0] if unset.type == "character" or unset.data[0] is not None else None
-    out = [env.get(k, miss) if k is not None else miss for k in keys]
+    # (as character, R 4.5.3: unset = TRUE gives "TRUE"; unset = NA stays NA, R's missing string)
+    miss = unset.data[0] if unset.type == "character" else coerce(unset, "character")[0]
     names = _flag(a.get("names"), None)
     if names is None:
         names = len(keys) > 1
-    return RVector("character", out, {"names": chr_(list(keys))} if names else None)
+    n = len(keys)
+    with mem.reserve(n, "character", *([(n, "character")] if names else [])):
+        # (an NA name is looked up as "NA", as R does: Sys.setenv(`NA` = "v"); Sys.getenv(NA_character_) is "v")
+        out = [env.get("NA" if k is None else k, miss) for k in keys]
+        return RVector("character", out, {"names": chr_(list(keys))} if names else None)
 
 
 def Sys_setenv(sess, call, args):
     """Sys.setenv(...): each named value, as character, into the session's map only; invisible TRUE for each."""
     env = _env(sess)
-    if any(name is None for name, _ in args):
+    # (R 4.5.3: Sys.setenv() with no arguments is this error too)
+    if not args or any(name is None for name, _ in args):
         raise RError("all arguments must be named", call)
     for name, v in args:
         if not isinstance(v, RVector) or len(v.data) != 1 or v.type not in ("character", "logical", "integer", "double"):
             raise NotSupported("Sys.setenv() of this kind of value")
-    from .base import coerce
+    # (R 4.5.3 combines the values into one vector first, so each is written as the highest type among them:
+    # Sys.setenv(A = TRUE) stores "TRUE", Sys.setenv(A = TRUE, B = 2.5) stores "1")
+    top = max((v.type for _, v in args), key=_RANK.index)
+    done = []
     for name, v in args:
-        env[name] = v.data[0] if v.type == "character" else coerce(v, "character")[0]
+        # (a name with "=" in it is no variable's: R reports FALSE for it and sets nothing)
+        if not name or "=" in name:
+            done.append(False)
+            continue
+        env[name] = _env_string(v, top)
+        done.append(True)
     sess.visible = False
-    return RVector("logical", [True] * len(args))
+    return RVector("logical", done)
+
+
+_RANK = ("logical", "integer", "double", "character")
+
+
+def _env_string(v, top):
+    """The string a value is stored as, as R 4.5.3 stores it, written as type top: NA of any type is "NA"; a logical is
+    "TRUE"/"FALSE" among logicals and characters, "1"/"0" among numbers; a number as as.character() writes it."""
+    x = v.data[0]
+    if x is None:
+        return "NA"
+    if v.type == "character":
+        return x
+    if v.type == "logical" and top in ("integer", "double"):
+        return "1" if x else "0"
+    return coerce(v, "character")[0]
 
 
 def Sys_unsetenv(sess, call, args):
     """Sys.unsetenv(x): removed from the session's map only; invisible TRUE for each."""
     env = _env(sess)
     keys = _strings(dict(args).get("x", NULL), "x", call)
-    for k in keys:
-        env.pop(k, None)
-    sess.visible = False
-    return RVector("logical", [True] * len(keys))
+    with mem.reserve(len(keys), "logical"):
+        for k in keys:
+            env.pop("NA" if k is None else k, None)
+        sess.visible = False
+        return RVector("logical", [True] * len(keys))
 
 
 def R_Version(sess, call, args):
@@ -135,7 +169,9 @@ def capabilities(sess, call, args):
     if what is not NULL:
         # (in the order asked for, R 4.5.3: capabilities(c("png", "jpeg")) is png then jpeg)
         wanted = _strings(what, "capabilities(what =)", call)
-        keys = [k for k in wanted if k in caps]
+        with mem.reserve(len(wanted), "logical", (len(wanted), "character")):
+            keys = [k for k in wanted if k in caps]
+            return RVector("logical", [caps[k] for k in keys], {"names": chr_(keys)})
     return RVector("logical", [caps[k] for k in keys], {"names": chr_(keys)})
 
 
@@ -143,7 +179,11 @@ def R_home(sess, call, args):
     component = dict(args).get("component", chr_(["home"]))
     if not (isinstance(component, RVector) and component.type == "character" and component.data == ["home"]):
         raise NotSupported("R.home(component =) other than \"home\"")
-    return chr_([_env(sess).get("R_HOME", "")])
+    # (the session's R_HOME, as Sys.setenv() left it; with none, R's error, never anything from the host)
+    home = _env(sess).get("R_HOME")
+    if home is None:
+        raise RError("unable to determine R home location", call)
+    return chr_([home])
 
 
 ENTRIES = {"Sys.getenv": Sys_getenv, "Sys.setenv": Sys_setenv, "Sys.unsetenv": Sys_unsetenv, "R.Version": R_Version,

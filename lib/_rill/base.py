@@ -1625,8 +1625,8 @@ def _lazy(module, name):
             from .lm import ENTRIES
         elif module == "library":
             from .library import ENTRIES
-        elif module == "session":
-            from .session import ENTRIES
+        elif module == "sysenv":
+            from .sysenv import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1684,16 +1684,16 @@ difftime_ = _lazy("dates", "difftime")
 units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
-session_Sys_getenv = _lazy("session", "Sys.getenv")
-session_Sys_setenv = _lazy("session", "Sys.setenv")
-session_Sys_unsetenv = _lazy("session", "Sys.unsetenv")
-session_R_Version = _lazy("session", "R.Version")
-session_interactive = _lazy("session", "interactive")
-session_commandArgs = _lazy("session", "commandArgs")
-session_l10n_info = _lazy("session", "l10n_info")
-session_Sys_getlocale = _lazy("session", "Sys.getlocale")
-session_capabilities = _lazy("session", "capabilities")
-session_R_home = _lazy("session", "R.home")
+sysenv_Sys_getenv = _lazy("sysenv", "Sys.getenv")
+sysenv_Sys_setenv = _lazy("sysenv", "Sys.setenv")
+sysenv_Sys_unsetenv = _lazy("sysenv", "Sys.unsetenv")
+sysenv_R_Version = _lazy("sysenv", "R.Version")
+sysenv_interactive = _lazy("sysenv", "interactive")
+sysenv_commandArgs = _lazy("sysenv", "commandArgs")
+sysenv_l10n_info = _lazy("sysenv", "l10n_info")
+sysenv_Sys_getlocale = _lazy("sysenv", "Sys.getlocale")
+sysenv_capabilities = _lazy("sysenv", "capabilities")
+sysenv_R_home = _lazy("sysenv", "R.home")
 model_frame_ = _lazy("models", "model.frame")
 model_matrix_ = _lazy("models", "model.matrix")
 I_ = _lazy("models", "I")
@@ -2180,17 +2180,17 @@ BUILTINS["julian"] = julian_
 BUILTINS["difftime"] = difftime_
 BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
-# (the session's functions, session.py: X3-R)
-BUILTINS["Sys.getenv"] = session_Sys_getenv
-BUILTINS["Sys.setenv"] = session_Sys_setenv
-BUILTINS["Sys.unsetenv"] = session_Sys_unsetenv
-BUILTINS["R.Version"] = session_R_Version
-BUILTINS["interactive"] = session_interactive
-BUILTINS["commandArgs"] = session_commandArgs
-BUILTINS["l10n_info"] = session_l10n_info
-BUILTINS["Sys.getlocale"] = session_Sys_getlocale
-BUILTINS["capabilities"] = session_capabilities
-BUILTINS["R.home"] = session_R_home
+# (the session's functions, sysenv.py: X3-R)
+BUILTINS["Sys.getenv"] = sysenv_Sys_getenv
+BUILTINS["Sys.setenv"] = sysenv_Sys_setenv
+BUILTINS["Sys.unsetenv"] = sysenv_Sys_unsetenv
+BUILTINS["R.Version"] = sysenv_R_Version
+BUILTINS["interactive"] = sysenv_interactive
+BUILTINS["commandArgs"] = sysenv_commandArgs
+BUILTINS["l10n_info"] = sysenv_l10n_info
+BUILTINS["Sys.getlocale"] = sysenv_Sys_getlocale
+BUILTINS["capabilities"] = sysenv_capabilities
+BUILTINS["R.home"] = sysenv_R_home
 BUILTINS["Sys.time"] = sys_time_
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
@@ -2352,7 +2352,7 @@ MACHINE_ = RList([RVector("double" if isinstance(v, float) else "integer", [v]) 
                  {"names": RVector("character", [n for n, _ in _MACHINE])})
 VALUES[".Machine"] = MACHINE_
 # (the session's constants, the best-80% plan X3-R: R 4.5.3's version fields exactly; Sagebrush's host fields honestly,
-# not the oracle's build; session.py has the functions and the synthetic environment)
+# not the oracle's build; sysenv.py has the functions and the synthetic environment)
 # (the field "os" is spelled "o" "s": scripts/rill-gates.mjs reads a bare os on a code line as the host module)
 _R_VERSION_FIELDS = (("platform", "wasm32-unknown-sagebrush"), ("arch", "wasm32"), ("o" "s", "sagebrush"),
                      ("system", "wasm32, sagebrush"), ("status", ""), ("major", "4"), ("minor", "5.3"), ("year", "2026"),
