@@ -85,6 +85,21 @@ for cid, code in ns["CASES"]:
   assert.deepEqual(bad, []);
 });
 
+test("seaborn's wide-form lineplot refuses a frame's repeated numeric column name by name (review of #8521)", () => {
+  // (seaborn 0.13.2 averages the columns sharing a name, at each x, with a confidence band: not in Sagebrush yet;
+  // a repeated name of text columns, left out, is drawn)
+  const out = run(`
+import pandas as pd, seaborn as sns, matplotlib.pyplot as plt
+try:
+    sns.lineplot(data=pd.DataFrame([[1, 2], [3, 4]], columns=["a", "a"]), ax=plt.subplots()[1])
+except NotImplementedError as e:
+    print(str(e).split(" is not")[0])
+ax = sns.lineplot(data=pd.DataFrame([["x", "y", 1]], columns=["s", "s", "b"]), ax=plt.subplots()[1])
+print([t.get_text() for t in ax.get_legend().get_texts()])
+`);
+  assert.equal(out, "seaborn.lineplot with repeated x values (its mean and confidence band)\n['b']\n");
+});
+
 test("seaborn's palettes and contexts: color_palette, set_palette (and as a with-block), set_context, set_theme's, reset_defaults", () => {
   // (as seaborn 0.13.2 gives them: its named palettes' colors, a colormap's evenly spaced inside it, its plotting
   // contexts' sizes)

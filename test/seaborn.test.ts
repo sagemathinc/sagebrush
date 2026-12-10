@@ -148,3 +148,39 @@ for f in (lambda: sns.stripplot(x=[1, 10, 10], y=[1, 2, 3], native_scale=True),
     "",
   ].join("\n"));
 });
+
+test("seaborn: wide-form lineplot's dash patterns are drawn in the SVG, its line and legend sample (review of #8521)", () => {
+  // (seaborn 0.13.2 draws the second column dashed (4, 1.5) times the width, 1.5 points: 6 and 2.25 points, which are
+  // 8.33 and 3.125 of Sagebrush's SVG pixels; matplotlib checks a pattern's lengths when it draws the line)
+  const out = execFileSync(process.execPath, [CLI, "-c", `
+import io, re, seaborn as sns, matplotlib.pyplot as plt
+def dashes(fig):
+    b = io.StringIO()
+    fig.savefig(b, format="svg")
+    return re.findall(r'stroke-dasharray="([^"]+)"', b.getvalue())
+fig, ax = plt.subplots()
+sns.lineplot(data={"a": [1, 2], "b": [3, 4]}, ax=ax)
+print("wide", dashes(fig))
+fig, ax = plt.subplots()
+sns.lineplot(data={"a": [1, 2]}, dashes=False, linestyle=(0, (5, 1)), legend=False, ax=ax)
+print("dashes=False keeps linestyle", dashes(fig))
+for ls in [(0, (3, -1)), (0, (0, 0))]:
+    try:
+        plt.subplots()[1].plot([0, 1], [0, 1], linestyle=ls)
+        print("drawn")
+    except ValueError as e:
+        print("ValueError", e)
+try:
+    sns.lineplot(data=[[1, 2], [3, 4]], dashes={0: (2, 2)}, ax=plt.subplots()[1])
+except ValueError as e:
+    print("ValueError", e)
+`], { encoding: "utf8" });
+  assert.equal(out, [
+    "wide ['8.33,3.12', '8.33,3.12']",
+    "dashes=False keeps linestyle ['10.42,2.08']",
+    "ValueError All values in the dash list must be non-negative",
+    "ValueError At least one value in the dash list must be positive",
+    "ValueError These `dashes` levels are missing values: {1}",
+    "",
+  ].join("\n"));
+});

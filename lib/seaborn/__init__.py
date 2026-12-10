@@ -1111,8 +1111,13 @@ def lineplot(data=None, *, x=None, y=None, hue=None, size=None, style=None, unit
     # (no color given: the Axes' next one, so each line takes the next color of the cycle)
     ax.plot(xs.tolist(), ys.tolist(), **kwargs)
     _layer(ax, kind="line", x=xs.tolist(), y=ys.tolist())
-    _labels(ax, xl, yl)
+    _unset_labels(ax, xl, yl)
     return ax
+
+
+def _unset_labels(ax, xlabel, ylabel):
+    # (an axis label is set only where the Axes has none yet, as seaborn's lineplot leaves one already there)
+    _labels(ax, xlabel if xlabel and not ax.get_xlabel() else None, ylabel if ylabel and not ax.get_ylabel() else None)
 
 
 def _line_xy(xs, ys, orient, sort):
@@ -1134,38 +1139,86 @@ def _line_xy(xs, ys, orient, sort):
     return xs, ys
 
 
+def _wide_entry(v):
+    """A wide-form vector as (its index, its values, whether they are numbers (or booleans)): a Series by its own
+    index, a sequence by position, a scalar as one value, None as none, as pandas makes each a column."""
+    if v is None:
+        return [], [], True
+    if _is_series(v):
+        vals = v.tolist()
+        return list(v.index), vals, str(v.dtype) != "category" and _all_numbers(vals)
+    if isinstance(v, str) or not hasattr(v, "__len__"):
+        v = [v]
+    vals = v.tolist() if hasattr(v, "tolist") else list(v)
+    return list(range(len(vals))), vals, _all_numbers(vals)
+
+
+def _all_numbers(vals):
+    return all(_missing_value(v) or _is_number(v) or isinstance(v, bool) or type(v).__name__ == "bool_" for v in vals)
+
+
 def _wide_lines(data):
-    """Wide-form data as lineplot takes it: ([(key, x values, y values)], x label, legend title), one entry per
-    numeric column of a DataFrame (against its index), key of a dict, column of a 2-D array or vector of a list of
-    vectors (each against its own index, a Series', else 0, 1, ...); None for one vector (a Series, a list, a 1-D
-    array)."""
-    def own(v):
-        vals = v.tolist() if hasattr(v, "tolist") else list(v)
-        return (list(v.index) if _is_series(v) else list(range(len(vals)))), vals
-    xname = title = None
+    """Wide-form data as lineplot takes it, the columns of seaborn's (pandas') frame of it: (the levels' keys, the
+    x values, each level's y values, the x label, the legend's title, whether the frame has rows); None for one
+    vector (a Series, a list, a 1-D array).  A DataFrame's numeric (or boolean) columns against its index; the
+    entries of a dict, the columns of a 2-D array or the vectors of a list (a Series by its name, the last of a name,
+    another by position), each against its own index, aligned on their union (sorted, unless they all share one);
+    a column named None left out; numbers as keys sorted, as seaborn orders numeric levels."""
     if data is None or _is_series(data) or isinstance(data, str):
         return None
+    xname = title = None
     if _is_frame(data):
-        idx = list(data.index)
-        cols = [(c, idx, data[c].tolist()) for c in data.columns]
+        x = list(data.index)
+        names = list(data.columns)
+        cols = {}
+        for j, k in enumerate(names):
+            v = data.iloc[:, j]
+            if names.count(k) > 1 and _all_numbers(v.tolist()) and str(v.dtype) != "category":
+                # (a name two numeric columns share: seaborn averages them, at each x, with a confidence band)
+                raise _unsupported("lineplot with repeated x values (its mean and confidence band)")
+            cols[k] = (v.tolist(), str(v.dtype) != "category" and _all_numbers(v.tolist()))
         xname, title = getattr(data.index, "name", None), getattr(data.columns, "name", None)
-    elif isinstance(data, dict):
-        cols = [(k,) + own(v) for k, v in data.items()]
-    elif hasattr(data, "ndim"):
-        if data.ndim != 2:
-            return None
-        a = np.asarray(data)
-        cols = [(j, list(range(a.shape[0])), a[:, j].tolist()) for j in range(a.shape[1])]
     else:
-        seq = list(data)
-        if not seq or not all(hasattr(v, "__len__") and not isinstance(v, str) for v in seq):
-            return None
-        # (a list of Series: each its name, else its position)
-        cols = [((_name(v) if _name(v) is not None else i),) + own(v) for i, v in enumerate(seq)]
-    # (columns of numbers (or booleans) only, as seaborn's; one with no rows is no level of the legend either)
-    cols = [c for c in cols if len(c[2]) and all(_missing_value(v) or _is_number(v) or isinstance(v, bool)
-                                                 or type(v).__name__ == "bool_" for v in c[2])]
-    return cols, (None if xname is None else str(xname)), (None if title is None else str(title))
+        if isinstance(data, dict):
+            items = list(data.items())
+        elif hasattr(data, "ndim"):
+            if data.ndim != 2:
+                return None
+            a = np.asarray(data)
+            items = [(j, a[:, j]) for j in range(a.shape[1])]
+        else:
+            seq = list(data)
+            if not seq or not all(hasattr(v, "__len__") and not isinstance(v, str) for v in seq):
+                return None
+            items = [(v.name if _is_series(v) else i, v) for i, v in enumerate(seq)]
+        entries = {}
+        for k, v in items:
+            entries[k] = (_wide_entry(v), getattr(v, "index", None) if _is_series(v) else None)
+        idxs = [e[0][0] for e in entries.values()]
+        if all(ix == idxs[0] for ix in idxs[1:]):
+            x = idxs[0] if idxs else []
+        else:
+            x = []
+            for ix in idxs:
+                x += [i for i in ix if i not in x]
+            try:
+                x = sorted(x)
+            except TypeError:
+                pass
+        cols = {}
+        for k, ((ix, vals, numeric), _) in entries.items():
+            got = dict(zip(ix, vals))
+            cols[k] = ([got.get(i, _math.nan) for i in x], numeric)
+        # (the x label: the Series' index name, when they all have the same one)
+        inames = [getattr(sidx, "name", None) for _, sidx in entries.values()]
+        if inames and all(n == inames[0] for n in inames):
+            xname = inames[0]
+    keys = [k for k in cols if not _missing_value(k)]
+    if keys and all(_is_number(k) for k in keys):
+        keys = sorted(keys)
+    keys = [k for k in keys if cols[k][1]] if x else []
+    return (keys, x, [cols[k][0] for k in keys], (None if xname is None else str(xname)),
+            (None if title is None else str(title)), bool(x))
 
 
 def _dash_styles(n):
@@ -1182,47 +1235,68 @@ def _dash_styles(n):
     return out[:n]
 
 
-def _wide_lineplot(ax, cols, xname, title, palette, dashes, legend, orient, sort, kwargs):
+def _cycled(values, n, what):
+    """n of a list's values, cycled, with seaborn's warning when it has fewer."""
+    if len(values) < n:
+        import warnings
+        warnings.warn("The %s list has fewer values (%d) than needed (%d) and will cycle, which may produce an "
+                      "uninterpretable plot." % (what, len(values), n), UserWarning, stacklevel=4)
+    return [values[i % len(values)] for i in range(n)] if values else []
+
+
+def _wide_lineplot(ax, keys, x, ys, xname, title, rows, palette, dashes, legend, orient, sort, kwargs):
+    from matplotlib.colors import to_rgba
+    if not rows:
+        # (no rows: nothing drawn, the Axes left as it was, as seaborn's)
+        return
     if legend and isinstance(legend, str) and legend not in ("auto", "brief", "full"):
         raise ValueError("`legend` must be 'auto', 'brief', 'full', or a boolean.")
-    keys = [c[0] for c in cols]
     n = len(keys)
-    # (each column's color: the color cycle when it has enough colors, else seaborn's husl palette, or the palette's)
+    # (each level's color: the color cycle when it has enough colors, else seaborn's husl palette, or the palette's,
+    # with its alpha; an empty list's none, transparent)
     if isinstance(palette, dict):
         missing = [k for k in keys if k not in palette]
         if missing:
             raise ValueError("The palette dictionary is missing keys: {%s}" % ", ".join(repr(k) for k in missing))
-        colors = [_rgb(palette[k]) for k in keys]
+        colors = [to_rgba(palette[k]) for k in keys]
     elif palette is None:
         n_cycle = len(plt.rcParams["axes.prop_cycle"].by_key()["color"])
         colors = color_palette(None, n) if n <= n_cycle else color_palette("husl", n)
     elif isinstance(palette, (list, tuple)):
-        colors = [_rgb(palette[i % len(palette)]) for i in range(n)]
+        colors = [to_rgba(c) for c in _cycled(list(palette), n, "palette")] or [(0.0, 0.0, 0.0, 0.0)] * n
     else:
         colors = color_palette(palette, n)
-    # (each column's dash style: seaborn's, none, or those given, in a list or by key)
+    # (each level's dash style: seaborn's, those of a list (cycled) or a dict; none (dashes=False, or an empty list),
+    # the line style given or the default)
     if dashes is True:
         styles = _dash_styles(n)
-    elif not dashes:
-        styles = [""] * n
     elif isinstance(dashes, dict):
+        missing = [k for k in keys if k not in dashes]
+        if missing:
+            raise ValueError("These `dashes` levels are missing values: {%s}" % ", ".join(repr(k) for k in missing))
         styles = [dashes[k] for k in keys]
+    elif dashes:
+        styles = _cycled(list(dashes), n, "dashes")
     else:
-        styles = [dashes[i] for i in range(n)]
-    styles = ["-" if not d else (0, tuple(d)) for d in styles]
-    # (a color given is the columns' colors', as seaborn's)
+        styles = _cycled(list(dashes), n, "dashes") if isinstance(dashes, (list, tuple)) else []
+    styles = [{"linestyle": "-" if not d else (0, tuple(d))} for d in styles] or [{}] * n
+    # (a color given is the levels' colors', as seaborn's)
     kw = {k: v for k, v in kwargs.items() if k not in ("color", "c")}
-    for (key, xs, ys), col, ls in zip(cols, colors, styles):
-        lx, ly = _line_xy(np.asarray(xs, dtype=float), np.asarray(ys, dtype=float), orient, sort)
+    for key, ky, col, ls in zip(keys, ys, colors, styles):
+        lx, ly = _line_xy(np.asarray(x, dtype=float), np.asarray(ky, dtype=float), orient, sort)
         if lx.size:
-            ax.plot(lx.tolist(), ly.tolist(), **{**kw, "color": col, "linestyle": ls})
+            ax.plot(lx.tolist(), ly.tolist(), **{**kw, **ls, "color": col})
             _layer(ax, kind="line", x=lx.tolist(), y=ly.tolist(), label=str(key))
-    if legend and cols:
-        # (the legend's entries are empty lines in each column's color and dashes, as seaborn adds them)
-        handles = [ax.plot([], [], **{**kw, "color": col, "linestyle": ls, "label": str(key)})[0]
-                   for key, col, ls in zip(keys, colors, styles)]
-        ax.legend(handles, [str(k) for k in keys], **({"title": title} if title else {}))
-    _labels(ax, xname, None)
+    # (the plot takes the next color of the Axes' cycle, as seaborn's: a line drawn after takes the one after)
+    ax._color(None)
+    if legend and keys:
+        # (the legend's entries are empty lines in each level's color and dashes, as seaborn adds them: not data, so
+        # no autoscaling; the legend is the Axes', the artists labelled before these too)
+        for key, col, ls in zip(keys, colors, styles):
+            h = ax.plot([], [], **{**kw, **ls, "color": col, "label": str(key)})[0]
+            h._prim.options["nodata"] = True
+        ax.legend(**({"title": title} if title else {}))
+    _unset_labels(ax, xname, None)
 
 
 class JointGrid:

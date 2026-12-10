@@ -1939,6 +1939,14 @@ class Axes:
             if marker and marker not in ("None", "none", ""):
                 o["marker"] = marker
                 o["markersize"] = ms * PT / 2
+            if isinstance(ls, tuple):
+                # (an (offset, on-off sequence) dash pattern, checked as matplotlib's and drawn scaled by the width)
+                seq = [float(v) for v in (ls[1] or ())]
+                if any(v < 0 for v in seq):
+                    raise ValueError("All values in the dash list must be non-negative")
+                if seq and not any(v > 0 for v in seq):
+                    raise ValueError("At least one value in the dash list must be positive")
+                o["dash"] = _dash(ls, lw * PT) if seq else None
             if ls in ("None", "none", " ", ""):
                 p = Points(xs, ys, marker=marker or "o", size=ms * PT / 2, color=color, color_given=given, alpha=kw.get("alpha"),
                            label=o["label"], label_given=o["label_given"])
@@ -3882,7 +3890,8 @@ class Axes:
                 raise TypeError("A single argument passed to legend() must be a list of labels, but found an Artist in there.")
             entries = [(p, str(s)) for (p, _), s in zip(self._legend_handles(), labels)]
         else:
-            entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and not str(s).startswith("_")]
+            # (an empty label is left out too, as matplotlib's)
+            entries = [(p, str(s)) for p, s in self._legend_handles() if s is not None and str(s) and not str(s).startswith("_")]
         anchor, pad, title = kw.pop("bbox_to_anchor", None), kw.pop("borderaxespad", None), kw.pop("title", None)
         fontsize, prop = kw.pop("fontsize", None), kw.pop("prop", None)
         title_fontsize, title_prop = kw.pop("title_fontsize", None), kw.pop("title_fontproperties", None)
