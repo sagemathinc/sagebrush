@@ -287,7 +287,7 @@ class RandomState:
         return pop[idx] if not isinstance(a, int) or isinstance(idx, _np.ndarray) else idx
 
     def bytes(self, length):
-        return bytes(self.randint(0, 256, length).tolist())
+        return _bytes(lambda n: self.randint(0, 2**32, n), length)
 
 
 def _cell_seed():
@@ -364,6 +364,32 @@ def _check_p(p, n):
     if abs(float(p.sum()) - 1.0) > _math.sqrt(_np.finfo(_np.float64).eps):
         raise ValueError("probabilities do not sum to 1")
     return p
+
+
+def _bytes(words, length):
+    """NumPy's bytes(length): (length - 1) / 4 + 1 (C's division, truncating) raw 32-bit words of the stream,
+    packed little-endian, then cut as [:length]; so bytes(0) still draws a word, and a negative length cuts from
+    the end (NumPy's own corner cases)"""
+    # (length read as NumPy's C npy_intp: an int as it is, any other object through its type's __int__ (a float or
+    # a 0-d array truncated, a NumPy bool), never __index__; only a 0-d array converts, as NumPy 2.5's int())
+    if isinstance(length, int) and not isinstance(length, _np.bool_):
+        length = _operator.index(length)
+    else:
+        to_int = getattr(type(length), "__int__", None)
+        if to_int is None:
+            raise TypeError("an integer is required")
+        if isinstance(length, _np.ndarray) and length.ndim:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        n = to_int(length)
+        if not isinstance(n, int):
+            raise TypeError("__int__ returned non-int (type %s)" % type(n).__name__)
+        length = int(n)
+    if not -2**63 <= length < 2**63:
+        raise OverflowError("Python int too large to convert to C long")
+    q = length - 1
+    n = (q // 4 if q >= 0 else -(-q // 4)) + 1
+    # (packed by the array itself: a Python int and a bytes object per word took ~60 bytes of heap per byte drawn)
+    return words(n).astype("<u4").tobytes()[:length]
 
 
 def _seed_entropy(seed):
@@ -779,7 +805,7 @@ class Generator:
         return pop.take(idx, axis=axis % pop.ndim)
 
     def bytes(self, length):
-        return bytes(self.integers(0, 256, length).tolist())
+        return _bytes(lambda n: self.integers(0, 2**32, n), length)
 
 
 def default_rng(seed=None):
