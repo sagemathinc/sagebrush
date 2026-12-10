@@ -22,7 +22,7 @@
 // The write gate (signer-session-gate-d1.md §3): the chain append is the signer origin's alone. It runs only under the
 // deps shareSession makes for the site's SignerGate (a 'signer' session; PersonDeps.signedWrites); on the public path it is 403 signer_required
 // before the session, the rate or the body is read. Reads stay on both origins.
-import { appendChainEntry, applyGrant, AUTH_MS, type WriterCore } from "./writers.ts";
+import { appendChainEntry, applyGrant, AUTH_MAX_AGE_MS, AUTH_SKEW_MS, type WriterCore } from "./writers.ts";
 import { bucket, candidatesRow, chainEntries, chainPage, hostCertBytes, type D1 } from "./store.ts";
 import { sessionResult, type Ctx, type ShareEnv } from "../share/server.ts";
 import { isSignerContext, signerOf, type SignerContext } from "../share/signer.ts";
@@ -142,7 +142,7 @@ export async function handlePerson(req: Request, url: URL, env: PersonEnv, getCo
   if (path === SESSION) {
     const r = s.reauthMs;
     if (r !== null && !(Number.isSafeInteger(r) && r >= 0)) return bare(500);
-    return json(200, { account: s.account, reauth_ms: r, now_ms: Date.now(), fresh_ms: AUTH_MS });
+    return json(200, { account: s.account, reauth_ms: r, now_ms: Date.now(), fresh_ms: AUTH_MAX_AGE_MS });
   }
   const fleet = (await db.prepare("SELECT fleet FROM fleet_accounts WHERE account = ?1").bind(s.account).first<{ fleet: string }>())?.fleet ?? null;
   if (path === FLEET) return fleet ? json(200, { fleet, aud: env.FLEET_AUD }) : refusal("no_fleet");
@@ -244,14 +244,14 @@ async function postGrant(req: Request, core: PersonCore, db: D1, aud: string, fl
 
 /**
  * The entry's signed sign-in time IS this session's own re-authentication (re-auth d2 §4): the session has one
- * (sessions.reauth_ms), it is fresh by the same AUTH_MS window the core applies to the signed value, and the entry's
+ * (sessions.reauth_ms), it is fresh by the same window the core applies (AUTH_MAX_AGE_MS old, AUTH_SKEW_MS ahead) to the signed value, and the entry's
  * auth_time_ms is exactly it (the app signs the reauth_ms it reads from GET /session). The core checks only the signed
  * value, which a device could set to now under a session that last signed in long ago, or under another session; and
  * exact equality means an entry made for one sign-in can't be posted under another, even of the same account.
  */
 export function reauthCovers(reauthMs: number | null, authTimeMs: number, now: number): boolean {
   if (reauthMs === null || !Number.isSafeInteger(reauthMs)) return false;
-  if (!(now - reauthMs <= AUTH_MS && reauthMs <= now + AUTH_MS)) return false;
+  if (!(now - reauthMs <= AUTH_MAX_AGE_MS && reauthMs <= now + AUTH_SKEW_MS)) return false;
   return authTimeMs === reauthMs;
 }
 

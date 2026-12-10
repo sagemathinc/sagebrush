@@ -131,10 +131,14 @@ test("fread and fwrite: binary in column order, precisions, rounding and saturat
     "f = fopen('be.bin'); disp(fread(f, 2, 'uint8')'), fclose(f);",
     "f = fopen('t.txt', 'w'); fprintf(f, 'h\\xe9llo\\nworld\\n'); fclose(f);",
     "f = fopen('t.txt'); disp(fgetl(f)), s = fread(f, '*char')'; fclose(f); disp(double(s))",
+    // (a matrix and a char matrix in column order: the page's magic(3) round trip, and the bytes themselves)
+    "f = fopen('m.bin', 'w'); fwrite(f, magic(3), 'double'); fclose(f); f = fopen('m.bin'); disp(fread(f, [3 3], 'double')), fclose(f);",
+    "f = fopen('o.bin', 'w'); fwrite(f, [1 2; 3 4]); fwrite(f, ['ab'; 'cd']); fclose(f); f = fopen('o.bin'); disp(fread(f)'), fclose(f);",
   ].join("\n"));
   assert.equal(r.status, 0, r.err);
   assert.equal(r.out, "     3\n     1     2     3   255     0     3\n     2    14    27\nuint8\n     1     2\nhéllo\n" +
-    "   119   111   114   108   100    10\n");
+    "   119   111   114   108   100    10\n     8     1     6\n     3     5     7\n     4     9     2\n" +
+    "     1     3     2     4    97    99    98   100\n");
   assert.equal(readFileSync(join(r.dir, "t.txt"), "utf8"), "héllo\nworld\n");
 });
 
