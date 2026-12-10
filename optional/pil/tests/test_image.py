@@ -115,6 +115,52 @@ run("frombytes stride empty", lambda: Image.frombytes("L", (0, 2), b"", "raw", "
 tob("tobytes stride empty", lambda: Image.new("L", (2, 0)).tobytes("raw", "L", 2.0))
 tob("tobytes empty args", lambda: L32.tobytes("raw", ()))
 run("frombytes empty args", lambda: Image.frombytes("L", (1, 1), b"\x05", "raw", ()))
+# one row: no padding after it, however long the stride
+print("frombytes stride 2**31-1 1x1", Image.frombytes("L", (1, 1), b"*", "raw", "L", 2 ** 31 - 1).getpixel((0, 0)))
+run("frombytes stride 2**31-1 1x2", lambda: Image.frombytes("L", (1, 2), b"*", "raw", "L", 2 ** 31 - 1))
+# the stride is checked before the pixels are packed
+tob("tobytes 1 4096x4096 float stride", lambda: Image.new("1", (4096, 4096)).tobytes("raw", "1", 2.0))
+# the decoder's gap between rows, stride - a row's bytes, is a C int
+for w, h, n in [(1, 1, 1), (1, 2, 2), (2, 1, 2), (3, 1, 3), (3, 2, 50)]:
+    for s in [-2 ** 31, -2 ** 31 + 1, -2 ** 31 + 2, -2 ** 31 + 3, -2 ** 30]:
+        run("frombytes stride %d %dx%d len %d" % (s, w, h, n),
+            lambda: Image.frombytes("L", (w, h), bytes(range(42, 42 + n)), "raw", "L", s))
+for s in [-2 ** 31, -2 ** 31 + 1]:
+    tob("tobytes stride %d" % s, lambda: L32.tobytes("raw", "L", s))
+run("frombytes 1 stride -2**31", lambda: Image.frombytes("1", (9, 1), b"\xa0\xff", "raw", "1", -2 ** 31 + 1))
+
+
+# the arguments as PyNumber_Index takes them: an int subclass's own value,
+# another type's __index__ (its errors as they are)
+class IntIndex(int):
+    def __index__(self):
+        return 4
+
+
+class FloatIndex(float):
+    def __index__(self):
+        return 4
+
+
+class IndexError_(object):
+    def __index__(self):
+        raise ValueError("no index")
+
+
+class IndexFloat(object):
+    def __index__(self):
+        return 2.0
+
+
+L22 = Image.frombytes("L", (2, 2), b"\x01\x02\x03\x04")
+for label, args in [("int subclass stride", ("L", IntIndex(2))), ("int subclass ystep", ("L", 0, IntIndex(-1))),
+                    ("float subclass stride", ("L", FloatIndex(2.0))), ("__index__ ValueError", ("L", IndexError_())),
+                    ("__index__ float", ("L", IndexFloat())), ("np.bool_ ystep", ("L", 2, np.bool_(True))),
+                    ("np.bool_ stride", ("L", np.bool_(True))), ("np.float32 stride", ("L", np.float32(3))),
+                    ("np.float64 stride", ("L", np.float64(3))), ("np.uint8 stride", ("L", np.uint8(4))),
+                    ("np.int8 ystep", ("L", 2, np.int8(-1)))]:
+    tob("tobytes " + label, lambda: L22.tobytes("raw", *args))
+    run("frombytes " + label, lambda: Image.frombytes("L", (2, 2), bytes(range(10)), "raw", *args))
 
 # crop, copy
 rgb = Image.fromarray(arr(7, 9, 3, seed=3))

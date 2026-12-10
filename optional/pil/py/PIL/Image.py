@@ -20,6 +20,7 @@ import enum
 import hashlib
 import io
 import math
+import operator
 import os
 import warnings
 
@@ -485,6 +486,29 @@ def _pil_raw_args(args, mode):
     return args[1:]
 
 
+def _pil_raw_linesize(mode, w):
+    """The bytes of a row of `w` pixels in Pillow's raw layout of `mode`."""
+    if mode == "1":
+        return (w + 7) // 8
+    if mode == "I;16":
+        return w * 2
+    return w * _pil_nbands[mode]
+
+
+def _pil_number_index(v):
+    # PyNumber_Index (PyArg_ParseTuple's "i" and "n"): an int, or an int
+    # subclass, as its own value, else __index__; the error names a NumPy
+    # scalar by its C type name (numpy.float32), as CPython does
+    try:
+        return operator.index(v)
+    except TypeError as e:
+        t = type(v)
+        bare = "'%s' object cannot be interpreted as an integer" % t.__name__
+        if t.__module__ == "numpy" and str(e) == bare:
+            raise TypeError("'numpy.%s' object cannot be interpreted as an integer" % t.__name__) from None
+        raise
+
+
 def _pil_raw_stride(extra, encoder):
     """(stride, ystep) of the raw codec's arguments `extra` (after the raw
     mode). Pillow's encoder takes them as C ssize_t cut to C int, its
@@ -493,7 +517,7 @@ def _pil_raw_stride(extra, encoder):
         raise TypeError("function takes at most 4 arguments (%d given)" % (len(extra) + 2))
     vals = []
     for v in extra:
-        v = _pil_index_int(v)
+        v = _pil_number_index(v)
         if not -2 ** 63 <= v < 2 ** 63:
             raise OverflowError("Python int too large to convert to C %s" % ("ssize_t" if encoder else "long"))
         if encoder:
@@ -818,6 +842,18 @@ class Image:
         self._pil_need_indices("tobytes")
         if self.width == 0 or self.height == 0:
             return b""
+        if extra:
+            # (the raw encoder's stride and ystep, as Pillow: each row padded
+            # with zero bytes to `stride` bytes (a row's own bytes for 0 or
+            # less), the rows bottom to top for a negative ystep; a stride
+            # shorter than a row or longer than tobytes' buffer,
+            # max(65536, 4 * width) bytes, is the encoder's error -8)
+            stride, ystep = _pil_raw_stride(extra, True)
+            linesize = _pil_raw_linesize(self._pil_mode, self.width)
+            if stride <= 0:
+                stride = linesize
+            if stride < linesize or stride > max(65536, self.width * 4):
+                raise RuntimeError("encoder error -8 in tobytes")
         if self._pil_mode == "1":
             h, w = a.shape
             bits = (a != 0).astype(np.int64)
@@ -833,18 +869,7 @@ class Image:
             data = np.ascontiguousarray(a).tobytes()
         if not extra:
             return data
-        # (the raw encoder's stride and ystep, as Pillow: each row padded with
-        # zero bytes to `stride` bytes (a row's own bytes for 0 or less), the
-        # rows bottom to top for a negative ystep; a stride shorter than a row
-        # or longer than tobytes' buffer, max(65536, 4 * width) bytes, is the
-        # encoder's error -8)
-        stride, ystep = _pil_raw_stride(extra, True)
         h = self.height
-        linesize = len(data) // h
-        if stride <= 0:
-            stride = linesize
-        if stride < linesize or stride > max(65536, self.width * 4):
-            raise RuntimeError("encoder error -8 in tobytes")
         rows = np.frombuffer(data, dtype=np.uint8).reshape((h, linesize))
         if ystep < 0:
             rows = rows[::-1]
@@ -1479,24 +1504,23 @@ def frombytes(mode, size, data, decoder_name="raw", *args):
         return new(mode, (w, h))
     stride, ystep = _pil_raw_stride(extra, False)
     data = _pil_buffer(data)
-    if mode == "1":
-        linesize = (w + 7) // 8
-    elif mode == "I;16":
-        linesize = w * 2
-    else:
-        linesize = w * _pil_nbands[mode]
+    linesize = _pil_raw_linesize(mode, w)
     # (the raw decoder's stride and ystep, as Pillow: rows `stride` bytes
-    # apart (0 for a row's own bytes), bottom to top for a negative ystep)
-    if stride < 0 or 0 < stride < linesize:
+    # apart (0 for a row's own bytes), bottom to top for a negative ystep;
+    # the gap between rows, stride - a row's bytes, is a C int, and a
+    # negative one is "cannot decode image data")
+    gap = (stride - linesize + 2 ** 31) % 2 ** 32 - 2 ** 31 if stride else 0
+    if gap < 0:
         raise ValueError("cannot decode image data")
-    stride = stride or linesize
+    stride = linesize + gap
     need = stride * (h - 1) + linesize
     if len(data) < need:
         raise ValueError("not enough image data")
     raw = np.frombuffer(data[:need], dtype=np.uint8)
     if stride != linesize or ystep < 0:
-        rows = np.concatenate([raw, np.zeros(stride - linesize, dtype=np.uint8)]).reshape((h, stride))
-        rows = rows[:, :linesize]
+        # (rows h - 1 strides, then the last row: no padding after it)
+        rows = raw[:stride * (h - 1)].reshape((h - 1, stride))[:, :linesize]
+        rows = np.concatenate([rows, raw[stride * (h - 1):].reshape((1, linesize))])
         if ystep < 0:
             rows = rows[::-1]
         raw = np.ascontiguousarray(rows).reshape(-1)

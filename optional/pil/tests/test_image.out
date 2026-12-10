@@ -420,6 +420,59 @@ frombytes stride empty: L (0, 2) {} (2, 0) uint8 crc=00000000 head=[]
 tobytes stride empty: 0 b''
 tobytes empty args: 6 b'</#\x16\t\xfd'
 frombytes empty args: L (1, 1) {} (1, 1) uint8 crc=a2681b02 head=[5]
+frombytes stride 2**31-1 1x1 42
+frombytes stride 2**31-1 1x2: !! ValueError: not enough image data
+tobytes 1 4096x4096 float stride: !! TypeError: 'float' object cannot be interpreted as an integer
+frombytes stride -2147483648 1x1 len 1: L (1, 1) {} (1, 1) uint8 crc=09b9265b head=[42]
+frombytes stride -2147483647 1x1 len 1: !! ValueError: cannot decode image data
+frombytes stride -2147483646 1x1 len 1: !! ValueError: cannot decode image data
+frombytes stride -2147483645 1x1 len 1: !! ValueError: cannot decode image data
+frombytes stride -1073741824 1x1 len 1: !! ValueError: cannot decode image data
+frombytes stride -2147483648 1x2 len 2: !! ValueError: not enough image data
+frombytes stride -2147483647 1x2 len 2: !! ValueError: cannot decode image data
+frombytes stride -2147483646 1x2 len 2: !! ValueError: cannot decode image data
+frombytes stride -2147483645 1x2 len 2: !! ValueError: cannot decode image data
+frombytes stride -1073741824 1x2 len 2: !! ValueError: cannot decode image data
+frombytes stride -2147483648 2x1 len 2: L (2, 1) {} (1, 2) uint8 crc=820e2797 head=[42, 43]
+frombytes stride -2147483647 2x1 len 2: L (2, 1) {} (1, 2) uint8 crc=820e2797 head=[42, 43]
+frombytes stride -2147483646 2x1 len 2: !! ValueError: cannot decode image data
+frombytes stride -2147483645 2x1 len 2: !! ValueError: cannot decode image data
+frombytes stride -1073741824 2x1 len 2: !! ValueError: cannot decode image data
+frombytes stride -2147483648 3x1 len 3: L (3, 1) {} (1, 3) uint8 crc=8e338bae head=[42, 43, 44]
+frombytes stride -2147483647 3x1 len 3: L (3, 1) {} (1, 3) uint8 crc=8e338bae head=[42, 43, 44]
+frombytes stride -2147483646 3x1 len 3: L (3, 1) {} (1, 3) uint8 crc=8e338bae head=[42, 43, 44]
+frombytes stride -2147483645 3x1 len 3: !! ValueError: cannot decode image data
+frombytes stride -1073741824 3x1 len 3: !! ValueError: cannot decode image data
+frombytes stride -2147483648 3x2 len 50: !! ValueError: not enough image data
+frombytes stride -2147483647 3x2 len 50: !! ValueError: not enough image data
+frombytes stride -2147483646 3x2 len 50: !! ValueError: not enough image data
+frombytes stride -2147483645 3x2 len 50: !! ValueError: cannot decode image data
+frombytes stride -1073741824 3x2 len 50: !! ValueError: cannot decode image data
+tobytes stride -2147483648: 6 b'</#\x16\t\xfd'
+tobytes stride -2147483647: 6 b'</#\x16\t\xfd'
+frombytes 1 stride -2**31: 1 (9, 1) {} (1, 9) uint8 crc=20023bcf head=[1, 0, 1, 0, 0, 0]
+tobytes int subclass stride: 4 b'\x01\x02\x03\x04'
+frombytes int subclass stride: L (2, 2) {} (2, 2) uint8 crc=8bb98613 head=[0, 1, 2, 3]
+tobytes int subclass ystep: 4 b'\x03\x04\x01\x02'
+frombytes int subclass ystep: L (2, 2) {} (2, 2) uint8 crc=fe0c9958 head=[2, 3, 0, 1]
+tobytes float subclass stride: 8 b'\x01\x02\x00\x00\x03\x04\x00\x00'
+frombytes float subclass stride: L (2, 2) {} (2, 2) uint8 crc=348084a0 head=[0, 1, 4, 5]
+tobytes __index__ ValueError: !! ValueError: no index
+frombytes __index__ ValueError: !! ValueError: no index
+tobytes __index__ float: !! TypeError: __index__ returned non-int (type float)
+frombytes __index__ float: !! TypeError: __index__ returned non-int (type float)
+tobytes np.bool_ ystep: !! TypeError: 'numpy.bool' object cannot be interpreted as an integer
+frombytes np.bool_ ystep: !! TypeError: 'numpy.bool' object cannot be interpreted as an integer
+tobytes np.bool_ stride: !! TypeError: 'numpy.bool' object cannot be interpreted as an integer
+frombytes np.bool_ stride: !! TypeError: 'numpy.bool' object cannot be interpreted as an integer
+tobytes np.float32 stride: !! TypeError: 'numpy.float32' object cannot be interpreted as an integer
+frombytes np.float32 stride: !! TypeError: 'numpy.float32' object cannot be interpreted as an integer
+tobytes np.float64 stride: !! TypeError: 'numpy.float64' object cannot be interpreted as an integer
+frombytes np.float64 stride: !! TypeError: 'numpy.float64' object cannot be interpreted as an integer
+tobytes np.uint8 stride: 8 b'\x01\x02\x00\x00\x03\x04\x00\x00'
+frombytes np.uint8 stride: L (2, 2) {} (2, 2) uint8 crc=348084a0 head=[0, 1, 4, 5]
+tobytes np.int8 ystep: 4 b'\x03\x04\x01\x02'
+frombytes np.int8 ystep: L (2, 2) {} (2, 2) uint8 crc=fe0c9958 head=[2, 3, 0, 1]
 crop (1, 2, 5, 6): RGB (4, 4) {} (4, 4, 3) uint8 crc=a96ca56d head=[230, 217, 204, 192, 179, 167]
 crop (0, 0, 9, 7): RGB (9, 7) {} (7, 9, 3) uint8 crc=63f8cfcc head=[181, 168, 156, 143, 130, 118]
 crop (-2, -1, 3, 4): RGB (5, 5) {} (5, 5, 3) uint8 crc=5b818133 head=[0, 0, 0, 0, 0, 0]
