@@ -2125,13 +2125,49 @@ def _ticks_every(n, length_in, fontsize):
     return n // most + 1
 
 
-class _HeatMappable:
-    """What heatmap's colorbar reads: its colormap and range."""
+def _heat_lookup(tab, t, nan_first=False):
+    """matplotlib's Colormap.__call__ over a table of N colors, for norm(v): a float t times N in t's own dtype
+    (float32 kept, as matplotlib multiplies it in place), N itself the last entry, below 0 the first (the under color),
+    at or above N the last (the over color), NaN the bad color, transparent; an integer t (a BoundaryNorm's) an index,
+    clipped to the table. nan_first: NaN the first entry, as matplotlib's colormap takes a NaN it isn't told is bad
+    (a masked array's NaN outside its mask) to the first."""
+    n = len(tab)
+    if t.dtype.kind in "iu":
+        return [tab[min(max(int(k), 0), n - 1)] for k in t.tolist()]
+    x = t * np.asarray(n, dtype=t.dtype) if t.dtype.kind == "f" else np.asarray(t, dtype=float) * n
+    out = []
+    for k in x.tolist():
+        if k != k:
+            out.append(tab[0] if nan_first else (0.0, 0.0, 0.0, 0.0))
+        else:
+            out.append(tab[0 if k < 0 else n - 1 if k >= n else int(k)])
+    return out
 
-    def __init__(self, tab, vmin, vmax, ax):
+
+def _cbar_limits(vmin, vmax):
+    """The norm's limits once matplotlib's Colorbar has set them up, before the cells are drawn with it: unset, 0 and
+    1; one value v, v -+ 10% (-0.1 and 0.1 for 0), nonfinite ones -0.1 and 0.1, as transforms.nonsingular with
+    expander=0.1; reversed (vmin > vmax), vmax less 10% of itself (-0.1 for 0) to vmin, as matplotlib 3.11's colorbar
+    leaves them (seen from outside: (5, 2) becomes (1.8, 5), (1, 0) becomes (-0.1, 1)). Others unchanged."""
+    if vmin is None or vmax is None:
+        vmin, vmax = 0.0, 1.0
+    lo, hi = float(vmin), float(vmax)
+    if not (_math.isfinite(lo) and _math.isfinite(hi)):
+        return -0.1, 0.1
+    if hi < lo:
+        return (hi - 0.1 * abs(hi) if hi else -0.1), lo
+    if hi == lo:
+        return _nonsingular(lo, hi, expander=0.1)
+    return vmin, vmax
+
+
+class _HeatMappable:
+    """What heatmap's colorbar reads: its colormap, range and norm (a LogNorm's colorbar is on a log scale)."""
+
+    def __init__(self, tab, vmin, vmax, ax, norm=None):
         from matplotlib.colors import ListedColormap, to_hex
         self.cmap = ListedColormap([to_hex(c) for c in tab])
-        self._clim, self._ax = (vmin, vmax), ax
+        self._clim, self._ax, self.norm = (vmin, vmax), ax, norm
 
     def get_clim(self):
         return self._clim
@@ -2147,7 +2183,12 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
     (j + 1, i + 1), the first row at the top; the colors span vmin to vmax (the data's range unless given, or its 2nd
     to 98th percentiles with robust=True), seaborn's rocket colormap unless given (icefire with center=); center= sets
     the color in the middle; annot=True writes each value (with fmt) in a color that stands out from its cell's; a
-    colorbar beside it. Returns the Axes."""
+    colorbar beside it. norm= (a Normalize, LogNorm, ..., or a scale's name, as matplotlib's pcolormesh takes it) maps
+    the values to colors instead, its unset bounds from the finite values shown, vmin and vmax not passed to it (as
+    seaborn leaves them out when a norm is given); a value it masks (a LogNorm's nonpositive ones) gets the colormap's
+    bad color, transparent. As pcolormesh, cells of +-inf aren't drawn, and with a colorbar the norm's limits are
+    those the colorbar sets (one value widened 10% each way) before the cells are colored. Returns the Axes."""
+    norm = kwargs.pop("norm", None)
     if kwargs:
         raise _unsupported("heatmap(%s=...)" % sorted(kwargs)[0])
     if _is_frame(data):
@@ -2173,6 +2214,8 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
             raise ValueError("Mask must have the same shape as data.")
         hidden = hidden | m
     shown = values[~hidden]
+    # (pcolormesh also masks +-inf: not drawn nor annotated, though seaborn's vmin and vmax above take them)
+    off = hidden | ~np.isfinite(values)
     if vmin is None:
         vmin = float(np.percentile(shown, 2)) if robust and shown.size else float(shown.min()) if shown.size else 0.0
     if vmax is None:
@@ -2191,19 +2234,48 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
         # (no range at all, every value the center: matplotlib's Normalize maps both ends to 0)
         cmin, cmax = ((vmin - lo) / (hi - lo), (vmax - lo) / (hi - lo)) if hi > lo else (0.0, 0.0)
         tab = [base(t) for t in np.linspace(cmin, cmax, 256).tolist()]
-    cm = _Cmap(tab)
     ax = _ax(ax)
     from matplotlib.colors import to_hex
-    span = vmax - vmin
+    from matplotlib.colors import Normalize
+    if norm is None:
+        # (seaborn's pcolormesh(vmin=vmin, vmax=vmax): a Normalize of them)
+        norm = Normalize(vmin, vmax)
+    else:
+        # (as seaborn's: the norm goes to pcolormesh without vmin and vmax; vmin and vmax above only center the
+        # colormap)
+        from matplotlib.pyplot import _norm_for
+        norm = _norm_for(norm, None, None)
+    # (the values as pcolormesh's norm gets them, the whole grid at once: a float dtype kept (float32 computed in
+    # float32), integers and booleans promoted as matplotlib's Normalize.process_value promotes them; the cells not
+    # drawn NaN (matplotlib's masked ones; Sagebrush has no masked arrays))
+    kind = raw.dtype.kind
+    grid = np.array(raw if kind in "fiub" else values,
+                    dtype=raw.dtype if kind == "f" else np.promote_types(raw.dtype, np.float32) if kind in "iub" else float)
+    grid[off] = np.nan
+    # (its unset bounds from the cells drawn; none: those of matplotlib's wholly masked array, 0)
+    fin = grid[~off]
+    norm.autoscale_None(fin if fin.size else np.array([0.0]))
+    if cbar:
+        # (the colorbar, made before the figure is drawn, sets the norm's limits the cells are then colored with)
+        norm.vmin, norm.vmax = _cbar_limits(norm.vmin, norm.vmax)
+    t = np.asarray(norm(grid))
+    if t.shape != grid.shape:
+        t = np.broadcast_to(t, grid.shape)
+    # (matplotlib's colormap takes the bad cells from the mask when some cell is masked (not drawn, or masked by a
+    # LogNorm), from NaN only when none is: so with a cell masked, a NaN a Normalize gives (vmin -inf) is the first
+    # color)
+    from matplotlib.colors import LogNorm
+    cell = _heat_lookup(tab, t[~off], nan_first=bool(off.any()) and not isinstance(norm, LogNorm))
+    cell.reverse()
     rects, colors, texts = [], [], []
     for i in range(nr):
         for j in range(nc):
-            if hidden[i, j]:
+            if off[i, j]:
                 continue
-            v = float(values[i, j])
-            c = cm((v - vmin) / span if span else 0.0)
+            c = cell.pop()
             rects.append((j, i, 1, 1))
-            colors.append(to_hex(c))
+            # (a masked value's bad color, (0, 0, 0, 0): the cell not painted)
+            colors.append("none" if len(c) == 4 and c[3] == 0 else to_hex(c))
             texts.append((j + 0.5, i + 0.5, c, i, j))
     from _graphics import Rects
     edge = to_hex(_rgb(linecolor)) if linewidths else None
@@ -2258,7 +2330,7 @@ def heatmap(data, *, vmin=None, vmax=None, cmap=None, center=None, robust=False,
     if square:
         ax.set_aspect("equal")
     if cbar:
-        art = _HeatMappable(tab, vmin, vmax, ax)
+        art = _HeatMappable(tab, norm.vmin, norm.vmax, ax, norm)
         (fig if fig is not None else plt.gcf()).colorbar(art, cax=cbar_ax, ax=None if cbar_ax is not None else ax,
                                                           **(cbar_kws or {}))
     return ax
