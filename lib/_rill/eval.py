@@ -49,7 +49,8 @@ CALLBACK_DOTS = {"apply", "lapply", "sapply", "vapply", "eapply"}
 LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
-UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "local", "delayedAssign"}
+UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "local", "delayedAssign", "assign", "get", "get0",
+               "exists", "ls"}
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -753,11 +754,22 @@ class Session:
             konts.append(("error_handler", vals["expr"]))
             return "eval", vals["error"], None
         if name == "Recall":
+            if isinstance(self.frame, EnvFrame):
+                # (local()'s environment: R's error at top level, R 4.5.3, under Recall on the "Calls:" line; inside
+                # a function, R's Recall finds that function, which Rill doesn't)
+                if any(k[0] in ("closure", "closure_exit") for konts_ in self.stacks for k in konts_):
+                    raise NotSupported("Recall() in local() inside a function")
+                err = RError("'Recall' called from outside a closure", call)
+                err.frames = ["Recall"]
+                raise err
             if self.frame is None:
                 raise RError("'Recall' called from outside a closure", call)
             frame = self.frame
             return self._enter_closure(frame.closure, frame.call, konts, recall=call)
         if name == "on.exit":
+            if isinstance(self.frame, EnvFrame):
+                # (R runs it when local()'s eval() ends; Rill keeps exit expressions for functions only)
+                raise NotSupported("on.exit() in local()")
             return self._resume(Callback(self._on_exit(call), preserve_visibility=True), None, konts)
         args = call.args
         if len(args) != 1:

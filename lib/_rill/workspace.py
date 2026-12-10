@@ -67,10 +67,31 @@ def _target(sess, call, args, what):
     return envs._bindings(sess, frame, what), frame
 
 
+def _ls_args(sess, call, args):
+    """ls()'s arguments, read unevaluated (eval.UNEVALUATED) and forced in order.  A name that doesn't evaluate
+    is R's warning and is ignored when envir is given (R 4.5.3: ls(frobnicate, envir = globalenv()))."""
+    from .eval import RError as _RError, force_arg
+    out = []
+    for f, a in args:
+        if f == "name":
+            try:
+                out.append((f, force_arg(sess, a)))
+            except _RError:
+                if _arg(args, "envir") is None:
+                    raise NotSupported("ls() of a name that isn't a variable")
+                from .fmt import deparse
+                from .library import _quote
+                sess.warn("%s converted to character string" % _quote(sess, deparse(a.expr)), call)
+        else:
+            out.append((f, force_arg(sess, a)))
+    return out
+
+
 def ls(sess, call, args):
     for name, _ in args:
         if name not in ("name", "pos", "envir", "all.names", "pattern", "sorted"):
             raise NotSupported("ls() with the argument %s" % (name or "given by position"))
+    args = _ls_args(sess, call, args)
     a = _arg(args, "all.names")
     every = False if a is None else _flag(a, "all.names")
     a = _arg(args, "sorted")
@@ -91,8 +112,8 @@ def ls(sess, call, args):
         raise NotSupported("ls(sorted = FALSE) of a with() environment")
     # (counted first, without a copy: the result and its sort keys are reserved before either is built)
     n = sum(1 for k in env if every or not k.startswith("."))
-    # (sorted: the names' sort keys; in R's order instead, order()'s chains)
-    with mem.reserve(n, "character", (n, "character") if srt else (n, "list")):
+    # (sorted: the names' sort keys; in R's order instead, order()'s list of every binding, hidden ones too)
+    with mem.reserve(n, "character", *([(n, "character")] if srt else envs.order_temps(len(env)))):
         names = envs.order(sess, frame, every, "ls(sorted = FALSE)") if not srt else \
             sorted((k for k in env if every or not k.startswith(".")), key=key)
         return RVector("character", [k for k in names if rx is None or rx.search(k)])
@@ -145,6 +166,8 @@ def exists(sess, call, args):
     for name, _ in args:
         if name not in ("x", "inherits", "envir", "where", "mode"):
             raise NotSupported("exists() with %s" % name)
+    # (read unevaluated, eval.UNEVALUATED: where beside envir never runs, R 4.5.3)
+    args = envs._forced(sess, args, ["x"] + envs._where_order(args, "where") + ["mode", "inherits"])
     x = _arg(args, "x")
     inh = _arg(args, "inherits")
     inherits = True if inh is None else _flag(inh, "inherits")

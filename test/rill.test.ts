@@ -4082,6 +4082,69 @@ print(json.dumps(r))
   assert.equal(got.inf, "NotSupported");
 });
 
+// (the Codex review of #10208, round 1) hidden bindings count toward the reservation of R's name order; mget()'s atomic
+// fallback is never copied before admission; a promise that removes a later binding, nargs() after Recall(), and
+// on.exit() or nargs() in local() are refusals, never a host exception or a wrong value
+test("environments: hidden bindings and fallbacks are admitted first; what Rill can't follow is refused", () => {
+  const got = py(`
+import json, io
+import _rill
+from _rill import mem
+from _rill.eval import Session, EnvFrame
+from _rill.parse import parse
+from _rill.values import REnv, RVector
+out = io.StringIO()
+s = Session(out.write, out.write)
+f = EnvFrame(None, None)
+for i in range(70000):
+    f.bindings[".h%d" % i] = RVector("integer", [i])
+s.globals["hidden"] = REnv(f)
+s.evaluate(parse("fallback <- integer(70000)")[0])
+real = mem._allowance
+r = {}
+mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
+for src in ("length(ls(hidden, sorted = FALSE))", "length(as.list(hidden))", "length(eapply(hidden, length))",
+            "names(hidden)"):
+    try:
+        r[src] = repr(s.evaluate(parse(src)[0]).data)
+    except Exception as e:
+        r[src] = "refused" if type(e).__name__ == "SagebrushMemoryError" else type(e).__name__ + ": " + str(e)
+    r[src + " open"] = mem.open_bytes()
+mem._allowance = real
+# (mget()'s atomic fallback of the wrong length: R's error, with no copy of its 70,000 elements first)
+from _rill.values import RVector as V
+made, init = [0], V.__init__
+def counted(self, *a, **k):
+    made[0] += 1
+    init(self, *a, **k)
+V.__init__ = counted
+try:
+    s.evaluate(parse('mget("aa", ifnotfound = fallback)')[0])
+except Exception as e:
+    r["mget made"] = [type(e).__name__, str(e), made[0] < 10]
+V.__init__ = init
+for src in ('e <- new.env(hash = FALSE); e$a <- 1; delayedAssign("b", {rm(a, envir = e); 2}, assign.env = e); as.list(e)',
+            'e <- new.env(hash = FALSE); e$a <- 1; delayedAssign("b", {rm(a, envir = e); 2}, assign.env = e); eapply(e, function(x) x)',
+            'f <- function(n, ...) if (n == 0) nargs() else Recall(n - 1, "foo", "bar"); f(1)',
+            'local({on.exit(cat("bye")); 1})', "local(nargs())"):
+    s2 = Session(out.write, out.write)
+    try:
+        for e in parse(src):
+            s2.evaluate(e)
+        r[src] = "ran"
+    except Exception as e:
+        r[src] = type(e).__name__
+print(json.dumps(r))
+`);
+  assert.deepEqual(got["mget made"], ["RError", "wrong length for 'ifnotfound' argument", true]);
+  delete got["mget made"];
+  for (const [k, v] of Object.entries(got)) {
+    if (k.endsWith(" open")) assert.equal(v, 0, k);
+    else if (k.includes("hidden")) assert.equal(v, "refused", k);
+    else assert.equal(v, "NotSupported", k);
+  }
+});
+
 test("dplyr: filter(), arrange() and mutate() results are admitted as [ admits them", () => {
   const got = py(`
 import json, io

@@ -47,6 +47,21 @@ def _arg(args, formal, default=None):
     return default
 
 
+def _forced(sess, args, order):
+    """The arguments of a builtin that reads them unevaluated (eval.UNEVALUATED), forced in R's order: those in
+    order only, so an argument R ignores (assign()'s immediate, pos beside envir) never runs."""
+    out = []
+    for f in order:
+        a = _arg(args, f)
+        if a is not None:
+            out.append((f, force_arg(sess, a) if isinstance(a, LazyArg) else a))
+    return out
+
+
+def _where_order(args, where="pos"):
+    return ["envir"] if _arg(args, "envir") is not None else [where]
+
+
 def _flag(v, what):
     if isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None:
         return v.data[0]
@@ -145,7 +160,8 @@ def _bindings(sess, frame, what):
 # ---------------------------------------------------------------- lookup
 
 # a value's mode, as get(mode =) and exists(mode =) compare it (R 4.5.3: "numeric" is integer or double)
-_MODES = {"any", "function", "numeric", "logical", "character", "complex", "list", "environment", "name", "call"}
+_MODES = {"any", "function", "numeric", "logical", "character", "complex", "list", "environment", "name", "call",
+          "integer", "double", "NULL"}
 
 
 def _mode_of(v):
@@ -179,8 +195,11 @@ def _value(sess, v):
 
 
 def _matches(sess, v, mode):
+    """Whether v has mode (R 4.5.3: "integer" and "double" are "numeric", get("x", mode = "double") of 3L is 3)."""
     if mode == "any":
         return True
+    if mode in ("integer", "double"):
+        mode = "numeric"
     return _mode_of(_value(sess, v)) == mode
 
 
@@ -223,10 +242,12 @@ def find(sess, frame, name, inherits, mode, what, probe=False):
         if name in bindings:
             v = bindings[name]
             if v is MISSING:
-                if probe and mode == "any":
-                    return v
-                raise _missing_error(name)
-            if _matches(sess, v, mode):
+                if mode == "any":
+                    if probe:
+                        return v
+                    raise _missing_error(name)
+                # (a missing argument has no mode: a typed lookup goes on to the parents, R 4.5.3)
+            elif _matches(sess, v, mode):
                 return v
         if not inherits:
             return _NOT_FOUND
@@ -347,6 +368,8 @@ def list2env(sess, call, args):
     envir = _arg(args, "envir")
     if envir is not None and envir is not NULL:
         frame = _frame(sess, envir, call, "list2env()")
+        if frame is EMPTY_ENV.frame and names:
+            raise RError("cannot assign values in the empty environment", call)
         bindings = _bindings(sess, frame, "list2env()")
         out = _env(frame)
     else:
@@ -376,7 +399,18 @@ def as_environment(sess, call, args):
             for n, v in zip(names, x.data):
                 frame.bindings[n] = v
         return REnv(frame)
-    return _env(_frame(sess, x, call, "as.environment()", "invalid object for 'as.environment'", "pos"))
+    return _env(_primitive_pos(sess, x, call, "as.environment()", "invalid object for 'as.environment'"))
+
+
+def _primitive_pos(sess, x, call, what, error):
+    """A position given to as.environment() or pos.to.env(), primitives: -1 is the environment the calling
+    function was called from (R 4.5.3), an error at top level."""
+    if isinstance(x, RVector) and x.type in ("integer", "double") and x.data == [-1]:
+        frame = _current(sess, what)
+        if frame is None:
+            raise RError("no enclosing environment", call)
+        return _caller(sess, frame)
+    return _frame(sess, x, call, what, error, "pos")
 
 
 def local(sess, call, args):
@@ -411,6 +445,7 @@ def _local(frame, frame_call, expr):
 # ---------------------------------------------------------------- assign, get and the others
 
 def assign(sess, call, args):
+    args = _forced(sess, args, ["x", "value"] + _where_order(args) + ["inherits"])
     name, several = _name(_arg(args, "x"), call, "assign")
     if several:
         sess.warn("only the first element is used as variable name", call)
@@ -427,6 +462,13 @@ def assign(sess, call, args):
         if isinstance(f, SpecialFrame):
             raise NotSupported("assign(inherits = TRUE) in an environment whose parents end at base or the empty "
                                "environment")
+        if f is None and name not in sess.globals:
+            # (past the global environment, base's bindings are locked: R 4.5.3, assign("pi", 2, inherits = TRUE))
+            try:
+                sess._superassign_check(name)
+            except RError as err:
+                err.call = call
+                raise
         frame = f
     bind(sess, frame, name, value, call)
     sess.visible = False
@@ -445,7 +487,21 @@ def bind(sess, frame, name, value, call):
         frame.missing.discard(name)
 
 
+def _forced_value(sess, v, call):
+    """A binding's value, a promise forced; an error the promise raises without a call is under call (R 4.5.3:
+    get("a", e) of delayedAssign("a", stop("boom")) is "Error in get("a", e) : boom"), and the result prints."""
+    try:
+        v = _value(sess, v)
+    except RError as err:
+        if call is not None and err.call is None:
+            err.call = call
+        raise
+    sess.visible = True
+    return v
+
+
 def get(sess, call, args):
+    args = _forced(sess, args, ["x"] + _where_order(args) + ["mode", "inherits"])
     name, _ = _name(_arg(args, "x"), call, "get")
     mode = _mode(_arg(args, "mode"), call)
     inherits = _arg(args, "inherits")
@@ -453,16 +509,20 @@ def get(sess, call, args):
     v = find(sess, _where(sess, args, call, "get()"), name, inherits, mode, "get")
     if v is _NOT_FOUND:
         raise _not_found(name, mode, call)
-    return _value(sess, v)
+    return _forced_value(sess, v, call)
 
 
 def get0(sess, call, args):
+    args = _forced(sess, args, ["x"] + _where_order(args) + ["mode", "inherits", "ifnotfound"])
     name, _ = _name(_arg(args, "x"), call, "get0")
     mode = _mode(_arg(args, "mode"), call)
     inherits = _arg(args, "inherits")
     inherits = True if inherits is None else _flag(inherits, "inherits")
     v = find(sess, _where(sess, args, call, "get0()"), name, inherits, mode, "get0")
-    return _arg(args, "ifnotfound", NULL) if v is _NOT_FOUND else _value(sess, v)
+    if v is _NOT_FOUND:
+        sess.visible = True
+        return _arg(args, "ifnotfound", NULL)
+    return _forced_value(sess, v, call)
 
 
 def mget(sess, call, args):
@@ -477,15 +537,12 @@ def mget(sess, call, args):
     frame = _where(sess, args, call, "mget()")
     missing = _arg(args, "ifnotfound", MISSING)
     if missing is not MISSING:
-        if isinstance(missing, RList):
-            fallback = missing.data
-        elif isinstance(missing, RVector) and not missing.attrs:
-            fallback = [RVector(missing.type, [e]) for e in missing.data]
-        else:
+        # (checked without a copy: an atomic fallback's elements are made one at a time, when used)
+        if not (isinstance(missing, RList) or isinstance(missing, RVector) and not missing.attrs):
             raise NotSupported("mget(ifnotfound =) of this kind of value")
-        if len(fallback) not in (1, len(x.data)):
+        if len(missing.data) not in (1, len(x.data)):
             raise RError("wrong length for 'ifnotfound' argument", call)
-        if any(isinstance(f, (RClosure, RBuiltin)) for f in fallback):
+        if isinstance(missing, RList) and any(isinstance(f, (RClosure, RBuiltin)) for f in missing.data):
             raise NotSupported("mget(ifnotfound =) with a function")
     n = len(x.data)
     with mem.reserve(n, "list", (n, "character")):
@@ -496,10 +553,13 @@ def mget(sess, call, args):
             v = find(sess, frame, name, inherits, mode, "mget")
             if v is _NOT_FOUND:
                 if missing is MISSING:
-                    # (R names no call: "Error: value for 'a' not found", in curly quotes)
-                    raise RError("value for ‘%s’ not found" % name)
-                v = fallback[i if len(fallback) > 1 else 0]
-            out.append(_value(sess, v))
+                    # (R names no call, even inside a function: "Error: value for 'a' not found", in curly quotes)
+                    err = RError("value for ‘%s’ not found" % name)
+                    err.contextualized = True
+                    raise err
+                j = i if len(missing.data) > 1 else 0
+                v = missing.data[j] if isinstance(missing, RList) else RVector(missing.type, [missing.data[j]])
+            out.append(_forced_value(sess, v, call))
         return RList(out, {"names": RVector("character", list(x.data))})
 
 
@@ -574,16 +634,26 @@ def parent_env(sess, call, args):
     if isinstance(frame, SpecialFrame):
         if frame is EMPTY_ENV.frame:
             raise RError("the empty environment has no parent", call)
-        raise NotSupported("parent.env() of base's environment")
+        return EMPTY_ENV
     return _env(frame.parent)
 
 
 def topenv(sess, call, args):
+    """The first top level environment from envir: the global one or base's, or matchThisEnv; past the empty
+    environment, the global one (R 4.5.3)."""
     v = _arg(args, "envir")
     frame = _current(sess, "topenv()") if v is None else _frame(sess, v, call, "topenv()")
+    m = _arg(args, "matchThisEnv")
+    target = _frame(sess, m, call, "topenv()") if isinstance(m, REnv) else _NOT_FOUND
+    if m is not None and m is not NULL and not isinstance(m, REnv):
+        raise NotSupported("topenv(matchThisEnv =) of this kind of value")
     while frame is not None:
+        if frame is target or frame is BASE_ENV.frame:
+            return _env(frame)
+        if frame is EMPTY_ENV.frame:
+            break
         if isinstance(frame, SpecialFrame):
-            raise NotSupported("topenv() of an environment whose parents end at base or the empty environment")
+            raise NotSupported("topenv() of an environment on the search path")
         frame = frame.parent
     return GLOBAL_ENV
 
@@ -633,15 +703,26 @@ def nargs(sess, call, args):
         return RVector("integer", [None])
     if not isinstance(frame, _Frame):
         raise NotSupported("nargs() in an environment that isn't a function's")
+    if frame.via_recall:
+        # (R counts Recall()'s arguments; Rill keeps the first call's)
+        raise NotSupported("nargs() in a function Recall() called")
     if any(isinstance(a, Sym) and a.name == "..." for _, a in frame.call.args):
         raise NotSupported("nargs() of a call passing ...")
     return RVector("integer", [len(frame.call.args)])
 
 
 def _count(sess, frame, every, what):
-    """How many names order() will give, counted without a copy (the reservations come before the list)."""
+    """(every binding, the names order() will give), counted without a copy: the reservations come before the
+    list, and order() goes through every binding, hidden ones too."""
     bindings = _bindings(sess, frame, what)
-    return bindings, sum(1 for k in bindings if every or not k.startswith("."))
+    return len(bindings), sum(1 for k in bindings if every or not k.startswith("."))
+
+
+def order_temps(total):
+    """The temporaries order() holds for an environment of `total` bindings, hidden ones too: its list of names
+    and, for a hashed one, a chain entry per name (about 190 bytes a binding, measured: a string's and a list
+    slot's reservation)."""
+    return (total, "character"), (total, "list")
 
 
 def _values(sess, frame, every, what):
@@ -665,13 +746,31 @@ def as_list(sess, call, args):
     srt = _arg(args, "sorted")
     srt = False if srt is None else _flag(srt, "sorted")
     frame = _frame(sess, x, call, "as.list()")
-    _, n = _count(sess, frame, every, "as.list()")
-    # (the result, its names, and order()'s chains and sort keys while they are built)
-    with mem.reserve(n, "list", (n, "character"), (n, "list"), (n, "character")):
+    total, n = _count(sess, frame, every, "as.list()")
+    # (the result, its names, order()'s list of every binding and chains, and the sort keys)
+    with mem.reserve(n, "list", (n, "character"), *order_temps(total), (n, "character")):
         names, bindings = _values(sess, frame, every, "as.list()")
-        if srt:
-            names = sorted(names, key=key)
-        return RList([_value(sess, bindings[k]) for k in names], {"names": RVector("character", names)})
+        # (promises forced in R's internal order, then sorted: R 4.5.3)
+        method = Lang(sym("as.list.environment"), [call.args[0]]) if call is not None and call.args else None
+        values = [_forced_member(sess, bindings, k, method, ["as.list", "as.list.environment"], "as.list()")
+                  for k in names]
+        pairs = sorted(zip(names, values), key=lambda p: key(p[0])) if srt else list(zip(names, values))
+        sess.visible = True
+        return RList([v for _, v in pairs], {"names": RVector("character", [k for k, _ in pairs])} if pairs else None)
+
+
+def _forced_member(sess, bindings, k, call, frames, what):
+    """bindings[k], a promise forced; an error it raises without a call is under call (with R's frames).  A
+    promise that takes a later binding out is refused (R gives an unnamed NULL in its place)."""
+    if k not in bindings:
+        raise NotSupported("%s of an environment whose promises remove its bindings" % what)
+    try:
+        return _value(sess, bindings[k])
+    except RError as err:
+        if call is not None and err.call is None:
+            err.call = call
+            err.frames = frames
+        raise
 
 
 def _as_list_value(x, args):
@@ -691,7 +790,8 @@ def _as_list_value(x, args):
 
 def eapply(sess, call, args):
     from .apply import _args, _condition, _force, _invoke, _target
-    return Callback(_eapply(sess, call, args, _args, _condition, _force, _invoke, _target))
+    # (frame_call: an error a promise raises without a call is under eapply()'s, as R names it)
+    return Callback(_eapply(sess, call, args, _args, _condition, _force, _invoke, _target), frame_call=call)
 
 
 def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
@@ -703,14 +803,16 @@ def _eapply(sess, call, args, _args, _condition, _force, _invoke, _target):
     target = yield from _target(sess, vals["FUN"], call)
     every = _flag((yield from _force(vals["all.names"], call)), "all.names") if "all.names" in vals else False
     use = _condition((yield from _force(vals["USE.NAMES"], call)), call) if "USE.NAMES" in vals else True
-    _, count = _count(sess, frame, every, "eapply()")
-    # (the result, its names, the values taken first, and order()'s chains)
-    with mem.reserve(count, "list", (count, "character"), (count, "list"), (count, "list")):
+    total, count = _count(sess, frame, every, "eapply()")
+    # (the result, its names, the values taken first, and order()'s list of every binding and chains)
+    with mem.reserve(count, "list", (count, "character"), (count, "list"), *order_temps(total)):
         names, bindings = _values(sess, frame, every, "eapply()")
         # (R takes every value, forcing promises, before the first call: a FUN that changes the environment
         # doesn't change what the later calls get)
         values = []
         for n in names:
+            if n not in bindings:
+                raise NotSupported("eapply() of an environment whose promises remove its bindings")
             v = bindings[n]
             if isinstance(v, _Promise):
                 v = yield v
@@ -729,13 +831,25 @@ def env_dollar(sess, x, name):
     v = bindings.get(name, NULL)
     if v is MISSING:
         raise NotSupported("$ of a missing argument")
-    return _value(sess, v)
+    v = _value(sess, v)
+    sess.visible = True
+    return v
+
+
+def _index_name(i, call, error):
+    """x[["name"]]'s name: NA is "NA"; "" is R's error (R 4.5.3)."""
+    if not (isinstance(i, RVector) and i.type == "character" and len(i.data) == 1):
+        raise RError(error, call)
+    if i.data[0] == "":
+        return None
+    return "NA" if i.data[0] is None else i.data[0]
 
 
 def env_double_bracket(sess, x, i, call):
-    if not (isinstance(i, RVector) and i.type == "character" and len(i.data) == 1 and i.data[0] is not None):
-        raise RError("wrong arguments for subsetting an environment", call)
-    return env_dollar(sess, x, i.data[0])
+    name = _index_name(i, call, "wrong arguments for subsetting an environment")
+    if name is None:
+        raise RError("attempt to use zero-length variable name")
+    return env_dollar(sess, x, name)
 
 
 def env_dollar_assign(sess, x, name, value, call):
@@ -746,15 +860,16 @@ def env_dollar_assign(sess, x, name, value, call):
 
 
 def env_subassign2(sess, x, i, value, call):
-    if not (isinstance(i, RVector) and i.type == "character" and len(i.data) == 1 and i.data[0] is not None):
-        raise RError("wrong args for environment subassignment", call)
-    return env_dollar_assign(sess, x, i.data[0], value, call)
+    name = _index_name(i, call, "wrong args for environment subassignment")
+    if name is None:
+        raise RError("attempt to use zero-length variable name", call)
+    return env_dollar_assign(sess, x, name, value, call)
 
 
 def env_names(sess, x):
     frame = _frame(sess, x, None, "names()")
-    _, n = _count(sess, frame, True, "names()")
-    with mem.reserve(n, "character", (n, "list")):
+    total, n = _count(sess, frame, True, "names()")
+    with mem.reserve(n, "character", *order_temps(total)):
         return RVector("character", order(sess, frame, True, "names()"))
 
 

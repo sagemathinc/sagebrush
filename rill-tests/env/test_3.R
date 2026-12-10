@@ -450,3 +450,97 @@ f1()
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa <- function() b2()
 b2 <- function() stop("x")
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa()
+#-- env3-codex-as-list-sorted-forcing
+e <- new.env(hash = FALSE)
+delayedAssign("a", { cat("a\n"); 1 }, assign.env = e)
+delayedAssign("z", { cat("z\n"); 2 }, assign.env = e)
+names(as.list(e, sorted = TRUE))
+#-- env3-codex-recall-local
+local(Recall())
+#-- env3-codex-assign-inherits-locked
+assign("pi", 2, inherits = TRUE)
+#-- env3-codex-ignored-arguments
+assign("x", 1, pos = stop("unused"), envir = globalenv()); x
+assign("y", 1, immediate = stop("unused")); y
+get("x", pos = stop("unused"), envir = globalenv())
+exists("x", where = stop("u"), envir = globalenv())
+get0("x", pos = stop("u"), envir = globalenv())
+#-- env3-codex-ls-unbound-name
+ls(frobnicate, envir = globalenv())
+#-- env3-codex-as-environment-minus-one
+f <- function() { x <- 23; g() }
+g <- function() as.environment(-1)$x
+f()
+#-- env3-codex-as-environment-minus-one-top
+as.environment(-1)
+#-- env3-codex-topenv-match
+e <- list2env(list(x = 17))
+topenv(new.env(parent = e), matchThisEnv = e)$x
+environmentName(parent.env(baseenv()))
+environmentName(topenv(new.env(parent = emptyenv())))
+environmentName(topenv(new.env(parent = baseenv())))
+#-- env3-codex-list2env-empty
+list2env(list(x = 1), envir = emptyenv())
+#-- env3-codex-as-list-empty
+as.list(new.env())
+#-- env3-codex-modes
+x <- 3L
+get("x", mode = "double")
+exists("x", mode = "integer")
+y <- NULL
+get("y", mode = "NULL")
+#-- env3-codex-typed-missing-formal
+x <- 1
+f <- function(x) get("x", mode = "numeric")
+f()
+g <- function(x) exists("x", mode = "numeric")
+g()
+#-- env3-codex-empty-index-assign
+e <- new.env()
+e[[""]] <- 2
+#-- env3-codex-empty-index
+e <- new.env()
+e[[""]]
+#-- env3-codex-na-index
+e <- new.env()
+e[[NA_character_]] <- 2
+e[[NA_character_]]
+ls(e)
+#-- env3-codex-promise-visible
+e <- new.env()
+delayedAssign("a", invisible(3), assign.env = e)
+get("a", e)
+delayedAssign("b", invisible(4), assign.env = e)
+e$b
+#-- env3-codex-multibyte-calls
+日日日日日日日日0 <- function() 日日日日日日日日1()
+日日日日日日日日1 <- function() 日日日日日日日日2()
+日日日日日日日日2 <- function() stop("x")
+日日日日日日日日0()
+#-- env3-codex-mget-bare-error
+f <- function() mget("nothere")
+f()
+#-- env3-codex-get-promise-error
+e <- new.env()
+delayedAssign("a", stop("boom"), assign.env = e)
+get("a", e)
+#-- env3-codex-get0-promise-error
+e <- new.env()
+delayedAssign("a", stop("boom"), assign.env = e)
+get0("a", e)
+#-- env3-codex-mget-promise-error
+e <- new.env()
+delayedAssign("a", stop("boom"), assign.env = e)
+mget("a", e)
+#-- env3-codex-dollar-promise-error
+e <- new.env()
+delayedAssign("a", stop("boom"), assign.env = e)
+e$a
+#-- env3-codex-as-list-promise-error
+e <- new.env()
+delayedAssign("a", stop("boom"), assign.env = e)
+as.list(e)
+#-- env3-codex-eapply-promise-error
+e <- new.env()
+delayedAssign("a", stop("failed"), assign.env = e)
+eapply(e, function(x) x)

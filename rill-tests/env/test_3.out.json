@@ -515,6 +515,150 @@
    "status": 1,
    "stderr": "Error in b2() : x\nCalls: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa -> b2\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "env3-codex-as-list-sorted-forcing",
+   "status": 0,
+   "stderr": "",
+   "stdout": "z\na\n[1] \"a\" \"z\"\n"
+  },
+  {
+   "id": "env3-codex-recall-local",
+   "status": 1,
+   "stderr": "Error in Recall() : 'Recall' called from outside a closure\nCalls: local ... eval.parent -> eval -> eval -> eval -> eval -> Recall\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-assign-inherits-locked",
+   "status": 1,
+   "stderr": "Error in assign(\"pi\", 2, inherits = TRUE) : \n  cannot change value of locked binding for 'pi'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-ignored-arguments",
+   "status": 1,
+   "stderr": "Error in get0(\"x\", pos = stop(\"u\"), envir = globalenv()) : \n  unused argument (pos = stop(\"u\"))\nExecution halted\n",
+   "stdout": "[1] 1\n[1] 1\n[1] 1\n[1] TRUE\n"
+  },
+  {
+   "id": "env3-codex-ls-unbound-name",
+   "status": 0,
+   "stderr": "Warning message:\nIn ls(frobnicate, envir = globalenv()) :\n  ‘frobnicate’ converted to character string\n",
+   "stdout": "character(0)\n"
+  },
+  {
+   "id": "env3-codex-as-environment-minus-one",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 23\n"
+  },
+  {
+   "id": "env3-codex-as-environment-minus-one-top",
+   "status": 1,
+   "stderr": "Error in as.environment(-1) : no enclosing environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-topenv-match",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 17\n[1] \"R_EmptyEnv\"\n[1] \"R_GlobalEnv\"\n[1] \"base\"\n"
+  },
+  {
+   "id": "env3-codex-list2env-empty",
+   "status": 1,
+   "stderr": "Error in list2env(list(x = 1), envir = emptyenv()) : \n  cannot assign values in the empty environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-as-list-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "list()\n"
+  },
+  {
+   "id": "env3-codex-modes",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] TRUE\nNULL\n"
+  },
+  {
+   "id": "env3-codex-typed-missing-formal",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] TRUE\n"
+  },
+  {
+   "id": "env3-codex-empty-index-assign",
+   "status": 1,
+   "stderr": "Error in e[[\"\"]] <- 2 : attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-empty-index",
+   "status": 1,
+   "stderr": "Error: attempt to use zero-length variable name\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-na-index",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] \"NA\"\n"
+  },
+  {
+   "id": "env3-codex-promise-visible",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 3\n[1] 4\n"
+  },
+  {
+   "id": "env3-codex-multibyte-calls",
+   "status": 1,
+   "stderr": "Error in 日日日日日日日日2() : x\nCalls: 日日日日日日日日0 ... 日日日日日日日日1 -> 日日日日日日日日2\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-mget-bare-error",
+   "status": 1,
+   "stderr": "Error: value for ‘nothere’ not found\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-get-promise-error",
+   "status": 1,
+   "stderr": "Error in get(\"a\", e) : boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-get0-promise-error",
+   "status": 1,
+   "stderr": "Error in get0(\"a\", e) : boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-mget-promise-error",
+   "status": 1,
+   "stderr": "Error in mget(\"a\", e) : boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-dollar-promise-error",
+   "status": 1,
+   "stderr": "Error: boom\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-as-list-promise-error",
+   "status": 1,
+   "stderr": "Error in as.list.environment(e) : boom\nCalls: as.list -> as.list.environment\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-codex-eapply-promise-error",
+   "status": 1,
+   "stderr": "Error in eapply(e, function(x) x) : failed\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/env/test_3.R",

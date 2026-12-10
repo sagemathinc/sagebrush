@@ -50,11 +50,11 @@ CALLS_LINE = 50
 
 def _calls_line(frames):
     """R's "Calls:" line: the calls from the innermost outward, each joined by " -> ", until their text is longer
-    than CALLS_LINE; then the outermost, " ... " and those, even when none was left out (R 4.5.3:
+    than CALLS_LINE bytes; then the outermost, " ... " and those, even when none was left out (R 4.5.3:
     "f ... local -> eval.parent -> eval -> eval -> eval -> eval")."""
     kept, total = [], 0
     for name in frames[:0:-1]:
-        total += len(name) + (4 if kept else 0)
+        total += len(name.encode("utf-8")) + (4 if kept else 0)
         kept.append(name)
         if total > CALLS_LINE:
             return "%s ... %s" % (frames[0], " -> ".join(reversed(kept)))
