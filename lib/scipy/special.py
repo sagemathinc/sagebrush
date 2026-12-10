@@ -24,8 +24,12 @@ factorial's argument handling and polygamma's formula
 (scipy/special/_basic.py), logsumexp, softmax and log_softmax
 (scipy/special/_logsumexp.py) and log_ndtr's formulas (_faddeeva.cxx); and
 from xsf, SciPy's special-function library (BSD 3-Clause, see NOTICE.md):
-binom's algorithm (include/xsf/binom.h) and the integer-degree Legendre
-polynomial (include/xsf/orthogonal_eval.h, eval_legendre_l).
+binom's algorithm (include/xsf/binom.h), the integer-degree Legendre
+polynomial (include/xsf/orthogonal_eval.h, eval_legendre_l), and gammaln,
+gammasgn, loggamma and complex rgamma (Cephes's lgam_sgn and gammasgn, xsf's
+complex loggamma and rgamma, in scipy/_xsf_gamma.py), which give SciPy's
+values bit for bit (complex ones but for rare last-bit differences that
+come from glibc's sin, cos and atan2).
 (Under CPython, use SciPy itself.)
 """
 
@@ -35,9 +39,10 @@ import cmath as _cmath
 import numpy as np
 
 import _special as _S
+from scipy import _xsf_gamma as _X
 
 __all__ = [
-    "gamma", "gammaln", "loggamma", "psi", "digamma", "polygamma", "rgamma",
+    "gamma", "gammaln", "gammasgn", "loggamma", "psi", "digamma", "polygamma", "rgamma",
     "zeta", "beta", "betaln", "gammainc", "gammaincc", "gammaincinv", "gammainccinv",
     "betainc", "betaincc", "betaincinv", "betainccinv",
     "erf", "erfc", "erfcx", "erfi", "erfinv", "erfcinv",
@@ -209,28 +214,22 @@ gamma = _ufunc("gamma", 1, _guard("gamma", _gamma_real, pole=_gamma_pole),
 
 
 def _gammaln(x):
-    if _math.isinf(x):
-        return x  # (SciPy: +inf at +inf, -inf at -inf)
-    if _is_nonpos_int(x):
-        return _INF
-    return _math.lgamma(x)
+    # (xsf's gammaln, Cephes's lgam: +-inf at +-inf, inf at the poles and where 1/x overflows, as SciPy's)
+    return _X._lgam_sgn(x)[0]
 
 
-gammaln = _ufunc("gammaln", 1, _guard("gammaln", _gammaln, pole=lambda x: _INF))
+gammaln = _ufunc("gammaln", 1, _guard("gammaln", _gammaln))
+# (Cephes's gammasgn: +-1 at +-0, nan at the negative integers and -inf)
+gammasgn = _ufunc("gammasgn", 1, _guard("gammasgn", _X._gammasgn))
 
 
 def _loggamma_real(x):
-    if x == 0:
-        return _INF
-    if x < 0:
-        return _NAN
-    if x == _INF:
-        return _INF
-    return float(_S.loggamma(x).real) if isinstance(_S.loggamma(x), complex) else float(_S.loggamma(x))
+    # (xsf's loggamma(double): nan below 0, else Cephes's lgam)
+    return _NAN if x < 0 else _X._lgam_sgn(x)[0]
 
 
-loggamma = _ufunc("loggamma", 1, _guard("loggamma", _loggamma_real, pole=lambda x: _INF),
-                  _guard("loggamma", lambda z: complex(_S.loggamma(z)), pole=lambda z: complex(_NAN, _NAN)))
+loggamma = _ufunc("loggamma", 1, _guard("loggamma", _loggamma_real),
+                  lambda z: complex(*_X._xsf_loggamma(z.real, z.imag)))
 
 
 def _rgamma(x):
@@ -274,8 +273,9 @@ def _rgamma_far(x):
         return _math.copysign(_INF, s)
 
 
+# (complex: xsf's rgamma, exp(-loggamma(z)), nan + nanj at a nonfinite part)
 rgamma = _ufunc("rgamma", 1, _guard("rgamma", _rgamma, pole=lambda x: 0.0),
-                _guard("rgamma", lambda z: 0j if (z.imag == 0 and _is_nonpos_int(z.real)) else 1 / complex(_S.gamma(z))))
+                lambda z: complex(*_X._xsf_rgamma(z.real, z.imag)))
 
 
 def _psi_pole(x):
