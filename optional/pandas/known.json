@@ -84,7 +84,7 @@
     {
       "case": "value.int-beyond-int64",
       "message": "pandas: an integer outside int64 (9223372036854775808) is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas makes a uint64 or object column for an integer outside int64; Sagebrush has neither, so it is refused"
+      "reason": "among numbers, pandas makes a uint64, float64 or object column for an integer outside int64; Sagebrush has no uint64 column, so it is refused (beside a str, a bool, a time or another object it is an object column, as in pandas)"
     },
     {
       "case": "value.int64-beyond-2-53",
