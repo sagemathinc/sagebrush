@@ -129,17 +129,23 @@ try {
     P = await fresh();
     await open(P, site, notLoading);
     ok(/This device list didn't verify \(bad_form\)/.test(await text(P)), "G-5: a chain page not exactly {entries, head}: the core's reader refuses it (bad_form), nothing trusted", await text(P));
-    // (the caps, reads r4: /hosts at most 64 hosts and 1,048,576 bytes, a grants page 2,000,066 bytes (CAPS.grants: the
+    // (the caps, reads r4: /hosts at most 256 host rows and 1,048,576 bytes, a grants page 2,000,066 bytes (CAPS.grants: the
     //  Worker's 16-grant page of up to 2 x SIGNED_MAX bytes, #2517); /fleet 4,096)
     const padTo = (v, n) => { const t = JSON.stringify(v); return t + " ".repeat(n - new TextEncoder().encode(t).length); };
     const other = (i) => (i.toString(32) + "a".repeat(26)).replace(/[^a-z2-7]/g, "b").slice(0, 25) + "a";
     const rows = (n) => ({ hosts: [hostRow({ ack: null }), ...Array.from({ length: n - 1 }, (_, i) => hostRow({ host: other(i + 1), ack: null, grant_gen: null }))] });
     const hostsText = async () => { const P = await fresh(); await open(P, site + "#hosts", notLoading); return P.ev(`({ t: document.querySelector("#fleet").innerText, n: document.querySelectorAll("li.host").length })`); };
-    service = { hostsBody: rows(64) };
-    const c64 = await hostsText();
-    service = { hostsBody: rows(65) };
-    const c65 = await hostsText();
-    ok(c64.n === 64 && /^The fleet service sent more than this page reads\. Nothing here was trusted\.$/.test(c65.t.trim()) && c65.n === 0, "C-1: 64 hosts are listed; 65 are refused, never cut to 64", { n64: c64.n, t65: c65.t });
+    service = { hostsBody: rows(256) };
+    const c256 = await hostsText();
+    service = { hostsBody: rows(257) };
+    const c257 = await hostsText();
+    ok(c256.n === 256 && /^The fleet service sent more than this page reads\. Nothing here was trusted\.$/.test(c257.t.trim()) && c257.n === 0, "C-1: 256 host rows (the service's HOST_ROWS_MAX) are listed; 257 are refused, never cut to 256", { n256: c256.n, t257: c257.t });
+    // (#5732: the service caps LIVE hosts at 64 but lists every row, so 64 live hosts and the expired one a replacement
+    //  took the place of are 65 rows: listed whole, the expired one marked so, not refused as too large)
+    service = { hostsBody: { hosts: [hostRow({ ack: null, revoked: true, expired_ms: NOW - 60_000 }), ...rows(65).hosts.slice(1)] } };
+    { const P = await fresh(); await open(P, site + "#hosts", notLoading);
+      const r = await P.ev(`({ t: document.querySelector("#fleet").innerText, n: document.querySelectorAll("li.host").length, gone: [...document.querySelectorAll("li.host .gone")].map((g) => g.textContent) })`);
+      ok(r.n === 65 && r.gone.join() === "expired" && !/sent more than this page reads/.test(r.t), "C-1b: 64 live hosts and 1 expired (a replacement paired at the live-host cap): all 65 listed, one marked expired (#5732)", r); }
     for (const stream of [false, true]) {
       service = { stream, hostsBody: padTo({ hosts: [hostRow({ ack: null })] }, 1_048_576) };
       const exact = await hostsText();
