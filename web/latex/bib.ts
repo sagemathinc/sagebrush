@@ -103,11 +103,12 @@ export function citedKeys(texts: string[]): Cited {
     for (const k of m[1].split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") { all = true; allAt ??= keys.length; } else keys.push(k); }
   return allAt !== undefined ? { all, keys, allAt } : { all, keys };
 }
-/** The .bib names a document's \bibliography gives (".bib" added where it isn't written), in order. */
+/** The .bib names a document's \bibliography gives (".bib" added unless the name ends with it, in that case), in order:
+ * as BibTeX reads them, up to the first one holding a space, which it refuses, as the rest after it. */
 export function bibNames(texts: string[]): string[] {
   const out: string[] = [];
   for (const t of texts) for (const m of uncomment(t).matchAll(/\\bibliography\s*\{([^}]*)\}/g))
-    for (const x of m[1].split(",").map((s) => s.trim()).filter(Boolean)) { const nm = /\.bib$/i.test(x) ? x : x + ".bib"; if (!out.includes(nm)) out.push(nm); }
+    for (const x of m[1].split(",")) { if (/\s/.test(x)) break; if (!x) continue; const nm = /\.bib$/.test(x) ? x : x + ".bib"; if (!out.includes(nm)) out.push(nm); }
   return out;
 }
 
@@ -149,9 +150,10 @@ export function bibToBbl(bibs: string[], cited: Cited): string {
  * `read` (undefined for one not read): null if none is. inputs.ts's engineInputs takes it as its `makeBbl`. */
 // (allAt: with all (\\nocite{*}), how many of keys come before it; none, all of them)
 export type Cited = { all: boolean; keys: string[]; over?: boolean; allAt?: number };
-/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show. */
-export function bblFor(texts: string[], read: (name: string) => string | undefined, cited?: Cited): { bbl: string; cited: Cited } | null {
-  const bibs = bibNames(texts).map(read).filter((t): t is string => typeof t === "string");
+/** `cited`: the keys a render cited (render.mjs's cites, \cite's through macros included), else those the texts show;
+ * `names`: the .bib names a render's \bibliography gave (pipeline.mjs bibs, its macros expanded), else those the texts show. */
+export function bblFor(texts: string[], read: (name: string) => string | undefined, cited?: Cited, names?: string[]): { bbl: string; cited: Cited } | null {
+  const bibs = (names ?? bibNames(texts)).map(read).filter((t): t is string => typeof t === "string");
   const c = cited ?? citedKeys(texts);
   return bibs.length ? { bbl: bibToBbl(bibs, c), cited: c } : null;
 }

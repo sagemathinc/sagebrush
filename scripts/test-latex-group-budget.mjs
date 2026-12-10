@@ -33,7 +33,7 @@ function files(web) {
 }
 
 // ---- the caps themselves, as approved (a change to them is a ruling: this line changes with it)
-check(LATEX_CAPS.raw === 337705 && LATEX_CAPS.gzip === 115961, "the caps are 337,705 B raw and 115,961 B gzip (2026-12-07, R0 on its merge with master after the clean-room TikZ: 337,641 / 115,897 measured + 64; 334,589 / 114,562 before)");
+check(LATEX_CAPS.raw === 340490 && LATEX_CAPS.gzip === 116988, "the caps are 340,490 B raw and 116,988 B gzip (2026-12-10, #3590's review: \\bibliography's names as LaTeX writes them: 340,426 / 116,924 measured + 64; 338,524 / 116,241 before)");
 
 // (and each lazy chunk's, as approved: comments 16/6, comments-doc 40/16, agent 47,645 / 16,403 B (2026-11-10, for the
 //  grant's "May run code"; 45,952 / 16,000 for the grant's id and hold, 44/15.5 on 2026-11-04, before), tools

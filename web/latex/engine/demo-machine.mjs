@@ -71,6 +71,10 @@ export function setPyResults(p) { PY = p; }
 let INPUT_RESOLVE = null, INPUT_JOB = null;
 export function setInputResolver(f, jobname = null) { INPUT_RESOLVE = f; INPUT_JOB = typeof jobname === "string" && jobname ? jobname : null; }
 const INPUT_NEST = 16;
+// (\bibliography's names that don't expand as LaTeX's \write would write them: no .bib read; BIB_WORK, the work their
+//  expansion may take, so one that never ends (\def\db{\db}) stops there, not the document)
+class BibStop extends Error {}
+const BIB_WORK = 20000;
 
 export class Machine extends CoreMachine {
   constructor(opts) {
@@ -100,7 +104,7 @@ export class Machine extends CoreMachine {
     this.mark(o);
     PY?.call(this, o, ap);
   }
-  charge(n) { super.charge(n); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
+  charge(n) { super.charge(n); if (this.bibX && this.work > this.bibX) throw new BibStop(); if (this.sincePoll === 0 && Date.now() > this.deadline) throw new BoundError("E-BOUND-TIME"); }
   beginGroup(kind) { super.beginGroup(kind); if (kind === "brace") this.mark({ k: "o" }); }
   endGroup(kind) { if (kind === "brace") this.mark({ k: "c" }); super.endGroup(kind); }
   finishUnit(nextIndex) {
@@ -147,6 +151,7 @@ export class Machine extends CoreMachine {
     this.mark({ k: "fpos", file: f.path, line: lo + 1 });
   }
   doInput(name) {
+    if (this.bibX) throw new BibStop();
     name = String(name).trim();
     this.mark({ k: "inref", name });
     let r;
@@ -178,7 +183,12 @@ export class Machine extends CoreMachine {
   prim(name, fn) { super.prim(name, guardRunaway(name, fn)); }
   xprim(name, fn, cond = false) { super.xprim(name, guardRunaway(name, fn), cond); }
   // (a \newcommand macro's optional argument is \long in the kernel, even read inside a short primitive's expansion)
-  callLMacro(cs, m) { (this.argFrames ??= []).push({ modes: null, i: 0, long: true }); try { return super.callLMacro(cs, m); } finally { this.argFrames.pop(); } }
+  // (in \bibliography's names, written as \write writes them: a command with an optional argument isn't expandable there
+  //  (LaTeX looks for its "[" with \futurelet), nor is \input (doInput): the write fails, so no .bib is read)
+  callLMacro(cs, m) {
+    if (this.bibX && m.dflt) throw new BibStop();
+    (this.argFrames ??= []).push({ modes: null, i: 0, long: true }); try { return super.callLMacro(cs, m); } finally { this.argFrames.pop(); }
+  }
   // (the mode of the argument about to be read, taken once per read: long outside any primitive or in a macro call)
   nextLong() {
     const s = this.argFrames; if (!s || s.length === 0) return true;
@@ -548,19 +558,54 @@ export class Machine extends CoreMachine {
     // (and each .bib it names, asked of the host too: with no .bbl, inputs.ts makes the .bbl from them, plain's style)
     P.prim("bibliography", function (t) {
       const arg = this.readArgRaw();
+      let failed = false;
       if (INPUT_JOB && INPUT_RESOLVE) {
         const name = INPUT_JOB + ".bbl";
         this.mark({ k: "inref", name });
         // (each name's .bib asked for, up to BIB_NAMES, the host's own bound on the files it reads (inputs.ts INPUT_BOUNDS.files);
         //  past it, said, never dropped unseen)
-        const bibs = this.toks2str(arg).split(",").map((x) => x.trim()).filter(Boolean);
-        for (const b of bibs.slice(0, BIB_NAMES)) this.mark({ k: "inref", name: /\.bib$/i.test(b) ? b : b + ".bib" });
+        // (the names expanded, as LaTeX writes them to the .aux's \bibdata for BibTeX: \bibliography{\db}, \db defined
+        //  as refs, reads refs.bib; macros declared \protected (and \DeclareRobustCommand's) kept, as \write keeps them,
+        //  and a name holding one is no file. Expanded on a stack of their own, so a macro that wants more arguments than
+        //  the names give reads no further than them, at most BIB_WORK, and what it assigns (\csname's \relax) undone.
+        //  With \nofiles nothing is written, so nothing is expanded: the names as given)
+        let names = null;
+        if (this.getS("sb:nofiles")) names = this.toks2str(arg);
+        else {
+          const save = this.stack, A = this.A, C = this.C, nc = this.conds.length, ng = this.groups.length;
+          this.stack = []; this.edefDepth++; this.bibX = this.work + BIB_WORK; this.groups.push({ kind: "bib", saved: new Map(), after: [] });
+          try { this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]); names = this.toks2str(this.readGroupExpanded()); }
+          catch (e) { if (!(e instanceof BibStop || (e instanceof BoundError && /^E-BOUND-(TOKENS|DEPTH|GROUPS)$/.test(e.code)))) throw e; }
+          finally { this.edefDepth--; this.bibX = 0; this.stack = save; this.A = A; this.C = C; this.conds.length = nc; this.groups.length = ng; }
+          failed = names === null;
+          if (failed) this.mark({ k: "err", code: "input", name: this.toks2str(arg), text: "\\bibliography's names don't expand to file names as LaTeX writes them for BibTeX: no .bib read" });
+        }
+        // (BibTeX's reading of them: in order, up to the first one holding a space, which it refuses, as the rest after
+        //  it; ".bib" added unless the name ends with it, in that case, as BibTeX looks for refs.BIB.bib)
+        const bibs = [];
+        for (const x of (names ?? "").split(",")) { if (/\s/.test(x)) break; if (x) bibs.push(x); }
+        // (and all of them, as the render reports them (pipeline.mjs bibs): the .bbl is made from these, inputs.ts renderInputs)
+        this.mark({ k: "bibdata", names: bibs.map((b) => (/\.bib$/.test(b) ? b : b + ".bib")) });
+        for (const b of bibs.slice(0, BIB_NAMES)) this.mark({ k: "inref", name: /\.bib$/.test(b) ? b : b + ".bib" });
         if (bibs.length > BIB_NAMES) this.mark({ k: "err", code: "input", name: bibs[BIB_NAMES] + (bibs.length > BIB_NAMES + 1 ? " and " + (bibs.length - BIB_NAMES - 1) + " more" : ""), text: "past the " + BIB_NAMES + " files the preview reads" });
         const r = INPUT_RESOLVE(name);
         if (r && r.key && this.files.has(r.key) && this.stack.filter((f) => f.kind === "file").length <= INPUT_NEST) { this.openFile(r.key); return; }
       }
-      this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...arg, mkChar(CAT.EGROUP, 125)]);
+      // (names that didn't expand (failed above): given back as they are written, never expanded again)
+      this.emit(t); this.pushList([mkChar(CAT.BGROUP, 123), ...(failed ? this.str2toks(this.toks2str(arg)) : arg), mkChar(CAT.EGROUP, 125)]);
     });
+    // (\jobname: the host's, the .tex's name, as pdfTeX spells it, so \bibliography{\jobname} reads paper.bib for paper.tex:
+    //  quoted when it has a space ("my paper"), its UTF-8 bytes each a character (café's é two); without one, the core's)
+    const coreJobname = core("jobname");
+    P.xprim("jobname", function (t) {
+      if (!INPUT_JOB) { coreJobname.call(this, t); return; }
+      const s = /\s/.test(INPUT_JOB) ? '"' + INPUT_JOB + '"' : INPUT_JOB;
+      this.pushList(this.str2toks(String.fromCharCode(...new TextEncoder().encode(s))));
+    });
+    // (\nofiles: no .aux written, so \bibliography's names aren't expanded for one)
+    P.prim("nofiles", function () { this.setS("sb:nofiles", true, true); });
+    // (LaTeX's \protect is \@typeset@protect while typesetting, and in \bibliography's plain \write)
+    this.A = this.A.set("m:@typeset@protect", this.A.get("m:protect"));
     // (the classes that make "|" (and l3doc also '"') short verbatim at \begin{document})
     P.shortVerbAtBegin = (cls) => { for (const ch of SHORTVERB_CLASSES.get(cls) ?? "") shortVerb(this, ch.codePointAt(0)); };
   }

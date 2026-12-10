@@ -482,6 +482,7 @@ export class Machine {
       const m = this.mean(t);
       if (m && m.type === "count") return sign * this.regGet(m.n);
       if (m && m.type === "chardef") return sign * m.n;
+      if (m && m.type === "prim" && m.name === "numexpr") return sign * this.scanNumexpr();
       if (m && m.type === "prim" && m.name === "count") { const n = this.scanInt(); return sign * this.regGet(n); }
       if (m && m.type === "prim" && m.name === "catcode") { const n = this.scanInt(); return sign * this.cat(n); }
       if (m && m.type === "prim" && (m.name === "endlinechar" || m.name === "escapechar" || m.name === "newlinechar")) return sign * this.intPar(m.name, m.name === "endlinechar" ? 13 : m.name === "escapechar" ? 92 : -1);
@@ -506,6 +507,24 @@ export class Machine {
       if (v > 2147483647) { this.d("E-NUMBER-TOO-BIG"); v = 2147483647; }
     }
     return sign * v;
+  }
+  // e-TeX's \numexpr (the e-TeX manual, section 3.5): + - * / and parentheses, "/" rounding to the nearest (halves away
+  // from zero); it ends at a \relax, which is read, or at what can't go on the expression, which is left
+  scanNumexpr() {
+    const tok = (c) => mkChar(CAT.OTHER, c);
+    const next = () => this.skipSpacesX(), put = (t) => { if (t !== null) this.back(t); };
+    const div = (a, b) => { if (b === 0) { this.d("E-ARITH-DIVIDE"); return 0; } const q = Math.floor((2 * Math.abs(a) + Math.abs(b)) / (2 * Math.abs(b))); return (a < 0) !== (b < 0) ? -q : q; };
+    const factor = () => {
+      const t = next();
+      if (t === tok(40)) { const v = expr(); const u = next(); if (u !== tok(41)) put(u); return v; }
+      put(t); return this.scanInt();
+    };
+    const term = () => { let v = factor(); for (;;) { const t = next(); if (t === tok(42)) v = v * factor(); else if (t === tok(47)) v = div(v, factor()); else { put(t); return v; } } };
+    const expr = () => { let v = term(); for (;;) { const t = next(); if (t === tok(43)) v += term(); else if (t === tok(45)) v -= term(); else { put(t); return v; } } };
+    const v = expr(), t = next();
+    if (!(t !== null && isCs(t) && this.mean(t)?.type === "prim" && this.mean(t).name === "relax")) put(t);
+    if (Math.abs(v) > 2147483647) { this.d("E-NUMBER-TOO-BIG"); return v < 0 ? -2147483647 : 2147483647; }
+    return v;
   }
   scanKeyword(word) {          // TeX's scan_keyword: optional spaces, then the letters (case-insensitive); else put back
     const got = [];
@@ -750,6 +769,10 @@ export class Machine {
     });
     P.xprim("detokenize", function () { const g = this.readArgRaw(); this.pushList(this.str2toks(this.toks2str(g))); });
     P.xprim("unexpanded", function () { const g = this.readArgRaw(); this.pushList(g, "back", { noexpand: true }); });
+    // (e-TeX's \expanded: its argument expanded as \edef's body is, not expanded again)
+    P.xprim("expanded", function () { let g; this.edefDepth++; try { g = this.readGroupExpanded(); } finally { this.edefDepth--; } this.pushList(g, "back", { noexpand: true }); });
+    // (e-TeX's \numexpr, a number wherever one is read (scanInt); on its own, read and dropped)
+    P.prim("numexpr", function () { this.scanNumexpr(); });
     P.xprim("jobname", function () { this.pushList(this.str2toks("main")); });
     P.xprim("input", function () {
       const t = this.skipSpacesX(); let name = "";
@@ -840,7 +863,7 @@ export class Machine {
     // --- native LaTeX kernel subset (D3 §2.2)
     P.prim("makeatletter", function () { this.setS("cat:64", CAT.LETTER, false); });
     P.prim("makeatother", function () { this.setS("cat:64", CAT.OTHER, false); });
-    const newcmd = (name, mode) => P.prim(name, function () {
+    const newcmd = (name, mode, robust = false) => P.prim(name, function () {
       let t = this.skipSpacesRaw(); const star = t === mkChar(CAT.OTHER, 42); if (!star && t !== null) this.back(t);
       const cs = this.csArg(); if (cs === null) return;
       const nOpt = this.readOptRaw(); const n = nOpt ? parseInt(this.toks2str(nOpt), 10) || 0 : 0;
@@ -853,10 +876,11 @@ export class Machine {
       if (mode === "provide" && exists) return;
       const body = raw.map((x) => x); const b2 = [];
       for (let i = 0; i < body.length; i++) { const x = body[i]; if (!isCs(x) && catOf(x) === CAT.PARAM && i + 1 < body.length) { const y = body[i + 1]; const k = isCs(y) ? 0 : codeOf(y) - 48; if (k >= 1 && k <= 9) { b2.push(mkChar(PMARK, k)); i++; continue; } if (!isCs(y) && catOf(y) === CAT.PARAM) { b2.push(x); i++; continue; } } b2.push(x); }
-      this.setS("m:" + nm, meaning("lmacro", { n, dflt: dflt, body: b2, prot: false }), false);
+      // (a \DeclareRobustCommand's command is robust: kept, not expanded, in an \edef or a \write, as \protected)
+      this.setS("m:" + nm, meaning("lmacro", { n, dflt: dflt, body: b2, prot: robust }), false);
       this.finishAssignment();
     });
-    newcmd("newcommand", "new"); newcmd("renewcommand", "renew"); newcmd("providecommand", "provide"); newcmd("DeclareRobustCommand", "renew");
+    newcmd("newcommand", "new"); newcmd("renewcommand", "renew"); newcmd("providecommand", "provide"); newcmd("DeclareRobustCommand", "renew", true);
     const newenv = (name, mode) => P.prim(name, function () {
       let t = this.skipSpacesRaw(); const star = t === mkChar(CAT.OTHER, 42); if (!star && t !== null) this.back(t);
       const env = this.readArgString();

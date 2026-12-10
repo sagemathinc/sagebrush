@@ -54,7 +54,7 @@ export function texCandidates(arg: string, docPath: string, root = "/"): { ok: t
 /** The workspace paths a \bibliography name may be, as BibTeX looks for it: with ".bib" added unless written, found
  * as an \input is (the file's folder, ../, a leading "/"). */
 export function bibCandidates(arg: string, docPath: string, root = "/"): { ok: true; paths: string[]; searched: string[] } | { ok: false; why: string } {
-  return candidates(arg, docPath, [], root, (base) => [/\.bib$/i.test(base) ? base : base + ".bib"]);
+  return candidates(arg, docPath, [], root, (base) => [/\.bib$/.test(base) ? base : base + ".bib"]);
 }
 
 function candidates(arg: string, docPath: string, dirs: string[], root: string, names: (base: string) => string[]): { ok: true; paths: string[]; searched: string[] } | { ok: false; why: string } {
