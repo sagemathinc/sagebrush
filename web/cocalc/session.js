@@ -138,14 +138,16 @@ export async function openSession(o) {
 
   // (what one exchange or renew gives; the token itself only in `cur` and sessionStorage)
   let cur = null; // {token, exp_ms, sid, project, account, host, path, caps}
-  const adopt = (r, first) => {
+  // (exchanged: the answer is an exchange's (the first, or a re-auth's), a new session whose caps are its own)
+  const adopt = (r, first, exchanged = first) => {
     if (!r || typeof r.token !== "string" || !Number.isFinite(r.exp)) throw fault("OFFLINE", "malformed answer");
     if (r.host !== undefined && !hostOk(r.host)) throw fault("OFFLINE", "a host outside the hub's domain", { reason: "HOST_REFUSED" });
     // (exp is ms since the epoch; a renew answers only token, exp and host, so the rest carries over)
     const next = { token: r.token, exp_ms: r.exp, sid: r.sid ?? cur?.sid, project: r.project ?? cur?.project,
       account: r.account ?? cur?.account, host: r.host ?? cur?.host, path: first ? r.path ?? frag?.path ?? "" : cur?.path,
-      // (the exchange's capabilities, {write}: kept, so a renew (which doesn't answer them) and a reload keep them too)
-      caps: r.caps && typeof r.caps === "object" ? { write: r.caps.write } : cur?.caps,
+      // (the exchange's capabilities, {write}: kept, so a renew (which doesn't answer them) and a reload keep them too;
+      //  an exchange naming none starts afresh, never inheriting the previous session's)
+      caps: r.caps && typeof r.caps === "object" ? { write: r.caps.write } : exchanged ? undefined : cur?.caps,
       // (when this session began: a sign-out recorded after it ends it, in whichever tab)
       since: first ? now() : cur?.since ?? 0 };
     const hostMoved = cur && next.host?.id !== cur.host?.id;
@@ -326,7 +328,7 @@ export async function openSession(o) {
       const id = r?.account?.account_id;
       if (r?.project?.id !== projectId || typeof id !== "string" || id !== accountId)
         return endAttempt(a, fault("AUTH_LAPSED", "another project or account"));
-      const moved = adopt(r, false);
+      const moved = adopt(r, false, true);
       gen++; // (a renew begun before this answer is dropped when it lands)
       lapsed = false; lapseReason = null; retry = 0;
       connectNow(); schedule(); // (connected before anyone hears of the move)

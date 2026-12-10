@@ -183,6 +183,29 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   ok((await world({ hash: "", saved: old }).open()).session.caps.write === true, "a reload of a session stored without caps: writable");
 }
 
+// ---- a re-auth whose exchange names no caps: a new session, writable, not the old one's read-only (#6244)
+{
+  const w = world();
+  w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-x", exp: w.now() + 900_000, sid: "sid-1", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: ACCOUNT, name: "Student" }, host: w.host, path: "hw/lab1.ipynb", caps: { write: false } } }];
+  const { session } = await w.open();
+  ok(session.caps.write === false, "read-only before the re-auth");
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  w.answers["/api/sagebrush/exchange"] = [{ status: 200, body: { token: "tok-y", exp: w.now() + 900_000, sid: "sid-2", project: { id: PROJECT, title: "Lab" },
+    account: { account_id: ACCOUNT, name: "Student" }, host: w.host } }];
+  let inCallback = null; session.on("reconnected", () => { inCallback = session.caps.write; });
+  const p = session.reauth();
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "R1", project: PROJECT });
+  await p;
+  const stored = JSON.parse(w.storage.get("sb-cocalc-session"));
+  ok(!session.lapsed && inCallback === true && session.caps.write === true, "re-auth exchange without caps: writable, in the reconnected callback and after", { inCallback, caps: session.caps });
+  ok(stored.sid === "sid-2" && stored.caps?.write !== false, "…and the old read-only caps not stored under the new sid", stored);
+  // (a reload of that tab: still writable)
+  const w2 = world({ hash: "", saved: w.storage.get("sb-cocalc-session") });
+  ok((await w2.open()).session.caps.write === true, "…and after a reload of the tab");
+}
+
 // ---- calls: one timeout, refusals as the contract's codes
 {
   const w = world();
