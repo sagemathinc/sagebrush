@@ -367,6 +367,11 @@ def svd(a, full_matrices=True, compute_uv=True, hermitian=False):
 
 
 def _svd(a, full_matrices=True, compute_uv=True, hermitian=False):
+    a = _np.asarray(a)
+    if hermitian:
+        # (NumPy's hermitian SVD is eigh's: a stack of non-square matrices is refused, before its dtype is looked at,
+        # an empty one too; so are pinv's and matrix_rank's, which call it)
+        _square(a)
     a = _float(a)
     if not compute_uv:
         return _stacked(lambda m: _svd1(m, False, False), a, empty=lambda m, n, dt: ((min(m, n),), _np.float64))
