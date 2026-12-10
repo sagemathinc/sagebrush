@@ -20,20 +20,25 @@ _VARARGS_FIRST = _probe.__code__.co_varnames[1] == "b"
 
 class _Signature:
     """How a function's arguments become a cache key, as Sage 10.10 keys
-    them (observed as a black box):
+    them (observed as a black box, audit B1390):
 
+    - the parameters are the positional ones (positional-only included) and
+      then the keyword-only ones; the function's __defaults__, read at call
+      time (not when it was wrapped), are aligned to the END of that list
+      (keyword-only defaults are not used): for def f(a=1, b=2, /, *, c=None),
+      f(0) is ((0, 1, 2), ());
     - with no keyword arguments: the positional arguments, then the defaults
-      of the missing positional parameters that have one (keyword-only ones
-      are left out): f(2) is ((2, 1), ()) for def f(n, k=1);
-    - with keyword arguments: every named parameter in order (positional,
-      then keyword-only) takes the next positional argument, else its
-      keyword argument, else it is a KeyError (defaults are not used); the
-      positional arguments beyond them follow, and the keyword arguments
-      left over are the second part, sorted: f(2, k=1) is ((2, 1), ())."""
+      of the missing parameters that have one (the others skipped);
+    - with keyword arguments: every parameter in order takes the next
+      positional argument, else its keyword argument, else its default, else
+      it is a KeyError; the positional arguments beyond them follow, and the
+      keyword arguments left over are the second part, sorted."""
 
     def __init__(self, f, skip_self=False):
+        self.f = f
+        self.skip = 1 if skip_self else 0
         code = getattr(f, "__code__", None)
-        self.pos, self.defaults, self.names = [], [], []
+        self.pos, self.all_names = [], []
         if code is None:
             return
         n = code.co_argcount
@@ -41,35 +46,44 @@ class _Signature:
         pos = list(code.co_varnames[:n])
         at = n + (1 if (code.co_flags & 4) and _VARARGS_FIRST else 0)
         kwonly = list(code.co_varnames[at:at + nk])
-        defs = tuple(getattr(f, "__defaults__", None) or ())
-        defaults = [_NODEFAULT] * (n - len(defs)) + list(defs)
-        if skip_self and pos:
-            pos, defaults = pos[1:], defaults[1:]
-        self.pos, self.defaults, self.names = pos, defaults, pos + kwonly
+        self.all_names = pos + kwonly
+        self.pos = pos[self.skip:]
         self.varargs = bool(code.co_flags & 4)
 
     varargs = True
 
+    @property
+    def names(self):
+        return self.all_names[self.skip:]
+
+    def _defaults(self):
+        # (read now, as Sage: a function's __defaults__ set after it was wrapped are used)
+        defs = tuple(getattr(self.f, "__defaults__", None) or ())
+        n = len(self.all_names)
+        d = [_NODEFAULT] * max(0, n - len(defs)) + list(defs[max(0, len(defs) - n):])
+        return d[self.skip:]
+
     def key(self, args, kwds):
+        names, defaults = self.names, self._defaults()
         if not kwds:
             vals = list(args)
-            for i in range(len(args), len(self.pos)):
-                # (as Sage: every missing parameter with a default, the
-                # ones without one skipped: ((1, 3), ()) for g(a, b, c=3)(1))
-                if self.defaults[i] is not _NODEFAULT:
-                    vals.append(self.defaults[i])
+            for i in range(len(args), len(names)):
+                if defaults[i] is not _NODEFAULT:
+                    vals.append(defaults[i])
             return (tuple(vals), ())
         kw = dict(kwds)
         vals = []
-        for i, name in enumerate(self.names):
+        for i, name in enumerate(names):
             if i < len(args):
                 vals.append(args[i])
             elif name in kw:
                 vals.append(kw.pop(name))
+            elif defaults[i] is not _NODEFAULT:
+                vals.append(defaults[i])
             else:
-                # (as Sage: the first parameter given neither way, by name)
+                # (as Sage: the first parameter given neither way, with no default, by name)
                 raise KeyError(name)
-        vals.extend(args[len(self.names):])
+        vals.extend(args[len(names):])
         return (tuple(vals), tuple(sorted(kw.items())))
 
 
@@ -107,9 +121,12 @@ class CachedFunction:
 
     def get_key(self, *args, **kwds):
         """The key of the cache entry for these arguments."""
+        k = self._sig.key(args, kwds)
         if self._key is not None:
-            return self._key(*args, **kwds)
-        return self._sig.key(args, kwds)
+            # (a custom key gets the arguments as the key has them, positional: f(x=1) and f(x=2) were one
+            # entry for key=lambda *a, **kw: a; audit B1390)
+            return self._key(*k[0], **dict(k[1]))
+        return k
 
     def __call__(self, *args, **kwds):
         _check_arity(self.f, self._sig, args, 0)
@@ -176,6 +193,7 @@ class CachedMethodCaller(CachedFunction):
         self._method = method
         self._inst = inst
         self._owner = owner
+        self._fallback = None
         self.f = method.f
         self._key = method._key
         self._sig = method._sig
@@ -187,19 +205,22 @@ class CachedMethodCaller(CachedFunction):
 
     @property
     def cache(self):
-        return self._method._store(self._inst)
+        return self._method._store(self._inst, self)
 
     def get_key(self, *args, **kwds):
         """The key of the cache entry for these arguments (a key function
         receives the instance first, as Sage)."""
+        k = self._sig.key(args, kwds)
         if self._key is not None:
-            return self._key(self._inst, *args, **kwds)
-        return self._sig.key(args, kwds)
+            return self._key(self._inst, *k[0], **dict(k[1]))
+        return k
 
     def __call__(self, *args, **kwds):
         if self._inst is None:
-            # (through the class, as Sage: the plain function, so A.g(3)
-            # is Python's own missing-argument error)
+            # (through the class with an instance first: that instance's cache, as Sage's A.f(a, 0) is a.f(0),
+            # audit B1390; otherwise the plain function, so A.g(3) is Python's own missing-argument error)
+            if args and self._owner is not None and isinstance(args[0], self._owner):
+                return self._method.__get__(args[0], self._owner)(*args[1:], **kwds)
             return self.f(*args, **kwds)
         _check_arity(self.f, self._sig, args, 1)
         c = self.cache
@@ -219,42 +240,51 @@ class CachedMethodCaller(CachedFunction):
 
 class CachedMethodCallerNoArgs(CachedMethodCaller):
     """A cached method with no arguments bound to an instance: it keeps its
-    one value (its cache is that value, None before the first call)."""
+    one value (its cache is that value, None before the first call). As
+    Sage's, None is never a kept value: set_cache(None) forgets it (audit
+    B1390)."""
 
     @property
     def cache(self):
-        return self._method._store(self._inst).get(((), ()))
+        return self._method._store(self._inst, self).get(((), ()))
 
-    def __call__(self):
+    def __call__(self, *args):
         if self._inst is None:
-            # (through the class, as Sage: called with None as the instance,
-            # nothing kept)
-            return self.f(None)
-        c = self._method._store(self._inst)
-        try:
-            return c[((), ())]
-        except KeyError:
-            pass
+            # (through the class: with an instance, that instance's value, as Sage's A.f(a); else called with
+            # None as the instance, nothing kept)
+            if args and self._owner is not None and isinstance(args[0], self._owner):
+                return self._method.__get__(args[0], self._owner)()
+            return self.f(*(args or (None,)))
+        c = self._method._store(self._inst, self)
+        v = c.get(((), ()))
+        if v is not None:
+            return v
         v = self.f(self._inst)
         c[((), ())] = v
         return v
 
     def is_in_cache(self):
-        return ((), ()) in self._method._store(self._inst)
+        return self._method._store(self._inst, self).get(((), ())) is not None
 
     def set_cache(self, value):
-        self._method._store(self._inst)[((), ())] = value
+        c = self._method._store(self._inst, self)
+        if value is None:
+            c.pop(((), ()), None)
+        else:
+            c[((), ())] = value
 
     def clear_cache(self):
-        self._method._store(self._inst).clear()
+        self._method._store(self._inst, self).clear()
 
 
 class CachedMethod:
     """A method whose results are kept per instance (Sage's cached_method)."""
 
-    def __init__(self, f, key=None):
+    def __init__(self, f, key=None, name=None):
         self.f = f
         self._key = key
+        # (an explicit name is the cache's: two methods named alike share it, as Sage's; audit B1390)
+        self._cache_name = name
         self._sig = _Signature(f, skip_self=True)
         self.__name__ = getattr(f, "__name__", "m")
         self.__qualname__ = getattr(f, "__qualname__", self.__name__)
@@ -264,14 +294,19 @@ class CachedMethod:
         # key=, which it does not use)
         self._noargs = not self._sig.names and not self._sig.varargs
 
-    def _store(self, inst):
+    def _store(self, inst, caller=None):
         # the instance's own dictionary, so the results live exactly as long
         # as the instance (astra's C1 on #912: no table outside it); an
-        # instance with no __dict__ keeps nothing, as Sage: each call computes
-        name = "_cache__" + self.__name__
+        # instance with no __dict__ keeps them in the caller, so a retained
+        # caller (g = a.f) keeps its entries, as Sage's (audit B1390)
+        name = "_cache__" + (self._cache_name or self.__name__)
         d = getattr(inst, "__dict__", None)
         if d is None:
-            return {}
+            if caller is None:
+                return {}
+            if caller._fallback is None:
+                caller._fallback = {}
+            return caller._fallback
         c = d.get(name)
         if c is None:
             c = d[name] = {}
@@ -283,7 +318,7 @@ class CachedMethod:
         return CachedMethodCaller(self, inst, cls)
 
 
-def cached_method(f=None, key=None, **options):
+def cached_method(f=None, key=None, name=None, **options):
     """Sage's decorator: a method's results are kept per instance, by its
     arguments.
 
@@ -298,5 +333,5 @@ def cached_method(f=None, key=None, **options):
         (10, True, 'CachedMethodCallerNoArgs')
     """
     if f is None:
-        return lambda g: CachedMethod(g, key=key)
-    return CachedMethod(f, key=key)
+        return lambda g: CachedMethod(g, key=key, name=name)
+    return CachedMethod(f, key=key, name=name)
