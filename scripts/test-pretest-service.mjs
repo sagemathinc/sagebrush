@@ -1123,7 +1123,7 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       let inFlight = 0, most = 0, left = 100;
       const ran = [];
       const d = {
-        newestImage: async () => head.image, budget: async () => left,
+        newestImage: async () => head.image, spentSince: async () => 100 - left,
         replayOne: async (p, meta) => { inFlight++; most = Math.max(most, inFlight); await new Promise((r) => setTimeout(r, 5)); ran.push([p.pr, meta.image, meta.sha256]); left -= over.cost ?? 1; inFlight--; },
         ...over.d,
       };
@@ -1149,17 +1149,51 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
       const f3 = write({ ...head, lanes: 2 }, [1, 2, 3]);
       let left = 100, reads = 0;
       const started = [];
-      const d3 = { newestImage: async () => head.image, budget: async () => { reads++; await new Promise((r) => setTimeout(r, reads % 2 ? 7 : 1)); return left; },
+      const d3 = { newestImage: async () => head.image, spentSince: async () => { reads++; await new Promise((r) => setTimeout(r, reads % 2 ? 7 : 1)); return 100 - left; },
         replayOne: async (p) => { started.push(p.pr); if (p.pr === 2) throw new Error("preflight failed"); await new Promise((r) => setTimeout(r, 3)); } };
       const r3 = await S.runReplay({ out }, d3, f3, { log: () => {} });
       ok(JSON.stringify([...started].sort()) === "[1,2,3]" && r3.ran === 2 && r3.failed === 1 && existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f3).sha256))), `two lanes, three pins: each started once, none past the end; a failing head is counted and the list still finishes (${started})`);
-      const days = [100, 100, 94, 89, 200, 199];
-      let k = 0;
-      const d4 = { newestImage: async () => head.image, budget: async () => days[Math.min(k++, days.length - 1)], replayOne: async () => {} };
-      const r4 = await S.runReplay({ out }, d4, write({ ...head, usd_cap: 10, lanes: 1 }, [1, 2, 3, 4]), { log: () => {} });
-      ok(r4.ran === 2 && /cap/.test(r4.stopped ?? ""), `the cap counts spend across a new UTC day (left 100, 100, 94, 89, then 200 on a new day): ${r4.ran} run, ${r4.stopped}`);
+      // (the window's spend is the ledger's since the list first started (spentSince), so a restart and a new day both
+      //  keep it; and a restart resumes after the heads already started (cx16 on #9917))
+      const fR = write({ ...head, usd_cap: 1, max_runs: 2, lanes: 1 }, [1, 2]);
+      let spentR = 0, deploy = false;
+      const starts = [], sinceSeen = [];
+      const dRs = { newestImage: async () => head.image, spentSince: async (t) => { sinceSeen.push(t); return spentR; }, deployWaiting: () => deploy,
+        replayOne: async (p) => { starts.push(p.pr); spentR += 0.6; deploy = true; } };
+      const r7a = await S.runReplay({ out }, dRs, fR, { log: () => {} });
+      deploy = false;
+      const r7b = await S.runReplay({ out }, dRs, fR, { log: () => {} });
+      ok(starts.join() === "1,2" && /deploy/.test(r7a.stopped ?? "") && new Set(sinceSeen).size === 1, `a restart after a deploy resumes after the heads started, never one twice (starts ${starts}), on the spend since the first start`);
+      const fC = write({ ...head, usd_cap: 1, max_runs: 2, lanes: 1 }, [3, 4]);
+      let spentC = 0, deployC = false;
+      const startsC = [];
+      const dC = { newestImage: async () => head.image, spentSince: async () => spentC, deployWaiting: () => deployC,
+        replayOne: async (p) => { startsC.push(p.pr); spentC += 1.2; deployC = true; } };
+      // (the second head would start after a deploy pause; the cap is checked first, with the spend so far, so it stops)
+      const rC1 = await S.runReplay({ out }, dC, fC, { log: () => {} });
+      deployC = false;
+      const rC2 = await S.runReplay({ out }, dC, fC, { log: () => {} });
+      ok(startsC.join() === "3" && /cap/.test(rC1.stopped ?? "") && rC2.skipped === "done", `the cap counts the spend already made: no second head (starts ${startsC}, ${rC1.stopped})`);
+      // (and across a restart before the cap: the persisted start time keeps the earlier spend in the window)
+      const fD = write({ ...head, usd_cap: 1.5, max_runs: 3, lanes: 1 }, [5, 6, 7]);
+      let spentD = 0, deployD = false;
+      const startsD = [];
+      const dD = { newestImage: async () => head.image, spentSince: async () => spentD, deployWaiting: () => deployD,
+        replayOne: async (p) => { startsD.push(p.pr); spentD += 0.8; deployD = true; } };
+      const rD1 = await S.runReplay({ out }, dD, fD, { log: () => {} });
+      deployD = false;
+      const rD2 = await S.runReplay({ out }, dD, fD, { log: () => {} });
+      ok(startsD.join() === "5,6" && /deploy/.test(rD1.stopped ?? "") && /cap/.test(rD2.stopped ?? ""), `restart before the cap: the spend before it still counts, so the third head doesn't start (starts ${startsD}, ${rD2.stopped})`);
+      // (a spend read that fails mid-list: no new head, the head in flight finishes before runReplay returns, not done
+      //  (cx16 on #9917))
+      const fE = write({ ...head, lanes: 2 }, [8, 9, 10]);
+      let readsE = 0, inFlightE = 0, finishedE = 0;
+      const dE = { newestImage: async () => head.image, spentSince: async () => { if (++readsE === 3) throw new Error("capacity read failed"); return 0; },
+        replayOne: async () => { inFlightE++; await new Promise((r) => setTimeout(r, 20)); inFlightE--; finishedE++; } };
+      const rE = await S.runReplay({ out }, dE, fE, { log: () => {} });
+      ok(inFlightE === 0 && finishedE === 2 && /read failed/.test(rE.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fE).sha256))), `a failed spend read: no new head, the started ones finish before it returns (${finishedE} finished, ${inFlightE} in flight), not done`);
       const f5 = write(head, [1, 2]);
-      const r5 = await S.runReplay({ out }, { newestImage: async () => head.image, budget: async () => 100, deployWaiting: () => true, replayOne: async () => { throw new Error("must not run"); } }, f5, { log: () => {} });
+      const r5 = await S.runReplay({ out }, { newestImage: async () => head.image, spentSince: async () => 0, deployWaiting: () => true, replayOne: async () => { throw new Error("must not run"); } }, f5, { log: () => {} });
       ok(r5.ran === 0 && /deploy/.test(r5.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f5).sha256))), "a deploy waiting: no head starts, and the list isn't marked done");
       const r6 = await S.runReplay({ out }, mk().d, write({ ...head, ci_local: "d".repeat(40) }, [1]), { log: () => {} });
       ok(r6.skipped === "ci_local", "a header whose ci_local isn't the image's own sha: not run");

@@ -578,27 +578,39 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
     return { skipped: "ci_local" };
   }
   log(`replay ${sha256.slice(0, 12)}: ${pins.length} heads, ${header.lanes} at once, cap $${header.usd_cap}, image ${header.image}`);
-  // (the spend: the drops in the day's budget left, read between heads; a rise (a new UTC day) adds nothing, so the cap
-  //  holds across midnight (Codex on #9917))
-  let prevLeft = await d.budget(), spent = 0;
-  const spend = async () => { const left = await d.budget(); spent += Math.max(0, prevLeft - left); prevLeft = left; return spent; };
+  // (progress kept in state, keyed by the list's sha256: which heads were started and when the list first started. A
+  //  restart (a deploy) resumes after the heads already started, never starting one twice, and the window's spend is the
+  //  workers' spend since that first start, from the ledger, so neither a restart nor a new UTC day resets the cap (cx16
+  //  on #9917))
+  const progressFile = join(dirname(a.out), `replay-progress-${sha256}.json`);
+  let progress = { since: Date.now(), started: [] };
+  try { const p = JSON.parse(readFileSync(progressFile, "utf8")); if (Number.isFinite(p?.since) && Array.isArray(p?.started)) progress = p; } catch { /* (first start) */ }
+  const saveProgress = () => writeWhole(progressFile, JSON.stringify(progress) + "\n");
+  saveProgress();
+  const todo = pins.filter((p) => !progress.started.includes(p.pr));
   let next = 0, ran = 0, failed = 0, stopped = null;
   const lane = async () => {
     for (;;) {
       if (stopped) return;
-      if ((await spend()) >= header.usd_cap) { stopped ??= `the cap ($${header.usd_cap}) is reached`; return; }
+      // (a spend or deploy read that fails stops new heads, never the lanes already running: the list waits for every
+      //  started head before it returns, so the live pass never starts beside replay runs (cx16 on #9917))
+      let spentNow, waiting;
+      try { spentNow = await d.spentSince(progress.since); waiting = d.deployWaiting?.(); } catch (e) { stopped ??= `a spend or deploy read failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 120)}`; return; }
+      if (spentNow >= header.usd_cap) { stopped ??= `the cap ($${header.usd_cap}) is reached`; return; }
       // (a deploy waiting: no new head, as the live pass (Codex on #9917))
-      if (d.deployWaiting?.()) { stopped ??= "a deploy of master is waiting"; return; }
+      if (waiting) { stopped ??= "a deploy of master is waiting"; return; }
       // (the index taken only after the awaits, so two lanes never take one pin, nor one past the end (Codex on #9917))
-      if (next >= pins.length) return;
-      const p = pins[next++];
+      if (next >= todo.length) return;
+      const p = todo[next++];
+      progress.started.push(p.pr);
+      saveProgress();
       try { await d.replayOne(p, { sha256, image: header.image }); ran++; } catch (e) { failed++; log(`replay ${sha256.slice(0, 12)}: PR ${p.pr}: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(header.lanes, pins.length) }, lane));
+  await Promise.allSettled(Array.from({ length: Math.max(1, Math.min(header.lanes, todo.length)) }, lane));
   // (a deploy that stopped it: not done, so the next start runs the rest of the list again)
-  if (stopped === "a deploy of master is waiting") {
-    log(`replay ${sha256.slice(0, 12)}: ${ran} run, stopped for a deploy: not marked done`);
+  if (stopped === "a deploy of master is waiting" || String(stopped ?? "").startsWith("a spend or deploy read failed")) {
+    log(`replay ${sha256.slice(0, 12)}: ${ran} run, stopped (${stopped}): not marked done, resumes at the next start`);
     return { ran, failed, stopped };
   }
   const summary = { v: 1, event: "replay", pins_sha256: sha256, image: header.image, heads: pins.length, ran, failed, stopped, at: new Date().toISOString() };
@@ -627,7 +639,7 @@ export async function deps(a, { started = Date.now() } = {}) {
   const replayOne = (p, { sha256, image }) => marked(state, async (started, budgetStart) => C.main({ ...a, post: false, prs: [p.pr], pinned: new Map([[p.pr, { head: p.head, base: p.base, tree: p.tree }]]), pinsSha256: sha256, runStarted: started, budgetNow: C.steadyNow, budgetStart, prep }, pinnedVm(image), console.log, Date.now, undefined, C.runPreflight, null));
   return {
     list: () => listOpen(), get: (n) => getPull(n), measure, replayOne, newestImage: () => vm.newestImage(),
-    deployWaiting: () => deployWaiting(state),
+    deployWaiting: () => deployWaiting(state), spentSince: (t) => vm.spentSince(t),
     // (the day's budget left, for a lane beyond the first)
     budget: async () => (await vm.capacity()).dayUsdLeft,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),

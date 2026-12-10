@@ -148,6 +148,23 @@ test("pretest vm: a pinned image (a replay): the newest must be exactly it, else
   assert.equal(other.gcp.inst.size, 0, "no VM when the newest isn't the pinned one");
 });
 
+test("pretest vm: spentSince counts the workers' spend from a moment across a UTC midnight (a replay's window cap)", async () => {
+  const s = await setup();
+  // (setup's clock is 2026-12-04T12:00Z; a 1-hour worker from 23:30 Dec 3 to 00:30 Dec 4, and a 30-min one this morning)
+  const H = 3_600_000, t = (iso: string) => Date.parse(iso);
+  const lines = [
+    { op: "create", name: "pretest-w-a-0", type: "c2d-standard-4", at: t("2026-12-03T23:30:00Z") },
+    { op: "delete", name: "pretest-w-a-0", at: t("2026-12-04T00:30:00Z") },
+    { op: "create", name: "pretest-w-b-0", type: "c2d-standard-4", at: t("2026-12-04T09:00:00Z") },
+    { op: "delete", name: "pretest-w-b-0", at: t("2026-12-04T09:30:00Z") },
+  ];
+  writeFileSync(join(s.dir, "ledger.jsonl"), lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+  const all = s.vm.spentSince(t("2026-12-03T23:00:00Z")), today = s.vm.spentSince(t("2026-12-04T00:00:00Z"));
+  assert.ok(all > today && today > 0, `the window from before midnight keeps the pre-midnight half hour (${all} > ${today})`);
+  assert.ok(Math.abs(all / today - 1.5 / 1.0) < 1e-9, "1.5 worker-hours against 1.0");
+  void H;
+});
+
 test("pretest vm: the re-read deletes and throws on any mismatch (subnet, external address, service account, tags, scheduling, metadata, the boot disk's image)", async () => {
   const tampers: [string, (i: Any) => void][] = [
     ["subnet", (i) => { i.networkInterfaces[0].subnetwork = "https://x/regions/us-central1/subnetworks/default"; }],

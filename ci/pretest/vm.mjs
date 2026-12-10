@@ -205,7 +205,11 @@ export function pretestVm(opts = {}) {
   /** Spend today (UTC), from the ledger: started VMs counted to their delete, or to now while live. */
   function spentToday() {
     const day = new Date(now()).toISOString().slice(0, 10);
-    const start = Date.parse(`${day}T00:00:00Z`);
+    return spentSince(Date.parse(`${day}T00:00:00Z`));
+  }
+  // (the workers' spend since a moment, from the ledger, across days: a replay's window cap reads this, so neither a
+  //  new UTC day nor a restart resets it (cx16 on #9917))
+  function spentSince(start) {
     const runs = new Map();
     for (const l of ledgerLines()) {
       if (!Number.isFinite(l?.at)) throw new VmError("capacity", "a ledger record without a time: no budget");
@@ -464,5 +468,5 @@ export function pretestVm(opts = {}) {
     if (v) { fs.rmSync(v.dir, { recursive: true, force: true }); vms.delete(name); }
   }
 
-  return { create, exec, check, fetch: fetchFile, destroy, capacity, live, newestImage };
+  return { create, exec, check, fetch: fetchFile, destroy, capacity, live, newestImage, spentSince };
 }
