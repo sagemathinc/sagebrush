@@ -7,8 +7,8 @@ derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, set_values, astype_column
-from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype
+from ._pd_column import Column, column_from, set_values, astype_column, enlarge_column, enlarge_empty, enlarge_warn
+from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype, listed
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
@@ -86,6 +86,7 @@ class Series(object):
             raise _unsupported("Series(..., copy=False) with an ndarray")
         if isinstance(data, DataFrame):
             raise _unsupported("Series(DataFrame)")
+        data = listed(data)
         if isinstance(data, Series):
             if index is not None:
                 col = data._pd_reindex(ensure_index(index))._pd_col
@@ -101,6 +102,11 @@ class Series(object):
             if index is None:
                 idx = Index(keys) if keys else default_index(0)
                 col = column_from(list(data.values()), dtype)
+            elif dtype is not None and keys:
+                # (pandas casts the dict's values, then aligns them on index: a label it lacks is missing in the cast
+                # dtype's way, so bool becomes object and int64 float64)
+                idx = ensure_index(index)
+                col = Series._pd_new(column_from(list(data.values()), dtype), Index(keys))._pd_reindexed_column(idx)
             else:
                 idx = ensure_index(index)
                 vals = [data[k] if k in data else float("nan") for k in idx.tolist()]
@@ -769,6 +775,40 @@ class Series(object):
         return Series._pd_new(column_from(vals, col.dtype if col.dtype in FLOATS else None) if vals else col.take([]),
                               index, self._pd_name)
 
+    def _pd_reindexed_column(self, index):
+        """The column on index for a constructor that aligns an already cast
+        column (Series(dict, index=, dtype=), DataFrame({k: Series}, index=,
+        dtype=)): a label it lacks is missing as pandas' reindex makes it from
+        the dtype: object stays object, bool becomes object, an integer
+        float64, str, float and datetime keep theirs."""
+        from . import _pd_category as CT
+        col = self._pd_col
+        d = col.dtype
+        if isinstance(col, CT.CatColumn) or not (d == "object" or d == "bool" or d in INTS or d in FLOATS or d is STR or d is DT):
+            return self._pd_reindex(index)._pd_col
+        positions = []
+        for lab in index.tolist():
+            try:
+                p = self._pd_index._pd_positions(lab)
+            except KeyError:
+                p = -1
+            if isinstance(p, list):
+                raise ValueError("cannot reindex on an axis with duplicate labels")
+            positions.append(p)
+        if all(p >= 0 for p in positions):
+            return col.take(positions)
+        nan = float("nan")
+        if d is DT:
+            from ._pd_datetime import NAT_INT
+            return Column(DT, np.array([NAT_INT if p < 0 else int(col._pd_values[p]) for p in positions], dtype=np.int64))
+        vals = col.tolist()
+        out = [nan if p < 0 else vals[p] for p in positions]
+        if d == "object" or d == "bool":
+            return Column("object", out)
+        if d is STR:
+            return Column(STR, out)
+        return Column(d if d in FLOATS else "float64", np.array(out, dtype=d if d in FLOATS else np.float64))
+
     def _pd_select(self, positions, scalar):
         if scalar:
             return self._pd_col.value(positions[0])
@@ -809,15 +849,15 @@ class Series(object):
             raise CT.refuse("setting values from a Categorical")
         if not _is_scalar(value):
             raise ValueError("setting an array element with a sequence.")
-        # (a new label: appended, the dtype kept where the value fits)
-        vals = self.tolist() + [value]
-        dt = self._pd_col.dtype
-        try:
-            col = column_from(vals, dt if infer([value]) == dt or (dt in FLOATS and infer([value]) in ("int64", "float64")) else None)
-        except (TypeError, ValueError):
-            col = column_from(vals)
+        # (a new label: appended with pandas 3.1's casting rules and its Pandas4Warning where the dtype can't hold
+        # the value; see enlarge_column)
+        old = self._pd_col.dtype
+        # (an empty Series takes the value's own dtype where its dtype can't hold it: enlarge_empty)
+        col, warn = (enlarge_column if len(self) else enlarge_empty)(self._pd_col, value, False)
         self._pd_col = col
         self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
+        if warn:
+            enlarge_warn(str(dtype_object(old)), warn)
 
     def _pd_set_positions(self, positions, value):
         values = _broadcast(value, len(positions))

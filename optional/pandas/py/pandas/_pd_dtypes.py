@@ -228,3 +228,15 @@ def resolve_dtype(dtype):
     if nd is not None and str(nd) in ("int64", "bool") + FLOATS + SMALL_INTS:
         return str(nd)
     raise NotImplementedError("pandas: dtype=%r is not in Sagebrush's pandas 0.x subset" % (dtype,))
+
+
+def listed(data):
+    """Data as pandas takes it before building: an iterator (a generator,
+    map, zip, iter()) or a dict view consumed into a list; a set refused with
+    pandas' TypeError; anything else as given."""
+    import collections.abc as abc
+    if isinstance(data, (set, frozenset)):
+        raise TypeError("'%s' type is unordered" % type(data).__name__)
+    if isinstance(data, (abc.Iterator, abc.KeysView, abc.ValuesView, abc.ItemsView)):
+        return list(data)
+    return data

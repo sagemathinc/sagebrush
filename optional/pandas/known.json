@@ -377,6 +377,21 @@
       "reason": "a category's values as a numpy array are an object array in pandas, and Sagebrush's numpy has no object dtype yet; it raises before any work"
     },
     {
+      "case": "category.enlarge",
+      "message": "pandas: setting with enlargement into a category column is not in Sagebrush's pandas 0.x subset",
+      "reason": "a new row into a category column: pandas keeps the category where the value is one of its categories, by rules of its own; refused rather than guessed"
+    },
+    {
+      "case": "cast.enlarge-empty-numpy-uint64",
+      "message": "pandas: setting a numpy uint64 scalar with enlargement into an empty float64 column is not in Sagebrush's pandas 0.x subset",
+      "reason": "an empty column's first value as a numpy uint64 the column doesn't take as its own integer dtype: pandas makes a uint64 column, a dtype Sagebrush's pandas doesn't have"
+    },
+    {
+      "case": "cast.enlarge-empty-nat",
+      "message": "pandas: setting NaT with enlargement into an empty column is not in Sagebrush's pandas 0.x subset",
+      "reason": "NaT as an empty column's first value (other than a Series' datetime one): pandas makes a datetime64[s] column, a unit Sagebrush's datetime columns don't have"
+    },
+    {
       "case": "category.describe",
       "message": "pandas: this operation on a category column is not in Sagebrush's pandas 0.x subset",
       "reason": "describe of a category isn't in the subset yet; it raises before any work"
@@ -562,9 +577,14 @@
       "reason": "pandas' result here depends on its parser's internals (leading columns, usecols positions, dtype lookups); refused rather than guessed"
     },
     {
-      "case": "csv.usecols-callable",
-      "message": "pandas.read_csv(usecols=<a callable>) is not in Sagebrush's pandas 0.x subset",
-      "reason": "usecols as a function: only a list of names or of positions is read here"
+      "case": "csv.usecols-callable-no-header",
+      "message": "pandas.read_csv(usecols=<a callable> with header=None and no names (pandas calls it with other labels)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "without a header or names pandas calls the function with labels of its own parser (None for the first), not the column positions it returns; refused rather than guessed"
+    },
+    {
+      "case": "csv.usecols-callable-implicit-index",
+      "message": "pandas.read_csv(usecols=<a callable> with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset",
+      "reason": "with an implicit index pandas evaluates a callable usecols on the labels and keeps the leading index column too, unlike a list; refused rather than guessed"
     },
     {
       "case": "csv.uint64",
@@ -575,6 +595,11 @@
       "case": "csv.below-int64",
       "message": "pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
       "reason": "pandas makes a uint64 or object column for an integer outside int64; Sagebrush has neither, so it is refused"
+    },
+    {
+      "case": "csv.missing-then-uint64-negative-float",
+      "message": "pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas keeps the column's texts, a missing value's too; the text of a missing value read before the integer isn't kept, so it is refused rather than given as NaN"
     },
     {
       "case": "csv.wide-after-na '1\\nNA\\n18446744073709551615'",

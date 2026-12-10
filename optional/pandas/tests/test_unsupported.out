@@ -336,6 +336,12 @@
 !! NotImplementedError: pandas: an Index of category dtype (CategoricalIndex) is not in Sagebrush's pandas 0.x subset
 == category.compare-categorical
 !! NotImplementedError: pandas.Series comparison with a Categorical is not in Sagebrush's pandas 0.x subset
+== category.enlarge
+!! NotImplementedError: pandas: setting with enlargement into a category column is not in Sagebrush's pandas 0.x subset
+== cast.enlarge-empty-numpy-uint64
+!! NotImplementedError: pandas: setting a numpy uint64 scalar with enlargement into an empty float64 column is not in Sagebrush's pandas 0.x subset
+== cast.enlarge-empty-nat
+!! NotImplementedError: pandas: setting NaT with enlargement into an empty column is not in Sagebrush's pandas 0.x subset
 == get_dummies.sparse
 !! NotImplementedError: pandas.get_dummies(sparse=True) is not in Sagebrush's pandas 0.x subset
 == get_dummies.series-list-prefix
@@ -404,12 +410,16 @@
 !! NotImplementedError: pandas.read_csv(usecols positions past the labels, within the data's fields) is not in Sagebrush's pandas 0.x subset
 == csv.usecols-past-labels-no-rows
 !! NotImplementedError: pandas.read_csv(usecols positions past the labels, with no rows) is not in Sagebrush's pandas 0.x subset
-== csv.usecols-callable
-!! NotImplementedError: pandas.read_csv(usecols=<a callable>) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-callable-no-header
+!! NotImplementedError: pandas.read_csv(usecols=<a callable> with header=None and no names (pandas calls it with other labels)) is not in Sagebrush's pandas 0.x subset
+== csv.usecols-callable-implicit-index
+!! NotImplementedError: pandas.read_csv(usecols=<a callable> with an implicit index column (a first row with more fields than the header)) is not in Sagebrush's pandas 0.x subset
 == csv.uint64
 !! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.below-int64
 !! NotImplementedError: pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.missing-then-uint64-negative-float
+!! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.wide-after-na '1\nNA\n18446744073709551615'
 !! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.wide-after-na '1\nNA\n-9223372036854775809'

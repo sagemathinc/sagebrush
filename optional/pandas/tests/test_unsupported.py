@@ -190,6 +190,11 @@ case("category.key", lambda: pd.Series([1, 2], index=["u", "v"])[pd.Categorical(
 case("category.set-values", lambda: (lambda x: x.__setitem__(slice(None), pd.Categorical([7, 8])))(pd.Series([1, 2])))
 case("category.index", lambda: pd.Series([1, 2], index=pd.Categorical(["u", "v"])))
 case("category.compare-categorical", lambda: pd.Series(["u", "x"]) == pd.Categorical(["u", "v"]))
+# (a new row into a category column, and a smaller numpy integer or NaT into an empty column: pandas keeps those
+# dtypes by rules of its own, or makes datetime64[s])
+case("category.enlarge", lambda: (lambda f: f.loc.__setitem__(1, ["a"]))(pd.DataFrame({"c": pd.Categorical(["a"])})))
+case("cast.enlarge-empty-numpy-uint64", lambda: (lambda s: s.loc.__setitem__(1, np.uint64(2)))(pd.Series([], dtype="float64")))
+case("cast.enlarge-empty-nat", lambda: (lambda s: s.loc.__setitem__(1, pd.NaT))(pd.Series([], dtype="float64")))
 case("get_dummies.sparse", lambda: pd.get_dummies(pd.Series(["a"]), sparse=True))
 case("get_dummies.series-list-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix=["p"]))
 case("get_dummies.series-dict-prefix", lambda: pd.get_dummies(pd.Series(["a"]), prefix={"a": "p"}))
@@ -234,9 +239,15 @@ case("csv.implicit-index-label-dtype", lambda: rc("a\n1,false\n", index_col=1, d
 case("csv.usecols-negative", lambda: rc("a\n1\n", usecols=[-1]))
 case("csv.usecols-past-labels", lambda: rc("a\n1,2\n", usecols=[1]))
 case("csv.usecols-past-labels-no-rows", lambda: rc("a\n", usecols=[1]))
-case("csv.usecols-callable", lambda: rc("a,b\n1,2\n", usecols=lambda c: c == "b"))
+# (a callable usecols is read, except where pandas calls it with labels of its own: without a header or names, and
+# with an implicit index)
+case("csv.usecols-callable-no-header", lambda: rc("1,2\n", header=None, usecols=lambda c: c == 1))
+case("csv.usecols-callable-implicit-index", lambda: rc("a\n1,2\n", usecols=lambda c: True))
 case("csv.uint64", lambda: rc("a\n9223372036854775808\n"))
 case("csv.below-int64", lambda: rc("a\n-9223372036854775809\n"))
+# (a missing value before an integer outside int64 and then only negative floats' texts: pandas keeps the column's
+# texts, the missing value's too, whose text is gone here)
+case("csv.missing-then-uint64-negative-float", lambda: rc("a\nNA\n9223372036854775808\n-1.5\n"))
 # (after an integer and a missing value too: pandas' str or object, so refused, not a float column)
 for text in ("1\nNA\n18446744073709551615", "1\nNA\n-9223372036854775809", "NA\n1\n18446744073709551615"):
     case("csv.wide-after-na %r" % text, lambda: pd.read_csv(io.StringIO("a\n%s\n" % text)))
