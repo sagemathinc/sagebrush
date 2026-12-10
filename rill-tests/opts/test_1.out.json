@@ -167,6 +167,60 @@
    "status": 0,
    "stderr": "",
    "stdout": "$warn\n[1] 0\n\n[1] 0\n"
+  },
+  {
+   "id": "getoption-default-unforced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 7\n[1] 7\n"
+  },
+  {
+   "id": "getoption-default-forced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "effect\n[1] 99\n"
+  },
+  {
+   "id": "mixed-set-read",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$my.opt\nNULL\n\n$my.opt\n[1] 1\n\n"
+  },
+  {
+   "id": "repeated-set",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$my.opt\nNULL\n\n$my.opt\n[1] 1\n\n[1] 2\n[1] 1\n"
+  },
+  {
+   "id": "contrasts-invalid-length",
+   "status": 1,
+   "stderr": "Error in options(contrasts = \"contr.sum\") : invalid value for 'contrasts'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "contrasts-invalid-keeps-state",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid value for 'contrasts'\"\n        unordered           ordered \n\"contr.treatment\"      \"contr.poly\" \n"
+  },
+  {
+   "id": "contrasts-empty",
+   "status": 1,
+   "stderr": "Error in options(contrasts = character(0)) : \n  invalid value for 'contrasts'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "contrasts-number",
+   "status": 1,
+   "stderr": "Error in options(contrasts = 1) : invalid value for 'contrasts'\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "contrasts-delete",
+   "status": 0,
+   "stderr": "",
+   "stdout": "NULL\n"
   }
  ],
  "file": "rill-tests/opts/test_1.R",

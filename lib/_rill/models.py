@@ -364,7 +364,7 @@ def model_matrix(sess, call, args):
     with mem.reserve(0, "list", (n * nv, "integer"), (n * nv + levels, "character"),
                      (8 * len(terms) + 24 * entries, "list")):
         contrasts = sess.options.get("contrasts")
-        default = contrasts is not None and list(contrasts.data) == ["contr.treatment", "contr.poly"]
+        default = isinstance(contrasts, RVector) and list(contrasts.data) == ["contr.treatment", "contr.poly"]
         return _model_matrix(columns, exprs, labels, n, factors, nv, terms, intercept, mf, dropped, response, default)
 
 

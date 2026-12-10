@@ -2033,6 +2033,8 @@ BUILTINS["is.infinite"] = is_infinite
 BUILTINS["is.vector"] = is_vector
 BUILTINS["options"] = options
 BUILTINS["getOption"] = get_option
+# (getOption evaluates default only when the option is unset: access._get_option)
+get_option.unevaluated = True
 # matrices (mat.py)
 BUILTINS["matrix"] = matrix_
 BUILTINS["t"] = t_

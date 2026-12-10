@@ -578,6 +578,9 @@ def _options_checked(args):
             raise NotSupported("options(jupyter.pager_classes =) naming a class")
 
 
+_READ = object()
+
+
 def option_value(sess, name):
     """Option `name` as R holds it (NULL when unset): the session keeps its own options as Python values.  One of
     R's own that a vanilla R 4.5.3 session sets and Rill's doesn't hold is refused: R has a value for it, which
@@ -607,19 +610,22 @@ def options(sess, call, args):
     if not args:
         raise NotSupported("listing every option with options()")
     from .base import _digits_integer, _digits_option
-    sets, order = [], []
+    sets, order, items = [], [], []
     for name, v in args:
         if name is not None:
             sets.append((name, v))
             order.append(name)
+            items.append((name, v))
         elif isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None \
                 and not v.attrs:
             order.append(v.data[0])
+            items.append((v.data[0], _READ))
         elif isinstance(v, RList) and v.attrs and set(v.attrs) == {"names"} and v.data \
                 and all(n for n in v.attrs["names"].data):
             # (a list of named values, such as options()'s own result: each set)
             sets.extend(zip(v.attrs["names"].data, v.data))
             order.extend(v.attrs["names"].data)
+            items.extend(zip(v.attrs["names"].data, v.data))
         else:
             raise NotSupported("options() with this unnamed argument")
     _options_checked(sets)
@@ -627,8 +633,12 @@ def options(sess, call, args):
         # (a list's names too, before any option is set)
         if option_refused(name):
             raise NotSupported("options(%s =)" % name)
-    old = [option_value(sess, name) for name in order]
-    for name, v in sets:
+    # (in the arguments' order, each old value read just before its own set: options(a = 1, "a") reads 1, R 4.5.3)
+    old = []
+    for name, v in items:
+        old.append(option_value(sess, name))
+        if v is _READ:
+            continue
         if name == "digits":
             sess.options["digits"] = _digits_option(v, call, sess)
         elif name == "expressions":
@@ -693,13 +703,13 @@ def options(sess, call, args):
                 raise RError("invalid value for 'warn'", call)
             sess.options[name] = int(v.data[0])
         elif name == "contrasts":
-            # (stored as given; a model matrix refuses any but R's default pair, models.py)
+            # (two strings, stored as given, or NULL; a model matrix refuses any but R's default pair, models.py)
             if v is NULL:
-                sess.options.pop(name, None)
-            elif isinstance(v, RVector) and v.type == "character":
+                sess.options[name] = NULL
+            elif isinstance(v, RVector) and v.type == "character" and len(v.data) == 2:
                 sess.options[name] = v
             else:
-                raise NotSupported("options(contrasts =) other than strings")
+                raise RError("invalid value for 'contrasts'", call)
         elif option_refused(name):
             raise NotSupported("options(%s =)" % name)
         elif name == "par.ask.default":
@@ -719,18 +729,30 @@ def options(sess, call, args):
     return RList(old, {"names": RVector("character", order)})
 
 
-def get_option(sess, call, args):
-    """getOption(x, default): option x's value, or default (NULL) when it is unset."""
+def _get_option(sess, call, args):
+    # (its arguments arrive unevaluated: x is evaluated, and default only when the option is unset, as R's is)
+    from .eval import LazyArg
     vals = {n: v for n, v in args if n is not None}
     for formal, (n, v) in zip(("x", "default"), [a for a in args if a[0] is None]):
         vals.setdefault(formal, v)
+    if set(vals) - {"x", "default"} or len(args) > 2 or any(v is MISSING for v in vals.values()):
+        raise NotSupported("getOption() with these arguments")
     x = vals.get("x", MISSING)
+    if isinstance(x, LazyArg):
+        x = yield x.expr
     if not (isinstance(x, RVector) and x.type == "character" and len(x.data) == 1 and x.data[0] is not None):
         raise NotSupported("getOption() of other than one option name")
     v = option_value(sess, x.data[0])
     if v is NULL and "default" in vals:
-        return vals["default"]
+        d = vals["default"]
+        return (yield d.expr) if isinstance(d, LazyArg) else d
     return v
+
+
+def get_option(sess, call, args):
+    """getOption(x, default): option x's value, or default (NULL) when it is unset."""
+    from .eval import Callback
+    return Callback(_get_option(sess, call, args))
 
 
 def refuse_raw(sess, call, args):

@@ -54,3 +54,21 @@ options(warn = c(1, 2))
 options(warn = NULL)
 #-- warn-old-value
 op <- options(warn = 1); op; options(op); getOption("warn")
+#-- getoption-default-unforced
+getOption("digits", {cat("effect\n"); 99}); getOption("digits", stop("forced"))
+#-- getoption-default-forced
+getOption("nosuch", {cat("effect\n"); 99})
+#-- mixed-set-read
+op <- options(my.opt = 1, "my.opt"); op
+#-- repeated-set
+op <- options(my.opt = 1, my.opt = 2); op; getOption("my.opt"); options(op); getOption("my.opt")
+#-- contrasts-invalid-length
+options(contrasts = "contr.sum")
+#-- contrasts-invalid-keeps-state
+r <- tryCatch(options(contrasts = "contr.sum"), error = function(e) conditionMessage(e)); r; getOption("contrasts")
+#-- contrasts-empty
+options(contrasts = character(0))
+#-- contrasts-number
+options(contrasts = 1)
+#-- contrasts-delete
+options(contrasts = NULL); getOption("contrasts")
