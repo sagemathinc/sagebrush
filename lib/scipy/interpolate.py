@@ -199,8 +199,11 @@ def _fast_points(x):
 
 
 def _sub_overflows(d, a, b):
-    """Where the difference d = a - b of arrays overflowed: an infinite difference of finite values."""
-    return np.isinf(d) & np.isfinite(a) & np.isfinite(b)
+    """Whether NumPy's subtraction d = a - b of arrays overflowed: a real float d with an infinite difference of finite
+    values (1), or not (0)."""
+    if d.dtype.kind != "f" or not np.isinf(d).any():
+        return 0
+    return int(bool((np.isinf(d) & np.isfinite(a) & np.isfinite(b)).any()))
 
 
 def _overflowed(d, a, b):
@@ -208,18 +211,23 @@ def _overflowed(d, a, b):
     return abs(d) == _INF and abs(a) < _INF and abs(b) < _INF
 
 
-def _report_overflow(name):
-    """NumPy's floating-point overflow in the ufunc name, by the over error mode (np.seterr, np.errstate)."""
+def _report_overflow(name, count=1):
+    """NumPy's floating-point overflow in count calls of the ufunc name, by the over error mode (np.seterr,
+    np.errstate): each one warned or printed, or the first raised."""
+    if count == 0:
+        return
     mode = np.geterr()["over"]
     msg = "overflow encountered in " + name
     if mode == "warn":
         import warnings
-        warnings.warn(msg, RuntimeWarning, stacklevel=2)
-    elif mode == "raise":
-        raise FloatingPointError(msg)
+        for _ in range(count):
+            warnings.warn(msg, RuntimeWarning, stacklevel=2)
     elif mode == "print":
         import sys
-        print("Warning: " + msg, file=sys.stderr)
+        for _ in range(count):
+            print("Warning: " + msg, file=sys.stderr)
+    elif mode == "raise":
+        raise FloatingPointError(msg)
     elif mode == "call":
         raise NameError("python callback specified for overflow (in  %s) but no function found." % name)
     elif mode == "log":
@@ -433,7 +441,7 @@ class interp1d(_Interpolator1D):
                 dx = x_hi - x_lo
                 if dx == 0:
                     return None, False
-                if _overflowed(dx, x_hi, x_lo) or _overflowed(v - x_lo, v, x_lo):
+                if _overflowed(dx, x_hi, x_lo) or _overflowed(v - x_lo, v, x_lo) or _overflowed(x_hi - v, x_hi, v):
                     return None, False  # (an overflowing subtraction: _call_linear's to report, by the over mode)
                 a = (v - x_lo) / dx
                 b = (x_hi - v) / dx
@@ -488,17 +496,17 @@ class interp1d(_Interpolator1D):
         x_hi = self.x[hi]
         y_lo = self._y[lo]
         y_hi = self._y[hi]
-        dx = x_hi - x_lo
         d_lo = x_new - x_lo
-        # (SciPy's two subtractions, x_hi - x_lo then x_new - x_lo: an overflow in either reported as NumPy's
-        # subtract reports it, by the over error mode)
-        if np.isinf(dx).any() and _sub_overflows(dx, x_hi, x_lo).any():
-            _report_overflow("subtract")
-        if np.isinf(d_lo).any() and _sub_overflows(d_lo, x_new, x_lo).any():
-            _report_overflow("subtract")
+        dx = x_hi - x_lo
+        d_hi = x_hi - x_new
+        # (SciPy's four subtractions, x_new - x_lo and x_hi - x_lo, then x_hi - x_new and x_hi - x_lo again: each one
+        # that overflows reported as NumPy's subtract reports it, by the over error mode)
+        dx_over = _sub_overflows(dx, x_hi, x_lo)
+        _report_overflow("subtract", _sub_overflows(d_lo, x_new, x_lo) + dx_over)
+        _report_overflow("subtract", _sub_overflows(d_hi, x_hi, x_new) + dx_over)
         y_new = (
             (d_lo / dx)[:, None] * y_hi
-            + ((x_hi - x_new) / dx)[:, None] * y_lo
+            + (d_hi / dx)[:, None] * y_lo
         )
         return y_new
 

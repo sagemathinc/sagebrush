@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 // lib/scipy/interpolate.py where it is not SciPy (scipy-tests/test_interpolate.py
 // compares the rest with SciPy itself): what it does not implement raises
@@ -325,11 +325,12 @@ for ax in (-1, 1):
   assert.equal(out, "(3, 2, 2) True True\n(3,) True\n(3, 2, 2) True True\n(3,) True\n");
 });
 
-test("interp1d linear: an overflowing x_hi - x_lo or x_new - x_lo reported by np.errstate's over mode, on every path (#4918)", () => {
-  // (SciPy's _call_linear subtracts x_hi - x_lo and x_new - x_lo as NumPy arrays: an infinite difference of finite
-  // values is NumPy's "overflow encountered in subtract", raised, warned, printed or ignored by the over mode, before
-  // any bounds check or fill; the fast paths (a float, a few points, the runtime call) leave it to the general path,
-  // whose values are unchanged; infinite knots or points overflow nothing)
+test("interp1d linear: each overflowing subtraction reported by np.errstate's over mode, on every path (#4918)", () => {
+  // (SciPy's _call_linear subtracts x_new - x_lo, x_hi - x_lo, x_hi - x_new and x_hi - x_lo again as NumPy arrays:
+  // each infinite difference of finite values is NumPy's "overflow encountered in subtract", raised, warned, printed
+  // or ignored by the over mode, before any bounds check or fill; the fast paths (a float, a few points, the runtime
+  // call) leave it to the general path, whose values are unchanged; infinite knots or points overflow nothing, and
+  // an empty complex query subtracts nothing real)
   const out = py(`
 import warnings
 import numpy as np
@@ -347,10 +348,13 @@ def run(f, x, mode='raise'):
 f = interp1d([-B, B], [[0., 10.]], fill_value='extrapolate')
 print(run(f, 0.0), "|", run(lambda v: f._evaluate(np.array([v])), 0.0))
 print(run(f, [0.0, 1.0]), "|", run(f, np.zeros(40)), "|", run(f, np.nan))
-print(run(f, 0.0, 'warn'), "|", run(f, 0.0, 'ignore'), "|", run(f, np.zeros(0)))
+print(run(f, 0.0, 'warn'), "|", run(f, [0.0, 1.0], 'warn'), "|", run(f, 0.0, 'ignore'), "|", run(f, np.zeros(0)))
 print(run(interp1d([-B, B], [[0., 10.]]), 0.0), "|", run(interp1d([-B, B], [[0., 10.]], bounds_error=False), 1.0))
 g = interp1d([-B, -1.6e308], [[0., 10.]], fill_value='extrapolate')
 print(run(g, B), "|", run(lambda v: np.round(g(v), 9), 0.0))
+h = interp1d([1.6e308, B], [[0., 10.]], bounds_error=False, fill_value=7.)
+print(run(h, -1e307), "|", run(h, -1e307, 'warn'), "|", run(h, [-1e307, 0.0], 'warn'))
+print(run(interp1d([0., 1.], [[0., 10.]], fill_value='extrapolate'), np.array([], dtype=complex)))
 x32 = np.array([-3e38, 3e38], dtype=np.float32)
 print(run(interp1d(x32, np.array([[0., 10.]]), fill_value='extrapolate'), 0.0))
 print(run(interp1d([-np.inf, 0., 1.], [[1., 2., 3.]], fill_value='extrapolate'), [-5.0, 0.5]))
@@ -360,12 +364,28 @@ print(run(interp1d([0., 1., 2.], [[0., 10., 30.]], fill_value='extrapolate'), [0
   assert.equal(out, [
     `${E} | ${E}`,
     `${E} | ${E} | ${E}`,
-    "[0.0] ['overflow encountered in subtract'] | [0.0] [] | [[]] []",
+    "[0.0] ['overflow encountered in subtract', 'overflow encountered in subtract'] | " +
+      "[[0.0, 0.0]] ['overflow encountered in subtract', 'overflow encountered in subtract'] | [0.0] [] | [[]] []",
     `${E} | ${E}`,
     `${E} | [170.0] []`,
+    `${E} | [7.0] ['overflow encountered in subtract'] | [[7.0, 7.0]] ['overflow encountered in subtract']`,
+    "[[]] []",
     E,
     "[[nan, 2.5]] []",
     "[[5.0, 20.0, 50.0]] []",
     "",
   ].join("\n"));
+});
+
+test("interp1d linear: np.errstate(over='print') writes one line to stderr per overflowing subtraction (#4918)", () => {
+  // (the issue's interpolator subtracts x_hi - x_lo twice, so two lines, as SciPy's)
+  const r = spawnSync(process.execPath, [__dirname + "/../src/cli.js", "-c", `
+import numpy as np
+from scipy.interpolate import interp1d
+f = interp1d([-1.7e308, 1.7e308], [[0., 10.]], fill_value='extrapolate')
+with np.errstate(over='print'):
+    print(f(0.0).tolist())
+`], { encoding: "utf8" });
+  assert.equal(r.stdout, "[0.0]\n");
+  assert.equal(r.stderr, "Warning: overflow encountered in subtract\n".repeat(2));
 });

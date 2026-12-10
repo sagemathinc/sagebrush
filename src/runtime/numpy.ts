@@ -7124,13 +7124,15 @@ newBuiltinModule("_numpy", (m) => {
       }
       const hi = Math.min(Math.max(l, 1), n - 1), lo = hi - 1;
       const xlo = ad[ao + lo * as], xhi = ad[ao + hi * as];
-      const dx = xhi - xlo, d = v - xlo;
+      const dx = xhi - xlo, d = v - xlo, e = xhi - v;
       if (dx === 0) return null;
-      // (an overflowing subtraction, an infinite difference of finite values, SciPy's x_hi - x_lo or x_new - x_lo:
-      // _call_linear's to report by the over mode)
-      if (Number.isFinite(xlo) && ((!Number.isFinite(dx) && Number.isFinite(xhi)) ||
-                                   (!Number.isFinite(d) && Number.isFinite(v)))) return null;
-      const a = d / dx, b = (xhi - v) / dx;
+      // (an overflowing subtraction, an infinite difference of finite values, SciPy's x_hi - x_lo, x_new - x_lo or
+      // x_hi - x_new: _call_linear's to report by the over mode)
+      const fx = Number.isFinite(xlo), fh = Number.isFinite(xhi), fv = Number.isFinite(v);
+      if ((fh && fx && !Number.isFinite(dx)) || (fv && fx && !Number.isFinite(d)) || (fh && fv && !Number.isFinite(e))) {
+        return null;
+      }
+      const a = d / dx, b = e / dx;
       for (let c = 0; c < ncols; c++) {
         const r = a * yd[yo + hi * rs + c * cs] + b * yd[yo + lo * rs + c * cs];
         if (r !== r) return null;
