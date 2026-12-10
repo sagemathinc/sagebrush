@@ -1,6 +1,12 @@
 """concat, melt, drop and value_counts' helpers: columns and indexes joined
 end to end with pandas 3.1's concat rules, the labels drop keeps, and the
-counts of one column's values."""
+counts of one column's values.
+
+Ported code (see NOTICE.md): value_count_object from pandas 3.1.0
+(pandas/_libs/hashtable_func_helper.pxi.in, BSD 3-Clause, pandas-dev/pandas
+tag v3.1.0), and its hash table, klib's khash.h 0.2.6 as vendored in pandas
+3.1.0 (pandas/_libs/include/pandas/vendored/klib/khash.h and khash_python.h;
+khash.h is MIT, Copyright (c) 2008- Attractive Chaos)."""
 
 import numpy as np
 
@@ -397,8 +403,8 @@ def _kh_probe(t, v, h):
 
 def _khash_buckets(raw, missing, dropna):
     """count_values as pandas' value_count_object counts, step by step: its
-    khash table (pandas/_libs/include/pandas/vendored/klib/khash.h,
-    BSD-3-Clause) of n // 10 buckets, doubled when 77% full, probed by
+    khash table (klib's khash.h 0.2.6, MIT, as vendored in pandas 3.1.0 at
+    pandas/_libs/include/pandas/vendored/klib/khash.h) of n // 10 buckets, doubled when 77% full, probed by
     double hashing from a value's hash folded to 32 bits; a value counts in
     the first bucket on its probe that holds one pyobject_cmp calls equal.
     So equal values with different hashes (0.01 and np.float32(0.01))
