@@ -347,6 +347,12 @@ g()
 #-- env3-parent-frame-bad
 f <- function() parent.frame(-1)
 f()
+#-- env3-parent-frame-nan
+f <- function() parent.frame(NaN)
+f()
+#-- env3-parent-frame-na
+f <- function() parent.frame(NA)
+f()
 #-- env3-local
 local({ z <- 4; z * 2 })
 exists("z")

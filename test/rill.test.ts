@@ -301,6 +301,19 @@ test("§9: the environment functions see only the R session's names, never the h
   }
 });
 
+// (the SEC HOLD on #10208) a non-finite size or n never reaches a host conversion: through the CLI, each is an R
+// error or a refusal, with no traceback, host path or Python frame
+test("§9: new.env(size =) and parent.frame(n =) of Inf, -Inf and NaN are handled through the CLI", () => {
+  for (const src of ["new.env(size = Inf)", "new.env(size = -Inf)", "new.env(size = NaN)",
+    "f <- function() parent.frame(Inf); f()", "f <- function() parent.frame(-Inf); f()", "f <- function() parent.frame(NaN); f()"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /^Error/, src);
+    assert.doesNotMatch(r.stderr, /Traceback|File "|\.py|Error:.*(Overflow|Value)Error|\/home\/|\/scratch\//, src);
+  }
+});
+
 // (cx4's review of #3337) R errors from inside all.equal.numeric for a NaN or NA tolerance or scale; Rill refuses
 // them rather than compare: never TRUE (all.equal(1, 2, tolerance = NaN) was TRUE before the guard)
 // (#3828 review items 1 and 2) what Rill would compute differently from R is refused, never a wrong value: lm()

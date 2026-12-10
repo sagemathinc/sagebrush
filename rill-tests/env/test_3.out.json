@@ -397,6 +397,18 @@
    "stdout": ""
   },
   {
+   "id": "env3-parent-frame-nan",
+   "status": 1,
+   "stderr": "Error in parent.frame(NaN) : invalid 'n' value\nCalls: f -> parent.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "env3-parent-frame-na",
+   "status": 1,
+   "stderr": "Error in parent.frame(NA) : invalid 'n' value\nCalls: f -> parent.frame\nExecution halted\n",
+   "stdout": ""
+  },
+  {
    "id": "env3-local",
    "status": 0,
    "stderr": "",

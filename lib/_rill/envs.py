@@ -593,10 +593,15 @@ def parent_frame(sess, call, args):
     v = _arg(args, "n")
     n = 1
     if v is not None:
-        if not (isinstance(v, RVector) and v.type in ("integer", "double") and len(v.data) == 1
-                and v.data[0] is not None and v.data[0] == int(v.data[0])):
+        if not (isinstance(v, RVector) and v.type in ("integer", "double", "logical") and len(v.data) == 1):
+            raise NotSupported("parent.frame(n =) other than one number")
+        x = v.data[0]
+        # (NA and NaN are R's "invalid 'n' value"; R warns before that error for an infinite n: refused)
+        if x is None or x != x:
+            raise RError("invalid 'n' value", call)
+        if abs(x) == float("inf") or x != int(x):
             raise NotSupported("parent.frame(n =) other than a whole number")
-        n = int(v.data[0])
+        n = int(x)
         if n < 1:
             raise RError("invalid 'n' value", call)
     frame = _current(sess, "parent.frame()")
