@@ -25,10 +25,32 @@ export function helpSyntax(src: string): string {
     .join("\n");
 }
 
-// IPython's syntax in a notebook cell or interactive input: magics
-// (src/magic-syntax.ts) and help lines.
+// IPython's leading_indent cleanup: the spaces and tabs every non-blank line
+// starts with are removed (textwrap.dedent's margin), so a cell pasted with
+// its surrounding indent runs; a line that is only whitespace becomes empty.
+// A cell with a line not indented has no margin and keeps its error.  Unlike
+// IPython, leading blank lines are kept, so line numbers stay the cell's.
+export function leadingIndent(src: string): string {
+  const parts = src.split(/(\r\n|\r|\n)/); // lines at even indices, their line ends between
+  let margin: string | null = null;
+  for (let i = 0; i < parts.length; i += 2) {
+    if (!/\S/.test(parts[i])) continue;
+    const indent = /^[ \t]*/.exec(parts[i])![0];
+    let k = 0;
+    if (margin === null) k = indent.length;
+    else while (k < margin.length && margin[k] === indent[k]) k++;
+    margin = indent.slice(0, k);
+    if (margin === "") return src;
+  }
+  if (!margin) return src;
+  const n = margin.length;
+  return parts.map((p, i) => (i % 2 ? p : /\S/.test(p) ? p.slice(n) : "")).join("");
+}
+
+// IPython's syntax in a notebook cell or interactive input: its common
+// leading indent removed, magics (src/magic-syntax.ts) and help lines.
 // The code magics run is then expanded in the parsed tree (magicTransform).
 // In Sage mode, `time STATEMENT` is `%time STATEMENT` too, as in Sage.
 export function ipythonSyntax(src: string, sage = false): string {
-  return helpSyntax(magicSyntax(src, sage));
+  return helpSyntax(magicSyntax(leadingIndent(src), sage));
 }
