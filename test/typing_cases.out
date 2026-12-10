@@ -186,3 +186,29 @@ TypeError descriptor '__name__' for 'typing.TypeVar' objects doesn't apply to a 
 TypeError descriptor '__name__' for 'typing.TypeVar' objects doesn't apply to a 'int' object
 AttributeError readonly attribute
 TypeError descriptor '__bound__' for 'typing.TypeVar' objects doesn't apply to a 'int' object
+__covariant__ True
+__covariant__ True
+__covariant__ True
+__covariant__ (<built-in function getattr>, (<class 'typing.TypeVar'>, '__covariant__'))
+__origin__ True
+__origin__ True
+__origin__ True
+__origin__ (<built-in function getattr>, (<class 'typing.ParamSpecArgs'>, '__origin__'))
+x True
+x True
+x True
+x (<built-in function getattr>, (<class '__main__.SlotsForCopy'>, 'x'))
+__bound__ cannot pickle 'getset_descriptor' object
+__bound__ cannot pickle 'getset_descriptor' object
+__bound__ cannot pickle 'getset_descriptor' object
+__bound__ cannot pickle 'getset_descriptor' object
+real cannot pickle 'getset_descriptor' object
+real cannot pickle 'getset_descriptor' object
+real cannot pickle 'getset_descriptor' object
+real cannot pickle 'getset_descriptor' object
+descriptor '__name__' for 'typing.TypeVar' objects doesn't apply to a 'typing.ParamSpec' object
+descriptor '__bound__' for 'typing.TypeVar' objects doesn't apply to a 'typing.ParamSpec' object
+descriptor '__bound__' for 'typing.TypeVar' objects doesn't apply to a 'typing.ParamSpec' object
+descriptor 'x' for 'SlotsForCopy' objects doesn't apply to a 'typing.ParamSpec' object
+descriptor 'real' for 'int' objects doesn't apply to a 'typing.ParamSpec' object
+descriptor '__name__' for 'typing.TypeVar' objects doesn't apply to a 'SlotsForCopy' object

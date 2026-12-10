@@ -485,3 +485,31 @@ def c_type_descriptors():
 
 
 c_type_descriptors()
+
+
+# (a member_descriptor copies, deep-copies and pickles as itself, getattr(its class, its name), as CPython's; a
+# getset_descriptor refuses; a wrong receiver named by its tp_name, "typing.ParamSpec" (#10370's review))
+class SlotsForCopy:
+    __slots__ = ("x",)
+
+
+def c_type_descriptor_copies_and_receivers():
+    import copy
+    S = SlotsForCopy
+    for d in (TypeVar.__dict__["__covariant__"], typing.ParamSpecArgs.__dict__["__origin__"], S.x, TypeVar.__dict__["__bound__"], int.real):
+        for f in (lambda: copy.copy(d) is d, lambda: copy.deepcopy(d) is d, lambda: pickle.loads(pickle.dumps(d)) is d, lambda: d.__reduce__()):
+            try:
+                print(d.__name__, f())
+            except TypeError as e:
+                print(d.__name__, e)
+    P = ParamSpec("P")
+    for f in (lambda: TypeVar.__dict__["__name__"].__get__(P), lambda: TypeVar.__dict__["__bound__"].__get__(P),
+              lambda: TypeVar.__dict__["__bound__"].__set__(P, 1), lambda: S.x.__get__(P), lambda: int.real.__get__(P),
+              lambda: TypeVar.__dict__["__name__"].__get__(S())):
+        try:
+            f()
+        except TypeError as e:
+            print(e)
+
+
+c_type_descriptor_copies_and_receivers()

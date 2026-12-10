@@ -78,10 +78,10 @@ export function getset(cls: PyType, name: string, get: (o: any) => any, set: ((o
 // wrong receiver reaches a JavaScript property of an opaque object otherwise
 // (design/security.md rule 6).
 function descrReceiver(d: { owner: PyType; name: string }, o: any): void {
-  if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${tpName(d.owner)}' objects doesn't apply to a '${typeName(o)}' object`);
+  if (!isinstance(o, d.owner)) raise(T.TypeError, `descriptor '${d.name}' for '${tpName(d.owner)}' objects doesn't apply to a '${tpName(typeOf(o))}' object`);
 }
-// (a descriptor's owner as its messages and repr name it: CPython's tp_name, "typing.TypeVar" for a C type that
-// lib/ writes in Python (cTypeMember), else the type's name)
+// (a type as descriptors' messages and reprs name it, owner or receiver: CPython's tp_name, "typing.TypeVar" for a
+// C type that lib/ writes in Python (cTypeMember), else the type's name)
 const tpName = (c: PyType): string => ((c as any).$cType === true ? `${String(unbox(typeModule(c)))}.${c.$qualname ?? c.$name}` : c.$name);
 
 // ------------------------------------------------------------------ object, type
@@ -556,6 +556,8 @@ export class PyMember {
 const memberType = builtinType("member_descriptor", [object], () => raise(T.TypeError, "cannot create 'member_descriptor' instances"));
 bindClass(PyMember, memberType);
 (T as any).member_descriptor = memberType;
+// (copied and pickled as itself, as CPython's descr_reduce: getattr(its class, its name); a getset_descriptor isn't)
+method(memberType, "__reduce__", (d: PyMember) => tuple([getattr(hooks.importModule("builtins"), "getattr"), tuple([d.owner, d.name])]));
 // (the attribute-read sites cache a slot member's reads: told what one is by its JS class, which no Python object has)
 setSlotMemberProto(PyMember.prototype);
 const memberOf = (d: PyMember, o: any) => {
@@ -607,8 +609,9 @@ method(getsetType, "__repr__", (d: GetSet) => `<attribute '${d.name}' of '${tpNa
 // A type of CPython's C that lib/ writes in Python (lib/_typing.py's TypeVar): its attribute `name` made the C type's
 // descriptor, as CPython's are: cTypeMember's a read-only member_descriptor over the instance's slot `slot` (a
 // Py_READONLY member), cTypeGetset's a setter-less getset_descriptor computed by `get` (with `doc`). Its descriptors
-// then name it by module.qualname, its tp_name. Only for a class a class statement made, and a slot of its layout
-const cTypeClass = (cls: any): PyType => (isType(cls) && (cls as any).$heap === true ? (cls as PyType) : raise(T.TypeError, "a class statement's class expected"));
+// then name it by module.qualname, its tp_name. Only for a heap type (a class statement's or type()'s: either takes
+// any descriptor set on it, as CPython's do; a builtin type stays immutable), and a slot of its layout
+const cTypeClass = (cls: any): PyType => (isType(cls) && (cls as any).$heap === true ? (cls as PyType) : raise(T.TypeError, "a heap type expected"));
 const cTypeSet = (c: PyType, name: string, d: PyMember | GetSet): null => {
   (c as any).$cType = true;
   c.$dict.set(name, d);
