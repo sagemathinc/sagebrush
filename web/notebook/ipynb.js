@@ -70,6 +70,13 @@ export function fromFile(name, text, mode = "python") {
   const marker = lang === "matlab" ? /^%%(.*)$/ : lang === "magma" ? /^(?:#|\/\/) ?%%(.*)$/ : /^# ?%%(.*)$/;
   const comment = lang === "matlab" ? /^% ?/ : lang === "magma" ? /^(?:#|\/\/) ?/ : /^# ?/;
   let lines = text.split("\n");
+  // a "#!" first line, and a PEP 263 coding line first or after it, are notebook metadata (jupytext's "executable"
+  // and "encoding"), not a cell, and may precede the jupytext header; toScript writes them back
+  const jupytext = {};
+  if (lang !== "matlab" && lang !== "magma") {
+    if (/^#!/.test(lines[0])) jupytext.executable = lines.shift().slice(2);
+    if (/^[ \t\f]*#.*?coding[:=][ \t]*[-\w.]+/.test(lines[0] ?? "")) jupytext.encoding = lines.shift();
+  }
   if (lang !== "matlab" && lang !== "magma" && /^# ---\s*$/.test(lines[0])) {
     const end = lines.findIndex((l, i) => i > 0 && /^# ---\s*$/.test(l));
     // (jupytext's: its YAML names "jupyter:"; any other "# ---" block (a licence banner) is the script's own)
@@ -90,7 +97,7 @@ export function fromFile(name, text, mode = "python") {
   for (const c of cells) { c.code = c.code.replace(/\n+$/, "").replace(/^\n+/, ""); c.id = cellId(); }
   const kept = cells.filter((c, i) => c.code || c.marked || i === 0);
   for (const c of kept) delete c.marked;
-  return { name: base, mode: lang, cells: kept };
+  return { name: base, mode: lang, cells: kept, ...(Object.keys(jupytext).length ? { metadata: { jupytext } } : {}) };
 }
 
 /** A script's file for a notebook of `mode`: its extension and type (the extension fromFile reads back as that
@@ -108,5 +115,8 @@ export function toScript(doc) {
   const cm = doc.mode === "magma" ? "//" : doc.mode === "matlab" ? "%" : "#";
   const mark = doc.mode === "matlab" ? "%%" : cm + " %%";
   const commented = (code) => code.split("\n").map((l) => (l ? cm + " " + l : cm)).join("\n");
-  return doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
+  // (a "#!" line and a coding line fromFile read, or a notebook's jupytext metadata, first, as jupytext writes them)
+  const jt = cm === "#" ? doc.metadata?.jupytext ?? {} : {};
+  const head = (typeof jt.executable === "string" ? `#!${jt.executable}\n` : "") + (typeof jt.encoding === "string" ? jt.encoding + "\n" : "");
+  return head + doc.cells.map((c) => (c.type === "markdown" || c.type === "raw" ? `${mark} [${c.type}]\n` + commented(c.code) : mark + "\n" + c.code)).join("\n\n") + "\n";
 }
