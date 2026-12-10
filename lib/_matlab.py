@@ -10040,6 +10040,31 @@ def _regex(p):
     return p
 
 
+def _regex_words(p):
+    """_regex, with MATLAB's word anchors \\< (a word's start) and \\> (its end), which Python's re reads as a
+    literal < and >; outside a character class only, an escaped backslash left as it is"""
+    out, i, cls = [], 0, False
+    while i < len(p):
+        c = p[i]
+        if c == "\\" and i + 1 < len(p):
+            nxt = p[i + 1]
+            if not cls and nxt == "<":
+                out.append(r"\b(?=\w)")
+            elif not cls and nxt == ">":
+                out.append(r"\b(?<=\w)")
+            else:
+                out.append(c + nxt)
+            i += 2
+            continue
+        if c == "[" and not cls:
+            cls = True
+        elif c == "]" and cls:
+            cls = False
+        out.append(c)
+        i += 1
+    return _regex("".join(out))
+
+
 def _regex_rep(r):
     out = []
     i = 0
@@ -11186,19 +11211,19 @@ def _ws_vars(ns):
     return out
 
 
-def ws_call(name, ns, args, nargout):
+def ws_call(name, ns, args, nargout, decl=None):
     """functions that see the caller's variables; one that gives no value where one is
     asked for (x = save) is MATLAB's error, raised before the call for those with no
     outputs at all, as MATLAB's, so nothing is written or cleared"""
     if nargout >= 1 and name in ("save", "clear", "clearvars"):
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs" if name == "clearvars" else "MATLAB:maxlhs")
-    r = _ws_call(name, ns, args, nargout)
+    r = _ws_call(name, ns, args, nargout, decl)
     if nargout == 1 and r is NOVAL:
         raise _err("Too many output arguments.", "MATLAB:TooManyOutputs")
     return r
 
 
-def _ws_call(name, ns, args, nargout):
+def _ws_call(name, ns, args, nargout, decl=None):
     if name in ("clear", "clearvars"):
         tokens = [_text(a) for a in args]
         if "__name__" not in ns:
@@ -11272,7 +11297,7 @@ def _ws_call(name, ns, args, nargout):
         want = [w for w in words if not w.startswith("-")]
         if want:
             if regexp:
-                vs = [v for v in vs if any(_re.search(w, v) for w in want)]
+                vs = [v for v in vs if any(_re.search(_regex_words(w), v) for w in want)]
             else:
                 chosen = set(_glob_select(want, vs))
                 vs = [v for v in vs if v in chosen]
@@ -11283,8 +11308,12 @@ def _ws_call(name, ns, args, nargout):
                 _write("\nYour variables are:\n\n" + "  ".join(vs) + "  \n\n")
             return NOVAL
         vals = [(v, src[v] if src is not ns else ns["_k_" + v if v in _PYKW else v]) for v in vs]
+        # (in the workspace: global and persistent as the calling scope declares them (decl, from the translation);
+        # a local that only shares a global's name is neither)
+        per = set()
         if src is ns:
-            gl = {v for v in vs if v in _globals}
+            gl = set(decl[0]) if decl else set()
+            per = set(decl[1]) if decl else set()
 
         def cplx(x):
             return _isnumlike(x) and not _sp.isreal(x)
@@ -11293,7 +11322,7 @@ def _ws_call(name, ns, args, nargout):
             return Struct([{"name": Char(v), "size": _box(np.array([float(x) for x in _dims(x)]).reshape((-1, 1))),
                             "bytes": float(_bytes(x)), "class": Char(class_(x)), "global": v in gl,
                             "sparse": type(x) is Sparse, "complex": bool(cplx(x)),
-                            "nesting": _struct1({"function": Char(""), "level": 1.0}), "persistent": False}
+                            "nesting": _struct1({"function": Char(""), "level": 1.0}), "persistent": v in per}
                            for v, x in vals], (len(vals), 1),
                           ["name", "size", "bytes", "class", "global", "sparse", "complex", "nesting", "persistent"])
         if vals:
@@ -11303,7 +11332,7 @@ def _ws_call(name, ns, args, nargout):
             lines = ["  %s      %sBytes  Class     Attributes" % ("Name".ljust(w), "Size".ljust(sw + 2)), ""]
             for v, x in vals:
                 size = "x".join(str(d) for d in _dims(x)).ljust(sw)
-                attrs = ", ".join(a for a, on in (("global", v in gl), ("sparse", type(x) is Sparse), ("complex", cplx(x))) if on)
+                attrs = ", ".join(a for a, on in (("global", v in gl), ("persistent", v in per), ("sparse", type(x) is Sparse), ("complex", cplx(x))) if on)
                 lines.append(("  %s      %-14s%7d  %-10s%s" % (v.ljust(w), size, _bytes(x), class_(x), attrs)).rstrip() if attrs else
                              "  %s      %-14s%7d  %-10s" % (v.ljust(w), size, _bytes(x), class_(x)))
             _write("\n".join(lines) + "\n\n")
