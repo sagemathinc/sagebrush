@@ -271,6 +271,12 @@ Categories (1, str): ['a']
 ([-1, -1, 1, 1, 1, 1, 1, 1, -1, -1], ['p', 'q'], False, 'int8')
 == categorical-labels-missing-label
 ([0, 0, -1, -1], ['a'], False, 'int8')
+== categorical-labels-reordered-retbins
+(([1, 1, 1, 1, 0, 0, 0], ['high', 'low', 'unused'], False, 'int8'), (['0x0.0p+0', '0x1.8000000000000p+1', '0x1.8000000000000p+2'], 'float64'))
+== categorical-labels-one-empty
+([], ['z', 'only'], False, 'int8')
+== categorical-labels-one-all-nan
+([-1, -1], ['z', 'only'], False, 'int8')
 == empty-raise
 !! ValueError: Bin edges must be unique: Index([nan, nan, nan], dtype='float64').
 You can drop duplicate edges by setting the 'duplicates' kwarg
