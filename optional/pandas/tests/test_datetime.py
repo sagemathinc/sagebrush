@@ -74,6 +74,11 @@ case("index.month-day", lambda: [pd.to_datetime(["2020-01-01", "2021-12-31"]).mo
 case("index.strftime", lambda: pd.to_datetime(["2020-01-01", "2021-12-31"]).strftime("%b %Y"))
 case("index.contains", lambda: ["2020-02-01" in pd.to_datetime(["2020-01-01", "2020-02-01"]), pd.Timestamp("2020-01-01") in pd.to_datetime(["2020-01-01"]), dt.datetime(2020, 1, 1) in pd.to_datetime(["2020-01-01"])])
 case("index.long", lambda: pd.to_datetime(["2020-01-%02d" % d for d in range(1, 31)] + ["2020-02-%02d" % d for d in range(1, 29)] + ["2020-03-%02d" % d for d in range(1, 31)] + ["2020-04-%02d" % d for d in range(1, 31)]))
+# (an index's repr formats each time by itself, a column's all alike: microseconds only where a time has them; dates
+# alone only when every time is midnight, NaT aside)
+case("index.repr-fraction", lambda: pd.to_datetime(["2020-01-01T01:02:03.000000", "2020-01-01T01:02:03.000001", None]))
+case("index.repr-midnight-nat", lambda: pd.to_datetime(["2020-01-01", None, "2020-01-02"]))
+case("index.repr-truncated", lambda: pd.to_datetime(list(range(2000)), unit="s"))
 s = pd.Series([1.0, 2.0, 4.0], index=pd.to_datetime(["2020-01-01", "2020-02-01", "2020-03-01"]))
 case("lookup.iloc", lambda: s.iloc[0])
 case("lookup.loc-str", lambda: s.loc["2020-02-01"])

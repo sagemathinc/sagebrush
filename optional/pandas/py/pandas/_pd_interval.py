@@ -263,16 +263,9 @@ class IntervalIndex(Index):
         return isinstance(other, IntervalIndex) and self.tolist() == other.tolist() and self._pd_closed == other._pd_closed
 
     def __repr__(self):
-        from ._pd_repr import _opt
-        strs = ["NaN" if not isinstance(v, Interval) else str(v) for v in self.tolist()]
-        head = "IntervalIndex(["
-        attrs = "dtype='%s'" % self.dtype
-        if self._pd_name is not None:
-            attrs += ", name=%r" % (self._pd_name,)
-        body = head + ", ".join(strs) + "],"
-        width = _opt("width") or 80
-        if len(body) + 1 + len(attrs) + 1 <= width:
-            return body + " " + attrs + ")"
-        return body + "\n" + " " * len("IntervalIndex(") + attrs + ")"
+        # (pandas' Index repr: the Intervals padded to one width and wrapped at the display width, then dtype=, name=
+        # and length= past max_seq_items)
+        from ._pd_repr import index_repr
+        return index_repr(self)
 
     __str__ = __repr__

@@ -31,7 +31,7 @@ import numpy as np
 
 from . import _pd_options
 from ._pd_dtypes import STR, INTS, is_missing
-from ._pd_datetime import DT, fmt_times
+from ._pd_datetime import DT, NAT_INT, NaT, fmt_times, from_us
 
 __all__ = ["series_repr", "frame_repr", "frame_repr_html", "index_repr", "pprint_thing"]
 
@@ -380,8 +380,39 @@ def _dtype_str(dtype):
     return str(dtype)
 
 
+def index_format_data(index, name=None):
+    """Index._format_data: the labels of an Index that isn't a RangeIndex as
+    its repr shows them, '[...], ', wrapped at the display width under name
+    (the class's by default; CategoricalDtype's repr gives its own)."""
+    from ._pd_index import Index
+    from ._pd_interval import Interval, IntervalIndex
+    if name is None:
+        name = type(index).__name__
+    col = index._pd_column()
+    if isinstance(index, IntervalIndex):
+        # (each Interval as it prints, '(0.5, 1.0]', unquoted; a missing one as NaN)
+        return format_object_summary(index, lambda v: str(v) if isinstance(v, Interval) else "NaN", is_justify=True, name=name)
+    if col.dtype is DT:
+        # (DatetimeIndex: dates alone when every label is midnight, else each label by itself, with its microseconds
+        # only when it has some, unlike a column; quoted.  Only the labels shown are formatted: obj[i] on the ints)
+        us = col._pd_values.tolist()
+        dates = all(v == NAT_INT or v % 86400000000 == 0 for v in us)
+
+        def label(v):
+            t = from_us(v)
+            if t is NaT:
+                return "NaT"
+            return t.strftime("%Y-%m-%d" if dates else "%Y-%m-%d %H:%M:%S.%f" if t.microsecond else "%Y-%m-%d %H:%M:%S")
+        return format_object_summary(us, lambda v: default_pprint(label(v)), is_justify=True, name=name)
+    if col.dtype == "float32":
+        # (float32 labels show as float64 values, as pandas' Index repr does)
+        return format_object_summary(Index(col._pd_values.astype("float64")), default_pprint, is_justify=True, name=name)
+    return format_object_summary(index, default_pprint, is_justify=not _inferred_string(col), name=name)
+
+
 def index_repr(index):
     from ._pd_index import RangeIndex
+    from ._pd_interval import IntervalIndex
     klass_name = type(index).__name__
     if isinstance(index, RangeIndex):
         data = ""
@@ -390,18 +421,9 @@ def index_repr(index):
             attrs.append(("name", default_pprint(index.name)))
     else:
         col = index._pd_column()
-        if col.dtype is DT:
-            # (DatetimeIndex: its labels as the column shows them, quoted, and its freq, never set here)
-            from ._pd_index import Index
-            data = format_object_summary(Index(fmt_times(col._pd_values.tolist())), default_pprint, is_justify=True, name=klass_name)
-        elif col.dtype == "float32":
-            # (float32 labels show as float64 values, as pandas' Index repr does)
-            from ._pd_index import Index
-            data = format_object_summary(Index(col._pd_values.astype("float64")), default_pprint, is_justify=True, name=klass_name)
-        else:
-            is_justify = not _inferred_string(col)
-            data = format_object_summary(index, default_pprint, is_justify=is_justify)
-        attrs = [("dtype", "'%s'" % _dtype_str(col.dtype))]
+        data = index_format_data(index)
+        # (an IntervalIndex keeps its Intervals in an object column; its dtype is interval[float64, <closed>])
+        attrs = [("dtype", "'%s'" % _dtype_str(index.dtype if isinstance(index, IntervalIndex) else col.dtype))]
         if index.name is not None:
             attrs.append(("name", default_pprint(index.name)))
         if len(index) > _MAX_SEQ_ITEMS:
