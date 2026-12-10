@@ -3,7 +3,8 @@
 A small subset of PyTorch 2.15.0 for teaching notebooks: CPU tensors held as numpy arrays, with PyTorch's dtypes
 (float32 by default), its printing and, where they differ from numpy's, its errors. This first part covers creating
 tensors (`torch.tensor`, `zeros`, `ones`, `full`, `eye`, the `_like` forms, `from_numpy`, `as_tensor`), their dtype,
-shape and device, indexing, `item`, `tolist` and `numpy`, and the print options. Arithmetic, reductions, products
+shape and device, indexing, `item`, `tolist` and `numpy`, `nonzero` and `torch.where(condition)` (the
+three-argument `where` is refused for now), and the print options. Arithmetic, reductions, products
 and reshaping come in the next parts.
 
 Refused by name (NotImplementedError): autograd (`requires_grad=True`, `backward`), `torch.nn`, `torch.optim`,

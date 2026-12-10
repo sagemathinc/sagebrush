@@ -1,0 +1,53 @@
+(tensor([0, 1]), tensor([0, 1])) tuple torch.int64 [[0, 1], [0, 1]]
+(tensor([0, 1]), tensor([0, 1])) (tensor([0, 1]), tensor([0, 1])) (tensor([0, 1]), tensor([0, 1]))
+tensor([[0, 0],
+        [1, 1]]) torch.Size([2, 2]) tensor([[0, 0],
+        [1, 1]]) torch.int64
+(tensor([1, 2]),) tensor([[1],
+        [2]])
+(tensor([1, 3]),) tensor([[1],
+        [3]])
+(tensor([1]),) tensor([[1]])
+(tensor([0, 0]), tensor([0, 1]), tensor([0, 1])) tensor([[0, 0, 0],
+        [0, 1, 1]])
+(tensor([0]),) tensor([], size=(1, 0), dtype=torch.int64)
+(tensor([], dtype=torch.int64),) tensor([], size=(0, 0), dtype=torch.int64)
+(tensor([0]),) tensor([], size=(1, 0), dtype=torch.int64)
+(tensor([], dtype=torch.int64),) tensor([], size=(0, 1), dtype=torch.int64)
+(tensor([], dtype=torch.int64), tensor([], dtype=torch.int64), tensor([], dtype=torch.int64)) tensor([], size=(0, 3), dtype=torch.int64)
+(tensor([], dtype=torch.int64), tensor([], dtype=torch.int64)) tensor([], size=(0, 2), dtype=torch.int64)
+(tensor([0]),) tensor([[0]])
+tensor([1., 4.])
+TypeError where(): argument 'condition' (position 1) must be Tensor, not list
+TypeError where(): argument 'condition' (position 1) must be Tensor, not int
+TypeError where(): argument 'condition' (position 1) must be Tensor, not NoneType
+TypeError where() received an invalid combination of arguments - got (Tensor, Tensor), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+ * (Tensor condition, Tensor input, Number other)
+ * (Tensor condition, Number self, Number other)
+
+TypeError where() received an invalid combination of arguments - got (Tensor, int), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+ * (Tensor condition, Tensor input, Number other)
+ * (Tensor condition, Number self, Number other)
+
+TypeError where() received an invalid combination of arguments - got (), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+ * (Tensor condition, Tensor input, Number other)
+ * (Tensor condition, Number self, Number other)
+
+TypeError where() received an invalid combination of arguments - got (Tensor, input=Tensor), but expected one of:
+ * (Tensor condition)
+ * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)
+ * (Tensor condition, Number self, Tensor other)
+ * (Tensor condition, Tensor input, Number other)
+ * (Tensor condition, Number self, Number other)
+
+TypeError where() takes 3 positional arguments but 4 were given
+TypeError nonzero(): argument 'input' (position 1) must be Tensor, not list

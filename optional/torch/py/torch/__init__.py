@@ -474,6 +474,9 @@ class Tensor:
             raise TypeError("unsupported format string passed to Tensor.__format__")
         return repr(self)
 
+    def nonzero(self, *, as_tuple=False):
+        return nonzero(self, as_tuple=as_tuple)
+
 
 def _torch_dim(d, n):
     m = _torch_max(n, 1)
@@ -655,6 +658,45 @@ def is_tensor(obj):
 
 def numel(t):
     return t.numel()
+
+
+def nonzero(input, *, as_tuple=False):
+    """The indices of input's nonzero elements (NaN is nonzero), as int64: one row per element, or with as_tuple one
+    tensor per dimension (a 0-d input as a 1-d one, as PyTorch)."""
+    if not isinstance(input, Tensor):
+        raise TypeError("nonzero(): argument 'input' (position 1) must be Tensor, not %s" % type(input).__name__)
+    a = input._torch_a
+    idx = np.nonzero(np.atleast_1d(a))
+    if as_tuple:
+        return tuple(_torch_wrap(i.astype(np.int64)) for i in idx)
+    # (one row per nonzero element, of a.ndim columns: a 0-d input's are (1, 0) or (0, 0))
+    return _torch_wrap(np.array(idx[:a.ndim], dtype=np.int64).reshape(a.ndim, len(idx[0])).T.copy())
+
+
+_torch_WHERE = ("where() received an invalid combination of arguments - got (%s), but expected one of:\n"
+                " * (Tensor condition)\n"
+                " * (Tensor condition, Tensor input, Tensor other, *, Tensor out = None)\n"
+                " * (Tensor condition, Number self, Tensor other)\n"
+                " * (Tensor condition, Tensor input, Number other)\n"
+                " * (Tensor condition, Number self, Number other)\n")
+
+
+def where(*args, **kwargs):
+    """torch.where(condition): nonzero(condition, as_tuple=True).  The three-argument form isn't in this part."""
+    if len(args) + len(kwargs) == 1 and (args or "condition" in kwargs):
+        condition = args[0] if args else kwargs["condition"]
+        if not isinstance(condition, Tensor):
+            raise TypeError("where(): argument 'condition' (position 1) must be Tensor, not %s"
+                            % type(condition).__name__)
+        return nonzero(condition, as_tuple=True)
+    if len(args) > 3:
+        raise TypeError("where() takes 3 positional arguments but %d were given" % len(args))
+    if len(args) + len(kwargs) >= 3:
+        raise NotImplementedError("torch.where(condition, input, other) is not in Sagebrush's torch yet "
+                                  "(torch.where(condition) is)")
+    got = ["Tensor" if isinstance(x, Tensor) else type(x).__name__ for x in args]
+    got += ["%s=%s" % (k, "Tensor" if isinstance(x, Tensor) else type(x).__name__) for k, x in kwargs.items()]
+    raise TypeError(_torch_WHERE % ", ".join(got))
 
 
 def _torch_fill(size, fill, dtype, device, requires_grad, fn):
