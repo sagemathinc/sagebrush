@@ -43,11 +43,13 @@ class Block {
   // generator's body, which may never run: a later read is still a read of
   // the previous value
   lazyDefs = new Set<string>();
-  // (ours) a comprehension's: how deep its visit is in what may be skipped
-  // (an `and`'s or `or`'s later operand, a conditional's branches, a chained
-  // comparison's later operand), and the module's names its `:=`s define for
-  // the rest of the element only, possible definitions once it is done
-  cond = 0;
+  // (ours) a comprehension's: the parts of what its visit is in that may be
+  // skipped (an `and`'s or `or`'s later operands, a conditional's branch, a
+  // chained comparison's later operands), innermost last, each with the
+  // module's names its `:=`s define for the rest of that part only; and the
+  // names its `:=`s define for the rest of the element only: possible
+  // definitions once the part, or the comprehension, is done
+  cond: Set<string>[] = [];
   possible: string[] = [];
   constructor(public scope: Scope = Scope.Module) {}
 }
@@ -195,7 +197,7 @@ class Visitor {
     if (list.length) this.refs.set(name, list);
     else this.refs.delete(name);
   }
-  defineIn(name: string, kind: string, idx: number, lazy = false): void {
+  defineIn(name: string, kind: string, idx: number, lazy = false, keepRefs = false): void {
     const block = idx < 0 ? this.blocks[this.blocks.length + idx] : this.blocks[idx];
     // (a lazy definition marks the name lazy unless a sure one came before;
     // a sure one clears it)
@@ -208,7 +210,7 @@ class Visitor {
     ks.push(kind);
     // a name defined at the top after being captured (def f(): print(x) / x = 0)
     // (ours: not a class's names, which the scopes inside it do not see)
-    if (kind !== "method" && (this.strict || block.scope !== Scope.Class) && (this.refs.get(name) ?? []).some((r) => r.parents.includes(block))) this.removeRef(name, block);
+    if (!keepRefs && kind !== "method" && (this.strict || block.scope !== Scope.Class) && (this.refs.get(name) ?? []).some((r) => r.parents.includes(block))) this.removeRef(name, block);
   }
   define(name: string, kind: string): void {
     const idx = this.blocks[this.blocks.length - 1].globalNames.has(name) ? 0 : -1;
@@ -369,13 +371,13 @@ class Visitor {
       if (i) return this.visit(g);
       this.outside([g.iter]);
       this.visit(g.target);
-      for (const c of g.ifs) this.visit(c);
+      for (const c of g.ifs) this.comprehensionTest(c);
     });
   }
   visit_comprehension(node: Node): void {
     this.visit(node.iter);
     this.visit(node.target);
-    for (const c of node.ifs) this.visit(c);
+    for (const c of node.ifs) this.comprehensionTest(c);
   }
   visit_NamedExpr(node: Node): void {
     this.visit(node.value);
@@ -397,9 +399,13 @@ class Visitor {
           // name is its local all the same, never the module's)
           const name = node.target.id, top = this.blocks[0], comp = this.blocks[this.blocks.length - 1];
           const sure = top.defs.has(name) && !top.lazyDefs.has(name);
-          const lazy = !this.strict && i === 0 && !sure && comp.cond > 0;
-          this.defineIn(name, "variable", i, lazy);
-          if (!this.strict && i === 0 && !sure && !lazy) comp.possible.push(name);
+          const possible = !this.strict && i === 0 && !sure;
+          // (a possible definition keeps the reads of a function's `global x`, #10010)
+          this.defineIn(name, "variable", i, false, possible);
+          if (possible) {
+            comp.possible.push(name);
+            comp.cond[comp.cond.length - 1]?.add(name);
+          }
           break;
         }
       }
@@ -410,20 +416,51 @@ class Visitor {
     const b = this.blocks.pop()!;
     for (const n of b.possible) if (this.blocks[0].defs.has(n)) this.blocks[0].lazyDefs.add(n);
   }
-  // (ours: what may be skipped, for a comprehension's `:=`: visit_NamedExpr)
-  maybe(nodes: unknown[]): void {
+  // (ours: a part that may be skipped, for a comprehension's `:=`
+  // (visit_NamedExpr): what it defines binds in the rest of it, and is a
+  // possible definition after it; the names it defines)
+  maybe(nodes: unknown[]): Set<string> {
     const b = this.blocks[this.blocks.length - 1];
-    b.cond++;
+    const part = new Set<string>();
+    b.cond.push(part);
     for (const n of nodes) this.visit(n);
-    b.cond--;
+    b.cond.pop();
+    for (const n of part) this.blocks[0].lazyDefs.add(n);
+    return part;
   }
   visit_BoolOp(node: Node): void {
-    this.visit(node.values[0]);
-    this.maybe(node.values.slice(1));
+    // (`a and (b and c)` runs as `a and b and c`: one part after the first)
+    const flat = (n: Node): Node[] => (n._type === "BoolOp" && n.op?._type === node.op?._type ? n.values.flatMap(flat) : [n]);
+    const values = node.values.flatMap(flat);
+    this.visit(values[0]);
+    this.maybe(values.slice(1));
   }
   visit_IfExp(node: Node): void {
     this.visit(node.test);
-    this.maybe([node.body, node.orelse]);
+    const body = this.maybe([node.body]);
+    const orelse = this.maybe([node.orelse]);
+    // (what both branches define binds after it)
+    const b = this.blocks[this.blocks.length - 1];
+    for (const n of body) {
+      if (!orelse.has(n)) continue;
+      this.blocks[0].lazyDefs.delete(n);
+      b.cond[b.cond.length - 1]?.add(n);
+    }
+  }
+  // (ours: a comprehension's `if` runs what comes after it only when true:
+  // then all of an `and` ran)
+  comprehensionTest(c: Node): void {
+    if (!this.strict && c._type === "BoolOp" && c.op?._type === "And") for (const v of c.values) this.comprehensionTest(v);
+    else this.visit(c);
+  }
+  // (ours: a dict display's keys and values in Python's order, k1 v1 k2 v2;
+  // a null key is a `**d`)
+  visit_Dict(node: Node): void {
+    if (this.strict) return this.children(node);
+    node.keys.forEach((k: Node | null, i: number) => {
+      this.visit(k);
+      this.visit(node.values[i]);
+    });
   }
   visit_Compare(node: Node): void {
     this.visit(node.left);

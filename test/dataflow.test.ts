@@ -115,6 +115,23 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("def f():\n    [(flag and (x := i)) for i in items]\n    return x"), ["flag", "items"]);
   assert.deepEqual(refs("def f():\n    g = ((x := i) for i in items)\n    return x"), ["items"]);
   assert.deepEqual(sorted(analyzeCell("[(flag and (x := i), x) for i in items]\ny = x").defs), ["x", "y"]);
+  // (#10010: a read in the same guarded part after its `:=`, or after an
+  // `if` of the comprehension that ran all of an `and`, or after both
+  // branches of a conditional, is of the new value)
+  assert.deepEqual(refs("out = [flag and ((x := i), x) for i in items]"), ["flag", "items"]);
+  assert.deepEqual(refs("[x for i in items if flag and (x := i)]"), ["flag", "items"]);
+  assert.deepEqual(refs("[x for i in items if flag and (g and (x := i))]"), ["flag", "g", "items"]);
+  assert.deepEqual(refs("[x for i in items if flag or (x := i)]"), ["flag", "items", "x"]);
+  assert.deepEqual(refs("[x for i in items if flag and (g or (x := i))]"), ["flag", "g", "items", "x"]);
+  assert.deepEqual(refs("[(a and (b and (x := i)) and x) for i in items]"), ["a", "b", "items"]);
+  assert.deepEqual(refs("[(a and (b or (x := i)) and x) for i in items]"), ["a", "b", "items", "x"]);
+  assert.deepEqual(refs("[((x := 1) if c else (x := 2), x) for i in items]"), ["c", "items"]);
+  assert.deepEqual(refs("[((x := 1) if c else 0, x) for i in items]"), ["c", "items", "x"]);
+  // (a dict display's keys and values in Python's order, k1 v1 k2 v2)
+  assert.deepEqual(refs("out = list({0: x, (x := i): 0} for i in items)"), ["items", "list", "x"]);
+  assert.deepEqual(refs("out = list({(x := i): 0, 0: x} for i in items)"), ["items", "list"]);
+  // (a possible definition keeps a function's `global x` read)
+  assert.deepEqual(refs("def f():\n    global x\n    return x\n[(x := i) for i in items]\nout = f()"), ["items", "x"]);
   // (strict: marimo's, a definition)
   assert.deepEqual(sorted(analyzeCell("[((x := i), x) for i in items]\ny = x", "c", { strict: true }).refs), ["items"]);
   assert.deepEqual([...(analyzeCell("try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass").unbinds ?? [])], ["x"]);
