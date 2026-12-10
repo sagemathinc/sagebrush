@@ -25,9 +25,9 @@
 // built once before the lanes and every job tests it; otherwise every job tests the pinned engine.
 // It needs the toolchains first on PATH: `make test` does `make bootstrap` and sources its env.sh.
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { availableParallelism, homedir, tmpdir } from "node:os";
-import { chmodSync, closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { planShards } from "../ci/pretest/controller.mjs";
@@ -50,19 +50,73 @@ export function privateDir(dir, what, uid = typeof process.getuid === "function"
 }
 export const ownWorkDir = (dir) => privateDir(dir, "--work");
 
+// A name for this run's own staging and takeover files: its pid (whether its run is alive) and a random part, so no
+// two runs' are ever the same name, a pid's reuse included (a reused name could be another run's file, or a link to it)
+const ownName = (pid) => `${pid}.${randomBytes(6).toString("hex")}`;
+// The pid of a holder's or a staging file's name, or null
+const pidOf = (n) => { const m = /^([1-9][0-9]*)(?:\.[0-9a-f]+)?$/.exec(n); return m && Number.isSafeInteger(Number(m[1])) ? Number(m[1]) : null; };
+// f(), with these error codes taken as done (true for ENOENT, false for the rest)
+const quietly = (f, codes) => { try { f(); return true; } catch (e) { if (["ENOENT", ...codes].includes(e?.code)) return e.code === "ENOENT"; throw e; } };
+// A file f made with pid in it, only if the name is free -> whether this run made it. It appears whole, its pid in it:
+// written to a new file of this run's own (an exclusive create: never into another's file, or a link to a published
+// one), then linked into place, which fails if the name is taken. An exclusive create of f alone has a moment with the
+// file there and empty, read as no holder (and left so by a run killed in it, for good)
+function createWhole(f, pid) {
+  const tmp = `${f}.${ownName(pid)}.tmp`;
+  writeFileSync(tmp, `${pid}\n`, { mode: 0o600, flag: "wx" });
+  try { linkSync(tmp, f); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } finally { rmSync(tmp, { force: true }); }
+}
+// A takeover t left by dead runs cleared: each dead holder's file by its own name, then the directory only if empty
+// (rmdir). A live run's fresh one has its own file, a name no other run's ever is, so it is never lost, whatever runs
+// clear the same stale one at once (a rename or unlink of the stale one by its name could hit a fresh one made under
+// that name meanwhile). -> whether t is gone; false while a live run holds it, or it isn't such a directory (a file, an
+// older version's takeover, is left alone: it may be a live run's, its pid not yet in it)
+function clearTakeover(t, onStale = () => {}) {
+  let held;
+  try { held = readdirSync(t); } catch (e) { return e?.code === "ENOENT"; }
+  // (every holder a pid, and gone: a dead run's; an empty one is a run's between its release's two steps)
+  if (!held.every((n) => pidOf(n) !== null && !alive(pidOf(n)))) return false;
+  onStale(held.map(pidOf));
+  // (t may have become another's meanwhile: a fresh takeover (its holder's file isn't these), or a file (ENOTDIR))
+  for (const n of held) quietly(() => rmSync(join(t, n), { force: true }), ["ENOTDIR"]);
+  return quietly(() => rmdirSync(t), ["ENOTEMPTY", "EEXIST", "ENOTDIR"]);
+}
+// A takeover's exclusive hold, t: a directory with one file, its holder's (ownName). It is made whole under a name of
+// this run's own and renamed into place, which fails while t is a directory with a file in it, so one run holds it at
+// a time, and it is never there without its holder's file. One left by a run killed holding it is cleared
+// (clearTakeover) first. onStale(pids): after reading the dead holders, before clearing them. -> release(), or null
+// when a live run holds it (or it isn't such a directory)
+export function holdTakeover(t, pid = process.pid, { onStale = () => {} } = {}) {
+  const me = ownName(pid), tmp = `${t}.${me}.tmp`;
+  const take = () => {
+    mkdirSync(tmp, { mode: 0o700 });
+    writeFileSync(join(tmp, me), "", { mode: 0o600, flag: "wx" });
+    try { renameSync(tmp, t); return true; } catch (e) { if (["ENOTEMPTY", "EEXIST", "ENOTDIR"].includes(e?.code)) return false; throw e; } finally { rmSync(tmp, { recursive: true, force: true }); }
+  };
+  const release = () => { quietly(() => rmSync(join(t, me), { force: true }), ["ENOTDIR"]); quietly(() => rmdirSync(t), ["ENOTEMPTY", "EEXIST", "ENOTDIR"]); };
+  if (take()) return release;
+  clearTakeover(t, onStale);
+  return take() ? release : null;
+}
+// What runs killed in dir left: their staging files (<name>.<pid>[.<random>].tmp, a dead pid's; one may be a link to
+// a published file, and only that name goes) and their takeovers (clearTakeover), of the names mine(name) picks
+export function sweepDead(dir, mine = () => true) {
+  let names;
+  try { names = readdirSync(dir); } catch { return; }
+  for (const n of names.filter(mine)) {
+    const m = /\.([1-9][0-9]*(?:\.[0-9a-f]+)?)\.tmp$/.exec(n);
+    if (m && pidOf(m[1]) !== null && !alive(pidOf(m[1]))) rmSync(join(dir, n), { recursive: true, force: true });
+    else if (n.endsWith(".takeover")) clearTakeover(join(dir, n));
+  }
+}
 // The work directory's lock: one run at a time in it (another run's clean would delete this one's live lanes). Taken
 // with an exclusive create holding this pid. A lock whose pid is gone is a dead run's, and taken over, but only by
-// the one run that holds the takeover's own exclusive file, and only if, holding it, the lock is still that dead
-// run's: so two runs that both found it stale never both take it. -> release()
+// the one run that holds the takeover (holdTakeover), and only if, holding it, the lock is still that dead run's: so
+// two runs that both found it stale never both take it. -> release()
 export function lockWork(dir, pid = process.pid, { onStale = () => {} } = {}) {
   const lock = join(dir, "lock"), takeover = join(dir, "lock.takeover");
-  // (a lock appears whole, its pid in it: written to a file of this run's own, then linked into place, which fails if
-  //  the name is taken. An exclusive create alone has a moment with the file there and empty, read as no holder)
-  const create = (f) => {
-    const tmp = `${f}.${pid}.tmp`;
-    writeFileSync(tmp, `${pid}\n`, { mode: 0o600 });
-    try { linkSync(tmp, f); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } finally { rmSync(tmp, { force: true }); }
-  };
+  sweepDead(dir, (n) => n.startsWith("lock."));
+  const create = (f) => createWhole(f, pid);
   const holder = () => { try { return Number(readFileSync(lock, "utf8").trim()); } catch { return null; } };
   const refuse = (held) => new Error(`another make test (pid ${held}) is running in ${dir}: wait for it, or give this one its own --work`);
   const release = () => { if (holder() === pid) rmSync(lock, { force: true }); };
@@ -72,7 +126,8 @@ export function lockWork(dir, pid = process.pid, { onStale = () => {} } = {}) {
   if (seen !== null && !(Number.isInteger(seen) && seen > 0)) throw refuse(seen);
   if (seen !== null && alive(seen)) throw refuse(seen);
   onStale(seen);
-  if (!create(takeover)) throw new Error(`another make test is taking over ${dir}'s stale lock (or one died doing so: remove ${takeover})`);
+  const held = holdTakeover(takeover, pid);
+  if (!held) throw new Error(`another make test is taking over ${dir}'s stale lock (${takeover}; a file there is an older version's: remove it if it died doing so)`);
   try {
     // (holding the takeover: the lock is still the dead run's, or another run took it first)
     const now = holder();
@@ -80,7 +135,7 @@ export function lockWork(dir, pid = process.pid, { onStale = () => {} } = {}) {
     if (now !== null) rmSync(lock, { force: true });
     if (!create(lock)) throw refuse(holder());
   } finally {
-    rmSync(takeover, { force: true });
+    held();
   }
   return release;
 }
@@ -217,26 +272,26 @@ export const portFree = (p) => spawnSync("python3", ["-I", "-c", "import socket,
 export function portClaimer(dir, start, { pid = process.pid, free = portFree, uid } = {}) {
   if (uid === undefined) privateDir(dir, "the lane ports' directory");
   else privateDir(dir, "the lane ports' directory", uid);
+  sweepDead(dir);
   const mine = [];
   let next = start;
   const readOwner = (f) => { try { const n = Number(readFileSync(f, "utf8")); return Number.isSafeInteger(n) && n > 0 ? n : null; } catch { return null; } };
-  const take = (f) => { try { writeFileSync(f, String(pid), { flag: "wx" }); return true; } catch (e) { if (e?.code === "EEXIST") return false; throw e; } };
+  // (a claim appears whole, as the lock: one left empty by a run killed while making it would be held for good)
+  const take = (f) => createWhole(f, pid);
   const claim = () => {
     for (let k = 0; k < 12768; k++) {
       const p = next;
       next = next + 1 > 32767 ? 20000 : next + 1;
       const f = join(dir, String(p));
       let ok = take(f);
-      // (a claim whose run is gone is taken over, by the one run that holds the takeover's own exclusive file, and only
-      //  if, holding it, the claim is still that dead run's: two runs that both found it stale never both take it, as
-      //  lockWork's takeover; a run that can't get the takeover skips the port)
+      // (a claim whose run is gone is taken over, by the one run that holds its takeover (holdTakeover, which clears
+      //  one a run killed holding it left), and only if, holding it, the claim is still that dead run's: two runs that
+      //  both found it stale never both take it, as lockWork's takeover; a run that can't get the takeover skips the port)
       if (!ok) {
         const owner = readOwner(f);
-        // (a takeover file left by a run killed while holding it is never cleared: clearing one races a live run's fresh
-        //  one, and two runs could then share a port; that port is skipped instead, one port of the range lost)
-        const t = `${f}.takeover`;
-        if (owner !== null && !alive(owner) && take(t)) {
-          try { if (readOwner(f) === owner) { rmSync(f, { force: true }); ok = take(f); } } finally { rmSync(`${f}.takeover`, { force: true }); }
+        const held = owner !== null && !alive(owner) ? holdTakeover(`${f}.takeover`, pid) : null;
+        if (held) {
+          try { if (readOwner(f) === owner) { rmSync(f, { force: true }); ok = take(f); } } finally { held(); }
         }
       }
       if (!ok) continue;
