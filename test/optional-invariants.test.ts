@@ -286,6 +286,20 @@ test("requirements come from the call forms used (§6.2–6.3): a new keyword ra
   assert.equal(untyped("def g(o):\n    o.data += 1\n"), 3, "an augmented assignment reads it");
   assert.equal(untyped("def g(o):\n    o.data = 1\n    o.meth = None\n"), 1, "only stored to");
   assert.equal(untyped("def g(o):\n    return o.nothere\n"), 1, "a name no core member has");
+  // with and comprehension targets are stored to, not read (PR #8294's review)
+  assert.equal(untyped("def g(cm, o):\n    with cm as o.meth:\n        pass\n"), 1, "a with target");
+  assert.equal(untyped("def g(cm, o):\n    with cm as (o.meth, b):\n        pass\n"), 1, "an unpacked with target");
+  for (const c of ["[0 for o.meth in [1]]", "{0 for o.meth in [1]}", "{0: 0 for o.meth in [1]}", "list(0 for o.meth in [1])", "[0 for (o.meth, b) in [(1, 2)]]"]) {
+    assert.equal(untyped(`def g(o):\n    return ${c}\n`), 1, `a comprehension target: ${c}`);
+  }
+  assert.equal(untyped("def g(cm, o):\n    with cm as o.data.x:\n        pass\n"), 3, "a with target's base is still read");
+  assert.equal(untyped("def g(o):\n    with o.meth as x:\n        pass\n"), 2, "a with context is read");
+  assert.equal(untyped("def g(o):\n    return [0 for x in o.meth]\n"), 2, "a comprehension's iterable is read");
+  // annotations are not evaluated by the package's code (only by __annotate__)
+  assert.equal(untyped("def g(o):\n    x: o.meth = 1\n    return x\n"), 1, "a local annotation");
+  assert.equal(untyped("def g(o):\n    o.value: o.meth = 2\n"), 1, "a non-simple annotation");
+  assert.equal(untyped("def g(o, a: o.meth) -> o.data:\n    pass\n"), 1, "parameter and return annotations");
+  assert.equal(untyped("def g(o):\n    x: o.meth = o.data\n    return x\n"), 3, "an annotated assignment's value is read");
   const dyn = (extra: any) => [{ file: "py/fixture.py", line: 2, construct: "name", target: "getattr", access: "m.f", reason: "a reviewed fixture", ...extra }];
   const src = "import m\nr = getattr(m, 'f')(1)\n";
   assert.equal(level(src, dyn({ call: [] })), 1, "a declared dynamic target in its call form");

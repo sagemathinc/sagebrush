@@ -456,6 +456,7 @@ export function lintPackage(pkg, api, others = []) {
     // receiver's attribute in neither is still read, below)
     const storedTo = new Set();
     const called = new Set();
+    const annotated = new Set();
     const stored = (x) => {
       if (x?.k === "Tuple" || x?.k === "List") for (const y of x.elts ?? []) stored(y);
       else if (x?.k === "Starred") stored(x.value);
@@ -468,6 +469,11 @@ export function lintPackage(pkg, api, others = []) {
       // (o.x += 1 reads o.x first)
       if (n.k === "AugAssign") storedTo.delete(n.target);
       if (n.k === "withitem") stored(n.optional_vars);
+      // (src/ast.ts's forms of the two: a With's items and a Comp's generators bind their targets)
+      if (n.k === "With") for (const it of n.items ?? []) stored(it.target);
+      if (n.k === "Comp") for (const g of n.generators ?? []) stored(g.target);
+      // (an annotation is evaluated only if its __annotate__ is called: never by the package's own code)
+      for (const a of n.k === "AnnAssign" ? [n.annotation] : n.k === "FunctionDef" ? (n.annotations ?? []).map(([, e]) => e) : []) nodes(a, (x) => annotated.add(x));
       if (n.k === "Call" && n.func?.k === "Name" && BANNED_NAMES.has(n.func.id) && declaration(file, n.line, "name", n.func.id)) {
         for (const a of n.args ?? []) declaredArgs.add(a);
       }
@@ -513,13 +519,13 @@ export function lintPackage(pkg, api, others = []) {
         // (an untyped receiver's attribute read without a call, such as a bound
         // method g = ax.get_xlabel: every core member of that name counts, as
         // for the call, which g may make with any of its parameters)
-        else if (n.k === "Attribute" && !n.attr.startsWith("_")) uses.push({ file, line: n.line, target: "*." + n.attr, bound: "any" });
+        else if (n.k === "Attribute" && !n.attr.startsWith("_") && !annotated.has(n)) uses.push({ file, line: n.line, target: "*." + n.attr, bound: "any" });
       } else if (n.k === "Attribute") {
         const t = resolve(n);
         if (t !== null) uses.push({ file, line: n.line, target: t, bound: null });
         // (read only as the start of a longer reference, as ax.xaxis of ax.xaxis.label:
         // the member's own level; a call's function is counted by the call, and a target stored to isn't read)
-        else if (!n.attr.startsWith("_") && !called.has(n) && !storedTo.has(n)) uses.push({ file, line: n.line, target: "*." + n.attr, bound: null });
+        else if (!n.attr.startsWith("_") && !called.has(n) && !storedTo.has(n) && !annotated.has(n)) uses.push({ file, line: n.line, target: "*." + n.attr, bound: null });
       }
     });
   }
