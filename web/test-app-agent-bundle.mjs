@@ -108,6 +108,33 @@ ok(readdirSync(fc).length === 0, `…and nothing is left (${readdirSync(fc)})`);
 throws(() => fetchChecked(dest, sha("good"), "x", () => {}), /ENOENT/, "a fill that writes nothing");
 ok(fetchChecked(dest, sha("good"), "x", (part) => writeFileSync(part, "good")) === dest && readFileSync(dest, "utf8") === "good", "checked bytes reach the destination");
 ok(JSON.stringify(readdirSync(fc)) === '["x.tgz"]', `…and the .part is gone (${readdirSync(fc)})`);
+// (two builds sharing a cache, PR #10218 review: each call has its own .part, so one build's failed transfer never
+//  removes or overwrites another's; here B completes while A's partial transfer is open, and the reverse)
+rmSync(dest);
+let partA = null, partB = null;
+throws(() => fetchChecked(dest, sha("good"), "x", (part) => {
+  partA = part;
+  writeFileSync(part, "partial");
+  fetchChecked(dest, sha("good"), "x", (p) => { partB = p; writeFileSync(p, "good"); });
+  throw new Error("curl exited 18");
+}), /curl exited 18/, "A fails after B completed");
+ok(partA !== partB && partA.endsWith(".part") && partB.endsWith(".part"), `…each with its own .part (${partA} ${partB})`);
+ok(JSON.stringify(readdirSync(fc)) === '["x.tgz"]' && readFileSync(dest, "utf8") === "good", `…and B's checked tarball stays (${readdirSync(fc)})`);
+rmSync(dest);
+ok(fetchChecked(dest, sha("good"), "x", (part) => {
+  writeFileSync(part, "good");
+  throws(() => fetchChecked(dest, sha("good"), "x", (p) => { writeFileSync(p, "partial"); throw new Error("curl exited 18"); }), /curl exited 18/, "A fails while B's transfer is complete but unchecked");
+}) === dest && readFileSync(dest, "utf8") === "good", "…and B still checks and keeps its own bytes");
+ok(JSON.stringify(readdirSync(fc)) === '["x.tgz"]', `…with no .part left (${readdirSync(fc)})`);
+// (a cleanup that fails never replaces the error that stopped the build: a folder where the .part would go, and,
+//  not as root, a cache folder made read-only after the partial write)
+let dirPart = null;
+throws(() => fetchChecked(dest, sha("good"), "x", (part) => { dirPart = part; mkdirSync(part); throw new Error("copy failed"); }), /^copy failed$/, "a folder at the .part: the fill's own error, not the cleanup's EISDIR");
+rmSync(dirPart, { recursive: true });
+if (process.getuid?.() !== 0) {
+  throws(() => fetchChecked(dest, sha("good"), "x", (part) => { writeFileSync(part, "partial"); chmodSync(fc, 0o555); throw new Error("curl exited 18"); }), /^curl exited 18$/, "a read-only cache: curl's error, not the cleanup's EACCES");
+  chmodSync(fc, 0o755);
+}
 // (end to end: bundleAgent with no committed tarball (a copy of the bundler where the fixture's path doesn't resolve)
 //  and a fake curl on PATH that writes some bytes to its -o file: exiting 18 (a partial transfer), or 0 with bytes
 //  that aren't the release's; the build fails and the cache keeps no .part)

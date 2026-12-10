@@ -11,7 +11,7 @@
 //
 // Every file is a regular file, mode 0644 (Node runs the scripts; nothing is executed directly), every folder 0755;
 // a link or anything else fails the build. The manifest's bytes depend only on the files: paths sorted, no times.
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -88,20 +88,28 @@ export function manifestBytes({ agent, node, root }) {
 }
 
 /**
- * Fill `dest` with checked bytes: `fill(part)` writes `dest + ".part"` (a copy or a download), and only bytes with
- * SHA-256 `want` are copied to `dest`. The `.part` is removed however this ends, so a failed or interrupted download
- * (curl exiting non-zero after writing some bytes) or a mismatch never leaves a partial file in the cache; the
- * error is rethrown. Returns `dest`. (app/engine/bundle.mjs fetches its pinned downloads with this too.)
+ * Fill `dest` with checked bytes: `fill(part)` writes a `.part` file beside `dest` (a copy or a download), and only
+ * bytes with SHA-256 `want` are moved to `dest`. The `.part`'s name is this call's own (process id and random bytes),
+ * so two builds sharing a cache never write, check or remove each other's transfer, and the move is one rename, so
+ * `dest` is never seen half-written. On any failure (a failed or interrupted download, curl exiting non-zero after
+ * writing some bytes, or a mismatch) the `.part` is removed and the original error is rethrown; removing it is best
+ * effort and its own error never replaces that one. Returns `dest`. (app/engine/bundle.mjs fetches its pinned
+ * downloads with this too.)
  */
 export function fetchChecked(dest, want, what, fill) {
-  const part = dest + ".part";
+  const part = `${dest}.${process.pid}-${randomBytes(6).toString("hex")}.part`;
   try {
     fill(part);
     const got = sha256(readFileSync(part));
     if (got !== want) throw new Error(`${what}: SHA-256 ${got}, not the pinned ${want}`);
-    cpSync(part, dest);
-  } finally {
-    rmSync(part, { force: true });
+    renameSync(part, dest);
+  } catch (e) {
+    try {
+      rmSync(part, { force: true });
+    } catch {
+      // (left as it is: the error that stopped the build is the one to report)
+    }
+    throw e;
   }
   return dest;
 }
