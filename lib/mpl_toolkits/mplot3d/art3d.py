@@ -110,6 +110,7 @@ class Poly3DCollection(ScalarMappable):
         self._label = "" if label is None else str(label)
         self.axes = None
         self._2d = None
+        self._visible = bool(kw.get("visible", True))
 
     # (the colors)
     def _face_colors(self):
@@ -170,23 +171,24 @@ class Poly3DCollection(ScalarMappable):
             return [colors[i] for i in order]
         return list(colors)
 
-    def _project(self):
+    def _project(self, keep=True):
         """the faces' drawing order, and their colors as Matplotlib's collection keeps them in 2-D once projected
         (drawn, the canvas drawn, or a color first read): the faces', the edges' and the edges' as given (what a
-        legend's swatch takes); kept, once in an Axes, until it is projected again, so a color set after a draw is
-        read back only after the next one, as Matplotlib's"""
+        legend's swatch takes); kept (keep), once in an Axes, until it is projected again, so a color set after a
+        draw is read back only after the next one, as Matplotlib's.  The edges as Matplotlib's 2-D ones: as given or
+        set (an alpha set before them applied), the collection's alpha set later not (set_alpha changes the faces')"""
         order, _ = self._order()
         fc = self._per_face(self._face_colors(), order)
-        ec = self._edge_colors()
+        ec = self._face_colors() if self._ec == "face" else self._ec_given
         ec = list(ec) if self._ec != "face" and len(ec) == 1 else (self._per_face(ec, order) if ec else [])
         given = self._ec_given
         given = (self._per_face(given, order) or list(given)) if given != "face" and given else []
-        if self.axes is not None:
+        if keep and self.axes is not None:
             self._2d = (fc, ec, given)
         return order, (fc, ec, given)
 
-    def _colors2d(self):
-        return self._2d if self._2d is not None else self._project()[1]
+    def _colors2d(self, keep=True):
+        return self._2d if self._2d is not None else self._project(keep)[1]
 
     def get_facecolor(self):
         return _array(self._colors2d()[0])
@@ -208,6 +210,9 @@ class Poly3DCollection(ScalarMappable):
 
     def set_edgecolor(self, c):
         self._ec = "face" if isinstance(c, str) and c == "face" else _rgba_rows(c)
+        # (the collection's alpha applied to the colors set, as Matplotlib's Collection.set_edgecolor)
+        if self._ec != "face" and self._alpha is not None:
+            self._ec = [(r, g, b, self._alpha) for r, g, b, _ in self._ec]
         self._ec_given = self._ec
 
     set_edgecolors = set_edgecolor
@@ -239,22 +244,30 @@ class Poly3DCollection(ScalarMappable):
     def get_label(self):
         return self._label
 
+    def set_visible(self, b):
+        self._visible = bool(b)
+
+    def get_visible(self):
+        return self._visible
+
     @property
     def _prim(self):
         """what a legend draws for it, as Matplotlib's handler of a PolyCollection: a patch of its first face color
         (shaded, as drawn), its first edge color given (none for 'face' or none given) and its width; the handle's
-        own label empty, as Matplotlib's (entry_label: the text a legend of explicit handles gives it)"""
+        own label empty, as Matplotlib's (entry_label: the text a legend of explicit handles gives it).  Its colors
+        not kept here: the legend keeps them (_keep2d) only for the entries it makes, once it is made"""
         from _graphics import Polygon
-        fc = self.get_facecolor()
+        fc, _, ec = self._colors2d(keep=False)
         face = tuple(float(v) for v in fc[0]) if len(fc) else (0.0, 0.0, 0.0, 0.0)
         # (the edge of the face drawn first, as Matplotlib's handler reads it once drawn, as given: the collection's
         # alpha not applied to it, an alpha of its own kept)
-        ec = self._colors2d()[2]
         edge = tuple(float(v) for v in ec[0]) if len(ec) else (0.0, 0.0, 0.0, 0.0)
         lw = float(self._lws[0]) if self._lws else 1.0
-        return Polygon([], [], color=_legend_css(face), face_given=face, edge_given=edge,
-                       edgecolor=_legend_css(edge) if edge[3] > 0 else None, linewidth=lw, thickness=_lw_px(lw),
-                       label_given="", entry_label=self._label)
+        p = Polygon([], [], color=_legend_css(face), face_given=face, edge_given=edge,
+                    edgecolor=_legend_css(edge) if edge[3] > 0 else None, linewidth=lw, thickness=_lw_px(lw),
+                    label_given="", entry_label=self._label)
+        p._keep2d = self._colors2d
+        return p
 
     def set_zsort(self, zsort):
         self._zsort = _ZSORT[zsort]
@@ -269,6 +282,8 @@ class Poly3DCollection(ScalarMappable):
 
     def _svg(self, ax, P):
         from _graphics import _fmt
+        if not self._visible:
+            return ""  # (not drawn, nor projected, as Matplotlib's draw skips it)
         M = ax._projection()
         order, (fcs, _, _) = self._project()
         shown = self._shown()
