@@ -91,6 +91,32 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs("def f():\n    return x\nx = 0"), ["x"]);
   assert.deepEqual(refs("def f():\n    def g():\n        return x\n    x = 0"), []);
   assert.deepEqual(refs("def g():\n    global h\n    h = 1"), []);
+  // (a `:=` in a comprehension at the top level binds only if its element
+  // runs, and a guarded one only if its branch does: a read, in the
+  // comprehension or after it, may be of the previous value, as CPython has
+  // it, #5479; one that surely runs binds for the rest of the element; in a
+  // function the name is its local all the same)
+  assert.deepEqual(refs("[(flag and (x := i), x) for i in items]\ny = x"), ["flag", "items", "x"]);
+  assert.deepEqual(refs("[(flag and (x := i), x) for i in items]"), ["flag", "items", "x"]);
+  assert.deepEqual(refs("[(flag or (x := i), x) for i in items]"), ["flag", "items", "x"]);
+  assert.deepEqual(refs("[(x := i) if c else x for i in items]"), ["c", "items", "x"]);
+  assert.deepEqual(refs("[0 > a < (x := i) or x for i in items]"), ["a", "items", "x"]);
+  assert.deepEqual(refs("[((x := i), x) for i in items]\ny = x"), ["items", "x"]);
+  assert.deepEqual(refs("[((x := i), x) for i in items]"), ["items"]);
+  assert.deepEqual(refs("x = sum([(x := 2) + x for i in [0, 1]])"), ["sum"]);
+  assert.deepEqual(refs("[y for i in items if (y := i)]"), ["items"]);
+  assert.deepEqual(refs("[x + (x := i) for i in items]"), ["items", "x"]);
+  assert.deepEqual(refs("{(x := i) for i in items}\nx"), ["items", "x"]);
+  assert.deepEqual(refs("{(x := i): x for i in items}"), ["items"]);
+  assert.deepEqual(refs("{x: (x := i) for i in items}"), ["items", "x"]);
+  assert.deepEqual(refs("[([(x := i) for j in items], x) for i in items]"), ["items", "x"]);
+  assert.deepEqual(refs("(x := i for i in items)\ny = x"), ["items", "x"]);
+  assert.deepEqual(refs("x = 0\n[(flag and (x := i), x) for i in items]\ny = x"), ["flag", "items"]);
+  assert.deepEqual(refs("def f():\n    [(flag and (x := i)) for i in items]\n    return x"), ["flag", "items"]);
+  assert.deepEqual(refs("def f():\n    g = ((x := i) for i in items)\n    return x"), ["items"]);
+  assert.deepEqual(sorted(analyzeCell("[(flag and (x := i), x) for i in items]\ny = x").defs), ["x", "y"]);
+  // (strict: marimo's, a definition)
+  assert.deepEqual(sorted(analyzeCell("[((x := i), x) for i in items]\ny = x", "c", { strict: true }).refs), ["items"]);
   assert.deepEqual([...(analyzeCell("try:\n    1 // 0\nexcept ZeroDivisionError as x:\n    pass").unbinds ?? [])], ["x"]);
 });
 
