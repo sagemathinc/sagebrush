@@ -179,7 +179,7 @@ class _FiniteWords:
     def __call__(self, letters):
         return Word(letters, alphabet=self)
 
-    def accepts(self, letter):
+    def accepts(self, letter, checked=True):
         if self._letters is None:
             return True
         if self._ranks is None:
@@ -189,15 +189,14 @@ class _FiniteWords:
             i = _integer_value(letter)
             if i is not None:
                 return i in self._letters
-            if isinstance(letter, complex):
-                # (a complex letter has no integer value and no order against
-                # the integers: one equal to an integer of the alphabet is a
-                # TypeError, as Word([complex(1), 2], alphabet=3).is_lyndon()
-                # is in Sage 10.10, never a letter ranked as that integer;
-                # one equal to none of them is not in the alphabet)
-                r = letter.real
-                if letter.imag == 0 and r.is_integer() and int(r) in self._letters:
-                    raise TypeError("the complex letter %s is not comparable with the integers of the alphabet" % (letter,))
+            if checked and _python_complex(letter):
+                # (a Python complex letter, never ranked as the integer it
+                # equals: in an alphabet of fewer than 256 integers any one
+                # is a TypeError, in a larger one not in the alphabet, as in
+                # Sage 10.10; only among the first 40 letters, the ones Sage
+                # checks, a later one compared by equality as before)
+                if self._letters.stop - self._letters.start < 256:
+                    raise TypeError("an integer is required")
                 return False
             # (no integer value found: compared with each integer, as Sage's
             # alphabet does, only for an alphabet small enough to compare)
@@ -211,6 +210,13 @@ class _FiniteWords:
             return self._ranks[letter]
         i = _integer_value(letter)
         return self._letters.index(letter if i is None else i)
+
+
+def _python_complex(letter):
+    # (a complex, not a NumPy complex scalar: Sage takes one of those by its
+    # integer value)
+    return isinstance(letter, complex) and \
+        not any(c.__module__ == "numpy" and c.__name__ == "generic" for c in type(letter).__mro__)
 
 
 def _equal_member(letter, letters):
@@ -266,8 +272,8 @@ class Word:
             self._parent = _ALL_WORDS
         else:
             self._parent = alphabet if isinstance(alphabet, _FiniteWords) else _FiniteWords(alphabet)
-            for letter in self._w:
-                if not self._parent.accepts(letter):
+            for k, letter in enumerate(self._w):
+                if not self._parent.accepts(letter, k < 40):
                     raise ValueError("%s not in alphabet" % letter)
 
     def parent(self):
