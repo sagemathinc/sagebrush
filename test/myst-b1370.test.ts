@@ -138,12 +138,16 @@ test("B1370 review: list items at the chapter bound stay within the time of quot
 
 // ---------------------------------------------------------------- round 1 of the review, against Jupyter Book 1.0.4
 
-test("B1370 r1 #2: a.ipynb named as itself is its own chapter even when a.md, its stem's, is listed before it", async () => {
-  const book = await bookOf(cap({ "_toc.yml": "format: jb-book\nroot: intro\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: a.md\n  - file: a.ipynb\n", "intro.md": "# I\n", "a.md": MYST_FM + "# A\n" }, "a.ipynb"));
-  assert.equal(book.own, 2);
-  assert.deepEqual(book.chapters.slice(1).map((c) => [c.entry, c.number, c.present]), [["a.md", 1, true], ["a.ipynb", 2, true]]);
-  // (without the exact entry, the copy of a.md is a.md's chapter, as before)
-  assert.equal((await bookOf(cap({ "_toc.yml": "format: jb-book\nroot: intro\nchapters:\n- file: a\n", "intro.md": "# I\n", "a.md": MYST_FM + "# A\n" }, "a.ipynb"))).own, 1);
+test("B1370 final #1: the open notebook is the chapter of the .md whose copy it may be, as on master; else the notebook named as itself", async () => {
+  // (a.md listed and present: the open a (2).ipynb, its converted copy, is a.md's chapter 1, though the TOC lists that
+  // name too (it can't tell a copy from a notebook of the same name: #9905))
+  const toc = "format: jb-book\nroot: intro\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: a.md\n  - file: a (2).ipynb\n  - file: b.md\n";
+  const book = await bookOf(cap({ "_toc.yml": toc, "intro.md": "# I\n", "a.md": MYST_FM + "# A\n", "b.md": MYST_FM + "# B\n" }, "a (2).ipynb"));
+  assert.equal(book.own, 1);
+  assert.deepEqual(book.chapters.slice(1).map((c) => [c.entry, c.number]), [["a.md", 1], ["a (2).ipynb", 2], ["b.md", 3]]);
+  // (no .md of its stem: the notebook named as itself is its chapter, present)
+  const nb = await bookOf(cap({ "_toc.yml": "format: jb-book\nroot: intro\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: n.ipynb\n", "intro.md": "# I\n" }, "n.ipynb"));
+  assert.deepEqual([nb.own, nb.chapters[1].present], [1, true]);
 });
 
 test("B1370 r1 #4: a marker alone, then a blank line, is an empty item: the indented sample after it is code", () => {
@@ -185,4 +189,14 @@ test("B1370 r1 #9, #10: setext titles as written, continued by what doesn't inte
 test("B1370 r1 #11: a target above {TaBle} or {Figure} takes its caption, in any case", () => {
   assert.deepEqual(refs(one("(tab)=\n```{TaBle} Cap T\n| a |\n|---|\n| 1 |\n```\n\n{ref}`tab`\n").html), ["Cap T"]);
   assert.deepEqual(refs(one("(pic)=\n```{Figure} x.png\nCap F.\n```\n\n{ref}`pic`\n").html), ["Cap F."]);
+});
+
+test("B1370 final #2-#4: blank lines after a target, a thematic break before a block, a setext title over an uneven delimiter row", () => {
+  assert.deepEqual(refs(one("(sec)=\n" + "\n".repeat(65) + "## Heading\n\n{ref}`sec`\n").html), ["Heading"]);
+  const { idx, html } = one(`***\n<?literal\n${lemma("ex")}?>\n\n${lemma("real")}\n{prf:ref}\`real\`\n`, 6);
+  assert.deepEqual([boxes(html), refs(html), idx.labels.has("ex")], [["Lemma 6.1"], ["Lemma 6.1"], false]);
+  assert.deepEqual(refs(one("***\n2. (sec)=\n   ## Inside\n\n(real)=\n## Outside\n\n{ref}`sec` {ref}`real`\n").html), ["Inside", "Outside"]);
+  assert.deepEqual(refs(one("    code line\n2. (sec)=\n   ## In\n\n{ref}`sec`\n").html), ["In"]);
+  assert.deepEqual(refs(one("(sec)=\nA | B\n--- | --- | ---\n=======\n\n{ref}`sec`\n").html), ["A | B --- | --- | ---"]);
+  assert.match(one("(sec)=\nA | B\n--- | ---\n=======\n\n{ref}`sec`\n").html, /<span class="myst-ref-other">sec<\/span>/);
 });

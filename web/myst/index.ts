@@ -236,11 +236,17 @@ function setext(text: string): string | null {
     if (lines.length && /^ {0,3}(?:=+|-+)[ \t]*$/.test(line)) return inlineText(lines.join(" "));
     // (its first line starts no other block; a later one ends it only by starting a block that may interrupt a
     // paragraph (an indented line, "2. x", an empty item continue it); a table's delimiter row makes it a table)
-    if (!line.trim() || (lines.length ? INTERRUPTS.test(line) || HTML_BLOCK.test(line) : STARTS.test(line)) || (/\|/.test(line) && /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$|^[ \t]*\|[ \t]*:?-+:?[ \t]*\|?[ \t]*$/.test(line))) return null;
+    if (!line.trim() || (lines.length ? INTERRUPTS.test(line) || HTML_BLOCK.test(line) : STARTS.test(line))) return null;
+    // (a delimiter row under a line of as many cells makes the two a table's head, not a heading's text)
+    if (lines.length && /\|/.test(line) && /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/.test(line) && cells(line) === cells(lines[lines.length - 1])) return null;
     lines.push(line.trim());
     pos = nl < 0 ? text.length : nl + 1;
   }
   return null;
+}
+// a table row's cells: its | outside a code span or an escape, a leading and a trailing one dropped
+function cells(row: string): number {
+  return row.trim().replace(/\\\|/g, "").replace(/`[^`]*`/g, "").replace(/^\|/, "").replace(/\|$/, "").split("|").length;
 }
 // what a paragraph's first line can't start with, and what ends one
 const STARTS = /^(?: {4}|\t| {0,3}(?:#{1,6}(?:[ \t]|$)|>|<[A-Za-z/!?]|`{3}|~{3}|:{3}|[-*+](?:[ \t]|$)|\d{1,9}[.)](?:[ \t]|$)|(?:[-*_][ \t]*){3,}$|\([^()\s]+\)=[ \t]*$))/;
@@ -266,6 +272,8 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
   const scan = (text: string, cell: string, depth: number, quote = 0) => {
     const ds = idx.directives.get(cell)!, ts = idx.targets.get(cell)!;
     let pos = 0, fence: [string, number] | null = null, html: RegExp | null = null, blank = true, para = false;
+    // (the run of targets being read: where what follows it starts, and what that is)
+    let run: { at: number; title: string | null; obj: Directive | null } = { at: -1, title: null, obj: null };
     // (where the last thing that may be indexed starts: past it, a list item is read as lines)
     const last = Math.max(text.lastIndexOf("```"), text.lastIndexOf("~~~"), text.lastIndexOf(":::"), text.lastIndexOf(")="));
     while (pos < text.length) {
@@ -404,10 +412,21 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         ts.push(o);
         // (what it names: the heading after it, a table or figure right after it (labelled when it is read), else the
         // label)
-        // (past blank lines and other targets right after it, as Sphinx gives each of a run of targets what follows)
-        const rest = text.slice(next).replace(/^(?:[ \t]*\n| {0,3}\([^()\s]+\)=[ \t]*\n){0,64}/, "");
-        const atx = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest), title = atx ? headingText(atx[1]) : setext(rest);
-        const obj = title === null && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/i.test(rest) ? matchDirective(rest) : null;
+        // (what follows the run of targets and blank lines it is in, as Sphinx gives each target of a run what follows:
+        // worked out once per run, so a run of thousands stays linear)
+        if (pos >= run.at) {
+          let at = next;
+          while (at < text.length) {
+            const nl2 = text.indexOf("\n", at), l2 = text.slice(at, nl2 < 0 ? text.length : nl2);
+            if (l2.trim() && !/^ {0,3}\([^()\s]+\)=[ \t]*$/.test(l2)) break;
+            at = nl2 < 0 ? text.length : nl2 + 1;
+          }
+          const rest = text.slice(at);
+          const atx = /^ {0,3}#{1,6}[ \t]+([^\n]*)/.exec(rest), title = atx ? headingText(atx[1]) : setext(rest);
+          const obj = title === null && /^ {0,3}(?:`{3,}|~{3,}|:{3,})\{(?:table|figure)\}/i.test(rest) ? matchDirective(rest) : null;
+          run = { at, title, obj };
+        }
+        const { title, obj } = run;
         // (Sphinx's labels are case-folded: (MixedCase)= is mixedcase's)
         if (obj && (obj.name === "table" || obj.name === "figure") && depth < MAX_DEPTH) pending.push({ lab: fold(t[1]), o });
         // (one naming no heading is a bare label: a {ref} to it without a title is its text, no link, as Sphinx has it
@@ -415,7 +434,8 @@ export function buildIndex(cells: { id: string; text: string }[], chapter: numbe
         else label(fold(t[1]), title !== null ? "target" : "label", title ?? t[1], cell, o);
       }
       // (a paragraph's line: not a target, a heading or a setext underline)
-      para = !!line.trim() && !t && !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)/.test(line);
+      // (nor a thematic break, nor an indented code block's line, which only continues a paragraph already open)
+      para = !!line.trim() && !t && !/^ {0,3}(?:#{1,6}(?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$|(?:[-*_][ \t]*){3,}$)/.test(line) && (afterPara || indent(line, 4) < 4);
       pos = next;
     }
   };

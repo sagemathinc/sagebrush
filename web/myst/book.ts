@@ -215,17 +215,17 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   // (a notebook in a folder below the book's that the TOC doesn't list: not this book's chapter, no book, before any
   // chapter is read, so none of them can refuse it)
   if (own.includes("/") && !entries.some((e) => e.entry === cap.self || chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
+  const stem = entries.findIndex((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own);
   const exact = entries.findIndex((e) => e.entry === cap.self);
   for (const e of entries) {
     const numbered = !e.root && toc.parts[e.part].numbered;
     const file = chapterFile(e.entry);
     const ch: BookChapter = { entry: e.entry, file, number: 0, title: "", present: false, myst: false, part: e.part, root: e.root };
     book.chapters.push(ch);
-    // (a notebook the TOC names as itself, "a.ipynb", is that chapter, present, with its number, never read here (the
-    // page indexes its own cells), whatever .md of its stem the TOC also lists, as jupyter-book keeps the two apart;
-    // else the .md whose copy it is)
-    if (exact >= 0 ? e === entries[exact] : file && file.replace(/\.md$/i, "") === own) book.own = book.chapters.length - 1;
-    if (e === entries[exact]) ch.present = true;
+    // (the .md whose copy the open notebook is, as on master; else a notebook the TOC names as itself, "a.ipynb", that
+    // chapter, present, with its number, never read here (the page indexes its own cells))
+    if (stem >= 0 ? e === entries[stem] : e === entries[exact]) book.own = book.chapters.length - 1;
+    if (stem < 0 && e === entries[exact]) ch.present = true;
     // (a chapter of another kind: listed, never read; a missing one: listed, keeps its number, never read: a folder
     // with some of a published book's chapters numbers them as the book does)
     const n = numbered ? ++number : 0;
