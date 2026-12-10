@@ -213,10 +213,20 @@
   "owner": "symbolic sums (@sagebrush-matlab)",
   "reason": "an unsupported case (Sage 10.10 answers ind, und or divergent by the polynomial; @sagebrush's N8 ruling), not a cap"
  },
+ "lib/_sage_expr.py :: _sum_two_sided_rational :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "partial_fraction's refusal of coefficients with other variables: the two-sided sum stays unevaluated, as before; it refuses nothing"
+ },
  "lib/_sage_expr.py :: _symbolic_sum :: r = f.limit(**{vn: a}) #0": {
   "class": "none",
   "owner": "Sage-mode symbolic sums",
   "reason": "a mathematical limit (the summand's value at an infinity), not a cap"
+ },
+ "lib/_sage_expr.py :: _symbolic_sum :: r = f.subs({u: log(abs(u.operands()[0])) for u in logs}).limit(**{vn: a}) #0": {
+  "class": "none",
+  "owner": "Sage-mode symbolic sums",
+  "reason": "a mathematical limit (the summand's value at -oo, log read as Sage evaluates log(-Infinity)), not a cap"
  },
  "lib/_sage_expr.py :: _symbolic_sum :: raise ValueError(\"Computation failed since Maxima requested additional constraints; using the 'assume' command \" #0": {
   "class": "coverage",

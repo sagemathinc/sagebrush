@@ -5186,8 +5186,20 @@ def symbolic_sum(f, v, a, b, algorithm=None, hold=False):
         (0, 8, 4.0, 0)
         sage: symbolic_sum(abs(k), k, -1000, 1000), symbolic_sum((k - 10^12)^2, k, 10^12 + 0.0, 10^12 + 2000)
         (1001000, 2668667000.0)
-        sage: symbolic_sum(1, k, 1/5, 1.2), symbolic_sum(1/(k^2 - 1/4), k, -oo, oo)  # the last: Sage's is 0
-        (2, sum(1/(k^2 - 1/4), k, -Infinity, +Infinity))
+        sage: symbolic_sum(1, k, 1/5, 1.2), symbolic_sum(1/(k^2 - 1/4), k, -oo, oo)
+        (2, 0)
+        sage: symbolic_sum(sin(k), k, n, n + 1/2), symbolic_sum(log(k), k, -oo, -oo)
+        (sin(n), +Infinity)
+        sage: symbolic_sum((k - 10^12)^2, k, 10^12 + 0.0, 10^12 + 3000)
+        9004500500.0
+        sage: symbolic_sum(sin(k), k, n, n + 2), symbolic_sum(k*log(k), k, -oo, -oo)  # sagebrush only
+        (sin(n + 2) + sin(n + 1) + sin(n), -Infinity)
+        sage: symbolic_sum(1/(4*k^2 - 1), k, -oo, oo), symbolic_sum(1/(k - 1/2)^2 - 1/(k + 3/2)^2, k, -oo, oo)  # sagebrush only
+        (0, 0)
+        sage: symbolic_sum(1/(k^2 - 1/9), k, -oo, oo), symbolic_sum(1/(k^2 - 1), k, -oo, oo)  # sagebrush only
+        (sum(1/(k^2 - 1/9), k, -Infinity, +Infinity), sum(1/(k^2 - 1), k, -Infinity, +Infinity))
+        sage: symbolic_sum(k - 10^12, k, 10^12 + 0.0, 10^12 + 3000), symbolic_sum(1.0*k, k, 1, 3000)  # sagebrush only
+        (4501500.0, 4501500.0)
         sage: symbolic_sum(k, k, 0.9, 1.9), symbolic_sum(1, k, 1/10 + 1/10^20, 0.1)
         (0.9, 1)
         sage: symbolic_sum(1, k, 3/2 - 1/10^23, 1.5), symbolic_sum(1, k, 6/5 + 1/10^16, 1.2)
@@ -5234,7 +5246,15 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     if str(a) == str(b) and str(a) in ("+Infinity", "-Infinity"):
         # (one term, at an infinity: the summand's value there, as Maxima's, sum(k^2, k, -oo, -oo) is +Infinity,
         # sum(2^k, k, -oo, -oo) 0, sum(1, k, oo, oo) 1)
-        r = f.limit(**{vn: a})
+        try:
+            r = f.limit(**{vn: a})
+        except ValueError:
+            # (log at -oo, as Sage evaluates log(-Infinity): +Infinity, the limit of log(abs(k)); sum(log(k), k, -oo,
+            # -oo) is +Infinity)
+            logs = _sum_logs(f, vn) if str(a) == "-Infinity" else []
+            if not logs:
+                raise
+            r = f.subs({u: log(abs(u.operands()[0])) for u in logs}).limit(**{vn: a})
         if r._names() and "Infinity" in str(r):
             # (an infinite multiple of the other variables, as Sage refuses it: sum(x*k, k, -oo, -oo))
             raise RuntimeError("indeterminate expression: infinity * f(x) encountered.")
@@ -5322,6 +5342,23 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
     # polynomials in v: Faulhaber
     if f.is_polynomial(v) and not inf:
         cs = f.list(v)
+        if count is not None and count < 2 ** 61 and any(t._s[:1] in "fdh" for t in [a] + cs):
+            # (a float start or coefficient over a whole length: the closed form in QQ, from the ends read as
+            # _sum_end_q reads them, and one float at the end; in floats it cancels, sum((k - 10^12)^2, k, 10^12 +
+            # 0.0, 10^12 + 3000) was -3.418709140293917e+19, not 9004500500.0)
+            try:
+                aq = _sum_end_q(a)
+                cq = [_sum_end_q(c) for c in cs]
+            except (TypeError, ValueError, ArithmeticError):
+                cq = None
+            if cq is not None:
+                bq = aq + (count - 1)
+                tot = _expr(0)
+                for j, c in enumerate(cq):
+                    if c:
+                        tot = tot + c * (_faulhaber(j, bq) - _faulhaber(j, aq - 1))
+                x = float(_sa.QQ(tot))
+                return Expression(_double_s(x)) if x != 0 else _expr(0)
         tot = _expr(0)
         for j, c in enumerate(cs):
             if not c.is_trivial_zero():
@@ -5350,8 +5387,76 @@ def _symbolic_sum(f, v, a, b, algorithm=None, hold=False):
             r = _sum_trig_series(f, v)
         if r is not None:
             return r
+    if inf and str(a) == "-Infinity":
+        r = _sum_two_sided_rational(f, v)
+        if r is not None:
+            return r
+    # a short range with a symbolic start: its terms, as Maxima adds them when the ends differ by a whole number
+    # (sum(sin(k), k, n, n + 1/2) is sin(n))
+    if count is not None and count <= 2001:
+        r = _expr(0)
+        for j in range(count):
+            r = r + f.subs({v: a + j})
+        return r
     from _sage_expr import function as _fn
     return _fn("sum")(f, v, a, b)
+
+
+def _sum_logs(f, vn):
+    """The log(u) in f whose u has the variable vn."""
+    if vn not in f._names():
+        return []
+    if f._op()[0] == "fun:log" and len(f.operands()) == 1:
+        return [f]
+    r = []
+    for u in f.operands():
+        r.extend(t for t in _sum_logs(u, vn) if all(t._s != w._s for w in r))
+    return r
+
+
+def _sum_two_sided_rational(f, v):
+    """sum_{v in ZZ} r(v), r a rational function whose partial fractions
+    A/(c v + d)^m cancel by shifts: for each m and each class of -d/c modulo
+    1, the A/c^m add to 0, so the sum telescopes to 0 (1/(k^2 - 1/4) is
+    1/(k - 1/2) - 1/(k + 1/2)), as the symmetric partial sums for m = 1.
+    None otherwise, or for a pole at an integer (the sum stays
+    unevaluated)."""
+    import sage_all as _sa
+    vn = _var_name(v)
+    rt = f.simplify_rational()
+    num, den = rt.numerator(), rt.denominator()
+    if not (num.is_polynomial(v) and den.is_polynomial(v)) or vn not in den._names():
+        return None
+    if num.degree(v) >= den.degree(v):
+        return None
+    groups = {}
+    try:
+        pf = rt.partial_fraction(v)
+    except NotImplementedError:
+        return None  # (other variables in the coefficients: x/(k^2 - 1/4) stays a sum)
+    for t in (pf.operands() if pf._op()[0] == "add" else [pf]):
+        A, base, m = _expr(1), None, 0
+        for u in (t.operands() if t._op()[0] == "mul" else [t]):
+            if vn not in u._names():
+                A = A * u
+            elif u._op()[0] == "pow" and u.operands()[1].is_integer() and int(u.operands()[1]) < 0 and base is None:
+                base, m = u.operands()[0], -int(u.operands()[1])
+            else:
+                return None
+        if base is None or not base.is_polynomial(v) or base.degree(v) != 1:
+            return None
+        cv, dv = base.coefficient(v, 1), base.subs({v: 0})
+        try:
+            g = _sa.QQ(dv / cv)
+        except (TypeError, ValueError, ArithmeticError):
+            return None
+        if g.denominator() == 1:
+            return None  # a pole at a summed v
+        key = (g - g.floor(), m)
+        groups[key] = groups.get(key, _expr(0)) + A / cv ** m
+    if groups and all(c.simplify_rational().is_trivial_zero() for c in groups.values()):
+        return _expr(0)
+    return None
 
 
 def _geom_ratio(f, v, allow_factorial=False):
