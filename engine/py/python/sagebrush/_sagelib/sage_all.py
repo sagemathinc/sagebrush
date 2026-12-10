@@ -2104,6 +2104,9 @@ def n(x, prec=None, digits=None, algorithm=None):
             return _sage_real.N(x, q)
     if hasattr(x, "n") and not isinstance(x, (int, float)):
         return x.n()
+    if isinstance(x, complex):
+        # (a Python complex: CC's, as Sage's N(complex(1, 2)); RR refused it, TESTS review of #9186)
+        return CC(x)
     return RR(x)
 
 

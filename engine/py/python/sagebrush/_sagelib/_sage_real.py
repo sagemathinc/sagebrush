@@ -5568,6 +5568,9 @@ def N(x, prec=None, digits=None):
     # (an element of CC or a Python complex: in ComplexField(prec), as Sage's; it was converted to
     # a real, audit B1855)
     if isinstance(x, complex):
+        # (a double's two parts: at most 53 bits, as Sage refuses more: TESTS review of #9186)
+        if prec > 53:
+            raise TypeError("cannot approximate to a precision of %d bits, use at most 53 bits" % prec)
         return ComplexField(prec)(complex(x)) if prec != 53 else _sa().CC(complex(x))
     # (an element of RR or RDF: its own n(), which refuses a precision past
     # its 53 bits, as Sage's N does)
