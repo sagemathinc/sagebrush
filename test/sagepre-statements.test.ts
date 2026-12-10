@@ -59,26 +59,37 @@ test("the CPython package's preparser agrees on those literals, and before Pytho
   assert.deepEqual(run("sys.version_info = (3, 11, 0)\n"), IMAGINARY.map(([, , old]) => old));
 });
 
-// Sage 10.10 rows of #3763, in both preparsers: 3.rj is a raw Python complex as 3.jr is (it was (3).rj, an
-// attribute); names whose characters include a mark, which \w does not match (f(का) = का^2, P.<का> = QQ[], and a
-// number after one, कि2 = 1.5, which was कि then Integer(2)); and a declaration or definition after a statement whose
-// bracket opened on an earlier line (the close was read as depth -1, so the line's ';' did not split it).
+// Rows of #3763, in both preparsers. As Sage 10.10: 3.rj is a raw Python complex as 3.jr is (it was (3).rj, an
+// attribute); a parameter or generator whose name has a mark, which \w does not match (f(का) = का^2, P.<का> = QQ[], and
+// f(ᢅ́): U+1885 starts a name though it is not a letter); and a declaration or definition after a statement whose
+// bracket opened on an earlier line, or whose own right-hand side spans lines (each logical line is preparsed whole).
 const SAGE_3763: [string, string, string][] = [
   // [source, this preparser, the CPython package's]
   ["z = 3.rj", "z = 3.j", "z = 3.j"],
   ["z = 3.RJ + 2.jR", "z = 3.j + 2.j", "z = 3.j + 2.j"],
   ["f(का) = का^2", '__tmp__=var("का"); f = symbolic_expression(का^2).function(का)',
     '__tmp__=var("का"); f = symbolic_expression(का**Integer(2)).function(का)'],
-  ["का(x) = x", '__tmp__=var("x"); का = symbolic_expression(x).function(x)', '__tmp__=var("x"); का = symbolic_expression(x).function(x)'],
+  ["f(ᢅ́) = ᢅ́", '__tmp__=var("ᢅ́"); f = symbolic_expression(ᢅ́).function(ᢅ́)', '__tmp__=var("ᢅ́"); f = symbolic_expression(ᢅ́).function(ᢅ́)'],
   ["P.<का> = QQ[]", "P = QQ[('का',)]; (का,) = P._first_ngens(1)", "P = QQ[('का',)]; (का,) = P._first_ngens(1)"],
-  ["कि2 = 1.5; y = कि2.real()", "कि2 = RealNumber('1.5'); y = कि2.real()", "कि2 = RealNumber('1.5'); y = कि2.real()"],
   ["a = (\n1); P.<t> = QQ[]", "a = (\n1); P = QQ[('t',)]; (t,) = P._first_ngens(1)",
     "a = (\nInteger(1)); P = QQ[('t',)]; (t,) = P._first_ngens(1)"],
   ["a = [1,\n2]; f(t) = t # c", 'a = [1,\n2]; __tmp__=var("t"); f = symbolic_expression(t).function(t)  # c',
     'a = [Integer(1),\nInteger(2)]; __tmp__=var("t"); f = symbolic_expression(t).function(t)  # c'],
+  ["a = (\n1); P.<t> = PolynomialRing(\nQQ)", "a = (\n1); P = PolynomialRing(\nQQ, names=('t',)); (t,) = P._first_ngens(1)",
+    "a = (\nInteger(1)); P = PolynomialRing(\nQQ, names=('t',)); (t,) = P._first_ngens(1)"],
+  ["a = (\n1); f(t) = (\nt + 1)", 'a = (\n1); __tmp__=var("t"); f = symbolic_expression((\nt + 1)).function(t)',
+    'a = (\nInteger(1)); __tmp__=var("t"); f = symbolic_expression((\nt + Integer(1))).function(t)'],
+  ["R.<x> = PolynomialRing(QQ,  # c\n  order='lex')  # d\ny = 1",
+    "R = PolynomialRing(QQ,  # c\n  order='lex', names=('x',)); (x,) = R._first_ngens(1)# d\ny = 1",
+    "R = PolynomialRing(QQ,  # c\n  order='lex', names=('x',)); (x,) = R._first_ngens(1)# d\ny = Integer(1)"],
+  // (beyond Sage: Sage 10.10 raises SyntaxError for each of these, a function or ring whose name has a mark and a
+  // number after a mark; Python allows those names, so Sagebrush takes them, and no program Sage runs changes)
+  ["का(x) = x", '__tmp__=var("x"); का = symbolic_expression(x).function(x)', '__tmp__=var("x"); का = symbolic_expression(x).function(x)'],
+  ["का.<t> = QQ[]", "का = QQ[('t',)]; (t,) = का._first_ngens(1)", "का = QQ[('t',)]; (t,) = का._first_ngens(1)"],
+  ["कि2 = 1.5; y = कि2.real()", "कि2 = RealNumber('1.5'); y = कि2.real()", "कि2 = RealNumber('1.5'); y = कि2.real()"],
 ];
 
-test("preparse: 3.rj, names with marks, and declarations after a statement spanning lines, as Sage (#3763)", () => {
+test("preparse: 3.rj, names with marks, and declarations after or across lines, as Sage (#3763)", () => {
   for (const [src, want] of SAGE_3763) assert.equal(preparse(src), want, src);
   const { spawnSync } = require("node:child_process") as typeof import("node:child_process");
   const { join } = require("node:path") as typeof import("node:path");

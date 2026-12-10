@@ -4161,28 +4161,48 @@ _REAL_TEXT = None
 def _complex_part(t, prec):
     """A part of ComplexNumber, read as Sage reads it: spaces and underscores anywhere are dropped, other blanks only
     at the start; then the text of a real number in ASCII digits, with an optional point and an exponent after e, E
-    or @; NaN (nan or @nan@ in any case, either followed by a parenthesized tag of lowercase letters, digits and
-    underscores), or an infinity: inf or @inf@ in any case, signed or not, infinity in any case only signed (an
-    unsigned one is refused, as in Sage). The text ends at a NUL, as a C string does. It is rounded to prec bits; any
-    other text is refused, in Sage's words."""
+    or @; NaN (or @nan@, either followed by a parenthesized tag of letters, digits and underscores), or an infinity:
+    inf or @inf@ in any case, signed or not, infinity in any case only signed (an unsigned one is refused, as in Sage,
+    unless blanks before it or a NUL after it make the text other than 'infinity'). The number is read from the text up
+    to a NUL, as a C string; the text is UTF-8 throughout. It is rounded to prec bits; any other text is refused, in
+    Sage's words."""
     global _REAL_TEXT
     if _REAL_TEXT is None:
         import re
         _REAL_TEXT = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE@][+-]?[0-9]+)?")
-        globals()["_NAN_TEXT"] = re.compile(r"[+-]?(?:[nN][aA][nN]|@[nN][aA][nN]@)(?:\([0-9a-z_]*\))?")
-    s = t.split("\0", 1)[0].replace(" ", "").replace("_", "").lstrip("\t\n\v\f\r")
+        globals()["_NAN_TEXT"] = re.compile(r"[+-]?(?:nan|@nan@)(?:\([0-9a-z_]*\))?")
+    # (the refusal of an unsigned infinity looks at the whole text, as Sage: 'Infinity\x00' and '\tinfinity' are
+    # +infinity there)
+    if t.replace(" ", "").replace("_", "").lower() == "infinity":
+        raise ValueError("can only convert signed infinity to RR")
+    s = _c_text(t).replace(" ", "").replace("_", "").lstrip("\t\n\v\f\r")
     low = s.lower()
     R = RealField(prec)
-    # (the tag of a NaN as it is written: 'nan(K)' is refused, as in Sage)
-    if _NAN_TEXT.fullmatch(s):
+    if _NAN_TEXT.fullmatch(low):
         return R(float("nan"))
-    if low == "infinity":
-        raise ValueError("can only convert signed infinity to RR")
-    if low in ("inf", "+inf", "+infinity", "-inf", "-infinity", "@inf@", "+@inf@", "-@inf@"):
+    if low in ("inf", "infinity", "+inf", "+infinity", "-inf", "-infinity", "@inf@", "+@inf@", "-@inf@"):
         return R(float("-inf") if low.startswith("-") else float("inf"))
     if not _REAL_TEXT.fullmatch(s):
         raise TypeError("unable to coerce to a ComplexNumber: <class 'str'>")
     return R(s.replace("@", "e"))
+
+
+def _c_text(t):
+    """A part's text as Sage's ComplexNumber reads its number: encoded as UTF-8 (a lone surrogate anywhere is a
+    UnicodeEncodeError), then up to the first NUL, as a C string."""
+    t.encode("utf-8")
+    return t.split("\0", 1)[0]
+
+
+def _c_int(n):
+    """pad or min_prec as Sage takes them, as a C int: anything int() reads through __int__ (60, 60.0, RR(60)), not a
+    string or an object with only __index__ (TypeError), and within 32 bits (OverflowError)."""
+    if isinstance(n, (str, bytes, bytearray)) or not hasattr(type(n), "__int__"):
+        raise TypeError("an integer is required")
+    n = int(n)
+    if not -2 ** 31 <= n < 2 ** 31:
+        raise OverflowError("value too large to convert to int")
+    return n
 
 
 def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
@@ -4238,12 +4258,14 @@ def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
         [NaN, +infinity, 100.000000000000, 1.50000000000000, 1.00000000000000e10]
         sage: ComplexNumber(1, 2, 100).prec(), ComplexNumber(1, 2, pad=60).prec(), ComplexNumber(s_real=1, s_imag=2, pad=100, min_prec=200).prec()
         (103, 63, 200)
-        sage: [ComplexNumber(0, t).imag() for t in ['@inf@', '-@inf@', '1\\x00abc', 'NaN(k_1)']]
-        [+infinity, -infinity, 1.00000000000000, NaN]
-        sage: ComplexNumber(0, 'nan(K)')
+        sage: [ComplexNumber(0, t).imag() for t in ['@inf@', '-@inf@', 'NaN(k_1)', 'nan(K)', '\\tinfinity']]
+        [+infinity, -infinity, NaN, NaN, +infinity]
+        sage: [ComplexNumber(0, t).imag() for t in ['1\\x00abc', '1\\x001e400', 'Infinity\\x00']]
+        [1.00000000000000, 1.00000000000000, +infinity]
+        sage: ComplexNumber(0, '1\\x00\\ud800')
         Traceback (most recent call last):
         ...
-        TypeError: unable to coerce to a ComplexNumber: <class 'str'>
+        UnicodeEncodeError: ...
         sage: ComplexNumber(1, 2, pad='5')
         Traceback (most recent call last):
         ...
@@ -4252,12 +4274,21 @@ def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
         Traceback (most recent call last):
         ...
         TypeError: ...
+        sage: ComplexNumber(1, 2, pad=60.0).prec(), ComplexNumber(1, 2, min_prec=60.0).prec(), ComplexNumber(1, 2, min_prec=RR(60)).prec()
+        (63, 60, 60)
+        sage: ComplexNumber(1, 2, pad=-2147483649)
+        Traceback (most recent call last):
+        ...
+        OverflowError: ...
+        sage: ComplexNumber(1, 2, pad=type('Index', (), {'__index__': lambda self: 60})())
+        Traceback (most recent call last):
+        ...
+        TypeError: ...
     """
     texts = [x if isinstance(x, str) else str(x) for x in ((s_real,) if s_imag is None else (s_real, s_imag))]
     # (a text of n characters: the largest b with 2^b <= 10^n, exactly)
-    # (pad and min_prec are integers, as in Sage: pad='5' is a TypeError, not 5)
-    import operator
-    prec = max(operator.index(min_prec), max((10 ** len(t)).bit_length() - 1 for t in texts) + operator.index(pad))
+    # (pad and min_prec are C ints, as in Sage: pad='5' is a TypeError, not 5; pad=60.0 is 60)
+    prec = max(_c_int(min_prec), max((10 ** len(t)).bit_length() - 1 for t in texts) + _c_int(pad))
     parts = [_complex_part(t, prec) for t in texts]
     if prec == 53:
         # (an element of CC, of doubles: a part written as a subnormal that no
@@ -4265,7 +4296,7 @@ def ComplexNumber(s_real, s_imag=None, pad=0, min_prec=53):
         # is; a number part already a double, subnormal or not, is CC's own)
         import _sage_matrix
         for x, part in zip((s_real,) if s_imag is None else (s_real, s_imag), parts):
-            if isinstance(x, str) and _sage_matrix._beyond_doubles(x):
+            if isinstance(x, str) and _sage_matrix._beyond_doubles(_c_text(x)):
                 raise NotImplementedError("CC(%s): complex numbers beyond the range of doubles are not available in sagebrush yet" % (part,))
     return ComplexField(prec)(*parts)
 

@@ -172,7 +172,7 @@ def _powers(code):
 # (names as Python allows them: letters of any script, P.<α> = QQ[], and the marks after them, P.<का> = QQ[], which
 # \w does not match: any character past ASCII, the names then checked by str.isidentifier)
 _NAME = r"[^\W\d][\w\u0080-\U0010ffff]*"
-_GENS = re.compile(r"^(\s*)(" + _NAME + r")\.<\s*([^\W\d][\w\s,\u0080-\U0010ffff]*)>\s*=\s*(.+?)\s*$")
+_GENS = re.compile(r"^(\s*)(" + _NAME + r")\.<\s*([^\W\d][\w\s,\u0080-\U0010ffff]*)>\s*=\s*(.+?)\s*$", re.S)
 
 
 def _statements(s):
@@ -232,7 +232,7 @@ def _generator(stmt):
     return "%s%s = %s; (%s,) = %s._first_ngens(%d)" % (indent, name, rhs, ", ".join(names), name, len(names))
 
 
-_CALC = re.compile(r"^(\s*)(" + _NAME + r")\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$")
+_CALC = re.compile(r"^(\s*)(" + _NAME + r")\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$", re.S)
 
 
 def _calculus(line, lits=()):
@@ -314,11 +314,30 @@ def _fstring(lit, raw=False):
     return "".join(out)
 
 
+def _logical_lines(code):
+    """The code's logical lines, which joined with newlines are the code again: its physical lines, joined while a
+    bracket is open (string literals and comments are placeholders by now), so a declaration or definition whose
+    statement, or whose right-hand side, spans lines is one: a = (\n1); P.<t> = PolynomialRing(\nQQ)."""
+    out, at, depth = [], 0, 0
+    for m in re.finditer(r"[(\[{]|[)\]}]|\n", code):
+        c = m.group(0)
+        if c == "\n":
+            if depth == 0:
+                out.append(code[at:m.start()])
+                at = m.end()
+        elif c in "([{":
+            depth += 1
+        else:
+            depth = max(depth - 1, 0)
+    out.append(code[at:])
+    return out
+
+
 def preparse(source):
     """Sage source to Python source (for `from sagebrush.sage import *`)."""
     code, lits = _strip(source)
     code = _expression(code)
-    code = "\n".join(_calculus(_generators(line, lits), lits) for line in code.split("\n"))
+    code = "\n".join(_calculus(_generators(line, lits), lits) for line in _logical_lines(code))
 
     def lit(m):
         prefix, k = m.group(1), int(m.group(2))

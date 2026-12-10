@@ -239,7 +239,7 @@ export function preparseNumbers(code: string): string {
 // (names as Python allows them: letters of any script and the marks after
 // them, P.<का> = QQ[]; e.g. the reactive notebook's page-order scoping renames
 // K to Kʹ2)
-const GENS = /^(\s*)([\p{L}_][\p{L}\p{N}\p{XID_Continue}]*)\.<\s*([\p{L}_][\p{L}\p{N}\p{XID_Continue}\s,]*)>\s*=\s*(.+?)\s*$/u;
+const GENS = /^(\s*)([\p{L}\p{XID_Start}_][\p{L}\p{N}\p{XID_Continue}]*)\.<\s*([\p{L}\p{XID_Start}_][\p{L}\p{N}\p{XID_Continue}\s,]*)>\s*=\s*(.+?)\s*$/su;
 function generators(line: string, lits?: string[]): string {
   // (a comment after the declaration stays after it: P.<t> = QQ[]  # c; it
   // was part of the constructor, which then took no names)
@@ -294,12 +294,12 @@ function statements(s: string): string[] {
 
 /** The index of a '#' starting a comment (outside strings), or -1; with
  * lits, s is stripLiterals' output, where a comment is the placeholder of
- * a literal starting with '#'. */
+ * a literal starting with '#', and only the one ending s counts (s may be
+ * a logical line of several physical ones, each with its comment). */
 function commentStart(s: string, lits?: string[]): number {
   if (lits) {
-    const re = /\0(\d+)\0/g;
-    for (let m = re.exec(s); m; m = re.exec(s)) if (lits[+m[1]].startsWith("#")) return m.index;
-    return -1;
+    const m = /\0(\d+)\0\s*$/.exec(s);
+    return m && lits[+m[1]].startsWith("#") ? m.index : -1;
   }
   let quote = "";
   for (let i = 0; i < s.length; i++) {
@@ -314,7 +314,7 @@ function commentStart(s: string, lits?: string[]): number {
 }
 
 // f(x,y) = expr at the start of a statement (Sage's preparse_calculus).
-const CALC = /^(\s*)([\p{L}_][\p{L}\p{N}\p{XID_Continue}]*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$/u;
+const CALC = /^(\s*)([\p{L}\p{XID_Start}_][\p{L}\p{N}\p{XID_Continue}]*)\s*\(([^()=]+)\)\s*=(?!=)\s*(.+)$/su;
 function calculus(line: string, lits?: string[]): string {
   // (a comment after the definition stays after it: f(x) = x^2  # c)
   const hash = commentStart(line, lits);
@@ -330,7 +330,7 @@ function definition(stmt: string): string {
   if (!m) return stmt;
   const [, indent, f, args, expr] = m;
   const vars = args.split(",").map((v) => v.trim());
-  if (!vars.every((v) => /^[\p{L}_][\p{L}\p{N}\p{XID_Continue}]*$/u.test(v))) return stmt;
+  if (!vars.every((v) => /^[\p{L}\p{XID_Start}_][\p{L}\p{N}\p{XID_Continue}]*$/u.test(v))) return stmt;
   return `${indent}__tmp__=var("${vars.join(",")}"); ${f} = symbolic_expression(${expr.trim()}).function(${vars.join(",")})`;
 }
 
@@ -342,13 +342,35 @@ function expression(code: string): string {
   return preparseNumbers(L);
 }
 
+/** The code's logical lines, which joined with newlines are the code again:
+ *  its physical lines, joined while a bracket is open (string literals and
+ *  comments are placeholders by now), so a declaration or definition whose
+ *  statement, or whose right-hand side, spans lines is one:
+ *  a = (\n1); P.<t> = PolynomialRing(\nQQ). */
+function logicalLines(code: string): string[] {
+  const out: string[] = [];
+  let at = 0, depth = 0;
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (c === "\n") {
+      if (depth === 0) {
+        out.push(code.slice(at, i));
+        at = i + 1;
+      }
+    } else if (c === "(" || c === "[" || c === "{") depth++;
+    else if (c === ")" || c === "]" || c === "}") depth = Math.max(depth - 1, 0);
+  }
+  out.push(code.slice(at));
+  return out;
+}
+
 /** The whole preparser, on a module's source. */
 export function preparse(source: string): string {
   // (nothing to do without digits, .., R.<x> or f(x) = ...)
   if (!/\.\.|\d|\.<|\)\s*=(?!=)/.test(source)) return source;
   const [code, lits] = stripLiterals(source);
   let L = expression(code);
-  L = L.split("\n").map((line) => calculus(generators(line, lits), lits)).join("\n");
+  L = logicalLines(L).map((line) => calculus(generators(line, lits), lits)).join("\n");
   // f-strings: their fields are code (prefix letters stay before the placeholder)
   return L.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) =>
     prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => expression(stripLiterals(c)[0]) === c ? c : restore(expression(stripLiterals(c)[0]), stripLiterals(c)[1])) : lits[+k]));
