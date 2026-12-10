@@ -92,7 +92,8 @@ export async function startChrome(profile, launch, ms = CHROME_START_MS, { kill 
  * the profile: none or an empty one is a Chrome that never started, a populated
  * one a Chrome slow to say its port (the Chrome-start reds of Nov 3).  Given its
  * process, { child } (spawned with stderr piped), a Chrome that exits or can't
- * start fails at once instead of after `ms`, and either failure carries the last
+ * start fails at once instead of after `ms` (one that exits within a poll of
+ * saying its port too: its port is given only while it runs), and either failure carries the last
  * CHROME_STDERR_TAIL bytes of its stderr.
  * @param {string} profile
  * @param {number} [ms]
@@ -101,15 +102,23 @@ export async function devtoolsPort(profile, ms = CHROME_START_MS, { child } = {}
   const watch = child ? watchChrome(child) : null;
   const t = Date.now();
   for (;;) {
+    let port = 0;
     try {
-      const port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
-      if (port > 0) return port;
+      port = Number(readFileSync(join(profile, "DevToolsActivePort"), "utf8").split("\n")[0]);
     } catch {}
+    if (port > 0) {
+      // (a port said by a process that then exits is no browser (#3676): it must still be running one poll later,
+      // which gives an exit at the heels of the write time to be seen; else the same exit as one that never said it)
+      if (!child) return port;
+      await new Promise((r) => setTimeout(r, 50));
+      if (child.exitCode === null && child.signalCode === null) return port;
+    }
     if (watch?.error) throw new Error(`Chrome couldn't start (${watch.error.code ?? watch.error.message}) (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     if (child && (child.exitCode !== null || child.signalCode !== null)) {
       // (its last stderr can arrive after the exit: wait for the pipe to close, a second at most)
       await Promise.race([watch.closed, new Promise((r) => setTimeout(r, 1000))]);
-      throw new Error(`Chrome exited (${child.exitCode ?? child.signalCode}) before saying its DevTools port (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
+      const when = port > 0 ? `after saying its DevTools port ${port}` : "before saying its DevTools port";
+      throw new Error(`Chrome exited (${child.exitCode ?? child.signalCode}) ${when} (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     }
     if (Date.now() - t > ms) throw new Error(`devtoolsPort(Chrome DevTools port) timed out after ${(Date.now() - t) / 1000} s; Chrome did not say its DevTools port within ${ms / 1000} s (${profile}: ${listProfile(profile)})${stderrText(watch)}`);
     await new Promise((r) => setTimeout(r, 50));

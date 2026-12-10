@@ -140,6 +140,36 @@ try {
     check(/^Chrome startup failed after 2 attempts: attempt 2 could not be set up: ENOENT: no such file or directory, mkdtemp .* \(attempt 1: Chrome exited \(7\) before saying its DevTools port .*its stderr ends: \[fake 1\] no usable sandbox\)$/.test(r.message ?? ""),
       "a retry's setup error keeps the first attempt's reason", r);
   }
+  // A launcher that says a port and then exits is no browser (#3676): that attempt fails as an exit, naming the port,
+  // the retry runs, and a second one alike fails the start; one that is killed by a signal the same.  (The port is
+  // written once its exit is seen, so the order is fixed.)
+  {
+    const children = [];
+    const r = await failure(startChrome((attempt) => { const p = join(dir, `said-then-exited-${attempt}`); mkdirSync(p); return p; }, (profile, attempt) => {
+      const child = spawn(process.execPath, ["-e", attempt === 1 ? "process.exit(7)" : "process.kill(process.pid, 'SIGTERM')"], { stdio: ["ignore", "ignore", "pipe"] });
+      child.once("exit", () => writeFileSync(join(profile, "DevToolsActivePort"), "49152\n/devtools/browser/x\n"));
+      children.push(child);
+      return child;
+    }, 5000));
+    check(children.length === 2 && /^Chrome startup failed after 2 attempts: Chrome exited \(SIGTERM\) after saying its DevTools port 49152 \(.*said-then-exited-2: 1 profile entries: DevToolsActivePort\)/.test(r.message ?? "") &&
+      /\(attempt 1: Chrome exited \(7\) after saying its DevTools port 49152 .*\)$/.test(r.message ?? ""),
+      "a launcher that says its port and then exits is rejected, and retried", { attempts: children.length, ...r });
+  }
+  // ...and a first one alike is followed by a retry that starts: the retry's port and child are given back
+  {
+    const children = [];
+    try {
+      const started = await startChrome((attempt) => { const p = join(dir, `said-then-retried-${attempt}`); mkdirSync(p); return p; }, (profile, attempt) => {
+        const child = spawn(process.execPath, ["-e", attempt === 1 ? "process.exit(0)" :
+          `require('node:fs').writeFileSync(${JSON.stringify(join(profile, "DevToolsActivePort"))}, '43213\\n'); setInterval(() => {}, 1000)`], { stdio: ["ignore", "ignore", "pipe"] });
+        if (attempt === 1) child.once("exit", () => writeFileSync(join(profile, "DevToolsActivePort"), "49152\n"));
+        children.push(child);
+        return child;
+      }, 5000);
+      check(children.length === 2 && started.child === children[1] && started.port === 43213 && children[1].exitCode === null,
+        "after a launcher that said its port and exited (0), the retry's live Chrome is given back", { port: started.port, attempts: children.length });
+    } finally { for (const child of children) child.kill("SIGKILL"); }
+  }
   {
     const profile = join(dir, "first-ready-profile");
     let child;
