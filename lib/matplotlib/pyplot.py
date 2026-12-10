@@ -1079,6 +1079,7 @@ def _same_limits(lo, hi, axis):
 def _snapshot(p):
     """a copy of the primitive p with its options as they are now: what a legend draws its swatch from"""
     import copy
+    _sync_visible(p)  # (a patch's visibility as of now, which its legend handle keeps, as matplotlib's)
     q = copy.copy(p)
     q.options = type(p.options)(p.options)
     # (a legend's own handle has its own label only, '' for a 3-D collection's, as matplotlib's: legend(handles=
@@ -1104,7 +1105,7 @@ def _handle_artist(p):
         edge = o.get("edge_given") if o.get("edge_given") is not None else _css_rgba(o.get("edgecolor"))
         r = _PRect((0, 0), 1, 1, fill=o.get("fill", True),
                    alpha=o.get("alpha"), linewidth=o.get("linewidth", o.get("thickness")),
-                   label=o.get("label_given", o.get("label")))
+                   label=o.get("label_given", o.get("label")), visible=not o.get("hidden"))
         # (the colors set as the patch had them, not checked again: one past 1 under its alpha stays as given)
         r._face, r._edge = face, edge
         r._prim = p
@@ -1233,6 +1234,20 @@ def _lim_result(log, given, kept, view):
                  for g, k, v in zip(given, kept, view))
 
 
+def _sync_visible(q):
+    """a shape add_patch drew (q) hidden while its patch's get_visible() is false, as matplotlib's draw asks it (a
+    subclass's own get_visible too), and shown again once true; one hidden by something else (an animation's
+    frame) left hidden"""
+    pt = q.__dict__.get("_patch")
+    if pt is None:
+        return
+    if not pt.get_visible():
+        if not q.options.get("hidden"):
+            q.options["hidden"] = q._vis_hidden = True
+    elif q.__dict__.pop("_vis_hidden", False):
+        q.options["hidden"] = False
+
+
 def _handle_prim(h):
     """The primitive a legend handle (what plot, bar, axhline... returned) draws; a patch not added to an Axes the
     shape it would draw, as matplotlib's legend takes it"""
@@ -1241,6 +1256,8 @@ def _handle_prim(h):
     p = getattr(h, "_prim", None)
     if p is None and hasattr(h, "get_verts") and hasattr(h, "_face"):
         p = _patch_prim(h, "#1f77b4")
+        if not h.get_visible():
+            p.options["hidden"] = True  # (its swatch not drawn, its label kept, as matplotlib's legend)
     if p is None:
         raise NotImplementedError("legend handles of type %s are not supported by sagebrush's matplotlib" % type(h).__name__)
     return p
@@ -2743,9 +2760,8 @@ class Axes:
         """
         p._face_default = self._cycle()[0]
         p._prim = self._add(_patch_prim(p, p._face_default))
-        if not p.get_visible():
-            p._prim.options["hidden"] = True  # (an invisible patch not drawn, as matplotlib's)
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
+        _sync_visible(p._prim)  # (an invisible patch not drawn, as matplotlib's)
         p.axes = self
         if hasattr(p, "_live"):
             p._live()
@@ -4592,6 +4608,8 @@ class Figure:
 
     def _panels(self):
         for ax in self.axes:
+            for q in ax._prims:
+                _sync_visible(q)  # (each patch's get_visible() as it is drawn, as matplotlib's draw reads it)
             ax._apply_aspect()
         panels = [self._placed(ax) for ax in self.axes]
         # (a twin (twinx) in its host's plot area: the host, before it in fig.axes, drawn first, with room on its

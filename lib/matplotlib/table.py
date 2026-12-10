@@ -422,7 +422,8 @@ class Table:
             c.set_x(c.get_x() + ox)
             c.set_y(c.get_y() + oy)
         for c in self._cells.values():
-            c._set_text_position(T)  # (where it is drawn, in display pixels, as matplotlib's draw sets it)
+            if c.get_visible():  # (an invisible cell's text not moved, as matplotlib's Cell.draw returns first)
+                c._set_text_position(T)  # (where it is drawn, in display pixels, as matplotlib's draw sets it)
 
     def __repr__(self):
         return "<matplotlib.table.Table object at 0x%x>" % (id(self) & 0xffffffffffff)

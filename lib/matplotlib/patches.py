@@ -78,8 +78,10 @@ class Patch:
         self._face, self._edge, self._fill = _frozen(face), _frozen(edge), bool(fill)
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
-        self._visible = visible
         self.axes = None
+        # (through the setter, as matplotlib's: a value it can't compare (an array) refused here, not when drawn)
+        self._visible = True
+        self.set_visible(visible)
 
     def __repr__(self):
         # (matplotlib's: str() is the readable form, repr() the object's)
@@ -99,11 +101,16 @@ class Patch:
         return self._visible
 
     def set_visible(self, b):
-        # (kept as given, as matplotlib's Artist; the shape drawn hidden or shown again, a table's cell not drawn)
-        self._visible = b
-        pr = self._drawn()
-        if pr is not None:
-            pr.options["hidden"] = not b
+        # (as matplotlib's Artist: compared first, so a value it can't compare (an array) is refused with nothing
+        # changed, and an equal one (1 for True) is not stored; a new one kept as given. Every shape add_patch drew of
+        # it (added twice, two) hidden or shown again now, and again from get_visible() each time it is drawn)
+        if b != self._visible:
+            self._visible = b
+            if self.axes is not None:
+                from matplotlib.pyplot import _sync_visible
+                for q in self.axes._prims:
+                    if q.__dict__.get("_patch") is self:
+                        _sync_visible(q)
 
     def get_zorder(self):
         return 1  # (matplotlib's patches')

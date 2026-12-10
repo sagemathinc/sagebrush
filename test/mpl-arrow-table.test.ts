@@ -310,3 +310,40 @@ print(ax.arrow(0, 0, 1, 1, visible=False).get_visible())
     "False False True",
     "False", ""].join("\n"));
 });
+
+test("review rows: patch visibility added twice, a get_visible override, legend handles, a hidden cell's text, refused and equal values (#4395)", () => {
+  const out = py(pre + `
+from matplotlib.patches import Rectangle
+def svg(fig):
+    b = io.StringIO(); fig.savefig(b, format='svg'); return b.getvalue()
+fig, ax = plt.subplots(); r = Rectangle((0, 0), 1, 1, facecolor='#ffa500'); ax.add_patch(r); ax.add_patch(r)
+r.set_visible(False); print(len(ax.patches), '#ffa500' in svg(fig), end=" "); r.set_visible(True); print('#ffa500' in svg(fig))
+class R(Rectangle):
+    enabled = True
+    def get_visible(self): return self.enabled and super().get_visible()
+fig, ax = plt.subplots(); r = ax.add_patch(R((0, 0), 1, 1, facecolor='#ffa500')); print('#ffa500' in svg(fig), end=" ")
+r.enabled = False; print(r.get_visible(), '#ffa500' in svg(fig), end=" "); r.enabled = True; print('#ffa500' in svg(fig))
+for attached in (False, True):
+    fig, ax = plt.subplots(); r = Rectangle((0, 0), 1, 1, facecolor='#ffa500', label='HideMe')
+    if attached: ax.add_patch(r)
+    r.set_visible(False); L = ax.legend(handles=[r]); s = svg(fig)
+    print(L.legend_handles[0].get_visible(), 'HideMe' in s, '#ffa500' in s)
+fig, ax = plt.subplots(); t = ax.table(cellText=[["HideCell", "KeepCell"]]); t[0, 0].set_visible(False); fig.canvas.draw()
+print(t[0, 0].get_text().get_position() == (0, 0), t[0, 1].get_text().get_position() != (0, 0))
+fig, ax = plt.subplots(); r = ax.add_patch(Rectangle((0, 0), 1, 1, facecolor='#ffa500'))
+print(tr(lambda: r.set_visible(np.array([0, 1]))), r.get_visible(), '#ffa500' in svg(fig))
+fig, ax = plt.subplots(); print(tr(lambda: ax.add_patch(Rectangle((0, 0), 1, 1, visible=np.array([0, 1])))), len(ax.patches))
+r = Rectangle((0, 0), 1, 1); r.set_visible(1); a = r.get_visible(); r.set_visible(False); r.set_visible(0)
+print(repr(a), repr(r.get_visible()))
+`);
+  const amb = "ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()";
+  assert.equal(out, [
+    "2 False True",
+    "True False False True",
+    "False True False",
+    "False True False",
+    "True True",
+    amb + " True True",
+    amb + " 0",
+    "True False", ""].join("\n"));
+});
