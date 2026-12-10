@@ -1282,6 +1282,13 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const bad = B.parseBib("@article{x, title = {Unclosed\n@article{y, title={Y}}\n@article{y, title={Second}}\n@string{s={Shared}}");
   const two = B.parseBib("@misc{z, title = s}", bad);
   check("bib-recover-first-wins", two.entries.get("y")?.fields.get("title") === "Y" && two.entries.get("z")?.fields.get("title") === "Shared", [...two.entries.keys()]);
+  // (#5735: a field given twice in an entry, whatever its case, keeps its first value, as BibTeX does ("I'm ignoring x's
+  //  extra "title" field"), and the fields after the repeat are still read; an @string given twice is the later one)
+  const dup = B.parseBib('@string{s = "One"}@string{s = "Two"}@article{x,author={Jane Doe},title={First},Title={Second},journal=s,year={2020},year=1999,note={N}}');
+  const df = dup.entries.get("x")?.fields;
+  check("bib-repeated-field-first-wins", df?.get("title") === "First" && df?.get("year") === "2020" && df?.get("journal") === "Two" && df?.get("note") === "N", df && [...df]);
+  const dupBbl = B.bibToBbl(["@article{x,author={Jane Doe},title={First},title={Second},journal={Journal},year={2020}}"], { all: false, keys: ["x"] });
+  check("bib-repeated-field-bbl", /\\newblock First\./.test(dupBbl) && !/Second/.test(dupBbl), dupBbl);
   // (names, as BibTeX splits them)
   const np = (n) => { const p = B.nameParts(n); return [p.first, p.von, p.last, p.jr].join("|"); };
   check("bib-names", np("Charles Louis Xavier Joseph de la Vall{\\'e}e Poussin") === "Charles Louis Xavier Joseph|de la|Vall{\\'e}e Poussin|"
