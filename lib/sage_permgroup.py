@@ -79,6 +79,19 @@ def _named_degree(n):
     return sage_all._int_value(n)
 
 
+def _domain_size(n):
+    """The n of SymmetricGroup(n) and AlternatingGroup(n), as Sage takes it:
+    3, '3', 3.0 and QQ(4) are sizes; 3/2 and 2.5 are TypeErrors (they were
+    truncated to 1 and 2), and a negative size is a ValueError."""
+    try:
+        k = _named_degree(n)
+    except (TypeError, ValueError):
+        raise TypeError("domain (=%s) must be an integer >= 0 or a finite set (but domain has type %s)" % (n, type(n)))
+    if k < 0:
+        raise ValueError("domain (=%s) must be an integer >= 0 or a list" % n)
+    return k
+
+
 def _parse_cycles(s):
     s = s.strip().replace(" ", "")
     if s in ("", "()"):
@@ -100,11 +113,21 @@ def _cycles_of(g):
         if g and all(isinstance(x, (tuple, list)) for x in g):
             return [tuple(_pt(x) for x in c) for c in g]
         return None  # one-line notation: images
+    combinat = _sys.modules.get("_sage_combinat")
+    if combinat is not None and isinstance(g, combinat.Permutation):
+        # (Sage's combinatorial Permutation([2,1,3]): its one-line notation,
+        # all n points, as Sage reads it)
+        return None
     raise TypeError("cannot make a permutation from %r" % (g,))
 
 
-def _images(g, n=None, exact_domain=False):
-    """0-based images, padded to n when given."""
+def _images(g, n=None, exact_domain=False, disjoint=False):
+    """0-based images, padded to n when given.  Cycles that repeat a point
+    are read as Sage reads a group's generators: each cycle's maps apply in
+    turn, a later one replacing an earlier image, and the result must be a
+    permutation ((1,1) is (), (1,2,2) is (1,2), (1,2,1) is refused).  With
+    disjoint=True a repeated point is refused, as a lone
+    PermutationGroupElement((1,1)) is in Sage."""
     if isinstance(g, PermutationGroupElement):
         im = list(g._im)
         if exact_domain and len(im) > n:
@@ -120,6 +143,11 @@ def _images(g, n=None, exact_domain=False):
             if sorted(im) != list(range(len(im))):
                 raise ValueError("%r is not a permutation of 1..%d" % (g, len(im)))
         else:
+            if exact_domain and not isinstance(g, str):
+                # (a fixed point named outside a given domain is dropped, as
+                # Sage drops (2,) in PermutationGroup([[(2,)]], domain=[1]);
+                # the string '(2)' and a moved point stay refused)
+                cyc = [c for c in cyc if len(c) != 1 or c[0] <= n]
             m = max((max(c) for c in cyc if c), default=0)
             if exact_domain and m > n:
                 raise ValueError("invalid list of cycles to initialize a permutation")
@@ -129,10 +157,12 @@ def _images(g, n=None, exact_domain=False):
                 for i, x in enumerate(c):
                     if x < 1:
                         raise ValueError("points are 1, 2, 3, ...")
-                    if x in seen:
+                    if disjoint and x in seen:
                         raise ValueError("the cycles of %r are not disjoint" % (g,))
                     seen.add(x)
                     im[x - 1] = c[(i + 1) % len(c)] - 1
+            if not disjoint and sorted(im) != list(range(m)):
+                raise ValueError("the cycles of %r are not a permutation" % (g,))
     if n is not None and len(im) < n:
         im += list(range(len(im), n))
     return im
@@ -152,7 +182,7 @@ class PermutationGroupElement:
 
     def __init__(self, g, parent=None, check=True):
         n = parent.degree() if parent is not None else None
-        im = _images(g, n)
+        im = _images(g, n, disjoint=parent is None)
         if parent is not None and len(im) > n:
             if any(im[i] != i for i in range(n, len(im))):
                 raise ValueError("%s is not in %s" % (g, parent))
@@ -463,11 +493,23 @@ class PermutationGroup:
 
     def __init__(self, gens=None, gap_group=None, domain=None, canonicalize=True, category=None):
         if gens is None:
+            if gap_group is None:
+                # (PermutationGroup() is no group in Sage; PermutationGroup([])
+                # is the trivial one)
+                raise ValueError("you must specify gens or gap_group")
             gens = []
         if isinstance(gens, PermutationGroup):
             gens = gens.gens()
         if domain is None:
+            # (an element brings its largest moved point, not its parent's
+            # degree: PermutationGroup([SymmetricGroup(4)('(2,3)')]) has
+            # degree 3 and PermutationGroup([SymmetricGroup(2).one()]) degree 1,
+            # as in Sage; cycles and lists bring every point they name)
             ims = [_images(g) for g in gens]
+            for k, g in enumerate(gens):
+                if isinstance(g, PermutationGroupElement):
+                    im = ims[k]
+                    ims[k] = im[:max((i + 1 for i, x in enumerate(im) if x != i), default=0)]
             n = max(1, max(map(len, ims), default=0))
         else:
             dom = list(domain)
@@ -1001,6 +1043,53 @@ class PermutationGroup:
         """
         return self._cached("is_solvable", "is_solvable")
 
+    def is_nilpotent(self):
+        """Whether the group is nilpotent: its lower central series
+        G = L_1 > L_2 > ... (L_{i+1} = [L_i, G]) reaches the trivial group.
+
+        L_{i+1} is the normal closure in G of the commutators [x, y], x a
+        generator of L_i and y one of G (Holt, Eick and O'Brien, Handbook of
+        Computational Group Theory, the lemma on commutator subgroups of
+        generated subgroups); each L_i is normal and contains the next, so
+        the series stops either at 1 or at an L_i of the same order.
+
+        EXAMPLES::
+
+            sage: SymmetricGroup(3).is_nilpotent(), DihedralGroup(4).is_nilpotent()
+            (False, True)
+        """
+        if "is_nilpotent" in self._cache:
+            return self._cache["is_nilpotent"]
+        n = self._n
+        G = [g for g in self._gens if any(x != i for i, x in enumerate(g))]
+
+        def inv(a):
+            out = [0] * n
+            for i, x in enumerate(a):
+                out[x] = i
+            return out
+
+        def comm(a, b):
+            # a^-1 b^-1 a b, applied left to right
+            ai, bi = inv(a), inv(b)
+            return [b[a[bi[ai[i]]]] for i in range(n)]
+
+        L, order, ans = G, int(self.order()), None
+        while ans is None:
+            cs = [c for c in (comm(x, y) for x in L for y in G) if any(v != i for i, v in enumerate(c))]
+            if not cs:
+                ans = True
+                break
+            r = self._q("normal_closure", sub=cs)
+            k = int(r["order"])
+            if k == 1:
+                ans = True
+            elif k == order:
+                ans = False
+            L, order = [list(g) for g in r["gens"]], k
+        self._cache["is_nilpotent"] = ans
+        return ans
+
     def is_perfect(self):
         """Whether the group equals its commutator subgroup.
 
@@ -1107,7 +1196,8 @@ class SymmetricGroup(_Named):
         120
     """
     def __new__(cls, n):
-        return _named("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % int(n))
+        n = _domain_size(n)
+        return _named("symmetric", n, cls, "Symmetric group of order %d! as a permutation group" % n)
 
     def __init__(self, n):
         pass
@@ -1122,7 +1212,8 @@ class AlternatingGroup(_Named):
         (Alternating group of order 5!/2 as a permutation group, 60)
     """
     def __new__(cls, n):
-        return _named("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % int(n))
+        n = _domain_size(n)
+        return _named("alternating", n, cls, "Alternating group of order %d!/2 as a permutation group" % n)
 
     def __init__(self, n):
         pass
@@ -1179,6 +1270,8 @@ class MathieuGroup(_Named):
         [7920, 95040, 443520, 10200960, 244823040]
     """
     def __new__(cls, n):
+        # (11.5 is a TypeError, as Sage's Integer(11.5); it was M11)
+        n = _named_degree(n)
         G = _named("mathieu", n, cls, "")
         G._text = "Mathieu group of degree %d and order %d as a permutation group" % (int(n), int(G.order()))
         G._simple = int(n) in (11, 12, 21, 22, 23, 24)
@@ -1186,6 +1279,14 @@ class MathieuGroup(_Named):
 
     def __init__(self, n):
         pass
+
+
+def _field_size(q):
+    """q of PSL(2, q) and PGL(2, q): an integer (7/2 was truncated to 3)."""
+    try:
+        return _named_degree(q)
+    except (TypeError, ValueError):
+        raise ValueError("q must be a prime power or a finite field")
 
 
 def PSL(n, q):
@@ -1198,6 +1299,7 @@ def PSL(n, q):
     """
     if int(n) != 2:
         raise NotImplementedError("PSL(n, q) for n = 2 (on the projective line) only")
+    q = _field_size(q)
     G = _named("psl2", q, _Named, "The projective special linear group of degree 2 over Finite Field of size %d" % int(q))
     if int(q) >= 5:
         G._simple = True
@@ -1214,6 +1316,7 @@ def PGL(n, q):
     """
     if int(n) != 2:
         raise NotImplementedError("PGL(n, q) for n = 2 (on the projective line) only")
+    q = _field_size(q)
     return _named("pgl2", q, _Named, "The projective general linear group of degree 2 over Finite Field of size %d" % int(q))
 
 
@@ -1270,6 +1373,11 @@ class TransitiveGroup(_Named):
     """
 
     def __new__(cls, n, k):
+        if int(k) < 1:
+            # (the engine reads a negative k as no k and answers the count;
+            # an index below 1 is the same ValueError as one past the end)
+            count = _call("transitive_group", n=int(n))
+            raise ValueError("there are %d transitive groups of degree %d, not %d" % (count, int(n), int(k)))
         r = _call("transitive_group", n=int(n), k=int(k))
         G = object.__new__(cls)
         PermutationGroup.__init__(G, [PermutationGroupElement._make(g) for g in r["gens"]], domain=range(1, int(n) + 1))
