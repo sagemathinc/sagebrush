@@ -637,12 +637,12 @@
   },
   "rill-tests/dates/test_1.R#date-clock-day": {
    "class": "not-implemented",
-   "reason": "Sys.Date() reads the real clock: today's Date, as R, with one note per session on stderr (the clock can't match R's from run to run)",
+   "reason": "A3: Sys.Date() reads the real clock (today's Date, as R) with one stderr note per session; a reproducible clock isn't implemented",
    "sha256": "7d3afce5315f59ab45ab36c9800dfba3327418e98c878487d0643dff6c58414b"
   },
   "rill-tests/dates/test_1.R#date-clock-time": {
    "class": "not-implemented",
-   "reason": "Sys.time() is refused: the current time would be a POSIXct, which Rill doesn't format yet",
+   "reason": "A3: Sys.time() is refused: the current time would be a POSIXct, which Rill doesn't format yet",
    "sha256": "ddbb898edd96f4c0004409360aa1b10b0209aa060c34613d829ba9181e491125"
   },
   "rill-tests/dates/test_1.R#date-custom-incomplete": {
