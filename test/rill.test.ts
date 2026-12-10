@@ -3434,20 +3434,26 @@ import json, re, sys
 sys.path.insert(0, "lib")
 import _rill
 from _rill import graphics
+items = {}
 def svg(code):
+    # (every call must complete, as R's do: an error or refusal part way would leave the page unchanged too)
     s = _rill.Session(sys.stdout.write, sys.stderr.write)
-    _rill._run(s, code, sys.stderr.write)
+    assert _rill._run(s, code, sys.stderr.write) == 0, code
+    items[code] = len(s.graphics_page.items)
     return re.sub(r"sbclip\\d+", "sbclip", graphics._Figure(s.graphics_page).svg)
+overlay = "plot(1:3); points(2, 2, col = 0); lines(1:3, col = 0.0); abline(h = 2, v = 2, a = 0, b = 1, col = 0)"
 pairs = [("plot(1:3, col = 0)", 'plot(1:3, type = "n")'), ('plot(1:3, col = 0L, type = "b")', 'plot(1:3, type = "n")'),
-         ("plot(1:3); points(2, 2, col = 0); lines(1:3, col = 0.0); abline(h = 2, v = 2, a = 0, b = 1, col = 0)", "plot(1:3)")]
+         (overlay, "plot(1:3)")]
 out = [svg(a) == svg(b) for a, b in pairs]
+# (the plot's points, points()'s, lines()'s and abline()'s three lines: all on the page, drawn in the background)
+out.append(items[overlay])
 out.append(svg("plot(1:3, col = 0)").count("<circle"))
 out.append(svg("plot(1:3, col = 8)").count("#9E9E9E") > 0)
 print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), [true, true, true, 0, true]);
+  assert.deepEqual(JSON.parse(r.stdout.trim().split("\n").pop()!), [true, true, true, 6, 0, true]);
 });
 
 // A5: what the renderer can't draw as R does is refused, never drawn wrong or crashed: windows too wide for the
