@@ -109,7 +109,6 @@ class Axes3D(Axes):
         # (a label's pad in points, and its color: None, the theme's)
         self._labelpad = {a: float(rcParams.get("axes.labelpad", 4.0)) for a in _AXES}
         self._labelcolor = {a: None for a in _AXES}
-        self._fixed, self._fixed_labels, self._minor = {}, {}, {}
         self._grid3 = bool(rcParams.get("axes3d.grid", True))
         # (each axis's view limits and autoscaling; the Axes sharing that axis, one list for all of them
         # (sharex, sharey, sharez), which a change with emit reaches, as Matplotlib's)
@@ -117,6 +116,12 @@ class Axes3D(Axes):
         self._autos = {a: [True] for a in _AXES}
         if not hasattr(self, "_shared3"):
             self._shared3 = {a: [self] for a in _AXES}
+            # (each axis's ticks set: its major locations ("major") and their labels ("labels"), and its minor
+            # (locations, labels) ("minor"); one dict for the Axes sharing that axis, as Matplotlib's shared Ticker
+            # (its locator and formatter), which clearing any of them resets)
+            self._ticker3 = {a: {} for a in _AXES}
+        for t in self._ticker3.values():
+            t.clear()
         self._datalim = {"x": [1 / 22, 21 / 22], "y": [1 / 22, 21 / 22], "z": [0.0, 1.0]}
         self.autoscale_view()
 
@@ -308,6 +313,8 @@ class Axes3D(Axes):
         # (it takes the other's view and autoscaling, as Matplotlib's sharex)
         self._lim[a] = list(other._lim[a])
         self._autos[a] = [other._autos[a][0]]
+        # (and its ticks and tick labels, set or set later on any of them)
+        self._ticker3[a] = other._ticker3[a]
         other._shared3[a].append(self)
         self._shared3[a] = other._shared3[a]
 
@@ -337,8 +344,9 @@ class Axes3D(Axes):
         return b.width * W, b.height * H
 
     def _ticks3(self, a):
-        if a in self._fixed:
-            return list(self._fixed[a])
+        fixed = self._ticker3[a].get("major")
+        if fixed is not None:
+            return list(fixed)
         lo, hi = sorted(self._lim[a])
         # (MaxNLocator's 'auto' bins: the Axes' width in points over 3 tick labels' size, at most 9; an x axis's
         # tick space for all three axes, as Matplotlib's 3-D axes are)
@@ -350,7 +358,7 @@ class Axes3D(Axes):
     def _get_ticks3(self, a, minor):
         import numpy as np
         if minor:
-            return np.array(self._minor.get(a, ([], None))[0], dtype=float)
+            return np.array(self._ticker3[a].get("minor", ([], None))[0], dtype=float)
         return np.array(self._ticks3(a), dtype=float)
 
     def get_xticks(self, *, minor=False):
@@ -371,14 +379,15 @@ class Axes3D(Axes):
             if len(labels) != len(locs):
                 raise ValueError("The number of FixedLocator locations (%d), usually from a call to set_ticks, does "
                                  "not match the number of labels (%d)." % (len(locs), len(labels)))
+        t = self._ticker3[a]
         if minor:
-            self._minor[a] = (locs, labels)
+            t["minor"] = (locs, labels)
         else:
-            self._fixed[a] = locs
+            t["major"] = locs
             if labels is not None:
-                self._fixed_labels[a] = labels
+                t["labels"] = labels
             else:
-                self._fixed_labels.pop(a, None)
+                t.pop("labels", None)
         if locs:
             lo, hi = self._lim[a]
             if lo < hi:
@@ -398,14 +407,14 @@ class Axes3D(Axes):
     def _offset_text(self, a):
         """the offset text of axis a's tick labels, as Matplotlib's ScalarFormatter gives it ('+1e12', '1e\u221210',
         ''); none with labels set"""
-        if self._fixed_labels.get(a) is not None:
+        if self._ticker3[a].get("labels") is not None:
             return ""
         from _graphics import _mpl_scalar_format
         lo, hi = sorted(self._lim[a])
         return _mpl_scalar_format(self._ticks3(a), lo, hi)[1]
 
     def _tick_labels(self, a, locs):
-        fixed = self._fixed_labels.get(a)
+        fixed = self._ticker3[a].get("labels")
         if fixed is not None:
             return fixed
         lo, hi = sorted(self._lim[a])
@@ -428,7 +437,7 @@ class Axes3D(Axes):
         lo, hi = sorted(self._lim[a])
         tol = 1e-10 * (hi - lo)
         labels = self._tick_labels(a, locs)
-        mlocs, mlabels = self._minor.get(a, ([], None))
+        mlocs, mlabels = self._ticker3[a].get("minor", ([], None))
         both = [(v, s, True) for v, s in zip(locs, labels)] + [(v, s, False) for v, s in zip(mlocs, mlabels or [""] * len(mlocs))]
         return [t for t in both if lo - tol <= t[0] <= hi + tol]
 
