@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { check, forThisMachine, omitted } from "./check-npm-installed.mjs";
+import { check, forThisMachine, npmOmit } from "./check-npm-installed.mjs";
 
 let checks = 0;
 const fails = [];
@@ -23,7 +23,7 @@ const LOCK = {
   name: "site",
   lockfileVersion: 3,
   packages: {
-    "": { name: "site", devDependencies: { miniflare: "4.1.0" } },
+    "": { name: "site", dependencies: { "@scope/tool": "1.2.3" }, devDependencies: { miniflare: "4.1.0" } },
     "node_modules/miniflare": { version: "4.1.0", dev: true },
     "node_modules/miniflare/node_modules/undici": { version: "7.0.0", dev: true },
     "node_modules/@scope/tool": { version: "1.2.3" },
@@ -32,6 +32,13 @@ const LOCK = {
   },
 };
 const root = mkdtempSync(join(tmpdir(), "npm-installed-"));
+// (npm as configured by nothing of the user's: no npm_config_* or NODE_ENV from outside, an empty user and global
+//  npmrc; so a user's omit=dev can't change what the commands here decide: Codex review)
+for (const k of Object.keys(process.env)) if (/^npm_config_/i.test(k) || k === "NODE_ENV") delete process.env[k];
+writeFileSync(join(root, "npmrc"), "");
+writeFileSync(join(root, "global-npmrc"), "");
+process.env.npm_config_userconfig = join(root, "npmrc");
+process.env.npm_config_globalconfig = join(root, "global-npmrc");
 let n = 0;
 // an install: the lockfile, and each [key, version] (version null: the directory with no package.json)
 // (dangling: keys installed as symlinks into a store whose entry is gone, as npm's linked strategy leaves them)
@@ -146,30 +153,91 @@ try {
     ok(forThisMachine({}, linux) === false, "an optional package with no os/cpu/libc isn't required (npm may skip it for other reasons)");
   }
   {
-    // (#4148: npm leaves out dev entries under NODE_ENV=production / --omit=dev, optional under --omit=optional, peer
-    //  under --omit=peer, devOptional only when both dev and optional are)
+    // (#4148: under omit, an entry no dependency npm still installs reaches may be absent: from the project's
+    //  package.json (else the lockfile's copy) and its workspaces, through dependencies, optionalDependencies unless
+    //  optional is omitted, peerDependencies (not optional ones) unless peer is, devDependencies of the project and
+    //  of linked packages unless dev is)
     const DEV = ["node_modules/miniflare", "node_modules/miniflare/node_modules/undici"];
     const prod = FULL.filter(([k]) => !DEV.includes(k));
-    ok(first(install(prod), new Set(["dev"])) === "ok", "dev packages absent under omit=dev pass (npm left them out on purpose)");
+    const dev = new Set(["dev"]);
+    ok(first(install(prod), dev) === "ok", "dev packages absent under omit=dev pass (npm left them out on purpose)");
     ok(/miniflare: missing/.test(first(install(prod))), "but fail when npm omits nothing");
-    ok(/@scope\/tool: missing/.test(first(install([]), new Set(["dev"]))), "a non-dev package missing under omit=dev still fails");
-    ok(/miniflare: version 4\.0\.0, locked 4\.1\.0/.test(first(install([...prod, ["node_modules/miniflare", "4.0.0"]]), new Set(["dev"]))), "an omitted package that is there is still checked (its version)");
-    ok(/miniflare: missing/.test(first(install([...prod, ["node_modules/miniflare", null]]), new Set(["dev"]))), "an omitted package installed partly (no package.json) still fails");
+    ok(/@scope\/tool: missing/.test(first(install([]), dev)), "a production package missing under omit=dev still fails");
+    ok(/miniflare: version 4\.0\.0, locked 4\.1\.0/.test(first(install([...prod, ["node_modules/miniflare", "4.0.0"]]), dev)), "an omitted package that is there is still checked (its version)");
+    ok(/miniflare: missing/.test(first(install([...prod, ["node_modules/miniflare", null]]), dev)), "an omitted package installed partly (no package.json) still fails");
+    {
+      // (Codex review: the project's package.json decides, not the lockfile's copy of it, which can be stale)
+      const promoted = install(prod);
+      writeFileSync(join(promoted, "package.json"), JSON.stringify({ name: "site", dependencies: { "@scope/tool": "1.2.3", miniflare: "4.1.0" } }));
+      ok(/miniflare: missing/.test(first(promoted, dev)), "a package moved from devDependencies to dependencies (lockfile not regenerated) missing under omit=dev fails");
+      const demoted = install(without("node_modules/@scope/tool").filter(([k]) => !DEV.includes(k)));
+      writeFileSync(join(demoted, "package.json"), JSON.stringify({ name: "site", devDependencies: { "@scope/tool": "1.2.3", miniflare: "4.1.0" } }));
+      ok(first(demoted, dev) === "ok", "one moved from dependencies to devDependencies absent under omit=dev passes");
+    }
     const here = { os: process.platform, cpu: process.arch };
     const optLock = { ...LOCK, packages: { ...LOCK.packages, "": { ...LOCK.packages[""], optionalDependencies: { "binding-here": "1.0.0" } }, "node_modules/binding-here": { version: "1.0.0", optional: true, ...here } } };
     ok(/binding-here: missing \(optional, but for this machine/.test(first(install(FULL, { lock: optLock }))), "an optional binding for this machine missing fails");
     ok(first(install(FULL, { lock: optLock }), new Set(["optional"])) === "ok", "but passes under omit=optional");
-    const peerLock = { ...LOCK, packages: { ...LOCK.packages, "node_modules/react": { version: "19.0.0", peer: true } } };
-    ok(/react: missing/.test(first(install(FULL, { lock: peerLock }))), "a peer package missing fails");
-    ok(first(install(FULL, { lock: peerLock }), new Set(["peer"])) === "ok", "but passes under omit=peer");
-    ok(/react: missing/.test(first(install(FULL, { lock: peerLock }), new Set(["dev"]))), "and still fails under omit=dev");
-    ok(omitted({ dev: true, optional: true }, new Set(["optional"])) && omitted({ dev: true, optional: true }, new Set(["dev"])), "an optional dependency of a dev one (dev and optional) is omitted by either");
-    ok(!omitted({ devOptional: true }, new Set(["dev"])) && !omitted({ devOptional: true }, new Set(["optional"])), "a devOptional one isn't omitted by dev or optional alone");
-    ok(omitted({ devOptional: true }, new Set(["dev", "optional"])), "but is by both");
-    ok(!omitted({}, new Set(["dev", "optional", "peer"])), "a production dependency is never omitted");
-    // (the command asks npm itself: NODE_ENV=production means --omit=dev, unless include=dev)
-    const env = (extra) => { const e = { ...process.env }; for (const k of Object.keys(e)) if (/^npm_config_(omit|include|production)$/i.test(k)) delete e[k]; return { ...e, ...extra }; };
-    const run = (dir, extra) => spawnSync(process.execPath, [join(import.meta.dirname, "check-npm-installed.mjs"), dir], { encoding: "utf8", env: env(extra) });
+    ok(/binding-here: missing/.test(first(install(FULL, { lock: optLock }), dev)), "and still fails under omit=dev");
+    const peerLock = (meta) => ({ ...LOCK, packages: { ...LOCK.packages, "node_modules/@scope/tool": { version: "1.2.3", peerDependencies: { react: "19" }, ...meta }, "node_modules/react": { version: "19.0.0", peer: true } } });
+    ok(/react: missing/.test(first(install(FULL, { lock: peerLock() }))), "a peer package missing fails");
+    ok(first(install(FULL, { lock: peerLock() }), new Set(["peer"])) === "ok", "but passes under omit=peer");
+    ok(/react: missing/.test(first(install(FULL, { lock: peerLock() }), dev)), "and still fails under omit=dev");
+    ok(first(install(FULL, { lock: peerLock({ peerDependenciesMeta: { react: { optional: true } } }) }), dev) === "ok", "an optional peer (peerDependenciesMeta) nothing else needs passes under omit=dev");
+    {
+      // (an optional dependency of a dev one: left out by omit=dev or omit=optional; one both a dev dependency and an
+      //  optional one of a production package (devOptional): only by both)
+      const both = { ...LOCK, packages: { ...LOCK.packages, "": { ...LOCK.packages[""], devDependencies: { miniflare: "4.1.0", shared: "1.0.0" } },
+        "node_modules/miniflare": { version: "4.1.0", dev: true, optionalDependencies: { "opt-dev": "1.0.0" } }, "node_modules/opt-dev": { version: "1.0.0", dev: true, optional: true },
+        "node_modules/@scope/tool": { version: "1.2.3", optionalDependencies: { shared: "1.0.0" } }, "node_modules/shared": { version: "1.0.0", devOptional: true } } };
+      const has = (k) => ["node_modules/opt-dev", "node_modules/shared"].filter((x) => x !== k).map((x) => [x, "1.0.0"]);
+      ok(first(install([...FULL, ...has("node_modules/opt-dev")], { lock: both }), new Set(["optional"])) === "ok", "an optional dependency of a dev one absent passes under omit=optional");
+      ok(first(install([...prod, ...has("node_modules/opt-dev")], { lock: both }), dev) === "ok", "and under omit=dev");
+      ok(/shared: missing/.test(first(install(prod, { lock: both }), dev)), "a devOptional one missing fails under omit=dev");
+      ok(/shared: missing/.test(first(install([...FULL, ...has("node_modules/shared")], { lock: both }), new Set(["optional"]))), "and under omit=optional");
+      ok(first(install(prod, { lock: both }), new Set(["dev", "optional"])) === "ok", "but passes under both");
+    }
+    {
+      // (Codex review: a local package, a link, left out like any other; a workspace's link never is)
+      const linkLock = (rootDeps, target = {}) => ({ ...LOCK, packages: { ...LOCK.packages, "": { ...LOCK.packages[""], ...rootDeps }, "node_modules/local": { resolved: "local", link: true }, local: { version: "1.0.0", ...target } } });
+      const devLink = linkLock({ devDependencies: { miniflare: "4.1.0", local: "file:./local" } });
+      ok(first(install(prod, { lock: devLink, links: [] }), dev) === "ok", "a local dev dependency's link absent passes under omit=dev");
+      ok(check(install(FULL, { lock: devLink, links: [] }), new Set()).some((p) => /local: missing/.test(p)), "but fails when npm omits nothing");
+      ok(first(install(FULL, { lock: linkLock({ optionalDependencies: { local: "file:./local" } }), links: [] }), new Set(["optional"])) === "ok", "an optional one's link absent passes under omit=optional");
+      ok(/local: missing/.test(first(install(prod, { links: [] }), dev)), "a workspace's link (one the project doesn't list) missing fails under omit=dev");
+      const ws = linkLock({}, { dependencies: { "ws-dep": "1.0.0" }, devDependencies: { "ws-dev": "1.0.0" } });
+      ws.packages["node_modules/ws-dep"] = { version: "1.0.0" };
+      ws.packages["node_modules/ws-dev"] = { version: "1.0.0", dev: true };
+      ok(first(install([...prod, ["node_modules/ws-dep", "1.0.0"]], { lock: ws }), dev) === "ok", "a workspace's devDependencies absent pass under omit=dev");
+      ok(/ws-dep: missing/.test(first(install(prod, { lock: ws }), dev)), "but its dependencies missing fail");
+    }
+    {
+      // (the omit set is npm's: its valid values, as npm keeps them (it ignores "dev,optional" as one value: Codex
+      //  review), less include; the install's own flags, given, count)
+      const at = install([]);
+      const omitOf = (npmrc, args = [], env = {}) => {
+        writeFileSync(join(at, ".npmrc"), npmrc);
+        const saved = { ...process.env };
+        Object.assign(process.env, env);
+        try { return [...npmOmit(at, args)].sort().join(","); } finally { for (const k of Object.keys(env)) if (k in saved) process.env[k] = saved[k]; else delete process.env[k]; }
+      };
+      ok(omitOf("") === "", "npm omits nothing by default");
+      ok(omitOf("", [], { NODE_ENV: "production" }) === "dev", "NODE_ENV=production omits dev");
+      ok(omitOf("include=dev\n", [], { NODE_ENV: "production" }) === "", "unless include=dev");
+      ok(omitOf("omit=dev,optional\n") === "", "omit=dev,optional is no valid value: npm omits nothing (and installs dev dependencies)");
+      ok(omitOf("", [], { npm_config_omit: "dev,optional" }) === "", "nor as npm_config_omit");
+      ok(omitOf("omit[]=dev\nomit[]=optional\n") === "dev,optional", "omit[]=dev and omit[]=optional omit both");
+      ok(omitOf("omit[]=dev\nomit[]=bogus\n") === "dev", "an invalid value among valid ones is dropped");
+      ok(omitOf("include=dev,optional\n", [], { NODE_ENV: "production" }) === "dev", "include=dev,optional is no valid value: NODE_ENV=production still omits dev");
+      ok(omitOf("", ["--omit=dev", "--omit=peer"]) === "dev,peer", "the flags --omit=dev --omit=peer count");
+      ok(omitOf("", ["--production"]) === "dev", "and --production");
+      writeFileSync(join(root, "npmrc"), "omit=dev\n");
+      const userOmit = omitOf("");
+      writeFileSync(join(root, "npmrc"), "");
+      ok(userOmit === "dev", `the user npmrc counts (so the suite sets an empty one): ${userOmit}`);
+    }
+    // (the command asks npm itself: NODE_ENV=production means --omit=dev, unless include=dev; its flags after DIR too)
+    const run = (dir, env, args = []) => spawnSync(process.execPath, [join(import.meta.dirname, "check-npm-installed.mjs"), dir, ...args], { encoding: "utf8", env: { ...process.env, ...env } });
     const prodDir = install(prod);
     const p1 = run(prodDir, { NODE_ENV: "production" });
     ok(p1.status === 0, `the command, NODE_ENV=production, dev packages absent: exits 0: ${p1.status} ${p1.stdout}`);
@@ -179,6 +247,10 @@ try {
     ok(p3.status === 1 && /miniflare: missing/.test(p3.stdout), `NODE_ENV=production with include=dev: exits 1: ${p3.status} ${p3.stdout}`);
     const p4 = run(install([]), { NODE_ENV: "production" });
     ok(p4.status === 1 && /@scope\/tool: missing/.test(p4.stdout) && !/miniflare/.test(p4.stdout), `NODE_ENV=production, a production package missing: exits 1, naming only it: ${p4.status} ${p4.stdout}`);
+    const p5 = run(prodDir, {}, ["--omit=dev"]);
+    ok(p5.status === 0, `given npm ci's --omit=dev after DIR: exits 0: ${p5.status} ${p5.stdout}`);
+    const p6 = run(prodDir, {}, ["--production"]);
+    ok(p6.status === 0, `given --production: exits 0: ${p6.status} ${p6.stdout}`);
   }
   // the command itself: its exit status and what it says (CI runs it, not check())
   const cli = (dir) => spawnSync(process.execPath, [join(import.meta.dirname, "check-npm-installed.mjs"), dir], { encoding: "utf8" });

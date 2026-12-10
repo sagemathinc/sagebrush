@@ -7,8 +7,12 @@
 # Each attempt runs in its own process group (timeout, or the Perl stand-in, makes one, its id the attempt's pid); when the attempt ends,
 # however it ends, whatever it left in that group is killed and waited for, so no install process of attempt 1 is
 # still writing when attempt 2 starts.
+# Any further arguments are npm flags for npm ci (--omit=dev ...), given to the post-install check too, so it knows
+# what npm left out on purpose.
 set -u
 dir=$1
+shift
+npm_args=("$@")
 # (GNU timeout where there is one; on macOS, which has none, the same in Perl: its own process group, the command
 #  TERMed at the limit and KILLed 10 s later, exit 124)
 if command -v timeout > /dev/null; then
@@ -21,7 +25,7 @@ else
 fi
 attempt() {
   (cd "$dir" && exec "${bounded[@]}" "${NPM_CI_TIMEOUT:-240}" npm ci --no-audit --no-fund --loglevel=error \
-      --fetch-retries=4 --fetch-retry-mintimeout=5000 --fetch-retry-maxtimeout=30000 --fetch-timeout=60000) &
+      --fetch-retries=4 --fetch-retry-mintimeout=5000 --fetch-retry-maxtimeout=30000 --fetch-timeout=60000 ${npm_args[@]+"${npm_args[@]}"}) &
   local pid=$! rc
   wait "$pid"; rc=$?
   kill -KILL -- "-$pid" 2>/dev/null
@@ -32,7 +36,7 @@ attempt() {
 # (an attempt counts only if every locked package is then on disk at its version: npm ci can exit 0 with node_modules
 # incomplete, scripts/check-npm-installed.mjs; so an incomplete install gets the retry too)
 for n in 1 2; do
-  if attempt && node "$(dirname "$0")/check-npm-installed.mjs" "$dir"; then exit 0; fi
+  if attempt && node "$(dirname "$0")/check-npm-installed.mjs" "$dir" ${npm_args[@]+"${npm_args[@]}"}; then exit 0; fi
   echo "::warning title=npm ci::$dir: npm ci failed, timed out, or left node_modules incomplete (attempt $n of 2)"
 done
 exit 1

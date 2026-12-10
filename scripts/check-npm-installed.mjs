@@ -15,11 +15,14 @@
 // one a package such as Rolldown can't find its native binding (Codex review).  Not then either when npm may have
 // dropped one on purpose: no installed package asks for it (an optional parent for another platform skipped), or it
 // has an install script (npm removes an optional package whose script failed).  Codex review, final round.
-// Nor is an entry npm omits on purpose required (#4148): `dev` under NODE_ENV=production or --omit=dev, `optional`
-// under --omit=optional, `peer` under --omit=peer, `devOptional` only when both dev and optional are omitted (npm's
-// package-lock.json docs).  The omit set is npm's own (`npm config get omit` in DIR, less `include`); such an entry
-// may be absent, but when it is there it is checked as any other.
-//   node scripts/check-npm-installed.mjs DIR
+// Nor is an entry npm omits on purpose required (#4148): when npm omits dev, optional or peer dependencies
+// (NODE_ENV=production, --omit, --production, an .npmrc), an entry may be absent that no path of dependencies npm
+// still installs reaches: from the project's package.json (not the lockfile's copy of it, which can be stale: Codex
+// review) and its workspaces, through each entry's dependencies, optionalDependencies unless optional is omitted,
+// peerDependencies (not optional ones) unless peer is, and devDependencies of the project and of linked packages
+// unless dev is.  The omit set is npm's own (`npm config list --json` in DIR, with the install's flags), its invalid
+// values dropped as npm drops them.  Such an entry that is there is checked as any other.
+//   node scripts/check-npm-installed.mjs DIR [npm flags, as given to npm ci: --omit=dev ...]
 // scripts/ci-npm-ci.sh runs it after each install; scripts/test-check-npm-installed.mjs tests it.
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
@@ -44,12 +47,13 @@ export function check(dir, omit = npmOmit(dir)) {
       if (hit !== null) wanted.add(hit);
     }
   }
+  const installed = omit.size ? installedKeys(dir, lock.packages, omit) : null;
   const problems = [];
   for (const [key, entry] of Object.entries(lock.packages)) {
     if (!key.startsWith("node_modules/") && !key.includes("/node_modules/")) continue;
     const at = join(dir, key);
     // (left out on purpose, and nothing there: fine; partly there is still an install cut short)
-    if (omitted(entry, omit) && !existsSync(at) && !isLink(at)) continue;
+    if (installed !== null && !installed.has(key) && !existsSync(at) && !isLink(at)) continue;
     if (entry.link) {
       // (a link the lockfile installs: a symlink whose target is there; a directory in its place isn't the package)
       if (!isLink(at)) problems.push(`${key}: ${existsSync(at) ? "not a link" : "missing"} (a link to ${entry.resolved})`);
@@ -83,20 +87,57 @@ export function check(dir, omit = npmOmit(dir)) {
   return problems;
 }
 
-/** The dependency types (dev, optional, peer) npm omits when installing in DIR: its `omit` config (NODE_ENV=production,
- *  --omit, --production, an .npmrc), less its `include`.  None when npm can't be asked (then every entry is required). */
-export function npmOmit(dir) {
-  const get = (name) => {
-    const r = spawnSync("npm", ["config", "get", name], { cwd: dir, encoding: "utf8", timeout: 60000 });
-    return r.status === 0 ? r.stdout.split(/[\s,]+/).filter((t) => t && t !== "null" && t !== "undefined") : [];
-  };
-  const include = new Set(get("include"));
-  return new Set(get("omit").filter((t) => !include.has(t)));
+/** The dependency types (dev, optional, peer) npm omits when installing in DIR with these flags: its `omit` (from
+ *  NODE_ENV=production, --omit, --production, an .npmrc), less its `include`, each only of valid values (npm ignores
+ *  "dev,optional" as one value: Codex review).  None when npm can't be asked (then every entry is required). */
+export function npmOmit(dir, args = []) {
+  const r = spawnSync("npm", ["config", "list", "--json", ...args], { cwd: dir, encoding: "utf8", timeout: 60000 });
+  let config;
+  try {
+    config = r.status === 0 ? JSON.parse(r.stdout) : {};
+  } catch {
+    config = {};
+  }
+  const valid = (v) => [v ?? []].flat().filter((t) => ["dev", "optional", "peer"].includes(t));
+  const include = valid(config.include);
+  return new Set(valid(config.omit).filter((t) => !include.includes(t)));
 }
-/** Whether npm leaves this lockfile entry out under omit (a Set of dev/optional/peer). */
-export function omitted(entry, omit) {
-  return Boolean((entry.dev && omit.has("dev")) || (entry.optional && omit.has("optional")) || (entry.peer && omit.has("peer")) ||
-    (entry.devOptional && omit.has("dev") && omit.has("optional")));
+/** The lockfile keys npm installs under omit: those reached from the project (DIR's package.json) and its workspaces
+ *  by dependencies npm doesn't omit; a link reached, its target too. */
+export function installedKeys(dir, packages, omit) {
+  let root;
+  try {
+    root = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+  } catch {
+    root = packages[""] ?? {};
+  }
+  const reached = new Set([""]);
+  const queue = [["", root, true]];
+  const reach = (key, top) => {
+    if (reached.has(key)) return;
+    reached.add(key);
+    const entry = packages[key] ?? {};
+    if (entry.link && typeof entry.resolved === "string") reach(entry.resolved, true);
+    else queue.push([key, entry, top]);
+  };
+  // (a top-level link the project doesn't depend on is a workspace: npm links each, whatever it omits)
+  const named = new Set(["dependencies", "optionalDependencies", "peerDependencies", "devDependencies"].flatMap((t) => Object.keys(root?.[t] ?? {})));
+  for (const [key, entry] of Object.entries(packages)) {
+    if (entry?.link && /^node_modules\/(@[^/]+\/)?[^/]+$/.test(key) && !named.has(key.slice("node_modules/".length))) reach(key, true);
+  }
+  while (queue.length) {
+    const [key, meta, top] = queue.shift();
+    const optional = Object.keys(meta?.optionalDependencies ?? {});
+    const names = Object.keys(meta?.dependencies ?? {}).filter((n) => !optional.includes(n));
+    if (!omit.has("optional")) names.push(...optional);
+    if (!omit.has("peer")) names.push(...Object.keys(meta?.peerDependencies ?? {}).filter((n) => !meta?.peerDependenciesMeta?.[n]?.optional));
+    if (top && !omit.has("dev")) names.push(...Object.keys(meta?.devDependencies ?? {}));
+    for (const name of names) {
+      const hit = resolveKey(packages, key, name);
+      if (hit !== null) reach(hit, false);
+    }
+  }
+  return reached;
 }
 
 // (npm's os/cpu/libc: a list of names, "!name" to exclude one; libc only on Linux, glibc or musl)
@@ -166,10 +207,10 @@ function isLink(p) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const dir = process.argv[2];
   if (!dir) {
-    console.error("usage: node scripts/check-npm-installed.mjs DIR");
+    console.error("usage: node scripts/check-npm-installed.mjs DIR [npm flags]");
     process.exit(2);
   }
-  const problems = check(dir);
+  const problems = check(dir, npmOmit(dir, process.argv.slice(3)));
   if (problems.length) {
     console.log(`::error title=npm ci::${dir}: npm ci left ${problems.length} locked package(s) missing or wrong`);
     for (const p of problems.slice(0, 20)) console.log(`  ${p}`);
