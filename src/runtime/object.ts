@@ -1887,7 +1887,12 @@ const isAttrKey = (o: any, k: string) => k[0] !== "$" && !arraySlot(o, k) && !im
 /** The names in an instance's attribute dict (its `__dict__`, `vars()`, `dir()`). */
 export const attrNames = (o: any): string[] => Object.keys(o).filter((k) => isAttrKey(o, k));
 export class AttrMap {
+  // (what it held when the instance got another dict: its iterators go on in that, as CPython's on the old dict)
+  frozen: Map<string, any> | null = null;
   constructor(public o: any) {}
+  at(k: string): any {
+    return this.frozen !== null ? this.frozen.get(k) : this.o[k];
+  }
   private names(): string[] {
     return attrNames(this.o);
   }
@@ -1919,11 +1924,18 @@ export class AttrMap {
   }
   // (each value read as the iteration reaches it, as CPython's dict iterators read the table: a value stored
   // after the iterator began is the one seen)
-  *values(): IterableIterator<any> {
-    for (const k of this.names()) yield this.o[k];
+  // (the names taken now, each value read as the iteration reaches it)
+  values(): IterableIterator<any> {
+    const names = this.names();
+    return (function* (m: AttrMap) {
+      for (const k of names) yield m.at(k);
+    })(this);
   }
-  *entries(): IterableIterator<[string, any]> {
-    for (const k of this.names()) yield [k, this.o[k]] as [string, any];
+  entries(): IterableIterator<[string, any]> {
+    const names = this.names();
+    return (function* (m: AttrMap) {
+      for (const k of names) yield [k, m.at(k)] as [string, any];
+    })(this);
   }
   [Symbol.iterator](): IterableIterator<[string, any]> {
     return this.entries();
@@ -1948,7 +1960,10 @@ export function instanceDict(o: any): PyDict {
 export function detachInstanceDict(o: any): void {
   const d = instanceDicts.get(o);
   if (d === undefined) return;
-  (d as any).$m = new Map(d.$m.entries());
+  const old = d.$m as any;
+  const m = new Map(d.$m.entries());
+  if (old instanceof AttrMap) old.frozen = new Map(m);
+  (d as any).$m = m;
   instanceDicts.delete(o);
 }
 
