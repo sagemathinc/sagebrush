@@ -15,7 +15,6 @@
     "conformance",
     "engine-clippy",
     "engine-modes",
-    "engine-native",
     "engine-rust",
     "engine-unsafe-sweep",
     "engine-wasm",
@@ -26,7 +25,6 @@
     "modes",
     "mpmath-suite",
     "node-tests",
-    "records",
     "size-base",
     "size-gate",
     "sprig",
@@ -39,16 +37,7 @@
     "web-sync",
     "web-sync-ops"
   ],
-  "_not_for": "not_for: a job's events, of the three above, it is never admitted for. wasm-modules: not master's push (its modules are the ones wasm-publish publishes). records and engine-native: master's push only, never a merge group or a pull request (records reads a pull request's comments for its acceptance there; engine-native awaits its canary there); per-job agreement with GitHub's runners, William, Dec 9 2026.",
   "not_for": {
-    "engine-native": [
-      "merge_group",
-      "pull_request"
-    ],
-    "records": [
-      "merge_group",
-      "pull_request"
-    ],
     "wasm-modules": [
       "push refs/heads/master"
     ]
