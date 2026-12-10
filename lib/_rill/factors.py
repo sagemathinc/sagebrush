@@ -219,6 +219,31 @@ def droplevels(sess, call, args):
 
 # ---------------------------------------------------------------- as.vector
 
+# (the classes as.vector() takes to their stored values, every attribute dropped: none has an as.vector method of
+# its own, R 4.5.3: as.vector(as.Date(0:1)) and array(as.Date(0:1), 2) are 0:1; a factor's is its labels)
+STORAGE_CLASSES = {"Date", "difftime", "POSIXct", "POSIXt"}
+
+
+def storage_classed(sess, x):
+    """Whether x is a vector whose class is only STORAGE_CLASSES (as.vector(x) is its values), with no user's
+    as.vector method for it."""
+    cls = (getattr(x, "attrs", None) or {}).get("class")
+    return (isinstance(x, RVector) and cls is not None and bool(cls.data) and set(cls.data) <= STORAGE_CLASSES
+            and not user_as_vector_method(sess, x))
+
+
+def user_as_vector_method(sess, x):
+    """Whether the global environment has an as.vector method for classed x: as.vector of an object dispatches to
+    it, from base's frame (so a function's local method isn't seen), as array() does, R 4.5.3:
+    as.vector.Date <- function(x, mode = "any") 9L; array(as.Date(0:1), 2) is 9 9, and as.vector.default
+    applies to any classed value."""
+    cls = (getattr(x, "attrs", None) or {}).get("class")
+    if cls is None:
+        return False
+    names = ["as.vector." + c for c in cls.data if c is not None] + ["as.vector.default"]
+    return any(sess._binding(n, None)[0] is not None for n in names)
+
+
 def as_vector(sess, call, args):
     """as.vector(x) (mode "any"): a factor's labels as strings; an atomic vector without its attributes."""
     x = _arg(args, "x")
@@ -230,12 +255,14 @@ def as_vector(sess, call, args):
     if not isinstance(x, RVector):
         raise NotSupported("as.vector() of this kind of value")
     n = len(x.data)
+    if user_as_vector_method(sess, x):
+        raise NotSupported("as.vector() of a value with a user's as.vector method")
     if is_factor(x):
         with mem.reserve(n, "character"):
             return RVector("character", labels_of(x))
-    if x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"}:
+    if x.attrs and not set(x.attrs) <= {"names", "dim", "dimnames"} and not storage_classed(sess, x):
         # (a matrix's or array's dim and dimnames go with its names, R 4.5.3: as.vector(array(1:8, c(2, 2, 2))) is
-        # 1:8; a classed value keeps its refusal)
+        # 1:8; another classed value keeps its refusal)
         raise NotSupported("as.vector() of a vector with these attributes")
     with mem.reserve(n, x.type):
         return RVector(x.type, list(x.data))
