@@ -270,9 +270,42 @@ def _sk_axis_order(array, order):
     return list(range(n))
 
 
-def _sk_relayout(array, perm, dtype=None):
-    # (a C-ordered copy of array, in dtype, with its axes permuted by perm, permuted back: its strides decrease along
-    # perm)
+def _sk_fortran_strides(array):
+    # (the strides NumPy gives a new Fortran-ordered array of array's shape and dtype)
+    out, step = [], array.itemsize
+    for n in array.shape:
+        out.append(step)
+        step *= n
+    return tuple(out)
+
+
+def _sk_fortran_copy(array, dtype=None, fresh=False):
+    # (a Fortran-ordered copy of array, in dtype, an array of its own with NumPy's strides, as np.array(array,
+    # order="F", copy=True). fresh: array is a copy no one else holds, returned itself when it already has them.
+    # Sagebrush's np.asfortranarray copies an array that isn't Fortran-contiguous; one that is (also one with at most
+    # one axis longer than 1, Fortran- and C-contiguous at once, whose length-1 axes then keep C strides) it returns
+    # itself: so the copy is made from array with an axis reversed, and array's values written into it.)
+    if dtype is not None and np.dtype(dtype) != array.dtype:
+        array, fresh = np.asarray(array, dtype=dtype), True
+    if not array.flags["F_CONTIGUOUS"]:
+        return np.asfortranarray(array)
+    if fresh and array.strides == _sk_fortran_strides(array):
+        return array
+    k = next((i for i, n in enumerate(array.shape) if n > 1), None)
+    if k is None or array.size == 0:
+        # (at most one element, or none: any strides of a contiguous array are NumPy's)
+        return array if fresh else np.array(array, copy=True)
+    out = np.asfortranarray(array[(slice(None),) * k + (slice(None, None, -1),)])
+    out[...] = array
+    return out
+
+
+def _sk_relayout(array, perm, dtype=None, fresh=False):
+    # (a copy of array, in dtype, whose strides decrease along perm. Fortran order (perm reversed) is an array of its
+    # own, _sk_fortran_copy, as NumPy's copy is. Any other perm is a C-ordered copy of the permuted axes, permuted
+    # back: a view of that copy, since Sagebrush's numpy has no copy in order "K" to own it, B1851.)
+    if perm == list(range(len(perm) - 1, -1, -1)):
+        return _sk_fortran_copy(array, dtype, fresh)
     inverse = [0] * len(perm)
     for k, i in enumerate(perm):
         inverse[i] = k
@@ -364,10 +397,15 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True, dtype="
     # dimensions, as NumPy's order "K" does, where Sagebrush's numpy converts into C order: see _sk_axis_order)
     if order == "F" and not array.flags["F_CONTIGUOUS"]:
         array = np.asfortranarray(array)
+    elif order == "F" and array is not source and not from_pandas and not (dtype is not None and dtype.kind in "iu") \
+            and array.strides != _sk_fortran_strides(array):
+        # (a converted array, Fortran- and C-contiguous at once: NumPy lays a new one out with Fortran strides. An
+        # integer dtype is a cast after the conversion, astype, which keeps the input's strides)
+        array = _sk_fortran_copy(array, fresh=True)
     elif order is None and source is not None and array is not source and array.shape == source.shape:
         perm = _sk_axis_order(source, None)
         if perm != list(range(array.ndim)) and _sk_axis_order(array, None) != perm:
-            array = _sk_relayout(array, perm)
+            array = _sk_relayout(array, perm, fresh=True)
     elif order == "C" and not array.flags["C_CONTIGUOUS"]:
         array = np.ascontiguousarray(array)
 
@@ -412,7 +450,9 @@ def check_array(array, accept_sparse=False, *, accept_large_sparse=True, dtype="
     if ensure_all_finite:
         _assert_all_finite(array, input_name=input_name, estimator_name=estimator_name, allow_nan=ensure_all_finite == "allow-nan")
 
-    if copy and (array is array_orig or from_pandas):
+    # (scikit-learn copies an array that may share memory with the input, np.may_share_memory: never one with no
+    # elements, which is returned itself, read-only if it was)
+    if copy and ((array is array_orig and array.size > 0) or from_pandas):
         array = _sk_copy(array, dtype, order)
 
     if force_writeable and not array.flags.writeable:

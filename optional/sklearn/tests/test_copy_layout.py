@@ -111,6 +111,45 @@ for name, make in nd_inputs():
              lambda make=make, kw=kw: (lambda x: nd_layout(check_X_y(x, np.arange(x.shape[0]), allow_nd=True, **kw)[0], x))(make()))
 
 
+# a copy or a conversion in Fortran order is an array of its own (it owns its data, no base), with NumPy's strides,
+# also on length-1 axes (an array with at most one axis longer than 1 is C- and Fortran-contiguous at once); an array
+# with no elements is never copied (it shares no memory with the input), so copy=True returns it itself, read-only
+# if it was
+def own(a, x):
+    return (str(a.dtype), a.shape, a.strides, bool(a.flags.owndata), a.base is None, a is x, bool(a.flags.writeable),
+            a.ravel().tolist()[:6])
+
+
+def own_inputs():
+    for shp in ((1, 1, 1), (1, 1), (2, 3), (2, 3, 4), (1, 1, 4), (2, 1, 1), (1, 3, 1), (5, 1), (1, 5), (3, 1, 1)):
+        base = np.arange(float(np.prod(shp))).reshape(shp)
+        yield f"{shp} C", lambda base=base: base.copy()
+        yield f"{shp} F", lambda base=base: np.asfortranarray(base)
+        yield f"{shp} read-only", lambda base=base: read_only(base.copy())
+    yield "(4, 3)[::2, 1:2]", lambda: np.arange(12.0).reshape(4, 3)[::2, 1:2]
+    yield "(4, 3)[1:2, ::2]", lambda: np.arange(12.0).reshape(4, 3)[1:2, ::2]
+    yield "(4, 6)[::2, 1:2]", lambda: np.arange(24.0).reshape(4, 6)[::2, 1:2]
+
+
+for name, make in own_inputs():
+    for kw in ({"order": "F", "copy": True}, {"order": "F"}, {"order": "F", "dtype": np.float32},
+               {"order": "F", "dtype": np.int32}, {"copy": True}, {"dtype": np.float32}, {"order": "C", "copy": True},
+               {"force_writeable": True}, {"force_writeable": True, "order": "F"}):
+        case(f"own {name} {sorted(kw)} {[str(np.dtype(v)) for k, v in sorted(kw.items()) if k == 'dtype']}",
+             lambda make=make, kw=kw: (lambda x: own(check_array(x, allow_nd=True, **kw), x))(make()))
+for name, lst in (("column", [[1.0], [2.0]]), ("row", [[1.0, 2.0]]), ("3-D column", [[[1.0]], [[2.0]]]),
+                  ("int row", [[1, 2]]), ("int column", [[1], [2], [3]])):
+    for kw in ({"order": "F"}, {"order": "F", "dtype": np.float32}, {"order": "F", "copy": True}, {}, {"order": "C"}):
+        case(f"own list {name} {sorted(kw)} {[str(np.dtype(v)) for k, v in sorted(kw.items()) if k == 'dtype']}",
+             lambda lst=lst, kw=kw: own(check_array(lst, allow_nd=True, **kw), None))
+case("own check_X_y (3, 1, 1) F", lambda: (lambda x: own(check_X_y(x, [1, 2, 3], allow_nd=True, order="F", copy=True)[0], x))(np.asfortranarray(np.ones((3, 1, 1)))))
+for shp in ((2, 0, 4), (0, 3), (2, 0)):
+    for kw in ({"order": "F", "copy": True}, {"copy": True}, {"order": "C", "copy": True}, {"force_writeable": True},
+               {"order": "F"}):
+        case(f"own empty read-only {shp} {sorted(kw)}",
+             lambda shp=shp, kw=kw: (lambda x: own(check_array(x, allow_nd=True, ensure_min_samples=0, ensure_min_features=0, **kw), x))(read_only(np.empty(shp))))
+
+
 # copy=False: the transform works in place, in a DataFrame whose columns share the dtype kept, as scikit-learn's
 def reuse(est, make):
     X = make()
