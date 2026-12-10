@@ -233,6 +233,16 @@
   "owner": "Magma compatibility/rational functions",
   "row": "inv-24"
  },
+ "lib/_magma.py :: _MCoercionMap._through :: if inner > _COLLECT_MAX: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "a coercion map's (or its preimage's) sequence or set argument whose elements are collections: their sizes added, refused past the collection bound before any element is coerced"
+ },
  "lib/_magma.py :: _MCoercionMap._through :: if isinstance(x, MRange) and x.size() > _COLLECT_MAX: #0": {
   "class": "2",
   "disposition": {
@@ -252,6 +262,16 @@
   },
   "owner": "Magma compatibility/runtime memory",
   "reason": "a coercion map applied to, or the preimage of, a range: the range is a sequence of its elements at either step, refused past the collection bound before any is made"
+ },
+ "lib/_magma.py :: _MCoercionMap._through :: raise MagmaError(\"a sequence of more than %d elements is not supported yet\" % _COLLECT_MAX, where) #1": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "Magma compatibility/runtime memory",
+  "reason": "a coercion map's (or its preimage's) sequence or set argument whose elements are collections: their sizes added, refused past the collection bound before any element is coerced"
  },
  "lib/_magma.py :: _MDihedralGroup._gens_fit :: \"\"\"Whether both generators print in at most `limit` characters, #0": {
   "class": "3",

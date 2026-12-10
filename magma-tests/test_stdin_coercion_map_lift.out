@@ -160,4 +160,91 @@ Runtime error in map application: Element is not in the domain of the map
           ^
 Runtime error in '@@': Element is not in the domain of the map
 
+{
+    1,
+    2
+}
+{
+    1,
+    2
+}
+
+>> Inverse(Coercion(P, P))(Integers());
+                          ^
+Runtime error in map application: Could not lift into map's codomain
+
+
+>> Coercion(P, P)(Integers());
+                 ^
+Runtime error in map application: Could not coerce into map's domain
+
+
+>> Integers() @@ Coercion(P, P);
+              ^
+Runtime error in '@@': Could not lift into map's codomain
+
+[
+    1,
+    2
+]
+[
+    1,
+    2
+]
+[
+    1,
+    2
+]
+
+>> Coercion(Q, P)(1/2);
+                 ^
+Runtime error in map application: Application of map failed
+
+
+>> Coercion(Q, P)([1/2]);
+                 ^
+Runtime error in map application: Element is not in the domain of the map
+
+Residue class ring of integers modulo 5
+Residue class ring of integers modulo 5
+{ 1, 2 }
+Finite field of size 5
+Residue class ring of integers modulo 5
+
+>> v @@ Coercion(T, P);
+     ^
+Runtime error in '@@': Could not lift into map's codomain
+
+
+>> v @@ Coercion(P, T);
+     ^
+Runtime error in '@@': Application of map failed
+
+
+>> Inverse(Coercion(T, P))(v);
+                          ^
+Runtime error in map application: Could not lift into map's codomain
+
+
+>> Inverse(Coercion(P, T))(v);
+                          ^
+Runtime error in map application: Application of map failed
+
+[
+    5*x^4 + 4*x^3 + 3*x^2 + 2*x + 1
+]
+[
+    5*x^4 + 4*x^3 + 3*x^2 + 2*x + 1
+]
+[
+    5*x^4 + 4*x^3 + 3*x^2 + 2*x + 1
+]
+[
+    2*x + 1,
+    3
+]
+2*y + 1
+1/2
+2*x + 1
+2*y + 1
 end

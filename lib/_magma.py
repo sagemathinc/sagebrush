@@ -2944,11 +2944,31 @@ class _MCoercionMap(MMap):
 
     @staticmethod
     def _into(S, x):
+        """S!x, or a MagmaError: only a coercion into S itself (an element whose parent is S), never a Python error
+        (a structure, or an element S!x doesn't take, as Magma's "Illegal coercion")."""
         if isinstance(S, (MSeq, MSet, MRange)):
             if not _in(x, S):
                 raise MagmaError("not an element")
             return x
-        return _coerce(S, x)
+        if _is_struct(x) or _is_perm_group(x):
+            raise MagmaError("not an element")
+        try:
+            y = _coerce(S, x)
+        except (TypeError, ValueError, AttributeError):
+            raise MagmaError("Illegal coercion")
+        # (S!x landing in another ring, as a constant of a polynomial ring over the rationals for 1/2 into one over
+        # the integers, is no coercion into S; an element whose parent Sagebrush doesn't name is taken as S!x gave it)
+        try:
+            P = Parent(y)
+        except (MagmaError, TypeError, ValueError, AttributeError):
+            P = S
+        try:
+            same = P is S or bool(_eq(P, S))
+        except (MagmaError, TypeError, ValueError, AttributeError):
+            same = False  # (two structures eq can't compare, as two polynomial rings over different rings)
+        if not same:
+            raise MagmaError("Illegal coercion")
+        return y
 
     def _through(self, x, A, B, missA, missB, where):
         """B!(A!x): a map's application (A its domain, B its codomain) or a preimage (A its codomain, B its domain)."""
@@ -2959,9 +2979,12 @@ class _MCoercionMap(MMap):
         if isinstance(x, MRange) and x.size() > _COLLECT_MAX:
             # (a range is a sequence of its elements, at either step: bounded first)
             raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX, where)
-        # (a sequence, range or set: first one argument, as A!x takes it; else, or if B doesn't take A!x, element by
-        # element below)
+        # (a sequence or range: first one argument, as A!x takes it (a set only into a collection domain: a ring
+        # takes none); else, or if B doesn't take A!x, element by element below)
+        whole = not isinstance(x, MSet) or isinstance(A, (MSeq, MSet, MRange))
         try:
+            if not whole:
+                raise MagmaError("a set")
             y = self._into(A, x)
         except MagmaError:
             if not many:
@@ -2974,14 +2997,30 @@ class _MCoercionMap(MMap):
                     raise MagmaError(missB, where)
         # (element by element, one level deep, as Magma's: an element the map doesn't take, at either step, is
         # "Element is not in the domain of the map" there, a sequence or set in it too; a sequence, set or
-        # indexed set of the images, in its order; a range's a sequence)
+        # indexed set of the images, in its order, a set's over B as f(S)'s; a range's a sequence. The elements
+        # that are collections themselves (ranges, sequences, sets) are bounded together, before any is coerced)
+        inner = 0
+        for e in x:
+            if isinstance(e, (MSeq, MSet, MRange)):
+                inner += e.size() if isinstance(e, MRange) else len(e)
+                if inner > _COLLECT_MAX:
+                    raise MagmaError("a sequence of more than %d elements is not supported yet" % _COLLECT_MAX, where)
         ys = []
         for e in x:
             try:
                 ys.append(self._into(B, self._into(A, e)))
             except MagmaError:
                 raise MagmaError("Element is not in the domain of the map", where)
-        return _iset(ys) if isinstance(x, MSet) and x.kind == "indexed" else _set(ys) if isinstance(x, MSet) else MSeq(ys)
+        if not isinstance(x, MSet):
+            return MSeq(ys)
+        u = _image_universe(B, not ys)
+        if u is not None:
+            zs = [_coerce_struct(y, u) for y in ys]
+            if all(z is not None and z is not _NOCOERCE for z in zs):
+                image = _iset(zs, derived=True) if x.kind == "indexed" else _set(zs, derived=True)
+                image.universe = u
+                return image
+        return _iset(ys) if x.kind == "indexed" else _set(ys)
 
     def __call__(self, x):
         return self._through(x, self.dom, self.cod, "Could not coerce into map's domain", "Application of map failed", "map application")
