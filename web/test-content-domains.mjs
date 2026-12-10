@@ -113,12 +113,25 @@ it("sec2 U3: p- names on a content root are the project pages'; only role hosts 
 });
 // The deployment scan: code and config, their comments removed (strings kept whole, so "*.<root>/*" is never taken for
 // a comment's start), each host on a content root named in a string: a role host; the wildcard "*" only in the project
-// entry's own config, with its path exactly "/*"; the bare root never as a route or URL.
+// entry's own config, with its path exactly "/*"; the bare root never as a route or URL. A Worker config is also parsed, so
+// a route on the apex (a Custom Domain or a route with no path, a zone wildcard "*<root>") is found however it is written.
 const ENTRY_CONFIG = "web/cocalc-entry-worker/wrangler.jsonc";
 const HOSTS = /(?<![a-z0-9.-])(?:(?<label>[a-z0-9*][a-z0-9*.-]*)\.)?(?<root>(?:sagebrush|cocalc)usercontent\.(?:com|dev))(?![a-z0-9-])(?<path>\/[^\s"'`]*)?/gi;
-// (the text before a host that makes it a route: the value of a "pattern" or "route" key, or a string in a "routes" list)
-const ROUTE_VALUE = /(?<![\w$-])["']?(?:pattern|route)["']?\s*[:=]\s*["'`]?$/i;
-const ROUTES_ITEM = /(?<![\w$-])["']?routes["']?\s*[:=]\s*\[(?:\s*["'`][^"'`\n]*["'`]\s*,)*\s*["'`]$/i;
+const WORKER_CONFIG = /(?:^|\/)wrangler\.(?:jsonc?|toml)$/;
+const ROOT = /^(?:sagebrush|cocalc)usercontent\.(?:com|dev)$/i;
+// The routes a Worker config defines ("route" and "routes", at the top and in each env; a string or { pattern }) whose host
+// is a content root itself, or the zone wildcard "*<root>" that also matches it: each serves the apex.
+function apexRoutes(file, text) {
+  const config = file.endsWith(".toml") ? Bun.TOML.parse(text) : Bun.JSONC.parse(text);
+  const out = [];
+  for (const c of [config, ...Object.values(config?.env ?? {})]) {
+    for (const r of [...(c?.route === undefined ? [] : [c.route]), ...(Array.isArray(c?.routes) ? c.routes : [])]) {
+      const pattern = typeof r === "string" ? r : r?.pattern;
+      if (typeof pattern === "string" && ROOT.test(pattern.split("/")[0].replace(/^\*/, ""))) out.push(pattern);
+    }
+  }
+  return out;
+}
 function stripComments(text, hash = false) {
   let out = "", q = null;
   for (let i = 0; i < text.length; i++) {
@@ -133,15 +146,19 @@ function stripComments(text, hash = false) {
   return out;
 }
 function scanHosts(file, text) {
-  const problems = [], seen = [];
+  const problems = [], seen = [], apex = new Set();
+  if (WORKER_CONFIG.test(file)) {
+    try {
+      for (const pattern of apexRoutes(file, text)) { apex.add(pattern.replace(/^\*/, "").toLowerCase()); problems.push(`${file}: ${pattern}: the bare content root is never served`); }
+    } catch (e) { problems.push(`${file}: the Worker config doesn't parse: ${e.message}`); }
+  }
   for (const m of stripComments(text, /\.(?:ya?ml|toml)$/.test(file)).matchAll(HOSTS)) {
     const { label, root, path } = m.groups;
     const before = m.input.slice(Math.max(0, m.index - 3), m.index);
     if (label === undefined) {
-      // (the bare root: a zone name or a list of roots is fine; as a URL or route pattern it would serve the apex, and as a
-      // pattern or route value with no path it is a Custom Domain or apex route)
-      const lead = m.input.slice(Math.max(0, m.index - 200), m.index);
-      if (path !== undefined || before.endsWith("://") || ROUTE_VALUE.test(lead) || ROUTES_ITEM.test(lead)) problems.push(`${file}: ${root}${path ?? ""}: the bare content root is never served`);
+      // (the bare root: a zone name or a list of roots is fine; as a URL or route pattern it would serve the apex; a parsed
+      // apex route above is reported once)
+      if ((path !== undefined || before.endsWith("://")) && !apex.has(`${root}${path ?? ""}`.toLowerCase())) problems.push(`${file}: ${root}${path ?? ""}: the bare content root is never served`);
       continue;
     }
     const host = `${label}.${root}`, wild = label === "*";
@@ -164,19 +181,29 @@ it("sec2 U3, the scan: comments, case, other wildcards and the bare root", () =>
   bad(ENTRY_CONFIG, entry(r("*.sagebrushusercontent.com/download/*")), /the whole host/, "the entry's wildcard on a narrower path");
   bad("web/other/wrangler.jsonc", entry(r("sagebrushusercontent.com/*")), /bare content root/, "the apex as a route");
   bad("web/x.ts", 'const u = "https://sagebrushusercontent.dev/x";', /bare content root/, "the apex as a URL");
-  // (the apex with no path: a Custom Domain or an apex route, in JSON, TOML, YAML or code; a zone name or a list of roots is no route)
-  bad("web/other/wrangler.jsonc", entry('{ "pattern": "sagebrushusercontent.com", "custom_domain": true }'), /sagebrushusercontent\.com: the bare content root/, "the apex as a Custom Domain");
-  bad("web/other/wrangler.jsonc", entry('{ "custom_domain": true, "pattern": "SagebrushUserContent.dev" }'), /bare content root/, "a Custom Domain, key order and case");
-  bad("web/other/wrangler.toml", 'routes = [{ pattern = "sagebrushusercontent.com", custom_domain = true }]', /bare content root/, "TOML: a Custom Domain");
-  bad("web/other/wrangler.toml", 'route = "sagebrushusercontent.dev"', /bare content root/, "TOML: the apex as the one route");
-  bad("web/other/wrangler.toml", 'routes = ["files.sagebrushusercontent.com/*", "sagebrushusercontent.com"]', /bare content root/, "a list of route strings");
-  bad("x.yml", "pattern: sagebrushusercontent.com", /bare content root/, "YAML: an unquoted pattern");
-  bad("web/x.ts", 'const r = { pattern: "cocalcusercontent.com", custom_domain: true };', /bare content root/, "code: a route object");
-  for (const ok of ['{ "zone_name": "sagebrushusercontent.com" }', 'export const ROOTS = ["cocalcusercontent.com", "cocalcusercontent.dev"];', 'zone_pattern = "sagebrushusercontent.com"', 'const routes2 = "sagebrushusercontent.com";'])
-    assert.deepEqual(scanHosts("web/other/wrangler.jsonc", ok).problems, [], ok);
+  // (a Worker config's routes on the apex, however written: a Custom Domain or a route with no path, in JSONC or TOML, at
+  // the top or in an env, after other routes; a zone wildcard "*<root>" matches the apex too)
+  const W = "web/other/wrangler.jsonc", T = "web/other/wrangler.toml", R = "sagebrushusercontent.com";
+  bad(W, entry(`{ "pattern": "${R}", "custom_domain": true }`), /sagebrushusercontent\.com: the bare content root/, "the apex as a Custom Domain");
+  bad(W, entry('{ "custom_domain": true, "pattern": "SagebrushUserContent.dev" }'), /bare content root/, "a Custom Domain, key order and case");
+  bad(W, entry(`${r(`files.${R}/*`)}, "${R}"`), /bare content root/, "a route string after a route object");
+  bad(W, entry(`"files.${R}/a'b", ${Array.from({ length: 4 }, (_, k) => `"files.${R}/${"x".repeat(60)}${k}/*"`).join(", ")}, "${R}"`), /bare content root/, "last, after long routes and an apostrophe");
+  bad(W, entry(`{ "p\\u0061ttern": "sagebrushusercontent\\u002ecom", "custom_domain": true }`), /sagebrushusercontent\.com: the bare content root/, "JSON escapes in the key and the host");
+  bad(W, `{ "env": { "staging": { "route": { "pattern": "${R}", "custom_domain": true } } } }`, /bare content root/, "an env's one route object");
+  bad(W, entry(`{ "pattern": "*${R}", "zone_name": "${R}" }`), /\*sagebrushusercontent\.com: the bare content root/, "a zone wildcard");
+  bad(T, `routes = [{ pattern = "${R}", custom_domain = true }]`, /bare content root/, "TOML: a Custom Domain");
+  bad(T, `route = '''${R}'''`, /bare content root/, "TOML: a literal multi-line string");
+  bad(T, `[env.staging]\nroute = "sagebrushusercontent.dev"`, /bare content root/, "TOML: an env's one route");
+  bad(T, `routes = ["files.${R}/*", "${R}/*"]`, /sagebrushusercontent\.com\/\*: the bare content root/, "the apex with a path, reported once");
+  bad(W, "{ routes: [", /doesn't parse/, "a config that doesn't parse is a problem, never a pass");
+  // (no route: a zone name, vars of any name or text, a host on another zone, and code or YAML outside a Worker config)
+  for (const [file, ok] of [[W, `{ "routes": [${r(`files.${R}/*`)}] }`], [W, `{ "vars": { "service.route": "${R}", "ROUTE": "${R}", "pattern": "${R}", "routes": ["${R}"] } }`],
+    [W, `{ "vars": { "HELP": "Use pattern: ${R} as an example." } }`], [W, `{ "routes": [{ "pattern": "${R}.example.org", "custom_domain": true }] }`],
+    [T, `[vars]\nroute = "${R}"`], ["web/x.ts", `const HELP = "Use pattern: ${R}"; const ROOTS = ["cocalcusercontent.com"];`], ["x.yml", `pattern: ${R}`]])
+    assert.deepEqual(scanHosts(file, ok).problems, [], ok);
   bad("x.yml", 'host: "p-x.sagebrushusercontent.dev" # files.sagebrushusercontent.dev', /project pages'/, "YAML: a # comment is dropped, the value kept");
   // (comments: a reserved name only in a comment is no route, and a comment never hides one)
-  assert.deepEqual(scanHosts(ENTRY_CONFIG, entry(`${r("*.sagebrushusercontent.com/*")} // not p-files.sagebrushusercontent.com`)).problems, []);
+  assert.deepEqual(scanHosts(ENTRY_CONFIG, entry(r("*.sagebrushusercontent.com/*"), " // not p-files.sagebrushusercontent.com")).problems, []);
   assert.deepEqual(scanHosts("web/x.ts", "/* p-files.sagebrushusercontent.com */ const z = 'sagebrushusercontent.com';").problems, []);
   assert.deepEqual(scanHosts("web/x.ts", 'const s = "a // b"; const t = "p-q.sagebrushusercontent.com";').problems.length, 1, "a // inside a string is no comment");
 });
