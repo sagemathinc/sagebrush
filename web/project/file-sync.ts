@@ -66,6 +66,7 @@ const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16)
 export async function sha256Of(b: Uint8Array): Promise<string> {
   return hex(await crypto.subtle.digest("SHA-256", b as BufferSource));
 }
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 // (a project-relative path as this service keeps it, absolute; "" is the top.  The tests' own helpers (put, addFolder,
 // get) take either form)
@@ -158,9 +159,19 @@ export class FakeFileSync implements FileSync {
   async writeIfUnchanged(path: string, bytes: Uint8Array, baseSha: string): Promise<Written> {
     this.count("writeIfUnchanged");
     const p = norm(path);
-    const f = this.files.get(p);
-    if (!f || (await sha256Of(f.bytes)) !== baseSha) throw new FileSyncError("CONFLICT", `${p}: changed elsewhere`, f ? `v${f.n}` : undefined);
-    this.files.set(p, { bytes: bytes.slice(), n: ++this.n, ino: f.ino });
+    // (the hash awaits, and meanwhile the file may be replaced or edited in place: the compare and the swap are done
+    // together on the content of now, hashed again whenever it is no longer the snapshot that was hashed)
+    for (;;) {
+      const f = this.files.get(p);
+      if (!f) throw new FileSyncError("CONFLICT", `${p}: changed elsewhere`, undefined);
+      const snap = f.bytes.slice();
+      const sha = await sha256Of(snap);
+      const now = this.files.get(p);
+      if (now && !sameBytes(now.bytes, snap)) continue;
+      if (!now || sha !== baseSha) throw new FileSyncError("CONFLICT", `${p}: changed elsewhere`, now ? `v${now.n}` : undefined);
+      this.files.set(p, { bytes: bytes.slice(), n: ++this.n, ino: now.ino });
+      break;
+    }
     return { version: `v${this.n}`, sha256: await sha256Of(bytes) };
   }
   async create(path: string, bytes: Uint8Array): Promise<Written> {
