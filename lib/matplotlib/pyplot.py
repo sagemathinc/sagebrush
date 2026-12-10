@@ -3193,7 +3193,7 @@ class Axes:
                 raise TypeError("%r must be an instance of numbers.Real, not a %s" % (name, type(v).__name__))
         if radius <= 0:
             raise ValueError("'radius' must be a positive number, not %s" % (radius,))
-        cx0, cy0 = float(center[0]), float(center[1])
+        x_c, y_c = float(center[0]), float(center[1])
         wedges, label_texts, pct_texts = [], [], []
         radius = float(radius)
         # (in turns, as matplotlib's: theta1 = startangle / 360, each wedge from theta1 to theta1 +- its fraction, in
@@ -3202,7 +3202,7 @@ class Axes:
         for i, (frac, label, expl) in enumerate(zip(fracs, labels, explode)):
             theta2 = (theta1 + frac) if counterclock else (theta1 - frac)
             thetam = 2 * np.pi * 0.5 * (theta1 + theta2)
-            cx, cy = cx0 + float(expl) * math.cos(thetam), cy0 + float(expl) * math.sin(thetam)
+            cx, cy = x_c + float(expl) * math.cos(thetam), y_c + float(expl) * math.sin(thetam)
             d1, d2 = float(360. * min(theta1, theta2)), float(360. * max(theta1, theta2))
             # (the arc as matplotlib 3.11's Wedge and Path.arc draw it: a whole turn (to 1e-12) the full circle; else
             # from d1 to d2 less its whole turns (a whole number of them, to 1e-12, one turn); its angles in radians
@@ -3243,8 +3243,8 @@ class Axes:
             theta1 = theta2
         self._opts.pop("_axis_off", None)
         # (the limits 1.25 either side of the center, as matplotlib's)
-        self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.25 + cx0, "xmax": 1.25 + cx0, "ymin": -1.25 + cy0,
-                           "ymax": 1.25 + cy0, "xinvert": False, "yinvert": False})
+        self._opts.update({"aspect_ratio": 1, "axes": False, "xmin": -1.25 + x_c, "xmax": 1.25 + x_c, "ymin": -1.25 + y_c,
+                           "ymax": 1.25 + y_c, "xinvert": False, "yinvert": False})
         from matplotlib.container import PieContainer
         return PieContainer(wedges, label_texts, pct_texts, X, normalize, autopct is not None)
 
