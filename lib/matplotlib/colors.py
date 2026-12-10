@@ -653,6 +653,52 @@ class BoundaryNorm(Normalize):
         raise ValueError("BoundaryNorm is not invertible")
 
 
+class LightSource:
+    """matplotlib's LightSource: a light at infinity, azdeg degrees clockwise from north and altdeg up from the
+    horizon, for plot_surface(..., lightsource=) and Poly3DCollection(shade=True) to shade by; the hillshading of
+    an image (hillshade, shade, shade_rgb, shade_normals and the blend modes) is not in Sagebrush yet"""
+
+    def __init__(self, azdeg=315, altdeg=45, hsv_min_val=0, hsv_max_val=1, hsv_min_sat=1, hsv_max_sat=0):
+        self.azdeg = azdeg
+        self.altdeg = altdeg
+        self.hsv_min_val = hsv_min_val
+        self.hsv_max_val = hsv_max_val
+        self.hsv_min_sat = hsv_min_sat
+        self.hsv_max_sat = hsv_max_sat
+
+    @property
+    def direction(self):
+        """the unit vector toward the light (east, north, up), as a float array"""
+        import numpy as np
+        from mpl_toolkits.mplot3d._proj import light_direction
+        return np.array(light_direction(self.azdeg, self.altdeg))
+
+    def _not_yet(self, name):
+        raise NotImplementedError("LightSource.%s: hillshading an image is not supported in Sagebrush yet (a "
+                                  "LightSource shades plot_surface through its direction)" % name)
+
+    def hillshade(self, *args, **kwargs):
+        self._not_yet("hillshade")
+
+    def shade(self, *args, **kwargs):
+        self._not_yet("shade")
+
+    def shade_rgb(self, *args, **kwargs):
+        self._not_yet("shade_rgb")
+
+    def shade_normals(self, *args, **kwargs):
+        self._not_yet("shade_normals")
+
+    def blend_hsv(self, *args, **kwargs):
+        self._not_yet("blend_hsv")
+
+    def blend_soft_light(self, *args, **kwargs):
+        self._not_yet("blend_soft_light")
+
+    def blend_overlay(self, *args, **kwargs):
+        self._not_yet("blend_overlay")
+
+
 # the CSS named colors, which matplotlib's names are (CSS Color Module Level 4: _graphics.CSS_COLORS)
 CSS4_COLORS = dict(_CSS_COLORS)
 

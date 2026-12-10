@@ -122,3 +122,26 @@ test("axlim_clip breaks a face's path at each masked vertex, as matplotlib's: a 
   const out = run("import re\nimport matplotlib.pyplot as plt, numpy as np\nX, Y = np.meshgrid([0.0, 1], [0.0, 1])\ndef filled(s):\n    m = re.search(r'd=\"([^\"]*)\" fill=\"#0000ff\"', s)\n    if not m:\n        return False\n    total = 0.0\n    for sub in m.group(1).split('M')[1:]:\n        pts = [tuple(float(v) for v in q.strip().rstrip('Z').split()) for q in sub.split('L')]\n        total += abs(sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))) / 2\n    return total > 1\nfor name, cs in (('c00', [(0, 0)]), ('c01', [(0, 1)]), ('c11', [(1, 1)]), ('c10', [(1, 0)]), ('adjacent', [(0, 0), (0, 1)]),\n                 ('diagonal', [(0, 0), (1, 1)]), ('three', [(0, 0), (0, 1), (1, 1)]), ('none', [])):\n    Z = np.zeros((2, 2))\n    for r, c in cs:\n        Z[r, c] = 2.0\n    ax = plt.figure().add_subplot(projection='3d'); ax.set_zlim(0, 1)\n    ax.plot_surface(X, Y, Z, axlim_clip=True, color='#0000ff', shade=False)\n    print(name, filled(ax.figure._svg()))\n    plt.close('all')");
   assert.equal(out, "c00 True\nc01 True\nc11 False\nc10 True\nadjacent False\ndiagonal False\nthree False\nnone True\n");
 });
+
+// (#4367: no Matplotlib on the build machine; each shade is worked by hand from Matplotlib's documented model: the
+// face's unit normal (-1, 0, 1)/sqrt(2) dotted with the light's direction s, the color times 0.3 + 0.7 (s + 1) / 2)
+test("matplotlib.colors.LightSource (the issue's case): azdeg, altdeg (315, 45 by default), its direction, shading plot_surface and Poly3DCollection; mplot3d's own light is LightSource(225, 19.4712); hillshading refused", () => {
+  const out = run("import numpy as np, matplotlib.pyplot as plt\nfrom matplotlib.colors import LightSource\nfrom mpl_toolkits.mplot3d.art3d import Poly3DCollection\nf = lambda t: [round(float(v), 10) for v in np.asarray(t).ravel()]\nls = LightSource(azdeg=0, altdeg=90)\nprint(ls.azdeg, ls.altdeg, f(ls.direction), type(ls.direction).__name__)\nd = LightSource()\nprint(d.azdeg, d.altdeg, d.hsv_min_val, d.hsv_max_val, d.hsv_min_sat, d.hsv_max_sat, f(d.direction))\nX, Y = np.meshgrid([0.0, 1, 2], [0.0, 1, 2])\nax = plt.figure().add_subplot(projection='3d')\nfor light in (LightSource(270, 45), LightSource(90, 45), ls, d, LightSource(azdeg=np.float64(270), altdeg=-45)):\n    s = ax.plot_surface(X, Y, X, color='#ff0000', lightsource=light)\n    print(len(s.get_facecolor()), f(s.get_facecolor()[0]))\ns = ax.plot_surface(X, Y, X, color='#ff0000', lightsource=LightSource(225, 19.4712))\nprint(f(s.get_facecolor()) == f(ax.plot_surface(X, Y, X, color='#ff0000').get_facecolor()))\np = Poly3DCollection([[(0, 0, 0), (1, 0, 1), (1, 1, 1), (0, 1, 0)]], shade=True, lightsource=ls, facecolors='#0000ff', edgecolors='#00ff00')\nprint(f(p.get_facecolor()), f(p.get_edgecolor()))\nfor name in ('hillshade', 'shade', 'shade_rgb', 'shade_normals', 'blend_hsv', 'blend_soft_light', 'blend_overlay'):\n    try:\n        getattr(ls, name)(X, X)\n    except NotImplementedError as e:\n        print(name, type(e).__name__)");
+  assert.equal(out,
+    "0 90 [0.0, 0.0, 1.0] ndarray\n" +
+    "315 45 0 1 1 0 [-0.5, 0.5, 0.7071067812]\n" +
+    "4 [1.0, 0.0, 0.0, 1.0]\n" +
+    "4 [0.65, 0.0, 0.0, 1.0]\n" +
+    "4 [0.8974873734, 0.0, 0.0, 1.0]\n" +
+    "4 [0.9487436867, 0.0, 0.0, 1.0]\n" +
+    "4 [0.65, 0.0, 0.0, 1.0]\n" +
+    "True\n" +
+    "[0.0, 0.0, 0.8974873734, 1.0] [0.0, 0.8974873734, 0.0, 1.0]\n" +
+    "hillshade NotImplementedError\n" +
+    "shade NotImplementedError\n" +
+    "shade_rgb NotImplementedError\n" +
+    "shade_normals NotImplementedError\n" +
+    "blend_hsv NotImplementedError\n" +
+    "blend_soft_light NotImplementedError\n" +
+    "blend_overlay NotImplementedError\n");
+});
