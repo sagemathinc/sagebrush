@@ -66,7 +66,7 @@ def _recycled(v, n):
         attrs = {k: a for k, a in (v.attrs or {}).items() if k != "names"} or None
         if isinstance(v, RList):
             return RList(v.data * n, attrs)
-        return RVector(v.type, v.data * n, attrs)
+        return RVector(v.type, list(v.data) * n, attrs)
     raise NotSupported("a value whose length is neither the number of rows nor one")
 
 
