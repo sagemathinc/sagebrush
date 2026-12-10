@@ -269,9 +269,12 @@ pub const NTT_MIN_WORDS: usize = 1024;
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub const NTT_ALWAYS_WORDS: usize = 4000;
 
-/// Between dashu's NTT threshold and NTT_MUL_WORDS, a longer operand more than this many times the shorter keeps
-/// dashu's route: its NTT cuts the longer operand into pieces and transforms the shorter once, where ours transforms
-/// the whole product (measured: ours 0.92 of dashu's time at 16:1, 1.07 at 32:1 and 1.17 at 65:1 with 4001 words).
+/// Between dashu's NTT threshold and NTT_MUL_WORDS, ours only while its padded transform (the power of two at or
+/// above la + lb - 1) has at most 2 NTT_LONG_RATIO times the shorter operand's words: dashu's NTT cuts the longer
+/// operand into pieces and transforms the shorter once, where ours transforms the whole product, and ours loses
+/// once its padding doubles past that.  On this band (4001 to 4095 words) that is la + lb - 1 <= 65536.  Measured,
+/// cold, in fresh processes: ours 0.68 to 0.93 of dashu's time up to 4001 x 61536 (also 4050 x 61487, 4095 x 61442),
+/// 1.29 to 1.40 times one word past each (the transform doubling to 131072 points).
 /// From NTT_MUL_WORDS on, every product is ours, as before.
 #[cfg_attr(not(target_pointer_width = "64"), allow(dead_code))]
 pub const NTT_LONG_RATIO: usize = 16;
@@ -279,8 +282,8 @@ pub const NTT_LONG_RATIO: usize = 16;
 /// Whether a product of `la` by `lb` 64-bit words (not a square: see [`ntt_route_sqr`]) is the 3-prime NTT's
 /// (64-bit targets), chosen from the two lengths alone:
 /// - never below NTT_MIN_WORDS on the shorter side, and always from NTT_MUL_WORDS;
-/// - above NTT_ALWAYS_WORDS (dashu's own NTT), the NTT unless the longer side is more than NTT_LONG_RATIO times the
-///   shorter;
+/// - above NTT_ALWAYS_WORDS (dashu's own NTT), the NTT while its padded transform is at most 2 NTT_LONG_RATIO times
+///   the shorter side;
 /// - from NTT_MIN_WORDS to NTT_ALWAYS_WORDS, by the two routes' cost models, with a margin.  dashu's route there is
 ///   Toom-3 on chunks of the shorter operand's length, about 10.2 lo^1.465 ns per chunk; the NTT's cost follows its
 ///   transform length n (the power of two at or above la + lb - 1), about 12.5 n log2 n ns.  The NTT is chosen only
@@ -299,7 +302,8 @@ pub fn ntt_route(la: usize, lb: usize) -> bool {
         return true;
     }
     if lo > NTT_ALWAYS_WORDS {
-        return hi / NTT_LONG_RATIO <= lo;
+        // (the padded transform: a power of two, so on this band at most 65536 points)
+        return (la + lb - 1).checked_next_power_of_two().is_some_and(|n| n <= 2 * NTT_LONG_RATIO * lo);
     }
     // (lo <= 4000 and hi < 2^58 on any real input: these are exact enough in f64, and the choice depends on
     // the lengths only)
