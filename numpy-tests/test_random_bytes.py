@@ -17,6 +17,38 @@ def show(make, after):
             print(repr(n), type(e).__name__)
 
 
+class Both:  # (NumPy reads the length through __int__, never __index__)
+    def __int__(self):
+        return 5
+
+    def __index__(self):
+        return 3
+
+
+class IndexOnly:
+    def __index__(self):
+        return 5
+
+
+class IntSub(int):
+    def __int__(self):
+        return 9
+
+
+class BadInt:
+    def __int__(self):
+        return "x"
+
+
+for make in (lambda: np.random.RandomState(0), lambda: np.random.default_rng(0)):
+    for n in (np.bool_(True), np.bool_(False), np.array(2.5), np.array(7), np.float32(3.9), Both(), IntSub(2), -2.5,
+              IndexOnly(), np.array([5]), 1j, BadInt(), float("nan"), float("inf")):
+        r = make()
+        try:
+            print(type(n).__name__, list(r.bytes(n)), r.random_sample() if hasattr(r, "random_sample") else r.random())
+        except (TypeError, ValueError, OverflowError) as e:
+            print(type(n).__name__, type(e).__name__, e)
+
 for seed in (0, 7, 2024):
     show(lambda: np.random.RandomState(seed), lambda r: r.randint(0, 2**32, 3).tolist())
     show(lambda: np.random.default_rng(seed), lambda r: r.integers(0, 2**32, 3).tolist())
