@@ -4,10 +4,11 @@ import { R } from "./compile";
 import { getattr } from "./runtime/object";
 
 /** An R program as the Python that runs it: lib/_rill's run(), whose result is the exit status.  (A JSON string is a
- * valid Python string literal.) */
-export function rillSource(src: string): string {
+ * valid Python string literal.)  shared: run in the session the prompt then goes on in (-i), so what the program
+ * defined is there, as R's console after `R -e` would have it. */
+export function rillSource(src: string, shared = false): string {
   // (its figures shown as the other modes' are: SVG files, --figures DIR's, src/cli.ts R.host.display)
-  return `import sys, _rill\n_rill.host_shows_figures()\nsys.exit(_rill.run(${JSON.stringify(src)}))\n`;
+  return `import sys, _rill\n_rill.host_shows_figures()\nsys.exit(_rill.run(${JSON.stringify(src)}${shared ? ", shared=True" : ""}))\n`;
 }
 
 /** The command line's prompt shows R's figures as its other modes' are (SVG files, src/cli.ts R.host.display), as a
@@ -18,7 +19,8 @@ export function rillShowsFigures(): void {
 }
 
 /** One input at the prompt (or a notebook cell) as the Python that runs it in the shared session: an error is reported
- * on stderr and the session goes on. */
+ * on stderr and the session goes on.  Run in the session's own host module (__sagebrush_host__), never in __main__:
+ * Python cells share that, and neither a variable _rill nor a rebound __import__ there may reach R's cells. */
 export function rillCellSource(src: string): string {
   return `import _rill\n_rill.run_cell(${JSON.stringify(src)})\n`;
 }

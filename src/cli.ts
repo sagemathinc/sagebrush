@@ -1191,7 +1191,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
   } else if (cmd !== null && sprig) {
     code = guarded(() => R.loader.exec(sprigSource(cmd!), main, "exec", "<string>", opts()));
   } else if (cmd !== null && isRill(null)) {
-    code = guarded(() => R.loader.exec(rillSource(cmd!), main, "exec", "<string>", opts()));
+    code = guarded(() => R.loader.exec(rillSource(cmd!, interactive), main, "exec", "<string>", opts()));
   } else if (cmd !== null && isMatlab(null)) {
     const py = matlabSource(cmd, "<string>");
     // (a syntax error, reported: exit status 1)
@@ -1210,7 +1210,7 @@ async function main(argv = process.argv.slice(2), preset?: LimitsText) {
     const src = readFileSync(file, "utf8");
     code = guarded(() => {
       main = mainModule(file!);
-      R.loader.exec(rillSource(src), main, "exec", file!, opts());
+      R.loader.exec(rillSource(src, interactive), main, "exec", file!, opts());
     });
   } else if (file !== null && file !== "-" && isMatlab(file)) {
     const py = matlabSource(readFileSync(file, "utf8"), file, true);

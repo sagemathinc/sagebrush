@@ -118,12 +118,18 @@ export function fromMyst(name, text, cellId) {
   closeMd(body.length);
   const tail = body.slice(sepFrom);
   const kernelspec = fm.data?.kernelspec ? plain(fm.data.kernelspec) : null;
-  const lang = `${kernelspec?.language ?? ""} ${kernelspec?.name ?? ""}`;
-  // (R by an exact signal only, as nbformat.js isRKernel: the language R or the kernel "ir" or "sagebrush-r", and not a
-  // Python language)
-  const kl = typeof kernelspec?.language === "string" ? kernelspec.language.trim().toLowerCase() : "";
-  const isR = !/^python\d*$/.test(kl) && (kl === "r" || kernelspec?.name === "ir" || kernelspec?.name === "sagebrush-r");
-  const mode = isR ? "r" : /sage/i.test(lang) ? "sage" : /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : "python";
+  // (as nbformat.js modeOf: an explicit language, the kernelspec's or language_info's (front matter keeps a notebook's
+  // metadata, Jupytext's too), wins over the kernel's name, which is read only without one: a "sagebrush-r" kernel whose
+  // language is Python is Python; between two, Magma, MATLAB, R and Sage win over Python, but R with Python is Python)
+  const langMode = (v) => {
+    const l = typeof v === "string" ? v.trim().toLowerCase() : "";
+    return /magma/.test(l) ? "magma" : /matlab|octave/.test(l) ? "matlab" : l === "r" ? "r" : /sage/.test(l) ? "sage" : /^python\d*$/.test(l) ? "python" : null;
+  };
+  const langs = [kernelspec?.language, fm.data?.language_info?.name].map(langMode);
+  const kn = typeof kernelspec?.name === "string" ? kernelspec.name : "";
+  const mode = langs.some((m) => m !== null)
+    ? ["magma", "matlab", "r", "sage"].find((m) => langs.includes(m) && !(m === "r" && langs.includes("python"))) ?? "python"
+    : /magma/i.test(kn) ? "magma" : /matlab|octave/i.test(kn) ? "matlab" : kn === "ir" || kn === "sagebrush-r" ? "r" : /sage/i.test(kn) ? "sage" : "python";
   // (its chapter number, from a name like "09-Improving_DL.md"; 0, a book's unnumbered intro, is none)
   const chapter = +(/^(\d{1,3})[-_ ]/.exec(name)?.[1] ?? 0);
   const metadata = {

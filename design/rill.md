@@ -715,7 +715,7 @@ These notes come from the projects' docs and published reports only (§2).
   - time from navigation to the first printed result, cold and warm, with the cache off;
   - the time to re-run after one input changes;
   - numerical agreement with the native oracle.
-  
+
   Sizes are reported twice: the full page, and Rill's own cost (the R chunk plus `lib/_rill`) on top of the shared Sagebrush runtime.
 
 ## 20. Overlap with what Sagebrush already does

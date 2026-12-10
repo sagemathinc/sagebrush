@@ -127,6 +127,11 @@ console.log(`${pass} passed`);
   assert.equal(modeOfKernel({ name: "ir", language: "python" }), "python", "a Python language wins over the name");
   assert.equal(modeOfKernel({ name: "my r", display_name: "R" }), "python", "a name with r in it isn't R");
   assert.equal(modeOfKernel({ name: "sagemath", language: "sage" }), "sage", "Sage stays Sage");
+  assert.equal(modeOfKernel({ name: "sagemath", language: "sage" }, { name: "python" }), "sage", "Sage's kernel, language_info python");
+  // (an explicit language wins over the kernel's name, #3862)
+  assert.equal(modeOfKernel({ name: "sagebrush-r", language: "python" }), "python", "a Python language over a name with sage in it");
+  assert.equal(modeOfKernel({ name: "r-matlab-bridge", language: "R" }), "r", "the language R over a name with matlab in it");
+  assert.equal(modeOfKernel({ name: "r-matlab-bridge" }, { name: "R" }), "r", "language_info's R over the name");
   // (and an R notebook is written with IRkernel's kernelspec, read back as R)
   const j = JSON.parse(toIpynb({ mode: "r", cells: [{ id: "a", code: "x <- 1L" }] }));
   assert.deepEqual([j.metadata.kernelspec.name, j.metadata.kernelspec.language, j.metadata.language_info.name], ["ir", "R", "R"]);

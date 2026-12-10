@@ -33,23 +33,32 @@ export function withCellIds(ref, cells) {
   return cells.map((c, i) => (keep[i] ? c : { ...c, id: cellIdFor(ref, i, seen) }));
 }
 
-/** Whether a notebook's metadata says R, by an exact signal only: the kernelspec's language or language_info's name R,
- * or the name of IRkernel's kernel ("ir") or of Sagebrush's own ("sagebrush-r", src/modes.ts); a language that is Python's says Python, whatever the kernel's name (a "python-r" kernel). */
-export function isRKernel(metadata) {
-  const k = metadata?.kernelspec ?? {};
-  const langs = [k.language, metadata?.language_info?.name].map((v) => (typeof v === "string" ? v.trim().toLowerCase() : ""));
-  if (langs.some((l) => /^python\d*$/.test(l))) return false;
-  return langs.includes("r") || k.name === "ir" || k.name === "sagebrush-r";
-}
+/** The mode one language name says (a kernelspec's language or language_info's name), or null for one Sagebrush doesn't
+ * run (a kernel's own language, Julia's, says nothing). R by its exact name only. */
+const languageMode = (v) => {
+  const l = typeof v === "string" ? v.trim().toLowerCase() : "";
+  return /magma/.test(l) ? "magma" : /matlab|octave/.test(l) ? "matlab" : l === "r" ? "r" : /sage/.test(l) ? "sage" : /^python\d*$/.test(l) ? "python" : null;
+};
 
-/** The mode a notebook's metadata says (its kernel). */
+/** The mode a notebook's metadata says (its kernel).  An explicit language (the kernelspec's, language_info's) wins over the
+ * kernel's name: a "sagebrush-r" kernel whose language is Python is Python, an "r-matlab-bridge" one whose language is R is R.
+ * Between two languages, Magma, MATLAB, R and Sage win over Python (Sage's kernel says language_info python), except that R
+ * with a Python language is Python.  Without one, the name: MATLAB's (the MathWorks kernel's, jupyter_matlab_kernel, and
+ * Octave's), Magma's, R's by an exact name only (IRkernel's "ir", Sagebrush's own "sagebrush-r", src/modes.ts), before Sage,
+ * whose test sagebrush-r would also pass. */
 export function modeOf(metadata) {
   const k = metadata?.kernelspec ?? {};
-  const lang = `${k.name ?? ""} ${k.language ?? ""} ${metadata?.language_info?.name ?? ""}`;
-  // (MATLAB: the MathWorks kernel's notebooks too, jupyter_matlab_kernel, and Octave's)
-  // (R: isRKernel, before Sage, whose test Sagebrush's own sagebrush-r would also pass)
-  return /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : isRKernel(metadata) ? "r" : /sage/i.test(lang) ? "sage" : "python";
+  const langs = [k.language, metadata?.language_info?.name].map(languageMode);
+  if (langs.some((m) => m !== null)) {
+    for (const m of ["magma", "matlab", "r", "sage"]) if (langs.includes(m) && !(m === "r" && langs.includes("python"))) return m;
+    return "python";
+  }
+  const name = typeof k.name === "string" ? k.name : "";
+  return /magma/i.test(name) ? "magma" : /matlab|octave/i.test(name) ? "matlab" : name === "ir" || name === "sagebrush-r" ? "r" : /sage/i.test(name) ? "sage" : "python";
 }
+
+/** Whether a notebook's metadata says R (modeOf). */
+export const isRKernel = (metadata) => modeOf(metadata) === "r";
 
 // nbformat 3's short output keys and the MIME types nbformat 4 names them by (nbformat's v4 convert.py, _mime_map)
 const V3_MIME = { text: "text/plain", html: "text/html", svg: "image/svg+xml", png: "image/png", jpeg: "image/jpeg", latex: "text/latex", json: "application/json", javascript: "application/javascript" };
