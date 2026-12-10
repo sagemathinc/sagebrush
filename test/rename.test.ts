@@ -539,6 +539,40 @@ test("B1303 re-land, Codex round 1: what renamed before #5449 renames again; the
   assert.equal(run(["x=1", "x=2\ndef f():\n    global x\u203fz, x\n    x=3\nf()", "print(x)"])?.c1, `x${P}2=2\ndef f():\n    global x\u203fz, x${P}2\n    x${P}2=3\nf()`);
 });
 
+test("#5497 review: a class's base is looked up as CPython does (decorators, enclosing namespaces, local classes) before a class body's read is renamed", () => {
+  const P = "\u02b9";
+  const run = (codes: string[], mode: "python" | "sage" = "python") => {
+    const cells = codes.map((code, i) => { let a; try { a = analyzeCell(code, "c" + i, { mode }); } catch { a = { defs: new Set<string>(), refs: new Set<string>(), injects: undefined as Set<string> | undefined }; } return { id: "c" + i, code, defines: a.defs.has("x"), soft: !!a.injects?.has("x"), reads: a.refs.has("x") }; });
+    const taken = new Set(codes.flatMap((c) => [...c.matchAll(/[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_\u02b9]*/gu)].map((m) => m[0])));
+    const m = renameRedefinitions(cells, "x", taken, mode, P);
+    return m === null ? null : Object.fromEntries(m);
+  };
+  const S = "class M(type):\n    __prepare__ = lambda *a: {'x': 9}\nclass Special(metaclass=M): pass\n";
+  // 1: a decorated base may be anything (here Special: CPython prints 9), directly or through a subclass: refused
+  const deco = S + "def decorate(cls): return Special\n@decorate\nclass B: pass\nclass D(B): pass";
+  assert.equal(run([deco, "x=1", "x=2", "class C(B): print(x)"]), null);
+  assert.equal(run([deco, "x=1", "x=2", "class C(D): print(x)"]), null);
+  // 2: a base read in a class body whose metaclass prepared it (CPython 9): refused
+  assert.equal(run([S + "class B: pass\nclass OuterMeta(type): __prepare__ = lambda *a: {'B': Special}", "x=1", "x=2", "class Outer(metaclass=OuterMeta):\n    class C(B): print(x)"]), null);
+  // (a class body's own plain class before it is that class; one after it may be the global one read before: refused)
+  assert.equal(run(["x=1", "x=2", "class Outer:\n    class B: pass\n    class C(B): print(x)"])?.c2, `class Outer:\n    class B: pass\n    class C(B): print(x${P}2)`);
+  assert.equal(run([S + "B = Special", "x=1", "x=2", "class Outer:\n    class C(B): print(x)\n    class B: pass"]), null);
+  // 3: a `%` line continuing an expression, or in a string, is Python, not a magic (CPython 2); a real magic still refuses
+  for (const other of ["y = (5\n     % 2)", 's = """\n%d\n"""']) assert.equal(run([other, "x=1", "x=2", "class C(object): print(x)"])?.c3, `class C(object): print(x${P}2)`, other);
+  assert.equal(run(["%matplotlib inline", "x=1", "x=2", "class C(object): print(x)"]), null);
+  // 4: a function's parameter is not the global builtin; 5: every builtin exception is made by `type` (CPython 2)
+  assert.equal(run(["def identity(object): return object", "x=1", "x=2", "class C(object): print(x)"])?.c3, `class C(object): print(x${P}2)`);
+  assert.equal(run(["x=1", "x=2", "class C(NameError): print(x)"])?.c2, `class C(NameError): print(x${P}2)`);
+  // 6: a plain class local to a function, or under a module-level if (CPython 2); a function's parameter base: refused
+  assert.equal(run(["x=1", "x=2", "def f():\n    class B: pass\n    class C(B): print(x)\nf()"])?.c2, `def f():\n    class B: pass\n    class C(B): print(x${P}2)\nf()`);
+  assert.equal(run(["x=1", "x=2", "if True:\n    class B: pass\nclass C(B): print(x)"])?.c2, `if True:\n    class B: pass\nclass C(B): print(x${P}2)`);
+  assert.equal(run([S, "x=1", "x=2", "def f(B):\n    class C(B): print(x)\nf(Special)"]), null);
+  // 7, 8 (Sage): the var() fallback sees the notebook's classes: another cell's plain class renames (2, x, x), a rebound
+  // builtin refuses (Sage prints 2, 9, x)
+  assert.deepEqual(run(["class B: pass", "x=1", "x=2", "print(x)", "var('x')\nclass C(B): print(x)", "print(x)"], "sage"), { c2: `x${P}2=2`, c3: `print(x${P}2)`, c4: `x${P}3 = SR.var("x")\nclass C(B): print(x${P}3)`, c5: `print(x${P}3)` });
+  assert.equal(run([S + "object = Special", "x=1", "x=2", "print(x)", "var('x')\nclass C(object): print(x)", "print(x)"], "sage"), null);
+});
+
 test("B1303 re-land with #5436: Sage boards through the scheduler (a soft var() cell before the second definition reads, one after it defines)", () => {
   const run = (cells: string[]) => {
     const doc = { format: "sagebrush-board", version: 1, title: "T", mode: "sage", nodes: cells.map((code, i) => ({ id: "c" + i, x: 0, y: i * 300, w: 300, text: "", code })) };

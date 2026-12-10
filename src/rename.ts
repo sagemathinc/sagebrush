@@ -99,40 +99,76 @@ function walrusBinds(n: any, name: string): "no" | "yes" | "maybe" {
 
 // Builtin classes whose metaclass is `type` (its `__prepare__` gives an empty namespace).
 const TYPE_BUILTINS = ["object", "int", "float", "complex", "str", "bytes", "bytearray", "list", "tuple", "dict", "set", "frozenset",
-  "BaseException", "Exception", "ArithmeticError", "AssertionError", "AttributeError", "IndexError", "KeyError", "LookupError",
-  "NotImplementedError", "OSError", "RuntimeError", "StopIteration", "TypeError", "ValueError", "ZeroDivisionError", "Warning", "UserWarning"];
+  "property", "classmethod", "staticmethod", "type", "BaseException", "BaseExceptionGroup", "Exception", "ExceptionGroup", "GeneratorExit",
+  "KeyboardInterrupt", "SystemExit", "ArithmeticError", "AssertionError", "AttributeError", "BlockingIOError", "BrokenPipeError",
+  "BufferError", "ChildProcessError", "ConnectionAbortedError", "ConnectionError", "ConnectionRefusedError", "ConnectionResetError",
+  "EOFError", "EnvironmentError", "FileExistsError", "FileNotFoundError", "FloatingPointError", "IOError", "ImportError",
+  "IndentationError", "IndexError", "InterruptedError", "IsADirectoryError", "KeyError", "LookupError", "MemoryError",
+  "ModuleNotFoundError", "NameError", "NotADirectoryError", "NotImplementedError", "OSError", "OverflowError", "PermissionError",
+  "ProcessLookupError", "PythonFinalizationError", "RecursionError", "ReferenceError", "RuntimeError", "StopAsyncIteration",
+  "StopIteration", "SyntaxError", "SystemError", "TabError", "TimeoutError", "TypeError", "UnboundLocalError", "UnicodeDecodeError",
+  "UnicodeEncodeError", "UnicodeError", "UnicodeTranslateError", "ValueError", "ZeroDivisionError", "Warning", "BytesWarning",
+  "DeprecationWarning", "EncodingWarning", "FutureWarning", "ImportWarning", "PendingDeprecationWarning", "ResourceWarning",
+  "RuntimeWarning", "SyntaxWarning", "UnicodeWarning", "UserWarning"];
 
-// The names that are surely classes made by `type` in the notebook whose module trees are given (null: one could not be
-// read, as a cell with a magic, which may bind anything): a builtin above that no cell binds, or a name every cell binds
-// only by top-level `class N(...)` statements without keywords whose bases are such names.  A class whose bases are all
-// these gets its namespace from `type.__prepare__`, which is empty; any other base may bring a metaclass, whose
-// `__prepare__` may hold a name the class body reads (#5497).
+// What a scope's own code binds (not the bodies of the functions, lambdas, classes and comprehensions in it; a
+// comprehension's `:=` binds here), each name to its bindings: a class statement's node, or "other" (an assignment, a
+// parameter, an import, a def, a `global` or `nonlocal` declaration, ...).
+function scopeBindings(body: any[], params: string[] = []): Map<string, any[]> {
+  const out = new Map<string, any[]>();
+  const add = (id: string, b: any) => out.set(id, [...(out.get(id) ?? []), b]);
+  for (const p of params) add(p, "other");
+  const scan = (n: any): void => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach(scan);
+    switch (n._type) {
+      case "Name": if (n.ctx?._type !== "Load") add(n.id, "other"); return;
+      case "alias": add((n.asname ?? n.name).split(".")[0], "other"); return;
+      case "Global": case "Nonlocal": for (const g of n.names) add(g, "other"); return;
+      case "FunctionDef": case "AsyncFunctionDef": add(n.name, "other"); scan([n.decorator_list, n.args?.defaults, n.args?.kw_defaults]); return;
+      case "ClassDef": add(n.name, n); scan([n.decorator_list, n.bases, n.keywords]); return;
+      case "Lambda": scan([n.args?.defaults, n.args?.kw_defaults]); return;
+      case "ListComp": case "SetComp": case "DictComp": case "GeneratorExp": for (const t of walrusTargets(n)) add(t, "other"); return;
+      case "ExceptHandler": case "MatchAs": case "MatchStar": if (n.name) add(n.name, "other"); break;
+      case "MatchMapping": if (n.rest) add(n.rest, "other"); break;
+    }
+    for (const k of Object.keys(n)) if (k !== "_type") scan(n[k]);
+  };
+  scan(body);
+  return out;
+}
+
+// Whether a class statement's bindings make a class by `type`: no decorators (which may return anything) and no
+// keywords, and bases that are (`plain`, a name evaluated where the class is).
+const plainClasses = (defs: any[], plain: (id: string) => boolean): boolean =>
+  defs.every((d: any) => d !== "other" && !d.decorator_list?.length && !d.keywords?.length && d.bases.every((b: any) => b._type === "Name" && plain(b.id)));
+
+// The global names that are surely classes made by `type` in the notebook whose module trees are given (null: one could
+// not be read, as a cell with a magic, which may bind anything): a builtin above that no cell binds, or a name every
+// cell binds only by module-level class statements without decorators or keywords whose bases are such names (a
+// function's `global` declaration of it is another binding).  A class whose bases are all these gets its namespace from
+// `type.__prepare__`, which is empty; any other base may bring a metaclass, whose `__prepare__` may hold a name the
+// class body reads (#5497).
 function typeClasses(trees: any[] | null): Set<string> {
   const out = new Set<string>();
   if (!trees) return out;
-  const other = new Set<string>(), classes = new Map<string, any[]>();
-  const scan = (n: any, top: boolean): void => {
+  const binds = new Map<string, any[]>();
+  const globals = (n: any): void => {
     if (!n || typeof n !== "object") return;
-    if (Array.isArray(n)) return n.forEach((x) => scan(x, top));
-    switch (n._type) {
-      case "Name": if (n.ctx?._type !== "Load") other.add(n.id); break;
-      case "arg": other.add(n.arg); break;
-      case "alias": other.add((n.asname ?? n.name).split(".")[0]); break;
-      case "FunctionDef": case "AsyncFunctionDef": other.add(n.name); break;
-      case "ClassDef": if (top) classes.set(n.name, [...(classes.get(n.name) ?? []), n]); else other.add(n.name); break;
-      case "ExceptHandler": case "MatchAs": case "MatchStar": if (n.name) other.add(n.name); break;
-      case "MatchMapping": if (n.rest) other.add(n.rest); break;
-    }
-    for (const k of Object.keys(n)) if (k !== "_type") scan(n[k], false);
+    if (Array.isArray(n)) return n.forEach(globals);
+    if (n._type === "Global") for (const g of n.names) binds.set(g, [...(binds.get(g) ?? []), "other"]);
+    for (const k of Object.keys(n)) if (k !== "_type") globals(n[k]);
   };
-  for (const t of trees) for (const st of t.body) scan(st, true);
-  for (const b of TYPE_BUILTINS) if (!other.has(b) && !classes.has(b)) out.add(b);
+  for (const t of trees) {
+    for (const [id, b] of scopeBindings(t.body)) binds.set(id, [...(binds.get(id) ?? []), ...b]);
+    globals(t.body);
+  }
+  for (const b of TYPE_BUILTINS) if (!binds.has(b)) out.add(b);
   // (to a fixed point: a cycle of classes is not one)
   for (let grew = true; grew; ) {
     grew = false;
-    for (const [c, defs] of classes) {
-      if (out.has(c) || other.has(c)) continue;
-      if (defs.every((d: any) => !d.keywords?.length && d.bases.every((b: any) => b._type === "Name" && out.has(b.id)))) { out.add(c); grew = true; }
+    for (const [id, defs] of binds) {
+      if (!out.has(id) && plainClasses(defs, (b) => out.has(b))) { out.add(id); grew = true; }
     }
   }
   return out;
@@ -173,6 +209,40 @@ function occurrences(tree: any, name: string, lines: string[], types: Set<string
     return bound;
   };
   const params = (args: any): string[] => args ? [...args.posonlyargs, ...args.args, ...args.kwonlyargs, args.vararg, args.kwarg].filter(Boolean).map((a: any) => a.arg) : [];
+  // Whether name `id`, read where `at` (a class statement's ancestors) is, is surely a class made by `type`: looked up
+  // as CPython does, in the innermost scope's own bindings (a class body's: its namespace, which a metaclass may have
+  // prepared, then the scopes around it, but no other class's), the enclosing functions', then the module's (`types`),
+  // #5497 review 2, 4, 6.  (A class body binding it anywhere: that class statement, and what it reads before it, may
+  // be either.)
+  const plainAt = (id: string, at: [any, string][], seen: Set<any>, here?: any): boolean => {
+    let innermost = true;
+    for (let j = at.length - 1; j >= 0; j--) {
+      const [s, k] = at[j];
+      if (k !== "body" || !BINDING_TYPES.has(s._type)) continue;
+      const scope = at.slice(0, j + 1);
+      if (s._type === "ClassDef") {
+        if (!innermost) continue;
+        innermost = false;
+        const b = scopeBindings(s.body).get(id);
+        if (b && !plainBound(b, scope, seen)) return false;
+        if (!typeNamespace(s, at.slice(0, j), seen)) return false;
+        // (bound only by class statements of the body before the one read here: that binding; else maybe the outer one)
+        const stmt = s.body.indexOf(j + 1 < at.length ? at[j + 1][0] : here);
+        if (b && stmt >= 0 && b.every((d) => s.body.indexOf(d) >= 0 && s.body.indexOf(d) < stmt)) return true;
+        continue;
+      }
+      innermost = false;
+      const b = scopeBindings(s.body, params(s.args)).get(id);
+      if (b) return plainBound(b, scope, seen);
+    }
+    return types.has(id);
+  };
+  const plainBound = (defs: any[], scope: [any, string][], seen: Set<any>): boolean =>
+    plainClasses(defs, () => true) && defs.every((d) => !seen.has(d) && d.bases.every((b: any) => plainAt(b.id, scope, new Set([...seen, d]), d)));
+  // whether class statement `c` (with its ancestors `at`) gets its namespace from `type.__prepare__`: no keywords, and
+  // bases surely made by `type` (else a metaclass, its own or a base's, may prepare one holding any name, #5497)
+  const typeNamespace = (c: any, at: [any, string][], seen: Set<any> = new Set()): boolean =>
+    !c.keywords?.length && c.bases.every((b: any) => b._type === "Name" && plainAt(b.id, at, seen, c));
   // the position of a def's or class's name: after "def " / "class " on its line
   const defName = (n: any): [number, number] | null => {
     const text = lines[n.lineno - 1] ?? "";
@@ -384,7 +454,7 @@ function occurrences(tree: any, name: string, lines: string[], types: Set<string
     // read the class body itself evaluates (its statements, the defaults, decorators and bases of what it defines; not
     // the bodies of its functions, classes and comprehensions) that is renamed cannot be, B1303-4, Codex round 1 item 6)
     // (so may a class with a base not surely made by `type`: it inherits the base's metaclass, #5497)
-    if (n.keywords?.length || !n.bases.every((b: any) => b._type === "Name" && types.has(b.id))) {
+    if (!typeNamespace(n, path)) {
       for (const o of out.slice(before)) {
         if (o.store || o.global) continue;
         const inner = o.path.slice(path.length + 1).some(([q, k]) => ((q._type === "FunctionDef" || q._type === "AsyncFunctionDef" || q._type === "Lambda" || q._type === "ClassDef") && k === "body") || k === "elt" || k === "generators");
@@ -1572,7 +1642,7 @@ export function renameRedefinitions(
       // cell is mapped back through the preparser by the original name)
       let code = renameInCell(c.code, name, to, { mode, from: "definition", types, ...(current === name ? {} : { before: current }) });
       if (code === null) return null;
-      if (code === c.code && mode === "sage") code = renameVar(c.code, name, to, current);
+      if (code === c.code && mode === "sage") code = renameVar(c.code, name, to, current, types);
       if (code === null || code === c.code) return null;
       // (Sage: var('x') also sets the global x, the first definition's: SR.var does not. Only a call that is the whole
       // value of a top-level assignment (`xʹ2 = var('x')`), or a whole top-level statement (given its targets), is the
@@ -1595,15 +1665,17 @@ export function renameRedefinitions(
 }
 
 // The module trees of a notebook's Python or Sage cells (a syntax error runs nothing: none), or null if a cell has a magic
-// or a shell line, which may bind anything.
+// or a shell line (or is a cell magic's), which may bind anything.
 function notebookTrees(codes: string[], mode: Mode): any[] | null {
   const trees: any[] = [];
+  const tree = (code: string): any => { try { return parse(mode === "sage" ? preparse(code) : code, "exec"); } catch { return null; } };
   for (const code of codes) {
+    // (a `%` line continuing an expression or in a string is Python's, not a magic: only a cell Python cannot read as
+    // written but can with its magics masked has them, #5497 review 3)
+    const t = tree(code);
+    if (t) { trees.push(t); continue; }
     const masked = maskMagics(code, null);
-    if (masked !== code) return null;
-    try {
-      trees.push(parse(mode === "sage" ? preparse(code) : code, "exec"));
-    } catch {}
+    if (masked === null || (masked !== code && tree(masked))) return null;
   }
   return trees;
 }
@@ -1611,19 +1683,19 @@ function notebookTrees(codes: string[], mode: Mode): any[] | null {
 // A Sage cell defining the name only by `var('x')` on a line of its own:
 // `xʹ2 = SR.var('x')` (which binds it without setting the global x); its
 // earlier reads, of the previous name, renamed.  Null if it is not that simple.
-function renameVar(source: string, name: string, to: string, before: string): string | null {
+function renameVar(source: string, name: string, to: string, before: string, types?: Set<string>): string | null {
   const lines = source.split("\n");
   const re = new RegExp(`^(\\s*)var\\(\\s*(['"])${name}\\2\\s*\\)\\s*$`);
   const i = lines.findIndex((l) => re.test(l));
   if (i < 0 || /^\s/.test(lines[i])) return null;
   let head = lines.slice(0, i).join("\n"), tail = lines.slice(i + 1).join("\n");
   if (before !== name && head) {
-    const h = renameInCell(head, name, before, { mode: "sage" });
+    const h = renameInCell(head, name, before, { mode: "sage", types });
     if (h === null) return null;
     head = h;
   }
   if (tail) {
-    const t = renameInCell(tail, name, to, { mode: "sage" });
+    const t = renameInCell(tail, name, to, { mode: "sage", types });
     if (t === null) return null;
     tail = t;
   }
