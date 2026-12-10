@@ -5,7 +5,8 @@
 //   2. __ and ___ are the 2nd and 3rd nearest cells above that showed a value; a cell showing none is skipped;
 //   3. the value is the cell above's, not the last one run: a cell below that runs first doesn't change it.
 //   4. a cell that stops or starts showing a value moves ___ for a reader below it that it doesn't supply: it reruns.
-//   5. a cell held by a cycle error shows no value any more: a reader's _ is the nearest valid one's (#5600).
+//   5. a cell held by a cycle error shows no value any more: a reader's _ is the nearest valid one's (#5600), and
+//      still after the cycle is gone, until that cell runs again.
 // Serve web/dist first:
 //   bun web/build.ts && bash web/run-tests.sh reactive-outputs
 import { spawn } from "node:child_process";
@@ -125,6 +126,15 @@ try {
   await settled();
   await until(`sagebrush.notebook.cells()[${c + 3}].out.textContent.trim() === '7'`, 15000).catch(() => {});
   ok((await out(c + 3)) === "7", `a cycle holds the cell that showed 5: the reader's _ is the 7 above it (${await out(c + 3)})`);
+  // (Codex round 1 on #8722: that cell run by hand only, the cycle gone with `b5 = 9`: it waits, stale, and the reader
+  // run again still has the 7; once it runs, it shows 9, the reader's _)
+  await ev(`sagebrush.notebook.setManual(sagebrush.notebook.cells()[${c + 1}], true); true`);
+  await typeAndRun(c + 2, "b5 = 9");
+  await typeAndRun(c + 3, "print(repr(_))");
+  ok((await out(c + 3)) === "7", `the cycle gone, the manual cell not run again: the reader's _ is still the 7 (${await out(c + 3)})`);
+  await typeAndRun(c + 1, "a5 = b5\na5");
+  await until(`sagebrush.notebook.cells()[${c + 3}].out.textContent.trim() === '9'`, 15000).catch(() => {});
+  ok((await out(c + 3)) === "9", `once it runs, it shows 9: the reader's _ (${await out(c + 3)})`);
 } catch (e) {
   ok(false, "threw: " + (e?.stack ?? e));
 } finally {

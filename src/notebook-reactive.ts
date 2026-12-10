@@ -270,6 +270,12 @@ export class Reactive {
   files = new Map<string, { reads: string[]; writes: string[] }>();
   /** the cells that showed a value in their last run (the output names' edges) */
   shown = new Set<string>();
+  // the cells the scheduler stopped counting as showing a value without their running (an error held them, or they
+  // were deleted): the interpreter may still hold what they last showed, so they are no reader's `above` until they
+  // run again (outputsAbove, #5600)
+  private outputGone = new Set<string>();
+  // the cells a wave being sent runs (each reader's `above` is made before any of them runs)
+  private waveRuns = new Set<string>();
   /** ms of automatic runs allowed after an action; Infinity = autorun, 0 = lazy */
   budget = 10000;
   /** cells run because a widget moved, and what depends on them: their
@@ -315,13 +321,15 @@ export class Reactive {
 
   /**
    * A reader's `above` for the interpreter's output names: the cells above it (`ids`, page order; the host's cells by
-   * default), nearest first, less those an error holds.  The interpreter binds `_`, `__`, `___` to the values the
-   * nearest of these showed in their last run; a cell held by an error doesn't run, so the value it showed before
-   * would outlive it there while the graph (setShown) has it showing none (#5600).
+   * default), nearest first, less those an error holds or held since they last ran.  The interpreter binds `_`,
+   * `__`, `___` to the values the nearest of these showed in their last run; a cell held by an error doesn't run, so
+   * the value it showed before would outlive it there, even once the error is gone and while the cell waits (stale,
+   * or run by hand only), while the graph (setShown) has it showing none (#5600).  A cell the wave being sent runs
+   * stays: it runs before the reader, and what it shows then is its own.
    */
   outputsAbove(id: string, ids: string[] = this.host.cells().map((c) => c.id)): string[] {
     const at = ids.indexOf(id);
-    return at < 0 ? [] : ids.slice(0, at).reverse().filter((c) => !this.errors.has(c));
+    return at < 0 ? [] : ids.slice(0, at).reverse().filter((c) => !this.errors.has(c) && (!this.outputGone.has(c) || this.waveRuns.has(c)));
   }
 
   /**
@@ -799,6 +807,7 @@ export class Reactive {
       this.outcome.delete(id);
       this.files.delete(id);
       this.shown.delete(id);
+      this.outputGone.add(id);
     }
     this.graph.setShown(this.shown);
     for (const id of ids) if (!this.registered.has(id)) changed.add(id);
@@ -834,6 +843,7 @@ export class Reactive {
       this.stale.delete(id);
       // (nor does it show a value: `_` below it comes from the cells that do, and its readers move: movedReaders)
       this.shown.delete(id);
+      this.outputGone.add(id);
       this.host.status(id, { state: "error", errors: errors.get(id)!, ...(submitted.has(id) ? { submitted: true } : {}) });
     }
     this.graph.setShown(this.shown);
@@ -1141,7 +1151,12 @@ export class Reactive {
       certain.add(k);
     }
     // (an unlimited budget is null: the wave goes as JSON)
-    return this.host.executeWave!({ entries, policy: { budget: Number.isFinite(budget) ? budget : null, all }, forget });
+    this.waveRuns = new Set(entries.filter((e) => e.run).map((e) => e.cell));
+    try {
+      return await this.host.executeWave!({ entries, policy: { budget: Number.isFinite(budget) ? budget : null, all }, forget });
+    } finally {
+      this.waveRuns = new Set();
+    }
   }
 
   // A wave's decisions and results, applied as the loop in execute applies its own, entry by entry; then, as there,
@@ -1291,6 +1306,7 @@ export class Reactive {
     const now = r.shown ?? (r.ok && !r.stopped);
     this.actionRan.add(id);
     this.graph.markRan(id);
+    this.outputGone.delete(id);
     if (now === this.shown.has(id)) return;
     const before = this.graph.outputProviders();
     if (now) this.shown.add(id);
