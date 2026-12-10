@@ -104,3 +104,30 @@ test("--jupyter-kernel with an addon: native, and native again in a new process 
     await k.stop();
   }
 });
+
+// A SIGINT to the kernel's process group (a terminal's Ctrl-C, a client's interrupt_mode "signal") reaches the session
+// host as well as the kernel: the kernel takes it (the running cell interrupted), the host lives on, the state kept.
+test("--jupyter-kernel with an addon: a SIGINT to its process group interrupts the cell and keeps the session, running or idle", { skip: NATIVE, timeout: 300_000 }, async () => {
+  const k = await startKernel([], {}, undefined, { detached: true });
+  const within = (p: Promise<any>, ms: number) => Promise.race([p, new Promise<any>((r) => setTimeout(() => r({ status: `no reply within ${ms} ms` }), ms))]);
+  try {
+    assert.equal((await k.exec("retained = 41")).status, "ok", k.out.stderr);
+    const sleeping = k.exec("import time\ntime.sleep(30)");
+    await new Promise((r) => setTimeout(r, 1000));
+    const t = Date.now();
+    process.kill(-k.pid, "SIGINT");
+    const r = await within(sleeping, 10_000);
+    assert.equal(r.ename, "KeyboardInterrupt", JSON.stringify(r));
+    assert.ok(Date.now() - t < 1500, "interrupted, not ended and restarted");
+    const after = (code: string) => within(k.outputs(code, 10_000), 10_000);
+    const text = (msgs: any) => (Array.isArray(msgs) ? msgs.filter((m: any) => m.msg_type === "stream").map((m: any) => m.content.text).join("").trim() : JSON.stringify(msgs));
+    assert.equal(text(await after("print(retained + 1)")), "42", k.out.stderr);
+    // (idle)
+    process.kill(-k.pid, "SIGINT");
+    await new Promise((r) => setTimeout(r, 500));
+    assert.equal(text(await after("print(retained + 1)")), "42", k.out.stderr);
+  } finally {
+    k.close();
+    await k.stop();
+  }
+});

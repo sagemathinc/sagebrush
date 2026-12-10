@@ -200,6 +200,10 @@ export function sessionHost(dir: string): void {
     else h.post(m);
   });
   process.on("disconnect", () => process.exit(0));
+  // (a SIGINT is its parent's to take (a terminal's Ctrl-C, or a Jupyter client's interrupt_mode "signal", sent to the
+  //  process group): the parent relays an interrupt as {$interrupt}, or ends this host; the host never dies of one,
+  //  which would lose the session's state)
+  process.on("SIGINT", () => {});
 }
 
 /** Whether this process's sessions run on the native engine, and so each in a process of its own: an addon given and

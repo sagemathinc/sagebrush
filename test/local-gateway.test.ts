@@ -1722,6 +1722,26 @@ test("native sessions: a process port relays a Stop to its Worker (the run ends 
     if (!exited) h.terminate();
   }
 });
+// A SIGINT to the process group (a terminal's Ctrl-C, a Jupyter client's interrupt_mode "signal") reaches the session
+// host too: it is the parent's to take (relayed as {$interrupt}), and the host, with its session's state, lives on.
+test("native sessions: a process port's host outlives a SIGINT, its session's state kept", { timeout: 120_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lk-sigint-"));
+  let child: any = null;
+  const msgs: any[] = [];
+  let ended: string | null = null;
+  const h = processPort(dir, CLI_ENTRY, (c) => { child = c; }).start((m) => msgs.push(m), (why) => { ended = why; });
+  try {
+    h.post({ init: { limits: null } });
+    h.post({ id: 1, code: "retained = 41\n" });
+    await until(() => msgs.some((m) => m.id === 1 && m.done), "the first run's end", 60_000);
+    child.kill("SIGINT");
+    await new Promise((r) => setTimeout(r, 300));
+    h.post({ id: 2, code: "print(retained + 1)\n" });
+    await until(() => ended !== null || msgs.some((m) => m.id === 2 && m.done), "the second run's end", 30_000);
+    assert.equal(ended, null, "the host did not end");
+    assert.equal(msgs.filter((m) => m.id === 2 && m.stream === "stdout").map((m) => m.text).join("").trim(), "42");
+  } finally { h.terminate(); }
+});
 test("native sessions on the real port: after the fallback and after a restart the new Worker is native again, each in a new process", { skip: !process.env.SAGEBRUSH_ADDON || !process.env.SAGEBRUSH_ADDON_SHA256, timeout: 300_000 }, async () => {
   const clk = clock();
   const seen = { workers: [] as any[], msgs: [] as any[][], exits: [] as number[], onMsg: null as null | ((m: any, k: number) => void) };
