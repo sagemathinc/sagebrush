@@ -41,7 +41,7 @@ _T_F_DISTRIBUTIONS = {"dt", "pt", "qt", "df", "pf", "qf"}
 # (array() and matrix() force data first, then their other formals in order, whatever order the call names them:
 # x <- 1; array(dim = {x <- 2; 2}, data = x) is 1 1)
 FORMAL_ORDER = {"outer", "%o%", "array", "matrix"} | _T_F_DISTRIBUTIONS
-EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require"} | _T_F_DISTRIBUTIONS
+EMPTY_ARGS = {"[", "outer", "%o%", "list", "library", "require", "format"} | _T_F_DISTRIBUTIONS
 # builtins (closures in R) whose `...` R forces only when the body passes them on: they reach the builtin
 # unevaluated, as LazyArg, and it evaluates each when R would (outer(1, 1, "nosuch", bad = unknownExtra) is the
 # lookup's error)
@@ -1463,6 +1463,10 @@ def _argument_order(name, sig, plan, count):
         if name in FORMAL_ORDER:
             fs = sig.formals
             order.sort(key=lambda j: fs.index(plan[j]))
+        if name == "format":
+            # (format is a generic: R 4.5.3 forces x to dispatch, and the method its other arguments, format.AsIs
+            # never its width for a character vector: format(I("a"), width = stop("w")) is "a"; strings.format_)
+            order = [j for j in order if plan[j] == "x"]
         if name == "cut" and "breaks" not in plan:
             # (R 4.5.3's cut.default forces only x before its missing breaks is an error:
             # cut(1:3, labels = print("L")) prints nothing)

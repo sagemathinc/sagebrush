@@ -19,7 +19,7 @@ import math
 import re
 
 from . import fmt, mem
-from .eval import NotSupported, RError
+from .eval import LazyArg, NotSupported, RError, force_arg
 from .values import MISSING, NULL, RVector, cplx_na, has_class
 
 # the bytes reserved for each character of a string built here, as for the names c() builds (base.py): a string's
@@ -867,10 +867,17 @@ _FORMAT_CALL = []
 
 
 def format_(sess, call, args):
+    # (only x arrives forced: eval._argument_order; the method forces the rest)
     x = _arg(args, "x")
+    cls = x.attrs.get("class") if isinstance(x, RVector) and x.attrs else None
+    if cls is not None and cls.data[:1] == ["AsIs"] and not has_class(x, "Date") and not has_class(x, "difftime"):
+        args = _format_asis(sess, call, args, x)
+        if not isinstance(args, list):
+            return args
+    else:
+        args = [(name, force_arg(sess, v)) for name, v in args if not _empty(v)]
     if has_class(x, "Date"):
-        cls = list(x.attrs["class"].data)
-        if "AsIs" in cls and cls.index("AsIs") < cls.index("Date"):
+        if "AsIs" in cls.data and list(cls.data).index("AsIs") < list(cls.data).index("Date"):
             # (R 4.5.3 dispatches I(d) to format.AsIs, which formats each element with toString:
             # format(I(as.Date(0:1)), format = "%Y") is "1970-01-01" "1970-01-02")
             raise NotSupported("format() of an AsIs value")
@@ -895,6 +902,65 @@ def format_(sess, call, args):
         if e.call is where:
             e.frames = frames
         raise
+
+
+def _empty(v):
+    """An empty argument (format(x, width = )): missing, so its default."""
+    return v is MISSING or isinstance(v, LazyArg) and v.expr is MISSING
+
+
+def _format_asis(sess, call, args, x):
+    """format.AsIs(x, width = 12, ...), as R 4.5.3 behaves (black-box runs): a character vector or a value with dim
+    is format.default(x, ...), width unused and never forced (format(I(c("a", "long")), width = 6) is "a   " "long");
+    anything else is each element's toString(width =), right-justified to a common width, without attributes
+    (format(I(c(1.5, 10))) is "1.5" " 10"; format(I(c(1, 20.5)), width = 3) is "     1" "20....").  Returns the
+    arguments format.default gets, or the result."""
+    from .args import match
+    from .factors import is_factor
+    from .values import Lang, chr_, sym
+    if len(call.args) != len(args):
+        raise NotSupported("format() of an AsIs value")
+    ix = next(j for j, (name, _) in enumerate(args) if name == "x")
+    rest = [(call.args[j][0], args[j][1]) for j in range(len(args)) if j != ix]
+    # (the method's own matching: width exactly, else by a unique partial name, else the first unnamed argument;
+    # the others are its `...`: format(I(c("a", "long")), width = 6, wid = 8) passes wid = 8 on)
+    at = [j for j, (tag, _) in enumerate(rest) if tag == "width"]
+    if not at:
+        at = [j for j, (tag, _) in enumerate(rest) if tag and "width".startswith(tag)]
+        if len(at) > 1:
+            raise RError('formal argument "width" matched by multiple actual arguments', call)
+    if not at:
+        at = [j for j, (tag, _) in enumerate(rest) if not tag][:1]
+    width = rest.pop(at[0])[1] if at else MISSING
+    if x.type == "character" or "dim" in x.attrs:
+        actual = Lang(call.fn, [(None, sym("x"))] + [(tag, v.expr if isinstance(v, LazyArg) else v) for tag, v in rest])
+        plan = match(actual, sess.formals["format"], "format")
+        return [("x", x)] + [(plan[j + 1] if plan[j + 1] is not None else tag, force_arg(sess, v))
+                             for j, (tag, v) in enumerate(rest) if not _empty(v)]
+    width = RVector("double", [12.0]) if _empty(width) else force_arg(sess, width)
+    if width is NULL:
+        width = 0
+    elif isinstance(width, RVector) and width.type in ("integer", "double") and len(width.data) == 1 \
+            and width.data[0] is not None and width.data[0] == width.data[0] and width.data[0] >= 0:
+        width = width.data[0]
+    else:
+        raise NotSupported("format() of an AsIs value with this width")
+    if is_factor(x):
+        labels = x.attrs["levels"].data
+        strings = [None if k is None else labels[k - 1] for k in x.data]
+    elif x.type in ("logical", "integer", "double", "complex") and set(x.attrs["class"].data) == {"AsIs"}:
+        from .base import coerce
+        strings = coerce(RVector(x.type, x.data), "character")
+    else:
+        raise NotSupported("format() of an AsIs value")
+    out = []
+    for s in strings:
+        s = "NA" if s is None else s
+        if width and len(s) > width:
+            s = s[:int(max(6, width)) - 4] + "...."
+        out.append(s)
+    n = max((len(s) for s in out), default=0)
+    return chr_([s.rjust(n) for s in out])
 
 
 def _format(sess, call, args):
