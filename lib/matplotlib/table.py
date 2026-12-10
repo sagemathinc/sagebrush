@@ -238,7 +238,7 @@ class Table:
                 raise ValueError("Unrecognized location %r. Valid locations are\n\t%s" % (loc, "\n\t".join(self.codes)))
             loc = self.codes[loc]
         self._axes, self._loc, self._bbox = ax, loc, bbox
-        self.figure = None if ax is None else ax.figure  # (the Axes' figure, as matplotlib's Table.__init__ sets)
+        self._parent_figure = None if ax is None else ax.figure  # (the Axes' figure, as matplotlib's Table.__init__)
         self._cells, self._edges, self._autoColumns, self._autoFontsize = {}, None, [], True
         self._label, self._visible = "", True
         self.set(**kwargs)
@@ -263,14 +263,14 @@ class Table:
     @axes.setter
     def axes(self, ax):
         # (another Axes refused, as matplotlib's Artist.axes; the same one or None allowed)
-        if ax is not None and self._axes is not None and ax is not self._axes:
+        # (compared with !=, as matplotlib's: a distinct Axes equal to this one is accepted)
+        if ax is not None and self._axes is not None and ax != self._axes:
             raise ValueError("Can not reset the Axes. You are probably trying to reuse an artist in more than one "
                              "Axes which is not supported")
         self._axes = ax
 
-    def get_figure(self, root=False):
-        """The Figure the table is on (no subfigures in Sagebrush: root= the same)."""
-        return self.figure
+    # (the figure as a patch's: refused once on another figure, not deletable)
+    get_figure, set_figure, figure = Patch.get_figure, Patch.set_figure, Patch.figure
 
     @property
     def edges(self):
@@ -290,7 +290,8 @@ class Table:
                     else "{}.{}".format(tp.__module__, tp.__qualname__))
             raise TypeError("'cell' must be an instance of matplotlib.table.Cell, not a %s" % name)
         row, col = position
-        cell.figure = self.figure  # (the table's figure, as matplotlib's; the cell's axes stays None)
+        # (the table's figure, as matplotlib's: a cell on another figure refused, nothing changed; its axes stays None)
+        cell.set_figure(self.get_figure())
         self._cells[row, col] = cell
 
     def __getitem__(self, position):

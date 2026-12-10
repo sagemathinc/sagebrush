@@ -79,7 +79,9 @@ class Patch:
         self._alpha, self._lw, self._label = alpha, linewidth if linewidth is not None else lw, label
         self._face_default = "#1f77b4"  # (matplotlib's patch.facecolor, C0; add_patch's own)
         self.axes = None
-        self.figure = None  # (the Figure once added to an Axes or a table; None standalone, as matplotlib's)
+        # (the Figure once added to an Axes or a table; None standalone, as matplotlib's; kept privately, so a
+        # subclass's own figure property doesn't stop the patch being made)
+        self._parent_figure = None
 
     def __repr__(self):
         # (matplotlib's: str() is the readable form, repr() the object's)
@@ -103,7 +105,24 @@ class Patch:
 
     def get_figure(self, root=False):
         """The Figure the patch is on (no subfigures in Sagebrush: root= the same), None if none yet."""
-        return self.figure
+        return self._parent_figure
+
+    def set_figure(self, fig):
+        """Put the patch on fig: refused once it is on another (or fig is None), as matplotlib's."""
+        if self._parent_figure is fig:
+            return
+        if self._parent_figure is not None:
+            raise RuntimeError("Can not put single artist in more than one figure")
+        self._parent_figure = fig
+
+    @property
+    def figure(self):
+        """The Figure the patch is on, None if none yet (set as set_figure sets it; not deletable)."""
+        return self._parent_figure
+
+    @figure.setter
+    def figure(self, fig):
+        self.set_figure(fig)
 
     def set_label(self, s):
         self._label = s

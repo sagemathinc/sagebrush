@@ -310,3 +310,54 @@ ax.add_patch(r); a = ax.arrow(0, 0, 1, 1); print(r.get_figure() is fig, r.figure
     "None None None None",
     "True True True", ""].join("\n"));
 });
+
+test("figure ownership as Matplotlib's: refused on a second figure, read-only subclasses, cleared, not deletable (#4394)", () => {
+  const out = py(pre + `
+from matplotlib.table import Table, Cell
+from matplotlib.patches import Rectangle
+class R(Rectangle):
+    @property
+    def figure(self): return 'ro'
+class T(Table):
+    @property
+    def figure(self): return 'ro'
+fig, ax = plt.subplots()
+r = R((0, 0), 1, 1); print(r.figure, r.get_figure(), ax.add_patch(r) is r, r.get_figure() is fig, r.figure)
+t = T(ax); print(t.figure, t.get_figure() is fig)
+f1, a1 = plt.subplots(); f2, a2 = plt.subplots()
+t = Table(a1); t.axes = None; print(tr(lambda: a2.add_table(t)), len(a2.tables), t.get_figure() is f1, t.axes)
+a = a1.table(cellText=[['x']]); b = a2.table(cellText=[['y']]); c = a[0, 0]
+def f(): b[7, 7] = c
+print(tr(f), c.get_figure() is f1, (7, 7) in b.get_celld())
+p = Rectangle((0, 0), 1, 1); a1.add_patch(p); print(tr(lambda: a2.add_patch(p)), len(a2.patches), p.get_figure() is f1, p.axes is a1)
+print(tr(lambda: a2.add_patch(c)), len(a2.patches), c.get_figure() is f1)
+fig, ax = plt.subplots(); t = ax.table(cellText=[['x']]); p = ax.add_patch(Rectangle((0, 0), 1, 1))
+ax.clear(); print(t.axes, t.get_figure(), p.axes, p.get_figure(), t[0, 0].get_figure() is fig, t.figure, p.figure)
+print(ax.add_table(t) is t, t.axes is ax, t.get_figure() is fig)
+fig, ax = plt.subplots(); t = ax.table(cellText=[['x']]); p = ax.add_patch(Rectangle((0, 0), 1, 1))
+fig.clear(); print(t.axes, t.get_figure(), p.axes, p.get_figure(), t[0, 0].get_figure() is fig)
+fig, ax = plt.subplots(); f2, _ = plt.subplots(); t = ax.table(cellText=[['x']]); p = ax.add_patch(Rectangle((0, 0), 1, 1))
+for o in (p, t):
+    print(tr(lambda: setattr(o, 'figure', None)), tr(lambda: setattr(o, 'figure', f2)), tr(lambda: setattr(o, 'figure', fig)), tr(lambda: delattr(o, 'figure')), o.get_figure() is fig)
+q = Rectangle((0, 0), 1, 1); q.figure = fig; print(q.get_figure() is fig, tr(lambda: q.set_figure(None)))
+class EA(type(ax)):
+    def __eq__(self, o): return isinstance(o, EA)
+    __hash__ = object.__hash__
+e1, e2 = EA(fig, [.1, .1, .3, .3]), EA(fig, [.5, .5, .3, .3])
+t = Table(e1); print(tr(lambda: setattr(t, 'axes', e2)), t.axes is e2, tr(lambda: setattr(t, 'axes', ax)), t.axes is e2)
+`);
+  assert.equal(out, [
+    "ro None True True ro",
+    "ro True",
+    "RuntimeError: Can not put single artist in more than one figure 0 True None",
+    "RuntimeError: Can not put single artist in more than one figure True False",
+    "RuntimeError: Can not put single artist in more than one figure 0 True True",
+    "RuntimeError: Can not put single artist in more than one figure 0 True",
+    "None None None None True None None",
+    "True True True",
+    "None None None None True",
+    "RuntimeError: Can not put single artist in more than one figure RuntimeError: Can not put single artist in more than one figure None AttributeError: property 'figure' of 'Rectangle' object has no deleter True",
+    "RuntimeError: Can not put single artist in more than one figure RuntimeError: Can not put single artist in more than one figure None AttributeError: property 'figure' of 'Table' object has no deleter True",
+    "True RuntimeError: Can not put single artist in more than one figure",
+    "None True ValueError: Can not reset the Axes. You are probably trying to reuse an artist in more than one Axes which is not supported True", ""].join("\n"));
+});
