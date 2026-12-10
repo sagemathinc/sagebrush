@@ -14,6 +14,12 @@ _LISTED_BUILTINS = frozenset(n + r for n in (
 
 
 class Colormap:
+    # (the colors below the range, above it and for NaN: None the table's first and last entries, as matplotlib's
+    # default; set by set_under, set_over and set_bad)
+    _rgba_under = None
+    _rgba_over = None
+    _rgba_bad = (0.0, 0.0, 0.0, 0.0)
+
     def __init__(self, name="custom", N=256):
         self.name, self.N = name, N
         if type(self) is Colormap and isinstance(name, str):
@@ -37,15 +43,52 @@ class Colormap:
         if tab is None:
             tab = self._table()
         if tab is not None:
-            return _lookup(tab, x, alpha, bytes, self._empty_under())
+            return _lookup(tab, x, alpha, bytes, self._empty_under(), self._rgba_under, self._rgba_over, self._rgba_bad)
         scalar = isinstance(x, (int, float))
         xs = [float(x)] if scalar else [float(v) for v in np.asarray(x).ravel().tolist()]
         out = []
         for v in xs:
+            # (a color set_under, set_over or set_bad gave, else the end the value is clipped to)
+            ex = (self._rgba_bad if v != v else self._rgba_under if v < 0 else self._rgba_over if v > 1 else None)
+            if ex is not None:
+                out.append(tuple(ex[:3]) + (ex[3] if alpha is None else float(alpha),))
+                continue
             c = self._color(min(1.0, max(0.0, v)))
             r, g, b = int(c[1:3], 16) / 255, int(c[3:5], 16) / 255, int(c[5:7], 16) / 255
             out.append((r, g, b, 1.0 if alpha is None else float(alpha)))
         return out[0] if scalar else np.array(out)
+
+    def _set_extreme(self, which, color, alpha):
+        # (matplotlib 3.11's setters, pending deprecation in favour of with_extremes)
+        import warnings
+        warnings.warn("The set_%s function will be deprecated in a future version. Use cmap.with_extremes(%s=...) or "
+                      "Colormap(%s=...) instead." % (which, which, which), PendingDeprecationWarning, stacklevel=3)
+        setattr(self, "_rgba_" + which, to_rgba(color, alpha))
+
+    def set_bad(self, color="k", alpha=None):
+        """the color for NaN (masked) values"""
+        self._set_extreme("bad", color, alpha)
+
+    def set_under(self, color="k", alpha=None):
+        """the color for values below the range (an extend='min' or 'both' colorbar's lower tip)"""
+        self._set_extreme("under", color, alpha)
+
+    def set_over(self, color="k", alpha=None):
+        """the color for values above the range (an extend='max' or 'both' colorbar's upper tip)"""
+        self._set_extreme("over", color, alpha)
+
+    def get_bad(self):
+        import numpy as np
+        return np.array(self(np.nan), dtype=float)
+
+    def get_under(self):
+        # (what an integer below the table looks up: the under color)
+        import numpy as np
+        return np.array(self(-1), dtype=float)
+
+    def get_over(self):
+        import numpy as np
+        return np.array(self(self.N), dtype=float)
 
     def _color(self, t):
         return _colormap(t, self.name)
@@ -91,24 +134,32 @@ class Colormap:
         return "#%02x%02x%02x" % v
 
 
-def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
+def _lookup(tab, x, alpha, bytes, fill=(0.0, 0.0, 0.0, 0.0), under=None, over=None, bad=(0.0, 0.0, 0.0, 0.0)):
     """matplotlib's lookup in a table of N colors (RGB, or RGBA with each color's own alpha), as its
     _get_rgba_and_mask: an integer is an index, a float t the entry floor(N t), N t computed in t's own dtype (1
     itself the last entry); below the range the first, at or above N the last, both found before any cast to an
     integer, so a uint64 past int64's range is above it, not wrapped; NaN (0, 0, 0, 0).  alpha (a number, or an
     array of the input's shape) clipped to [0, 1], NaN kept, replaces every entry's but NaN's, else the table's;
     bytes: each value times 255, truncated, as uint8; the result of the input's shape (a scalar's a tuple).  An
-    empty table (N 0) has only matplotlib's extremes: its "under" and "over" colors are the table's starting fill
-    (under), copied before the "bad" color is set, so every value but NaN takes it"""
+    empty table (N 0) has only matplotlib's extremes: its "under" and "over" colors are the table's starting fill,
+    copied before the "bad" color is set, so every value but NaN takes it.  under, over and bad: the colors
+    set_under, set_over and set_bad gave (under and over None: the first and last entries), after the table as
+    matplotlib's lut (entries N, N + 1 and N + 2); with alpha a "bad" color of all zeros stays so"""
     import numpy as np
     n = len(tab)
-    lut = np.zeros((max(n, 1) + 1, 4))
+    lut = np.zeros((n + 3, 4))
     if n == 0:
-        lut[0] = under
+        lut[:] = fill
     else:
         t = np.array(tab, dtype=float)
         lut[:n, :3] = t[:, :3]
         lut[:n, 3] = t[:, 3] if t.shape[1] == 4 else 1.0
+        lut[n], lut[n + 1] = lut[0], lut[n - 1]
+    if under is not None:
+        lut[n] = under
+    if over is not None:
+        lut[n + 1] = over
+    lut[n + 2] = bad
     arr = np.asarray(x)
     if arr.dtype.kind == "f":
         xa = arr * arr.dtype.type(n)
@@ -131,10 +182,10 @@ def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
         low = xa < 0
     idx = np.where(low | top, 0, xa).astype(np.int64)
     # (an index at N that isn't above the table (a complex value at N with a negative imaginary part): matplotlib's
-    # "under" color, entry N of its table, the first color)
-    idx = np.where(idx >= n, 0, idx)
-    idx = np.where(top, max(n - 1, 0), idx)
-    idx = np.where(bad, len(lut) - 1, idx)
+    # "under" color, entry N of its table)
+    idx = np.where(low | (idx >= n), n, idx)
+    idx = np.where(top, n + 1, idx)
+    idx = np.where(bad, n + 2, idx)
     if bytes:
         lut = (lut * 255).astype(np.uint8)
     res = lut[idx]
@@ -145,11 +196,12 @@ def _lookup(tab, x, alpha, bytes, under=(0.0, 0.0, 0.0, 0.0)):
         if alpha.shape not in [(), idx.shape]:
             raise ValueError(f"alpha is array-like but its shape {alpha.shape} does not match that of X {idx.shape}")
         res[..., -1] = alpha
-        if arr.ndim == 0:
-            if bad:
-                res[:] = 0
-        else:
-            res[bad] = (0, 0, 0, 0)
+        if not lut[-1].any():
+            if arr.ndim == 0:
+                if bad:
+                    res[:] = 0
+            else:
+                res[bad] = (0, 0, 0, 0)
     return tuple(res) if arr.ndim == 0 else res
 
 

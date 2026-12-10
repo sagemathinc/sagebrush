@@ -5781,8 +5781,17 @@ class ContourSet:
         a = int(round(255 * (1.0 if alpha is None else float(alpha))))
         rgb = [_rgb(c) for c in band]
         clear = (0, 0, 0, 0)
-        below = rgb[0] + (a,) if extend in ("min", "both") else clear
-        above = rgb[-1] + (a,) if extend in ("max", "both") else clear
+        if colors is None and extend in ("min", "max", "both"):
+            # (beyond the levels, the colormap's under and over colors, as matplotlib's (its first and last, or what
+            # set_under and set_over gave), their own alpha unless the contour set has one)
+            cm = _cmap_object(cmap or _default_cmap())
+            under, over = ((tuple(int(round(255 * float(v))) for v in c[:3]) +
+                            (int(round(255 * float(c[3]))) if alpha is None else a,))
+                           for c in (cm.get_under(), cm.get_over()))
+        else:
+            under, over = rgb[0] + (a,), rgb[-1] + (a,)
+        below = under if extend in ("min", "both") else clear
+        above = over if extend in ("max", "both") else clear
         # digitize: 0 below the first level, 1..n the bands, n+1 above
         self._lut = [below] + [c + (a,) for c in rgb] + [above]
 
@@ -5927,7 +5936,8 @@ class Colorbar:
         else:
             cmap = getattr(m, "_tip_cmap", None) or (m.get_cmap() if hasattr(m, "get_cmap") else None)
             cmap = _cmap_object(cmap or _default_cmap())
-            under, over = tuple(cmap(0.0)), tuple(cmap(1.0))
+            # (its under and over colors: its first and last, or what set_under and set_over gave)
+            under, over = tuple(cmap.get_under()), tuple(cmap.get_over())
         alpha = getattr(m, "_alpha", None)
         if alpha is None and hasattr(m, "get_alpha"):
             alpha = m.get_alpha()
