@@ -2256,6 +2256,23 @@ class Matrix:
         """
         return self._symbolic("factor").entrywise(self, lambda e: e.factor())
 
+    def conjugate_transpose(self):
+        """The transpose with each entry conjugated (over a real or exact ring, the transpose).
+
+        EXAMPLES::
+
+            sage: matrix(CDF, [[1 + I, 2 - I], [3*I, 4]]).conjugate_transpose()
+            [1.0 - 1.0*I      -3.0*I]
+            [2.0 + 1.0*I         4.0]
+        """
+        T = self.transpose()
+        return Matrix(self._base, [[x.conjugate() for x in r] for r in T._rows], T._nc)
+
+    @property
+    def H(self):
+        """The conjugate transpose, as Sage's M.H."""
+        return self.conjugate_transpose()
+
     def apply_map(self, phi):
         """The matrix of phi(e) for each entry e (over SR).
 
