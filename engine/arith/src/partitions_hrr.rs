@@ -894,7 +894,7 @@ fn partitions_hrr_inner(n: u64, fast: bool, cached: Option<(u64, &Ball)>, kept: 
         let cprec = first_pi_precision(top, g);
         // a cached pi is used when it has the bits and its radius is that
         // precision's (pi < 4: radius <= 2^(2 - p)); any other is ignored
-        let usable = cached.filter(|&(p, b)| p >= cprec && p < i64::MAX as u64 && b.rad() <= Mag::pow2(2 - p as i64));
+        let usable = cached.filter(|&(p, b)| p >= cprec && i64::try_from(p).is_ok_and(|p| b.rad() <= Mag::pow2(2 - p)));
         let pi = match usable {
             Some((_, b)) => b.rounded(cprec),
             None => {
