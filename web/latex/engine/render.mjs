@@ -60,6 +60,35 @@ const OV_STEPS_MAX = 100;   // (a frame's steps, at most)
 const BEAMER_CMDS = new Set(["only", "uncover", "visible", "invisible", "pause", "onslide", "alt"]);
 let beamer = false;
 export function installBeamer(m) { m.install(Renderer.prototype, CMDS, { esc, OV_STEPS_MAX }); beamer = true; }
+// (a preamble's *{n}{cols} repeated, its braces balanced, n at most 50; nested ones too)
+function expandStars(s) {
+  for (let guard = 0; guard < 8 && s.includes("*{"); guard++) {
+    const i = s.indexOf("*{"), e1 = braceEnd(s, i + 1);
+    if (e1 < 0 || s[e1 + 1] !== "{") break;
+    const e2 = braceEnd(s, e1 + 1);
+    if (e2 < 0) break;
+    s = s.slice(0, i) + s.slice(e1 + 2, e2).repeat(Math.max(0, Math.min(50, texCount(s.slice(i + 2, e1)) || 0))) + s.slice(e2 + 1);
+  }
+  return s;
+}
+// (the index of the brace closing the one at i, or -1)
+function braceEnd(s, i) { for (let d = 0, q = i; q < s.length; q++) { if (s[q] === "{") d++; else if (s[q] === "}" && --d === 0) return q; } return -1; }
+// (a TeX <number> as written: decimal, 'octal, "hex, or \numexpr of integers with + - * / and parentheses (TeX
+//  rounds its divisions); else NaN)
+function texCount(t) {
+  t = String(t).trim();
+  let m;
+  if ((m = /^'([0-7]+)/.exec(t))) return parseInt(m[1], 8);
+  if ((m = /^"([0-9A-F]+)/.exec(t))) return parseInt(m[1], 16);
+  if ((m = /^\\numexpr\s*([-+*/()0-9\s]+?)\s*(?:\\relax)?$/.exec(t))) {
+    const tok = m[1].match(/\d+|[-+*/()]/g) ?? []; let k = 0;
+    const atom = () => { const x = tok[k++]; if (x === "(") { const v = sum(); k++; return v; } if (x === "-") return -atom(); if (x === "+") return atom(); return +x; };
+    const prod = () => { let v = atom(); while (tok[k] === "*" || tok[k] === "/") { const o = tok[k++], r = atom(); v = o === "*" ? v * r : Math.round(v / r); } return v; };
+    const sum = () => { let v = prod(); while (tok[k] === "+" || tok[k] === "-") { const o = tok[k++], r = prod(); v = o === "+" ? v + r : v - r; } return v; };
+    const v = sum(); return Number.isFinite(v) ? v : NaN;
+  }
+  return parseInt(t, 10);
+}
 function cssDim(s) {
   const m = /^\s*(-?(?:\d+\.?\d*|\.\d+))\s*(pt|mm|cm|in|em|ex|bp|pc|px|sp|\\textwidth|\\linewidth|\\columnwidth|\\hsize|\\textheight)?/.exec(String(s));
   if (!m) return null;
@@ -1045,14 +1074,20 @@ class Renderer {
     const [specN, j2] = this.arg(kids, j);
     kids = kids.slice(j2 + 1);
     // column spec
-    const spec = this.str(specN); const cols = []; let borderL = false;
-    for (let s = spec.replace(/\*\{(\d+)\}\{([^{}]*)\}/g, (_, k, x) => x.repeat(Math.min(50, +k))), p = 0; p < s.length; p++) {
-      const ch = s[p];
-      if (ch === "|") { if (cols.length) cols[cols.length - 1].br = true; else borderL = true; continue; }
-      if ("lcrX".includes(ch)) { cols.push({ al: ch === "X" ? "l" : ch, x: ch === "X" }); continue; }
-      if ("pmb".includes(ch) && s[p + 1] === "{") { let d = 0, q = p + 1; for (; q < s.length; q++) { if (s[q] === "{") d++; else if (s[q] === "}" && --d === 0) break; } cols.push({ al: "l", w: cssDim(s.slice(p + 2, q)) }); p = q; continue; }
-      if ((ch === "@" || ch === ">" || ch === "<" || ch === "!") && s[p + 1] === "{") { let d = 0, q = p + 1; for (; q < s.length; q++) { if (s[q] === "{") d++; else if (s[q] === "}" && --d === 0) break; } p = q; continue; }
+    // (the preamble as LaTeX reads it: *{n}{...} repeated (its braces balanced), | rules counted (|| a double rule), a
+    //  p/m/b width with its sign, @{text} the material between two columns in place of their padding)
+    const spec = this.str(specN), cols = [];
+    let borderL = 0, leadAt = null, atL = false;
+    for (let s = expandStars(spec), p = 0; p < s.length; p++) {
+      const ch = s[p], q = s[p + 1] === "{" ? braceEnd(s, p + 1) : -1;
+      if (ch === "|") { if (cols.length) cols[cols.length - 1].br = (cols[cols.length - 1].br || 0) + 1; else borderL++; continue; }
+      if ("lcrX".includes(ch)) { cols.push({ al: ch === "X" ? "l" : ch, x: ch === "X", atL }); atL = false; continue; }
+      if ("pmb".includes(ch) && q > 0) { cols.push({ al: "l", w: cssDim(s.slice(p + 2, q).trim().replace(/^\+\s*/, "")), atL }); atL = false; p = q; continue; }
+      if (ch === "@" && q > 0) { const t = s.slice(p + 2, q); if (cols.length) cols[cols.length - 1].atR = t; else leadAt = t; atL = true; p = q; continue; }
+      if ((ch === ">" || ch === "<" || ch === "!") && q > 0) { p = q; continue; }
     }
+    // (@{}'s text: shown as written when it is plain text; a command in it, its padding removed only)
+    const atText = (t) => (t && !/[\\{}$]/.test(t) ? esc(t) : "");
     if (n.env === "array") return this.arrayEnv(n, ctx, flow);
     const rows = [{ cells: [[]], top: false }];
     for (let k = 0; k < kids.length; k++) {
@@ -1072,23 +1107,32 @@ class Renderer {
     //  cell: a table in \footnotesize text as small as that text, not .8 of it)
     const cctx = this.innerCtx(ctx);
     const spread = tw && (nX || /\\extracolsep\s*\{\s*\\fill/.test(spec));
-    let h = '<table class="tabular' + (borderL ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
+    let h = '<table class="tabular' + (borderL === 1 ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
+    const rule = (k) => (k > 1 ? "3px double currentColor" : "1px solid currentColor");
     for (const r of rows) {
       h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
       let ci = 0;
       for (const cell of r.cells) {
-        let span = 1, al = (cols[ci] || {}).al || "l", content = cell;
-        // \multicolumn{n}{spec}{text}
-        const first = cell.findIndex((y) => !this.isSp(y));
+        let span = 1, al = (cols[ci] || {}).al || "l", content = cell, mc = null;
+        // \multicolumn{n}{spec}{text}, then what follows it in the cell; n a TeX number (\numexpr, 'octal, "hex); a blank
+        // line before it skipped, as TeX skips it there; its spec's rules and width in place of the columns'
+        const first = cell.findIndex((y) => !this.isSp(y) && this.csName(y) !== "par");
         if (first >= 0 && this.csName(cell[first]) === "multicolumn") {
-          const [a1, q1] = this.arg(cell, first); const [a2, q2] = this.arg(cell, q1); const [a3] = this.arg(cell, q2);
-          span = Math.max(1, Math.min(50, parseInt(this.str(a1), 10) || 1)); const sp = this.str(a2); al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l"; content = a3;
+          const [a1, q1] = this.arg(cell, first); const [a2, q2] = this.arg(cell, q1); const [a3, q3] = this.arg(cell, q2);
+          span = Math.max(1, Math.min(50, texCount(this.str(a1)) || 1)); const sp = this.str(a2).trim(); al = /c/.test(sp) ? "c" : /r/.test(sp) ? "r" : "l";
+          content = a3.concat(cell.slice(q3 + 1));
+          const pm = /[pmb]\{([^{}]*)\}/.exec(sp);
+          mc = { l: (/^\|+/.exec(sp) ?? [""])[0].length, r: (/\|+$/.exec(sp) ?? [""])[0].length, w: pm ? cssDim(pm[1].trim().replace(/^\+\s*/, "")) : null };
         }
-        const col = cols[ci] || {};
+        const col = mc ? {} : cols[ci] || {}, last = cols[ci + span - 1] || {};
         // (in a tabularx: an X column its share, its content not widening it (max-width 0: the browser's auto layout then
         //  gives each X column the same width); a p column its width, kept (min-width); l, c and r their text's width)
-        const style = (tw && nX ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;max-width:0;" : col.w ? "width:" + col.w + ";min-width:" + col.w + ";" : "width:0;white-space:nowrap;") : col.w ? "width:" + col.w + ";" : "") + (col.br ? "border-right:1px solid currentColor;" : "");
-        h += "<td" + (span > 1 ? ' colspan="' + span + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + this.inline(content, cctx) + "</td>";
+        const w = mc ? mc.w : col.w, br = mc ? mc.r : last.br, bl = mc ? mc.l : ci === 0 && borderL > 1 ? borderL : 0;
+        const style = (tw && nX && !mc ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;max-width:0;" : w ? "width:" + w + ";min-width:" + w + ";" : "width:0;white-space:nowrap;") : w ? "width:" + w + ";" : "")
+          + (bl ? "border-left:" + rule(bl) + ";" : "") + (br ? "border-right:" + rule(br) + ";" : "")
+          + (!mc && (col.atL || (ci === 0 && leadAt !== null)) ? "padding-left:0;" : "") + (!mc && last.atR !== undefined ? "padding-right:0;" : "");
+        const lead = !mc && ci === 0 && leadAt !== null ? atText(leadAt) : "", tail = !mc && last.atR !== undefined ? atText(last.atR) : "";
+        h += "<td" + (span > 1 ? ' colspan="' + span + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + lead + this.inline(content, cctx) + tail + "</td>";
         ci += span;
       }
       h += "</tr>";

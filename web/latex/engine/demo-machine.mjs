@@ -364,6 +364,9 @@ export class Machine extends CoreMachine {
       this.pushArg(env);
       coreEnd.call(this, t);
     });
+    // \relax goes on to the renderer (which shows nothing for it), so a length assignment ends where TeX ends it:
+    // "\parskip=2pt\relax plus 1pt" keeps "plus 1pt" as text, which TeX prints
+    P.prim("relax", function (t) { this.emit(t); });
     // a user environment's end: the end macro's output comes first, then the marker
     P.prim("sb@endgroup", function () { const g = this.groups[this.groups.length - 1]; this.mark({ k: "ee", env: g ? g.env : "?" }); this.endGroup("env"); });
     // the document class (the core reads and drops it)
