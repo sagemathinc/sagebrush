@@ -46,3 +46,11 @@ context=0 logical_and TypeError optional argument must be a context
 context=0 logical_or TypeError optional argument must be a context
 context=0 logical_xor TypeError optional argument must be a context
 logical prec (Decimal('1'), Decimal('11'))
+late property no setter AttributeError property '<lambda>' of 'Late' object has no setter
+late stored prec (Decimal('111'), 1)
+rejecting setter RuntimeError no prec for you
+rejecting stored (Decimal('1111'), 2)
+setter called after init only ([-7], '+Normal', -1)
+subclass extra attribute 1
+Context extra attribute AttributeError 'decimal.Context' object has no attribute 'foo'
+quantize rounding kept (2, Decimal('2'), 'ROUND_HALF_EVEN')

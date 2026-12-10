@@ -88,3 +88,57 @@ for name, call in [("number_class", lambda c: D(0).number_class(context=c)),
                    ("logical_xor", lambda c: D(0).logical_xor(0, context=c))]:
     show("context=0 " + name, lambda: call(0))
 show("logical prec", lambda: (D("111").logical_and(D("101"), context=Context(prec=2)), D(1).logical_or(10)))
+
+# Assigning a field after construction goes through a subclass's property (its setter, or AttributeError without
+# one), as the subclass's descriptor shadows the C type's own field; construction stores the fields directly.
+class Late(Context):
+    pass
+
+
+late = Late(prec=3)
+Late.prec = property(lambda self: 1)
+show("late property no setter", lambda: setattr(late, "prec", 4))
+show("late stored prec", lambda: (D("1111").logical_or(0, context=late), late.prec))
+
+
+class Rejecting(Context):
+    @property
+    def prec(self):
+        return 2
+
+    @prec.setter
+    def prec(self, v):
+        raise RuntimeError("no prec for you")
+
+
+rej = Rejecting(prec=4)
+show("rejecting setter", lambda: setattr(rej, "prec", 5))
+show("rejecting stored", lambda: (D("11111").logical_or(0, context=rej), rej.prec))
+
+
+class Logged(Context):
+    log = []
+
+    @property
+    def Emin(self):
+        return -1
+
+    @Emin.setter
+    def Emin(self, v):
+        Logged.log.append(v)
+
+
+lg = Logged(Emin=-5)
+lg.Emin = -7
+show("setter called after init only", lambda: (Logged.log, D("0.001").number_class(context=lg), lg.Emin))
+
+
+class Extra(Context):
+    pass
+
+
+ex = Extra()
+ex.foo = 1
+show("subclass extra attribute", lambda: ex.foo)
+show("Context extra attribute", lambda: setattr(Context(), "foo", 1))
+show("quantize rounding kept", lambda: (D("2.5").__round__(), D("2.5").quantize(D("1"), context=Rejecting()), rej.rounding))

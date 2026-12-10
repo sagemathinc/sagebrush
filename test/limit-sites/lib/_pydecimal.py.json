@@ -94,7 +94,7 @@
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
  },
- "lib/_pydecimal.py :: Context.__init__ :: self.Emax = Emax if Emax is not None else dc.Emax #0": {
+ "lib/_pydecimal.py :: Context.__init__ :: store(self, 'Emax', Emax if Emax is not None else dc.Emax) #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
@@ -109,17 +109,17 @@
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
  },
- "lib/_pydecimal.py :: Context.__setattr__ :: if not -_ssize_max - 1 <= value <= _ssize_max: #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
- },
- "lib/_pydecimal.py :: Context.__setattr__ :: raise OverflowError('Python int too large to convert to C ssize_t') #0": {
-  "class": "none",
-  "owner": "python",
-  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
- },
  "lib/_pydecimal.py :: Context._shallow_copy :: nc = Context(self.prec, self.rounding, self.Emin, self.Emax, #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context._store_field :: if not -_ssize_max - 1 <= value <= _ssize_max: #0": {
+  "class": "none",
+  "owner": "python",
+  "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"
+ },
+ "lib/_pydecimal.py :: Context._store_field :: raise OverflowError('Python int too large to convert to C ssize_t') #0": {
   "class": "none",
   "owner": "python",
   "reason": "CPython decimal bounds and rounding semantics; no Sagebrush computation limit"

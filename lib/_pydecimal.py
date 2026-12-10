@@ -4107,12 +4107,15 @@ class Context(object):
         except NameError:
             pass
 
-        self.prec = prec if prec is not None else dc.prec
-        self.rounding = rounding if rounding is not None else dc.rounding
-        self.Emin = Emin if Emin is not None else dc.Emin
-        self.Emax = Emax if Emax is not None else dc.Emax
-        self.capitals = capitals if capitals is not None else dc.capitals
-        self.clamp = clamp if clamp is not None else dc.clamp
+        # (the fields stored directly, as C _decimal's context_init sets its own: a subclass's property for one
+        # is not called)
+        store = Context._store_field
+        store(self, 'prec', prec if prec is not None else dc.prec)
+        store(self, 'rounding', rounding if rounding is not None else dc.rounding)
+        store(self, 'Emin', Emin if Emin is not None else dc.Emin)
+        store(self, 'Emax', Emax if Emax is not None else dc.Emax)
+        store(self, 'capitals', capitals if capitals is not None else dc.capitals)
+        store(self, 'clamp', clamp if clamp is not None else dc.clamp)
 
         if _ignored_flags is None:
             self._ignored_flags = []
@@ -4123,6 +4126,23 @@ class Context(object):
         object.__setattr__(self, 'flags', _SignalDict(dc.flags if flags is None else flags))
 
     def __setattr__(self, name, value):
+        # (a subclass's data descriptor for the name, a property say, is used, as it shadows the C type's own
+        # field; a subclass's instance takes other attributes too, in its __dict__, as CPython's)
+        cls = type(self)
+        if cls is not Context:
+            for klass in cls.__mro__:
+                if klass is Context:
+                    break
+                attr = klass.__dict__.get(name, _UNSET)
+                if attr is not _UNSET:
+                    if hasattr(type(attr), '__set__') or hasattr(type(attr), '__delete__'):
+                        return object.__setattr__(self, name, value)
+                    break
+            if name not in _context_integer_fields and name not in ('rounding', 'flags', 'traps', '_ignored_flags'):
+                return object.__setattr__(self, name, value)
+        return self._store_field(name, value)
+
+    def _store_field(self, name, value):
         if name in _context_integer_fields:
             if not isinstance(value, int):
                 raise TypeError('an integer is required')
@@ -4267,8 +4287,9 @@ class Context(object):
 
         This will make it round up for that operation.
         """
-        rounding = self.rounding
-        self.rounding = type
+        # (the stored field, as the C code's own: a subclass's property is not consulted)
+        rounding = _context_field(self, 'rounding')
+        Context._store_field(self, 'rounding', type)
         return rounding
 
     def create_decimal(self, num='0', /):
@@ -6191,6 +6212,8 @@ def _log10_lb(c, correction = {
     return 100*len(str_c) - correction[str_c[0]]
 
 ##### Helper Functions ####################################################
+
+_UNSET = object()
 
 def _context_arg(context):
     """A method's optional context argument, as CPython's CONTEXT_CHECK_VA: None for the current context, else
