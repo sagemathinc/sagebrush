@@ -10747,7 +10747,7 @@ def isvalid_(x):
     """isvalid(h): for each handle, whether it still refers to an object (false once closed or deleted)"""
     if type(x) is HandleArr:
         return _box(np.array([bool(getattr(o, "valid", True)) for o in x.a], dtype=bool).reshape(_stored(x.shape)))
-    if isinstance(x, HandleObj) or type(x) is Obj:
+    if isinstance(x, HandleObj):
         return bool(getattr(x, "valid", True))
     raise _err("Undefined function 'isvalid' for input arguments of type '%s'." % class_(x), "MATLAB:UndefinedFunction")
 

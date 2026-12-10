@@ -776,3 +776,33 @@ test("graphics objects as their pages show them: findobj with a color name and L
     "0    15", "0    15",
   ].map((l) => l.trim()), out.join("\n"));
 });
+
+test("graphics objects, review cases: color properties only match as colors, LineStyleOrder restyles only automatic styles by series index and is validated first, close deletes descendants, linkaxes per dimension (plans80 T1 #3)", () => {
+  const out = lines(run([
+    // (UserData is data, not a color; any spelling of a color matches a color property)
+    "figure; h = plot(1:3); h.UserData = [1 0 0]; disp([numel(findobj('UserData','red')) numel(findobj('UserData','#zzzzzz'))])",
+    "close all; figure; h = plot(1:3,'Color',[1 0 0]); n1 = numel(findobj('Color','#F00')); h.Color = 'r'; disp([n1 numel(findobj(gca,'Color','red'))])",
+    // (a line given a style keeps it; the survivors keep their series indices; a rejected order leaves the old one)
+    "close all; figure; h = plot([1 2],[3 4],'--o'); ax = gca; ax.LineStyleOrder = {':'}; disp({h.LineStyle, h.Marker})",
+    "close all; figure; ax = gca; ax.ColorOrder = [1 0 0]; hold on; l1 = plot(1:3); l2 = plot(2:4); l3 = plot(3:5); delete(l1); ax.LineStyleOrder = {':','-.','--'}; disp({l2.LineStyle, l3.LineStyle})",
+    "close all; figure; ax = gca; ax.LineStyleOrder = {'--'}; try, ax.LineStyleOrder = {'invalid'}; catch, end; disp(ax.LineStyleOrder)",
+    "close all; figure; h = plot(1:3); set(gca,'linestyleorder',{'--'}); disp(h.LineStyle)",
+    // (closing a figure deletes its axes and lines; isvalid is for handles)
+    "f = figure; h = plot(1:3); ax = gca; close(f); disp([isvalid(f) isvalid(ax) isvalid(h) isgraphics(h)])",
+    // (linkaxes: xyz by default; a link in another dimension stays; axis tight keeps linked axes together; a bad option changes nothing)
+    "figure; a = subplot(1,3,1); b = subplot(1,3,2); c = subplot(1,3,3); a.ZLim = [0 2]; b.ZLim = [1 3]; linkaxes([a b]); z0 = b.ZLim; a.ZLim = [5 10]; disp([z0 b.ZLim])",
+    "a.XLim = [0 4]; b.XLim = [0 4]; linkaxes([a b],'x'); linkaxes([a c],'y'); a.XLim = [8 9]; disp(b.XLim)",
+    "plot(a,1:5,1:5); linkaxes([a b],'x'); a.XLim = [0 20]; axis(a,'tight'); disp([a.XLim b.XLim])",
+    "try, linkaxes([a b],'bad'); catch, end; try, linkaxes([a b],'xx'); catch, end; a.XLim = [0 30]; disp(b.XLim)",
+    // (peaks's grids: compatible arrays, and a vector's meshgrid)
+    "close all; figure; peaks([0 0; 1 1; 2 2],[0 1]); s = findobj(gca,'Type','surface'); disp(size(s.ZData))",
+    "close all; figure; peaks([2 3 4]); s = findobj(gca,'Type','surface'); disp([size(s.ZData) size(peaks([2 3 4]))])",
+  ].join("\n"))).map((l) => l.trim()).filter((l) => l && !l.includes("exp(") && !l.startsWith("Figure with"));
+  assert.deepEqual(out, [
+    "0     0", "1     1",
+    "{'--'}    {'o'}", "{'-.'}    {'--'}", "{'--'}", "--",
+    "0   0   0   0",
+    "0     3     5    10", "8     9", "1     5     1     5", "0    30",
+    "3     2", "3     3     3     3",
+  ], out.join("\n"));
+});

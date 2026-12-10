@@ -58,6 +58,11 @@
   "owner": "visualization/display",
   "row": "inv-30"
  },
+ "lib/_matlab_plot.py :: _sync_links :: \"\"\"after ax's limit k changed other than by setting it (axis tight): its linked axes take the same limit\"\"\" #0": {
+  "class": "none",
+  "owner": "MATLAB graphics (linkaxes)",
+  "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
+ },
  "lib/_matlab_plot.py :: figure_scene :: axes is 3-D: its surfaces, lines, markers and text in the axes' limits, #0": {
   "class": "1",
   "owner": "visualization/display",
@@ -96,7 +101,7 @@
   "owner": "matlab (@sagebrush-matlab)",
   "reason": "refuses nothing: the census matches 'max' in MATLAB's names of the volume's boundary planes ('xmax', 'ymax', 'zmax'), which isocaps takes as options; the line names or lists those planes, it is not a limit"
  },
- "lib/_matlab_plot.py :: linkaxes_ :: \"\"\"linkaxes(ax, dims): the axes share their limits in dims ('xy' by default; 'x', 'y', 'z', 'xz', ..., 'xyz'; #0": {
+ "lib/_matlab_plot.py :: linkaxes_ :: \"\"\"linkaxes(ax, dims): the axes share their limits in dims ('xyz' by default; 'x', 'y', 'z', 'xy', 'xz', 'yz'; #0": {
   "class": "none",
   "owner": "MATLAB graphics (linkaxes)",
   "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
@@ -106,7 +111,7 @@
   "owner": "MATLAB graphics (linkaxes)",
   "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
  },
- "lib/_matlab_plot.py :: linkaxes_ :: setting one axes' limit sets the others' too.\"\"\" #0": {
+ "lib/_matlab_plot.py :: linkaxes_ :: setting one axes' limit sets the others' too. Linking in some dimensions leaves the axes' links in the others.\"\"\" #0": {
   "class": "none",
   "owner": "MATLAB graphics (linkaxes)",
   "reason": "docstrings about axis limits (XLim/YLim/ZLim), no resource limit or refusal"
