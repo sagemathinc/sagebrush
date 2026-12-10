@@ -3985,3 +3985,30 @@ print(json.dumps([out, len(split), max(reserved) >= 10000 * groups.GROUP_BYTES])
 `);
   assert.deepEqual(got, [[0, 0, 0], 10000, true]);
 });
+
+// R's other datasets (rill-data, design/rill.md §5.6): their modules load only when a set is used; the sets Rill
+// can't hold exactly yet (time series, dist, grouped data) and data()'s listing of R's titles are refused.
+test("rill-data loads at a set's first use; the deferred sets and data() alone are refused", () => {
+  const got = py(`
+import json, sys, io
+import _rill
+from _rill.eval import Session, NotSupported
+from _rill.parse import parse
+fam = lambda: sorted(m for m in sys.modules if m == "_rill.data" or m.startswith("_rill.data."))
+out = io.StringIO()
+s = Session(out.write, out.write)
+s.evaluate(parse("x <- mean(c(1, 2))")[0])
+cold = fam()
+s.evaluate(parse("y <- swiss$Fertility[1]")[0])
+warm = fam()
+refused = []
+for src in ("presidents", "eurodist", "DNase", "EuStockMarkets", "data()", "data(presidents)"):
+    try:
+        s.evaluate(parse(src)[0])
+        refused.append("admitted")
+    except NotSupported:
+        refused.append("refused")
+print(json.dumps([cold, warm, s.evaluate(parse("y")[0]).data, refused]))
+`);
+  assert.deepEqual(got, [[], ["_rill.data", "_rill.data.swiss"], [80.2], ["refused", "refused", "refused", "refused", "refused", "refused"]]);
+});
