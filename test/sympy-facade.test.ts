@@ -732,3 +732,41 @@ for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
     "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
 });
+
+test("sympy: a power with a NaN base or exponent is SymPy's nan, through subs and arithmetic, not the engine's Sage 0**nan = 0 (#5290)", () => {
+  const out = py(`
+from sympy import Integer, Float, Rational, Matrix
+from sympy.abc import X, Y, Z
+n = float("nan")
+print((X**Y).subs([(X, 0.0), (Y, n)]), (X**Y).subs(Y, n).subs(X, 0.0), (Integer(0)**Y).subs(Y, n), X**Float(n))
+print(X**n, n**X, Float(n)**X, Integer(1)**n, Float(1.0)**Float(n), Float(n)**0.0, Rational(1, 2)**n)
+print((X**Y).subs({X: 0, Y: n}), (X**Y).subs([(X, n), (Y, 0)]), (X**Y).subs(X, n), (Y**X).subs(X, n), ((X + 1)**Y).subs(X + 1, n))
+print(Matrix([[X**Y, Y**X]]).subs([(X, 0), (Y, n)]), (X**Y).subs([(X, 1), (Y, n)]), (X**Y).subs([(Y, n), (X, 1)]))
+print((X*Y).subs(Y, n), (2*(X + Y)).subs(Y, n), (X**0.5).subs(X, n))
+p = X**n
+print(p == p, p != p, p == Float(n), Matrix([[X**n]]) == Matrix([[X**n]]), len({p, Float(n)}), p.diff(Y), p.free_symbols)
+print(repr(Float(n)**0), (Float(n)**0).subs(Float(1), 7), Float(2.0) == 2.0, Float(1.0) == Float(n))
+z = Float(2.0**-1022)/3
+print(z**Float(n), Float(n)**z, z**n, n**z)
+import time
+q = X
+for _ in range(120):
+    q = Y**q
+t = time.time()
+print(q.subs(Z, n) == q, q.subs(X, n), time.time() - t < 1)  # (the walk is one pass: 1 s and more before)
+`);
+  assert.equal(out, [
+    "nan nan nan nan",
+    "nan nan nan nan nan nan nan",
+    "nan nan nan nan nan",
+    "Matrix([[nan, 1]]) 1 nan",
+    // (a NaN in a sum or a product is kept as before, apart from powers)
+    "nan*X 2*X + nan nan",
+    // (SymPy's nan equals nan; a number differentiates to 0 and has no free symbols)
+    "True False True True 1 0 set()",
+    "1 1 True False",
+    "nan nan nan nan",
+    "True nan True",
+    "",
+  ].join("\n"));
+});
