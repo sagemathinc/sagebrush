@@ -303,6 +303,17 @@ def factor_summaries(sess, call, args, fn, others=("na.rm",)):
     return factor_summary(sess, call, args, fn)
 
 
+def class_summaries(call, args, fn):
+    """Summary.Date's or Summary.difftime's error when the first of the arguments (not na.rm, NULL among them) is a
+    Date or a difftime and fn is one its method doesn't define (R: sum(as.Date(0)) is an error, not 0); the
+    other arguments don't dispatch (sum(1, as.Date(0)) is 1)."""
+    from .values import has_class
+    first = next((v for name, v in args if name != "na.rm"), NULL)
+    if has_class(first, "Date") or has_class(first, "difftime"):
+        from .sumfactor import class_dispatch
+        class_dispatch(call, args, fn)
+
+
 def _arg_named(args, name):
     return any(n == name for n, _ in args)
 
@@ -329,6 +340,7 @@ def sum_(sess, call, args):
     """Each argument summed on its own (exactly for integers, in extended precision for doubles), then the
     arguments' sums added in a double, or as integers while every running total fits (R 4.5.3:
     sum(0.1, 0.2, 0.3) is not 0.6, sum(1L, 2147483647L, -5L) is a double)."""
+    class_summaries(call, args, "sum")
     factor_summaries(sess, call, args, "sum")
     na_rm = _na_rm(args, call)
     vs = _values(args, "sum")
@@ -459,6 +471,7 @@ def _fold(part, total, own_first):
 def prod(sess, call, args):
     """Each argument's product on its own, in extended precision, then the arguments' products multiplied in a
     double (R 4.5.3: prod(1e200, 1e200, 1e-200) is Inf)."""
+    class_summaries(call, args, "prod")
     factor_summaries(sess, call, args, "prod")
     na_rm = _na_rm(args, call)
     vs = _values(args, "prod")

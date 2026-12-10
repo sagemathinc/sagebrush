@@ -357,6 +357,44 @@ test("max() or min() of a Date and a function or formula is refused, not a host 
   }
 });
 
+// (#3932, from the Codex review of #3580 at 0bad8cc6) sum, prod, any and all of a Date (and prod, any and all of a
+// difftime) gave a number: Summary.Date defines only min, max and range, Summary.difftime those and sum, so the rest
+// are the method's error, dispatched on the first argument only (R, run as a black box: Summary.Date(0, 1:2, na.rm =
+// FALSE) from the first case)
+test("sum, prod, any and all of a Date are Summary.Date's error, not a number", () => {
+  const date = (call: string, fn: string) => `Error in ${call} : \n  ${fn} not defined for "Date" objects\n`;
+  const cases: [string, number, string][] = [
+    ["sum(as.Date(0), array(1:2, 2L))", 1, date("Summary.Date(0, 1:2, na.rm = FALSE)", "sum")],
+    ["sum(as.Date(0))", 1, date("Summary.Date(0, na.rm = FALSE)", "sum")],
+    ["prod(as.Date(0))", 1, date("Summary.Date(0, na.rm = FALSE)", "prod")],
+    ["any(as.Date(0), TRUE)", 1, date("Summary.Date(0, TRUE, na.rm = FALSE)", "any")],
+    ["all(as.Date(0))", 1, date("Summary.Date(0, na.rm = FALSE)", "all")],
+    ["sum(na.rm = TRUE, as.Date(c(NA, 1)))", 1, date("Summary.Date(c(NA, 1), na.rm = TRUE)", "sum")],
+    ["sum(as.Date(character(0)))", 1, date("Summary.Date(numeric(0), na.rm = FALSE)", "sum")],
+    ["sum(as.Date(NA))", 1, date("Summary.Date(NA_real_, na.rm = FALSE)", "sum")],
+    ["sum(x = as.Date(1:30), foo = 2)", 1, date("Summary.Date(x = 1:30, foo = 2, na.rm = FALSE)", "sum")],
+    ['sum(as.Date(0), matrix(1:4, 2), factor("a"), "b")', 1, date('Summary.Date(0, 1:4, 1L, "b", na.rm = FALSE)', "sum")],
+    ["prod(as.Date(0) - as.Date(1))", 1,
+      `Error in Summary.difftime(-1, na.rm = FALSE) : \n  'prod' not defined for "difftime" objects\n`],
+    ["any(as.Date(1) - as.Date(0))", 1,
+      `Error in Summary.difftime(1, na.rm = FALSE) : \n  'any' not defined for "difftime" objects\n`],
+    ["tryCatch(all(as.Date(0)), error = function(e) conditionMessage(e))", 0, ""],
+    // (only the first argument dispatches)
+    ["sum(1, as.Date(0))", 0, ""],
+    ["sum(NULL, as.Date(1))", 0, ""],
+  ];
+  const got = py(`
+import json
+from _rill import run_cases
+print(json.dumps(run_cases(${JSON.stringify(cases.map(([src], i) => [String(i), src]))})))
+  `);
+  cases.forEach(([src, status, stderr], i) => {
+    assert.equal(got[i].status, status, src);
+    assert.equal(got[i].stderr, stderr, src);
+  });
+  assert.deepEqual(got.slice(-3).map((r: any) => r.stdout), ['[1] "all not defined for \\"Date\\" objects"\n', "[1] 1\n", "[1] 1\n"]);
+});
+
 // (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
 // aggregate()'s default and formula methods, not a global binding of the same name; array as FUN returns more than one
 // value, which is refused, never the global function's value

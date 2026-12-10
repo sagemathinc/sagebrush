@@ -1,6 +1,7 @@
 """Summary.factor's and Summary.ordered's errors from sum, prod, min, max and range, their calls written as R 4.5.3
-writes them, Summary.ordered's extremes, and Math.factor's error (summary.factor_summaries, summary.factor_summary
-and vecops._cumulative import this at the first factor, so Rill's start doesn't carry it)."""
+writes them, Summary.ordered's extremes, Math.factor's error, and Summary.Date's and Summary.difftime's errors
+(summary.factor_summaries, summary.factor_summary, summary.class_summaries and vecops._cumulative import this at
+the first factor, Date or difftime, so Rill's start doesn't carry it)."""
 
 from . import mem
 from .eval import NotSupported, RError
@@ -120,6 +121,45 @@ def _factor_error(args, fn, others, dots, f):
     err = RError(msg, Lang(sym(method), head))
     err.frames = [method]
     raise err
+
+
+# the Summary group functions Summary.Date and Summary.difftime don't define, and each one's error (R, run as a black
+# box: sum of a Date is 'sum not defined for "Date" objects', prod of a difftime
+# "'prod' not defined for \"difftime\" objects")
+_UNDEFINED = {"Date": (("sum", "prod", "any", "all"), '%s not defined for "Date" objects'),
+              "difftime": (("prod", "any", "all"), '\'%s\' not defined for "difftime" objects')}
+
+
+def class_dispatch(call, args, fn):
+    """Summary.Date's or Summary.difftime's error when the first of the arguments (not na.rm) is a Date or a
+    difftime and its method doesn't define fn; its call the arguments' values as R writes them, without their
+    attributes but names (a factor as its codes), then na.rm (R, run as a black box: Summary.Date(0, 1:2, na.rm =
+    FALSE) from sum(as.Date(0), array(1:2, 2L)))."""
+    from .factors import is_factor
+    from .values import Lang, has_class, sym
+    dots = [(name, v) for name, v in args if name != "na.rm"]
+    cls = "Date" if has_class(dots[0][1], "Date") else "difftime"
+    fns, message = _UNDEFINED[cls]
+    if fn not in fns:
+        return
+
+    def header(v):
+        if not isinstance(v, RVector) or not v.attrs:
+            return _header_value(v)
+        names = v.attrs.get("names")
+        if is_factor(v):
+            return _codes_header(v, names)
+        return _header_value(RVector(v.type, v.data, {"names": names} if names is not None else None))
+
+    # (reserved before the call is built, as factor_dispatch's)
+    with mem.reserve(0, "list", extra_bytes=len(args) * _shown(max(len(v.data) if isinstance(v, RVector) else 1
+                                                                   for _, v in args)) * CALL_CODE_BYTES):
+        head = [(name, header(v)) for name, v in dots]
+        given = [v for name, v in args if name == "na.rm"]
+        head.append(("na.rm", _header_value(given[-1]) if given else RVector("logical", [False])))
+        err = RError(message % fn, Lang(sym("Summary." + cls), head))
+        err.frames = ["Summary." + cls]
+        raise err
 
 
 # a factor's codes in an error's call: R writes the whole vector, of which the error's one line shows the start, so
