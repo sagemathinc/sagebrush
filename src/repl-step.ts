@@ -6,7 +6,7 @@
 import { R } from "./compile";
 import { needsMore, ipythonSyntax } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit } from "./magic-syntax";
-import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage } from "./magma";
+import { magmaToPython, magmaIsIncomplete, MagmaSyntaxError, magmaSyntaxMessage, type MagmaBindings } from "./magma";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabIsIncomplete } from "./matlab";
 import { getattr } from "./runtime/object";
 import { rillCellSource, rillIsIncomplete, rillQuit } from "./rill";
@@ -29,6 +29,8 @@ export type StepResult = { end: number } | { code: number | null };
 
 export class PromptSession {
   private host: any = null;
+  // (Magma: the names the session's inputs have bound, for the next input's translation, #3496)
+  private magmaBindings: MagmaBindings = new Map();
   constructor(
     readonly main: any,
     readonly mode: ReplMode,
@@ -115,7 +117,7 @@ export class PromptSession {
     if (this.mode === "magma") {
       let py: string;
       try {
-        py = magmaToPython(src, "<stdin>", { recover: "session" });
+        py = magmaToPython(src, "<stdin>", { recover: "session", bindings: this.magmaBindings });
       } catch (e) {
         if (!(e instanceof MagmaSyntaxError)) throw e;
         this.io.out(magmaSyntaxMessage(e, src, "<stdin>"));

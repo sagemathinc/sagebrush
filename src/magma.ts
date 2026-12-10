@@ -658,7 +658,16 @@ class Parser {
   // before.  The binding in scope at the call decides (astra's
   // CORR-ALIAS105-1/2): a parameter or local of another function, or an
   // optional parameter's absence, says nothing here.
-  private bindings: Map<string, "var" | "fn">[] = [new Map()];
+  private bindings: MagmaBindings[] = [new Map()];
+
+  /** The top-level bindings start as an earlier input's left them (a session's prompts and cells are each
+   * translated on their own, #3496); the caller's map is not changed here (magmaToPython). */
+  seedBindings(b: MagmaBindings) {
+    this.bindings[0] = new Map(b);
+  }
+  get topBindings(): MagmaBindings {
+    return this.bindings[0];
+  }
 
   // (the top-level bindings the current statement has set, with their earlier values: program() undoes them if
   // Magma rejects the statement)
@@ -2536,9 +2545,21 @@ interface Target {
  */
 export type Recover = "file" | "session";
 
-/** Magma source -> Python source (for lib/_magma.py). */
-export function magmaToPython(src: string, filename = "<magma>", opts: { recover?: Recover } = {}): string {
-  return new Parser(lex(src), filename, src, opts.recover ?? null).program();
+/** What each top-level name is bound to ("var" or "fn"): which calls through it are located (Parser.bindings). */
+export type MagmaBindings = Map<string, "var" | "fn">;
+
+/** Magma source -> Python source (for lib/_magma.py).  `bindings`: a session's top-level bindings, from its earlier
+ * inputs: the translation starts from them, and they are updated with this input's once it translates (a call
+ * through a variable an earlier prompt assigned is located at its "(" as in one translation, #3496). */
+export function magmaToPython(src: string, filename = "<magma>", opts: { recover?: Recover; bindings?: MagmaBindings } = {}): string {
+  const p = new Parser(lex(src), filename, src, opts.recover ?? null);
+  if (opts.bindings) p.seedBindings(opts.bindings);
+  const py = p.program();
+  if (opts.bindings) {
+    opts.bindings.clear();
+    for (const [k, v] of p.topBindings) opts.bindings.set(k, v);
+  }
+  return py;
 }
 
 /**

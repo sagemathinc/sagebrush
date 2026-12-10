@@ -26,7 +26,7 @@ import { prepareSet } from "./pkgcache";
 import { admitIndex } from "./pkgset";
 import { oneLine } from "./terminal-text";
 import { needsMore, completeIn, ipythonSyntax } from "./interactive";
-import { magmaToPython, MagmaSyntaxError } from "./magma";
+import { magmaToPython, MagmaSyntaxError, type MagmaBindings } from "./magma";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
 import { mimeBundle, bundleMetadata, sayNote } from "./runtime/index";
 import { requestCtrlC } from "./runtime/interrupt";
@@ -591,6 +591,8 @@ export function kernelWorker(mode: Mode) {
       }
     }
   };
+  // (Magma: the names the kernel's cells have bound, for the next cell's translation, #3496)
+  const magmaBindings: MagmaBindings = new Map();
   const ready = (async () => {
     await initParser();
     const sys = R.importModule("sys");
@@ -665,7 +667,7 @@ export function kernelWorker(mode: Mode) {
     if (mode === "magma") {
       let py: string | null = null;
       try {
-        py = magmaToPython(m.code, "<cell>");
+        py = magmaToPython(m.code, "<cell>", { bindings: magmaBindings });
       } catch (e: any) {
         if (!(e instanceof MagmaSyntaxError)) throw e;
         const line = m.code.split("\n")[e.line - 1] ?? "";
