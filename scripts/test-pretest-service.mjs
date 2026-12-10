@@ -1192,6 +1192,16 @@ ok(/budget: async \(\) => \(await vm\.capacity\(\)\)\.dayUsdLeft/.test(readFileS
         replayOne: async () => { inFlightE++; await new Promise((r) => setTimeout(r, 20)); inFlightE--; finishedE++; } };
       const rE = await S.runReplay({ out }, dE, fE, { log: () => {} });
       ok(inFlightE === 0 && finishedE === 2 && /read failed/.test(rE.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(fE).sha256))), `a failed spend read: no new head, the started ones finish before it returns (${finishedE} finished, ${inFlightE} in flight), not done`);
+      // (the fan-out order: two lanes' first reads, the second one fails while the first is still awaiting; neither lane
+      //  starts a head after the failure (cx16 on #9917))
+      const fF = write({ ...head, lanes: 2 }, [11, 12, 13]);
+      const events = [];
+      let callsF = 0;
+      const dF = { newestImage: async () => head.image,
+        spentSince: (t) => { const n = ++callsF; if (n === 2) { events.push("spend-read-failed"); throw new Error("read failed"); } return new Promise((r) => setTimeout(() => r(0), 10)); },
+        replayOne: async (p) => { events.push(`start:${p.pr}`); } };
+      const rF = await S.runReplay({ out }, dF, fF, { log: () => {} });
+      ok(events.join() === "spend-read-failed" && /read failed/.test(rF.stopped ?? ""), `no head starts after another lane's read failed (${events.join(" ")})`);
       const f5 = write(head, [1, 2]);
       const r5 = await S.runReplay({ out }, { newestImage: async () => head.image, spentSince: async () => 0, deployWaiting: () => true, replayOne: async () => { throw new Error("must not run"); } }, f5, { log: () => {} });
       ok(r5.ran === 0 && /deploy/.test(r5.stopped ?? "") && !existsSync(join(dR, S.REPLAY_DONE(S.readReplay(f5).sha256))), "a deploy waiting: no head starts, and the list isn't marked done");

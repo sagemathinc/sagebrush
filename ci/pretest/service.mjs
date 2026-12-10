@@ -599,6 +599,9 @@ export async function runReplay(a, d, file, { log = console.log } = {}) {
       if (spentNow >= header.usd_cap) { stopped ??= `the cap ($${header.usd_cap}) is reached`; return; }
       // (a deploy waiting: no new head, as the live pass (Codex on #9917))
       if (waiting) { stopped ??= "a deploy of master is waiting"; return; }
+      // (the shared stop checked again after the awaits: another lane's read may have failed or hit the cap meanwhile, and
+      //  no head starts after that (cx16 on #9917))
+      if (stopped) return;
       // (the index taken only after the awaits, so two lanes never take one pin, nor one past the end (Codex on #9917))
       if (next >= todo.length) return;
       const p = todo[next++];
