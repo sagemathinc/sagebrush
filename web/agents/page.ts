@@ -45,7 +45,7 @@ import { icon as panelIcon } from "../workspace/files-toggle";
 import { entryUrl } from "../workspace/entry-url";
 import { threadMarkdown, turnMarkdown, userMarkdown } from "../workspace/agent-chat/transcript";
 import { DelegateTasks, chooseDelegate, delegateWanted } from "./delegate";
-import { mountDelegate } from "./delegate-ui";
+import { grantField, mountDelegate } from "./delegate-ui";
 import { ownClaudeCommand } from "./own-claude";
 import { workspaceIO } from "./delegate-merge";
 import { toIpynb } from "../notebook/ipynb.js";
@@ -1926,7 +1926,7 @@ function mountPairing(ws: Workspace) {
   agentUi = mountAgentPairing(ws, {
     program: "sagebrush-agent",
     // (Delegate tasks asked in the Allow dialog, ticked as this browser last chose for the agent)
-    delegate: { wanted: (agent) => delegateWanted(wantedStore, agent), chosen: (agent, on) => chooseDelegate(wantedStore, agent, on) },
+    grantExtra: (p) => grantField(p, (agent) => delegateWanted(wantedStore, agent), (agent, on) => chooseDelegate(wantedStore, agent, on)),
     // (the Connect dialog says so while another tab of this browser has the agent, #1550)
     otherTab: () => (otherTabLive ? OTHER_TAB : null),
     runVerbs: runVerbsFor(agentRuns(ws)),
