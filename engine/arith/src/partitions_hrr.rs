@@ -894,7 +894,7 @@ fn partitions_hrr_inner(n: u64, fast: bool, cached: Option<(u64, &Ball)>, kept: 
         let cprec = first_pi_precision(top, g);
         // a cached pi is used when it has the bits and its radius is that
         // precision's (pi < 4: radius <= 2^(2 - p)); any other is ignored
-        let usable = cached.filter(|&(p, b)| p >= cprec && p < i64::MAX as u64 && b.rad() <= Mag::pow2(2 - p as i64));
+        let usable = cached.filter(|&(p, b)| p >= cprec && i64::try_from(p).is_ok_and(|p| b.rad() <= Mag::pow2(2 - p)));
         let pi = match usable {
             Some((_, b)) => b.rounded(cprec),
             None => {
@@ -1199,15 +1199,15 @@ mod tests {
     fn remainder_bound_covers_the_tail() {
         let p = euler(3000);
         for n in [N_MIN, 400, 1234, 3000] {
-            let (nmax, m_used) = terms_needed(n);
+            let (terms, m_used) = terms_needed(n);
             assert!(m_used < Mag::pow2(-3));
-            let spf = spf_table(nmax as usize + 1);
+            let spf = spf_table(terms as usize + 1);
             let c_f64 = std::f64::consts::PI / 6.0 * ((24 * n - 1) as f64).sqrt();
             let wp = term_bits(c_f64, 1, 0, n) as u64 + 128;
             let pi = bs::pi(wp + 64);
             let c = pi.mul(&Ball::from_int(&BigInt::from(24 * n - 1)).sqrt(wp + 64).unwrap(), wp + 64).div_i64(6, wp + 64);
             let mut sum = Ball::zero();
-            for nn in 1..=nmax {
+            for nn in 1..=terms {
                 if let Some(f) = a_factored(nn, n, &spf) {
                     sum = sum.add(&term(&f, nn, &c, &pi, None, n, wp), wp);
                 }
