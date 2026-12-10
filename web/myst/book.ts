@@ -203,10 +203,14 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   // on through the book)
   let flat: [string, number][] = [];
   // (its name in the book's folder: a chapter in a subfolder has its folder in it, as its TOC entry does)
-  const own = cap.self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
+  // (a copy's name may carry a " (n)" a taken name gave it; a chapter named so itself, "intro (2)", is that chapter's
+  // copy first: its whole name before the stripped one)
+  const stem = (e: { entry: string }) => chapterFile(e.entry)?.replace(/\.md$/i, "");
+  const whole = cap.self.replace(/\.ipynb$/i, "");
+  const own = entries.some((e) => stem(e) === whole) ? whole : cap.self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
   // (a notebook in a folder below the book's that the TOC doesn't list: not this book's chapter, no book, before any
   // chapter is read, so none of them can refuse it)
-  if (own.includes("/") && !entries.some((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
+  if (own.includes("/") && !entries.some((e) => stem(e) === own)) return null;
   for (const e of entries) {
     const numbered = !e.root && toc.parts[e.part].numbered;
     const file = chapterFile(e.entry);

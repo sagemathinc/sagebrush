@@ -428,7 +428,10 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
       const m = `<div class="math display" data-tex="${esc(tex)}">${esc(tex)}</div>`;
       return dup + (o?.number ? `<div class="myst-eq"${anchor}>${m}<span class="myst-eqno">(${esc(o.number)})</span></div>\n` : anchor ? `<div class="myst-eq"${anchor}>${m}</div>\n` : m + "\n");
     }
-    if (x.name === "tableofcontents") return book ? tocNav(book) : `<p class="myst-note">The book's table of contents: open _toc.yml's chapters from the file browser.</p>\n`;
+    // (Jupyter Book's lists the open page's children: the root's are the parts' chapters; any other page, a chapter
+    // (a closed TOC has no sections) or a notebook not in the TOC, has none, nor has a root with no chapters, so it
+    // draws nothing)
+    if (x.name === "tableofcontents") return !book ? `<p class="myst-note">The book's table of contents: open _toc.yml's chapters from the file browser.</p>\n` : book.chapters[book.own]?.root && book.chapters.some((c) => !c.root) ? tocNav(book) : "";
     if (x.name === "table") return dup + `<figure class="myst-table"${anchor}>${x.arg ? `<figcaption>${r.inline(x.arg)}</figcaption>` : ""}${r.render(x.body)}</figure>\n`;
     if (x.name === "figure") {
       const path = x.arg, alt = x.opts.get("alt") ?? "";
@@ -453,18 +456,15 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
   }
 }
 
-// The book's chapters ({tableofcontents} in a book: P2, agents-ui's A-2): a nav, an ol per part, captions as text; a
-// chapter's number and title (text), a link (by its place in the TOC, a number) if it can be opened as a notebook;
-// the open one marked current, not a link; a missing one by its name, said so
+// The book's chapters ({tableofcontents} in a book's root: P2, agents-ui's A-2): a nav, an ol per part, captions as
+// text; a chapter's number and title (text), a link (by its place in the TOC, a number) if it can be opened as a
+// notebook; a missing one by its name, said so. The root itself isn't one of its children: not listed
 function tocNav(book: Book): string {
   const item = (c: BookChapter, i: number) => {
     const words = (c.number ? `${c.number} · ` : "") + (c.present ? c.title || c.entry : c.entry) + (c.file && !c.present ? " (not in this folder)" : "");
-    if (i === book.own) return `<li><span aria-current="page">${esc(words)}</span></li>`;
     return c.present && c.myst ? `<li><a href="#" class="myst-toc-ch" data-myst-chapter="${i}">${esc(words)}</a></li>` : `<li>${esc(words)}</li>`;
   };
   let out = "";
-  const roots = book.chapters.map((c, i) => [c, i] as const).filter(([c]) => c.root);
-  if (roots.length) out += `<ol>${roots.map(([c, i]) => item(c, i)).join("")}</ol>`;
   book.parts.forEach((p, k) => {
     const cs = book.chapters.map((c, i) => [c, i] as const).filter(([c]) => !c.root && c.part === k);
     out += (p.caption ? `<p class="myst-toc-part">${esc(p.caption)}</p>` : "") + `<ol>${cs.map(([c, i]) => item(c, i)).join("")}</ol>`;
