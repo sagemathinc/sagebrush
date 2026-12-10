@@ -65,8 +65,8 @@ test("R-1: pcimc's _toc.yml read by the closed grammar: its root, its parts, its
   // (the other accepted forms: chapters without parts (unnumbered, as jupyter-book has them), quoted values, comments)
   const flat = parseToc('# a book\nformat: jb-book\nroot: "intro"\nchapters:\n- file: a\n  # between\n- file: \'b.md\'\n');
   assert.deepEqual(flat, { toc: { root: "intro", parts: [{ caption: "", numbered: false, chapters: ["a", "b.md"] }] } });
-  const nested = parseToc("format: jb-book\nparts:\n  - caption: A\n    numbered: true\n    chapters:\n      - file: x/a\n  - chapters:\n    - file: c\n    caption: B\n");
-  assert.deepEqual(nested, { toc: { root: null, parts: [{ caption: "A", numbered: true, chapters: ["x/a"] }, { caption: "B", numbered: false, chapters: ["c"] }] } });
+  const nested = parseToc("format: jb-book\nroot: r\nparts:\n  - caption: A\n    numbered: true\n    chapters:\n      - file: x/a\n  - chapters:\n    - file: c\n    caption: B\n");
+  assert.deepEqual(nested, { toc: { root: "r", parts: [{ caption: "A", numbered: true, chapters: ["x/a"] }, { caption: "B", numbered: false, chapters: ["c"] }] } });
 });
 
 test("R-1: every other TOC refused whole, before any chapter is read", async () => {
@@ -98,6 +98,11 @@ test("R-1: every other TOC refused whole, before any chapter is read", async () 
     ["format: jb-book\nchapters:\n- file: file:x\n", /scheme/],
     ["format: jb-book\nchapters:\n- file: a\\b\n", /absolute/],
     ["format: jb-book\nroot: a/./b\n", /dot-segment/],
+    // (no root: jupyter-book's MalformedError, whether chapters, parts or neither follow)
+    ["format: jb-book\nchapters:\n- file: a\n", /no "root"/],
+    ["format: jb-book\nparts:\n- caption: A\n  chapters:\n  - file: a\n", /no "root"/],
+    ["format: jb-book\n", /no "root"/],
+    ["format: jb-book\nroot: \"\"\nchapters:\n- file: a\n", /dot-segment/],
   ];
   for (const [toc, why] of bad) {
     const r = parseToc(toc);
@@ -143,7 +148,7 @@ test("bounds at equality accepted, one over refused, nothing read past a refusal
   const pad = (s: string, n: number) => s + "#".repeat(n - enc(s).length - 1) + "\n";
   // the TOC: 64 KiB / +1
   for (const [size, ok] of [[BOUNDS.toc, true], [BOUNDS.toc + 1, false]] as const) {
-    const toc = pad("format: jb-book\nchapters:\n- file: a\n", size);
+    const toc = pad("format: jb-book\nroot: r\nchapters:\n- file: a\n", size);
     assert.equal(enc(toc).length, size);
     const f = fakeCap(new Map([["_toc.yml", enc(toc)], ["a.md", enc(MYST_FM + "# A\n")]]), "a.ipynb");
     const r = await go(f.cap);
@@ -163,7 +168,7 @@ test("bounds at equality accepted, one over refused, nothing read past a refusal
   // a chapter: 2 MiB / +1
   for (const [size, ok] of [[BOUNDS.chapter, true], [BOUNDS.chapter + 1, false]] as const) {
     const md = pad(MYST_FM + "# A\n", size);
-    const f = fakeCap(new Map([["_toc.yml", enc("format: jb-book\nchapters:\n- file: a\n- file: b\n")], ["a.md", enc(md)], ["b.md", enc(MYST_FM + "# B\n")]]), "b.ipynb");
+    const f = fakeCap(new Map([["_toc.yml", enc("format: jb-book\nroot: r\nchapters:\n- file: a\n- file: b\n")], ["a.md", enc(md)], ["b.md", enc(MYST_FM + "# B\n")]]), "b.ipynb");
     const r = await go(f.cap);
     assert.equal(!!r && "book" in r, ok, `a chapter of ${size} B`);
     assert.deepEqual(f.reads, ok ? ["_toc.yml", "a.md", "b.md"] : ["_toc.yml", "a.md"]);
@@ -172,7 +177,7 @@ test("bounds at equality accepted, one over refused, nothing read past a refusal
   const big = enc(pad(MYST_FM + "# C\n", BOUNDS.chapter));
   for (const [extra, ok] of [[0, true], [1, false]] as const) {
     const files = new Map<string, Uint8Array>();
-    let toc = "format: jb-book\nchapters:\n";
+    let toc = "format: jb-book\nroot: r\nchapters:\n";
     for (let i = 0; i < 16; i++) { files.set(`c${i}.md`, big); toc += `- file: c${i}\n`; }
     if (extra) { files.set("z.md", enc("x")); toc += "- file: z\n"; }
     files.set("_toc.yml", enc(toc));
@@ -184,7 +189,7 @@ test("bounds at equality accepted, one over refused, nothing read past a refusal
   // labels: 20,000 / 20,001
   for (const [n, ok] of [[BOUNDS.labels, true], [BOUNDS.labels + 1, false]] as const) {
     const md = MYST_FM + Array.from({ length: n }, (_, i) => `(l${i})=\n`).join("");
-    const f = fakeCap(new Map([["_toc.yml", enc("format: jb-book\nchapters:\n- file: a\n")], ["a.md", enc(md)]]), "x.ipynb");
+    const f = fakeCap(new Map([["_toc.yml", enc("format: jb-book\nroot: r\nchapters:\n- file: a\n")], ["a.md", enc(md)]]), "x.ipynb");
     const r = await go(f.cap);
     assert.equal(!!r && "book" in r, ok, `${n} labels`);
   }
@@ -268,7 +273,7 @@ test("{tableofcontents} in the book: a nav, an ol per part, the open chapter cur
 test("precedence: a label in two chapters, the open one's own label, a chapter of another kind, a non-MyST chapter", async () => {
   const thm = (lab: string, title: string) => `\`\`\`{prf:theorem} ${title}\n:label: ${lab}\nBody.\n\`\`\`\n`;
   const files = new Map<string, Uint8Array>([
-    ["_toc.yml", enc("format: jb-book\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: a\n  - file: b\n  - file: c.ipynb\n  - file: d\n  - file: e\n")],
+    ["_toc.yml", enc("format: jb-book\nroot: r\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: a\n  - file: b\n  - file: c.ipynb\n  - file: d\n  - file: e\n")],
     ["a.md", enc(MYST_FM + "# A\n" + thm("dup", "In A") + thm("onlyA", "Only A"))],
     ["b.md", enc(MYST_FM + "# B\n" + thm("dup", "In B") + thm("mine", "B's"))],
     ["c.ipynb", enc("{}")],
@@ -279,10 +284,10 @@ test("precedence: a label in two chapters, the open one's own label, a chapter o
   const book = bookOf(await go(f.cap));
   // (c) listed, never read, no labels; (d) read, listed, not MyST, no labels
   assert.deepEqual(f.reads, ["_toc.yml", "a.md", "b.md", "d.md", "e.md"]);
-  assert.deepEqual(book.chapters.map((c) => [c.entry, c.number, c.present, c.myst]), [["a", 1, true, true], ["b", 2, true, true], ["c.ipynb", 3, false, false], ["d", 4, true, false], ["e", 5, true, true]]);
+  assert.deepEqual(book.chapters.map((c) => [c.entry, c.number, c.present, c.myst]), [["r", 0, false, false], ["a", 1, true, true], ["b", 2, true, true], ["c.ipynb", 3, false, false], ["d", 4, true, false], ["e", 5, true, true]]);
   assert.equal(book.labels.has("dlab"), false);
   // (a) the first in the TOC's order, said; (b) the open notebook's own label wins
-  assert.deepEqual(book.labels.get("dup"), { chapter: 0, kind: "prf:theorem", display: "Theorem 1.1" });
+  assert.deepEqual(book.labels.get("dup"), { chapter: 1, kind: "prf:theorem", display: "Theorem 1.1" });
   assert.ok(book.dups.has("dup") && book.dups.has("mine"));
   const body = MYST_FM.length;
   const md = new TextDecoder().decode(files.get("e.md")!).slice(body);
@@ -296,7 +301,7 @@ test("precedence: a label in two chapters, the open one's own label, a chapter o
 
 test("the cache: a chapter edited between builds shows its new display (keyed by its bytes, not its name)", async () => {
   const files = new Map<string, Uint8Array>([
-    ["_toc.yml", enc("format: jb-book\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: a\n  - file: b\n")],
+    ["_toc.yml", enc("format: jb-book\nroot: r\nparts:\n- caption: P\n  numbered: true\n  chapters:\n  - file: a\n  - file: b\n")],
     ["a.md", enc(MYST_FM + "# A\n```{prf:theorem} T\n:label: x\nB.\n```\n")],
     ["b.md", enc(MYST_FM + "# B\n")],
   ]);
@@ -355,7 +360,7 @@ function problems(html: string): string[] {
 test("R-5: payloads in a TOC's captions and names, chapters' titles and labels, drawn inert", async () => {
   const P = `"><img src=x onerror=alert(1)><script>alert(2)</script>&amp;'`;
   const files = new Map<string, Uint8Array>([
-    ["_toc.yml", enc(`format: jb-book\nparts:\n- caption: '${P.replace(/'/g, "")}'\n  numbered: true\n  chapters:\n  - file: a\n  - file: '${P.replace(/['/\\]/g, "").slice(0, 60)}'\n  - file: e\n`)],
+    ["_toc.yml", enc(`format: jb-book\nroot: r\nparts:\n- caption: '${P.replace(/'/g, "")}'\n  numbered: true\n  chapters:\n  - file: a\n  - file: '${P.replace(/['/\\]/g, "").slice(0, 60)}'\n  - file: e\n`)],
     ["a.md", enc(MYST_FM + `# ${P}\n` + "```{prf:theorem} " + P + "\n:label: __proto__\nB.\n```\n```{prf:theorem} T\n:label: constructor\nB.\n```\n```{prf:theorem} T\n:label: " + P.replace(/\s/g, "") + "\nB.\n```\n")],
     ["e.md", enc(MYST_FM + "# E\n")],
   ]);
