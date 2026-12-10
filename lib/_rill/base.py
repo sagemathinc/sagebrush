@@ -1686,7 +1686,6 @@ sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
 help_help = _lazy("helpstub", "help")
 help_q = _lazy("helpstub", "?")
-help_qq = _lazy("helpstub", "??")
 help_example = _lazy("helpstub", "example")
 help_demo = _lazy("helpstub", "demo")
 help_help_start = _lazy("helpstub", "help.start")
@@ -2170,7 +2169,6 @@ BUILTINS["Sys.Date"] = sys_date_
 # (help, ?, example, demo, help.start, help.search: soft refusals, helpstub.py; their topics unevaluated, eval.UNEVALUATED)
 BUILTINS["help"] = help_help
 BUILTINS["?"] = help_q
-BUILTINS["??"] = help_qq
 BUILTINS["example"] = help_example
 BUILTINS["demo"] = help_demo
 BUILTINS["help.start"] = help_help_start

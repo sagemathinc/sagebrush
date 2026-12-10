@@ -5,8 +5,9 @@ import { spawnSync } from "node:child_process";
 // help(), ?, example(), demo(), help.start() and help.search() are soft refusals (lib/_rill/helpstub.py): R prints its
 // documentation and runs its examples, GPL text Sagebrush doesn't include, so these can never match R. Each writes one
 // note to stderr, in the form the R corpus runner counts as a refusal ("... not implemented in Sagebrush ..."), returns
-// invisible NULL, and the session goes on. The topic is never evaluated, as R reads it as a name. (No corpus case: its
-// recording would be R's help text.)
+// invisible NULL, and the session goes on. Rill refuses without evaluating the topic (R evaluates a computed one,
+// which Rill doesn't). `??` is not a function, as in R: ??x is ? of ?x. (No corpus case: its recording would be R's
+// help text.)
 
 const CLI = __dirname + "/../src/cli.js";
 const RUN = "import json, _rill\nprogs = json.loads(PROGS)\nprint(json.dumps([[r['stdout'], r['stderr'], r['status']] for r in _rill.run_cases([(str(i), p) for i, p in enumerate(progs)])]))\n";
@@ -31,7 +32,7 @@ test("each help form notes on stderr and the session continues", { timeout: 3000
   });
 });
 
-test("the topic is never evaluated, and the value is invisible NULL", { timeout: 300000 }, () => {
+test("Rill refuses without evaluating the topic, and the value is invisible NULL", { timeout: 300000 }, () => {
   const res = run([
     'help(stop("boom")); cat("after\\n")\n',
     'example(cat("evaluated\\n")); cat("after\\n")\n',
@@ -41,4 +42,18 @@ test("the topic is never evaluated, and the value is invisible NULL", { timeout:
   ]);
   assert.deepEqual(res.map((r) => [r[0], r[2]]), [["after\n", 0], ["after\n", 0], ["[1] TRUE\n", 0], ["", 0], ["[1] 3\n", 0]]);
   for (const r of res) assert.match(r[1], REFUSAL);
+});
+
+test("empty arguments, a newline in a topic, and `??` called by name, as R 4.5.3 has them", { timeout: 300000 }, () => {
+  const empties = ['help(, package = "stats")', "help(mean, )", 'demo(, package = "graphics")', "help(`mean\\nsecond`)"];
+  const res = run(empties.map((f) => f + '; cat("after\\n")\n').concat(['x <- tryCatch(`??`("mean"), error = function(e) 42L); print(x)\n']));
+  empties.forEach((f, i) => {
+    const [out, err, status] = res[i];
+    assert.equal(status, 0, f);
+    assert.equal(out, "after\n", f);
+    assert.match(err, REFUSAL, f);
+    assert.equal(err.split("\n").filter(Boolean).length, 1, f + ": one note, on one line");
+  });
+  // (R has no function `??`: calling it by name is an error, which tryCatch catches)
+  assert.deepEqual([res[4][0], res[4][2]], ["[1] 42\n", 0]);
 });
