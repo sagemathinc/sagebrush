@@ -33,6 +33,7 @@
   "test_indexing.py",
   "test_int_dtype_reduce.py",
   "test_int_negzero.py",
+  "test_interp_audit_b1902.py",
   "test_interp_knots.py",
   "test_item.py",
   "test_lexsort.py",

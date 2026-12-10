@@ -356,7 +356,7 @@ class interp1d(_Interpolator1D):
         x = self.x
         call = self._call
         if call is interp1d._call_linear_np:
-            # (np.interp's own steps for each point (its NaN, ends, bisection, exact knots and _interp_part), then the
+            # (np.interp's own steps for each point (its NaN, ends, search, exact knots and slopes), then the
             # fills, below before above, and for 1-d data _finish_y's reshape, in one runtime call; None where x and
             # y are not float64 1-d arrays of one length n >= 2, bounds_error not a bool (whose truth _check_bounds
             # reads at every call) or a bounds error to raise, or a fill not one float64 value)
