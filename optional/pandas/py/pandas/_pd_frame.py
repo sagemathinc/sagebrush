@@ -463,6 +463,9 @@ class DataFrame(object):
             return np.array(rows, dtype=str) if rows else np.empty((0, len(self._pd_cols)), dtype="<U1")
         if any(c.dtype is STR for c in self._pd_cols) and not all(c.is_list for c in self._pd_cols):
             raise _unsupported("%s of a frame mixing str and other columns (pandas gives an object array; Sagebrush's numpy has no object dtype yet)" % what)
+        if not self._pd_cols:
+            # (no columns: pandas' writable float64 array of shape (rows, 0))
+            return np.empty((len(self), 0), dtype="float64")
         d = _common_dtype(self._pd_cols)
         if (d not in INTS and d not in FLOATS and d != "bool") or any(c.is_list for c in self._pd_cols):
             raise _unsupported("%s of a frame with %s columns" % (what, "str/object" if any(c.is_list for c in self._pd_cols) else "mixed bool"))

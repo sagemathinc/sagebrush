@@ -194,7 +194,8 @@ class Series(object):
         the dtype); see _export."""
         if kwargs:
             raise _unsupported("Series.to_numpy(**kwargs)")
-        f32 = numpy_into_float32(self._pd_col, na_value) and (dtype is None or (numeric_kind(dtype) and np.dtype(dtype).kind in "fc"))
+        f32 = numpy_into_float32(self._pd_col, na_value) and \
+            (dtype is None or (numeric_kind(dtype) and (np.dtype(dtype).kind in "fc" or not float32_holds(na_value))))
         if dtype is None and f32:
             dtype = "float32"
         if dtype is not None and na_value is not RS.NO_VALUE and numeric_kind(dtype) and \
@@ -1193,6 +1194,12 @@ def with_na_value(col, na_value):
     missing = col.isna().tolist()
     if not any(missing):
         return col
+    if col.dtype in FLOATS and isinstance(na_value, (int, np.integer)) and not isinstance(na_value, bool) and \
+            2 ** 63 <= int(na_value) < 2 ** 64:
+        # (an integer past int64 into a float column: numpy's assignment, through float64 (a float32 column rounds that
+        # again, as pandas': 2**63 + 2**39 + 1 is 2**63 there). A NumPy integer reaches this only when the column holds
+        # it (see float32_holds), where rounding once or twice agree)
+        na_value = float(int(na_value))
     vals = [na_value if m else v for v, m in zip(col.tolist(), missing)]
     d = infer(vals)
     if d in ("int64", "float64") and col.dtype in FLOATS:
@@ -1297,7 +1304,7 @@ def _round_to_bits(n, bits):
 def np_scalar_cast(v, dtype):
     """A NumPy scalar cast to dtype as numpy casts it (unchecked); a NumPy
     integer through its exact Python int (a uint64 past 2**53 too): modulo
-    2**bits into an unsigned dtype, float() into a float one, bool()."""
+    2**bits into an integer dtype, float() into a float one, bool()."""
     dtype = np.dtype(dtype)
     if isinstance(v, np.integer):
         n = int(v)
@@ -1312,6 +1319,11 @@ def np_scalar_cast(v, dtype):
             return np.array(float(n)).astype(dtype)[()]
         if dtype.kind == "b":
             return np.bool_(n != 0)
+        if dtype.kind == "i":
+            # (modulo 2**bits, as numpy's wrapping cast, so a NumPy integer past 2**53 into a narrower dtype is exact)
+            bits = 8 * dtype.itemsize
+            n %= 1 << bits
+            return np.array(n - (1 << bits) if n >> (bits - 1) else n).astype(dtype)[()]
     return np.array(v).astype(dtype)[()]
 
 
@@ -1336,9 +1348,21 @@ def numpy_into_float32(col, v):
     float or complex target (or none), pandas casts first and sets the
     number in the result, rounded once from its exact value. (A Python int
     or float, or a float64 column, is filled first: rounded to the column's
-    dtype, then to the target. Into an integer target pandas' result depends
-    on the value; master's path is kept there.)"""
+    dtype, then to the target. Into an integer or bool target pandas fills
+    first when the column holds the number, see float32_holds; otherwise it
+    casts first and sets the number, as numpy casts it.)"""
     return str(col.dtype) == "float32" and isinstance(v, (np.integer, np.floating))
+
+
+def float32_holds(v):
+    """Whether a float32 column holds the NumPy number v: its float32 value
+    equals v as numpy compares them (in float64, numpy's promotion of
+    float32 with an int32 or wider integer or a float64; smaller ones are
+    exact in float32 either way). NaN is held: pandas fills it first, so its
+    cast to an integer warns once."""
+    if v != v:
+        return True
+    return float(np_scalar_cast(v, "float32")) == float(np_scalar_cast(v, "float64"))
 
 
 def na_kept(v, cols):
