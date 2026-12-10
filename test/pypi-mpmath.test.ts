@@ -31,7 +31,7 @@ test("mpmath_zeta_cases.out is what CPython 3.14.10 prints", (t) => {
   const live = execFileSync("python3", [CASES], {
     encoding: "utf8",
     // (CPython runs the overlaid package on its python backend: the default, the core, is only Sagebrush's)
-    env: { ...process.env, PYTHONPATH: join(ROOT, "packages/pypi-mpmath/py"), SAGEBRUSH_MPMATH_BACKEND: "python" },
+    env: { ...process.env, PYTHONPATH: join(ROOT, "packages/pypi-mpmath/py"), SAGEBRUSH_MPMATH_BACKEND: "python", MPMATH_NOGMPY: "1" },
   });
   assert.equal(live, readFileSync(OUT, "utf8"));
 });
@@ -58,7 +58,9 @@ test("mpmath_numpy_cases.out is what CPython 3.14.10 with NumPy 2.5.1 prints", (
   if (v !== "3.14.10 2.5.1") return t.skip(`python3 and NumPy are ${v}, not the recording's 3.14.10 2.5.1`);
   const live = execFileSync("python3", [NP_CASES], {
     encoding: "utf8",
-    env: { ...process.env, PYTHONPATH: join(ROOT, "packages/pypi-mpmath/py"), SAGEBRUSH_MPMATH_BACKEND: "python" },
+    // (pure-Python mpmath whatever the host has installed: gmpy2 would switch upstream's backend to gmpy, with mpz
+    // mantissas and its own cutoffs; and NumPy on its X86_V3 loops, as every other recording)
+    env: { ...process.env, PYTHONPATH: join(ROOT, "packages/pypi-mpmath/py"), SAGEBRUSH_MPMATH_BACKEND: "python", MPMATH_NOGMPY: "1", NPY_DISABLE_CPU_FEATURES: "X86_V4 AVX512_ICL AVX512_SPR" },
   });
   assert.equal(live, readFileSync(NP_OUT, "utf8"));
 });
