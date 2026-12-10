@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -416,3 +416,41 @@ test("-i: a Ctrl-C the program's last call never saw ends with the program: the 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// The same unseen press, with a file left open and unflushed: the flush that follows the program (-i) or the input
+// is Python code too, and doesn't raise it, so the file's buffer is written then, not later over what the next input
+// wrote to that file (the review of #8504).
+for (const where of ["-i", "the prompt"] as const) {
+  test(`a Ctrl-C a call never saw, after ${where === "-i" ? "the -i program" : "an input at the prompt"}: the open file is flushed, not later over the next input's write`, { skip: !hasScript && "no script(1)", timeout: 120000 }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sb-prompt-int-"));
+    try {
+      const out = join(dir, "out.txt");
+      const open = `f = open(${JSON.stringify(out)}, 'w'); f.write('x' * 262144)`;
+      const prog = join(dir, "prog.py");
+      writeFileSync(prog, open + "\n" + unseen + "\n");
+      const steps: Step[] = where === "-i" ? [{ until: /^matching\n/m, ms: 30000 }] : [
+        { until: />>> $/, ms: 30000 },
+        // (in the same input: the flush after it is the first of the file's buffer)
+        { send: open + "; " + unseen + "\r" },
+        { until: /^matching\n/m },
+      ];
+      const r = await prompt(where === "-i" ? ["-i", prog] : [], [
+        ...steps,
+        { wait: 300 },
+        { press: true },
+        { until: />>> $/, ms: 60000 },
+        { send: `g = open(${JSON.stringify(out)}, 'w'); g.write('replacement'); g.close()\r` },
+        { until: /\n>>> $/ },
+        { send: `t = open(${JSON.stringify(out)}).read(); print(len(t), t[:11])\r` },
+        { until: /\n>>> $/ },
+        { send: "exit()\r" },
+      ]);
+      assert.match(r.out, /^11 replacement$/m, r.out);
+      assert.doesNotMatch(r.out, /KeyboardInterrupt/, r.out);
+      assert.equal(r.ended?.code, 0, r.out);
+      assert.equal(readFileSync(out, "utf8"), "replacement");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
