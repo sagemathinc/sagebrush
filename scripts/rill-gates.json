@@ -1157,6 +1157,62 @@
   "builtin:suppressPackageStartupMessages": {
    "decision": "internal",
    "why": "evaluates its expr, read unevaluated, with what attaching a package writes dropped: no host effect"
+  },
+  "builtin:Sys.getenv": {
+   "decision": "internal",
+   "why": "reads or writes only the session's synthetic environment map (session.py: a fixed allow-list); never the host process's environment"
+  },
+  "builtin:Sys.setenv": {
+   "decision": "internal",
+   "why": "reads or writes only the session's synthetic environment map (session.py: a fixed allow-list); never the host process's environment"
+  },
+  "builtin:Sys.unsetenv": {
+   "decision": "internal",
+   "why": "reads or writes only the session's synthetic environment map (session.py: a fixed allow-list); never the host process's environment"
+  },
+  "builtin:R.Version": {
+   "decision": "internal",
+   "why": "returns fixed session constants (session.py); no host effect"
+  },
+  "builtin:interactive": {
+   "decision": "internal",
+   "why": "returns fixed session constants (session.py); no host effect"
+  },
+  "builtin:commandArgs": {
+   "decision": "internal",
+   "why": "returns fixed session constants (session.py); no host effect"
+  },
+  "builtin:l10n_info": {
+   "decision": "internal",
+   "why": "returns fixed session constants (session.py); no host effect"
+  },
+  "builtin:Sys.getlocale": {
+   "decision": "internal",
+   "why": "returns fixed session constants (session.py); no host effect"
+  },
+  "builtin:capabilities": {
+   "decision": "internal",
+   "why": "returns fixed session constants (session.py); no host effect"
+  },
+  "builtin:R.home": {
+   "decision": "internal",
+   "why": "returns fixed session constants (session.py); no host effect"
+  },
+  "value:R.version": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "value:version": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "value:R.version.string": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
+  },
+  "value:.Platform": {
+   "decision": "internal",
+   "why": "a fixed constant: R 4.5.3's version fields and Sagebrush's host fields; nothing read from the host"
   }
  }
 }

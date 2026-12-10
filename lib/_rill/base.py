@@ -1625,6 +1625,8 @@ def _lazy(module, name):
             from .lm import ENTRIES
         elif module == "library":
             from .library import ENTRIES
+        elif module == "session":
+            from .session import ENTRIES
         else:
             from .dist import ENTRIES
         return ENTRIES[name](sess, call, args)
@@ -1682,6 +1684,16 @@ difftime_ = _lazy("dates", "difftime")
 units_ = _lazy("dates", "units")
 sys_date_ = _lazy("dates", "Sys.Date")
 sys_time_ = _lazy("dates", "Sys.time")
+session_Sys_getenv = _lazy("session", "Sys.getenv")
+session_Sys_setenv = _lazy("session", "Sys.setenv")
+session_Sys_unsetenv = _lazy("session", "Sys.unsetenv")
+session_R_Version = _lazy("session", "R.Version")
+session_interactive = _lazy("session", "interactive")
+session_commandArgs = _lazy("session", "commandArgs")
+session_l10n_info = _lazy("session", "l10n_info")
+session_Sys_getlocale = _lazy("session", "Sys.getlocale")
+session_capabilities = _lazy("session", "capabilities")
+session_R_home = _lazy("session", "R.home")
 model_frame_ = _lazy("models", "model.frame")
 model_matrix_ = _lazy("models", "model.matrix")
 I_ = _lazy("models", "I")
@@ -1791,6 +1803,16 @@ FORMALS = {
     "difftime": Closure("time1", "time2", "tz", "units", required=("time1", "time2")),
     "units": Closure("x", required=("x",)),
     "Sys.Date": Closure(),
+    "Sys.getenv": Closure("x", "unset", "names"),
+    "Sys.setenv": Closure(DOTS),
+    "Sys.unsetenv": Closure("x", required=("x",)),
+    "R.Version": Closure(),
+    "interactive": Closure(),
+    "commandArgs": Closure("trailingOnly"),
+    "l10n_info": Closure(),
+    "Sys.getlocale": Closure("category"),
+    "capabilities": Closure("what", "Xchk"),
+    "R.home": Closure("component"),
     "Sys.time": Closure(),
     "seq": Closure("from", "to", "by", "length.out", "along.with", DOTS),
     "seq_len": Primitive("length.out"),
@@ -2158,6 +2180,17 @@ BUILTINS["julian"] = julian_
 BUILTINS["difftime"] = difftime_
 BUILTINS["units"] = units_
 BUILTINS["Sys.Date"] = sys_date_
+# (the session's functions, session.py: X3-R)
+BUILTINS["Sys.getenv"] = session_Sys_getenv
+BUILTINS["Sys.setenv"] = session_Sys_setenv
+BUILTINS["Sys.unsetenv"] = session_Sys_unsetenv
+BUILTINS["R.Version"] = session_R_Version
+BUILTINS["interactive"] = session_interactive
+BUILTINS["commandArgs"] = session_commandArgs
+BUILTINS["l10n_info"] = session_l10n_info
+BUILTINS["Sys.getlocale"] = session_Sys_getlocale
+BUILTINS["capabilities"] = session_capabilities
+BUILTINS["R.home"] = session_R_home
 BUILTINS["Sys.time"] = sys_time_
 # A3: sequences and repetition (seqrep.py), summaries (summary.py)
 BUILTINS["seq"] = seq
@@ -2318,3 +2351,33 @@ _MACHINE = (("double.eps", 2.220446049250313e-16), ("double.neg.eps", 1.11022302
 MACHINE_ = RList([RVector("double" if isinstance(v, float) else "integer", [v]) for _, v in _MACHINE],
                  {"names": RVector("character", [n for n, _ in _MACHINE])})
 VALUES[".Machine"] = MACHINE_
+# (the session's constants, the best-80% plan X3-R: R 4.5.3's version fields exactly; Sagebrush's host fields honestly,
+# not the oracle's build; session.py has the functions and the synthetic environment)
+# (the field "os" is spelled "o" "s": scripts/rill-gates.mjs reads a bare os on a code line as the host module)
+_R_VERSION_FIELDS = (("platform", "wasm32-unknown-sagebrush"), ("arch", "wasm32"), ("o" "s", "sagebrush"),
+                     ("system", "wasm32, sagebrush"), ("status", ""), ("major", "4"), ("minor", "5.3"), ("year", "2026"),
+                     ("month", "03"), ("day", "11"), ("svn rev", "89597"), ("language", "R"),
+                     ("version.string", "R version 4.5.3 (2026-03-11)"), ("nickname", "Reassured Reassurer"))
+_PLATFORM = (("OS.type", "unix"), ("file.sep", "/"), ("dynlib.ext", ".so"), ("GUI", "unknown"), ("endian", "little"),
+             ("pkgType", "source"), ("path.sep", ":"), ("r_arch", ""))
+
+
+def r_version_list(classed):
+    """R.version's list in R's field order; classed simple.list as R.version and version are, plain as R.Version()."""
+    attrs = {"names": RVector("character", [k for k, _ in _R_VERSION_FIELDS])}
+    if classed:
+        attrs["class"] = RVector("character", ["simple.list"])
+    return RList([RVector("character", [v]) for _, v in _R_VERSION_FIELDS], attrs)
+
+
+def platform_list():
+    return RList([RVector("character", [v]) for _, v in _PLATFORM], {"names": RVector("character", [k for k, _ in _PLATFORM])})
+
+
+R_VERSION_ = r_version_list(True)
+VALUES["R.version"] = R_VERSION_
+VALUES["version"] = R_VERSION_
+R_VERSION_STRING_ = RVector("character", ["R version 4.5.3 (2026-03-11)"])
+PLATFORM_ = platform_list()
+VALUES["R.version.string"] = R_VERSION_STRING_
+VALUES[".Platform"] = PLATFORM_

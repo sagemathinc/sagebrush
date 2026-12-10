@@ -1,0 +1,61 @@
+{
+ "cases": [
+  {
+   "id": "r-version-fields",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"R version 4.5.3 (2026-03-11)\"\n[1] \"4\"\n[1] \"5.3\"\n[1] \"Reassured Reassurer\"\n[1] \"R\"\n[1] \"89597\"\n [1] \"platform\"       \"arch\"           \"os\"             \"system\"        \n [5] \"status\"         \"major\"          \"minor\"          \"year\"          \n [9] \"month\"          \"day\"            \"svn rev\"        \"language\"      \n[13] \"version.string\" \"nickname\"      \n[1] \"simple.list\"\n[1] \"4.5.3\"\nNULL\n"
+  },
+  {
+   "id": "r-version-function",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"list\"\n[1] \"R version 4.5.3 (2026-03-11)\"\n[1] 14\n[1] \"2026\"\n"
+  },
+  {
+   "id": "platform-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"OS.type\"    \"file.sep\"   \"dynlib.ext\" \"GUI\"        \"endian\"    \n[6] \"pkgType\"    \"path.sep\"   \"r_arch\"    \n[1] \"/\"\n[1] \"unix\"\n[1] \":\"\n"
+  },
+  {
+   "id": "interactive-and-args",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] FALSE\ncharacter(0)\n"
+  },
+  {
+   "id": "locale",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$MBCS\n[1] TRUE\n\n$`UTF-8`\n[1] TRUE\n\n$`Latin-1`\n[1] FALSE\n\n$codeset\n[1] \"UTF-8\"\n\n[1] \"LC_CTYPE=C.UTF-8;LC_NUMERIC=C;LC_TIME=C.UTF-8;LC_COLLATE=C.UTF-8;LC_MONETARY=C.UTF-8;LC_MESSAGES=C.UTF-8;LC_PAPER=C.UTF-8;LC_NAME=C;LC_ADDRESS=C;LC_TELEPHONE=C;LC_MEASUREMENT=C.UTF-8;LC_IDENTIFICATION=C\"\n[1] \"C.UTF-8\"\n[1] \"C\"\n"
+  },
+  {
+   "id": "getenv-unset",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"\"\n[1] NA\n[1] \"x\"\n"
+  },
+  {
+   "id": "setenv-getenv-unsetenv",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE TRUE\nRILL_A RILL_B \n   \"1\"    \"2\" \n[1] \"1\"\n[1] TRUE\n[1] \"\"\nRILL_Q \n   \"z\" \n"
+  },
+  {
+   "id": "setenv-unnamed-error",
+   "status": 1,
+   "stderr": "Error in Sys.setenv(\"x\") : all arguments must be named\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "capabilities-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": " [1] \"jpeg\"        \"png\"         \"tiff\"        \"tcltk\"       \"X11\"        \n [6] \"aqua\"        \"http/ftp\"    \"sockets\"     \"libxml\"      \"fifo\"       \n[11] \"cledit\"      \"iconv\"       \"NLS\"         \"Rprof\"       \"profmem\"    \n[16] \"cairo\"       \"ICU\"         \"long.double\" \"libcurl\"    \n[1] TRUE\n[1] \"png\"  \"jpeg\"\n"
+  }
+ ],
+ "file": "rill-tests/session/test_1.R",
+ "format": "rill-out",
+ "v": 1
+}
