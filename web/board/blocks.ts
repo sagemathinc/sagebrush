@@ -191,6 +191,9 @@ export class BlockEditor {
     this.blocks = splitOne(v);
     this.renderAll();
   }
+  /** Highlight the block being written again (its highlighter's output changed: a notebook's language); its text and
+   * caret stay as they are. */
+  rehighlight() { if (this.active >= 0) this.paint(); }
   /** The textarea of the block being written, if any. */
   get field(): HTMLTextAreaElement | null { return this.active >= 0 ? this.ta : null; }
 

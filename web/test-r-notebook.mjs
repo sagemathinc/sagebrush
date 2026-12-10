@@ -173,6 +173,28 @@ try {
   await ev(`(sagebrush.notebook.setMode("r"), 1)`);
   const toR = await rendered();
   ok(toR.length === 3 && toR.every(asR), "...and Python to R: it is drawn as R again: " + J(toR));
+  // (a Markdown cell's editor highlights its fences as they are rendered: its text's copy, and a block being written)
+  const edited = await ev(`sagebrush.notebook.cells().map((c) => ({ text: c.hl.textContent, b: !!c.hl.querySelector("b"), spans: [...c.hl.querySelectorAll("span")].map((e) => e.className + " " + e.textContent) }))`);
+  ok(edited.length === 3 && edited.every((f) => f.text.includes(fenceSrc) && !f.b && ["hk <-", "hf c", "hn 1L", "hn 2L", 'hc # "<b>&amp;"'].every((t) => f.spans.includes(t))),
+    "a Markdown cell's editor highlights an unlabelled, ```r and ```R fence in an R notebook as R, not as one string: " + J(edited));
+  await ev(`(() => { const p = sagebrush.notebook.cells()[1].md.querySelector("pre"), r = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); return 1; })()`);
+  await until(`!!sagebrush.notebook.cells()[1].el.querySelector(".mb-edit pre span")`, 10000);
+  const writing = await ev(`[...(sagebrush.notebook.cells()[1].el.querySelector(".mb-edit pre")?.querySelectorAll("span") ?? [])].map((e) => e.className + " " + e.textContent)`);
+  ok(["hk <-", "hf c", "hn 1L", 'hc # "<b>&amp;"'].every((t) => writing.includes(t)) && !writing.some((t) => t.startsWith("hs x")), "...and so does a block being written: " + J(writing));
+  // (a mode switch highlights a Markdown cell being written again: the block being written, and its blocks shown rendered)
+  const switched = async (pick) => {
+    await ev(`(sagebrush.notebook.load(${J({ mode: "python", cells: [{ id: "w1", type: "markdown", code: "# Title\n\n```\nx <- c(1L) # comment\n```" }] })}), 1)`);
+    await until(`sagebrush.notebook.cells()[0].el.classList.contains("rendered")`, 15000);
+    await ev(`(() => { const p = sagebrush.notebook.cells()[0].md.querySelector(${J(pick)}), r = p.getBoundingClientRect(); p.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: r.left + 4, clientY: r.top + 4 })); return 1; })()`);
+    await until(`!!sagebrush.notebook.cells()[0].el.querySelector(".mb-edit")`, 10000);
+    await ev(`(sagebrush.notebook.setMode("r"), 1)`);
+    const el = `sagebrush.notebook.cells()[0].el`;
+    return ev(`({ editing: ${el}.querySelector(".mb-edit textarea")?.value, writing: [...(${el}.querySelector(".mb-edit pre")?.querySelectorAll("span") ?? [])].map((e) => e.className + " " + e.textContent), shown: [...(${el}.querySelector(".mb-block pre.code code")?.querySelectorAll("span") ?? [])].map((e) => e.className + " " + e.textContent) })`);
+  };
+  const inFence = await switched("pre");
+  ok(inFence.editing?.startsWith("```") && ["hk <-", "hf c", "hn 1L", "hc # comment"].every((t) => inFence.writing.includes(t)), "Python to R while an unlabelled fence's block is written: it is highlighted as R at once: " + J(inFence));
+  const inTitle = await switched("h1");
+  ok(inTitle.editing === "# Title" && ["hk <-", "hf c", "hn 1L", "hc # comment"].every((t) => inTitle.shown.includes(t)), "...and while another block is written, the fence shown rendered is drawn as R: " + J(inTitle));
   // (only the fences are highlighted again: nothing else in a rendered cell is drawn again, so a mode switch, or opening
   // a notebook in another language, neither loads a click-gated picture, nor spends the next notebook's picture budget
   // on the last one's pictures, nor hides a picture already loaded)
