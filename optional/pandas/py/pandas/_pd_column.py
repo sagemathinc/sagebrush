@@ -293,11 +293,14 @@ def astype_column(col, dtype):
         cats = col.dtype.categories.dtype
         if isinstance(cats, IntervalDtype):
             # (Interval categories (qcut's) have no column dtype to decode to: to str, each value's str(), missing
-            # kept as NaN; to a number, pandas' error)
+            # kept as NaN; to a number, pandas' error while there are categories, but an empty column, or one of
+            # missing values only with no categories (a float target here), casts as its values)
             if target is STR:
                 return Column(STR, [_str_of(v) for v in col.tolist()])
             if target in INTS or target in FLOATS:
-                raise ValueError("Cannot cast %s dtype to %s" % (cats, target))
+                if len(col) and len(col.dtype.categories):
+                    raise ValueError("Cannot cast %s dtype to %s" % (cats, target))
+                return Column(target, np.full(len(col), np.nan).astype(target))
         col = col.decoded()
     want = resolve_dtype(dtype)
     d = col.dtype

@@ -172,6 +172,31 @@ dtype: object
 == astype-categories-str
 Index(['(-0.001, 8.0]', '(8.0, 16.0]', '(16.0, 24.0]', '(24.0, 32.0]'],
       dtype='str')
+== astype-empty-float
+
+Series([], dtype: float64)
+== astype-empty-int8
+
+Series([], dtype: int8)
+== astype-empty-qcut-uint8
+
+Series([], dtype: uint8)
+== astype-no-categories-float32
+
+0   NaN
+1   NaN
+2   NaN
+dtype: float32
+== astype-no-categories-float
+
+0   NaN
+1   NaN
+2   NaN
+dtype: float64
+== astype-no-categories-int
+!! ValueError: Cannot convert float NaN to integer
+== astype-all-missing-float
+!! ValueError: Cannot cast interval[float64, right] dtype to float64
 == labels-false
 array([0, 0, 0, 1, 1, 2, 2, 3, 3])
 == labels-false-dtype
