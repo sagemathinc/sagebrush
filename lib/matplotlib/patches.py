@@ -438,6 +438,10 @@ class FancyArrow(Polygon):
         # (add_patch's: the shape drawn read again from the vertices each time it is drawn, so an edit of get_xy()'s
         # array in place is drawn, as matplotlib draws the path it holds; its data limits stay the arrow's when it
         # was added, as matplotlib's dataLim)
+        if self.__dict__.get("_transform") is None:
+            # (the Axes' transData set as the artist's transform when first added, kept once the arrow leaves it, as
+            # matplotlib's _set_artist_props)
+            self._transform = self.axes.transData
         pr = self._drawn()
         b = pr.bbox()
         pr.bbox = lambda: b
@@ -468,12 +472,18 @@ class FancyArrow(Polygon):
         return self._path
 
     def get_transform(self):
-        # (matplotlib's: the patch's own transform (a Polygon's, the identity) then the artist's, transData once on an
-        # Axes; not on one, IdentityTransform)
-        if self.axes is None:
+        # (matplotlib's: the patch's own transform (a Polygon's, the identity) then the artist's: the transData of the
+        # Axes it was added to, kept after it is detached; never added, one IdentityTransform, the same each time)
+        t = self.__dict__.get("_transform")
+        if t is not None:
+            return t
+        if self.axes is not None:
+            return self.axes.transData
+        t = self.__dict__.get("_identity")
+        if t is None:
             from matplotlib.transforms import IdentityTransform
-            return IdentityTransform()
-        return self.axes.transData
+            t = self._identity = IdentityTransform()
+        return t
 
     def set_data(self, *, x=None, y=None, dx=None, dy=None, width=None, head_width=None, head_length=None):
         """Change x, y, dx, dy, width, head_width or head_length (None: kept)."""
