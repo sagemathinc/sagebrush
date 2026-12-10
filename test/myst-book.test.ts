@@ -278,6 +278,21 @@ test("{tableofcontents} in a chapter that isn't the book's root: nothing, as jup
   }
 });
 
+test("{tableofcontents}: the open page found by its own name when the TOC lists it, else without a copy's \" (2)\" (#8467)", async () => {
+  const src = "```{tableofcontents}\n```\n";
+  const nav = async (toc: string, mds: string[], self: string) => {
+    const files = new Map<string, Uint8Array>([["_toc.yml", enc(toc)], ...mds.map((m) => [m + ".md", enc(MYST_FM + `# ${m}\n`)] as [string, Uint8Array])]);
+    const html = render(src, { myst: hook(buildIndex([], 0), "x", undefined, bookOf(await go(fakeCap(files, self).cap))) });
+    return [...html.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => [/<a /.test(m[1]) ? "link" : /aria-current="page"/.test(m[1]) ? "current" : "text", text(m[1])].join(" "));
+  };
+  // (a root whose name ends in a number in parentheses: the root, its chapter linked)
+  assert.deepEqual(await nav("format: jb-book\nroot: 'overview (2026)'\nparts:\n- chapters:\n  - file: chapter\n", ["overview (2026)", "chapter"], "overview (2026).ipynb"), ["current overview (2026)", "link chapter"]);
+  // (a chapter named like a copy of the root: a leaf, nothing)
+  assert.deepEqual(await nav("format: jb-book\nroot: overview\nparts:\n- chapters:\n  - file: 'overview (2)'\n", ["overview", "overview (2)"], "overview (2).ipynb"), []);
+  // (the root's copy, given " (2)" because its .md's name was taken: still the root)
+  assert.deepEqual(await nav("format: jb-book\nroot: overview\nparts:\n- chapters:\n  - file: chapter\n", ["overview", "chapter"], "overview (2).ipynb"), ["current overview", "link chapter"]);
+});
+
 test("precedence: a label in two chapters, the open one's own label, a chapter of another kind, a non-MyST chapter", async () => {
   const thm = (lab: string, title: string) => `\`\`\`{prf:theorem} ${title}\n:label: ${lab}\nBody.\n\`\`\`\n`;
   const files = new Map<string, Uint8Array>([
