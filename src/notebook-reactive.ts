@@ -314,6 +314,17 @@ export class Reactive {
   }
 
   /**
+   * A reader's `above` for the interpreter's output names: the cells above it (`ids`, page order; the host's cells by
+   * default), nearest first, less those an error holds.  The interpreter binds `_`, `__`, `___` to the values the
+   * nearest of these showed in their last run; a cell held by an error doesn't run, so the value it showed before
+   * would outlive it there while the graph (setShown) has it showing none (#5600).
+   */
+  outputsAbove(id: string, ids: string[] = this.host.cells().map((c) => c.id)): string[] {
+    const at = ids.indexOf(id);
+    return at < 0 ? [] : ids.slice(0, at).reverse().filter((c) => !this.errors.has(c));
+  }
+
+  /**
    * A cell's registration: a frozen object, made anew whenever its code,
    * its source, its text version or its analysis changes (the same object
    * while none does).  Remote approval keys its run specs by it.

@@ -129,8 +129,8 @@ export async function runCells(interp: Interpreter, cells: Cell[], o: { mode: Mo
     },
     async execute(id, code, forget, scoped) {
       // (above: the cells above it, nearest first, for _, __ and ___, as the notebook page sends them)
-      const at = cells.findIndex((c) => c.key === id);
-      const above = at < 0 ? [] : cells.slice(0, at).reverse().map((c) => mangle(c.key));
+      // (less the cells an error holds: Reactive.outputsAbove, #5600)
+      const above = reactive.outputsAbove(id, cells.map((c) => c.key)).map(mangle);
       const r = await interp.send({ cell: id, code, opts: { forget, mangle: mangle(id), above, seed: o.seedOf(id), ...(scoped && Object.keys(scoped).length ? { scoped } : {}) } }, (m) => o.onMessage(id, m), o.timeoutMs);
       if (r.timedOut) timedOut.add(id);
       return { ok: !r.error, ms: r.ms, ...(r.timedOut ? { stopped: true, interrupted: true } : r.dead ? { stopped: true } : {}), ...(typeof r.shown === "boolean" ? { shown: r.shown } : {}) };

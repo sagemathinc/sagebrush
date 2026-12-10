@@ -22,6 +22,9 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
   const log: string[] = [];
   const toggles = new Map<string, number>();
   const runs = new Map<string, number>();
+  // (outputs mode: what each cell showed in its last run, kept as the worker's output cache keeps it: set when it shows
+  // one, dropped when it runs and shows none, kept while it doesn't run)
+  const shownBy = new Set<string>();
   let n = 0;
   const r = new Reactive({
     cells: () => cells,
@@ -54,6 +57,7 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
       const writes = [...code.matchAll(/# w:(\w+)(?: if _=(c\d+))?/g)].filter((m) => !m[2] || new RegExp(`(^| )_=${m[2]}( |$)`).test(r.graph.outputProviders().get(id) ?? "")).map((m) => m[1]);
       // (`# w2:F`: writes F from its second run on, as a cell writing only once its input changed)
       runs.set(id, (runs.get(id) ?? 0) + 1);
+      if (shown) shownBy.add(id); else shownBy.delete(id);
       if (runs.get(id)! > 1) for (const m of code.matchAll(/# w2:(\w+)/g)) writes.push(m[1]);
       return { ok: true, ms, shown, ...(reads.length || writes.length ? { files: { reads, writes } } : {}) };
     },
@@ -66,6 +70,8 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
   });
   return {
     r, globals, states, log,
+    // (the cell whose value the interpreter binds a reader's `_` to: the nearest of its `above` that showed one)
+    boundUnderscore(id: string) { return r.outputsAbove(id).find((c) => shownBy.has(c)) ?? ""; },
     set(i: number, code: string) { cells[i] = { ...cells[i], code }; },
     del(i: number) { const id = cells[i].id; cells = cells.filter((_, j) => j !== i); return id; },
     move(i: number, j: number) { const c = cells.splice(i, 1)[0]; cells.splice(j, 0, c); },
@@ -904,6 +910,28 @@ test("output names: a cell held by a cycle error no longer provides _ (B1301 #4)
   assert.doesNotMatch(nb.r.graph.outputProviders().get("c2") ?? "", /_=c0/);
   assert.ok(nb.log.includes("c2"), JSON.stringify(nb.log));
 });
+
+// #5600: the interpreter binds a reader's `_` to the nearest cell of its `above` that showed a value when it last ran;
+// a cell an error holds doesn't run, so `above` leaves it out, and the reader gets the value the graph says it gets.
+for (const [what, edit] of [["a cycle", "x = y\nx"], ["a syntax error", "x = 5\nx +"]] as const) {
+  test(`output names: a reader's _ is bound past a cell held by ${what}, as the graph says (#5600)`, async () => {
+    const nb = notebook(["7", "x = 5\nx", "y = x", "print(repr(_))"], [], false, true);
+    nb.r.budget = Infinity;
+    await nb.r.load();
+    await nb.r.runAll();
+    assert.match(nb.r.graph.outputProviders().get("c3") ?? "", /_=c1/);
+    assert.equal(nb.boundUnderscore("c3"), "c1");
+    nb.log.length = 0;
+    nb.set(1, edit);
+    await nb.r.run(["c1"]);
+    assert.ok(nb.r.errors.has("c1"), JSON.stringify([...nb.r.errors.keys()]));
+    assert.match(nb.r.graph.outputProviders().get("c3") ?? "", /_=c0/);
+    // (the value c3 reruns with is the 7's, not the 5 c1 showed before its error)
+    assert.ok(nb.log.includes("c3"), JSON.stringify(nb.log));
+    assert.equal(nb.boundUnderscore("c3"), "c0");
+    assert.ok(!nb.r.outputsAbove("c3").includes("c1"));
+  });
+}
 
 test("a reader whose other input is a stale manual cell waits for it: kept, and stale (B1301 #2)", async () => {
   const nb = notebook(["x = 1", "y = x", "z = 10", "print(y + z)"], [1]);
