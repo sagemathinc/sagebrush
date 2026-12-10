@@ -137,21 +137,21 @@ newBuiltinModule("unicodedata", (m) => {
   define("category", 1, (s: any) => UD.category(character("category", s)));
   define("east_asian_width", 1, (s: any) => UD.eastAsianWidth(character("east_asian_width", s)));
   // (an empty string is returned, or normalized, before the form is checked, as CPython's)
-  const normalized = (name: string, form: any, value: any): string => {
-    const f = strArg(name, "argument 1", form);
+  const normalized = <R>(name: string, form: any, value: any, empty: R, f: (s: string, compatibility: boolean, composed: boolean) => R): R => {
+    const which = strArg(name, "argument 1", form);
     const s = strArg(name, "argument 2", value);
-    if (s === "") return s;
-    switch (f) {
-      case "NFC": return UD.normalize(s, false, true);
-      case "NFD": return UD.normalize(s, false, false);
-      case "NFKC": return UD.normalize(s, true, true);
-      case "NFKD": return UD.normalize(s, true, false);
+    if (s === "") return empty;
+    switch (which) {
+      case "NFC": return f(s, false, true);
+      case "NFD": return f(s, false, false);
+      case "NFKC": return f(s, true, true);
+      case "NFKD": return f(s, true, false);
       default: return raise(T.ValueError, "invalid normalization form");
     }
   };
-  define("normalize", 2, (form: any, value: any) => normalized("normalize", form, value));
-  // (UD.normalize returns the source itself when it is already normalized)
-  define("is_normalized", 2, (form: any, value: any) => normalized("is_normalized", form, value) === strArg("is_normalized", "argument 2", value));
+  define("normalize", 2, (form: any, value: any) => normalized("normalize", form, value, "", UD.normalize));
+  // (false at the first segment that changes, without building the normalized string)
+  define("is_normalized", 2, (form: any, value: any) => normalized("is_normalized", form, value, true, UD.isNormalized));
 });
 
 // (None in sys.modules stops an import, as CPython's _find_and_load: a way

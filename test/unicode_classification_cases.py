@@ -123,6 +123,20 @@ elif group == "long-normalize":
     except MemoryError:
         print("MemoryError")
     del s
+    # (is_normalized stops at the first segment that changes, building no normalized string)
+    s = "\uac01" * 20_000_000
+    show(u.is_normalized, "NFD", s)
+    show(u.is_normalized, "NFC", s)
+    del s
+    show(u.is_normalized, "NFKD", "\ufdfa" * 4_000_000)
+    # (marks already in order are one segment the quick check keeps: no work space; a mark
+    # with no starter before it composes with nothing)
+    s = "\u0301" * 7_000_000
+    for form in ("NFD", "NFC", "NFKD", "NFKC"):
+        show(u.is_normalized, form, s)
+        show(lambda: u.normalize(form, s) is s or u.normalize(form, s) == s)
+    show(u.is_normalized, "NFD", "a" + s + "\u0323")
+    del s
 elif group == "many-code-points":
     # (normalizing every code point of a range keeps no memory per code point:
     # recorded with CPython under an 80 MiB address-space cap, ulimit -v 81920;
