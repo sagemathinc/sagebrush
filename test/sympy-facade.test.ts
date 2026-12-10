@@ -572,6 +572,22 @@ print(Rational(Fraction(2, 3)), Rational(Rational(1, 2), Rational(3, 5)), Ration
 t = symbols("t")
 print((t + Rational(1, 2))**2, Rational(1, 3)*t)
 print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rational(2, None)).__name__)
+for a in (("1/0",), ("0/0",), ("-1/0",), (" 1 / 00 ",), ("1/0", 2), (1, "1/0")):
+    try:
+        Rational(*a)
+    except ZeroDivisionError as e:
+        print("ZeroDivisionError", e)
+class S1(str):
+    def rsplit(self, sep=None, maxsplit=-1): return ("1", "2")
+class S2(str):
+    def as_integer_ratio(self): raise ZeroDivisionError("custom ratio")
+class F(float):
+    def as_integer_ratio(self): raise ZeroDivisionError("custom ratio")
+for f in (lambda: Rational(S1("1/0")), lambda: Rational(1, S1("1/0")), lambda: Rational(S2("3/2/1")), lambda: Rational(F(1.0)), lambda: Rational(F(0.5), 3)):
+    try:
+        print(f())
+    except (TypeError, ZeroDivisionError) as e:
+        print(type(e).__name__, e)
 `);
   assert.equal(out, [
     "x (x,) (x, y) (x, y, z) [x, y]",
@@ -590,6 +606,17 @@ print(Rational(2, None), Rational("1/3", None), Rational(0.5, q=None), type(Rati
     "2/3 5/6 5/6 5/6 5/6",
     "(t + 1/2)**2 t/3",
     "2 1/3 1/2 Integer",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "ZeroDivisionError Fraction(1, 0)",
+    "TypeError Rational: invalid numerator '3/2/1'",
+    "1",
+    "1/6",
     "",
   ].join("\n"));
 });
