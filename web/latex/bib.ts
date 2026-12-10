@@ -103,11 +103,12 @@ export function citedKeys(texts: string[]): Cited {
     for (const k of m[1].split(",").map((x) => x.trim()).filter(Boolean)) { if (k === "*") { all = true; allAt ??= keys.length; } else keys.push(k); }
   return allAt !== undefined ? { all, keys, allAt } : { all, keys };
 }
-/** The .bib names a document's \bibliography gives (".bib" added where it isn't written), in order. */
+/** The .bib names a document's \bibliography gives (".bib" added unless the name ends with it, in that case), in order:
+ * as BibTeX reads them, up to the first one holding a space, which it refuses, as the rest after it. */
 export function bibNames(texts: string[]): string[] {
   const out: string[] = [];
   for (const t of texts) for (const m of uncomment(t).matchAll(/\\bibliography\s*\{([^}]*)\}/g))
-    for (const x of m[1].split(",").map((s) => s.trim()).filter(Boolean)) { const nm = /\.bib$/i.test(x) ? x : x + ".bib"; if (!out.includes(nm)) out.push(nm); }
+    for (const x of m[1].split(",")) { if (/\s/.test(x)) break; if (!x) continue; const nm = /\.bib$/.test(x) ? x : x + ".bib"; if (!out.includes(nm)) out.push(nm); }
   return out;
 }
 

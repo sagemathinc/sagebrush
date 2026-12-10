@@ -218,7 +218,11 @@ export const LATEX_LAZY = {
 // (338,524 raw / 116,241 gzip: Dec 10 2026, \bibliography's names expanded, as LaTeX writes them to the .aux's \bibdata,
 //  and the .bbl made from the render's names, and \jobname the .tex's name (#3590): 338,460 / 116,177 measured on the
 //  shipped build, with bun 1.4.4 and node 24.21.0 (+819 / +280 over master efe89abe's 337,641 / 115,897), + 64)
-export const LATEX_CAPS = { raw: 338524, gzip: 116241 };
+// (340,490 raw / 116,988 gzip: Dec 10 2026, #3590's review: \bibliography's names expanded as LaTeX's \write would (bounded,
+//  their assignments undone, none with \nofiles), BibTeX's reading of them, \jobname as pdfTeX spells it, e-TeX's
+//  \expanded and \numexpr: 340,426 / 116,924 measured on the shipped build, with bun 1.4.4 and node 24.21.0 (+1,966 / +747
+//  over the PR head's 338,460 / 116,177), + 64)
+export const LATEX_CAPS = { raw: 340490, gzip: 116988 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

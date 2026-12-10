@@ -1289,7 +1289,8 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     && np("Ludwig {van} Beethoven") === "Ludwig {van}||Beethoven|", [np("Charles Louis Xavier Joseph de la Vall{\\'e}e Poussin"), np("Ludwig {van} Beethoven")]);
   // (a title's case: braces, math and control sequences kept, the first letter and one after ": " as written)
   check("bib-title-case", B.titleCase("On the {Theory} of Games: The {Zero-Sum} Case with $X^2$ and \\LaTeX") === "On the {Theory} of games: The {Zero-Sum} case with $X^2$ and \\LaTeX", B.titleCase("On the {Theory} of Games: The {Zero-Sum} Case with $X^2$ and \\LaTeX"));
-  check("bib-names-and-cites", JSON.stringify(B.bibNames(["\\bibliography{a, b.bib}\n% \\bibliography{c}\n\\bibliography{a}"])) === JSON.stringify(["a.bib", "b.bib"])
+  check("bib-names-and-cites", JSON.stringify(B.bibNames(["\\bibliography{a,b.bib}\n% \\bibliography{c}\n\\bibliography{a}"])) === JSON.stringify(["a.bib", "b.bib"])
+    && JSON.stringify(B.bibNames(["\\bibliography{a, b}\\bibliography{c,d.BIB, e}"])) === JSON.stringify(["a.bib", "c.bib", "d.BIB.bib"])
     && B.citedKeys(["\\nocite{*}"]).all === true && B.citedKeys(["\\%\\cite{k} 100\\% % \\cite{no}"]).keys.join() === "k", null);
   // ---- in the engine: the numbers, the list, "?" for a key with no entry; the host asked for refs.bib
   const DOC = "\\documentclass{article}\n\\begin{document}\nA \\cite{knuth84,lamport94}. B \\cite{vonneumann}. C \\cite{nosuch}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n";
@@ -1368,15 +1369,58 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const KJ = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/paper.bib", { text: FIX }]]);
   const bj = plain(liveK(KJ, bibDoc("\\jobname")).chunks.join(""));
   check("bib-name-jobname", /See \[1\]\./.test(bj) && /\[1\] Bob Writer/.test(bj) && !/BibTeX is not run/.test(bj), bj.slice(0, 300));
-  const K2 = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/other.bib", { absent: true }], ["/ex/refs.bib", { text: FIX }]]);
-  const b2 = liveK(K2, bibDoc("\\dbs", "\\newcommand{\\dbs}{other, refs}\n")), b2T = plain(b2.chunks.join(""));
-  check("bib-name-macro-two", /See \[1\]\./.test(b2T) && /Bob Writer/.test(b2T) && JSON.stringify(b2.bibs) === JSON.stringify(["other.bib", "refs.bib"]), { t: b2T.slice(0, 300), bibs: b2.bibs });
+  // (two names from a macro: "other,refs" reads both; "other, refs" only other.bib, as BibTeX 0.99d refuses the name
+  //  after a space ("White space in argument"): tr, in refs.bib, is [?], b [1])
+  const OTHER = "@book{b, author={Bea Other}, title={Other Book}, publisher={P}, year=2001}\n";
+  const K2 = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/other.bib", { text: OTHER }], ["/ex/refs.bib", { text: FIX }]]);
+  const twoNames = (v) => liveK(K2, bibDoc("\\dbs", "\\newcommand{\\dbs}{" + v + "}\n").replace("\\cite{tr}", "\\cite{tr,b}"));
+  const b2 = twoNames("other,refs"), b2T = plain(b2.chunks.join("")), b2s = twoNames("other, refs"), b2sT = plain(b2s.chunks.join(""));
+  check("bib-name-macro-two", /See \[2, 1\]\./.test(b2T) && /Bob Writer/.test(b2T) && JSON.stringify(b2.bibs) === JSON.stringify(["other.bib", "refs.bib"])
+    && /See \[\?, 1\]\./.test(b2sT) && /Bea Other/.test(b2sT) && !/Bob Writer/.test(b2sT) && JSON.stringify(b2s.bibs) === JSON.stringify(["other.bib"]), { t: b2T.slice(0, 200), ts: b2sT.slice(0, 200), bibs: b2.bibs });
   const ba = plain(liveK(KNOWN, bibDoc("refs\\two", "\\newcommand{\\two}[2]{#1#2}\n", "After the list.\n")).chunks.join(""));
   check("bib-name-macro-short-of-args", /After the list\./.test(ba), ba.slice(0, 400));
   // (the names the texts show, refs.bib, and the render's the same: one render, as before)
   let renders = 0;
   renderInputs((cited, names) => engineInputs("/ex/paper.tex", KNOWN, false, doc("\\cite{tr}"), B.bblFor, cited, names), (ei) => { renders++; return new Engine().update(doc("\\cite{tr}"), { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } }); });
   check("bib-name-plain-one-render", renders === 1, renders);
+  // (Codex's review of #3590, each against pdfLaTeX and BibTeX 0.99d plain: a name that never stops expanding stops at the
+  //  bound, never the document; with \\nofiles nothing is expanded (no .aux), the .bbl beside read as before; what the
+  //  expansion assigns (\\csname's \\relax) doesn't stay)
+  const KB = new Map([["/ex/paper.bbl", { text: "\\begin{thebibliography}{1}\n\\bibitem{tr} FROM_BBL.\n\\end{thebibliography}\n" }], ["/ex/refs.bib", { text: FIX }]]);
+  const loopNo = liveK(KB, bibDoc("\\db", "\\nofiles\\def\\db{\\db}\n", "After bibliography.\n")), loopNoT = plain(loopNo.chunks.join(""));
+  const loop = liveK(KNOWN, bibDoc("\\db", "\\def\\db{\\db}\n", "After bibliography.\n")), loopT = plain(loop.chunks.join(""));
+  const iso = plain(liveK(KB, bibDoc("\\csname bibliographyScratch\\endcsname refs", "\\nofiles\n", "\\ifx\\bibliographyScratch\\undefined ISOLATED\\else LEAKED\\fi\n")).chunks.join(""));
+  const iso2 = plain(liveK(KNOWN, bibDoc("refs\\csname bibliographyScratch\\endcsname", "", "\\ifx\\bibliographyScratch\\undefined ISOLATED\\else LEAKED\\fi\n")).chunks.join(""));
+  check("bib-name-loop-bounded", loopNo.stats.outcome === "ok" && /FROM_BBL/.test(loopNoT) && /After bibliography\./.test(loopNoT)
+    && loop.stats.outcome === "ok" && /After bibliography\./.test(loopT) && /See \[tr\]\./.test(loopT) && /ISOLATED/.test(iso) && /ISOLATED/.test(iso2),
+    { no: loopNoT.slice(0, 200), loop: loopT.slice(0, 300), out: [loopNo.stats.outcome, loop.stats.outcome], iso, iso2 });
+  // (the write's context: \\protect is \\@typeset@protect there, so other.bib; a \\DeclareRobustCommand's command is written
+  //  as itself, so no database: tr not resolved)
+  const KO = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/other.bib", { text: "@book{tr, author={Oscar Other}, title={O}, publisher={P}, year=2002}\n" }], ["/ex/refs.bib", { text: FIX }]]);
+  const prot = plain(liveK(KO, bibDoc("\\db", "\\makeatletter\\def\\db{\\ifx\\protect\\@typeset@protect other\\else refs\\fi}\\makeatother\n")).chunks.join(""));
+  const rob = plain(liveK(KNOWN, bibDoc("\\db", "\\DeclareRobustCommand{\\db}{refs}\n")).chunks.join(""));
+  check("bib-name-write-context", /See \[1\]\./.test(prot) && /Oscar Other/.test(prot) && !/Bob Writer/.test(prot) && !/See \[1\]/.test(rob) && !/Bob Writer/.test(rob), { prot: prot.slice(0, 200), rob: rob.slice(0, 200) });
+  // (e-TeX's \\expanded and \\numexpr: refs.bib, refs2.bib)
+  const KN = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs2.bib", { text: FIX }], ["/ex/refs.bib", { text: FIX }]]);
+  const exd = liveK(KN, bibDoc("\\db", "\\def\\stem{refs}\\def\\db{\\expanded{\\stem}}\n")), nex = liveK(KN, bibDoc("\\db", "\\def\\db{refs\\number\\numexpr 1+1\\relax}\n"));
+  const nx = (e) => plain(new Engine().update("\\documentclass{article}\n\\begin{document}\nN=\\number\\numexpr " + e + "\\relax.\n\\end{document}\n", { cold: true }).chunks.join("")).match(/N=(-?\d+)\./)?.[1];
+  check("bib-name-expanded-numexpr", /See \[1\]\./.test(plain(exd.chunks.join(""))) && JSON.stringify(exd.bibs) === '["refs.bib"]' && /See \[1\]\./.test(plain(nex.chunks.join(""))) && JSON.stringify(nex.bibs) === '["refs2.bib"]'
+    && nx("7/2") === "4" && nx("-7/2") === "-4" && nx("(1+2)*3-4") === "5" && nx("7 / 3 * 3") === "6" && nx("2*(3+4)/-5") === "-3", { exd: exd.bibs, nex: nex.bibs, n: ["7/2", "-7/2", "(1+2)*3-4", "7 / 3 * 3", "2*(3+4)/-5"].map(nx) });
+  // (a ".BIB" ending isn't BibTeX's: refs.BIB.bib read, never refs.BIB)
+  const KU = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.BIB", { text: "@book{tr, author={Wrong File}, title={W}, publisher={P}, year=2003}\n" }], ["/ex/refs.BIB.bib", { text: FIX }]]);
+  const up = liveK(KU, bibDoc("\\db", "\\def\\db{refs.BIB}\n")), upT = plain(up.chunks.join(""));
+  check("bib-name-suffix-case", /See \[1\]\./.test(upT) && /Bob Writer/.test(upT) && !/Wrong File/.test(upT) && JSON.stringify(up.bibs) === '["refs.BIB.bib"]', { t: upT.slice(0, 200), bibs: up.bibs });
+  // (\\jobname as pdfTeX spells it: "my paper" quoted, which BibTeX refuses for its space; café's é as its two bytes, a
+  //  database BibTeX doesn't find: neither resolves; paper's own still does)
+  const jobDoc = (path, known) => renderInputs((cited, names) => engineInputs(path, known, false, bibDoc("\\jobname"), B.bblFor, cited, names),
+    (ei) => new Engine().update(bibDoc("\\jobname"), { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, version: inputsVersion(ei, 1) } })).r;
+  const sp = plain(jobDoc("/ex/my paper.tex", new Map([["/ex/my paper.bbl", { absent: true }], ["/ex/my paper.bib", { text: FIX }]])).chunks.join(""));
+  const cafe = plain(jobDoc("/ex/café.tex", new Map([["/ex/café.bbl", { absent: true }], ["/ex/café.bib", { text: FIX }]])).chunks.join(""));
+  check("bib-name-jobname-spelling", !/See \[1\]/.test(sp) && !/Bob Writer/.test(sp) && !/See \[1\]/.test(cafe) && !/Bob Writer/.test(cafe), { sp: sp.slice(0, 200), cafe: cafe.slice(0, 200) });
+  // (what LaTeX's \\write can't expand: a command with an optional argument, \\input: no .bib read, tr not resolved)
+  const KI = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/dbname.tex", { text: "refs" }], ["/ex/refs.bib", { text: FIX }]]);
+  const opt = plain(liveK(KI, bibDoc("\\db", "\\newcommand{\\db}[1][refs]{#1}\n")).chunks.join("")), inp = plain(liveK(KI, bibDoc("\\db", "\\def\\db{\\input{dbname}}\n")).chunks.join(""));
+  check("bib-name-write-fails", !/See \[1\]/.test(opt) && !/Bob Writer/.test(opt) && !/See \[1\]/.test(inp) && !/Bob Writer/.test(inp), { opt: opt.slice(0, 200), inp: inp.slice(0, 200) });
   const tie = plain(liveK(KT, doc("First \\cite{b}, then \\latercite.", "\\newcommand{\\latercite}{\\cite{a}}\n")).chunks.join(""));
   check("bib-tie-keeps-cite-order", /First \[1\], then \[2\]\./.test(tie) && /\[1\][^\[]*B\./.test(tie) && /\[2\][^\[]*A\./.test(tie), tie.slice(0, 400));
   const CRX = "@inproceedings{c1, author={Ann Tan}, title={One}, crossref={proc}, pages={1--2}}\n@inproceedings{c2, author={Bo Tan}, title={Two}, crossref={proc}, pages={3--4}}\n@proceedings{Proc, editor={Eve Tan}, title={The Proceedings}, year=2001, publisher={P}}\n";
