@@ -327,3 +327,31 @@ except ValueError as e:
     "",
   ].join("\n"));
 });
+
+test("OdeSolver.fun returns fun's result unreshaped (a scalar stays 0-d); only the steps broadcast it (#5547)", () => {
+  const out = py(`
+import numpy as np
+from scipy.integrate import RK45, RK23, DOP853
+for cls in (RK45, RK23, DOP853):
+    s = cls(lambda t, y: np.array(2.0), 0., [1., 2.], 1., first_step=.1)
+    r = s.fun(0., s.y)
+    print(cls.__name__, repr(r), r.shape, s.nfev)
+    s.step()
+    print(np.round(s.y, 12).tolist())
+s = RK45(lambda t, y: 3, 0., [1j, 2.], 1.)
+r = s.fun(0, [1, 2]); print(repr(r), r.shape)
+s = RK45(lambda t, y: -y, 0., [1., 2.], 1., vectorized=True)
+r = s.fun(0., s.y); print(repr(r), r.shape)
+s = RK45(lambda t, y: [1, 2], 0., [1., 2.], 1.)
+r = s.fun(0., s.y); print(repr(r), r.shape)
+`);
+  assert.equal(out, [
+    "RK45 array(2.) () 2", "[1.2, 2.2]",
+    "RK23 array(2.) () 2", "[1.2, 2.2]",
+    "DOP853 array(2.) () 2", "[1.2, 2.2]",
+    "array(3.+0.j) ()",
+    "array([-1., -2.]) (2,)",
+    "array([1., 2.]) (2,)",
+    "",
+  ].join("\n"));
+});

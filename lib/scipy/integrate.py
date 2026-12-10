@@ -454,6 +454,7 @@ class OdeSolver:
     def __init__(self, fun, t0, y0, t_bound, vectorized, support_complex=False):
         self._set_state(t0, y0, t_bound, support_complex)
         self.vectorized = vectorized
+        self._user_fun = fun
         g = _wrap_fun(fun, self.n, self._complex, False, (), vectorized, "solve_ivp")
 
         def counted(t, y):
@@ -489,7 +490,14 @@ class OdeSolver:
         return np.array(self._y, dtype=complex if self._complex else float)
 
     def fun(self, t, y):
-        return np.array(self._fun(float(t), np.asarray(y).tolist()), dtype=complex if self._complex else float)
+        # (SciPy's OdeSolver.fun: what fun returns, as an array of the solver's dtype, not reshaped; a scalar stays 0-d.
+        # Only the steps broadcast it into y's shape, self._fun's)
+        self.nfev += 1
+        dtype = complex if self._complex else float
+        ya = np.array(np.asarray(y).tolist(), dtype=dtype)
+        if self.vectorized:
+            return np.asarray(self._user_fun(float(t), ya.reshape(ya.size, 1)), dtype=dtype).ravel()
+        return np.asarray(self._user_fun(float(t), ya), dtype=dtype)
 
     @property
     def step_size(self):
