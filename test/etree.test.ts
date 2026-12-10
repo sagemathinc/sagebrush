@@ -22,6 +22,11 @@ test("xml.etree: parsing, building, ElementPath, iterparse, pull parsing, writin
 test("etree_cases.out is what CPython 3.14.10 prints", (t) => {
   const v = execFileSync("python3", ["-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"], { encoding: "utf8" }).trim();
   if (v !== "3.14.10") return t.skip(`python3 is ${v}, not the recording's 3.14.10`);
+  // (and its expat the one CPython 3.14.10 bundles: a python3 3.14.10 built against the system's libexpat (2.11.0 on
+  //  a project box) prints another expat's version and messages, so it isn't the recording's oracle; as
+  //  test/expat.test.ts checks it)
+  const expat = execFileSync("python3", ["-I", "-c", "import pyexpat; print(pyexpat.EXPAT_VERSION)"], { encoding: "utf8" }).trim();
+  if (expat !== "expat_2.9.0") return t.skip(`python3 3.14.10's expat is ${expat}, not the recording's expat_2.9.0 (CPython's bundled one)`);
   assert.equal(execFileSync("python3", ["-I", CASES], { encoding: "utf8" }), readFileSync(OUT, "utf8"));
 });
 

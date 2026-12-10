@@ -348,6 +348,93 @@ pub(crate) fn conv_table<W: NttWord>(a: &[W], b: &[W], t: &Table<W>) -> Vec<W> {
     fa
 }
 
+/// x loaded and forward-transformed at 2^log points (log <= the table's),
+/// each value then in [0, p): an operand of [`accumulate`], transformed once
+/// for every product it is in.  Counted as conv_table counts a load and a
+/// forward transform.
+#[cfg_attr(target_pointer_width = "32", allow(dead_code))]
+pub(crate) fn forward<W: NttWord>(x: &[W], t: &Table<W>, log: u32) -> Vec<W> {
+    assert!(log <= t.log);
+    let n = 1usize << log;
+    count((n + x.len()) as u64);
+    let mut f = vec![W::default(); n];
+    for (d, &s) in f.iter_mut().zip(x) {
+        *d = W::reduce(s, t.modulus);
+    }
+    tally(0, x.len() as u64, n as u64);
+    sagebrush_interrupt::check_coarse();
+    dif(&mut f, t);
+    let p = t.p;
+    for v in &mut f {
+        if *v >= p {
+            *v = *v - p;
+        }
+    }
+    f
+}
+
+/// A zeroed accumulator of 2^log points for [`accumulate`] (counted as a
+/// load's zero fill).
+#[cfg_attr(target_pointer_width = "32", allow(dead_code))]
+pub(crate) fn accumulator<W: NttWord>(log: u32) -> Vec<W> {
+    let n = 1usize << log;
+    count(n as u64);
+    tally(0, 0, n as u64);
+    vec![W::default(); n]
+}
+
+/// acc += sign * a * b / 2^log pointwise, modulo p (a and b from
+/// [`forward`] at acc's 2^log points, `true` subtracting); acc stays in
+/// [0, p).  Counted as conv_table counts its pointwise products.
+#[cfg_attr(target_pointer_width = "32", allow(dead_code))]
+pub(crate) fn accumulate<W: NttWord>(acc: &mut [W], a: &[W], b: &[W], neg: bool, t: &Table<W>) {
+    let n = acc.len();
+    assert!(n.is_power_of_two() && n.trailing_zeros() <= t.log && a.len() == n && b.len() == n);
+    let p = t.p;
+    let ninv = W::inv_mod(W::from_usize(n), t.modulus);
+    let ninvp = W::shoup(ninv, p);
+    count(n as u64);
+    for i in 0..n {
+        let mut y = W::pointwise(a[i], b[i], ninv, ninvp, p, t.modulus);
+        if y >= p {
+            y = y - p;
+        }
+        let x = acc[i];
+        acc[i] = if neg {
+            if x >= y { x - y } else { x + p - y }
+        } else {
+            let s = x + y;
+            if s >= p { s - p } else { s }
+        };
+    }
+    tally(n as u64, 0, 0);
+    sagebrush_interrupt::check_coarse();
+}
+
+/// The inverse transform of an accumulator: its first `len` coefficients,
+/// each in [0, p).  Counted as conv_table counts its inverse transform and
+/// its final reduction.
+#[cfg_attr(target_pointer_width = "32", allow(dead_code))]
+pub(crate) fn finish<W: NttWord>(mut acc: Vec<W>, t: &Table<W>, len: usize) -> Vec<W> {
+    assert!(len <= acc.len());
+    let p = t.p;
+    dit(&mut acc, t);
+    sagebrush_interrupt::check_coarse();
+    acc.truncate(len);
+    count(len as u64);
+    let p2 = p + p;
+    for x in &mut acc {
+        if *x >= p2 {
+            *x = *x - p2;
+        }
+        if *x >= p {
+            *x = *x - p;
+        }
+    }
+    tally(0, len as u64, 0);
+    acc
+}
+
 /// The convolution of a and b at exactly the table's 2^log points, for a
 /// product of at most 2^log + 1 coefficients: when it has 2^log + 1, the
 /// last, a_last b_last, wraps onto index 0 and is taken off there (modulo
