@@ -38,7 +38,10 @@ def artists(ax):
         if hasattr(p,'get_x'):
             patches.append({'rectangle':[float(p.get_x()),float(p.get_y()),float(p.get_width()),float(p.get_height())]})
         else:
-            patches.append({'path':nested(p.get_path().vertices)})
+            # The path in data coordinates (patch and artist transforms applied), with its codes:
+            # raw vertices alone miss a moved patch and a changed close/segment command.
+            path=p.get_path().transformed(p.get_transform()-ax.transData)
+            patches.append({'path':nested(path.vertices),'codes':None if path.codes is None else [int(c) for c in path.codes]})
     return {'lines':lines,'collections':collections,'patches':patches,'counts':[len(ax.lines),len(ax.collections),len(ax.patches)],
         'xlim':floats(ax.get_xlim()),'ylim':floats(ax.get_ylim()),'xlabel':ax.get_xlabel(),'ylabel':ax.get_ylabel(),
         'xticks':floats(ax.get_xticks()),'yticks':floats(ax.get_yticks()),
