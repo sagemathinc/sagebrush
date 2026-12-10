@@ -202,11 +202,15 @@ export async function buildBook(cap: BookCap, signal: AbortSignal): Promise<Book
   // (the counts the unnumbered chapters carry on, in the TOC's order: jupyter-book numbers their boxes and equations
   // on through the book)
   let flat: [string, number][] = [];
-  // (its name in the book's folder: a chapter in a subfolder has its folder in it, as its TOC entry does)
-  const own = cap.self.replace(/(?: \(\d+\))?\.ipynb$/i, "");
+  // (its name in the book's folder: a chapter in a subfolder has its folder in it, as its TOC entry does; its own name
+  // if the TOC lists that, as "overview (2026)" or a chapter "overview (2)", else without the " (2)" a copy is given
+  // when its .md's name was taken)
+  const listed = (n: string) => entries.some((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === n);
+  const exact = cap.self.replace(/\.ipynb$/i, "");
+  const own = listed(exact) ? exact : exact.replace(/ \(\d+\)$/, "");
   // (a notebook in a folder below the book's that the TOC doesn't list: not this book's chapter, no book, before any
   // chapter is read, so none of them can refuse it)
-  if (own.includes("/") && !entries.some((e) => chapterFile(e.entry)?.replace(/\.md$/i, "") === own)) return null;
+  if (own.includes("/") && !listed(own)) return null;
   for (const e of entries) {
     const numbered = !e.root && toc.parts[e.part].numbered;
     const file = chapterFile(e.entry);

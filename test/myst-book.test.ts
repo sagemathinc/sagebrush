@@ -248,21 +248,49 @@ test("R-3: the 10 cross-chapter references among the fixture's chapters read as 
   assert.equal(all, 10);
 });
 
-test("{tableofcontents} in the book: a nav, an ol per part, the open chapter current, missing ones by name", async () => {
-  const book = bookOf(await go(fakeCap(fixtureFiles(), "09-Improving_DL.ipynb").cap));
-  const html = render("```{tableofcontents}\n```", { myst: hook(buildIndex([], 9), "x", undefined, book) });
+test("{tableofcontents} in the book's root: a nav, an ol per part, the open page current, missing ones by name", async () => {
+  const book = bookOf(await go(fakeCap(fixtureFiles(), "00-Intro.ipynb").cap));
+  const html = render("```{tableofcontents}\n```", { myst: hook(buildIndex([], 0), "x", undefined, book) });
   assert.match(html, /^<nav class="myst-toc" aria-label="Contents">/);
   const items = [...html.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => [/<a /.test(m[1]) ? "link" : /aria-current="page"/.test(m[1]) ? "current" : "text", text(m[1])]);
-  assert.deepEqual(items[0], ["link", "About this Book"]);
+  assert.deepEqual(items[0], ["current", "About this Book"]);
   assert.deepEqual(items[3], ["link", "3 · Number Theory"]);
   assert.deepEqual(items[4], ["text", "4 · 04-Modular_Arithmetic (not in this folder)"]);
-  assert.deepEqual(items[9], ["current", "9 · Improvements on Computations of Discrete Logs"]);
+  assert.deepEqual(items[9], ["link", "9 · Improvements on Computations of Discrete Logs"]);
   assert.deepEqual(items[17], ["text", "17 · 17-AES (not in this folder)"]);
   assert.deepEqual(items[18], ["text", "18-Homework (not in this folder)"]);
   assert.equal(items.length, 19);
   assert.deepEqual([...html.matchAll(/<p class="myst-toc-part">(.*?)<\/p>/g)].map((m) => m[1]), ["Chapters", "Endmatter"]);
   // without a book: P1's note
   assert.match(render("```{tableofcontents}\n```", { myst: hook(buildIndex([], 9), "x") }), /open _toc\.yml's chapters from the file browser/);
+});
+
+test("{tableofcontents} in a chapter that isn't the book's root: nothing, as jupyter-book shows a page without children (#5509)", async () => {
+  const src = "Before.\n\n```{tableofcontents}\n```\n\nAfter.\n";
+  // (a numbered chapter, the last part's unnumbered one, and a notebook in the book's folder that the TOC doesn't list)
+  for (const [self, n] of [["09-Improving_DL.ipynb", 9], ["18-Homework.ipynb", 0], ["scratch.ipynb", 0]] as const) {
+    const files = fixtureFiles();
+    files.set(self.replace(/\.ipynb$/, ".md"), enc(MYST_FM + "# Page\n"));
+    const book = bookOf(await go(fakeCap(files, self).cap));
+    const html = render(src, { myst: hook(buildIndex([], n), "x", undefined, book) });
+    assert.doesNotMatch(html, /myst-toc|<nav|<li>|myst-note|tableofcontents/, `${self}: no contents`);
+    assert.equal(text(html).replace(/\s+/g, " ").trim(), "Before. After.", self);
+  }
+});
+
+test("{tableofcontents}: the open page found by its own name when the TOC lists it, else without a copy's \" (2)\" (#8467)", async () => {
+  const src = "```{tableofcontents}\n```\n";
+  const nav = async (toc: string, mds: string[], self: string) => {
+    const files = new Map<string, Uint8Array>([["_toc.yml", enc(toc)], ...mds.map((m) => [m + ".md", enc(MYST_FM + `# ${m}\n`)] as [string, Uint8Array])]);
+    const html = render(src, { myst: hook(buildIndex([], 0), "x", undefined, bookOf(await go(fakeCap(files, self).cap))) });
+    return [...html.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => [/<a /.test(m[1]) ? "link" : /aria-current="page"/.test(m[1]) ? "current" : "text", text(m[1])].join(" "));
+  };
+  // (a root whose name ends in a number in parentheses: the root, its chapter linked)
+  assert.deepEqual(await nav("format: jb-book\nroot: 'overview (2026)'\nparts:\n- chapters:\n  - file: chapter\n", ["overview (2026)", "chapter"], "overview (2026).ipynb"), ["current overview (2026)", "link chapter"]);
+  // (a chapter named like a copy of the root: a leaf, nothing)
+  assert.deepEqual(await nav("format: jb-book\nroot: overview\nparts:\n- chapters:\n  - file: 'overview (2)'\n", ["overview", "overview (2)"], "overview (2).ipynb"), []);
+  // (the root's copy, given " (2)" because its .md's name was taken: still the root)
+  assert.deepEqual(await nav("format: jb-book\nroot: overview\nparts:\n- chapters:\n  - file: chapter\n", ["overview", "chapter"], "overview (2).ipynb"), ["current overview", "link chapter"]);
 });
 
 test("precedence: a label in two chapters, the open one's own label, a chapter of another kind, a non-MyST chapter", async () => {
@@ -355,14 +383,16 @@ function problems(html: string): string[] {
 test("R-5: payloads in a TOC's captions and names, chapters' titles and labels, drawn inert", async () => {
   const P = `"><img src=x onerror=alert(1)><script>alert(2)</script>&amp;'`;
   const files = new Map<string, Uint8Array>([
-    ["_toc.yml", enc(`format: jb-book\nparts:\n- caption: '${P.replace(/'/g, "")}'\n  numbered: true\n  chapters:\n  - file: a\n  - file: '${P.replace(/['/\\]/g, "").slice(0, 60)}'\n  - file: e\n`)],
+    ["_toc.yml", enc(`format: jb-book\nroot: e\nparts:\n- caption: '${P.replace(/'/g, "")}'\n  numbered: true\n  chapters:\n  - file: a\n  - file: '${P.replace(/['/\\]/g, "").slice(0, 60)}'\n`)],
     ["a.md", enc(MYST_FM + `# ${P}\n` + "```{prf:theorem} " + P + "\n:label: __proto__\nB.\n```\n```{prf:theorem} T\n:label: constructor\nB.\n```\n```{prf:theorem} T\n:label: " + P.replace(/\s/g, "") + "\nB.\n```\n")],
     ["e.md", enc(MYST_FM + "# E\n")],
   ]);
+  // (e the book's root: its {tableofcontents} draws the parts' captions and names)
   const book = bookOf(await go(fakeCap(files, "e.ipynb").cap));
   assert.ok(book.labels.has("__proto__") && book.labels.has("constructor"), "labels named like Object's own, as data");
   const src = "```{tableofcontents}\n```\n\n{prf:ref}`__proto__` {prf:ref}`constructor` {prf:ref}`" + P.replace(/\s/g, "").replace(/`/g, "") + "` {prf:ref}`toString`\n";
   const html = render(src, { myst: hook(buildIndex([], 3), "x", undefined, book) });
+  assert.match(html, /<nav class="myst-toc"/, "the root's contents drawn");
   assert.deepEqual(problems(html), []);
   assert.ok(!/<script|onerror=/i.test(html.replace(/&lt;script|onerror=alert\(1\)&gt;/g, "")), "no live script or handler");
   assert.match(html, /myst-ref-missing">toString \(in another chapter\)/, "an inherited name isn't a label");
