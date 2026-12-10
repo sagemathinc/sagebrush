@@ -300,7 +300,11 @@ def _v_fontsize(key, v):
         return s
     try:
         # (as CPython's float(): a value's own __float__ first, a subclass of bytes too; then bytes-like values as
-        # their ASCII text, b'8' and memoryview(b'8') 8.0)
+        # their ASCII text, b'8' and memoryview(b'8') 8.0; a memoryview that isn't C-contiguous, as a strided or
+        # reversed slice, isn't a buffer float() reads: its TypeError, which the validator lets through; only a
+        # memoryview itself, not a value whose __class__ says memoryview and which has its own __float__)
+        if type(s) is memoryview and not s.c_contiguous:
+            raise TypeError("float() argument must be a string or a real number, not 'memoryview'")
         if isinstance(s, (bytes, bytearray, memoryview)) and not hasattr(type(s), "__float__"):
             return float(bytes(s).decode("ascii"))
         return float(s)

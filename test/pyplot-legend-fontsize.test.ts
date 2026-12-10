@@ -66,6 +66,21 @@ test("rcParams['legend.fontsize'] as matplotlib's validator keeps it (any case, 
     "nan False\ninf False\n1e308 False\n");
 });
 
+test("a memoryview that isn't C-contiguous (strided, reversed, an empty strided slice) is refused with float()'s TypeError at assignment and the setting kept; a contiguous one, a strided slice of one item and a 'c' cast are read as their text (#5369)", () => {
+  // (matplotlib's validate_fontsize is float(s) catching only ValueError; CPython 3.14.10's float() of each value:
+  // TypeError for the first three, 125.0, 1.0 and 12.0 for the others)
+  const out = run("import matplotlib.pyplot as plt\nfor key in ('legend.fontsize', 'legend.title_fontsize'):\n    plt.rcParams[key] = 12\n    for v in [memoryview(b'1x2x5x')[::2], memoryview(b'521')[::-1], memoryview(b'')[::2], memoryview(b'x125')[1:], memoryview(b'1x')[::2], memoryview(b'12').cast('c')]:\n        try:\n            plt.rcParams[key] = v; print(repr(plt.rcParams[key]))\n        except Exception as e: print(type(e).__name__, e, repr(plt.rcParams[key]))");
+  const refused = "TypeError float() argument must be a string or a real number, not 'memoryview' 12.0\n";
+  assert.equal(out, (refused.repeat(3) + "125.0\n1.0\n12.0\n").repeat(2));
+});
+
+test("a value whose __class__ says memoryview is read through its own __float__ whatever its view's strides; an empty view's composed slice stride wraps as CPython's 64-bit one, so the stride-1 one is contiguous and refused with the font-size ValueError (Codex on #8465)", () => {
+  // (the expected lines are what CPython 3.14.10 prints for the same program, the validator's lines Matplotlib 3.11.1's)
+  const out = run("import array\nimport matplotlib.pyplot as plt\nclass P:\n    def __init__(self, view): self.view = view\n    @property\n    def __class__(self): return type(self.view)\n    def __getattr__(self, name): return getattr(self.view, name)\n    def __float__(self): return float(self.view.tobytes().decode('ascii'))\nfor key in ('legend.fontsize', 'legend.title_fontsize'):\n    for v in [P(memoryview(b'1x2x')[::2]), memoryview(b'')[::4294967297][::-4294967295], memoryview(b'')[::4294967297]]:\n        plt.rcParams[key] = 10\n        try:\n            plt.rcParams[key] = v; print(repr(plt.rcParams[key]))\n        except Exception as e: print(type(e).__name__, str(e).startswith('Key ' + key + ': <memory at'), repr(plt.rcParams[key]))\nfor w in [memoryview(b'')[::4294967297][::-4294967295], memoryview(array.array('h'))[::4294967297][::-4294967295], memoryview(b'')[::-4294967295][::4294967297], memoryview(b'')[::3][::-5]]:\n    print(w.strides, w.c_contiguous)");
+  const key = "12.0\nValueError True 10.0\nTypeError False 10.0\n";
+  assert.equal(out, key + key + "(1,) True\n(2,) True\n(1,) True\n(-15,) False\n");
+});
+
 test("a bytes subclass with its own __float__ is read through it, as CPython's float() reads it; a very large finite size still draws its legend", () => {
   // (the first two lines are Matplotlib 3.11.1's for the same program)
   const out = run("import io\nimport matplotlib.pyplot as plt\nclass B(bytes):\n    def __float__(self): return 10.0\nclass BA(bytearray):\n    def __float__(self): return 10.0\nfor v in [B(b'8'), BA(b'8')]:\n    plt.rcParams['legend.fontsize'] = v; plt.plot([1, 2], label='a'); print(type(v).__name__, repr(float(plt.rcParams['legend.fontsize'])), [t.get_fontsize() for t in plt.legend().get_texts()]); plt.close('all')\nplt.rcParams['legend.fontsize'] = 'medium'\nplt.plot([1, 2], label='a'); plt.legend(fontsize=10_000_000, loc='upper left', borderaxespad=0); buf = io.StringIO(); plt.savefig(buf, format='svg'); plt.close('all')\ns = buf.getvalue()\nprint('sb-legend' in s, 'nan' in s.replace('dominant', ''), 'inf' in s)");

@@ -126,7 +126,10 @@ M("__getitem__", (m: PyMemoryView, k: any) => {
   m.raw();
   if (k instanceof O.PySlice) {
     const [start, step, n] = O.sliceIndices(k, m.n);
-    return new PyMemoryView(m.obj, m.fmt, m.itemsize, m.offset(start), n, m.step * step, m.readonly);
+    // (the new stride in bytes is a Py_ssize_t product, wrapping as CPython's 64-bit one does: only an empty or
+    // one-item view gets there, memoryview(b'')[::2**32+1][::-(2**32-1)] has a stride of 1 and is contiguous)
+    const bytes = BigInt.asIntN(64, BigInt(m.step) * BigInt(m.itemsize) * BigInt(step));
+    return new PyMemoryView(m.obj, m.fmt, m.itemsize, m.offset(start), n, Number(bytes / BigInt(m.itemsize)), m.readonly);
   }
   if (k === Ellipsis) return m;
   if (!O.isPyInt(k) && Ty.lookupDunder(k, "__index__") === undefined) raise(T.TypeError, "memoryview: invalid slice key");
