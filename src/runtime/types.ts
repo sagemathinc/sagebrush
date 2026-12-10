@@ -8,7 +8,7 @@ import {
   checkArity, ListLayout, TupleLayout, T, PyType, FloatBox, PyDict, dictMeta, PyBytes, PyByteArray, checkResizable, DONE, NotImplemented, Ellipsis,
   builtinType, markRaised, objectType, typeOf, typeName, lookupType, isType, raise, pyfn, builtin, sig, tuple,
   isinstance, getattr, getattrOpt, NO_ATTR, genericGetattr, setattr, genericSetattr, delattr, objectInit, objectNew, objectSetattr, selfChecked, unboundFunction,
-  bindMethod, bindArgs, genericDelattr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
+  bindMethod, bindArgs, genericDelattr, ownAttr, putAttr, callKw, callObj, captureTraceback, dictGet, dictKeyHash, dictSet, storeSlot, dictDelete, dictKeyOf, dictClear, hasOwn, hasInstanceDict, Signature,
   hooks, unbox, toPyExc, instanceDict, detachInstanceDict, attrNames, PrimBox, NS_DICT, NS_GLOBALS, globalsDict, IntLayout, FloatLayout, StrLayout, TypeLayout, constructPlain, constructPlainKw, positionalArray, bumpVersion, typeGetattr, typeSetattr, typeDelattr, notForType, slotArgs, noKeywords,
   dunderFn, dunderOf, setSlotMemberProto, setDescrMissProbe,
   callDescrHook, callDescrGet,
@@ -4460,10 +4460,15 @@ const dictCleared = (o: any): boolean => {
   const mro = typeOf(o).$mro;
   return mro.some((c: any) => c.$dictDescrCleared === true) && !mro.some((c: any) => ownsDict(c) && c.$dictDescrCleared !== true);
 };
+// (an instance whose classes' descriptor is cleared still has its attributes, and "__dict__" is then one of them as
+// any other name, as CPython's generic getattr finds no descriptor: x.__dict__ = d stores d, vars(x) reads it back)
+const clearedOwn = (o: any): boolean => hasInstanceDict(o) && dictCleared(o) && ownAttr(o, "__dict__");
 getset(object, "__dict__", (o) => {
+  if (clearedOwn(o)) return o.__dict__;
   if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   return instanceDict(o);
 }, (o, v) => {
+  if (hasInstanceDict(o) && dictCleared(o)) return putAttr(o, "__dict__", v);
   if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   if (!(v instanceof PyDict)) raise(T.TypeError, `__dict__ must be set to a dictionary, not a '${typeName(v)}'`);
   const items = [...v.$m].map(([k, x]) => [dictKeyOf(v, k), x]);
@@ -4473,6 +4478,10 @@ getset(object, "__dict__", (o) => {
   instanceDict(o).$m.clear();
   for (const [k, x] of items) instanceDict(o).$m.set(k, x);
 }, (o) => {
+  if (clearedOwn(o)) {
+    delete o.__dict__;
+    return;
+  }
   if (!hasInstanceDict(o) || dictCleared(o)) raise(T.AttributeError, `'${typeName(o)}' object has no attribute '__dict__'`);
   if (!typeOf(o).$mro.includes(T.BaseException)) raise(T.TypeError, "cannot delete __dict__");
   raise(T.AttributeError, "attribute '__dict__' of 'object' objects is not writable");

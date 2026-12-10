@@ -742,7 +742,7 @@ function reservedAttr(o: any, name: string): never {
 const arraySlot = (o: any, name: string): boolean => Array.isArray(o) && (name === "length" || /^\d+$/.test(name));
 // A JS-backed layout's own implementation field (bytes' `a`), which is the runtime's, not an attribute.
 const implField = (o: any, name: string): boolean => o.$cls !== undefined && o.$cls.$impl !== undefined && o.$cls.$impl.has(name);
-const ownAttr = (o: any, name: string): boolean => hasOwn.call(o, name) && !arraySlot(o, name) && !implField(o, name);
+export const ownAttr = (o: any, name: string): boolean => hasOwn.call(o, name) && !arraySlot(o, name) && !implField(o, name);
 export function putAttr(o: any, name: string, v: any): void {
   // (every Python-named write comes here: setattr, the store cache, an
   // instance's __dict__ and its assignment, import *)

@@ -469,6 +469,11 @@ def type_params_no_dict():
         del x.foo
         x.__module__ = "m6058"
         print(n, hasattr(x, "foo"), x.__module__, type(x).__module__)
+        # ("__dict__" an ordinary attribute name, as CPython's: set, read by vars(), deleted)
+        x.__dict__ = {"__module__": __name__}
+        print(n, vars(x), x.__module__)
+        del x.__dict__
+        print(n, hasattr(x, "__dict__"), x.__module__)
 
 
 type_params_no_dict()
