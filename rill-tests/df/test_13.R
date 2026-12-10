@@ -49,3 +49,9 @@ names(e[1, c(1, 1), drop = TRUE])
 #-- repair-leading-punctuation
 names(data.frame(`-a` = 1, X.a = 2))
 names(data.frame(` a` = 1, `_a` = 2, `.1a` = 3, `-1` = 4, `a-` = 5, check.names = TRUE))
+#-- repeated-row-selection-unique-names
+x <- data.frame(a = 1:2); attr(x[c(2, 2), , drop = FALSE], "row.names"); x[c(2, 2), , drop = FALSE]
+d <- data.frame(a = 1:3, b = 4:6); d[c(1, 1, 3, 1), ]; attr(d[c(1, 3), ], "row.names"); d[c(2, 2), "a"]; d[c(2, 2), c("a", "b")]; d[c(2, 2), c(1, 1)]
+attr(d[c(2, 2, 0), ], "row.names"); attr(d[c(1.9, 1.2), ], "row.names"); d[rep(3, 12), ]
+e <- data.frame(a = 1:3, row.names = c("p", "q", "p.1")); e[c(1, 1, 1, 3), , drop = FALSE]
+f <- data.frame(a = 1:3, row.names = c(10L, 20L, 30L)); attr(f[c(2, 2), , drop = FALSE], "row.names"); f[c(3, 2, 3), , drop = FALSE]
