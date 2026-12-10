@@ -107,6 +107,24 @@
    "status": 1,
    "stderr": "Error in m[1, 2, 3] : incorrect number of dimensions\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "mi-negative-past-extent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n[1] 2 4 6\n[1] 1 3 5\n"
+  },
+  {
+   "id": "mi-error-bounds-before-signs",
+   "status": 1,
+   "stderr": "Error in m[c(-1, 5), 1] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-bounds-after-na",
+   "status": 1,
+   "stderr": "Error in m[c(-1, NA, 9), 1] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/mat/test_10.R",

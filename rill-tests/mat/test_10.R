@@ -111,3 +111,14 @@ m[c(-1, NA), 1]
 #-- mi-error-three-subscripts
 m <- matrix(1:6, 2)
 m[1, 2, 3]
+#-- mi-negative-past-extent
+m <- matrix(1:6, 2)
+m[-(10000:59999), 1]
+m[c(0, -7, -1), ]
+m[1, -(4:9)]
+#-- mi-error-bounds-before-signs
+m <- matrix(1:6, 2)
+m[c(-1, 5), 1]
+#-- mi-error-bounds-after-na
+m <- matrix(1:6, 2)
+m[c(-1, NA, 9), 1]

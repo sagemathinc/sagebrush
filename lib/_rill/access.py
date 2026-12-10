@@ -172,7 +172,9 @@ def _matrix_index(x, subscripts, call):
     extra = [(bi + bj, "character")] if has_dn else []
     # (a character subscript matches through a map of its extent's names, one entry per name)
     lookup = sum(extent for sub, extent in ((i, nr), (j, nc)) if isinstance(sub, RVector) and sub.type == "character")
-    with mem.reserve(bi * bj, x.type, (bi + bj, "integer"), (lookup, "character"), *extra):
+    # (and a negative subscript's exclusions, at most one per row or column of its extent)
+    excluded = sum(extent for sub, extent in ((i, nr), (j, nc)) if _has_negative(sub))
+    with mem.reserve(bi * bj, x.type, (bi + bj + excluded, "integer"), (lookup, "character"), *extra):
         rows = _dim_positions(i, nr, rn, call)
         cols = _dim_positions(j, nc, cn, call)
         data = [None if r is None or c is None else x.data[c * nr + r] for c in cols for r in rows]
@@ -196,9 +198,13 @@ def _dim_bound(sub, extent):
         return 0
     if not isinstance(sub, RVector) or sub.type == "logical":
         return extent
-    if sub.type in ("integer", "double") and any(e is not None and e < 0 for e in sub.data):
+    if _has_negative(sub):
         return extent
     return len(sub.data)
+
+
+def _has_negative(sub):
+    return isinstance(sub, RVector) and sub.type in ("integer", "double") and any(e is not None and e < 0 for e in sub.data)
 
 
 def _dim_names(names, picks):
@@ -236,26 +242,32 @@ def _dim_positions(sub, extent, names, call):
                 out.append(k)
         return out
     if sub.type in ("integer", "double"):
-        pos, neg, has_na = [], set(), False
+        # (a first pass that allocates nothing: an element past the extent is out of bounds before signs are
+        # compared, wherever it stands, R 4.5.3)
+        has_pos = has_neg = has_na = False
         for e in sub.data:
             if e is None or (isinstance(e, float) and e != e):
                 has_na = True
-                pos.append(None)
                 continue
             if math.isinf(e) or abs(e) > _INT_MAX:
                 raise NotSupported("a matrix subscript past the integer range")
             k = int(e)  # (toward zero: 2.9 is 2)
-            if k > 0:
-                if k > extent:
-                    raise RError("subscript out of bounds", call)
-                pos.append(k - 1)
-            elif k < 0:
-                neg.add(-k - 1)
-        if neg and (pos or has_na):
+            if k > extent:
+                raise RError("subscript out of bounds", call)
+            has_pos = has_pos or k > 0
+            has_neg = has_neg or k < 0
+        if has_neg and (has_pos or has_na):
             raise RError("only 0's may be mixed with negative subscripts", call)
-        if neg:
-            return [k for k in range(extent) if k not in neg]
-        return pos
+        if has_neg:
+            # (only the exclusions inside the extent are kept: at most one per row or column)
+            out = set()
+            for e in sub.data:
+                k = -int(e) - 1
+                if 0 <= k < extent:
+                    out.add(k)
+            return [k for k in range(extent) if k not in out]
+        return [None if e is None or (isinstance(e, float) and e != e) else int(e) - 1
+                for e in sub.data if e is None or (isinstance(e, float) and e != e) or int(e) != 0]
     if sub.type == "character":
         if names is None:
             raise RError("no 'dimnames' attribute for array", call)
