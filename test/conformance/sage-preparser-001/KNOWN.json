@@ -302,27 +302,15 @@
         }
       }
     },
-    "generator-multiline": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
-      "observed": {
-        "id": "generator-multiline",
-        "preparse": {
-          "value": "R = PolynomialRing(; (t,) = R._first_ngens(1)\n QQ\n)\nans = t**Integer(2)"
-        },
-        "result": {
-          "error": "SyntaxError"
-        }
-      }
-    },
     "generator-continued": {
-      "reason": "Evaluated observation differs from Sage 10.10; see the recorded golden.",
+      "reason": "Preparse text differs; evaluated observation matches Sage.",
       "observed": {
         "id": "generator-continued",
         "preparse": {
-          "value": "R = PolynomialRing(\\; (t,) = R._first_ngens(1)\nQQ)\nans = t**Integer(2)"
+          "value": "R = PolynomialRing(\\\nQQ, names=('t',)); (t,) = R._first_ngens(1)\nans = t**Integer(2)"
         },
         "result": {
-          "error": "SyntaxError"
+          "value": "t^2"
         }
       }
     },

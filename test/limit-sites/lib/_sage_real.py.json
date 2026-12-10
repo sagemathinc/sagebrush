@@ -84,6 +84,11 @@
   "owner": "Sage-mode real numbers (MPFR's exponent range)",
   "reason": "nextabove at the ends of MPFR's exponent range (the largest finite number, -oo's neighbour): Sage's values, not a cap"
  },
+ "lib/_sage_real.py :: _c_int :: raise OverflowError(\"value too large to convert to int\") #0": {
+  "class": "none",
+  "owner": "Sage-mode complex numbers",
+  "reason": "Sage's ComplexNumber takes pad and min_prec as C ints: past 32 bits its conversion raises OverflowError; Sage's semantics, not a Sagebrush limit"
+ },
  "lib/_sage_real.py :: _cc_complex :: raise NotImplementedError(\"a %s number beyond the double range with a 53-bit number is not available in sagebrush yet\" #0": {
   "class": "coverage",
   "owner": "sage kernel",
