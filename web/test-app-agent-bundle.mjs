@@ -17,7 +17,8 @@ let fails = 0, n = 0;
 const ok = (cond, what) => { n++; if (!cond) { fails++; console.log(`FAIL: ${what}`); } };
 const throws = (f, re, what) => { try { f(); ok(false, `${what} (no error)`); } catch (e) { ok(re.test(String(e?.message)), `${what}: ${e?.message}`); } };
 const here = fileURLToPath(new URL(".", import.meta.url));
-const temp = mkdtempSync(join(tmpdir(), "agent-bundle-"));
+// (an apostrophe in its name: nothing may quote a path into a shell script)
+const temp = mkdtempSync(join(tmpdir(), "agent-bundle-'"));
 const NODE = { version: "24.21.0", sha256: "a".repeat(64), size: 11 };
 
 // (a shrinkwrap with exactly the eight Claude Code packages optional)
@@ -95,57 +96,98 @@ ok(publisher.includes('export const key = (v) => `agent/${file(v)}`;') && publis
 ok(/const fixture = agentFixture\(AGENT\.version\);\n *if \(existsSync\(fixture\)\) cpSync\(fixture, part\);\n *\/\/ [^\n]*\n *else execFileSync\("curl"/.test(bundler), "the bundler takes the committed tarball before any download");
 ok(bundler.includes('execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)]'), "the download stays on https, redirects too");
 
-// (#5819: two builds sharing one empty cache. A, with no committed tarball next to its copy of the bundler, downloads it
-//  with a curl that writes the tarball and then waits; meanwhile B takes the committed one into the cache; then A goes on.
-//  Each has its own partial file, so A still checks and renames its own: before, B removed the one shared `.part` and A
-//  failed with ENOENT. The cache ends with the checked tarball and no partial file.)
+// (#5819: builds sharing one cache, each downloading or copying into a partial file in a folder of its own. The builds
+//  run as child processes that all say they are PID 1, as builds in separate PID namespaces can: a partial file named by
+//  the PID was still shared then. A stub curl, given its paths in the environment (no quoting: temp's name has an
+//  apostrophe), writes the tarball and, when told to, keeps the file open and waits, then appends STUB_TAIL to it.)
 {
   const cache = join(temp, "race-cache"), lone = join(temp, "race-copy", "app", "engine"), bin = join(temp, "race-bin");
   mkdirSync(lone, { recursive: true });
   mkdirSync(bin);
-  copyFileSync(join(here, "..", "app", "engine", "agent-bundle.mjs"), join(lone, "agent-bundle.mjs"));
-  const wrote = join(temp, "race-wrote"), go = join(temp, "race-go");
-  writeFileSync(join(bin, "curl"), `#!/bin/sh
-while [ "$#" -gt 0 ]; do if [ "$1" = -o ]; then out="$2"; fi; shift; done
-cp '${agentFixture(AGENT.version)}' "$out" && : > '${wrote}'
-while [ ! -e '${go}' ]; do sleep 0.05; done
-`, { mode: 0o755 });
   mkdirSync(cache);
-  const a = spawn(process.execPath, ["--input-type=module", "-e", `import { fetchAgent } from ${JSON.stringify(join(lone, "agent-bundle.mjs"))}; console.log(fetchAgent(${JSON.stringify(cache)}));`],
-    { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, stdio: ["ignore", "pipe", "pipe"] });
-  let out = "";
-  a.stdout.on("data", (d) => (out += d));
-  a.stderr.on("data", (d) => (out += d));
-  const done = new Promise((r) => a.on("exit", r));
-  for (let t = 0; !existsSync(wrote) && t < 600; t++) await new Promise((r) => setTimeout(r, 50));
-  ok(existsSync(wrote), "the downloading build reached its download");
-  const archive = fetchAgent(cache);
-  ok(createHash("sha256").update(readFileSync(archive)).digest("hex") === AGENT.sha256, "the build with the committed tarball put the checked tarball in the shared cache");
-  writeFileSync(go, "");
-  const code = await done;
-  ok(code === 0 && out.trim() === archive, `the downloading build, resumed, checked its own download and finished (exit ${code}: ${out.trim()})`);
-  ok(createHash("sha256").update(readFileSync(archive)).digest("hex") === AGENT.sha256, "the cache still has the checked tarball");
-  ok(JSON.stringify(readdirSync(cache)) === JSON.stringify([`sagebrush-agent-${AGENT.version}.tgz`]), `no partial file left in the cache: ${readdirSync(cache)}`);
-  // (a tarball in the cache with other bytes is replaced; one that fails the check leaves no partial file behind)
-  writeFileSync(archive, "not the release");
-  ok(fetchAgent(cache) === archive && createHash("sha256").update(readFileSync(archive)).digest("hex") === AGENT.sha256, "a cached tarball with other bytes is replaced by the checked one");
-  rmSync(archive);
+  // (a copy of the bundler with no committed tarball next to it: it downloads)
+  copyFileSync(join(here, "..", "app", "engine", "agent-bundle.mjs"), join(lone, "agent-bundle.mjs"));
+  const downloader = join(lone, "agent-bundle.mjs"), withFixture = join(here, "..", "app", "engine", "agent-bundle.mjs");
   writeFileSync(join(bin, "curl"), `#!/bin/sh
 while [ "$#" -gt 0 ]; do if [ "$1" = -o ]; then out="$2"; fi; shift; done
-echo corrupt > "$out"
+cp "$STUB_FIXTURE" "$out" || exit 1
+if [ -n "$STUB_WROTE" ]; then
+  exec 3>>"$out"
+  : > "$STUB_WROTE"
+  while [ ! -e "$STUB_GO" ]; do sleep 0.05; done
+  printf %s "$STUB_TAIL" >&3
+fi
 `, { mode: 0o755 });
-  const bad = spawn(process.execPath, ["--input-type=module", "-e", `import { fetchAgent } from ${JSON.stringify(join(lone, "agent-bundle.mjs"))}; fetchAgent(${JSON.stringify(cache)});`],
-    { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, stdio: ["ignore", "pipe", "pipe"] });
-  let err = "";
-  bad.stderr.on("data", (d) => (err += d));
-  const badCode = await new Promise((r) => bad.on("exit", r));
-  ok(badCode !== 0 && /not the pinned/.test(err), `a download with other bytes fails the build (exit ${badCode})`);
-  ok(readdirSync(cache).length === 0, `…and leaves nothing in the cache: ${readdirSync(cache)}`);
+  const children = [];
+  const build = (module, env = {}) => {
+    const c = spawn(process.execPath, ["--input-type=module", "-e", `Object.defineProperty(process, "pid", { value: 1 }); const { fetchAgent } = await import(${JSON.stringify(module)}); console.log(fetchAgent(${JSON.stringify(cache)}));`],
+      { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, STUB_FIXTURE: agentFixture(AGENT.version), ...env }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+    const r = { out: "", pid: c.pid, exited: false };
+    c.stdout.on("data", (d) => (r.out += d));
+    c.stderr.on("data", (d) => (r.out += d));
+    r.done = new Promise((res) => c.on("exit", (code) => { r.exited = true; res(code); }));
+    children.push(r);
+    return r;
+  };
+  const waitFor = async (file) => { for (let t = 0; !existsSync(file) && t < 600; t++) await new Promise((r) => setTimeout(r, 50)); return existsSync(file); };
+  const digest = (f) => createHash("sha256").update(readFileSync(f)).digest("hex");
+  const archive = join(cache, `sagebrush-agent-${AGENT.version}.tgz`);
+  const gos = [];
+  try {
+    // (the issue's race: A downloads and waits; B takes the committed tarball into the cache; then A goes on. Before,
+    //  B removed the one shared `.part` and A failed with ENOENT)
+    let wrote = join(temp, "race-wrote-1"), go = join(temp, "race-go-1");
+    gos.push(go);
+    const a = build(downloader, { STUB_WROTE: wrote, STUB_GO: go });
+    ok(await waitFor(wrote), "the downloading build reached its download");
+    const b = build(withFixture);
+    const bCode = await b.done;
+    ok(bCode === 0 && b.out.trim() === archive && digest(archive) === AGENT.sha256, `the build with the committed tarball, with the same PID, put the checked tarball in the shared cache (exit ${bCode}: ${b.out.trim()})`);
+    writeFileSync(go, "");
+    const aCode = await a.done;
+    ok(aCode === 0 && a.out.trim() === archive, `the downloading build, resumed, checked its own download and finished (exit ${aCode}: ${a.out.trim()})`);
+    ok(digest(archive) === AGENT.sha256, "the cache still has the checked tarball");
+    ok(JSON.stringify(readdirSync(cache)) === JSON.stringify([`sagebrush-agent-${AGENT.version}.tgz`]), `no partial file left in the cache: ${readdirSync(cache)}`);
+    // (two downloads, both PID 1: A's response ends in extra bytes, written through its still-open file after B has
+    //  checked and published its own. A fails its check; the published tarball keeps the pinned bytes. Before, B
+    //  published the shared partial file A was still writing)
+    rmSync(archive);
+    wrote = join(temp, "race-wrote-2");
+    go = join(temp, "race-go-2");
+    gos.push(go);
+    const a2 = build(downloader, { STUB_WROTE: wrote, STUB_GO: go, STUB_TAIL: "extra bytes" });
+    ok(await waitFor(wrote), "the first download reached its download");
+    const b2 = build(downloader);
+    const b2Code = await b2.done;
+    ok(b2Code === 0 && digest(archive) === AGENT.sha256, `the second download, with the same PID, published the checked tarball (exit ${b2Code}: ${b2.out.trim()})`);
+    writeFileSync(go, "");
+    const a2Code = await a2.done;
+    ok(a2Code !== 0 && /not the pinned/.test(a2.out), `the first download, with extra bytes, fails its own check (exit ${a2Code})`);
+    ok(digest(archive) === AGENT.sha256, "…and the published tarball keeps the pinned bytes");
+    ok(JSON.stringify(readdirSync(cache)) === JSON.stringify([`sagebrush-agent-${AGENT.version}.tgz`]), `…and no partial file is left: ${readdirSync(cache)}`);
+    // (a tarball in the cache with other bytes is replaced; one that fails the check leaves no partial file behind)
+    writeFileSync(archive, "not the release");
+    ok(fetchAgent(cache) === archive && digest(archive) === AGENT.sha256, "a cached tarball with other bytes is replaced by the checked one");
+    rmSync(archive);
+    const corrupt = join(temp, "corrupt.tgz");
+    writeFileSync(corrupt, "corrupt\n");
+    const bad = build(downloader, { STUB_FIXTURE: corrupt });
+    const badCode = await bad.done;
+    ok(badCode !== 0 && /not the pinned/.test(bad.out), `a download with other bytes fails the build (exit ${badCode})`);
+    ok(readdirSync(cache).length === 0, `…and leaves nothing in the cache: ${readdirSync(cache)}`);
+  } catch (e) {
+    ok(false, `the shared-cache builds: ${e?.message}`);
+  } finally {
+    // (whatever failed, no build or stub curl is left running: release the waits, then end each child's process group)
+    for (const go of gos) try { writeFileSync(go, ""); } catch {}
+    for (const c of children) if (!c.exited) try { process.kill(-c.pid, "SIGKILL"); } catch {}
+    await Promise.all(children.map((c) => c.done));
+  }
 }
 // (app/engine/bundle.mjs's own downloads, the Node and patchelf, the same way: it runs its build when imported, so
 //  checked in its source)
 const engineBundler = readFileSync(join(here, "..", "app", "engine", "bundle.mjs"), "utf8");
-ok(engineBundler.includes("const part = `${at}.${process.pid}.part`;") && engineBundler.includes("renameSync(part, at);") && !/cpSync\(part|rmSync\(at\b/.test(engineBundler), "bundle.mjs downloads into a partial file of its own and renames it into place");
+ok(engineBundler.includes("const dir = mkdtempSync(`${at}.part-`), part = join(dir, file);") && engineBundler.includes("renameSync(part, at);") && !/cpSync\(part|rmSync\(at\b/.test(engineBundler), "bundle.mjs downloads into a partial file of its own and renames it into place");
 
 rmSync(temp, { recursive: true, force: true });
 console.log(`${n - fails}/${n} passed`);

@@ -12,8 +12,8 @@
 // Every file is a regular file, mode 0644 (Node runs the scripts; nothing is executed directly), every folder 0755;
 // a link or anything else fails the build. The manifest's bytes depend only on the files: paths sorted, no times.
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, cpSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, cpSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
@@ -89,14 +89,15 @@ export function manifestBytes({ agent, node, root }) {
 
 /**
  * The pinned tarball in `cache` (returned: its path): kept if its SHA-256 is AGENT.sha256, else taken from the committed
- * fixture, else downloaded, into a partial file of this process's own and checked before it is renamed into place. (Builds
- * sharing a cache can't remove or overwrite each other's partial file, and the rename is atomic, so a reader sees the old
+ * fixture, else downloaded, into a partial file in a folder of this build's own (mkdtemp: unique even when two builds have
+ * the same PID, as PID 1 in separate PID namespaces) and checked before it is renamed into place. (Builds sharing a cache
+ * can't remove or overwrite each other's partial file, and the rename is atomic, so a reader sees the old
  * file or the whole checked one, never a half-written one; nothing removes the tarball, a rename replaces it.)
  */
 export function fetchAgent(cache) {
   const archive = join(cache, `sagebrush-agent-${AGENT.version}.tgz`);
   if (!existsSync(archive) || sha256(readFileSync(archive)) !== AGENT.sha256) {
-    const part = `${archive}.${process.pid}.part`;
+    const dir = mkdtempSync(`${archive}.part-`), part = join(dir, basename(archive));
     try {
       const fixture = agentFixture(AGENT.version);
       if (existsSync(fixture)) cpSync(fixture, part);
@@ -106,7 +107,7 @@ export function fetchAgent(cache) {
       if (got !== AGENT.sha256) throw new Error(`sagebrush-agent ${AGENT.version}: SHA-256 ${got}, not the pinned ${AGENT.sha256}`);
       renameSync(part, archive);
     } finally {
-      rmSync(part, { force: true });
+      rmSync(dir, { recursive: true, force: true });
     }
   }
   return archive;

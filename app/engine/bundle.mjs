@@ -21,7 +21,7 @@
 // unpacked; a mismatch, or a failed download, fails this (never skipped). The same for the agent's release tarball.
 // --cache DIR keeps the downloads (default: ~/.cache/sagebrush-node).
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, chmodSync, copyFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync, chmodSync, copyFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -54,16 +54,17 @@ const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 function fetchPinned(cache, file, url, want) {
   const at = join(cache, file);
   if (existsSync(at) && sha256(readFileSync(at)) === want) return at;
-  // (a partial file of this process's own, renamed into place once checked: builds sharing a cache can't remove or
-  //  overwrite each other's, and a reader never sees a half-written file; the agent's tarball the same, fetchAgent)
-  const part = `${at}.${process.pid}.part`;
+  // (a partial file in a folder of this build's own, mkdtemp: unique even when two builds have the same PID, as PID 1 in
+  //  separate PID namespaces; renamed into place once checked: builds sharing a cache can't remove or overwrite each
+  //  other's, and a reader never sees a half-written file; the agent's tarball the same, fetchAgent)
+  const dir = mkdtempSync(`${at}.part-`), part = join(dir, file);
   try {
     execFileSync("curl", ["-fsSL", "--retry", "3", "-o", part, url], { stdio: "inherit" });
     const got = sha256(readFileSync(part));
     if (got !== want) throw new Error(`${file}: SHA-256 ${got}, not the pinned ${want}`);
     renameSync(part, at);
   } finally {
-    rmSync(part, { force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
   return at;
 }
