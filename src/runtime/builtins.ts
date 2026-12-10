@@ -4,7 +4,7 @@ import { writeSync, readSync } from "fs";
 import {
   T, PyType, FloatBox, PyDict, DONE, NotImplemented, Ellipsis, typeOf, typeName, lookupType, isType, raise, builtin, sig, tuple, hooks,
   isinstance, getattr, getattrOpt, NO_ATTR, setattr, delattr, callObj, callKw, bindArgs, dunderOf, dictSet, dictGet, hasInstanceDict, PyBytes, builtinType, checkArity, unbox,
-  raiseNameError,
+  raiseNameError, unexpectedKeyword,
 } from "./object";
 import * as O from "./ops";
 import { takeCtrlC } from "./interrupt";
@@ -186,7 +186,7 @@ function printImpl(args: any[], sep: any, end: any, file: any, flush: any) {
 (print as any).$kw = (pos: any[], names: string[], values: any[]) => {
   const kw: any = { sep: " ", end: "\n", file: null, flush: false };
   names.forEach((n, i) => {
-    if (!Object.hasOwn(kw, n)) raise(T.TypeError, `print() got an unexpected keyword argument '${n}'`);
+    if (!Object.hasOwn(kw, n)) unexpectedKeyword("print", n, Object.keys(kw));
     kw[n] = values[i];
   });
   return printImpl(pos, kw.sep, kw.end, kw.file, kw.flush);
@@ -218,7 +218,7 @@ const minmaxKw = (name: string, wantMax: boolean) => (pos: any[], names: string[
   names.forEach((n, i) => {
     if (n === "key") key = values[i];
     else if (n === "default") dflt = values[i];
-    else raise(T.TypeError, `${name}() got an unexpected keyword argument '${n}'`);
+    else unexpectedKeyword(name, n, ["key", "default"]);
   });
   return minmax(name, pos, key, dflt, wantMax);
 };

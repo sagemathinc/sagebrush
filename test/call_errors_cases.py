@@ -143,3 +143,48 @@ def run(c):
         return e.value
 print(t(lambda: run(cd(1))))
 print(t(lambda: cd()))
+
+
+# (#4602: an unexpected keyword's hint, "Did you mean 'orig'?", in the message itself: the nearest name the function
+# takes by keyword, positional-or-keyword and keyword-only ones (a method's self too), never a positional-only one;
+# a case change costing less than a letter's; the first of two equally near; none when no name is close or the near
+# one is non-ASCII; a lambda's, a generator's; a builtin's: print, min/max, list.sort, round, int, exec, zip, map,
+# math.prod, ImportError, bytes.translate)
+def kh(orig=True):
+    pass
+def kp(abc, /, bcd, *, efg):
+    pass
+class KH:
+    def get(self, orig=False, *, origin=None):
+        pass
+def gk(start=0):
+    yield start
+def ku(é=1):
+    pass
+import math
+print(t(lambda: kh(orign=True)))
+print(t(lambda: kh(Orig=True)))
+print(t(lambda: kh(xyz=True)))
+print(t(lambda: kp(1, bcde=1, efg=2)))
+print(t(lambda: kp(1, 2, efgh=1)))
+print(t(lambda: kp(1, 2, efg=1, abcd=1)))
+print(t(lambda: kp(abc=1, bcd=2, efg=3)))
+print(t(lambda: KH().get(orign=1)))
+print(t(lambda: KH().get(origi=1)))
+print(t(lambda: KH().get(sef=1)))
+print(t(lambda: (lambda xyz: 0)(xy=1)))
+print(t(lambda: gk(strt=1)))
+print(t(lambda: ku(e=1)))
+print(t(lambda: print(1, sepp="")))
+print(t(lambda: min([1], ky=None)))
+print(t(lambda: max([1], defualt=0)))
+print(t(lambda: [].sort(revers=True)))
+print(t(lambda: round(1.5, ndigit=1)))
+print(t(lambda: int("1", bse=2)))
+print(t(lambda: exec("1", globls={})))
+print(t(lambda: exec("1", sourc="1")))
+print(t(lambda: zip([], strct=True)))
+print(t(lambda: map(len, [], strct=True)))
+print(t(lambda: math.prod([], strt=1)))
+print(t(lambda: ImportError(nme="x")))
+print(t(lambda: b"".translate(None, delet=b"")))

@@ -2,7 +2,7 @@
 
 import { globalsDict, realGlobals, namespaceOf, instanceDict, NS_DICT, NS_GLOBALS, NS_LAZY, hooks, setattr, putAttr, currentExc, lookupType, isType, checkArity, bindArgs, sig, raiseExc, missingNameObj } from "./object";
 import { glibcLog, glibcExp, glibcExp2, glibcLog1p, glibcPow } from "./libm";
-import { bumpVersion, raiseNameError } from "./object";
+import { bumpVersion, raiseNameError, unexpectedKeyword } from "./object";
 import { T, DONE, markRaised, FloatBox, PyDict, PyBytes, NotImplemented, typeOf, raise, PrimBox, unbox, builtin, tuple, getattr, getattrOpt, NO_ATTR, isinstance, dictSet, dictGet, dictDelete, typeName, callKw, callObj, positionalArray } from "./object";
 import * as O from "./ops";
 import * as UD from "./unicodedata";
@@ -1785,7 +1785,7 @@ newBuiltinModule("math", (m) => {
     prodArity(pos.length);
     let start: any = 1;
     names.forEach((k, i) => {
-      if (k !== "start") raise(T.TypeError, `prod() got an unexpected keyword argument '${k}'`);
+      if (k !== "start") unexpectedKeyword("prod", k, ["start"]);
       start = values[i];
     });
     return prod(pos[0], start);

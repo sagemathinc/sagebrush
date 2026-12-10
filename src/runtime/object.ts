@@ -420,6 +420,66 @@ export function tooManyPositional(qual: string, argcount: number, defcount: numb
   const kw = kwonlyGiven ? ` positional argument${given !== 1 ? "s" : ""} (and ${kwonlyGiven} keyword-only argument${kwonlyGiven !== 1 ? "s" : ""})` : "";
   raise(T.TypeError, `${qual}() takes ${sig} positional argument${plural ? "s" : ""} but ${given}${kw} ${given === 1 && !kwonlyGiven ? "was" : "were"} given`);
 }
+// (CPython's keyword-typo hint, Python/suggestions.c: the nearest of `candidates` to `name` by its Levenshtein distance,
+// a move costing 2 and a case change 1, within (len(name) + len(candidate) + 3) * 2 / 6; "" when none is)
+function kwSuggestion(name: string, candidates: string[]): string {
+  const MOVE = 2, CASE = 1, MAX = 40;
+  // (Py_TOLOWER: an ASCII letter's case only)
+  const lower = (ch: string): string => (ch >= "A" && ch <= "Z" ? String.fromCharCode(ch.charCodeAt(0) + 32) : ch);
+  const dist = (a: string, b: string, maxCost: number): number => {
+    if (a === b) return 0;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    a = a.slice(i); b = b.slice(i);
+    let j = 0;
+    while (j < a.length && j < b.length && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+    a = a.slice(0, a.length - j); b = b.slice(0, b.length - j);
+    if (!a.length || !b.length) return (a.length + b.length) * MOVE;
+    if (a.length > MAX || b.length > MAX) return maxCost + 1;
+    if (a.length > b.length) [a, b] = [b, a];
+    if ((b.length - a.length) * MOVE > maxCost) return maxCost + 1;
+    const row = Array.from({ length: a.length }, (_, k) => (k + 1) * MOVE);
+    let result = 0;
+    for (let bi = 0; bi < b.length; bi++) {
+      let distance = (result = bi * MOVE), minimum = Infinity;
+      for (let ai = 0; ai < a.length; ai++) {
+        const sub = a[ai] === b[bi] ? 0 : lower(a[ai]) === lower(b[bi]) ? CASE : MOVE;
+        const viaSub = distance + sub;
+        distance = row[ai];
+        result = Math.min(result + MOVE, distance + MOVE, viaSub);
+        row[ai] = result;
+        if (result < minimum) minimum = result;
+      }
+      if (minimum > maxCost) return maxCost + 1;
+    }
+    return result;
+  };
+  // (over the names' UTF-8 bytes, as suggestions.c reads them, an ASCII letter's case changed by its tolower)
+  // (a byte at a time: a long name's bytes as one call's arguments would overflow the stack)
+  const utf8 = (x: string): string => {
+    let out = "";
+    for (const b of new TextEncoder().encode(x)) out += String.fromCharCode(b);
+    return out;
+  };
+  const nb = utf8(name);
+  let best = "", bestDistance = Infinity;
+  for (const c of candidates) {
+    if (c === name) continue;
+    const cb = utf8(c);
+    const maxDistance = Math.min(Math.floor(((nb.length + cb.length + 3) * MOVE) / 6), bestDistance - 1);
+    const d = dist(nb, cb, maxDistance);
+    if (d > maxDistance) continue;
+    best = c;
+    bestDistance = d;
+  }
+  return best;
+}
+// (CPython's error for a keyword `name` doesn't take, with its hint: the nearest of `candidates`, the names it takes
+// by keyword, as ceval's and the argument clinic's)
+export function unexpectedKeyword(name: string, k: string, candidates: string[]): never {
+  const hint = kwSuggestion(k, candidates);
+  raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'${hint ? `. Did you mean '${hint}'?` : ""}`);
+}
 const defaultsOf = (fn: any): number => (fn.__defaults__ ? fn.__defaults__.length : 0);
 
 // Lay out positional and keyword arguments as the implementation function's
@@ -454,7 +514,7 @@ export function bindArgs(name: string, s: Signature, pos: any[], names: string[]
     }
     if (kwdict !== undefined) dictSet(kwdict, k, values[i]);
     else if (j >= 0) raise(T.TypeError, `${name}() got some positional-only arguments passed as keyword arguments: '${k}'`);
-    else raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+    else unexpectedKeyword(name, k, [...s.args.slice(s.posonly), ...s.kwonly]);
   }
   if (fn !== undefined) {
     if (pos.length > n && s.vararg === null) tooManyPositional(name, n, defaultsOf(fn), pos.length, kwonly.filter((v) => v !== undefined).length);

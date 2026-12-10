@@ -65,3 +65,29 @@ TypeError: hk() takes 0 positional arguments but 1 positional argument (and 1 ke
 TypeError: gd() missing 1 required positional argument: 'a'
 2
 TypeError: cd() missing 1 required positional argument: 'a'
+TypeError: kh() got an unexpected keyword argument 'orign'. Did you mean 'orig'?
+TypeError: kh() got an unexpected keyword argument 'Orig'. Did you mean 'orig'?
+TypeError: kh() got an unexpected keyword argument 'xyz'
+TypeError: kp() got an unexpected keyword argument 'bcde'. Did you mean 'bcd'?
+TypeError: kp() got an unexpected keyword argument 'efgh'. Did you mean 'efg'?
+TypeError: kp() got an unexpected keyword argument 'abcd'. Did you mean 'bcd'?
+TypeError: kp() got some positional-only arguments passed as keyword arguments: 'abc'
+TypeError: KH.get() got an unexpected keyword argument 'orign'. Did you mean 'orig'?
+TypeError: KH.get() got an unexpected keyword argument 'origi'. Did you mean 'orig'?
+TypeError: KH.get() got an unexpected keyword argument 'sef'. Did you mean 'self'?
+TypeError: <lambda>.<locals>.<lambda>() got an unexpected keyword argument 'xy'. Did you mean 'xyz'?
+TypeError: gk() got an unexpected keyword argument 'strt'. Did you mean 'start'?
+TypeError: ku() got an unexpected keyword argument 'e'
+TypeError: print() got an unexpected keyword argument 'sepp'. Did you mean 'sep'?
+TypeError: min() got an unexpected keyword argument 'ky'. Did you mean 'key'?
+TypeError: max() got an unexpected keyword argument 'defualt'. Did you mean 'default'?
+TypeError: sort() got an unexpected keyword argument 'revers'. Did you mean 'reverse'?
+TypeError: round() got an unexpected keyword argument 'ndigit'. Did you mean 'ndigits'?
+TypeError: int() got an unexpected keyword argument 'bse'. Did you mean 'base'?
+TypeError: exec() got an unexpected keyword argument 'globls'. Did you mean 'globals'?
+TypeError: exec() got an unexpected keyword argument 'sourc'
+TypeError: zip() got an unexpected keyword argument 'strct'. Did you mean 'strict'?
+TypeError: map() got an unexpected keyword argument 'strct'. Did you mean 'strict'?
+TypeError: prod() got an unexpected keyword argument 'strt'. Did you mean 'start'?
+TypeError: ImportError() got an unexpected keyword argument 'nme'. Did you mean 'name'?
+TypeError: translate() got an unexpected keyword argument 'delet'. Did you mean 'delete'?
