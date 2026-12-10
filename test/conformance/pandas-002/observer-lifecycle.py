@@ -35,6 +35,19 @@ _pending = None
 _closing = False
 
 
+class SignalInterrupt(BaseException):
+    """SIGTERM/SIGINT. Not an OSError: selectors (and so Popen.communicate)
+    catch InterruptedError and keep waiting, which swallowed the signal."""
+
+
+def deliver_pending():
+    """Raise a signal deferred by a critical section, once that section ends."""
+    global _pending
+    if _pending is not None and not _closing:
+        number, _pending = _pending, None
+        raise SignalInterrupt('observer controls received signal ' + str(number))
+
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
@@ -129,9 +142,7 @@ def run_owned(command, *, timeout, cwd=None, env=None):
                 stream.write(json.dumps(row) + '\n')
         finally:
             _critical = False
-        if _pending is not None:
-            number, _pending = _pending, None
-            raise InterruptedError('observer controls received signal ' + str(number))
+        deliver_pending()
         output, error = process.communicate(timeout=timeout)
         return subprocess.CompletedProcess(command, process.returncode, output, error)
     except BaseException as failure:
@@ -239,6 +250,7 @@ def write_fixture(name, data):
         append_write({'written': event['id']})
     finally:
         _critical = False
+    deliver_pending()
 
 
 def restore_owned():
@@ -267,6 +279,7 @@ def restore_owned():
             append_write({'restored': event['id']})
         finally:
             _critical = False
+        deliver_pending()
     for name, data in _state['original'].items():
         path = _state['fixture']/name
         if not path.exists() or path.read_bytes() != data:
@@ -313,7 +326,7 @@ def fixture_run(fixture, evidence):
             if _critical:
                 _pending = number
             else:
-                raise InterruptedError('observer controls received signal '+str(number))
+                raise SignalInterrupt('observer controls received signal '+str(number))
         for number in previous:
             signal.signal(number, terminate)
         try:
