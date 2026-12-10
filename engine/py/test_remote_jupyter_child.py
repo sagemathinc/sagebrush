@@ -580,6 +580,96 @@ def test_the_sweep_leaves_live_sessions_and_unmarked_processes_alone():
         shutil.rmtree(root, ignore_errors=True)
 
 
+def test_the_sweep_kills_a_worker_forked_after_it_lists_the_group():
+    """#3956: a marked process that forks another marked one into the group just after the sweep lists the group:
+    both end and the directory goes.  A group that makes a new marked process after every pass keeps its directory, so
+    the next start sweeps it again."""
+    if not sys.platform.startswith("linux"):
+        return
+    import tempfile, shutil
+    import sagebrush.remote.gateway as gw
+    import sagebrush.remote.jupyter_child as jc
+    root = tempfile.mkdtemp()
+    quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    real = gw._group_members
+    procs = []
+    try:
+        dead = subprocess.Popen(["true"])
+        dead.wait()
+        marked = dict(os.environ, JPY_PARENT_PID=str(dead.pid))
+        w1 = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, 0), env=marked, **quiet)
+        procs.append(w1)
+
+        def fork_after(every):
+            # (the group as listed, and then a new marked member of it the listing missed: on the first pass only, or
+            # on every pass)
+            calls = []
+            def listed(pgid):
+                out = real(pgid)
+                if every or not calls:
+                    procs.append(subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, w1.pid), env=marked, **quiet))
+                calls.append(out)
+                return out
+            return listed
+
+        def session_dir():
+            d = tempfile.mkdtemp(prefix="sagebrush-jupyter-", dir=root)
+            json.dump({"child": dead.pid, "pgid": w1.pid}, open(os.path.join(d, "owner.json"), "w"))
+            return d
+
+        d = session_dir()
+        gw._group_members = fork_after(every=False)
+        jc.sweep_stale(roots=[root])
+        w2 = procs[1]
+        assert gone(w1.pid), "the listed worker is killed"
+        assert gone(w2.pid), "the worker forked after the listing is killed too"
+        assert not os.path.exists(d), "the directory is removed once a pass finds no marked process"
+
+        # (a group that never stops making marked processes: the directory stays for the next start)
+        w1 = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, 0), env=marked, **quiet)
+        procs.append(w1)
+        d = session_dir()
+        gw._group_members = fork_after(every=True)
+        jc.sweep_stale(roots=[root])
+        assert os.path.isdir(d), "a group still making marked processes keeps its directory"
+        gw._group_members = real
+        for p in procs[:-1]:
+            assert gone(p.pid), "every process listed by a pass is killed"
+        jc.sweep_stale(roots=[root])
+        assert gone(procs[-1].pid) and not os.path.exists(d), "the next sweep kills the last one and removes the directory"
+
+        # (the listed worker forks a marked one and exits before the sweep checks it: gone outright, or still a zombie,
+        # whose environment can't be read; the one it forked is killed all the same)
+        for reaped in (True, False):
+            w1 = subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, 0), env=marked, **quiet)
+            procs.append(w1)
+            d = session_dir()
+            calls = []
+            def fork_and_exit(pgid, w1=w1, reaped=reaped):
+                out = real(pgid)
+                if not calls:
+                    procs.append(subprocess.Popen(["sleep", "600"], preexec_fn=lambda: os.setpgid(0, w1.pid), env=marked, **quiet))
+                    w1.kill()
+                    if reaped:
+                        w1.wait()
+                    else:
+                        assert gone(w1.pid), "the worker is a zombie"
+                calls.append(out)
+                return out
+            gw._group_members = fork_and_exit
+            jc.sweep_stale(roots=[root])
+            gw._group_members = real
+            assert gone(procs[-1].pid), "the worker forked by one that exited after the listing is killed (reaped=%s)" % reaped
+            assert len(calls) >= 2 and not os.path.exists(d), "another pass found nothing, so the directory is removed"
+    finally:
+        gw._group_members = real
+        for p in procs:
+            if p.poll() is None:
+                p.kill()
+            p.wait()
+        shutil.rmtree(root, ignore_errors=True)
+
+
 def test_the_sweep_without_a_working_pidfd_still_kills():
     """tests4 on 9657a1e8: os.pidfd_open present but failing at run time (ENOSYS before Linux 5.3, or seccomp): the
     sweep falls back to os.kill, so the dead child's marked process is still killed."""
