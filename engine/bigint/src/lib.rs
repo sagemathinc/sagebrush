@@ -87,6 +87,45 @@ pub fn modinv_metered(a: &BigInt, m: &BigInt) -> (Option<BigInt>, Option<XgcdFal
     }
 }
 
+/// gcd(a, b) >= 0 (0 for (0, 0)): `num_integer::Integer::gcd`, for crates
+/// that don't depend on num-integer.
+pub fn gcd(a: &BigInt, b: &BigInt) -> BigInt {
+    num_integer::Integer::gcd(a, b)
+}
+
+/// The multiple of the larger operand's bytes that [`gcd_call_peak_bytes`]
+/// allows (see there).
+pub const GCD_CALL_PEAK_PER_BYTE: u64 = 160;
+
+/// An upper bound on the bytes the checked extended gcd
+/// ([`extended_gcd_metered`]), the checked inverse ([`modinv_metered`]) and
+/// the gcd ([`gcd`]) allocate beyond their inputs, their results included,
+/// for operands of `bits_a` and `bits_b` bits: [`GCD_CALL_PEAK_PER_BYTE`]
+/// (160) times the larger operand's bytes, plus 1 MiB from 2^16 bits (the
+/// multiplication tables built near the dispatch sizes) or 64 KiB below.
+/// None on overflow (refuse).
+///
+/// It covers the half-gcd and the check that follows it: the products
+/// (x a + y b, or x a - 1 mod m) and divisions of the certificate, which
+/// live with the results after the half-gcd's workspace is freed, and the
+/// copies a signed operand takes.  Measured in tests/ntt_local_peak.rs, each
+/// call with the transform tables built inside it, on 64-bit and 32-bit
+/// targets: random, Fibonacci and unequal operands, every multiple of 2^16
+/// bits from 2^18 to 2^22, multiples of 2^20 to 2^24, and sizes just past
+/// 2^k, 3 2^k, 5 2^(k-1) and 7 2^(k-2) bits up to 2^25.  At most 128.8
+/// times the operand for the extended gcd, 127.6 for the inverse and 71.5
+/// for the gcd (the certificate's products take about as much again as the
+/// half-gcd); below 2^16 bits, at most 14 times.
+pub const fn gcd_call_peak_bytes(bits_a: u64, bits_b: u64) -> Option<u64> {
+    let bits = if bits_a > bits_b { bits_a } else { bits_b };
+    let words = bits.div_ceil(64);
+    let fixed = if bits >= 1 << 16 { 1 << 20 } else { 64 << 10 };
+    match words.checked_mul(8 * GCD_CALL_PEAK_PER_BYTE) {
+        Some(x) => x.checked_add(fixed),
+        None => None,
+    }
+}
+
 /// Rationals over [`BigInt`].
 pub type BigRational = num_rational::Ratio<BigInt>;
 

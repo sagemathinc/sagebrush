@@ -475,6 +475,67 @@ const base = { run: "7-r", index: 0, shard, repo: C.REPO, master: M, head: H, tr
   }
 }
 
+// ---- node-tests' wider tail (sec2, Dec 8): 200 lines / 8 KB for node-tests units only, chosen by the plan's unit
+{
+  const W = await import("../ci/pretest/worker-run.mjs");
+  const many = Array.from({ length: 300 }, (_, i) => `line ${i} ` + "x".repeat(30));
+  const wide = W.boundTail(many, "node-tests.1"), narrow = W.boundTail(many, "web-sync.0"), none = W.boundTail(many);
+  ok(wide.length > 40 && wide.length <= 200 && Buffer.byteLength(wide.join("\n")) <= 8192 && wide.at(-1).startsWith("line 299"), `node-tests.1: up to 200 lines and 8 KB, the newest kept (${wide.length} lines)`);
+  ok(narrow.length <= 40 && Buffer.byteLength(narrow.join("\n")) <= 2048 && none.length === narrow.length, `any other unit, or none: 40 lines and 2 KB as before (${narrow.length})`);
+  ok(JSON.stringify([W.tailBounds("node-tests"), W.tailBounds("node-tests.3+"), W.tailBounds("node-tests-x"), W.tailBounds("xnode-tests.1"), W.tailBounds("node-tests.1;rm")].map((b) => b.lines)) === "[200,200,40,40,40]",
+    "the wide bound only for node-tests and its combination units, nothing that merely contains the name");
+  // (the worker: the unit comes from the plan's units (unitOf), not from the output's own job name)
+  const acc = W.addTails({}, [{ name: "node-tests", index: 0, lines: many }, { name: "web-sync", index: 0, lines: many }], ["node-tests.0", "web-sync.0"]);
+  ok(acc["node-tests.0"].length > 40 && acc["web-sync.0"].length <= 40 && Buffer.byteLength(Object.values(acc).flat().join("\n")) <= 16384, `addTails: node-tests.0 wide, web-sync.0 narrow, within the 16 KB total (${acc["node-tests.0"].length}, ${acc["web-sync.0"].length})`);
+  const evil = W.addTails({}, [{ name: "node-tests", index: 0, lines: many }], ["web-sync.0"]);
+  ok(Object.keys(evil).length === 0, "a job run named node-tests that isn't a unit of the plan gets no tail, wide or narrow");
+  // (the controller: by the plan's unit; a non-node-tests unit sending more than 2 KB is still dropped)
+  const sh = { jobs: ["node-tests.1", "web-sync.0"], runs: { "node-tests.1": 1, "web-sync.0": 1 } };
+  const big = Array.from({ length: 150 }, (_, i) => `l${i} ` + "y".repeat(40));
+  const okWide = C.readTails({ "node-tests.1": big }, sh);
+  ok(okWide != null && okWide["node-tests.1"].length > 40, `readTails: node-tests.1 with 150 lines (about 6.6 KB) is kept (${okWide?.["node-tests.1"]?.length})`);
+  ok(C.readTails({ "web-sync.0": Array.from({ length: 40 }, (_, i) => `l${i} ` + "y".repeat(60)) }, sh) === null, "readTails: web-sync.0 sending more than 2 KB (40 lines, about 2.6 KB) is dropped, as before");
+  ok(C.readTails({ "node-tests.1": Array.from({ length: 201 }, () => "z") }, sh) === null && C.readTails({ "node-tests.1": ["w".repeat(8200)] }, sh) === null, "readTails: node-tests.1 over 200 lines or 8 KB is dropped");
+  // (Codex on #6514 #1: every kept line at most 4 KB by bytes, wide characters too, on the worker and the controller)
+  const wideChars = "界".repeat(2500);
+  const wl = W.boundTail([wideChars], "node-tests.1+");
+  const cl = C.readTails({ "node-tests.1": [wideChars.slice(0, 2700)] }, sh);
+  ok(wl.length === 1 && Buffer.byteLength(wl[0]) <= 4096 && cl && Buffer.byteLength(cl["node-tests.1"][0]) <= 4096, `a 7.5 KB line of wide characters is clipped to 4 KB by bytes (${Buffer.byteLength(wl[0] ?? "")}, ${cl ? Buffer.byteLength(cl["node-tests.1"][0]) : "null"})`);
+  // (#2: the 16 KB total holds for what the worker sent, before trimming: 16 KB + 1 is refused)
+  const sh3 = { jobs: ["node-tests.1", "node-tests.2", "web-sync.0"], runs: { "node-tests.1": 1, "node-tests.2": 1, "web-sync.0": 1 } };
+  const eightK = (end) => Array.from({ length: 128 }, (_, i) => (i === 127 ? "q".repeat(63) + end : "q".repeat(63))).join("\n").split("\n");
+  const a8 = eightK(" "), b8 = eightK("q");
+  const sizes = [a8, b8].map((x) => Buffer.byteLength(x.join("\n")));
+  ok(C.readTails({ "node-tests.1": a8, "node-tests.2": b8, "web-sync.0": ["z"] }, sh3) === null, `readTails: a sent total over 16 KB is refused even if trimming would bring it under (${sizes.join("+")}+1)`);
+  // (#3: wide tails never crowd out another failure's tail: two 190-line node-tests and a 10-line language-node, all kept)
+  const diag = (tag) => Array.from({ length: 190 }, (_, i) => `${tag} diagnostic ${i} ` + "d ".repeat(20));
+  const acc3 = W.addTails({}, [{ name: "node-tests", index: 0, lines: diag("A") }, { name: "node-tests", index: 1, lines: diag("B") }, { name: "language-node", index: 0, lines: Array.from({ length: 10 }, (_, i) => `ln ${i} ` + "e ".repeat(40)) }], ["node-tests.0", "node-tests.1", "language-node"]);
+  const tot = Buffer.byteLength(Object.values(acc3).map((l) => l.join("\n")).join(""));
+  ok(acc3["language-node"]?.length === 10 && acc3["node-tests.0"]?.length > 40 && acc3["node-tests.1"]?.length > 0 && tot <= 16384, `wide tails leave room for another failure's: language-node keeps its 10 lines (${Object.entries(acc3).map(([k, v]) => k + ":" + v.length).join(" ")}, ${tot} B)`);
+  // (#4: the worker's capture window is the wide one: an error 101 lines before the end of a node-tests run is kept)
+  ok(W.TAILER_KEEP >= W.TAIL_WIDE_LINES && /String\(TAILER_KEEP\), String\(TAIL_JOBS\)/.test(readFileSync(join(root, "ci", "pretest", "worker-run.mjs"), "utf8")), "the worker runs TAILER with the wide window (TAILER_KEEP)");
+  {
+    const dK = mkdtempSync(join(tmpdir(), "pretest-keep-"));
+    try {
+      const script = join(dK, "fake.py");
+      writeFileSync(script, ["print('::ci-local-job:: start node-tests 1')", "print('THE-EARLY-ERROR')", "[print('diag', i) for i in range(101)]", "print('::ci-local-job:: end node-tests 1 fail')", ""].join("\n"));
+      const outF = join(dK, "t.json");
+      spawnSync("python3", ["-I", "-c", W.TAILER, outF, String(W.TAILER_KEEP), String(W.TAIL_JOBS), "python3", script], { encoding: "utf8" });
+      const kept = JSON.parse(readFileSync(outF, "utf8"));
+      const acc4 = W.addTails({}, kept, ["node-tests.0", "node-tests.1+"]);
+      ok((acc4["node-tests.1+"] ?? []).includes("THE-EARLY-ERROR"), `an error 101 lines before the end of a node-tests run survives the worker's capture and bounds (${(acc4["node-tests.1+"] ?? []).length} lines)`);
+    } finally { rmSync(dK, { recursive: true, force: true }); }
+  }
+  // (Codex on #6514 round 2: a blank first run doesn't take its unit; a later run of the same unit keeps its diagnostic)
+  const blank = W.addTails({}, [{ name: "node-tests", index: 0, lines: Array.from({ length: 205 }, () => "") }, { name: "node-tests", index: 1, lines: ["USEFUL-FAILURE"] }, { name: "node-tests", index: 2, lines: ["third"] }], ["node-tests.0+"]);
+  ok(JSON.stringify(blank["node-tests.0+"]) === '["USEFUL-FAILURE"]', `a blank first run under node-tests.0+ doesn't hide the next one's failure (${JSON.stringify(blank)})`);
+  // (and a malformed tail is dropped, never thrown: the shard stays red, not infra)
+  let threwT = null, gotT;
+  try { gotT = C.readTails({ "web-sync.0": [{ toString: null }] }, sh); } catch (e) { threwT = e; }
+  ok(threwT === null && gotT === null, `a malformed tail (an object with toString: null) is dropped, not thrown (${threwT ? threwT.name : "no throw"})`);
+  ok(W.tailBounds("node-tests.1000+").lines === 200 && W.tailBounds("node-tests.10000").lines === 40, "four-digit node-tests units are wide too; five digits aren't (Codex's backlog)");
+}
+
 // ---- check_rules: which checks failed is recorded (check-rules.sh's fixed names only), and the worker's first boot
 // runs the full check before it publishes its host key (sec2's terms: ordering first, never a softer check)
 {

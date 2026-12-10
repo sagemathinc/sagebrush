@@ -69,11 +69,14 @@ export function measured(text) {
   return m;
 }
 
-// This pass's PRs: eligible, with a head not yet done, the most recently updated first, at most max
-export function pick(pulls, done, max) {
+// This pass's PRs: eligible, with a head not yet done, the LEAST recently updated first (first come, first served), at
+// most max. (Newest first starved an older head whenever newer PRs kept arriving: #6652's head waited 11 h on Dec 9 and
+// was never measured. A new push moves its PR's updated_at forward, so a fresh head joins the end of the line.)
+export function pick(pulls, done, max, now = Date.now()) {
+  const cool = (p) => (cooling(p, now) ? 1 : 0);
   return pulls.filter(eligible)
     .filter((p) => { const e = done.get(`${p.number}:${p.head.sha}`); return !e || (!e.final && e.tries < MAX_TRIES); })
-    .sort((x, y) => String(y.updated_at ?? "").localeCompare(String(x.updated_at ?? "")))
+    .sort((x, y) => cool(x) - cool(y) || String(x.updated_at ?? "").localeCompare(String(y.updated_at ?? "")) || x.number - y.number)
     .slice(0, max);
 }
 
@@ -86,6 +89,16 @@ const worse = (had, e) => (had == null || (RIGHTS.test(String(e?.message ?? e)) 
 //  worst (8 workers for the 120-minute budget, at the dearest spot price, with disk): more lanes never overrun DAY_USD by
 //  more than one lane does: Codex #7)
 export const RUN_RESERVE_USD = 1.25;
+export const SKIP_SLACK = 8;
+export const SKIP_COOLDOWN_MS = 30 * 60_000;
+// (heads skipped at a launch re-check, by PR number: put after the others for SKIP_COOLDOWN_MS)
+const skippedAt = new Map();
+const now0 = () => Date.now();
+export function resetSkips() { skippedAt.clear(); }
+export const skipCount = () => skippedAt.size;
+// (keyed by PR and head: a new push isn't held back by its old head's skip (Codex's backlog on #7889))
+const skipKey = (p) => `${p?.number}:${p?.head?.sha}`;
+export function cooling(p, now = Date.now()) { const t = skippedAt.get(skipKey(p)); return t != null && now - t < SKIP_COOLDOWN_MS; }
 export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, budget = null, log = console.log, now = Date.now }) {
   // (a deploy waiting for the run before: no new run until it's gone, so it isn't put off run after run)
   const waiting = () => { const w = deployWaiting(dirname(a.out), now); if (w) log("service: a deploy of master is waiting: no new run until it's done"); return w; };
@@ -117,10 +130,35 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
     }
   };
   let todo = [];
+  // (runs started this pass: a head skipped at its launch re-check (moved, closed, or unreadable) doesn't use one of the
+  //  pass's --max runs, so a few stuck older heads can't take every slot from healthy newer ones (Codex on #7873); the
+  //  pass re-checks at most --max + SKIP_SLACK heads, each costing one API read. Oldest first; once SKIP_SLACK of them
+  //  have been skipped, the rest are taken newest first, so any number of stuck older heads leaves the newer ones the
+  //  runs (Codex's final round on #7873); a head skipped is put after the others for SKIP_COOLDOWN_MS)
+  let started = 0, checked = 0, skips = 0;
   try {
     if (trains) await trainsLook(done);
-    todo = pick(await list(), done, a.max);
-    for (const [i, p] of todo.entries()) {
+    // (one clock reading for the whole pass, taken after the list arrives: a cooldown ending mid-pass can't drop a head
+    //  between two looks, and one ending while the list is read is already over (Codex's rounds 1 and 2 on #7889))
+    const listed = await list();
+    const t0 = now0();
+    // (expired cooldowns forgotten, so skips of many heads don't pile up: Codex's round-2 backlog on #7889)
+    for (const [k, t] of skippedAt) if (t0 - t >= SKIP_COOLDOWN_MS) skippedAt.delete(k);
+    todo = pick(listed, done, Infinity, t0);
+    // (the heads cooling after a recent skip come last, after both ends of the others: the newest-first fallback starts
+    //  at the newest head NOT recently skipped (the coordinator's follow-up on #7873))
+    // (each group walked the same way: oldest first, newest first once SKIP_SLACK heads were skipped, so a recovered
+    //  newest head is still reached when every head is cooling (Codex on #7889))
+    const groups = [todo.filter((p) => !cooling(p, t0)), todo.filter((p) => cooling(p, t0))];
+    let g = 0, lo = 0, hi = groups[0].length - 1;
+    const next = () => {
+      while (lo > hi && g < groups.length - 1) { g++; lo = 0; hi = groups[g].length - 1; }
+      return lo > hi ? null : skips < SKIP_SLACK ? groups[g][lo++] : groups[g][hi--];
+    };
+    for (let i = 0; ; i++) {
+      if (started >= a.max || checked >= a.max + SKIP_SLACK) break;
+      const p = next();
+      if (!p) break;
       if (failed || (i > 0 && waiting())) break;
       // (a free lane first; then, before each PR after the first, the trains again: a PR's run can take an hour, and a
       //  train shouldn't wait it out. With one lane, as before: the run before has ended)
@@ -130,9 +168,12 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
       if (failed || (i > 0 && waiting())) break;
       // (the head re-read, then the lane's budget read again; if the budget made it wait for a run to end, the head is
       //  re-read once more, so neither is stale when it starts (Codex on #6431 and on #6537))
-      let now = null;
+      let now = null, counted = false;
       for (;;) {
         now = null;
+        // (heads re-checked: counted at a head's first re-read, once, so neither a deploy that stops the pass first nor the
+        //  budget wait's re-reads change the count (the coordinator's follow-up; Codex on #7889))
+        if (!counted) { checked++; counted = true; }
         try { now = await get(p.number); } catch { /* (unreadable: skipped this pass) */ }
         // (a lane that failed while the head was re-read: nothing new starts: Codex #1)
         if (failed) break;
@@ -144,6 +185,8 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
       if (failed || waiting()) break;
       if (!eligible(now) || now.head.sha !== p.head.sha) {
         log(`PR ${p.number}: changed since this pass listed it: skipped`);
+        skips++;
+        skippedAt.set(skipKey(p), now0());
         continue;
       }
       // (and right before it starts: a deploy that began waiting during the head's refresh still goes first)
@@ -153,6 +196,7 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
         .then((r) => { if (r) ran++; }, (e) => { failed = worse(failed, e); })
         .finally(() => active.delete(job));
       active.add(job);
+      started++;
     }
   } catch (e) {
     failed = worse(failed, e);
@@ -161,7 +205,7 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
     await Promise.allSettled([...active]);
   }
   if (failed) throw failed;
-  log(`pass: ${todo.length} chosen, ${ran} measured`);
+  log(`pass: ${checked} re-checked of ${todo.length} waiting, ${started} started, ${ran} measured`);
   return ran;
 }
 
@@ -241,12 +285,27 @@ async function getJson(url, f = fetch) {
   if (!r.ok) throw new Error(`GitHub API ${r.status}`);
   return r.json();
 }
-export async function listOpen(f = fetch, pages = 3) {
+// (up to LIST_PAGES pages of 100, read only while each is full: with oldest-first picking, a cap at 3 pages left a PR
+//  past the 300 newest unlisted for as long as 300 newer stayed open (Codex on #7873); 1,000 open PRs is the bound now,
+//  and with today's ~160 it is still 2 reads)
+export const LIST_PAGES = 10;
+export async function listOpen(f = fetch, pages = LIST_PAGES, log = console.log) {
   const out = [];
   for (let page = 1; page <= pages; page++) {
-    // (most recently updated first, as a pass picks: past the last page, only the least recently updated are left out)
-    const got = await getJson(`${API}/pulls?state=open&base=master&sort=updated&direction=desc&per_page=100&page=${page}`, f);
-    if (!Array.isArray(got)) throw new Error("GitHub API: not a list");
+    // (most recently updated first: past the last page, only the least recently updated are left out; a pass then
+    //  picks the oldest of what's listed)
+    // (the first page's failure ends the pass; a later page's keeps what was read, the newest PRs (Codex's final round on
+    //  #7873: a page-four 503 had thrown away three good pages))
+    let got;
+    try {
+      got = await getJson(`${API}/pulls?state=open&base=master&sort=updated&direction=desc&per_page=100&page=${page}`, f);
+      if (!Array.isArray(got)) throw new Error("GitHub API: not a list");
+    } catch (e) {
+      if (page === 1) throw e;
+      // (said, so a short list is seen as one (the coordinator's follow-up on #7873))
+      log(`service: PR list page ${page} unreadable (${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 80)}): using the ${new Set(out.map((p) => p?.number)).size} PRs of pages 1-${page - 1}`);
+      break;
+    }
     out.push(...got);
     if (got.length < 100) break;
   }

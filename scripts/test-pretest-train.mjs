@@ -274,7 +274,7 @@ try {
       list: async () => [pr(1), pr(2)], get: async (n) => pr(n), measure: async (n) => (order.push(`pr${n}`), true),
       trains: async () => [{ id: "7", head: sha("7") }], guard: async () => true, measureTrain: async (t) => (order.push(`train${t.id}`), null), log: () => {},
     });
-    ok(JSON.stringify(order) === '["train7","pr2","train7","pr1"]', "a pass looks at the trains first and again before each PR after the first");
+    ok(JSON.stringify(order) === '["train7","pr1","train7","pr2"]', "a pass looks at the trains first and again before each PR after the first (PRs oldest-updated first)");
     const slept = [];
     let looks = 0;
     await S.gapWithTrains(a2, { trains: async () => (looks++, []), guard: async () => true, measureTrain: async () => null }, { sleep: async (ms) => slept.push(ms), gap: S.PASS_GAP_MS, log: () => {} });
@@ -332,7 +332,7 @@ try {
       list: async () => [pr(1), pr(2)], get: async (n) => pr(n), measure: async (n) => (done2.push(n), true),
       trains: async () => { throw new Error("ls-remote failed"); }, guard: async () => true, measureTrain: async () => null, log: () => {},
     });
-    ok(JSON.stringify(done2) === "[2,1]", "a failure listing the trains is logged, and every PR of the pass is still measured");
+    ok(JSON.stringify(done2) === "[1,2]", "a failure listing the trains is logged, and every PR of the pass is still measured");
     ok(JSON.stringify(plain) === "[5]", "with no trains wired, the gap is one sleep");
   }
 } finally {
