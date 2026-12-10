@@ -3,6 +3,7 @@ default float32, its printing and its errors where they differ from numpy's.  No
 devices other than the CPU: those are refused by name.  Every tensor operation goes through the numpy array in
 `_torch_a`, so another backend could hold the data instead."""
 import math as _torch_math
+import warnings as _torch_warnings
 
 import numpy as np
 
@@ -690,27 +691,40 @@ def empty(*size, dtype=None, device=None, requires_grad=False, **kw):
     return _torch_fill(_torch_sizes(size, kw, "empty"), 0, dtype, device, requires_grad, "empty")
 
 
-def _torch_fill_value(fill_value, d, fn):
-    if isinstance(fill_value, Tensor) and fill_value.dim() == 0:
-        fill_value = fill_value.item()
-    if _torch_scalar_dtype(fill_value) is None:
+def _torch_scalar_arg(x):
+    # (a Scalar argument as PyTorch reads it: a 0-d tensor by its item; a NumPy integer as an int; a NumPy float64 or
+    # complex128, being a Python float or complex, as one; any other NumPy number (a bool, float32, complex64) as
+    # float() reads it, which for a complex64 discards the imaginary part with NumPy's ComplexWarning, as PyTorch 2.15.0
+    # gives: torch.full((1,), np.complex64(1+2j)) is tensor([1.]))
+    if isinstance(x, Tensor) and x.dim() == 0:
+        return x.item()
+    if isinstance(x, np.complexfloating) and x.dtype != np.complex128:
+        _torch_warnings.warn("Casting complex values to real discards the imaginary part", np.exceptions.ComplexWarning,
+                             stacklevel=3)
+        return _torch_float(x.real)
+    if isinstance(x, np.bool_):
+        return _torch_float(x)
+    return x.item() if isinstance(x, (np.integer, np.floating, np.complexfloating)) else x
+
+
+def _torch_fill_value(fill_value, v, d, fn):
+    # (the fill v, fill_value read as a Scalar, checked against dtype d)
+    if _torch_scalar_dtype(v) is None:
         raise TypeError("%s(): argument 'fill_value' (position 2) must be Number, not %s" % (fn, type(fill_value).__name__))
-    if not _torch_fits(d, fill_value):
+    if not _torch_fits(d, v):
         _torch_overflow(d)
-    return fill_value
+    return v
 
 
 def full(size, fill_value, dtype=None, device=None, requires_grad=False):
     if not isinstance(size, (list, tuple)):
         raise TypeError("full(): argument 'size' (position 1) must be tuple of ints, not %s" % type(size).__name__)
     _torch_dtype_arg(dtype, "full")
-    v = fill_value.item() if isinstance(fill_value, Tensor) and fill_value.dim() == 0 else fill_value
-    # (a fill's dtype by its kind only, as PyTorch infers a Scalar: a NumPy float64 or int16 is a float or an int)
-    if isinstance(v, np.generic) and not isinstance(fill_value, Tensor):
-        # (a NumPy bool as PyTorch reads it here: a number, the default float)
-        v = _torch_float(v) if isinstance(v, np.bool_) else v.item()
+    v = _torch_scalar_arg(fill_value)
+    # (a fill's dtype by its kind only, as PyTorch infers a Scalar: a NumPy float64 or int16 is a float or an int, a
+    # NumPy bool or complex64 the default float)
     d = dtype or _torch_scalar_dtype(v) or get_default_dtype()
-    return _torch_fill((size,), _torch_fill_value(fill_value, d, "full"), d, device, requires_grad, "full")
+    return _torch_fill((size,), _torch_fill_value(fill_value, v, d, "full"), d, device, requires_grad, "full")
 
 
 def zeros_like(t, dtype=None, device=None, requires_grad=False):
@@ -727,7 +741,8 @@ def empty_like(t, dtype=None, device=None, requires_grad=False):
 
 def full_like(t, fill_value, dtype=None, device=None, requires_grad=False):
     d = dtype or t.dtype
-    return _torch_fill((t.shape,), _torch_fill_value(fill_value, d, "full_like"), d, device, requires_grad, "full_like")
+    v = _torch_fill_value(fill_value, _torch_scalar_arg(fill_value), d, "full_like")
+    return _torch_fill((t.shape,), v, d, device, requires_grad, "full_like")
 
 
 def eye(n, m=None, dtype=None, device=None, requires_grad=False):

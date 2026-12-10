@@ -61,4 +61,44 @@ TypeError unsupported format string passed to Tensor.__format__
 AttributeError
 AttributeError
 True cpu
+tensor([1.]) torch.float32
+['ComplexWarning']
+tensor([1.]) torch.float32
+['ComplexWarning']
+tensor([1.]) torch.float32
+['ComplexWarning']
+tensor([1.+0.j]) torch.complex64
+['ComplexWarning']
+tensor([1], dtype=torch.int8) torch.int8
+['ComplexWarning']
+RuntimeError value cannot be converted to type uint8_t without overflow
+['ComplexWarning']
+RuntimeError value cannot be converted to type int8_t without overflow
+['ComplexWarning']
+tensor([True]) torch.bool
+['ComplexWarning']
+RuntimeError value cannot be converted to type int without overflow
+['ComplexWarning']
+tensor([inf], dtype=torch.float64) torch.float64
+['ComplexWarning']
+RuntimeError value cannot be converted to type float without overflow
+[]
+tensor([1.+2.j]) torch.complex64
+[]
+tensor([1.]) torch.float32
+[]
+tensor([1., 1.]) torch.float32
+['ComplexWarning']
+tensor([1]) torch.int64
+['ComplexWarning']
+tensor([1.+0.j]) torch.complex64
+['ComplexWarning']
+RuntimeError value cannot be converted to type float without overflow
+[]
+tensor([1.5000]) torch.float32
+[]
+RuntimeError value cannot be converted to type int without overflow
+[]
+RuntimeError value cannot be converted to type float without overflow
+[]
 1

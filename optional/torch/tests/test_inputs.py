@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 import torch
 
@@ -45,6 +47,25 @@ for f in (lambda: setattr(torch.float32, "is_floating_point", False), lambda: se
     except AttributeError:
         print("AttributeError")
 print(torch.float32.is_floating_point, torch.tensor(1.0).device.type)
+
+# A NumPy complex64 fill is read as PyTorch reads a Scalar, through float(): its real part, with NumPy's ComplexWarning,
+# the default float when no dtype is given; a NumPy complex128 is a Python complex, checked as one
+for g in (lambda: torch.full((1,), np.complex64(1 + 2j), dtype=torch.float32), lambda: torch.full((1,), np.complex64(1 + 2j)),
+          lambda: torch.full((1,), np.complex64(1 + 0j)), lambda: torch.full((1,), np.complex64(1 + 2j), dtype=torch.complex64),
+          lambda: torch.full((1,), np.complex64(1 + 2j), dtype=torch.int8), lambda: torch.full((1,), np.complex64(-1 + 2j), dtype=torch.uint8),
+          lambda: torch.full((1,), np.complex64(300 + 2j), dtype=torch.int8), lambda: torch.full((1,), np.complex64(1 + 2j), dtype=torch.bool),
+          lambda: torch.full((1,), np.complex64(complex("nan+1j")), dtype=torch.int32),
+          lambda: torch.full((1,), np.complex64(complex("inf+1j")), dtype=torch.float64),
+          lambda: torch.full((1,), np.complex128(1 + 2j), dtype=torch.float32), lambda: torch.full((1,), np.complex128(1 + 2j)),
+          lambda: torch.full((1,), np.complex128(1 + 0j), dtype=torch.float32),
+          lambda: torch.full_like(torch.tensor([0.0, 0.0]), np.complex64(1 + 2j)), lambda: torch.full_like(torch.tensor([0]), np.complex64(1 + 2j)),
+          lambda: torch.full_like(torch.tensor([0j]), np.complex64(1 + 2j)), lambda: torch.full_like(torch.tensor([0.0]), np.complex128(1 + 2j)),
+          lambda: torch.full((1,), np.float32(1.5)), lambda: torch.full((1,), np.float32(1e30), dtype=torch.int32),
+          lambda: torch.full((1,), torch.tensor(1 + 2j, dtype=torch.complex64), dtype=torch.float32)):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        s(g)
+    print([type(x.message).__name__ for x in w])
 
 
 @torch.no_grad
