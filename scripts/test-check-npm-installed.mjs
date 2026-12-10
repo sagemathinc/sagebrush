@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { check, forThisMachine } from "./check-npm-installed.mjs";
+import { check, forThisMachine, omitted } from "./check-npm-installed.mjs";
 
 let checks = 0;
 const fails = [];
@@ -54,7 +54,8 @@ function install(pkgs, { lock = LOCK, links = ["node_modules/local"], linkTo = "
 }
 const FULL = [["node_modules/miniflare", "4.1.0"], ["node_modules/miniflare/node_modules/undici", "7.0.0"], ["node_modules/@scope/tool", "1.2.3"]];
 const without = (key) => FULL.filter(([k]) => k !== key);
-const first = (dir) => check(dir)[0] ?? "ok";
+// (npm omitting nothing, whatever NODE_ENV this runs under; the omit cases pass their own)
+const first = (dir, omit = new Set()) => check(dir, omit)[0] ?? "ok";
 
 try {
   ok(first(install(FULL)) === "ok", "a complete install passes (the optional platform package absent, as npm skips it)");
@@ -80,7 +81,7 @@ try {
   ok(/@scope\/tool: a dangling link/.test(first(install(without("node_modules/@scope/tool"), { dangling: ["node_modules/@scope/tool"] }))), "a required package whose linked-install symlink dangles fails, named as such");
   ok(/no lockfile/.test(first(install(FULL, { lock: null }))), "no lockfile fails");
   ok(/lockfileVersion 1/.test(first(install(FULL, { lock: { lockfileVersion: 1, dependencies: {} } }))), "a version-1 lockfile (no packages) fails rather than passing unchecked");
-  const many = check(install([]));
+  const many = check(install([]), new Set());
   ok(many.length === 3 && many.every((p) => /missing/.test(p)), `an empty node_modules reports every non-optional package: ${JSON.stringify(many)}`);
   {
     // (Codex review, claim 1: a package.json kept with the files it names gone, as a cut-short install leaves it;
@@ -143,6 +144,41 @@ try {
     ok(forThisMachine({ os: ["linux"], cpu: ["arm64"] }, linux) === false, "nor another cpu");
     ok(forThisMachine({ os: ["darwin"], libc: ["glibc"] }, { os: "darwin", cpu: "arm64", libc: null }) === false, "a libc-bound package doesn't fit a machine with no libc (not Linux)");
     ok(forThisMachine({}, linux) === false, "an optional package with no os/cpu/libc isn't required (npm may skip it for other reasons)");
+  }
+  {
+    // (#4148: npm leaves out dev entries under NODE_ENV=production / --omit=dev, optional under --omit=optional, peer
+    //  under --omit=peer, devOptional only when both dev and optional are)
+    const DEV = ["node_modules/miniflare", "node_modules/miniflare/node_modules/undici"];
+    const prod = FULL.filter(([k]) => !DEV.includes(k));
+    ok(first(install(prod), new Set(["dev"])) === "ok", "dev packages absent under omit=dev pass (npm left them out on purpose)");
+    ok(/miniflare: missing/.test(first(install(prod))), "but fail when npm omits nothing");
+    ok(/@scope\/tool: missing/.test(first(install([]), new Set(["dev"]))), "a non-dev package missing under omit=dev still fails");
+    ok(/miniflare: version 4\.0\.0, locked 4\.1\.0/.test(first(install([...prod, ["node_modules/miniflare", "4.0.0"]]), new Set(["dev"]))), "an omitted package that is there is still checked (its version)");
+    ok(/miniflare: missing/.test(first(install([...prod, ["node_modules/miniflare", null]]), new Set(["dev"]))), "an omitted package installed partly (no package.json) still fails");
+    const here = { os: process.platform, cpu: process.arch };
+    const optLock = { ...LOCK, packages: { ...LOCK.packages, "": { ...LOCK.packages[""], optionalDependencies: { "binding-here": "1.0.0" } }, "node_modules/binding-here": { version: "1.0.0", optional: true, ...here } } };
+    ok(/binding-here: missing \(optional, but for this machine/.test(first(install(FULL, { lock: optLock }))), "an optional binding for this machine missing fails");
+    ok(first(install(FULL, { lock: optLock }), new Set(["optional"])) === "ok", "but passes under omit=optional");
+    const peerLock = { ...LOCK, packages: { ...LOCK.packages, "node_modules/react": { version: "19.0.0", peer: true } } };
+    ok(/react: missing/.test(first(install(FULL, { lock: peerLock }))), "a peer package missing fails");
+    ok(first(install(FULL, { lock: peerLock }), new Set(["peer"])) === "ok", "but passes under omit=peer");
+    ok(/react: missing/.test(first(install(FULL, { lock: peerLock }), new Set(["dev"]))), "and still fails under omit=dev");
+    ok(omitted({ dev: true, optional: true }, new Set(["optional"])) && omitted({ dev: true, optional: true }, new Set(["dev"])), "an optional dependency of a dev one (dev and optional) is omitted by either");
+    ok(!omitted({ devOptional: true }, new Set(["dev"])) && !omitted({ devOptional: true }, new Set(["optional"])), "a devOptional one isn't omitted by dev or optional alone");
+    ok(omitted({ devOptional: true }, new Set(["dev", "optional"])), "but is by both");
+    ok(!omitted({}, new Set(["dev", "optional", "peer"])), "a production dependency is never omitted");
+    // (the command asks npm itself: NODE_ENV=production means --omit=dev, unless include=dev)
+    const env = (extra) => { const e = { ...process.env }; for (const k of Object.keys(e)) if (/^npm_config_(omit|include|production)$/i.test(k)) delete e[k]; return { ...e, ...extra }; };
+    const run = (dir, extra) => spawnSync(process.execPath, [join(import.meta.dirname, "check-npm-installed.mjs"), dir], { encoding: "utf8", env: env(extra) });
+    const prodDir = install(prod);
+    const p1 = run(prodDir, { NODE_ENV: "production" });
+    ok(p1.status === 0, `the command, NODE_ENV=production, dev packages absent: exits 0: ${p1.status} ${p1.stdout}`);
+    const p2 = run(prodDir, { NODE_ENV: "development" });
+    ok(p2.status === 1 && /miniflare: missing/.test(p2.stdout), `without it: exits 1: ${p2.status} ${p2.stdout}`);
+    const p3 = run(prodDir, { NODE_ENV: "production", npm_config_include: "dev" });
+    ok(p3.status === 1 && /miniflare: missing/.test(p3.stdout), `NODE_ENV=production with include=dev: exits 1: ${p3.status} ${p3.stdout}`);
+    const p4 = run(install([]), { NODE_ENV: "production" });
+    ok(p4.status === 1 && /@scope\/tool: missing/.test(p4.stdout) && !/miniflare/.test(p4.stdout), `NODE_ENV=production, a production package missing: exits 1, naming only it: ${p4.status} ${p4.stdout}`);
   }
   // the command itself: its exit status and what it says (CI runs it, not check())
   const cli = (dir) => spawnSync(process.execPath, [join(import.meta.dirname, "check-npm-installed.mjs"), dir], { encoding: "utf8" });

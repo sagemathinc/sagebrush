@@ -15,14 +15,20 @@
 // one a package such as Rolldown can't find its native binding (Codex review).  Not then either when npm may have
 // dropped one on purpose: no installed package asks for it (an optional parent for another platform skipped), or it
 // has an install script (npm removes an optional package whose script failed).  Codex review, final round.
+// Nor is an entry npm omits on purpose required (#4148): `dev` under NODE_ENV=production or --omit=dev, `optional`
+// under --omit=optional, `peer` under --omit=peer, `devOptional` only when both dev and optional are omitted (npm's
+// package-lock.json docs).  The omit set is npm's own (`npm config get omit` in DIR, less `include`); such an entry
+// may be absent, but when it is there it is checked as any other.
 //   node scripts/check-npm-installed.mjs DIR
 // scripts/ci-npm-ci.sh runs it after each install; scripts/test-check-npm-installed.mjs tests it.
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** The problems with DIR's install: [] when every locked package is there at its version. */
-export function check(dir) {
+/** The problems with DIR's install: [] when every locked package is there at its version (omit: the dependency
+ *  types npm left out, as npmOmit gives them). */
+export function check(dir, omit = npmOmit(dir)) {
   const lockPath = join(dir, "package-lock.json");
   if (!existsSync(lockPath)) return [`${lockPath}: no lockfile`];
   const lock = JSON.parse(readFileSync(lockPath, "utf8"));
@@ -42,6 +48,8 @@ export function check(dir) {
   for (const [key, entry] of Object.entries(lock.packages)) {
     if (!key.startsWith("node_modules/") && !key.includes("/node_modules/")) continue;
     const at = join(dir, key);
+    // (left out on purpose, and nothing there: fine; partly there is still an install cut short)
+    if (omitted(entry, omit) && !existsSync(at) && !isLink(at)) continue;
     if (entry.link) {
       // (a link the lockfile installs: a symlink whose target is there; a directory in its place isn't the package)
       if (!isLink(at)) problems.push(`${key}: ${existsSync(at) ? "not a link" : "missing"} (a link to ${entry.resolved})`);
@@ -73,6 +81,22 @@ export function check(dir) {
     if (entries.length && !fallback && !entries.some((f) => fileThere(at, f))) problems.push(`${key}: entry point ${entries[0]} missing`);
   }
   return problems;
+}
+
+/** The dependency types (dev, optional, peer) npm omits when installing in DIR: its `omit` config (NODE_ENV=production,
+ *  --omit, --production, an .npmrc), less its `include`.  None when npm can't be asked (then every entry is required). */
+export function npmOmit(dir) {
+  const get = (name) => {
+    const r = spawnSync("npm", ["config", "get", name], { cwd: dir, encoding: "utf8", timeout: 60000 });
+    return r.status === 0 ? r.stdout.split(/[\s,]+/).filter((t) => t && t !== "null" && t !== "undefined") : [];
+  };
+  const include = new Set(get("include"));
+  return new Set(get("omit").filter((t) => !include.has(t)));
+}
+/** Whether npm leaves this lockfile entry out under omit (a Set of dev/optional/peer). */
+export function omitted(entry, omit) {
+  return Boolean((entry.dev && omit.has("dev")) || (entry.optional && omit.has("optional")) || (entry.peer && omit.has("peer")) ||
+    (entry.devOptional && omit.has("dev") && omit.has("optional")));
 }
 
 // (npm's os/cpu/libc: a list of names, "!name" to exclude one; libc only on Linux, glibc or musl)
