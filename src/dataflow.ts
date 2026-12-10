@@ -42,6 +42,9 @@ class Block {
   // (ours) names defined here only by a `:=` in a generator's body, which may
   // never run: a later read is still a read of the previous value
   lazyDefs = new Set<string>();
+  // (ours) a function's or lambda's own names, bound anywhere in its body: Python makes them local for all of it, so
+  // no read of them there is a global's, even one before the binding (functionLocals)
+  locals = new Set<string>();
   constructor(public scope: Scope = Scope.Module) {}
 }
 
@@ -51,6 +54,68 @@ interface RefData {
   parents: Block[];
   // (a `global x` statement's, which reads nothing itself)
   global?: boolean;
+}
+
+/**
+ * (ours) The names a function's (or lambda's) body binds in its own scope, as CPython's compiler decides: assigned,
+ * augmented, deleted, imported, caught (`except E as x`), matched or defined there, or bound by a `:=` in a
+ * comprehension in it; not those it declares `global` or `nonlocal`, nor those only the scopes inside it bind.
+ */
+function functionLocals(body: unknown[]): Set<string> {
+  const bound = new Set<string>();
+  const declared = new Set<string>();
+  const walk = (n: any, inComp: boolean): void => {
+    if (Array.isArray(n)) return n.forEach((x) => walk(x, inComp));
+    if (n === null || typeof n !== "object" || typeof n._type !== "string") return;
+    switch (n._type) {
+      case "Global":
+      case "Nonlocal":
+        for (const x of n.names) declared.add(x);
+        return;
+      case "Name":
+        if (!inComp && (n.ctx?._type === "Store" || n.ctx?._type === "Del")) bound.add(n.id);
+        return;
+      case "NamedExpr":
+        if (n.target?._type === "Name") bound.add(n.target.id);
+        return walk(n.value, inComp);
+      case "FunctionDef":
+      case "AsyncFunctionDef":
+      case "ClassDef":
+        // (its name, and what is evaluated here: decorators, defaults, bases)
+        bound.add(n.name);
+        walk(n.decorator_list, inComp);
+        if (n.args) walk([n.args.defaults, n.args.kw_defaults], inComp);
+        return walk([n.bases, n.keywords], inComp);
+      case "Lambda":
+        return walk([n.args.defaults, n.args.kw_defaults], inComp);
+      case "ListComp":
+      case "SetComp":
+      case "GeneratorExp":
+      case "DictComp":
+        return walk([n.generators, n.elt, n.key, n.value], true);
+      case "AnnAssign":
+        // (an annotation alone binds only a simple name: `x: int`, not `(x): int`; it is never evaluated here)
+        return walk(n.value || n.simple ? [n.target, n.value] : [], inComp);
+      case "ExceptHandler":
+        if (n.name != null) bound.add(n.name);
+        break;
+      case "Import":
+      case "ImportFrom":
+        for (const a of n.names) bound.add(a.asname ?? a.name.split(".")[0]);
+        return;
+      case "MatchAs":
+      case "MatchStar":
+        if (n.name != null) bound.add(n.name);
+        break;
+      case "MatchMapping":
+        if (n.rest != null) bound.add(n.rest);
+        break;
+    }
+    for (const k of Object.keys(n)) if (k !== "_type") walk(n[k], inComp);
+  };
+  walk(body, false);
+  for (const x of declared) bound.delete(x);
+  return bound;
 }
 
 /** marimo's is_local: `_x` (not `__x`), and `__` itself. */
@@ -147,10 +212,16 @@ class Visitor {
     // visitor sees them)
     if (this.strict) return this.blocks.some((b) => b.defs.has(name));
     let skipClasses = false;
+    let inFunction = false;
     for (let i = this.blocks.length - 1; i >= 0; i--) {
       const b = this.blocks[i];
       if (b.defs.has(name) && !b.lazyDefs.has(name) && !(skipClasses && b.scope === Scope.Class && !b.typeParams.has(name))) return true;
+      // (ours: a function's own name, even before it is bound; and, in a function inside a class, `__class__`, the
+      // class itself, as CPython has it)
+      if (!b.outside && b.locals.has(name)) return true;
+      if (inFunction && b.scope === Scope.Class && name === "__class__") return true;
       if (!b.outside && i > 0) skipClasses = true;
+      if (!b.outside && b.scope === Scope.Function) inFunction = true;
     }
     return false;
   }
@@ -198,8 +269,11 @@ class Visitor {
     while (!this.strict && i > 0 && this.blocks[i].outside) i--;
     const block = this.blocks[i];
     const found = list.find((r) => r.block === block);
-    if (found && deleted) found.deleted = true;
-    else if (!found) list.push({ deleted, block, parents: this.blocks.slice(0, i), ...(global ? { global } : {}) });
+    if (found) {
+      if (deleted) found.deleted = true;
+      // (ours: a read after `global x` there is a read all the same, not only the statement's)
+      if (!global && !this.strict) delete found.global;
+    } else list.push({ deleted, block, parents: this.blocks.slice(0, i), ...(global ? { global } : {}) });
   }
   removeRef(name: string, block: Block): void {
     // (ours: only the reads that run later, from a function's body; a class
@@ -256,6 +330,7 @@ class Visitor {
     // (the same order as marimo's: what differs is only what isDefined sees)
     if (t === "ClassDef" || t === "Lambda") {
       const b = new Block(t === "ClassDef" ? Scope.Class : Scope.Function);
+      if (!this.strict && t === "Lambda") b.locals = functionLocals([node.body]);
       this.blocks.push(b);
       for (const p of node.type_params ?? []) this.visit(p);
       b.typeParams = new Set(b.defs);
@@ -266,7 +341,9 @@ class Visitor {
       }
       this.blocks.pop();
     } else if (t === "AsyncFunctionDef" || t === "FunctionDef") {
-      this.blocks.push(new Block(Scope.Function));
+      const b = new Block(Scope.Function);
+      if (!this.strict) b.locals = functionLocals(node.body);
+      this.blocks.push(b);
       for (const p of node.type_params ?? []) this.visit(p);
       for (const key of Object.keys(node)) {
         if (key === "_type") continue;
@@ -446,7 +523,7 @@ class Visitor {
         if (i === 0) {
           if (b.defs.has(mangled) || (!b.defs.has(node.id) && !isOutputName(node.id))) node.id = mangled;
           else if (ctx === "Load" && !b.defs.has(node.id) && OUTPUT_NAMES.includes(node.id)) this.outputReads.add(node.id);
-        } else if (b.defs.has(node.id)) break;
+        } else if (b.defs.has(node.id) || (!b.outside && b.locals.has(node.id))) break;
       }
     }
   }

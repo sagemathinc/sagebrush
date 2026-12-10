@@ -43,9 +43,21 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   // a function at the top level called before the definition below it), so
   // it is a reference.  On marimo's oracle: the same definitions and
   // deletions, and the same references plus some of names the cell defines.
-  let n = 0, bare = 0, unevaluated = 0;
+  let n = 0, bare = 0, unevaluated = 0, unbound = 0;
   // (an annotation alone, `x: int`, binds nothing: marimo counts it as a
   // definition, we do not, REACT-44C5-1)
+  // (a name a function binds, there its own: `del x` there deletes no global, as marimo has it)
+  const fnBound = (code: string) => {
+    const names = new Set<string>();
+    const scan = (n: any, inFn: boolean): void => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) return n.forEach((x) => scan(x, inFn));
+      if (n._type === "Name" && inFn && (n.ctx?._type === "Store" || n.ctx?._type === "Del")) names.add(n.id);
+      for (const k of Object.keys(n)) if (k !== "_type") scan(n[k], inFn || (n._type === "FunctionDef" && k === "body"));
+    };
+    scan(parse(code, "exec"), false);
+    return names;
+  };
   const annotated = (code: string) => new Set<string>((parse(code, "exec") as any).body.filter((st: any) => st._type === "AnnAssign" && !st.value && st.target._type === "Name").map((st: any) => st.target.id));
   for (const c of oracle.cases) {
     if (c.error) continue;
@@ -53,13 +65,14 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
     const missing = (c.defs ?? []).filter((d) => !a.defs.has(d));
     const only = missing.length ? missing.filter((d) => annotated(c.code).has(d)) : [];
     if (only.length) bare++;
-    assert.deepEqual([sorted(a.defs), sorted(a.deleted)], [(c.defs ?? []).filter((d) => !only.includes(d)), c.deleted], c.code);
+    const local = (c.deleted ?? []).filter((d) => !a.deleted.has(d) && fnBound(c.code).has(d));
+    assert.deepEqual([sorted(a.defs), sorted(a.deleted)], [(c.defs ?? []).filter((d) => !only.includes(d)), (c.deleted ?? []).filter((d) => !local.includes(d))], c.code);
     const extra = sorted(a.refs).filter((r) => !(c.refs ?? []).includes(r));
     // (marimo counts names in annotations Python never evaluates, in a
     // function or of a target that is not a simple name: we do not, REACT-3A97-1)
     const lost = (c.refs ?? []).filter((r) => !a.refs.has(r));
+    // (nor a function's own name read before it is bound there, CPython's UnboundLocalError: marimo counts it)
     if (lost.length) {
-      unevaluated++;
       const inAnnotations = new Set<string>();
       const scan = (n: any, inAnn: boolean): void => {
         if (!n || typeof n !== "object") return;
@@ -68,7 +81,10 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
         for (const k of Object.keys(n)) if (k !== "_type") scan(n[k], inAnn || (n._type === "AnnAssign" && k === "annotation"));
       };
       scan(parse(c.code, "exec"), false);
-      assert.deepEqual(lost.filter((r) => !inAnnotations.has(r)), [], c.code);
+      const inFunctions = fnBound(c.code);
+      if (lost.some((r) => inAnnotations.has(r))) unevaluated++;
+      else unbound++;
+      assert.deepEqual(lost.filter((r) => !inAnnotations.has(r) && !inFunctions.has(r)), [], c.code);
     }
     assert.deepEqual(extra.filter((r) => !a.defs.has(r)), [], c.code);
     if (extra.length) n++;
@@ -76,6 +92,7 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.equal(n, 23);
   assert.equal(bare, 22);
   assert.equal(unevaluated, 2);
+  assert.equal(unbound, 2);
   // a class's names are not seen from the bodies inside it; defaults and the
   // first iterable are evaluated in it; `del` in a class body; `x += 1`
   const refs = (code: string) => sorted(analyzeCell(code).refs);
@@ -99,7 +116,38 @@ test("ours (not strict): marimo's analysis, plus the reads of a name's previous 
   assert.deepEqual(refs(cls + "        f = lambda: x"), ["ValueError", "x"]);
   assert.deepEqual(refs(cls + "        ys = [x for i in range(2)]"), ["ValueError", "range", "x"]);
   assert.deepEqual(refs(cls + "        class D:\n            z = x"), ["ValueError", "x"]);
-  assert.deepEqual(refs(cls + "        def m(self):\n            x += 1"), ["ValueError", "x"]);
+  // (a name the method binds anywhere is its own, even read before the binding: CPython's UnboundLocalError, not the
+  // global; review of #10111)
+  assert.deepEqual(refs(cls + "        def m(self):\n            x += 1"), ["ValueError"]);
+  const loop = "        def m(self):\n            for i in (0, 1):\n";
+  assert.deepEqual(refs(cls + loop + "                if i: x += 1\n                else: x = 6\n            return x"), ["ValueError"]);
+  assert.deepEqual(refs(cls + loop + "                if i: del x\n                x = i\n            return x"), ["ValueError"]);
+  assert.deepEqual(refs("def f():\n    for i in (0, 1):\n        if i: return y\n        y = 1"), []);
+  assert.deepEqual(refs("def f():\n    [y := 1 for _ in range(3)]\n    return y"), ["range"]);
+  assert.deepEqual(refs("def f():\n    return [y for y in range(3)], y"), ["range", "y"]);
+  // (... and a `_`-name it binds stays its own, not renamed to the cell's)
+  const tree = parse("class C:\n    try: raise ValueError\n    except ValueError as _x:\n" + loop + "                if i: return _x\n                _x = 12", "exec");
+  mangleLocals(tree, "c");
+  const ids: string[] = [];
+  const walk = (n: any): void => {
+    if (Array.isArray(n)) return n.forEach(walk);
+    if (!n || typeof n !== "object") return;
+    if (n._type === "Name" && n.id.endsWith("_x")) ids.push(`${n.id}:${n.ctx._type}`);
+    for (const k of Object.keys(n)) if (k !== "_type") walk(n[k]);
+  };
+  walk(tree);
+  assert.deepEqual(ids, ["_x:Load", "_x:Store"]);
+  // (`global x` then `x += 1`: a read of the global, not only the statement's)
+  assert.deepEqual(refs(cls + "        def m(self):\n            global x\n            x += 1\nC().m()"), ["ValueError", "x"]);
+  assert.deepEqual(refs("def m():\n    global x\n    x += 1"), ["x"]);
+  assert.deepEqual(refs("def m():\n    global x\n    x = 1"), []);
+  // (`__class__` in a function inside a class is the class (CPython's implicit cell); in the class's own body, a
+  // comprehension there, a nested class's body or a default, the global)
+  assert.deepEqual(refs("class C:\n    try: raise ValueError\n    except ValueError as __class__:\n        def m(self): return __class__.__name__"), ["ValueError"]);
+  assert.deepEqual(refs("class C:\n    f = lambda: __class__"), []);
+  assert.deepEqual(refs("class C:\n    y = [__class__ for _ in (1,)]"), ["__class__"]);
+  assert.deepEqual(refs("class C:\n    class D:\n        z = __class__"), ["__class__"]);
+  assert.deepEqual(refs("class C:\n    def m(self, p=__class__): return p"), ["__class__"]);
   assert.deepEqual(refs(cls + "        y = x"), ["ValueError"]);
   assert.deepEqual(refs(cls + "        ys = [i for i in x]"), ["ValueError"]);
   assert.deepEqual(refs(cls + "        def m(self, p=x): return p"), ["ValueError"]);
