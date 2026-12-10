@@ -1625,7 +1625,12 @@ def print_matrix(x, write, opts, quote=True):
     if titles is not None:
         if nc == 0:
             raise NotSupported("printing a matrix of no columns with named dimnames")
-        titles = tuple(fmt.escape_string(t_, "") for t_ in titles)
+        # (R prints the titles as they are, unescaped, and pads them by their bytes: printable ASCII prints the
+        # same either way; a control or non-ASCII character in a title is refused rather than laid out differently)
+        if any(not all(" " <= ch <= "~" for ch in t_) for t_ in titles):
+            raise NotSupported("printing named dimnames whose names have control or non-ASCII characters")
+        # (the label column is as wide as the rows' title escaped, though the title prints raw: "r\\s" takes 4)
+        titles = (titles[0], titles[1], fmt.width(fmt.escape_string(titles[0], "")))
     return print_columns(nr, rn, heads, cols, write, opts.width, left=x.type == "character", empty=empty,
                          titles=titles)
 
@@ -1646,9 +1651,9 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
     corner = ""
     if titles is not None:
         lw = rw
-        rw = max(fmt.width(titles[0]), lw + 2)
+        rw = max(titles[2] if len(titles) > 2 else fmt.width(titles[0]), lw + 2)
         rlab = [fmt._pad(s, rw, False) for s in rlab]
-        corner = fmt._pad(titles[0], rw, True)
+        corner = titles[0] + " " * max(0, rw - len(titles[0]))
     widths = [max([fmt.width(heads[j]), empty] + [fmt.width(s) for s in cols[j]]) for j in range(nc)]
     if nc == 0:
         write(" " * rw + "\n")
@@ -1658,7 +1663,8 @@ def print_columns(nr, rn, heads, cols, write, width, left=False, gap=1, empty=0,
     spacer = " " * gap
     # (a matrix of no rows wraps its headings one column earlier: a line of exactly width doesn't fit, R 4.5.3,
     # print(matrix(integer(), 0, 15), width = 85) puts [,15] on a second line, widths 84 and 86 as below)
-    room = width - 1 if nr == 0 else width
+    # (with titles too: a block as wide as width wraps its last column, R 4.5.3, as a table's does)
+    room = width - 1 if nr == 0 or titles is not None else width
     j0 = 0
     while j0 < nc:
         j1, w = j0, rw

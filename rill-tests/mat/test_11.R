@@ -39,3 +39,13 @@ m > 2
 -m
 sqrt(m)
 is.na(m)
+#-- mdn-wrap-boundary
+options(width = 20)
+matrix(1:4, 2, dimnames = list(verylongrowtitle = c("a", "b"), c = c("x", "y")))
+matrix(integer(0), 0, 2, dimnames = list(verylongrowtitle = NULL, c = c("x", "y")))
+options(width = 21)
+matrix(1:4, 2, dimnames = list(verylongrowtitle = c("a", "b"), c = c("x", "y")))
+matrix(integer(0), 0, 2, dimnames = list(verylongrowtitle = NULL, c = c("x", "y")))
+#-- mdn-titles-raw
+matrix(1:4, 2, dimnames = list("r\\s" = c("a", "b"), "q\"t" = c("x", "y")))
+matrix(1:4, 2, dimnames = list("\\\\\\" = c("aaaaaa", "b"), c = c("x", "y")))
