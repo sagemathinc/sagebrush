@@ -259,19 +259,31 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
  * @returns {import("./types").Notebook}
  */
 // A stream's text as a terminal shows it (Jupyter too): a carriage return not before a newline goes back to the start
-// of its line, what follows writing over it; a backspace deletes the character before it on its line.
+// of its line, what follows writing over it; a backspace deletes the character before it on its line. As a state that
+// takes text a part at a time (a live stream's messages), each character once: the line being written (its characters
+// and the cursor), whether the last part ended in a carriage return (a newline next makes it CRLF, a line break), and
+// what's finished. `overstrikeSteps` counts the characters taken (the tests bound the work with it).
 const OVERSTRIKE = /[\r\b]/;
+export let overstrikeSteps = 0;
+export const overstrikeState = () => ({ line: [], at: 0, cr: false });
+/** `text` taken into the state `o`; returns the finished lines it completed (each with its newline). */
+export function overstrikeTake(o, text) {
+  let done = "";
+  for (let i = 0; i < text.length; i++) {
+    overstrikeSteps++;
+    const c = text[i];
+    if (o.cr) { o.cr = false; if (c !== "\n") o.at = 0; }
+    if (c === "\n") { done += o.line.join("") + "\n"; o.line = []; o.at = 0; }
+    else if (c === "\r") o.cr = true;
+    else if (c === "\b") { if (o.at > 0) { o.line.splice(o.at - 1, 1); o.at--; } }
+    else { o.line[o.at] = c; o.at++; }
+  }
+  return done;
+}
 export function resolveOverstrike(s) {
   if (!OVERSTRIKE.test(s)) return s;
-  let out = "", line = [], at = 0;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (c === "\n") { out += line.join("") + "\n"; line = []; at = 0; }
-    else if (c === "\r") { if (s[i + 1] !== "\n") at = 0; }
-    else if (c === "\b") { if (at > 0) { line.splice(at - 1, 1); at--; } }
-    else { line[at] = c; at++; }
-  }
-  return out + line.join("");
+  const o = overstrikeState(), done = overstrikeTake(o, s);
+  return done + o.line.join("");
 }
 
 export function createNotebook(root, opts = {}) {
@@ -373,8 +385,9 @@ export function createNotebook(root, opts = {}) {
     return pre;
   }
   // (a stream run with \r or \b in it, as two nodes: its finished lines (`done`, only ever appended to) and the line
-  //  still being written (the run's tail, shown resolved again on each write); the tail keeps the run's text as
-  //  written (sbRaw), which saveOutputs saves, the finished lines' node none of it)
+  //  still being written (the run's tail), each write taken into the run's state once (overstrikeTake), so a progress
+  //  bar's thousands of returns cost no more than their characters; the tail keeps the run's text as written (sbRaw),
+  //  which saveOutputs saves, the finished lines' node none of it)
   function overstrike(pre, run, text, isErr) {
     const mk = () => (isErr ? h("span", "e") : document.createTextNode(""));
     if (!run) {
@@ -390,19 +403,18 @@ export function createNotebook(root, opts = {}) {
       done.sbRaw = "";
       run = mk();
       run.sbRaw = carry;
-      run.sbTail = carry;
+      run.sbTail = overstrikeState();
       run.sbDone = done;
+      overstrikeTake(run.sbTail, carry);
       pre.append(done, run);
     }
     run.sbRaw += text;
-    const t = run.sbTail + text, i = t.lastIndexOf("\n");
-    if (i >= 0) {
-      const lines = resolveOverstrike(t.slice(0, i + 1));
+    const lines = overstrikeTake(run.sbTail, text);
+    if (lines) {
       if (isErr) run.sbDone.append(lines);
       else run.sbDone.appendData(lines);
-      run.sbTail = t.slice(i + 1);
-    } else run.sbTail = t;
-    run.textContent = resolveOverstrike(run.sbTail);
+    }
+    run.textContent = run.sbTail.line.join("");
   }
   // 3D graphics: an interactive WebGL view (web/viewer3d.js, loaded on first
   // use) over the SVG, which stays for saving, agents and when WebGL fails.

@@ -23,7 +23,7 @@ try {
     `export * as N from ${J(join(web, "notebook/journal.js"))};`,
     `export * as H from ${J(join(web, "notebook/history.js"))};`,
     `export * as IP from ${J(join(web, "notebook/ipynb.js"))};`,
-    `export { createNotebook } from ${J(join(web, "notebook/notebook.js"))};`,
+    `export { createNotebook, overstrikeSteps } from ${J(join(web, "notebook/notebook.js"))};`,
     `export { WorkerKernel } from ${J(join(web, "notebook/worker-kernel.js"))};`,
   ].join("\n"));
   const b = await Bun.build({ entrypoints: [join(site, "entry.js")], outdir: site, naming: "all.js", target: "browser", format: "esm" });
@@ -72,6 +72,7 @@ try {
   check(r.err === "doneing\n", "the same on stderr (a shorter line writes over the start of the longer, as a terminal and Jupyter do)", r.err);
   check(J(r.savedCtl) === J(r.ctlIn), "…saved as written, carriage returns and backspaces kept", { got: r.savedCtl, want: r.ctlIn });
   check(r.live === "step 3/3\nok\n", "live, across messages: each carriage return overwrites the line, a newline keeps it", r.live);
+  check(r.bar && r.bar.text === "99%\n" && r.bar.steps <= r.bar.chars, "a progress bar of 20,000 returns: shown as its last line, each character taken once (work bounded by the text, not the writes)", r.bar);
   check(J(r.liveSaved) === J([{ output_type: "stream", name: "stdout", text: "step 1/3\rstep 2/3\rstep 3/3\nok\n" }]), "…saved as written", r.liveSaved);
   check(errors.length === 0, "no page errors", errors);
 } catch (e) {
