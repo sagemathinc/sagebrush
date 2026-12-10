@@ -130,3 +130,18 @@ True [('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('T', 'R'), ('
 False []
 True [('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A'), ('D', 'A')]
 True [('B', 'A'), ('E', 'G')]
+TypeVar False False False __main__
+TypeVar TypeError vars() argument must have __dict__ attribute
+TypeVar AttributeError
+TypeVar 1 T6058
+TypeVar False m6058 typing
+ParamSpec False False False __main__
+ParamSpec TypeError vars() argument must have __dict__ attribute
+ParamSpec AttributeError
+ParamSpec 1 P6058
+ParamSpec False m6058 typing
+TypeVarTuple False False False __main__
+TypeVarTuple TypeError vars() argument must have __dict__ attribute
+TypeVarTuple AttributeError
+TypeVarTuple 1 Ts6058
+TypeVarTuple False m6058 typing

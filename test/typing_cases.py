@@ -448,3 +448,27 @@ def union_eq_sizes_and_probe():
 
 
 union_eq_sizes_and_probe()
+
+
+# (TypeVar, ParamSpec and TypeVarTuple: no __dict__ or __weakref__ attribute, as CPython's C types, while their
+# instances still take their own attributes, __module__ among them: #6058)
+def type_params_no_dict():
+    for x in (TypeVar("T6058"), ParamSpec("P6058"), TypeVarTuple("Ts6058")):
+        n = type(x).__name__
+        print(n, hasattr(x, "__dict__"), hasattr(x, "__weakref__"), "__dict__" in type(x).__dict__, x.__module__)
+        try:
+            vars(x)
+        except TypeError as e:
+            print(n, "TypeError", e)
+        try:
+            x.__dict__
+        except AttributeError:
+            print(n, "AttributeError")
+        x.foo = 1
+        print(n, x.foo, getattr(x, "__name__"))
+        del x.foo
+        x.__module__ = "m6058"
+        print(n, hasattr(x, "foo"), x.__module__, type(x).__module__)
+
+
+type_params_no_dict()

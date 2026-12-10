@@ -356,6 +356,11 @@ class TypeVar:
         raise TypeError("Cannot subclass an instance of TypeVar")
 
 
+# (instances keep their own attributes, __module__ among them, but have no __dict__ or __weakref__ attribute,
+# as CPython's C type: vars() of one raises TypeError)
+_sys._clear_type_descriptors(TypeVar)
+
+
 def _new_typevar(name, bound, evaluate_bound, constraints, evaluate_constraints, default,
                  covariant, contravariant, infer_variance, module):
     tv = object.__new__(TypeVar)
@@ -493,6 +498,11 @@ class ParamSpec:
         raise TypeError("Cannot subclass an instance of ParamSpec")
 
 
+# (instances keep their own attributes, __module__ among them, but have no __dict__ or __weakref__ attribute,
+# as CPython's C type: vars() of one raises TypeError)
+_sys._clear_type_descriptors(ParamSpec)
+
+
 def _new_paramspec(name, bound, default, covariant, contravariant, infer_variance, module):
     ps = object.__new__(ParamSpec)
     ps._name = name
@@ -538,6 +548,11 @@ class TypeVarTuple:
 
     def __mro_entries__(self, bases):
         raise TypeError("Cannot subclass an instance of TypeVarTuple")
+
+
+# (instances keep their own attributes, __module__ among them, but have no __dict__ or __weakref__ attribute,
+# as CPython's C type: vars() of one raises TypeError)
+_sys._clear_type_descriptors(TypeVarTuple)
 
 
 def _new_typevartuple(name, default, module):
