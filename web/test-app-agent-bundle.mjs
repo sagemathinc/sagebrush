@@ -5,13 +5,13 @@
 // app/engine/bundle.mjs, is checked by the app's own verify_bundle in its Rust tests.)
 //
 //   node web/test-app-agent-bundle.mjs
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { AGENT, CLAUDE_PLATFORMS, agentFixture, agentUrl, checkOptional, listFiles, manifestBytes, normalizeModes } from "../app/engine/agent-bundle.mjs";
+import { AGENT, CLAUDE_PLATFORMS, agentFixture, agentUrl, checkOptional, fetchChecked, listFiles, manifestBytes, normalizeModes } from "../app/engine/agent-bundle.mjs";
 
 let fails = 0, n = 0;
 const ok = (cond, what) => { n++; if (!cond) { fails++; console.log(`FAIL: ${what}`); } };
@@ -19,6 +19,7 @@ const throws = (f, re, what) => { try { f(); ok(false, `${what} (no error)`); } 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const temp = mkdtempSync(join(tmpdir(), "agent-bundle-"));
 const NODE = { version: "24.21.0", sha256: "a".repeat(64), size: 11 };
+const sha = (s) => createHash("sha256").update(s).digest("hex");
 
 // (a shrinkwrap with exactly the eight Claude Code packages optional)
 const claude = Object.fromEntries(CLAUDE_PLATFORMS.map((p) => [`node_modules/@anthropic-ai/claude-agent-sdk-${p}`, { version: "0.3.330", optional: true }]));
@@ -92,8 +93,48 @@ const bundler = readFileSync(join(here, "..", "app", "engine", "agent-bundle.mjs
 ok(agentUrl("0.8.18") === "https://get.sagebrush.space/agent/sagebrush-agent-0.8.18.tgz", `the download is from sagebrush-releases: ${agentUrl("0.8.18")}`);
 const publisher = readFileSync(join(here, "..", "scripts", "agent-releases.mjs"), "utf8");
 ok(publisher.includes('export const key = (v) => `agent/${file(v)}`;') && publisher.includes('export const file = (v) => `sagebrush-agent-${v}.tgz`;'), "…the key scripts/agent-releases.mjs publishes");
-ok(/const fixture = agentFixture\(AGENT\.version\);\n    if \(existsSync\(fixture\)\) cpSync\(fixture, part\);\n    \/\/ [^\n]*\n    else execFileSync\("curl"/.test(bundler), "the bundler takes the committed tarball before any download");
+ok(/const fixture = agentFixture\(AGENT\.version\);\n      if \(existsSync\(fixture\)\) cpSync\(fixture, part\);\n      \/\/ [^\n]*\n      else execFileSync\("curl"/.test(bundler), "the bundler takes the committed tarball before any download");
 ok(bundler.includes('execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)]'), "the download stays on https, redirects too");
+
+// (a failed download leaves nothing in the cache, #5818: the .part is removed whether the fill throws, writes the
+//  wrong bytes or the copy succeeds; only checked bytes reach the destination)
+const fc = join(temp, "fetch");
+mkdirSync(fc);
+const dest = join(fc, "x.tgz");
+throws(() => fetchChecked(dest, sha("good"), "x", (part) => { writeFileSync(part, "partial"); throw new Error("curl exited 18"); }), /curl exited 18/, "an interrupted fill: its own error");
+ok(readdirSync(fc).length === 0, `…and no .part or destination is left (${readdirSync(fc)})`);
+throws(() => fetchChecked(dest, sha("good"), "x", (part) => writeFileSync(part, "bad")), /x: SHA-256 [0-9a-f]{64}, not the pinned/, "wrong bytes");
+ok(readdirSync(fc).length === 0, `…and nothing is left (${readdirSync(fc)})`);
+throws(() => fetchChecked(dest, sha("good"), "x", () => {}), /ENOENT/, "a fill that writes nothing");
+ok(fetchChecked(dest, sha("good"), "x", (part) => writeFileSync(part, "good")) === dest && readFileSync(dest, "utf8") === "good", "checked bytes reach the destination");
+ok(JSON.stringify(readdirSync(fc)) === '["x.tgz"]', `…and the .part is gone (${readdirSync(fc)})`);
+// (end to end: bundleAgent with no committed tarball (a copy of the bundler where the fixture's path doesn't resolve)
+//  and a fake curl on PATH that writes some bytes to its -o file: exiting 18 (a partial transfer), or 0 with bytes
+//  that aren't the release's; the build fails and the cache keeps no .part)
+const copy = join(temp, "copy", "app", "engine");
+mkdirSync(copy, { recursive: true });
+copyFileSync(join(here, "..", "app", "engine", "agent-bundle.mjs"), join(copy, "agent-bundle.mjs"));
+const { bundleAgent, agentFixture: copyFixture } = await import(join(copy, "agent-bundle.mjs"));
+ok(!existsSync(copyFixture(AGENT.version)), "the copy has no committed tarball, so it downloads");
+const bin = join(temp, "bin");
+mkdirSync(bin);
+const savedPath = process.env.PATH;
+for (const [code, what] of [[18, "curl exiting 18 after writing part of the file"], [0, "curl writing bytes that aren't the release's"]]) {
+  writeFileSync(join(bin, "curl"), `#!/bin/sh\nwhile [ $# -gt 1 ]; do [ "$1" = -o ] && printf partial > "$2"; shift; done\nexit ${code}\n`, { mode: 0o755 });
+  const cache = join(temp, `cache-${code}`);
+  process.env.PATH = `${bin}:${savedPath}`;
+  try {
+    throws(() => bundleAgent({ tauri: join(temp, "tauri"), cache, nodeBin: "node", npmCli: "npm", node: NODE }), code ? /Command failed: curl/ : /SHA-256 [0-9a-f]{64}, not the pinned/, `${what}: the build fails`);
+  } finally {
+    process.env.PATH = savedPath;
+  }
+  ok(readdirSync(cache).length === 0, `${what}: no .part or tarball is left in the cache (${readdirSync(cache)})`);
+}
+// (app/engine/bundle.mjs runs when imported, so its downloads are checked here by their source: each curl is inside
+//  fetchChecked, so the same cleanup covers Node's tarball and patchelf)
+const engineBundler = readFileSync(join(here, "..", "app", "engine", "bundle.mjs"), "utf8");
+ok((engineBundler.match(/execFileSync\("curl"/g) ?? []).length === 1 && /return fetchChecked\(at, want, file, \(part\) => execFileSync\("curl"/.test(engineBundler), "bundle.mjs downloads only through fetchChecked");
+ok(!/\.part"/.test(engineBundler), "bundle.mjs makes no .part of its own");
 
 rmSync(temp, { recursive: true, force: true });
 console.log(`${n - fails}/${n} passed`);

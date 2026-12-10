@@ -88,6 +88,25 @@ export function manifestBytes({ agent, node, root }) {
 }
 
 /**
+ * Fill `dest` with checked bytes: `fill(part)` writes `dest + ".part"` (a copy or a download), and only bytes with
+ * SHA-256 `want` are copied to `dest`. The `.part` is removed however this ends, so a failed or interrupted download
+ * (curl exiting non-zero after writing some bytes) or a mismatch never leaves a partial file in the cache; the
+ * error is rethrown. Returns `dest`. (app/engine/bundle.mjs fetches its pinned downloads with this too.)
+ */
+export function fetchChecked(dest, want, what, fill) {
+  const part = dest + ".part";
+  try {
+    fill(part);
+    const got = sha256(readFileSync(part));
+    if (got !== want) throw new Error(`${what}: SHA-256 ${got}, not the pinned ${want}`);
+    cpSync(part, dest);
+  } finally {
+    rmSync(part, { force: true });
+  }
+  return dest;
+}
+
+/**
  * Put the agent into `<tauri>/agent/`: the tarball (from `cache`, else the committed fixture, else downloaded, each checked against AGENT.sha256 before
  * it is unpacked), its dependencies installed with the pinned Node's own npm (`nodeBin`, `npmCli`) from the
  * shrinkwrap, no optional packages, no scripts, no bin links; then the modes, then MANIFEST.json. Returns the
@@ -100,18 +119,12 @@ export function bundleAgent({ tauri, cache, nodeBin, npmCli, node }) {
   const archive = join(cache, `sagebrush-agent-${AGENT.version}.tgz`);
   if (!existsSync(archive) || sha256(readFileSync(archive)) !== AGENT.sha256) {
     rmSync(archive, { force: true });
-    const part = archive + ".part";
-    const fixture = agentFixture(AGENT.version);
-    if (existsSync(fixture)) cpSync(fixture, part);
-    // (https only, also on a redirect: the SHA-256 check below is what makes the bytes safe, this keeps the transfer private)
-    else execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
-    const got = sha256(readFileSync(part));
-    if (got !== AGENT.sha256) {
-      rmSync(part, { force: true });
-      throw new Error(`sagebrush-agent ${AGENT.version}: SHA-256 ${got}, not the pinned ${AGENT.sha256}`);
-    }
-    cpSync(part, archive);
-    rmSync(part, { force: true });
+    fetchChecked(archive, AGENT.sha256, `sagebrush-agent ${AGENT.version}`, (part) => {
+      const fixture = agentFixture(AGENT.version);
+      if (existsSync(fixture)) cpSync(fixture, part);
+      // (https only, also on a redirect: the SHA-256 check is what makes the bytes safe, this keeps the transfer private)
+      else execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "-o", part, agentUrl(AGENT.version)], { stdio: "inherit" });
+    });
   }
   const agent = join(tauri, "agent");
   rmSync(agent, { recursive: true, force: true });
