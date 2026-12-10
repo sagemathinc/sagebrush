@@ -22,6 +22,9 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
   const log: string[] = [];
   const toggles = new Map<string, number>();
   const runs = new Map<string, number>();
+  // (outputs mode: what each cell showed in its last run, kept as the worker's output cache keeps it: set when it shows
+  // one, dropped when it runs and shows none, kept while it doesn't run)
+  const shownBy = new Set<string>();
   let n = 0;
   const r = new Reactive({
     cells: () => cells,
@@ -54,6 +57,7 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
       const writes = [...code.matchAll(/# w:(\w+)(?: if _=(c\d+))?/g)].filter((m) => !m[2] || new RegExp(`(^| )_=${m[2]}( |$)`).test(r.graph.outputProviders().get(id) ?? "")).map((m) => m[1]);
       // (`# w2:F`: writes F from its second run on, as a cell writing only once its input changed)
       runs.set(id, (runs.get(id) ?? 0) + 1);
+      if (shown) shownBy.add(id); else shownBy.delete(id);
       if (runs.get(id)! > 1) for (const m of code.matchAll(/# w2:(\w+)/g)) writes.push(m[1]);
       return { ok: true, ms, shown, ...(reads.length || writes.length ? { files: { reads, writes } } : {}) };
     },
@@ -66,6 +70,8 @@ function notebook(codes: string[], manual: number[] = [], scoped = false, outs =
   });
   return {
     r, globals, states, log,
+    // (the cell whose value the interpreter binds a reader's `_` to: the nearest of its `above` that showed one)
+    boundUnderscore(id: string) { return r.outputsAbove(id).find((c) => shownBy.has(c)) ?? ""; },
     set(i: number, code: string) { cells[i] = { ...cells[i], code }; },
     del(i: number) { const id = cells[i].id; cells = cells.filter((_, j) => j !== i); return id; },
     move(i: number, j: number) { const c = cells.splice(i, 1)[0]; cells.splice(j, 0, c); },
@@ -725,6 +731,8 @@ test("forget: the host is told which cells defined the names", async () => {
 function showingNotebook(codes: string[], sayShown = true, waves = false) {
   const cells: CellInfo[] = codes.map((code, i) => ({ id: `c${i}`, code }));
   const log: string[] = [];
+  // (each wave's `above` of each cell it runs, made as the page makes them: all before the wave is sent)
+  const waveAbove: Record<string, string[]>[] = [];
   const execute = async (id: string, code: string) => {
     log.push(id);
     const last = code.trim().split("\n").pop() ?? "";
@@ -739,6 +747,7 @@ function showingNotebook(codes: string[], sayShown = true, waves = false) {
     status: () => {},
     ...(waves ? {
       executeWave: async (w: WavePlan) => {
+        waveAbove.push(Object.fromEntries(w.entries.filter((e) => e.run).map((e) => [e.cell, r.outputsAbove(e.cell)])));
         const decisions: WaveDecision[] = [], results: (ExecResult | undefined)[] = [];
         for (const e of w.entries) {
           if (!e.run) { decisions.push({ kind: "gone" }); results.push(undefined); continue; }
@@ -750,7 +759,7 @@ function showingNotebook(codes: string[], sayShown = true, waves = false) {
     } : {}),
   });
   return {
-    r, log, cells,
+    r, log, cells, waveAbove,
     set(i: number, code: string) { cells[i] = { ...cells[i], code }; },
     // (the page's cells and the reactive run state: every cell run once, from the top)
     async start() { r.budget = Infinity; await r.load(); await r.run(cells.map((c) => c.id)); log.length = 0; },
@@ -785,6 +794,28 @@ test("output names: a cell that starts showing a value reruns the readers below 
   nb.set(1, "x = 3");
   assert.deepEqual((await nb.r.run(["c1"])).ran, ["c1", "c2"]);
   assert.deepEqual([...nb.r.graph.parents("c2")], ["c0"]);
+});
+
+test("output names: a cell freed from a cycle and run in the same wave as a reader below is in the reader's above (#5600)", async () => {
+  // (the reader reads x too: it runs in the wave that runs c1)
+  const nb = showingNotebook(["7", "x = 5\nx", "y = x", "print(repr(_), x)"], true, true);
+  await nb.start();
+  nb.set(1, "x = y\nx");
+  await nb.r.run(["c1"]);
+  assert.ok(nb.r.errors.has("c1"));
+  assert.ok(!nb.r.outputsAbove("c3").includes("c1"));
+  // (y = 9 frees c1, which runs in the wave, before c3: what c1 shows then is c3's _)
+  nb.set(2, "y = 9");
+  nb.waveAbove.length = 0;
+  nb.log.length = 0;
+  await nb.r.run(["c2"]);
+  assert.ok(nb.log.includes("c1") && nb.log.includes("c3"), JSON.stringify(nb.log));
+  const w = nb.waveAbove.find((a) => a.c1 && a.c3);
+  assert.ok(w, JSON.stringify(nb.waveAbove));
+  assert.equal(w!.c3[0], "c2");
+  assert.ok(w!.c3.includes("c1"), JSON.stringify(w));
+  // (outside a wave, once it ran, it is anyone's above again)
+  assert.ok(nb.r.outputsAbove("c3").includes("c1"));
 });
 
 test("output names: a kernel that doesn't say what was shown (a remote one): a run that completed counts as showing", async () => {
@@ -903,6 +934,53 @@ test("output names: a cell held by a cycle error no longer provides _ (B1301 #4)
   // (c0 can't run: its last output is not c2's _ any more, and c2 reruns with no _ source)
   assert.doesNotMatch(nb.r.graph.outputProviders().get("c2") ?? "", /_=c0/);
   assert.ok(nb.log.includes("c2"), JSON.stringify(nb.log));
+});
+
+// #5600: the interpreter binds a reader's `_` to the nearest cell of its `above` that showed a value when it last ran;
+// a cell an error holds doesn't run, so `above` leaves it out, and the reader gets the value the graph says it gets.
+for (const [what, edit] of [["a cycle", "x = y\nx"], ["a syntax error", "x = 5\nx +"]] as const) {
+  test(`output names: a reader's _ is bound past a cell held by ${what}, as the graph says (#5600)`, async () => {
+    const nb = notebook(["7", "x = 5\nx", "y = x", "print(repr(_))"], [], false, true);
+    nb.r.budget = Infinity;
+    await nb.r.load();
+    await nb.r.runAll();
+    assert.match(nb.r.graph.outputProviders().get("c3") ?? "", /_=c1/);
+    assert.equal(nb.boundUnderscore("c3"), "c1");
+    nb.log.length = 0;
+    nb.set(1, edit);
+    await nb.r.run(["c1"]);
+    assert.ok(nb.r.errors.has("c1"), JSON.stringify([...nb.r.errors.keys()]));
+    assert.match(nb.r.graph.outputProviders().get("c3") ?? "", /_=c0/);
+    // (the value c3 reruns with is the 7's, not the 5 c1 showed before its error)
+    assert.ok(nb.log.includes("c3"), JSON.stringify(nb.log));
+    assert.equal(nb.boundUnderscore("c3"), "c0");
+    assert.ok(!nb.r.outputsAbove("c3").includes("c1"));
+  });
+}
+
+// (Codex round 1 on #8722: once the cycle is gone, a cell run by hand only waits, stale: what it showed before its
+// error is still not the reader's _ until it runs again)
+test("output names: a cell held by a cycle, freed but not run again, still doesn't provide _ (#5600)", async () => {
+  const nb = notebook(["7", "x = 5\nx", "y = x", "print(repr(_))"], [1], false, true);
+  nb.r.budget = Infinity;
+  await nb.r.load();
+  await nb.r.runAll();
+  assert.equal(nb.boundUnderscore("c3"), "c1");
+  nb.set(1, "x = y\nx");
+  await nb.r.run(["c1"]);
+  assert.ok(nb.r.errors.has("c1"));
+  assert.equal(nb.boundUnderscore("c3"), "c0");
+  nb.set(2, "y = 9");
+  await nb.r.run(["c2"]);
+  assert.ok(!nb.r.errors.has("c1") && nb.r.stale.has("c1"), JSON.stringify({ errors: [...nb.r.errors.keys()], stale: [...nb.r.stale] }));
+  nb.log.length = 0;
+  await nb.r.run(["c3"]);
+  assert.match(nb.r.graph.outputProviders().get("c3") ?? "", /_=c0/);
+  assert.equal(nb.boundUnderscore("c3"), "c0");
+  // (and once it runs, it shows 9 and is c3's _ again)
+  await nb.r.run(["c1"]);
+  assert.match(nb.r.graph.outputProviders().get("c3") ?? "", /_=c1/);
+  assert.equal(nb.boundUnderscore("c3"), "c1");
 });
 
 test("a reader whose other input is a stale manual cell waits for it: kept, and stale (B1301 #2)", async () => {

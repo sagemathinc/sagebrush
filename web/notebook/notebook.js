@@ -1430,11 +1430,11 @@ export function createNotebook(root, opts = {}) {
     }))).finally(ended);
   }
   // (a reactive cell's `above`: the keys of the code cells above it, nearest first, as the worker keys each cell's
-  // shown value; _, __ and ___ in it are the values shown by the nearest of them that showed one)
+  // shown value; _, __ and ___ in it are the values shown by the nearest of them that showed one; less the cells an
+  // error holds, as the scheduler's: Reactive.outputsAbove, #5600)
   function cellsAbove(cell) {
-    const code = cells().filter((c) => c.type === "code");
-    const i = code.findIndex((c) => c.id === cell.id);
-    return i < 0 ? [] : code.slice(0, i).reverse().map((c) => String(c.id).replace(/[^A-Za-z0-9]/g, ""));
+    const ids = cells().filter((c) => c.type === "code").map((c) => c.id);
+    return (kernel?.reactive?.outputsAbove(cell.id, ids) ?? ids.slice(0, Math.max(0, ids.indexOf(cell.id))).reverse()).map((id) => String(id).replace(/[^A-Za-z0-9]/g, ""));
   }
   // The reactive notebook's per-cell seed: SHA-256 of the notebook's seed (made
   // once, kept in the document) and the cell's id, so a cell draws the same
