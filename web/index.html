@@ -2174,7 +2174,7 @@ function ttRefresh(toEnd) {
 }
 function ttShowVersion() {
   const vs = nbHistory?.versions() ?? [], v = vs[+ttSlider.value];
-  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history;
+  $("#ttrevert").disabled = !v || v.index === vs.length - 1 || !pageMay().history || nb.runOnly;
   $("#ttprev").disabled = !v || v.index === 0;
   $("#ttnext").disabled = !v || v.index === vs.length - 1;
   if (!v) { $("#ttinfo").textContent = ttUnavailable || (nbHistory ? "No versions yet." : "Loading the history…"); ttView?.load({ mode: nb.mode, cells: [] }); return; }
@@ -5201,7 +5201,7 @@ $("#docinsert").onclick = () => {
   // (each with the imports it needs, its setup: it runs in a fresh notebook, CORR-012-1)
   const code = docOpen ? entryExamples(docOpen) : "";
   docDlg.close();
-  if (!code || docOpen.lang !== nb.mode) return;
+  if (!code || docOpen.lang !== nb.mode || nb.runOnly) return;
   const cell = nb.addCell(code, null, true);
   cell.el.scrollIntoView({ block: "center" });
   announce(`Inserted the examples of ${docOpen.name} into a new cell`);
@@ -5761,11 +5761,16 @@ function showWriter(store, id) {
   // (TimeTravel's own changes too: Revert and Clear history)
   $("#ttclear").disabled = !c.history;
   if (!c.history) $("#ttrevert").disabled = true;
-  // (a store that can't write here, the CoCalc entry's in M1 (its viewOnly): read-only too, its cells still run, #6276)
-  nb.setReadOnly(c.readOnly || !!store?.viewOnly || !!ws?.quarantined || docSyncNeedsReload);
+  nb.setReadOnly(c.readOnly || !!ws?.quarantined || docSyncNeedsReload);
+  // (a store that can't write here, the CoCalc entry's in M1 (its runOnly): its edits locked, the page's ones below
+  //  too, its cells still running as ever (Run, input(), the prompts), so nothing is offered and then refused, #6276)
+  const runOnly = !!store?.runOnly;
+  nb.setRunOnly(runOnly);
+  for (const b of [$("#add"), $("#addmd")]) b.disabled = runOnly;
+  if (runOnly) $("#ttrevert").disabled = true;
   // (the page's own controls too: the name (and with it the workspace file's), the language, reproducibility)
-  nbName.readOnly = !c.name;
-  modeEl.disabled = !c.mode;
+  nbName.readOnly = !c.name || runOnly;
+  modeEl.disabled = !c.mode || runOnly;
   $("#ttrepro").disabled = !c.repro;
   if (c.readOnly && store.onTakeover) store.onTakeover(() => takeOver(store, id));
 }

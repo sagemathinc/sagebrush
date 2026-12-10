@@ -248,6 +248,8 @@ const KEYS_HTML = `<form method="dialog"><b>Keyboard shortcuts</b><button aria-l
  * @param {string} [opts.assetBase] where sagebrush-math.js and sagebrush-viewer3d.js are (default: the page)
  * @param {(name: string) => string | undefined} [opts.assetUrl] the URL of one of them, if not under assetBase (a blob: in a downloaded file)
  * @param {boolean} [opts.readOnly]
+ * @param {boolean} [opts.runOnly] its edits locked, its cells still run as ever: Run, input(), the prompts and offers
+ *   around a run (setRunOnly; a CoCalc project's file that can't be written here, #6276)
  * @param {() => Promise<object | null>} [opts.mystBook] a MyST notebook's book (the workspace page's: web/workspace/book-cap.ts)
  * @param {{ save(bytes: Uint8Array): Promise<{ path: string } | { refused: string }>, read(path: string): Promise<Uint8Array | null>, say(text: string): void, folder(): string | null }} [opts.images]
  *   (folder: the folder of the document being shown, imageFolder of its owner, read at each load: only references into
@@ -322,6 +324,9 @@ export function createNotebook(root, opts = {}) {
   const keysDlg = document.body.appendChild(h("dialog", "sbnb-pop sbnb-keys", { innerHTML: KEYS_HTML }));
   keysDlg.setAttribute("aria-label", "Keyboard shortcuts");
   root.classList.toggle("readonly", !!opts.readOnly);
+  root.classList.toggle("runonly", !!opts.runOnly);
+  // (nothing may be edited: read-only, or run-only)
+  const locked = () => !!(opts.readOnly || opts.runOnly);
 
   const cells = () => [...cellsEl.children].map((el) => el.cell).filter(Boolean);
   const index = (cell) => cells().indexOf(cell);
@@ -1623,7 +1628,7 @@ export function createNotebook(root, opts = {}) {
       for (const e of st.errors) appendText(cell.out, errorText(e) + "\n", true);
       // the fix of a name several cells define: the later definitions get new names, in page order
       const names = [...new Set(st.errors.filter((e) => e.kind === "multiple-definition").map((e) => e.name))];
-      if (names.length && opts.analyzer?.rename && !opts.readOnly) {
+      if (names.length && opts.analyzer?.rename && !locked()) {
         const bar = cell.out.appendChild(h("div", "fixes"));
         for (const n of names) {
           const b = bar.appendChild(h("button", "", { textContent: `Rename the later definitions of ${n} (${n}_2, …)`, title: `Keep the meaning of the cells in page order: each cell below the first that defines ${n} defines ${n}_2, ${n}_3, …, and the cells below it read that one` }));
@@ -1860,15 +1865,15 @@ export function createNotebook(root, opts = {}) {
     const q = (s) => el.querySelector(s);
     const cell = { id: id ?? cellId(), el, type: "code", ta: q("textarea"), hl: q(".ed pre"), out: q(".out"), md: q(".mdout"), time: q(".time"), n: q(".n"), runb: q(".runb"), typeSel: q('[data-a="type"]'), menuBtn: q('[data-a="menu"]'), attachments: null, metadata: null, blocks: null, blocksText: null };
     el.cell = cell;
-    cell.md.addEventListener("dblclick", (e) => { if (!opts.readOnly) editMd(cell, { x: e.clientX, y: e.clientY }); });
+    cell.md.addEventListener("dblclick", (e) => { if (!locked()) editMd(cell, { x: e.clientX, y: e.clientY }); });
     setText(cell, code);
-    cell.ta.readOnly = !!opts.readOnly;
+    cell.ta.readOnly = locked();
     // (typing and execCommand edits: a new text version first)
     cell.ta.addEventListener("input", () => { cell.version = Object.freeze({ text: cell.ta.value }); autosize(cell.ta); paint(cell); refilter(cell); markEdited(cell); });
     // (an image pasted or dropped into a Markdown cell: before the editor's own paste, which takes text only)
     el.addEventListener("paste", (e) => takeImages(cell, e), true);
     el.addEventListener("drop", (e) => takeImages(cell, e), true);
-    el.addEventListener("dragover", (e) => { if (images && !opts.readOnly && cell.type === "markdown" && e.dataTransfer?.types.includes("Files")) e.preventDefault(); }, true);
+    el.addEventListener("dragover", (e) => { if (images && !locked() && cell.type === "markdown" && e.dataTransfer?.types.includes("Files")) e.preventDefault(); }, true);
     cell.ta.addEventListener("blur", () => { if (comp?.cell === cell) closeCompleter(); });
     cell.ta.addEventListener("click", () => { if (comp?.cell === cell) closeCompleter(); });
     cell.ta.addEventListener("keydown", (e) => editKey(cell, e));
@@ -2023,11 +2028,11 @@ export function createNotebook(root, opts = {}) {
       done();
       run(cell, true);
       if (e.shiftKey) advance(cell);
-      else if (e.altKey && !opts.readOnly) addCell("", { after: cell.el }, true);
+      else if (e.altKey && !locked()) addCell("", { after: cell.el }, true);
     } else if (e.key === "Escape" || (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "m")) {
       done();
       select(cell); // command mode; Tab from there leaves the cell (no keyboard trap)
-    } else if (opts.readOnly) {
+    } else if (locked()) {
       // nothing else changes a read-only notebook
     } else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
       done();
@@ -2123,12 +2128,12 @@ export function createNotebook(root, opts = {}) {
       e.preventDefault();
       run(cell, true);
       if (e.shiftKey) advance(cell);
-      else if (e.altKey && !opts.readOnly) addCell("", { after: cell.el }, true);
+      else if (e.altKey && !locked()) addCell("", { after: cell.el }, true);
       return;
     }
     if (mod) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    const ro = opts.readOnly;
+    const ro = locked();
     if (e.altKey) {
       if (!ro && (key === "ArrowUp" || key === "ArrowDown")) { e.preventDefault(); move(cell, key === "ArrowUp" ? -1 : 1); }
       return;
@@ -2171,7 +2176,7 @@ export function createNotebook(root, opts = {}) {
     dropline.hidden = true;
   }
   cellsEl.addEventListener("dragstart", (e) => {
-    const cell = !opts.readOnly && e.target.closest?.(".gutter, .drag") && e.target.closest(".cell")?.cell;
+    const cell = !locked() && e.target.closest?.(".gutter, .drag") && e.target.closest(".cell")?.cell;
     if (!cell) return; // e.g. text dragged out of an editor
     dragCell = cell;
     e.dataTransfer.effectAllowed = "move";
@@ -2210,7 +2215,7 @@ export function createNotebook(root, opts = {}) {
   // so the source never changes on export (which embeds the bytes) or import. A paste that also has text (a
   // document's selection) keeps its text: the editor pastes it, as before.
   function takeImages(cell, e) {
-    if (!images || opts.readOnly || cell.type !== "markdown") return;
+    if (!images || locked() || cell.type !== "markdown") return;
     const dt = e.type === "paste" ? e.clipboardData : e.dataTransfer;
     const files = dt ? [...dt.files] : [];
     if (!files.length) return;
@@ -2471,7 +2476,7 @@ export function createNotebook(root, opts = {}) {
   // merged, recorded and run; the blocks write to it, and follow it (paint).
   const ensureBlocks = (cell) => (cell.type === "markdown" && !cell.el.classList.contains("rendered") && cell.el.isConnected ? openBlocks(cell) : cell.blocks);
   function openBlocks(cell) {
-    if (cell.blocks || opts.readOnly) return cell.blocks;
+    if (cell.blocks || locked()) return cell.blocks;
     const b = new BlockEditor(cell.ta.value, {
       render: (src) => renderMarkdown(src, { highlight: mdHighlight, attachments: cell.attachments, fileImage, fileFolder, pixels, remote: remotePictures(), cocalcBlobs, myst: mystFor(cell, true) }),
       typeset: (el) => typesetMath(el),
@@ -2504,7 +2509,7 @@ export function createNotebook(root, opts = {}) {
       e.preventDefault();
       run(cell, true);
       if (e.shiftKey) advance(cell);
-      else if (e.altKey && !opts.readOnly) addCell("", { after: cell.el }, true);
+      else if (e.altKey && !locked()) addCell("", { after: cell.el }, true);
     } else if (e.key === "Escape" || (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "m")) {
       e.preventDefault();
       select(cell);
@@ -2533,7 +2538,7 @@ export function createNotebook(root, opts = {}) {
   }
   // Move to the next cell, making one at the end.
   function advance(cell) {
-    const next = nextCell(cell) ?? (opts.readOnly ? null : addCell("", { after: cell.el }));
+    const next = nextCell(cell) ?? (locked() ? null : addCell("", { after: cell.el }));
     if (!next) return;
     if (next.el.classList.contains("rendered")) next.md.focus();
     else focusInput(next, "start");
@@ -3543,7 +3548,10 @@ export function createNotebook(root, opts = {}) {
     discardUnsaved() { if (timer) { clearTimeout(timer); timer = null; } discarded.add(shown); for (const k of outstanding) discarded.add(k); failed.clear(); unkept.clear(); busy.clear(); outstanding.clear(); leftChanged(); guard(); },
     on(event, f) { (listeners[event] ??= []).push(f); return () => { listeners[event] = listeners[event].filter((g) => g !== f); }; },
     showKeys() { keysDlg.showModal(); },
-    setReadOnly(ro) { opts.readOnly = !!ro; root.classList.toggle("readonly", !!ro); for (const c of cells()) c.ta.readOnly = !!ro; guard(); },
+    setReadOnly(ro) { opts.readOnly = !!ro; root.classList.toggle("readonly", !!ro); for (const c of cells()) c.ta.readOnly = locked(); guard(); },
+    /** Lock the edits (cells' text, adding, moving, deleting, retyping cells) while every run goes on as ever (#6276). */
+    setRunOnly(on) { opts.runOnly = !!on; root.classList.toggle("runonly", !!on); for (const c of cells()) c.ta.readOnly = locked(); guard(); },
+    get runOnly() { return !!opts.runOnly; },
     // outputs, for other places (a console's picture panel) and agents
     output: { text: appendText, display: appendDisplay, interact: renderInteract, forget: forgetInteracts, sink: areaSink },
     outputText, pictures, interacts, setInteract, saveOutputs, loadOutputs,

@@ -114,7 +114,7 @@ try {
   const A = await openTab(P(1)), B = await openTab(P(1)), E = await openTab(P(1)), D = await openTab(P(2));
   // (E types an edit, the read-only project refusing its save: unsaved. The notebook opens read-only while the entry
   // can't write (#6276), so its editor is unlocked first, standing for an edit that reached the notebook all the same)
-  await E.ev(`(() => { sagebrush.notebook.setReadOnly(false); const ta = sagebrush.notebook.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
+  await E.ev(`(() => { sagebrush.notebook.setRunOnly(false); const ta = sagebrush.notebook.cells()[0].ta; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); return true; })()`);
   await E.send("Page.bringToFront");
   await E.send("Input.insertText", { text: " # mine" });
   at = "cases 1 and 2: A signs out";

@@ -162,6 +162,18 @@ const originDrafts = (kv) => new Drafts({ kv, project: "p", path: "", tab: "", n
   bar.destroy();
   ok(h.listeners.authLapse.size === 0 && h.listeners.reconnected.size === 0 && root.children.length === 0, "destroy: its listeners off, the bar removed");
 }
+{
+  // (#6276: a file that can't be written here has its edits locked, so an ended sign-in says only running goes on)
+  const texts = [];
+  for (const store of [{ runOnly: true }, { runOnly: false }]) {
+    const doc = fakeDoc(), root = doc.createElement("div"), h = session();
+    const bar = trustBar({ session: h.s, store, root, doc });
+    h.emit("authLapse", { reason: "SID_DEAD" });
+    texts.push(all(bar.el).find((e) => e.className === "sb-trust-lapse").textContent);
+    bar.destroy();
+  }
+  ok(/Running goes on here\.$/.test(texts[0]) && !/Editing/.test(texts[0]) && /Editing and running go on here\.$/.test(texts[1]), `an ended sign-in: run-only says running goes on, never editing; writable says both (${JSON.stringify(texts)})`);
+}
 
 // SEC C2 (#5926's review): the entry's origin, where the page token lives in sessionStorage, runs nothing a user wrote
 // as its own: every frame the notebook page makes is sandboxed to an opaque origin (allow-scripts, never

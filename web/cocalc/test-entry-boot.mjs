@@ -132,8 +132,8 @@ function fakeWin({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, ex
   const e = await finishCocalcEntry(startCocalcEntry({ doc, win: w, connect: w.connect }), { doc, root, open: async (store) => { await store.load(); } });
   const saved = await e.store.save({ name: "lab1", mode: "python", cells: [{ id: "c1", type: "code", code: "100+9" }] }).then(() => "saved", (x) => x.message);
   ok(ENTRY_WRITES === false && e.store.state === "readOnly" && saved === "not saved: read-only here" && !w.project.calls.writeIfUnchanged, `M1: the store sees a read-only session; a save is refused as read-only (${saved}), nothing written`);
-  // (#6276: and says so before any edit, so the page shows the notebook read-only rather than take an edit it refuses)
-  ok(e.store.viewOnly === "read-only here", `M1: the store is view-only before anything is typed (${e.store.viewOnly})`);
+  // (#6276: and says so before any edit, so the page locks the notebook's edits rather than take one it refuses)
+  ok(e.store.runOnly === true, `M1: the store is run-only before anything is typed (${e.store.runOnly})`);
   e.store.close?.();
 }
 // #6318: the origin's shared storage, where a sign-out is recorded for the project's other tabs

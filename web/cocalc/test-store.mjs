@@ -101,9 +101,9 @@ async function open(text = nb("x = 1"), o = {}) {
 {
   const t = await open(nb("y"), { write: false });
   ok(t.last().state === "readOnly", "read-only caps: state readOnly");
-  // (#6276: view-only, so the page shows it read-only; a writable session's store isn't)
+  // (#6276: run-only, so the page locks its edits and keeps its runs; a writable session's store isn't)
   const w = await open(nb("y"));
-  ok(t.store.viewOnly === "read-only here" && w.store.viewOnly === null, `read-only caps: viewOnly set, writable caps: null (${t.store.viewOnly}, ${w.store.viewOnly})`);
+  ok(t.store.runOnly === true && w.store.runOnly === false, `read-only caps: runOnly, writable caps: not (${t.store.runOnly}, ${w.store.runOnly})`);
   w.store.close();
   t.store.close();
 }
