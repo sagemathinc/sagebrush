@@ -1569,7 +1569,8 @@ def print_need(x, row_padding=True):
     from .base import ESCAPE_BOUND
     nr, nc = dims(x)
     rn, cn = dimnames(x, named=True)
-    titles = dimnames_titles(x)
+    # (a table reserves its own titled layout: only print_matrix's rows are charged for the titles here)
+    titles = dimnames_titles(x) if row_padding else None
     n = len(x.data)
     if x.type == "character":
         w = total = 0
