@@ -543,9 +543,46 @@ class Channel:
     __call__ = transmit
 
 
+def _vector_in(a, S):
+    """Whether a lies in the vector space S by value, as Sage's: it converts into S and equals its image, so
+    a vector over ZZ is in GF(5)^n, one over GF(4) whose entries lie in GF(2) is in GF(2)^n; one over QQ
+    with 1/2, or over GF(3), is not in GF(5)^n, and a list is not a vector (Codex review of #9431)."""
+    if a in S:
+        return True
+    br = getattr(a, "base_ring", None)
+    if br is None:
+        # (a plain list or tuple is not a vector; a vector class that is a list has its base_ring)
+        return False
+    try:
+        if len(a) != int(S.dimension()):
+            return False
+        R, K = br(), S.base_ring()
+        if K.has_coerce_map_from(R):
+            return True
+        if R.has_coerce_map_from(K):
+            for c in a:
+                try:
+                    if R(K(c)) != c:
+                        return False
+                except (TypeError, ValueError, ArithmeticError):
+                    return False
+            return True
+    except (TypeError, ValueError, AttributeError, NotImplementedError):
+        return False
+    return False
+
+
+class _CartesianElement(tuple):
+    """An element of a Cartesian product of vector spaces: the tuple of its entries, with its parent."""
+
+    def parent(self):
+        return self._parent
+
+
 class _Cartesian:
-    """A Cartesian product of vector spaces, as Sage's: an element of it is a tuple whose entries coerce
-    into the factors (a vector over ZZ into GF(5)^n, over GF(2) into GF(4)^n; Codex review of #9431)."""
+    """A Cartesian product of vector spaces, as Sage's: a tuple is in it when each entry is in its factor
+    by value (_vector_in); an element is built from a tuple of vectors or lists of the factors' lengths, an
+    entry 0 being the zero vector (Codex review of #9431)."""
 
     def __init__(self, spaces):
         self._spaces = tuple(spaces)
@@ -566,28 +603,27 @@ class _Cartesian:
     def __hash__(self):
         return hash(("Cartesian", self._spaces))
 
-    @staticmethod
-    def _coerces(a, S):
-        if a in S:
-            return True
-        par = getattr(a, "parent", None)
-        try:
-            A = par() if par is not None else None
-            if A is None or not hasattr(A, "base_ring") or len(a) != int(S.dimension()):
-                return False
-            return bool(S.base_ring().has_coerce_map_from(A.base_ring()))
-        except (TypeError, ValueError, AttributeError, NotImplementedError):
-            return False
-
     def __contains__(self, x):
-        return isinstance(x, tuple) and len(x) == len(self._spaces) and all(self._coerces(a, S) for a, S in zip(x, self._spaces))
+        return isinstance(x, tuple) and len(x) == len(self._spaces) and all(_vector_in(a, S) for a, S in zip(x, self._spaces))
 
     def __call__(self, x):
         """The element of the product with these entries (each converted into its factor)."""
         x = tuple(x)
         if len(x) != len(self._spaces):
-            raise ValueError("%r is not an element of %r" % (x, self))
-        return tuple(_vector(S.base_ring(), [S.base_ring()(c) for c in a]) for a, S in zip(x, self._spaces))
+            raise TypeError("%r is not an element of %r" % (x, self))
+        out = []
+        for a, S in zip(x, self._spaces):
+            K, n = S.base_ring(), int(S.dimension())
+            if not hasattr(a, "__len__"):
+                if a != 0:
+                    raise TypeError("unable to convert %r to an element of %r" % (a, S))
+                a = [0] * n
+            if len(a) != n:
+                raise TypeError("the entry %r has length %d, not %d" % (a, len(a), n))
+            out.append(_vector(K, [K(c) for c in a]))
+        e = _CartesianElement(out)
+        e._parent = self
+        return e
 
 
 class StaticErrorRateChannel(Channel):
@@ -2234,7 +2270,8 @@ class GRSErrorErasureDecoder(Decoder):
         F = C._base_field
         if not _in_vector_space(r, F, C._length):
             raise ValueError("The word to decode has to be in the ambient space of the code")
-        if not _in_vector_space(e, _sa().GF(2), C._length):
+        if not _in_vector_space(e, _sa().GF(2), C._length) and not _vector_in(e, _sa().VectorSpace(_sa().GF(2), C._length)):
+            # (a vector over GF(4) whose entries lie in GF(2) is an erasure vector too, as Sage's)
             raise ValueError("The erasure vector has to be a vector over GF(2) of the same length as the code")
         # (an erasure is any nonzero entry, as Sage's: an integer mask's 2 was reduced mod 2 to "kept")
         keep = [i for i, value in enumerate(e) if value == 0]
