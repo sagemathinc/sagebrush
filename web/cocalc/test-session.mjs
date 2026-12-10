@@ -19,7 +19,7 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   const timers = new Map(); let tid = 0;
   const w = {
     log: [], requests: [], hosts: [], opened: [], replaced: [], answers: {}, wire: {},
-    tokenN: 0, host: { id: "host-a", connect_url: "https://host-a.cocalc.test" },
+    tokenN: 0, exchangedN: 0, host: { id: "host-a", connect_url: "https://host-a.cocalc.test" },
     now: () => t,
     setTimer: (f, ms) => { timers.set(++tid, { f, at: t + ms }); return tid; },
     clearTimer: (id) => timers.delete(id),
@@ -33,17 +33,21 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
     shared: new Map(), // (this origin's localStorage: shared by the tabs of a test that share it)
   };
   w.history = { replaceState: (_s, _t, url) => { w.log.push("replaceState"); w.replaced.push(url); w.location.hash = ""; } };
-  const answer = (path) => {
+  const answer = (path, bearer) => {
+    // (a renew carrying a token from before the last exchange: that sid is dead, as a re-auth leaves it, #6210)
+    const k = /^Bearer tok-(\d+)$/.exec(bearer ?? "")?.[1];
+    if (path.endsWith("/renew") && k && +k < w.exchangedN) return { status: 401, body: { code: "SID_DEAD" } };
     const a = w.answers[path]?.shift?.();
     if (a) return a;
     w.tokenN++;
+    if (path.endsWith("/exchange")) w.exchangedN = w.tokenN;
     return { status: 200, body: { token: `tok-${w.tokenN}`, exp: t + 900_000, sid: "sid-1", project: { id: PROJECT, title: "Lab" },
       account: { account_id: ACCOUNT, name: "Student" }, host: w.host, path: "hw/lab1.ipynb" } };
   };
   w.fetch = async (url, init) => {
     w.log.push(`fetch ${new URL(url).pathname}`);
     w.requests.push({ url, init, body: JSON.parse(init.body) });
-    const a = answer(new URL(url).pathname);
+    const a = answer(new URL(url).pathname, init.headers?.authorization);
     if (a === "offline") throw new TypeError("network");
     if (a === "hang") return new Promise(() => {});
     if (a?.stallBody) return { ok: true, status: 200, json: () => new Promise(() => {}) };
@@ -289,6 +293,17 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   await p;
   ok(reconnects.length === 1 && !session.lapsed && (await files.read("a")).token === `tok-${w.tokenN}`, "reauth: resolves, reconnected, calls work with the new token");
   ok(!JSON.stringify([...w.storage.values()]).includes(ex.body.verifier), "the verifier is never stored");
+  // (after the re-auth, renews carry the re-auth's token, never the one from before it (#6210): a call's renew, then the
+  //  timer's)
+  const reauthTok = `tok-${w.tokenN}`;
+  w.wire.read = [{ err: { code: "TOKEN_EXPIRED" } }];
+  const rr = await files.read("a").catch((x) => x);
+  const rb = w.requests.at(-1);
+  ok(rb.url.endsWith("/renew") && rb.init.headers.authorization === `Bearer ${reauthTok}` && rr.token === `tok-${w.tokenN}` && !session.lapsed, "after a re-auth: a call's renew sends the re-auth's token as the bearer", rb.init.headers);
+  const nr = w.requests.length;
+  await w.advance(900_000 - RENEW_LEAD_MS);
+  const tb = w.requests[nr];
+  ok(w.requests.length === nr + 1 && tb.url.endsWith("/renew") && tb.init.headers.authorization === `Bearer tok-${w.tokenN - 1}` && !session.lapsed, "…and the timer's next renew, the token that renew gave", tb?.init.headers);
   // (the next re-auth uses a fresh verifier)
   w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
   await w.advance(900_000);
