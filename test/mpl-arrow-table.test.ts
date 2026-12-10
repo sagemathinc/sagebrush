@@ -117,6 +117,24 @@ a = ax.arrow(0, 0, 1, 0); a.set_edgecolor(None); print(a.get_edgecolor())
     "(0.0, 0.0, 0.0, 1.0)", ""].join("\n"));
 });
 
+test("arrows: a refused set_data leaves the arrow as it was (#4518)", () => {
+  const out = py(pre + `
+fig, ax = plt.subplots()
+for kw in (dict(x=20, dx=np.float32(2)), dict(y=5, dy=np.array([1.])), dict(x=3, width=np.float32(.1)),
+           dict(dx=4, head_width=np.array([.1, .2])), dict(dy=6, head_length=np.complex128(1)), dict(x=np.float32(1))):
+    a = ax.arrow(0, 0, 1, 0); v0 = a.get_xy().tolist()
+    print(tr(lambda: a.set_data(**kw)), a.get_xy().tolist() == v0, end=" ")  # (refusal)
+    a.set_data(y=2); print(tuple(round(float(v), 5) for v in a.get_xy()[0]))
+`);
+  assert.equal(out, [
+    "NotImplementedError: FancyArrow of float32 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float64 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float32 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float64 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of complex128 values is not in Sagebrush yet True (1.0045, 2.0)",
+    "NotImplementedError: FancyArrow of float32 values is not in Sagebrush yet True (1.0045, 2.0)", ""].join("\n"));
+});
+
 test("table pixels: partial edges unfilled, under plotted data, negative widths drawn", () => {
   {
     const out = py(pre + `
