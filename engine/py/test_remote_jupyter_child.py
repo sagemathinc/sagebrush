@@ -483,6 +483,40 @@ def test_exited_kernel_is_not_reaped_before_close():
         c.close()
 
 
+def check_close_reaps_after_the_group_sigkill():
+    """#3944: close() reaps the kernel only after the group's SIGKILL; when that SIGKILL is sent, the kernel's pid (the
+    group's id) is still unreaped, so the id can't be another process's group yet.  In-process, os.killpg wrapped,
+    with a stand-in kernel (a `sleep` in a group of its own: no Jupyter needed, run even when skipped): one that
+    SIGTERM ends (reaped too early by a wait before the SIGKILL) and one that ignores it."""
+    if not hasattr(os, "waitid"):
+        return
+    from sagebrush.remote import jupyter_child
+    for argv in (["sleep", "600"], ["sh", "-c", "trap '' TERM; exec sleep 600"]):
+        k = jupyter_child.JupyterKernel.__new__(jupyter_child.JupyterKernel)
+        k.proc = subprocess.Popen(argv, start_new_session=True)
+        k.pgid = pid = k.proc.pid
+        k.kc = k.log = k.dir = None
+        time.sleep(0.2)  # (sh's trap set before the SIGTERM)
+        seen, real = [], os.killpg
+
+        def killpg(pgid, sig):
+            if pgid == pid:
+                try:
+                    os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)  # (exited or not, still a child)
+                    unreaped = k.proc.returncode is None
+                except ChildProcessError:  # (reaped already)
+                    unreaped = False
+                seen.append((sig, unreaped))
+            return real(pgid, sig)
+        os.killpg = killpg
+        try:
+            k.close()
+        finally:
+            os.killpg = real
+        assert seen == [(signal.SIGTERM, True), (signal.SIGKILL, True)], (argv, seen)
+        assert proc_state(pid) is None and k.proc is None, "reaped by close(), after the SIGKILL"
+
+
 def test_a_kernel_killed_by_a_signal_is_said_so():
     """A kernel a signal killed is reported as -N (as Popen says), not as exit(N) (Codex #2 on 2d3b644c)."""
     c = Child()
@@ -686,6 +720,8 @@ def check_take_jupyter():
 if __name__ == "__main__":
     check_take_jupyter()
     print("ok take_jupyter")
+    check_close_reaps_after_the_group_sigkill()
+    print("ok close_reaps_after_the_group_sigkill")
     why = available()
     if why is not None:
         print("skipped: this Python can't start a python3 Jupyter kernel (%s)" % why)
