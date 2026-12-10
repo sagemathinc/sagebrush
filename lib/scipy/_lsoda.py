@@ -57,16 +57,18 @@ def _getrf(a, n, offset=0):
                 jp = i
         piv[j] = jp
         if a[offset + jp + j*n] != 0.0:
+            # A subnormal pivot (|pivot| < DBL_MIN) neither scales column j nor
+            # swaps rows j and jp in columns 0..j; only the columns right of j
+            # are interchanged. This is the pinned OpenBLAS dgetrf's packed
+            # result by black-box experiment (Haswell and SkylakeX), and
+            # dgetrs uses it as stored (frozen implementation requirement 2;
+            # issue #5015).
+            scale = abs(a[offset + jp + j*n]) >= _SAFE_MIN
             if jp != j:
-                for k in range(n):
+                for k in range(0 if scale else j + 1, n):
                     a[offset + j + k*n], a[offset + jp + k*n] = a[offset + jp + k*n], a[offset + j + k*n]
-            pivot = a[offset + j + j*n]
-            # A subnormal pivot (|pivot| < DBL_MIN) leaves the column below it
-            # unscaled, as the pinned OpenBLAS dgetrf does by black-box
-            # experiment (Haswell and SkylakeX): its reciprocal would overflow
-            # (frozen implementation requirement 2; issue #5015).
-            if abs(pivot) >= _SAFE_MIN:
-                r = 1.0 / pivot
+            if scale:
+                r = 1.0 / a[offset + j + j*n]
                 for i in range(j + 1, n):
                     a[offset + i + j*n] = a[offset + i + j*n] * r
         elif info == 0:
