@@ -138,13 +138,17 @@ class finalize:
                     try:
                         f()
                     except Exception:
-                        # Sagebrush: sys.excepthook when there is one, else its default's report
-                        hook = getattr(_sys, "excepthook", None)
-                        if hook is not None:
-                            hook(*_sys.exc_info())
-                        else:
-                            import traceback
-                            traceback.print_exc()
+                        # Sagebrush: sys.excepthook when there is one, else its default's report; a report that
+                        # fails itself (stderr gone) never stops the finalizers still to run, as CPython's
+                        try:
+                            hook = getattr(_sys, "excepthook", None)
+                            if hook is not None:
+                                hook(*_sys.exc_info())
+                            else:
+                                import traceback
+                                traceback.print_exc()
+                        except Exception:
+                            pass
                     assert f not in cls._registry
         finally:
             # prevent any more finalizers from executing during shutdown
