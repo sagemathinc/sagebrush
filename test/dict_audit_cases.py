@@ -132,3 +132,79 @@ def size_change(f):
 
 print("size change", size_change(lambda d: d), size_change(lambda d: d.items()), size_change(lambda d: d.values()),
       size_change(lambda d: reversed(d)))
+
+
+# An instance dict changed while it is iterated: a deleted attribute is passed over, an added one follows, a value
+# stored over one is the one seen (as CPython's here); in every case no name twice, none deleted, at most a
+# RuntimeError.
+class O:
+    pass
+
+
+def attr_run(view, mut):
+    o = O()
+    o.a, o.b, o.c = 1, 2, 3
+    out, err = [], None
+    try:
+        for n, x in enumerate(view(o.__dict__)):
+            out.append(x)
+            if n == 0:
+                mut(o)
+    except RuntimeError:
+        err = "RuntimeError"
+    return o, out, err
+
+
+def del_b_add_d(o):
+    del o.b
+    o.d = 4
+
+
+def del_c_add_d(o):
+    del o.c
+    o.d = 4
+
+
+def set_b(o):
+    o.b = 20
+
+
+def del_a_add_d(o):
+    del o.a
+    o.d = 4
+
+
+def del_b_readd(o):
+    del o.b
+    o.b = 5
+
+
+views = [("items", lambda d: d.items()), ("values", lambda d: d.values()), ("keys", lambda d: d)]
+for vname, view in views:
+    for mname, mut in [("del b add d", del_b_add_d), ("del c add d", del_c_add_d), ("set b", set_b)]:
+        print("attr iter", vname, mname, attr_run(view, mut)[1])
+for vname, view in views:
+    for mname, mut in [("del a add d", del_a_add_d), ("del b re-add b", del_b_readd)]:
+        o, out, err = attr_run(view, mut)
+        names = [x[0] if isinstance(x, tuple) else x for x in out] if vname != "values" else None
+        ok = (names is None or (len(names) == len(set(names)) and all(n in vars(o) or n == "a" for n in names))) and None not in out
+        print("attr iter properties", vname, mname, ok, err in (None, "RuntimeError"))
+
+
+# An iterator over an instance's __dict__ goes on in that dict after the instance gets another one (adopted, or
+# copied from a dict subclass), whatever the instance's attributes become.
+class DSub(dict):
+    pass
+
+
+for label, new in (("plain", lambda: {"p": 3}), ("subclass", lambda: DSub(p=3))):
+    for start in (0, 1):
+        o = O()
+        o.a, o.b = 1, 2
+        it = iter(o.__dict__.items())
+        got = [next(it) for _ in range(start)]
+        o.__dict__ = new()
+        o.a = 9
+        o.z = 7
+        del o.p
+        print("replaced dict iter", label, start, got + list(it), sorted(vars(o).items()))

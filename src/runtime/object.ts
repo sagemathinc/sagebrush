@@ -1890,9 +1890,6 @@ export class AttrMap {
   // (what it held when the instance got another dict: its iterators go on in that, as CPython's on the old dict)
   frozen: Map<string, any> | null = null;
   constructor(public o: any) {}
-  at(k: string): any {
-    return this.frozen !== null ? this.frozen.get(k) : this.o[k];
-  }
   private names(): string[] {
     return attrNames(this.o);
   }
@@ -1919,22 +1916,35 @@ export class AttrMap {
   get size(): number {
     return this.names().length;
   }
-  keys(): IterableIterator<string> {
-    return this.names()[Symbol.iterator]();
+  // (the names taken when the iteration begins; each reached is passed over if it is gone by then, its value
+  // read then; names added since follow, once, in their order: so an iteration ends, never yields a name twice
+  // and never a deleted one, as CPython's over its table; a dict replaced since goes on in what it held)
+  private *walk(names: string[]): Generator<string> {
+    const seen = new Set(names);
+    for (const k of names) if (this.frozen !== null ? this.frozen.has(k) : this.has(k)) yield k;
+    if (this.frozen !== null) return;
+    for (const k of this.names()) if (!seen.has(k)) yield k;
   }
-  // (each value read as the iteration reaches it, as CPython's dict iterators read the table: a value stored
-  // after the iterator began is the one seen)
-  // (the names taken now, each value read as the iteration reaches it)
+  // (the names taken at the call, not at the first next(): a generator's body starts lazily)
+  private started(): Generator<string> {
+    return this.walk(this.names());
+  }
+  at(k: string): any {
+    return this.frozen !== null ? this.frozen.get(k) : this.o[k];
+  }
+  keys(): IterableIterator<string> {
+    return this.started();
+  }
   values(): IterableIterator<any> {
-    const names = this.names();
+    const g = this.started();
     return (function* (m: AttrMap) {
-      for (const k of names) yield m.at(k);
+      for (const k of g) yield m.at(k);
     })(this);
   }
   entries(): IterableIterator<[string, any]> {
-    const names = this.names();
+    const g = this.started();
     return (function* (m: AttrMap) {
-      for (const k of names) yield [k, m.at(k)] as [string, any];
+      for (const k of g) yield [k, m.at(k)] as [string, any];
     })(this);
   }
   [Symbol.iterator](): IterableIterator<[string, any]> {
