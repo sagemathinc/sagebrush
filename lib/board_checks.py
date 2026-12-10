@@ -204,9 +204,13 @@ def parse_list(s):
         t = t[1:-1].strip()
     if not t:
         return []
-    if any(c in t for c in "[]{}()"):
-        # (brackets of any kind left inside, "((1,2),3)" too, are a list inside a list, B1320)
-        raise ValueError("parse_list: a list inside a list is not read")
+    # (brackets left inside, or a comma inside parentheses, "((1,2),3)", are a list inside a list; parentheses
+    # within one item, "red (dark)", are text, B1320)
+    depth = 0
+    for c in t:
+        depth += (c == "(") - (c == ")")
+        if c in "[]{}" or (c == "," and depth > 0):
+            raise ValueError("parse_list: a list inside a list is not read")
     out = []
     for item in t.split(","):
         item = item.strip()
@@ -266,10 +270,6 @@ class _Parser:
         self.toks = []
         # (a numeric minus sign reads as "-", as parse_number reads it, B1320)
         s = s.replace("\u2212", "-")
-        # (2e3x: 2000x or 2*e3x? refused rather than read either way; a name holding such letters and digits,
-        # a1e1a, is a name, B1320)
-        if re.search(r"(?<![A-Za-z_0-9.])(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+[A-Za-z_.]", s):
-            raise ValueError("parse_expression: a number in scientific notation followed by a name: write 2e3*x or 2*e3x")
         pos = 0
         # (a number as parse_number reads it, scientific too: 1e-3 is 1/1000,
         # never 1*e - 3; "2e" alone, or 2e followed by a name, is 2*e)
@@ -282,6 +282,10 @@ class _Parser:
                 c = s[pos:].lstrip()[:1]
                 raise ValueError("parse_expression: unexpected %r at %d" % (c, len(s) - len(s[pos:].lstrip())))
             num, name, op = m.groups()
+            # (2e3x: 2000x or 2*e3x? refused rather than read either way, decided at the number token itself:
+            # a.2e3x too; a name holding such letters and digits, a1e1a, is a name token, B1320)
+            if num and not re.search(r"[eE]", num) and re.match(r"[eE][+-]?\d+[A-Za-z_.]", s[m.end():m.end() + 64]):
+                raise ValueError("parse_expression: a number in scientific notation followed by a name: write 2e3*x or 2*e3x")
             self.toks.append(("num", num) if num else ("name", name) if name else ("op", "^" if op == "**" else op))
             pos = m.end()
         self.k = 0
@@ -488,17 +492,21 @@ def close(answer, expected, rel=None, abs=None):
     # (exact constants, I or 1 + I: their difference's real and imaginary parts as exact rationals, B1320)
     try:
         import sage_all
-        g = _exact_gauss(sage_all.SR(answer) - sage_all.SR(expected), None, sage_all.QQ)
+        g = _exact_gauss(_sr_exact(answer, sage_all) - _sr_exact(expected, sage_all), None, sage_all.QQ)
     except Exception:
         g = None
     if g is not None:
         d2 = Fraction(int(g[0].numerator()), int(g[0].denominator())) ** 2 + Fraction(int(g[1].numerator()), int(g[1].denominator())) ** 2
-        qe = None
-        try:
-            ge = _exact_gauss(sage_all.SR(expected), None, sage_all.QQ)
-            e2 = Fraction(int(ge[0].numerator()), int(ge[0].denominator())) ** 2 + Fraction(int(ge[1].numerator()), int(ge[1].denominator())) ** 2 if ge else None
-        except Exception:
-            e2 = None
+        # (within abs= is right whatever |e| is; with no rel=, |e| never enters, B1320)
+        if d2 <= qb * qb:
+            return _right()
+        e2 = Fraction(0) if qr == 0 else None
+        if e2 is None:
+            try:
+                ge = _exact_gauss(_sr_exact(expected, sage_all), None, sage_all.QQ)
+                e2 = Fraction(int(ge[0].numerator()), int(ge[0].denominator())) ** 2 + Fraction(int(ge[1].numerator()), int(ge[1].denominator())) ** 2 if ge else None
+            except Exception:
+                e2 = None
         if e2 is not None:
             if d2 <= max(qr * qr * e2, qb * qb):
                 return _right()
@@ -930,19 +938,22 @@ def symbolic_equal(answer, expected):
         pass
     # (a difference that simplifies to 0 is proved equal: simplify_full (which reads the assumptions in force,
     # sqrt(x^2) with x > 0), and the trigonometric expansions (sin(2x) = 2 sin(x) cos(x)), B1320)
+    # (only a result of bounded size is tested: sin(1000 x) expands to 500 terms, B1320)
     for how in ("simplify_full", "trig_expand", "simplify_trig"):
         try:
-            if getattr(d, how)().is_zero():
+            r = getattr(d, how)()
+            if _size_at_most(r, _SIMPLIFIED_SIZE) and r.is_zero():
                 return _right()
         except Exception:
             pass
+    vs = _sorted(set(a.variables()) | set(e.variables()), )
     try:
         assumed = bool(sage_all.assumptions())
     except Exception:
         assumed = False
-    if assumed:
+    # (with no variables, the exact values below need no point, so assumptions can't be broken, B1320)
+    if assumed and vs:
         return Verdict(None, "the check could not decide whether these are equal (with assumptions in force)")
-    vs = _sorted(set(a.variables()) | set(e.variables()), )
     QQ = sage_all.QQ
     for k in range(len(_POINTS)):
         at = {v: QQ(_POINTS[(k + j) % len(_POINTS)][0]) / QQ(_POINTS[(k + j) % len(_POINTS)][1]) for j, v in enumerate(vs)}
@@ -988,6 +999,32 @@ def _sym(v, S, what):
         return S.SR(v)
     except Exception as err:
         raise TypeError("%s: %s is not an expression (%s)" % (what, type(v).__name__, err))
+
+
+_SIMPLIFIED_SIZE = 200
+
+
+def _size_at_most(expr, n):
+    """True when expr has at most n nodes (counted without walking further)."""
+    todo, seen = [expr], 0
+    while todo:
+        seen += 1
+        if seen > n:
+            return False
+        try:
+            todo.extend(todo.pop().operands())
+        except Exception:
+            pass
+    return True
+
+
+def _sr_exact(v, S):
+    """v in SR, a Python or Sage complex with exact parts as the rationals they are (1.0 + 2.0j is 1 + 2*I)."""
+    q = _exact_complex(v)
+    if q is None:
+        return S.SR(v)
+    QQ = S.QQ
+    return S.SR(QQ(q[0].numerator) / QQ(q[0].denominator)) + S.SR(QQ(q[1].numerator) / QQ(q[1].denominator)) * S.I
 
 
 def _exact_gauss(expr, at, QQ):

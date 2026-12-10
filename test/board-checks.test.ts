@@ -95,7 +95,7 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     // value is 3.45e-16 from pi; Sage gives 3.445092848397666e-16)
     "False 'off by about $3.45 \\\\times 10^{-16}$, more than the tolerance'",
     "False 'off by about $1 \\\\times 10^{400}$, more than the tolerance'",
-    "False 'off by about $1 \\\\times 10^{-20}$, more than the tolerance'",
+    "False 'off by $1 \\\\times 10^{-20}$, more than the tolerance'",
     "False 'off by $7.88 \\\\times 10^{-31}$ (relative $7.88 \\\\times 10^{-31}$), more than the tolerance'",
     "False 'off by $2.82 \\\\times 10^{308}$ (relative $2$), more than the tolerance'",
     "1/1000 2000 1200 2*e 1200",
@@ -133,6 +133,14 @@ test("board check helpers: verdicts, reasons, bounds and refusals", () => {
     "True True",
     "ValueError: parse_list: a list inside a list is not read",
     "TypeError: close: the answer: list is not a number",
+    // (B1320, the second part, round 2)
+    "False 'they differ at $p2w = 1/2$'",
+    "ValueError: parse_expression: a number in scientific notation followed by a name: write 2e3*x or 2*e3x",
+    "True True",
+    "ValueError: parse_list: a list inside a list is not read",
+    "True True",
+    "True True",
+    "False 'they are different numbers'",
   ]);
 });
 
