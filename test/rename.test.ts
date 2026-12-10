@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { renameInCell, renameRedefinitions, takeInitLines, forwardRefers } from "../src/rename";
+import { renameInCell, renameRedefinitions, takeInitLines, forwardRefers, restoreDefNames } from "../src/rename";
+import { parse } from "../pyparse/src/index";
 import { analyzeCell } from "../src/dataflow";
 import { spawnSync } from "node:child_process";
 
@@ -47,6 +48,32 @@ test("Sage cells: names read in f-string fields are renamed as in Python (#5499)
     assert.equal(renameInCell(code, "x", "x2", { mode: "sage" }), want, code);
     assert.equal(renameInCell(code, "x", "x2", { mode: "python" }), want, code);
   }
+});
+
+test("#5499 review: Sage ranges, lines inside a triple-quoted string, escapes in a spec, many fields, `{x=}` labels", () => {
+  const P = "\u02b9";
+  const sage = (codes: string[], name: string) => {
+    const cells = codes.map((code, i) => { const a = analyzeCell(code, "c", { mode: "sage" }); return { id: `c${i}`, code, defines: a.defs.has(name), reads: a.refs.has(name) }; });
+    const r = renameRedefinitions(cells, name, new Set([name]), "sage", P);
+    return r && r.get("c2");
+  };
+  // 1: a range's end, `[1..r]` (preparsed to ellipsis_range(1,Ellipsis,r)), with or without an f-string, and in a field
+  assert.equal(sage(["r=1", "r=2", 'print([1..r], f"{r}")'], "r"), `print([1..r${P}2], f"{r${P}2}")`);
+  assert.equal(sage(["r=1", "r=2", 'print(f"{[1..r]}")'], "r"), `print(f"{[1..r${P}2]}")`);
+  assert.equal(sage(["j=1", "j=2", "print([1..j])"], "j"), `print([1..j${P}2])`);
+  // 3: a line starting inside a triple-quoted string; and a `#` in one, which is text
+  assert.equal(sage(["g=1", "g=2", 'print("""a\nb""", f"{g}")'], "g"), `print("""a\nb""", f"{g${P}2}")`);
+  assert.equal(sage(["m=1", "m=2", 'print(f"""first\n# total: {m}\n""")'], "m"), `print(f"""first\n# total: {m${P}2}\n""")`);
+  // 4: an escaped quote in a format spec is text, not the string's end
+  assert.equal(sage(["u=1", "u=2", `print(f"{'a':\\">4} # {u}")`], "u"), `print(f"{'a':\\">4} # {u${P}2}")`);
+  // 5: 4,000 fields on a line, in linear time
+  const t0 = Date.now();
+  assert.equal(sage(["x=1", "x=2", `print(f"${"{x}".repeat(4000)}")`], "x"), `print(f"${`{x${P}2}`.repeat(4000)}")`);
+  assert.ok(Date.now() - t0 < 5000, `${Date.now() - t0} ms`);
+  // 2: a `{x=}` label joined to the text before it shows the name as written
+  const tree = parse(`print(f"value{v${P}2=}", f"{v${P}2=}", f"a{v${P}2 = !r:>3}", f"{v${P}23=}")`, "exec");
+  restoreDefNames(tree, { [`v${P}2`]: "v", [`v${P}23`]: "v" });
+  assert.deepEqual(tree.body[0].value.args.map((a: any) => a.values[0].value), ["valuev=", "v=", "av = ", "v="]);
 });
 
 test("a notebook in Jupyter's order: each later definition gets a new name", () => {

@@ -1401,6 +1401,8 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
       if (!byLine.has(st.end_lineno)) byLine.set(st.end_lineno, []);
     }
   }
+  // (Sage: the spans in the cell as written and as preparsed, each line's)
+  const origSpans = opts.mode === "sage" ? wordSpans(source, name) : null, anaSpans = opts.mode === "sage" ? wordSpans(aLines.join("\n"), name) : null;
   for (const [ln, os] of byLine) {
     const text = lines[ln - 1];
     if (text === undefined) return null;
@@ -1408,20 +1410,26 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
     const reps: [number, number, string][] = [];
     if (opts.mode === "sage") {
       if (aLines.length !== lines.length) return null;
-      const orig = wordSpans(text, name), ana = wordSpans(aLines[ln - 1], name);
+      const orig = origSpans![ln - 1], ana = anaSpans![ln - 1];
       const targets = new Set(os.map((o) => target.get(o)));
       if (orig.length !== ana.length) {
         // the preparser added occurrences (`K.<a> = ...` is `K = ...; (a,) =
         // K._first_ngens(1)`): if they all get the same name, every one on
-        // the line as written does (there are no others to keep)
-        if (targets.size !== 1 || os.some((o) => o.alias) || ana.length !== os.length) return null;
+        // the line as written does (there are no others to keep); only on such
+        // a line: elsewhere the scan missed one, and renaming the others would
+        // leave it reading the old value (`[1..r]`, #5499 review)
+        if (targets.size !== 1 || os.some((o) => o.alias) || ana.length !== os.length || !/\.\s*</.test(text)) return null;
         reps.push(...orig.map(([a, b]) => [a, b, [...targets][0]!] as [number, number, string]));
         os.length = 0;
       } else {
-        const aText = aLines[ln - 1];
+        // (each span's byte column, in one pass: not a slice from the line's start per occurrence, quadratic on a
+        // line of many, #5499 review)
+        const aText = aLines[ln - 1], at = new Map<number, number>();
+        let col = 0, from = 0;
+        ana.forEach(([s], i) => { col += bytesLen(aText.slice(from, s)); from = s; at.set(col, i); });
         spans = os.map((o) => {
-          const i = ana.findIndex(([s]) => bytesLen(aText.slice(0, s)) === o.col);
-          return i < 0 ? null : orig[i];
+          const i = at.get(o.col);
+          return i === undefined ? null : orig[i];
         }).filter((x): x is [number, number] => x !== null);
         if (spans.length !== os.length) return null;
       }
@@ -1467,27 +1475,40 @@ export function renameInCell(source: string, name: string, to: string, opts: { m
   return result;
 }
 
-// The spans of `name` as a whole word in a line, outside strings and comments
-// and not as an attribute (`.name`); in an f-string's (or t-string's)
-// replacement fields too, which are code (`f"{x!r:>{w}}"`, `{{` and `}}`
-// being text, and PEP 701's nested quotes, `f"{d["k"]}"`), #5499.
-function wordSpans(line: string, name: string): [number, number][] {
-  const out: [number, number][] = [];
-  scanCode(line, 0, name, out, false);
+// The spans of `name` as a whole word in each line of a cell (by line, from
+// the line's start), outside strings and comments and not as an attribute
+// (`.name`; but `[1..name]`, Sage's range, reads it); in an f-string's (or
+// t-string's) replacement fields too, which are code (`f"{x!r:>{w}}"`, `{{`
+// and `}}` being text, and PEP 701's nested quotes, `f"{d["k"]}"`), #5499.
+// (The whole cell at once: a line may start inside a triple-quoted string.)
+function wordSpans(text: string, name: string): [number, number][][] {
+  const found: [number, number][] = [];
+  scanCode(text, 0, name, found, false);
+  const out: [number, number][][] = [[]];
+  let start = 0, k = 0;
+  for (let j = 0; j <= text.length; j++) {
+    for (; k < found.length && found[k][0] < j; k++) out[out.length - 1].push([found[k][0] - start, found[k][1] - start]);
+    if (text[j] === "\n") { out.push([]); start = j + 1; }
+  }
   return out;
 }
 
-// (names of any script)
-const WORD = /[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*/uy, NUMBER = /\d[\w.]*/y;
+// (names of any script; a number's digits and letters, `0x1f`, `1e5`, `2j`,
+// are not names, and its `.` is not one before another: `1..n`)
+const WORD = /[\p{L}_][\p{L}\p{N}\p{Mn}\p{Mc}_]*/uy, NUMBER = /\d(?:\w|\.(?!\.))*/y, KWARG = /[ \t]*=(?!=)/y;
 
-// wordSpans' scan of code from `i`: to the line's end, or (`field`) to the end
-// of an f-string field's expression (a `}`, `:` or `!` outside brackets),
-// returning where it stopped.
+// wordSpans' scan of code from `i`: to the text's end, or (`field`) to the
+// end of an f-string field's expression (a `}`, `:` or `!` outside
+// brackets), returning where it stopped.
 function scanCode(line: string, i: number, name: string, out: [number, number][], field: boolean): number {
   let depth = 0;
   while (i < line.length) {
     const c = line[i];
-    if (c === "#") return line.length;
+    if (c === "#") {
+      i = line.indexOf("\n", i);
+      if (i < 0) return line.length;
+      continue;
+    }
     if (c === "'" || c === '"') {
       i = scanString(line, i, "", name, out);
       continue;
@@ -1501,12 +1522,12 @@ function scanCode(line: string, i: number, name: string, out: [number, number][]
         i = scanString(line, end, w[0], name, out);
         continue;
       }
-      // (not a keyword argument: f(name=...))
-      if (w[0] === name && line[i - 1] !== "." && !(/[(,]\s*$/.test(line.slice(0, i)) && /^\s*=(?!=)/.test(line.slice(end)))) out.push([i, end]);
+      KWARG.lastIndex = end;
+      // (not an attribute, nor a keyword argument: f(name=...))
+      if (w[0] === name && (line[i - 1] !== "." || line[i - 2] === ".") && !(KWARG.test(line) && /[(,]/.test(line[before(line, i)]))) out.push([i, end]);
       i = end;
       continue;
     }
-    // (a number: its digits and letters, `0x1f`, `1e5`, `2j`, are not names)
     NUMBER.lastIndex = i;
     if (NUMBER.test(line)) {
       i = NUMBER.lastIndex;
@@ -1522,35 +1543,51 @@ function scanCode(line: string, i: number, name: string, out: [number, number][]
   return i;
 }
 
+// The index of the last character before `i` that is not a space or a tab (-1 if none).
+function before(line: string, i: number): number {
+  while (--i >= 0 && (line[i] === " " || line[i] === "\t"));
+  return i;
+}
+
+// A backslash's escape at `i` in an f-string's text (or a format spec):
+// the index after it.  (`\{` is a backslash and a field; `\N{...}` one
+// character; `\` and a newline go on to the next line.)
+function escapeEnd(line: string, i: number, raw: boolean, fields: boolean): number {
+  if (fields && line[i + 1] === "{") return i + 1;
+  if (fields && !raw && line.startsWith("N{", i + 1)) {
+    const e = line.slice(i, i + 200).search(/[}\n]/);
+    return e < 0 || line[i + e] === "\n" ? i + 2 : i + e + 1;
+  }
+  return i + 2;
+}
+
 // wordSpans' scan of a string literal whose quote is at `i` (after its
-// prefix): returns the index after it (or the line's end); an f-string's (or
-// t-string's) fields are scanned as code.
+// prefix): returns the index after it (or where the line ends a one-quote
+// string unclosed); an f-string's (or t-string's) fields are scanned as code.
 function scanString(line: string, i: number, prefix: string, name: string, out: [number, number][]): number {
   const q = line.startsWith(line[i].repeat(3), i) ? line[i].repeat(3) : line[i];
   const raw = /[rR]/.test(prefix), fields = /[fFtT]/.test(prefix);
   i += q.length;
-  while (i < line.length && !line.startsWith(q, i)) {
+  while (i < line.length && !line.startsWith(q, i) && !(q.length === 1 && line[i] === "\n")) {
     const c = line[i];
-    if (c === "\\") {
-      // (`\{` in an f-string is a backslash and a field; `\N{...}` one character)
-      if (fields && line[i + 1] === "{") i++;
-      else if (fields && !raw && line.startsWith("N{", i + 1)) i = line.indexOf("}", i) < 0 ? line.length : line.indexOf("}", i) + 1;
-      else i += 2;
-    } else if (fields && (c === "{" || c === "}")) i += line[i + 1] === c ? 2 : c === "{" ? scanField(line, i + 1, q, name, out) - i : 1;
+    if (c === "\\") i = escapeEnd(line, i, raw, fields);
+    else if (fields && (c === "{" || c === "}")) i += line[i + 1] === c ? 2 : c === "{" ? scanField(line, i + 1, q, raw, name, out) - i : 1;
     else i++;
   }
-  return Math.min(i + q.length, line.length);
+  return line.startsWith(q, i) ? i + q.length : Math.min(i, line.length);
 }
 
 // An f-string field from after its `{`: its expression, a `!r` conversion and a
-// format spec, whose own fields (`{x:>{w}}`) are code; returns the index after
-// its `}` (or where the string's quote or the line ends it).
-function scanField(line: string, i: number, q: string, name: string, out: [number, number][]): number {
+// format spec, whose own fields (`{x:>{w}}`) are code and whose escapes
+// (`\"`) are text; returns the index after its `}` (or where the string's
+// quote, or for a one-quote string the line, ends it).
+function scanField(line: string, i: number, q: string, raw: boolean, name: string, out: [number, number][]): number {
   i = scanCode(line, i, name, out, true);
   if (line[i] === "!") i += 2;
   if (line[i] === ":") {
     i++;
-    while (i < line.length && line[i] !== "}" && !line.startsWith(q, i)) i = line[i] === "{" ? scanField(line, i + 1, q, name, out) : i + 1;
+    while (i < line.length && line[i] !== "}" && !line.startsWith(q, i) && !(q.length === 1 && line[i] === "\n"))
+      i = line[i] === "{" ? scanField(line, i + 1, q, raw, name, out) : line[i] === "\\" ? escapeEnd(line, i, raw, true) : i + 1;
   }
   return line[i] === "}" ? i + 1 : i;
 }
@@ -2013,11 +2050,14 @@ export function restoreDefNames(tree: any, scoped: Record<string, string>): void
   if (!keys.length) return;
   const re = new RegExp(`(?<![\\p{L}\\p{N}_\u02b9])(${keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}\\p{Mn}\\p{Mc}_\u02b9])`, "gu");
   const written = (t: string) => t.replace(re, (k) => scoped[k]);
+  // (an f-string's text joins a `{x=}` label to the text before it, `f"value{xʹ2=}"` being "valuexʹ2=": there an
+  // internal name is one wherever it starts, since no text spells one (renameUnsafe), #5499 review)
+  const label = new RegExp(re.source.replace(/^\(\?<!\[[^\]]*\]\)/, ""), "gu");
   // (source text Python keeps: f"{x=}"'s label, a t-string's expression)
   const texts = (n: any): void => {
     if (!n || typeof n !== "object") return;
     if (Array.isArray(n)) return n.forEach(texts);
-    if ((n._type === "JoinedStr" || n._type === "TemplateStr") && Array.isArray(n.values)) for (const v of n.values) if (v?._type === "Constant" && typeof v.value === "string") v.value = written(v.value);
+    if ((n._type === "JoinedStr" || n._type === "TemplateStr") && Array.isArray(n.values)) for (const v of n.values) if (v?._type === "Constant" && typeof v.value === "string") v.value = v.value.replace(label, (k: string) => scoped[k]);
     if (n._type === "Interpolation" && typeof n.str === "string") n.str = written(n.str);
     for (const k of Object.keys(n)) if (k !== "_type") texts(n[k]);
   };

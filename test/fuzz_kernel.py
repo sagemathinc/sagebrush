@@ -63,6 +63,9 @@ def restore(tree, scoped):
     import re
     pat = re.compile("(?<![\\w\u02b9])(" + "|".join(re.escape(k) for k in scoped) + ")(?![\\w\u02b9])")
 
+    # (in an f-string's text, a `{x=}` label may follow other text: "valuexʹ2=", as restoreDefNames)
+    label = re.compile("(" + "|".join(re.escape(k) for k in scoped) + ")(?![\\w\u02b9])")
+
     def written(t):
         return pat.sub(lambda m: scoped[m.group(1)], t)
 
@@ -70,7 +73,7 @@ def restore(tree, scoped):
         if isinstance(n, ast.JoinedStr) or type(n).__name__ == "TemplateStr":
             for v in n.values:
                 if isinstance(v, ast.Constant) and isinstance(v.value, str):
-                    v.value = written(v.value)
+                    v.value = label.sub(lambda m: scoped[m.group(1)], v.value)
         if type(n).__name__ == "Interpolation" and isinstance(getattr(n, "str", None), str):
             n.str = written(n.str)
 
