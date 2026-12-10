@@ -243,10 +243,18 @@ n += 3;
     // (a test file in the command itself, before --files: refused, nothing run)
     // (anything positional in the command, before --files: a test file, any other file, a directory, a glob: refused,
     // nothing run; an option whose value names a test file is an option, and runs)
-    for (const extra of ["dist/test/sandbox-env.test.js", "test-extra.js", "dist/test", "dist/test/*.js", "-e"]) {
+    // (a bare -- too: node reads everything after it, the quarantine's skips included, as positional)
+    for (const extra of ["dist/test/sandbox-env.test.js", "test-extra.js", "dist/test", "dist/test/*.js", "-e", "--"]) {
       const strayRun = wrapRun(["--", process.execPath, "--test", extra, "--files", "dist/test/security.test.js"]);
       assert.equal(strayRun.status, 1, extra);
       assert.match(strayRun.stderr, /the command takes options only/, extra);
+      n++;
+    }
+    // (the slot right after the program is checked too)
+    for (const first of ["dist/test", "--"]) {
+      const strayRun = wrapRun(["--", process.execPath, first, "--test", "--files", "dist/test/security.test.js"]);
+      assert.equal(strayRun.status, 1, first);
+      assert.match(strayRun.stderr, /the command takes options only/, first);
       n++;
     }
     assert.equal(wrapRun(["--", process.execPath, "--test-name-pattern=loads fixture.test.js", "--eval=process.exit(0)", "--files", "dist/test/x.test.js"]).status, 0, "an option naming a test file");
@@ -280,13 +288,84 @@ n += 3;
   }
 }
 
+// ---- the workflow guards' parsing: a line's words as the shell splits them; a wrapper line's command is every word
+// between run's -- and --files (a second -- among them included); an unwired node --test, node options before --test
+// included, names its files without a glob
+// (a shell line's words: quotes and backslashes taken off, so a quoted value with a space in it is one word)
+function words(line) {
+  const out = [];
+  let w = null;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (/\s/.test(c)) {
+      if (w !== null) out.push(w);
+      w = null;
+      continue;
+    }
+    w ??= "";
+    if (c === "'") {
+      const j = line.indexOf("'", i + 1);
+      if (j < 0) throw new Error(`an unterminated ' in: ${line}`);
+      w += line.slice(i + 1, j);
+      i = j;
+    } else if (c === '"') {
+      for (i++; i < line.length && line[i] !== '"'; i++) w += line[i] === "\\" && /["\\$`]/.test(line[i + 1] ?? "") ? line[++i] : line[i];
+      if (i >= line.length) throw new Error(`an unterminated " in: ${line}`);
+    } else if (c === "\\") w += line[++i] ?? "";
+    else w += c;
+  }
+  if (w !== null) out.push(w);
+  return out;
+}
+// (a wrapper line's words that aren't the program and its --name or --name=value options; none for a good line)
+function strays(line) {
+  const w = words(line);
+  const run = w.findIndex((a, i) => a === "run" && /(^|\/)quarantine\.mjs$/.test(w[i - 1] ?? ""));
+  const dd = run < 0 ? -1 : w.indexOf("--", run + 1), files = dd < 0 ? -1 : w.indexOf("--files", dd + 1);
+  if (files < 0) return ["(no -- CMD... --files)"];
+  const cmd = w.slice(dd + 1, files);
+  return [...(cmd[0] === "node" ? [] : [cmd[0] ?? "(no program)"]), ...cmd.slice(1).filter((a) => !/^--[a-z][a-z-]*(=.+)?$/.test(a))];
+}
+// (node running its test runner, any node options before --test included)
+const NODE_TEST = /(^|[\s;&|(])node( --\S+)* --test(\s|$)/;
+// (an unwired line's test paths with a glob in them: none for a good line)
+const globs = (line) => (line.match(/\S*(\b(dist\/test|target)\/|\.test\.m?js\b)\S*/g) ?? []).filter((p) => /[*?]/.test(p));
+{
+  const Q = "node scripts/quarantine.mjs run";
+  assert.deepEqual(words(`a  'b c' "d \\"e\\" $f" g\\ h "" i`), ["a", "b c", 'd "e" $f', "g h", "", "i"]);
+  assert.throws(() => words(`a "b`), /unterminated/);
+  for (const [line, want] of [
+    [`${Q} -- node --test --test-timeout=300000 --test-concurrency="$SAGEBRUSH_CPUS" --files "\${files[@]}"`, []],
+    [`SAGEBRUSH_HARDENED=0 ${Q} --shard 1/2 -- node --test --files dist/test/a.test.js`, []],
+    // (a quoted option value with a space: one word, an option, as run itself sees it)
+    [`${Q} -- node --test "--test-name-pattern=a b" --test-skip-pattern='c d' --files x`, []],
+    // (a bare --, and everything after a second --, checked)
+    [`${Q} -- node --test -- --files x`, ["--"]],
+    [`${Q} -- node --test -- dist/test/a.test.js --test-timeout=1 --files x`, ["--", "dist/test/a.test.js"]],
+    // (the slot right after the program)
+    [`${Q} -- node dist/test --test --files x`, ["dist/test"]],
+    [`${Q} -- node --test -e --files x`, ["-e"]],
+    [`${Q} -- bun --test --files x`, ["bun"]],
+    [`${Q} -- node --test x.test.js`, ["(no -- CMD... --files)"]],
+  ]) {
+    assert.deepEqual(strays(line), want, line);
+    n++;
+  }
+  for (const line of ["node --test dist/test/a.test.js", "cd web && node --max-old-space-size=4096 --test dist/test/a.test.js", "(node --test-timeout=1 --test x.test.mjs)"]) assert.match(line, NODE_TEST, line);
+  for (const line of ["node scripts/x.mjs --test", "node --test-reporter=spec x.test.js", "nodes --test x.test.js"]) assert.doesNotMatch(line, NODE_TEST, line);
+  assert.deepEqual(globs("node --test dist/test/*.test.js target/a?.test.js dist/test/b.test.js"), ["dist/test/*.test.js", "target/a?.test.js"]);
+  assert.deepEqual(globs("node --test 'dist/test/x*' && echo $?"), ["'dist/test/x*'"]);
+  assert.deepEqual(globs("node --test dist/test/a.test.js x.test.mjs"), []);
+  n += 9;
+}
+
 // ---- the workflow: every step that runs node --test does so only through the wrapper, on the files it names (so no
 // file is added after the list is read, or run beside it); nextest reads the list on its own line (a failure stops the
 // step: never in an && list or a process substitution); both are off in the long tier
 {
   const ci = JSON.parse(execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.file(process.argv[1]).text())))", join(root, ".github/workflows/ci.yml")], { encoding: "utf8" }));
   const LONG_OFF = "${{ needs.changes.outputs.long == 'true' && 'off' || 'on' }}";
-  const RUNS = /(^|\s)node --test(\s|$)|nextest run/;
+  const RUNS = new RegExp(`${NODE_TEST.source}|nextest run`);
   const steps = Object.entries(ci.jobs).flatMap(([job, j]) => (j.steps ?? []).filter((s) => RUNS.test(s.run ?? "")).map((st) => [job, st]));
   // (the jobs that run them today; a new one is checked the same way)
   for (const job of ["node-tests", "sprig", "checks", "windows-smoke", "engine-wasm", "engine-rust"]) assert.ok(steps.some(([j]) => j === job), job);
@@ -308,12 +387,9 @@ n += 3;
       // (node's own sharding would split the wrapper's runs again: the wrapper shards)
       for (const i of runs) assert.doesNotMatch(lines[i], /--test-shard/, `${job}: the wrapper shards, not node`);
       // (and no test file in the command part, before --files: it would run outside the plan)
-      // (and the command part is the program and its options only: nothing positional before --files, as run itself requires)
-      for (const i of runs) {
-        const cmd = lines[i].split(" --files ")[0].split(" -- ")[1].split(/\s+/);
-        assert.equal(cmd[0], "node", job);
-        for (const a of cmd.slice(1)) assert.match(a, /^--[a-z-]+(=\S+)?$/, `${job}: only options before --files: ${a}`);
-      }
+      // (and the command part is the program and its options only: nothing positional before --files, a bare -- included,
+      // as run itself requires; every word up to --files, split as the shell splits it)
+      for (const i of runs) assert.deepEqual(strays(lines[i]), [], `${job}: only options before --files: ${lines[i]}`);
     }
     n += 3;
   }
@@ -329,7 +405,8 @@ n += 3;
   const seen = new Set();
   for (const place of places) {
     readFileSync(join(root, place), "utf8").split("\n").forEach((line, i) => {
-      if (!/(^|[\s;&|(])node --test(\s|$)/.test(line) || line.includes("quarantine.mjs run") || /^\s*#/.test(line)) return;
+      if (!NODE_TEST.test(line) || line.includes("quarantine.mjs run") || /^\s*#/.test(line)) return;
+      assert.deepEqual(globs(line), [], `${place}:${i + 1}: node --test with a glob, not an explicit test file: ${line.trim()}`);
       const files = line.match(/\b(dist\/test|target)\/[A-Za-z0-9._-]+\.test\.js\b/g) ?? [];
       const others = line.match(/\S+\.test\.m?js\b/g) ?? [];
       assert.ok(files.length || others.length, `${place}:${i + 1}: node --test with no explicit test file: ${line.trim()}`);
