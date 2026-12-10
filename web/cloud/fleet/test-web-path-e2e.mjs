@@ -54,7 +54,24 @@ let failures = 0, count = 0;
 const ok = (c, msg, detail) => { count++; console.log((c ? "ok   " : "FAIL ") + msg + (!c && detail !== undefined ? "  " + JSON.stringify(detail).slice(0, 600) : "")); if (!c) failures++; };
 const tick = () => new Promise((r) => { setTimeout(r, 50); });
 /** Wait on a condition (never on time alone): f() is asked again every 50 ms until it holds, or `ms` passes. */
-const until = async (f, ms, what) => { const end = Date.now() + ms; for (;;) { if (await f()) return; if (Date.now() > end) throw new Error(`timed out: ${what}`); await tick(); } };
+/** Set when the run can't go on (Chromium exited): every wait then ends at once with it. */
+let fatal = null;
+/** Wait on a condition (never on time alone): f() is asked again every 50 ms until it holds, or `ms` passes. A pending
+ *  f() never outlasts the deadline (it is raced against it), and `fatal` ends the wait at once. */
+const until = async (f, ms, what) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    if (fatal) throw fatal;
+    let timer;
+    const late = Symbol("late");
+    const deadline = new Promise((r) => { timer = setTimeout(() => r(late), Math.max(0, end - Date.now())); });
+    const got = await Promise.race([Promise.resolve().then(f), deadline]).finally(() => clearTimeout(timer));
+    if (fatal) throw fatal;
+    if (got !== late && got) return;
+    if (got === late || Date.now() > end) throw new Error(`timed out: ${what}`);
+    await tick();
+  }
+};
 const t0 = Date.now();
 /** A migration's statements: split on ";", except inside a trigger's BEGIN ... END (as test-fleet.mjs splits them). */
 function statementsOfSql(src) {
@@ -92,7 +109,11 @@ try {
   let tgz = process.env.AGENT_TGZ ? readFileSync(process.env.AGENT_TGZ) : existsSync(cached) ? readFileSync(cached) : null;
   if (!process.env.AGENT_TGZ && (!tgz || sha(tgz) !== AGENT.sha256)) {
     tgz = await fetch(AGENT_URL).then(async (r) => { if (!r.ok) throw new Error(`${AGENT_URL}: ${r.status}`); return Buffer.from(await r.arrayBuffer()); });
-    if (sha(tgz) === AGENT.sha256) { mkdirSync(dirname(cached), { recursive: true }); writeFileSync(`${cached}.part`, tgz); renameSync(`${cached}.part`, cached); }
+    // (best effort: a cache that can't be written never stops a verified download; each writer its own temporary file)
+    if (sha(tgz) === AGENT.sha256) {
+      const part = `${cached}.${process.pid}.${randomBytes(4).toString("hex")}.part`;
+      try { mkdirSync(dirname(cached), { recursive: true }); writeFileSync(part, tgz); renameSync(part, cached); } catch { try { rmSync(part, { force: true }); } catch {} }
+    }
   }
   const got = sha(tgz);
   if (got !== AGENT.sha256) throw new Error(`the agent's tarball isn't sagebrush-agent ${AGENT.version} (sha256 ${got.slice(0, 16)}...)`);
@@ -202,6 +223,7 @@ try {
   const rules = [...["keys-dev.sagebrush.space", "dev.sagebrush.space", "evil.test"].map((h) => `MAP ${h} 127.0.0.1:${https.address().port}`), `MAP ${TUNNEL} 127.0.0.1:${tunnel.address().port}`].join(", ");
   chrome = spawn(process.env.CHROME ?? "chromium", ["--headless", "--no-sandbox", "--disable-gpu", "--disable-popup-blocking", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     `--host-resolver-rules=${rules}`, "--ignore-certificate-errors", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  chrome.once("exit", (code, signal) => { fatal ??= new Error(`Chromium exited (${signal ?? code}) during the run`); });
   const cdp = await devtoolsPort(profile, undefined, { child: chrome });
   const attach = async (t) => {
     const ws = new WebSocket(t.webSocketDebuggerUrl);
@@ -210,14 +232,26 @@ try {
     const P = { loads: 0, errors: [] };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
-      if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m.result ?? m.error); waiting.delete(m.id); }
+      if (m.id && waiting.has(m.id)) { waiting.get(m.id).resolve(m.result ?? m.error); waiting.delete(m.id); }
       else if (m.method === "Page.loadEventFired") P.loads++;
       else if (m.method === "Runtime.exceptionThrown") P.errors.push(String(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 300));
     };
-    P.send = (method, params = {}) => new Promise((r) => { const id = ++n; waiting.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
+    // (a DevTools disconnect settles every pending request with it, and any later one at once: nothing waits on a
+    //  reply that can't come)
+    ws.onclose = () => {
+      P.closed = new Error(`DevTools disconnected (${t.url.slice(0, 80)})`);
+      for (const w of waiting.values()) w.reject(P.closed);
+      waiting.clear();
+    };
+    P.send = (method, params = {}) => new Promise((resolve, reject) => {
+      if (P.closed) return reject(P.closed);
+      const id = ++n;
+      waiting.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
     await P.send("Page.enable"); await P.send("Runtime.enable");
     P.ev = async (expression) => { const r = await P.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (r?.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300)); return r?.result?.value; };
-    P.until = (expr, ms = 20_000) => until(() => P.ev(expr).catch(() => false), ms, expr);
+    P.until = (expr, ms = 20_000) => until(() => P.ev(expr).catch((e) => { if (P.closed) throw P.closed; return false; }), ms, expr);
     P.go = async (url) => { const k = P.loads; await P.send("Page.navigate", { url }); await until(() => P.loads > k, 30_000, `${url} loads`); };
     P.click = (text) => P.ev(`(() => { const b = [...document.querySelectorAll("button")].find((x) => x.textContent === ${JSON.stringify(text)} && !x.disabled); if (!b) return false; b.click(); return true; })()`);
     P.text = (sel) => P.ev(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? ""`);
