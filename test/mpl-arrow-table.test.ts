@@ -117,6 +117,19 @@ a = ax.arrow(0, 0, 1, 0); a.set_edgecolor(None); print(a.get_edgecolor())
     "(0.0, 0.0, 0.0, 1.0)", ""].join("\n"));
 });
 
+test("pyplot.arrow and pyplot.table draw on the current Axes: sca of a subplot that is not the last one (#4330)", () => {
+  const out = py(pre + `
+n = lambda a, b: [len(a.patches), len(b.patches), len(a.tables), len(b.tables)]
+fig, (a, b) = plt.subplots(1, 2); plt.sca(a); plt.arrow(0, 1, 1, 2); print(n(a, b), plt.gca() is a)
+plt.table(cellText=[['x']]); print(n(a, b))
+fig, (a, b) = plt.subplots(1, 2); plt.arrow(0, 1, 1, 2); plt.table(cellText=[['x']]); print(n(a, b))
+fig, (a, b) = plt.subplots(2, 1); plt.sca(a); plt.sca(b); plt.sca(a); plt.arrow(0, 0, 1, 1); print(n(a, b))
+f1, a = plt.subplots(); f2, b = plt.subplots(); plt.sca(a); plt.arrow(0, 0, 1, 1); plt.table(cellText=[['x']])
+print(n(a, b), plt.gcf() is f1)
+`);
+  assert.equal(out, ["[1, 0, 0, 0] True", "[1, 0, 1, 0]", "[0, 1, 0, 1]", "[1, 0, 0, 0]", "[1, 0, 1, 0] True", ""].join("\n"));
+});
+
 test("arrows: a refused set_data leaves the arrow as it was (#4518)", () => {
   const out = py(pre + `
 fig, ax = plt.subplots()
