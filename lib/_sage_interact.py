@@ -201,23 +201,33 @@ class _slider:
 
 
 def _quartile(a, b, q):
-    # (a + q (b - a) / 4, truncated toward zero as Sage's: range_slider(-3, 0)
-    # starts at (-2, 0))
-    from fractions import Fraction
-    return int(Fraction(a) + Fraction(q * (b - a), 4))
+    # (the q-th quartile of [a, b] as Sage's default, ipywidgets' range
+    # sliders' (1 - q/4) a + (q/4) b in doubles, an integer one's truncated
+    # toward zero: range_slider(-3, 0) starts at (-2, 0), and
+    # range_slider(2^53, 2^53 + 4) at (2^53, 2^53 + 4) since its double sums
+    # round; integers past the doubles' range exactly)
+    if isinstance(a, float):
+        return (1 - q / 4) * a + (q / 4) * b
+    try:
+        return int((1 - q / 4) * a + (q / 4) * b)
+    except OverflowError:
+        from fractions import Fraction
+        return int(Fraction(a) + Fraction(q * (b - a), 4))
 
 
 class _range_slider:
     # (the methods of _interact.range_slider)
     """range_slider(vmin, vmax, step_size=None, default=None, label=None),
-    as Sage's: two values, by default the quartiles of the range (truncated
-    toward zero), a default clamped to the range; the values' parents as
+    as Sage's: two values, by default the quartiles of the range in doubles
+    (truncated toward zero), a default clamped to the range; the values' parents as
     slider's.
 
     EXAMPLES::
 
         sage: range_slider(0, 4)._initial(), range_slider(-3, 0)._initial(), range_slider(0.0, 1.0)._initial()  # sagebrush only
         ((1, 3), (-2, 0), (0.250000000000000, 0.750000000000000))
+        sage: range_slider(2^53, 2^53 + 4)._initial(), range_slider(float(-3.3), float(0.2))._initial()  # sagebrush only
+        ((9007199254740992, 9007199254740996), (-2.425, -0.6749999999999999))
         sage: range_slider(0, 10, default=(-2, 12))._initial()  # sagebrush only
         (0, 10)
         sage: range_slider(0, 10, 1, (2, 5))  # sagebrush only
@@ -247,7 +257,7 @@ class _range_slider:
         else:
             self.step = 0.1 if step_size is None else float(step_size)
             a, b = float(vmin), float(vmax)
-            lo, hi = (a + (b - a) / 4, a + 3 * (b - a) / 4) if default is None else (float(d[0]), float(d[1]))
+            lo, hi = (_quartile(a, b, 1), _quartile(a, b, 3)) if default is None else (float(d[0]), float(d[1]))
         if lo > hi:
             raise TraitError("setting lower > upper")
         self.default = (min(max(lo, a), b), min(max(hi, a), b))
