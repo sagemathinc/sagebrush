@@ -162,6 +162,11 @@ def annotation(text, xy, xytext, xycoords, textcoords, arrowprops, annotation_cl
     if later:  # (it raises if drawn: nothing of it is drawn)
         o["later"] = later
         o.pop("arrow", None)
+    o["_xy"] = (tuple(xy), xk, xc)  # (for Annotation.xy set later)
+    if kw.get("clip_on"):
+        o["clip_axes"] = True  # (clip_on=True: the text and its box clipped to the Axes, not the arrow, as matplotlib's)
+    if kw.get("zorder") is not None:
+        o["zorder"] = float(kw["zorder"])
     if terr:
         tx = ty = 0.0  # (no place for the text: it raises first)
     # (an annotation has no clip box: it is drawn wherever it is)
@@ -195,7 +200,11 @@ def _paint(props, what):
     if props.pop("fill", True) is False:
         fc = "none"
     lw = props.pop("linewidth", props.pop("lw", 1.0))
+    if lw is None:  # (a patch's linewidth None: rcParams["patch.linewidth"], 1, as matplotlib's)
+        lw = 1.0
     ls = props.pop("linestyle", props.pop("ls", "-"))
+    if isinstance(ls, str) and ls.strip().lower() in ("none", ""):  # (no line: no stroke, as matplotlib's)
+        lw = 0
     alpha = props.pop("alpha", None)
     extra = sorted(k for k in props if k not in _IGNORED)
     if extra:
@@ -241,7 +250,7 @@ def _arrow_options(props, end, size_pt):
 def annotation_svg(t, P, p):
     """A text with its box and arrow: the arrow under the box under the text."""
     o = t.options
-    x0, y0, x1, y1 = t._extent(p)
+    x0, y0, x1, y1 = _measured_extent(t, p)
     out, rect = [], None
     b = o.get("box")
     rot = float(o.get("rotation", 0) or 0)
@@ -252,11 +261,39 @@ def annotation_svg(t, P, p):
             _fmt(rect[0]), _fmt(rect[1]), _fmt(rect[2] - rect[0]), _fmt(rect[3] - rect[1]),
             ' rx="%s"' % _fmt(b["rounding"]) if b["style"] == "round" else "", _paint_svg(b, True),
             ' transform="rotate(%s %s %s)"' % (_fmt(-rot), _fmt(p[0]), _fmt(p[1])) if rot else ""))
+    out.append(t._svg_at(P, p))
+    if o.get("clip_axes"):
+        from _graphics import _next_id
+        cid = "sbclip%d" % _next_id()
+        out = ['<clipPath id="%s"><rect x="%s" y="%s" width="%s" height="%s"/></clipPath><g clip-path="url(#%s)">' % (
+            cid, _fmt(P.left), _fmt(P.top), _fmt(P.w), _fmt(P.h), cid)] + out + ["</g>"]
     a = o.get("arrow")
     if a:
-        out.insert(0, _arrow_svg(a, P, (x0, y0, x1, y1), rect, t.string))
-    out.append(t._svg_at(P, p))
+        arrow = _arrow_svg(a, P, (x0, y0, x1, y1), rect, t.string)
+        if arrow:
+            # (grouped: a tight export finds an arrow reaching beyond the figure by it)
+            out.insert(0, '<g class="sb-arrow">%s</g>' % arrow)
     return "".join(out)
+
+
+def _measured_extent(t, p):
+    """The text's box at the anchor p, its width as matplotlib's SVG output measures it (DejaVu Sans's unhinted
+    advances and kerning), not the 0.6 em a character estimate: where the arrow leaves the text, and its box."""
+    x0, y0, x1, y1 = t._extent(p)
+    if t.string:
+        from matplotlib._svg_advances import ADVANCES, UPM
+        from matplotlib._text_metrics import KERN
+
+        def units(line):
+            n = line.count("$") - line.count("\\$")
+            if n > 0 and n % 2 == 0:  # (mathtext: near enough as its letters)
+                line = re.sub(r"\\mathdefault|\\mathrm|[{}^_$\\]", "", line)
+            u = sum(ADVANCES.get(c, ADVANCES["0"]) for c in line)
+            return u + sum(KERN.get(a + b, 0) for a, b in zip(line, line[1:]))
+        w = max(units(line) for line in t.string.split("\n")) * t._px() / UPM
+        x0 = {"left": p[0], "right": p[0] - w}.get(t.options.get("horizontal_alignment", "center"), p[0] - w / 2)
+        x1 = x0 + w
+    return x0, y0, x1, y1
 
 
 def _paint_svg(a, fill):
@@ -488,3 +525,60 @@ def _clip_parts(bez, inside):
                 break
             s, s_in = m, m_in
     return _split(bez, (t0 + t1) / 2)
+
+
+def set_xy(t, xy):
+    """Annotation.xy = xy: the point annotated, where the text is placed from (offset text coordinates), the arrow's
+    end and the annotation_clip check, as matplotlib reads it when it draws."""
+    o = t.options
+    _, xk, xc = o["_xy"]
+    o["_xy"] = (tuple(xy), xk, xc)
+    x, y = float(xy[0]) * xk, float(xy[1]) * xk
+    if "offset" in o:
+        t.x, t.y = x, y
+    if o.get("only_inside") is not None:
+        o["only_inside"] = (x, y, {"coords": xc})
+    if o.get("arrow"):
+        o["arrow"]["end"] = (x, y, xc)
+
+
+def arrow_extents(paths):
+    """(x0, y0, x1, y1) of an annotation arrow's paths (M, L and Q commands): their points', each quadratic curve's
+    extremes included; None if none is finite."""
+    xs, ys = [], []
+    for d in re.findall(r' d="([^"]*)"', paths):
+        cur = None
+        for cmd, args in re.findall(r'([MLQ])([^MLQZ]*)', d):
+            v = [float(t) for t in re.findall(r'[-+]?(?:[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?|nan|inf)', args)]
+            pts = list(zip(v[0::2], v[1::2]))
+            if cmd == "Q" and cur is not None and len(pts) == 2:
+                (cx, cy), (ex, ey) = pts
+                for a, c, e, out in ((cur[0], cx, ex, xs), (cur[1], cy, ey, ys)):
+                    den = a - 2 * c + e
+                    if den:
+                        t = (a - c) / den
+                        if 0 < t < 1:
+                            out.append((1 - t) ** 2 * a + 2 * t * (1 - t) * c + t * t * e)
+                pts = pts[1:]
+            for px, py in pts:
+                xs.append(px)
+                ys.append(py)
+            if pts:
+                cur = pts[-1]
+    xs = [v for v in xs if math.isfinite(v)]
+    ys = [v for v in ys if math.isfinite(v)]
+    return (min(xs), min(ys), max(xs), max(ys)) if xs and ys else None
+
+
+def arrow_box(t, P, p):
+    """The box (x0, y0, x1, y1) in pixels of the arrow of the annotation t at the anchor p, as drawn; None for none"""
+    a = t.options.get("arrow")
+    if not a:
+        return None
+    x0, y0, x1, y1 = _measured_extent(t, p)
+    b = t.options.get("box")
+    rect = (x0 - b["pad"], y0 - b["pad"], x1 + b["pad"], y1 + b["pad"]) if b else None
+    try:
+        return arrow_extents(_arrow_svg(a, P, (x0, y0, x1, y1), rect, t.string))
+    except (ValueError, ArithmeticError):
+        return None

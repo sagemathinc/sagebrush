@@ -1274,6 +1274,19 @@ class _Artist:
         return "<matplotlib.%s object at 0x%x>" % (self._kind, id(self) & 0xffffffffffff)
 
 
+class _Annotation(_Artist):
+    """What ax.annotate returns: xy, the point annotated, read when drawn (set it to move the annotation)."""
+
+    @property
+    def xy(self):
+        return self._prim.options["_xy"][0]
+
+    @xy.setter
+    def xy(self, v):
+        from matplotlib._annotations import set_xy
+        set_xy(self._prim, v)
+
+
 def _scatter_sizes(s):
     """scatter's s as matplotlib keeps it: an array of the sizes as given (dtype kept, a buffer's items too), 36.0
     by default"""
@@ -3126,7 +3139,7 @@ class Axes:
         from matplotlib._annotations import annotation
         size = kw.get("size", kw.get("fontsize", 10))
         size_pt = _size_px(size, 10) / PT
-        return _Artist(self._add(annotation(
+        return _Annotation(self._add(annotation(
             text, xy, xytext, xycoords, textcoords, arrowprops, annotation_clip, kw, size_pt, fontsize=size_pt * PT,
             color=to_color(kw.get("color")), rotation=kw.get("rotation", 0),
             horizontal_alignment=kw.get("horizontalalignment", kw.get("ha", "left")),
@@ -4742,6 +4755,14 @@ class Figure:
             box = fine or box
         if box is not None:
             boxes.append(box[:4])
+        # (an annotation's arrow reaching beyond the region rasterized: its curves' extents, as matplotlib's
+        # get_tightbbox takes the arrow patch's; one past what a picture could hold left out)
+        for m in _re.finditer(r'<g class="sb-arrow">(.*?)</g>', svg, _re.S):
+            from matplotlib._annotations import arrow_extents
+            b = arrow_extents(m.group(1))
+            if b and not (vx - vw <= b[0] and b[2] <= vx + 2 * vw and vy - vh <= b[1] and b[3] <= vy + 2 * vh) \
+                    and max(b[2] - b[0], b[3] - b[1]) < 2 ** 23:
+                boxes.append(b)
         # (each Axes' box counts, drawn or not, as matplotlib's Axes.get_tightbbox)
         for m in _re.finditer(r'<g class="sb-panel"[^>]*data-box="([^"]*)"', svg):
             x, y, w, h = (float(v) for v in m.group(1).split())
