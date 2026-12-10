@@ -532,6 +532,62 @@ function session(opts = {}) {
   ok(t.fs.get("/course/hw1/result.txt") && dec(t.fs.get("/course/hw1/result.txt")) === "saved" && !t.failed.length && t.port.pendingCount() === 0 && counts.at(-1) === 0, "…saved once the pause ends, nothing reported lost, the pending count back to 0");
 }
 
+// The session's end while an upload is held: a write asked after it began is refused (EBADF), not accepted and left to
+// upload after the end; a write that was looking its file up as it began is refused too; every write accepted before is
+// saved by the time it returns
+{
+  const c = session({ pushMs: 50 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { if (p.endsWith("/a.txt")) { held++; await gate; } return create(p, b); };
+  ok((await c.writeAll("/course/hw1/a.txt", "A")).rev !== undefined, "the session's end: a write before it");
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  // (a new file's write looking up its folder as the end begins)
+  const list = c.fs.list.bind(c.fs);
+  let releaseList;
+  const listGate = new Promise((r) => (releaseList = r));
+  c.fs.list = async (d) => { await listGate; return list(d); };
+  const looking = c.writeAll("/course/hw1/c.txt", "C");
+  await new Promise((res) => setTimeout(res, 10));
+  const closed = c.port.close();
+  await new Promise((res) => setTimeout(res, 10));
+  c.fs.list = list;
+  // (in turn after it: the operations are answered one at a time)
+  const asked = c.writeAll("/course/hw1/b.txt", "B");
+  releaseList();
+  const lookedUp = await looking;
+  const during = await asked;
+  release();
+  await closed;
+  ok(held === 1 && during.error === "EBADF", `…a write asked while it waits on a held upload: EBADF (${JSON.stringify(during)})`);
+  ok(lookedUp.error === "EBADF", `…a write looking its file up as it began: EBADF (${JSON.stringify(lookedUp)})`);
+  ok(c.port.pendingCount() === 0 && dec(c.fs.get("/course/hw1/a.txt")) === "A" && !c.fs.get("/course/hw1/b.txt") && !c.fs.get("/course/hw1/c.txt"),
+    `…once it returns nothing is pending (${c.port.pendingCount()}), the earlier write saved, the refused ones not`);
+  await new Promise((res) => setTimeout(res, 150));
+  ok(c.port.pendingCount() === 0 && !c.fs.get("/course/hw1/b.txt") && !c.fs.get("/course/hw1/c.txt"), "…and nothing uploads after it");
+}
+
+// (a removal waiting for its file's upload as the end begins: refused, the file not moved to the Trash after the end)
+{
+  const c = session({ pushMs: 60_000 });
+  c.fs.addFolder("/course/hw1");
+  const create = c.fs.create.bind(c.fs);
+  let release, held = 0;
+  const gate = new Promise((r) => (release = r));
+  c.fs.create = async (p, b) => { held++; await gate; return create(p, b); };
+  await c.writeAll("/course/hw1/a.txt", "A");
+  const rm = c.req("remove", { path: "/course/hw1/a.txt", folder: false, recursive: false });
+  for (let i = 0; i < 100 && !held; i++) await new Promise((res) => setTimeout(res, 5));
+  const closed = c.port.close();
+  release();
+  await closed;
+  const r = await rm;
+  await new Promise((res) => setTimeout(res, 20));
+  ok(r.error === "EBADF" && !c.fs.calls.trash && dec(c.fs.get("/course/hw1/a.txt")) === "A", `…a removal waiting on its upload as it began: EBADF, the file saved and kept (${JSON.stringify(r)}, ${c.fs.calls.trash ?? 0} trash calls)`);
+}
+
 // A Stop: a request that came before it changes nothing in the project (the worker gave it up with KeyboardInterrupt)
 {
   const fs = new FakeFileSync();

@@ -131,6 +131,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   const limits = { write_bytes: bounds.fileBytes, written_bytes: bounds.sessionBytes, ops: 1_000_000 };
   const used = { ops: 0, written_bytes: 0, read_bytes: 0 };
   let open = true;
+  // (the session's end has begun: no change is accepted from then on, so every write it saves was accepted before)
+  let closing = false;
 
   // Python's path -> the project's
   const proj = (p: string) => (root === "/" ? p : p === "/" ? root : root + p);
@@ -255,7 +257,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   // The checks before any change of `p` (the handler calls it first): the notebook's folder only, never a dot-path or a
   // notebook
   function mutating(p: string) {
-    if (!open) throw refuse("EBADF", p, "this session has ended");
+    if (!open || closing) throw refuse("EBADF", p, "this session has ended");
     if (!within(p, writable)) throw refuse("EACCES", p, "Python writes to the project only in the notebook's folder");
     // (the project's path too: a hidden folder as the root Python sees, say)
     if (proj(p).split("/").some((s) => s.startsWith("."))) throw refuse("EACCES", p, "a hidden path: Python doesn't change those in the project");
@@ -470,6 +472,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
         baseSha = sha;
       }
       if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
+      // (the session's end began while this looked its file up: not accepted, as close() saves only what came before)
+      if (closing) throw refuse("EBADF", p, "this session has ended");
       const grow = b.length - (w?.bytes.length ?? 0);
       if (used.written_bytes + Math.max(0, grow) > bounds.sessionBytes) throw new Over("written_bytes");
       used.ops++;
@@ -514,6 +518,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       await barrier(p, "removed");
       const e = await noFolder(p, "removed");
       if (o.cancelled?.()) throw refuse("EIO", p, "stopped");
+      if (closing) throw refuse("EBADF", p, "this session has ended");
       await ifStill(p, "removed", e, (v) => client.trash(proj(p), v));
       used.ops++;
       forget(proj(p));
@@ -528,6 +533,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       await barrier(b, "moved", mark);
       const e = await noFolder(a, "moved");
       if (o.cancelled?.()) throw refuse("EIO", a, "stopped");
+      if (closing) throw refuse("EBADF", a, "this session has ended");
       await ifStill(a, "moved", e, (v) => client.rename(proj(a), proj(b), v));
       used.ops++;
       forget(proj(a));
@@ -555,9 +561,10 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   return Object.assign(port satisfies FilePort, {
     /** every pending write pushed (a cell's end), waiting at most waitMs: a push still paused goes on after */
     settle: () => settleWithin("/"),
-    /** the session's end: what is pending pushed (waiting at most waitMs; a paused one goes on), then every later
-     * operation is EBADF */
+    /** the session's end: no change is accepted from its start (EBADF), what is pending pushed (waiting at most waitMs;
+     * a paused one goes on), then every later operation is EBADF */
     close: async () => {
+      closing = true;
       await settleWithin("/");
       open = false;
     },
