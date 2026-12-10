@@ -219,6 +219,27 @@ def _finite(v):
     return v
 
 
+# (loc 'best' counts a plot's lines and points as arrays from this many points: Graphics._best_legend_loc)
+_BEST_VECTOR = 1000
+
+
+def _map_arrays(np, P, xs, ys):
+    """P.map(x, y, clamp=False) of each point as arrays (px, py, ok): ok where both coordinates map (not None, and
+    above 0 on a log axis), with P.map's operations in its order, so the same floats"""
+    def arr(vals, log):
+        a = np.array(vals, dtype=float) if None not in vals else np.array([math.nan if v is None else v for v in vals], dtype=float)
+        if log:
+            # (log10 as math's, each value; not numpy's, whose last bit may differ)
+            a = np.array([math.log10(v) if v is not None and v > 0 else math.nan for v in vals], dtype=float)
+        return a
+    tx, ty = arr(xs, P.xlog), arr(ys, P.ylog)
+    ok = ~(np.isnan(tx) | np.isnan(ty))
+    tx, ty = np.where(ok, tx, 0.0), np.where(ok, ty, 0.0)
+    px = P.left + (tx - P._x0) / (P._x1 - P._x0) * P.w
+    py = P.top + P.h - (ty - P._y0) / (P._y1 - P._y0) * P.h
+    return px, py, ok
+
+
 def _fmt_printf(v):
     """Coordinates in the SVG: two decimals, no trailing zeros."""
     s = "%.2f" % v
@@ -3073,6 +3094,16 @@ class Panel:
         """matplotlib's loc 'best' (Legend._find_best_position): of its locations in order, the first whose box
         covers the fewest data vertices, markers and line segments (and bars' and texts' boxes)"""
         verts, segs, boxes = [], [], []
+        # (a large plot's lines and points as numpy arrays (_BEST_VECTOR points or more, numpy importable): mapped and
+        # counted per candidate box with array operations in the scalar loop's order, so the same counts to the bit,
+        # where the loop's thousands of interpreted steps per legend dominated a drawing)
+        np = None
+        if sum(len(p.xs) for p in self.primitives if isinstance(p, (Line, Points)) and not p.options.get("hidden")) >= _BEST_VECTOR:
+            try:
+                import numpy as np
+            except ImportError:
+                np = None
+        vx, vy, sa, sb = [], [], [], []
         for p in self.primitives:
             if p.options.get("hidden"):
                 continue
@@ -3101,7 +3132,15 @@ class Panel:
                     x1, y1 = x0 + tw, y0 + th
                 boxes.append((x0, y0, x1, y1))
                 continue
-            if isinstance(p, (Line, Points)):
+            if isinstance(p, (Line, Points)) and np is not None:
+                px, py, ok = _map_arrays(np, P, p.xs, p.ys)
+                vx.append(px[ok])
+                vy.append(py[ok])
+                if isinstance(p, Line) and len(px) > 1:
+                    both = ok[:-1] & ok[1:]
+                    sa.append((px[:-1][both], py[:-1][both]))
+                    sb.append((px[1:][both], py[1:][both]))
+            elif isinstance(p, (Line, Points)):
                 pts = [P.map(x, y, clamp=False) for x, y in zip(p.xs, p.ys)]
                 verts += [q for q in pts if q is not None]
                 if isinstance(p, Line):
@@ -3158,13 +3197,40 @@ class Panel:
                 return 0 <= t <= 1 and 0 <= u <= 1
             corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
             return any(cut(a, b, corners[i], corners[(i + 1) % 4]) for i in range(4))
+        if vx:
+            vx, vy = np.concatenate(vx), np.concatenate(vy)
+        if sa:
+            ax_, ay_ = np.concatenate([a[0] for a in sa]), np.concatenate([a[1] for a in sa])
+            bx_, by_ = np.concatenate([b[0] for b in sb]), np.concatenate([b[1] for b in sb])
+
+        def crosses_count(x0, y0, x1, y1):
+            # (crosses() of each segment, as arrays: an end inside, or crossing a side; a side parallel to it never)
+            hit = (x0 <= ax_) & (ax_ <= x1) & (y0 <= ay_) & (ay_ <= y1) | (x0 <= bx_) & (bx_ <= x1) & (y0 <= by_) & (by_ <= y1)
+            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            for i in range(4):
+                (rx, ry), (sx, sy) = corners[i], corners[(i + 1) % 4]
+                d = (bx_ - ax_) * (sy - ry) - (by_ - ay_) * (sx - rx)
+                nz = d != 0
+                dd = np.where(nz, d, 1.0)
+                t = ((rx - ax_) * (sy - ry) - (ry - ay_) * (sx - rx)) / dd
+                u = ((rx - ax_) * (by_ - ay_) - (ry - ay_) * (bx_ - ax_)) / dd
+                hit = hit | nz & (0 <= t) & (t <= 1) & (0 <= u) & (u <= 1)
+            return int(np.count_nonzero(hit))
         best, best_bad = "upper right", None
         for loc in LEGEND_LOCS[1:]:
             x0, y0 = place(loc)
             x1, y1 = x0 + w, y0 + h
             bad = sum(1 for v in verts if x0 <= v[0] <= x1 and y0 <= v[1] <= y1)
-            bad += sum(1 for a, b in segs if crosses(a, b, x0, y0, x1, y1))
             bad += sum(1 for b in boxes if b[0] < x1 and b[2] > x0 and b[1] < y1 and b[3] > y0)
+            if len(vx):
+                bad += int(np.count_nonzero((x0 <= vx) & (vx <= x1) & (y0 <= vy) & (vy <= y1)))
+            # (the segments last, and not counted where the rest already reaches the best: a count only adds, and
+            # only a smaller one replaces the best)
+            if best_bad is not None and bad >= best_bad:
+                continue
+            if sa:
+                bad += crosses_count(x0, y0, x1, y1)
+            bad += sum(1 for a, b in segs if crosses(a, b, x0, y0, x1, y1))
             if best_bad is None or bad < best_bad:
                 best, best_bad = loc, bad
                 if bad == 0:
