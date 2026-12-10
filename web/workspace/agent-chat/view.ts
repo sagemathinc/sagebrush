@@ -26,7 +26,7 @@ export function steerTag(e: UserEntry): string {
   //  next; "ended", the turn ended first)
   if (e.receipt === "queued") return e.receipt_reason === "no_steer" || e.receipt_reason === "codex" ? "Queued until this turn ends: this agent can't take guidance mid-turn" : e.receipt_reason === "not_steerable" ? "Queued until this turn ends: this turn can't take guidance" : e.receipt_reason === "ended" ? "Queued, runs next: the turn ended first" : "Queued, runs next";
   if (e.settled && (!e.receipt || e.receipt === "steering")) return "Sent during the turn";
-  return "Steering: Claude reads it at its next step";
+  return "Steering: the agent reads it at its next step";
 }
 
 export function userNode(e: UserEntry, md: (src: string) => string): HTMLElement {
