@@ -96,7 +96,7 @@ def attach(sess, name, quietly=False, warn_conflicts=True):
 
 def attached_names(sess):
     """The attached packages, newest first and base last, as library() returns them."""
-    return RVector("character", list(sess.attached) + list(DEFAULT))
+    return RVector("character", [n for n in sess.attached if isinstance(n, str)] + list(DEFAULT))
 
 
 # (require()'s warning is library()'s, from the call require makes, R 4.5.3)

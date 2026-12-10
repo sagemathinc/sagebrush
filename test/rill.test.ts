@@ -3998,7 +3998,7 @@ print(json.dumps([cold, "_rill.dplyr.attach" in warm, "_rill.tibble" in warm]))
 // stays reserved; columns recycled by one mutate(), tibble() or as_tibble() are admitted together
 // (design §8.5, R-80 item 1) every environment result with one element per binding is reserved before it is built:
 // with 70,000 bindings under a 64 KiB allowance, ls(), names(), as.list(), mget(), eapply() and list2env() are
-// refused and leave nothing reserved; the same calls on 5 bindings are admitted
+// refused and leave nothing reserved; the same calls on 5 bindings are admitted (attach() too)
 test("environments: ls(), names(), as.list(), mget(), eapply() and list2env() reserve their results", () => {
   const got = py(`
 import json, io
@@ -4022,7 +4022,7 @@ mem._allowance = lambda: (64 * 1024 - mem.open_bytes(), None)
 for which in ("big", "small"):
     w = which[0]
     for src in ("length(ls(%s))", "length(names(%s))", "length(as.list(%s))", "length(mget(%sn, envir = %s))",
-                "length(eapply(%s, length))", "length(list2env(%sl))"):
+                "length(eapply(%s, length))", "length(list2env(%sl))", "length(attach(%sl, name = 'db'))"):
         src = src.replace("%sn", w + "n").replace("%sl", w + "l").replace("%s", which)
         try:
             r[src] = s.evaluate(parse(src)[0]).data[0]
