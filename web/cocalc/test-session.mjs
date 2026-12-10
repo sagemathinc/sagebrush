@@ -345,6 +345,26 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   await session.signOut(); await p5;
 }
 
+// ---- after a re-auth, the timer's renew (with no call before it) carries the re-auth's bearer (#6210)
+{
+  const w = world();
+  const { files, session } = await w.open();
+  w.answers["/api/sagebrush/renew"] = [{ status: 401, body: { code: "SID_DEAD" } }];
+  await w.advance(900_000);
+  const p = session.reauth();
+  w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "T1", project: PROJECT });
+  await p;
+  const reauthTok = `tok-${w.tokenN}`, lapses = []; session.on("authLapse", () => lapses.push(1));
+  const n = w.requests.length;
+  await w.advance(900_000 - RENEW_LEAD_MS - 1);
+  ok(w.requests.length === n, "after a re-auth: no renew before the re-auth token's exp - 60 s");
+  await w.advance(1);
+  const rn = w.requests[n];
+  ok(w.requests.length === n + 1 && rn.url.endsWith("/renew") && rn.init.headers.authorization === `Bearer ${reauthTok}`, "after a re-auth: the timer's first renew sends the re-auth's token as the bearer", rn?.init.headers);
+  const r = await files.read("a").catch((x) => x);
+  ok(lapses.length === 0 && !session.lapsed && r.token === `tok-${w.tokenN}` && JSON.parse(w.storage.get("sb-cocalc-session")).token === `tok-${w.tokenN}` && `tok-${w.tokenN}` !== reauthTok, "…and that renew succeeds: not lapsed, calls and storage use the token it gave", { lapses, reason: session.lapseReason, r });
+}
+
 // ---- the synchronous SHA-256 the challenge uses equals WebCrypto's
 {
   let same = true;
