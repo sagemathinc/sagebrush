@@ -44,3 +44,12 @@ test("Sys.setenv and Sys.unsetenv change only the session's map; a new session s
   assert.deepEqual(res[1], ['     HOME    NEWVAR      LANG \n"/home/r"        "" "C.UTF-8" \n', "", 0]);
   assert.deepEqual(res[2], ['[1] "development"\n', "", 0]);
 });
+
+test("Sys.setenv and Sys.unsetenv never write the host process's environment", { timeout: 300000 }, () => {
+  const src = "import json, os, _rill\nos.environ['RILL_HOST_KEEP'] = 'kept'\n" +
+    "r = _rill.run_cases([('0', 'Sys.setenv(RILL_SET_IN_R = \"v\"); Sys.unsetenv(\"RILL_HOST_KEEP\")\\n')])[0]\n" +
+    "print(json.dumps([r['status'], os.environ.get('RILL_SET_IN_R'), os.environ.get('RILL_HOST_KEEP')]))\n";
+  const r = spawnSync(process.execPath, [CLI, "-c", src], { encoding: "utf8", timeout: 240000, env: { ...process.env, ...HOST } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [0, null, "kept"]);
+});
