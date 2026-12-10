@@ -7,7 +7,7 @@ import { T, PyBytes, raise, objectType, tuple, typeName, withExport } from "./ob
 import { newBuiltinModule, importModule } from "./modules";
 import { ARRAY_LIMITS } from "./numpy";
 import * as Ty from "./types";
-import { sig, builtin, callObj, getattr } from "./object";
+import { sig, builtin, callObj, getattr, unexpectedKeyword } from "./object";
 import * as O from "./ops";
 
 let ZlibError: any;
@@ -917,7 +917,7 @@ newBuiltinModule("binascii", (m) => {
   fn("b2a_base64", (data: any) => b2a(data));
   m.b2a_base64.$kw = (pos: any[], names: string[], values: any[]) => {
     if (pos.length !== 1) raise(T.TypeError, `b2a_base64() takes exactly one positional argument (${pos.length} given)`);
-    for (const n of names) if (n !== "newline") raise(T.TypeError, `b2a_base64() got an unexpected keyword argument '${n}'`);
+    for (const n of names) if (n !== "newline") unexpectedKeyword("b2a_base64", n, ["newline"]);
     return b2a(pos[0], names.includes("newline") ? values[names.indexOf("newline")] : true);
   };
   fn("a2b_base64", (data: any) => new PyBytes(b64decode(bytesOf(data))));

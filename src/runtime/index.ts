@@ -1043,7 +1043,7 @@ function introArgs(name: string, pos: any[], names: string[], values: any[]): an
   const args = [...pos];
   for (let i = 0; i < names.length; i++) {
     const at = params.indexOf(names[i]);
-    if (at < 1) raise(T.TypeError, `${name}() got an unexpected keyword argument '${names[i]}'`);
+    if (at < 1) Obj.unexpectedKeyword(name, names[i], params.slice(1));
     args[at] = values[i];
   }
   return args;
@@ -1535,7 +1535,7 @@ const getframemodulename = Obj.builtin((...a: any[]) => {
 getframemodulename.$argRange = [0, 1];
 getframemodulename.$kw = (pos: any[], names: string[], values: any[]) => {
   const bad = names.find((k) => k !== "depth");
-  if (bad !== undefined) raise(T.TypeError, `_getframemodulename() got an unexpected keyword argument '${bad}'`);
+  if (bad !== undefined) Obj.unexpectedKeyword("_getframemodulename", bad, ["depth"]);
   if (pos.length + names.length > 1) raise(T.TypeError, `_getframemodulename() takes at most 1 argument (${pos.length + names.length} given)`);
   return getframemodulename(...pos, ...values);
 };
@@ -1971,7 +1971,7 @@ M.newBuiltinModule("traceback", (m) => {
     const extra: Record<string, any> = {};
     names.forEach((k, i) => {
       if (!params.includes(k) || params.indexOf(k) < posOnly) {
-        if (!kwargs) raise(T.TypeError, `${name}() got an unexpected keyword argument '${k}'`);
+        if (!kwargs) Obj.unexpectedKeyword(name, k, params.slice(posOnly));
         extra[k] = values[i];
         return;
       }

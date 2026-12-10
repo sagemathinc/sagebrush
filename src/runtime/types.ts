@@ -16,6 +16,7 @@ import {
   mroHooks,
   mroImplementation,
   raiseNameError,
+  unexpectedKeyword,
 } from "./object";
 import * as O from "./ops";
 import { timsort } from "./listsort";
@@ -1492,60 +1493,6 @@ method(NotYetError, "__reduce__", (self: any) => {
   if (self.$attr_name !== undefined) dictSet(state, "name", self.$attr_name);
   return tuple([AttributeError, tuple([notYetStr(self)]), state]);
 });
-// (CPython's keyword-typo hint, Python/suggestions.c: the nearest of `candidates` to `name` by its Levenshtein distance,
-// a move costing 2 and a case change 1, within (len(name) + len(candidate) + 3) * 2 / 6; "" when none is)
-function kwSuggestion(name: string, candidates: string[]): string {
-  const MOVE = 2, CASE = 1, MAX = 40;
-  // (Py_TOLOWER: an ASCII letter's case only)
-  const lower = (ch: string): string => (ch >= "A" && ch <= "Z" ? String.fromCharCode(ch.charCodeAt(0) + 32) : ch);
-  const dist = (a: string, b: string, maxCost: number): number => {
-    if (a === b) return 0;
-    let i = 0;
-    while (i < a.length && i < b.length && a[i] === b[i]) i++;
-    a = a.slice(i); b = b.slice(i);
-    let j = 0;
-    while (j < a.length && j < b.length && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
-    a = a.slice(0, a.length - j); b = b.slice(0, b.length - j);
-    if (!a.length || !b.length) return (a.length + b.length) * MOVE;
-    if (a.length > MAX || b.length > MAX) return maxCost + 1;
-    if (a.length > b.length) [a, b] = [b, a];
-    if ((b.length - a.length) * MOVE > maxCost) return maxCost + 1;
-    const row = Array.from({ length: a.length }, (_, k) => (k + 1) * MOVE);
-    let result = 0;
-    for (let bi = 0; bi < b.length; bi++) {
-      let distance = (result = bi * MOVE), minimum = Infinity;
-      for (let ai = 0; ai < a.length; ai++) {
-        const sub = a[ai] === b[bi] ? 0 : lower(a[ai]) === lower(b[bi]) ? CASE : MOVE;
-        const viaSub = distance + sub;
-        distance = row[ai];
-        result = Math.min(result + MOVE, distance + MOVE, viaSub);
-        row[ai] = result;
-        if (result < minimum) minimum = result;
-      }
-      if (minimum > maxCost) return maxCost + 1;
-    }
-    return result;
-  };
-  // (over the names' UTF-8 bytes, as suggestions.c reads them, an ASCII letter's case changed by its tolower)
-  // (a byte at a time: a long name's bytes as one call's arguments would overflow the stack)
-  const utf8 = (x: string): string => {
-    let out = "";
-    for (const b of new TextEncoder().encode(x)) out += String.fromCharCode(b);
-    return out;
-  };
-  const nb = utf8(name);
-  let best = "", bestDistance = Infinity;
-  for (const c of candidates) {
-    if (c === name) continue;
-    const cb = utf8(c);
-    const maxDistance = Math.min(Math.floor(((nb.length + cb.length + 3) * MOVE) / 6), bestDistance - 1);
-    const d = dist(nb, cb, maxDistance);
-    if (d > maxDistance) continue;
-    best = c;
-    bestDistance = d;
-  }
-  return best;
-}
 // (an exception's keyword-only members, as CPython 3.10's NameError(name=) and AttributeError(name=, obj=): args set
 // first, as BaseException_init sets them, then the keywords checked (a bad one refused with CPython's hint, the args
 // already new), then each member set in its slot, unset when not given, never through __setattr__ or past a class
@@ -1557,9 +1504,7 @@ function keywordMembers(c: PyType, label: string, members: [string, string][]) {
     if (init !== undefined) init(self, ...args);
     else self.args = tuple(args);
     for (const k of names) {
-      if (known.includes(k)) continue;
-      const hint = kwSuggestion(k, known);
-      raise(T.TypeError, `${label}() got an unexpected keyword argument '${k}'${hint ? `. Did you mean '${hint}'?` : ""}`);
+      if (!known.includes(k)) unexpectedKeyword(label, k, known);
     }
     // (a member not given is unset, CPython's NULL: read as None, left out of a pickle's state)
     for (const [k, slot] of members) {
@@ -1593,7 +1538,7 @@ const ImportError = exc("ImportError", Exception, (c) => {
     // then the keywords, a bad one refused with msg, name, path and
     // name_from as they were; then those set)
     self.args = tuple(args);
-    for (const k of names) if (k !== "name" && k !== "path" && k !== "name_from") raise(T.TypeError, `ImportError() got an unexpected keyword argument '${k}'`);
+    for (const k of names) if (k !== "name" && k !== "path" && k !== "name_from") unexpectedKeyword("ImportError", k, ["name", "path", "name_from"]);
     init(self, ...args);
     names.forEach((k, i) => (self[k] = values[i]));
     return null;
@@ -3911,7 +3856,7 @@ for (const bt of [bytesType, bytearray]) {
     arity(a.length + names.length);
     let del: any = a[1];
     for (let i = 0; i < names.length; i++) {
-      if (names[i] !== "delete") raise(T.TypeError, `translate() got an unexpected keyword argument '${names[i]}'`);
+      if (names[i] !== "delete") unexpectedKeyword("translate", names[i], ["delete"]);
       del = values[i];
     }
     return translate(b, a[0], del);
@@ -4152,7 +4097,7 @@ function strictEnd(name: string, iterators: any[], endedIndex: number): any {
 // map also checks its positional argument count only after this function.
 function strictKeyword(name: "zip" | "map", names: string[], values: any[]): boolean {
   if (names.length > 1) raise(T.TypeError, `${name}() takes at most 1 keyword argument (${names.length} given)`);
-  for (const keyword of names) if (keyword !== "strict") raise(T.TypeError, `${name}() got an unexpected keyword argument '${keyword}'`);
+  for (const keyword of names) if (keyword !== "strict") unexpectedKeyword(name, keyword, ["strict"]);
   let strict = false;
   names.forEach((_keyword, index) => (strict = O.truth(values[index])));
   return strict;
