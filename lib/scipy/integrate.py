@@ -1,6 +1,7 @@
 """scipy.integrate for Sagebrush: ordinary differential equations (odeint,
 solve_ivp with RK45, RK23 and DOP853), integrals of functions (quad, dblquad,
-nquad, tplquad) and of samples (trapezoid, cumulative_trapezoid, simpson).
+nquad, tplquad) and of samples (trapezoid, cumulative_trapezoid, simpson,
+romb).
 
 Where things come from:
 - solve_ivp and its explicit Runge-Kutta solvers follow SciPy's
@@ -19,13 +20,15 @@ Where things come from:
   arrays, control flow and constants, as SciPy's C translation of the same
   code does: 21- and 15-point Gauss-Kronrod rules, the epsilon algorithm,
   and QUADPACK's error estimates (see NOTICE.md).
-- simpson and the trapezoid rules follow SciPy's formulas.
+- trapezoid, cumulative_trapezoid, simpson and romb port SciPy 1.18.1's
+  scipy/integrate/_quadrature.py line by line (BSD 3-Clause, see NOTICE.md).
 
 Options that are not implemented raise NotImplementedError; none is ignored.
 (Under CPython, use SciPy itself.)"""
 import math
 import warnings
 from bisect import bisect_left, bisect_right
+from itertools import product as _product
 from operator import index as _odeint_index
 
 import numpy as np
@@ -35,7 +38,7 @@ from _numpy import _rk_stage, _rk_bcomb, _rk_error_norm, _rk_scale, _rk_interp_q
 
 __all__ = ["odeint", "ODEintWarning", "solve_ivp", "OdeSolution", "OdeSolver", "DenseOutput",
            "RK23", "RK45", "DOP853", "quad", "dblquad", "tplquad", "nquad", "IntegrationWarning",
-           "trapezoid", "cumulative_trapezoid", "simpson", "ode", "complex_ode"]
+           "trapezoid", "cumulative_trapezoid", "simpson", "romb", "ode", "complex_ode"]
 
 _EPS = 2.220446049250313e-16
 _TINY = 2.2250738585072014e-308
@@ -2032,45 +2035,98 @@ def tplquad(func, a, b, gfun, hfun, qfun, rfun, args=(), epsabs=1.49e-08, epsrel
 
 # ---------------------------------------------------------------- samples: trapezoid, simpson
 
-def _along(y, axis):
-    """slices of y along axis as a function of a slice."""
-    nd = y.ndim
-    axis = axis % nd if nd else 0
-
-    def sl(s):
-        idx = [slice(None)] * nd
-        idx[axis] = s
-        return tuple(idx)
-    return sl, axis
-
-
 def trapezoid(y, x=None, dx=1.0, axis=-1):
     """The integral of samples y along axis by the trapezoidal rule, at the
-    points x (or spacing dx)."""
-    y = np.asarray(y)
-    if y.dtype.kind in "biu":
-        y = y.astype(float)
-    sl, axis = _along(y, axis)
+    points x (or spacing dx).  (SciPy 1.18.1's code: the arithmetic in the
+    operands' dtypes, summed in their floating result type along axis as
+    given)"""
+    y = np.asanyarray(y)
+    # (SciPy's xp_result_type with force_floating: y's type with a Python float's)
+    result_dtype = np.result_type(y, 1.0)
+    nd = y.ndim
+    slice1 = [slice(None)] * nd
+    slice2 = [slice(None)] * nd
+    slice1[axis] = slice(1, None)
+    slice2[axis] = slice(None, -1)
     if x is None:
         d = dx
     else:
-        x = np.asarray(x)
+        x = np.asanyarray(x)
         if x.ndim == 1:
             d = x[1:] - x[:-1]
-            shape = [1] * y.ndim
-            shape[axis] = d.shape[0]
-            d = d.reshape(tuple(shape))
+            # (made broadcastable to y)
+            slice3 = [None] * nd
+            slice3[axis] = slice(None)
+            d = d[tuple(slice3)]
         else:
+            # (an n-D x broadcasts to y)
             x = np.broadcast_to(x, y.shape)
-            d = x[sl(slice(1, None))] - x[sl(slice(None, -1))]
-    return (d * (y[sl(slice(1, None))] + y[sl(slice(None, -1))]) / 2.0).sum(axis)
+            d = x[tuple(slice1)] - x[tuple(slice2)]
+    try:
+        ret = np.sum(d * (y[tuple(slice1)] + y[tuple(slice2)]) / 2.0, axis=axis, dtype=result_dtype)
+    except ValueError:
+        d = np.asarray(d)
+        y = np.asarray(y)
+        ret = np.sum(d * (y[tuple(slice1)] + y[tuple(slice2)]) / 2.0, axis=axis, dtype=result_dtype)
+    return ret
+
+
+def _tupleset(t, i, value):
+    l = list(t)
+    l[i] = value
+    return tuple(l)
+
+
+def _numpy_takes(v):
+    """Whether NumPy takes v as a number or an array (else, an object such as a Fraction, its object loop does
+    the arithmetic: each element by Python's operators)."""
+    return (v is None or isinstance(v, (bool, int, float, complex, np.generic, np.ndarray, str, bytes))
+            or np.iterable(v) or hasattr(v, "__array__"))
+
+
+def _promote(*args):
+    """SciPy's xp_promote (scipy/_lib/_array_api.py): each array-like an array, then every argument but None in
+    their result type, a Python scalar taken weakly, as np.result_type takes it."""
+    args = [np.asanyarray(a) if np.iterable(a) else a for a in args]
+    for a in args:
+        if not _numpy_takes(a):
+            raise TypeError(f"Cannot interpret '{a!r}' as a data type")
+    dtype = np.result_type(*[a for a in args if a is not None])
+    return [None if a is None else np.asarray(a, dtype=dtype) for a in args]
+
+
+def _apply_where(cond, args, f1, fill_value=0.0):
+    """array_api_extra's apply_where with a fill value: f1 of the elements where cond holds (no other element
+    divided, so no warning for those), fill_value elsewhere, in their result type."""
+    cond, *args = np.broadcast_arrays(cond, *args)
+    temp1 = f1(*(a[cond] for a in args))
+    out = np.full_like(cond, dtype=np.result_type(temp1, fill_value), fill_value=fill_value)
+    out[cond] = temp1
+    # (a 0-d result as NumPy's next operation makes it, a scalar: sagebrush's arithmetic keeps 0-d arrays)
+    return out[()] if out.ndim == 0 else out
+
+
+def _object_cumulative_trapezoid(d, s, axis):
+    """np.cumulative_sum(d * s / 2.0, axis=axis) for a spacing d NumPy takes as an object (a Fraction): its object
+    loop, element by element with Python's operators (d * e, then / 2.0; the first copied, then each added), an
+    object array as NumPy's."""
+    t = np.moveaxis(s, axis, -1)
+    res = np.empty(t.shape, dtype=object)
+    for idx in _product(*map(range, t.shape[:-1])):
+        acc = None
+        for j in range(t.shape[-1]):
+            v = d * t[idx + (j,)].item() / 2.0
+            acc = v if acc is None else acc + v
+            res[idx + (j,)] = acc
+    return np.moveaxis(res, -1, axis)
 
 
 def cumulative_trapezoid(y, x=None, dx=1.0, axis=-1, initial=None):
     """The running integral of samples y by the trapezoidal rule; initial=0
-    puts a 0 first, so the result has the length of y."""
+    puts a 0 first, so the result has the length of y.  (SciPy 1.18.1's
+    code, line by line: the arithmetic in NumPy's dtypes and broadcasting,
+    the running sum along axis as given)"""
     y = np.asarray(y)
-    sl, axis = _along(y, axis)
     if y.shape[axis] == 0:
         raise ValueError("At least one point is required along `axis`.")
     if x is None:
@@ -2081,18 +2137,24 @@ def cumulative_trapezoid(y, x=None, dx=1.0, axis=-1, initial=None):
             d = np.diff(x)
             shape = [1] * y.ndim
             shape[axis] = -1
-            d = d.reshape(tuple(shape))
+            d = np.reshape(d, tuple(shape))
         elif len(x.shape) != len(y.shape):
             raise ValueError("If given, shape of x must be 1-D or the same as y.")
         else:
             d = np.diff(x, axis=axis)
         if d.shape[axis] != y.shape[axis] - 1:
             raise ValueError("If given, length of x along axis must be the same as y.")
-    res = np.cumsum(d * (y[sl(slice(1, None))] + y[sl(slice(None, -1))]) / 2.0, axis=axis)
+    nd = len(y.shape)
+    slice1 = _tupleset((slice(None),) * nd, axis, slice(1, None))
+    slice2 = _tupleset((slice(None),) * nd, axis, slice(None, -1))
+    if _numpy_takes(d):
+        res = np.cumulative_sum(d * (y[slice1] + y[slice2]) / 2.0, axis=axis)
+    else:
+        res = _object_cumulative_trapezoid(d, y[slice1] + y[slice2], axis)
     if initial is not None:
         if initial != 0:
             raise ValueError("`initial` must be `None` or `0`.")
-        if np.asarray(initial).ndim != 0:
+        if not np.isscalar(initial):
             raise ValueError("`initial` parameter should be a scalar.")
         shape = list(res.shape)
         shape[axis] = 1
@@ -2100,45 +2162,51 @@ def cumulative_trapezoid(y, x=None, dx=1.0, axis=-1, initial=None):
     return res
 
 
-def _basic_simpson(y, start, stop, x, dx, axis, sl):
-    s0 = sl(slice(start, stop, 2))
-    s1 = sl(slice(start + 1, stop + 1, 2))
-    s2 = sl(slice(start + 2, stop + 2, 2))
-    if x is None:
-        return dx / 3.0 * np.sum(y[s0] + 4.0 * y[s1] + y[s2], axis=axis)
+def _basic_simpson(y, start, stop, x, dx, axis):
+    nd = y.ndim
+    if start is None:
+        start = 0
+    step = 2
+    slice_all = (slice(None),) * nd
+    slice0 = _tupleset(slice_all, axis, slice(start, stop, step))
+    slice1 = _tupleset(slice_all, axis, slice(start + 1, stop + 1, step))
+    slice2 = _tupleset(slice_all, axis, slice(start + 2, stop + 2, step))
+    if x is None:  # (evenly spaced)
+        return dx / 3.0 * np.sum(y[slice0] + 4.0 * y[slice1] + y[slice2], axis=axis)
+    # (spacings that may differ: Simpson's rule changes a bit)
     h = np.diff(x, axis=axis)
-    h0 = h[sl(slice(start, stop, 2))]
-    h1 = h[sl(slice(start + 1, stop + 1, 2))]
+    sl0 = _tupleset(slice_all, axis, slice(start, stop, step))
+    sl1 = _tupleset(slice_all, axis, slice(start + 1, stop + 1, step))
+    h0 = h[sl0] if h.size else h
+    h1 = h[sl1] if h.size else h
     hsum = h0 + h1
     hprod = h0 * h1
-    with np.errstate(divide="ignore", invalid="ignore"):
-        h0divh1 = np.where(h1 != 0, h0 / np.where(h1 != 0, h1, 1.0), 0.0)
-        inv = np.where(h0divh1 != 0, 1.0 / np.where(h0divh1 != 0, h0divh1, 1.0), 0.0)
-        hh = np.where(hprod != 0, hsum / np.where(hprod != 0, hprod, 1.0), 0.0)
-    tmp = hsum / 6.0 * (y[s0] * (2.0 - inv) + y[s1] * (hsum * hh) + y[s2] * (2.0 - h0divh1))
+    h0divh1 = _apply_where(h1 != 0, (h0, h1), np.divide)
+    tmp = hsum / 6.0 * (y[slice0] * (2.0 - _apply_where(h0divh1 != 0, (np.ones_like(h0divh1), h0divh1), np.divide))
+                        + y[slice1] * (hsum * _apply_where(hprod != 0, (hsum, hprod), np.divide))
+                        + (y[slice2] if y.size > 1 else y[0:0, ...]) * (2.0 - h0divh1))
     return np.sum(tmp, axis=axis)
 
 
 def simpson(y, x=None, *, dx=1.0, axis=-1):
     """The integral of samples y along axis by Simpson's rule, at the points
     x (or spacing dx).  With an even number of samples, the last interval
-    uses Cartwright's correction, as in SciPy 1.11 and later."""
-    # (complex samples and points stay complex, as in SciPy)
-    y = np.asarray(y)
-    if y.dtype.kind in "biu":
-        y = y.astype(float)
-    sl, axis = _along(y, axis)
+    uses Cartwright's correction, as in SciPy 1.11 and later.  (SciPy
+    1.18.1's code, line by line: y, x and dx promoted to one dtype first, as
+    its xp_promote, and the arithmetic in that dtype, as NumPy's)"""
+    y, x, dx = _promote(y, x, dx)
+    # (a 0-d spacing as a scalar of its dtype: NumPy's arithmetic on the 0-d array gives scalars, where sagebrush's
+    # keeps 0-d arrays; the first operation on it can neither overflow nor be invalid, so no warning is lost)
+    if dx.ndim == 0:
+        dx = dx[()]
     nd = y.ndim
     N = y.shape[axis]
     last_dx = dx
     if x is not None:
-        x = np.asarray(x)
-        if x.dtype.kind in "biu":
-            x = x.astype(float)
         if x.ndim == 1:
             shapex = [1] * nd
             shapex[axis] = x.shape[0]
-            x = x.reshape(tuple(shapex))
+            x = np.reshape(x, tuple(shapex))
         elif x.ndim != y.ndim:
             raise ValueError("If given, shape of x must be 1-D or the same as y.")
         if x.shape[axis] != N:
@@ -2146,29 +2214,98 @@ def simpson(y, x=None, *, dx=1.0, axis=-1):
     if N % 2 == 0:
         val = 0.0
         result = 0.0
+        slice_all = (slice(None),) * nd
         if N == 2:
+            # (two points: no parabola; any rule is the trapezoid)
+            slice1 = _tupleset(slice_all, axis, -1)
+            slice2 = _tupleset(slice_all, axis, -2)
             if x is not None:
-                last_dx = x[sl(-1)] - x[sl(-2)]
-            val = 0.5 * last_dx * (y[sl(-1)] + y[sl(-2)])
+                last_dx = x[slice1] - x[slice2]
+            val = 0.5 * last_dx * (y[slice1] + y[slice2])
         else:
-            result = _basic_simpson(y, 0, N - 3, x, dx, axis, sl)
+            # (Simpson's rule on the first intervals, then Cartwright's correction for the last)
+            result = _basic_simpson(y, 0, N - 3, x, dx, axis)
+            slice1 = _tupleset(slice_all, axis, -1)
+            slice2 = _tupleset(slice_all, axis, -2)
+            slice3 = _tupleset(slice_all, axis, -3)
+            h = np.stack([dx, dx])
             if x is not None:
+                hm2 = _tupleset(slice_all, axis, slice(-2, -1, 1))
+                hm1 = _tupleset(slice_all, axis, slice(-1, None, 1))
                 diffs = np.diff(x, axis=axis)
-                h = [diffs[sl(-2)], diffs[sl(-1)]]
-            else:
-                h = [dx, dx]
-
-            def div(num, den):
-                return np.where(den != 0, num / np.where(den != 0, den, 1.0), 0.0) if isinstance(den, np.ndarray) \
-                    else (num / den if den != 0 else 0.0)
-            alpha = div(2 * h[1] ** 2 + 3 * h[0] * h[1], 6 * (h[1] + h[0]))
-            beta = div(h[1] ** 2 + 3.0 * h[0] * h[1], 6 * h[0])
-            eta = div(1 * h[1] ** 3, 6 * h[0] * (h[0] + h[1]))
-            result = result + (alpha * y[sl(-1)] + beta * y[sl(-2)] - eta * y[sl(-3)])
-        result = result + val
+                h = [np.squeeze(diffs[hm2], axis=axis), np.squeeze(diffs[hm1], axis=axis)]
+            num = 2 * h[1] ** 2 + 3 * h[0] * h[1]
+            den = 6 * (h[1] + h[0])
+            alpha = _apply_where(den != 0, (num, den), np.divide)
+            num = h[1] ** 2 + 3.0 * h[0] * h[1]
+            den = 6 * h[0]
+            beta = _apply_where(den != 0, (num, den), np.divide)
+            num = 1 * h[1] ** 3
+            den = 6 * h[0] * (h[0] + h[1])
+            eta = _apply_where(den != 0, (num, den), np.divide)
+            result += alpha * y[slice1] + beta * y[slice2] - eta * y[slice3]
+        result += val
     else:
-        result = _basic_simpson(y, 0, N - 2, x, dx, axis, sl)
+        result = _basic_simpson(y, 0, N - 2, x, dx, axis)
     return result
+
+
+def romb(y, dx=1.0, axis=-1, show=False):
+    """Romberg integration of 2**k + 1 equally spaced samples along axis,
+    with spacing dx; show=True prints the table of Richardson
+    extrapolation for one set of samples.  (SciPy 1.18.1's code)"""
+    y = np.asarray(y)
+    nd = len(y.shape)
+    Nsamps = y.shape[axis]
+    Ninterv = Nsamps - 1
+    n = 1
+    k = 0
+    while n < Ninterv:
+        n <<= 1
+        k += 1
+    if n != Ninterv:
+        raise ValueError("Number of samples must be one plus a non-negative power of 2.")
+    R = {}
+    slice_all = (slice(None),) * nd
+    slice0 = _tupleset(slice_all, axis, 0)
+    slicem1 = _tupleset(slice_all, axis, -1)
+    h = Ninterv * np.asarray(dx, dtype=np.float64)
+    # (a scalar, as NumPy's product with a 0-d array is: sagebrush's keeps 0-d arrays)
+    if h.ndim == 0:
+        h = h[()]
+    R[(0, 0)] = (y[slice0] + y[slicem1]) / 2.0 * h
+    slice_R = slice_all
+    start = stop = step = Ninterv
+    for i in range(1, k + 1):
+        start >>= 1
+        slice_R = _tupleset(slice_R, axis, slice(start, stop, step))
+        step >>= 1
+        R[(i, 0)] = 0.5 * (R[(i - 1, 0)] + h * np.sum(y[slice_R], axis=axis))
+        for j in range(1, i + 1):
+            prev = R[(i, j - 1)]
+            R[(i, j)] = prev + (prev - R[(i - 1, j - 1)]) / ((1 << (2 * j)) - 1)
+        h /= 2.0
+    if show:
+        if not np.isscalar(R[(0, 0)]):
+            print("*** Printing table only supported for integrals" + " of a single data set.")
+        else:
+            try:
+                precis = show[0]
+            except (TypeError, IndexError):
+                precis = 5
+            try:
+                width = show[1]
+            except (TypeError, IndexError):
+                width = 8
+            formstr = f"%{width}.{precis}f"
+            title = "Richardson Extrapolation Table for Romberg Integration"
+            print(title, "=" * len(title), sep="\n", end="\n")
+            for i in range(k + 1):
+                for j in range(i + 1):
+                    print(formstr % R[(i, j)], end=" ")
+                print()
+            print("=" * len(title))
+    return R[(k, k)]
 
 
 try:

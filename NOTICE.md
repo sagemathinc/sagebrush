@@ -282,8 +282,12 @@ rejected step).
 its explicit Runge-Kutta solvers (`_ivp/ivp.py`, `rk.py`, `common.py`,
 `base.py`: the step-size control, initial step, error norms, dense output
 and event handling), DOP853's coefficients (`_ivp/dop853_coefficients.py`,
-Hairer's), and the argument handling of `quad`, `nquad`, `odeint`,
-`trapezoid`, `cumulative_trapezoid` and `simpson`.
+Hairer's), and the argument handling of `quad`, `nquad` and `odeint`.
+Its `trapezoid`, `cumulative_trapezoid`, `simpson` and `romb` are ports of
+SciPy 1.18.1's `scipy/integrate/_quadrature.py`, with `simpson`'s dtype
+promotion as `scipy/_lib/_array_api.py`'s `xp_promote` does it. Its guarded
+divisions follow `apply_where` of array-api-extra, which SciPy vendors
+(MIT License, Copyright (c) 2024 Consortium for Python Data API Standards).
 
 `lib/scipy/_lsoda.py` is a Python port of SciPy 1.18.1's LSODA
 (`scipy/integrate/src/lsoda.c`, its C rewrite of ODEPACK's DLSODA, with

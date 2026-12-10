@@ -927,6 +927,13 @@ function nestedTooDeep(): never {
 // alone, as NumPy's: no other numeric protocol called here first, astra
 // CORR-76A-1)
 function discover(x: any, depth: number, shape: number[] & { leaf?: number }, kinds: { dt: DType | null }, shapeOnly = false) {
+  if (x instanceof ProtoLeaf) {
+    if (shape.length > depth) inhomogeneous(depth, shape);
+    shape.leaf ??= depth;
+    if (shape.leaf !== depth) inhomogeneous(Math.min(depth, shape.leaf), shape);
+    if (!shapeOnly) kinds.dt = kinds.dt ? promote(kinds.dt, x.dt) : x.dt;
+    return;
+  }
   if (x instanceof NDArray) {
     const s = x.shape;
     if (depth + s.length > MAX_DIMS) nestedTooDeep();
@@ -1007,6 +1014,7 @@ function fill(out: NDArray, x: any) {
   const d = out.data, cplx = out.dt.cplx, dt = out.dt;
   let k = 0;
   const put = (v: any) => {
+    if (v instanceof ProtoLeaf) v = protoLeafValue(dt, v.obj);
     if (v instanceof NDArray) {
       const c = copy(v, dt);
       const w = cplx ? 2 : 1;
@@ -1255,13 +1263,18 @@ function isArrayLike(v: any): boolean {
 }
 // (objOK: the caller takes an object array the method returns, at the top only; elsewhere it is refused)
 // (method: __array__ already looked up by the caller, so it is looked up once, as NumPy's)
-function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined): any {
+// (nested: x is an element of a list or tuple, where a 0-d result stands for
+// its dtype only: the element is then stored by that dtype's conversion of x
+// itself, as NumPy's PyArray_Pack takes an exact ndarray's value but packs any
+// other array-like as a scalar, so np.asarray([a]) is [float(a)] for an a
+// whose __array__ is 0-d; at the top, np.asarray(a) is a.__array__())
+function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, method: any = undefined, nested = false): any {
   // (a method already found: x has the protocol, a list or tuple subclass too; not looked up again)
   if (method === undefined && isSeq(x) && !protocolSeq(x)) {
     const items = seqItems(x);
     let changed = false;
     const out = items.map((it) => {
-      const v = viaArrayProtocol(it, dt, undefined);
+      const v = viaArrayProtocol(it, dt, undefined, false, undefined, true);
       if (v !== it) changed = true;
       return v;
     });
@@ -1294,7 +1307,20 @@ function viaArrayProtocol(x: any, dt: DType | null, copyKw: any, objOK = false, 
   if (!(r instanceof NDArray)) raise(T.ValueError, "object __array__ method not producing an array");
   // (a method that can't promise a copy: np.array's copy=True copies its result)
   if (legacy && O.truth(copyKw)) r = copy(r);
+  if (nested && r.ndim === 0) return new ProtoLeaf(x, r.dt);
   return r;
+}
+// An element whose __array__ gave a 0-d array: discovered as that array's
+// dtype, stored by the array's final dtype's conversion of the element itself
+// (float(), complex(), int() or its truth), as NumPy's PyArray_Pack.
+class ProtoLeaf {
+  constructor(readonly obj: any, readonly dt: DType) {}
+}
+function protoLeafValue(dt: DType, x: any): any {
+  if (dt.kind === "b") return O.truth(x);
+  if (dt.isInt) return Obj.callObj(T.int, [x]);
+  if (dt.cplx) return Obj.callObj(T.complex, [x]);
+  return x;
 }
 const COPY_KW_ERROR = "__array__() got an unexpected keyword argument 'copy'";
 const LEGACY_COPY_WARNING =
@@ -2728,6 +2754,18 @@ function scalarStatus(flag: keyof typeof scalarModes, label: string): void {
   } else Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
 }
 
+// (NumPy's floating-point flags of an operator on two real scalars with a float result, "overflow encountered in
+// scalar multiply": a NaN from operands that are not NaN is invalid; an infinity from finite ones a division by
+// zero (x / 0, x // 0, 0 ** -n) or an overflow; underflow, ignored by default, is not detected)
+function floatScalarFlags(op: string, a: number, b: number, r: number): void {
+  const label = `scalar ${op === "true_divide" ? "divide" : op}`;
+  if (r !== r) {
+    if (a === a && b === b) scalarStatus("invalid", label);
+  } else if ((r === Infinity || r === -Infinity) && Number.isFinite(a) && Number.isFinite(b)) {
+    if (((op === "true_divide" || op === "floor_divide") && b === 0) || (op === "power" && a === 0)) scalarStatus("divide", label);
+    else scalarStatus("over", label);
+  }
+}
 function wideScalarFloat(op: string, left: Weak, right: Weak, label: string): any {
   const a = left.v, b = right.v;
   Ty.intDoubleOverflow(left.big, a);
@@ -3959,6 +3997,16 @@ function prodReduce(a: NDArray, axes: number[] | null, keepdims: boolean, rt: DT
   return keepdims ? reshape(out, a.shape.map((n, i) => (ax.includes(i) ? 1 : n))) : out;
 }
 
+// (NumPy's floating-point invalid flag in an accumulation: a NaN made from operands that are not NaN, inf - inf or
+// 0 * inf, raised or warned once per call as np.errstate's 'invalid' mode says, "invalid value encountered in
+// accumulate")
+const nanMade = (r: number, x: number, y: number): boolean => r !== r && x === x && y === y;
+function warnInvalidAccumulate(flag: boolean): void {
+  if (!flag || invalidMode === "ignore") return;
+  const msg = "invalid value encountered in accumulate";
+  if (invalidMode === "raise") raise(T.FloatingPointError, msg);
+  Obj.callObj(Obj.getattr(Obj.hooks.importModule("warnings"), "warn"), [msg, T.RuntimeWarning, 1]);
+}
 function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray {
   // (no axis, or a 0-d array (as one of one element, as NumPy's cumsum views it, so its axis 0 or -1 is that one and
   // any other is out of bounds for dimension 1, #1907): the flattened array)
@@ -3968,10 +4016,22 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
   if (a.ndim === 1 && a.isC() && (dtype === null || dtype === undefined) && a.dt.kind === "f") {
     // (the first element is copied, as NumPy does: 0 + -0.0 would be +0.0)
     const out = empty(a.shape, a.dt), d = a.data, od = out.data, n = a.size;
-    let acc = d[a.offset];
+    let acc = d[a.offset], bad = false;
     if (n) od[0] = acc;
-    if (a.dt === D.float32) for (let i = 1; i < n; i++) od[i] = acc = Math.fround(isProd ? acc * d[a.offset + i] : acc + d[a.offset + i]);
-    else for (let i = 1; i < n; i++) od[i] = acc = isProd ? acc * d[a.offset + i] : acc + d[a.offset + i];
+    if (a.dt === D.float32) {
+      for (let i = 1; i < n; i++) {
+        const x = d[a.offset + i], prev = acc;
+        od[i] = acc = Math.fround(isProd ? acc * x : acc + x);
+        if (acc !== acc && !bad) bad = nanMade(acc, prev, x);
+      }
+    } else {
+      for (let i = 1; i < n; i++) {
+        const x = d[a.offset + i], prev = acc;
+        od[i] = acc = isProd ? acc * x : acc + x;
+        if (acc !== acc && !bad) bad = nanMade(acc, prev, x);
+      }
+    }
+    warnInvalidAccumulate(bad);
     return out;
   }
   const ax = axis === null || axis === undefined ? 0 : normAxis(intNum(axis), a.ndim);
@@ -3991,21 +4051,25 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
     // complex: (re, im) pairs, at data[2p] and data[2p + 1]; the first is
     // copied, as NumPy does ((1 + 0j) * (inf + 1j) would be inf + nanj)
     const cin = a.dt.cplx, f32 = rt === D.complex64;
+    let bad = false;
     loop2(t.shape.slice(0, -1), t.strides.slice(0, -1), t.offset, o.strides.slice(0, -1), o.offset, (p, q) => {
       let re = 0, im = 0;
       for (let i = 0; i < n; i++) {
         // (each element converted to the accumulator's dtype first, as NumPy's cast: a float64 into complex64 rounded)
         const s = p + i * st, xr0 = cin ? t.data[2 * s] : t.data[s], xi0 = cin ? t.data[2 * s + 1] : 0;
         const xr = f32 ? Math.fround(xr0) : xr0, xi = f32 ? Math.fround(xi0) : xi0;
+        const r0 = re, i0 = im;
         if (i === 0) [re, im] = [xr, xi];
         else if (isProd) [re, im] = [re * xr - im * xi, re * xi + im * xr];
         else [re, im] = [re + xr, im + xi];
+        if (i > 0 && !bad && (re !== re || im !== im) && r0 === r0 && i0 === i0 && xr === xr && xi === xi) bad = true;
         if (f32) [re, im] = [Math.fround(re), Math.fround(im)];
         const d = q + i * ost;
         o.data[2 * d] = re;
         o.data[2 * d + 1] = im;
       }
     });
+    warnInvalidAccumulate(bad);
     return out;
   }
   // (a complex operand in a real dtype was taken as its real parts above; never here)
@@ -4018,15 +4082,23 @@ function cumulative(a: NDArray, axis: any, isProd: boolean, dtype: any): NDArray
   const toInt = a.dt.kind === "f" && (rt.isInt || rt.kind === "b");
   const el = (v: number) => (toInt ? floatToInt(rt, v, true) : rt.kind === "f" ? castNum(rt, v) : v);
   castInvalid = false;
+  let bad = false;
+  const inexact = rt.kind === "f";
   loop2(t.shape.slice(0, -1), t.strides.slice(0, -1), t.offset, o.strides.slice(0, -1), o.offset, (p, q) => {
     let acc = isProd ? 1 : 0;
     for (let i = 0; i < n; i++) {
-      acc = i === 0 ? el(t.data[p]) : isProd ? mul(acc, el(t.data[p + i * st])) : add(acc, el(t.data[p + i * st]));
+      if (i === 0) acc = el(t.data[p]);
+      else {
+        const x = el(t.data[p + i * st]), prev = acc;
+        acc = isProd ? mul(acc, x) : add(acc, x);
+        if (inexact && !bad && acc !== acc) bad = nanMade(acc, prev, x);
+      }
       acc = castNum(rt, acc);
       o.data[q + i * ost] = acc;
     }
   });
   warnInvalidCast();
+  warnInvalidAccumulate(bad);
   return out;
 }
 
@@ -6579,6 +6651,13 @@ newBuiltinModule("_numpy", (m) => {
         return pyScalarOf(w.dt, [wrapped], 0);
       }
     }
+    // (an integer scalar narrower than 64 bits at its dtype's minimum, negated by an operator or abs(): NumPy's
+    // overflow flag, as for the wide ones above)
+    if (operator && (op === "negative" || op === "absolute")) {
+      const w = pyScalar(x, true);
+      const rg = w?.dt && w.dt.kind === "i" && !isWide(w.dt) ? RANGE[w.dt.name] : undefined;
+      if (rg !== undefined && w!.v === rg[0]) scalarStatus("over", `scalar ${op}`);
+    }
     const r = unary(op, x);
     return x instanceof NDArray ? r : r.ndim === 0 ? pyScalarOf(r.dt, r.data, 0) : r;
   });
@@ -6620,12 +6699,30 @@ newBuiltinModule("_numpy", (m) => {
           const f = spec.f;
           // (each operand in the loop's type first: a Python float with a float32 scalar is the float32 nearest)
           const v = ct === D.float32 ? castNum(rt, f(Math.fround(wa.v), Math.fround(wb.v))) : castNum(rt, f(wa.v, wb.v));
+          if (operator && rt.kind === "f") floatScalarFlags(op, wa.v, wb.v, v);
           return pyScalarOf(rt, [v], 0);
+        }
+        // (two integer scalars in a dtype narrower than 64 bits, by an operator: NumPy's scalar math flags a result
+        // past the dtype's range, "overflow encountered in scalar add", then wraps it as the ufunc does; an np.bool_
+        // on the left takes the generic loop, silently, as wideScalarBinary's)
+        if (operator && ct.isInt && !isWide(ct) && wa.kind !== "f" && wb.kind !== "f" && !(wa.dt !== null && wa.dt.kind === "b")) {
+          const rg = RANGE[ct.name];
+          if (rg !== undefined && (FAST_WIDE.has(op) || op === "floor_divide")) {
+            if (A.weak?.kind === "i") checkWeakRange(ct, A.weak);
+            if (B.weak?.kind === "i") checkWeakRange(ct, B.weak);
+            const exact = op === "add" ? wa.v + wb.v : op === "subtract" ? wa.v - wb.v : op === "multiply" ? wa.v * wb.v : wb.v === -1 ? -wa.v : 0;
+            if (exact < rg[0] || exact > rg[1]) scalarStatus("over", `scalar ${op}`);
+          }
         }
       }
     }
     const r = binary(op, x, y);
-    return isArrayLike(x) || isArrayLike(y) ? r : pyScalarOf(r.dt, r.data, 0);
+    if (isArrayLike(x) || isArrayLike(y)) return r;
+    if (operator && r.dt.kind === "f" && BIN[op]?.out !== "bool") {
+      const wa = pyScalar(x, true), wb = pyScalar(y, true);
+      if (wa && wb && wa.kind !== "c" && wb.kind !== "c") floatScalarFlags(op, wa.v, wb.v, r.data[0]);
+    }
+    return pyScalarOf(r.dt, r.data, 0);
   });
   fn("sum", (a: any, axis: any = null, keepdims: any = false, dtype: any = null, first: any = false, mask: any = null, start: any = null) => {
     [maskedStart, maskedStartIm] = opt(start) === null ? [0, 0] : toC(start);
