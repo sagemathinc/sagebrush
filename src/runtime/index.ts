@@ -657,8 +657,7 @@ export function unboundName(k: string): never {
 // A class body's __module__: its __name__, as LOAD_NAME there, the globals'
 // (not exec's locals) and then the builtins'
 export function classModule(g: any, b: any): any {
-  const v = g.__name__;
-  return v !== undefined ? v : M.builtinName(b, "__name__");
+  return M.nameLoad(g, b, "__name__");
 }
 // The globals a function's code reads (LOAD_GLOBAL): a dict subclass's
 // through its __getitem__, a KeyError meaning the builtins next, as
@@ -1975,6 +1974,7 @@ export const R: any = {
   originalBuiltins,
   builtinsOf: M.builtinsOf,
   builtinName: M.builtinName,
+  nameLoad: M.nameLoad,
   fileOnceOpen: FO.fileOnceOpen,
   fileOnceBegin: FO.fileOnceBegin,
   fileOnceEnd: FO.fileOnceEnd,

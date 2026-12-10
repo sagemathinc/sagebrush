@@ -542,3 +542,58 @@ for _n in ("h1", "h2", "h3", "h4"):
     show("c6292 " + _n, lambda: call_annotate_function(_g6292[_n], Format.FORWARDREF))
 for _n in ("h2", "h4"):
     show("c6292 STRING " + _n, lambda: call_annotate_function(_g6292[_n], Format.STRING))
+# ---- the run's class bodies as CPython's two runs give them: the first run's namespace the function's globals and
+# builtins (a miss a NameError, which the class body may catch), the second's empty (the interpreter's builtins
+# only); a class annotation's reads are LOAD_GLOBAL's (stringifiers); a missing builtin is read once (PR #10643)
+class _LogB6292:
+    def __init__(self): self.log = []
+    def __getitem__(self, k):
+        self.log.append(k)
+        if k == "len": raise KeyError(k)
+        return vars(_bi)[k]
+    def keys(self): return vars(_bi).keys()
+_lb = _LogB6292()
+show("d6292 once", lambda: exec("class C: v = len", {"__builtins__": _lb}))
+print("d6292 once", _lb.log.count("len"))
+_g6292b = {"__builtins__": {k: v for k, v in vars(_bi).items() if k != "len"}, "marker": 9}
+exec("""
+def k1(format):
+    if format > 2: raise NotImplementedError
+    class C:
+        try:
+            v = (len, marker)
+        except NameError:
+            v = 'caught'
+    return {'x': C.v}
+def make():
+    class K:
+        try:
+            v = len
+        except NameError as e:
+            v = e.name
+    return K
+def k2(format):
+    if format > 2: raise NotImplementedError
+    return {'x': make().v}
+def k3(format):
+    if format > 2: raise NotImplementedError
+    class C:
+        value: Missing
+    return {'x': C.__annotations__['value']}
+def k5(format):
+    if format > 2: raise NotImplementedError
+    class C:
+        v = marker
+    return {'x': C.v}
+""", _g6292b)
+# (no __name__ in the globals or the builtins: the class's __module__ from the second run's, the interpreter's)
+_g6292b["k4"] = (lambda g: (exec("""
+def k4(format):
+    if format > 2: raise NotImplementedError
+    class C: pass
+    return {'x': C.__module__}
+""", g), g["k4"])[1])({"__builtins__": {k: v for k, v in vars(_bi).items() if k != "__name__"}})
+for _n in ("k1", "k2", "k3", "k4", "k5"):
+    show("d6292 " + _n, lambda: call_annotate_function(_g6292b[_n], Format.FORWARDREF))
+for _n in ("k1", "k3", "k4", "k5"):
+    show("d6292 STRING " + _n, lambda: call_annotate_function(_g6292b[_n], Format.STRING))

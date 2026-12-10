@@ -115,3 +115,14 @@ c6292 h3 {'x': <built-in function len>}
 c6292 h4 {'m': "name 'nope' is not defined"}
 c6292 STRING h2 NameError name 'missing_name' is not defined
 c6292 STRING h4 {'m': "name 'nope' is not defined"}
+d6292 once NameError name 'len' is not defined
+d6292 once 1
+d6292 k1 {'x': 'caught'}
+d6292 k2 {'x': 'len'}
+d6292 k3 {'x': ForwardRef('Missing')}
+d6292 k4 {'x': 'builtins'}
+d6292 k5 {'x': 9}
+d6292 STRING k1 {'x': 'caught'}
+d6292 STRING k3 {'x': 'Missing'}
+d6292 STRING k4 {'x': 'builtins'}
+d6292 STRING k5 NameError name 'marker' is not defined
