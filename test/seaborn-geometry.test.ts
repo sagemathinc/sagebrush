@@ -154,3 +154,37 @@ for a in [("husl", 5), ("light:b", 3), ("dark:r", 3), ("mako_r", 3), ("vlag", 3)
     "",
   ].join("\n"));
 });
+
+test("seaborn.heatmap's frame mask goes by its labels: other labels are refused, not applied by position (#4779)", () => {
+  // (seaborn 0.13.2 raises this ValueError for a mask indexed ["B", "A"] over data indexed ["A", "B"]; a mask whose
+  // columns differ is refused too rather than applied by position; an array's labels are its positions)
+  const out = run(`
+import numpy as np, pandas as pd, seaborn as sns, matplotlib.pyplot as plt
+d = pd.DataFrame([[1.0, 2.0], [3.0, 4.0]], index=["A", "B"], columns=["x", "y"])
+a = np.array([[1.0, 2.0], [3.0, 4.0]])
+b = [[True, False], [False, False]]
+for data, m in [(d, pd.DataFrame(b, index=["B", "A"], columns=["x", "y"])),
+                (d, pd.DataFrame(b, index=["A", "B"], columns=["y", "x"])),
+                (d, pd.DataFrame(b, index=["A", "B"], columns=["x", "y"])),
+                (d, np.array(b)),
+                (a, pd.DataFrame(b)),
+                (a, pd.DataFrame(b, index=["a", "b"])),
+                (a, np.zeros((2, 3), dtype=bool))]:
+    plt.close("all")
+    try:
+        ax = sns.heatmap(data, mask=m, annot=True, cbar=False)
+        print([t.string for t in ax._prims if type(t).__name__ == "Text"])
+    except ValueError as e:
+        print("ValueError", e)
+`);
+  assert.equal(out, [
+    "ValueError Mask must have the same index and columns as data.",
+    "ValueError Mask must have the same index and columns as data.",
+    "['2', '3', '4']",
+    "['2', '3', '4']",
+    "['2', '3', '4']",
+    "ValueError Mask must have the same index and columns as data.",
+    "ValueError Mask must have the same shape as data.",
+    "",
+  ].join("\n"));
+});
