@@ -240,23 +240,23 @@ print((3*X*Y).subs({X: 2}))
   assert.equal(out, "12*X**2\n6*Y\n");
 });
 
-test("sympy: solve imports but raises NotImplementedError when called; a symbolic matrix is no float array", () => {
+test("sympy: solve of irrational roots raises NotImplementedError; a symbolic matrix is no float array", () => {
   const out = py(`
 import numpy as np
 from sympy import solve, Matrix
 from sympy.abc import X
 try:
-    solve(X**2 - 1, X)
+    solve(X**2 - 2, X)
     print("no error")
 except NotImplementedError as e:
-    print("NotImplementedError", str(e).split(",")[0])
+    print("NotImplementedError", str(e).split(" (")[0])
 try:
     np.array(Matrix([X, 1]), dtype=float)
     print("no error")
 except TypeError:
     print("TypeError")
 `);
-  assert.equal(out, "NotImplementedError sympy.solve is not part of Sagebrush's sympy\nTypeError\n");
+  assert.equal(out, "NotImplementedError sympy.solve of X**2 - 2, whose roots are not all rational\nTypeError\n");
 });
 
 test("sympy: round's digits argument and constants, Integer's round, and diff's orders checked as SymPy 1.14", () => {
@@ -731,4 +731,72 @@ for f in (lambda: Symbol("X") < 0, lambda: sympify("sin(x)"), lambda: sympify("I
     "sympify of 'I' (a SymPy constant, function or class)", "sympify of 'E' (a SymPy constant, function or class)",
     "sympify of 'pi' (a SymPy constant, function or class)", "sympify of 'gamma' (a SymPy constant, function or class)",
     "sympify of 0 to a negative power (SymPy's zoo)", "sympify of 'True' (a SymPy constant, function or class)", ""].join("\n"));
+});
+
+test("sympy: solve of a polynomial in one symbol with rational roots, symbols(..., real=True) and expand, as SymPy 1.14 (#4152)", () => {
+  const out = py(`
+from sympy import symbols, solve, expand, Rational, Integer, diff
+from sympy.abc import x, y, X
+for f in [x**2 - 4, (x - 3)*(x + 1)*(x - 2), x**3 - x, 2*x - 1, x**2, (x - 1)**2*(x + 2), 6*x**2 - x - 1, x**5,
+          0.5*x - 1, x**2 - 0.09, x**3 - 1.5*x**2, Rational(1, 2)*x - Rational(1, 3), (x - 1)**20*(x + Rational(7, 3))**3]:
+    print(solve(f, x))
+print(solve(x**2 - 4), solve(Integer(5)), solve(5, x), solve(x - x, x), solve(x**2 - 4, y), solve(x**2 - 4, x, dict=True))
+r = solve(x**2 - 4, x)
+print(r[0] < 0, [v**2 for v in r])
+F = (Integer(1)/4)*X*(1 - X/20)*(X/2 - 1)
+print([(e, diff(F, X).subs(X, e) < 0) for e in solve(F, X)])
+xr = symbols("x", real=True)
+print(xr, symbols("a b", real=True), solve(xr**2 + 1, xr), solve(xr**4 - 1, xr), solve((xr**2 + 1)*(xr**2 + 2)*(xr - 5), xr))
+for bad in (lambda: solve(x**2 + 1, x), lambda: solve(xr**3 - 2, xr), lambda: solve(x*y, x), lambda: solve(1/x - 2, x),
+            lambda: solve(x**2 - 4, x, set=True), lambda: symbols("p", positive=True), lambda: symbols("p", real=False)):
+    try:
+        print(bad())
+    except NotImplementedError as e:
+        print("NotImplementedError", str(e).split(" is not part")[0].split(" (")[0])
+for f in [(x + 1)**2, (x + y)**3, x*(x - 1)/2, 1.5*(x + 1)**2, (x - Rational(1, 2))**3, 1/(x + 1)**2, (x + 1)/(x - 1),
+          (x + 1)**2.0, F, 1/(x*(x + 1)), (x + 1)/(x*(x - 1)), (x + y)**2/(x*y), x*(1/x + 1)]:
+    print(expand(f))
+print(expand(3), expand(0.5), ((x + 1)**2).expand())
+`);
+  assert.equal(out, [
+    "[-2, 2]",
+    "[-1, 2, 3]",
+    "[-1, 0, 1]",
+    "[1/2]",
+    "[0]",
+    "[-2, 1]",
+    "[-1/3, 1/2]",
+    "[0]",
+    "[2.00000000000000]",
+    "[-0.300000000000000, 0.300000000000000]",
+    "[0.0, 1.50000000000000]",
+    "[2/3]",
+    "[-7/3, 1]",
+    "[-2, 2] [] [] [] [] [{x: -2}, {x: 2}]",
+    "True [4, 4]",
+    "[(0, True), (2, False), (20, True)]",
+    "x (a, b) [] [-1, 1] [5]",
+    "NotImplementedError sympy.solve of x**2 + 1, whose roots are not all rational",
+    "NotImplementedError sympy.solve of x**3 - 2, whose roots are not all rational",
+    "NotImplementedError sympy.solve of x*y, whose coefficients in x are not all numbers",
+    "NotImplementedError sympy.solve of -2 + 1/x, which is not a polynomial in x",
+    "NotImplementedError sympy.solve with set=True",
+    "NotImplementedError symbols(..., positive=True)",
+    "NotImplementedError symbols(..., real=False)",
+    "x**2 + 2*x + 1",
+    "x**3 + 3*x**2*y + 3*x*y**2 + y**3",
+    "x**2/2 - x/2",
+    "1.5*x**2 + 3.0*x + 1.5",
+    "x**3 - 3*x**2/2 + 3*x/4 - 1/8",
+    "1/(x**2 + 2*x + 1)",
+    "x/(x - 1) + 1/(x - 1)",
+    "(x + 1)**2.0",
+    "-X**3/160 + 11*X**2/80 - X/4",
+    "1/(x**2 + x)",
+    "x/(x**2 - x) + 1/(x**2 - x)",
+    "x/y + 2 + y/x",
+    "x + 1",
+    "3 0.500000000000000 x**2 + 2*x + 1",
+    "",
+  ].join("\n"));
 });
