@@ -116,3 +116,28 @@ test("MATLAB page-order scoping: a name-value label is not a spelling of the nam
     assert.equal(out.get("c2"), "     2\n");
   } finally { await interp.close(); }
 });
+
+test("MATLAB page-order scoping: an anonymous function's parameter is its own, its body kept and the cell renamed; who and whos listing the workspace refuse (audit B1343)", async () => {
+  assert.equal(ren("f=@(x)x; y = f(3) + x", "x"), `f=@(x)x; y = f(3) + x${S}2`);
+  assert.equal(ren("g = @(a, x) a*x + 1; z = g(2, x)", "x"), `g = @(a, x) a*x + 1; z = g(2, x${S}2)`);
+  assert.equal(ren("c = {@(x) x, x}", "x"), `c = {@(x) x, x${S}2}`);
+  for (const src of ["fprintf('%d %d\\n',x,numel(who()));", "disp(x); whos", "w = whos; disp(x)"]) assert.equal(ren(src, "x"), null, src);
+  const interp = await startInterpreter({ mode: "matlab" });
+  try {
+    const out = new Map<string, string>();
+    const cells = ["x=1;", "x=2;", "f=@(x)x; fprintf('%d %d\\n',f(3),x);"];
+    const r = await runCells(interp, cells.map((code, i) => ({ key: "c" + i, code })), {
+      mode: "matlab", seedOf: () => "0".repeat(64), timeoutMs: 60_000,
+      onMessage: (k, m) => { if (m.stream === "stdout") out.set(k, (out.get(k) ?? "") + String(m.text ?? "")); },
+    });
+    assert.deepEqual([[...r.failed], [...r.cancelled]], [[], []]);
+    assert.equal(out.get("c2"), "3 2\n");
+  } finally { await interp.close(); }
+});
+
+test("MATLAB page-order scoping: a dynamic call with a computed argument refuses, clear(q) with q = 'x' (audit B1378)", () => {
+  for (const src of ["clear(q); disp(x)", "disp(x); v = exist(nm, 'var')", "y = x + 1; eval(cmd)"]) assert.equal(ren(src, "x"), null, src);
+  // (literal arguments that don't name it, and no arguments, still rename)
+  assert.equal(ren("clear('y'); disp(x)", "x"), `clear('y'); disp(x${S}2)`);
+  assert.equal(ren("lambda=4; f=@(lambda) lambda+2; disp(f(5)+lambda)", "lambda", { from: "definition" }), `lambda${S}2=4; f=@(lambda) lambda+2; disp(f(5)+lambda${S}2)`);
+});

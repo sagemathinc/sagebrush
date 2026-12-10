@@ -451,6 +451,9 @@ def num2hex_(x):
     # MATLAB R2026b, 2026-11-21, the reverse of this runtime's, so a NaN's sign bit is the reverse of its sign here;
     # the sign is read from the array, which keeps it, not from the Python float)
     def bits(v, sign, fmt):
+        if v != v and _m._nan_payload(v, fmt == ">f"):
+            # (a NaN with a payload, read from a file or made by typecast: its bits as they are, sign included)
+            return struct.pack(fmt, v).hex()
         b = bytearray(struct.pack(fmt, abs(v) if v != v else v))
         if v != v and not sign:
             b[0] |= 0x80
