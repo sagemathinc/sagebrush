@@ -16,3 +16,11 @@ for n in [3, 5, 8, 9, 10, 11, 13, 16, 17, 18, 24, 25, 27, 30, 32, 45, 49, 81, 96
   end for;
   print n, out;
 end for;
+// a non-square is false whatever the modulus, before any root is chosen
+IsSquare(Integers(192)!17);
+IsSquare(Integers(64)!3);
+IsSquare(Integers(128)!2);
+IsSquare(Integers(320)!7);
+IsSquare(Integers(2^130 + 1)!3);
+IsSquare(Integers(2^130)!3);
+IsSquare(Integers(3 * 2^130)!2);

@@ -4976,7 +4976,10 @@ def _set_order(r):
     """An indexed set made by meet, diff or sdiff, in the order Magma 2.18-5 gives it: its elements' order as an
     enumerated set's ({@ 2, 1 @} diff {@ @} is {@ 1, 2 @}), not the operands' (join keeps them in order)."""
     if r.kind == "indexed":
-        r.items = MSet(r.items, "set").ordered()
+        try:
+            r.items = MSet(r.items, "set").ordered()
+        except MagmaError:
+            pass  # (elements whose set order is Magma's own, not modelled (vectors, groups): the operands' order, as before)
     return r
 
 
@@ -9200,18 +9203,50 @@ def _res_sqrt(a, m):
     s = _math.isqrt(a)
     if s * s == a:
         return s
+    # (whether a is a square is decided first, at every prime power: a non-square is false, whatever root a
+    # square would have had, and never refused for its root)
     if m.bit_length() > _RES_ORDER_BITS:
+        # (m not factored: its small primes, below 2^16, and the Jacobi symbol of the rest, can still show a
+        # non-square; anything else is refused)
+        c = m
+        for p in _sa.primes(2, 1 << 16):
+            p = int(p)
+            if c % p == 0:
+                e = 0
+                while c % p == 0:
+                    c //= p
+                    e += 1
+                if not _res_square_pp(a % p ** e, p, e):
+                    return None
+        if c > 1 and _math.gcd(a, c) == 1 and int(_sa.jacobi_symbol(a, c)) == -1:
+            return None
         raise MagmaError("IsSquare in Integers(m) for m of more than %d bits is not supported yet" % _RES_ORDER_BITS, "'IsSquare'")
+    parts = [(int(p), int(e)) for p, e in _sa.factor(m)]
+    if not all(_res_square_pp(a % p ** e, p, e) for p, e in parts):
+        return None
     x, M = 0, 1
-    for p, e in _sa.factor(m):
-        p, e = int(p), int(e)
+    for p, e in parts:
         q = p ** e
         r = _res_sqrt_pp(a % q, p, e)
-        if r is None:
-            return None
         x += M * ((r - x) * pow(M, -1, q) % q)
         M *= q
     return x % m
+
+
+def _res_square_pp(a, p, e):
+    """Whether a (0 <= a < p^e) is a square modulo the prime power p^e."""
+    if a == 0:
+        return True
+    v = 0
+    while a % p == 0:
+        a //= p
+        v += 1
+    if v % 2:
+        return False
+    k = e - v
+    if p == 2:
+        return not ((k >= 3 and a % 8 != 1) or (k == 2 and a % 4 != 1))
+    return pow(a, (p - 1) // 2, p) == 1
 
 
 def _res_sqrt_pp(a, p, e):
