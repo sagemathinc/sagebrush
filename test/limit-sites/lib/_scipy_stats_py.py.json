@@ -1,4 +1,9 @@
 {
+ "lib/_scipy_stats_py.py ::  :: _DBL_MAX = 1.7976931348623157e308 #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "matched text (DBL_MAX, np.maximum in Boost's and SciPy's arithmetic) that refuses nothing"
+ },
  "lib/_scipy_stats_py.py :: DescribeResult :: \"\"\"(nobs, minmax, mean, variance, skewness, kurtosis): SciPy's DescribeResult\"\"\" #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
@@ -39,6 +44,16 @@
   "owner": "scipy.stats",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
  },
+ "lib/_scipy_stats_py.py :: _hg_pdf :: if (P > 1 and _DBL_MAX / P < chain[-1]) or (P < 1 and _DBL_MIN / P > chain[-1]): #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "matched text (DBL_MAX, np.maximum in Boost's and SciPy's arithmetic) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: _hg_pdf :: raise NotImplementedError(\"scipy.stats.fisher_exact: a table of more than 104723 observations (Boost's \" #0": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "an unsupported feature (Boost's Lanczos hypergeometric path; r x c tables and methods), not a cap"
+ },
  "lib/_scipy_stats_py.py :: _rank1 :: val = {\"average\": (pos + end + 2) / 2.0, \"min\": pos + 1.0, \"max\": end + 1.0, \"dense\": float(dense)}[method] #0": {
   "class": "none",
   "owner": "python (@sagebrush-python)",
@@ -58,6 +73,16 @@
   "class": "none",
   "owner": "python (@sagebrush-python)",
   "reason": "matched text (max as a statistic, minmax, method names, docstrings) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: fisher_exact :: if np.abs(pexact - pmode) / np.maximum(pexact, pmode) <= epsilon: #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "matched text (DBL_MAX, np.maximum in Boost's and SciPy's arithmetic) that refuses nothing"
+ },
+ "lib/_scipy_stats_py.py :: fisher_exact :: raise NotImplementedError(\"scipy.stats.fisher_exact: an r x c table, or a method (its permutation or Monte \" #0": {
+  "class": "coverage",
+  "owner": "python (@sagebrush-python)",
+  "reason": "an unsupported feature (Boost's Lanczos hypergeometric path; r x c tables and methods), not a cap"
  },
  "lib/_scipy_stats_py.py :: jarque_bera :: raise NotImplementedError(\"scipy.stats.jarque_bera: an axis of a 2-d array is not supported in Sagebrush\") #0": {
   "class": "coverage",

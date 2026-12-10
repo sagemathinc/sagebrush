@@ -3,7 +3,8 @@ QRPM book corpus uses (norm, t, f, chi2, cauchy, levy and binom), as SciPy
 1.18's: frozen or not, loc and scale, NumPy's broadcasting, SciPy's values at
 the support's ends and nan for an invalid parameter.  The statistics
 functions (skew, kurtosis, pearsonr, spearmanr, linregress, rankdata,
-ttest_ind, levene, jarque_bera, describe, zscore) are lib/_scipy_stats_py.py's,
+ttest_ind, levene, bartlett, fligner, fisher_exact, jarque_bera, describe,
+zscore) are lib/_scipy_stats_py.py's,
 a chunk of its own, imported at the first call of one of them.  (Under CPython, use SciPy
 itself.)
 
@@ -26,8 +27,8 @@ import scipy.special as _sc
 
 __all__ = ["norm", "t", "f", "chi2", "cauchy", "levy", "binom",
            "rv_continuous", "rv_discrete", "rv_frozen", "levy_stable", "genextreme", "genpareto",
-           "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "jarque_bera",
-           "describe", "zscore", "bootstrap", "BootstrapResult", "DegenerateDataWarning"]
+           "skew", "kurtosis", "pearsonr", "spearmanr", "linregress", "rankdata", "ttest_ind", "levene", "bartlett",
+           "fligner", "fisher_exact", "jarque_bera", "describe", "zscore", "bootstrap", "BootstrapResult", "DegenerateDataWarning"]
 
 _NAN = float("nan")
 _INF = float("inf")
@@ -1490,6 +1491,9 @@ linregress = _py("linregress")
 rankdata = _py("rankdata")
 ttest_ind = _py("ttest_ind")
 levene = _py("levene")
+bartlett = _py("bartlett")
+fligner = _py("fligner")
+fisher_exact = _py("fisher_exact")
 jarque_bera = _py("jarque_bera")
 describe = _py("describe")
 zscore = _py("zscore")
