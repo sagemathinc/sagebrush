@@ -60,3 +60,35 @@ test("block_matrix: blocks that agree still build, empty ones and scalars includ
     "[0, 1, 1, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 0]",
   ]);
 });
+
+test("block_matrix without subdivide: columns need not line up, only the block rows' total widths (#10428 review)", () => {
+  assert.deepEqual(sage([
+    "block_matrix([[matrix(ZZ, 1, 1, [1]), matrix(ZZ, 1, 2, [2, 3])], [matrix(ZZ, 1, 2, [2, 3]), matrix(ZZ, 1, 1, [1])]], subdivide=False).list()",
+    "block_matrix([[matrix(ZZ, 1, 1, [1]), matrix(ZZ, 1, 2, [2, 3])], [matrix(ZZ, 1, 2, [2, 3]), matrix(ZZ, 1, 1, [1])]])",
+  ]), [
+    "[1, 2, 3, 2, 3, 1]",
+    "ValueError incompatible submatrix widths",
+  ]);
+});
+
+test("block_matrix: a block wrong both ways is a width with subdivide, a height without (#10428 review)", () => {
+  assert.deepEqual(sage([
+    "block_matrix([[matrix(ZZ, 1, 1), matrix(ZZ, 1, 1)], [matrix(ZZ, 1, 1), matrix(ZZ, 2, 2)]])",
+    "block_matrix([[matrix(ZZ, 1, 1), matrix(ZZ, 1, 1)], [matrix(ZZ, 1, 2), matrix(ZZ, 2, 1)]], subdivide=False)",
+  ]), [
+    "ValueError incompatible submatrix widths",
+    "ValueError incompatible submatrix heights",
+  ]);
+});
+
+test("block_diagonal_matrix: a zero-height block keeps its width, first or last (#10428 review)", () => {
+  assert.deepEqual(sage([
+    "block_diagonal_matrix(matrix(ZZ, 1, 2, [1, 2]), matrix(ZZ, 0, 1)).list()",
+    "block_diagonal_matrix(matrix(ZZ, 1, 2, [1, 2]), matrix(ZZ, 0, 1)).dimensions()",
+    "block_diagonal_matrix(matrix(ZZ, 0, 2), matrix(ZZ, 1, 1, [3])).list()",
+  ]), [
+    "[1, 2, 0]",
+    "(1, 3)",
+    "[0, 0, 3]",
+  ]);
+});

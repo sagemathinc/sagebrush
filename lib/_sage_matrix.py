@@ -4247,17 +4247,29 @@ def block_matrix(*args, **kwds):
     for j, w in enumerate(widths):
         if w is None:
             widths[j] = heights[j] if j < len(heights) else 1
-    # (the sizes above come from the first matrix in each row and column;
-    # every other matrix block must agree with them, as in Sage, even when
-    # the shared dimension is 0)
+    # (the sizes above come from the first matrix in each block row and
+    # column.  As in Sage, even when the shared dimension is 0: every matrix
+    # block has its row's height; with subdivide, every matrix block also
+    # has its column's width (a block wrong both ways is reported as a
+    # width), and without it the columns need not line up, only the block
+    # rows' total widths must agree (checked after that row's heights).)
+    total = None
     for i, r in enumerate(grid):
         for j, b in enumerate(r):
             if is_m(b):
+                if subdivide and b.ncols() != widths[j]:
+                    raise ValueError("incompatible submatrix widths")
                 if b.nrows() != heights[i]:
                     raise ValueError("incompatible submatrix heights")
-                if b.ncols() != widths[j]:
-                    raise ValueError("incompatible submatrix widths")
-    _shape(sum(heights), sum(widths))
+        if not subdivide:
+            w = sum(b.ncols() if is_m(b) else widths[j] for j, b in enumerate(r))
+            if total is None:
+                total = w
+            elif w != total:
+                raise ValueError("incompatible submatrix widths")
+    if total is None:
+        total = sum(widths)
+    _shape(sum(heights), total)
     if base is None:
         base = sa.QQ if any(is_m(b) and b._base is sa.QQ for r in grid for b in r) or any(
             not is_m(b) and _F(b).denominator != 1 for r in grid for b in r) else sa.ZZ
@@ -4266,7 +4278,7 @@ def block_matrix(*args, **kwds):
         bs = [_block(b, heights[i], widths[j], base) for j, b in enumerate(r)]
         for t in range(heights[i]):
             rows.append([x for b in bs for x in b._rows[t]])
-    m = Matrix(base, rows, sum(widths))
+    m = Matrix(base, rows, total)
     if subdivide:
         rc, cc, acc = [], [], 0
         for h in heights[:-1]:
@@ -4301,7 +4313,7 @@ def block_diagonal_matrix(*blocks, **kwds):
     # the k^2 blocks and the output, before building them
     _shape(k, k)
     _shape(sum(b.nrows() for b in blocks), sum(b.ncols() for b in blocks))
-    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())]) for j in range(k)] for i in range(k)]
+    grid = [[blocks[i] if i == j else Matrix(blocks[i]._base, [[0] * blocks[j].ncols() for _ in range(blocks[i].nrows())], blocks[j].ncols()) for j in range(k)] for i in range(k)]
     return block_matrix(grid, subdivide=kwds.get("subdivide", True))
 
 
