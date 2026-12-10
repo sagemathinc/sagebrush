@@ -161,8 +161,8 @@
   },
   "rill-tests/datasets/test_3.R": {
    "cases": 13,
-   "out_sha256": "4c38126d80bc882e89a146c5c2dd175b9ee148439c386e8a1b397b9861dc57e0",
-   "r_sha256": "f851383869757d4c5de51f3913438d6963248536d21a5e53a353e4430b0859f4"
+   "out_sha256": "b68454f547df3091c34528ffd4b79b9c24a7b026303c4c60113b3e97c86fec7d",
+   "r_sha256": "afd968f922b7d190a250167b01568ff9dc395f0ae679fd8166615c7ef528447f"
   },
   "rill-tests/dates/test_1.R": {
    "cases": 200,

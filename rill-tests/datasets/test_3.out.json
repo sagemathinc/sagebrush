@@ -70,7 +70,7 @@
    "id": "data-package",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] \"cars\"\nthere is no package called ‘nopkg’ \n"
+   "stdout": "[1] \"cars\"\n[1] \"women\"\n"
   },
   {
    "id": "data-copy-is-independent",

@@ -10,7 +10,7 @@ copies sets into the global environment as R's data() does.  Each set's source i
 """
 
 from . import factors, mem
-from .eval import NotSupported, RError
+from .eval import NotSupported
 from .values import NULL, RList, RVector
 
 # (data()'s files that hold several objects, as R 4.5.3's data() names them: data(state) loads all seven, and
@@ -420,24 +420,24 @@ def data_(sess, call, args):
             if not (isinstance(v, RVector) and v.type == "character" and len(v.data) == 1 and v.data[0] is not None):
                 raise NotSupported("data(package =) other than one package name")
             if v.data[0] != "datasets":
-                raise RError("there is no package called \u2018%s\u2019" % v.data[0], call)
+                # (R's answer depends on which packages are installed: one without that set warns it isn't found,
+                # one not installed is an error; Sagebrush holds only datasets', so any other is refused)
+                raise NotSupported("data(package =) other than \"datasets\"")
         else:
             raise NotSupported("data(%s =)" % formal)
     if not names:
         raise NotSupported("data() listing the data sets (it shows R's help titles, which Sagebrush doesn't hold)")
-    found = []
+    # (each set is bound as it is built, in order, as R loads them: a value is never held past its reservation,
+    # and a name given again replaces the copy before it)
     for name in names:
         members = FILES.get(name, (name,))
         if name in _IN_FILE or not all(m in DATASETS for m in members):
             sess.warn("data set \u2018%s\u2019 not found" % name, call)
             continue
-        values = [(m, value(m)) for m in members]
-        missing = [m for m, v in values if v is None]
-        if missing:
-            raise NotSupported("dataset '%s'" % missing[0])
-        found.append((name, values))
-    for _, values in found:
-        for m, v in values:
+        for m in members:
+            v = value(m)
+            if v is None:
+                raise NotSupported("dataset '%s'" % m)
             sess.globals[m] = v
     sess.visible = False
     return RVector("character", names)

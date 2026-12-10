@@ -4002,13 +4002,16 @@ cold = fam()
 s.evaluate(parse("y <- swiss$Fertility[1]")[0])
 warm = fam()
 refused = []
-for src in ("presidents", "eurodist", "DNase", "EuStockMarkets", "data()", "data(presidents)"):
+for src in ("presidents", "eurodist", "DNase", "EuStockMarkets", "data()", "data(presidents)", 'data(cars, package = "stats")',
+            'data(list = c("trees", "presidents"))'):
     try:
         s.evaluate(parse(src)[0])
         refused.append("admitted")
     except NotSupported:
         refused.append("refused")
-print(json.dumps([cold, warm, s.evaluate(parse("y")[0]).data, refused]))
+# (data() binds each set as it builds it, in order: the one before a refused set is already bound, never held)
+bound = "trees" in s.globals
+print(json.dumps([cold, warm, s.evaluate(parse("y")[0]).data, refused, bound]))
 `);
-  assert.deepEqual(got, [[], ["_rill.data", "_rill.data.swiss"], [80.2], ["refused", "refused", "refused", "refused", "refused", "refused"]]);
+  assert.deepEqual(got, [[], ["_rill.data", "_rill.data.swiss"], [80.2], Array(8).fill("refused"), true]);
 });

@@ -68,7 +68,7 @@ data(nosuchset)
 data(state.x77)
 #-- data-package
 print(data(cars, package = "datasets"))
-tryCatch(data(cars, package = "nopkg"), error = function(e) cat(conditionMessage(e), "\n"))
+print(data(women, package = NULL))
 #-- data-copy-is-independent
 data(trees)
 trees$Girth <- trees$Girth * 0
