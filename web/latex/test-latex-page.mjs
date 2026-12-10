@@ -2444,8 +2444,11 @@ try {
   // (an observer: no moment where an old and a new version of a group are both visible)
   await ev(`(() => { window.__mixed = 0; new MutationObserver(() => { const vis = [...document.querySelectorAll(".tex-preview > .ch:not([hidden])")]; const words = vis.filter((c) => c.textContent.includes("CHANGED")).length; if (words && vis.some((c) => c.textContent.startsWith("word word") && !c.textContent.includes("CHANGED") && c.querySelector(".p"))) window.__mixed++; }).observe(document.querySelector(".tex-preview"), { childList: true, subtree: false, attributes: true, attributeFilter: ["hidden"] }); return true; })()`);
   await typeInto(para.replace("word word", "CHANGED word"));
-  // (in the visible wrappers, #3861: a version staged in a hidden one and never swapped in isn't shown)
-  check(await until(`[...document.querySelectorAll(".tex-preview > .ch:not([hidden])")].some((c) => c.textContent.includes("CHANGED"))`, 60000), "the edited large paragraph is re-patched");
+  // (in the wrappers the page renders, #3861: a version staged in a hidden one and never swapped in isn't shown, nor one
+  //  whose hidden attribute was cleared but not its staging style, display: none (editor.ts's hide); checkVisibility()
+  //  is false for both)
+  const shownWrappers = `[...document.querySelectorAll(".tex-preview > .ch")].filter((c) => c.checkVisibility())`;
+  check(await until(`${shownWrappers}.some((c) => c.textContent.includes("CHANGED"))`, 60000), "the edited large paragraph is re-patched");
   check((await ev(`window.__mixed`)) === 0, "…never an old and a new version of it at once");
 
   // ---- the patch loop: no Long Task over 50 ms from the edit's synchronous work (the textarea's setter and the input
@@ -2471,7 +2474,7 @@ try {
   await sleep(300);
   await ev(watchLt);
   await ev(`(() => { setTimeout(() => { const t = document.querySelector(".tex-src"); t.value = window.__staged; t.dispatchEvent(new Event("input")); }, 0); return true; })()`);
-  const landed = await until(`[...document.querySelectorAll(".tex-preview > .ch:not([hidden])")].some((c) => c.textContent.includes("AGAIN")) && !document.querySelector(".tex-preview").textContent.includes("CHANGED")`, 60000);
+  const landed = await until(`${shownWrappers}.some((c) => c.textContent.includes("AGAIN")) && !document.querySelector(".tex-preview").textContent.includes("CHANGED")`, 60000);
   await sleep(500);
   const lts = await ev(`window.__lt`);
   check(landed, "the re-patch's edit landed: AGAIN in the preview, CHANGED gone");
@@ -2486,17 +2489,24 @@ try {
   // group of one piece each, so every step's stop (at the latest its 200th piece) comes at a group's start; then an
   // edit of a frame past it replaces that frame, not its neighbour: each frame shown once
   const NF = 260, deck = (k0) => "\\documentclass{beamer}\n\\begin{document}\n" + Array.from({ length: NF }, (_, k) => `\\begin{frame}{F${k + 1}}\nSlide ${k + 1}${k + 1 === k0 ? " EDITED" : ""}.\n\\end{frame}\n`).join("") + "\\end{document}\n";
-  // (visible slides only, #3861: frame k0, when edited, shown once as its edited version and never as its old one;
-  //  every other frame shown once as itself; one edited frame in all, or none)
-  const shownOnce = (k0) => `(() => { const t = [...document.querySelectorAll(".tex-preview > .ch:not([hidden]) section.slide")].map((s) => s.textContent.replace(/\\s+/g, "")); const n = (w) => t.filter((x) => x.includes(w)).length; return t.length === ${NF} && n("EDITED") === ${k0 ? 1 : 0} && Array.from({ length: ${NF} }, (_, k) => k + 1 === ${k0} ? n("Slide" + (k + 1) + "EDITED.") === 1 && n("Slide" + (k + 1) + ".") === 0 : n("Slide" + (k + 1) + ".") === 1).every(Boolean); })()`;
-  const slidesSeen = () => ev(`(() => { const t = [...document.querySelectorAll(".tex-preview > .ch:not([hidden]) section.slide")].map((s) => s.textContent.replace(/\\s+/g, "")); return { n: t.length, dup: t.filter((x, i) => t.indexOf(x) !== i).slice(0, 4), edited: t.filter((x) => x.includes("EDITED")), stops: document.querySelector(".tex-preview").dataset.stops }; })()`);
+  // (the slides the page renders, #3861: checkVisibility(), so neither a wrapper still [hidden] nor one whose attribute
+  //  was cleared but not its staging style, display: none, counts. Frame k0, when edited, shown once as its edited
+  //  version and never as its old one; every other frame shown once as itself; all in order, the edited one in its
+  //  place, not appended; one edited frame in all, or none)
+  const shownSlides = `[...document.querySelectorAll(".tex-preview > .ch section.slide")].filter((s) => s.checkVisibility())`;
+  const shownOnce = (k0) => `(() => { const t = ${shownSlides}.map((s) => s.textContent.replace(/\\s+/g, "")); const n = (w) => t.filter((x) => x.includes(w)).length; return t.length === ${NF} && n("EDITED") === ${k0 ? 1 : 0} && Array.from({ length: ${NF} }, (_, k) => k + 1 === ${k0} ? n("Slide" + (k + 1) + "EDITED.") === 1 && n("Slide" + (k + 1) + ".") === 0 && t[k].includes("Slide" + (k + 1) + "EDITED.") : n("Slide" + (k + 1) + ".") === 1 && t[k].includes("Slide" + (k + 1) + ".")).every(Boolean); })()`;
+  const slidesSeen = () => ev(`(() => { const t = ${shownSlides}.map((s) => s.textContent.replace(/\\s+/g, "")); return { n: t.length, dup: t.filter((x, i) => t.indexOf(x) !== i).slice(0, 4), edited: t.filter((x) => x.includes("EDITED")), stops: document.querySelector(".tex-preview").dataset.stops }; })()`);
   await open(await mk("/t/frames.tex", enc(deck(0))));
-  const deckIn = await until(`document.querySelectorAll(".tex-preview > .ch:not([hidden]) section.slide").length === ${NF}`, 60000);
+  const deckIn = await until(`${shownSlides}.length === ${NF}`, 60000);
   check(deckIn && await ev(shownOnce(0)), "260 frames patched over several steps: each shown once", await slidesSeen());
+  // (an observer, as the large paragraph's: at no change of the preview's wrappers are frame 230's old and edited
+  //  versions both shown, e.g. the old one hidden only a frame later)
+  await ev(`(() => { window.__both230 = 0; window.__ob230 = new MutationObserver(() => { if (${shownSlides}.filter((s) => /Slide230(EDITED)?\\./.test(s.textContent.replace(/\\s+/g, ""))).length > 1) window.__both230++; }); window.__ob230.observe(document.querySelector(".tex-preview"), { childList: true, subtree: false, attributes: true, attributeFilter: ["hidden", "style"] }); return true; })()`);
   await typeInto(deck(230));
-  // (waited for in the visible slides: an edit staged in a hidden wrapper and never swapped in isn't the edit shown)
-  const editIn = await until(`[...document.querySelectorAll(".tex-preview > .ch:not([hidden]) section.slide")].some((s) => s.textContent.includes("EDITED"))`, 60000);
-  check(editIn && await ev(shownOnce(230)), "…then an edit of frame 230: it replaced, only its edited version shown, each frame shown once (no frame twice, none lost)", await slidesSeen());
+  // (waited for in the slides shown: an edit staged in a hidden wrapper and never swapped in isn't the edit shown)
+  const editIn = await until(`${shownSlides}.some((s) => s.textContent.includes("EDITED"))`, 60000);
+  check(editIn && await ev(shownOnce(230)), "…then an edit of frame 230: it replaced, only its edited version shown, in its place, each frame shown once (no frame twice, none lost)", await slidesSeen());
+  check((await ev(`(() => { window.__ob230.disconnect(); return window.__both230; })()`)) === 0, "…never its old and edited versions shown at once");
 
 
   // ---- a document past the preview's 16 MiB (a long paper's formulas, each KaTeX's HTML and MathML): its start shown,
