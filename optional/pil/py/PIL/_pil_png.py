@@ -3,7 +3,9 @@
 Reading: the chunks before and after the image data are read here (the
 header, palette, transparency and the metadata Pillow puts in ``info``); the
 pixels are decoded by Sagebrush's own PNG decoder, the one behind
-matplotlib.image.imread, and turned back into 8- or 16-bit values.
+matplotlib.image.imread, and turned back into 8- or 16-bit values; a
+palette image whose colors don't give its indices has them read here
+(indices).
 
 Writing: a plain PNG encoder (zlib-compressed rows, no filtering), for the
 modes Sagebrush's PIL has.
@@ -77,7 +79,7 @@ def parse(data):
         raise SyntaxError("not a PNG file")
     pos = 8
     out = {"size": None, "mode": None, "palette": None, "trns": None, "info": {}, "apng": False,
-           "depth": None, "ctype": None}
+           "depth": None, "ctype": None, "interlace": 0}
     info = out["info"]
     n = len(data)
     memory = [0]
@@ -102,6 +104,7 @@ def parse(data):
             if (s[8], s[9]) not in _pil_modes:
                 raise SyntaxError("unknown PNG mode (bit depth %d, color type %d)" % (s[8], s[9]))
             out["mode"] = _pil_modes[(s[8], s[9])]
+            out["interlace"] = s[12]
             if s[12]:
                 info["interlace"] = 1
             if s[11]:
@@ -259,6 +262,96 @@ def decode(data, chunks):
             v = np.concatenate([v, np.full((h, w, 1), 255, dtype=np.uint8)], axis=2)
         return np.ascontiguousarray(v)
     return np.ascontiguousarray(v)
+
+
+# (Adam7's passes: first column and row, column and row step)
+_pil_adam7 = ((0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2))
+
+
+def _pil_unfilter(raw, pos, rows, stride):
+    """`rows` filtered rows of `stride` bytes at raw[pos:] (one byte a
+    pixel step, as for a palette), PNG's five filters undone: a uint8 array
+    (rows, stride) and the position after them."""
+    out = np.zeros((rows, stride), dtype=np.uint8)
+    prev = np.zeros(stride, dtype=np.int64)
+    for y in range(rows):
+        if pos + 1 + stride > len(raw):
+            raise OSError("image file is truncated")
+        ft = raw[pos]
+        f = np.frombuffer(raw[pos + 1:pos + 1 + stride], dtype=np.uint8).astype(np.int64)
+        pos += 1 + stride
+        if ft == 0:
+            cur = f
+        elif ft == 1:
+            cur = np.cumsum(f) & 255
+        elif ft == 2:
+            cur = (f + prev) & 255
+        elif ft in (3, 4):
+            # (each byte from the one before it: a loop, Average and Paeth)
+            r = bytearray(stride)
+            left = ul = 0
+            if ft == 3:
+                for i, (x, u) in enumerate(zip(f.tolist(), prev.tolist())):
+                    left = (x + ((left + u) >> 1)) & 255
+                    r[i] = left
+            else:
+                for i, (x, u) in enumerate(zip(f.tolist(), prev.tolist())):
+                    pa, pb, pc = abs(u - ul), abs(left - ul), abs(left + u - 2 * ul)
+                    left = (x + (left if pa <= pb and pa <= pc else (u if pb <= pc else ul))) & 255
+                    r[i] = left
+                    ul = u
+            cur = np.frombuffer(bytes(r), dtype=np.uint8).astype(np.int64)
+        else:
+            raise OSError("unknown PNG filter type %d" % ft)
+        out[y] = cur
+        prev = cur
+    return out, pos
+
+
+def indices(data, chunks):
+    """The stored palette indices of the P image in the PNG file `data`
+    with the parsed `chunks`: a uint8 array (h, w), read from the IDAT
+    chunks (inflated, PNG's filters undone, Adam7 passes put in place).  The
+    decoder's colors can't give an index past the palette's end, which it
+    shows as opaque black; Pillow keeps such an index as it is."""
+    w, h = chunks["size"]
+    depth = chunks["depth"]
+    idat = []
+    pos = 8
+    while pos + 8 <= len(data):
+        length, cid = struct.unpack(">I4s", data[pos:pos + 8])
+        if cid == b"IDAT":
+            idat.append(bytes(data[pos + 8:pos + 8 + length]))
+        elif cid == b"IEND":
+            break
+        pos += 12 + length
+    # (the header's interlace method, not info's, which a text chunk can set)
+    passes = _pil_adam7 if chunks["interlace"] else ((0, 0, 1, 1),)
+    sizes = []
+    need = 0
+    for x0, y0, dx, dy in passes:
+        pw, ph = (w - x0 + dx - 1) // dx, (h - y0 + dy - 1) // dy
+        stride = (pw * depth + 7) // 8
+        sizes.append((pw, ph, stride))
+        if pw and ph:
+            need += ph * (1 + stride)
+    try:
+        raw = zlib.decompressobj().decompress(b"".join(idat), need)
+    except zlib.error:
+        raise OSError("image file is truncated") from None
+    out = np.zeros((h, w), dtype=np.uint8)
+    pos = 0
+    per = 8 // depth
+    shifts = np.array([8 - depth * (k + 1) for k in range(per)], dtype=np.int64)
+    for (x0, y0, dx, dy), (pw, ph, stride) in zip(passes, sizes):
+        if not (pw and ph):
+            continue
+        rows, pos = _pil_unfilter(raw, pos, ph, stride)
+        if depth < 8:
+            v = (rows.astype(np.int64)[:, :, None] >> shifts) & ((1 << depth) - 1)
+            rows = v.reshape((ph, stride * per)).astype(np.uint8)
+        out[y0::dy, x0::dx] = rows[:, :pw]
+    return out
 
 
 def _pil_chunk(cid, payload):

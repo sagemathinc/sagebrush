@@ -76,3 +76,6 @@ open PCX: NotImplementedError: PIL.Image.open for PCX files is not in Sagebrush 
 open TGA: NotImplementedError: PIL.Image.open for TGA files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 open WEBP: NotImplementedError: PIL.Image.open for WEBP files is not in Sagebrush yet (Sagebrush's PIL reads PNG files)
 p_dup thumbnail eq: NotImplementedError: PIL.Image.Image.__eq__ for this P image is not in Sagebrush yet: its palette repeats a color the image uses, so Sagebrush can't tell which index a pixel has (convert('RGB') or convert('RGBA') first)
+P save index past 2 entries: NotImplementedError: PIL.Image.Image.save of this P image is not in Sagebrush yet: it has an index past its 2-entry palette that doesn't fit the 1-bit pixels Pillow writes it with
+P save index past 16 entries: NotImplementedError: PIL.Image.Image.save of this P image is not in Sagebrush yet: it has an index past its 16-entry palette that doesn't fit the 4-bit pixels Pillow writes it with
+P display index past the end b'\x89PNG\r\n\x1a\n'

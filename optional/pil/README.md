@@ -15,7 +15,7 @@ Sagebrush's PIL: a minimal subset of Pillow 12.3.0's `PIL.Image`, so that `from 
 
 `NotImplementedError` naming what is missing:
 
-- other file formats (JPEG, GIF, BMP, TIFF, WebP, PPM, TGA, ...) for `open` and `save` (`open` names the format Pillow would read, from Pillow's own tests of a file's first bytes), animated PNG, PNG images over 16384 pixels on a side or 16777216 in all (the limit of Sagebrush's PNG decoder), and the save options `pnginfo`, `exif`, `save_all`;
+- other file formats (JPEG, GIF, BMP, TIFF, WebP, PPM, TGA, ...) for `open` and `save` (`open` names the format Pillow would read, from Pillow's own tests of a file's first bytes), animated PNG, PNG images over 16384 pixels on a side or 16777216 in all (the limit of Sagebrush's PNG decoder), and the save options `pnginfo`, `exif`, `save_all`, and `save` of a P image with an index past its palette that doesn't fit the 1, 2 or 4 bits a pixel Pillow writes a palette of at most 2, 4 or 16 entries in;
 - modes other than the seven above (`new`, `convert`, `fromarray` of int, uint16 or float arrays, which Pillow makes I or F images of);
 - `convert` with a matrix, or to P, I, F, CMYK, YCbCr, HSV, LAB;
 - `rotate` by other angles, with `center` or `translate`, or by 90 or 270 degrees of a non-square image without `expand=True`;
@@ -30,5 +30,6 @@ known.json lists the accepted differences (the bytes of a saved file; the file r
 
 - `test_open.py`, `test_convert.py`, `test_resize.py`, `test_image.py`, `test_save.py`: their `.out` is Pillow 12.3.0's output (CPython 3.14, NumPy 2.5.1), recorded with `cd tests && python3 -I -c 'import runpy, sys; sys.path.insert(0, "."); runpy.run_path("test_X.py", run_name="__main__")' > test_X.out`. They compare every pixel (a digest of each image's array), the modes, sizes and `info`, and the errors.
 - `test_refusals.py`: the refusals above, Sagebrush's own output.
+- `test_indices.py`: P images whose stored indices lie past the palette's end (Pillow keeps them; the PNG decoder shows them as opaque black, so they are read from the file itself), and saved where the index fits the bits Pillow writes. Its `.out` was recorded under Sagebrush: every line is the indices the file was built with, as Pillow gives them.
 
 `tests/data/` holds the files they open, written by Pillow 12.3.0 (`cd tests && python3 -I gen-data.py`). After changing a file under `py/`, run `python3 -I optional/pil/tests/gen-manifest.py optional/pil` to update `sagebrush.json`.
