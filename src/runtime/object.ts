@@ -2028,13 +2028,20 @@ export function dictKeyHash(d: PyDict, k: any): number | undefined {
   return primitiveKey(k) !== undefined ? undefined : keyHash(d, k);
 }
 
+// (a str, or any other primitive key, not in $m may still equal an object key of the same hash in $buckets: a str
+// subclass's K('0') with a __hash__ of its own that returns str's is found by '0', as CPython's lookup compares)
 export function dictGet(d: PyDict, k: any, kh?: number): any {
-  if (typeof k === "string") return d.$m.get(k);
+  if (typeof k === "string") {
+    const v = d.$m.get(k);
+    if (v !== undefined || d.$buckets === null) return v;
+    const e = bucketEntry(d, k, false);
+    return e === undefined ? undefined : d.$m.get(e);
+  }
   strOnly(d, k);
   const p = primitiveKey(k);
   if (p !== undefined) {
     const v = d.$m.get(p);
-    if (v !== undefined || d.$buckets === null || typeof p === "string" || p === null) return v;
+    if (v !== undefined || d.$buckets === null || p === null) return v;
     const e = bucketEntry(d, k, false);
     return e === undefined ? undefined : d.$m.get(e);
   }
@@ -2047,6 +2054,15 @@ export function dictGet(d: PyDict, k: any, kh?: number): any {
 
 export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   if (typeof k === "string") {
+    if (d.$buckets !== null && !d.$m.has(k)) {
+      const e = bucketEntry(d, k, false);
+      if (e !== undefined) {
+        const x = d.$it;
+        if (x === null) d.$m.set(e, v);
+        else put(d, x, e, v);
+        return;
+      }
+    }
     const x = d.$it;
     if (x === null) d.$m.set(k, v);
     else put(d, x, k, v);
@@ -2055,7 +2071,7 @@ export function dictSet(d: PyDict, k: any, v: any, kh?: number): void {
   strOnly(d, k);
   const p = primitiveKey(k);
   if (p !== undefined) {
-    if (typeof p !== "string" && p !== null && d.$buckets !== null && !d.$m.has(p)) {
+    if (p !== null && d.$buckets !== null && !d.$m.has(p)) {
       const e = bucketEntry(d, k, false);
       if (e !== undefined) {
         const x = d.$it;
@@ -2116,7 +2132,7 @@ export function dictDelete(d: PyDict, k: any, kh?: number): boolean {
       d.$nidx = null;
       return true;
     }
-    if (typeof p === "string" || p === null || d.$buckets === null) return false;
+    if (p === null || d.$buckets === null) return false;
   }
   const h = kh ?? keyHash(d, k);
   const e = d.$buckets === null ? undefined : bucketEntry(d, k, false, h);

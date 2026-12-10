@@ -2514,14 +2514,18 @@ export function setInplace(a: PySet, b: PySet, op: string): PySet {
 
 // ------------------------------------------------------------------ dict helpers
 
+// (dict.copy(), as CPython's PyDict_Copy: dict_merge into a new dict)
 export function dictCopy(d: PyDict): PyDict {
   const r = new PyDict();
-  for (const [k, v] of d.$m) dictSet(r, dictKeyOf(d, k), v);
+  dictUpdate(r, d);
   return r;
 }
+// Merge other into d, as CPython's dict_merge: a dict whose type keeps dict's __iter__ by its storage, each object
+// key with the hash it is stored under (no __hash__ called again); any other mapping, a dict subclass with its own
+// __iter__ among them, by its keys() and __getitem__
 export function dictUpdate(d: PyDict, other: any) {
-  if (other instanceof PyDict) {
-    for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v);
+  if (other instanceof PyDict && (typeOf(other) === T.dict || lookupType(typeOf(other), "__iter__") === lookupType(T.dict, "__iter__"))) {
+    for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v, k !== null && typeof k === "object" ? k.h : undefined);
     return;
   }
   const keys = special(other, "keys");

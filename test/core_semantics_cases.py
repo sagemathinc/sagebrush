@@ -221,3 +221,45 @@ for v in (2**63, 2**63 - 1, -1):
         print('set', v, e.characters_written)
     except (AttributeError, ValueError) as x:
         print('set', v, type(x).__name__, x)
+# dict merges as CPython's dict_merge (#3679): a dict subclass with its own
+# __iter__ by its keys() and __getitem__, any other dict by its storage with
+# the stored hashes (no __hash__ called again); a plain str finds an equal
+# str subclass key with a __hash__ of its own
+class DIter(dict):
+    def __iter__(self): return iter(['mode'])
+    def keys(self): return ['mode']
+    def __getitem__(self, k): return dict.__getitem__(self, k).upper()
+class DKeys(dict):
+    def keys(self): return ['mode']
+    def __getitem__(self, k): return dict.__getitem__(self, k).upper()
+for C in (DIter, DKeys):
+    m = C(mode='stored'); u = {}; u.update(m); v = {}; v |= m
+    print(C.__name__, dict(m), m.copy(), type(m.copy()).__name__, {**m}, u, v, m | {}, {} | m)
+import collections
+od = collections.OrderedDict(a=1, b=2, c=3); od.move_to_end('a')
+print(list(dict(od)), list({**od}), list(od.copy()))
+hashes = [0]
+class HCount(str):
+    def __hash__(self):
+        hashes[0] += 1
+        return str.__hash__(self)
+class OCount:
+    def __init__(self, v): self.v = v
+    def __hash__(self):
+        hashes[0] += 1
+        return hash(self.v)
+    def __eq__(self, o): return isinstance(o, OCount) and o.v == self.v
+class DPlain(dict): pass
+src = {HCount('a'): 1, HCount('b'): 2, OCount(3): 3, 4: 4, 'z': 5}
+for name, f in [('dict', lambda: dict(src)), ('splat', lambda: {**src}), ('update', lambda: {}.update(src)), ('or', lambda: src | {}), ('ior', lambda: src.copy().__ior__(src)), ('copy', lambda: src.copy()), ('subclass', lambda: dict(DPlain(src)))]:
+    hashes[0] = 0; r = f(); print(name, hashes[0], r == src or r)
+class KOwn(str):
+    def __hash__(self): return str.__hash__(self)
+class KPlain(str): pass
+e = {KOwn('0'): 1}
+print('0' in e, KPlain('0') in e, e.get('0'), e['0'], e.setdefault('0', 9), {KOwn('0'): 1} == {'0': 1}, {'0': 1} == {KOwn('0'): 1})
+e['0'] = 2; print(e, [type(k).__name__ for k in e], len(e))
+del e['0']; print(e)
+e = {KOwn('0'): 1, 5: 2}; print(e.pop('0'), e, e.pop(KPlain('5'), 'none'))
+s = {KOwn('0')}; print('0' in s, KPlain('0') in s); s.add('0'); print(len(s)); s.discard('0'); print(s)
+print({KOwn('0')} & {'0'}, {'0'} - {KOwn('0')}, {'0'} <= {KOwn('0')}, dict.fromkeys([KOwn('0'), '0']), {**{KOwn('0'): 1}, '0': 2})
