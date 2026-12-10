@@ -204,8 +204,23 @@ def _quartiles(a, b):
     # (ipywidgets' default range, as Sage's: (0.75 a + 0.25 b, 0.25 a + 0.75 b)
     # in floats, an integer range's truncated toward zero, range_slider(-3, 0)
     # starting at (-2, 0) and range_slider(2^53, 2^53 + 4) at (2^53, 2^53 + 4))
-    lo, hi = 0.75 * a + 0.25 * b, 0.25 * a + 0.75 * b
-    return (int(lo), int(hi)) if isinstance(a, int) else (lo, hi)
+    # (an integer past the floats' range is infinite there, as Sage's float of
+    # one, and an infinite or NaN end of an integer range is ipywidgets' error)
+    if not isinstance(a, int):
+        return 0.75 * a + 0.25 * b, 0.25 * a + 0.75 * b
+    a, b = _float_of(a), _float_of(b)
+    ends = (0.75 * a + 0.25 * b, 0.25 * a + 0.75 * b)
+    for x in ends:
+        if x != x or x in (float("inf"), float("-inf")):
+            raise TraitError("The 'value' trait of an IntRangeSlider instance contains a CInt of a Tuple which expected an int, not the float %r." % x)
+    return tuple(int(x) for x in ends)
+
+
+def _float_of(n):
+    try:
+        return float(n)
+    except OverflowError:
+        return float("inf") if n > 0 else float("-inf")
 
 
 class _range_slider:

@@ -288,3 +288,24 @@ test("range_slider's default range is ipywidgets' quartiles in floats, as Sage's
     "(-7.078480621900133, -4.389490756696455)",
   ]);
 });
+
+test("range_slider's default range past the floats' range, and quartiles that cross (#6203 review)", () => {
+  // (Sage 10.10's, for the first row and the last two: an integer end past
+  // the floats' range makes an infinite quartile, which the integer widget
+  // refuses with ipywidgets' message, -inf and nan as ipywidgets words them;
+  // on a range a few ulps wide the rounded quartiles can cross)
+  const inf = "TraitError: The 'value' trait of an IntRangeSlider instance contains a CInt of a Tuple which expected an int, not the float ";
+  assert.deepEqual(run([
+    "val(lambda: range_slider(ZZ(10)^309, ZZ(10)^309 + 4))",
+    "val(lambda: range_slider(-ZZ(10)^309, 0))",
+    "val(lambda: range_slider(-ZZ(10)^309, ZZ(10)^309))",
+    "val(lambda: range_slider(float('1.5000000000000004'), float('1.5000000000000007')))",
+    "val(lambda: range_slider(13510798882111492, 13510798882111494))",
+  ]), [
+    inf + "inf.",
+    inf + "-inf.",
+    inf + "nan.",
+    "TraitError: setting lower > upper",
+    "TraitError: setting lower > upper",
+  ]);
+});
