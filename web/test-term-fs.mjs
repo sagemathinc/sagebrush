@@ -223,6 +223,49 @@ const raised = (f) => {
   shim.closeSync(fw);
 }
 
+// ---------------------------------------------------------------- a descriptor follows its file's rename (#5589)
+// (os.rename of a file held open: the descriptor's requests name the new path, the same fid; fstat sees the file
+// there; a new file at the old name is another; a folder's rename moves the descriptors of the files in it)
+{
+  fileAt("/w/ra.txt", enc.encode("old"));
+  const rd = shim.openSync("/w/ra.txt", 0);
+  const ad = shim.openSync("/w/ra.txt", 1 | 0o2000);
+  shim.renameSync("/w/ra.txt", "/w/rb.txt");
+  fileAt("/w/ra.txt", enc.encode("new"));
+  page.log.length = 0;
+  const b = new Uint8Array(10);
+  const n = shim.readSync(rd, b);
+  ok(dec.decode(b.subarray(0, n)) === "old" && page.log.join() === "read /w/rb.txt", `a read after the rename: the renamed file, at its new path (${page.log.join()})`);
+  ok(shim.fstatSync(rd).size === 3, "fstat after the rename: the renamed file's size");
+  page.log.length = 0;
+  shim.writeSync(ad, enc.encode("+"));
+  ok(page.log.join() === "write /w/rb.txt" && text("/w/rb.txt") === "old+" && text("/w/ra.txt") === "new", `an append after the rename: to the renamed file; the new one at the old name unchanged (${text("/w/rb.txt")}, ${text("/w/ra.txt")})`);
+  shim.closeSync(rd);
+  shim.closeSync(ad);
+  // a descriptor on the file a rename replaces stays its own: refused, never the file moved onto its path
+  fileAt("/w/rc.txt", enc.encode("c"));
+  fileAt("/w/rd.txt", enc.encode("d"));
+  const cd = shim.openSync("/w/rd.txt", 0);
+  shim.renameSync("/w/rc.txt", "/w/rd.txt");
+  ok(raised(() => shim.fstatSync(cd))?.code === "EBADF", "a descriptor on the file a rename replaced: EBADF, not the moved file's metadata");
+  shim.closeSync(cd);
+  // a folder's rename: the descriptors of the files in it follow
+  page.folders.add("/w/fa");
+  fileAt("/w/fa/x.txt", enc.encode("xyz"));
+  const xd = shim.openSync("/w/fa/x.txt", 0);
+  shim.renameSync("/w/fa", "/w/fb");
+  // (the fake page moves only a file: the folder moved here as the page would)
+  page.files.delete("/w/fb");
+  page.files.set("/w/fb/x.txt", page.files.get("/w/fa/x.txt"));
+  page.files.delete("/w/fa/x.txt");
+  page.folders.delete("/w/fa");
+  page.folders.add("/w/fb");
+  page.log.length = 0;
+  const m = shim.readSync(xd, b);
+  ok(m === 3 && page.log.join() === "read /w/fb/x.txt" && shim.fstatSync(xd).size === 3, `a folder's rename: a descriptor of a file in it follows (${page.log.join()})`);
+  shim.closeSync(xd);
+}
+
 // ---------------------------------------------------------------- renames, persistence, mounts, Stop
 {
   fileAt("/w/m.txt", enc.encode("m"));
