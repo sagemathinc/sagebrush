@@ -97,9 +97,9 @@ class _SageModule(types.ModuleType):
 
     def __getattr__(self, name):
         if _is_namespace(self.__name__):
-            # (no __all__ either: a star import takes its imported submodules)
-            if not name.startswith("_") and name.islower() and _child_exists(self.__name__, name):
-                return self._submodule(name)
+            # only its imported submodules, never one imported by the lookup
+            # (from-import imports it); no __all__ either: a star import
+            # takes its imported submodules
             raise AttributeError("module %r has no attribute %r" % (self.__name__, name))
         if name == "__all__":
             # asked for by `from sage.x import *` only: every public name of

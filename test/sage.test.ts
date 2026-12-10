@@ -105,6 +105,13 @@ from sage.ext_data.gap import joyner
 ns_pari = {}
 exec("from sage.ext_data.pari import *", ns_pari)
 print(joyner.__name__, sorted(k for k in ns_pari if k != "__builtins__"))
+import sage.doctest.tests as dt, sage.modular.drinfeld_modform as dm
+imported("sage.doctest.tests", "sage")
+imported("sage.modular.drinfeld_modform", "sage")
+ns_dm = {}
+exec("from sage.modular.drinfeld_modform import *", ns_dm)
+import sage.ext_data.pari as pari
+print(hasattr(dm, "QQ"), sorted(k for k in ns_dm if k != "__builtins__"), hasattr(pari, "buzzard"), "sage.ext_data.pari.buzzard" in sys.modules)
 `;
   // Sage 10.10 exposes both constructors (ClasscallMetaclass, True, True).
   // Sagebrush refuses them like missing exports; the other rows match Sage 10.10.
@@ -135,6 +142,9 @@ print(joyner.__name__, sorted(k for k in ns_pari if k != "__builtins__"))
     "ImportError sage.schemes.generic.notes sage True False",
     "ImportError sage.ext_data.gap Integer True False",
     "sage.ext_data.gap.joyner ['simon']",
+    "ImportError sage.doctest.tests sage True False",
+    "ImportError sage.modular.drinfeld_modform sage True False",
+    "False [] False False",
     "",
   ].join("\n"));
 });
