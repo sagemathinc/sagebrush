@@ -867,6 +867,16 @@ check("hl-blank-ends-math", run("", "M").end === "N" && run("  \t", "D").end ===
   const hw = new Engine().update("\\documentclass{article}\n\\begin{document}\n\\cite{a}\n\\begin{thebibliography}{abcd999}\n\\bibitem{a} A.\n\\end{thebibliography}\n\\end{document}\n").chunks.join("");
   const pw = /<ol class="bib" style="padding-left:(\d+\.\d+)em">/.exec(hw);
   check("bib-label-column-widest-argument", pw && +pw[1] >= 4.5, /<ol class="bib"[^>]*>/.exec(hw)?.[0]);
+  // (#3607: a reference in math is resolved as the text's are, once the bibliography and every label are known, as
+  //  pdfLaTeX's second run shows them: See x[1] and [1]; a \ref and an \eqref to a later label, 1 and (1); in a heading,
+  //  its table of contents entry and a \nameref to it, z[1]; in a saved box shown twice, q[1] twice; a missing key, ?.
+  //  KaTeX stubbed as its source)
+  const mr = (body, pre = "") => { const h = new Engine().update("\\documentclass{article}\n" + pre + "\\begin{document}\n" + body + "\n\\begin{thebibliography}{9}\n\\bibitem{tr} T. R.\n\\end{thebibliography}\n\\end{document}\n", { cold: true }).chunks.join(""); return { h, t: h.replace(/<[^>]+>/g, "") }; };
+  const m1 = mr("See $x\\cite{tr}$ and \\cite{tr}. Also $\\cite{nope}$.");
+  check("bib-cite-in-math-before-bibliography", /See x\\text\{\[1\]\} and \[1\]\. Also \\text\{\[\?\]\}\./.test(m1.t), m1.t.slice(0, 200));
+  const m2 = mr("$\\ref{s}$ \\[y\\eqref{e}\\]\n\\tableofcontents\n\\section{On $z\\cite{tr}$}\\label{s}\n\\begin{equation}w\\label{e}\\end{equation}\nSee \\nameref{s}.\n\\newsavebox{\\bb}\\sbox{\\bb}{$q\\cite{tr}$}\\usebox{\\bb} \\usebox{\\bb}", "\\usepackage{amsmath}\n\\usepackage{hyperref}\n");
+  check("ref-in-math-forward", /\\text\{1\}/.test(m2.t) && /y\\text\{\(1\)\}/.test(m2.t) && (m2.t.match(/z\\text\{\[1\]\}/g) || []).length === 3
+    && (m2.t.match(/q\\text\{\[1\]\}/g) || []).length === 2 && !/\?|[\u0001\u0002]/.test(m2.h), m2.t.slice(0, 400));
 }
 
 // ---- source position markers: each main-file line is marked at most once (a resume inside an \input that a main
@@ -1350,10 +1360,10 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
     check("bib-cite-keys-over-" + nm, /See \[\d+\]\./.test(t) && /Bob Writer/.test(t) && /Knuth/.test(t) && (nm === "macro" ? r.problems.some((p) => p.kind === "cites") : true), { t: t.slice(0, 200), probs: r.problems.slice(0, 3) });
   }
   // (Codex's fourth review, each against BibTeX 0.99d plain and pdfLaTeX: a \cite in math is cited (both
-  //  listed; the number shown in the math itself is backlog, see the PR); entries that sort the same keep the .aux's order (b cited before \latercite's a: b [1], a [2]); a parent
+  //  listed), and shows its number there, x[2], as in the text (#3607; KaTeX stubbed, its source shown); entries that sort the same keep the .aux's order (b cited before \latercite's a: b [1], a [2]); a parent
   //  declared Proc and cross-referenced as proc is "In Tan [n]", never [?])
   const mathC = plain(live(new Engine(), doc("See $x\\cite{tr}$. Also see \\cite{knuth84}."), 1, true).chunks.join(""));
-  check("bib-cite-in-math", /Also see \[1\]\./.test(mathC) && /\[2\] Bob Writer/.test(mathC) && /\[1\] Donald E\. Knuth/.test(mathC), mathC.slice(0, 300));
+  check("bib-cite-in-math", /See x\\text\{\[2\]\}\. Also see \[1\]\./.test(mathC) && /\[2\] Bob Writer/.test(mathC) && /\[1\] Donald E\. Knuth/.test(mathC), mathC.slice(0, 300));
   const TIE = "@book{a, author={Same Author}, title={Same}, publisher={P}, year=2000, note={A}}\n@book{b, author={Same Author}, title={Same}, publisher={P}, year=2000, note={B}}\n";
   const KT = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: TIE }]]);
   const liveK = (known, main) => renderInputs((cited) => engineInputs("/ex/paper.tex", known, false, main, B.bblFor, cited),
@@ -1374,9 +1384,9 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   // (and used, the operator cites a: x[1] before First [2], a and b listed; a \\cite in the title's math, printed by
   //  \\maketitle, is cited: y[1] in the title, First [2], a and b listed)
   const opU = plain(liveK(K3, doc("$\\qop$ First \\cite{b}.", "\\usepackage{amsmath}\n\\DeclareMathOperator{\\qop}{q\\cite{a}}\n")).chunks.join(""));
-  check("bib-used-operator-cited", /First \[2\]\./.test(opU) && /\[1\][^\[]*A\.[\s\S]*\[2\][^\[]*B\./.test(opU), opU.slice(0, 300));
+  check("bib-used-operator-cited", /^\s*\\operatorname\{q\\text\{\[1\]\}\} First \[2\]\./.test(opU) && /\[1\][^\[]*A\.[\s\S]*\[2\][^\[]*B\./.test(opU), opU.slice(0, 300));
   const ttl = plain(liveK(K3, doc("\\maketitle First \\cite{b}.", "\\title{A result $x$ from $y\\cite{a}$}\\author{Ann}\n")).chunks.join(""));
-  check("bib-title-math-cited", /First \[2\]\./.test(ttl) && /\[1\][^\[]*A\.[\s\S]*\[2\][^\[]*B\./.test(ttl), ttl.slice(0, 300));
+  check("bib-title-math-cited", /y\\text\{\[1\]\}/.test(ttl) && /First \[2\]\./.test(ttl) && /\[1\][^\[]*A\.[\s\S]*\[2\][^\[]*B\./.test(ttl), ttl.slice(0, 300));
   // (\\nocite{*} where it comes: before the citations, the .bib's order (First [2]. Then [1], a b c); between them, b
   //  first, then the rest from the .bib (First [1]. Then [2], b a c))
   const pre3 = plain(liveK(K3, doc("\\nocite{*}First \\cite{b}. Then \\latercite.", "\\newcommand{\\latercite}{\\cite{a}}\n")).chunks.join(""));
