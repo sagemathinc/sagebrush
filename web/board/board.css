@@ -104,6 +104,8 @@
 :where(.sbb, .sbb-layer) .menuwrap { position: relative; }
 :where(.sbb, .sbb-layer) .menu { position: absolute; right: 0; top: calc(100% + 4px); background: var(--board-surface); border: 1px solid var(--board-border); border-radius: 8px; box-shadow: 0 6px 20px var(--board-shadow-popover); padding: 4px; display: flex; flex-direction: column; min-width: 200px; }
 :where(.sbb, .sbb-layer) .menu[hidden] { display: none; }
+/* (a menu kept above the board's foot scrolls (mount.ts): its items keep their heights) */
+:where(.sbb, .sbb-layer) .menu > * { flex-shrink: 0; }
 :where(.sbb, .sbb-layer) .menu button { border: 0; text-align: left; padding: 6px 10px; border-radius: 5px; background: none; }
 :where(.sbb, .sbb-layer) .menu button:hover { background: var(--board-hover); }
 /* (which Sagebrush runs the board's code, at the ⋯ menu's foot: round 0's 17) */

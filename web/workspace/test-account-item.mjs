@@ -446,6 +446,20 @@ try {
   await ev(`window.sagebrush.board.load(${J(boards[2][1])}).then(() => 1)`); await sleep(400);
   const at460 = await ev(`(() => ({ pages: !!document.querySelector('#board [data-sbb="pgsel"]').getClientRects().length, item: getComputedStyle(document.querySelector('#board [data-sbb="pageitem"]')).display, fit: !!document.querySelector('#board [data-sbb="fit"]').getClientRects().length, home: document.querySelector('#board [data-sbb="home"]').innerText.trim() }))()`);
   check(at460.pages && at460.item === "none" && at460.fit && at460.home === "Sagebrush", "…at 460 px the bar as on wide screens: the page picker on it, ⤢, Sagebrush; no Page item in ⋯", at460);
+  // (a short window, the early-alpha notice taking the board's foot: each of the bar's menus, narrow (445 px, ⋯ with Show
+  //  everything in it) and wide, kept above the board's foot, every item in it reachable (the menu scrolled to it, not
+  //  the board; nothing over it); the board clips what is past its foot, #6267's review)
+  const menuReach = (btn, menu) => ev(`(() => { document.querySelector('#board [data-sbb="${btn}"]').click(); const m = document.querySelector('#board [data-sbb="${menu}"]'), foot = Math.min(innerHeight, document.querySelector("#board").getBoundingClientRect().bottom);
+    const items = [...m.querySelectorAll("button")].filter((b) => b.getClientRects().length), bad = items.filter((b) => { b.scrollIntoView({ block: "nearest" }); const q = b.getBoundingClientRect(), at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return q.top < 0 || q.bottom > foot + 0.5 || !b.contains(at); }).map((b) => b.textContent.trim().slice(0, 30));
+    const r = m.getBoundingClientRect(); let moved = 0; for (let e = m.parentElement; e; e = e.parentElement) { moved += e.scrollTop; e.scrollTop = 0; } document.querySelector('#board [data-sbb="${btn}"]').click(); return { items: items.length, bad, bottom: Math.round(r.bottom), foot: Math.round(foot), open: !m.hidden, moved }; })()`);
+  for (const [w, h] of [[445, 320], [445, 350], [1280, 300]]) {
+    await send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 2, mobile: w < 600 });
+    await ev(`(document.documentElement.style.setProperty("--sb-alpha-banner", "44px"), 1)`);
+    await ev(`window.sagebrush.board.load(${J(boards[0][1])}).then(() => 1)`); await sleep(300);
+    const more = await menuReach("menubtn", "menu"), file = await menuReach("filebtn", "filemenu");
+    check(more.items > 5 && !more.bad.length && more.bottom <= more.foot && file.items > 2 && !file.bad.length && file.bottom <= file.foot && !more.open && !file.open && !more.moved && !file.moved, `…a ${w} x ${h} window, a notice at its foot: ⋯ and File above the board's foot, each of their items reachable`, { more, file });
+  }
+  await ev(`(document.documentElement.style.removeProperty("--sb-alpha-banner"), 1)`);
   await send("Emulation.setDeviceMetricsOverride", { width: 320, height: 640, deviceScaleFactor: 2, mobile: true });
   await ev(`window.sagebrush.board.load(${J(boards[2][1])}).then(() => 1)`); await sleep(300);
   await ev(`(document.querySelector('#board [data-sbb="runpaused"]').hidden = false, 1)`); await sleep(150);

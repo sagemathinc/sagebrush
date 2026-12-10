@@ -1707,12 +1707,18 @@ export function mountBoard(root: HTMLElement, host: BoardHost) {
       m.hidden = !open;
       // (on a narrow phone, a menu as wide as its items is kept in the window: moved right, or left, as far as it
       //  would have crossed the window's edge; where it crosses neither, it stays where it is)
-      m.style.right = "";
+      m.style.right = ""; m.style.maxHeight = ""; m.style.overflowY = "";
       if (m === $("menu")) { $("pagelist").hidden = true; $("pageitem").setAttribute("aria-expanded", "false"); }
       if (open) {
         const r = m.getBoundingClientRect(), right = parseFloat(getComputedStyle(m).right);
         if (r.left < 8) m.style.right = `${right - (8 - r.left)}px`;
         else if (r.right > innerWidth - 8) m.style.right = `${right + (r.right - (innerWidth - 8))}px`;
+        // (and in a short board (a phone on its side, a notice above the board) no taller than the board below the bar:
+        //  the board clips what is past its foot, so the menu scrolls instead, its last item reachable, #6267)
+        const foot = Math.min(innerHeight, (m.closest(".sbb") ?? root).getBoundingClientRect().bottom) - 8;
+        // (max-height is the content box's where the menu's box-sizing is content-box: its padding and border off it)
+        const cs = getComputedStyle(m), edges = cs.boxSizing === "border-box" ? 0 : r.height - parseFloat(cs.height);
+        if (r.bottom > foot) { m.style.maxHeight = `${Math.max(80, foot - r.top - edges)}px`; m.style.overflowY = "auto"; }
       }
     };
   }
