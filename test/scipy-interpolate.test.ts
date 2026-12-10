@@ -142,8 +142,25 @@ class LazyLinear(interp1d):
 print(float(LazyLinear([0., 1.], [10., 20.])(0.5)))
 y = np.arange(65536.).reshape(8, 8192)
 print(interp1d(np.linspace(0., 1., 8), y, axis=0, bounds_error=False)([0.37, 0.58]).shape)
+# (the width is checked before the points are: _fast_points and _evaluate_points called for 16 columns, neither for
+# 17 or 8192, and the values the general path's either way)
+import scipy.interpolate as si
+calls = []
+fast, points = si._fast_points, interp1d._evaluate_points
+si._fast_points = lambda x: calls.append('fast') or fast(x)
+interp1d._evaluate_points = lambda self, vs, s: calls.append('points') or points(self, vs, s)
+try:
+    for ncols in (16, 17, 8192):
+        calls.clear()
+        f = interp1d(np.linspace(0., 1., 8), np.arange(8. * ncols).reshape(8, ncols), axis=0, bounds_error=False)
+        r = f([0.37, 0.58, 0.62, 0.78])
+        g = si._Interpolator1D.__call__(f, [0.37, 0.58, 0.62, 0.78])
+        print(ncols, r.shape, calls, r.tobytes() == g.tobytes())
+finally:
+    si._fast_points, interp1d._evaluate_points = fast, points
 `);
-  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)", ""].join("\n"));
+  assert.equal(out, ["9.0", "0000000000000040785600000000f07f", "ValueError", "15.0", "(2, 8192)",
+    "16 (4, 16) ['fast', 'points'] True", "17 (4, 17) [] True", "8192 (4, 8192) [] True", ""].join("\n"));
 });
 
 test("interp1d's linear points on 1-d data in one runtime call: the general path's result, view, bytes and errors", () => {
