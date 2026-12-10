@@ -135,6 +135,16 @@ try {
       const nested = lock(here, { version: "1.2.3", optionalDependencies: { "@rolldown/binding-here": "2.0.0" } });
       nested.packages["node_modules/@scope/tool/node_modules/@rolldown/binding-here"] = { version: "2.0.0", optional: true, ...here };
       ok(/@scope\/tool\/node_modules\/@rolldown\/binding-here: missing \(optional, but for this machine/.test(first(install([...FULL, ["node_modules/@rolldown/binding-here", "1.0.0"]], { lock: nested }))), "an installed parent's own nested binding missing fails, though a same-named one is hoisted");
+      // (an intermediate node_modules: inner@2, nested under middle, asks for binding@2, which npm puts under middle,
+      //  not under inner@2 itself; Node loads it from there, before the root's binding@1, so its absence fails)
+      const mid = lock(here);
+      mid.packages["node_modules/inner"] = { version: "1.0.0", optionalDependencies: { "@rolldown/binding-here": "1.0.0" } };
+      mid.packages["node_modules/middle"] = { version: "1.0.0", dependencies: { inner: "2.0.0" } };
+      mid.packages["node_modules/middle/node_modules/inner"] = { version: "2.0.0", optionalDependencies: { "@rolldown/binding-here": "2.0.0" } };
+      mid.packages["node_modules/middle/node_modules/@rolldown/binding-here"] = { version: "2.0.0", optional: true, ...here };
+      const midFull = [...FULL, ["node_modules/@rolldown/binding-here", "1.0.0"], ["node_modules/inner", "1.0.0"], ["node_modules/middle", "1.0.0"], ["node_modules/middle/node_modules/inner", "2.0.0"]];
+      ok(first(install([...midFull, ["node_modules/middle/node_modules/@rolldown/binding-here", "2.0.0"]], { lock: mid })) === "ok", "a binding@2 in an intermediate node_modules, asked for from below it, passes when it's there");
+      ok(/^node_modules\/middle\/node_modules\/@rolldown\/binding-here: missing \(optional, but for this machine/.test(first(install(midFull, { lock: mid }))), "and fails when it's gone, though the root's binding@1 is there (resolved from inner@2 up through middle's node_modules, not straight to the root)");
     }
     ok(first(install(FULL, { lock: lock({ ...here, hasInstallScript: true }) })) === "ok", "a missing optional package for this machine with an install script passes (npm removes one whose script failed)");
     const linux = { os: "linux", cpu: "x64", libc: "glibc" };
