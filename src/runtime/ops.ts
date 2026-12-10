@@ -443,7 +443,9 @@ function seqRepeat(seq: any, n: any): any {
   return repeatBytes(seq, c);
 }
 export function binaryDunder(a: any, b: any, op: string): any {
-  const [name, rname, sym] = OPS[op];
+  const [name, rname, sym0] = OPS[op];
+  const sym = inplaceSym ?? sym0;
+  inplaceSym = null;
   const ta = typeOf(a), tb = typeOf(b);
   const r = binaryNumeric(a, b, op);
   if (r !== NotImplemented) return r;
@@ -466,7 +468,8 @@ export function binaryDunder(a: any, b: any, op: string): any {
   // (array.array's, likewise, if its type keeps array's __add__)
   const arrayType = (T as any).$arrayType;
   if (op === "add" && arrayType !== undefined && lookupType(ta, "__add__") === lookupType(arrayType, "__add__")) raise(T.TypeError, `can only append array (not "${tb.$name}") to array`);
-  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${ta.$name}' and '${tb.$name}'`);
+  // (each type by its tp_name, as CPython's: a C type's with its module, 'decimal.Decimal', c_name)
+  raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${(ta as any).$tpName ?? ta.$name}' and '${(tb as any).$tpName ?? tb.$name}'`);
 }
 // The numeric part of a binary operator: the methods, in CPython's order,
 // NotImplemented if they all decline
@@ -522,6 +525,9 @@ function numPrim(x: any): boolean {
   const t = typeof x;
   return t === "number" || t === "bigint" || t === "boolean";
 }
+// (the in-place operator whose binary fallback runs, by its symbol: that fallback's refusal names it, "+=", as
+// CPython's binary_iop1 does; the first binaryDunder reached takes it, so an operation a dunder runs names its own)
+let inplaceSym: string | null = null;
 function inplace(a: any, b: any, op: string, iname: string): any {
   if (numPrim(a) && numPrim(b)) return BIN[op](a, b);
   const f = special(a, iname);
@@ -529,7 +535,12 @@ function inplace(a: any, b: any, op: string, iname: string): any {
     const r = f(a, b);
     if (r !== NotImplemented) return r;
   }
-  return BIN[op](a, b);
+  inplaceSym = op === "pow" ? "**=" : OPS[op][2] + "=";
+  try {
+    return BIN[op](a, b);
+  } finally {
+    inplaceSym = null;
+  }
 }
 
 // ------------------------------------------------------------------ arithmetic
@@ -1863,6 +1874,8 @@ export class ListIter {
     return DONE;
   }
 }
+// (a tuple's iterator: a list_iterator's steps, Python's type tuple_iterator, as CPython names it)
+export class TupleIter extends ListIter {}
 export class RangeIter {
   constructor(public cur: number, public stop: number, public step: number) {}
   $next(): any {
@@ -2287,7 +2300,7 @@ export function iter(x: any): any {
 // (x's iterator, or null where x has neither __iter__ nor __getitem__: unpacking words that case as CPython's
 // unpack_iterable does, "cannot unpack non-iterable X object"; an __iter__ that raises is its own error)
 export function iterOrNull(x: any): any {
-  if (Array.isArray(x) && ((x as any).$cls === undefined || layoutPlain((x as any).$cls))) return new ListIter(x);
+  if (Array.isArray(x) && ((x as any).$cls === undefined || layoutPlain((x as any).$cls))) return (x as any).$t ? new TupleIter(x) : new ListIter(x);
   if (typeof x === "string") return new StrIter(x);
   const isObj = x !== null && typeof x === "object";
   if (isObj) {
@@ -2559,7 +2572,8 @@ export function index(x: any): number | bigint {
   const notIndex = lookupType(typeOf(x), "_pyjs_not_an_index");
   const f = typeof notIndex === "string" ? undefined : special(x, "__index__");
   if (f !== undefined) return intResult("__index__", f(x));
-  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : typeName(x)}' object cannot be interpreted as an integer`);
+  // (a NumPy scalar named as CPython names NumPy's C types, 'numpy.complex64', shimName)
+  raise(T.TypeError, `'${typeof notIndex === "string" ? notIndex : (shimName(x, "index") ?? typeName(x))}' object cannot be interpreted as an integer`);
 }
 
 // A conversion hook's result, as CPython checks it: an int (for __index__

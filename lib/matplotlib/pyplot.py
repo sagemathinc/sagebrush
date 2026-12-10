@@ -427,7 +427,15 @@ def _list(v, keep_none=False):
         if not isinstance(v, list):
             # (a 0-d array: its one value)
             v = [v]
-    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else float(t) for t in v]
+    return [t if isinstance(t, (list, tuple)) or (keep_none and t is None) else _one_float(t) for t in v]
+
+
+def _one_float(t):
+    # (a value, or a one-element NumPy array as its one value, as Matplotlib's asarray and ravel take it: NumPy 2.5's
+    # float() refuses an array that is not 0-d)
+    if getattr(t, "ndim", 0) and getattr(t, "size", 0) == 1:
+        t = t.item()
+    return float(t)
 
 
 def _given_values(v):

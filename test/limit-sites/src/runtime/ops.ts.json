@@ -1,4 +1,9 @@
 {
+ "src/runtime/ops.ts :: binaryDunder :: raise(T.TypeError, `unsupported operand type(s) for ${sym}: '${(ta as any).$tpName ?? ta.$name}' and '${(tb as any).$tpName ?? tb.$name}'`); #0": {
+  "class": "none",
+  "owner": "python (@sagebrush-python)",
+  "reason": "not a cap: a binary or in-place operator's TypeError for operands no method takes, CPython's message (binary_op1, binary_iop1), each type by its tp_name"
+ },
  "src/runtime/ops.ts :: bytearrayInplaceRepeat :: if (size > SSIZE_MAX) raise(T.MemoryError); #0": {
   "class": "2",
   "owner": "pyjs containers/runtime memory",

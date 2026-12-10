@@ -28,7 +28,11 @@ def index(a):
     # staticmethod, classmethod, property and other descriptors work)
     found, m = _pyjs_types.lookup(type(a), "__index__")
     if not found or not_index:
-        raise TypeError("'%s' object cannot be interpreted as an integer" % (not_index or type(a).__name__))
+        # (a NumPy scalar named as CPython names NumPy's C types: 'numpy.float64')
+        name = type(a).__name__
+        if getattr(type(a), "__module__", None) == "numpy" and isinstance(a, (int, float, complex)):
+            name = "numpy." + name
+        raise TypeError("'%s' object cannot be interpreted as an integer" % (not_index or name))
     has_get, get = _pyjs_types.lookup(type(m), "__get__")
     r = (get(m, a, type(a)) if has_get else m)()
     if type(r) is int:

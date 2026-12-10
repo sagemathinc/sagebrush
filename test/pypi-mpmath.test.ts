@@ -36,6 +36,64 @@ test("mpmath_zeta_cases.out is what CPython 3.14.10 prints", (t) => {
   assert.equal(live, readFileSync(OUT, "utf8"));
 });
 
+// NumPy's scalars and arrays in mpmath, and the last bits of its contour derivatives (the B1423 and B1424 audits):
+// test/mpmath_numpy_cases.py, its .out CPython 3.14.10's with NumPy 2.5.1. Each row is one of the audits' witnesses
+// or a control beside it: the python backend's trigonometric and cosh/sinh cutoffs under the core (libelefun's
+// 'sagebrush' branch), NumPy integer scalars into the core's from_man_exp, NumPy scalars where mpmath's conversions
+// take CPython's (ctx_mp's 'sagebrush' branch), float() and int() of a NumPy complex scalar, complex64 scalar math in
+// float32, only a 0-d array converted to a scalar, and the diagnostics' names (+=, decimal.Decimal, numpy.complex64,
+// tuple_iterator, complex()'s %T).
+const NP_CASES = join(ROOT, "test/mpmath_numpy_cases.py");
+const NP_OUT = join(ROOT, "test/mpmath_numpy_cases.out");
+
+test("mpmath 1.3.0 with NumPy's scalars and arrays, and its contour derivatives' raw values, as CPython 3.14.10 with NumPy 2.5.1", () => {
+  const want = readFileSync(NP_OUT, "utf8").split("\n");
+  const got = execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), NP_CASES], { encoding: "utf8" }).split("\n");
+  assert.ok(want.length > 250, "the recording has every case");
+  for (let i = 0; i < Math.max(want.length, got.length); i++) assert.equal(got[i], want[i], `mpmath_numpy_cases.py line ${i + 1}`);
+});
+
+test("mpmath_numpy_cases.out is what CPython 3.14.10 with NumPy 2.5.1 prints", (t) => {
+  const v = execFileSync("python3", ["-c", "import sys\ntry:\n import numpy; n = numpy.__version__\nexcept ImportError: n = None\nprint('%d.%d.%d' % sys.version_info[:3], n)"], { encoding: "utf8" }).trim();
+  if (v !== "3.14.10 2.5.1") return t.skip(`python3 and NumPy are ${v}, not the recording's 3.14.10 2.5.1`);
+  const live = execFileSync("python3", [NP_CASES], {
+    encoding: "utf8",
+    env: { ...process.env, PYTHONPATH: join(ROOT, "packages/pypi-mpmath/py"), SAGEBRUSH_MPMATH_BACKEND: "python" },
+  });
+  assert.equal(live, readFileSync(NP_OUT, "utf8"));
+});
+
+// Where Sagebrush differs from mpmath 1.3.0 on purpose, pinned both ways: the core's sum is correctly rounded where
+// 1.3.0's far-apart shortcut was not (#2399, mpmath/mpmath#1251), which moves eig's and svd's last bits (B1424's
+// first finding); a finite complex over an infinite one is 0 in the core (mpmath 1.4.1's mpc_div, engine/mp's
+// mpc.rs), so diff with an infinite complex step is 0 (B1423's ninth); the rollback, the python backend, gives
+// upstream's 1.3.0 values for both.
+test("mpmath's documented divergences from 1.3.0: eig and svd's correctly rounded sums, a finite complex over an infinite one", () => {
+  const code = [
+    "from mpmath import mp, mpf, mpc, inf",
+    "mp.dps = 30",
+    "a = 2**40; b = mpf(2)**-50",
+    "print(mp.eig(mp.matrix([[a,1,0,0],[0,a,1,0],[0,0,a,1],[b,0,0,a]]), right=False)[0]._mpc_)",
+    "z = mp.mpc('0.013','-7e-19'); w = mp.mpc('-5e-16','-11e20')",
+    "print(mp.svd(mp.matrix([[z,w],[z,0]]))[0][0,0].real._mpf_)",
+    "mp.dps = 15",
+    "print(mp.diff(lambda x: 1j, 0, h=mpc(inf)))",
+  ].join("\n");
+  const run = (backend: string) => execFileSync(process.execPath, [join(__dirname, "../src/cli.js"), "-c", code], { encoding: "utf8", env: { ...process.env, SAGEBRUSH_MPMATH_BACKEND: backend } });
+  assert.equal(run("sagebrush"), [
+    "((0, 5070602400912917605986812878749, -62, 103), (0, 3585457327479102055063919008511, -114, 102))",
+    "(1, 5070602400912917605986812821505, -102, 103)",
+    "(0.0 + 0.0j)",
+    "",
+  ].join("\n"));
+  assert.equal(run("python"), [
+    "((0, 2535301200456458802993406212713, -61, 101), (0, 1792728664600280346127482785007, -113, 101))",
+    "(1, 1, 0, 1)",
+    "(nan + nanj)",
+    "",
+  ].join("\n"));
+});
+
 // pypi-tests/mpmath is the pinned listing of upstream's suite, but its per-PR gate is bench/mpmath/compare.py (CI's
 // numeric group; SOURCE.json's "gate"; @sagebrush's ruling, Nov 9). So that the two can't drift apart: CI must
 // still run compare.py over the same mpmath release, compare.py must still run every test_*.py of mpmath's own

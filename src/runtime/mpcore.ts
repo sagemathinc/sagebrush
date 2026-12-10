@@ -82,8 +82,13 @@ const res = (c: Core) => (RES !== null && RES.length ? RES : (RES = new Float64A
 
 // ---- Python values in
 
-/** a Python int (a JS number or bigint; a bool) as a bigint, or null */
-const intOf = (v: any): bigint | null => (typeof v === "bigint" ? v : typeof v === "boolean" || Number.isInteger(v) ? BigInt(v) : null);
+/** a Python int (a JS number or bigint; a bool; an int subclass's instance, by its value, as the reference's
+ * int arithmetic and from_man_exp's MPZ(man) take one: NumPy's integer scalars are such here) as a bigint, or null */
+const intOf = (v: any): bigint | null =>
+  typeof v === "bigint" ? v
+  : typeof v === "boolean" || Number.isInteger(v) ? BigInt(v)
+  : v instanceof Obj.PrimBox && Obj.typeOf(v).$mro.includes(Obj.T.int) ? intOf(v.$v)
+  : null;
 const safe = Number.isSafeInteger;
 
 // (the core's whole memory as 32-bit words, made again only when the memory
