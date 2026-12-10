@@ -3984,8 +3984,11 @@ r = run(("nrow(d[TRUE, , drop = FALSE])", "nrow(filter(d, TRUE))", "nrow(filter(
          "nrow(mutate(e, y = 1L))", "nrow(arrange(d))"), 64 * 1024)
 r.update(run(("ncol(mutate(w, y = TRUE))", "ncol(mutate(w, y = TRUE, z = FALSE))", "ncol(tibble(x = wx, y = TRUE))",
               "ncol(tibble(x = wx, y = TRUE, z = FALSE))", "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))",
-              "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))"),
+              "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))", "ncol(mutate(w, y = TRUE, y = FALSE))"),
              3 * 1024 * 1024 // 2))
+# (with room for both buffers, the replacement is admitted and every reservation is given back)
+ok = run(("ncol(mutate(w, y = TRUE, y = FALSE))",), 4 * 1024 * 1024)
+r.update({"roomy " + k: v for k, v in ok.items()})
 print(json.dumps(r))
 `);
   const want: Record<string, unknown> = {
@@ -4002,6 +4005,9 @@ print(json.dumps(r))
     "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))": "refused",
     // (#7842's round 2: a removed column gives its reservation back)
     "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))": 2,
+    // (a replaced column stays reserved until its replacement is installed: old and new y are live together)
+    "ncol(mutate(w, y = TRUE, y = FALSE))": "refused",
+    "roomy ncol(mutate(w, y = TRUE, y = FALSE))": 2,
   };
   for (const k of Object.keys(want)) want[k + " open"] = 0;
   assert.deepEqual(got, want);

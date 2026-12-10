@@ -70,23 +70,37 @@ def _length(v):
 
 class _Held:
     """The reservations of the columns an operation has recycled so far, by column, open until its result is built
-    (`with _Held() as hold:`), so the live ones are admitted together; a column removed or replaced gives its back."""
+    (`with _Held() as hold:`), so the live ones are admitted together.  A column replaced keeps its reservation
+    until the replacement is installed (settle(), after the mask's set), since both are live while the new one is
+    built; a column removed gives its back at once."""
 
     def __init__(self):
         self.open = {}
+        self.stale = []
 
     def __enter__(self):
         return self
 
     def __exit__(self, *exc):
+        self.settle()
         for key in list(self.open):
             self.drop(key)
         return False
 
     def add(self, key, reservation):
-        self.drop(key)
         reservation.__enter__()
+        self.retire(key)
         self.open[key] = reservation
+
+    def retire(self, key):
+        """key's reservation, still open until settle(): its column is about to be replaced."""
+        r = self.open.pop(key, None)
+        if r is not None:
+            self.stale.append(r)
+
+    def settle(self):
+        while self.stale:
+            self.stale.pop().__exit__(None, None, None)
 
     def drop(self, key):
         r = self.open.pop(key, None)
@@ -100,7 +114,7 @@ def _recycled(v, n, hold=None, key=None):
     an operation recycles are admitted together, its whole peak."""
     if _length(v) == n:
         if hold is not None:
-            hold.drop(key)
+            hold.retire(key)
         return v
     if _length(v) == 1:
         attrs = {k: a for k, a in (v.attrs or {}).items() if k != "names"} or None
@@ -200,6 +214,8 @@ def mutate_columns(sess, call, data, dots, verb, hold=None):
         if v.attrs and set(v.attrs) == {"names"}:
             v = RVector(v.type, v.data)
         mask.set(col, _recycled(v, n, hold, col))
+        if hold is not None:
+            hold.settle()
     return like(data, [(k, mask.cols[k]) for k in mask.order], n)
 
 
@@ -368,6 +384,7 @@ def _tibbled(sess, call, args, names, hold):
             raise RlangError("Tibble columns must have compatible sizes.\n\u2022 Size %d: Existing data.\n\u2022 Size %d: "
                              "Column `%s`.\n\u2139 Only values of size one are recycled." % (size, n, col), call, "tibble")
         mask.set(col, v)
+        hold.settle()
     return tibble_of([(k, mask.cols[k]) for k in mask.order], size or 0)
 
 
