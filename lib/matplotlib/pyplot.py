@@ -4435,6 +4435,7 @@ class Figure:
         if hasattr(nrows, "get_position"):  # a SubplotSpec (gs[i, j])
             ax = cls(self, nrows.get_position(self))
             ax._opts["exact"] = True
+            ax._subplotspec = nrows  # (subplots_adjust and GridSpec.update put it back where its spec says)
             self.axes.append(ax)
             return ax
         if isinstance(nrows, int) and nrows > 100 and ncols == 1 and index == 1:
@@ -4531,6 +4532,7 @@ class Figure:
                         ax._opts.pop("exact", None)
                 if _uses_grid(ax) and not getattr(ax, "_cbs", None) and getattr(ax, "_cb_of", None) is None:
                     position(ax, original=True)
+            self._place_subplotspecs()
         except BaseException:
             self._subplotpars = old
             for ax, rect, b, exact, cell in kept:
@@ -4540,6 +4542,17 @@ class Figure:
                 else:
                     ax._opts.pop("exact", None)
             raise
+
+    def _place_subplotspecs(self, gridspec=None):
+        """Each Axes made from a GridSpec cell (of gridspec, when given) where its SubplotSpec puts it now, a position
+        set on it before included, as matplotlib's subplots_adjust and GridSpec.update.  (An Axes with a colorbar, or
+        a colorbar's, keeps its place.)"""
+        for ax in self.axes:
+            spec = getattr(ax, "_subplotspec", None)
+            if spec is None or getattr(ax, "_cbs", None) or getattr(ax, "_cb_of", None) is not None:
+                continue
+            if gridspec is None or spec._topmost() is gridspec:
+                ax._rect, ax._bounds = spec.get_position(self), None
 
     @property
     def canvas(self):

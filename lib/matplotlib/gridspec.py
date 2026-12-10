@@ -3,26 +3,55 @@
 ratios).  fig.add_subplot(gs[i, j]) places axes exactly there."""
 
 
+_PARAMS = ("left", "bottom", "right", "top", "wspace", "hspace")
+_UNSET = object()
+
+
 class GridSpec:
     def __init__(self, nrows, ncols, figure=None, left=None, bottom=None, right=None, top=None,
                  wspace=None, hspace=None, width_ratios=None, height_ratios=None):
         self.nrows, self.ncols, self.figure = int(nrows), int(ncols), figure
-        self.left = 0.125 if left is None else float(left)
-        self.right = 0.9 if right is None else float(right)
-        self.bottom = 0.11 if bottom is None else float(bottom)
-        self.top = 0.88 if top is None else float(top)
-        self.wspace = 0.2 if wspace is None else float(wspace)
-        self.hspace = 0.2 if hspace is None else float(hspace)
+        # (those not given stay None: the figure's subplot parameters when positions are computed, as matplotlib's)
+        self.left = None if left is None else float(left)
+        self.right = None if right is None else float(right)
+        self.bottom = None if bottom is None else float(bottom)
+        self.top = None if top is None else float(top)
+        self.wspace = None if wspace is None else float(wspace)
+        self.hspace = None if hspace is None else float(hspace)
         self.width_ratios = [float(r) for r in width_ratios] if width_ratios is not None else [1.0] * self.ncols
         self.height_ratios = [float(r) for r in height_ratios] if height_ratios is not None else [1.0] * self.nrows
 
     def get_geometry(self):
         return self.nrows, self.ncols
 
-    def update(self, **kw):
-        for k, v in kw.items():
-            if v is not None:
-                setattr(self, k, float(v))
+    def update(self, *, left=_UNSET, bottom=_UNSET, right=_UNSET, top=_UNSET, wspace=_UNSET, hspace=_UNSET):
+        """The grid's subplot parameters: those given change (None: the figure's again), the others stay; the
+        Axes on this grid, in pyplot's figures, move there, as matplotlib's."""
+        for k, v in (("left", left), ("bottom", bottom), ("right", right), ("top", top), ("wspace", wspace),
+                     ("hspace", hspace)):
+            if v is not _UNSET:
+                setattr(self, k, None if v is None else float(v))
+        import sys
+        plt = sys.modules.get("matplotlib.pyplot")
+        for fig in list(getattr(plt, "_figs", ())):
+            fig._place_subplotspecs(self)
+
+    def _params(self, fig=None):
+        """The subplot parameters the cells are computed from: this grid's own, else the figure's (subplots_adjust's,
+        else rcParams' when it was made), else rcParams', as matplotlib's get_subplot_params."""
+        if fig is not None:
+            pars = dict(getattr(fig, "_subplotpars", None) or fig._subplotpars0)
+        else:
+            from matplotlib import rcParams
+            pars = {k: float(rcParams["figure.subplot." + k]) for k in _PARAMS}
+        for k in _PARAMS:
+            if getattr(self, k) is not None:
+                pars[k] = getattr(self, k)
+        if pars["left"] >= pars["right"]:
+            raise ValueError("left cannot be >= right")
+        if pars["bottom"] >= pars["top"]:
+            raise ValueError("bottom cannot be >= top")
+        return pars
 
     def get_grid_positions(self, fig=None):
         """(bottoms, tops, lefts, rights) of the cells, in figure fractions (matplotlib's formulas)."""
@@ -42,8 +71,9 @@ class GridSpec:
             if reverse:  # rows: from the top down
                 return [hi - e for e in ends], [hi - s for s in starts]
             return [lo + s for s in starts], [lo + e for e in ends]
-        bottoms, tops = cells(self.bottom, self.top, self.nrows, self.hspace, self.height_ratios, True)
-        lefts, rights = cells(self.left, self.right, self.ncols, self.wspace, self.width_ratios, False)
+        p = self._params(fig)
+        bottoms, tops = cells(p["bottom"], p["top"], self.nrows, p["hspace"], self.height_ratios, True)
+        lefts, rights = cells(p["left"], p["right"], self.ncols, p["wspace"], self.width_ratios, False)
         return bottoms, tops, lefts, rights
 
     def _span(self, key, n):
@@ -80,19 +110,36 @@ class SubplotSpec:
     def get_gridspec(self):
         return self._gs
 
-    def get_position(self, fig=None):
-        """(left, top-from-the-top, width, height) in figure fractions."""
+    def _topmost(self):
+        """the GridSpec at the top of the nesting (GridSpecFromSubplotSpec)"""
+        gs = self._gs
+        while isinstance(gs, GridSpecFromSubplotSpec):
+            gs = gs._subplot_spec._gs
+        return gs
+
+    def _extents(self, fig=None):
+        """(left, bottom, right, top) in figure fractions."""
         bottoms, tops, lefts, rights = self._gs.get_grid_positions(fig)
         r0, r1, c0, c1 = self.rowspan[0], self.rowspan[-1], self.colspan[0], self.colspan[-1]
-        left, right, bottom, top = lefts[c0], rights[c1], bottoms[r1], tops[r0]
+        return lefts[c0], bottoms[r1], rights[c1], tops[r0]
+
+    def get_position(self, fig=None):
+        """(left, top-from-the-top, width, height) in figure fractions."""
+        left, bottom, right, top = self._extents(fig)
         return (left, 1 - top, right - left, top - bottom)
 
 
 class GridSpecFromSubplotSpec(GridSpec):
     def __init__(self, nrows, ncols, subplot_spec, wspace=None, hspace=None, width_ratios=None, height_ratios=None):
-        l, t, w, h = subplot_spec.get_position()
-        super().__init__(nrows, ncols, left=l, right=l + w, bottom=1 - t - h, top=1 - t, wspace=wspace, hspace=hspace,
+        # (its box the cell's as it is when positions are computed, so it moves with the grid, as matplotlib's)
+        super().__init__(nrows, ncols, figure=subplot_spec.get_gridspec().figure, wspace=wspace, hspace=hspace,
                          width_ratios=width_ratios, height_ratios=height_ratios)
+        self._subplot_spec = subplot_spec
+
+    def _params(self, fig=None):
+        pars = GridSpec._params(self, fig)
+        pars["left"], pars["bottom"], pars["right"], pars["top"] = self._subplot_spec._extents(fig)
+        return pars
 
 
 try:
