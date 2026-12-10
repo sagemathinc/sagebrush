@@ -16,11 +16,39 @@ from observe import observe
 def public_runtime_report(raw):
     """Preserve runtime metadata while removing machine-specific paths and hostnames.
 
-    A path may contain spaces: a quoted one is redacted to its closing quote, with
-    any pieces pprint splits a long string into; an unquoted one to the end of line."""
-    redacted = re.sub(r"""(['"])/(?:\\.|(?!\1)[^\\\n])*\1(?:\s*(['"])(?:\\.|(?!\2)[^\\\n])*\2)*""",
-                      r"\1<absolute-path>\1", raw)
-    redacted = re.sub(r"""/[^'"\n]*""", "<absolute-path>", redacted)
+    A path may contain spaces, quotes and escapes. A string literal holding a path
+    (with any pieces pprint splits a long one into) is decoded, redacted and quoted
+    again, so the report keeps its syntax. A value that starts with / is a path as a
+    whole; elsewhere a path runs on over spaces to the last word containing a / before
+    a -flag or the end of the line. Outside literals a quote also ends it."""
+    import ast
+    import json
+    string = r"""(['"])((?:\\.|(?!\1)[^\\\n])*)\1"""
+
+    def path(stop):
+        word = r"(?:\\.|[^\s\\" + stop + "])"
+        return "/" + word + "*(?:(?:[ \t]+(?!-)" + word + "+)*[ \t]+(?!-)" + word + "*/" + word + "*)?"
+
+    def decode(piece):
+        try:
+            return json.loads(piece)
+        except ValueError:
+            return ast.literal_eval(piece)
+
+    def literal(match):
+        whole = match.group()
+        if whole[0] == '/':
+            return '<absolute-path>'
+        try:
+            value = ''.join(decode(q + body + q) for q, body in re.findall(string, whole))
+        except (ValueError, SyntaxError):
+            return re.sub(path('\'"'), '<absolute-path>', whole)
+        new = '<absolute-path>' if value.startswith('/') else re.sub(path(''), '<absolute-path>', value)
+        if new == value:
+            return whole
+        return json.dumps(new) if whole[0] == '"' else repr(new + '"')[:-2] + "'"
+
+    redacted = re.sub(string + r"(?:\s*" + string.replace(r'\1', r'\3') + ")*|" + path('\'"'), literal, raw)
     return re.sub(r"node='[^']*'", "node='<host>'", redacted)
 
 def public_cpu_report(raw):
