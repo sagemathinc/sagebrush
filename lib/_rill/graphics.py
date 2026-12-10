@@ -847,7 +847,7 @@ _PAR = {
 }
 # (read only, the device's constants: R 4.5.3's values on Rscript's default device, 7 inches square)
 _PAR_FIXED = {
-    "din": _dv(7, 7), "cin": _dv(0.15, 0.2), "cra": _dv(10.8, 14.4), "csi": _dv(_CSI), "ylbias": _dv(0.2),
+    "din": _dv(7, 7), "cin": _dv(0.15, 0.2), "cra": _dv(10.8, 14.4), "ylbias": _dv(0.2),
     "page": _lv(True),
 }
 # (read only and derived from the layout, the margins and the plot: not modelled yet, refused)
@@ -890,6 +890,9 @@ def _par_value(sess, name):
         return _dv(*(page.usr if page is not None else (0, 1, 0, 1)))
     if name in p:
         return p[name]
+    if name == "csi":
+        # (the line height in inches, scaled with cex: 0.2 at cex 1, 0.166 at a 2 x 2 layout's 0.83)
+        return _dv(_CSI * p["cex"].data[0])
     if name in _PAR_FIXED:
         return _PAR_FIXED[name]
     if name in _PAR_DERIVED:
@@ -981,8 +984,10 @@ def par(sess, call, args):
     for name, v in sets:
         if name == "usr":
             vals = _numbers(v, "par(usr =)")
-            if len(vals) != 4 or None in vals:
-                raise NotSupported("par(usr =) other than four numbers")
+            if len(vals) != 4:
+                raise RError("graphical parameter \"usr\" has the wrong length", call)
+            if any(e is None or e != e or abs(e) == math.inf for e in vals):
+                raise RError("invalid value specified for graphical parameter \"usr\"", call)
             out_names.append(name)
             out_vals.append(_par_value(sess, "usr"))
             page = _page(sess)
@@ -1009,13 +1014,21 @@ def par(sess, call, args):
             raise NotSupported("par(%s =) other than its current value" % name)
         p[name] = value
         if role == "layout":
-            # (mfrow and mfcol are one setting, read either way; the next plot starts a new page)
+            # (mfrow and mfcol are one setting, read either way; the next plot starts a new page. As ?par says, a
+            # layout sets the base cex: 0.83 for two rows and two columns, 0.66 for three or more of either, else 1;
+            # and mex goes back to 1; the margins in inches follow (R 4.5.3, a black box))
             other = "mfcol" if name == "mfrow" else "mfrow"
             p[other] = value
             sess.graphics_bycol = name == "mfcol"
             sess.graphics_fresh = True
+            nr, nc = value.data
+            p["cex"] = _dv(0.66 if max(nr, nc) >= 3 else 0.83 if (nr, nc) == (2, 2) else 1.0)
+            p["mex"] = _dv(1)
+            k = _CSI * p["cex"].data[0]
+            p["mai"] = _dv(*[e * k for e in p["mar"].data])
+            p["omi"] = _dv(*[e * k for e in p["oma"].data])
         elif name in ("mar", "mai", "oma", "omi", "mex"):
-            k = _CSI * p["mex"].data[0]
+            k = _CSI * p["cex"].data[0] * p["mex"].data[0]
             if name == "mai":
                 p["mar"] = _dv(*[e / k for e in value.data])
             elif name == "omi":
@@ -1114,7 +1127,9 @@ def text(sess, call, args):
     n = max(len(xs), len(labels))
     pts = [(xs[i % len(xs)], ys[i % len(ys)], labels[i % len(labels)]) for i in range(n)] if xs else []
     cex = _number1(_arg(args, "cex"), "text(cex =)", 1.0)
-    adj = _numbers(_arg(args, "adj"), "text(adj =)") if _arg(args, "adj") not in (MISSING, NULL) else [0.5]
+    adj = _numbers(_arg(args, "adj"), "text(adj =)") if _arg(args, "adj") not in (MISSING, NULL) else []
+    # (an empty adj is the default, centred, as R's)
+    adj = [a for a in adj if a is not None] or [0.5]
     return _drawn(sess, page, ("text", pts, adj[0], cex, _plain_col(args, "text", "text.default", ["text"])))
 
 
@@ -1166,7 +1181,15 @@ def axis(sess, call, args):
     side = int(side)
     lo, hi = (page.usr[0], page.usr[1]) if side in (1, 3) else (page.usr[2], page.usr[3])
     at = _arg(args, "at")
-    ticks = _ticks(lo, hi) if at in (MISSING, NULL) else [e for e in _numbers(at, "axis(at =)") if e is not None]
+    if at in (MISSING, NULL):
+        ticks = _ticks(lo, hi)
+        value = ticks
+    else:
+        # (R's value: the positions sorted, NA and NaN last in their order; only finite ones are drawn)
+        raw = _numbers(at, "axis(at =)")
+        ordered = sorted(e for e in raw if e is not None and e == e)
+        value = ordered + [e for e in raw if e is None or e != e]
+        ticks = [e for e in ordered if abs(e) != math.inf]
     labels = _arg(args, "labels")
     if labels in (MISSING, NULL) or (isinstance(labels, RVector) and labels.type == "logical" and labels.data == [True]):
         words = _tick_labels(ticks) if ticks else []
@@ -1174,18 +1197,28 @@ def axis(sess, call, args):
         words = []
     else:
         words = _strings(labels, "axis(labels =)")
-        if len(words) != len(ticks):
-            raise RError("'at' and 'labels' lengths differ, %d != %d" % (len(ticks), len(words)), call)
+        if len(words) != len(value):
+            raise RError("'at' and 'labels' lengths differ, %d != %d" % (len(value), len(words)), call)
+        if at not in (MISSING, NULL):
+            # (each label with its position, as given; drawn in the positions' order)
+            raw = _numbers(at, "axis(at =)")
+            pairs = sorted((e, w) for e, w in zip(raw, words) if e is not None and e == e and abs(e) != math.inf)
+            words = [w for _, w in pairs]
     page.items.append(("axis", side, ticks, words))
     sess.graphics_shown = False
     sess.visible = False
-    return _dv(*ticks)
+    return _dv(*value)
 
 
 def box(sess, call, args):
     """box(): the box around the plot (drawn already with the axes)."""
     _only(args, ("which", "bty", "lty", "col"), "box")
     page = _current(sess, call)
+    which = _arg(args, "which")
+    if which not in (MISSING, NULL):
+        w = _string1(which, "box(which =)")
+        if w is None or not any(k.startswith(w) for k in ("plot", "figure", "inner", "outer")) or w == "":
+            raise RError("invalid 'which' argument", call)
     sess.visible = False
     return NULL
 
@@ -1207,6 +1240,12 @@ def arrows(sess, call, args):
     """arrows(x0, y0, x1, y1): arrows from (x0, y0) to (x1, y1)."""
     _only(args, ("x0", "y0", "x1", "y1", "col", "lwd", "length", "angle", "code"), "arrows")
     page = _current(sess, call)
+    code = _number1(_arg(args, "code"), "arrows(code =)", 2)
+    if code is None or code != int(code) or not 0 <= code <= 3:
+        raise RError("invalid arrow head specification", call)
+    length = _number1(_arg(args, "length"), "arrows(length =)", 0.25)
+    if length is None or length < 0:
+        raise RError("invalid arrow head length", call)
     return _drawn(sess, page, ("segments", _pairs(args, "arrows", call), _plain_col(args, "arrows", "arrows", ["arrows"]), True))
 
 
@@ -1218,7 +1257,10 @@ def _pairs(args, fn, call):
         y0 = [None] * len(x0)
     x1 = x0 if x1 is None else x1
     y1 = y0 if y1 is None else y1
-    n = max(len(x0), len(y0), len(x1), len(y1)) if all((x0, y0, x1, y1)) else 0
+    lens = [len(x0), len(y0), len(x1), len(y1)]
+    if 0 in lens and any(lens):
+        raise RError("cannot mix zero-length and non-zero-length coordinates", call)
+    n = max(lens) if all(lens) else 0
     out = []
     for i in range(n):
         q = (x0[i % len(x0)], y0[i % len(y0)], x1[i % len(x1)], y1[i % len(y1)])
@@ -1234,7 +1276,12 @@ def rect(sess, call, args):
     l, b, r, t = _four(args, ("xleft", "ybottom", "xright", "ytop"), "rect")
     if None in (l, b, r, t):
         raise NotSupported("rect() without all four sides")
-    n = max(len(l), len(b), len(r), len(t))
+    lens = [len(l), len(b), len(r), len(t)]
+    if 0 in lens:
+        if any(lens):
+            raise RError("cannot mix zero-length and non-zero-length coordinates", call)
+        return _drawn(sess, page, ("nothing",))
+    n = max(lens)
     boxes = [(l[i % len(l)], b[i % len(b)], r[i % len(r)], t[i % len(t)]) for i in range(n)]
     boxes = [q for q in boxes if None not in q]
     fill = _plain_col(args, "rect", "rect", ["rect"]) if _arg(args, "col") not in (MISSING, NULL) else None
@@ -1283,8 +1330,17 @@ def _curve(sess, call, expr, vals, fn_value):
         trim = (page.usr[1] - page.usr[0]) * 0.04 / 1.08
         lo = page.usr[0] + trim if lo is None else lo
         hi = page.usr[1] - trim if hi is None else hi
+    xlim = _lim(vals.get("xlim", MISSING), "curve(xlim =)", "x")
+    if xlim is not None:
+        # (from and to default to xlim's ends, and the plot's x range is xlim's)
+        lo = xlim[0] if lo is None else lo
+        hi = xlim[1] if hi is None else hi
     lo = 0.0 if lo is None else lo
     hi = 1.0 if hi is None else hi
+    # (its n points, their values and pairs reserved before anything is built, as every allocation is (§8.5))
+    from . import mem
+    reservation = mem.reserve(n, "double", (n, "double"), (2 * n, "double"))
+    reservation.__enter__()
     xs = [lo + (hi - lo) * i / (n - 1) for i in range(n)]
     xs[-1] = hi
     xv = RVector("double", xs)
@@ -1303,9 +1359,17 @@ def _curve(sess, call, expr, vals, fn_value):
                 f = None
         if isinstance(f, (RClosure, RBuiltin)):
             fn_value = f
+        else:
+            # (a bare name must name a function: R calls it on x, so curve(x) is "could not find function", R 4.5.3)
+            from .values import Lang, sym
+            err = RError('could not find function "%s"' % expr.name, Lang(sym(expr.name), [(None, sym("x"))]))
+            err.frames = ["curve", "eval", "eval"]
+            reservation.__exit__(None, None, None)
+            raise err
     ylab_text = fmt.deparse(expr) + "(x)" if fn_value is not None and isinstance(expr, Sym) else (fmt.deparse(expr) if expr is not None else "y")
 
     def run():
+      try:
         if fn_value is not None:
             from .eval import Callback
             y = yield Callback.call(fn_value, [(None, xv)])
@@ -1326,7 +1390,7 @@ def _curve(sess, call, expr, vals, fn_value):
             page.items.append(("xy", pairs, "l", style))
             sess.graphics_shown = False
         else:
-            usr = (_window(None, xs, "x") + _window(_lim(vals.get("ylim", MISSING), "curve(ylim =)", "y"), ys, "y"))
+            usr = (_window(xlim, xs, "x") + _window(_lim(vals.get("ylim", MISSING), "curve(ylim =)", "y"), ys, "y"))
             xlab = _string1(vals.get("xlab", MISSING), "curve(xlab =)")
             ylab = _string1(vals.get("ylab", MISSING), "curve(ylab =)")
             xlab = "x" if xlab is None else xlab
@@ -1336,6 +1400,8 @@ def _curve(sess, call, expr, vals, fn_value):
             page.items.append(("xy", pairs, "l", style))
         sess.visible = False
         return RList([xv, RVector("double", ys)], {"names": _cv("x", "y")})
+      finally:
+        reservation.__exit__(None, None, None)
 
     from .eval import Callback
     return Callback(run(), preserve_visibility=True)
@@ -1369,13 +1435,15 @@ def _annotation_prims(G, item, usr):
         return out
     if kind == "axis":
         _, side, ticks, words = item
-        if side in (1, 2):
-            return []  # (sides 1 and 2: drawn with the plot's own axes)
         out = []
         for i, t in enumerate(ticks):
             label = words[i] if i < len(words) else ""
             if side == 3:
                 out.append(G.Text(label, t, y1 + (y1 - y0) * 0.03, fontsize=_TEXT_PX, no_bbox=True))
+            elif side == 1:
+                out.append(G.Text(label, t, y0 - (y1 - y0) * 0.06, fontsize=_TEXT_PX, no_bbox=True))
+            elif side == 2:
+                out.append(G.Text(label, x0 - (x1 - x0) * 0.04, t, fontsize=_TEXT_PX, horizontal_alignment="right", no_bbox=True))
             else:
                 out.append(G.Text(label, x1 + (x1 - x0) * 0.03, t, fontsize=_TEXT_PX, horizontal_alignment="left", no_bbox=True))
         return out

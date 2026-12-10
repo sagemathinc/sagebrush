@@ -353,6 +353,96 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 1 1 1 1\n[1] 1.02 0.82 0.82 0.42\n"
+  },
+  {
+   "id": "rect-mixed-empty-error",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: cannot mix zero-length and non-zero-length coordinates \nafter\n"
+  },
+  {
+   "id": "rect-all-empty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "segments-mixed-empty-error",
+   "status": 1,
+   "stderr": "Error in segments(numeric(0), 0, 1, 1) : \n  cannot mix zero-length and non-zero-length coordinates\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "text-empty-adj",
+   "status": 0,
+   "stderr": "",
+   "stdout": "ok\n"
+  },
+  {
+   "id": "curve-bare-name-not-function",
+   "status": 1,
+   "stderr": "Error in x(x) : could not find function \"x\"\nCalls: curve -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "curve-bare-name-unbound",
+   "status": 1,
+   "stderr": "Error in x(x) : could not find function \"x\"\nCalls: curve -> eval -> eval\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "curve-xlim",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 10 15 20\n\n$y\n[1] 10 15 20\n\n[1]  9.6 20.4  9.6 20.4\n"
+  },
+  {
+   "id": "curve-xlim-with-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$x\n[1] 0.0 0.5 1.0\n\n$y\n[1] 0.00 0.25 1.00\n\n[1] -10.80  10.80  -0.04   1.04\n"
+  },
+  {
+   "id": "mfrow-sets-cex-and-margins",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0.2\n[1] 0.83\n[1] 0.166\n[1] 0.8466 0.6806 0.6806 0.3486\n[1] 0.66\n[1] 1\n[1] 1.02 0.82 0.82 0.42\n"
+  },
+  {
+   "id": "mfrow-resets-mex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1\n[1] 0.8466 0.6806 0.6806 0.3486\n[1] 5.1 4.1 4.1 2.1\n"
+  },
+  {
+   "id": "axis-sorted-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 2 5 7\n[1]   2 Inf  NA NaN\n"
+  },
+  {
+   "id": "par-usr-invalid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: invalid value specified for graphical parameter \"usr\" \n[1] 0.96 2.04 0.96 2.04\n"
+  },
+  {
+   "id": "box-which-invalid",
+   "status": 0,
+   "stderr": "",
+   "stdout": "caught: invalid 'which' argument \nafter\n"
+  },
+  {
+   "id": "arrows-code-invalid",
+   "status": 1,
+   "stderr": "Error in arrows(1, 1, 2, 2, code = 5) : invalid arrow head specification\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "arrows-length-invalid",
+   "status": 1,
+   "stderr": "Error in arrows(1, 1, 2, 2, length = -1) : invalid arrow head length\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/graphics/test_2.R",

@@ -166,3 +166,43 @@ print(par("mfrow"))
 f <- function() { opar <- par(mai = c(1, 1, 1, 1)); on.exit(par(opar)); par("mai") }
 print(f())
 print(par("mai"))
+#-- rect-mixed-empty-error
+plot(1:2)
+tryCatch(rect(numeric(0), 0, 1, 1), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+cat("after\n")
+#-- rect-all-empty
+plot(1:2); rect(numeric(0), numeric(0), numeric(0), numeric(0)); cat("ok\n")
+#-- segments-mixed-empty-error
+plot(1:2); segments(numeric(0), 0, 1, 1)
+#-- text-empty-adj
+plot(1:2); text(1, 1, "a", adj = numeric(0)); cat("ok\n")
+#-- curve-bare-name-not-function
+x <- 5
+curve(x, n = 3)
+#-- curve-bare-name-unbound
+curve(x, n = 3)
+#-- curve-xlim
+z <- curve(x + 0, n = 3, xlim = c(10, 20)); print(z); print(par("usr"))
+#-- curve-xlim-with-range
+z <- curve(x^2, 0, 1, n = 3, xlim = c(-10, 10)); print(z); print(par("usr"))
+#-- mfrow-sets-cex-and-margins
+par(mfrow = c(2, 1)); print(par("cex")); print(par("csi"))
+par(mfrow = c(2, 2)); print(par("cex")); print(par("csi")); print(par("mai"))
+par(mfrow = c(1, 3)); print(par("cex"))
+par(mfrow = c(1, 1)); print(par("cex")); print(par("mai"))
+#-- mfrow-resets-mex
+par(mex = 2); par(mfrow = c(2, 2)); print(par("mex")); print(par("mai")); print(par("mar"))
+#-- axis-sorted-value
+plot(1:10); print(axis(1, at = c(7, 2, 5, 2))); print(axis(1, at = c(NA, Inf, 2, NaN)))
+#-- par-usr-invalid
+plot(1:2)
+tryCatch(par(usr = c(0, Inf, 0, 1)), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+print(par("usr"))
+#-- box-which-invalid
+plot(1:2)
+tryCatch(box(which = "bogus"), error = function(e) cat("caught:", conditionMessage(e), "\n"))
+cat("after\n")
+#-- arrows-code-invalid
+plot(1:2); arrows(1, 1, 2, 2, code = 5)
+#-- arrows-length-invalid
+plot(1:2); arrows(1, 1, 2, 2, length = -1)
