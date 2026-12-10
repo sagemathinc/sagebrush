@@ -2327,6 +2327,10 @@ class FiniteField_ext:
         if isinstance(x, _F):
             return self._make([int(self._prime_field(x))])
         if isinstance(x, (list, tuple)):
+            if any(_is_symbolic(c) for c in x):
+                # (as Sage: a symbolic coefficient is refused as a symbolic value is, (SR(1/5), 1) too; GF(p)
+                # alone converts one by its value)
+                raise TypeError("unable to convert %r to %r" % (x, self))
             return self._reduce([int(GF(self._p)(c)) for c in x])
         if type(x).__name__ == "Expression" and _is_symbolic(x):
             # (Sage refuses every symbolic value here, SR(2) too; an Expression's list() and degree() made it
