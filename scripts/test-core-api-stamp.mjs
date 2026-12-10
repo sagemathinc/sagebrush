@@ -242,12 +242,18 @@ try {
     level8();
     git(["commit", "-q", "-am", "master's merged stamp"]);
     git(["push", "-q", "origin", "HEAD:refs/heads/master"]);
-    reset();
-    const before = branch();
-    const { gh, calls } = ghWith([]);
-    const r = stampCommit({ root: repo, env, git, gh, stamp: level8 });
-    ok(r.action === "current" && calls.length === 0, "master already holds this stamp, its head unreadable: current, GitHub not called");
-    ok(git(["rev-parse", "HEAD"]) === sha && branch() === before, "master already holds this stamp: no commit, no push");
+    // (the push from this clone moved its origin/master too: make it stale, then absent, so only stampCommit's own fetch
+    //  can find master's stamp; Codex #10362 r1, 1)
+    for (const local of ["stale", "absent"]) {
+      reset();
+      if (local === "stale") git(["update-ref", "refs/remotes/origin/master", sha]);
+      else git(["update-ref", "-d", "refs/remotes/origin/master"]);
+      const before = branch();
+      const { gh, calls } = ghWith([]);
+      const r = stampCommit({ root: repo, env, git, gh, stamp: level8 });
+      ok(r.action === "current" && calls.length === 0, `master already holds this stamp, its head unreadable, origin/master here ${local}: current, GitHub not called`);
+      ok(git(["rev-parse", "HEAD"]) === sha && branch() === before, `master already holds this stamp (origin/master here ${local}): no commit, no push`);
+    }
     reset();
     const r2 = stampCommit({ root: repo, env, git, gh: ghWith([]).gh, stamp: level8, master: () => sha });
     ok(r2.action === "current", "master already holds this stamp, the head read as this commit (a race): current");
@@ -262,11 +268,31 @@ try {
     const { gh: gh3, calls: calls3 } = ghWith([]);
     const r3 = stampCommit({ root: repo, env, git, gh: gh3, stamp: level8 });
     ok(r3.action === "queued" && calls3.some((c) => c.startsWith("api -X POST")), "master holds only the level line (another surface): stamped and queued");
+    // (the same surface and level line, but src/pkgset.ts differs elsewhere (CORE_API 2): the whole file isn't master's,
+    //  so the stamp goes ahead; Codex #10362 r1, 2)
+    git(["checkout", "-q", "-f", "-B", "other-pkgset", sha]);
+    level8();
+    writeFileSync(join(repo, "src", "pkgset.ts"), "export const CORE_API = 2;\nexport const CORE_API_LEVEL = 8;\n");
+    git(["commit", "-q", "-am", "the same surface, another pkgset.ts"]);
+    git(["push", "-q", "--force", "origin", "HEAD:refs/heads/master"]);
+    git(["checkout", "-q", "-f", "master"]);
+    reset();
+    const { gh: gh5, calls: calls5 } = ghWith([]);
+    const r5 = stampCommit({ root: repo, env, git, gh: gh5, stamp: level8 });
+    ok(r5.action === "queued" && calls5.some((c) => c.startsWith("api -X POST")), "master holds the same surface but another pkgset.ts: stamped and queued");
     git(["push", "-q", "--force", "origin", `${sha}:refs/heads/master`]);
     reset();
     const { gh: gh4, calls: calls4 } = ghWith([]);
     const r4 = stampCommit({ root: repo, env, git, gh: gh4, stamp: level8 });
     ok(r4.action === "queued" && calls4.some((c) => c.includes("enablePullRequestAutoMerge")), "master without the stamp: stamped and queued");
+    // (master's fetch fails: read as not held, the stamp goes ahead as before, no error; Codex #10362 r1, 3)
+    reset();
+    const noFetch = (args) => { if (args[0] === "fetch") throw new Error("fetch: network down"); return git(args); };
+    const { gh: gh6, calls: calls6 } = ghWith([]);
+    let r6 = null;
+    try { r6 = stampCommit({ root: repo, env, git: noFetch, gh: gh6, stamp: level8 }); } catch (e) { console.log(`  (threw: ${e.message})`); }
+    const mine6 = git(["rev-parse", "HEAD"]);
+    ok(r6?.action === "queued" && branch() === mine6 && calls6.some((c) => c.includes(`oid=${mine6}`)), "master's fetch fails: not held, stamped, pushed and queued");
   }
   // 6. refusals
   reset();
