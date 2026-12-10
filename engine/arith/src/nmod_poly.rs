@@ -830,6 +830,122 @@ impl PolyModulus {
     }
 }
 
+/// [`PolyModulus`] with the forward transforms of 1/rev(f) and of f kept
+/// (through the shared tables), for many reductions modulo one f, as in a
+/// Frobenius power x^q mod f.  A reduction of x (deg x < 2 deg f) is then
+/// two products by kept factors, two transforms per prime each instead of
+/// three, and the second is half as long: the remainder is
+/// r = (x mod (X^N - 1)) - (q f mod (X^N - 1)) on its deg f coefficients,
+/// with N >= f.len() (x = q f + r and deg r < N, so r is unchanged by the
+/// reduction mod X^N - 1).  The same results as [`PolyModulus`] (below
+/// DIV_CUTOFF, for a quotient shorter than MUL_CUTOFF or a dividend too
+/// long for the stored inverse, its own route is taken).  Memory: the
+/// transforms, at most 3 (2^log2(2 deg f - 1) + 2^log2(f.len())) words
+/// ([`polymod_pre_bytes`]).
+pub struct PolyModulusPre {
+    pub pm: PolyModulus,
+    pre: Option<Pre>,
+}
+
+struct Pre {
+    finv: ntt::Fixed,
+    f: ntt::Fixed,
+}
+
+/// The transform logs [`PolyModulusPre`] keeps for f with lf >= DIV_CUTOFF
+/// coefficients: 1/rev(f) at 2^log2(2 lf - 3) points (a quotient of up to
+/// lf - 1 coefficients times lf - 1 of the inverse, unwrapped), f at
+/// 2^log2(lf) (wrapped).
+const fn pre_logs(lf: usize) -> (u32, u32) {
+    (clog2((2 * lf - 3) as u64) as u32, clog2(lf as u64) as u32)
+}
+
+impl PolyModulusPre {
+    pub fn new(f: &[u64], m: &Modulus) -> PolyModulusPre {
+        let pm = PolyModulus::new(f, m);
+        let lf = pm.f.len();
+        let pre = if lf >= DIV_CUTOFF {
+            let (l2, l1) = pre_logs(lf);
+            Some(Pre { finv: ntt::Fixed::new(&pm.finv, m, l2), f: ntt::Fixed::new(&pm.f, m, l1) })
+        } else {
+            None
+        };
+        PolyModulusPre { pm, pre }
+    }
+
+    /// x mod f, for deg x < 2 deg f (as [`PolyModulus::reduce`]).
+    pub fn reduce(&self, x: &[u64]) -> Poly {
+        let lf = self.pm.f.len();
+        let Some(pre) = &self.pre else { return self.pm.reduce(x) };
+        if x.len() < lf {
+            return trim(copy(x));
+        }
+        let ql = x.len() - lf + 1;
+        if ql > self.pm.prec || ql < MUL_CUTOFF {
+            return self.pm.reduce(x);
+        }
+        let _phase = sagebrush_interrupt::enter("newton-divide");
+        sagebrush_interrupt::check_coarse();
+        let m = &self.pm.m;
+        // q = rev(rev(x)[..ql] / rev(f) mod X^ql): the product has at most
+        // 2 ql - 1 <= 2 lf - 3 coefficients, so the kept length never wraps
+        let ra = rev(&x[x.len() - ql..], ql);
+        let mut q = ntt::mul_fixed(&ra, &pre.finv, m, ql);
+        q.reverse();
+        let q = trim(q);
+        sagebrush_interrupt::check_coarse();
+        // r = fold(x) - q f mod (X^N - 1), its first deg f coefficients
+        let db = lf - 1;
+        let n = 1usize << pre.f.log();
+        let qf = ntt::mul_fixed(&q, &pre.f, m, db);
+        let mut r = vec![0u64; db];
+        for (i, &v) in x.iter().enumerate() {
+            let j = i & (n - 1);
+            if j < db {
+                r[j] = m.add(r[j], v);
+            }
+        }
+        for (d, &s) in r.iter_mut().zip(&qf) {
+            *d = m.sub(*d, s);
+        }
+        tally(Family::Move, (x.len() + 2 * db) as u64);
+        trim(r)
+    }
+
+    /// a b mod f, a and b shorter than f (as [`PolyModulus::mulmod`]; a
+    /// square when a and b are the same slice).
+    pub fn mulmod(&self, a: &[u64], b: &[u64]) -> Poly {
+        self.reduce(&mul(a, b, &self.pm.m))
+    }
+
+    /// a^e mod f, e given as little-endian 64-bit words (as
+    /// [`PolyModulus::powmod`]).
+    pub fn powmod(&self, a: &[u64], e: &[u64]) -> Poly {
+        let a = self.pm.reduce(a);
+        let mut r = self.pm.reduce(&[1 % self.pm.m.n]);
+        let bits = e.len() * 64;
+        let mut started = false;
+        for i in (0..bits).rev() {
+            if started {
+                r = self.mulmod(&r, &r);
+            }
+            if (e[i / 64] >> (i % 64)) & 1 == 1 {
+                r = if started { self.mulmod(&r, &a) } else { copy(&a) };
+                started = true;
+            }
+            if i % 64 == 0 {
+                sagebrush_interrupt::check();
+            }
+        }
+        r
+    }
+
+    /// The bytes of the kept transforms (beyond the PolyModulus).
+    pub fn bytes(&self) -> usize {
+        self.pre.as_ref().map_or(0, |p| p.finv.bytes() + p.f.bytes())
+    }
+}
+
 /// The two forms of [`PolyModulus::compose`]'s matrix product C = A B (A:
 /// g's blocks, r by k; B: the powers h^0 .. h^(k-1) mod f, k by n).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1183,6 +1299,65 @@ pub const fn powmod_work(lf: usize, la: usize, words: usize, ebits: u64) -> Opti
     let first = ck!(ck!(reduce_work(lf, la)).checked_add(ck!(reduce_work(lf, 1))));
     let l = lf.saturating_sub(1);
     let step = ck!(ck!(ck!(mulmod_work(lf, l, l)).checked_mul(2)).checked_add(1));
+    let scan = ck!((words as u64).checked_mul(64));
+    ck!(first.checked_add(scan)).checked_add(ck!(ebits.checked_mul(step)))
+}
+
+/// A bound on [`PolyModulusPre::new`]'s work for f with lf >= 1
+/// coefficients: [`polymod_new_work`] and the kept forward transforms (at
+/// most three primes' each, within one product's bound at each length).
+pub const fn polymod_pre_new_work(lf: usize) -> Option<u64> {
+    let base = ck!(polymod_new_work(lf));
+    if lf < DIV_CUTOFF {
+        return Some(base);
+    }
+    let (l2, l1) = pre_logs(lf);
+    ck!(base.checked_add(ck!(product_work(1usize << l2)))).checked_add(ck!(product_work(1usize << l1)))
+}
+
+/// A bound on the bytes [`PolyModulusPre::new`] keeps beyond its
+/// PolyModulus for f with lf coefficients: three primes' transforms at
+/// both lengths (0 below DIV_CUTOFF).
+pub const fn polymod_pre_bytes(lf: usize) -> Option<u64> {
+    if lf < DIV_CUTOFF {
+        return Some(0);
+    }
+    let (l2, l1) = pre_logs(lf);
+    ck!(ck!((1u64 << l2).checked_add(1u64 << l1)).checked_mul(3)).checked_mul(8)
+}
+
+/// A bound on [`PolyModulusPre::reduce`]'s work for x of lx coefficients
+/// modulo f of lf >= 1: [`reduce_work`] where it takes PolyModulus's
+/// route; otherwise the reversed copy, two products by kept factors
+/// (within [`product_work`] at their lengths: two transforms per prime
+/// instead of three) and the fold and difference.
+pub const fn reduce_pre_work(lf: usize, lx: usize) -> Option<u64> {
+    if lf < DIV_CUTOFF || lx < lf {
+        return reduce_work(lf, lx);
+    }
+    let ql = lx - lf + 1;
+    if ql > lf - 1 || ql < MUL_CUTOFF {
+        return reduce_work(lf, lx);
+    }
+    let (l2, l1) = pre_logs(lf);
+    let products = ck!(ck!(product_work(1usize << l2)).checked_add(ck!(product_work(1usize << l1))));
+    let linear = ck!(ck!((ql as u64).checked_add(lx as u64)).checked_add(ck!((lf as u64).checked_mul(3))));
+    products.checked_add(linear)
+}
+
+/// A bound on [`PolyModulusPre::mulmod`]'s work for factors of la and lb
+/// coefficients modulo f of lf.
+pub const fn mulmod_pre_work(lf: usize, la: usize, lb: usize) -> Option<u64> {
+    let lp = if la == 0 || lb == 0 { 0 } else { ck!(ck!(la.checked_add(lb)).checked_sub(1)) };
+    ck!(mul_work(la, lb)).checked_add(ck!(reduce_pre_work(lf, lp)))
+}
+
+/// A bound on [`PolyModulusPre::powmod`]'s work (as [`powmod_work`], with
+/// its products mod f by [`mulmod_pre_work`]).
+pub const fn powmod_pre_work(lf: usize, la: usize, words: usize, ebits: u64) -> Option<u64> {
+    let first = ck!(ck!(reduce_work(lf, la)).checked_add(ck!(reduce_work(lf, 1))));
+    let l = lf.saturating_sub(1);
+    let step = ck!(ck!(ck!(mulmod_pre_work(lf, l, l)).checked_mul(2)).checked_add(1));
     let scan = ck!((words as u64).checked_mul(64));
     ck!(first.checked_add(scan)).checked_add(ck!(ebits.checked_mul(step)))
 }
