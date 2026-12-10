@@ -1,0 +1,12 @@
+tuple ([], []) Full MatrixSpace of 0 by 0 dense matrices over Real Double Field ([], []) (0, 0)
+tuple ([], []) Full MatrixSpace of 0 by 0 dense matrices over Complex Double Field ([], []) (0, 0)
+[1.0 - 1.0*I      -3.0*I]
+[2.0 + 1.0*I         4.0]
+Full MatrixSpace of 2 by 2 dense matrices over Complex Double Field
+True
+[1.0 3.0]
+[2.0 4.0]
+(3, 0) (3, 2)
+[1, 3, 2, 4] Full MatrixSpace of 2 by 1 dense matrices over Integer Ring
+[1.00000000000000 - 1.00000000000000*I, 3.00000000000000, 2.00000000000000, 4.00000000000000]
+end
