@@ -3930,3 +3930,142 @@ print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
 });
+
+// #3628: cut() of a difftime is "'x' must be numeric" (is.numeric is FALSE for one), and a Date goes to cut.Date:
+// a number of intervals, Date breaks, or an interval of days, weeks, months, quarters or years.  Each case's output
+// is R's (R 4.3.3 run as a black box; the issue's two cases are R 4.5.3's too), byte for byte.
+test("cut() of a difftime is not numeric, and cut() of a Date is cut.Date's", () => {
+  const cases: [string, string, string][] = [
+    ["cut(as.Date(0:2) - as.Date(0))",
+     "", "Error in cut.default(as.Date(0:2) - as.Date(0)) : 'x' must be numeric\nCalls: cut -> cut.default\n"],
+    ["cut(as.Date(0:2) - as.Date(0), 2)",
+     "", "Error in cut.default(as.Date(0:2) - as.Date(0), 2) : 'x' must be numeric\nCalls: cut -> cut.default\n"],
+    ["cut(as.Date(0:2), breaks = 2)",
+     "[1] 1970-01-01 1970-01-02 1970-01-02\nLevels: 1970-01-01 1970-01-02\n", ""],
+    ["cut(as.Date(c(9, 0, 5)), 2)",
+     "[1] 1970-01-01 1970-01-10 1970-01-01\nLevels: 1970-01-10 1970-01-01\n", ""],
+    ["cut(as.Date(c(0, 2, 4)), 2, right = TRUE)",
+     "[1] 1970-01-01 1970-01-01 1970-01-05\nLevels: 1970-01-01 1970-01-05\n", ""],
+    ["cut(as.Date(c(0, 5, 9, NA)), 2, labels = FALSE)",
+     "[1]  1  2  2 NA\n", ""],
+    ["cut(as.Date(c(0, 5, 9)), 2, ordered_result = TRUE)",
+     "[1] 1970-01-01 1970-01-06 1970-01-06\nLevels: 1970-01-01 < 1970-01-06\n", ""],
+    ["cut(as.Date(c(0, 5, 9)), as.Date(c(10, NA, 0, 4)))",
+     "[1] 1970-01-01 1970-01-05 1970-01-05\nLevels: 1970-01-01 1970-01-05\n", ""],
+    ["cut(as.Date(c(0, 5, 10)), as.Date(c(0, 4, 10)), right = TRUE)",
+     "[1] <NA>       1970-01-05 1970-01-05\nLevels: 1970-01-01 1970-01-05\n", ""],
+    ["cut(as.Date(c(0, 5, 10)), as.Date(c(0, 4, 10)), include.lowest = TRUE)",
+     "[1] 1970-01-01 1970-01-05 1970-01-05\nLevels: 1970-01-01 1970-01-05\n", ""],
+    ["cut(as.Date(c(0, 5, 9)), as.Date(c(0, 4, 4, 10)))",
+     "", "Error in cut.default(unclass(x), unclass(breaks), labels = labels, right = right,  : \n  'breaks' are not unique\nCalls: cut -> cut.Date -> cut -> cut.default\n"],
+    ["cut(as.Date(c(0, 5, 9)), c(2, 3))",
+     "", "Error in cut.Date(as.Date(c(0, 5, 9)), c(2, 3)) : \n  invalid specification of 'breaks'\nCalls: cut -> cut.Date\n"],
+    ["cut(as.Date(0:2))",
+     "", "Error in cut.Date(as.Date(0:2)) : \n  argument \"breaks\" is missing, with no default\nCalls: cut -> cut.Date\n"],
+    ["cut(as.Date(c(\"2024-01-31\", \"2024-03-15\", \"2024-07-01\")), \"2 months\")",
+     "[1] 2024-01-01 2024-03-01 2024-07-01\nLevels: 2024-01-01 2024-03-01 2024-05-01 2024-07-01\n", ""],
+    ["cut(as.Date(c(\"2024-02-15\", \"2024-05-01\", NA)), \"quarters\")",
+     "[1] 2024-01-01 2024-04-01 <NA>      \nLevels: 2024-01-01 2024-04-01\n", ""],
+    ["cut(as.Date(c(\"2023-12-31\", \"2025-06-30\")), \"2 years\")",
+     "[1] 2023-01-01 2025-01-01\nLevels: 2023-01-01 2025-01-01\n", ""],
+    ["cut(as.Date(c(-10, 6, 7)), \"week\")",
+     "[1] 1969-12-22 1970-01-05 1970-01-05\nLevels: 1969-12-22 1969-12-29 1970-01-05\n", ""],
+    ["cut(as.Date(c(0, 6, 7, 20)), \"week\", start.on.monday = FALSE, right = TRUE)",
+     "[1] 1969-12-28 1970-01-04 1970-01-04 1970-01-18\nLevels: 1969-12-28 1970-01-04 1970-01-11 1970-01-18\n", ""],
+    ["f <- cut(as.Date(c(0, 10)), \"day\", right = TRUE); as.integer(f); levels(f)",
+     "[1] NA 10\n [1] \"1970-01-01\" \"1970-01-02\" \"1970-01-03\" \"1970-01-04\" \"1970-01-05\"\n [6] \"1970-01-06\" \"1970-01-07\" \"1970-01-08\" \"1970-01-09\" \"1970-01-10\"\n[11] \"1970-01-11\"\n", ""],
+    ["cut(as.Date(c(0.5, 3.2)), \"2 days\", labels = c(\"a\", \"b\"))",
+     "[1] a b\nLevels: a b\n", ""],
+  ];
+  const got = py(`
+import json
+from _rill import run_cases
+print(json.dumps(run_cases([(str(i), s) for i, s in enumerate(json.loads(${JSON.stringify(JSON.stringify(cases.map((c) => c[0])))}))])))
+  `);
+  cases.forEach(([src, stdout, stderr], i) => {
+    assert.equal(got[i].stdout, stdout, src);
+    assert.equal(got[i].stderr, stderr, src);
+  });
+  // (refused: R's levels for NA or an empty interval among a number of intervals, a fractional count, NA for
+  // start.on.monday with weeks, and a fourth
+  // positional argument, which is cut.Date's start.on.monday)
+  for (const src of ["cut(as.Date(c(0, NA, 9)), 2)", "cut(as.Date(c(0, 10, 40)), 3)", 'cut(as.Date(c(0, 40)), "2 weeks", start.on.monday = NA)',
+                     'cut(as.Date(c(0, 40)), "1.5 months")', 'cut(as.Date(c(0, 40)), "week", NULL, FALSE)',
+                     'cut(x = as.Date(c(0, 40)), "week", NULL, FALSE)']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support cut(\(\) of a Date |\(start\.on\.monday =\) ).*yet/, src);
+  }
+});
+
+// #8029 review round 1: levels written alike are one level, as R's levels<- makes them (fractional Dates, repeated
+// labels); one Date break left is a number of intervals; equal values, a named count, infinite Date breaks, a prefix
+// of a unit or of start.on.monday, and a labels length error.  Each case's output is R's (R 4.3.3 run as a black
+// box), byte for byte.
+test("cut() of Dates and numbers: merged levels, more breaks and arguments R takes (#8029 round 1)", () => {
+  const cases: [string, string, string][] = [
+    ["f <- cut(as.Date(c(0,0.5,1)), as.Date(c(0,0.25,1,2))); as.integer(f); levels(f)",
+     "[1] 1 1 2\n[1] \"1970-01-01\" \"1970-01-02\"\n", ""],
+    ["cut(as.Date(c(0.1,0.2,0.3,0.4)), 2)",
+     "[1] 1970-01-01 1970-01-01 1970-01-01 1970-01-01\nLevels: 1970-01-01\n", ""],
+    ["cut(as.Date(c(4,4)), 2, labels=FALSE)",
+     "[1] 2 2\n", ""],
+    ["cut(as.Date(0:4), as.Date(c(3,NA)), labels=FALSE)",
+     "[1] 1 1 2 3 3\n", ""],
+    ["b <- 2; names(b) <- \"n\"; cut(as.Date(0:2), b)",
+     "[1] 1970-01-01 1970-01-02 1970-01-02\nLevels: 1970-01-01 1970-01-02\n", ""],
+    ["cut(as.Date(0:2), \"day\", labels=c(\"a\",\"a\",\"b\"))",
+     "[1] a a b\nLevels: a b\n", ""],
+    ["cut(as.Date(0:4), as.Date(c(-Inf,2,Inf)))",
+     "[1] -Inf       -Inf       1970-01-03 1970-01-03 1970-01-03\nLevels: -Inf 1970-01-03\n", ""],
+    ["cut(as.Date(0:2), \"week\", start=FALSE)",
+     "[1] 1969-12-28 1969-12-28 1969-12-28\nLevels: 1969-12-28\n", ""],
+    ["cut(as.Date(0:2), \"day\", start.on.monday=NA)",
+     "[1] 1970-01-01 1970-01-02 1970-01-03\nLevels: 1970-01-01 1970-01-02 1970-01-03\n", ""],
+    ["cut(as.Date(0:2), \"fortnight\")",
+     "", "Error in cut.Date(as.Date(0:2), \"fortnight\") : \n  invalid specification of 'breaks'\nCalls: cut -> cut.Date\n"],
+    ["cut(as.Date(0:2), \"day\", labels=c(\"a\",\"b\"))",
+     "", "Error in cut.default(unclass(x), unclass(breaks), labels = labels, right = right,  : \n  number of intervals and length of 'labels' differ\nCalls: cut -> cut.Date -> cut -> cut.default\n"],
+    ["cut(as.Date(0:2), \"mon\")",
+     "[1] 1970-01-01 1970-01-01 1970-01-01\nLevels: 1970-01-01\n", ""],
+    ["cut(as.Date(0:2), \"d\")",
+     "[1] 1970-01-01 1970-01-02 1970-01-03\nLevels: 1970-01-01 1970-01-02 1970-01-03\n", ""],
+    ["cut(c(1,5,9), 2, labels=c(\"a\",\"a\"))",
+     "[1] a a a\nLevels: a\n", ""],
+    ["cut(c(1,5,9), 2, labels=c(\"a\"))",
+     "", "Error in cut.default(c(1, 5, 9), 2, labels = c(\"a\")) : \n  number of intervals and length of 'labels' differ\nCalls: cut -> cut.default\n"],
+    ["cut(c(4,4), 2)",
+     "[1] (3.996,4] (3.996,4]\nLevels: (3.996,4] (4,4.004]\n", ""],
+    ["cut(c(0,0), 2)",
+     "[1] (-0.001,0] (-0.001,0]\nLevels: (-0.001,0] (0,0.001]\n", ""],
+    ["cut(c(-4,-4), 3)",
+     "[1] (-4.001,-3.999] (-4.001,-3.999]\nLevels: (-4.004,-4.001] (-4.001,-3.999] (-3.999,-3.996]\n", ""],
+    ["x <- as.Date(1:40000); range(cut(x, \"50000 days\", labels=FALSE))",
+     "[1] 1 1\n", ""],
+  ];
+  const got = py(`
+import json
+from _rill import run_cases
+print(json.dumps(run_cases([(str(i), s) for i, s in enumerate(json.loads(${JSON.stringify(JSON.stringify(cases.map((c) => c[0])))}))])))
+  `);
+  cases.forEach(([src, stdout, stderr], i) => {
+    assert.equal(got[i].stdout, stdout, src);
+    assert.equal(got[i].stderr, stderr, src);
+  });
+  // (refused where R stops in seq.Date: dates past the years R writes, and a count past an integer)
+  for (const src of ['cut(as.Date(c(-1e308, 1e308)), "day", labels = FALSE)', 'cut(as.Date(c(-1e12, -1e12 + 5)), "2 days", labels = FALSE)',
+                     'cut(as.Date(0:2), "2147483648 days", labels = FALSE)']) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support cut\(\) of a Date .*yet/, src);
+  }
+  // (right, then include.lowest, are checked before ordered_result, as before #8029: R stops on the first in its if)
+  for (const [src, arg] of [['cut(1:3, 2, right = NA, ordered_result = NA)', 'right'],
+                            ['cut(1:3, 2, include.lowest = NA, ordered_result = NA)', 'include.lowest']]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.ok(r.stderr.includes(`doesn't support cut(${arg} =) other than TRUE or FALSE yet`), src + r.stderr);
+  }
+});
