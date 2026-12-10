@@ -38,6 +38,9 @@ const BOLD = [348, 456, 521, 838, 696, 1002, 872, 306, 457, 457, 523, 838, 380, 
 const MONO = 602;
 // (wide: East Asian scripts and emoji, a full em)
 const wide = (c: number) => (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0x1f000 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd);
+// (emoji: drawn in an emoji font, of widths not known here; the other wide characters, CJK, a full em in any font, in
+//  code too: the monospace font's fallback for them)
+const emoji = (c: number) => c >= 0x1f000 && c <= 0x1faff;
 interface Run { t: string; b?: boolean; i?: boolean; m?: boolean; math?: MathSvg }
 /** Math typeset as SVG (src/board-math.ts): its viewBox and inside, and its
  * width, height and depth below the baseline, in pixels. */
@@ -59,7 +62,7 @@ function width(r: Run, size: number): number {
   let w = 0;
   for (const ch of r.t) {
     const c = ch.codePointAt(0)!;
-    w += r.m ? MONO : c >= 32 && c <= 126 ? (r.b ? BOLD : REG)[c - 32] : wide(c) ? 1000 : r.b ? 700 : 640;
+    w += r.m ? (wide(c) && !emoji(c) ? 1000 : MONO) : c >= 32 && c <= 126 ? (r.b ? BOLD : REG)[c - 32] : wide(c) ? 1000 : r.b ? 700 : 640;
   }
   return (w * size) / 1000;
 }
@@ -468,14 +471,17 @@ const noteContent = (it: Item, preview?: Preview) => content({ title: it.title, 
 //  ends (not a picture alone: drawn as the picture, square, board.css's .board-picture); a shape's lines are drawn
 //  centered, without their indent)
 function noteCut(it: Item, c: { ls: Line[]; pic?: number }): boolean {
-  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
-  return t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5 || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || (it.kind === "note" && isRound(it.shape) && !onlyImage(it) && roundCut(it, c, sp));
+  const sp = notePad(it), t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0), round = it.kind === "note" && isRound(it.shape) && !onlyImage(it);
+  // (a stadium's or circle's height: its round ends' test, each line where it's drawn: content in its bottom padding,
+  //  inside the outline that clips it, cuts nothing)
+  return (!round && t + 2 * PAD_Y + 2 + (it.shape === "cylinder" ? 10 : 0) > it.h + 0.5) || c.ls.some((l) => lineWidth(l) - (it.shape ? l.indent : 0) > it.w - 2 * sp - 2 + 0.5) || (round && roundCut(it, c, sp));
 }
-// (a code line of ASCII only: drawn in the monospace font its measure counts, so its glyphs are where it's measured,
-//  centered; a line with any other character is drawn partly in a fallback font of widths not known here)
-const asciiCode = (l: Line) => l.box === "code" && !l.pic && l.runs.every((r) => r.m && !r.math && /^[\x20-\x7e]*$/.test(r.t));
+// (a code line of ASCII and CJK only: drawn in the monospace font its measure counts, CJK a full em in its fallback,
+//  so its glyphs are where it's measured, centered; a line with any other character is drawn partly in a fallback font
+//  of widths not known here)
+const knownCode = (l: Line) => l.box === "code" && !l.pic && l.runs.every((r) => r.m && !r.math && [...r.t].every((ch) => { const c = ch.codePointAt(0)!; return (c >= 0x20 && c <= 0x7e) || (wide(c) && !emoji(c)); }));
 // (whether a stadium's or circle's content, centered as drawn, has a corner out past its corners of radius half its
-//  shorter side (board.css's 999px): each text line its own width, an ASCII code line its glyphs', a picture or another code line the whole text width)
+//  shorter side (board.css's 999px): each text line its own width, an ASCII or CJK code line its glyphs', a picture or another code line the whole text width)
 function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolean {
   const w = it.w - 2 * sp - 2, r = Math.min(it.w, it.h) / 2, t = heightOf(c.ls) + (c.pic ? c.pic + 8 : 0);
   const out = (half: number, y0: number, y1: number) => {
@@ -487,10 +493,10 @@ function roundCut(it: Item, c: { ls: Line[]; pic?: number }, sp: number): boolea
   if (c.pic) { if (out(w / 2, at, at + c.pic)) return true; at += c.pic + 8; }
   for (const l of c.ls) {
     at += l.gap;
-    // (an ASCII code line counts its glyphs, not its box's shading: the clip cutting only the shading cuts nothing of
+    // (an ASCII or CJK code line counts its glyphs, not its box's shading: the clip cutting only the shading cuts nothing of
     //  the text; its width as measured, from above its baseline by more than a capital's height to below it by a descender's;
     //  any other code line its box, the whole text width and its line's height)
-    if (asciiCode(l)) {
+    if (knownCode(l)) {
       const b = at + (l.base ?? l.lh * 0.74);
       if (out((lineWidth(l) - l.indent) / 2, b - 0.88 * l.size, b + 0.24 * l.size)) return true;
     } else if (out(l.pic || l.box === "code" ? w / 2 : (lineWidth(l) - l.indent) / 2, at, at + l.lh)) return true;

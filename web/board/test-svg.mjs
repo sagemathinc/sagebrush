@@ -142,8 +142,8 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   const qclips = [...q.svg.matchAll(/<clipPath id="c\d+">(.*?)<\/clipPath>/g)].map((m) => rx(m[1]));
   check(qclips[0] === "8" && !q.overflow.includes("code"), "a picture alone keeps the 8 px clip; a detail of code that fits isn't said to be cut: " + JSON.stringify({ qclips, overflow: q.overflow }));
   // (a circle's code block with a line of wide (CJK) characters reaching its round ends: said to be cut, a wide
-  //  character counting two of the font's widths)
-  const cjk = boardSvg({ nodes: [{ id: "cjk", shape: "circle", w: 140, h: 140, text: "```\nfirst\n2\n3\n4\n5\n日本語の表示例文\n```" }] });
+  //  character counting a full em)
+  const cjk = boardSvg({ nodes: [{ id: "cjk", shape: "circle", w: 140, h: 140, text: "```\nfirst\n2\n3\n4\n5\n6\n日本語の表示例\n```" }] });
   check(cjk.overflow.includes("cjk"), "a circle's code with a wide-character line past its round ends: said to be cut: " + cjk.overflow.join(", "));
   // (code whose glyphs all fit inside the round ends, only its shading's corners clipped: not said to be cut, a short
   //  line a letter each in a circle's detail, a 33-character line in a stadium's)
@@ -151,8 +151,8 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   check(!fit.overflow.length, "code whose glyphs fit a circle's or stadium's round ends isn't said to be cut: " + fit.overflow.join(", "));
   // (an ASCII code line counts its glyphs' own height, so a line of digits or a spaced x low in a circle, drawn whole,
   //  isn't said to be cut; a code line of other characters, drawn partly in a fallback font, counts its box as on
-  //  master: CJK past a circle's round end said to be cut, in text or a detail; a flag or Arabic line too; CJK and
-  //  emoji lines that fit, not)
+  //  master: a flag or Arabic line past a circle's round end said to be cut; CJK, wrapped at a full em a character,
+  //  in text or a detail, and emoji lines that fit, not)
   const fenced = (n, last) => "```\n" + "x\n".repeat(n) + last + "\n```";
   const low = boardSvg({ nodes: [{ id: "zeros", shape: "circle", w: 130, h: 130, text: fenced(5, "00000000000") }, { id: "spaced", shape: "circle", w: 130, h: 130, text: fenced(5, "     x     ") }] });
   check(!low.overflow.length, "an ASCII code line low in a circle, drawn whole (11 digits, a spaced x): not said to be cut: " + low.overflow.join(", "));
@@ -161,7 +161,18 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
     { id: "flags", shape: "circle", w: 200, h: 200, detail: fenced(8, "🇺🇸".repeat(12)) }, { id: "arabic", shape: "circle", w: 146, h: 146, text: fenced(6, "شُ".repeat(6)) },
     { id: "c106", shape: "circle", w: 106, h: 106, text: "```\n日日日日日\n```" }, { id: "s150", shape: "stadium", w: 150, h: 90, text: "```\n日日日日日日日\n```" }, { id: "emoji", shape: "circle", w: 120, h: 120, text: fenced(4, "👍🏽👍🏽👍🏽") },
   ] });
-  check(JSON.stringify(other.overflow) === JSON.stringify(["t300", "d250", "flags", "arabic"]), "code lines of other characters past a circle's round ends said to be cut (CJK, flags, Arabic); ones that fit not (CJK, emoji): " + other.overflow.join(", "));
+  check(JSON.stringify(other.overflow) === JSON.stringify(["flags", "arabic"]), "code lines of other characters past a circle's round ends said to be cut (flags, Arabic); ones that fit not (CJK, emoji): " + other.overflow.join(", "));
+  // (#6262, as Chrome draws the SVG: a code line of ASCII and CJK wrapped where its CJK, a full em each in the
+  //  monospace font's fallback, fills the line, so x and seven 日 in a 110 circle drawn whole on two lines, not said
+  //  to be cut; such a line low in a circle, past its round end, said to be cut; and a stadium's or circle's content
+  //  judged by its round ends only, not its box's padding, so thirteen zeros wrapped low in a 130 circle, drawn
+  //  whole, aren't said to be cut)
+  const mixed = boardSvg({ nodes: [
+    { id: "mixed", shape: "circle", w: 110, h: 110, text: "```\nx" + "日".repeat(7) + "\n```" }, { id: "zeros13", shape: "circle", w: 130, h: 130, text: fenced(5, "0".repeat(13)) },
+    { id: "low", shape: "circle", w: 130, h: 130, text: fenced(6, "x" + "日".repeat(5)) }, { id: "tall", shape: "circle", w: 130, h: 130, text: fenced(9, "0") },
+  ] });
+  check(mixed.svg.includes(">x日日日日<") && mixed.svg.includes(">日日日<") && mixed.svg.includes(">00000000000<"), "a code line of ASCII and CJK wrapped at a full em a CJK character; thirteen zeros on two lines");
+  check(JSON.stringify(mixed.overflow) === JSON.stringify(["low", "tall"]), "ASCII and CJK code drawn whole in a circle not said to be cut (wrapped, or low in its padding); past its round end or its bottom, said: " + mixed.overflow.join(", "));
 }
 
 // ---- test-xss's hostile boards ------------------------------------------------
