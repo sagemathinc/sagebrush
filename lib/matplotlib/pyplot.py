@@ -29,6 +29,7 @@ from _graphics import (InlineFigure as _InlineFigure, Panel, Line, Points, Polyg
 from matplotlib.colors import to_rgba as _to_rgba, CSS4_COLORS as _CSS4_COLORS, Colormap as _Colormap
 # (one rcParams: matplotlib's, with its defaults and its key checks)
 from matplotlib import rcParams, rcParamsDefault, rcParamsOrig, rc, rcdefaults, rc_context
+from matplotlib import _np_scalar
 from matplotlib import style
 try:
     from matplotlib import _names
@@ -3927,7 +3928,7 @@ class Axes:
                     raise ValueError("%r is not a valid value for loc." % loc)
             elif isinstance(loc, (tuple, list)) and len(loc) == 2:
                 loc = (float(loc[0]), float(loc[1]))
-            elif isinstance(loc, int) and not isinstance(loc, bool) and 0 <= loc < len(_LEGEND_LOCS):
+            elif isinstance(loc, int) and not isinstance(loc, bool) and not _np_scalar(loc) and 0 <= loc < len(_LEGEND_LOCS):
                 loc = _LEGEND_LOCS[loc]
             else:
                 raise ValueError("loc must be string, coordinate tuple, or an integer 0-10, not %r" % (loc,))
