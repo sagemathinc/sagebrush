@@ -1,5 +1,6 @@
 // The discrete Fourier transform for numpy.fft: NumPy 2.x's pocketfft, ported
-// in src/runtime/pocketfft.ts, row by row as NumPy's gufunc loops run it
+// in src/runtime/pocketfft.ts (and in kernels/pocketfft, which runs the rows
+// it can), row by row as NumPy's gufunc loops run it
 // (numpy/fft/_pocketfft_umath.cpp); lib/numpy/fft.py handles axes, norms,
 // lengths and output arrays.
 
@@ -8,6 +9,7 @@ import { newBuiltinModule } from "./modules";
 import { admitWork, ARRAY_LIMITS } from "./numpy";
 import { NDArray, ObjArray, StrArray } from "./numpy";
 import * as P from "./pocketfft";
+import { wasmPocketfft, type PackedPlan } from "./kernels";
 
 // The plans kept between transforms (each length's twiddles, and Bluestein's
 // tables), in one cache that counts their bytes (LIMIT-PR56-2):
@@ -113,24 +115,114 @@ function anyNaN(d: Float64Array, start: number, end: number): boolean {
 // can raise underflow anywhere, but that is reported only when np.errstate
 // asks (under is "ignore" by default). Where those don't decide, the row's
 // operations are tracked (the same values, more slowly).
-function runRows(rows: number, len: number, buf: Float64Array, trackUnder: boolean, single: boolean,
-                 load: (r: number) => void, exec: () => void, store: (r: number) => void): number {
+// The WebAssembly kernels (kernels/pocketfft) do the same operations: they
+// transform the rows of finite input whose results are finite, to the same
+// values; every other row (every row, when underflow is asked for) runs here.
+interface Rows {
+  kind: number; // kernels/pocketfft's: 0 complex, 1 rfft, 2 irfft
+  rows: number;
+  n: number;
+  single: boolean;
+  plan: PackedPlan;
+  scratch: number; // the transform's scratch, in elements
+  fct: number;
+  fwd: boolean;
+  src: Float64Array; // the input's rows, from off
+  off: number;
+  dst: Float64Array; // the output's rows, from doff
+  doff: number;
+  len: number; // the length of a row's buffer: the transform's data
+  load(buf: Float64Array, r: number): void;
+  exec(buf: Float64Array): void;
+  store(buf: Float64Array, r: number): void;
+}
+function runRows(t: Rows, trackUnder: boolean): number {
   let flags = 0;
+  const { single, len } = t;
+  let buf: Float64Array | null = null;
   P.setMode(single, false);
-  for (let r = 0; r < rows; r++) {
-    load(r);
+  const row = (r: number) => {
+    buf ??= new Float64Array(len);
+    t.load(buf, r);
     if (trackUnder || !allFinite(buf, 0, len)) {
       P.setMode(single, true);
-      exec();
+      t.exec(buf);
       flags |= P.flags();
       P.setMode(single, false);
     } else {
-      exec();
+      t.exec(buf);
       if (!allFinite(buf, 0, len)) flags |= P.FLAG_OVER | (anyNaN(buf, 0, len) ? P.FLAG_INVALID : 0);
     }
-    store(r);
-  }
+    t.store(buf, r);
+  };
+  const rowOut = t.kind === 2 ? t.n : t.kind === 1 ? 2 * (Math.floor(t.n / 2) + 1) : 2 * t.n;
+  if (!trackUnder && wasmPocketfft(t.kind, single, t.plan, t.src, t.off, t.rows, t.n, t.scratch, t.fct, t.fwd,
+    (r0, count, out, status) => {
+      let r = 0;
+      while (r < count) {
+        // (each run of rows done, copied at once; the others transformed here)
+        let e = r;
+        while (e < count && status[e] === 0) e++;
+        if (e > r) t.dst.set(out.subarray(r * rowOut, e * rowOut), t.doff + (r0 + r) * rowOut);
+        for (r = e; r < count && status[r] !== 0; r++) row(r0 + r);
+      }
+    })) return flags;
+  for (let r = 0; r < t.rows; r++) row(r);
   return flags;
+}
+
+// The plans packed for kernels/pocketfft: the header [kind, n, nf, n2, bk, bkf, 0, 0], then per factor [ip, tw, w1,
+// w2], offsets into the table (in elements; -1 where there is none).
+function packC(p: P.Cfftp, hdr: number[], tabs: Float64Array[], at: number): number {
+  for (const f of p.fact) {
+    hdr.push(f.ip, at);
+    tabs.push(f.tw);
+    at += f.tw.length;
+    if (f.walF) {
+      hdr.push(at, at + f.walF.length);
+      tabs.push(f.walF, f.walB!);
+      at += 2 * f.walF.length;
+    } else hdr.push(-1, -1);
+  }
+  return at;
+}
+function packed(key: string, hdr: number[], tabs: Float64Array[]): PackedPlan {
+  const tab = tabs.reduce((s, t) => s + t.length, 0);
+  return {
+    key, hdr: hdr.length, tab,
+    fill(h, t) {
+      for (let i = 0; i < hdr.length; i++) h[i] = hdr[i];
+      let o = 0;
+      for (const x of tabs) {
+        t.set(x, o);
+        o += x.length;
+      }
+    },
+  };
+}
+function packCfftp(p: P.Cfftp, single: boolean): PackedPlan {
+  const hdr = [0, p.n, p.fact.length, 0, -1, -1, 0, 0], tabs: Float64Array[] = [];
+  packC(p, hdr, tabs, 0);
+  return packed("pc" + p.n + prec(single), hdr, tabs);
+}
+function packRfftp(p: P.Rfftp, single: boolean): PackedPlan {
+  const hdr = [1, p.n, p.fact.length, 0, -1, -1, 0, 0], tabs: Float64Array[] = [];
+  let at = 0;
+  for (const f of p.fact) {
+    hdr.push(f.ip, f.tw ? at : -1);
+    if (f.tw) tabs.push(f.tw), (at += f.tw.length);
+    hdr.push(f.tws ? at : -1, -1);
+    if (f.tws) tabs.push(f.tws), (at += f.tws.length);
+  }
+  return packed("pr" + p.n + prec(single), hdr, tabs);
+}
+function packBlue(b: P.Blue, plan: P.Cfftp, single: boolean): PackedPlan {
+  const hdr = [2, b.n, plan.fact.length, b.n2, 0, 0, 0, 0], tabs: Float64Array[] = [];
+  const at = packC(plan, hdr, tabs, 0);
+  hdr[4] = at;
+  hdr[5] = at + b.bk.length;
+  tabs.push(b.bk, b.bkf);
+  return packed("pb" + b.n + prec(single), hdr, tabs);
 }
 
 const num = (x: any) => (x instanceof Obj.FloatBox ? x.v : Number(x));
@@ -179,40 +271,54 @@ newBuiltinModule("_npfft", (m) => {
     const R = Number(rows), N = Number(n), s = num(fct), sg = !!single, fwd = !inverse;
     const need = admitFFT(N, false, sg);
     const d = data.data as Float64Array, base = 2 * data.offset;
-    const buf = new Float64Array(2 * N);
-    let exec: () => void;
+    let exec: (buf: Float64Array) => void, plan: PackedPlan, scratch: number;
+    P.setMode(sg, false);
     if (need.bluestein) {
-      P.setMode(sg, false);
-      const plan = cfftp(need.n2, sg), b = blue(N, sg), work = new Float64Array(P.blueScratch(N, need.n2, false));
-      exec = () => P.blueC(b, plan, buf, work, s, fwd);
+      const cp = cfftp(need.n2, sg), b = blue(N, sg);
+      scratch = P.blueScratch(N, need.n2, false);
+      let work: Float64Array | null = null;
+      exec = (buf) => P.blueC(b, cp, buf, (work ??= new Float64Array(scratch)), s, fwd);
+      plan = packBlue(b, cp, sg);
     } else {
-      P.setMode(sg, false);
-      const plan = cfftp(N, sg), work = new Float64Array(2 * N);
-      exec = () => P.execCfftp(plan, buf, work, s, fwd);
+      const cp = cfftp(N, sg);
+      scratch = 2 * N;
+      let work: Float64Array | null = null;
+      exec = (buf) => P.execCfftp(cp, buf, (work ??= new Float64Array(scratch)), s, fwd);
+      plan = packCfftp(cp, sg);
     }
-    return runRows(R, 2 * N, buf, !!under, sg,
-      (r) => buf.set(d.subarray(base + 2 * N * r, base + 2 * N * (r + 1))), exec,
-      (r) => d.set(buf, base + 2 * N * r));
+    return runRows({
+      kind: 0, rows: R, n: N, single: sg, plan, scratch, fct: s, fwd, src: d, off: base, dst: d, doff: base,
+      len: 2 * N, exec,
+      load: (buf, r) => buf.set(d.subarray(base + 2 * N * r, base + 2 * N * (r + 1))),
+      store: (buf, r) => d.set(buf, base + 2 * N * r),
+    }, !!under);
   }, "rows");
   // rfft: rows of a contiguous float64 buffer (rows x n) -> rows x (n/2 + 1) complex128 (out, contiguous), times fct
   m.rfft_rows = Obj.builtin((data: any, rows: any, n: any, out: any, fct: any = 1, single: any = false, under: any = false) => {
     const R = Number(rows), N = Number(n), H = Math.floor(N / 2) + 1, s = num(fct), sg = !!single;
     const need = admitFFT(N, true, sg);
     const d = data.data as Float64Array, base = data.offset, od = out.data as Float64Array, obase = 2 * out.offset;
-    const buf = new Float64Array(N);
     P.setMode(sg, false);
-    let exec: () => void;
+    let exec: (buf: Float64Array) => void, plan: PackedPlan, scratch: number;
     if (need.bluestein) {
-      const plan = cfftp(need.n2, sg), b = blue(N, sg), work = new Float64Array(P.blueScratch(N, need.n2, true));
-      exec = () => P.blueR(b, plan, buf, work, s, true);
+      const cp = cfftp(need.n2, sg), b = blue(N, sg);
+      scratch = P.blueScratch(N, need.n2, true);
+      let work: Float64Array | null = null;
+      exec = (buf) => P.blueR(b, cp, buf, (work ??= new Float64Array(scratch)), s, true);
+      plan = packBlue(b, cp, sg);
     } else {
-      const plan = rfftp(N, sg), work = new Float64Array(N);
-      exec = () => P.execRfftp(plan, buf, work, s, true);
+      const rp = rfftp(N, sg);
+      scratch = N;
+      let work: Float64Array | null = null;
+      exec = (buf) => P.execRfftp(rp, buf, (work ??= new Float64Array(scratch)), s, true);
+      plan = packRfftp(rp, sg);
     }
     // (NumPy's unpacking of FFTPACK's order: the DC bin's imaginary part, and an even length's Nyquist bin's, +0)
-    return runRows(R, N, buf, !!under, sg,
-      (r) => buf.set(d.subarray(base + N * r, base + N * (r + 1))), exec,
-      (r) => {
+    return runRows({
+      kind: 1, rows: R, n: N, single: sg, plan, scratch, fct: s, fwd: true, src: d, off: base, dst: od, doff: obase,
+      len: N, exec,
+      load: (buf, r) => buf.set(d.subarray(base + N * r, base + N * (r + 1))),
+      store: (buf, r) => {
         const o = obase + 2 * H * r;
         od[o] = buf[0];
         od[o + 1] = 0;
@@ -220,7 +326,8 @@ newBuiltinModule("_npfft", (m) => {
           od[o + 2 * k] = buf[2 * k - 1];
           od[o + 2 * k + 1] = 2 * k < N ? buf[2 * k] : 0;
         }
-      });
+      },
+    }, !!under);
   }, "rfft_rows");
   // irfft: rows of a contiguous complex128 buffer (rows x (n/2 + 1)) -> rows x n float64 (out, contiguous), times fct;
   // the DC bin's imaginary part, and an even length's Nyquist bin's, are not read
@@ -228,22 +335,30 @@ newBuiltinModule("_npfft", (m) => {
     const R = Number(rows), N = Number(n), H = Math.floor(N / 2) + 1, s = num(fct), sg = !!single;
     const need = admitFFT(N, true, sg);
     const d = data.data as Float64Array, base = 2 * data.offset, od = out.data as Float64Array, obase = out.offset;
-    const buf = new Float64Array(N);
     P.setMode(sg, false);
-    let exec: () => void;
+    let exec: (buf: Float64Array) => void, plan: PackedPlan, scratch: number;
     if (need.bluestein) {
-      const plan = cfftp(need.n2, sg), b = blue(N, sg), work = new Float64Array(P.blueScratch(N, need.n2, true));
-      exec = () => P.blueR(b, plan, buf, work, s, false);
+      const cp = cfftp(need.n2, sg), b = blue(N, sg);
+      scratch = P.blueScratch(N, need.n2, true);
+      let work: Float64Array | null = null;
+      exec = (buf) => P.blueR(b, cp, buf, (work ??= new Float64Array(scratch)), s, false);
+      plan = packBlue(b, cp, sg);
     } else {
-      const plan = rfftp(N, sg), work = new Float64Array(N);
-      exec = () => P.execRfftp(plan, buf, work, s, false);
+      const rp = rfftp(N, sg);
+      scratch = N;
+      let work: Float64Array | null = null;
+      exec = (buf) => P.execRfftp(rp, buf, (work ??= new Float64Array(scratch)), s, false);
+      plan = packRfftp(rp, sg);
     }
-    return runRows(R, N, buf, !!under, sg,
-      (r) => {
+    return runRows({
+      kind: 2, rows: R, n: N, single: sg, plan, scratch, fct: s, fwd: false, src: d, off: base, dst: od, doff: obase,
+      len: N, exec,
+      load: (buf, r) => {
         const i = base + 2 * H * r;
         buf[0] = d[i];
         for (let k = 1; k < N; k++) buf[k] = d[i + 2 * ((k + 1) >> 1) + ((k + 1) & 1)];
-      }, exec,
-      (r) => od.set(buf, obase + N * r));
+      },
+      store: (buf, r) => od.set(buf, obase + N * r),
+    }, !!under);
   }, "irfft_rows");
 });

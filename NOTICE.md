@@ -275,7 +275,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 `src/runtime/pocketfft.ts` is a port of pocketfft's C++ header (`numpy/fft/pocketfft/pocketfft_hdronly.h`,
 by Martin Reinecke, as vendored in NumPy 2.5.1): its plans, FFTPACK passes, Bluestein transform and twiddle
 computation, operation by operation, with the unpacking of NumPy's loops (`numpy/fft/_pocketfft_umath.cpp`)
-in `src/runtime/numpy_fft.ts`, so that `numpy.fft`'s results match NumPy's bit for bit.
+in `src/runtime/numpy_fft.ts`, so that `numpy.fft`'s results match NumPy's bit for bit. The WebAssembly
+kernels' `kernels/pocketfft` ports its passes and Bluestein transform the same way, in Rust.
 
 ```
 Copyright (C) 2010-2018 Max-Planck-Society

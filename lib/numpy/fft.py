@@ -1,5 +1,5 @@
-"""numpy.fft: NumPy 2.x's pocketfft transforms (src/runtime/pocketfft.ts, run row by row by
-src/runtime/numpy_fft.ts) with numpy's API: results as NumPy's, bit for bit, but where a twiddle
+"""numpy.fft: NumPy 2.x's pocketfft transforms (src/runtime/pocketfft.ts and its WebAssembly twin
+kernels/pocketfft, run row by row by src/runtime/numpy_fft.ts) with numpy's API: results as NumPy's, bit for bit, but where a twiddle
 factor differs in its last bit (pocketfft takes them from the C library's cos and sin)."""
 
 import numpy as _np
@@ -10,6 +10,9 @@ import _npfft
 
 __all__ = ["fft", "ifft", "rfft", "irfft", "fft2", "ifft2", "fftn", "ifftn", "rfft2", "irfft2", "rfftn", "irfftn",
            "hfft", "ihfft", "fftfreq", "rfftfreq", "fftshift", "ifftshift"]
+
+
+_F32, _C64, _F64, _C128 = _np.dtype("float32"), _np.dtype("complex64"), _np.dtype("float64"), _np.dtype("complex128")
 
 
 # NumPy's _swap_direction, a dict lookup (an unhashable norm is refused by it)
@@ -143,7 +146,7 @@ def _out(r, out, dtype, like):
 
 def _cast_overflow(r, dtype):
     # Whether casting the float64 or complex128 result r to a single-precision dtype makes a finite part infinite.
-    if dtype not in (_np.dtype("float32"), _np.dtype("complex64")):
+    if dtype not in (_F32, _C64):
         return False
     for part in ((r.real, r.imag) if r.dtype.kind == "c" else (r,)):
         if bool(_np.any(_np.isfinite(part) & ~_np.isfinite(part.astype(_np.float32)))):
@@ -232,21 +235,22 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     # transforms, and only with a norm factor (a float32 one: without one, the double loop is chosen); float16 input
     # is computed in double. A float32, complex64 or float16 input gives a single-precision (complex) result, cast
     # from double where it computes in double, as an irfft of float16 input gives float16.
-    if a.dtype in (_np.dtype("float32"), _np.dtype("complex64")):
-        real_type = _np.dtype("float32")
-    elif a.dtype.name == "float16":
-        real_type = a.dtype
+    adt = a.dtype
+    if adt == _F32 or adt == _C64:
+        real_type = _F32
+    elif adt.name == "float16":
+        real_type = adt
     else:
-        real_type = _np.dtype("float64")
+        real_type = _F64
     unit = (norm == "forward") if inverse else (norm is None or norm == "backward")
-    single = not unit and a.dtype == _np.dtype("float32" if real and not inverse else "complex64")
+    single = not unit and adt == (_F32 if real and not inverse else _C64)
     if real and inverse:
-        loop = _np.dtype("float32" if single else "float64")
+        loop = _F32 if single else _F64
         dtype = real_type
     else:
-        loop = _np.dtype("complex64" if single else "complex128")
-        dtype = _np.dtype("complex128" if real_type == _np.dtype("float64") else "complex64")
-    round_real = real_type.type if real_type != _np.dtype("float64") else float
+        loop = _C64 if single else _C128
+        dtype = _C128 if real_type == _F64 else _C64
+    round_real = real_type.type if real_type != _F64 else float
     s = float(_scale(norm, n, inverse, round_real))
     # (the ufunc's checks, in NumPy's order: out writeable, the input's type, then the result's cast to out)
     if out is not None:
@@ -260,7 +264,9 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
         if 0 in out.shape[:axis] + out.shape[axis + 1:]:
             # (an empty batch, the input broadcast to it: nothing computed, nothing written)
             return out
-    a = _np.moveaxis(a, axis, -1)
+    last = axis == a.ndim - 1
+    if not last:
+        a = _np.moveaxis(a, axis, -1)
     flags = 0
     under = _np.geterr()["under"] != "ignore"
     if 0 in a.shape[:-1]:
@@ -285,7 +291,8 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
     if single:
         # (the single-precision loop's result, exactly)
         r = r.astype(loop)
-    r = _np.moveaxis(r, -1, axis)
+    if not last:
+        r = _np.moveaxis(r, -1, axis)
     if flags and dtype != loop:
         # (NumPy computes into a buffer when the result is cast, and reports before anything is written)
         _report_flags(name, flags)
