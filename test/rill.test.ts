@@ -3930,3 +3930,24 @@ print(json.dumps([cold, warm, built, list(out.values())]))
 `);
   assert.deepEqual(got, [true, true, [], [0, 0]]);
 });
+
+// (#3543) a Date predictor in a model frame stays a Date column: kept through na.action's row subsetting, printed as
+// dates, "other" in dataClasses, and still Dates when the frame's rows are picked (outputs of R 4.5.3)
+test("model.frame() keeps a Date variable as a Date column", () => {
+  const ok = (src: string, out: string) => {
+    const r = rill(src, ROOT);
+    assert.equal(r.stderr, "", src);
+    assert.equal(r.stdout, out, src);
+  };
+  ok("x <- as.Date(0:2); model.frame(y ~ x, data.frame(y = 1:3))[[2]]",
+     '[1] "1970-01-01" "1970-01-02" "1970-01-03"\n');
+  ok("x <- as.Date(c(0, NA, 2)); y <- c(1, 2, 5); m <- model.frame(y ~ x); m; attr(m, \"na.action\"); " +
+     "attr(attr(m, \"terms\"), \"dataClasses\")",
+     "  y          x\n1 1 1970-01-01\n3 5 1970-01-03\n2 \n2 \nattr(,\"class\")\n[1] \"omit\"\n" +
+     "        y         x \n\"numeric\"   \"other\" \n");
+  ok("x <- as.Date(c(0, NA, 2)); y <- c(1, 2, 5); m <- model.frame(y ~ x, na.action = NULL); m; m[3, 2]; " +
+     "head(m, 1); data.frame(m, z = 1:3)",
+     "  y          x\n1 1 1970-01-01\n2 2       <NA>\n3 5 1970-01-03\n[1] \"1970-01-03\"\n" +
+     "  y          x\n1 1 1970-01-01\n" +
+     "  y          x z\n1 1 1970-01-01 1\n2 2       <NA> 2\n3 5 1970-01-03 3\n");
+});
