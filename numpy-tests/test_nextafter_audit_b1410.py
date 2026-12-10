@@ -237,3 +237,195 @@ print("strides", np.nextafter(np.empty((3, 0), "f4"), np.empty((1, 0), "f4")).st
 print("strides", np.spacing(np.empty((0, 3))).strides)
 r = np.nextafter(np.empty((0, 2), "f4"), np.float32(2))
 print("empty", r.dtype, r.shape)
+
+# Codex review of daedaa16 (round 1)
+# 1. distinct lengths, one after another (the bits read and written without struct's per-length format cache)
+for n in (8192, 8193, 8200):
+    r = np.nextafter(np.ones(n, "f4"), np.float32(2))
+    print("length", n, r.dtype, r.shape, hex(np.frombuffer(r.tobytes(), "u4")[-1]))
+# 2. object and string outs: a same-kind cast, written as NumPy writes it; datetime refused
+for odt in ["O", "U32", "U3"]:
+    o = np.zeros(1, odt)
+    r = np.nextafter([1.0], 2.0, out=o)
+    print("out", odt, r is o, repr(o.tolist()))
+    o = np.zeros(2, odt)
+    r = np.spacing(np.array([1.0, 2.0], "f4"), out=o)
+    print("spacing out", odt, r is o, repr(o.tolist()))
+o = np.zeros(1, "?")
+t("bool out", lambda: np.nextafter([1.0], 2.0, out=o))
+
+
+# 3. int subclasses past 2**53: an int64 or uint64 by value, refused past uint64
+class J(int):
+    pass
+
+
+for v in [2**53 + 1, 2**63 - 1, 2**63, 2**64 - 1, 2**64, -2**63, -2**63 - 1, 2**70]:
+    t("int subclass %d" % v, lambda: np.nextafter(J(v), 0.0))
+    t("spacing int subclass %d" % v, lambda: np.spacing(J(v)))
+t("int subclass with float32", lambda: np.nextafter(np.float32(1), J(2**53 + 1)))
+t("int subclass with bool", lambda: np.nextafter(J(3), True))
+t("list of int subclass", lambda: np.nextafter([J(2**63)], 0.0))
+t("list of wide int subclass", lambda: np.nextafter([J(2**64)], 0.0))
+
+
+# 4. numbers with __array__ are array-likes
+class FA(Fraction):
+    def __array__(self, dtype=None, copy=None):
+        return np.array([1.0], "f4")
+
+
+t("Fraction adapter", lambda: np.nextafter(FA(1, 2), np.float32(1)))
+t("spacing Fraction adapter", lambda: np.spacing(FA(1, 2)))
+
+# 5. an empty out computes nothing, so reports nothing
+with np.errstate(all="raise"):
+    t("empty out under", lambda: np.nextafter(0.0, 1.0, out=np.empty(0, "f4")))
+    t("spacing empty out", lambda: np.spacing(np.float32(1e-45), out=np.empty(0, "f4")))
+    t("empty out over", lambda: np.nextafter(f32(0x7f7fffff)[0], np.float32(np.inf), out=np.empty(0, "f4")))
+    t("empty operand", lambda: np.nextafter(np.empty((0, 3)), np.zeros(3)))
+
+# 6. a float32 signalling NaN widened to float64: invalid in the cast, before anything is stored
+for b in [0xff800023, 0x7f800001, 0xffc00023]:
+    for mode in ["raise", "warn", "ignore"]:
+        o = np.zeros(1)
+        with np.errstate(invalid=mode):
+            t("widened %s %s" % (hex(b), mode), lambda: np.nextafter(f32(b), np.float64(2), out=o))
+        print("out after", bits(o))
+        with np.errstate(invalid=mode):
+            t("widened no out %s %s" % (hex(b), mode), lambda: np.nextafter(np.float64(2), f32(b)[0]))
+with np.errstate(invalid="raise"):
+    t("f32 snan, f32 loop, f64 out", lambda: np.nextafter(f32(0xff800023), np.float32(2), out=np.zeros(1)))
+    t("f64 snan, f32 out", lambda: np.nextafter(f64(0x7ff0000000000001), 2.0, out=np.zeros(1, "f4")))
+    t("widened snan, empty out", lambda: np.nextafter(f32(0x7f800001), np.float64(2), out=np.empty(0)))
+
+
+# (NumPy casts an operand of at most one dimension and 8192 elements ahead, whole: 'in cast', before the loop, even
+# where nothing is iterated; any other is cast as iterated, its invalid reported with the loop's, after the store)
+def snan_at_end(shape):
+    a = np.ones(shape, "f4")
+    a.reshape(-1)[-1] = f32(0x7f800001)[0]
+    return a
+
+
+for s, shp in [((1,), (5,)), ((3,), (2, 3)), ((3,), (0, 3)), ((1,), (0,)), ((1, 3), (2, 3)), ((2, 3), (2, 3)),
+               ((2, 1), (2, 3)), ((2, 3), (0, 2, 3)), ((8192,), (8192,)), ((8193,), (8193,)), ((8193,), (0, 8193)),
+               ((1, 8191), (2, 8191))]:
+    with np.errstate(invalid="warn"):
+        t("widened %s with %s" % (s, shp), lambda: np.nextafter(snan_at_end(s), np.zeros(shp)).shape)
+o = np.zeros(8193)
+with np.errstate(invalid="raise"):
+    t("widened 8193, raise", lambda: np.nextafter(snan_at_end(8193), np.float64(2), out=o))
+print("out after", bits(o[:2]), bits(o[-1:]))
+o = np.zeros((2, 3))
+with np.errstate(invalid="raise"):
+    t("widened (2, 3), raise", lambda: np.nextafter(snan_at_end((2, 3)), np.float64(2), out=o))
+print("out after", bits(o))
+o = np.zeros(3)
+with np.errstate(invalid="raise"):
+    t("widened (3,), raise", lambda: np.nextafter(snan_at_end(3), np.float64(2), out=o))
+print("out after", bits(o))
+
+# 7. a weak operand's overflow into float32: 'in cast', before out='s checks
+for mode in ["raise", "warn"]:
+    with np.errstate(all=mode):
+        t("weak 1e40 %s" % mode, lambda: np.nextafter(np.float32(1), 1e40))
+        t("weak -1e40 %s" % mode, lambda: np.nextafter(np.float32(1), -1e40))
+        t("weak 1e40 to inf %s" % mode, lambda: np.nextafter(f32(0x7f7fffff)[0], 1e40))
+        t("weak 2**200 %s" % mode, lambda: np.nextafter(np.float32(0), 2**200))
+        t("weak 2**200 int16 %s" % mode, lambda: np.nextafter(np.int16(0), 2**200))
+        t("weak 1e40 empty out %s" % mode, lambda: np.nextafter(np.float32(1), 1e40, out=np.empty(0, "f4")))
+        t("weak 1e40 int out %s" % mode, lambda: np.nextafter(np.float32(1), 1e40, out=np.empty(1, "i4")))
+        t("weak 1e40 bad shape %s" % mode, lambda: np.nextafter(np.ones(3, "f4"), 1e40, out=np.zeros(2, "f4")))
+        t("weak 1e-50 %s" % mode, lambda: np.nextafter(np.float32(1), 1e-50))
+        t("weak 3.4028235e38 %s" % mode, lambda: np.nextafter(np.float32(1), 3.4028235e38))
+        t("list 1e40 %s" % mode, lambda: np.nextafter(np.float32(1), [1e40, 1.0]))
+t("weak 2**1100", lambda: np.nextafter(np.float32(1), 2**1100))
+
+# 8. narrowing a float64 result into a float32 or complex64 out: its overflow and underflow, reported with the loop's
+for mode in ["raise", "warn"]:
+    with np.errstate(all=mode):
+        for label, fn in [("over", lambda o: np.nextafter([1e300], np.inf, out=o)),
+                          ("under", lambda o: np.nextafter([1e-100], 0.0, out=o)),
+                          ("spacing over", lambda o: np.spacing([1e300], out=o)),
+                          ("spacing under", lambda o: np.spacing([1e-300], out=o)),
+                          ("inf", lambda o: np.nextafter([np.inf], 0.0, out=o)),
+                          ("both", lambda o: np.nextafter([0.0, 1e300], [1.0, 0.0], out=o)),
+                          ("exact subnormal", lambda o: np.nextafter([2.0**-140], 1.0, out=o)),
+                          ("rounds to max", lambda o: np.nextafter([3.4028235677973366e+38], np.inf, out=o)),
+                          ("rounds to min normal", lambda o: np.nextafter([1.1754942807573643e-38], 1.0, out=o)),
+                          ("ordinary", lambda o: np.nextafter([1.0], 2.0, out=o))]:
+            for odt in ["f4", "c8"]:
+                o = np.zeros(2 if label == "both" else 1, odt)
+                t("narrow %s %s %s" % (mode, label, odt), lambda: fn(o))
+                print("out after", bits(o.real if odt == "c8" else o))
+
+
+# 9. a Python float subclass is a float64 of its __float__
+class G9(float):
+    def __float__(self):
+        return 2.0
+
+
+t("float subclass __float__", lambda: np.nextafter(np.float32(1), G9(0)))
+t("float subclass __float__ first", lambda: np.nextafter(G9(0), np.float32(1)))
+t("spacing float subclass __float__", lambda: np.spacing(G9(-1)))
+t("float subclass with weak float", lambda: np.nextafter(G9(0), 1.0))
+
+# 10. sequences of other numbers are objects to NumPy
+from decimal import Decimal  # noqa: E402
+
+for label, x in [("Decimal list", [Decimal("1")]), ("Fraction list", [Fraction(1, 2)]),
+                 ("nested Fraction", [[Fraction(1, 2)]]), ("mixed", [1.0, Fraction(1, 2)]),
+                 ("Decimal tuple", (Decimal(1),)), ("wide int list", [2**64]), ("None list", [None]),
+                 ("numbers list", [np.float32(1), 1.0, True])]:
+    t("nextafter " + label, lambda: np.nextafter(x, 0.0))
+    t("spacing " + label, lambda: np.spacing(x))
+
+# 11. a read-only out is refused first
+for odt in ["i8", "f4", "c8"]:
+    o = np.zeros(1, odt)
+    o.flags.writeable = False
+    t("read-only %s" % odt, lambda: np.nextafter(1.0, 2.0, out=o))
+    t("spacing read-only %s" % odt, lambda: np.spacing(1.0, out=o))
+o = np.zeros(1, "f4")
+o.flags.writeable = False
+t("read-only, complex operand", lambda: np.nextafter(1j, 1.0, out=o))
+t("read-only, bad shape", lambda: np.nextafter([1.0, 2.0], 1.0, out=o))
+t("read-only tuple", lambda: np.nextafter(1.0, 1.0, out=(o,)))
+with np.errstate(all="raise"):
+    t("read-only, weak overflow", lambda: np.nextafter(np.float32(1), 1e40, out=o))
+
+# 12. a positional out: an array or None, never a tuple
+o = np.zeros(1)
+for label, fn in [("tuple", lambda: np.nextafter(1.0, 2.0, (o,))), ("spacing tuple", lambda: np.spacing(1.0, (o,))),
+                  ("list", lambda: np.spacing(1.0, [o])), ("int", lambda: np.spacing(1.0, 3)),
+                  ("None", lambda: np.nextafter(1.0, 2.0, None)), ("spacing None", lambda: np.spacing(1.0, None)),
+                  ("both", lambda: np.spacing(1.0, o, out=o)), ("None and keyword", lambda: np.nextafter(1.0, 2.0, None, out=o)),
+                  ("array and keyword None", lambda: np.nextafter(1.0, 2.0, o, out=None)),
+                  ("too many", lambda: np.nextafter(1.0, 2.0, o, o)), ("spacing too many", lambda: np.spacing(1.0, o, o))]:
+    t("positional " + label, fn)
+    print("out after", bits(o))
+r = np.nextafter(1.0, 2.0, o)
+print("positional array", r is o, bits(o))
+r = np.spacing(np.float32(1), o)
+print("spacing positional array", r is o, bits(o))
+
+# 13. a lone Python int past uint64 (spacing's) is an object; with another operand, any int converts
+for v in [2**64, 2**64 - 1, 2**63, -2**63, -2**63 - 1, 2**100]:
+    t("spacing %d" % v, lambda: np.spacing(v))
+    if v != 2**64 - 1:  # (Sagebrush's uint64 arrays hold 2**53 at most)
+        t("spacing [%d]" % v, lambda: np.spacing([v]))
+    t("nextafter %d, 0" % v, lambda: np.nextafter(v, 0))
+    t("nextafter float32, %d" % v, lambda: np.nextafter(np.float32(0), v))
+
+# 14. warnings attributed to the caller, so a module filter sees them
+for label, fn in [("nextafter", lambda: np.nextafter(0.0, 1.0)), ("spacing", lambda: np.spacing(np.float64(5e-324))),
+                  ("cast", lambda: np.nextafter(np.float32(1), 1e40))]:
+    with warnings.catch_warnings():
+        warnings.filterwarnings("error", category=RuntimeWarning, module="__main__")
+        with np.errstate(all="warn"):
+            try:
+                print("filtered", label, fn())
+            except RuntimeWarning as e:
+                print("filtered", label, "RuntimeWarning", e)
