@@ -488,6 +488,47 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   }
 }
 {
+  // (a re-auth that lands after a call's renew is queued but before that renew sends: the old renew sends nothing (not
+  //  even with the re-auth's token, as a duplicate of the fresh call's own renew); swept over the window's microtasks)
+  const bad = [];
+  for (let hops = 0; hops < 24; hops++) {
+    const w = world();
+    const { files, session } = await w.open();
+    let release; const D = new Promise((r) => { release = r; });
+    let after = D; for (let i = 0; i < hops; i++) after = after.then((x) => x);
+    w.answers["/api/sagebrush/exchange"] = [{ defer: D, res: { status: 200, body: { token: "fresh", exp: w.now() + 900_000, sid: "sid-2",
+      project: { id: PROJECT, title: "Lab" }, account: { account_id: ACCOUNT, name: "Student" }, host: w.host, path: "hw/lab1.ipynb" } } }];
+    w.wire.read = [{ after, err: { code: "TOKEN_EXPIRED" } }, { err: { code: "PLACEMENT_STALE" } }];
+    const pa = files.read("a").catch((x) => x);
+    session.reauth().catch(() => {});
+    w.channel(`sb-cocalc:${PROJECT}`).postMessage({ kind: "reauth-code", code: "RA", project: PROJECT });
+    await settle(); release(); await settle(); await pa;
+    const rb = await files.read("b").catch((x) => x);
+    const fresh = w.requests.filter((r) => r.url.endsWith("/renew") && r.init.headers.authorization === "Bearer fresh").length;
+    if (fresh !== 1 || rb?.name !== "read" || session.lapsed) bad.push({ hops, fresh, rb });
+  }
+  ok(bad.length === 0, "a re-auth landing between a renew's queueing and its request: the old renew sends nothing; one renew with the fresh token, the fresh read succeeds", bad);
+}
+{
+  // (a sign-out between a call's renew being queued and its request: no renew sent after it (it would go without a
+  //  bearer); swept over the window's microtasks, a sign-out after the request sent is fine)
+  const bad = [];
+  for (let hops = 0; hops < 24; hops++) {
+    const w = world();
+    const { files, session } = await w.open();
+    let release; const D = new Promise((r) => { release = r; });
+    let out = D; for (let i = 0; i < hops; i++) out = out.then((x) => x);
+    let at = -1; out.then(() => { at = w.requests.length; session.signOut(); });
+    w.wire.read = [{ after: D, err: { code: "TOKEN_EXPIRED" } }];
+    const pa = files.read("a").catch((x) => x);
+    await settle(); release(); await settle();
+    const e = await pa;
+    const late = w.requests.slice(at).filter((r) => r.url.endsWith("/renew")).length;
+    if (at < 0 || late !== 0) bad.push({ hops, at, late, e });
+  }
+  ok(bad.length === 0, "a sign-out between a renew's queueing and its request: no renew sent after it (it would go without a bearer)", bad);
+}
+{
   // (re-auth that moves the session: connected to the new host before placementChanged is heard)
   const w = world();
   const { files, session } = await w.open();

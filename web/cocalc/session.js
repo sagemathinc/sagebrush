@@ -224,6 +224,8 @@ export async function openSession(o) {
     const p = (async () => {
       await null; // (so the finally below runs after `renewing` is assigned, even when the first check throws)
       try {
+        // (a re-auth or sign-out between this renew's start and its request: nothing sent, not even the new token)
+        if (!live(g)) throw fault("AUTH_LAPSED", "superseded", { superseded: true });
         if (now() < pausedUntil) throw fault("OFFLINE", "the kill switch is on", { reason: "SAGEBRUSH_OFF", retryMs: pausedUntil - now() });
         let r;
         try { r = await post("/api/sagebrush/renew", {}, cur.token); } catch (e) {
