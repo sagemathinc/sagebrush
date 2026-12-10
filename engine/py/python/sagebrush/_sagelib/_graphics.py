@@ -2590,6 +2590,9 @@ class Panel:
         if o.get("exact"):
             return 0, (tts + 4 if o.get("title") and o.get("subtitle") else 0), 0, 0
         top, bottom, guess, yt, room = self._margins(x, y, w, h)
+        if o.get("xtick_labels_top") and o.get("axes", True):
+            # (labeltop: the room above the plot its x tick labels take, as a top axis's)
+            top += ts * 1.5
         lw = self._left_room(yt, guess[2], guess[3], guess[5])
         left = (lw + (ls + 6 if o.get("ylabel") and not self._ylabel_lost(yt, guess[2], guess[3], guess[5]) else 0)) \
             if o.get("axes", True) else 8
@@ -2926,7 +2929,11 @@ class Panel:
         free = []  # (what is drawn unclipped: matplotlib's text, unless clip_on=True)
         for p in self.primitives:
             if not p.options.get("under"):
-                (free if p.options.get("clip") is False else out).append(p.svg(P))
+                body = p.svg(P)
+                if p.options.get("no_layout") and body:
+                    # (in_layout=False: drawn, but marked so a tight bounding box leaves it out, as matplotlib's)
+                    body = '<g data-nolayout="1">' + body + '<!--/nolayout--></g>'
+                (free if p.options.get("clip") is False else out).append(body)
         out.append("</g>")
         out += free
         if grid and o.get("grid_above"):
@@ -3006,6 +3013,9 @@ class Panel:
                     labels.append('<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(P.top - ts * 0.6), s))
                 continue
             tick.append("M%s %sv%s" % (_fmt(p[0]), _fmt(ax_y), "4" if frame else "3"))
+            if o.get("xtick_labels_top") and math.isfinite(xrot):
+                # (labeltop: the label above the panel too, where a top axis's label is, as matplotlib's label2)
+                labels.append('<text x="%s" y="%s" text-anchor="middle">%s</text>' % (_fmt(p[0]), _fmt(P.top - ts * 0.6), s))
             if skip_x is not None and abs(v - skip_x) < 1e-12:
                 continue
             # (matplotlib's labelbottom=False: the tick, no label; nor one turned a non-finite angle, drawn nowhere)
