@@ -16,8 +16,8 @@ pandas 3.1.0 (BSD-3-Clause, see _pd_license.py and NOTICE.md):
 Reduced to M1: the dtypes int64, float64, bool, str and object, flat
 indexes, and the display options M1 has (the others at pandas' defaults:
 show_dimensions 'truncate', colheader_justify 'right', expand_frame_repr,
-max_seq_items 100, html.border 1, use_mathjax, no float_format, no
-chop_threshold, no east-asian widths).  A terminal is 80 x 24, as
+max_seq_items 100, html.border 1, use_mathjax, no chop_threshold, no
+east-asian widths); display.float_format None or a callable.  A terminal is 80 x 24, as
 shutil.get_terminal_size() reports without a terminal.
 
 Every label and value in the HTML is escaped with html.escape(quote=True)
@@ -111,6 +111,10 @@ def _pprint_seq(seq, _nest_lvl=0, max_seq_items=None, **kwds):
             break
         if _is_float(item) and not is_missing(item):
             precision = _opt("precision")
+            if precision is None:
+                # (pandas' f"{item:.{precision}f}" with None: CPython's error for the spec ".Nonef", which
+                # Sagebrush's format words as an invalid specifier)
+                raise ValueError("Format specifier missing precision")
             item = _trim_zeros_single_float(format(item, ".%df" % precision))
         r.append(pprint_thing(item, _nest_lvl + 1, max_seq_items=max_seq_items, **kwds))
     body = ", ".join(r)
@@ -266,10 +270,13 @@ def _trim_zeros_float(str_floats):
 def _generic_strings(values, na_rep, leading_space, quote=False):
     """_GenericArrayFormatter._format_strings, for a list of Python values
     (bool, str and object columns, and the str dtype's fallback)."""
-    precision = _opt("precision")
+    float_format = _opt("float_format")
+    if float_format is None:
+        precision = _opt("precision")
 
-    def float_format(x):
-        return _trim_zeros_single_float(format(x, " .%df" % precision))
+        def float_format(x):
+            # (pandas' f"{x: .{precision:d}f}")
+            return _trim_zeros_single_float(format(x, " .%sf" % format(precision, "d")))
 
     def _format(x):
         if na_rep is not None and _is_scalar(x) and is_missing(x):
@@ -291,23 +298,39 @@ def _generic_strings(values, na_rep, leading_space, quote=False):
 
 
 def _float_strings(values, na_rep, leading_space, justify, digits):
-    """FloatArrayFormatter.get_result_as_array, fixed width, no
-    float_format and no chop threshold."""
-    vals = [float(x) for x in values.tolist()] if isinstance(values, np.ndarray) else [float(x) for x in values]
+    """FloatArrayFormatter.get_result_as_array, no chop threshold: fixed
+    width, or each value through display.float_format when it is set.
+    values: a float64 or float32 array, or a list of floats (float64)."""
+    arr = values if isinstance(values, np.ndarray) else np.array([float(x) for x in values], dtype="float64")
+    vals = [float(x) for x in arr.tolist()]
+    callback = _opt("float_format")
+    if callback is not None:
+        # (a callable float_format is the formatter: each value, as its NumPy
+        # scalar, through it; no fixed width, no trimming, no notation switch)
+        out = [na_rep if v != v else callback(arr[i]) for i, v in enumerate(vals)]
+        if any(isinstance(x, str) for x in out) and not all(isinstance(x, str) for x in out):
+            out = [str(x) for x in out]
+        return out
     na = " " + na_rep if justify == "left" else na_rep
 
     def with_format(spec):
         out = [na if v != v else format(v, spec) for v in vals]
         return _trim_zeros_float(out)
 
-    spec = (" .%df" if leading_space is True else ".%df") % digits
+    # (pandas' "{value: .{digits:d}f}")
+    spec = (" .%sf" if leading_space is True else ".%sf") % format(digits, "d")
     formatted = with_format(spec)
     too_long = max(len(x) for x in formatted) > digits + 6 if formatted else False
-    absv = [abs(v) for v in vals]
-    has_large = any(a > 1e6 for a in absv)
-    has_small = any(a < 10 ** (-digits) and a > 0 for a in absv)
+    # (the cutoffs compared in the values' own dtype, as NumPy compares a
+    # float32 array with a Python float)
+    absv = np.abs(arr)
+    ftype = np.float32 if arr.dtype == "float32" else np.float64
+    big = ftype(1e6)
+    small = ftype(10 ** (-digits))
+    has_large = bool((absv > big).any()) if len(vals) else False
+    has_small = bool(((absv < small) & (absv > 0)).any()) if len(vals) else False
     if has_small or (too_long and has_large):
-        spec = (" .%de" if leading_space is True else ".%de") % digits
+        spec = (" .%se" if leading_space is True else ".%se") % format(digits, "d")
         formatted = with_format(spec)
     return formatted
 
@@ -318,12 +341,17 @@ def format_column(col, na_rep="NaN", justify="right", leading_space=True, max_co
     digits = _opt("precision")
     from ._pd_category import CatColumn
     if isinstance(col, CatColumn):
-        # (a category column prints its values as objects)
+        # (pandas' _ExtensionArrayFormatter: Categorical._internal_get_values,
+        # the values as an array of the categories' dtype, formatted as such;
+        # integer categories with a missing value as objects, as are the rest)
+        cd = col.dtype.categories.dtype
+        if cd == "float64" or (cd in INTS and not bool(col.isna().any())):
+            return format_column(col.decoded(), na_rep, justify, leading_space, max_colwidth)
         return _make_fixed_width(_generic_strings(col.tolist(), na_rep, leading_space), justify,
                                  max_colwidth=max_colwidth)[0]
     if d == "float64" or d == "float32":
-        # (a float32 shows its value as a float64, as pandas formats it)
-        strs = _float_strings(col._pd_values.astype("float64"), na_rep, leading_space, justify, digits)
+        # (a float32 formats each value as a float64, its cutoffs in float32)
+        strs = _float_strings(col._pd_values, na_rep, leading_space, justify, digits)
     elif d in INTS:
         spec = "d" if leading_space is False else " d"
         strs = [format(x, spec) for x in col._pd_values.tolist()]

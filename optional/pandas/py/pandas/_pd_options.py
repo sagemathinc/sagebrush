@@ -3,14 +3,17 @@ pd.options, ported from pandas 3.1.0 pandas/_config/config.py (BSD-3-Clause,
 see _pd_license.py and NOTICE.md) and the validators of
 pandas/core/config_init.py.
 
-M1 supports six keys (plan-pandas-m1-r1 §4): display.max_rows,
-display.min_rows, display.max_columns, display.width, display.precision and
-display.max_colwidth.  A pattern is matched against all of pandas 3.1.0's
+M1 supports seven keys (plan-pandas-m1-r1 §4): display.max_rows,
+display.min_rows, display.max_columns, display.width, display.precision,
+display.max_colwidth and display.float_format (None or a callable).  A pattern is matched against all of pandas 3.1.0's
 option names, so a pattern pandas finds ambiguous is ambiguous here too; one
 that names any other pandas option raises NotImplementedError.
 """
 
+import functools
 import re
+
+import numpy as np
 
 from .errors import OptionError
 
@@ -46,18 +49,30 @@ _PANDAS_KEYS = (
 )
 
 
+def _is_int(value):
+    # (isinstance(value, int), as in pandas: True for a Python int or bool;
+    # a NumPy scalar is no int there, whatever this numpy's classes derive from)
+    return isinstance(value, int) and not isinstance(value, np.generic)
+
+
 def _is_nonnegative_int(value):
     if value is None:
         return
-    elif isinstance(value, int):
+    elif _is_int(value):
         if value >= 0:
             return
     raise ValueError("Value must be a nonnegative integer or None")
 
 
 def _is_none_or_int(x):
-    if not (x is None or isinstance(x, int)):
+    if not (x is None or _is_int(x)):
         raise ValueError("Value must be an instance of <class 'NoneType'>|<class 'int'>")
+
+
+def _is_none_or_callable(x):
+    # (pandas' is_one_of_factory([None, is_callable]): is_callable raises its own message)
+    if x is not None and not callable(x):
+        raise ValueError("Value must be a callable")
 
 
 # (key: (default, validator)); max_columns is 0, pandas' default outside a
@@ -69,13 +84,18 @@ _SUPPORTED = {
     "display.width": (80, _is_none_or_int),
     "display.precision": (6, _is_nonnegative_int),
     "display.max_colwidth": (50, _is_nonnegative_int),
+    "display.float_format": (None, _is_none_or_callable),
 }
+
+# (pandas' _registered_options is a dict: `pat in` it hashes the pattern, so an
+# unhashable one raises the dict's TypeError before any search)
+_PANDAS_KEY_SET = dict.fromkeys(_PANDAS_KEYS)
 
 _pd_values = dict((k, v[0]) for k, v in _SUPPORTED.items())
 
 
 def _select_options(pat):
-    if pat in _PANDAS_KEYS:
+    if pat in _PANDAS_KEY_SET:
         return [pat]
     keys = sorted(_PANDAS_KEYS)
     if pat == "all":
@@ -145,17 +165,19 @@ def describe_option(pat="", _print_desc=True):
 
 
 class option_context(object):
-    """with pd.option_context(pat, val, ...): set options, restore on exit."""
+    """with pd.option_context(pat, val, ...): set options, restore on exit;
+    or @pd.option_context(pat, val, ...) on a function, each call in its own
+    context (pandas' @contextmanager generator, a ContextDecorator)."""
 
-    __slots__ = ("_pd_ops", "_pd_undo")
+    __slots__ = ("_pd_args", "_pd_undo")
 
     def __init__(self, *args):
         # (checked on entering, as pandas' generator-based context does)
-        self._pd_ops = args
+        self._pd_args = args
         self._pd_undo = ()
 
     def __enter__(self):
-        args = self._pd_ops
+        args = self._pd_args
         if len(args) == 1 and isinstance(args[0], dict):
             args = tuple(kv for item in args[0].items() for kv in item)
         if len(args) % 2 != 0 or len(args) < 2:
@@ -163,15 +185,34 @@ class option_context(object):
                 "Provide an even amount of arguments as "
                 "option_context(pat, val, pat, val...)."
             )
-        self._pd_ops = tuple(zip(args[::2], args[1::2]))
-        self._pd_undo = tuple((pat, get_option(pat)) for pat, val in self._pd_ops)
-        for pat, val in self._pd_ops:
-            _set((pat, val))
+        ops = tuple(zip(args[::2], args[1::2]))
+        undo = ()
+        try:
+            # (pandas: the old values are read first, then each pair set in
+            # turn; when one fails, its finally restores every value read)
+            undo = tuple((pat, get_option(pat)) for pat, val in ops)
+            for pat, val in ops:
+                _set((pat, val))
+        except BaseException:
+            for pat, val in undo:
+                _set((pat, val))
+            raise
+        self._pd_undo = undo
 
     def __exit__(self, *exc):
         for pat, val in self._pd_undo:
             _set((pat, val))
         return False
+
+    def __call__(self, func):
+        # (contextlib.ContextDecorator: a fresh context per call, from the same arguments)
+        args = self._pd_args
+
+        @functools.wraps(func)
+        def inner(*a, **kw):
+            with option_context(*args):
+                return func(*a, **kw)
+        return inner
 
 
 def _options(prefix):
