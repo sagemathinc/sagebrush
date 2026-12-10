@@ -4,9 +4,9 @@
 // arguments, the tier's plan, the per-job statuses, the working-tree snapshot (a scratch repository), and that the
 // toolchain pins agree with ci.yml's. No toolchain is installed and no job is run.
 //   node scripts/test-make-test.mjs
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import * as T from "./test.mjs";
@@ -85,12 +85,23 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     writeFileSync(join(w, "lock"), "1\n");
     ok(throws(() => T.lockWork(w, process.pid)) && readFileSync(join(w, "lock"), "utf8").trim() === "1", "a holder that can't be signalled (EPERM) counts as alive");
     rmSync(join(w, "lock"));
-    // (a takeover file left behind: refused, saying which file to remove)
+    // (a takeover a live run holds: refused, naming it; one a run killed holding it left: cleared, the lock taken over)
     writeFileSync(join(w, "lock"), `${dead}\n`);
-    writeFileSync(join(w, "lock.takeover"), "9\n");
+    mkdirSync(join(w, "lock.takeover")); writeFileSync(join(w, "lock.takeover", String(process.ppid)), "");
     let msg = "";
     try { T.lockWork(w, process.pid); } catch (e) { msg = e.message; }
-    ok(/lock\.takeover/.test(msg), "a takeover in progress (or left by a dead run) is refused, naming its file");
+    ok(/lock\.takeover/.test(msg) && existsSync(join(w, "lock.takeover", String(process.ppid))), "a takeover in progress is refused, naming it, and left to its run");
+    rmSync(join(w, "lock.takeover"), { recursive: true });
+    mkdirSync(join(w, "lock.takeover")); writeFileSync(join(w, "lock.takeover", dead), "");
+    const after = T.lockWork(w, process.pid);
+    ok(readFileSync(join(w, "lock"), "utf8").trim() === String(process.pid) && !existsSync(join(w, "lock.takeover")), "a takeover left by a run killed holding it is cleared, and the stale lock taken over");
+    after();
+    // (a takeover file, an older version's: refused, naming it)
+    writeFileSync(join(w, "lock"), `${dead}\n`);
+    writeFileSync(join(w, "lock.takeover"), "9\n");
+    msg = "";
+    try { T.lockWork(w, process.pid); } catch (e) { msg = e.message; }
+    ok(/lock\.takeover/.test(msg), "an older version's takeover file is refused, naming it");
     rmSync(join(w, "lock.takeover"));
     rmSync(join(w, "lock"));
     // (a lock read before its pid is in it, or one that isn't a pid: never taken for a dead run's)
@@ -191,18 +202,59 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
       const three = T.portClaimer(dir, 22000, { pid: process.pid, free: (p) => p !== 22001 });
       const c1 = [three(), three(), three()];
       ok(c1.join() === "22000,22004,22005", `released ports are free again, a dead run's claim is taken over, a busy port skipped (${c1})`);
+      ok(readFileSync(join(dir, "22005"), "utf8") === `${process.pid}\n` && readdirSync(dir).every((n) => !n.endsWith(".tmp")), "a claim appears with its pid already in it, and leaves no temporary file");
       // (a stale claim another run is already taking over is left to it: skipped, never claimed twice)
-      writeFileSync(join(dir, "22006"), "999999999"); writeFileSync(join(dir, "22006.takeover"), String(process.ppid));
+      const holding = (t, pid) => { mkdirSync(t); writeFileSync(join(t, String(pid)), ""); };
+      writeFileSync(join(dir, "22006"), "999999999"); holding(join(dir, "22006.takeover"), process.ppid);
       const c2 = three();
-      ok(c2 === 22007 && readFileSync(join(dir, "22006"), "utf8") === "999999999", `a stale claim under another run's takeover is skipped (${c2})`);
-      // (a takeover its run died holding is left, old or young: that port is skipped, never claimed twice)
-      writeFileSync(join(dir, "22008"), "999999999"); writeFileSync(join(dir, "22008.takeover"), "999999998");
-      const old = (Date.now() - 60_000) / 1000;
-      utimesSync(join(dir, "22008.takeover"), old, old);
-      const four = T.portClaimer(dir, 22008, { pid: process.pid, free: () => true });
-      const c3 = four();
-      ok(c3 === 22009 && existsSync(join(dir, "22008.takeover")) && !/rmSync\(t\b/.test(src), `a dead run's takeover is left and its port skipped (${c3})`);
-      ok(/if \(owner !== null && !alive\(owner\) && take\(t\)\) \{\n\s*try \{ if \(readOwner\(f\) === owner\)/.test(src), "a takeover is exclusive and re-checks the claim's owner while held");
+      ok(c2 === 22007 && readFileSync(join(dir, "22006"), "utf8") === "999999999" && existsSync(join(dir, "22006.takeover", String(process.ppid))), `a stale claim under another run's takeover is skipped (${c2})`);
+      // (a takeover its run died holding (#4128): cleared, and the stale claim taken over; one left empty, by a run
+      //  killed between its release's two steps, too)
+      writeFileSync(join(dir, "22008"), "999999999"); holding(join(dir, "22008.takeover"), 999999998);
+      writeFileSync(join(dir, "22010"), "999999999"); mkdirSync(join(dir, "22010.takeover"));
+      const four = T.portClaimer(dir, 22008, { pid: process.pid, free: (p) => p === 22008 || p === 22010 });
+      const c3 = [four(), four()];
+      ok(c3.join() === "22008,22010" && !existsSync(join(dir, "22008.takeover")) && !existsSync(join(dir, "22010.takeover")) && readFileSync(join(dir, "22008"), "utf8") === `${process.pid}\n`,
+        `a dead run's takeover, or an empty one, is cleared and its port taken over (${c3})`);
+      // (an older version's takeover, a file: left, its port skipped (it may be a live run's, its pid not yet in it))
+      writeFileSync(join(dir, "22012"), "999999999"); writeFileSync(join(dir, "22012.takeover"), "");
+      const five = T.portClaimer(dir, 22012, { pid: process.pid, free: () => true });
+      ok(five() === 22013 && existsSync(join(dir, "22012.takeover")), "an older version's takeover file is left, its port skipped");
+      ok(/const held = owner !== null && !alive\(owner\) \? holdTakeover\(`\$\{f\}\.takeover`, pid\) : null;\n\s*if \(held\) \{\n\s*try \{ if \(readOwner\(f\) === owner\)/.test(src), "a takeover is exclusive and re-checks the claim's owner while held");
+      // (the interleaving that made clearing a stale takeover unsafe: two runs both read it as the dead run's; one
+      //  clears it and takes a fresh one; the other, clearing after, must not lose that fresh one)
+      const t = join(dir, "22014.takeover");
+      holding(t, 999999998);
+      let fresh = null;
+      const late = T.holdTakeover(t, process.pid, { onStale: (pids) => { if (pids.join() === "999999998") fresh = T.holdTakeover(t, process.ppid); } });
+      ok(late === null && typeof fresh === "function" && readdirSync(t).join() === String(process.ppid), "a run clearing a stale takeover after another cleared it and took a fresh one leaves the fresh one, and doesn't get it");
+      fresh();
+      ok(!existsSync(t) && readdirSync(dir).every((n) => !n.endsWith(".tmp")), "a takeover's release removes it, and leaves no temporary file");
+      // (separate processes racing for one stale claim under a dead run's takeover, the only port free: exactly one
+      //  gets it, each round; every run stays alive until all have tried, so none's claim is stale to the others)
+      const race = mkdtempSync(join(tmpdir(), "ports-race-"));
+      const child = `const T = await import(${JSON.stringify(new URL("./test.mjs", import.meta.url).href)});
+const { existsSync } = await import("node:fs"); const [dir, go, end] = process.argv.slice(1);
+while (!existsSync(go)) await new Promise((r) => setTimeout(r, 2));
+let got; try { got = T.portClaimer(dir, 22100, { free: (p) => p === 22100 })(); } catch { got = 0; }
+console.log(got);
+while (!existsSync(end)) await new Promise((r) => setTimeout(r, 5));`;
+      const wins = [];
+      for (let round = 0; round < 5; round++) {
+        const ports = join(race, `r${round}`), go = join(race, `go${round}`), end = join(race, `end${round}`);
+        mkdirSync(ports, { mode: 0o700 });
+        writeFileSync(join(ports, "22100"), "999999999"); holding(join(ports, "22100.takeover"), 999999998);
+        const kids = Array.from({ length: 8 }, () => spawn(process.execPath, ["--input-type=module", "-e", child, ports, go, end], { stdio: ["ignore", "pipe", "inherit"] }));
+        const said = kids.map((k) => new Promise((r) => { let out = ""; k.stdout.on("data", (b) => { out += b; if (out.includes("\n")) r(Number(out)); }); k.on("exit", () => r(Number(out) || -1)); }));
+        const exited = kids.map((k) => new Promise((r) => k.on("exit", r)));
+        writeFileSync(go, "");
+        const got = await Promise.all(said);
+        writeFileSync(end, "");
+        await Promise.all(exited);
+        wins.push(got.filter((p) => p === 22100).length + (got.every((p) => p === 22100 || p === 0) ? 0 : 100));
+      }
+      ok(wins.every((n) => n === 1), `racing processes: exactly one takes the stale port each round (${wins})`);
+      rmSync(race, { recursive: true, force: true });
       // (the directory is this account's own and private: a link, or another account's, is refused)
       const target = mkdtempSync(join(tmpdir(), "ports-target-")), link = join(tmpdir(), `ports-link-${process.pid}`);
       rmSync(link, { force: true }); symlinkSync(target, link);
