@@ -20,7 +20,7 @@
 // scripts/ci-npm-ci.sh runs it after each install; scripts/test-check-npm-installed.mjs tests it.
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** The problems with DIR's install: [] when every locked package is there at its version. */
 export function check(dir) {
@@ -71,7 +71,11 @@ export function check(dir) {
       //  require target that is there can't hide a missing import target: #4226)
       const dot = exportsDot(meta);
       const targets = new Set(dot === undefined ? [] : CONDITIONS.map((c) => exportsTarget(dot, c)));
-      for (const t of targets) if (typeof t === "string" && !t.includes("*") && !isFile(join(at, t))) problems.push(`${key}: entry point ${t} missing`);
+      for (const t of targets) {
+        if (typeof t !== "string" || t.includes("*")) continue;
+        const file = targetFile(at, t);
+        if (file !== null && !isFile(file)) problems.push(`${key}: entry point ${t} missing`);
+      }
       continue;
     }
     // (only when main's file is absent: Node's require of a package whose main is absent falls back to its index.js:
@@ -104,27 +108,46 @@ const CONDITIONS = [
   ["node-addons", "node", "import", "module-sync", "default"],
   ["node-addons", "node", "require", "module-sync", "default"],
 ];
-// The target an exports value resolves to under CONDITIONS as Node's PACKAGE_TARGET_RESOLVE does (its docs): a
-// string starting "./"; an array's first entry that resolves; an object's first key in order that is a condition and
-// resolves.  null: blocked (not exported); undefined: nothing matches (not exported either).  So no file to check.
+// The target an exports value resolves to under CONDITIONS as Node's PACKAGE_TARGET_RESOLVE does (its docs, and
+// black-box runs of Node 24): a valid string target; an object's first key in order that is a condition and resolves;
+// an array's first entry that is a valid target, skipping null and invalid entries (an empty array, or one with only
+// those, blocks).  null: blocked or an invalid target (Node fails it, the file isn't looked for); undefined: nothing
+// matches, so an enclosing object tries its next key.  Either way no file to check.
 function exportsTarget(v, conds) {
-  if (typeof v === "string") return v.startsWith("./") ? v : undefined;
-  if (v === null) return null;
+  if (typeof v === "string") return validTarget(v) ? v : null;
   if (Array.isArray(v)) {
+    let blocked = v.length === 0;
     for (const x of v) {
       const t = exportsTarget(x, conds);
-      if (t !== undefined) return t;
+      if (typeof t === "string") return t;
+      if (t === null) blocked = true;
     }
-    return undefined;
+    return blocked ? null : undefined;
   }
-  if (typeof v === "object") {
+  if (v && typeof v === "object") {
     for (const [c, x] of Object.entries(v)) {
       if (!conds.includes(c)) continue;
       const t = exportsTarget(x, conds);
       if (t !== undefined) return t;
     }
+    return undefined;
   }
-  return undefined;
+  return null;
+}
+// (a target starts "./", and no segment after that is ".", ".." or "node_modules", in any case or percent-encoded;
+//  an empty one, from "//", Node still allows)
+function validTarget(t) {
+  if (!t.startsWith("./")) return false;
+  return !t.slice(2).split(/[\\/]/).some((seg) => {
+    let d = seg;
+    try { d = decodeURIComponent(seg); } catch {}
+    return [".", "..", "node_modules"].includes(d.toLowerCase());
+  });
+}
+// (the file a target names: a URL relative to the package, so "?query" and "#fragment" dropped and %XX decoded;
+//  null if that's no file path, such as an encoded "/", which Node rejects)
+function targetFile(at, t) {
+  try { return fileURLToPath(new URL(t, pathToFileURL(join(at, "/")))); } catch { return null; }
 }
 // (the lockfile key a package at `from` ("" for the project) loads as `name`: from/node_modules/name, then up)
 function resolveKey(packages, from, name) {
