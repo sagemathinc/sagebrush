@@ -1,0 +1,133 @@
+# Rill corpus: the search path (the best-80% plan's R item 1, part 2): attach() and detach() of data frames, lists
+# and environments, search(), find(), pos.to.env(), ls() and exists() of a position, <<- into an attached database,
+# and the report of masked names.  Each case runs in a fresh R session; its recorded output is test_4.out.json
+# (run.py --regen).
+#-- env4-attach-women
+summary(women$height)
+attach(women)
+summary(height)
+height <- height*2.54
+find("height")
+summary(height)
+rm(height)
+summary(height)
+height <<- height*25.4
+find("height")
+summary(height)
+detach("women")
+summary(women$height)
+#-- env4-attach-list
+x <- attach(list(a = 1, b = 2))
+search()
+a
+environmentName(x)
+ls(2)
+exists("a", 2, inherits = FALSE)
+exists("sum", 2)
+exists("sum", 2, inherits = FALSE)
+detach()
+search()
+#-- env4-attach-name
+attach(women, name = "w2")
+search()
+detach("w2")
+search()
+#-- env4-detach-forms
+attach(women); detach(women); search()
+attach(women); detach(2); search()
+attach(women); detach("women", character.only = TRUE); search()
+attach(women); detach(pos = 2); search()
+#-- env4-attach-environment
+e <- new.env()
+e$q <- 5
+attach(e)
+q
+search()
+e$q <- 6
+q
+#-- env4-attach-copies
+d <- data.frame(u = 1:3)
+attach(d)
+d$u <- 0L
+u
+u[1] <- 9L
+u
+find("u")
+#-- env4-masked-by-global
+height <- 1
+attach(women)
+height
+#-- env4-masked-twice
+attach(women)
+attach(women)
+search()
+#-- env4-masked-from-others
+attach(list(a = 1))
+attach(list(b = 2))
+attach(list(a = 3, b = 4))
+#-- env4-masked-sorted
+attach(list(zeta = 1, alpha = 2, Mid = 3))
+attach(list(zeta = 1, alpha = 2, Mid = 3))
+#-- env4-masked-wrapped
+L <- list(variable_name_1 = 1, variable_name_10 = 2, variable_name_11 = 3, variable_name_12 = 4,
+          variable_name_13 = 5, variable_name_14 = 6, variable_name_15 = 7, variable_name_2 = 8)
+attach(L, name = "A")
+attach(L, name = "B")
+#-- env4-masked-boundary
+attach(list(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 1, bb = 2, c = 3), name = "A")
+attach(list(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 1, bb = 2, c = 3), name = "B")
+attach(list(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 1, bb = 2, c = 3), name = "C")
+attach(list(aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa = 1, bb = 2, c = 3), name = "D")
+#-- env4-masked-quiet
+attach(list(a = 1), warn.conflicts = FALSE)
+a <- 2
+attach(list(a = 1), warn.conflicts = FALSE)
+a
+#-- env4-masked-not-packages
+attach(data.frame(sd = 1, mean = 2, c = 3))
+sd
+c
+#-- env4-masked-in-function
+zz <- 1
+f <- function() attach(list(zz = 2))
+f()
+#-- env4-attach-then-function
+attach(mtcars)
+f <- function() mpg[1:3]
+f()
+detach(mtcars)
+#-- env4-attach-factor-detach
+attach(airquality)
+Month <- factor(Month, labels = month.abb[5:9])
+levels(Month)
+detach()
+exists("Month")
+#-- env4-superassign-in-function
+attach(list(k = 1))
+f <- function() k <<- 5
+f()
+k
+find("k")
+#-- env4-pos-to-env
+pos.to.env(1)
+pos.to.env(length(search()))
+attach(list(a = 1), name = "L")
+environmentName(pos.to.env(2))
+#-- env4-attach-bad
+attach(1)
+#-- env4-detach-bad-name
+detach("nope")
+#-- env4-detach-bad-pos
+detach(pos = 20)
+#-- env4-find
+attach(women)
+find("height")
+find("weight", mode = "numeric")
+find("weight", mode = "function")
+find("nope")
+#-- env4-pos-to-env-minus-one
+f <- function() { x <- 23; g() }
+g <- function() pos.to.env(-1)$x
+f()
+#-- env4-pos-to-env-minus-one-top
+pos.to.env(-1)

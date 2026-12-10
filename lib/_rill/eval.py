@@ -50,7 +50,7 @@ LAZY_DOTS = {"outer", "rm", "with", "det", "aggregate"} | CALLBACK_DOTS
 # builtins that read every argument unevaluated, as LazyArg, under the formal it matched (library(pkg) names its
 # package by its symbol; packages.py)
 UNEVALUATED = {"library", "require", "suppressPackageStartupMessages", "data", "local", "delayedAssign", "assign", "get",
-               "get0", "exists", "ls"}
+               "get0", "exists", "ls", "attach", "detach"}
 UNFORCED = object()
 EMPTY_DOT = object()
 
@@ -74,8 +74,9 @@ class EnvFrame:
     """An environment new.env(), local(), list2env() or as.environment() made (envs.py), in _Frame's shape: its
     bindings and parent (a frame, None for the global environment, or a SpecialFrame).  size is R's hash table
     size, None for an environment that isn't hashed; removed, whether rm() has taken a binding out (which the order
-    of a hashed one's names then depends on)."""
-    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "size", "removed")
+    of a hashed one's names then depends on); name, attach()'s name for a database on the search path, else None."""
+    __slots__ = ("parent", "bindings", "missing", "dots", "exits", "closure", "call", "via_recall", "size", "removed",
+                 "name")
 
     def __init__(self, parent, size):
         self.parent = parent
@@ -88,6 +89,7 @@ class EnvFrame:
         self.via_recall = False
         self.size = size
         self.removed = False
+        self.name = None
 
 
 class _Promise:
@@ -309,6 +311,10 @@ class Session:
                 while frame is not None and name not in frame.bindings:
                     frame = frame.parent
             if frame is None and (self.frame is None or name not in self.globals):
+                # (past the global environment, <<- reaches a database attach() put on the search path first)
+                for db in self.attached:
+                    if not isinstance(db, str) and name in db.bindings:
+                        return db
                 self._superassign_check(name)
         return frame
 

@@ -1249,6 +1249,22 @@
   "value:.GlobalEnv": {
    "decision": "internal",
    "why": "Rill's own global environment"
+  },
+  "builtin:attach": {
+   "decision": "internal",
+   "why": "puts a copy of an R data frame's, list's or environment's values on Rill's own search path: no host effect (never a file: attach() of a file name is R's error)"
+  },
+  "builtin:detach": {
+   "decision": "internal",
+   "why": "takes a database attach() made off Rill's own search path; detaching a package is refused"
+  },
+  "builtin:find": {
+   "decision": "internal",
+   "why": "names the entries of Rill's own search path that have a name: never a host name"
+  },
+  "builtin:pos.to.env": {
+   "decision": "internal",
+   "why": "returns an environment of Rill's own search path: no host effect"
   }
  }
 }
