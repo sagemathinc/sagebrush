@@ -3215,18 +3215,44 @@ class Panel:
             sa = bool(both.any())
             ax_, ay_, bx_, by_ = px[:-1][both], py[:-1][both], px[1:][both], py[1:][both]
 
+        # (each side tested only against the segments whose ends are not both beyond its line by more than tol,
+        # 1e-6 of the coordinates' size: the sides are axis-aligned, so for the others crosses()'s t is the ratio of
+        # two single products, (Y - ay) / (by - ay) or its x form, within 6 ulps of its value, whose distance from
+        # [0, 1] is at least 1e-6 relative: the scalar test's False. Not where a coordinate is so large that its
+        # products could overflow: every segment then)
+        if sa:
+            big = max(float(np.max(np.abs(c))) if len(c) else 0.0 for c in (ax_, ay_, bx_, by_)) > 1e100
+            lines = {}
+
+        def straddling(horizontal, v):
+            # (the indices of the segments not both beyond the line y = v (horizontal) or x = v by more than tol;
+            # every one where a coordinate is too large; each line once, the candidate boxes sharing their lines)
+            key = (horizontal, v)
+            if key not in lines:
+                if big:
+                    lines[key] = np.arange(len(ax_))
+                else:
+                    p, q = (ay_, by_) if horizontal else (ax_, bx_)
+                    tol = 1e-6 * (1 + np.abs(p) + np.abs(q) + abs(v))
+                    lines[key] = np.nonzero((np.minimum(p, q) - v <= tol) & (v - np.maximum(p, q) <= tol))[0]
+            return lines[key]
+
         def crosses_count(x0, y0, x1, y1):
             # (crosses() of each segment, as arrays: an end inside, or crossing a side; a side parallel to it never)
             hit = (x0 <= ax_) & (ax_ <= x1) & (y0 <= ay_) & (ay_ <= y1) | (x0 <= bx_) & (bx_ <= x1) & (y0 <= by_) & (by_ <= y1)
             corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
             for i in range(4):
                 (rx, ry), (sx, sy) = corners[i], corners[(i + 1) % 4]
-                d = (bx_ - ax_) * (sy - ry) - (by_ - ay_) * (sx - rx)
+                idx = straddling(True, ry) if ry == sy else straddling(False, rx)
+                if not len(idx):
+                    continue
+                pa, pb, qa, qb = ax_[idx], ay_[idx], bx_[idx], by_[idx]
+                d = (qa - pa) * (sy - ry) - (qb - pb) * (sx - rx)
                 nz = d != 0
                 dd = np.where(nz, d, 1.0)
-                t = ((rx - ax_) * (sy - ry) - (ry - ay_) * (sx - rx)) / dd
-                u = ((rx - ax_) * (by_ - ay_) - (ry - ay_) * (bx_ - ax_)) / dd
-                hit = hit | nz & (0 <= t) & (t <= 1) & (0 <= u) & (u <= 1)
+                t = ((rx - pa) * (sy - ry) - (ry - pb) * (sx - rx)) / dd
+                u = ((rx - pa) * (qb - pb) - (ry - pb) * (qa - pa)) / dd
+                hit[idx] = hit[idx] | nz & (0 <= t) & (t <= 1) & (0 <= u) & (u <= 1)
             return int(np.count_nonzero(hit))
         if sa:
             crosses_count = _quiet(np, crosses_count)

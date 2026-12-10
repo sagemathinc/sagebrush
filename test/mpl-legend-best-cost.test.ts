@@ -52,6 +52,19 @@ def placed(seed, vec):
     svg = Panel(prims, legend=True, legend_loc="best")._legend_svg(P)
     return re.search(r'class="sb-legend"><rect x="([^"]+)" y="([^"]+)"', svg).groups()
 same = [placed(s, True) == placed(s, False) for s in range(60)]
+# (segments crossing a box's side within a hair of its line, both ways, and ends exactly on it: the side test's
+# shortcut keeps every segment the scalar test could count)
+def edge(vec):
+    _graphics._BEST_VECTOR = 0 if vec else 10**12
+    P = _Placed(100, 50, 400, 300, 0, 1, 0, 1, False, False)
+    out = []
+    for e in (0.0, 1e-12, -1e-12, 1e-9, 1e-6, 0.01):
+        xs = [i / 400 for i in range(401)]
+        ys = [0.9 + e + (0.05 if i % 2 else -0.05) for i in range(401)]
+        svg = Panel([Line(xs, ys, label="a"), Line(xs, [0.1 + e] * 401, label="b")], legend=True, legend_loc="best")._legend_svg(P)
+        out.append(re.search(r'class="sb-legend"><rect x="([^"]+)" y="([^"]+)"', svg).groups())
+    return out
+same.append(edge(True) == edge(False))
 print(all(same), len({placed(s, True) for s in range(60)}) > 5)
 `);
   assert.equal(out, "True True\n");
