@@ -4,7 +4,7 @@
 
 import * as SP from "./strpos";
 import {
-  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, typeGetattr, isinstance,
+  T, markRaised, FloatBox, DONE, NotImplemented, PyDict, PyType, typeOf, typeName, lookupType, raise, isType, tuple, callObj, dunderFn, bindsAsDunder, getattr, getattrOpt, NO_ATTR as ATTR_MISSING, toPyExc, typeGetattr, isinstance,
   dictGet, dictSet, dictDelete, dictKeyOf, dictMeta, DictMeta, hooks, PyBytes, PyByteArray, checkResizable, unbox, PrimBox, StrLayout, table, handledExceptions,
 } from "./object";
 import { glibcPow } from "./libm";
@@ -2514,23 +2514,72 @@ export function setInplace(a: PySet, b: PySet, op: string): PySet {
 
 // ------------------------------------------------------------------ dict helpers
 
-// (dict.copy(), as CPython's PyDict_Copy: dict_merge into a new dict)
+// (dict.copy(), as CPython's PyDict_Copy: an empty dict's a new empty one, any other's dict_merge into a new dict)
 export function dictCopy(d: PyDict): PyDict {
   const r = new PyDict();
-  dictUpdate(r, d);
+  if (d.$m.size !== 0) dictMerge(r, d);
   return r;
 }
+// Is o a dict whose type keeps dict's own __iter__ (CPython's tp_iter test in dict_merge)? A class body's
+// `__iter__ = dict.__iter__` holds the self-checking form of it, the same descriptor.
+export function dictIterPlain(o: any): boolean {
+  if (!(o instanceof PyDict)) return false;
+  const t = typeOf(o);
+  if (t === T.dict) return true;
+  const m = lookupType(t, "__iter__"), b = lookupType(T.dict, "__iter__");
+  return m === b || m === b.$selfChecked;
+}
 // Merge other into d, as CPython's dict_merge: a dict whose type keeps dict's __iter__ by its storage, each object
-// key with the hash it is stored under (no __hash__ called again); any other mapping, a dict subclass with its own
-// __iter__ among them, by its keys() and __getitem__
-export function dictUpdate(d: PyDict, other: any) {
-  if (other instanceof PyDict && (typeOf(other) === T.dict || lookupType(typeOf(other), "__iter__") === lookupType(T.dict, "__iter__"))) {
+// key with the hash it is stored under (no __hash__ called again), into an empty d as a copy of the entries (no key
+// compared, as CPython clones the table); any other mapping, a dict subclass with its own __iter__ among them, by
+// its keys attribute (an AttributeError when there is none), every key listed before the first value is fetched,
+// then __getitem__ for each
+function dictMerge(d: PyDict, other: any, keys: any = undefined): void {
+  if (dictIterPlain(other)) {
+    if (d.$m.size === 0 && d.$buckets === null && d.$orig === null && d.$it === null && d !== other && d.$m.constructor === Map && other.$m.constructor === Map && (d as any).$strOnly !== true) {
+      for (const [k, v] of other.$m) {
+        if (k !== null && typeof k === "object") {
+          const e = { k: k.k, h: k.h };
+          d.$buckets ??= new Map();
+          const list = d.$buckets.get(e.h);
+          if (list === undefined) d.$buckets.set(e.h, [e]);
+          else list.push(e);
+          d.$m.set(e, v);
+        } else d.$m.set(k, v);
+      }
+      if (other.$orig !== null) d.$orig = new Map(other.$orig);
+      d.$hasNum = other.$hasNum;
+      return;
+    }
     for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v, k !== null && typeof k === "object" ? k.h : undefined);
     return;
   }
-  const keys = special(other, "keys");
-  if (keys !== undefined) {
-    forEach(keys(other), (k) => dictSet(d, k, getitem(other, k)));
+  const out = callObj(keys ?? getattr(other, "keys"), []);
+  if (special(out, "__iter__") === undefined && special(out, "__getitem__") === undefined) raise(T.TypeError, `${typeName(other)}.keys() returned a non-iterable (type ${typeName(out)})`);
+  const ks: any[] = [];
+  forEach(out, (k) => ks.push(k));
+  for (const k of ks) dictSet(d, k, getitem(other, k));
+}
+// Update d from other: dict(other), d.update(other), d | other, d |= other, as CPython's dict_update_arg: an exact
+// dict merged; anything else by dict_merge when it has a keys attribute, else as key-value pairs. With splat, {**other},
+// as CPython's DICT_UPDATE: dict_merge only, an AttributeError of it a TypeError, other not a mapping.
+export function dictUpdate(d: PyDict, other: any, splat = false) {
+  if (splat) {
+    try {
+      dictMerge(d, other);
+    } catch (e: any) {
+      if (!isinstance(toPyExc(e), T.AttributeError)) throw e;
+      raise(T.TypeError, `'${typeName(other)}' object is not a mapping`);
+    }
+    return;
+  }
+  if (other instanceof PyDict && typeOf(other) === T.dict) {
+    dictMerge(d, other);
+    return;
+  }
+  const keys = getattrOpt(other, "keys");
+  if (keys !== ATTR_MISSING) {
+    dictMerge(d, other, keys);
     return;
   }
   let i = 0;

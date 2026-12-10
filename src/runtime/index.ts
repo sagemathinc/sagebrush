@@ -168,7 +168,6 @@ function kwTwice(f: any, key: any): void {
   raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}got multiple values for keyword argument '${F.str(key)}'`);
 }
 
-const NO_KEYS = {};
 const KEYS_DONE = {};
 
 // keys()'s result as list() would take it: an exact list or tuple by its items, anything else (a list subclass
@@ -192,7 +191,7 @@ function kwKeys(out: any): any[] {
 export function kwMerge(names: any[], values: any[], mapping: any, f?: any): void {
   const seen = kwSeen(names);
   try {
-    if (mapping instanceof Obj.PyDict && Obj.lookupType(Obj.typeOf(mapping), "__iter__") === Obj.lookupType(T.dict, "__iter__")) {
+    if (O.dictIterPlain(mapping)) {
       for (const [mk, v] of [...mapping.$m]) {
         const key = Obj.dictKeyOf(mapping, mk);
         if (Obj.dictGet(seen, key) !== undefined) kwTwice(f, key);
@@ -202,8 +201,8 @@ export function kwMerge(names: any[], values: any[], mapping: any, f?: any): voi
       }
       return;
     }
-    const keysFn = Obj.getattr(mapping, "keys", NO_KEYS);
-    if (keysFn === NO_KEYS) raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}argument after ** must be a mapping, not ${typeName(mapping)}`);
+    const keysFn = Obj.getattrOpt(mapping, "keys");
+    if (keysFn === Obj.NO_ATTR) raise(T.TypeError, `${f === undefined ? "" : funcStr(f) + " "}argument after ** must be a mapping, not ${typeName(mapping)}`);
     const out = Obj.callObj(keysFn, []);
     if (Ty.lookupDunder(out, "__iter__") === undefined && Ty.lookupDunder(out, "__getitem__") === undefined) {
       raise(T.TypeError, `${typeName(mapping)}.keys() returned a non-iterable (type ${typeName(out)})`);

@@ -465,7 +465,7 @@ export class Emitter {
       case "Dict": {
         const t = this.temp();
         const parts = [`${t} = newDict()`];
-        e.keys.forEach((k, i) => parts.push(k === null ? `dictUpdate(${t}, ${this.ex(e.values[i])})` : `dictSet(${t}, ${this.ex(k)}, ${this.ex(e.values[i])})`));
+        e.keys.forEach((k, i) => parts.push(k === null ? `dictUpdate(${t}, ${this.ex(e.values[i])}, true)` : `dictSet(${t}, ${this.ex(k)}, ${this.ex(e.values[i])})`));
         return `(${parts.join(", ")}, ${t})`;
       }
       case "Comp":
