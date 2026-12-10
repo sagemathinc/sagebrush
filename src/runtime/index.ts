@@ -169,6 +169,21 @@ function kwTwice(f: any, key: any): void {
 }
 
 const NO_KEYS = {};
+const KEYS_DONE = {};
+
+// keys()'s result as list() would take it: an exact list or tuple by its items, anything else (a list subclass
+// with its own __iter__ too) through its iterator
+function kwKeys(out: any): any[] {
+  const t = Obj.typeOf(out);
+  if (t === T.list || t === T.tuple) return O.toArray(out);
+  const it = O.iter(out);
+  const keys: any[] = [];
+  for (;;) {
+    const k = O.next(it, KEYS_DONE);
+    if (k === KEYS_DONE) return keys;
+    keys.push(k);
+  }
+}
 
 // Merge a ** mapping into a call's keywords, as CPython's DICT_MERGE (dict_merge, override 2): a dict whose type
 // keeps dict's __iter__ by its items; any other mapping by its keys() (an attribute, so an instance's own keys
@@ -193,7 +208,7 @@ export function kwMerge(names: any[], values: any[], mapping: any, f?: any): voi
     if (Ty.lookupDunder(out, "__iter__") === undefined && Ty.lookupDunder(out, "__getitem__") === undefined) {
       raise(T.TypeError, `${typeName(mapping)}.keys() returned a non-iterable (type ${typeName(out)})`);
     }
-    for (const key of O.toArray(out)) {
+    for (const key of kwKeys(out)) {
       if (Obj.dictGet(seen, key) !== undefined) kwTwice(f, key);
       const v = O.getitem(mapping, key);
       Obj.dictSet(seen, key, null);
@@ -228,9 +243,22 @@ export function kwDone(names: any[], f?: any): void {
   for (let i = 0; i < names.length; i++) {
     const k = names[i];
     if (typeof k === "string") continue;
-    if (k instanceof Obj.PrimBox && typeof k.$v === "string" && Obj.isinstance(k, T.str)) names[i] = k.$v;
+    // (a str subclass's key as its str only when its type keeps str's __hash__ and __eq__: then it is the same key as
+    // that str; one with its own is a key of its own, which the call can't pass by name, so refused as before)
+    const kt = k instanceof Obj.PrimBox && typeof k.$v === "string" && Obj.isinstance(k, T.str) ? Obj.typeOf(k) : null;
+    if (kt !== null && !strKeyOwn(kt)) names[i] = k.$v;
     else raise(T.TypeError, "keywords must be strings");
   }
+}
+
+// (whether a str subclass defines __hash__ or __eq__ of its own, in a class of its MRO before str)
+function strKeyOwn(t: any): boolean {
+  for (const c of t.$mro) {
+    if (c === T.str) return false;
+    if (c.$hidden) continue; // (a str subclass's layout proxy, not in its __mro__, carries str's own)
+    if (c.$dict.has("__hash__") || c.$dict.has("__eq__")) return true;
+  }
+  return false;
 }
 
 // A lone *iterable argument, made the call's positional arguments when the call is made (after its keywords), as

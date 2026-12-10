@@ -267,3 +267,26 @@ show("keys() not iterable", lambda: dict(**NotIter()))
 show("not callable", lambda: three(**{1: 0}))
 show("callable's str", lambda: Callable()(**{"x": 1}, x=2))
 show("class repeated keyword", lambda: compile("class C(x=1, x=2): pass", "<input>", "exec"))
+
+
+# (Codex final round: keys() returning a list subclass with its own __iter__ is iterated, in a class header and a call)
+class Keys(list):
+    def __iter__(self):
+        return iter(["actual"])
+
+
+class KM:
+    def __init__(self):
+        self.keys = lambda: Keys(["stored"])
+
+    def __getitem__(self, key):
+        return key.upper()
+
+
+def class_list_keys():
+    class C(Base, **KM()):
+        pass
+
+
+show("class list-subclass keys", class_list_keys)
+show("call list-subclass keys", lambda: f(**KM()))

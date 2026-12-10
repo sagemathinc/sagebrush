@@ -44,3 +44,5 @@ keys() not iterable ! TypeError NotIter.keys() returned a non-iterable (type int
 not callable ! TypeError 'int' object is not callable []
 callable's str ! TypeError <custom callable> got multiple values for keyword argument 'x' []
 class repeated keyword ! SyntaxError keyword argument repeated: x (<input>, line 1) []
+class list-subclass keys None [[('actual', 'ACTUAL')]]
+call list-subclass keys ((), [('actual', 'ACTUAL')]) []
