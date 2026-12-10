@@ -140,6 +140,19 @@ case("bad-quantile-orders", lambda: pd.qcut([1, 2, 3, 4, 5, 6], [0, 0.6, 0.2, 0.
 case("bad-quantile-order-false", lambda: pd.qcut(data, [0, 0.75, 0.25, 1], labels=False))
 case("bad-2d", lambda: pd.qcut(np.array([[1, 2], [3, 4]]), 2))
 case("bad-nested", lambda: pd.qcut([[1, 2], [3, 4]], 2))
+# (0-d array elements are their scalars: ints, floats with a NaN, bools, mixed with Python numbers; a 1-d element is
+# still nested, and a 0-d str one is still a str)
+case("zero-d-ints", lambda: pd.qcut([np.array(0), np.array(1)], 1).codes.tolist())
+case("zero-d-ints-retbins", lambda: (lambda r: (parts(r[0]), edges(r)))(
+    pd.qcut((np.array(0), np.array(1), np.array(5)), 2, retbins=True)))
+case("zero-d-floats-nan", lambda: parts(pd.qcut([np.array(np.nan), np.array(1.0), np.array(2.5)], 2)))
+case("zero-d-mixed", lambda: parts(pd.qcut([np.array(1), 2.5, np.array(3.0)], 2)))
+case("zero-d-int32-labels-false", lambda: pd.qcut(
+    [np.array(v, dtype=np.int32) for v in (1, 2, 3)], 2, labels=False))
+case("zero-d-bools", lambda: pd.qcut([np.array(True), np.array(False), np.array(True)], 2))
+case("zero-d-bools-drop", lambda: parts(pd.qcut([np.array(True), np.array(False), np.array(True)], 2, duplicates="drop")))
+case("zero-d-str", lambda: pd.qcut([np.array("a"), np.array("b")], 2))
+case("bad-nested-1d-arrays", lambda: pd.qcut([np.array([1]), np.array([2])], 2))
 case("bad-strings", lambda: pd.qcut(["a", "b", "c"], 2))
 case("bad-strings-series", lambda: pd.qcut(pd.Series(["a", None, "c"]), 2))
 case("bad-strings-q", lambda: pd.qcut(["a", "b"], 0))

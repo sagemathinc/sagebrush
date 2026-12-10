@@ -72,7 +72,8 @@ def _values(x):
         if not _is_list_like(x) or isinstance(x, (set, frozenset, dict)):
             # (numpy makes a 0-d array of a scalar, a set or a dict)
             raise ValueError("Input array must be 1 dimensional")
-        items = list(x)
+        # (a 0-d array element is its scalar, as numpy's array of the list takes it)
+        items = [v[()] if isinstance(v, np.ndarray) and v.ndim == 0 else v for v in x]
         if any(isinstance(v, (list, tuple, np.ndarray)) for v in items):
             raise ValueError("Input array must be 1 dimensional")
         if not items:
