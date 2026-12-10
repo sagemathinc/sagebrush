@@ -1302,8 +1302,12 @@ class Gamma0Methods:
             sage: Gamma0(11).sturm_bound(2), Gamma0(36).sturm_bound(4), Gamma0(37).sturm_bound()
             (2, 24, 7)
         """
+        from fractions import Fraction
         from sage_all import Integer
-        return Integer(-(-int(weight) * _gamma0_index(self._N) // 12))
+        # (exactly: a weight of 9/2 was truncated to 4, so Gamma0(2)'s bound was 1, not 2; audit B1357)
+        w = Fraction(weight) if not hasattr(weight, "numerator") or not callable(weight.numerator) \
+            else Fraction(int(weight.numerator()), int(weight.denominator()))
+        return Integer(-(-w * _gamma0_index(self._N) // 12))
 
     projective_index = index
 

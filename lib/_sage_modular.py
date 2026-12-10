@@ -2138,21 +2138,31 @@ class _QSpace:
             sage: CuspForms(11, 2).q_expansion_basis(1)
             [O(q^1)]
         """
-        prec = 6 if prec is None else _prec_arg(prec)
+        if prec is None:
+            # (6, as Sage, unless a row would show as O(q^6): then the Sturm bound, where every row
+            # shows, as Sage's CuspForms(6, 10) basis to O(q^11); row 5 was O(q^6), audit B1357)
+            prec = 6
+            if any(not any(r[:6]) for r in self._qrows(6)):
+                prec = max(6, self.sturm_bound())
+        else:
+            prec = _prec_arg(prec)
         return _Basis(_series(r, prec) for r in self._qrows(max(prec, 1)))
 
     def sturm_bound(self, M=None):
         """Sage's Sturm bound: forms in the space are determined by their
-        q-expansions to this precision (with M, also those of M).
+        q-expansions to this precision (with another space M, Sage's
+        NotImplementedError).
 
         EXAMPLES::
 
             sage: CuspForms(11, 2).sturm_bound(), CuspForms(37, 2).sturm_bound(), ModularForms(1, 12).sturm_bound()
             (3, 8, 2)
         """
+        if M is not None:
+            # (as Sage: the larger of the two bounds was too small for forms of two spaces, audit B1357)
+            raise NotImplementedError("the Sturm bound of two spaces is not implemented")
         A = self._amb()
-        b = _sturm_bound(A._N, A._k)
-        return b if M is None else max(b, M.sturm_bound())
+        return _sturm_bound(A._N, A._k)
 
     def hecke_matrix(self, n):
         """The matrix of T_n on the basis: its rows are the images of the basis elements.
