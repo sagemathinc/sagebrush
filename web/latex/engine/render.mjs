@@ -403,6 +403,8 @@ const SKIPS = new Set(["baselineskip", "parskip", "lineskip", "topskip", "parfil
 export const NAME_MAX = 4096, NAME_TOTAL = 1 << 20, NAME_DEPTH = 64;
 // (the distinct keys a document's citations name, kept for its .bib's .bbl: a bound on what is kept, not on the document)
 export const CITE_KEYS = 4096;
+// (a cite key as BibTeX compares them: its ASCII letters lowercased, nothing else)
+const asciiLower = (k) => k.replace(/[A-Z]+/g, (x) => x.toLowerCase());
 export const BOX_MAX = 1 << 20, BOX_KEY = 16;
 export const boxCost = (b) => b.h.length + BOX_KEY * b.keys.length;
 export const fitsBoxes = (used, add) => used + add <= BOX_MAX;
@@ -1096,7 +1098,12 @@ class Renderer {
       if (k === "*") { c.all = true; c.allAt ??= c.keys.size; }
       else if (c.keys.has(low)) continue;
       else if (c.keys.size < CITE_KEYS) c.keys.set(low, k);
-      else if (!c.over) { c.over = true; this.problems.push({ kind: "cites", name: k, ...this.where() }); }   // (past the 500 problems too: never silent)
+      else {
+        if (!c.over) { c.over = true; this.problems.push({ kind: "cites", name: k, ...this.where() }); }   // (past the 500 problems too: never silent)
+        // (past the bound, with a .bbl the preview made: the first spelling of each of its entries, bibEntry)
+        const mk = this.madeKeys(), a = asciiLower(k);
+        if (mk?.has(a) && !(c.past ??= new Map()).has(a)) c.past.set(a, k);
+      }
     }
   }
   bibliography(n, ctx, flow) {
@@ -1186,28 +1193,29 @@ class Renderer {
     return out;
   }
   // (a \cite's entry, by its key as the .bbl spells it. Past CITE_KEYS the render doesn't record a key's spelling, so a
-  //  .bbl the preview made (opts.madeBbl; over: it lists every entry) writes a key cited only past the bound as the .bib
-  //  spells it; BibTeX writes the spelling first cited, and LaTeX matches it exactly. So for such a key: the spelling
-  //  the first \cite of it gives (the .bbl's, if none does) is what finds the entry, any other is "?", as in LaTeX.
-  //  The spellings kept are only of the .bbl's entries: bounded by the .bib, not by the document)
+  //  .bbl the preview made (opts.madeBbl, its text; over: it lists every entry) writes an entry cited only past the bound
+  //  as the .bib spells it, where BibTeX writes the spelling first cited (\cite or \nocite, in prose or math: the .aux's
+  //  order) and LaTeX matches it exactly. So cited() keeps, past the bound, the first spelling of each of the made .bbl's
+  //  entries (bounded by the .bib, not by the document), and that spelling is what finds the entry here; any other is
+  //  "?", as in LaTeX. Keys match as BibTeX's do, ASCII letters folded only: an accented capital and its small letter
+  //  stay two keys)
   bibEntry(k) {
     const b = this.bib.get(k), c = this.cites;
-    if (!this.opts.madeBbl || !c?.over) return b;
-    const low = k.toLowerCase();
-    if (c.keys.has(low)) return b;
-    // (made again when the entries or \cite's have grown: a \cite in math is resolved before the bibliography is read)
-    if (this.bibLow?.n !== this.bib.size || this.bibLow.r !== this.refs.length) {
-      const by = new Map(), first = new Map();
-      for (const [key, e] of this.bib) if (!c.keys.has(key.toLowerCase()) && !by.has(key.toLowerCase())) by.set(key.toLowerCase(), { key, e });
-      for (const r of this.refs) if (/^cite/i.test(r?.cmd ?? "")) for (const x of String(r.key).split(",").map((y) => y.trim()).filter(Boolean)) {
-        const xl = x.toLowerCase();
-        if (by.has(xl) && !first.has(xl)) first.set(xl, x);
+    if (!c?.past || c.keys.has(k.toLowerCase())) return b;
+    const a = asciiLower(k), first = c.past.get(a);
+    if (first === undefined) return b;
+    return k === first ? this.bib.get(this.madeKeys().get(a)) : undefined;
+  }
+  // (the made .bbl's \bibitem keys by their ASCII-folded spelling (bib-plain.ts writes each as \bibitem{key}); read once)
+  madeKeys() {
+    if (this.madeK === undefined) {
+      this.madeK = null;
+      if (typeof this.opts.madeBbl === "string") {
+        this.madeK = new Map();
+        for (const m of this.opts.madeBbl.matchAll(/\\bibitem\{([^}]*)\}/g)) if (!this.madeK.has(asciiLower(m[1]))) this.madeK.set(asciiLower(m[1]), m[1]);
       }
-      this.bibLow = { n: this.bib.size, r: this.refs.length, by, first };
     }
-    const m = this.bibLow.by.get(low);
-    if (!m) return b;
-    return k === (this.bibLow.first.get(low) ?? m.key) ? m.e : undefined;
+    return this.madeK;
   }
   resolveRef(r, plain) {
     // (a starred reference, \ref*{key}: the same text, without its link)

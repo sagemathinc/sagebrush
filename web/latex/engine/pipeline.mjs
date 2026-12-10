@@ -100,8 +100,8 @@ export class Engine {
       if (typeof e !== "number" && e.k === "inref" && inputRefs.size < 256) inputRefs.add(e.name);
       events.push(e);
     }
-    // (inputs.madeBbl: their .bbl is one the preview made, inputs.ts engineInputs; render.mjs bibEntry)
-    const ropts = this.inputs?.madeBbl ? Object.assign({}, this.opts, { madeBbl: true }) : this.opts;
+    // (inputs.madeBbl: the text of their .bbl when the preview made it, inputs.ts engineInputs; render.mjs bibEntry)
+    const ropts = typeof this.inputs?.madeBbl === "string" ? Object.assign({}, this.opts, { madeBbl: this.inputs.madeBbl }) : this.opts;
     let out = render(events, res.intern, ropts), outcome = res.outcome;
     // (the page as the results pass draws it, when there are PythonTeX results to read back; the same text and results:
     //  the last one's, not expanded again)

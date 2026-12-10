@@ -1357,7 +1357,7 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const TIE = "@book{a, author={Same Author}, title={Same}, publisher={P}, year=2000, note={A}}\n@book{b, author={Same Author}, title={Same}, publisher={P}, year=2000, note={B}}\n";
   const KT = new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: TIE }]]);
   const liveK = (known, main) => renderInputs((cited) => engineInputs("/ex/paper.tex", known, false, main, B.bblFor, cited),
-    (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, madeBbl: ei.bbl !== undefined, version: inputsVersion(ei, 1) } })).r;
+    (ei) => new Engine().update(main, { cold: true, inputs: { files: ei.files, resolve: ei.resolve, jobname: ei.jobname, madeBbl: ei.bbl, version: inputsVersion(ei, 1) } })).r;
   const tie = plain(liveK(KT, doc("First \\cite{b}, then \\latercite.", "\\newcommand{\\latercite}{\\cite{a}}\n")).chunks.join(""));
   check("bib-tie-keeps-cite-order", /First \[1\], then \[2\]\./.test(tie) && /\[1\][^\[]*B\./.test(tie) && /\[2\][^\[]*A\./.test(tie), tie.slice(0, 400));
   const CRX = "@inproceedings{c1, author={Ann Tan}, title={One}, crossref={proc}, pages={1--2}}\n@inproceedings{c2, author={Bo Tan}, title={Two}, crossref={proc}, pages={3--4}}\n@proceedings{Proc, editor={Eve Tan}, title={The Proceedings}, year=2001, publisher={P}}\n";
@@ -1403,6 +1403,18 @@ check("selftest-latex-names-are-the-judge's", judgeNames.length === 4 && JSON.st
   const BBL_LATE = "\\begin{thebibliography}{1}\n\\bibitem{late}\nLu Late.\n\\end{thebibliography}\n";
   const hostLate = lateT("Late \\mycite{Late}.", "", new Map([["/ex/paper.bbl", { text: BBL_LATE }], ["/ex/refs.bib", { text: EL }]]));
   check("bib-cite-keys-over-host-bbl-exact", /Late \[\?\]\./.test(hostLate.t) && /Lu Late/.test(hostLate.t), hostLate.t.slice(0, 200));
+  // (Codex's review of #8407, each against BibTeX 0.99d and pdfLaTeX: the first spelling is the .aux's, \nocite's and
+  //  math's included (late's, then Late [?], late [n]); a manually written \bibitem is matched exactly (Manual [?],
+  //  manual [M]); keys fold ASCII letters only (CAF\u00c9 [?], CAF\u00e9 [n]); a math \cite after the bibliography finds
+  //  its entry (Late [n]); and 12,000 citations in prose and math don't rescan anything (well inside the watchdog))
+  const lateM = lateT("M $\\cite{late}$. A \\cite{Late}. B \\cite{late}."), lateNo = lateT("\\nocite{late}A \\cite{Late}. B \\cite{late}.");
+  const lateMan = lateT("A \\cite{Manual}. B \\cite{manual}. C \\cite{late}.\n\\begin{thebibliography}{9}\\bibitem[M]{manual} Man.\\end{thebibliography}\n");
+  const cafe = lateT("A \\cite{CAF\u00c9}. B \\cite{CAF\u00e9}.", "", new Map([["/ex/paper.bbl", { absent: true }], ["/ex/refs.bib", { text: "@misc{CAF\u00e9, author={Ca Fe}, title={C}, year=2001}\n" }]]));
+  const afterBib = plain(liveK(ELK, "\\documentclass{article}\n\\begin{document}\n\\nocite{" + ks(CITE_KEYS) + "}A.\n\\bibliographystyle{plain}\n\\bibliography{refs}\nZ $\\cite{Late}$ W \\cite{Late}.\n\\end{document}\n").chunks.join(""));
+  check("bib-cite-keys-over-first-spelling-aux-order", /A \[\?\]\. B \[\d+\]\./.test(lateM.t) && /A \[\?\]\. B \[\d+\]\./.test(lateNo.t) && /A \[\?\]\. B \[M\]\. C \[\d+\]\./.test(lateMan.t)
+    && /A \[\?\]\. B \[1\]\./.test(cafe.t) && /Z \\text\{\[\d+\]\} W \[\d+\]\./.test(afterBib), [lateM, lateNo, lateMan, cafe].map((x) => x.t.slice(0, 120)).concat(afterBib.slice(-80)));
+  const tMany = performance.now(), manyC = lateT("Text \\cite{late}, math $\\cite{late}$. ".repeat(12000)), dtMany = performance.now() - tMany;
+  check("bib-cite-keys-over-many-math-cites-linear", /Text \[\d+\], math/.test(manyC.t) && dtMany < 10000, Math.round(dtMany));
   const noisy = new Engine().update(doc("\\unknowncmd ".repeat(500) + "\\nocite{" + ks(CITE_KEYS + 1) + "}"), { cold: true });
   check("bib-cite-keys-said-past-500-problems", noisy.problems.length > 500 && noisy.problems.some((p) => p.kind === "cites"), noisy.problems.length);
   // (unclosed fields: each "{"'s "}" found once, so 20,000 malformed entries read in one pass, the valid one after them
