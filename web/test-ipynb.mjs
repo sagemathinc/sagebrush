@@ -23,6 +23,8 @@ const original = {
   cells: [
     { cell_type: "code", id: "code1", metadata: { tags: ["parameters"], execution: { "iopub.status.busy": "2026-10-01T00:00:00Z" } }, source: ["x = 2"], execution_count: 1, outputs: [] },
     { cell_type: "raw", id: "raw1", metadata: { raw_mimetype: "text/latex" }, source: ["\\section{Results}"] },
+    // (a raw cell's attachments too, as nbformat keeps them: audit B1438)
+    { cell_type: "raw", id: "raw2", metadata: {}, source: ["data"], attachments: { "a.bin": { "application/octet-stream": "AAECAwQFBgc=" } } },
     { cell_type: "markdown", id: "md1", metadata: {}, source: ["# Hi ![a](attachment:a.png)"], attachments: { "a.png": { "image/png": "iVBOR" } } },
     { cell_type: "code", id: "code2", metadata: {}, source: ["print(x)\n", "x"], execution_count: 2, outputs: [{ output_type: "stream", name: "stdout", text: ["2\n"] }] },
   ],
