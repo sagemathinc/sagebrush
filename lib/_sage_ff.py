@@ -1025,7 +1025,7 @@ class IntegerMod:
         if isinstance(e, _F) and e.denominator != 1:
             # (int() truncated it: pow(GF(5)(2), 3/2, 5) was 2), as Sage
             raise TypeError("no conversion of this rational to integer")
-        e = int(e)
+        e = _int_exponent(e)
         n = self._parent._n
         if e < 0:
             return _elt(self._parent, pow(self._inverse_value(self._v, n), -e, n))
@@ -1056,6 +1056,10 @@ class IntegerMod:
             if na % nb == 0:
                 return self._v % nb == b._v
             return False
+        if type(b) is float or type(b) is complex:
+            # (a Python float or complex: equal only when both are zero, as Sage's GF(7)(0) == 0.0; never
+            # otherwise, GF(7)(3) == 3.0 is False there too)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -2712,7 +2716,7 @@ class FiniteFieldElement:
         return self._inverse()
 
     def __pow__(self, e, mod=None):
-        e = int(e)
+        e = _int_exponent(e)
         K = self._parent
         if e < 0:
             return self._inverse() ** (-e)
@@ -2732,6 +2736,10 @@ class FiniteFieldElement:
             except TypeError:
                 return False
             return a._c == b._c
+        if type(b) is float or type(b) is complex:
+            # (a Python float or complex: equal only when both are zero, as Sage's GF(7)(0) == 0.0; never
+            # otherwise, GF(7)(3) == 3.0 is False there too)
+            return b == 0 and not self
         if _inexact(b) is not None:
             return refuse_inexact(self, b, "==")
         try:
@@ -4152,6 +4160,34 @@ def _is_ff_base(base):
     return isinstance(base, (IntegerModRing_, FiniteField_ext))
 
 
+def _int_exponent(e):
+    """An exponent as an int; a real one only when integral, with Sage's errors (int() truncated it:
+    GF(7)(3)^RR(1.5) was 3)."""
+    if not isinstance(e, (int, _F)) and callable(getattr(e, "is_integer", None)) and not e.is_integer():
+        if type(e) is float or type(e).__name__.startswith("RealDouble"):
+            raise TypeError("cannot convert non-integral float to integer")
+        raise TypeError("Attempt to coerce non-integral RealNumber to Integer")
+    return int(e)
+
+
+def _refuse_mod_scalar(b, B):
+    """Refuse, in arithmetic, an element of Zmod(m) or GF(q) that does not coerce into the modular base B (its
+    conversion would lift it: Zmod(4)(2) * x over Zmod(6) was 2*x, where Sage computes over Zmod(2))."""
+    S = getattr(b, "parent", None)
+    if S is None or isinstance(b, int):
+        return
+    S = S()
+    from _sage_mpoly import _ring_kind, _base_coerces
+    if S is B or _ring_kind(S) not in ("mod", "ff") or _ring_kind(B) not in ("mod", "ff"):
+        return
+    try:
+        if _base_coerces(S, B):
+            return
+    except NotImplementedError:
+        return
+    raise NotImplementedError("arithmetic of an element of %s with a polynomial over %s is not supported yet" % (S, B))
+
+
 class Polynomial_ff:
     """A polynomial over GF(q) or Z/nZ.
 
@@ -4360,6 +4396,7 @@ class Polynomial_ff:
             if b._ring is R or b._ring == R:
                 return b
             raise TypeError("unsupported operand parent(s): '%r' and '%r'" % (R, b._ring))
+        _refuse_mod_scalar(b, R._base)
         try:
             return Polynomial_ff(R, [R._base(b)])
         except (TypeError, ValueError, ZeroDivisionError):
@@ -4502,6 +4539,9 @@ class Polynomial_ff:
             return self * (1 / b2._c[0])
         # a polynomial: an element of the fraction field, even when the
         # division is exact (x/x is 1 in Frac(GF(5)[x]), as Sage)
+        if not self._ring._base.is_field():
+            # (no fraction field over Zmod(4): Sage's error, never an element of one)
+            raise TypeError("self must be an integral domain")
         if not b2:
             raise ZeroDivisionError("fraction field element division by zero")
         import _sage_frac
@@ -4509,6 +4549,8 @@ class Polynomial_ff:
 
     def __rtruediv__(self, b):
         refuse_inexact(self, b, "/", True)
+        if not self._ring._base.is_field():
+            raise TypeError("self must be an integral domain")
         import _sage_frac
         return _sage_frac.FractionFieldElement(self._ring(b), self)
 

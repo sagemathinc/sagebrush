@@ -833,9 +833,10 @@ class RealNumber(float):
             sage: RR(0.5).exact_rational(), RR(1/3).exact_rational()
             (1/2, 6004799503160661/18014398509481984)
         """
-        from fractions import Fraction
-        from _sage_poly import _norm
-        return _norm(Fraction(float(self)))
+        # (in QQ also when integral, as Sage's)
+        n, d = float(self).as_integer_ratio()
+        import sage_all
+        return sage_all.Rational._from_coprime_ints(n, d)
 
     def prec(self):
         """53.

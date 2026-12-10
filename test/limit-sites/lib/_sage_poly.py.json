@@ -25,6 +25,16 @@
   "owner": "univariate polynomials/runtime memory",
   "row": "inv-13"
  },
+ "lib/_sage_poly.py :: PolynomialRing_.__call__ :: (max(es) + 1) * 8, _MAX_DENSE_COEFFS * 8, \"this conversion\", fixed=True) #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "a sparse {exponent: coefficient}'s dense coefficient list, refused through _memguard past _MAX_DENSE_COEFFS before it is made (as a multivariate polynomial's conversion)"
+ },
  "lib/_sage_poly.py :: PolynomialRing_.__call__ :: Converting this polynomial of degree 2000000 to a dense one needs about 17 MB, but Sagebrush has a fixed limit of about 8.3 MB for this conversion. #0": {
   "class": "2",
   "explained": true,
@@ -36,6 +46,26 @@
   "explained": true,
   "owner": "univariate polynomials/runtime memory",
   "row": "inv-13"
+ },
+ "lib/_sage_poly.py :: PolynomialRing_.__call__ :: if es and max(es) >= _MAX_DENSE_COEFFS: #0": {
+  "class": "2",
+  "disposition": {
+   "2": {
+    "route": "memguard"
+   }
+  },
+  "owner": "univariate polynomials/runtime memory",
+  "reason": "a sparse {exponent: coefficient}'s dense coefficient list, refused through _memguard past _MAX_DENSE_COEFFS before it is made (as a multivariate polynomial's conversion)"
+ },
+ "lib/_sage_poly.py :: PolynomialRing_.base_extend :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "univariate polynomials",
+  "reason": "an undecided coercion becomes the refusal below; refuses nothing itself"
+ },
+ "lib/_sage_poly.py :: PolynomialRing_.base_extend :: raise NotImplementedError(\"base_extend of %r to %r is not supported yet\" % (self, R)) #0": {
+  "class": "coverage",
+  "owner": "univariate polynomials",
+  "reason": "base_extend to a ring whose coercion from this base is not known here (rather than a wrong yes or no)"
  },
  "lib/_sage_poly.py :: _admit_resultant :: if limit is None: #0": {
   "class": "2",

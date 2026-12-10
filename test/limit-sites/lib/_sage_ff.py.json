@@ -85,5 +85,15 @@
  "lib/_sage_ff.py :: _ff_subfields :: refuse = lambda: NotImplementedError(\"subfields of %r are not supported yet (computed here only for fields of at most %s elements%s)\" % (self, S.embed_max_text(), S.work_clause())) #0": {
   "class": "3",
   "owner": "finite fields + configuration"
+ },
+ "lib/_sage_ff.py :: _refuse_mod_scalar :: except NotImplementedError: #0": {
+  "class": "none",
+  "owner": "Sage finite rings",
+  "reason": "an undecided coercion between two modular rings keeps the conversion it had; refuses nothing itself"
+ },
+ "lib/_sage_ff.py :: _refuse_mod_scalar :: raise NotImplementedError(\"arithmetic of an element of %s with a polynomial over %s is not supported yet\" % (S, B)) #0": {
+  "class": "coverage",
+  "owner": "Sage finite rings",
+  "reason": "arithmetic of a modular element with a polynomial over a modular ring it does not coerce into (Sage computes over a common quotient ring, not modelled); the conversion lifted it, a wrong result"
  }
 }
