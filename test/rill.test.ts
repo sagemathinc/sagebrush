@@ -29,6 +29,26 @@ function py(src: string, cwd = ROOT) {
   return JSON.parse(r.stdout.trim().split("\n").pop()!);
 }
 
+// options() (rill-tests/opts/test_1.R holds what R prints): what is refused, and refused before any option is set
+// or anything printed: listing every option, an R option's value Rill doesn't hold, a list naming an option Rill
+// doesn't implement, and a model matrix of a factor under contrasts other than R's default pair
+test("options: refusals before effects", () => {
+  for (const [source, what] of [
+    ["options()", "listing every option"],
+    ['getOption("na.action")', "the value of option na.action"],
+    ['options("na.action")', "the value of option na.action"],
+    ['options(list(digits = 3, editor = "x")); pi', "options\\(editor =\\)"],
+    ['options(c("digits", "width"))', "options\\(\\) with this unnamed argument"],
+    ['options(contrasts = c("contr.helmert", "contr.poly")); d <- data.frame(g = factor(c("a", "b"))); model.matrix(~ g, d)',
+     "options\\(contrasts =\\) other than R's default"],
+  ] as const) {
+    const result = rill(source, ROOT);
+    assert.equal(result.status, 1, source);
+    assert.equal(result.stdout, "", source);
+    assert.match(result.stderr, new RegExp("doesn't support .*" + what), source);
+  }
+});
+
 test("closure and data-environment combinations refuse before using the wrong scope", () => {
   for (const source of [
     "f <- function() with(list(x=2L),x); f()",

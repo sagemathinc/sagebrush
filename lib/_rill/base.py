@@ -19,7 +19,7 @@ from .lists import double_bracket, is_list, list_, unlist_
 from .access import (option_refused, as_character, as_complex, as_double, as_integer, as_logical, character_, complex_, dollar,
                      double_, index, integer_, is_character, is_complex, is_double, is_finite, is_infinite,
                      is_integer, is_logical, is_na, is_nan, is_null, is_numeric, is_vector, length_, logical_,
-                     names_, options, refuse_raw)
+                     names_, options, get_option, refuse_raw)
 from .args import DOTS, Closure, Primitive
 from .assign import names_assign, subassign, subassign2
 from .strings import (LETTERS, MONTH_ABB, MONTH_NAME, endsWith, formatC, format_, letters, nchar, paste, paste0,
@@ -1531,9 +1531,8 @@ def _preflight_options(call, plan):
     if not call.args:
         raise NotSupported("listing every option with options()")
     for name, _ in call.args:
-        if name is None:
-            raise NotSupported("options() with an unnamed argument")
-        if option_refused(name):
+        # (an unnamed argument, a name to read or a list of values to set, is checked once evaluated: access.options)
+        if name is not None and option_refused(name):
             raise NotSupported("options(%s =)" % name)
 
 
@@ -1821,6 +1820,7 @@ FORMALS = {
     "order": Closure(DOTS, "na.last", "decreasing", "method"),
     "rank": Closure("x", "na.last", "ties.method", required=("x",)),
     "options": Closure(DOTS),
+    "getOption": Closure("x", "default"),
     # A3 strings (strings.py), as R 4.5.3 declares them (format's are format.default's, which R dispatches to)
     "paste": Closure(DOTS, "sep", "collapse", "recycle0"),
     "paste0": Closure(DOTS, "collapse", "recycle0"),
@@ -2028,6 +2028,7 @@ BUILTINS["is.finite"] = is_finite
 BUILTINS["is.infinite"] = is_infinite
 BUILTINS["is.vector"] = is_vector
 BUILTINS["options"] = options
+BUILTINS["getOption"] = get_option
 # matrices (mat.py)
 BUILTINS["matrix"] = matrix_
 BUILTINS["t"] = t_
