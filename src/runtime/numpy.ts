@@ -2282,6 +2282,14 @@ function asType32(x: NDArray): NDArray {
   return r;
 }
 
+// A 0-d operand as complex64 (each part rounded to the float32 nearest)
+function asTypeC64(x: NDArray): NDArray {
+  const r = empty([], D.complex64);
+  r.data[0] = Math.fround(Number(x.data[x.dt.cplx ? 2 * x.offset : x.offset]));
+  r.data[1] = x.dt.cplx ? Math.fround(Number(x.data[2 * x.offset + 1])) : 0;
+  return r;
+}
+
 function operand(x: any): { arr: NDArray; weak: Weak | null } {
   if (x instanceof NDArray) return { arr: x, weak: null };
   if (x instanceof ObjArray) objRefuse();
@@ -2448,6 +2456,8 @@ export function binary(op: string, x: any, y: any, out: NDArray | null = null, t
   // nearest 0.1, so a float32 array times 0.1 rounds each product of two float32 values, and a comparison
   // with 0.1 compares float32 values)
   if (ct === D.float32) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.float32) W.arr = asType32(W.arr);
+  // (and a complex64 loop's: each part the float32 nearest, so .1 < .100000002 is False there, as NumPy's)
+  if (ct === D.complex64) for (const W of [A, B]) if (W.weak && W.arr.dt !== D.complex64) W.arr = asTypeC64(W.arr);
   const a = A.arr, b = B.arr;
   const kop = op === "power" ? powerExponent(ct, b) : op === "multiply" && (ct === D.int32 || ct === D.uint32) ? "multiply imul" : op; // the kernel
   const shape = broadcastShapes(a.shape, b.shape);

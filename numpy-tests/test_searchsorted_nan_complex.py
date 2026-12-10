@@ -33,3 +33,25 @@ show("interp complex points", lambda: np.interp(np.array([0.5 + 0j]), np.array([
 show("interp complex point", lambda: np.interp(0.5 + 0j, np.array([0., 1.]), np.array([2., 4.])))
 show("interp complex knots", lambda: np.interp(0.5, np.array([0., 1. + 0j]), np.array([2., 4.])))
 show("interp complex values", lambda: np.interp(np.array([0.5, 2.]), np.array([0., 1.]), np.array([2., 4. + 1j])))
+# (PR #8178 review: object arrays keep their own comparisons; strings against numbers compare as strings; a complex64
+# loop rounds a Python scalar to complex64 first; np.interp keeps the real parts with a period or from an
+# __array__ provider asked for float64)
+show("object knots, nan query", lambda: np.searchsorted(np.array([0., 1.], dtype=object), nan))
+show("complex knots, object query", lambda: np.searchsorted(np.array([1 + 0j, 3 + 0j]), np.array([2.], dtype=object)))
+for kn, qs in (([1 + 0j, 3 + 0j], ["2"]), ([1., 3.], ["2"]), ([1, 3], ["2"]), (["1", "3"], [2.]), (["1", "3"], [2 + 0j])):
+    show("strings and numbers %r %r" % (kn, qs), lambda: np.searchsorted(kn, qs))
+with np.errstate(invalid="ignore"):
+    show("complex64 < complex scalar", lambda: np.less(np.array([.1 + 0j], dtype=np.complex64), .100000002 + 0j))
+    show("complex64 < float scalar", lambda: np.less(np.array([.1 + 0j], dtype=np.complex64), .100000002))
+    show("complex64 + scalar", lambda: (np.array([.1 + 0j, 1e-3 - .3j], dtype=np.complex64) + (.1 + .7j)).tolist())
+import warnings
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    show("interp period complex points", lambda: np.interp(np.array([.5 + 1j]), [0., 1.], [2., 4.], period=2.))
+    show("interp period complex knots", lambda: np.interp(np.array([.5]), np.array([0., 1. + 1j]), [2., 4.], period=2.))
+    class _P:
+        def __array__(self, dtype=None, copy=None):
+            return np.array([.5]) if dtype is not None else np.array([.5 + 1j])
+    show("interp __array__ provider", lambda: np.interp(_P(), [0., 1.], [2., 4.]))
+    show("interp complex list", lambda: np.interp([.5 + 1j], [0., 1.], [2., 4.]))
+    show("interp complex knot list", lambda: np.interp(.5, [0., 1. + 0j], [2., 4.]))

@@ -4272,10 +4272,18 @@ def searchsorted(a, v, side="left", sorter=None):
     vv = asarray(v)
     vl = vv.ravel().tolist()
     # (NumPy's sort order: a NaN after every number, and complex values in order of their real parts, then their
-    # imaginary parts, NaNs last as its sort puts them; a plain bisect would take a NaN for the smallest)
-    cplx = "c" in (adt.kind, vv.dtype.kind)
-    if cplx or ("f" in (adt.kind, vv.dtype.kind) and (_builtins.any(x != x for x in vl) or _builtins.any(x != x for x in a))):
-        key = _complex_sort_key if cplx else _float_sort_key
+    # imaginary parts, NaNs last as its sort puts them; a plain bisect would take a NaN for the smallest. Strings
+    # against numbers: NumPy's common type, str, so the numbers compared as their str(); object arrays as they are)
+    kinds = (adt.kind, vv.dtype.kind)
+    if "O" in kinds:
+        pass
+    elif "U" in kinds:
+        if adt.kind in "biufc":
+            a = array(a, dtype=adt).astype(str).tolist()
+        elif vv.dtype.kind in "biufc":
+            vl = vv.astype(str).ravel().tolist()
+    elif "c" in kinds or ("f" in kinds and (_builtins.any(x != x for x in vl) or _builtins.any(x != x for x in a))):
+        key = _complex_sort_key if "c" in kinds else _float_sort_key
         a = [key(x) for x in a]
         vl = [key(x) for x in vl]
     res = [f(a, x) for x in vl]
@@ -4572,13 +4580,15 @@ def interp(x, xp, fp, left=None, right=None, period=None):
         if r is not None:
             return r
     import bisect
-    # (complex knots or points refused, as NumPy's casts to float64 refuse them, never their real parts used)
-    for w in (xp, x):
-        if type(w) is complex and w is x:
-            raise TypeError("float() argument must be a string or a real number, not 'complex'")
-        wd = asarray(w).dtype
-        if wd.kind == "c":
-            raise TypeError(f"Cannot cast array data from dtype('{wd}') to dtype('float64') according to the rule 'safe'")
+    # (complex knots or points refused without a period, as NumPy's conversions to float64 refuse them, never their
+    # real parts used: a complex array's cast, and a Python complex or a list or tuple holding one through float();
+    # a NumPy complex scalar or an __array__ provider, and anything with a period, keep the real parts, as NumPy's)
+    if period is None:
+        for w in (xp, x):
+            if type(w) is complex or (type(w) in (list, tuple) and asarray(w).dtype.kind == "c"):
+                raise TypeError("float() argument must be a string or a real number, not 'complex'")
+            if isinstance(w, ndarray) and w.dtype.kind == "c":
+                raise TypeError(f"Cannot cast array data from dtype('{w.dtype}') to dtype('float64') according to the rule 'safe'")
     xp_a = _floats(xp)
     fp_a = asarray(fp)
     # (real values without a period, the common case: the native kernel, which reads xp and fp in place, a call

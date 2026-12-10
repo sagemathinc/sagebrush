@@ -212,6 +212,32 @@ def _fill_row(fill, ncols, dtype):
     return None
 
 
+def _fill_cast(fill, dtype):
+    """An object, string or bytes fill (None, "5", b"5") as the masked assignment casts it to the result's dtype: None
+    NaN, a string parsed as a double, then rounded to a float32 result with the cast's overflow (errstate's 'over');
+    at each call, so that a fill array changed in place shows, as in SciPy. Any other fill as it is."""
+    kind = fill.dtype.kind
+    if kind not in 'OSU':
+        return fill
+    vals = fill.ravel().tolist()
+    if kind == 'S' or any(isinstance(v, bytes) for v in vals):
+        # (bytes parsed as their text, as NumPy's cast parses them)
+        fill = np.array([v.decode() if isinstance(v, bytes) else v for v in vals], dtype=object).reshape(fill.shape)
+    dtype = np.dtype(dtype)
+    if dtype == np.float32 or dtype == np.complex64:
+        wide = fill.astype(np.complex128 if dtype == np.complex64 else np.float64)
+        out = wide.astype(dtype)
+        if (np.isfinite(wide) & ~np.isfinite(out)).any():
+            mode = np.geterr()['over']
+            if mode == 'raise':
+                raise FloatingPointError("overflow encountered in cast")
+            if mode != 'ignore':
+                import warnings
+                warnings.warn("overflow encountered in cast", RuntimeWarning, stacklevel=4)
+        return out
+    return fill.astype(dtype)
+
+
 class interp1d(_Interpolator1D):
     """Interpolate a 1-D function (legacy): kind 'linear', 'nearest',
     'nearest-up', 'previous' or 'next'."""
@@ -317,24 +343,16 @@ class interp1d(_Interpolator1D):
                 names = ('fill_value (below)', 'fill_value (above)')
                 for ii in range(2):
                     below_above[ii] = _check_broadcast_up_to(
-                        self._fill_cast(below_above[ii]), broadcast_shape, names[ii])
+                        below_above[ii], broadcast_shape, names[ii])
             else:
                 fill_value = np.asarray(fill_value)
                 below_above = [_check_broadcast_up_to(
-                    self._fill_cast(fill_value), broadcast_shape, 'fill_value')] * 2
+                    fill_value, broadcast_shape, 'fill_value')] * 2
             self._fill_value_below, self._fill_value_above = below_above
             self._extrapolate = False
             if self.bounds_error is None:
                 self.bounds_error = True
         self._fill_value_orig = fill_value
-
-    def _fill_cast(self, fill):
-        # (an object or string fill (None, "5"), which SciPy's masked assignment casts to the result's dtype (None
-        # to NaN, a string parsed): cast here, once, to the data's dtype, the result's; an unparsable string is
-        # refused here rather than at the call)
-        if fill.dtype.kind in 'OSU':
-            return fill.astype(self.y.dtype)
-        return fill
 
     def _check_and_update_bounds_error_for_extrapolation(self):
         if self.bounds_error:
@@ -430,8 +448,9 @@ class interp1d(_Interpolator1D):
                 bds, shift, i_lo, i_hi = self._x_shift, ind - 1, 1 - ind, n - ind
             if type(bds) is not np.ndarray or bds.dtype != _F64 or bds.ndim != 1:
                 return None, False
-            # (a NaN point or bound: np.searchsorted's order, NaN last, is the general path's; bisect has none)
-            if bds.shape[0] and bds[-1] != bds[-1]:
+            # (a NaN point, or bounds not ascending (a NaN anywhere among them, as -inf/2 + inf/2 makes): np.searchsorted's
+            # order, NaN last, is the general path's; bisect has none)
+            if not _numpy.ascending_f64(bds):
                 return None, False
             search = _bisect_left if self._side == "left" else _bisect_right
             for v in vs:
@@ -496,8 +515,8 @@ class interp1d(_Interpolator1D):
         if not self._extrapolate:
             below_bounds, above_bounds = self._check_bounds(x_new)
             if len(y_new) > 0:
-                y_new[below_bounds] = self._fill_value_below
-                y_new[above_bounds] = self._fill_value_above
+                y_new[below_bounds] = _fill_cast(self._fill_value_below, y_new.dtype)
+                y_new[above_bounds] = _fill_cast(self._fill_value_above, y_new.dtype)
         return y_new
 
     def _check_bounds(self, x_new):
@@ -565,6 +584,9 @@ def _evaluate_poly1(s, c, ci, dx):
 def _increasing_only(x):
     # (decreasing breakpoints are refused, never computed as if increasing: evaluation, integrate and antiderivative
     # alike (TESTS review of dca2fae3: integrate gave -2.0 where SciPy gives -6.0))
+    if x.dtype.kind == 'c':
+        # (complex breakpoints, as extend leaves them after a complex x: SciPy's Cython loops refuse them)
+        raise ValueError("Buffer dtype mismatch, expected 'const double' but got 'complex double'")
     if len(x) > 1 and x[-1] < x[0]:
         raise NotImplementedError("scipy.interpolate: a PPoly with decreasing breakpoints is not in Sagebrush yet")
 
@@ -618,16 +640,27 @@ def _ppoly_integrate(c, x, a, b, extrapolate):
 
 
 def _c_int(nu):
-    """A derivative order as SciPy's _ppoly takes it, a C int: an integer as it is, a float (or a 0-d array) truncated
-    (1.0 and 1.5 are 1), a string or a complex value refused, and int's errors for NaN and the infinities."""
-    if isinstance(nu, (str, bytes, complex, np.complexfloating)):
-        raise TypeError("an integer is required")
-    try:
+    """A derivative order as SciPy's _ppoly takes it, a C int: an integer as it is; else anything with __int__ (a
+    float or a 0-d array truncated, 1.5 is 1; a 0-d string array parsed), int()'s errors for NaN and the infinities;
+    anything without __int__ (a string, bytes, a complex number, an object with only __index__) refused."""
+    if isinstance(nu, (int, np.integer)):
         v = int(nu)
-    except TypeError:
-        raise TypeError("an integer is required") from None
+    elif isinstance(nu, np.ndarray):
+        if nu.ndim != 0:
+            raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+        item = nu.item()
+        if isinstance(item, complex):
+            raise TypeError("int() argument must be a string, a bytes-like object or a real number, not 'complex'")
+        v = int(item)
+    elif isinstance(nu, np.complexfloating):
+        v = int(complex(nu).real)  # (NumPy's __int__ of a complex scalar: its real part, with a ComplexWarning)
+    elif hasattr(type(nu), '__int__') and not isinstance(nu, complex):
+        v = int(nu)
+    else:
+        raise TypeError("an integer is required")
     if not -2 ** 31 <= v < 2 ** 31:
-        raise OverflowError("value too large to convert to int" if isinstance(nu, (int, np.integer))
+        # (a C long but not a C int, or not even a C long, in CPython's words for each)
+        raise OverflowError("value too large to convert to int" if -2 ** 63 <= v < 2 ** 63
                             else "Python int too large to convert to C int")
     return v
 
@@ -827,6 +860,9 @@ class PPoly:
             else:
                 raise ValueError("`x` is neither on the left or on the right from `self.x`.")
         dtype = self._get_dtype(c.dtype)
+        if c.dtype.kind in 'OSU':
+            # (object or string coefficients: cast as the assignment below casts them in SciPy)
+            c = c.astype(dtype)
         k2 = max(c.shape[0], self.c.shape[0])
         c2 = np.zeros((k2, self.c.shape[1] + c.shape[1]) + self.c.shape[2:], dtype=dtype)
         if action == 'append':

@@ -136,3 +136,45 @@ for _k in ("nearest", "nearest-up", "previous", "next", "linear"):
             show("complex point %s %r %r" % (_k, _y, _qc),
                  lambda: interp1d([0, 1], _y, kind=_k, bounds_error=False)(_qc))
         show("complex point bounds %s %r" % (_k, _y), lambda: interp1d([0, 1], _y, kind=_k)(np.array([2 + 0j])))
+# (PR #8178 review) fills cast at each call to the result's dtype (a float64 linear result, a float32 nearest one,
+# with the cast's overflow), a fill array changed in place, bytes; a NaN among the nearest-up bounds on the short
+# path; derivative orders as a C int takes them; extend with string or object coefficients and with a complex x
+_f32 = np.array([2., 4.], dtype=np.float32)
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    for _k in ("linear", "nearest"):
+        show("fill 1e39 float32 " + _k, lambda: interp1d([0., 1.], _f32, kind=_k, bounds_error=False, fill_value="1e39")([-1., .5, 2.]))
+        show("fill dtype float32 " + _k, lambda: interp1d([0., 1.], _f32, kind=_k, bounds_error=False, fill_value="5")([-1.]).dtype.name)
+def _over():
+    with np.errstate(over="raise"):
+        return interp1d([0., 1.], _f32, kind="nearest", bounds_error=False, fill_value="1e39")([-1., .5, 2.])
+show("fill 1e39 float32 over=raise", _over)
+def _mut():
+    fill = np.array("5")
+    f = interp1d([0., 1.], [2., 4.], bounds_error=False, fill_value=fill)
+    fill[...] = "7"
+    return f(-1.)
+show("fill changed in place", _mut)
+show("fill bytes", lambda: interp1d([0., 1.], [2., 4.], bounds_error=False, fill_value=b"5")(-1.))
+_nu = interp1d([-np.inf, np.inf, np.inf], [2., 4., 6.], kind="nearest-up")
+show("nearest-up nan bound", lambda: [_nu(0.), _nu(np.zeros(17))])
+class _Index:
+    def __index__(self):
+        return 1
+class _Int:
+    def __int__(self):
+        return 1
+for _n in (bytearray(b"1"), memoryview(b"1"), _Index(), _Int(), np.array([1.5]), np.array("1"), np.array("1.5"),
+           2. ** 31, 2 ** 31, 2 ** 63, 2. ** 63, np.int64(2 ** 40), np.array(1 + 0j)):
+    show("nu %s" % type(_n).__name__, lambda: _p(np.array([0.5, 1.5]), nu=_n))
+def _ext2(c, x, then):
+    pp = PPoly(np.array([[1., 2.], [3., 4.]]), np.array([0., 1., 2.]))
+    pp.extend(c, x)
+    return then(pp)
+show("extend strings", lambda: _ext2([["7."], ["6."]], [3.], lambda pp: [pp(2.5), pp.c.dtype.name]))
+show("extend objects", lambda: _ext2(np.array([[7.], [6.]], dtype=object), [3.], lambda pp: [pp(2.5), pp.c.dtype.name]))
+show("extend complex x dtype", lambda: _ext2([[7.], [6.]], [3. + 1j], lambda pp: pp.x.dtype.name))
+show("extend complex x call", lambda: _ext2([[7.], [6.]], [3. + 1j], lambda pp: pp(3.5)))
+show("extend complex x integrate", lambda: _ext2([[7.], [6.]], [3. + 1j], lambda pp: pp.integrate(0, 1)))
+show("extend complex x antiderivative", lambda: _ext2([[7.], [6.]], [3. + 1j], lambda pp: pp.antiderivative().c))
+show("extend complex x derivative", lambda: _ext2([[7.], [6.]], [3. + 1j], lambda pp: pp.derivative().c))
