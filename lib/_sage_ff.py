@@ -448,9 +448,17 @@ class IntegerModRing_:
             # (a real converts only when it is an integer, as in Sage:
             # GF(7)(1.25) was 1, and matrix(GF(7), [[1.25]]) [1], astra's
             # CORR-A1D-1)
+            # (a NaN float or RDF element is int()'s ValueError, as Sage's
+            # Integer conversion gives it: GF(7)(SR(RDF('NaN'))) is a
+            # ValueError in Sage 10.10; an RR NaN stays a TypeError, as
+            # ZZ(RR('NaN')) is, issue #5390)
             try:
                 i = int(x)
-            except (ValueError, OverflowError):
+            except ValueError:
+                if type(x).__name__ in ("RealNumber", "RealNumberMP", "_RealLiteralMP", "RealLiteral"):
+                    raise TypeError("unable to convert %r to an element of %r" % (x, self))
+                raise ValueError("cannot convert float NaN to integer")
+            except OverflowError:
                 raise TypeError("unable to convert %r to an element of %r" % (x, self))
             # (compared on the real's side: int == RR is not symmetric past
             # the doubles, and RR("1e400") was taken as non-integral, astra's
