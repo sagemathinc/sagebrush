@@ -429,8 +429,9 @@ export function hook(idx: MystIndex | null, cell: string, evals?: Map<string, st
       return dup + (o?.number ? `<div class="myst-eq"${anchor}>${m}<span class="myst-eqno">(${esc(o.number)})</span></div>\n` : anchor ? `<div class="myst-eq"${anchor}>${m}</div>\n` : m + "\n");
     }
     // (Jupyter Book's lists the open page's children: the root's are the parts' chapters; any other page, a chapter
-    // (a closed TOC has no sections) or a notebook not in the TOC, has none, so it draws nothing)
-    if (x.name === "tableofcontents") return !book ? `<p class="myst-note">The book's table of contents: open _toc.yml's chapters from the file browser.</p>\n` : book.chapters[book.own]?.root ? tocNav(book) : "";
+    // (a closed TOC has no sections) or a notebook not in the TOC, has none, nor has a root with no chapters, so it
+    // draws nothing)
+    if (x.name === "tableofcontents") return !book ? `<p class="myst-note">The book's table of contents: open _toc.yml's chapters from the file browser.</p>\n` : book.chapters[book.own]?.root && book.chapters.some((c) => !c.root) ? tocNav(book) : "";
     if (x.name === "table") return dup + `<figure class="myst-table"${anchor}>${x.arg ? `<figcaption>${r.inline(x.arg)}</figcaption>` : ""}${r.render(x.body)}</figure>\n`;
     if (x.name === "figure") {
       const path = x.arg, alt = x.opts.get("alt") ?? "";

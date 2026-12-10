@@ -286,6 +286,31 @@ test("{tableofcontents} in a page with no children (a chapter, a book with no ro
   assert.equal(toc(outside), want);
 });
 
+test("{tableofcontents}: a chapter named like a copy (\"intro (2)\") is its own copy's chapter; a root with no chapters draws nothing", async () => {
+  const toc = (b: Book) => render("Before.\n\n```{tableofcontents}\n```\n\nAfter.\n", { myst: hook(buildIndex([], 0), "x", undefined, b) });
+  const want = "<p>Before.</p>\n<p>After.</p>\n";
+  // the root named "intro (2)", opened: its child listed
+  const a = new Map<string, Uint8Array>([["_toc.yml", enc('format: jb-book\nroot: "intro (2)"\nchapters:\n- file: child\n')], ["intro (2).md", enc(MYST_FM + "# Intro\n")], ["child.md", enc(MYST_FM + "# Child\n")]]);
+  const ra = bookOf(await go(fakeCap(a, "intro (2).ipynb").cap));
+  assert.equal(ra.chapters[ra.own].entry, "intro (2)");
+  const nav = toc(ra);
+  assert.match(nav, /^<p>Before\.<\/p>\n<nav class="myst-toc" aria-label="Contents">/);
+  assert.deepEqual([...nav.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => text(m[1])), ["Child"]);
+  // a leaf named "intro (2)" beside the root intro, opened: itself, a leaf, nothing (not the root's list)
+  const b = new Map<string, Uint8Array>([["_toc.yml", enc('format: jb-book\nroot: intro\nchapters:\n- file: "intro (2)"\n')], ["intro.md", enc(MYST_FM + "# Intro\n")], ["intro (2).md", enc(MYST_FM + "# Two\n")]]);
+  const rb = bookOf(await go(fakeCap(b, "intro (2).ipynb").cap));
+  assert.equal(rb.chapters[rb.own].entry, "intro (2)");
+  assert.equal(toc(rb), want);
+  // ...and a second copy of the root intro (its name taken) is still the root's
+  const rc = bookOf(await go(fakeCap(new Map([...b].map(([k, v]) => [k, k === "_toc.yml" ? enc("format: jb-book\nroot: intro\nchapters:\n- file: child\n") : v] as [string, Uint8Array])).set("child.md", enc(MYST_FM + "# Child\n")), "intro (3).ipynb").cap));
+  assert.equal(rc.chapters[rc.own].entry, "intro");
+  assert.deepEqual([...toc(rc).matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => text(m[1])), ["Child"]);
+  // a root with no chapters: no children, nothing (no empty nav)
+  const lone = bookOf(await go(fakeCap(new Map([["_toc.yml", enc("format: jb-book\nroot: intro\n")], ["intro.md", enc(MYST_FM + "# Intro\n")]]), "intro.ipynb").cap));
+  assert.ok(lone.chapters[lone.own].root);
+  assert.equal(toc(lone), want);
+});
+
 test("precedence: a label in two chapters, the open one's own label, a chapter of another kind, a non-MyST chapter", async () => {
   const thm = (lab: string, title: string) => `\`\`\`{prf:theorem} ${title}\n:label: ${lab}\nBody.\n\`\`\`\n`;
   const files = new Map<string, Uint8Array>([
