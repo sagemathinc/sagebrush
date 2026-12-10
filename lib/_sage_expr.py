@@ -520,6 +520,10 @@ class Expression:
 
     # --- arithmetic
     def _bin(self, op, other, rev=False):
+        if op == "div" and not rev and type(other).__name__ == "ComplexDoubleElement" and other != 0:
+            # (by a CDF number: times its CDF inverse, as Sage; the engine's power -1 of a CDF number went
+            # through the polar form, SR(1)/CDF(-1) had the imaginary part -1.2e-16; audit B1383)
+            return self._bin("mul", ~other)
         if type(other).__name__ == "PolynomialInexact" and self._s == "z0/1;1/1;":
             # (I with a polynomial over an inexact field is over its complex field:
             # I*t in RR[t] is in CC[t], as Sage)
@@ -1911,7 +1915,10 @@ def _real_imag(e, k):
             return e if k == 0 else Expression("n0/1;")
         return Expression("m%s;" % parts[k])
     if r[0] == "f" and r[3:4] in (["RDF"], ["CDF"]):
-        # (a part of an element of RDF or CDF is one of RDF: SR(CDF(1, 2)).real_part() is 1.0)
+        # (a part of an element of RDF or CDF is one of RDF: SR(CDF(1, 2)).real_part() is 1.0; a zero
+        # imaginary part, of either sign, is the exact 0, as Sage's SR(CDF(-1)).imag(): audit B1383)
+        if k == 1 and float(r[2]) == 0:
+            return Expression("n0/1;")
         return Expression("d%s;" % _bits(float(r[1 + k])))
     c = complex(e)
     return _expr(c.imag if k else c.real)
@@ -4001,6 +4008,13 @@ def _function(name, numeric=None, cnumeric=None):
     """A Sage function: numerical on floats, exact or symbolic otherwise
     (sin(0) = 0, sin(pi/6) = 1/2, sin(1) stays sin(1))."""
     def f(*args, **kw):
+        if (name == "heaviside" and len(args) == 1 and not kw and _numeric_arg(args[0]) and not isinstance(args[0], (int, complex))
+                and args[0] == args[0]):
+            # (Sage's: an inexact real's step is the exact integer 0 or 1, and at 0 it stays symbolic,
+            # heaviside(0.0); audit B1383)
+            if args[0] == 0:
+                return _one("fun", name, _to_s(args[0]))
+            return 1 if args[0] > 0 else 0
         if args and all(_numeric_arg(a) or isinstance(a, int) for a in args) and any(_numeric_arg(a) for a in args):
             if numeric is not None and not any(isinstance(a, complex) for a in args):
                 # RR's elements past the doubles (an _RealBig), and values

@@ -4356,7 +4356,8 @@ def random_matrix(base, nrows, ncols=None, algorithm="randomize", density=None, 
             db = 2 if den_bound is None else int(den_bound)
             return _F(_r.randint(-nb, nb), _r.randint(1, max(db, 1)))
         lo = -2 if x is None else int(x)
-        hi = 2 if y is None else int(y)
+        # (y is excluded, as Sage's ZZ.random_element(x, y): random_matrix(ZZ, 1, 1, x=2, y=3) is 2; audit B1383)
+        hi = 2 if y is None else int(y) - 1
         if y is None and x is not None:
             lo, hi = 0, int(x) - 1
         return _r.randint(lo, hi)
