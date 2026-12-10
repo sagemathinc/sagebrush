@@ -230,3 +230,183 @@ def inf_initial():
     with np.errstate(all="raise"):
         return [np.array([[1.0, 2.0]], f32).T.sum(initial=np.inf), np.array([[1.0, 2.0]]).T.sum(axis=0, initial=np.nan)]
 show("inf initial", inf_initial)
+
+# review round 1: broadcast fills in Fortran order
+show("r1 full F broadcast", lambda: [np.full((2, 2), [1, 2], order="F").tolist(), np.full((2, 3), [1, 2, 3], order="F").tolist(),
+                                     strides(np.full((2, 3), [1, 2, 3], order="F")), np.full((2, 3), [[1], [2]], order="F").tolist()])
+show("r1 full F 3d", lambda: [strides(np.full((2, 3, 4), np.arange(4.0), order="F")), np.full((2, 3, 4), np.arange(4.0), order="F").sum(axis=(0, 1)).tolist()])
+show("r1 lower f", lambda: [strides(np.zeros((2, 3), order="f")), strides(np.ones((2, 3), order="f")), strides(np.empty((2, 3), order="f")),
+                            strides(np.full((2, 3), 1.0, order="f"))])
+# explicit ufunc orders
+T2 = np.array([[2.0 ** 54, -2.0 ** 54, 1.0], [1.0, 1.0, 1.0]]).T
+C2 = np.arange(6.0).reshape(3, 2)
+show("r1 add order C sum", lambda: np.add(T2, 0, order="C").sum())
+show("r1 add order K sum", lambda: np.add(T2, 0, order="K").sum())
+for o in ("C", "F", "A", "K", "c", None):
+    show(f"r1 order {o}", lambda: [strides(np.add(T2, T2, order=o)), strides(np.add(T2, C2, order=o)), strides(np.add(T2, 0, order=o)),
+                                   strides(np.add(T2, np.ones(2), order=o)), strides(np.add(C2, np.ones(2), order=o)),
+                                   strides(np.add(np.ones((3, 1), order="F"), 0, order=o)), strides(np.sin(T2, order=o)),
+                                   strides(np.add(T2, [1.0, 2.0], order=o)), strides(np.add([[1.0, 2.0]], [[1.0], [2.0]], order=o)),
+                                   strides(np.multiply(T2, 1, order=o))])
+show("r1 order bad", lambda: np.add(T2, 0, order="X"))
+# .flat writes
+def flat_two():
+    a = np.arange(6).reshape(2, 3).T
+    f, g = a.flat, a.flat
+    f[0] = 9
+    g[1] = 8
+    return a
+show("r1 flat two iterators", flat_two)
+def flat_set(k, v, base=None):
+    a = np.arange(6).reshape(2, 3).T if base is None else base
+    a.flat[k] = v
+    return a
+show("r1 flat step", lambda: flat_set(slice(None, None, 2), [9, 8]))
+show("r1 flat fancy", lambda: flat_set([0, 5], 7))
+show("r1 flat slice", lambda: flat_set(slice(1, 3), -1))
+show("r1 flat more values", lambda: flat_set([0, 1], [7, 8, 9]))
+show("r1 flat empty value", lambda: flat_set(slice(None), []))
+show("r1 flat 2d value", lambda: flat_set(slice(0, 4), [[1, 2], [3, 4]]))
+show("r1 flat float", lambda: flat_set(0, 1.7))
+show("r1 flat bool", lambda: flat_set(np.array([True, False] * 3), [5, 6]))
+show("r1 flat neg", lambda: flat_set(-1, 9))
+show("r1 flat out of bounds", lambda: flat_set(6, 9))
+show("r1 flat repeated", lambda: flat_set([0, 0], [1, 2]))
+show("r1 flat single sequence", lambda: [flat_set(1, [7]), flat_set(1, np.array([4, 5]))])
+show("r1 flat single", lambda: [flat_set(1, 2.5).tolist(), flat_set(1, np.float64(3.5)).tolist(), flat_set(np.int64(2), 5).tolist()])
+def flat_loop():
+    a = np.arange(6).reshape(2, 3).T
+    f = a.flat
+    for i in range(6):
+        f[i] = 10 * i
+    return a
+show("r1 flat loop", flat_loop)
+show("r1 flat contiguous step", lambda: flat_set(slice(None, None, 2), [9, 8], np.arange(6).reshape(2, 3)))
+show("r1 flat complex", lambda: flat_set(slice(None), [1j, 2], np.zeros((2, 3), complex).T))
+def flat_attr(v):
+    a = np.arange(6).reshape(2, 3).T
+    a.flat = v
+    return a
+show("r1 flat attr", lambda: [flat_attr([1, 2]).tolist(), flat_attr(range(7)).tolist(), flat_attr(2.5).tolist()])
+def flat_ro():
+    a = np.arange(6).reshape(2, 3).T
+    a.flags.writeable = False
+    a.flat[0] = 1
+show("r1 flat read-only", flat_ro)
+def flat_out(c):
+    a = np.arange(6.0).reshape(2, 3)
+    a = a if c else a.T
+    f = a.flat
+    np.add(f, 1, out=f)
+    return a
+show("r1 flat out", lambda: flat_out(False))
+show("r1 flat out C", lambda: flat_out(True))
+show("r1 flat reduce out", lambda: np.add.reduce(np.arange(6.0), out=np.arange(6.0).flat))
+# a ufunc's layout under a working-memory cap: one result (its values and strides here)
+show("r1 T+0", lambda: [(np.arange(24.0).reshape(4, 6).T + 0).tolist() == np.arange(24.0).reshape(4, 6).T.tolist(),
+                        strides(np.arange(24.0).reshape(4, 6).T + 0)])
+# overlapping out= under errstate
+def over_out(mode, axis=None):
+    a = np.array([2.0 ** 127, 2.0 ** 127], f32)
+    try:
+        with np.errstate(over=mode):
+            r = a.sum(out=a[:1].reshape(()))
+        return [float(r), a.tolist()]
+    except FloatingPointError as e:
+        return ["raised", str(e), a.tolist()]
+for mode in ("raise", "warn", "ignore"):
+    show(f"r1 overlap out over {mode}", lambda: over_out(mode))
+def over_out_axis():
+    a = np.array([[2.0 ** 127, 2.0 ** 127], [1, 1]], f32)
+    try:
+        with np.errstate(over="raise"):
+            return a.sum(axis=1, out=a[:, 0]).tolist()
+    except FloatingPointError as e:
+        return ["raised", a.tolist()]
+show("r1 overlap out axis", over_out_axis)
+def invalid_out():
+    a = np.array([np.inf, -np.inf])
+    try:
+        with np.errstate(invalid="raise"):
+            return float(a.sum(out=a[:1].reshape(())))
+    except FloatingPointError as e:
+        return ["raised", a.tolist()]
+show("r1 overlap out invalid", invalid_out)
+# a float64 operand cast to float32: its overflow under where=
+def cast_over(mode="raise", **kw):
+    with np.errstate(over=mode):
+        return np.array([1e40]).sum(dtype=f32, **kw)
+show("r1 cast over where=False", lambda: cast_over(where=False))
+show("r1 cast over where=[False]", lambda: cast_over(where=[False]))
+show("r1 cast over", lambda: cast_over())
+show("r1 cast over warn", lambda: cast_over("warn", where=False))
+show("r1 cast over initial", lambda: cast_over(where=False, initial=0.0))
+def cast_over_arr(x, **kw):
+    with np.errstate(over="raise"):
+        return np.array(x).sum(dtype=f32, **kw)
+show("r1 cast over partial", lambda: cast_over_arr([1e40, 1.0], where=[False, True]))
+show("r1 cast over axis", lambda: cast_over_arr([[1e40, 1.0]], axis=0, where=False))
+show("r1 cast over int", lambda: cast_over_arr([2 ** 62], where=False))
+# float sums into integer and bool out=, cast after each buffer
+z8 = np.zeros(8193)
+z8[0] = z8[-1] = 0.6
+for t in ("int8", "int64", "uint8", "int32", "bool"):
+    show(f"r1 int out {t}", lambda: z8.sum(dtype=f64, out=np.empty((), t)))
+show("r1 int out one buffer", lambda: z8[1:].sum(dtype=f64, out=np.empty((), np.int8)))
+show("r1 int out dtype None", lambda: [int(z8.sum(out=np.empty((), np.int8))), int(z8.sum(out=np.empty((), np.int64)))])
+show("r1 int out f32", lambda: z8.sum(dtype=f32, out=np.empty((), np.int32)))
+show("r1 int out axis", lambda: np.tile(z8, (2, 1)).sum(axis=1, dtype=f64, out=np.empty(2, np.int16)))
+show("r1 int out wrap", lambda: [int(np.array([300.0]).sum(dtype=f64, out=np.empty((), np.int8))), int(np.arange(10.0).sum(dtype=f64, out=np.empty((), np.int32))),
+                                 int(np.arange(10).sum(dtype=f64, out=np.empty((), np.int8))), int(np.arange(10.0).sum(dtype=f64, out=np.empty((), np.uint64)))])
+# a sequence operand takes part in the layout
+show("r1 seq sum", lambda: [float((T2 + [0.0, 0.0]).sum()), float((T2 + np.array([0.0, 0.0])).sum())])
+show("r1 seq strides", lambda: [strides(T2 + [0.0, 0.0]), strides([0.0, 0.0] + T2), strides(np.add(T2, [0.0, 0.0])),
+                                strides(T2 + [[0.0, 0.0]] * 3), strides(T2 + (0.0, 0.0)), strides(T2 + 0.0)])
+# length-1 axes of a Fortran-ordered result
+show("r1 singleton strides", lambda: [strides(np.zeros((3, 1, 2), order="F") + 2), strides(np.zeros((3, 1, 2)) + 2),
+                                      strides(np.zeros((3, 1, 2, 1), order="F") + 2), strides(np.zeros((1, 3, 2), order="F") + 2),
+                                      strides(np.zeros((3, 2, 1), order="F") + 2), strides(np.sin(np.zeros((3, 1, 2), order="F")))])
+# creation orders
+T6 = np.arange(6).reshape(2, 3).T
+show("r1 array orders", lambda: [strides(np.array([[1, 2], [3, 4]], order=o)) for o in ("F", "C", "A", "K", "f")])
+show("r1 array 3d F", lambda: strides(np.array([[[1.0, 2], [3, 4]]], order="F")))
+for o in ("C", "F", "A", "K"):
+    show(f"r1 ndmin {o}", lambda: [strides(np.array(T6, ndmin=3, order=o)), strides(np.array(C2, ndmin=3, order=o)),
+                                   strides(np.array([[1.0, 2.0], [3, 4]], ndmin=3, order=o)), strides(np.array([1.0, 2.0], ndmin=3, order=o)),
+                                   strides(np.array([[1.0]], ndmin=3, order=o)), strides(np.array(T6, ndmin=3, order=o, copy=None)),
+                                   strides(np.array(np.ones((4, 6))[::2, ::2], ndmin=3, order=o))])
+show("r1 ndmin more", lambda: [strides(np.array(T6, ndmin=4)), strides(np.array(np.ones((3, 1)), ndmin=3, order="F")),
+                               strides(np.array(np.ones((3, 1), order="F"), ndmin=3)), strides(np.array(np.ones((1, 3)), ndmin=3)),
+                               np.array(T6, ndmin=3).tolist(), np.array(T6, ndmin=3).flags.owndata])
+# string copies and casts
+S = np.array([["a", "b"], ["c", "d"]])
+show("r1 str layout", lambda: [strides(np.copy(S.T)), strides(T6.astype("U4")), strides(S.T.copy()), strides(S.T.copy(order="K")),
+                               strides(np.array([["a", "bb"], ["c", "d"]]).T.astype("U3")), strides(np.array(S.T)),
+                               strides(np.array([["1", "2"], ["3", "4"]]).T.astype(float)), np.copy(S.T).tolist(), T6.astype("U4").tolist()])
+show("r1 str F", lambda: [strides(np.array([["a", "b"], ["c", "d"]], order="F")), strides(S.copy(order="F")), strides(np.array(S, order="F"))])
+# alignment flags
+show("r1 frombuffer aligned", lambda: [np.frombuffer(b"x", f32, offset=1).flags.aligned, np.frombuffer(b"x" + bytes(4), f32, offset=1).flags.aligned,
+                                       np.frombuffer(b"xy", f32, offset=2).flags.aligned, np.frombuffer(b"x" + bytes(16), np.int64, offset=1, count=0).flags.aligned,
+                                       np.frombuffer(b"x" + bytes(8), np.int64, offset=1).flags.aligned, np.frombuffer(b"x" + bytes(8), np.uint8, offset=1).flags.aligned])
+def set_aligned(buf, v, how="attr"):
+    a = np.frombuffer(buf, f32, offset=1)
+    if how == "attr":
+        a.flags.aligned = v
+    elif how == "key":
+        a.flags["ALIGNED"] = v
+    else:
+        a.setflags(align=v)
+    return a.flags.aligned
+show("r1 set aligned", lambda: set_aligned(b"x" + bytes(4), True))
+show("r1 set aligned key", lambda: set_aligned(b"x" + bytes(4), True, "key"))
+show("r1 setflags align", lambda: set_aligned(b"x" + bytes(4), True, "setflags"))
+show("r1 set aligned False", lambda: set_aligned(b"x" + bytes(4), False))
+show("r1 set aligned empty", lambda: set_aligned(b"x", True))
+def realign():
+    a, b = np.frombuffer(bytes(8), f32), np.zeros(3)
+    a.flags.aligned = False
+    a.flags.aligned = True
+    b.flags.aligned = False
+    b.flags.aligned = True
+    return [a.flags.aligned, b.flags.aligned]
+show("r1 realign", realign)

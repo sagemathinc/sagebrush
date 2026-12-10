@@ -731,8 +731,8 @@ def _shape(shape):
 
 
 def _in_order(make, shape, order):
-    # (order='F': the array laid out in Fortran order, as NumPy's, its own data (B1429); else C order)
-    if order == "F" and isinstance(shape, (tuple, list)) and len(shape) > 1:
+    # (order='F' (or 'f'): the array laid out in Fortran order, as NumPy's, its own data (B1429); else C order)
+    if order in ("F", "f") and isinstance(shape, (tuple, list)) and len(shape) > 1:
         return _np._own(make(tuple(shape)[::-1]).T, True)
     return make(shape)
 
@@ -750,7 +750,13 @@ def empty(shape, dtype=float, order="C", *, like=None):
 
 
 def full(shape, fill_value, dtype=None, order="C", *, like=None):
-    return _in_order(lambda s: _np.full(s, fill_value, dtype), shape, order)
+    if order not in ("F", "f") or isinstance(fill_value, (_builtins.int, _builtins.float, _builtins.complex, _builtins.bool, _builtins.str, generic)):
+        return _in_order(lambda s: _np.full(s, fill_value, dtype), shape, order)
+    # (in Fortran order (B1429): an array fill_value broadcast against the shape as it is, then the values laid out)
+    r = _np.full(shape, fill_value, dtype)
+    if not isinstance(r, ndarray) or r.ndim < 2 or r.dtype.kind not in "biufc":
+        return r
+    return _np.copy(r, "F")
 
 
 def zeros_like(a, dtype=None, order="K", subok=True, shape=None):
@@ -1001,6 +1007,8 @@ def _out_writeable(out):
     """A ufunc's out=, refused before any computing where it is read-only,
     in NumPy's words"""
     for o in (out if isinstance(out, tuple) else (out,)):
+        if _np.is_flat(o):
+            raise TypeError("return arrays must be of ArrayType")  # (an array's .flat, NumPy's flatiter, B1429)
         if isinstance(o, ndarray) and not o.flags.writeable:
             raise ValueError("output array is read-only")
 
@@ -1249,6 +1257,13 @@ class ufunc:
                 args = args[:-1]
             else:
                 raise TypeError("%s() takes from %d to %d positional arguments but %d were given" % (self.__name__, self.nin, self.nin + 1, len(args)))
+        # (order=: the result's memory layout, as NumPy's ufunc allocates it, B1429)
+        order = kw.pop("order", "K")
+        if order is None:
+            order = "K"
+        if not isinstance(order, str) or order.upper() not in ("C", "F", "A", "K"):
+            raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (order,))
+        order = order.upper()
         _out_writeable(out)
         if casting not in _CASTINGS:
             raise ValueError("casting must be one of 'no', 'equiv', 'safe', 'same_kind', 'unsafe' (got %r)" % (casting,))
@@ -1291,7 +1306,7 @@ class ufunc:
             if dtype is not None and self._op not in _BOOL_OUT:
                 args = tuple(x for x, _ in self._admit(args, self._loop(dtype), casting))
             with errstate(all="ignore"):
-                return self(*args, out=out, dtype=dtype, where=where, casting=casting, **kw)
+                return self(*args, out=out, dtype=dtype, where=where, casting=casting, order=order, **kw)
         if dtype is not None:
             # (the loop is resolved from dtype before computing, as NumPy's:
             # the inputs cast to it under the casting rule, then the operation
@@ -1303,11 +1318,11 @@ class ufunc:
                 r = self._apply_cast(pairs)
             else:
                 _out_cast(self.__name__, _dtype_of("bool"), out, casting)
-                r = self._apply(args)
+                r = self._apply(args, order)
         else:
             if out is not None:
                 _out_cast(self.__name__, self._result_dtype(args), out, casting)
-            r = self._apply(args)
+            r = self._apply(args, order)
         if dtype is not None:
             r = asarray(r)
             if r.dtype != dt:
@@ -1316,6 +1331,9 @@ class ufunc:
                 r = r.astype(dt)
             if scalars and r.ndim == 0:
                 r = r[()]
+        if (order in ("C", "F") and isinstance(r, ndarray) and r.ndim > 1
+                and not (r.flags.c_contiguous if order == "C" else r.flags.f_contiguous)):
+            r = _np.copy(r, order)  # (a result computed by blocks (a cast), C-ordered: in the order asked)
         if where is not True:
             r = _np.where3(where, r, out if out is not None else r)
         if out is not None:
@@ -1405,10 +1423,10 @@ class ufunc:
         # by _apply_cast)
         return (x, dt) if isinstance(x, ndarray) and x.ndim else (x.astype(dt), dt)
 
-    def _apply(self, args):
+    def _apply(self, args, order="K"):
         if self.nin == 1:
-            return getattr(_np, "u_" + self._op)(args[0])
-        return _np.binary(self._op, args[0], args[1])
+            return getattr(_np, "u_" + self._op)(args[0], False, order)
+        return _np.binary(self._op, args[0], args[1], False, order)
 
     def _apply_cast(self, pairs):
         """The ufunc of (array, dtype) pairs, each array cast to its dtype:
@@ -1473,11 +1491,12 @@ class ufunc:
             if first:
                 # (out's shape is checked before the missing identity, as NumPy's)
                 _no_identity(asarray(a), axis, where, self.__name__)
-            # (a float sum of a real operand into a float32 or float64 out: NumPy's reduction iterator with out taking
-            # part (its layout, its dtype cast and rounded after each 8192-element buffer, an overlapping out
-            # replaced by a temporary), B1429)
-            if (self._op == "add" and isinstance(out, ndarray) and out.dtype in (float32, float64)
-                    and asarray(a).dtype.kind in "biuf"):
+            # (a float sum of a real operand into a float32 or float64 out, or of a float operand into an integer
+            # (not uint64) or bool out: NumPy's reduction iterator with out taking part (its layout, its dtype cast
+            # and rounded after each 8192-element buffer, an overlapping out replaced by a temporary), B1429)
+            if (self._op == "add" and isinstance(out, ndarray) and asarray(a).dtype.kind in "biuf"
+                    and (out.dtype in (float32, float64)
+                         or out.dtype.kind in "biu" and out.dtype != uint64 and asarray(a).dtype.kind == "f")):
                 L = None if dtype is None else _dtype_of(dtype)
                 if L in (float32, float64):
                     m = None if where is True else _where_mask(asarray(a), where, axis)
