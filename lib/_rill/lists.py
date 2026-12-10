@@ -22,8 +22,13 @@ def names_of(v):
     return v.attrs.get("names") if isinstance(v, (RVector, RList)) and v.attrs else None
 
 
-def _only_names(v, what):
+def _only_names(v, what, simple_list=False):
+    """Refused unless v has no attributes but names; with simple_list, R's simple.list class (R.version, version) is
+    accepted too: its $ and [[ are a plain list's, an element with no class of its own."""
     if v.attrs and set(v.attrs) != {"names"}:
+        cls = v.attrs.get("class")
+        if simple_list and set(v.attrs) == {"names", "class"} and cls is not None and list(cls.data) == ["simple.list"]:
+            return
         raise NotSupported("%s of a list with attributes other than names" % what)
 
 
@@ -107,7 +112,7 @@ def double_bracket(sess, call, args):
     if is_df(x):
         return double_bracket_df(x, i, call, exact)
     if is_list:
-        _only_names(x, "[[")
+        _only_names(x, "[[", simple_list=True)
     elif x.attrs and set(x.attrs) != {"names"}:
         # (a vector's summary, class summaryDefault and table, has no [[ method of its own: its element comes out
         # plain, R 4.5.3)
@@ -210,7 +215,7 @@ def dollar_list(x, call):
     qr) is read as a list."""
     cls = x.attrs.get("class") if x.attrs else None
     if not (cls is not None and set(x.attrs) <= {"names", "class"} and set(cls.data) <= {"lm", "summary.lm", "qr"}):
-        _only_names(x, "$")
+        _only_names(x, "$", simple_list=True)
     f = call.args[1][1]
     if isinstance(f, Sym):
         name = f.name
