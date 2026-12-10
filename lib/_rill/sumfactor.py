@@ -1,6 +1,7 @@
 """Summary.factor's and Summary.ordered's errors from sum, prod, min, max and range, their calls written as R 4.5.3
-writes them, Summary.ordered's extremes, and Math.factor's error (summary.factor_summaries, summary.factor_summary
-and vecops._cumulative import this at the first factor, so Rill's start doesn't carry it)."""
+writes them, Summary.ordered's extremes, Math.factor's error, and Summary.Date's and Summary.difftime's errors
+(summary.factor_summaries, summary.factor_summary, summary.class_summaries and vecops._cumulative import this at
+the first factor, Date or difftime, so Rill's start doesn't carry it)."""
 
 from . import mem
 from .eval import NotSupported, RError
@@ -14,48 +15,61 @@ def _shown(n):
     return min(n, DEPARSE_CUTOFF // 3 + 2)
 
 
+def _tags(names, n):
+    """The first n elements' tags in c(...) or list(...): each one's name, none where it is empty (R 4.5.3:
+    c(a = 1L, 4L))."""
+    if names is None:
+        return [None] * n
+    if any(e is None for e in names[:n]):
+        raise NotSupported("an NA name in an error's call")
+    return [e or None for e in names[:n]]
+
+
 def _int_header(data, names=None):
-    """Integer data as R deparses it in a call: 1L, 2:1, c(1L, NA), integer(0), c(n = 1L)."""
+    """Integer data as R deparses it in a call: 1L, 2:1, c(1L, NA), integer(0), c(n = 1L), c(a = 1L, 4L); a run
+    of consecutive integers is a range even with names (R 4.5.3: c(a = 1L, b = 2L, c = 3L) is 1:3)."""
     from .values import Lang, sym
     n = len(data)
-    if names is not None:
-        if any(e is None for e in data):
-            raise NotSupported("this factor in an error's call")
-        return Lang(sym("c"), [(names[i], RVector("integer", [data[i]])) for i in range(_shown(n))])
     if n == 0:
         return Lang(sym("integer"), [(None, RVector("double", [0.0]))])
-    if n == 1:
-        return RVector("integer", [data[0]])
-    if None not in data and abs(data[1] - data[0]) == 1 and all(data[i + 1] - data[i] == data[1] - data[0] for i in range(n - 1)):
+    if n > 1 and None not in data and abs(data[1] - data[0]) == 1 and all(data[i + 1] - data[i] == data[1] - data[0] for i in range(n - 1)):
         return Lang(sym(":"), [(None, RVector("double", [float(data[0])])), (None, RVector("double", [float(data[-1])]))])
+    if n == 1 and names is None:
+        return RVector("integer", [data[0]])
     every_na = all(e is None for e in data)
-    return Lang(sym("c"), [(None, RVector("integer", [e]) if (e is not None or every_na) else RVector("logical", [None]))
-                           for e in (data[i] for i in range(_shown(n)))])
+    tags = _tags(names, _shown(n))
+    return Lang(sym("c"), [(tags[i], RVector("integer", [e]) if (e is not None or every_na) else RVector("logical", [None]))
+                           for i, e in enumerate(data[i] for i in range(_shown(n)))])
 
 
-_EMPTY_CALL = {"logical": "logical", "double": "numeric", "character": "character"}
+_EMPTY_CALL = {"logical": "logical", "double": "numeric", "character": "character", "complex": "complex"}
 
 
 def _header_value(v):
-    """An argument's value as R deparses it in Summary.factor's call, or a refusal where Rill can't write it."""
-    from .values import Lang, sym
+    """An argument's value as R deparses it in Summary.factor's call, or a refusal where Rill can't write it: names
+    as tags, a list as list(...) (R, run as a black box: c(a = 0, 5), c(0+1i, NA), list(a = 1, 2:3))."""
+    from .values import Lang, RList, sym
     from .factors import is_factor
     if v is NULL:
         return v
+    if isinstance(v, RList) and (not v.attrs or set(v.attrs) == {"names"}):
+        n = _shown(len(v.data))
+        tags = _tags(list(v.attrs["names"].data) if v.attrs else None, n)
+        return Lang(sym("list"), [(tags[i], _header_value(v.data[i])) for i in range(n)])
     if not isinstance(v, RVector) or is_factor(v) or (v.attrs and set(v.attrs) != {"names"}):
         raise NotSupported("this value in an error's call")
     names = list(v.attrs["names"].data) if v.attrs else None
     if v.type == "integer":
         return _int_header(v.data, names)
-    if names is not None or v.type == "complex":
-        raise NotSupported("this value in an error's call")
-    if len(v.data) == 1:
-        return v
     if not v.data:
         return Lang(sym(_EMPTY_CALL[v.type]), [(None, RVector("double", [0.0]))])
+    if len(v.data) == 1 and names is None:
+        return v
     every_na = all(e is None for e in v.data)
-    return Lang(sym("c"), [(None, RVector(v.type if (e is not None or every_na) else "logical", [e]))
-                           for e in (v.data[i] for i in range(_shown(len(v.data))))])
+    n = _shown(len(v.data))
+    tags = _tags(names, n)
+    return Lang(sym("c"), [(tags[i], RVector(v.type if (e is not None or every_na) else "logical", [e]))
+                           for i, e in enumerate(v.data[i] for i in range(n))])
 
 
 def _codes_header(f, names):
@@ -120,6 +134,47 @@ def _factor_error(args, fn, others, dots, f):
     err = RError(msg, Lang(sym(method), head))
     err.frames = [method]
     raise err
+
+
+# the Summary group functions Summary.Date and Summary.difftime don't define, and each one's error (R, run as a black
+# box: sum of a Date is 'sum not defined for "Date" objects', prod of a difftime
+# "'prod' not defined for \"difftime\" objects")
+_UNDEFINED = {"Date": (("sum", "prod", "any", "all"), '%s not defined for "Date" objects'),
+              "difftime": (("prod", "any", "all"), '\'%s\' not defined for "difftime" objects')}
+
+
+def class_dispatch(call, args, fn):
+    """Summary.Date's or Summary.difftime's error when the first of the arguments (not na.rm) is a Date or a
+    difftime and its method doesn't define fn; its call the arguments' values as R writes them, without their
+    attributes but names (a factor as its codes), then na.rm (R, run as a black box: Summary.Date(0, 1:2, na.rm =
+    FALSE) from sum(as.Date(0), array(1:2, 2L)))."""
+    from .factors import is_factor
+    from .values import Lang, has_class, sym
+    dots = [(name, v) for name, v in args if name != "na.rm"]
+    given = [v for name, v in args if name == "na.rm"]
+    # (with no other argument, na.rm is the one dispatched on: R 4.5.3's sum(na.rm = as.Date(1)) is this error, in
+    # Summary.Date(na.rm = 1))
+    cls = "Date" if has_class(dots[0][1] if dots else given[-1], "Date") else "difftime"
+    fns, message = _UNDEFINED[cls]
+    if fn not in fns:
+        return
+
+    def header(v):
+        if not isinstance(v, RVector) or not v.attrs:
+            return _header_value(v)
+        names = v.attrs.get("names")
+        if is_factor(v):
+            return _codes_header(v, names)
+        return _header_value(RVector(v.type, v.data, {"names": names} if names is not None else None))
+
+    # (reserved before the call is built, as factor_dispatch's)
+    with mem.reserve(0, "list", extra_bytes=len(args) * _shown(max(len(v.data) if isinstance(v, RVector) else 1
+                                                                   for _, v in args)) * CALL_CODE_BYTES):
+        head = [(name, header(v)) for name, v in dots]
+        head.append(("na.rm", header(given[-1]) if given else RVector("logical", [False])))
+        err = RError(message % fn, Lang(sym("Summary." + cls), head))
+        err.frames = ["Summary." + cls]
+        raise err
 
 
 # a factor's codes in an error's call: R writes the whole vector, of which the error's one line shows the start, so

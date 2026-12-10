@@ -652,7 +652,8 @@ def unique(sess, call, args):
 # ---------------------------------------------------------------- any and all
 
 def _any_all(sess, call, args, which_):
-    from .summary import factor_summary
+    from .summary import class_summaries, factor_summary
+    class_summaries(call, args, which_)
     factor_summary(sess, call, args, which_)
     with mem.reserve(1, "logical"):
         return _any_all_(sess, call, args, which_)
