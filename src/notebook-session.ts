@@ -62,7 +62,8 @@ import { initParser, R, libDir, packageModuleNames, optionalModuleNames } from "
 import { typeName } from "./runtime/object";
 import { needsMore, completeIn, ipythonSyntax } from "./interactive";
 import { MAGIC_PRE, MAGIC_POST, GET_IPYTHON, magicTransform, QUITTERS, matlabQuit, outputHistory } from "./magic-syntax";
-import { magmaToPython, MagmaSyntaxError } from "./magma";
+import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
+import { magmaSessionRan } from "./magma-session";
 import { installMagmaCompile } from "./magma-builtin";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete, pyName } from "./matlab";
 import { mangleLocals, localPrefix } from "./dataflow";
@@ -364,6 +365,8 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
   let scopedNames: [string, string][] = [];
   let renameHelper = false;
 
+  // (Magma: the names the session's cells have bound, for the next cell's translation, #3496)
+  const magmaSession = new MagmaSession();
   const ready = (async () => {
     await initParser();
     const sys = R.importModule("sys");
@@ -642,14 +645,19 @@ export function notebookSession(post: (m: any) => void, opts: { captureStreams?:
         // Magma: translated to Python (src/magma.ts); Magma prints its own values
         let py: string | null = null;
         try {
-          py = magmaToPython(m.code, m.repl ? "<stdin>" : "<cell>");
+          py = magmaToPython(m.code, m.repl ? "<stdin>" : "<cell>", { session: magmaSession });
         } catch (e) {
           if (!(e instanceof MagmaSyntaxError)) throw e;
           const line = m.code.split("\n")[e.line - 1] ?? "";
           R.stderr.write(`\n>> ${line}\n${" ".repeat(e.col + 2)}^\nUser error: bad syntax: ${e.message} (line ${e.line})\n`);
         }
-        if (py !== null) ok = run(py, main, "exec", "<cell>");
-        else ok = false;
+        if (py !== null) {
+          try {
+            ok = run(py, main, "exec", "<cell>");
+          } finally {
+            magmaSessionRan(magmaSession, main);
+          }
+        } else ok = false;
       } else if (m.r && m.repl && rillQuit(m.code) !== null) {
         // (R's q() at the Console: the session ends, below)
         exitSeen = true;

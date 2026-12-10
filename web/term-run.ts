@@ -17,7 +17,8 @@ import { TermOutput, PromptOutput, utf8Prefix } from "../src/term-output";
 import { PromptSession } from "../src/repl-step";
 import { raise, T, builtin, getattr } from "../src/runtime/object";
 import { stdinReadline } from "../src/runtime/builtins";
-import { magmaToPython, MagmaSyntaxError } from "../src/magma";
+import { magmaToPython, MagmaSyntaxError, MagmaSession } from "../src/magma";
+import { magmaSessionRan } from "../src/magma-session";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage } from "../src/matlab";
 import type { RunPlan, Source } from "../src/term-command";
 import { WorkerChannel, CONTROL_BYTES, WINDOW, CAP, Cancelled, ProtocolError, Refused } from "./term-sync";
@@ -195,13 +196,15 @@ function magmaFiles(plan: RunPlan, stdin: Uint8Array): number {
   // an ordinary error is reported and the next file runs)
   const main = mainModule(plan.source.kind === "file" ? plan.source.path : "<stdin>", false);
   for (const [k, v] of plan.vars ?? []) R.loader.exec(`${k} = ${JSON.stringify(v)}\n`, main, "exec", "<argv>");
+  // (the names each file binds, for the next file's translation, as one session's: #3496)
+  const session = new MagmaSession();
   for (const src of [plan.source, ...(plan.more ?? [])]) {
     const got = sourceText(plan, src, stdin);
     if ("code" in got) continue;
     const file = src.kind === "file" ? src.path : "<stdin>";
     let py: string;
     try {
-      py = magmaToPython(got.text, file, { recover: src.kind === "stdin" ? "session" : "file" });
+      py = magmaToPython(got.text, file, { recover: src.kind === "stdin" ? "session" : "file", session });
     } catch (e) {
       if (!(e instanceof MagmaSyntaxError)) throw e;
       const line = got.text.split("\n")[e.line - 1] ?? "";
@@ -216,6 +219,8 @@ function magmaFiles(plan: RunPlan, stdin: Uint8Array): number {
       } catch (e) {
         if (!interrupt(e)) throw e;
         stopped = e;
+      } finally {
+        magmaSessionRan(session, main);
       }
     });
     if (stopped !== null) throw stopped;

@@ -26,7 +26,8 @@ import { prepareSet } from "./pkgcache";
 import { admitIndex } from "./pkgset";
 import { oneLine } from "./terminal-text";
 import { needsMore, completeIn, ipythonSyntax } from "./interactive";
-import { magmaToPython, MagmaSyntaxError } from "./magma";
+import { magmaToPython, MagmaSyntaxError, MagmaSession } from "./magma";
+import { magmaSessionRan } from "./magma-session";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
 import { mimeBundle, bundleMetadata, sayNote } from "./runtime/index";
 import { requestCtrlC } from "./runtime/interrupt";
@@ -591,6 +592,8 @@ export function kernelWorker(mode: Mode) {
       }
     }
   };
+  // (Magma: the names the kernel's cells have bound, for the next cell's translation, #3496)
+  const magmaSession = new MagmaSession();
   const ready = (async () => {
     await initParser();
     const sys = R.importModule("sys");
@@ -665,7 +668,7 @@ export function kernelWorker(mode: Mode) {
     if (mode === "magma") {
       let py: string | null = null;
       try {
-        py = magmaToPython(m.code, "<cell>");
+        py = magmaToPython(m.code, "<cell>", { session: magmaSession });
       } catch (e: any) {
         if (!(e instanceof MagmaSyntaxError)) throw e;
         const line = m.code.split("\n")[e.line - 1] ?? "";
@@ -673,7 +676,13 @@ export function kernelWorker(mode: Mode) {
         errorReported = { ename: "SyntaxError", evalue: e.message, traceback: text.split("\n") };
         port.postMessage({ id: m.id, error: errorReported });
       }
-      if (py !== null) run(py, main, "exec", "<cell>");
+      if (py !== null) {
+        try {
+          run(py, main, "exec", "<cell>");
+        } finally {
+          magmaSessionRan(magmaSession, main);
+        }
+      }
     } else if (mode === "matlab") {
       // MATLAB: translated in cell mode (src/matlab.ts); its error message is Jupyter's error
       let py: string | null = null;
