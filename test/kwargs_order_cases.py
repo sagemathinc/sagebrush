@@ -107,3 +107,163 @@ def class_nonstr():
 
 
 show("class non-str", class_nonstr)
+
+
+# (round 2: nested ** calls compile to code linear in the depth)
+def kw(**k):
+    return k
+
+
+show("nested **", lambda: eval("kw(**" * 16 + "{}" + ")" * 16))
+
+
+# (keywords written together are all evaluated, then added: a duplicate found once the group is complete)
+show("eval group", lambda: eval("x", **{"globals": {}}, globals=note("g", {}), locals=note("l", {})))
+show("exec group", lambda: exec("x", **{"globals": {}}, globals=note("g", {}), locals=note("l", {})))
+show("call group", lambda: f(**note("m", {"a": 1}), b=note("b", 2), a=note("a", 3), c=note("c", 4)))
+
+
+def class_group():
+    class G(**note("m", {"q": 1}), p=note("p", 2), q=note("q", 3)):
+        pass
+
+
+show("class group", class_group)
+
+
+# (a str subclass's key is a keyword)
+class Key(str):
+    pass
+
+
+show("str subclass key", lambda: f(**{Key("x"): 1}, y=2))
+
+
+def class_key():
+    class H(**{Key("metaclass"): Meta}):
+        pass
+    return type(H).__name__
+
+
+show("class str subclass key", class_key)
+
+
+# (a lone *iterable is unpacked when the call is made, after the keywords)
+class Iter:
+    def __iter__(self):
+        order.append("iter")
+        return iter([1])
+
+
+show("lone star", lambda: f(*note("star", Iter()), **note("map", {"k": 2}), x=note("x", 3)))
+show("lone star, keywords", lambda: f(*note("star", Iter()), x=note("x", 3)))
+show("lone star, not iterable", lambda: f(*1, **2))
+show("lone star, not iterable 2", lambda: f(*1, x=note("x", 2)))
+
+
+# (a mapping by its keys attribute, an instance's own too; a dict subclass with its own __iter__ by keys() and [])
+class Base:
+    def __init_subclass__(cls, **kw):
+        order.append(sorted(kw.items()))
+
+
+class M:
+    def __init__(self):
+        self.keys = lambda: ["k"]
+
+    def __getitem__(self, k):
+        return 4
+
+
+class D(dict):
+    def __iter__(self):
+        return iter(["b"])
+
+    def keys(self):
+        return ["b"]
+
+    def __getitem__(self, k):
+        return 42
+
+
+def class_instance_keys():
+    class C(Base, **M()):
+        pass
+
+
+def class_dict_subclass():
+    class C(Base, **D(a=1)):
+        pass
+
+
+show("class instance keys", class_instance_keys)
+show("class dict subclass", class_dict_subclass)
+show("call dict subclass", lambda: f(**D(a=1)))
+
+
+# (every key taken before any is looked at)
+class BadKeys:
+    def keys(self):
+        yield "a"
+        raise ValueError("bad keys")
+
+    def __getitem__(self, k):
+        order.append(("get", k))
+        return 0
+
+
+def class_bad_keys():
+    class C(a=0, **BadKeys()):
+        pass
+
+
+show("class keys raising", class_bad_keys)
+show("call keys raising", lambda: f(a=0, **BadKeys()))
+
+
+# (keys by equality as a dict's: 1 and 1.0 the same key, refused when merged; an unhashable key before its value)
+class ListKeys:
+    def keys(self):
+        return [[]]
+
+    def __getitem__(self, k):
+        order.append(("get", k))
+        return 0
+
+
+show("equal non-str keys", lambda: f(**{1: 2}, **{1.0: 3}, x=note("x", 4)))
+show("unhashable key", lambda: f(**ListKeys(), x=note("x", 4)))
+
+
+# (a KeyError of one argument in a merge reads as a name given twice; keys() not iterable; a callee not callable;
+# a callable named by its str())
+class KeyErr:
+    def keys(self):
+        return ["k"]
+
+    def __getitem__(self, k):
+        raise KeyError(5)
+
+
+class NotIter:
+    def keys(self):
+        return 3
+
+    def __getitem__(self, k):
+        return 0
+
+
+class Callable:
+    def __call__(self, **k):
+        return k
+
+    def __repr__(self):
+        return "<custom callable>"
+
+
+three = 3
+show("KeyError from []", lambda: kw(**KeyErr()))
+show("keys() not iterable", lambda: dict(**NotIter()))
+show("not callable", lambda: three(**{1: 0}))
+show("callable's str", lambda: Callable()(**{"x": 1}, x=2))
+show("class repeated keyword", lambda: compile("class C(x=1, x=2): pass", "<input>", "exec"))
