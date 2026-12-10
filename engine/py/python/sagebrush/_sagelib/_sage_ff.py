@@ -407,10 +407,10 @@ class IntegerModRing_:
                 raise ZeroDivisionError("inverse of Mod(%d, %d) does not exist" % (d, n))
             return _elt(self, x.numerator * pow(d, -1, n) % n)
         if isinstance(x, str):
-            s = x.strip()
-            if "/" in s:
-                return self(_F(s))
-            return self(int(s))
+            # (read as an integer, as Sage's ZZ reads a string: a fraction
+            # or a decimal is its TypeError, never a quotient in the ring,
+            # so GF(3)("1/2") and matrix(GF(3), [["1/2"]]) are refused)
+            return self(int(_sa().ZZ(x)))
         if isinstance(x, FiniteFieldElement) and x._parent._p == self._n:
             # (by value, the shared core's prime-field test; else Sage's
             # error, naming the prime field's embedding)
