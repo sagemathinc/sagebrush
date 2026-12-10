@@ -2741,6 +2741,8 @@ class Axes:
             sage: print(ax.add_patch(Circle((1, 1), 0.5, fill=False)))
             Circle(xy=(1, 1), radius=0.5)
         """
+        # (a patch on another figure refused before anything is drawn, as matplotlib's)
+        p.set_figure(self.figure)
         p._face_default = self._cycle()[0]
         p._prim = self._add(_patch_prim(p, p._face_default))
         p._prim._patch = p  # (Axes.patches' from the shapes drawn: none kept once cleared)
@@ -2789,10 +2791,9 @@ class Axes:
     def add_table(self, tab):
         """Add a matplotlib.table.Table (drawn in axes coordinates, not clipped).  Returns it."""
         from matplotlib.table import _TablePrim
-        if tab._axes is not None and tab._axes is not self:
-            raise ValueError("Can not reset the Axes. You are probably trying to reuse an artist in more than one "
-                             "Axes which is not supported")
-        tab._axes = self
+        # (a table on another figure refused first, then one on another Axes, as matplotlib's)
+        tab.set_figure(self.figure)
+        tab.axes = self
         self._add(_TablePrim(tab))
         return tab
 
@@ -4054,8 +4055,20 @@ class Axes:
                 raise AttributeError("Axes.set() got an unexpected keyword argument %r" % k)
             f(v)
 
+    def _disown(self):
+        # (the patches and tables on this Axes on none again, their axes and figure None, as matplotlib's clear)
+        for q in self._prims:
+            a = q.__dict__.get("_patch") or (q.table if q.kind == "table" else None)
+            if a is not None:
+                if "axes" in a.__dict__:
+                    a.axes = None
+                elif "_axes" in a.__dict__:
+                    a._axes = None
+                a._parent_figure = None
+
     def cla(self):
         # (the adjustable kept, as matplotlib's)
+        self._disown()
         self._prims, self._ci, self._pi, self._lcx = [], 0, 0, 0
         self._opts = {k: v for k, v in self._opts.items() if k == "_adjustable"}
         self.__dict__.pop("_legend_obj", None)
@@ -4897,6 +4910,8 @@ class Figure:
         _show(self, "figure")
 
     def clear(self):
+        for a in self.axes:
+            a._disown()
         self.axes = []
         self._ca = None
         self._gci = None
