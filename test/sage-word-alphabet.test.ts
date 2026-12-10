@@ -3,46 +3,89 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 
 // A complex letter (Python's complex, CC, CDF, a ComplexField of any
-// precision) is in no integer alphabet {1..n}, small or large, even when it
-// equals an integer: Sage refuses Word([complex(1), 2], alphabet=1000) with
-// a ValueError (#4788).  The integer-valued letters still are.
+// precision, NumPy's complex types) in an integer alphabet {1..n}, as Sage
+// 10.10 takes it (#4788): an alphabet of at most 255 integers (Sage's words
+// of bytes) takes one equal to an integer, then its int(): a TypeError for
+// complex(1) ("an integer is required") or CC(1) (its own int()'s), the
+// integer for a complex with an __int__ (NumPy's, a user's); a larger
+// alphabet refuses it with a ValueError. A user's classes named like Sage's
+// complex types are no complex letters. The integer-valued letters still are.
 
 const CLI = __dirname + "/../src/cli.js";
 const LIB = __dirname + "/../../lib";
+const SIZES = [3, 255, 256, 1000, 2 ** 20];
 
-test("a complex letter is refused by an integer alphabet, in the CLI", () => {
+const CLASSES =
+  "class IntegralComplex(complex):\n" +
+  "    def __int__(self):\n" +
+  "        return int(self.real)\n" +
+  "class ComplexNumber(int):\n" +
+  "    pass\n" +
+  "class ComplexNumberMP(float):\n" +
+  "    pass\n";
+const CASES =
+  "def show(f):\n" +
+  "    try:\n" +
+  "        print(f())\n" +
+  "    except (TypeError, ValueError) as e:\n" +
+  "        print(type(e).__name__, e)\n" +
+  "for x in LETTERS:\n" +
+  "    for n in [3, 255, 256, 1000, 2**20]:\n" +
+  "        show(lambda: Word([x, 2], alphabet=n).is_lyndon())\n" +
+  "print(Word([2, IntegralComplex(1)], alphabet=3).is_lyndon(), Word([1.0, 2], alphabet=1000).is_lyndon(), Word([2, 1.0], alphabet=3).is_lyndon())\n";
+
+// one row per letter: what each alphabet size in SIZES gives
+const small = (s: string) => [s, s, ...Array(SIZES.length - 2).fill("")];
+const row = (smallAnswer: string, letter: string) =>
+  small(smallAnswer).map((s, i) => (i < 2 ? s : `ValueError ${letter} not in alphabet`));
+const TAKEN = Array(SIZES.length).fill("True");
+const TAIL = "False True False";
+
+test("a complex letter in an integer alphabet is Sage's, in the CLI", () => {
   const src =
-    "for x in [complex(1), CC(1), CDF(1), ComplexField(100)(1), CC(1, 1), complex(1, 1)]:\n" +
-    "    for n in [3, 1000, 2**20]:\n" +
-    "        try:\n" +
-    "            print(Word([x, Integer(2)], alphabet=n).is_lyndon())\n" +
-    "        except ValueError as e:\n" +
-    "            print(type(e).__name__, e)\n" +
-    "print(Word([1.0, 2], alphabet=1000).is_lyndon(), Word([GF(5)(1), 2], alphabet=1000).is_lyndon(), Word([Qp(5)(1), Integer(2)], alphabet=1000).is_lyndon(), Word([2, 1.0], alphabet=3).is_lyndon())\n";
+    "import numpy as np, warnings\n" +
+    "warnings.simplefilter('ignore')\n" +
+    CLASSES +
+    "LETTERS = [complex(1), CC(1), CDF(1), ComplexField(100)(1), complex(1, 1), CC(1, 1), np.complex128(1), np.complex64(1), IntegralComplex(1), IntegralComplex(1, 1), ComplexNumber(1), ComplexNumberMP(1)]\n" +
+    CASES;
   const r = spawnSync(process.execPath, [CLI, "--sage", "-c", src], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
-  const want: string[] = [];
-  for (const s of ["(1+0j)", "1.00000000000000", "1.0", "1.0000000000000000000000000000", "1.00000000000000 + 1.00000000000000*I", "(1+1j)"])
-    for (let i = 0; i < 3; i++) want.push(`ValueError ${s} not in alphabet`);
-  want.push("True True True False");
+  const cc = "TypeError can't convert complex to int; use int(abs(z))";
+  const want = [
+    ...row("TypeError an integer is required", "(1+0j)"),
+    ...row(cc, "1.00000000000000"),
+    ...row(cc, "1.0"),
+    ...row(cc, "1.0000000000000000000000000000"),
+    ...row("ValueError (1+1j) not in alphabet", "(1+1j)"),
+    ...row("ValueError 1.00000000000000 + 1.00000000000000*I not in alphabet", "1.00000000000000 + 1.00000000000000*I"),
+    ...row("True", "(1+0j)"),
+    ...row("True", "(1+0j)"),
+    ...row("True", "(1+0j)"),
+    ...row("ValueError (1+1j) not in alphabet", "(1+1j)"),
+    ...TAKEN,
+    ...TAKEN,
+    TAIL,
+  ];
   assert.deepEqual(r.stdout.trim().split("\n"), want);
 });
 
-test("a complex letter is refused by an integer alphabet, under CPython", () => {
+test("a complex letter in an integer alphabet is Sage's, under CPython", () => {
   const src =
     "import sys; sys.path.insert(0, sys.argv[1])\n" +
     "from _sage_crystals import Word\n" +
-    "for x in [complex(1), complex(2, 0), complex(1, 1)]:\n" +
-    "    for n in [3, 1000, 2**20]:\n" +
-    "        try:\n" +
-    "            print(Word([x, 2], alphabet=n).is_lyndon())\n" +
-    "        except ValueError as e:\n" +
-    "            print(type(e).__name__, e)\n" +
-    "print(Word([1.0, 2], alphabet=1000).is_lyndon(), Word([2, 1.0], alphabet=3).is_lyndon())\n";
+    CLASSES +
+    "LETTERS = [complex(1), complex(2, 0), complex(1, 1), IntegralComplex(1), ComplexNumber(1), ComplexNumberMP(1)]\n" +
+    CASES;
   const r = spawnSync("python3", ["-I", "-c", src, LIB], { encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
-  const want: string[] = [];
-  for (const s of ["(1+0j)", "(2+0j)", "(1+1j)"]) for (let i = 0; i < 3; i++) want.push(`ValueError ${s} not in alphabet`);
-  want.push("True False");
+  const want = [
+    ...row("TypeError an integer is required", "(1+0j)"),
+    ...row("TypeError an integer is required", "(2+0j)"),
+    ...row("ValueError (1+1j) not in alphabet", "(1+1j)"),
+    ...row("True", "(1+0j)"),
+    ...TAKEN,
+    ...TAKEN,
+    TAIL,
+  ];
   assert.deepEqual(r.stdout.trim().split("\n"), want);
 });

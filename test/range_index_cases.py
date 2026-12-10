@@ -32,3 +32,15 @@ for r in [range(3), range(2**70, 2**70 + 3)]:
             print(r.index(x))
         except ValueError as e:
             print(type(x).__name__, e)
+
+
+# a range whose items are 2^52 and more apart: the items the iterator gives,
+# never past the stop (its len() is #4788's backlog, not printed here)
+k = 2**52 + 2
+for r in [range(-k, k, k), range(k, -k, -k)]:
+    for x in [float(k), float(-k), 0.0]:
+        try:
+            i = r.index(x)
+        except ValueError as e:
+            i = "ValueError: %s" % e
+        print(r, x, x in r, r.count(x), i)

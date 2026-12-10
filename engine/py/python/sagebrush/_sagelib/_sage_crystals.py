@@ -8,6 +8,7 @@ spanning forest in which the parent of b is e_i(b) for the smallest such
 i)."""
 
 from fractions import Fraction as _F
+import numbers as _numbers
 
 import _sage_lie as _lie
 from _sage_lie import CartanType, RootSystem_, _q, _out, _fs, _dot, _addv, _subv, _neg, _smul, _e, _data
@@ -183,10 +184,18 @@ class _FiniteWords:
         if self._letters is None:
             return True
         if self._ranks is None:
-            # (a complex letter is in no integer alphabet, as Sage refuses
-            # complex(1) in {1..1000}: never by its equality with 1)
+            # (a complex letter: Sage's alphabet of at most 255 integers (words
+            # of bytes) takes one equal to an integer, then its int(): a
+            # TypeError for complex(1) or CC(1), 1 for a complex with an
+            # __int__; a larger alphabet refuses it, complex(1) in {1..1000}
+            # too, never by its equality with 1)
             if _complex_letter(letter):
-                return False
+                if self._letters.stop - self._letters.start > 255 or not _equal_member(letter, self._letters):
+                    return False
+                if getattr(type(letter), "__int__", None) is None:
+                    raise TypeError("an integer is required")
+                int(letter)
+                return True
             # (an integer alphabet 1..n: a letter equal to one of its integers,
             # as Sage's alphabet 10^18 takes 1.0, by its integer value: never a
             # scan of the range)
@@ -208,11 +217,16 @@ class _FiniteWords:
 
 
 def _complex_letter(letter):
-    """Whether a letter is a complex number (Python's complex, CC, CDF, a
-    ComplexField of any precision), whatever its imaginary part."""
-    if isinstance(letter, complex):
+    """Whether a letter is a complex number, whatever its imaginary part: a
+    numbers.Complex that isn't a numbers.Real (Python's complex, CC, NumPy's
+    complex types), or a CDF or ComplexField(p) element, by its own class
+    (a user's class of the same name is not one)."""
+    if isinstance(letter, _numbers.Complex) and not isinstance(letter, _numbers.Real):
         return True
-    return any(c.__name__ in ("ComplexNumber", "ComplexNumberMP", "ComplexDoubleElement") for c in type(letter).__mro__)
+    return any((c.__module__.rpartition(".")[2], c.__name__) in _COMPLEX_CLASSES for c in type(letter).__mro__)
+
+
+_COMPLEX_CLASSES = (("_sage_rdf", "ComplexDoubleElement"), ("_sage_real", "ComplexNumberMP"))
 
 
 def _equal_member(letter, letters):

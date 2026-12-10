@@ -3697,9 +3697,11 @@ method(range, "__getitem__", (r: PyRange, k: any) => {
 });
 method(range, "index", (r: PyRange, x: any) => {
   // (a value that isn't an int, such as 1.0: the first item equal to it, as
-  // CPython's _PySequence_IterSearch, never arithmetic on the value)
+  // CPython's _PySequence_IterSearch, never arithmetic on the value; the
+  // items as the range's iterator gives them, which stops at the stop)
   if (!O.isPyInt(x)) {
-    for (let i = 0, n = r.length, v = r.start; i < n; i++, v += r.step) if (O.eqBool(v, x)) return i;
+    const it = new O.RangeIter(r.start, r.stop, r.step);
+    for (let i = 0, v = it.$next(); v !== DONE; i++, v = it.$next()) if (O.eqBool(v, x)) return i;
     raise(T.ValueError, "sequence.index(x): x not in sequence");
   }
   if (!O.truth(range.$dict.get("__contains__")(r, x))) raise(T.ValueError, "range.index(x): x not in range");
