@@ -128,3 +128,41 @@ m[c(-0.9, 2, 0.5), 1]
 m[c(-0.1, rep(1, 5)), 2]
 m[-1.7, ]
 m[c(-1.2, 0.3), ]
+#-- mi-one-by-one-names
+m <- matrix(1:6, 2, dimnames = list(NULL, c("A", "B", "C")))
+m[1, 2]
+names(m[1, 2, drop = TRUE])
+m[1, 2:2, drop = FALSE]
+r <- matrix(1:6, 2, dimnames = list(c("a", "b"), NULL))
+r[2, 3]
+#-- mi-character-unnamed-extent
+m <- matrix(1:6, 2, dimnames = list(c("a", "b"), NULL))
+dim(m[, character(0)])
+m[, character(0)]
+#-- mi-error-character-unnamed-extent
+m <- matrix(1:6, 2, dimnames = list(c("a", "b"), NULL))
+m[1, "B"]
+#-- mi-error-character-empty-no-dimnames
+m <- matrix(1:6, 2)
+m[, character(0)]
+#-- mi-tags-positional
+m <- matrix(1:6, 2)
+m[j = 2, i = 1]
+m[c(a = 2, b = 1), 1]
+#-- mi-error-tag-extra
+m <- matrix(1:6, 2)
+m[1, 2, k = 1]
+#-- mi-error-second-drop
+m <- matrix(1:6, 2)
+m[1, 2, drop = TRUE, drop = FALSE]
+#-- mi-shaped-subscripts
+m <- matrix(1:6, 2, dimnames = list(c("a", "b"), NULL))
+m[matrix(c(2, 1), 1), ]
+m[matrix(c(TRUE, FALSE), 1), ]
+m[matrix(c("b", "a"), 1), 1]
+#-- mi-truncate-before-range
+m <- matrix(1:6, 2)
+m[-2147483647.5, 1]
+#-- mi-error-truncated-past-extent
+m <- matrix(1:6, 2)
+m[2147483647.5, 1]

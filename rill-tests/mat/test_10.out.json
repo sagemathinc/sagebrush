@@ -131,6 +131,66 @@
    "status": 0,
    "stderr": "",
    "stdout": "[1] 2\n[1] 3 3 3 3 3\n[1] 2 4 6\n[1] 2 4 6\n"
+  },
+  {
+   "id": "mi-one-by-one-names",
+   "status": 0,
+   "stderr": "",
+   "stdout": "B \n3 \n[1] \"B\"\n     B\n[1,] 3\nb \n6 \n"
+  },
+  {
+   "id": "mi-character-unnamed-extent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2 0\n \na\nb\n"
+  },
+  {
+   "id": "mi-error-character-unnamed-extent",
+   "status": 1,
+   "stderr": "Error in m[1, \"B\"] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-character-empty-no-dimnames",
+   "status": 1,
+   "stderr": "Error in m[, character(0)] : no 'dimnames' attribute for array\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-tags-positional",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 2\n[1] 2 1\n"
+  },
+  {
+   "id": "mi-error-tag-extra",
+   "status": 1,
+   "stderr": "Error in m[1, 2, k = 1] : incorrect number of dimensions\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-error-second-drop",
+   "status": 1,
+   "stderr": "Error in m[1, 2, drop = TRUE, drop = FALSE] : \n  incorrect number of dimensions\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "mi-shaped-subscripts",
+   "status": 0,
+   "stderr": "",
+   "stdout": "  [,1] [,2] [,3]\nb    2    4    6\na    1    3    5\n[1] 1 3 5\nb a \n2 1 \n"
+  },
+  {
+   "id": "mi-truncate-before-range",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1 2\n"
+  },
+  {
+   "id": "mi-error-truncated-past-extent",
+   "status": 1,
+   "stderr": "Error in m[2147483647.5, 1] : subscript out of bounds\nExecution halted\n",
+   "stdout": ""
   }
  ],
  "file": "rill-tests/mat/test_10.R",

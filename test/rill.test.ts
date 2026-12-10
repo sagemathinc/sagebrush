@@ -651,7 +651,7 @@ from _rill.parse import parse
 s = Session(lambda t: None, lambda t: None)
 for code in ["m <- matrix(1:200000, 400)", "n <- matrix(1:200000, 400, dimnames = list(paste0('r', 1:400), paste0('c', 1:500)))", "ii <- 400:1",
              "tiny <- matrix(1:6, 2)", "far <- -(10000:59999)", "mixed <- c(-1, rep(1, 50000))", "many <- c(rep(1, 50000), 0)",
-             "frac <- c(-0.1, rep(1, 50000))", "fracfew <- c(-0.9, 2, 0.5)"]:
+             "frac <- c(-0.1, rep(1, 50000))", "fracfew <- c(-0.9, 2, 0.5)", "lm <- matrix(rep(TRUE, 100000), 100000)"]:
     s.evaluate(parse(code)[0])
 reserved = [0]
 real_enter = mem.Reservation.__enter__
@@ -699,11 +699,22 @@ for code in ["tiny[far, 1]", "tiny[1, far]", "tiny[mixed, 1]", "tiny[many, 1]", 
         res = type(e).__name__
     out["long"][code] = [res, tracemalloc.get_traced_memory()[1], mem.open_bytes()]
     tracemalloc.stop()
+# (an empty subscript's rows are a range: lm[, 1] needs about its 100,000-element result, and is admitted at 4.3 MB)
+mem._allowance = lambda: ((4300000) - mem.open_bytes(), None)
+reserved[0] = 0
+tracemalloc.start()
+r = s.evaluate(parse("lm[, 1]")[0])
+out["column"] = [len(r.data), tracemalloc.get_traced_memory()[1], reserved[0], mem.open_bytes()]
+tracemalloc.stop()
 print(json.dumps(out))
 `;
   const r = spawnSync("python3", ["-I", "-c", src], { cwd: ROOT, encoding: "utf8", timeout: 120000 });
   assert.equal(r.status, 0, r.stderr);
   const got = JSON.parse(r.stdout.trim().split("\n").pop()!);
+  const [clen, cpeak, creserved, copen] = got.column;
+  assert.equal(clen, 100000, "lm[, 1] at 4.3 MB");
+  assert.ok(cpeak <= creserved, `lm[, 1]: allocated ${cpeak} bytes, reserved ${creserved}`);
+  assert.equal(copen, 0, "lm[, 1]: nothing left open");
   for (const [code, [peak, reserved, open]] of Object.entries<any>(got.measured)) {
     assert.ok(peak <= reserved, `${code}: allocated ${peak} bytes, reserved ${reserved}`);
     assert.equal(open, 0, `${code}: nothing left open`);

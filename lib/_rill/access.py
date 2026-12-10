@@ -148,40 +148,55 @@ def index(sess, call, args):
 def _matrix_index(x, subscripts, call):
     """m[i, j] of a matrix whose only attributes are dim and dimnames, by R 4.5.3's rules (checked as a black box):
     each subscript picks rows or columns as `[` picks elements, an empty one all of them; then drop = TRUE (the default)
-    drops the extents of exactly 1, a result keeping one extent takes that extent's names, and a 1 x 1 result none."""
+    drops the extents of exactly 1, a result keeping one extent takes that extent's names, and a 1 x 1 result the one
+    extent's names there are, if only one extent has any.  Tags other than the first drop = are ignored: the
+    subscripts are positional (m[j = 2, i = 1] is m[2, 1]), and a second drop = is a third subscript."""
     from .mat import dims, dimnames
-    drops = [v for name, v in subscripts if name == "drop"]
-    subs = [(name, v) for name, v in subscripts if name != "drop"]
-    if any(name is not None for name, _ in subs) or len(drops) > 1 or len(subs) < 2:
-        raise NotSupported("matrix indexing with additional arguments")
+    drop, subs, seen = True, [], False
+    for name, v in subscripts:
+        if name == "drop" and not seen:
+            seen = True
+            if not (isinstance(v, RVector) and v.type == "logical" and len(v.data) == 1 and v.data[0] is not None):
+                raise NotSupported("`[`(drop =) other than one TRUE or FALSE")
+            drop = v.data[0]
+        else:
+            subs.append(v)
+    if len(subs) < 2:
+        raise NotSupported("matrix indexing with one subscript and drop =")
     if len(subs) > 2:
         raise RError("incorrect number of dimensions", call)
-    drop = True
-    if drops:
-        d = drops[0]
-        if not (isinstance(d, RVector) and d.type == "logical" and len(d.data) == 1 and d.data[0] is not None):
-            raise NotSupported("`[`(drop =) other than one TRUE or FALSE")
-        drop = d.data[0]
-    (_, i), (_, j) = subs
+    i, j = subs
     nr, nc = dims(x)
     rn, cn = dimnames(x)
     has_dn = x.attrs.get("dimnames") is not None
-    # (the whole peak, before any position is computed: neither subscript takes more than max(extent, its length)
-    # positions, and the result and its dimnames are as long; §8.5)
+    # (the whole peak, before any position is computed: neither subscript takes more positions than its bound, read
+    # without allocating, and the result and its dimnames are as long; the margin covers a position's own integer
+    # and a list's growth, beyond an element's slot; §8.5)
     bi, bj = _dim_bound(i, nr), _dim_bound(j, nc)
     extra = [(bi + bj, "character")] if has_dn else []
     # (a character subscript matches through a map of its extent's names, one entry per name)
     lookup = sum(extent for sub, extent in ((i, nr), (j, nc)) if isinstance(sub, RVector) and sub.type == "character")
     # (and a negative subscript's exclusions, at most one per row or column of its extent)
     excluded = sum(extent for sub, extent in ((i, nr), (j, nc)) if _has_negative(sub))
-    with mem.reserve(bi * bj, x.type, (bi + bj + excluded, "integer"), (lookup, "character"), *extra):
-        rows = _dim_positions(i, nr, rn, call)
-        cols = _dim_positions(j, nc, cn, call)
-        data = [None if r is None or c is None else x.data[c * nr + r] for c in cols for r in rows]
+    # (an empty subscript's positions are a range, which holds nothing)
+    positions = (0 if i is MISSING else bi) + (0 if j is MISSING else bj) + excluded
+    with mem.reserve(bi * bj, x.type, (positions, "integer"), (lookup, "character"), *extra,
+                     extra_bytes=16 * positions + _FRAME_BYTES):
+        rows = _dim_positions(i, nr, rn, has_dn, call)
+        cols = _dim_positions(j, nc, cn, has_dn, call)
+        data = [None] * (len(rows) * len(cols))
+        k = 0
+        for c in cols:
+            for r in rows:
+                if r is not None and c is not None:
+                    data[k] = x.data[c * nr + r]
+                k += 1
         part_r, part_c = _dim_names(rn, rows), _dim_names(cn, cols)
         if drop and (len(rows) == 1 or len(cols) == 1):
             if len(rows) == 1 and len(cols) == 1:
-                return RVector(x.type, data)
+                # (a 1 x 1 result keeps the names of its one named extent, none when both or neither are named)
+                only = part_r if part_c is None else part_c if part_r is None else None
+                return _with_names(x.type, data, only)
             return _with_names(x.type, data, part_c if len(rows) == 1 else part_r)
         attrs = {"dim": RVector("integer", [len(rows), len(cols)])}
         if has_dn:
@@ -216,19 +231,23 @@ def _dim_names(names, picks):
     return RVector("character", [None if p is None else names.data[p] for p in picks])
 
 
+# (the operation's own few objects beside its lists: the result's header, the ranges and the loop's integers)
+_FRAME_BYTES = 4096
+
 # (R reads subscripts as integers: past this, R 4.5.3 warns and reads NA; Rill refuses)
 _INT_MAX = 2 ** 31 - 1
 
 
-def _dim_positions(sub, extent, names, call):
+def _dim_positions(sub, extent, names, has_dimnames, call):
     """The 0-based rows (or columns) one matrix subscript picks (None: NA): all of them for an empty subscript;
     a logical one recycled to the extent, an error when longer; numbers past the extent are out of bounds, except
     negative ones, which drop nothing; character ones match the extent's names, first match."""
     if sub is MISSING:
-        return list(range(extent))
+        return range(extent)
     if sub is NULL:
         return []
-    if not isinstance(sub, RVector) or (sub.attrs and set(sub.attrs) != {"names"}):
+    # (a subscript's names and shape don't matter: a matrix subscript is read as its elements, R 4.5.3)
+    if not isinstance(sub, RVector) or (sub.attrs and not set(sub.attrs) <= {"names", "dim", "dimnames"}):
         raise NotSupported("this kind of matrix subscript")
     if sub.type == "logical":
         if len(sub.data) > extent:
@@ -251,9 +270,11 @@ def _dim_positions(sub, extent, names, call):
             if e is None or (isinstance(e, float) and e != e):
                 has_na = True
                 continue
-            if math.isinf(e) or abs(e) > _INT_MAX:
+            if math.isinf(e):
                 raise NotSupported("a matrix subscript past the integer range")
-            k = int(e)  # (toward zero: 2.9 is 2)
+            k = int(e)  # (toward zero: 2.9 is 2; truncated before the range is checked, as R does)
+            if abs(k) > _INT_MAX:
+                raise NotSupported("a matrix subscript past the integer range")
             if k > extent:
                 raise RError("subscript out of bounds", call)
             has_pos = has_pos or k > 0
@@ -271,8 +292,13 @@ def _dim_positions(sub, extent, names, call):
         return [None if e is None or (isinstance(e, float) and e != e) else int(e) - 1
                 for e in sub.data if e is None or (isinstance(e, float) and e != e) or int(e) != 0]
     if sub.type == "character":
-        if names is None:
+        if not has_dimnames:
             raise RError("no 'dimnames' attribute for array", call)
+        if names is None:
+            # (an extent without names, in a matrix with dimnames: no name matches)
+            if sub.data:
+                raise RError("subscript out of bounds", call)
+            return []
         where = {}
         for k, nm in enumerate(names.data):
             if nm and nm not in where:
