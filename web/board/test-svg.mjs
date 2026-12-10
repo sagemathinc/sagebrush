@@ -162,6 +162,12 @@ if (process.env.UPDATE) console.log(JSON.stringify(got));
   const wrap = { nodes: [12, 13, 23].map((k) => ({ id: "z" + k, shape: "circle", w: 130, h: 130, text: fenced(5, "0".repeat(k)) })) };
   const wr = boardSvg(wrap), wc = cutNotes(cleanDoc(wrap), 0).map((n) => n.id);
   check(JSON.stringify(wr.overflow) === '["z23"]' && JSON.stringify(wc) === '["z23"]' && wr.svg.includes(">00<"), "a circle's code wrapped into its bottom padding, drawn whole: not said to be cut (render and check); one past it, said: " + JSON.stringify({ render: wr.overflow, check: wc }));
+  // (but in the bottom padding only an ASCII code line's glyphs inside the outline, to the pixel, aren't cut: a text
+  //  line of squares, widths not known here, in a 138 x 138 circle, and 16 underscores, down to the descender's depth,
+  //  in a 300 x 128.7 stadium, both clipped there: said to be cut, in render and check)
+  const low2 = { nodes: [{ id: "squares", shape: "circle", w: 138, h: 138, text: "x  \n".repeat(5) + "■■■■■■■" }, { id: "under", shape: "stadium", w: 300, h: 128.7, text: fenced(6, "_".repeat(16)) }] };
+  const lr = boardSvg(low2), lc = cutNotes(cleanDoc(low2), 0).map((n) => n.id);
+  check(JSON.stringify(lr.overflow) === '["squares","under"]' && JSON.stringify(lc) === '["squares","under"]', "a text line or underscores clipped in a round note's bottom padding: said to be cut (render and check): " + JSON.stringify({ render: lr.overflow, check: lc }));
   const other = boardSvg({ nodes: [
     { id: "t300", shape: "circle", w: 300, h: 300, text: fenced(8, "日本語の表示例文を確認するために書") }, { id: "d250", shape: "circle", w: 250, h: 250, detail: fenced(8, "日本語の表示例文を確認するために書") },
     { id: "flags", shape: "circle", w: 200, h: 200, detail: fenced(8, "🇺🇸".repeat(12)) }, { id: "arabic", shape: "circle", w: 146, h: 146, text: fenced(6, "شُ".repeat(6)) },
