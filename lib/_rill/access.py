@@ -117,7 +117,8 @@ def index(sess, call, args):
             # longer value is R's error there, refused here)
             if d is MISSING:
                 drop = False
-            elif isinstance(d, RVector) and not d.attrs and d.type in ("logical", "integer", "double") \
+            elif isinstance(d, RVector) and (not d.attrs or set(d.attrs) <= {"names"}) \
+                    and d.type in ("logical", "integer", "double") \
                     and len(d.data) == 1 and d.data[0] is not None and d.data[0] == d.data[0]:
                 drop = bool(d.data[0])
             else:

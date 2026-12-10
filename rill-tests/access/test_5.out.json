@@ -58,7 +58,7 @@
    "id": "drop-missing-and-numbers",
    "status": 0,
    "stderr": "",
-   "stdout": "[1] b\nLevels: a b\n[1] 10 20\n[1] 20\n[1] b\nLevels: b\n[1] b\nLevels: a b\n[1] b\nLevels: b\n[[1]]\n[1] 20\n\n"
+   "stdout": "[1] b\nLevels: a b\n[1] 10 20\n[1] 20\n[1] b\nLevels: b\n[1] b\nLevels: a b\n[1] b\nLevels: b\n[[1]]\n[1] 20\n\n[1] a b\nLevels: a b\n[1] b\nLevels: b\n"
   },
   {
    "id": "drop-second-is-a-subscript",

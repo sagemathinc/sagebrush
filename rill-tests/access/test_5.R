@@ -50,6 +50,8 @@ g[2, drop = 1]
 g[2, drop = 0]
 g[2, drop = 0.5]
 list(10, 20)[2, drop = 1]
+g[drop = c(flag = TRUE)]
+g[2, drop = c(flag = TRUE)]
 #-- drop-second-is-a-subscript
 tryCatch(c(10, 20)[2, drop = FALSE, drop = TRUE], error = function(e) conditionMessage(e))
 c(10, 20)[drop = FALSE, drop = TRUE]
