@@ -123,10 +123,59 @@ px.line_3d(x=["Jan", "Feb", "Mar"], y=[0, 1, 4], z=[0, 1, 2]).show()
     assert.equal(lines[3], "['q', 'r'] ['m', 'n']");
     // The SVG fallback puts each category at its position in the order of first appearance.
     assert.match(out, /^Saved .*curve through 3 points; x from 0 to 2; y from 0 to 4; z from 0 to 2\)$/m);
+    // ... and labels the category axis with the categories' names.
+    const svg = readFileSync(join(own, "figure-1.svg"), "utf8");
+    for (const name of ["Jan", "Feb", "Mar"]) assert.match(svg, new RegExp(`>${name}</text>`));
   } finally {
     assert.ok(own.startsWith(prefix) && own.length > prefix.length);
     rmSync(own, { recursive: true, force: true });
   }
+});
+
+test("the SVG fallback types and places axes as Plotly.js: category, date and linear, labels, gaps (#5132)", () => {
+  // Each expected position is what the bundled Plotly.js renders for the same figure JSON.
+  const out = py(`
+import json
+import numpy as np
+from decimal import Decimal
+import plotly.express as px
+def L(x, **kw):
+    return px.line_3d(x=x, y=list(range(len(x))), z=list(range(len(x))), **kw)
+def xs(f):
+    g = f._scene()
+    return [[None if p is None else p[0] for p in pr.pts] for pr in g._primitives if type(pr).__name__ == "Lines"]
+f = L([1, 2, 3, 4], color=["u", "u", "v", "v"]); f.data[0].visible = False; f.data[0].x = None
+print(xs(f), "x" in json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])["data"][0])
+f = L([1, 2, 3]); f.update_traces(x=[9007199254740993, 9007199254740994, 9007199254740994])
+print(xs(f), f._scene()._options["aspect_ratio"])
+print(xs(L(["a", 10, 20, 30])), xs(L([10, 20, "cat", "dog", "eel"], color=["u", "u", "v", "v", "v"])))
+for hidden in (False, "legendonly"):
+    f = L(["hidden", "ignored", 10, 20], color=["u", "u", "v", "v"]); f.data[0].visible = hidden
+    print(xs(f))
+print(xs(L(["0x10", "1_000", "2e0", "3"])), [[v / 86400000 - 20454 for v in c] for c in xs(L(["2026-01-01", "2026-01-04", "2026-01-02"]))])
+print(xs(L(["a", "1", 1, "b", "c", "d", "e"])))
+f = L([1, 2, 3]); f.data[0].x = ["a", float("inf"), "b"]
+g = L([1, 2, 3]); g.update_traces(x=np.array(["a", float("inf"), "b"], dtype=object))
+print(xs(f), xs(g), g._figure()["data"][0]["x"])
+print(px.line_3d(x=["Jan", "Feb", "Mar"], y=[0, 1, 4], z=[0, 1, 2])._scene()._options["_tick_labels"])
+print(json.loads(L(["a", Decimal("1.5"), "b"])._repr_mimebundle_()["application/vnd.plotly.v1+json"])["data"][0]["x"])
+f = L(["a", 10**309, "b"])
+print(f.data[0].x[1] == 10**309, json.loads(f._repr_mimebundle_()["application/vnd.plotly.v1+json"])["data"][0]["x"][1] == 10**309)
+`);
+  assert.equal(out, [
+    "[[3.0, 4.0]] False",
+    "[[9007199254740993, 9007199254740994, 9007199254740994]] [2.0, 1.0, 1.0]",
+    "[[None, 10, 20, 30]] [[10, 20], [None, None, None]]",
+    "[[10, 20]]",
+    "[[0.0, 1.0]]",
+    "[[16.0, None, 2.0, 3.0]] [[0.0, 3.0, 1.0]]",
+    "[[0.0, 1.0, 1.0, 2.0, 3.0, 4.0, 5.0]]",
+    "[[0.0, None, 1.0]] [[0.0, None, 1.0]] ['a', None, 'b']",
+    "{0: [(0.0, 'Jan'), (1.0, 'Feb'), (2.0, 'Mar')]}",
+    "['a', 1.5, 'b']",
+    "True True",
+    "",
+  ].join("\n"));
 });
 
 test("integer arrays keep their own typed-array dtype; only int64 is narrowed by range (#4752)", () => {
