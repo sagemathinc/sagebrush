@@ -9,8 +9,14 @@ import { builtins } from "./builtins";
 
 const FORMATS: Record<string, number> = table({ ...SIZES, c: 1, "?": 1, n: 8, N: 8, P: 8, e: 2 });
 
+// A Python-level exporter's managed buffer (PEP 688, CPython's _PyManagedBufferObject): the exporter, the view its
+// __buffer__ gave, and how many views share it (the first, its slices, casts and views of them); the last one's
+// release calls the exporter's __release_buffer__ with that view
+type Managed = { exp: any; view: PyMemoryView; views: number };
+
 export class PyMemoryView {
   released = false;
+  mbuf: Managed | null = null;
   constructor(
     public obj: any, // the exporter (bytes, bytearray or array)
     public fmt: string,
@@ -101,21 +107,52 @@ export class PyMemoryView {
   }
 }
 
+// (a view of m's buffer, sharing m's managed buffer)
+function share(m: PyMemoryView, v: PyMemoryView): PyMemoryView {
+  if (m.mbuf !== null) {
+    v.mbuf = m.mbuf;
+    m.mbuf.views++;
+  }
+  return v;
+}
+// (m released, once: the last view of a managed buffer calls its exporter's __release_buffer__ with the view
+// __buffer__ gave, as CPython's mbuf_release; an exception from it is CPython's unraisable one, not raised, as
+// types.ts simpleBuffer's)
+function release(m: PyMemoryView): null {
+  if (m.released) return null;
+  m.released = true;
+  const b = m.mbuf;
+  if (b !== null && --b.views === 0) {
+    const rel = O.lookupSpecial(b.exp, "__release_buffer__");
+    if (rel !== undefined) {
+      try {
+        rel(b.exp, b.view);
+      } catch (e: any) {
+        if (!(e !== null && typeof e === "object" && isinstance(e, T.BaseException) && !isinstance(e, T.KeyboardInterrupt))) throw e;
+      }
+    }
+  }
+  return null;
+}
+
 function make(x: any): PyMemoryView {
   if (x instanceof PyMemoryView) {
     x.raw();
-    return new PyMemoryView(x.obj, x.fmt, x.itemsize, x.start, x.n, x.step, x.readonly);
+    return share(x, new PyMemoryView(x.obj, x.fmt, x.itemsize, x.start, x.n, x.step, x.readonly));
   }
-  if (x instanceof PyBytes) return new PyMemoryView(x, "B", 1, 0, x.n, 1, !(x instanceof PyByteArray));
-  if (x instanceof PyArray) return new PyMemoryView(x, x.tc, x.itemsize, 0, x.n, 1, false);
-  // (a Python-level exporter, PEP 688: the view its __buffer__ gives for PyBUF_FULL_RO, viewed again, as
-  // slot_bf_getbuffer; NumPy's str_ scalar is one)
+  // (a Python-level exporter, PEP 688, a bytes, bytearray or array subclass's own __buffer__ too: the view it gives
+  // for PyBUF_FULL_RO, viewed again in a managed buffer of its own, as slot_bf_getbuffer; NumPy's str_ scalar is one)
   const getbuf = O.lookupSpecial(x, "__buffer__");
   if (getbuf !== undefined) {
     const v = getbuf(x, 0x11c);
     if (!(v instanceof PyMemoryView)) raise(T.TypeError, "__buffer__ returned non-memoryview object");
-    return make(v);
+    v.raw();
+    const m = new PyMemoryView(v.obj, v.fmt, v.itemsize, v.start, v.n, v.step, v.readonly);
+    m.mbuf = { exp: x, view: v, views: 1 };
+    return m;
   }
+  if (x instanceof PyBytes) return new PyMemoryView(x, "B", 1, 0, x.n, 1, !(x instanceof PyByteArray));
+  if (x instanceof PyArray) return new PyMemoryView(x, x.tc, x.itemsize, 0, x.n, 1, false);
   raise(T.TypeError, `memoryview: a bytes-like object is required, not '${typeName(x)}'`);
 }
 
@@ -134,7 +171,7 @@ M("__getitem__", (m: PyMemoryView, k: any) => {
   m.raw();
   if (k instanceof O.PySlice) {
     const [start, step, n] = O.sliceIndices(k, m.n);
-    return new PyMemoryView(m.obj, m.fmt, m.itemsize, m.offset(start), n, m.step * step, m.readonly);
+    return share(m, new PyMemoryView(m.obj, m.fmt, m.itemsize, m.offset(start), n, m.step * step, m.readonly));
   }
   if (k === Ellipsis) return m;
   if (!O.isPyInt(k) && Ty.lookupDunder(k, "__index__") === undefined) raise(T.TypeError, "memoryview: invalid slice key");
@@ -179,19 +216,19 @@ M("__hash__", (m: PyMemoryView) => {
 });
 M("__repr__", (m: PyMemoryView) => `<${m.released ? "released " : ""}memory at 0x${O.id(m).toString(16)}>`);
 M("__enter__", (m: PyMemoryView) => m);
-M("__exit__", (m: PyMemoryView, ..._a: any[]) => ((m.released = true), null));
-M("release", (m: PyMemoryView) => ((m.released = true), null));
+M("__exit__", (m: PyMemoryView, ..._a: any[]) => release(m));
+M("release", (m: PyMemoryView) => release(m));
 M("tobytes", (m: PyMemoryView, _order: any = null) => new PyBytes(m.bytes()));
 M("tolist", (m: PyMemoryView) => m.items());
 M("hex", (m: PyMemoryView, sep: any = undefined, bps: any = undefined) => Ty.bytesHex(m.bytes(), sep, bps));
-M("toreadonly", (m: PyMemoryView) => new PyMemoryView(m.obj, m.fmt, m.itemsize, m.start, m.n, m.step, true));
+M("toreadonly", (m: PyMemoryView) => share(m, new PyMemoryView(m.obj, m.fmt, m.itemsize, m.start, m.n, m.step, true)));
 M("cast", (m: PyMemoryView, fmt: any, shape: any = null) => {
   if (typeof fmt !== "string" || !(fmt in FORMATS)) raise(T.ValueError, "memoryview: destination format must be a native single character format prefixed with an optional '@'");
   if (shape !== null) raise(T.NotImplementedError, "memoryview.cast with shape is not supported");
   if (!cContiguous(m)) raise(T.TypeError, "memoryview: casts are restricted to C-contiguous views");
   const nbytes = m.n * m.itemsize, size = FORMATS[fmt];
   if (nbytes % size !== 0) raise(T.TypeError, "memoryview: length is not a multiple of itemsize");
-  return new PyMemoryView(m.obj, fmt, size, m.start, nbytes / size, 1, m.readonly);
+  return share(m, new PyMemoryView(m.obj, fmt, size, m.start, nbytes / size, 1, m.readonly));
 });
 Ty.getset(MV, "obj", (m: PyMemoryView) => m.obj);
 Ty.getset(MV, "nbytes", (m: PyMemoryView) => m.n * m.itemsize);

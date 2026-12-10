@@ -152,3 +152,206 @@ t(lambda: (type(next(iter(d))).__name__, next(iter(d)) is x, d[x], d.get("")))
 d2 = kw(**{np.str_("a"): 1, "b": 2})
 t(lambda: ([type(q).__name__ for q in d2], d2))
 t(lambda: kw(**{"a": 1}, **{np.str_("a"): 2}))
+
+# (review round: the cases below)
+
+
+def te(f):
+    # (the exception's type alone, where the messages are another's: NumPy's UFuncTypeError is a TypeError)
+    global n
+    n += 1
+    try:
+        print("%03d" % n, repr(f()))
+    except Exception as e:
+        print("%03d ERR %s" % (n, [c.__name__ for c in type(e).__mro__ if c.__module__ == "builtins"][0]))
+
+
+# object comparisons: the operand's shape discovered first (a ragged range never made into a list), then any
+# string among its elements makes NumPy's string array of them, cast to object
+t(lambda: np.empty(1, dtype=object) == [range(8_000_000), ""])
+t(lambda: (np.empty(2, dtype=object) == ["", range(2)]).tolist())
+t(lambda: (np.array(["1", ""], dtype=object) == [1, np.str_("\0")]).tolist())
+t(lambda: (np.array(["", "ab"], dtype=object) == [np.str_("\0"), b"ab"]).tolist())
+t(lambda: ((np.array(["", 1], dtype=object) == [np.str_("\0"), 1]).tolist(), (np.array([1, ""], dtype=object) == [1, "\0"]).tolist()))
+t(lambda: ((np.array(["", ""], dtype=object) == [None, "\0"]).tolist(), (np.array([["", 1]], dtype=object) == [[np.str_("\0"), 1]]).tolist()))
+t(lambda: ((np.array(["True", ""], dtype=object) == [True, "\0"]).tolist(), (np.array([1, 2], dtype=object) == [1, "2"]).tolist()))
+t(lambda: ((np.array(["a", "b"], dtype=object) == ("a", np.str_("b\0"))).tolist(), (np.array([["a"], [1]], dtype=object) == [[1], ["a"]]).tolist()))
+
+
+# a string subclass's text is its str(), cut to its length (NumPy's setitem of it)
+class TX(np.str_):
+    def __str__(self):
+        return "xy"
+
+
+class TX3(np.str_):
+    def __str__(self):
+        return "xyz"
+
+
+class UX(str):
+    def __str__(self):
+        return "xy"
+
+
+t(lambda: ((np.array(["a"], dtype=object) == TX("a\0")).tolist(), np.equal(np.array(["a"], dtype=object), TX("a\0")).tolist()))
+t(lambda: ((np.array(["xy"], dtype=object) == TX("a\0")).tolist(), (np.array(["xy"], dtype=object) == [TX("a\0")]).tolist()))
+t(lambda: (np.equal(TX("a\0"), "a"), np.equal(TX("a\0"), "xy"), np.equal(TX3("a"), "x"), np.equal(UX("a"), "xy")))
+t(lambda: ((np.array(["xy"]) == TX("a\0")).tolist(), (np.array(["a"]) == TX("a\0")).tolist(), (np.array(["x"], dtype=object) == TX3("a")).tolist()))
+t(lambda: ((np.array(["a"], dtype=object) == UX("a")).tolist(), (np.array(["xy", 1], dtype=object) == [UX("a"), 1]).tolist()))
+t(lambda: (np.asarray(TX("a\0")).item(), str(np.asarray(TX3("a")).dtype), np.asarray([UX("a")]).tolist()))
+t(lambda: (np.asarray(["a", b"ab"]).tolist(), str(np.asarray(["a", b"ab"]).dtype)))
+t(lambda: np.asarray(["a", b"\xff"]))
+
+# format: the result's type as str.__format__'s (an empty result a str), an empty spec by its length
+t(lambda: [type(format(np.str_(v), s)).__name__ for v in ("", "a", "a\0") for s in ("", "s", ">1", ".5")])
+
+
+class Spec(str):
+    def __eq__(self, other):
+        return True
+
+    __hash__ = str.__hash__
+
+
+t(lambda: (format(np.str_("a\0"), Spec(">4")), format(np.str_("a\0"), Spec(""))))
+t(lambda: np.str_("a").__format__(5))
+
+# comparison ufuncs of a string scalar against objects: NumPy's object loop
+x2 = np.str_("a\0")
+t(lambda: (np.equal(x2, None), np.not_equal(x2, None), np.equal(None, x2), np.equal(x2, object())))
+t(lambda: (np.equal(x2, [None, "a"]).tolist(), np.equal(x2, [1, "a"]).tolist()))
+t(lambda: np.less(x2, None))
+t(lambda: np.less(None, x2))
+te(lambda: np.equal(x2, 1))
+te(lambda: np.equal(x2, 1.5))
+te(lambda: np.equal(x2, b"a"))
+t(lambda: (np.equal(np.array(["a"]), None).tolist(), (np.array(["a"]) == None).tolist()))
+t(lambda: (np.equal(np.array(["a"]), [None, "a"]).tolist(), np.equal([None, "a"], np.array(["a"])).tolist()))
+
+# truth: bool() of the exact type is the str's; its __bool__, and a subclass's truth, the buffer's
+t(lambda: (bool(x), x.__bool__(), np.str_("").__bool__(), np.str_("a").__bool__(), getattr(x, "__bool__")()))
+
+
+class SB(np.str_):
+    def __bool__(self):
+        return True
+
+
+t(lambda: (bool(S("\0")), S("\0").__bool__(), bool(SB("\0")), SB("\0").__bool__()))
+te(lambda: x.no_such_attribute)
+
+# the scalar's buffer: the request's flags as NumPy's (read-only; an index-sized int a C int holds)
+for fl in (1, "flags", 0x11d, -1, 2**70, -2**70, 2**63, 2**31, -2**31 - 1, 2**31 - 1, 1.0, True, None):
+    t(lambda: np.str_("a\0").__buffer__(fl))
+for fl in (0, 0x11c, -2, 2, -2**31, np.int64(0)):
+    t(lambda: np.str_("a\0").__buffer__(fl).tobytes())
+te(lambda: np.str_("a").__buffer__())
+
+
+# memoryview of a Python-level exporter: its __release_buffer__ called when the last view of its buffer is
+# released, with the view __buffer__ gave
+class EX:
+    def __init__(self, data=b"x"):
+        self.active = 0
+        self.log = []
+        self.data = data
+
+    def __buffer__(self, flags):
+        self.active += 1
+        self.v = memoryview(self.data)
+        return self.v
+
+    def __release_buffer__(self, view):
+        self.active -= 1
+        self.log.append(view is self.v)
+
+
+def mv1():
+    e = EX()
+    for _ in range(3):
+        with memoryview(e):
+            pass
+    return e.active, e.log
+
+
+def mv2():
+    e = EX(b"xyz")
+    m = memoryview(e)
+    s = m[1:]
+    m.release()
+    a1 = e.active
+    s2 = s.tobytes()
+    s.release()
+    return a1, s2, e.active, e.log
+
+
+def mv3():
+    e = EX(b"xyz")
+    m = memoryview(e)
+    m2 = memoryview(m)
+    c = m.cast("B")
+    r = m.toreadonly()
+    m.release()
+    m.release()
+    a = [e.active]
+    for v in (m2, c, r):
+        v.release()
+        a.append(e.active)
+    return a, e.log
+
+
+def mv4():
+    e = EX(b"xyz")
+    m = memoryview(e)
+    m2 = memoryview(e)
+    m.release()
+    a1 = e.active
+    v = e.v
+    m2.__exit__(None, None, None)
+    m2.__exit__(None, None, None)
+    return a1, e.active, v.tobytes()
+
+
+def mv5():
+    class R:
+        def __buffer__(self, f):
+            return memoryview(b"ab")
+
+        def __release_buffer__(self, v):
+            raise ValueError("boom")
+
+    m = memoryview(R())
+    b = m.tobytes()
+    m.release()
+    return b
+
+
+for f in (mv1, mv2, mv3, mv4):
+    t(f)
+t(mv5)
+
+
+# a bytes, bytearray or array subclass's own __buffer__ is its buffer
+class BX(bytes):
+    def __buffer__(self, flags):
+        return memoryview(b"other")
+
+
+class BAX(bytearray):
+    def __buffer__(self, flags):
+        return memoryview(b"other")
+
+
+class B2X(bytes):
+    pass
+
+
+class B4X(bytes):
+    def __buffer__(self, flags):
+        return b"nope"
+
+
+t(lambda: (memoryview(BX(b"base")).tobytes(), bytes(memoryview(BX(b"base"))), memoryview(BAX(b"base")).tobytes()))
+t(lambda: memoryview(B2X(b"base")).tobytes())
+t(lambda: memoryview(B4X(b"base")))

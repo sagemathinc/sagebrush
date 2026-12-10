@@ -119,27 +119,47 @@ class str_(str, character):
     def __str__(self):
         return _str_text(self)
 
-    # (str.__format__ of a str subclass, as CPython's: an empty spec is str()
-    # of it, so the buffer's text; any other formats the str itself, NULs
-    # too, and gives back the scalar when nothing changed)
+    # (str.__format__ of a str subclass, as CPython's: an empty spec (by its
+    # length, not its ==) is str() of it, so the buffer's text; any other
+    # formats the str itself, NULs too, and gives back the scalar when
+    # nothing changed and it isn't empty)
     def __format__(self, spec):
-        if spec == "":
+        if not isinstance(spec, str):
+            raise TypeError("__format__() argument must be str, not %s" % type(spec).__name__)
+        if str.__len__(spec) == 0:
             return str(self)
         s = str.__str__(self)
         r = format(s, spec)
-        return self if r == s else r
+        return self if s and r == s else r
 
-    # (the exact type's truth is the str's, its length; a subclass's is
-    # NumPy's generic one, the buffer's: false when it is all NULs)
-    def __bool__(self):
-        if type(self) is str_:
-            return str.__len__(self) != 0
-        return _str_text(self) != ""
+    # (truth: the exact type has no truth slot of its own, so bool() of it is
+    # the str's, its length, while its __bool__ attribute, found on lookup
+    # (__getattr__ below), and a subclass's truth are NumPy's generic one, the
+    # buffer's: false when it is all NULs; __init_subclass__ gives a
+    # subclass that one)
+    def __getattr__(self, name):
+        if name == "__bool__":
+            return _str_buffer_bool.__get__(self, type(self))
+        return str.__getattribute__(self, name)
+
+    def __init_subclass__(cls, **kw):
+        super().__init_subclass__(**kw)
+        mro = cls.__mro__
+        if not _builtins.any("__bool__" in vars(b) for b in mro[:mro.index(str_)]):
+            cls.__bool__ = _str_buffer_bool
 
     # (the buffer itself, as PEP 688's exporter: the text's UCS4 code units,
     # little-endian, 4 bytes a character, read-only; so a bytearray of those
-    # bytes compares equal to it)
-    def __buffer__(self, flags):
+    # bytes compares equal to it. The flags as NumPy's scalar takes them: an
+    # index-sized int that a C int holds, a writable request refused)
+    def __buffer__(self, flags, /):
+        flags = _operator.index(flags)
+        if not -(1 << 63) <= flags < (1 << 63):
+            raise OverflowError("cannot fit 'int' into an index-sized integer")
+        if not -(1 << 31) <= flags < (1 << 31):
+            raise OverflowError("buffer flags out of range")
+        if flags & 1:
+            raise BufferError("scalar buffer is readonly")
         return memoryview(str.__str__(self).encode("utf-32-le", "surrogatepass"))
 
     # (a pickle remakes the scalar from its buffer, as NumPy's
@@ -191,6 +211,11 @@ class str_(str, character):
 def _str_text(s):
     """A str_ scalar's text as NumPy reads it from its buffer: trailing NULs dropped."""
     return str.__str__(s).rstrip("\0")
+
+
+def _str_buffer_bool(self):
+    """NumPy's generic truth of a str_ scalar, its buffer's: false when it is all NULs."""
+    return _str_text(self) != ""
 
 
 class integer(number):
