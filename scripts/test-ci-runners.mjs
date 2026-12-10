@@ -61,6 +61,44 @@ function runner(expr, ctx) {
   e = e.replace(/(c\.head_repo) == (c\.repository)/g, "String($1 ?? '').toLowerCase() == String($2).toLowerCase()");
   return Function("c", "v", "sw", `return (${e});`)({ repository: "sagemathinc/sagebrush", head_repo: null, ...ctx }, { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars }, sw);
 }
+// ---- could a job's if: let it run?  Whatever its needs left is unknown here, so every result and output of a need,
+// every status function and every input is tried; true when any of them runs the job (no if: always may run)
+function eligible(cond, ctx) {
+  if (cond === undefined || cond === null) return true;
+  let e = String(cond).replace(/^\s*\$\{\{([\s\S]*)\}\}\s*$/, "$1");
+  const strings = [];
+  e = e.replace(/'((?:[^']|'')*)'/g, (_, s) => `__S${strings.push(s.replace(/''/g, "'")) - 1}__`);
+  const free = new Map();
+  const slot = (text, domain) => { if (!free.has(text)) free.set(text, domain); return `f[${[...free.keys()].indexOf(text)}]`; };
+  e = e.replace(/\bneeds\.[A-Za-z0-9_-]+\.result\b/g, (t) => slot(t, ["success", "failure", "cancelled", "skipped"]))
+    .replace(/\bneeds\.[A-Za-z0-9_-]+\.outputs\.[A-Za-z0-9_-]+/g, (t) => slot(t, ["true", "false", ""]))
+    .replace(/\binputs\.[A-Za-z0-9_-]+/g, (t) => slot(t, [true, false]))
+    .replace(/\b(success|failure|cancelled)\(\s*\)/g, (t) => slot(t, [true, false])).replace(/\balways\(\s*\)/g, "true")
+    .replace(/vars\.([A-Z_]+)/g, (_, k) => `v[${JSON.stringify(k)}]`).replace(/github\.event\.pull_request\.head\.repo\.full_name\b/g, "c.head_repo")
+    .replace(/github\.(event_name|ref|repository)\b/g, (_, k) => `c.${k}`).replace(/\bstartsWith\(/g, "sw(").replace(/\bcontains\(/g, "ct(").replace(/\bfromJSON\(/g, "fj(");
+  if (/\b(?!v\b|c\b|f\b|sw\b|ct\b|fj\b)[A-Za-z_]\w*\s*[.(]/.test(e.replace(/\bc\.(event_name|ref|repository|head_repo)\b/g, ""))) throw new Error(`an if this evaluator doesn't model: ${cond}`);
+  e = e.replace(/__S(\d+)__/g, (_, i) => JSON.stringify(strings[Number(i)]));
+  const sw = (a, b) => String(a ?? "").toLowerCase().startsWith(String(b).toLowerCase());
+  const ct = (a, x) => Array.isArray(a) ? a.some((y) => String(y).toLowerCase() === String(x).toLowerCase()) : String(a ?? "").toLowerCase().includes(String(x).toLowerCase());
+  const f = Function("c", "v", "sw", "ct", "fj", "f", `return (${e});`);
+  const c = { repository: "sagemathinc/sagebrush", head_repo: null, ...ctx }, v = { SB_CI_RUNNER: "", SB_CI_RUNNER_PR: "", SB_CI_RUNNER_APP: "", CI_RUNNER: "", ...ctx.vars };
+  const domains = [...free.values()];
+  const tryAll = (picked) => picked.length === domains.length ? !!f(c, v, sw, ct, JSON.parse, picked) : domains[picked.length].some((x) => tryAll([...picked, x]));
+  return tryAll([]);
+}
+// (a fork's run of app.yml: a pooled job's runs-on has no repository term for merge_group, so its own if: is what keeps
+//  a fork's merge group, with SB_CI_RUNNER_APP set, off the pool: for every event and switch, either the job can't run
+//  or it takes GitHub's runner)
+const FORK_SWITCHES = [{ SB_CI_RUNNER_APP: "sagebrush-spot", SB_CI_RUNNER_PR: "sagebrush-spot-pr" }, { SB_CI_RUNNER_APP: "sagebrush-spot" }, { SB_CI_RUNNER_PR: "sagebrush-spot-pr" }, {}];
+function forkStaysOff(wf, name, job, on) {
+  let k = 0;
+  for (const [label, [ev]] of Object.entries(EVENTS)) for (const vars of FORK_SWITCHES) {
+    const ctx = { ...ev, repository: "someone/sagebrush", vars: { SB_CI_RUNNER: "x", ...vars } };
+    assert.ok(!eligible(job.if, ctx) || runner(on, ctx) === "ubuntu-latest", `${wf} ${name}, a fork's ${label} (${JSON.stringify(vars)}): runs on ${runner(on, ctx)}; its if: must skip it there`);
+    k++;
+  }
+  return k;
+}
 const EVENTS = {
   "merge_group": [{ event_name: "merge_group", ref: "refs/heads/gh-readonly-queue/master/pr-1-abc" }, "trusted"],
   "push master": [{ event_name: "push", ref: "refs/heads/master" }, "master"],
@@ -155,6 +193,13 @@ for (const file of readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort()) {
         assert.equal(runner(on, { ...ev, vars: { SB_CI_RUNNER: "x" } }), "ubuntu-latest", `${wf} ${name}, ${label}, both off`);
         n += 4;
       }
+      n += forkStaysOff(wf, name, job, on);
+      // (#5118: the job without its repository term in if: is caught, a fork's merge group then picking the pool)
+      const unguarded = String(job.if).replace(/github\.repository == 'sagemathinc\/sagebrush'/g, "true");
+      assert.notEqual(unguarded, String(job.if), `${wf} ${name}: its if: names this repository`);
+      assert.throws(() => forkStaysOff(wf, name, { ...job, if: unguarded }, on), /a fork's merge_group .*SB_CI_RUNNER_APP/, `${wf} ${name}: a fork's merge group would take the pool without the repository term`);
+      assert.throws(() => forkStaysOff(wf, name, { ...job, if: undefined }, on), /a fork's merge_group/);
+      n += 3;
     }
     assert.deepEqual(routed2.sort(), sec.jobs, `${wf}: exactly the listed jobs follow SB_CI_RUNNER_APP`);
     const top = w2.permissions ?? {};
