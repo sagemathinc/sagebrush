@@ -117,18 +117,19 @@ export function abortableSleep(ms, signal) {
  * caller's options as given (a redirect: "error" stays "error"), with cache: "reload" on each try again.
  * @param {string} url
  * @param {RequestInit} [init]
- * @param {{ delays?: number[], sleep?: (ms: number, signal?: AbortSignal) => Promise<void>, stallMs?: number }} [o]
+ * `o.transient`: which failures are worth another try (transientFetch by default).
+ * @param {{ delays?: number[], sleep?: (ms: number, signal?: AbortSignal) => Promise<void>, stallMs?: number, transient?: (e: any, signal?: AbortSignal) => boolean }} [o]
  * @returns {Promise<Uint8Array>}
  */
 export async function fetchMovingRetried(url, init = {}, o = {}) {
-  const delays = o.delays ?? RETRY_DELAYS_MS, sleep = o.sleep ?? abortableSleep, signal = init.signal;
+  const delays = o.delays ?? RETRY_DELAYS_MS, sleep = o.sleep ?? abortableSleep, signal = init.signal, transient = o.transient ?? transientFetch;
   for (let i = 0; ; i++) {
     if (signal?.aborted) throw signal.reason;
     try {
       // (o.stallMs undefined: fetchMoving's own default bound)
       return await fetchMoving(url, i === 0 ? init : { ...init, cache: "reload" }, o.stallMs);
     } catch (e) {
-      if (i >= delays.length || !transientFetch(e, signal)) throw e;
+      if (i >= delays.length || !transient(e, signal)) throw e;
       await sleep(delays[i], signal);
     }
   }

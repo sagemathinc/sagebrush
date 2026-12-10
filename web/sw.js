@@ -378,9 +378,11 @@ async function pkgReconcile(cache) {
 
 async function pkgFetch(url, r) {
   const res = await fetch(url.href, { redirect: "manual", credentials: r.credentials, referrerPolicy: r.referrerPolicy, cache: "no-store" });
-  if (res.status !== 200 || res.type !== "basic") throw res.status > 399 ? res.status : 403;
-  const len = Number(res.headers.get("content-length") ?? 0);
-  if (len > PKG_MAX_BODY) throw 403;
+  const s = res.status;
+  if (s !== 200 || res.type !== "basic" || Number(res.headers.get("content-length") ?? 0) > PKG_MAX_BODY) {
+    res.body?.cancel().catch(() => {}); // (an open body holds a connection)
+    throw s > 499 || s === 429 ? 503 : s > 399 ? s : 403;
+  }
   const reader = res.body.getReader();
   const parts = [];
   let n = 0;
@@ -419,8 +421,8 @@ async function pkgResponse(url, digest, ev) {
   try {
     b = await pkgFetch(url, ev.request);
   } catch (e) {
-    // (no stand-in is ever served: 504 offline, 403 a redirect)
-    return new Response(null, { status: e > 0 ? e : 504 });
+    // (no stand-in is ever served: 503, the one the page tries again, offline; 403 a redirect)
+    return new Response(null, { status: e > 0 ? e : 503 });
   }
   if (hex(await crypto.subtle.digest("SHA-256", b)) !== digest) return new Response(null, { status: 403 });
   ev.waitUntil(pkgSerial(() => keepPkg(cache, key, digest, b)).catch(() => {}));

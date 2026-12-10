@@ -33,8 +33,9 @@ let indexMode = "ok"; // (the sets' indexes: "503", as offline; "over", past PKG
 // that aren't the pinned id's; /refetch makes them "ok" again)
 let indexAsked = 0;
 // (a chunk's scripted answers, one per request, before its bytes: "503", "429", "drop" (the connection closed, no
-// answer), "302" (to /moved), "404" or "wrong" (bytes that aren't its digest's); its requests counted, and /moved's)
-const scripted = new Map(), chunkAsked = new Map();
+// answer), "302" (to /moved), "404", "wrong" (bytes that aren't its digest's) or "503open" (a 503 whose body never
+// ends: its connection is held until the service worker lets the body go); its requests counted, and /moved's)
+const scripted = new Map(), chunkAsked = new Map(), held = [];
 let movedAsked = 0;
 const types = { ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".html": "text/html" };
 const server = createServer((req, res) => {
@@ -43,6 +44,8 @@ const server = createServer((req, res) => {
   if (url.pathname === "/refetch") return (indexMode = "ok"), res.writeHead(204).end();
   const m = /^\/(pkgset|pkg)\/([0-9a-f]{64})\.json$/.exec(url.pathname);
   if (m && m[1] === "pkgset") indexAsked++;
+  // (the runner's page module and what it imports, as the page loads them: the test calls its runnerFetch)
+  if (/^\/src-web\/(notebook\/(runner-worker|files-runner)|stall-fetch)\.js$/.test(url.pathname)) return res.writeHead(200, { "Content-Type": "text/javascript" }).end(readFileSync(join(here, url.pathname.slice(9))));
   if (url.pathname === "/moved") return movedAsked++, res.writeHead(200, { "Content-Type": "application/json" }).end("{}");
   if (m && scripted.has(m[2])) {
     chunkAsked.set(m[2], (chunkAsked.get(m[2]) ?? 0) + 1);
@@ -50,6 +53,7 @@ const server = createServer((req, res) => {
     if (a === "drop") return req.socket.destroy();
     if (a === "302") return res.writeHead(302, { Location: "/moved" }).end();
     if (a === "wrong") return res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end("{}");
+    if (a === "503open") return held.push(res), res.writeHead(503, { "Content-Type": "text/plain" }).write("busy");
     if (a) return res.writeHead(Number(a)).end();
   }
   if (m && m[1] === "pkgset" && indexMode === "503") return res.writeHead(503).end();
@@ -186,24 +190,20 @@ try {
   ok(g.out === "refused\n", `a rewritten kept copy is dropped, and the lying network refused (${JSON.stringify(g)})`);
   poison = false;
 
-  // #5853: the page's fetch for the runner (web/stall-fetch.js fetchMovingRetried, as web/notebook/runner-worker.js
-  // fetchFor calls it), under the service worker, which fetches a package file itself: a passing failure (a 503, a
-  // 429, no answer) is tried again and gets the verified bytes; a redirect is refused after one request, and its
-  // target never asked; a 404 and the wrong bytes are said at once
+  // #5853: the page's fetch for the runner (web/notebook/runner-worker.js runnerFetch, as fetchFor calls it), under
+  // the service worker, which fetches a package file itself: a passing failure (a 503, a 429, no answer, a status
+  // past 599, which RFC 9110 §15 says to take as a 5xx) is tried
+  // again and gets the verified bytes; a redirect is refused after one request, and its target never asked; a 404 and
+  // the wrong bytes are said at once
   const blob = (i) => {
     const b = Buffer.from(JSON.stringify({ filler: i, pad: "x".repeat(64) }));
     const h = createHash("sha256").update(b).digest("hex");
     writeFileSync(join(setDir, "pkg", h + ".json"), b);
     return h;
   };
-  const stall = readFileSync(join(here, "stall-fetch.js"), "utf8").replace(/^export /gm, "");
-  const viaPage = (h) => ev(`(async () => { ${stall}
-    try {
-      const u = await fetchMovingRetried("pkg/${h}.json", { redirect: "error", credentials: "omit", referrerPolicy: "no-referrer" });
-      return { text: new TextDecoder().decode(u) };
-    } catch (e) { return { status: e.status ?? null, error: String(e.message) }; }
-  })()`);
-  for (const [i, answers, want] of [[0, ["503"], "bytes"], [1, ["429"], "bytes"], [2, ["drop"], "bytes"], [3, ["503", "503"], "bytes"], [4, ["302"], 403], [5, ["404"], 404], [6, ["wrong"], 403]]) {
+  const viaPage = (h) => ev(`import("/src-web/notebook/runner-worker.js").then((m) => m.runnerFetch(new URL("pkg/${h}.json", location.href).href))
+    .then((u) => ({ text: new TextDecoder().decode(u) }), (e) => ({ status: e.status ?? null, error: String(e.message) }))`);
+  for (const [i, answers, want] of [[0, ["503"], "bytes"], [1, ["429"], "bytes"], [2, ["drop"], "bytes"], [3, ["503", "503"], "bytes"], [7, ["600"], "bytes"], [4, ["302"], 403], [5, ["404"], 404], [6, ["wrong"], 403]]) {
     const h = blob(9000 + i);
     scripted.set(h, [...answers]);
     movedAsked = 0;
@@ -213,6 +213,15 @@ try {
     if (want === "bytes") ok(r.text === readFileSync(join(setDir, "pkg", h + ".json"), "utf8") && asked === answers.length + 1, `${what}: tried again, the verified bytes`);
     else ok(r.status === want && asked === 1 && movedAsked === 0, `${what}: HTTP ${want} after one request${answers[0] === "302" ? ", its target never asked" : ""}`);
   }
+  // (Codex round 1, #10221) three chunks at once, each answered twice with a 503 whose body never ends: the service
+  // worker lets each body go, so HTTP/1.1's six connections to the origin are free again for the third tries
+  const three = [0, 1, 2].map((i) => blob(9100 + i));
+  for (const h of three) scripted.set(h, ["503open", "503open"]);
+  const t0 = Date.now();
+  const rs = await Promise.all(three.map(viaPage));
+  const got = rs.map((r, i) => r.text === readFileSync(join(setDir, "pkg", three[i] + ".json"), "utf8"));
+  ok(got.every(Boolean) && three.every((h) => chunkAsked.get(h) === 3), `three chunks at once, each two 503s with open bodies first: the verified bytes on each third try (${JSON.stringify({ got, asked: three.map((h) => chunkAsked.get(h)), ms: Date.now() - t0, errors: rs.map((r) => r.error ?? null) })})`);
+  for (const r of held) r.destroy();
 
   // LIMIT-PR68-3: many first opens at once, and a service worker stopped in
   // the middle: the physical cache stays within its caps, and every entry in
