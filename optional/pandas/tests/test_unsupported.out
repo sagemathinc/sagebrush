@@ -614,3 +614,13 @@
 !! NotImplementedError: pandas.IntervalIndex(...) is not in Sagebrush's pandas 0.x subset
 == categorical.getitem-list
 !! NotImplementedError: pandas: Categorical[list] is not in Sagebrush's pandas 0.x subset
+== categorical.getitem-true
+!! NotImplementedError: pandas: Categorical[True], a 2-D Categorical, is not in Sagebrush's pandas 0.x subset
+== categorical.getitem-false
+!! NotImplementedError: pandas: Categorical[False], a 2-D Categorical, is not in Sagebrush's pandas 0.x subset
+== categorical.getitem-numpy-true
+!! NotImplementedError: pandas: Categorical[True], a 2-D Categorical, is not in Sagebrush's pandas 0.x subset
+== categorical.getitem-none
+!! NotImplementedError: pandas: Categorical[None], a 2-D Categorical, is not in Sagebrush's pandas 0.x subset
+== categorical.getitem-tuple
+!! NotImplementedError: pandas: Categorical[FalsyTuple] is not in Sagebrush's pandas 0.x subset

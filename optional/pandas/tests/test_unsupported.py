@@ -468,3 +468,16 @@ case("interval.str-ends", lambda: pd.Interval("a", "b"))
 case("interval.dtype-new", lambda: pd.IntervalDtype("float64", "right"))
 case("interval.index-new", lambda: pd.IntervalIndex([pd.Interval(0, 1)]))
 case("categorical.getitem-list", lambda: pd.Categorical(["a", "b"])[[0, 1]])
+case("categorical.getitem-true", lambda: pd.qcut([0, 1, 2, 3], 2)[True])
+case("categorical.getitem-false", lambda: pd.qcut([0, 1, 2, 3], 2)[False])
+case("categorical.getitem-numpy-true", lambda: pd.Categorical(["a", "b"])[np.True_])
+case("categorical.getitem-none", lambda: pd.Categorical(["a", "b"])[None])
+
+
+class FalsyTuple(tuple):
+    def __bool__(self):
+        return False
+
+
+# (a nonempty tuple is not Ellipsis' or ()'s every position, whatever its truth value says)
+case("categorical.getitem-tuple", lambda: pd.Categorical(["a", "b"])[FalsyTuple((0,))])
