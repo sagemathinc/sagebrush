@@ -149,3 +149,13 @@ test("a projection that isn't a string (False, 0) raises matplotlib's TypeError 
     "3d False False True True True\n" +
     "3d True True True\n");
 });
+
+test("cla and clear draw a hidden 3-D Axes' decorations again; a rectilinear Axes' set_axis_off and axis('off') leave out its grid and background patch, as matplotlib's (#4376 review)", () => {
+  const out = run("import matplotlib.pyplot as plt, numpy as np\nfor how in ('axis', 'set'):\n    for clr in ('cla', 'clear'):\n        fig = plt.figure(); ax = fig.add_subplot(projection='3d')\n        ax.axis('off') if how == 'axis' else ax.set_axis_off()\n        getattr(ax, clr)(); ax.set_zlabel('height'); print('3d', how, clr, '>height</text>' in fig._svg())\nwith plt.rc_context({'axes.facecolor': '#ffee00', 'grid.color': '#00aa11'}):\n    fig, ax = plt.subplots(); ax.plot([0, 1]); ax.grid(True)\ns = lambda: ('#ffee00' in fig._svg(), '#00aa11' in fig._svg())\nprint('2d', s(), end=' '); ax.set_axis_off(); print(s(), end=' '); ax.set_axis_on(); print(s(), end=' '); ax.axis('off'); print(s())");
+  assert.equal(out,
+    "3d axis cla True\n" +
+    "3d axis clear True\n" +
+    "3d set cla True\n" +
+    "3d set clear True\n" +
+    "2d (True, True) (False, False) (True, True) (False, False)\n");
+});

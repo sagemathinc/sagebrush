@@ -94,8 +94,6 @@ class Axes3D(Axes):
         self._box = _proj.box_aspect()
         self._margin = {"x": float(rcParams["axes.xmargin"]), "y": float(rcParams["axes.ymargin"]), "z": 0.0}
         self._square = None
-        # (the panes, grid, axes and their labels drawn: set_axis_off, axis('off'); kept by cla, as Matplotlib's)
-        self._axis3don = True
         for n in _NOT_3D:
             setattr(self, n, _NotIn3D(n))
         self._init3d()
@@ -113,6 +111,9 @@ class Axes3D(Axes):
         self._labelcolor = {a: None for a in _AXES}
         self._fixed, self._fixed_labels, self._minor = {}, {}, {}
         self._grid3 = bool(rcParams.get("axes3d.grid", True))
+        # (the panes, grid, axes and their labels drawn: set_axis_off, axis('off') hide them until cla, as
+        # Matplotlib's)
+        self._axis3don = True
         # (each axis's view limits and autoscaling; the Axes sharing that axis, one list for all of them
         # (sharex, sharey, sharez), which a change with emit reaches, as Matplotlib's)
         self._lim = {a: [0.0, 1.0] for a in _AXES}
