@@ -254,5 +254,23 @@
     ],
     "status": "partial",
     "upstream_version": "NumPy 2.5.1"
+  },
+  {
+    "name": "numpy.random.bytes",
+    "kind": "function",
+    "signature": "(length)",
+    "summary": "length random bytes from the global RandomState: whole uint32 draws, little-endian, as NumPy's.",
+    "examples": [
+      {
+        "code": "(np.random.seed(0), list(np.random.bytes(4)))[1]",
+        "expected": "[172, 10, 127, 140]\n"
+      }
+    ],
+    "differs": [
+      "Accepts every argument of NumPy 2.5.1's signature, but not every value: one outside what is tested may be refused (an error, never a different answer).",
+      "Checked against NumPy 2.5.1 by its signature and examples, not reviewed line by line."
+    ],
+    "status": "partial",
+    "upstream_version": "NumPy 2.5.1"
   }
 ]
