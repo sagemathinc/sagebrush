@@ -600,16 +600,6 @@
    "reason": "lists and matrices (A1.6)",
    "sha256": "1a2bf535b348d5a7c988f573267fbb54afb26ed66642ebb578860263ce3816cd"
   },
-  "rill-tests/parse/test_1.R#ns-double-colon": {
-   "class": "not-implemented",
-   "reason": "Namespace resolution for qualified calls (A2).",
-   "sha256": "c9d5d87458028b999bad729bb3867053d5d9f0f0cb5f62501063c86540e9291f"
-  },
-  "rill-tests/parse/test_1.R#ns-triple-colon": {
-   "class": "not-implemented",
-   "reason": "Namespace resolution for qualified calls (A2).",
-   "sha256": "c9d5d87458028b999bad729bb3867053d5d9f0f0cb5f62501063c86540e9291f"
-  },
   "rill-tests/parse/test_2.R#tok-question": {
    "class": "help-system",
    "reason": "R's help system (help.search): Rill's help is its own, from A2's docsearch",
