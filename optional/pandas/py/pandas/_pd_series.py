@@ -1196,8 +1196,10 @@ def with_na_value(col, na_value):
         return col
     if col.dtype in FLOATS and isinstance(na_value, (int, np.integer)) and not isinstance(na_value, bool) and \
             2 ** 63 <= int(na_value) < 2 ** 64:
-        # (an integer past int64 into a float column: numpy's assignment, rounded once from the exact int)
-        na_value = float(_round_to_bits(int(na_value), 24 if col.dtype == "float32" else 53))
+        # (an integer past int64 into a float column: numpy's assignment, through float64 (a float32 column rounds that
+        # again, as pandas': 2**63 + 2**39 + 1 is 2**63 there). A NumPy integer reaches this only when the column holds
+        # it (see float32_holds), where rounding once or twice agree)
+        na_value = float(int(na_value))
     vals = [na_value if m else v for v, m in zip(col.tolist(), missing)]
     d = infer(vals)
     if d in ("int64", "float64") and col.dtype in FLOATS:
@@ -1356,7 +1358,10 @@ def float32_holds(v):
     """Whether a float32 column holds the NumPy number v: its float32 value
     equals v as numpy compares them (in float64, numpy's promotion of
     float32 with an int32 or wider integer or a float64; smaller ones are
-    exact in float32 either way). NaN is never held."""
+    exact in float32 either way). NaN is held: pandas fills it first, so its
+    cast to an integer warns once."""
+    if v != v:
+        return True
     return float(np_scalar_cast(v, "float32")) == float(np_scalar_cast(v, "float64"))
 
 

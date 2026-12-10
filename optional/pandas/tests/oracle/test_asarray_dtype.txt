@@ -2770,3 +2770,107 @@ For more details, see https://numpy.org/devdocs/numpy_2_0_migration_guide.html#a
 ('ndarray', 'float64', (1, 0), [[]], True)
 == no-columns-str-index.to_numpy-na_value
 ('ndarray', 'float64', (1, 0), [[]], True)
+== nv-past-int64-midpoint.series-None-9223372586610589697
+(('ndarray', 'float32', (2,), [1.5, 9.223372036854776e+18]), [])
+== nv-past-int64-midpoint.frame-None-9223372586610589697
+(('ndarray', 'float32', (2, 1), [[1.5], [9.223372036854776e+18]]), [])
+== nv-past-int64-midpoint.series-float64-9223372586610589697
+(('ndarray', 'float64', (2,), [1.5, 9.223372036854776e+18]), [])
+== nv-past-int64-midpoint.frame-float64-9223372586610589697
+(('ndarray', 'float64', (2, 1), [[1.5], [9.22337258661059e+18]]), [])
+== nv-past-int64-midpoint.series-float32-9223372586610589697
+(('ndarray', 'float32', (2,), [1.5, 9.223372036854776e+18]), [])
+== nv-past-int64-midpoint.frame-float32-9223372586610589697
+(('ndarray', 'float32', (2, 1), [[1.5], [9.223372036854776e+18]]), [])
+== nv-past-int64-midpoint.series-<class 'bool'>-9223372586610589697
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-past-int64-midpoint.frame-<class 'bool'>-9223372586610589697
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-past-int64-midpoint.series-None-9223372586610589696
+(('ndarray', 'float32', (2,), [1.5, 9.223372036854776e+18]), [])
+== nv-past-int64-midpoint.frame-None-9223372586610589696
+(('ndarray', 'float32', (2, 1), [[1.5], [9.223372036854776e+18]]), [])
+== nv-past-int64-midpoint.series-float64-9223372586610589696
+(('ndarray', 'float64', (2,), [1.5, 9.223372036854776e+18]), [])
+== nv-past-int64-midpoint.frame-float64-9223372586610589696
+(('ndarray', 'float64', (2, 1), [[1.5], [9.22337258661059e+18]]), [])
+== nv-past-int64-midpoint.series-float32-9223372586610589696
+(('ndarray', 'float32', (2,), [1.5, 9.223372036854776e+18]), [])
+== nv-past-int64-midpoint.frame-float32-9223372586610589696
+(('ndarray', 'float32', (2, 1), [[1.5], [9.223372036854776e+18]]), [])
+== nv-past-int64-midpoint.series-<class 'bool'>-9223372586610589696
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-past-int64-midpoint.frame-<class 'bool'>-9223372586610589696
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-past-int64-midpoint.series-None-9223373686122217473
+(('ndarray', 'float32', (2,), [1.5, 9.223374235878031e+18]), [])
+== nv-past-int64-midpoint.frame-None-9223373686122217473
+(('ndarray', 'float32', (2, 1), [[1.5], [9.223374235878031e+18]]), [])
+== nv-past-int64-midpoint.series-float64-9223373686122217473
+(('ndarray', 'float64', (2,), [1.5, 9.223374235878031e+18]), [])
+== nv-past-int64-midpoint.frame-float64-9223373686122217473
+(('ndarray', 'float64', (2, 1), [[1.5], [9.223373686122217e+18]]), [])
+== nv-past-int64-midpoint.series-float32-9223373686122217473
+(('ndarray', 'float32', (2,), [1.5, 9.223374235878031e+18]), [])
+== nv-past-int64-midpoint.frame-float32-9223373686122217473
+(('ndarray', 'float32', (2, 1), [[1.5], [9.223374235878031e+18]]), [])
+== nv-past-int64-midpoint.series-<class 'bool'>-9223373686122217473
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-past-int64-midpoint.frame-<class 'bool'>-9223373686122217473
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-past-int64-midpoint.series-None-18446743523953737727
+(('ndarray', 'float32', (2,), [1.5, 1.8446744073709552e+19]), [])
+== nv-past-int64-midpoint.frame-None-18446743523953737727
+(('ndarray', 'float32', (2, 1), [[1.5], [1.8446744073709552e+19]]), [])
+== nv-past-int64-midpoint.series-float64-18446743523953737727
+(('ndarray', 'float64', (2,), [1.5, 1.8446744073709552e+19]), [])
+== nv-past-int64-midpoint.frame-float64-18446743523953737727
+(('ndarray', 'float64', (2, 1), [[1.5], [1.8446743523953738e+19]]), [])
+== nv-past-int64-midpoint.series-float32-18446743523953737727
+(('ndarray', 'float32', (2,), [1.5, 1.8446744073709552e+19]), [])
+== nv-past-int64-midpoint.frame-float32-18446743523953737727
+(('ndarray', 'float32', (2, 1), [[1.5], [1.8446744073709552e+19]]), [])
+== nv-past-int64-midpoint.series-<class 'bool'>-18446743523953737727
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-past-int64-midpoint.frame-<class 'bool'>-18446743523953737727
+(('ndarray', 'bool', (2, 1), [[True], [True]]), [])
+== nv-f32col-warnings.int32-np.float64(nan)
+(('ndarray', 'int32', (2,), [1, -2147483648]), ['RuntimeWarning'])
+== nv-f32col-warnings.int8-np.float64(nan)
+(('ndarray', 'int8', (2,), [1, 0]), ['RuntimeWarning'])
+== nv-f32col-warnings.uint8-np.float64(nan)
+(('ndarray', 'uint8', (2,), [1, 0]), ['RuntimeWarning'])
+== nv-f32col-warnings.int64-np.float64(nan)
+(('ndarray', 'int64', (2,), [1, -9223372036854775808]), ['RuntimeWarning'])
+== nv-f32col-warnings.bool-np.float64(nan)
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-f32col-warnings.int32-np.float32(nan)
+(('ndarray', 'int32', (2,), [1, -2147483648]), ['RuntimeWarning'])
+== nv-f32col-warnings.int8-np.float32(nan)
+(('ndarray', 'int8', (2,), [1, 0]), ['RuntimeWarning'])
+== nv-f32col-warnings.uint8-np.float32(nan)
+(('ndarray', 'uint8', (2,), [1, 0]), ['RuntimeWarning'])
+== nv-f32col-warnings.int64-np.float32(nan)
+(('ndarray', 'int64', (2,), [1, -9223372036854775808]), ['RuntimeWarning'])
+== nv-f32col-warnings.bool-np.float32(nan)
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-f32col-warnings.int32-np.uint64(16777217)
+(('ndarray', 'int32', (2,), [1, 16777217]), ['RuntimeWarning'])
+== nv-f32col-warnings.int8-np.uint64(16777217)
+(('ndarray', 'int8', (2,), [1, 1]), ['RuntimeWarning'])
+== nv-f32col-warnings.uint8-np.uint64(16777217)
+(('ndarray', 'uint8', (2,), [1, 1]), ['RuntimeWarning'])
+== nv-f32col-warnings.int64-np.uint64(16777217)
+(('ndarray', 'int64', (2,), [1, 16777217]), ['RuntimeWarning'])
+== nv-f32col-warnings.bool-np.uint64(16777217)
+(('ndarray', 'bool', (2,), [True, True]), [])
+== nv-f32col-warnings.int32-np.float64(300.5)
+(('ndarray', 'int32', (2,), [1, 300]), [])
+== nv-f32col-warnings.int8-np.float64(300.5)
+(('ndarray', 'int8', (2,), [1, 44]), [])
+== nv-f32col-warnings.uint8-np.float64(300.5)
+(('ndarray', 'uint8', (2,), [1, 44]), [])
+== nv-f32col-warnings.int64-np.float64(300.5)
+(('ndarray', 'int64', (2,), [1, 300]), [])
+== nv-f32col-warnings.bool-np.float64(300.5)
+(('ndarray', 'bool', (2,), [True, True]), [])

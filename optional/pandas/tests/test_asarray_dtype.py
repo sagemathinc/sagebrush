@@ -289,3 +289,23 @@ for name, mk in [("rows", lambda: pd.DataFrame(index=[0, 1])), ("none", lambda: 
     case("no-columns-%s.to_numpy" % name, lambda mk=mk: show(mk().to_numpy()))
     case("no-columns-%s.to_numpy-copy" % name, lambda mk=mk: show(mk().to_numpy(copy=True)))
     case("no-columns-%s.to_numpy-na_value" % name, lambda mk=mk: show(mk().to_numpy(na_value=0)))
+
+
+def counted(f):
+    """f's values, and each warning it gave, in order (a repeated warning counts)."""
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        a = f()
+    return show(a)[:4], [type(x.message).__name__ for x in w]
+
+
+# (a Python integer past int64 into a float32 column: through float64, then rounded again to float32, so a value just
+# past a float32 midpoint lands on the even side; #8266)
+for v in [2 ** 63 + 2 ** 39 + 1, 2 ** 63 + 2 ** 39, 2 ** 63 + 3 * 2 ** 39 + 1, 2 ** 64 - 2 ** 39 - 1]:
+    for dt in [None, "float64", "float32", bool]:
+        case("nv-past-int64-midpoint.series-%s-%d" % (dt, v), lambda v=v, dt=dt: valued(lambda: F32().to_numpy(dtype=dt, na_value=v)))
+        case("nv-past-int64-midpoint.frame-%s-%d" % (dt, v), lambda v=v, dt=dt: valued(lambda: pd.DataFrame({"a": F32()}).to_numpy(dtype=dt, na_value=v)))
+# (a NaN na_value into a float32 Series' integer target is filled first: the NaN cast warns once; #8266)
+for v in [np.float64(np.nan), np.float32(np.nan), np.uint64(2 ** 24 + 1), np.float64(300.5)]:
+    for dt in ["int32", "int8", "uint8", "int64", bool]:
+        case("nv-f32col-warnings.%s-%r" % (getattr(dt, "__name__", dt), v), lambda v=v, dt=dt: counted(lambda: F32().to_numpy(dtype=dt, na_value=v)))
