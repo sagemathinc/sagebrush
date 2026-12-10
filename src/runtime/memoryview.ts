@@ -166,7 +166,12 @@ M("__ne__", (m: PyMemoryView, o: any) => {
   return r === NotImplemented ? r : !r;
 });
 M("__hash__", (m: PyMemoryView) => {
+  // (as CPython's: a released view, a writable one and one of other than a byte format are refused, in that order,
+  // then the exporter must be hashable too, so a read-only view of a bytearray is its TypeError)
+  if (m.released) raise(T.ValueError, "operation forbidden on released memoryview object");
   if (!m.readonly) raise(T.ValueError, "cannot hash writable memoryview object");
+  if (m.fmt !== "B" && m.fmt !== "b" && m.fmt !== "c") raise(T.ValueError, "memoryview: hashing is restricted to formats 'B', 'b' or 'c'");
+  O.hashAny(m.obj);
   return O.hashAny(new PyBytes(m.bytes()));
 });
 M("__repr__", (m: PyMemoryView) => `<${m.released ? "released " : ""}memory at 0x${O.id(m).toString(16)}>`);

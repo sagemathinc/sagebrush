@@ -274,21 +274,36 @@ def _v_figsize(key, v):
         _bad(key, "Expected 2 values, not %r" % (v,))
 
 
-_TITLELOCS = {"left": "left", "center": "center", "right": "right"}
+class _TitleLoc:
+    """a location's stand-in key in _TITLELOCS: found as CPython's dict finds the location's str, by its hash and then
+    the location == the value (a UserString, say), which Sagebrush's dict does not yet do for a str key"""
+
+    def __init__(self, loc):
+        self.loc = loc
+
+    def __hash__(self):
+        return hash(self.loc)
+
+    def __eq__(self, other):
+        return self.loc == other
+
+
+_TITLELOCS = {loc: loc for loc in ("left", "center", "right")}
+_TITLELOCS.update({_TitleLoc(loc): loc for loc in ("left", "center", "right")})
 
 
 def _v_titleloc(key, v):
     # (as matplotlib's validator: one of the three, case and all (a string-like value too), kept as that
     # location's own str, whatever the value's __str__ says; ported from Matplotlib 3.11.1's rcsetup
-    # ValidateInStrings, matplotlib License.  It is a dict lookup, so an unhashable value (a bytearray, a list,
-    # a NumPy array) is the lookup's TypeError, not a ValueError, and nothing is set; a value is found when its hash
-    # and == match a location's, checked here too, as a UserString is found by CPython's lookup and not yet by ours)
-    if v in _TITLELOCS:
-        return _TITLELOCS[v]
-    h = hash(v)
-    for loc in _TITLELOCS:
-        if h == hash(loc) and v == loc:
-            return loc
+    # ValidateInStrings, matplotlib License.  It is two dict lookups (in, then []), hashing the value and comparing
+    # it as those do: an unhashable value (a bytearray, a list, a NumPy array) is the lookup's TypeError, not a
+    # ValueError, and nothing is set; a ValueError from the lookup (a writable memoryview's hash) names the key, as
+    # RcParams.__setitem__ does there)
+    try:
+        if v in _TITLELOCS:
+            return _TITLELOCS[v]
+    except ValueError as e:
+        raise ValueError("Key %s: %s" % (key, e)) from None
     _bad(key, "%r is not a valid value for %s; supported values are ['left', 'center', 'right']" % (v, key))
 
 
