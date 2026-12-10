@@ -8,3 +8,6 @@ f := map<Integers() -> Integers() | x :-> x, y :-> y>;
 #Coercion(Integers(), Rationals());
 #f; "continued";
 #[f];
+print 1 + #f;
+print 1 +
+#f;

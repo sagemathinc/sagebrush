@@ -73,3 +73,76 @@ Runtime error in 'cat': Incompatible sequences
     [ 1 ],
     [ 1/2 ]
 ]
+
+>> t cat ["x"];
+     ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> t cat ["x"];
+     ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> t cat [2];
+     ^
+Runtime error in 'cat': Incompatible sequences
+
+[ 1/2 ]
+1
+1
+2
+2
+2
+
+>> #([{a}] cat [{b}]);
+           ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> #([[a]] cat [[b]]);
+           ^
+Runtime error in 'cat': Incompatible sequences
+
+2
+2
+
+>> #({{a}} join {{b}});
+           ^
+Runtime error in 'join': No valid universe containing all elements
+
+
+>> #([{a}] cat [{1/2}]);
+           ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> #([{GF(3)!1}] cat [{a}]);
+                 ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> #([{Integers() | }] cat [{"x"}]);
+                       ^
+Runtime error in 'cat': Incompatible sequences
+
+
+>> #([{* Integers() | *}] cat [{* "x" *}]);
+                          ^
+Runtime error in 'cat': Incompatible sequences
+
+2
+2
+2
+
+>> #([[Integers() | ]] cat [["x"]]);
+                       ^
+Runtime error in 'cat': Incompatible sequences
+
+2
+2
+
+>> #([{true}] cat [{1}]);
+              ^
+Runtime error in 'cat': Incompatible sequences
+

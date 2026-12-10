@@ -35,3 +35,13 @@ Runtime error in '#': Map is not a coset table
 
 continued
 1
+
+>> print 1 + #f;
+             ^
+Runtime error in '#': Map is not a coset table
+
+
+>> #f;
+   ^
+Runtime error in '#': Map is not a coset table
+

@@ -28,3 +28,35 @@ s := [{1}]; Remove(~s, 1); s cat [{"a"}];
 a := []; a[2] := 1; [a] cat [["x"]];
 [a] cat [[2]];
 [[1]] cat [[1/2]];
+// an emptied side's universe kept by a cat whatever its sample (false, "", 0)
+s := []; s[2] := false; Remove(~s, 1); Remove(~s, 1); t := s cat [];
+t cat ["x"];
+t := [] cat s;
+t cat ["x"];
+s := []; s[2] := ""; Remove(~s, 1); Remove(~s, 1); t := s cat [];
+t cat [2];
+s := [0]; Remove(~s, 1); t := s cat []; t cat [1/2];
+// a finite field's elements as elements' elements: with the integers, one characteristic, never the rationals or another
+F<a> := GF(4); G<b> := GF(9); H<c> := GF(8);
+#({{1}} join {{F!1}});
+#({{1}} meet {{F!1}});
+#([{1}] cat [{F!1}]);
+#([{* 1 *}] cat [{* F!1 *}]);
+#([<1>] cat [<F!1>]);
+#([{a}] cat [{b}]);
+#([[a]] cat [[b]]);
+#([{a}] cat [{c}]);
+#({{a}} join {{c}});
+#({{a}} join {{b}});
+#([{a}] cat [{1/2}]);
+#([{GF(3)!1}] cat [{a}]);
+// an empty set's declared universe
+#([{Integers() | }] cat [{"x"}]);
+#([{* Integers() | *}] cat [{* "x" *}]);
+#([{Integers() | }] cat [{1/2}]);
+#([{Integers() | }] cat [{Rationals() | }]);
+#([{Integers() | }] cat [{F!1}]);
+#([[Integers() | ]] cat [["x"]]);
+#([{F | }] cat [{1}]);
+#([{}] cat [{"x"}]);
+#([{true}] cat [{1}]);
