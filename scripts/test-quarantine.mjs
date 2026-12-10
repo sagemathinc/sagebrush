@@ -197,6 +197,19 @@ test("outer", async (t) => { await t.test("inner flake", () => { throw new Error
     const s1 = wrap(["q.test.mjs", "same.test.mjs"], { shard: "1/2" }), s2 = wrap(["q.test.mjs", "same.test.mjs"], { shard: "2/2" });
     assert.equal(s1.status, 0, "shard 1: the entry's file, its flake skipped");
     assert.equal(s2.status, 1, "shard 2: the other file, its same-named tests run");
+    // (the run's shard weights reach the packer: SB_TEST_WEIGHTS's seconds put the third heaviest file, wa, in shard 3
+    // of 4, where every Nth file would put wc; with any slot count, four distinct weights fill the four shards in turn)
+    for (const x of ["wa", "wb", "wc", "wd"]) put(`${x}.test.mjs`, `test(${JSON.stringify(`weighted ${x}`)}, () => {});`);
+    const weighted = ["wa.test.mjs", "wb.test.mjs", "wc.test.mjs", "wd.test.mjs"], weightsFile = join(dir, "weights.json");
+    writeFileSync(weightsFile, JSON.stringify({ [at("wa.test.mjs")]: 20, [at("wb.test.mjs")]: 10, [at("wc.test.mjs")]: 30, [at("wd.test.mjs")]: 40 }));
+    const packed = wrap(weighted, { shard: "3/4", env: { SB_TEST_WEIGHTS: weightsFile } });
+    assert.equal(packed.status, 0, packed.out + packed.err);
+    assert.deepEqual(packed.ok, ["weighted wa"], "shard 3 of 4 by SB_TEST_WEIGHTS's seconds");
+    const everyNth = wrap(weighted, { shard: "3/4", env: { SB_TEST_WEIGHTS: join(dir, "no-weights.json") } });
+    assert.equal(everyNth.status, 0, everyNth.out + everyNth.err);
+    assert.deepEqual(everyNth.ok, ["weighted wc"], "no weights file: shard 3 of 4 is every 4th file from the 3rd");
+    assert.match(everyNth.err, /quarantine: no shard weights \(ENOENT\): every 4th file/);
+    n += 3;
     // (Codex's second case: a longer title containing the quarantined one runs, and passes)
     const longer = wrap(["q.test.mjs", "longer.test.mjs"]);
     assert.equal(longer.status, 0);
