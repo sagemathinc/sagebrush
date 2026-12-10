@@ -65,6 +65,8 @@ export async function openTemplate(host: Host): Promise<void> {
   // (budgets not chosen yet: those of an outline found from the headings, set to the content's pages plus one)
   let rows: Exercise[] = (found.outline?.exercises ?? []).map((e) => ({ ...e }));
   let fresh = found.source !== "saved";
+  // (an outline changed here: a title, a budget, the paper, an exercise merged, added or found again)
+  let edited = false;
   const contentOf = new Map<string, number>();
 
   const paperSel = el("select", {}, el("option", { value: "letter", textContent: "Letter" }), el("option", { value: "a4", textContent: "A4" }));
@@ -113,13 +115,13 @@ export async function openTemplate(host: Host): Promise<void> {
     rows.forEach((e, i) => {
       const title = el("input", { type: "text", value: e.title, maxLength: LIMITS.title });
       title.setAttribute("aria-label", `Exercise ${i + 1}'s title`);
-      title.addEventListener("input", () => { e.title = title.value.trim() || e.title; drawList(); });
+      title.addEventListener("input", () => { edited = true; e.title = title.value.trim() || e.title; drawList(); });
       const pages = el("input", { type: "number", min: "1", max: String(LIMITS.pages), value: String(e.pages) });
       pages.setAttribute("aria-label", `${e.title}'s pages`);
-      pages.addEventListener("input", () => { const n = Math.round(Number(pages.value)); if (n >= 1 && n <= LIMITS.pages) { e.pages = n; fresh = false; drawList(); } });
+      pages.addEventListener("input", () => { edited = true; const n = Math.round(Number(pages.value)); if (n >= 1 && n <= LIMITS.pages) { e.pages = n; fresh = false; drawList(); } });
       const c = contentOf.get(e.id);
       const go = el("button", { type: "button", className: "link", textContent: "Go to", onclick: () => { close(); const l = live().get(e.cell); if (l) nb.select(l); } });
-      const merge = el("button", { type: "button", className: "link", textContent: i ? "Merge up" : "Remove", title: i ? "Its cells join the exercise before" : "Its cells are left out of the PDF, as the front matter is", onclick: () => { rows.splice(i, 1); void redraw(); } });
+      const merge = el("button", { type: "button", className: "link", textContent: i ? "Merge up" : "Remove", title: i ? "Its cells join the exercise before" : "Its cells are left out of the PDF, as the front matter is", onclick: () => { edited = true; rows.splice(i, 1); void redraw(); } });
       table.append(el("tr", {}, el("td", {}, title), el("td", {}, pages), el("td", { textContent: c === undefined ? "heading not found" : plural(c, "page") }), el("td", {}, go, " ", merge)));
     });
     drawList();
@@ -153,14 +155,16 @@ export async function openTemplate(host: Host): Promise<void> {
     draw();
   }
 
-  paperSel.addEventListener("change", () => { paper = paperSel.value === "a4" ? "a4" : "letter"; void redraw(); });
+  paperSel.addEventListener("change", () => { edited = true; paper = paperSel.value === "a4" ? "a4" : "letter"; void redraw(); });
   detectBtn.addEventListener("click", () => {
+    edited = true;
     const keep = new Map(rows.map((e) => [e.cell, e]));
     rows = detect(doc().cells).map((e) => ({ ...e, ...(keep.has(e.cell) ? { title: keep.get(e.cell)!.title, pages: keep.get(e.cell)!.pages } : {}) }));
     fresh = !rows.some((e) => keep.has(e.cell));
     void redraw();
   });
   addBtn.addEventListener("click", () => {
+    edited = true;
     const cell = (nb as { active?: { id: string } | null }).active;
     const cells = doc().cells;
     const at = cell ? cells.findIndex((c) => c.id === cell.id) : -1;
@@ -260,20 +264,20 @@ export async function openTemplate(host: Host): Promise<void> {
   // (a write under way as the dialog opens followed as soon as it settles, the exercises measured or not: Saved or
   // why not then, not once they are)
   let measured = false;
-  // (the outline as first shown, and the one saved as the dialog opened: a write under way then that is written
-  // changes the saved outline, and the dialog, unchanged here meanwhile, shows the outline now saved, not the older
-  // one it was opened over)
+  // (the outline saved as the dialog opened: a write under way then that is written changes the saved outline, and
+  // the dialog, unchanged here meanwhile and its document still the one shown, shows the outline now saved, not the
+  // older one it was opened over; drawn at once, so what is typed into it while it is measured stays)
   const opened = saved;
-  const view = () => JSON.stringify([paper, rows]);
-  let shown: string | null = null, reload = false;
+  let reload = false;
   const reloadSaved = () => {
     reload = false;
-    if (view() !== shown) return;
+    if (edited || docOf(nb) !== mine || nb.store !== mineStore) return;
     const f = outlineFor(doc());
     paper = f.outline?.paper ?? "letter";
     paperSel.value = paper;
     rows = (f.outline?.exercises ?? []).map((e) => ({ ...e }));
     fresh = f.source !== "saved";
+    draw();
     void redraw();
   };
   if (pending) {
@@ -288,7 +292,6 @@ export async function openTemplate(host: Host): Promise<void> {
   }
   await redraw();
   measured = true;
-  shown = view();
   if (found.error) note.textContent = `The saved outline couldn't be read (${found.error}); Save outline replaces it.`;
   if (reload) reloadSaved();
 }

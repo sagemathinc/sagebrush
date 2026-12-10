@@ -633,13 +633,14 @@ try {
   // (#5971) A's write of a 7-page Exercise 2 under way, B shown, A opened again over its older copy (2 pages): once the
   // write is made, A's template shows the outline saved, 7 pages, "Saved", not the older one "Changed since it was
   // saved", also when it is made while the exercises are first measured; an outline changed in the dialog meanwhile
-  // is kept, and said changed
+  // (a budget, or the paper while the exercises are first measured) is kept, and said changed, as is a budget typed
+  // into the outline written while it is measured again; a dialog whose document is no longer shown keeps its own
   {
     const tpl = `document.querySelector("dialog.gs-tpl")`;
     const settled = `${tpl}.querySelectorAll("tr").length === 4 && !/Measuring|Saving…/.test(${tpl}.innerText)`;
     const budgets = () => ev(`[...${tpl}.querySelectorAll("tr")].slice(1).map((r) => Number(r.querySelector("input[type=number]").value))`);
     const budget = (n) => ev(`(() => { const i = [...${tpl}.querySelectorAll("tr")][2].querySelector("input[type=number]"); i.value = "${n}"; i.dispatchEvent(new Event("input")); return 1; })()`);
-    const docA = { ...notebook(outline([1, 2, 1])), name: "Homework A" }, docB = { ...notebook({}), name: "Homework B" };
+    const docA = { ...notebook(outline([1, 2, 1])), name: "Homework A" }, docB = { ...notebook(outline([4, 4, 4], "a4")), name: "Homework B" };
     await ev(`(() => {
       window.__gsRs = {};
       window.__gsMkR = (id, doc) => (window.__gsRs[id] = { id, readOnly: false, doc, hold: false, held: [], subs: new Set(),
@@ -652,7 +653,8 @@ try {
         release() { this.hold = false; for (const w of this.held.splice(0)) w(); } });
       return 1;
     })()`);
-    for (const mode of ["after", "measuring", "edit"]) {
+    const typedT = `${tpl}.querySelector("input[type=number]") && [...${tpl}.querySelectorAll("tr")][2].querySelector("input[type=number]").value`;
+    for (const mode of ["after", "measuring", "edit", "paper", "typed", "away"]) {
       const edit = mode === "edit";
       await ev(`(async () => { const s = window.__gsMkR("r${mode}", ${JSON.stringify(docA)}); await sagebrush.notebook.attach(s); s.hold = true; return 1; })()`);
       await openT();
@@ -663,22 +665,41 @@ try {
       await ev(`${tpl}?.remove()`);
       await ev(`(async () => { await sagebrush.notebook.attach(window.__gsMkR("r${mode}B", ${JSON.stringify(docB)})); return 1; })()`);
       await ev(`(async () => { await sagebrush.notebook.attach(window.__gsRs["r${mode}"]); return 1; })()`);
-      if (mode === "measuring") await ev(`(async () => {
+      if (mode === "measuring" || mode === "paper") await ev(`(async () => {
         const m = await import(new URL("sagebrush-gradescope.js", location.href).href);
         void m.openTemplate({ nb: sagebrush.notebook, title: "Homework 0" });
-        window.__gsRs["r${mode}"].release();
+        if (${mode === "paper"}) { const p = ${tpl}.querySelector("select"); p.value = "a4"; p.dispatchEvent(new Event("change")); }
+        else window.__gsRs["r${mode}"].release();
         return 1;
       })()`);
       else await openT();
       await until(`${tpl}.querySelectorAll("tr").length === 4 && !/Measuring/.test(${tpl}.innerText)`, 20000);
       const before = mode === "measuring" ? [1, 2, 1] : await budgets();
       if (edit) await budget(5);
-      if (mode !== "measuring") await ev(`(window.__gsRs["r${mode}"].release(), 1)`);
+      if (mode === "away") await ev(`(async () => { await sagebrush.notebook.attach(window.__gsRs["r${mode}B"]); return 1; })()`);
+      // (typed: 5 into the outline written as soon as it shows, while it is measured again)
+      const typing = mode === "typed" && await ev(`new Promise((done) => {
+        const mo = new MutationObserver(() => {
+          if (${typedT} !== "7") return;
+          mo.disconnect();
+          const i = [...${tpl}.querySelectorAll("tr")][2].querySelector("input[type=number]");
+          const measuring = /Measuring/.test(${tpl}.querySelector(".sub").textContent);
+          i.value = "5"; i.dispatchEvent(new Event("input"));
+          done(measuring);
+        });
+        mo.observe(${tpl}, { childList: true, subtree: true });
+        window.__gsRs["r${mode}"].release();
+      })`);
+      if (mode !== "measuring" && mode !== "typed") await ev(`(window.__gsRs["r${mode}"].release(), 1)`);
       const written = await until(`window.__gsRs["r${mode}"].doc.metadata?.gradescope?.exercises?.[1]?.pages === 7`, 5000);
       await until(settled, 20000);
       const t = (await ev(`${tpl}.innerText`)).replace(/\s+/g, " ");
       const after = await budgets();
-      if (!edit) ok(before[1] === 2 && written && after[1] === 7 && /Saved in this notebook/.test(t) && !/Changed since it was saved/.test(t), `a template opened over an older copy while its write is made shows the outline written once it is (${mode}): ${JSON.stringify(before)} -> ${JSON.stringify(after)}: ${t.slice(0, 200)}`);
+      const paperT = await ev(`${tpl}.querySelector("select").value`);
+      if (mode === "paper") ok(written && after[1] === 2 && paperT === "a4" && /Changed since it was saved/.test(t), `...and keeps the paper chosen while the exercises are first measured, said changed: ${paperT} ${JSON.stringify(after)}: ${t.slice(0, 200)}`);
+      else if (mode === "typed") ok(typing && written && after[1] === 5 && /Changed since it was saved/.test(t), `...and keeps a budget typed into the outline written while it is measured again, said changed (typed while measuring: ${typing}): ${JSON.stringify(after)}: ${t.slice(0, 200)}`);
+      else if (mode === "away") ok(written && JSON.stringify(after) === "[1,2,1]" && paperT === "letter", `...and a template whose document is no longer shown keeps its own outline, not the one shown: ${paperT} ${JSON.stringify(after)}: ${t.slice(0, 200)}`);
+      else if (!edit) ok(before[1] === 2 && written && after[1] === 7 && /Saved in this notebook/.test(t) && !/Changed since it was saved/.test(t), `a template opened over an older copy while its write is made shows the outline written once it is (${mode}): ${JSON.stringify(before)} -> ${JSON.stringify(after)}: ${t.slice(0, 200)}`);
       else ok(written && after[1] === 5 && /Changed since it was saved/.test(t), `...and keeps an outline changed in it meanwhile, said changed: ${JSON.stringify(after)}: ${t.slice(0, 200)}`);
       await ev(`${tpl}?.remove()`);
     }
