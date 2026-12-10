@@ -2010,6 +2010,8 @@ library_ = _lazy("library", "library")
 require_ = _lazy("library", "require")
 suppress_startup_ = _lazy("library", "suppressPackageStartupMessages")
 require_namespace_ = _lazy("library", "requireNamespace")
+# (its arguments unevaluated: library._require_namespace evaluates package alone)
+require_namespace_.unevaluated = True
 BUILTINS["library"] = library_
 BUILTINS["require"] = require_
 BUILTINS["search"] = search

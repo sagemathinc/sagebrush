@@ -131,6 +131,36 @@
    "status": 1,
    "stderr": "Error in seq.default(1, 10, by = -1) : wrong sign in 'by' argument\nCalls: f -> seq -> seq.default\nExecution halted\n",
    "stdout": ""
+  },
+  {
+   "id": "forwarded-dots-error",
+   "status": 1,
+   "stderr": "Error in base::sum(...) : invalid 'type' (character) of argument\nCalls: f\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-dots-method-error",
+   "status": 1,
+   "stderr": "Error in seq.default(...) : wrong sign in 'by' argument\nCalls: f -> <Anonymous> -> seq.default\nExecution halted\n",
+   "stdout": ""
+  },
+  {
+   "id": "forwarded-dots-value",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 6\n"
+  },
+  {
+   "id": "require-namespace-quietly-unforced",
+   "status": 0,
+   "stderr": "",
+   "stdout": "done\n"
+  },
+  {
+   "id": "require-namespace-quietly-stop",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n"
   }
  ],
  "file": "rill-tests/ns/test_1.R",

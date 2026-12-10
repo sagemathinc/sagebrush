@@ -10,7 +10,7 @@ lists, matrices and the rest.
 
 import math
 
-from .values import (MISSING, NULL, Formals, Lang, Missing, Placeholder, QualifiedLang, RClosure, Sym, RVector, cplx_na,
+from .values import (MISSING, NULL, Formals, Lang, Missing, Placeholder, RClosure, ShownLang, Sym, RVector, cplx_na,
                      cplx_parts)
 
 
@@ -400,8 +400,8 @@ INDENT, DEDENT = object(), object()  # (a brace block's lines one level deeper)
 def _pieces(e, scipen=None):
     """e's deparse as text pieces and BREAK marks, from an explicit stack (a call's tree can be thousands deep)."""
     out = []
-    if isinstance(e, QualifiedLang):
-        e = Lang(e.qualifier, e.args)
+    if isinstance(e, ShownLang):
+        e = e.shown
     stack = [e]
     closure = isinstance(e, RClosure)
     level = 0

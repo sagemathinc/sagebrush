@@ -43,6 +43,9 @@ test("pkg::name: refusals before effects", () => {
     ['dplyr::filter({cat("effect"); 1})', "dplyr::filter"],
     ["x <- datasets::iris", "datasets::iris"],
     ['requireNamespace("MASS", quietly = TRUE)', 'requireNamespace\\("MASS"\\)'],
+    ['requireNamespace("MASS", quietly = {cat("effect"); TRUE})', 'requireNamespace\\("MASS"\\)'],
+    ['requireNamespace("stats", lib.loc = {cat("effect"); "x"})', "requireNamespace\\(lib.loc =\\)"],
+    ['requireNamespace("stats", {cat("effect"); TRUE}, {cat("effect"); 1})', "requireNamespace\\(\\) with these"],
   ] as const) {
     const result = rill(source, ROOT);
     assert.equal(result.status, 1, source);

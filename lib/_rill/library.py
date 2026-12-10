@@ -297,12 +297,14 @@ def suppress_startup(sess, call, args):
                     frame_names=("suppressPackageStartupMessages", "withCallingHandlers"))
 
 
-def require_namespace(sess, call, args):
-    """requireNamespace(package, quietly): TRUE, invisibly, for base R's packages (eval.DEFAULT_PACKAGES, loaded
-    already); any other package is refused, since R's answer is whether it is installed where R runs."""
+def _require_namespace(sess, call, args):
+    # (its arguments arrive unevaluated: any but package and quietly is refused before one runs; package is
+    # evaluated, and quietly isn't, as R doesn't for a namespace loaded already)
     from .eval import DEFAULT_PACKAGES
     named, pos = {}, []
     for name, v in args:
+        if v is MISSING:
+            raise NotSupported("requireNamespace() with an empty argument")
         if name is None:
             pos.append(v)
         elif name in ("package", "quietly"):
@@ -314,17 +316,22 @@ def require_namespace(sess, call, args):
             named[formal] = pos.pop(0)
     if pos:
         raise NotSupported("requireNamespace() with these arguments")
-    pkg = named.get("package")
+    if "package" not in named:
+        raise NotSupported("requireNamespace() without a package")
+    arg = named["package"]
+    pkg = (yield arg.expr) if isinstance(arg, LazyArg) else arg
     if not (isinstance(pkg, RVector) and pkg.type == "character" and len(pkg.data) == 1 and pkg.data[0] is not None):
         raise NotSupported("requireNamespace() of other than one package name")
-    quietly = named.get("quietly")
-    if quietly is not None and not (isinstance(quietly, RVector) and quietly.type == "logical"
-                                    and len(quietly.data) == 1 and quietly.data[0] is not None):
-        raise NotSupported("requireNamespace(quietly =) other than TRUE or FALSE")
     if pkg.data[0] not in DEFAULT_PACKAGES:
         raise NotSupported('requireNamespace("%s")' % pkg.data[0])
     sess.visible = False
     return lgl([True])
+
+
+def require_namespace(sess, call, args):
+    """requireNamespace(package, quietly): TRUE, invisibly, for base R's packages (eval.DEFAULT_PACKAGES, loaded
+    already); any other package is refused, since R's answer is whether it is installed where R runs."""
+    return Callback(_require_namespace(sess, call, args), preserve_visibility=True)
 
 
 ENTRIES = {"library": library, "require": require, "suppressPackageStartupMessages": suppress_startup,

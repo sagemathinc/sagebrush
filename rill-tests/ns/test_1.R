@@ -42,3 +42,13 @@ f <- function() base::seq(1, 10, by = -1); f()
 base::seq(1, 10, by = -1)
 #-- method-error-unqualified
 f <- function() seq(1, 10, by = -1); f()
+#-- forwarded-dots-error
+f <- function(...) base::sum(...); f("a")
+#-- forwarded-dots-method-error
+f <- function(...) base::seq(...); f(1, 10, by = -1)
+#-- forwarded-dots-value
+f <- function(...) base::sum(...); f(1, 2, 3)
+#-- require-namespace-quietly-unforced
+requireNamespace("base", quietly = {cat("effect\n"); TRUE}); cat("done\n")
+#-- require-namespace-quietly-stop
+x <- requireNamespace("stats", quietly = stop("forced")); x

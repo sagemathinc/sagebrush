@@ -12,8 +12,8 @@ Nothing here catches Stop (KeyboardInterrupt) or any exception it doesn't
 name (design §8.1).
 """
 
-from .values import (MISSING, NULL, Formals, Lang, Placeholder, QualifiedLang, RBuiltin, RClosure, RList, Sym, RVector, chr_,
-                     has_class, lgl, sym)
+from .values import (MISSING, NULL, Formals, Lang, Placeholder, RBuiltin, RClosure, RList, ShownLang, Sym, RVector, chr_,
+                     has_class, is_qualified, lgl, sym)
 
 NESTED_TOO_DEEPLY = "evaluation nested too deeply: infinite recursion / options(expressions=)?"
 LOOP_FRAMES = ("for_body", "while_body", "while_condition", "repeat_body")
@@ -884,7 +884,7 @@ class Session:
                 frames.append(getattr(frame.call.fn, "name", "<Anonymous>"))
             elif k[0] == "callback" and k[1].frame_call is not None:
                 frames.extend(k[1].frame_names or (
-                    "<Anonymous>" if isinstance(k[1].frame_call, QualifiedLang)
+                    "<Anonymous>" if is_qualified(k[1].frame_call)
                     else getattr(k[1].frame_call.fn, "name", "<Anonymous>"),))
         if frames:
             err.frames = frames + list(err.frames or ())
@@ -1069,7 +1069,7 @@ class Session:
                 target, _ = self.qualified(fn, called=True)
                 if self.data_columns is not None and target in DATA_LOCAL_CALLS:
                     raise NotSupported("a model formula's variable that calls %s" % target)
-                return self._enter_builtin(target, QualifiedLang(sym(target), e.args, fn), konts)
+                return self._enter_builtin(target, ShownLang(sym(target), e.args, e), konts)
             konts.append(("call_head", e))
             return "eval", fn, None
         name = fn.name
@@ -1181,7 +1181,8 @@ class Session:
         written = e
         args = self._expand_dots(e.args, builtin=True)
         if args != e.args:
-            e = Lang(e.fn, args)
+            # (expanded, it is still shown as written: "Error in sum(...)", R 4.5.3)
+            e = ShownLang(e.fn, args, e.shown if isinstance(e, ShownLang) else e)
         f = self.function(name, e)
         if name == "$":
             if len(args) != 2:
@@ -1499,14 +1500,15 @@ def _method_of(e):
 
 
 def _method_call(e, method):
-    return Lang(sym(method), e.args)
+    # (the method's call has the arguments as written: seq.default(...) for a forwarded `...`, R 4.5.3)
+    return Lang(sym(method), (e.shown if isinstance(e, ShownLang) else e).args)
 
 
 def _as_method(e, err):
     """An error in a builtin R writes as a dispatching function: its header names the method, and its frames
     are the function's and the method's (R's "Calls: seq -> seq.default")."""
     from .base import METHODS
-    qualified = isinstance(e, QualifiedLang)
+    qualified = is_qualified(e)
     have = getattr(err, "frames", None)
     if qualified and have and have[0] == e.fn.name:
         # (R names a pkg::f frame "<Anonymous>" on the "Calls:" line)
