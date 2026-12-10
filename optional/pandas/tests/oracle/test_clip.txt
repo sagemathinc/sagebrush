@@ -1,0 +1,495 @@
+python 3.14.9 x86_64 glibc
+package et_xmlfile 2.0.0
+package numpy 2.5.1
+package openpyxl 3.1.5
+package pandas 3.1.0
+package python-dateutil 3.0.0
+package six 1.17.0
+package tzdata 2026.6
+pyarrow absent
+future.infer_string True
+str dtype <StringDtype(storage='python', na_value=nan)>
+option display.max_rows 60
+option display.min_rows 10
+option display.max_columns 0
+option display.width 80
+option display.precision 6
+option display.max_colwidth 50
+--
+== np-series-labels
+
+a    1
+b    2
+dtype: int64
+== np-series-labels.dtypes
+'int64'
+== np-frame-rows
+
+   x  y
+a  1  1
+b  2  2
+== np-frame-rows.dtypes
+['int64', 'int64']
+== np-frame-rows-reordered
+
+   x  y
+a  1  1
+b  2  2
+== np-frame-rows-reordered.dtypes
+['int64', 'int64']
+== np-scalars
+
+0    1
+1    3
+dtype: int64
+== np-scalars.dtypes
+'int64'
+== np-list
+
+0    1
+1    5
+dtype: int64
+== np-list.dtypes
+'int64'
+== np-both
+
+a    2
+b    5
+dtype: int64
+== np-both.dtypes
+'int64'
+== np-frame-scalars
+
+   x  y
+a  1  3
+b  3  1
+== np-frame-scalars.dtypes
+['int64', 'int64']
+== np-min-max
+
+0    1.0
+1    3.0
+dtype: float64
+== np-min-max.dtypes
+'float64'
+== np-casting
+array([1, 3])
+== np-out
+!! ValueError: the 'out' parameter is not supported in the pandas implementation of clip()
+== np-array
+array([1, 3])
+== np-list-arg
+array([1, 3])
+== scalars
+
+0    1
+1    3
+dtype: int64
+== scalars.dtypes
+'int64'
+== scalars-swapped
+
+0    1
+1    3
+dtype: int64
+== scalars-swapped.dtypes
+'int64'
+== lower-float
+
+0    1.5
+1    5.0
+dtype: float64
+== lower-float.dtypes
+'float64'
+== upper-integral-float
+
+0    0
+1    2
+dtype: int64
+== upper-integral-float.dtypes
+'int64'
+== missing-lower
+
+0    0
+1    3
+dtype: int64
+== missing-lower.dtypes
+'int64'
+== missing-values
+
+0    1.0
+1    NaN
+dtype: float64
+== missing-values.dtypes
+'float64'
+== zerodim
+
+0    2
+1    5
+dtype: int64
+== zerodim.dtypes
+'int64'
+== int8-wide
+
+0    300
+1    300
+dtype: int16
+== int8-wide.dtypes
+'int16'
+== int8-both-wide
+
+   x
+0  0
+1  5
+== int8-both-wide.dtypes
+['int8']
+== uint8-negative
+
+0    0
+1    5
+dtype: uint8
+== uint8-negative.dtypes
+'uint8'
+== uint8-wide
+
+0    300
+1    300
+dtype: uint16
+== uint8-wide.dtypes
+'uint16'
+== float32-scalar
+
+0    1.1
+1    5.0
+dtype: float32
+== float32-scalar.dtypes
+'float32'
+== axis-index
+
+0    1
+1    5
+dtype: int64
+== axis-index.dtypes
+'int64'
+== axis-bad
+!! ValueError: No axis named 1 for object type Series
+== frame-axis-bad
+!! ValueError: No axis named 2 for object type DataFrame
+== out-array
+!! ValueError: the 'out' parameter is not supported in the pandas implementation of clip()
+== bad-keyword
+!! TypeError: clip() got an unexpected keyword argument 'foo'
+== series-integral
+
+0    1
+1    5
+dtype: int64
+== series-integral.dtypes
+'int64'
+== series-fractional
+
+0    1.5
+1    5.0
+dtype: float64
+== series-fractional.dtypes
+'float64'
+== series-not-needed
+
+0    3
+1    5
+dtype: int64
+== series-not-needed.dtypes
+'int64'
+== series-missing-value
+
+0    1.0
+1    5.0
+dtype: float64
+== series-missing-value.dtypes
+'float64'
+== series-all-missing
+
+0    0
+1    5
+dtype: int64
+== series-all-missing.dtypes
+'int64'
+== series-missing-label
+
+0    1.0
+1    NaN
+dtype: float64
+== series-missing-label.dtypes
+'float64'
+== series-other-labels
+
+0    NaN
+1    5.0
+dtype: float64
+== series-other-labels.dtypes
+'float64'
+== series-reordered-named
+
+0    2
+1    5
+Name: n, dtype: int64
+== series-reordered-named.dtypes
+'int64'
+== series-empty
+
+0    0
+1    5
+dtype: int64
+== series-empty.dtypes
+'int64'
+== series-int8-bound
+
+0    1
+1    5
+dtype: int64
+== series-int8-bound.dtypes
+'int64'
+== int8-int16-bound
+
+0    1
+1    5
+dtype: int16
+== int8-int16-bound.dtypes
+'int16'
+== int8-wide-bound
+
+0      1
+1    300
+dtype: int64
+== int8-wide-bound.dtypes
+'int64'
+== float32-float64-bound
+
+0    1.1
+1    5.0
+dtype: float64
+== float32-float64-bound.dtypes
+'float64'
+== float32-int-bound
+
+0    1.0
+1    5.0
+dtype: float32
+== float32-int-bound.dtypes
+'float32'
+== float32-float32-bound
+
+0    1.5
+1    5.0
+dtype: float32
+== float32-float32-bound.dtypes
+'float32'
+== series-both
+
+0    1
+1    4
+dtype: int64
+== series-both.dtypes
+'int64'
+== series-crossed
+
+0    5
+1    3
+dtype: int64
+== series-crossed.dtypes
+'int64'
+== series-then-scalar
+
+0    3
+1    3
+dtype: int64
+== series-then-scalar.dtypes
+'int64'
+== series-missing-upper
+
+0    1.0
+1    NaN
+2    2.0
+dtype: float64
+== series-missing-upper.dtypes
+'float64'
+== list
+
+0    1
+1    5
+dtype: int64
+== list.dtypes
+'int64'
+== lists
+
+0    1
+1    4
+dtype: int64
+== lists.dtypes
+'int64'
+== list-empty
+
+0    0
+1    5
+dtype: int64
+== list-empty.dtypes
+'int64'
+== array
+
+0    1
+1    5
+dtype: int64
+== array.dtypes
+'int64'
+== list-long
+!! ValueError: Length of values (3) does not match length of index (2)
+== frame-scalars
+
+   x  y
+a  1  3
+b  3  1
+== frame-scalars.dtypes
+['int64', 'int64']
+== frame-rows
+
+   x  y
+a  2  5
+b  5  1
+== frame-rows.dtypes
+['int64', 'int64']
+== frame-columns
+
+   x  y
+a  2  5
+b  5  1
+== frame-columns.dtypes
+['int64', 'int64']
+== frame-series-no-axis
+!! ValueError: Must specify axis=0 or 1
+== frame-list-rows
+
+   x  y
+a  1  5
+b  5  2
+== frame-list-rows.dtypes
+['int64', 'int64']
+== frame-list
+
+   x  y
+a  1  5
+b  5  2
+== frame-list.dtypes
+['int64', 'int64']
+== frame-list-columns
+
+   x  y
+a  1  5
+b  5  2
+== frame-list-columns.dtypes
+['int64', 'int64']
+== frame-frame
+
+   x  y
+a  1  5
+b  5  2
+== frame-frame.dtypes
+['int64', 'int64']
+== frame-block
+
+   x  y
+a  1  5
+b  5  4
+== frame-block.dtypes
+['int64', 'int64']
+== frame-column-block
+
+   x
+0  1
+1  5
+== frame-column-block.dtypes
+['int64']
+== frame-row-block-rows
+
+   x  y
+0  1  1
+1  5  2
+== frame-row-block-rows.dtypes
+['int64', 'int64']
+== frame-block-bad
+!! ValueError: Unable to coerce to DataFrame, shape must be (2, 2): given (1, 1)
+== frame-rows-fractional
+
+     x    y
+a  2.0  5.0
+b  5.0  1.5
+== frame-rows-fractional.dtypes
+['float64', 'float64']
+== frame-rows-missing-label
+
+     x    y
+a  1.0  5.0
+b  NaN  NaN
+== frame-rows-missing-label.dtypes
+['float64', 'float64']
+== frame-rows-missing-value
+
+     x  y
+a  2.0  5
+b  5.0  0
+== frame-rows-missing-value.dtypes
+['float64', 'int64']
+== frame-rows-extra-label
+
+   x  y
+a  2  5
+b  5  1
+== frame-rows-extra-label.dtypes
+['int64', 'int64']
+== frame-rows-and-scalar
+
+   x  y
+a  1  3
+b  3  2
+== frame-rows-and-scalar.dtypes
+['int64', 'int64']
+== frame-columns-fractional
+
+     x
+0  1.5
+1  5.0
+== frame-columns-fractional.dtypes
+['float64']
+== frame-columns-missing-label
+
+   x   y
+0  1 NaN
+1  5 NaN
+== frame-columns-missing-label.dtypes
+['int64', 'float64']
+== frame-missing-values
+
+     x
+0  1.0
+1  NaN
+== frame-missing-values.dtypes
+['float64']
+== column-clip
+
+   clip
+0     0
+== column-clip.dtypes
+['int64']
+== column-eq
+
+     eq
+0  True
+== column-eq.dtypes
+['bool']
+== column-where-item
+
+0   -3
+Name: where, dtype: int64
+== column-attribute
+
+0    1
+Name: b, dtype: int64

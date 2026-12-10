@@ -146,6 +146,22 @@
 !! AttributeError: module 'pandas' has no attribute 'no_such_name': pandas.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
 == name.DataFrame.unknown-is-AttributeError
 !! AttributeError: 'DataFrame' object has no attribute 'no_such_name': pandas.DataFrame.no_such_name is not in Sagebrush yet (to find what is: sagebrush --search no_such_name --mode python, or the search box)
+== name.DataFrame.column-where
+!! NotImplementedError: pandas.DataFrame.where is not in Sagebrush's pandas 0.x subset
+== name.DataFrame.column-mask
+!! NotImplementedError: pandas.DataFrame.mask is not in Sagebrush's pandas 0.x subset
+== name.DataFrame.column-rank
+!! NotImplementedError: pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset
+== clip.inplace
+!! NotImplementedError: pandas.Series.clip(inplace=True) is not in Sagebrush's pandas 0.x subset
+== clip.bool-column
+!! NotImplementedError: pandas.Series.clip of a bool column is not in Sagebrush's pandas 0.x subset
+== clip.str-column
+!! NotImplementedError: pandas.DataFrame.clip of a str column is not in Sagebrush's pandas 0.x subset
+== clip.bool-bound
+!! NotImplementedError: pandas.Series.clip with a bool bound is not in Sagebrush's pandas 0.x subset
+== clip.frame-other-labels
+!! NotImplementedError: pandas.DataFrame.clip with a DataFrame bound of other labels is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int32
 !! NotImplementedError: pandas: astype of float values beyond int32's range (numpy's cast is undefined) is not in Sagebrush's pandas 0.x subset
 == cast.astype-float-beyond-int64

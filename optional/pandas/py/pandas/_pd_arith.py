@@ -9,7 +9,8 @@ abs), as pandas 3.1 computes it over numpy:
 - division by zero is pandas': / is numpy's (a signed infinity, NaN for
   0/0); // (and divmod) take pandas' mask_zero_div_zero, inf or -inf by the
   signs of the dividend and of the zero, NaN for 0, the result float64; %
-  is NaN there, an integer result becoming float64;
+  is NaN there, an integer result becoming float64 (only for an integer
+  divisor: % False is numpy's 0);
 - bools: + is or, * is and, - is numpy's TypeError, and /, //, ** are
   pandas' NotImplementedError; a bool with a number is that number's type;
 - str: + concatenates and * an int repeats, a missing value staying
@@ -150,11 +151,14 @@ def _mask_zero_div_zero(x, y, out):
     return out
 
 
-def _fill_zeros(y, out):
+def _fill_zeros(y, out, int_divisor=True):
     # (pandas' _fill_zeros, for %: an integer result is NaN, as float64, where the integer divisor is 0; a float
-    # result is numpy's own, NaN there)
+    # result is numpy's own, NaN there; a bool divisor (False) isn't an integer one, numpy's 0 kept)
     zero = [p for p, b in enumerate(y.tolist()) if b == 0]
     if not zero:
+        return out
+    if out.dtype.kind != "f" and not int_divisor:
+        # (numpy's own integer x % 0, which x % 1 already gave)
         return out
     if out.dtype.kind != "f":
         out = out.astype(np.float64)
@@ -180,10 +184,11 @@ def _unmasked(op, x, y, out, d):
     return out
 
 
-def _numeric_op(op, x, y, d, mask_zero=True):
+def _numeric_op(op, x, y, d, mask_zero=True, int_divisor=True):
     """op of two numpy arrays already of dtype d (the result's dtype class);
     mask_zero=False leaves // and % by 0 to numpy (pandas' flex methods
-    with a list-like argument)."""
+    with a list-like argument); int_divisor: whether the divisor, before
+    promotion, was of an integer dtype (% masks only such a divisor's 0)."""
     if op == "truediv":
         # (numpy's true division: an integer one in float64; a zero divisor gives its signed infinity or NaN)
         xf, yf = (x, y) if d in FLOATS else (x.astype(np.float64), y.astype(np.float64))
@@ -195,7 +200,7 @@ def _numeric_op(op, x, y, d, mask_zero=True):
         out = (x // safe) if op == "floordiv" else (x % safe)
         if not mask_zero:
             return _unmasked(op, x, y, out, d)
-        return _mask_zero_div_zero(x, y, out) if op == "floordiv" else _fill_zeros(y, out)
+        return _mask_zero_div_zero(x, y, out) if op == "floordiv" else _fill_zeros(y, out, int_divisor)
     if op == "pow" and d in INTS and bool(_scalar((y < 0).any())):
         raise ValueError("Integers to negative integer powers are not allowed.")
     return OPS[op](x, y)
@@ -242,6 +247,12 @@ def binary(col, right, op, reflected, owner, mask_zero=True):
             res_d = "bool" if d == "bool" and other_d == "bool" else str(np.result_type(d, other_d))
             if res_d not in ("bool",) + INTS + FLOATS:
                 raise _unsupported("%s giving %s" % (owner, res_d))
+        # (the divisor's own dtype, before promotion: pandas masks % by 0 only for an integer one, not a bool)
+        if kind == "weak":
+            rkind = "b" if isinstance(rv, bool) else "i" if isinstance(rv, int) else "f"
+        else:
+            rkind = _kind(other_d)
+        int_divisor = (_kind(d) if reflected else rkind) in "iu"
         x = col._pd_values.astype(res_d)
         y = rcol._pd_values.astype(res_d)
         if reflected:
@@ -249,7 +260,7 @@ def binary(col, right, op, reflected, owner, mask_zero=True):
         if res_d == "bool":
             out = _bool_bool(op, x, y)
             return out if isinstance(out, Column) else Column("bool", out)
-        out = _numeric_op(op, x, y, res_d, mask_zero)
+        out = _numeric_op(op, x, y, res_d, mask_zero, int_divisor)
         out_d = str(out.dtype)
         return Column(out_d, out)
     # (str, object, and mixes: Python's operators value by value, a missing value staying missing)

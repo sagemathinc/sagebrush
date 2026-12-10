@@ -494,6 +494,8 @@ class Series(object):
             raise _unsupported("%s of Series with other, repeated labels" % owner)
         from . import _pd_combine as CB
         labels = CB.join_labels([self._pd_index, other._pd_index], "outer", True)
+        # (pandas' join keeps this Series' index name)
+        labels._pd_name = self._pd_index.name
         return self._pd_aligned(labels), other._pd_aligned(labels), labels, name
 
     def _pd_aligned(self, labels):
@@ -527,6 +529,8 @@ class Series(object):
         if self_cat or other_cat:
             raise CT.arith_error(op, reflected, other, self_cat, other_cat)
         owner = "Series.%s" % (("r" if reflected else "") + op)
+        if isinstance(other, Index):
+            return self._pd_arith_index(other, op, reflected, fill_value, method, owner)
         other = A.operand(other, owner, method)
         # (pandas' flex methods take a Series, list, tuple or array argument through their own path: its length
         # checked first, and numpy's op without the zero division masks; a range, an Index, a scalar (a 0-d array
@@ -551,6 +555,45 @@ class Series(object):
                 left = RS.fill_column(left, fill_value)
         mask_zero = not flex
         return Series._pd_new(A.binary(left, right, op, reflected, owner, mask_zero), index, name)
+
+    def _pd_arith_index(self, other, op, reflected, fill_value, method, owner):
+        """This Series op an Index, as pandas 3.1 computes it: the Index's
+        labels as an array of its own dtype (a float32 Index stays float32)
+        with numpy's broadcasting, the result on this Series' index (pandas'
+        length error when the broadcast changes its length); the name kept
+        only when the Index has the same one. A named method takes an Index
+        as a scalar for fill_value: when isna(index) is true (an Index of one
+        missing label) the result is this Series op fill_value, else this
+        Series is filled first; an Index of other than one label makes
+        pandas' truth-value ValueError."""
+        from . import _pd_arith as A
+        if method and fill_value is not None:
+            na = other.isna()
+            if len(na) == 0:
+                raise ValueError("The truth value of an empty array is ambiguous. Use `array.size > 0` to check that "
+                                 "an array is not empty.")
+            if len(na) > 1:
+                raise ValueError("The truth value of an array with more than one element is ambiguous. Use a.any() "
+                                 "or a.all()")
+            if bool(na[0]):
+                return self._pd_arith(fill_value, op, reflected)
+            self = Series._pd_new(RS.fill_column(self._pd_col, fill_value), self._pd_index.copy(), self._pd_name)
+        right = other._pd_column()
+        n, m = len(self), len(right)
+        if m != n:
+            if m != 1 and n != 1:
+                shapes = (m, n) if reflected else (n, m)
+                raise ValueError("operands could not be broadcast together with shapes (%d,) (%d,) " % shapes)
+            if m != 1:
+                raise ValueError("Length of values (%d) does not match length of index (%d)" % (m, n))
+            # (one label, broadcast to this Series' length)
+            d = right.dtype
+            if isinstance(d, str) and d != "object":
+                right = Column(d, np.full(n, right._pd_values[0], dtype=d))
+            else:
+                right = column_from(right.tolist() * n, None if d == "object" else d)
+        name = self._pd_name if self._pd_name == other.name else None
+        return Series._pd_new(A.binary(self._pd_col, right, op, reflected, owner), self._pd_index.copy(), name)
 
     def __add__(self, other):
         return self._pd_arith(other, "add")
@@ -721,6 +764,11 @@ class Series(object):
         if level is not None or axis not in (0, "index", "rows"):
             raise _unsupported("Series.rpow(level=, axis=)")
         return self._pd_arith(other, "pow", True, fill_value, method=True)
+
+    def clip(self, lower=None, upper=None, *, axis=None, inplace=False, **kwargs):
+        """The values bounded below by lower and above by upper (see _pd_clip)."""
+        from . import _pd_clip as CL
+        return CL.clip_series(self, lower, upper, axis, inplace, kwargs)
 
     def __getattr__(self, name):
         if name == "dt":

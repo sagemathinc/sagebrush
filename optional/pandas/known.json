@@ -192,6 +192,46 @@
       "reason": "pandas.DataFrame.where is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
+      "case": "name.DataFrame.column-where",
+      "message": "pandas.DataFrame.where is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas.DataFrame.where is outside M1's frozen support table (plan r7 C4); a column of that name doesn't hide it, as pandas' method comes before its columns, so it raises before any work"
+    },
+    {
+      "case": "name.DataFrame.column-mask",
+      "message": "pandas.DataFrame.mask is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas.DataFrame.mask is outside M1's frozen support table (plan r7 C4); a column of that name doesn't hide it, as pandas' method comes before its columns, so it raises before any work"
+    },
+    {
+      "case": "name.DataFrame.column-rank",
+      "message": "pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas.DataFrame.rank is outside M1's frozen support table (plan r7 C4); a column of that name doesn't hide it, as pandas' method comes before its columns, so it raises before any work"
+    },
+    {
+      "case": "clip.inplace",
+      "message": "pandas.Series.clip(inplace=True) is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas 3 clips in place and returns the object itself; the subset clips into a new object only, so it refuses rather than return a copy"
+    },
+    {
+      "case": "clip.bool-column",
+      "message": "pandas.Series.clip of a bool column is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas' where makes a bool column clipped at a number an object column of bools and numbers, which the subset doesn't build; clip takes integer and float columns"
+    },
+    {
+      "case": "clip.str-column",
+      "message": "pandas.DataFrame.clip of a str column is not in Sagebrush's pandas 0.x subset",
+      "reason": "clip takes integer and float columns; pandas compares str values with str bounds, or raises for a number, which the subset doesn't follow yet"
+    },
+    {
+      "case": "clip.bool-bound",
+      "message": "pandas.Series.clip with a bool bound is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas' where puts a bool bound into a number column as an object column of bools and numbers, which the subset doesn't build"
+    },
+    {
+      "case": "clip.frame-other-labels",
+      "message": "pandas.DataFrame.clip with a DataFrame bound of other labels is not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas aligns a frame bound on both axes and gives the added all-missing columns a dtype from its internal blocks, as in frame arithmetic with other columns"
+    },
+    {
       "case": "name.Series.str",
       "message": "pandas.Series.str is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas.Series.str is outside M1's frozen support table (plan r7 C4); it raises before any work"

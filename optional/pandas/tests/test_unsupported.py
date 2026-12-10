@@ -76,6 +76,16 @@ for name in ["str", "rolling", "cumsum", "mode", "rank", "map", "nlargest", "plo
 case("name.Index.sort_values", lambda: getattr(pd.Index([1]), "sort_values"))
 case("name.pd.unknown-is-AttributeError", lambda: getattr(pd, "no_such_name"))
 case("name.DataFrame.unknown-is-AttributeError", lambda: df.no_such_name)
+# (a column named as a pandas method outside the subset: the method's refusal, not the column)
+for name in ["where", "mask", "rank"]:
+    case("name.DataFrame.column-" + name, lambda name=name: getattr(pd.DataFrame({name: [-3]}), name))
+
+# clip's refusals: inplace, columns other than numbers, a bool bound, a frame bound of other labels
+case("clip.inplace", lambda: pd.Series([0, 5]).clip(1, inplace=True))
+case("clip.bool-column", lambda: pd.Series([True, False]).clip(1))
+case("clip.str-column", lambda: pd.DataFrame({"s": ["a"]}).clip("b"))
+case("clip.bool-bound", lambda: pd.Series([0, 5]).clip(True))
+case("clip.frame-other-labels", lambda: pd.DataFrame({"x": [0]}).clip(pd.DataFrame({"y": [1]})))
 
 # Sorting and reshaping's refusals: forms of those methods outside the subset, and the dtypes they don't take yet
 su = pd.Series([1, 2]).astype("uint8")
