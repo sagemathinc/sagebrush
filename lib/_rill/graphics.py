@@ -95,12 +95,19 @@ def _moved(item, usr, usr0):
         if line[0] == "v":
             return ("line", ("v", fx(line[1])), item[2])
         _, a, b = line
+        # (a level line stays level; where the window's width is past a double's range, px is 0 and a sloped line is
+        # upright in the drawn window, at the x every point of the new window maps to)
+        if b == 0:
+            return ("line", ("ab", py * a + qy, 0.0), item[2])
+        if px == 0 or not math.isfinite(px):
+            return ("line", ("v", qx), item[2])
         return ("line", ("ab", py * (a - b * qx / px) + qy, py * b / px), item[2])
     if kind == "text":
         return ("text", [(fx(x), fy(y), s) for x, y, s in item[1]]) + tuple(item[2:])
     if kind == "axis":
         f = fx if item[1] in (1, 3) else fy
-        return ("axis", item[1], [f(t) for t in item[2]]) + tuple(item[3:])
+        ext = item[4]
+        return ("axis", item[1], [f(t) for t in item[2]], item[3], None if ext is None else (f(ext[0]), f(ext[1])))
     if kind == "segments":
         return ("segments", [(fx(a), fy(b), fx(c), fy(d)) for a, b, c, d in item[1]]) + tuple(item[2:])
     if kind == "rect":
@@ -723,6 +730,16 @@ def _lm_coef(fit):
 
 # ------------------------------------------------------------------ drawing
 
+def _drawn_ticks(lo, hi):
+    """The default axes' ticks as drawn: _ticks's, or, for a window past 1e250 that pretty() doesn't take yet, the
+    renderer's own nice ticks (as before pretty() drew them), so such a plot is still drawn."""
+    try:
+        return _ticks(lo, hi)
+    except NotSupported:
+        eps = (hi - lo) * 1e-10
+        return [t for t in _graphics.nice_ticks(lo, hi)[0] if lo - eps <= t <= hi + eps]
+
+
 def _ticks(lo, hi):
     """The axis ticks inside [lo, hi], as R's graphics engine chooses them."""
     # (pretty()'s values for the window with par("lab")'s 5 intervals, those inside it: R 4.5.3's axTicks, e.g.
@@ -794,7 +811,7 @@ def _panel(page):
         opts = dict(xlabel="", ylabel="", xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=False, legend=False,
                     xticks=[], xticklabels=[], yticks=[], yticklabels=[], margins=0)
     else:
-        xt, yt = _ticks(x0, x1), _ticks(y0, y1)
+        xt, yt = _drawn_ticks(x0, x1), _drawn_ticks(y0, y1)
         opts = dict(xlabel=page.xlab, ylabel=page.ylab, xmin=x0, xmax=x1, ymin=y0, ymax=y1, frame=True,
                     legend=False, xticks=xt, xticklabels=_tick_labels(xt), yticks=yt, yticklabels=_tick_labels(yt),
                     margins=0)
@@ -851,29 +868,36 @@ class _Axis(_graphics.Primitive):
     par("tcl")) and their labels a line out (par("mgp")[2])."""
     kind = "axis"
 
-    def __init__(self, side, ticks, words, line_px):
+    def __init__(self, side, ticks, words, line_px, extent=None):
         super().__init__(clip=False)
         self.side, self.ticks, self.words, self.line_px = side, ticks, words, line_px
+        # (the line's ends along the side, data coordinates; None: from the first tick to the last)
+        self.extent = extent
 
     def svg(self, P):
         G = _graphics
         tick = 0.5 * self.line_px
         path, labels = [], []
-        pos = []
-        for t in self.ticks:
+        def along(t):
             q = P.map(t, P.ylo) if self.side in (1, 3) else P.map(P.xlo, t)
-            if q is not None:
-                pos.append(q[0] if self.side in (1, 3) else q[1])
-        if pos:
+            if q is None:
+                return None
+            v = q[0] if self.side in (1, 3) else q[1]
+            return v if math.isfinite(v) else None
+        pos = [v for v in map(along, self.ticks) if v is not None]
+        ends = pos
+        if self.extent is not None:
+            ends = [v for v in map(along, self.extent) if v is not None] or pos
+        if ends:
             if self.side in (1, 3):
                 y = P.top + P.h if self.side == 1 else P.top
                 d = tick if self.side == 1 else -tick
-                path.append("M%s %sH%s" % (G._fmt(min(pos)), G._fmt(y), G._fmt(max(pos))))
+                path.append("M%s %sH%s" % (G._fmt(min(ends)), G._fmt(y), G._fmt(max(ends))))
                 path.extend("M%s %sv%s" % (G._fmt(x), G._fmt(y), G._fmt(d)) for x in pos)
             else:
                 x = P.left if self.side == 2 else P.left + P.w
                 d = -tick if self.side == 2 else tick
-                path.append("M%s %sV%s" % (G._fmt(x), G._fmt(min(pos)), G._fmt(max(pos))))
+                path.append("M%s %sV%s" % (G._fmt(x), G._fmt(min(ends)), G._fmt(max(ends))))
                 path.extend("M%s %sh%s" % (G._fmt(x), G._fmt(y), G._fmt(d)) for y in pos)
         out = ['<path d="%s" stroke="currentColor" stroke-width="0.8" fill="none"/>' % "".join(path)] if path else []
         for t, w in zip(self.ticks, self.words):
@@ -1277,14 +1301,28 @@ def _same(a, b):
 
 def _sync_margins(sess):
     """Each pair of margins (mar and mai, oma and omi) agreeing again after mex or cex changed: the one last set
-    kept, the other converted (a line is csi * cex * mex inches; past a double's range, Inf, as R's)."""
+    kept, the other converted through the device's units, as R's are (72 to the inch, a line mex * cex * 14.4 of
+    them): past a double's range Inf, and Inf over Inf NaN (R 4.5.3: par(mai = rep(1e308, 4)); par(mex = 1e308) gives
+    a NaN mar; par(mai = rep(1, 4)); par(mex = 1e308) a 0 mar)."""
     p = sess.graphics_par
     cex, mex = p["cex"].data[0], p["mex"].data[0]
+    line = mex * cex * _LINE_UNITS
     for lines, inches in (("mar", "mai"), ("oma", "omi")):
         if sess.graphics_units[lines] == "lines":
-            p[inches] = _dv(*[e * mex * cex * _CSI for e in p[lines].data])
+            p[inches] = _dv(*[_ratio(e * line, _UNITS_PER_IN) for e in p[lines].data])
         else:
-            p[lines] = _dv(*[e / _CSI / cex / mex for e in p[inches].data])
+            p[lines] = _dv(*[_ratio(e * _UNITS_PER_IN, line) for e in p[inches].data])
+
+
+# (the device's units: 72 to the inch, and a line of text at cex 1 and mex 1 14.4 of them, par("csi") 0.2 inches)
+_UNITS_PER_IN, _LINE_UNITS = 72.0, 14.4
+
+
+def _ratio(a, b):
+    """a / b as a double's: a zero b gives Inf (NaN for a zero or NaN a), Inf over Inf NaN."""
+    if b == 0:
+        return math.nan if a == 0 or a != a else math.copysign(math.inf, a)
+    return a / b
 
 
 def _par_name(n):
@@ -1608,7 +1646,7 @@ def mtext(sess, call, args):
     """mtext(text, side, line, adj): text in a margin of the current plot."""
     _only(args, ("text", "side", "line", "adj", "col", "at"), "mtext")
     page = _current(sess, call)
-    words = _strings(_arg(args, "text"), "mtext(text =)") if _arg(args, "text") is not MISSING else []
+    words = _strings(_arg(args, "text"), "mtext(text =)", na=None) if _arg(args, "text") is not MISSING else []
     side = _side(sess, call, _one(_arg(args, "side"), "mtext(side =)", 3.0))
     line = _number1(_arg(args, "line"), "mtext(line =)", 0.0)
     adj = _number1(_arg(args, "adj"), "mtext(adj =)", 0.5)
@@ -1675,7 +1713,11 @@ def axis(sess, call, args):
     lo, hi = (page.usr[0], page.usr[1]) if side in (1, 3) else (page.usr[2], page.usr[3])
     at = _arg(args, "at")
     if at in (MISSING, NULL):
-        ticks = _ticks(min(lo, hi), max(lo, hi))
+        if lo > hi:
+            # (R's default ticks in a reversed window (par(usr = c(4, 1, 4, 1)): 2 and 2, R 4.5.3) aren't modelled
+            # yet, as plot()'s reversed limits aren't: refused, never the ticks of the window put in order)
+            raise NotSupported("axis() without at in a reversed window")
+        ticks = _ticks(lo, hi)
         value = ticks
     else:
         # (R's value: the positions sorted, NA and NaN last in their order; only finite ones are drawn, and with
@@ -1692,7 +1734,7 @@ def axis(sess, call, args):
     elif isinstance(labels, RVector) and labels.type == "logical" and labels.data == [False]:
         words = [""] * len(ticks)
     else:
-        words = _strings(labels, "axis(labels =)")
+        words = _strings(labels, "axis(labels =)", na=None)
         if len(words) != len(value):
             raise RError("'at' and 'labels' lengths differ, %d != %d" % (len(value), len(words)), call)
         if at not in (MISSING, NULL):
@@ -1701,7 +1743,15 @@ def axis(sess, call, args):
             pairs = sorted(((e, w) for e, w in zip(raw, words) if e is not None and e == e and abs(e) != math.inf),
                            key=lambda p: p[0])
             words = [w for _, w in pairs]
-    _add(sess, page, ("axis", side, ticks, words))
+    # (drawn: the ticks inside the window, with their labels (formatted with the others, R 4.5.3: at = c(0.5, 2, 3)
+    # labels 2.0 and 3.0); the line from the lowest position to the highest, clipped to the window)
+    wlo, whi = min(lo, hi), max(lo, hi)
+    fuzz = (whi - wlo) * 1e-10 if math.isfinite(whi - wlo) else 0.0
+    extent = None
+    if ticks and min(ticks) <= whi + fuzz and max(ticks) >= wlo - fuzz:
+        extent = (max(min(ticks), wlo), min(max(ticks), whi))
+    kept = [(t, w) for t, w in zip(ticks, words) if wlo - fuzz <= t <= whi + fuzz]
+    _add(sess, page, ("axis", side, [t for t, _ in kept], [w for _, w in kept], extent))
     sess.visible = False
     return _dv(*value) if value else NULL
 
@@ -1912,6 +1962,11 @@ def _curve(sess, call, expr, vals, fn_value):
     hi = _one(vals.get("to", MISSING), "curve(to =)", None)
     lo = math.nan if lo is None and vals.get("from", MISSING) not in (MISSING, NULL) else lo
     hi = math.nan if hi is None and vals.get("to", MISSING) not in (MISSING, NULL) else hi
+    xlim = _lim(vals.get("xlim", MISSING), "curve(xlim =)", "x")
+    if xlim is not None:
+        # (from and to default to xlim's ends, and the plot's x range is xlim's; xlim before the current plot's range, with add too, R 4.5.3)
+        lo = xlim[0] if lo is None else lo
+        hi = xlim[1] if hi is None else hi
     page = _page(sess)
     if add is not False and page is not None:
         # (the current plot's x range: par("usr") without the 4% xaxs = "r" added at each end, so the curve spans
@@ -1922,11 +1977,6 @@ def _curve(sess, call, expr, vals, fn_value):
         hi = page.usr[1] - trim if hi is None else hi
     elif add == "na":
         raise NotSupported("curve(add = NA) without a plot")
-    xlim = _lim(vals.get("xlim", MISSING), "curve(xlim =)", "x")
-    if xlim is not None:
-        # (from and to default to xlim's ends, and the plot's x range is xlim's)
-        lo = xlim[0] if lo is None else lo
-        hi = xlim[1] if hi is None else hi
     lo = 0.0 if lo is None else lo
     hi = 1.0 if hi is None else hi
     for v, which in ((lo, "from"), (hi, "to")):
@@ -2045,8 +2095,8 @@ def _annotation_prims(G, item, page):
         return [_MarginText(s, side, line, lh, adj=adj, color=col, fontsize=_TEXT_PX, horizontal_alignment=align)
                 for s in words if s is not None]
     if kind == "axis":
-        _, side, ticks, words = item
-        return [_Axis(side, ticks, words, lh)]
+        _, side, ticks, words, extent = item
+        return [_Axis(side, ticks, words, lh, extent)]
     if kind == "box":
         return [_Box()]
     if kind == "segments":
@@ -2066,9 +2116,9 @@ def _annotation_prims(G, item, page):
     if kind == "polygon":
         _, xs, ys, fill, border = item
         out, run = [], []
-        # (an NA point ends one polygon and starts the next, as R draws them)
+        # (an NA or NaN point ends one polygon and starts the next, as R draws them)
         for x, y in list(zip(xs, ys)) + [(None, None)]:
-            if x is None or y is None:
+            if x is None or y is None or x != x or y != y:
                 if run:
                     out.append(G.Polygon([p[0] for p in run], [p[1] for p in run], color=fill or "none",
                                          fill=fill is not None, edgecolor=None if border == "none" else border or "currentColor"))
