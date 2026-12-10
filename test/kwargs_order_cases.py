@@ -363,3 +363,62 @@ show("NEWOBJ_EX own __iter__, CPython protocol 4", lambda: made_from(bytes.fromh
 show("NEWOBJ_EX own __iter__, CPython protocol 5", lambda: made_from(bytes.fromhex(WIRE5)))
 show("NEWOBJ_EX own __iter__, protocol 4", lambda: made_roundtrip(4))
 show("NEWOBJ_EX own __iter__, protocol 5", lambda: made_roundtrip(5))
+
+
+# (PR #8915 review: a str key equal to a str subclass's key with its own __hash__ is refused as given twice before a
+# later argument is evaluated; many str subclass keys in one call)
+class OneKey(str):
+    def __hash__(self):
+        return 1
+
+
+def tail():
+    order.append("tail")
+    return {}
+
+
+show("own-hash key then its str, before a later map", lambda: f(**{HashKey("a"): 7}, a=9, **tail()))
+show("own-hash key then its str in a map, before a later map", lambda: f(**{HashKey("a"): 7}, **{"a": 9}, **tail()))
+show("zero-hash keys twice, before a later map", lambda: f(**{ZeroKey("a"): 7}, **{ZeroKey("a"): 9}, **tail()))
+show("own-hash keys, different hashes, bound by name", lambda: named(**{ZeroKey("flag"): 1, OneKey("other"): 2}))
+many = {ZeroKey("key%d" % i): i for i in range(300)}
+show("many own-hash keys", lambda: len(f(**many, **{"z": 1})[1]))
+
+
+# (NEWOBJ_EX: pickle.Unpickler, load and loads, as CPython's _pickle, pass the keywords dict by its stored entries;
+# pickle._Unpickler, _load and _loads, CPython's pure-Python ones, through the subclass's own keys and __getitem__)
+class Plus(dict):
+    def __iter__(self):
+        return iter(list(dict.keys(self)))
+
+    def __getitem__(self, key):
+        return dict.__getitem__(self, key) + 10
+
+
+class PlusMade:
+    def __new__(cls, *, a=None):
+        obj = object.__new__(cls)
+        obj.a = a
+        return obj
+
+    def __getnewargs_ex__(self):
+        return (), Plus(a=7)
+
+    def __getstate__(self):
+        return None
+
+
+class SubUnpickler(pickle.Unpickler):
+    pass
+
+
+def plus_loads(protocol):
+    import io
+    data = pickle.dumps(PlusMade(), protocol)
+    return (pickle.loads(data).a, pickle.load(io.BytesIO(data)).a, pickle.Unpickler(io.BytesIO(data)).load().a,
+            SubUnpickler(io.BytesIO(data)).load().a, pickle._loads(data).a, pickle._load(io.BytesIO(data)).a,
+            pickle._Unpickler(io.BytesIO(data)).load().a, pickle.Unpickler is pickle._Unpickler)
+
+
+show("NEWOBJ_EX own __getitem__, protocol 4", lambda: plus_loads(4))
+show("NEWOBJ_EX own __getitem__, protocol 5", lambda: plus_loads(5))
