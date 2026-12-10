@@ -16196,7 +16196,7 @@
     "cpu_metadata_omits": [
       "Flags"
     ],
-    "driver_sha256": "984bdba1c99acfa3fb540ce26b02798d869b53e3fdb9968091407f8388d011f3",
+    "driver_sha256": "5275e26caeb47f304866c3552eb9784925eb9aa64c2e30a57224f50c2c1aa807",
     "environment": {
       "OMP_NUM_THREADS": "1",
       "OPENBLAS_NUM_THREADS": "1"
@@ -16212,7 +16212,7 @@
     "pins_sha256": "c80d9a8840ed987fc31ee17493c47e6ef0e000260ca2db94d8e41747aec22ee8",
     "platform": "Linux-7.0.0-1017-gcp-x86_64-with-glibc2.39",
     "python": "3.14.10",
-    "recorded_utc": "2026-12-10T02:09:51.036166+00:00",
+    "recorded_utc": "2026-12-10T02:49:48.265416+00:00",
     "reference_basis": "No public seaborn/catalog pin exists in the target. 0.13.2 is the explicitly chosen current release pin from PyPI metadata, not a target catalog pin. Other exact dependencies are recorded and asserted.",
     "scipy": "1.18.0",
     "system": "seaborn",
