@@ -46,3 +46,23 @@ print(np.round(np.linalg.pinv(np.zeros((2, 0)), hermitian=True), 12).shape)
 # hermitian=False keeps the general SVD of a non-square matrix
 print(np.round(np.linalg.svd([[1., 2, 3], [4, 5, 6]], compute_uv=False), 12))
 print(np.linalg.matrix_rank([[1., 2, 3], [4, 5, 6]]))
+
+# pinv conjugates its input before the SVD, hermitian or not, as NumPy's: a string array, or an object array of
+# strings, is refused with conjugate's TypeError, before the squareness check (an empty one returns first)
+for h in (True, False):
+    for label, a in [("str 1x2", np.array([["1", "2"]])), ("str 2x2", np.array([["1", "2"], ["3", "4"]])),
+                     ("object str 1x2", np.array([["1", "2"]], dtype=object)),
+                     ("object str 2x2", np.array([["1", "2"], ["3", "4"]], dtype=object)),
+                     ("str 0x2", np.zeros((0, 2), dtype=str))]:
+        try:
+            r = np.linalg.pinv(a, hermitian=h)
+            print("pinv", h, label, "->", r.dtype, r.shape)
+        except Exception as e:
+            print("pinv", h, label, "->", type(e).__name__, e)
+# svd and matrix_rank (eigh's path) check squareness first, a string array too
+for f in (lambda a: np.linalg.svd(a, hermitian=True), lambda a: np.linalg.matrix_rank(a, hermitian=True)):
+    for a in (np.array([["1", "2"]]), np.array([["1", "2"]], dtype=object)):
+        try:
+            f(a)
+        except Exception as e:
+            print(type(e).__name__, e)

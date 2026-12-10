@@ -465,6 +465,15 @@ def pinv(a, rcond=None, hermitian=False, *, rtol=_np._NoValue):
         # an empty stack of nonempty matrices takes the ordinary path, as NumPy's)
         m, n = a.shape[-2:]
         return _np.zeros(a.shape[:-2] + (n, m), dtype=a.dtype)
+    # (NumPy's pinv conjugates a before its SVD, hermitian or not: a string array, or an object array with an element
+    # that has no conjugate method, is refused with conjugate's TypeError, before the squareness check)
+    if a.dtype.kind in "US":
+        raise TypeError("cannot conjugate non-numeric dtype")
+    if a.dtype.kind == "O":
+        for x in a.flat:
+            if not callable(getattr(x, "conjugate", None)):
+                raise TypeError("loop of ufunc does not support argument 0 of type %s which has no callable conjugate "
+                                "method" % type(x).__name__)
     u, s, vt = _svd(a, False, True, hermitian)
     rt = _real_t(a)
     u, s, vt = _to(u, rt), _to(s, rt), _to(vt, rt)
