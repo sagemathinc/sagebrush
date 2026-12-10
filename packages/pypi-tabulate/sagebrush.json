@@ -23,7 +23,8 @@
       "filename": "tabulate-0.8.9-py3-none-any.whl",
       "url": "https://files.pythonhosted.org/packages/ca/80/7c0cad11bd99985cfe7c09427ee0b4f9bd6b048bd13d4ffb32c6db237dfb/tabulate-0.8.9-py3-none-any.whl",
       "sha256": "d7c013fe7abbc5e491394e10fa845f8f32fe54f8dc60c6622c6cf482d25d47e4",
-      "license": "MIT"
+      "license": "MIT",
+      "entry_points": "[console_scripts]\ntabulate = tabulate:_main\n\n"
     }
   }
 }

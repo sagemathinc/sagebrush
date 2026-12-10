@@ -32,7 +32,7 @@ const OTHER: Record<string, string[]> = {
   // (the live-data clients, which refuse by design, and data)
   data: ["fredapi", "yfinance", "tzdata"],
   // (PyPI packages vendored as their authors wrote them)
-  vendored: ["mpmath", "sortedcontainers", "tabulate"],
+  vendored: ["mpmath", "networkx", "sortedcontainers", "tabulate"],
 };
 
 // the library's roots: lib/ and each package's Python files

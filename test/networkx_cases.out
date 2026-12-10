@@ -1,0 +1,36 @@
+3.6.1 3.6.1 ['nx_loopback']
+['a', 'b', 'c', 'd', 'e', 'z'] 5 True ['a', 'b', 'd'] 3
+{('a', 'b'): 2.0, ('a', 'c'): 4.0, ('b', 'c'): 1.5, ('c', 'd'): 1, ('d', 'e'): 3} {'z': 'red'}
+5 5 {'weight': 2.0} {'b': {'weight': 1.5}, 'a': {'weight': 4.0}, 'd': {'weight': 1}}
+[('a', 'b', 2.0), ('a', 'c', 4.0), ('b', 'c', 1.5)] 3 True
+['a', 'b', 'c', 'd', 'e'] 7.5
+['a', 'b', 'c', 'd'] 4.5 ['a', 'b', 'c', 'd', 'e']
+{'a': 0, 'b': 1, 'c': 1, 'd': 2, 'e': 3} False
+[['a', 'b', 'c', 'd', 'e'], ['z']] 2 False
+[('a', 'b'), ('a', 'c'), ('c', 'd'), ('d', 'e')] ['a', 'b', 'c', 'd', 'e'] {'a': ['b', 'c'], 'c': ['d'], 'd': ['e']}
+[[1], [2, 3], [4], [5]] [1, 2, 3, 4, 5] True
+[1, 2, 3] [2, 3, 4, 5] [1, 2, 4, 5] [2, 3]
+[[1, 2, 3], [4, 5]] [[1, 2, 3], [4, 5]]
+5 5 [('a', 3), ('b', 2)]
+[('a', 'b', 2.0), ('b', 'c', 1.5), ('c', 'd', 1), ('d', 'e', 3)] True
+[(2, 1), (4, 3)] True 4
+34 78 0.484848 0.304075 0
+0.570638 5 0.139037 18
+[(0, 1), (0, 3), (1, 2), (2, 3)] 6 [(0, 1), (0, 2), (0, 3)]
+81 [2, 3, 3, 3, 3] True
+{0: [1], 1: [0, 2], 2: [1]} ['0 1', '1 2']
+{0: [1.0, 0.0], 1: [-0.0, 1.0], 2: [-1.0, -0.0], 3: [0.0, -1.0]}
+['x', 1, 2] [(0, 1), (1, 2)]
+True False
+NetworkXNoPath No path between a and z.
+NetworkXUnfeasible Graph contains a cycle or graph changed during iteration
+3 30 21 3
+(4, 3) (8, 3)
+(10, 7) (2, 0)
+numerical_edge_match (attr, default, rtol=1e-05, atol=1e-08)
+categorical_edge_match (attr, default)
+generic_edge_match (attr, default, op)
+numerical_multiedge_match (attr, default, rtol=1e-05, atol=1e-08)
+(*args, **kwargs) c 2 3
+True True
+networkx.classes.tests.dispatch_interface:backend_interface LoopbackBackendInterface []
