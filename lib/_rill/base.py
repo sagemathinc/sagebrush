@@ -1055,12 +1055,12 @@ def print_value(sess, v, digits=None, width=None, max_print=None, gap=1, quote=T
     if isinstance(v, RClosure):
         if v.enclosing is not None:
             raise NotSupported("printing a closure with a local enclosing environment")
-        fmt.print_value(v, sess.write_out)
+        fmt.print_value(v, sess.write_out, fmt.Options(scipen=sess.options["scipen"]))
         return
     if isinstance(v, RBuiltin):
         raise NotSupported("printing an installed function")
     if is_language(v):
-        sess.write_out(fmt.deparse(v) + "\n")
+        sess.write_out(fmt.deparse(v, sess.options["scipen"]) + "\n")
         return
     opts = fmt.Options(sess.options["digits"] if digits is None else digits, sess.options["scipen"],
                        sess.options["width"] if width is None else width)

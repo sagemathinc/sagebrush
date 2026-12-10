@@ -155,6 +155,8 @@ class RError(Exception):
         # (the R functions on the stack when it was raised, outermost first: R's "Calls:" line)
         self.frames = None
         self.contextualized = False
+        # (options(scipen) when the evaluator first saw it: R writes "Error in <call> :" before on.exit runs)
+        self.scipen = None
 
 
 class NotSupported(Exception):
@@ -830,6 +832,7 @@ class Session:
 
     def _call_context(self, err, konts):
         err.contextualized = True
+        err.scipen = self.options["scipen"]
         if err.message == NESTED_TOO_DEEPLY:
             return
         if err.call is None and self.frame is not None:
