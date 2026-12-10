@@ -8,5 +8,16 @@
   "class": "1+2",
   "owner": "raster/image I/O",
   "row": "inv-31"
+ },
+ "engine/raster/src/lib.rs :: decode_png :: let img = pngio::decode(bytes, MAX_PIXELS)?; #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, and no limit on a side, as Pillow; the chunk count bounded by the pixel limit's rows; checked before the image is allocated (the module's heap bounded by its pages)"
  }
 }

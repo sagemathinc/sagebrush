@@ -7,6 +7,17 @@
   "class": "none",
   "owner": "raster/image I/O"
  },
+ "engine/raster/src/svg.rs :: draw_image :: let img = crate::pngio::decode(&bytes, crate::MAX_PIXELS)?; #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, and no limit on a side, as Pillow; the chunk count bounded by the pixel limit's rows; checked before the image is allocated (the module's heap bounded by its pages)"
+ },
  "engine/raster/src/svg.rs :: draw_path :: let s = Stroke { width: st.stroke_width, line_cap: st.cap, line_join: st.join, miter_limit: st.miter, ..Stroke::default() }; #0": {
   "class": "none",
   "owner": "raster/image I/O"

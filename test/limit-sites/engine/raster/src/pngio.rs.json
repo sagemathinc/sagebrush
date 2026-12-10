@@ -1,10 +1,116 @@
 {
+ "engine/raster/src/pngio.rs :: check_chunks :: fn check_chunks(b: &[u8], max_pixels: u64) -> Result<(), String> { #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, and no limit on a side, as Pillow; the chunk count bounded by the pixel limit's rows; checked before the image is allocated (the module's heap bounded by its pages)"
+ },
+ "engine/raster/src/pngio.rs :: check_chunks :: let limit = max_chunks(b.len(), rows.min(usize::try_from(max_pixels).unwrap_or(usize::MAX))); #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, and no limit on a side, as Pillow; the chunk count bounded by the pixel limit's rows; checked before the image is allocated (the module's heap bounded by its pages)"
+ },
+ "engine/raster/src/pngio.rs :: decode :: Some((w, h)) if w as u64 * h as u64 > max_pixels => return Err(too_large(w, h, max_pixels)), #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, refused by the header before the decoder; the decoder's 64 MB budget for its chunks, plus the output row of an image within that limit (at most 8 bytes a pixel), so no limit on a side, as Pillow (the module's heap bounded by its pages)"
+ },
+ "engine/raster/src/pngio.rs :: decode :: check_chunks(bytes, max_pixels)?; #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, and no limit on a side, as Pillow; the chunk count bounded by the pixel limit's rows; checked before the image is allocated (the module's heap bounded by its pages)"
+ },
+ "engine/raster/src/pngio.rs :: decode :: if width == 0 || height == 0 || width as u64 * height as u64 > max_pixels { #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, and no limit on a side, as Pillow; the chunk count bounded by the pixel limit's rows; checked before the image is allocated (the module's heap bounded by its pages)"
+ },
+ "engine/raster/src/pngio.rs :: decode :: let mut dec = Decoder::new_with_limits(Cursor::new(bytes), Limits { bytes: (64 << 20) + row }); #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, refused by the header before the decoder; the decoder's 64 MB budget for its chunks, plus the output row of an image within that limit (at most 8 bytes a pixel), so no limit on a side, as Pillow (the module's heap bounded by its pages)"
+ },
  "engine/raster/src/pngio.rs :: decode :: let rows_bytes = line.checked_mul(height as usize).ok_or(Fail::Memory { bytes: u64::MAX, what: \"a PNG image's rows\" })?; #0": {
   "class": "2",
   "owner": "raster/image I/O"
  },
- "engine/raster/src/pngio.rs :: decode :: pub fn decode(bytes: &[u8], max_axis: u32, max_pixels: u64) -> Result<Image, Fail> { #0": {
+ "engine/raster/src/pngio.rs :: decode :: pub fn decode(bytes: &[u8], max_pixels: u64) -> Result<Image, Fail> { #0": {
   "class": "1+2",
-  "owner": "raster/image I/O"
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, and no limit on a side, as Pillow; the chunk count bounded by the pixel limit's rows; checked before the image is allocated (the module's heap bounded by its pages)"
+ },
+ "engine/raster/src/pngio.rs :: decode :: return Err(too_large(width, height, max_pixels)); #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, refused by the header before the decoder; the decoder's 64 MB budget for its chunks, plus the output row of an image within that limit (at most 8 bytes a pixel), so no limit on a side, as Pillow (the module's heap bounded by its pages)"
+ },
+ "engine/raster/src/pngio.rs :: too_large :: Fail::Input(format!(\"a PNG image of {} x {} pixels: Sagebrush reads at most {} in all\", width, height, max_pixels)) #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, refused by the header before the decoder; the decoder's 64 MB budget for its chunks, plus the output row of an image within that limit (at most 8 bytes a pixel), so no limit on a side, as Pillow (the module's heap bounded by its pages)"
+ },
+ "engine/raster/src/pngio.rs :: too_large :: fn too_large(width: u32, height: u32, max_pixels: u64) -> Fail { #0": {
+  "class": "1+2",
+  "disposition": {
+   "1": "shared",
+   "2": {
+    "route": "wasm-heap-page-bound"
+   }
+  },
+  "owner": "raster/image I/O",
+  "reason": "PNG decoding (#4501): at most 2**24 pixels in all, refused by the header before the decoder; the decoder's 64 MB budget for its chunks, plus the output row of an image within that limit (at most 8 bytes a pixel), so no limit on a side, as Pillow (the module's heap bounded by its pages)"
  }
 }

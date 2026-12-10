@@ -1531,9 +1531,9 @@ def _pil_open_png(data, filename):
     if chunks["apng"]:
         raise _pil_absent("Image.open for animated PNG files")
     _decompression_bomb_check((w, h))
-    if w > 16384 or h > 16384 or w * h > 16777216:
+    if w * h > 16777216:
         raise _pil_absent("Image.open for a PNG image of %d x %d pixels" % (w, h),
-                          ": Sagebrush's PNG decoder reads at most 16384 pixels on a side and 16777216 in all")
+                          ": Sagebrush's PNG decoder reads at most 16777216 in all")
     a = _pil_png.decode(data, chunks)
     im = PngImageFile()
     im._pil_mode = mode

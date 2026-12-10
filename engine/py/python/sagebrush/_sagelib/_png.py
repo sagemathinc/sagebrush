@@ -2,8 +2,9 @@
 Sagebrush's PNG module, src/runtime/raster.ts) and imread of PNG files.
 
 The module is a WebAssembly module of its own, fetched and compiled the first
-time a PNG is written or read; the limits it checks (16384 pixels on a side,
-2**24 in all) apply to both."""
+time a PNG is written or read.  It writes at most 16384 pixels on a side and
+2**24 in all, and reads at most 2**24 pixels in all (as Pillow, a file read has
+no limit on a side)."""
 
 import os
 

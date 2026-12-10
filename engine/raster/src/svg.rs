@@ -1139,7 +1139,7 @@ fn draw_image(pix: &mut Pixmap, el: &Element, st: &Style, t: Transform, mask: Op
         return Err("an <image> without preserveAspectRatio=\"none\"".into());
     }
     let bytes = data_png(href)?;
-    let img = crate::pngio::decode(&bytes, crate::MAX_AXIS, crate::MAX_PIXELS)?;
+    let img = crate::pngio::decode(&bytes, crate::MAX_PIXELS)?;
     let src = crate::pngio::to_pixmap(&img)?;
     let (x, y) = (length(el, "x", 0.0)?, length(el, "y", 0.0)?);
     let (w, h) = (length(el, "width", 0.0)?, length(el, "height", 0.0)?);
