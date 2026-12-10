@@ -5022,6 +5022,14 @@ let strScalar: any = null;
 const strScalarOf = (s: string): any => (strScalar === null ? s : Obj.callObj(strScalar, [s]));
 // a Python str, or an instance of a str subclass (np.str_)
 const strLike = (x: any): boolean => typeof x === "string" || (x instanceof Obj.PrimBox && typeof x.$v === "string");
+// (a string's text as NumPy's string setitem takes it, PyObject_Str of it: a str's or an exact np.str_'s own (its
+// trailing NULs dropped where it is stored), a subclass's own __str__ called; its length, the dtype's, stays the
+// str's: np.asarray(T('a\0')) is '<U2' of str(T('a\0')))
+const strText = (x: any): string => {
+  if (typeof x === "string") return x;
+  const t = Obj.typeOf(x);
+  return t === T.str || t === strScalar ? x.$v : F.str(x);
+};
 // The string dtype a dtype argument names, or null: 'U', 'U3', '<U3' (' ' or
 // '=' or '|' for '<'), 'str', str, np.str_, or a StrDType ('>U3', big-endian,
 // is not one: toDtype refuses it)
@@ -5180,9 +5188,14 @@ function strFromPy(x: any, dtype: any, objOK = false): StrArray | NDArray {
     }
     leafAt(d);
     if (strLike(v)) {
-      const s = Obj.unbox(v) as string;
-      vals.push(s);
-      len = Math.max(len, cpLen(s));
+      vals.push(strText(v));
+      len = Math.max(len, cpLen(Obj.unbox(v) as string));
+      return;
+    }
+    // (a bytes among strings, or for a string dtype: its ASCII text, as NumPy's; np.array(['a', b'ab']) is '<U2')
+    if (v instanceof Obj.PyBytes) {
+      vals.push(Ty.decode(v, "ascii"));
+      len = Math.max(len, v.n);
       return;
     }
     const w = pyScalar(v);
@@ -5274,16 +5287,29 @@ function strTolist(a: StrArray): any {
 const STR_CMP: Record<string, (c: number) => boolean> = {
   equal: (c) => c === 0, not_equal: (c) => c !== 0, less: (c) => c < 0, less_equal: (c) => c <= 0, greater: (c) => c > 0, greater_equal: (c) => c >= 0,
 };
-function strCompare(op: string, a: StrArray, o: any, ufunc = false): NDArray {
+// (a str or np.str_ as NumPy's 0-d array of it: its length the dtype's, its element its text (strText) as stored,
+// trailing NULs dropped, embedded ones kept)
+function strScalarArray(o: any): StrArray {
+  const n = Math.max(1, cpLen(String(Obj.unbox(o))));
+  return new StrArray(strDtype(n), [strStore(strText(o), n)], [], []);
+}
+// (flipped: the caller swapped the operands, so op is the flipped one; an object operand then compares in the
+// original order, None == 'a' by None's == first)
+function strCompare(op: string, a: StrArray, o: any, ufunc = false, flipped = false): NDArray {
   let b: StrArray | null = null, other: number[] = [];
+  // (an object operand, None or data that makes an object array: NumPy's object loop, the string array's elements
+  // as Python strs against the objects; np.equal(np.str_('a\0'), [None, 'a']) is [False, True])
+  const objs = (r: any) => (flipped ? objCompare(STR_FLIP[op], toObj(a), r, true) : objCompare(op, toObj(a), r));
   if (o instanceof StrArray) b = o;
   // (a scalar as an element is stored: trailing NULs dropped, embedded ones kept, as NumPy compares it)
-  else if (strLike(o)) b = new StrArray(strDtype(Math.max(1, cpLen(Obj.unbox(o)))), [stripNuls(String(Obj.unbox(o)))], [], []);
+  else if (strLike(o)) b = strScalarArray(o);
   else if (isSeq(o)) {
     const r = fromPy(o, null, undefined, true) as any;
     if (r instanceof StrArray) b = r;
+    else if (r instanceof ObjArray) return objs(r);
     else other = r.shape;
   } else if (o instanceof NDArray) other = o.shape;
+  else if (!(o instanceof Obj.PyBytes) && pyScalar(o, true) === null && !hasArrayProtocol(o)) return objs(o);
   if (b === null) {
     if (ufunc) raise(T.TypeError, `ufunc '${op}' did not contain a loop for a string array and '${typeName(o)}'`);
     if (op !== "equal" && op !== "not_equal") raise(T.TypeError, `'${{ less: "<", less_equal: "<=", greater: ">", greater_equal: ">=" }[op]}' not supported between a string array and '${typeName(o)}'`);
@@ -5298,8 +5324,8 @@ function strCompare(op: string, a: StrArray, o: any, ufunc = false): NDArray {
 }
 const STR_FLIP: Record<string, string> = { equal: "equal", not_equal: "not_equal", less: "greater", less_equal: "greater_equal", greater: "less", greater_equal: "less_equal" };
 // (a 0-d result is NumPy's scalar, np.True_ or np.False_)
-const strCompareOut = (op: string, a: StrArray, o: any, ufunc = false): any => {
-  const r = strCompare(op, a, o, ufunc);
+const strCompareOut = (op: string, a: StrArray, o: any, ufunc = false, flipped = false): any => {
+  const r = strCompare(op, a, o, ufunc, flipped);
   return r.ndim === 0 ? pyScalarOf(D.bool, r.data, 0) : r;
 };
 
@@ -5740,8 +5766,21 @@ function objAstype(a: ObjArray, dtype: any): ObjArray | StrArray | NDArray {
 }
 // an operand of an object array's operation as an object array: one already,
 // another array's elements, or any Python value (a sequence as np.array(x,
-// dtype=object) makes it; anything else a 0-d element)
-const objOperand = (v: any): ObjArray => (v instanceof ObjArray ? v : v instanceof NDArray || v instanceof StrArray ? toObj(v) : objFromPy(v, true));
+// dtype=object) makes it, its shape discovered (ragged data NumPy's
+// ValueError, a range never made into a list there); anything else a 0-d
+// element). Data with a string among its elements, anywhere, is NumPy's
+// asarray of it first, cast to object: a string array of the same elements
+// (each its text with trailing NULs dropped, so np.str_('\0') and '\0' meet
+// '' as '', a number its str: [1, np.str_('\0')] is ['1', '']), or the
+// object array when other objects are among them
+const objOperand = (v: any): ObjArray => {
+  if (v instanceof ObjArray) return v;
+  if (v instanceof NDArray || v instanceof StrArray) return toObj(v);
+  const o = objFromPy(v, true);
+  if (!o.data.some(strLike)) return o;
+  const r: any = fromPy(o.data, null, undefined, true);
+  return r instanceof StrArray ? toObj(strReshape(r, o.shape)) : o;
+};
 
 function objGetitem(a: ObjArray, key: any): any {
   const r = resolveIndex(NO(a), key);
@@ -6606,7 +6645,11 @@ newBuiltinModule("_numpy", (m) => {
     if (!(x instanceof NDArray) && !(y instanceof NDArray)) {
       // (a string array: its comparisons, a flipped one for a string on the left; else refused)
       if (x instanceof StrArray) return STR_CMP[op] ? strCompareOut(op, x, y, true) : strRefuse();
-      if (y instanceof StrArray) return STR_CMP[op] ? strCompareOut(STR_FLIP[op], y, x, true) : strRefuse();
+      if (y instanceof StrArray) return STR_CMP[op] ? strCompareOut(STR_FLIP[op], y, x, true, true) : strRefuse();
+      // (a string scalar, np.str_ or str: a comparison ufunc as of its 0-d string array, np.equal(np.str_('\0'), '')
+      // np.True_)
+      if (STR_CMP[op] && strLike(x)) return strCompareOut(op, strScalarArray(x), y, true);
+      if (STR_CMP[op] && strLike(y)) return strCompareOut(STR_FLIP[op], strScalarArray(y), x, true, true);
       const wa = pyScalar(x, true), wb = pyScalar(y, true);
       const spec = BIN[op];
       if (wa && wb && wa.kind !== "c" && wb.kind !== "c" && spec) {
