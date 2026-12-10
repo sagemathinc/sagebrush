@@ -12,7 +12,8 @@
 //!   cosines, from modular square roots of v = 1 - 24n.  One correction to
 //!   the printed (2.8): with k = 4 k2 (k2 odd) the product is
 //!   -A_4(n1) A_k2(n2).  Checked against Selberg's sum (2.1) for every n
-//!   and k < 700, and for sampled n with k < 6000 (tests below).
+//!   and k < 300, and for 2000 sampled (k, n) with 300 <= k < 6000 (tests
+//!   below).
 //! - Every term is a ball (sagebrush_ball): a midpoint and a proven radius.
 //!   The terms are summed exactly in fixed point, their radii added, and
 //!   M(n, N) added as a ball upper bound; the result is the one integer
@@ -750,6 +751,40 @@ impl Mid {
 /// their leading bits); 24n - 1 < 2^63 and C < 2^40.
 const INV_SHIFT: i64 = 63;
 
+/// The certificate: the sum S = acc 2^-gf of the first N terms, err their
+/// proven error (units 2^-gf) and rem a bound for the rest (M(n, N)) give
+/// p(n) = q, the integer nearest S, when |S - q| + err 2^-gf + rem < 1/2:
+/// p(n) is an integer within err 2^-gf + rem of S, and q is the only one.
+/// None otherwise (the caller retries with more guard bits).
+fn certify(acc: &BigInt, gf: i64, err: Mag, rem: Mag) -> Option<BigInt> {
+    if acc.is_negative() {
+        return None;
+    }
+    let total = err.mul_2exp(-gf).add(rem);
+    let half = BigInt::from(1) << (gf - 1) as u64;
+    let q = (acc + &half) >> gf as u64;
+    let d = Mag::from_bigint_up(&(acc - (&q << gf as u64)).abs(), -gf);
+    (d.add(total) < Mag::pow2(-1)).then_some(q)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests only: an error added to every certificate on this thread (to
+    /// force a refusal through the whole call).
+    static EXTRA_ERROR: std::cell::Cell<Mag> = const { std::cell::Cell::new(Mag::ZERO) };
+}
+
+#[cfg(test)]
+fn extra_error() -> Mag {
+    EXTRA_ERROR.with(|e| e.get())
+}
+
+#[cfg(not(test))]
+#[inline(always)]
+fn extra_error() -> Mag {
+    Mag::ZERO
+}
+
 /// An upper bound for the bytes a call holds at once, from n alone (None
 /// outside [N_MIN, N_MAX]): PEAK_PER_BYTE times the first term's bytes (its
 /// binary-splitting trees, balls and roots: measured in the web crate's
@@ -768,9 +803,12 @@ pub fn peak_bytes(n: u64) -> Option<u64> {
 
 /// The peak's factor on the first term's bytes, and its fixed part: measured
 /// at most 36 below the NTT's sizes (n = 10^9) and 141 above (n = 2.5e10;
-/// its transforms' buffers), so 192.
+/// its transforms' buffers), so 192.  The fixed part covers the small calls,
+/// whose whole peak (the reply included) measured 2.8-4.8 KB at n = 100,
+/// 400 and 10^4 (series_alloc), so 32 KiB: the route's first n (350)
+/// reserves about 40 KB.
 const PEAK_PER_BYTE: u64 = 192;
-const PEAK_SLACK: u64 = 256 << 10;
+const PEAK_SLACK: u64 = 32 << 10;
 
 /// p(n) for N_MIN <= n <= N_MAX, certified.  Polls Stop between terms.
 pub fn partitions_hrr(n: u64) -> Result<BigInt, HrrError> {
@@ -869,18 +907,11 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
         acc += BigInt::from(acc_s);
         err = err.add(Mag::from_u128_up(err_s, 0));
         // p(n) in acc 2^-gf +- (err 2^-gf + rem)
-        let total = err.mul_2exp(-gf).add(rem);
-        if acc.is_negative() {
-            return Err(HrrError::Uncertified);
-        }
-        let half = BigInt::from(1) << (gf - 1) as u64;
-        let q = (&acc + &half) >> gf as u64;
-        let dist = (&acc - (&q << gf as u64)).abs();
-        let d = Mag::from_bigint_up(&dist, -gf);
-        if d.add(total) < Mag::pow2(-1) {
+        if let Some(q) = certify(&acc, gf, err, rem.add(extra_error())) {
             #[cfg(feature = "test-hooks")]
             {
                 let f = |m: Mag| m.to_dyadic().map(|(a, e)| sagebrush_bigint_to_f64(&a) * 2f64.powi(e as i32)).unwrap_or(0.0);
+                let d = Mag::from_bigint_up(&(&acc - (&q << gf as u64)).abs(), -gf);
                 prof::slack("certificate: |S-q|", (0.5 / f(d).max(1e-300)).log2(), 0.0);
                 prof::slack("certificate: term errors", (0.5 / f(err.mul_2exp(-gf)).max(1e-300)).log2(), 0.0);
                 prof::slack("certificate: remainder M", (0.5 / f(rem).max(1e-300)).log2(), nn as f64);
@@ -895,6 +926,7 @@ pub fn partitions_hrr_with(n: u64, fast: bool) -> Result<BigInt, HrrError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use num_traits::ToPrimitive;
 
     /// Selberg's sum (2.1), in f64, Algorithm 1.
     fn selberg(k: u64, n: u64) -> f64 {
@@ -1017,5 +1049,106 @@ mod tests {
     fn range() {
         assert_eq!(partitions_hrr(N_MIN - 1), Err(HrrError::OutOfRange));
         assert_eq!(partitions_hrr(N_MAX + 1), Err(HrrError::OutOfRange));
+    }
+
+    /// The certificate's predicate on its own: |S - q| + err + rem < 1/2,
+    /// each part able to tip it (the sum's distance, the terms' radii, the
+    /// remainder), and an integer is never accepted farther than 1/2.
+    #[test]
+    fn certificate_predicate() {
+        let gf = 20i64;
+        let unit = |num: u64, log2_den: i64| Mag::from_u64(num).mul_2exp(-log2_den);
+        // S = 7 + 1/4 (acc in units of 2^-gf)
+        let acc = (BigInt::from(29) << (gf - 2) as u64).clone();
+        let err = |num: u64, log2_den: i64| unit(num, log2_den).mul_2exp(gf); // in units of 2^-gf
+        let q7 = Some(BigInt::from(7));
+        assert_eq!(certify(&acc, gf, Mag::ZERO, Mag::ZERO), q7);
+        // the terms' error: 1/4 + 15/64 < 1/2 accepted, 1/4 + 17/64 > 1/2 not
+        assert_eq!(certify(&acc, gf, err(15, 6), Mag::ZERO), q7);
+        assert_eq!(certify(&acc, gf, err(17, 6), Mag::ZERO), None);
+        // the remainder alike
+        assert_eq!(certify(&acc, gf, Mag::ZERO, unit(15, 6)), q7);
+        assert_eq!(certify(&acc, gf, Mag::ZERO, unit(17, 6)), None);
+        // the two together: 1/4 + 1/8 + 1/8 = 1/2 is not below 1/2
+        assert_eq!(certify(&acc, gf, err(1, 3), unit(1, 3)), None);
+        // an error of 1 never certifies, wherever S is
+        for (num, sh) in [(28u64, 2i64), (29, 2), (57, 3), (3, 0)] {
+            let a = BigInt::from(num) << (gf - sh) as u64;
+            assert_eq!(certify(&a, gf, err(1, 0), Mag::ZERO), None, "S = {num}/2^{sh}");
+            assert_eq!(certify(&a, gf, Mag::ZERO, unit(1, 0)), None, "S = {num}/2^{sh}");
+        }
+        // S = 7 + 1/2 - 2^-gf: q = 7, |S - q| just below 1/2
+        let a = (BigInt::from(15) << (gf - 1) as u64) - BigInt::from(1);
+        assert_eq!(certify(&a, gf, Mag::ZERO, Mag::ZERO), q7);
+        assert_eq!(certify(&a, gf, Mag::from_u64(2), Mag::ZERO), None);
+        // a negative sum never certifies
+        assert_eq!(certify(&-acc, gf, Mag::ZERO, Mag::ZERO), None);
+    }
+
+    /// Rademacher's bound M(n, N) (the paper's 1.8) covers the true tail
+    /// |p(n) - sum_{k <= N} t_k|, the terms as balls at a precision far
+    /// past the tail's size, p(n) by Euler's recurrence: for small N (a
+    /// large tail) up to the N the routine uses.
+    #[test]
+    fn remainder_bound_covers_the_tail() {
+        let p = euler(3000);
+        for n in [N_MIN, 400, 1234, 3000] {
+            let (nmax, m_used) = terms_needed(n);
+            assert!(m_used < Mag::pow2(-3));
+            let spf = spf_table(nmax as usize + 1);
+            let c_f64 = std::f64::consts::PI / 6.0 * ((24 * n - 1) as f64).sqrt();
+            let wp = term_bits(c_f64, 1, 0, n) as u64 + 128;
+            let pi = bs::pi(wp + 64);
+            let c = pi.mul(&Ball::from_int(&BigInt::from(24 * n - 1)).sqrt(wp + 64).unwrap(), wp + 64).div_i64(6, wp + 64);
+            let mut sum = Ball::zero();
+            for nn in 1..=nmax {
+                if let Some(f) = a_factored(nn, n, &spf) {
+                    sum = sum.add(&term(&f, nn, &c, &pi, None, n, wp), wp);
+                }
+                let tail = Ball::from_int(&p[n as usize]).sub(&sum, wp);
+                let bound = remainder_bound(n, nn);
+                assert!(tail.lower_abs() <= bound, "n={n} N={nn}: the tail is beyond M(n, N)");
+            }
+        }
+    }
+
+    /// A call whose certificate can't close returns Uncertified, never a
+    /// number: an extra error of 1/2 on every certificate (through all the
+    /// retries), while 1/16 still certifies the right value.
+    #[test]
+    fn an_uncertified_sum_is_refused() {
+        let p = euler(1000);
+        for n in [N_MIN, 1000] {
+            EXTRA_ERROR.with(|e| e.set(Mag::pow2(-1)));
+            assert_eq!(partitions_hrr(n), Err(HrrError::Uncertified), "n={n}");
+            assert_eq!(partitions_hrr_with(n, false), Err(HrrError::Uncertified), "n={n}");
+            EXTRA_ERROR.with(|e| e.set(Mag::pow2(-4)));
+            assert_eq!(partitions_hrr(n).unwrap(), p[n as usize], "n={n}");
+            EXTRA_ERROR.with(|e| e.set(Mag::ZERO));
+        }
+    }
+
+    /// The k-th roots of e^C: the ball contains the true root (its k-th
+    /// power meets a), for exact and inexact a; and for a wide a, the root
+    /// of every point of a (its k-th power contains all of a).
+    #[test]
+    fn root_encloses() {
+        for k in [2u64, 3, 5, 7, 31, 64] {
+            for prec in [100u64, 400, 2000] {
+                for a in [Ball::from_i64(2), Ball::from_i64(3).exp(prec + 64).unwrap(), bs::exp(&Ball::from_i64(170), prec + 64)] {
+                    let (am, ae) = a.mid();
+                    let sh = am.bits().saturating_sub(60);
+                    let af = (&am >> sh).to_f64().unwrap() * 2f64.powi(ae as i32 + sh as i32);
+                    let y0 = Ball::from_f64_exact(af.powf(1.0 / k as f64)).unwrap();
+                    let y = bs::root(&a, k, &y0, prec).expect("a close start certifies");
+                    assert!(y.pow_i64(k as i64, prec + 128).unwrap().overlaps(&a), "k={k} prec={prec}");
+                    assert!(y.rad() <= y.upper_abs().mul_2exp(-(prec as i64) + 2), "k={k} prec={prec}: too wide");
+                }
+                let a = Ball::from_i64(2).add_error(Mag::pow2(-50));
+                let y0 = Ball::from_f64_exact(2f64.powf(1.0 / k as f64)).unwrap();
+                let y = bs::root(&a, k, &y0, prec).expect("a close start certifies");
+                assert!(y.pow_i64(k as i64, prec + 128).unwrap().contains(&a), "k={k} prec={prec}: 2 +- 2^-50");
+            }
+        }
     }
 }

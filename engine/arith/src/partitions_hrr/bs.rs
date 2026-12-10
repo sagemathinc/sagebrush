@@ -202,7 +202,9 @@ pub fn root(a: &Ball, k: u64, y0: &Ball, prec: u64) -> Option<Ball> {
     let eps = 20i64;
     let lo = y.mul(&Ball::one().sub(&Ball::exact(BigInt::one(), -eps), 64), 64);
     let m = lo.pow_i64(k as i64 - 1, 64)?.lower_abs();
-    let r = d.div(m.mul_u64(k));
+    // (k m rounded down: a lower bound of the derivative k y^(k-1) on the
+    // interval, so that r = d / (k m) rounds up)
+    let r = d.div(m.mul_down(Mag::from_u64(k)));
     if !(r <= y.lower_abs().mul_2exp(-eps)) {
         return None;
     }
