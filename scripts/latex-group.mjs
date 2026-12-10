@@ -215,7 +215,10 @@ export const LATEX_LAZY = {
 //  323,172 / 110,132), + 64)
 // (337,705 raw / 115,961 gzip: Dec 7 2026, R0 above on its merge with master 9e09a708, after the clean-room TikZ
 //  (#5731): 337,641 / 115,897 measured on the shipped build (+11,342 / +4,371 over master's 326,299 / 111,526), + 64)
-export const LATEX_CAPS = { raw: 337705, gzip: 115961 };
+// (338,151 raw / 116,210 gzip: Dec 10 2026, TeX's ^^ notation in control sequence names and the meanings of \ , \^^M
+//  and \^^I (#3583): 338,087 / 116,046 measured on the shipped build, with bun 1.4.4 and node 24.21.0 (+446 / +149
+//  over master 3118902a's 337,641 / 115,897), + 64)
+export const LATEX_CAPS = { raw: 338151, gzip: 116210 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

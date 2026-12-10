@@ -220,6 +220,17 @@ export class Machine {
     f.line = line; f.li = 0; f.st = 0;   // state N
     return true;
   }
+  // (the character at L[i], read through TeX's ^^ notation (^^ and two lowercase hex digits, or ^^ and a character
+  //  below 128, its code shifted by 64): its code * 8 + its length in L)
+  charAt(L, i) {
+    const c = L.codePointAt(i);
+    if (this.cat(c) === CAT.SUP && L.codePointAt(i + 1) === c && i + 2 < L.length) {
+      const h = L.slice(i + 2, i + 4);
+      if (/^[0-9a-f]{2}$/.test(h)) return parseInt(h, 16) * 8 + 4;
+      const x = L.charCodeAt(i + 2); return (x < 64 ? x + 64 : x - 64) * 8 + 3;
+    }
+    return c * 8 + (c > 0xffff ? 2 : 1);
+  }
   atLineStart(f) { return f.line === null || f.li >= f.line.length; }
   readTok(f) {
     for (;;) {
@@ -228,24 +239,26 @@ export class Machine {
       const tstart = f.li;
       let c = L.codePointAt(f.li), clen = c > 0xffff ? 2 : 1;
       let cat = this.cat(c);
-      if (cat === CAT.SUP && L.codePointAt(f.li + 1) === c && f.li + 2 < L.length) {   // ^^ notation
-        const h = L.slice(f.li + 2, f.li + 4);
-        if (/^[0-9a-f]{2}$/.test(h)) { c = parseInt(h, 16); clen = 4; }
-        else { const x = L.charCodeAt(f.li + 2); c = x < 64 ? x + 64 : x - 64; clen = 3; }
-        cat = this.cat(c);
-      }
+      if (cat === CAT.SUP) { const x = this.charAt(L, f.li); c = x >>> 3; clen = x & 7; cat = this.cat(c); }   // ^^ notation
       switch (cat) {
         case CAT.ESC: {
+          // (the name's characters in ^^ notation are reduced first, as TeX does: \^^M is \<return>, \h^^65llo is \hello)
           let j = f.li + clen;
           if (j >= L.length) { f.li = j; this.charge(1); this.countSrc(f, tstart); return this.intern.tok(""); }
-          const c2 = L.codePointAt(j);
+          const x2 = this.charAt(L, j), c2 = x2 >>> 3;
           if (this.cat(c2) === CAT.LETTER) {
-            let k = j; while (k < L.length && this.cat(L.codePointAt(k)) === CAT.LETTER) k += L.codePointAt(k) > 0xffff ? 2 : 1;
-            const name = L.slice(j, k); f.li = k; f.st = 2;    // state S
+            let name = String.fromCodePoint(c2), k = j + (x2 & 7);
+            for (;;) {
+              let e = k; while (e < L.length && this.cat(L.codePointAt(e)) === CAT.LETTER) e += L.codePointAt(e) > 0xffff ? 2 : 1;
+              name += L.slice(k, e); k = e;
+              if (k >= L.length) break;
+              const y = this.charAt(L, k); if ((y & 7) < 3 || this.cat(y >>> 3) !== CAT.LETTER) break;   // (a letter in ^^ notation goes on)
+              name += String.fromCodePoint(y >>> 3); k += y & 7;
+            }
+            f.li = k; f.st = 2;    // state S
             this.charge(1); this.countSrc(f, tstart); return this.csTok(name);
           }
-          const w = c2 > 0xffff ? 2 : 1;
-          f.li = j + w; f.st = this.cat(c2) === CAT.SPACE ? 2 : 1;
+          f.li = j + (x2 & 7); f.st = this.cat(c2) === CAT.SPACE ? 2 : 1;
           this.charge(1); this.countSrc(f, tstart); return this.csTok(String.fromCodePoint(c2));
         }
         case CAT.EOL: {
@@ -787,6 +800,10 @@ export class Machine {
     // --- unexpandable
     P.prim("relax", function () {});
     P.prim("par", function (t) { this.emit(t); });
+    // the control space, a primitive; \^^M and \^^I (\<return>, \<tab>) are defined as it, as plain TeX and LaTeX do
+    // (\def\^^M{\ }), so \ifdefined and \let see all three (#3583)
+    P.prim(" ", function () { this.emit(this.csTok(" ")); });
+    for (const nm of ["\r", "\t"]) P.A = P.A.set("m:" + nm, meaning("macro", { pre: [], delims: [], body: [P.csTok(" ")], long: false, prot: false }));
     P.prim("global", function () { this.prefix |= 1; });
     P.prim("long", function () { this.prefix |= 2; });
     P.prim("protected", function () { this.prefix |= 4; });
