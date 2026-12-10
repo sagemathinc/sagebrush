@@ -322,6 +322,24 @@ test("an array of three and more extents past max.print is refused, not printed 
   }
 });
 
+// (the Codex review of #8657) an array with a zero extent past its second reserves its printout for the width it
+// wraps at: the row labels once per block of headings, not once per column; and one too large to print is refused
+// before any heading or label is counted one by one
+test("an array with a zero extent past its second reserves only the printout it makes", () => {
+  const r = rill("options(width = 10000L); array(integer(), c(100000L, 1000L, 0L))", ROOT);
+  assert.equal(r.status, 0, r.stderr);
+  const lines = r.stdout.split("\n");
+  assert.equal(lines.length, 100004);
+  assert.equal(lines[0], "<100000 x 1000 x 0 array of integer>");
+  assert.ok(lines[1].startsWith("          [,1] [,2] ") && lines[1].endsWith(" [,1000]"), lines[1].slice(-40));
+  assert.equal(lines[100001], "[100000,]");
+  const big = rill("array(integer(), c(0L, 2000000000L, 0L))", ROOT);
+  assert.equal(big.status, 1);
+  assert.equal(big.stdout, "");
+  assert.match(big.stderr, /^Error: cannot allocate vector of size [\d.]+ Gb\n/);
+  assert.doesNotMatch(big.stderr, /Traceback/);
+});
+
 // (the automatic Codex review of #3580 at 211f8b52) a complex Date, from arithmetic with a complex value, was a host
 // error when formatted; refused
 test("formatting a complex Date is refused", () => {
