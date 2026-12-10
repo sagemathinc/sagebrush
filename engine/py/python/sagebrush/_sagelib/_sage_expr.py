@@ -1587,6 +1587,28 @@ class Expression:
 
     factorial_simplify = simplify_factorial
 
+    def laplace(self, t, s, algorithm="maxima"):
+        """The Laplace transform of self as a function of t, in s: laplace(self, t, s).
+
+        EXAMPLES::
+
+            sage: t, s = var('t s')
+            sage: sin(t).laplace(t, s)
+            1/(s^2 + 1)
+        """
+        return laplace(self, t, s, algorithm=algorithm)
+
+    def inverse_laplace(self, s, t, algorithm="maxima"):
+        """The inverse Laplace transform of self as a function of s, in t: inverse_laplace(self, s, t).
+
+        EXAMPLES::
+
+            sage: t, s = var('t s')
+            sage: (1/(s^2 + 1)).inverse_laplace(s, t)
+            sin(t)
+        """
+        return inverse_laplace(self, s, t, algorithm=algorithm)
+
     def partial_fraction(self, var=None):
         """The partial fraction decomposition in var, a rational function
         with rational coefficients.
@@ -7011,7 +7033,8 @@ def _lin_in(f, v):
 def _known_real(c):
     """Whether c is a number known to be real (never a guess)."""
     c = _expr(c)
-    return c.is_numeric() and str(c.imag()) == "0"
+    # (the imaginary part of a floating real is 0.0: zero, not the string "0")
+    return c.is_numeric() and c.imag().is_zero()
 
 
 def _known_nonneg(c):
@@ -7023,11 +7046,46 @@ def _known_nonneg(c):
     return _sign_of(c) == 1
 
 
+def _step_lin(f, t):
+    """(1, b) with heaviside(f) == heaviside(t + b) for t, or None: f is
+    a*t + a*b with a known positive real (a step's argument can be scaled by
+    a > 0: heaviside(2*t) is heaviside(t))."""
+    ab = _lin_in(f, t)
+    if ab is None:
+        return None
+    a, b = ab
+    if str(a) == "1":
+        return ab
+    if not (_known_real(a) and bool(a > 0)):
+        return None
+    return _expr(1), b / a
+
+
 def _prod(fs):
     r = _expr(1)
     for f in fs:
         r = r * f
     return r
+
+
+def _trig_sum(f):
+    """A product or power of sines and cosines as a sum of them (the
+    product-to-sum formulas: sin(t)*cos(t) is sin(2*t)/2), or None where
+    that changes nothing."""
+    if not all(k._op()[0] in ("fun:sin", "fun:cos") for k in _trig_factors(f)):
+        return None
+    g = f.reduce_trig()
+    return None if str(g) == str(f) else g
+
+
+def _trig_factors(f):
+    """The factors of a product, a power's base counted as a factor."""
+    out = []
+    for k in (f.operands() if f._op()[0] == "mul" else [f]):
+        if k._op()[0] == "pow" and str(k.operands()[1]).isdigit():
+            k = k.operands()[0]
+        out.append(k)
+    return out
 
 
 def _laplace(f, t, s):
@@ -7058,11 +7116,11 @@ def _laplace(f, t, s):
                         G = G.numerator() / G.denominator().expand()
                     return e**ab[1] * G
             if kop[0] == "fun:heaviside":
-                ab = _lin_in(k.operands()[0], t)
-                if ab is not None and str(ab[0]) == "1" and _known_nonneg(-ab[1]):
+                ab = _step_lin(k.operands()[0], t)
+                if ab is not None and _known_nonneg(-ab[1]):
                     c = -ab[1]
                     return e**(-c * S) * _laplace(rest.subs({T: T + c}), t, s)
-                if ab is not None and str(ab[0]) == "1" and _known_real(-ab[1]):
+                if ab is not None and _known_real(-ab[1]):
                     # heaviside(t - c) with c < 0 is 1 for t >= 0
                     return _laplace(rest, t, s)
         for i, k in enumerate(g):
@@ -7072,6 +7130,9 @@ def _laplace(f, t, s):
                 n = int(str(k.operands()[1]))
             if n is not None:
                 return (-1)**n * _laplace(rest, t, s).diff(S, n)
+        g = _trig_sum(f)
+        if g is not None:
+            return _laplace(g, t, s)
         raise NotImplementedError("laplace: no transform known for %s" % f)
     if tag == "pow":
         b, x = f.operands()
@@ -7087,6 +7148,14 @@ def _laplace(f, t, s):
             g = f.expand()
             if str(g) != str(f):
                 return _laplace(g, t, s)
+            g = _trig_sum(f)
+            if g is not None:
+                return _laplace(g, t, s)
+    if tag == "fun:heaviside":
+        ab = _step_lin(f.operands()[0], t)
+        if ab is not None and (_known_real(-ab[1]) or _known_nonneg(-ab[1])):
+            b = ab[1]
+            return e**(b * S) / S if _known_nonneg(-b) else 1 / S
     if tag.startswith("fun:"):
         name = tag[4:]
         ab = _lin_in(f.operands()[0], t)
@@ -7108,12 +7177,24 @@ def _laplace(f, t, s):
                 return S / (S**2 - a**2)
             if name == "exp":
                 return e**b / (S - a)
-            if name == "heaviside" and str(a) == "1" and (_known_real(-b) or _known_nonneg(-b)):
-                return e**(b * S) / S if _known_nonneg(-b) else 1 / S
+            if name == "dirac_delta" and str(a) == "1" and (_known_real(-b) or _known_nonneg(-b)):
+                # the sifting property over [0, oo): e^(-c*s) for a spike at
+                # t = c >= 0 (1 at c = 0, as Sage), 0 for one at c < 0
+                return e**(b * S) if _known_nonneg(-b) else _expr(0)
     raise NotImplementedError("laplace: no transform known for %s" % f)
 
 
-def laplace(f, t, s):
+_LAPLACE_ALGORITHMS = ("maxima", "sympy", "giac")
+
+
+def _laplace_algorithm(algorithm):
+    """Sage's algorithm= of laplace and inverse_laplace: the names it knows
+    are accepted, and every one is computed by this module's own table."""
+    if algorithm not in _LAPLACE_ALGORITHMS:
+        raise ValueError("Unknown algorithm: %s" % algorithm)
+
+
+def laplace(f, t, s, algorithm="maxima"):
     """The Laplace transform of f(t), as a function of s, from a table:
     t^n, e^(a*t), sin, cos, sinh, cosh of a*t + b, heaviside(t - c), sums
     and constant multiples, the shifts e^(a*t)*g and heaviside(t - c)*g,
@@ -7127,6 +7208,7 @@ def laplace(f, t, s):
         sage: laplace(t^3*exp(-t), t, s)
         6/(s^4 + 4*s^3 + 6*s^2 + 4*s + 1)
     """
+    _laplace_algorithm(algorithm)
     try:
         return _laplace(f, _var_name(t), _var_name(s))
     except NotImplementedError:
@@ -7137,6 +7219,12 @@ def _ilt_term(F, s, t):
     """The inverse transform of one partial-fraction term."""
     S = Expression(_sym_s(s)); T = Expression(_sym_s(t))
     ks = F.operands() if F._op()[0] == "mul" else [F]
+    for i, f in enumerate(ks):
+        # c*laplace(g(x), x, s), the transform left unevaluated: g(t)
+        if f._op()[0] == "fun:laplace" and str(f.operands()[2]) == s and f.operands()[1].is_symbol() \
+                and all(s not in g._names() for g in ks[:i] + ks[i + 1:]):
+            x = f.operands()[1]
+            return _prod(ks[:i] + ks[i + 1:]) * f.operands()[0].subs({x: T})
     c, num, den, k = _expr(1), _expr(1), None, 1
     for f in ks:
         if s not in f._names():
@@ -7163,7 +7251,7 @@ def _ilt_term(F, s, t):
         beta, gam = den.coefficient(S, 1) / lc, den.coefficient(S, 0) / lc
         p, q = num.coefficient(S, 1) / lc, num.coefficient(S, 0) / lc
         h = beta / 2; w2 = gam - h**2; r = q - p * h
-        if str(w2) == "0":
+        if w2.is_zero():
             # (p*s + q)/(s + h)^2
             return c * e**(-h * T) * (p + r * T)
         if w2.is_numeric() and w2 < 0:
@@ -7171,10 +7259,30 @@ def _ilt_term(F, s, t):
         else:
             w = _expr(w2).sqrt(); cs, sn = cos, sin
         return c * e**(-h * T) * (p * cs(w * T) + r / w * sn(w * T))
+    if d == 2 and k == 2 and num.degree(S) <= 1:
+        # (p*s + q)/(s^2 + beta*s + gam)^2 = (p*u + r)/(u^2 + w2)^2 with
+        # u = s + h: the shift e^(-h*t) times the table's pairs (by
+        # differentiating 1/(u^2 + w^2) with respect to u and to w)
+        #   u/(u^2 + w^2)^2 -> t*sin(w*t)/(2*w)
+        #   1/(u^2 + w^2)^2 -> (sin(w*t) - w*t*cos(w*t))/(2*w^3)
+        # and with sinh and cosh for u^2 - w^2, t^3/6 and t^2/2 for w = 0
+        lc = den.coefficient(S, 2)
+        beta, gam = den.coefficient(S, 1) / lc, den.coefficient(S, 0) / lc
+        p, q = num.coefficient(S, 1) / lc**2, num.coefficient(S, 0) / lc**2
+        h = beta / 2; w2 = gam - h**2; r = q - p * h
+        if w2.is_zero():
+            return c * e**(-h * T) * (p * T**2 / 2 + r * T**3 / 6)
+        if w2.is_numeric() and w2 < 0:
+            w = _expr(-w2).sqrt()
+            g = p * T * sinh(w * T) / (2 * w) + r * (w * T * cosh(w * T) - sinh(w * T)) / (2 * w**3)
+        else:
+            w = _expr(w2).sqrt()
+            g = p * T * sin(w * T) / (2 * w) + r * (sin(w * T) - w * T * cos(w * T)) / (2 * w**3)
+        return c * e**(-h * T) * g
     raise NotImplementedError("inverse_laplace: no inverse known for %s" % F)
 
 
-def inverse_laplace(F, s, t):
+def inverse_laplace(F, s, t, algorithm="maxima"):
     """The inverse Laplace transform of F(s), as a function of t: rational
     functions of s through their partial fractions (c/(s - a)^k and
     (p*s + q)/(s^2 + b*s + c)), with e^(-c*s) giving the delay
@@ -7189,6 +7297,7 @@ def inverse_laplace(F, s, t):
         sage: inverse_laplace(2/s^3, s, t)
         t^2
     """
+    _laplace_algorithm(algorithm)
     try:
         return _inverse_laplace(_expr(F), _var_name(s), _var_name(t))
     except NotImplementedError:
@@ -7196,9 +7305,15 @@ def inverse_laplace(F, s, t):
 
 
 def _inverse_laplace(F, s, t):
-    S = Expression(_sym_s(s)); T = Expression(_sym_s(t))
+    T = Expression(_sym_s(t))
+    # the inverse is found in a variable of its own, u, and u is put back
+    # as t (or t - c for a delay c) at the end: t may also occur in F as a
+    # constant, and a delay shifts the transform's variable, not that constant
+    u = "_ilt_u"
+    U = Expression(_sym_s(u))
     F = F.expand()
-    groups = {}
+    groups = []  # [delay, H]; delays told apart by their difference, not
+    # their printed form (two floats can print alike: 1.0 and 1.0078 in RealField(8))
     for G in (F.operands() if F._op()[0] == "add" else [F]):
         delay, rest = _expr(0), []
         for k in (G.operands() if G._op()[0] == "mul" else [G]):
@@ -7207,23 +7322,34 @@ def _inverse_laplace(F, s, t):
                 delay = delay - ab[0]
             else:
                 rest.append(k)
-        d, H = groups.get(str(delay), (delay, _expr(0)))
-        groups[str(delay)] = (d, H + _prod(rest))
+        for grp in groups:
+            if (grp[0] - delay).is_zero():
+                grp[1] = grp[1] + _prod(rest)
+                break
+        else:
+            groups.append([delay, _prod(rest)])
     r = _expr(0)
-    for delay, H in groups.values():
+    def terms(P):
+        return P.operands() if P._op()[0] == "add" else [P]
+    for delay, H in groups:
+        # the terms free of s are c*dirac_delta(t - delay): the delta is kept apart from the step the delay rule
+        # multiplies the rest by
         try:
             P = H.partial_fraction(s)
-            g = sum((_ilt_term(Q, s, t) for Q in (P.operands() if P._op()[0] == "add" else [P])), _expr(0))
+            g = sum((_ilt_term(Q, s, u) for Q in terms(P) if s in Q._names()), _expr(0))
         except (NotImplementedError, ValueError, TypeError):
             # symbolic coefficients: term by term
-            H = H.expand()
-            g = sum((_ilt_term(Q, s, t) for Q in (H.operands() if H._op()[0] == "add" else [H])), _expr(0))
-        if str(delay) != "0":
+            P = H.expand()
+            g = sum((_ilt_term(Q, s, u) for Q in terms(P) if s in Q._names()), _expr(0))
+        c = sum((Q for Q in terms(P) if s not in Q._names()), _expr(0))
+        if not delay.is_zero():
             # the delay rule holds for a known real delay c >= 0 only
             if not _known_nonneg(delay):
                 raise NotImplementedError("inverse_laplace: delay %s not known to be nonnegative" % delay)
-            g = heaviside(T - delay) * g.subs({T: T - delay})
-        r = r + g
+            g = heaviside(T - delay) * g.subs({U: T - delay})
+        else:
+            g = g.subs({U: T})
+        r = r + g + c * dirac_delta(T - delay)
     return r
 
 
