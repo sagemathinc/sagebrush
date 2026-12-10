@@ -1377,6 +1377,11 @@ export function fromPy(x: any, dtype: any = null, copyKw: any = undefined, strOK
   }
   if (given && objSpec(dtype)) return strOK ? (objFromPy(x) as any) : objRefuse();
   if (strOK && given && strSpec(dtype) !== null) return strFromPy(x, dtype) as any;
+  // (a NumPy complex scalar into a real dtype: cast as its 0-d array is, the real part with NumPy's ComplexWarning; a
+  // Python complex is refused below, as NumPy's)
+  if (given && (typeName(x) === "complex128" || typeName(x) === "complex64") && "biuf".includes(toDtype(dtype).kind)) {
+    return asarray(fromPy(x), dtype);
+  }
   const flat = flatFromPy(x, dtype);
   if (flat !== null) return flat;
   // (a non-number among the elements: an object array for a caller that takes one, as NumPy's; else NumPy's
