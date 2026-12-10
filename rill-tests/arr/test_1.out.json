@@ -479,6 +479,24 @@
    "status": 0,
    "stderr": "Warning message:\nIn max.default(a = numeric(0), b = integer(0), na.rm = FALSE) :\n  no non-missing arguments to max; returning -Inf\n",
    "stdout": "[1] \"-Inf\"\n[1] FALSE\n[1] NA NA NA\n"
+  },
+  {
+   "id": "arr-print-zero-later-extent",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<2 x 2 x 0 array of integer>\n     [,1] [,2]\n[1,]\n[2,]\n\n<2 x 2 x 0 array of integer>\n     [,1] [,2]\n[1,]\n[2,]\n\n<2 x 3 x 0 x 2 array of double>\n     [,1] [,2] [,3]\n[1,]\n[2,]\n\n<0 x 2 x 0 array of character>\n     [,1] [,2]\n\n<0 x 0 x 0 array of complex>\n    \n\n<2 x 0 x 0 array of logical>\n    \n[1,]\n[2,]\n\n"
+  },
+  {
+   "id": "arr-print-zero-later-extent-dimnames",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<2 x 2 x 0 array of integer>\n  x <NA>\na\nb\n\n<2 x 2 x 0 array of character>\n     [,1] [,2]\n<NA>\nb\\n \n\n<0 x 2 x 0 array of integer>\n     x y\n\n<1 x 1 x 1 x 0 array of double>\n  c\nr\n\n"
+  },
+  {
+   "id": "arr-print-zero-later-extent-wide",
+   "status": 0,
+   "stderr": "",
+   "stdout": "<2 x 30 x 0 array of integer>\n     [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10] [,11] [,12] [,13]\n[1,]\n[2,]\n     [,14] [,15] [,16] [,17] [,18] [,19] [,20] [,21] [,22] [,23] [,24] [,25]\n[1,]\n[2,]\n     [,26] [,27] [,28] [,29] [,30]\n[1,]\n[2,]\n\n<2 x 30 x 0 array of character>\n   [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10] [,11] [,12] [,13] [,14]\na \nbb\n   [,15] [,16] [,17] [,18] [,19] [,20] [,21] [,22] [,23] [,24] [,25] [,26]\na \nbb\n   [,27] [,28] [,29] [,30]\na \nbb\n\n<2 x 30 x 0 array of integer>\n     [,1] [,2] [,3] [,4] [,5] [,6] [,7] [,8] [,9] [,10] [,11] [,12] [,13] [,14]\n[1,]\n[2,]\n     [,15] [,16] [,17] [,18] [,19] [,20] [,21] [,22] [,23] [,24] [,25] [,26]\n[1,]\n[2,]\n     [,27] [,28] [,29] [,30]\n[1,]\n[2,]\n\n"
   }
  ],
  "file": "rill-tests/arr/test_1.R",

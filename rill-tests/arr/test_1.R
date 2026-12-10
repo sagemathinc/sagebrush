@@ -159,3 +159,9 @@ d <- as.Date(0) + table(c("a", "b", "b")); e <- as.Date(0) + array(1:2, 2L, list
 d <- as.Date(0) + table(c("a", "b", "b")); max(as.Date(0), matrix(1:4, 2)); max(d, d == d); max(as.Date(0), array(1:2, 2)); min(day = as.Date(5), array(1:2, 2L)); as.numeric(max(as.Date(1), na.rm = 1i)); typeof(max(as.Date(0L:1L), NA)); max(as.Date(numeric(0)), NULL); min(as.Date(numeric(0)), na.rm = TRUE); x <- 1; names(x) <- as.Date(0) + NA_complex_; names(x); e <- as.Date(0) + array(integer(0), 0L); dim(rep_len(e, 0L)); names(e) <- character(0); attr(e, "dimnames"); is.null(names(e))
 #-- arr-date-extremes-names-and-empty
 max(a = as.Date(numeric(0)), b = integer(0)); d <- as.Date(0) + array(integer(0), 0L); names(d) <- character(0); names(d) <- NULL; is.null(attr(d, "dimnames")); x <- as.Date(0) + rep(NA_complex_, 3); as.character(x)
+#-- arr-print-zero-later-extent
+x <- array(integer(0), c(2L, 2L, 0L)); x; rev(x); print(array(numeric(0), c(2L, 3L, 0L, 2L))); array(character(0), c(0L, 2L, 0L)); array(complex(0), c(0L, 0L, 0L)); array(logical(0), c(2L, 0L, 0L))
+#-- arr-print-zero-later-extent-dimnames
+array(integer(0), c(2L, 2L, 0L), list(c("a", "b"), c("x", NA), NULL)); array(character(0), c(2L, 2L, 0L), list(c(NA, "b\n"), NULL, character(0))); array(integer(0), c(0L, 2L, 0L), list(character(0), c("x", "y"), NULL)); array(numeric(0), c(1L, 1L, 1L, 0L), list("r", "c", "s", NULL))
+#-- arr-print-zero-later-extent-wide
+options(width = 79); array(integer(0), c(2L, 30L, 0L)); array(character(0), c(2L, 30L, 0L), list(c("a", "bb"), NULL, NULL)); options(width = 80); array(integer(0), c(2L, 30L, 0L))
