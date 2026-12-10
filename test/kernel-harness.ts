@@ -109,6 +109,7 @@ interface StartOptions {
   startupMs?: number;
   ports?: number[];
   kernel?: (conn: string) => string[];
+  detached?: boolean; // (the kernel in a process group of its own, for a signal to the group)
 }
 
 async function startOnce(args: string[], env: Record<string, string>, cwd: string | undefined, opts: StartOptions) {
@@ -119,7 +120,7 @@ async function startOnce(args: string[], env: Record<string, string>, cwd: strin
     shell_port: ports[0], iopub_port: ports[1], stdin_port: ports[2], control_port: ports[3], hb_port: ports[4] }));
   const argv = opts.kernel?.(conn) ?? [join(DIST, "src", "cli.js"), "--jupyter-kernel", conn, "--mode", "python", ...args];
   const k = spawn(process.execPath, argv,
-    { env: { ...process.env, SAGEBRUSH_NO_COMPILE_CACHE: "1", ...env }, stdio: ["ignore", "ignore", "pipe"], cwd });
+    { env: { ...process.env, SAGEBRUSH_NO_COMPILE_CACHE: "1", ...env }, stdio: ["ignore", "ignore", "pipe"], cwd, detached: opts.detached });
   const out = { stderr: "" };
   k.stderr!.on("data", (d: Buffer) => (out.stderr += d));
   const exited = new Promise<number | null>((r) => k.on("exit", (c) => r(c)));
@@ -207,5 +208,5 @@ async function startOnce(args: string[], env: Record<string, string>, cwd: strin
     while (!idle() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
     return published.filter((x) => x.parent === id && x.type !== "status").map((x) => ({ msg_type: x.type, content: x.content }));
   };
-  return { started: shell !== null, exec, outputs, complete, interrupt, exited, stop, out, close: () => (shell?.close(), control?.close(), iopub?.close()) };
+  return { started: shell !== null, pid: k.pid!, exec, outputs, complete, interrupt, exited, stop, out, close: () => (shell?.close(), control?.close(), iopub?.close()) };
 }

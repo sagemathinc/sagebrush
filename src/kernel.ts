@@ -18,8 +18,9 @@ import { createHmac, randomUUID } from "crypto";
 import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, realpathSync, statSync, copyFileSync } from "fs";
 import { join, dirname, resolve } from "path";
 import { homedir } from "os";
-import { Worker, parentPort, workerData } from "worker_threads";
-import { sessionLimits, startLimits } from "./limits";
+import { parentPort, workerData } from "worker_threads";
+import { startLimits } from "./limits";
+import { nativeSessions, processPort, workerPort, type WorkerHandle } from "./local-gateway";
 import { ZSocket } from "./zmtp";
 import { initParser, R, libDir, packageModuleNames, installPackageSet, coreBuildId, reservedNames } from "./compile";
 import { prepareSet } from "./pkgcache";
@@ -29,7 +30,6 @@ import { needsMore, completeIn, ipythonSyntax } from "./interactive";
 import { magmaToPython, MagmaSyntaxError } from "./magma";
 import { matlabToPython, MatlabSyntaxError, matlabSyntaxMessage, matlabHostOps, matlabIsIncomplete } from "./matlab";
 import { mimeBundle, bundleMetadata, sayNote } from "./runtime/index";
-import { requestCtrlC } from "./runtime/interrupt";
 import { listingEpoch } from "./runtime/listing-epoch";
 import { typeName } from "./runtime/object";
 import { exitStatus } from "./notebook-session";
@@ -225,8 +225,11 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
   };
 
   // ---- the worker
-  let intr: Int32Array | null = null;
-  let worker: Worker;
+  // (native: each Worker in a process of its own (design N1 r3: one native engine session per process), so the one a
+  //  restart starts is native again; its interrupt words are kept by the port, src/local-gateway.ts)
+  const spec = { sagebrushKernel: mode, sagebrushPkgset: pkgset, sagebrushFigures: figures };
+  const port = nativeSessions() ? processPort(spec) : workerPort(spec);
+  let worker: WorkerHandle;
   const pending = new Map<number, (m: any) => void>();
   let nextId = 1;
   let current: { id: number; msg: Msg; count: number; silent: boolean; error: boolean } | null = null;
@@ -235,10 +238,8 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
   let workerReady: Promise<void> = Promise.resolve();
 
   const startWorker = () => {
-    const entry = require.main?.filename ?? process.argv[1];
-    worker = new Worker(entry, { workerData: { sagebrushKernel: mode, sagebrushLimits: sessionLimits(), sagebrushPkgset: pkgset, sagebrushFigures: figures }, stdout: false, stderr: false });
     workerReady = new Promise((res) => {
-      worker.on("message", (m: any) => {
+      worker = port.start((m: any) => {
         // (the worker could not set itself up, e.g. a restart's package set gone since the kernel started: said as a
         // run says it, and the kernel ends, so no request waits for a reply that can't come)
         if (typeof m.fatal === "string") {
@@ -248,7 +249,6 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
           process.exit(2);
         }
         if (m.ready) {
-          intr = m.interrupt ? new Int32Array(m.interrupt) : null;
           res();
           return;
         }
@@ -268,9 +268,8 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
           pending.delete(m.id);
           f(m);
         }
-      });
+      }, (why) => process.stderr.write(`sagebrush kernel worker: ${why}\n`));
     });
-    worker.on("error", (e) => process.stderr.write(`sagebrush kernel worker: ${e}\n`));
   };
   startWorker();
   const ask = async (req: any): Promise<any> => {
@@ -278,7 +277,7 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
     const id = nextId++;
     return new Promise((res) => {
       pending.set(id, res);
-      worker.postMessage({ id, ...req });
+      worker.post({ id, ...req });
     });
   };
 
@@ -295,11 +294,10 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
     const id = nextId++;
     current = { id, msg, count, silent, error: false };
     const done = new Promise<any>((res) => pending.set(id, res));
-    if (intr) Atomics.and(intr, 0, ~1); // (a Ctrl-C before this run: not for it; the other bits left)
     // (the execution count its values are recorded under, _N and Out[N]: its own when it counts (store_history), else
     // the last one counted, 0 before any, whose entries it replaces, as IPython's displayhook does; a silent request
     // shows and records nothing, as IPython runs it without the displayhook)
-    worker.postMessage({ id, code: ct.code, ...(silent ? { silent } : { count }) });
+    worker.post({ id, code: ct.code, ...(silent ? { silent } : { count }) });
     const r = await done;
     if (killTimer !== null) {
       clearTimeout(killTimer);
@@ -332,7 +330,7 @@ export async function runKernel(connectionFile: string, mode: Mode, pkgset: stri
   // a new one started, the run reported stopped, as the notebook page does)
   let killTimer: ReturnType<typeof setTimeout> | null = null;
   const interrupt = () => {
-    if (intr) requestCtrlC(intr);
+    worker.interrupt(0);
     if (current === null || killTimer !== null) return;
     const id = current.id;
     killTimer = setTimeout(() => {

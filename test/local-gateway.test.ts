@@ -1722,6 +1722,26 @@ test("native sessions: a process port relays a Stop to its Worker (the run ends 
     if (!exited) h.terminate();
   }
 });
+// A SIGINT to the process group (a terminal's Ctrl-C, a Jupyter client's interrupt_mode "signal") reaches the session
+// host too: it is the parent's to take (relayed as {$interrupt}), and the host, with its session's state, lives on.
+test("native sessions: a process port's host outlives a SIGINT, its session's state kept", { timeout: 120_000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lk-sigint-"));
+  let child: any = null;
+  const msgs: any[] = [];
+  let ended: string | null = null;
+  const h = processPort(dir, CLI_ENTRY, (c) => { child = c; }).start((m) => msgs.push(m), (why) => { ended = why; });
+  try {
+    h.post({ init: { limits: null } });
+    h.post({ id: 1, code: "retained = 41\n" });
+    await until(() => msgs.some((m) => m.id === 1 && m.done), "the first run's end", 60_000);
+    child.kill("SIGINT");
+    await new Promise((r) => setTimeout(r, 300));
+    h.post({ id: 2, code: "print(retained + 1)\n" });
+    await until(() => ended !== null || msgs.some((m) => m.id === 2 && m.done), "the second run's end", 30_000);
+    assert.equal(ended, null, "the host did not end");
+    assert.equal(msgs.filter((m) => m.id === 2 && m.stream === "stdout").map((m) => m.text).join("").trim(), "42");
+  } finally { h.terminate(); }
+});
 test("native sessions on the real port: after the fallback and after a restart the new Worker is native again, each in a new process", { skip: !process.env.SAGEBRUSH_ADDON || !process.env.SAGEBRUSH_ADDON_SHA256, timeout: 300_000 }, async () => {
   const clk = clock();
   const seen = { workers: [] as any[], msgs: [] as any[][], exits: [] as number[], onMsg: null as null | ((m: any, k: number) => void) };
@@ -2188,17 +2208,23 @@ for (const [name, files, stubs, lock, refusal] of boundaryCases) {
     assert.equal(c.files.has(FAKE), false);
   });
 }
-test("L41w the production Worker: local-gateway.ts constructs it as notebook.ts does (the CLI's entry, the workerData key); the CLI passes no authHold, port or observer", () => {
+test("L41w the production Worker: local-gateway.ts constructs it, and notebook.ts and kernel.ts start theirs through its ports (the CLI's entry, the workerData key); the CLI passes no authHold, port or observer", () => {
   const gw = readFileSync(join(REPO, "src/local-gateway.ts"), "utf8");
   const nb = readFileSync(join(REPO, "src/notebook.ts"), "utf8");
   const np = readFileSync(join(REPO, "src/notebook-pair.ts"), "utf8");
-  for (const [name, t] of [["local-gateway.ts", gw], ["notebook.ts", nb]]) {
-    assert.ok(t.includes(CANON_ENTRY), `${name}: the CLI's own entry`);
-    assert.match(t, /new Worker\(entry, \{ workerData: \{ sagebrushNotebook: \{ dir/, `${name}: the same workerData key`);
-  }
+  const kn = readFileSync(join(REPO, "src/kernel.ts"), "utf8");
+  assert.ok(gw.includes(CANON_ENTRY), "local-gateway.ts: the CLI's own entry");
+  assert.match(gw, /new Worker\(entry, \{ workerData: \{ \.\.\.sessionWorkerData\(dir\), sagebrushLimits: sessionLimits\(\) \}/, "local-gateway.ts: the session's workerData and its limits");
+  assert.match(gw, /\? \{ sagebrushNotebook: \{ dir: w \} \}/, "local-gateway.ts: a notebook's workerData key");
+  // (`sagebrush notebook` and the kernel: the same ports, a process per Worker for native sessions; no entry, no observer)
+  assert.match(nb, /const sessionPort = nativeSessions\(\) \? processPort : workerPort;/, "notebook.ts: the gateway's ports");
+  assert.match(nb, /sessionPort\(nbDir\)\.start\(/, "notebook.ts: no entry, no observer");
+  assert.doesNotMatch(nb, /new Worker\(/, "notebook.ts starts no Worker of its own");
+  assert.match(kn, /const port = nativeSessions\(\) \? processPort\(spec\) : workerPort\(spec\);/, "kernel.ts: the gateway's ports, no entry, no observer");
+  assert.doesNotMatch(kn, /new Worker\(/, "kernel.ts starts no Worker of its own");
   assert.match(gw, /this\.port = opts\.port \?\? \(nativeSessions\(\) \? processPort\(opts\.dir \?\? process\.cwd\(\)\) : workerPort\(opts\.dir \?\? process\.cwd\(\)\)\);/, "the default port (a process per Worker for native sessions): no entry, no observer");
   // (a native session's process runs the same Worker: its host starts workerPort's with no entry or observer)
-  assert.match(gw, /h = workerPort\(dir\)\.start\(/, "the session host's Worker: workerPort's, no entry, no observer");
+  assert.match(gw, /h = workerPort\(w === undefined \? dir : \{ sagebrushKernel: w\.sagebrushKernel, [^)]*\}\)\.start\(/, "the session host's Worker: workerPort's, no entry, no observer");
   assert.match(nb, /\.runNotebookPair\(args\);/, "the CLI's one call: no options");
   assert.match(np, /new LocalGateway\(this, opts\.gateway\);/, "the gateway's options are only the caller's");
   assert.doesNotMatch(nb, /authHold|observe|gateway:/, "notebook.ts passes no test hook");

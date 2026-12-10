@@ -7,7 +7,7 @@
 # Run from a checkout after `pnpm run build && node scripts/build-cli.mjs` (bun builds the page if it isn't built):
 #   sh scripts/native-ci.sh [sage|corpora|node|all]
 # A part (ci.yml's matrix) runs only its rows: sage (Sage and calculus), corpora (Magma, MATLAB, conformance), node
-# (the addon's ABI, panic, host and gateway rows, the doctests); all, the default, runs every row.  Each part builds
+# (the addon's ABI, panic, host, gateway, notebook and kernel rows, the doctests); all, the default, runs every row.  Each part builds
 # the addon and checks the backend and the goldens.
 set -eu
 cd "$(dirname "$0")/.."
@@ -58,6 +58,8 @@ if in_part node; then
   run node --test engine/node/test/host.test.mjs
   # (the local gateway: each Worker in a process of its own, native again after the fallback and a restart)
   run node --test --test-name-pattern "native sessions" dist/test/local-gateway.test.js
+  # (`sagebrush notebook` and the Jupyter kernel: a second session and a restarted one native, each in a process of its own)
+  run node --test dist/test/native-hosts.test.js
 fi
 if in_part sage; then
   run python3 sage-tests/run.py -v
