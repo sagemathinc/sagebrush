@@ -218,12 +218,64 @@ try {
   }
   {
     // (a check run GitHub won't complete: tried again, then the line says so and the train isn't done)
-    const failing = async (id, body) => (body.status === "completed" ? null : (id ?? 4242));
+    const refused = [];
+    const failing = async (id, body) => (body.status === "completed" ? (refused.push(body), null) : (id ?? 4242));
     const naps = [];
     const lf = await T.measureTrain(a, vm, { id: "2", head: t2 }, { ...opts, check: failing, sleep: async (ms) => naps.push(ms) });
     ok(lf.posted === false && JSON.stringify(naps) === JSON.stringify(T.POST_RETRY_MS), "a completion GitHub refuses is tried again, then the line says posted: false");
-    const only = S.measured(JSON.stringify({ ...lf }) + "\n");
-    ok(!only.get(`train:2:${t2}`).final && only.get(`train:2:${t2}`).tries === 1, "an unposted green isn't done: a later pass measures the train again");
+    const recorded = JSON.parse(readFileSync(out, "utf8").trim().split("\n").at(-1));
+    ok(recorded.posted === false && recorded.check_run === 4242 && recorded.outcome === "green", "the unposted line names its in-progress check run");
+    const only = S.measured(JSON.stringify(recorded) + "\n");
+    const e = only.get(`train:2:${t2}`);
+    ok(!e.final && e.tries === 1 && e.post?.check_run === 4242, "an unposted green isn't done: its line is kept to complete its check run");
+
+    // (#4469: a later pass completes the check run from the recorded line, and never measures the train again)
+    const a3 = { ...a, out: join(dir, "repost.jsonl") };
+    const ran = [], reposts = [];
+    const sent = [];
+    const taking = async (id, body) => (sent.push([id, body]), id ?? 77);
+    const postTrain = (l) => (reposts.push(l), T.postTrain(a3, l, { ...opts, check: taking, sleep: async () => {} }));
+    await S.passTrains(only, { trains: async () => [{ id: "2", head: t2 }], guard: async () => true, measureTrain: async (t) => ran.push(t.id), postTrain, log: () => {} });
+    const want = refused.at(-1);
+    ok(ran.length === 0 && reposts.length === 1 && sent.length === 1 && sent[0][0] === 4242 && sent[0][1].status === "completed",
+      "an unposted train isn't measured again: its in-progress check run is completed");
+    ok(sent[0][1].conclusion === want.conclusion && sent[0][1].output.text === want.output.text && sent[0][1].output.title === want.output.title,
+      "with the conclusion and the JSON its measurement would have posted, nothing of the record's own in it");
+    const after = S.measured(readFileSync(a3.out, "utf8"));
+    const rep = JSON.parse(readFileSync(a3.out, "utf8").trim());
+    ok(S.measured([JSON.stringify(recorded), JSON.stringify(rep)].join("\n")).get(`train:2:${t2}`).final && after.get(`train:2:${t2}`).final && rep.repost === true && !("posted" in rep) && !("check_run" in rep),
+      "once GitHub takes it, the line written again (repost) makes the train done");
+
+    // (refused again: the try counts, so MAX_TRIES ends it as before, with no measurement at all)
+    sent.length = 0; ran.length = 0;
+    const refusing = async (id, body) => (sent.push([id, body]), null);
+    const a4 = { ...a, out: join(dir, "repost-refused.jsonl") };
+    const r4 = await T.postTrain(a4, recorded, { ...opts, check: refusing, sleep: async () => {} });
+    ok(r4.posted === false && r4.check_run === 4242 && r4.repost === true && sent.length === 1 + T.POST_RETRY_MS.length && sent.every((s) => s[0] === 4242),
+      "a completion refused again is tried as often, and written posted: false again");
+    const twice = S.measured([JSON.stringify(recorded), readFileSync(a4.out, "utf8")].join("\n"));
+    ok(!twice.get(`train:2:${t2}`).final && twice.get(`train:2:${t2}`).tries === S.MAX_TRIES, "... and counts as a try");
+    await S.passTrains(twice, { trains: async () => [{ id: "2", head: t2 }], guard: async () => true, measureTrain: async (t) => ran.push(t.id), postTrain: async () => ran.push("post"), log: () => {} });
+    ok(ran.length === 0, "after MAX_TRIES tries, neither measured nor posted again");
+
+    // (no in-progress check run (a request refused, or its start not taken): a new completed one on the head)
+    sent.length = 0;
+    const req = { v: 1, run: "tx", train: "4", pr: null, master: null, head: t4, tree: null, outcome: "infra", why: "request: no Train-Base trailer", posted: false, worker_diag: ["X"] };
+    const e4 = S.measured(JSON.stringify(req)).get(`train:4:${t4}`);
+    ok(e4.post && !e4.final, "an unposted refused request is kept to post, not run");
+    await T.postTrain({ ...a, out: join(dir, "repost-req.jsonl") }, req, { ...opts, check: taking, sleep: async () => {} });
+    ok(sent.length === 1 && sent[0][0] === null && sent[0][1].head_sha === t4 && sent[0][1].status === "completed" && !sent[0][1].output.text.includes("worker_diag"),
+      "a line with no check run's id: a new completed check run on its head, never with the workers' diagnostics");
+
+    // (an unposted infra or error line, a measurement that didn't end, is measured again, as before)
+    for (const outcome of ["infra", "error"]) {
+      const bad = S.measured(JSON.stringify({ ...recorded, outcome, why: "a lane failed" })).get(`train:2:${t2}`);
+      ok(!bad.final && bad.tries === 1 && !("post" in bad), `an unposted ${outcome} line isn't posted again: it's measured again`);
+    }
+    // (no poster wired: never measured again for a check run only)
+    ran.length = 0;
+    await S.passTrains(only, { trains: async () => [{ id: "2", head: t2 }], guard: async () => true, measureTrain: async (t) => ran.push(t.id), log: () => {} });
+    ok(ran.length === 0, "with no poster, an unposted green still isn't measured again");
   }
   for (const [id, head, why] of [["3", t3, /not in the plan: nosuch/], ["4", t4, /no Train-Base/], ["5", t5, /Train-Base isn't on master/], ["7", t7, /isn't built on Train-Base/]]) {
     execs.length = 0; posts.length = 0;

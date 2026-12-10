@@ -48,7 +48,8 @@ export function eligible(p) {
     SHA.test(String(p.head?.sha ?? ""));
 }
 
-// "pr:head" (a train's: "train:id:head") -> { final, tries }, from the controller's lines
+// "pr:head" (a train's: "train:id:head") -> { final, tries }, from the controller's lines; a train measured to the end
+// whose check run GitHub never took has its line too, as post, while that's its last: its check is completed from it
 export function measured(text) {
   const m = new Map();
   for (const l of text.split("\n")) {
@@ -60,9 +61,12 @@ export function measured(text) {
     const k = train ? `train:${r.train}:${r.head}` : `${r.pr}:${r.head}`;
     const e = m.get(k) ?? { final: false, tries: 0 };
     // (a train's request that can't be run as asked won't run on a second try either)
-    // (a train whose check run GitHub never took isn't done: it's measured again, to complete one)
-    if (train && r.posted === false) e.tries++;
-    else if (FINAL.includes(r.outcome) || (train && String(r.why ?? "").startsWith("request: "))) e.final = true;
+    // (a train whose check run GitHub never took isn't done: its check is completed again from the line, if it was
+    //  measured to the end, else it's measured again (#4469))
+    const end = FINAL.includes(r.outcome) || (train && String(r.why ?? "").startsWith("request: "));
+    delete e.post;
+    if (train && r.posted === false) { e.tries++; if (end) e.post = r; }
+    else if (end) e.final = true;
     else e.tries++;
     m.set(k, e);
   }
@@ -99,7 +103,7 @@ export const skipCount = () => skippedAt.size;
 // (keyed by PR and head: a new push isn't held back by its old head's skip (Codex's backlog on #7889))
 const skipKey = (p) => `${p?.number}:${p?.head?.sha}`;
 export function cooling(p, now = Date.now()) { const t = skippedAt.get(skipKey(p)); return t != null && now - t < SKIP_COOLDOWN_MS; }
-export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, budget = null, log = console.log, now = Date.now }) {
+export async function pass(a, { list, get, measure, trains = null, guard, measureTrain, postTrain = null, budget = null, log = console.log, now = Date.now }) {
   // (a deploy waiting for the run before: no new run until it's gone, so it isn't put off run after run)
   const waiting = () => { const w = deployWaiting(dirname(a.out), now); if (w) log("service: a deploy of master is waiting: no new run until it's done"); return w; };
   if (waiting()) return 0;
@@ -112,7 +116,7 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
   // (no new train either once a lane failed: Codex #1)
   const stop = () => failed != null || deployWaiting(dirname(a.out), now);
   // (a failure looking at the trains is logged, never the end of the PRs' pass)
-  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, log, waiting: stop, beforeTrain: async () => { if (!active.size) return false; await Promise.allSettled([...active]); return true; } }); } catch (e) { if (RIGHTS.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
+  const trainsLook = async (d) => { try { await passTrains(d, { trains, guard, measureTrain, postTrain, log, waiting: stop, beforeTrain: async () => { if (!active.size) return false; await Promise.allSettled([...active]); return true; } }); } catch (e) { if (RIGHTS.test(String(e?.message ?? e))) throw e; log(`service: the trains' look failed: ${String(e?.message ?? e).replace(/[^\x20-\x7e]/g, "?").slice(0, 200)}`); } };
   const room = async () => {
     if (active.size >= lanes) return false;
     if (active.size === 0 || !budget) return true;
@@ -210,7 +214,8 @@ export async function pass(a, { list, get, measure, trains = null, guard, measur
 }
 
 // The train requests not yet done, in their turn for the rules budget below (turn), then by id; each run only while its
-// branch is guarded
+// branch is guarded.  One measured whose check run GitHub never took has only that check run completed (postTrain):
+// nothing runs, so neither the guard nor the rules budget is asked
 // (a train found unguarded isn't asked about again for UNGUARDED_TTL_MS: the anonymous API's 60 calls an hour are
 //  shared with the PR list. A guarded one is always asked again, just before it runs)
 export const UNGUARDED_TTL_MS = 30 * 60_000;
@@ -226,7 +231,7 @@ const asks = [];
 export function resetRulesState() { unguarded.clear(); firstSeen.clear(); asks.length = 0; }
 // (a branch never asked about is a moment ahead of one asked when it was first seen)
 const turn = (id) => unguarded.get(id) ?? (firstSeen.get(id) ?? 0) - 1;
-export async function passTrains(done, { trains, guard, measureTrain, log, now = Date.now, waiting = () => false, beforeTrain = null }) {
+export async function passTrains(done, { trains, guard, measureTrain, postTrain = null, log, now = Date.now, waiting = () => false, beforeTrain = null }) {
   const listed = await trains();
   // (branches gone since are forgotten)
   for (const id of firstSeen.keys()) if (!listed.some((t) => t.id === id)) firstSeen.delete(id);
@@ -234,6 +239,12 @@ export async function passTrains(done, { trains, guard, measureTrain, log, now =
     .map((t) => (firstSeen.has(t.id) || firstSeen.set(t.id, now()), t))
     .sort((x, y) => turn(x.id) - turn(y.id) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
   for (const t of todo) {
+    const recorded = done.get(`train:${t.id}:${t.head}`)?.post;
+    if (recorded) {
+      if (postTrain) await postTrain(recorded);
+      else log(`train ${t.id}: its check run wasn't completed, and nothing here can post it: not measured again`);
+      continue;
+    }
     const seen = unguarded.get(t.id);
     if (seen != null && now() - seen < UNGUARDED_TTL_MS) continue;
     while (asks.length && now() - asks[0] >= 60 * 60_000) asks.shift();
@@ -538,6 +549,7 @@ export async function deps(a, { started = Date.now() } = {}) {
     budget: async () => (await vm.capacity()).dayUsdLeft,
     trains: () => T.listTrains(() => T.lsRemote(a.repo)), guard: (id) => T.guarded(id),
     measureTrain: (t) => prep(() => marked(state, (started, budgetStart) => T.measureTrain({ ...a, runStarted: started, budgetNow: C.steadyNow, budgetStart }, vm, t, { check, text: G.trainCheck }))),
+    postTrain: (line) => T.postTrain(a, line, { check, text: G.trainCheck }),
     // (at the unit's start no run is this process's own yet)
     reap: (log) => reapOrphans(vm, { started, log, record: (o) => appendFileSync(a.out, JSON.stringify(o) + "\n") }),
   };
