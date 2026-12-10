@@ -267,6 +267,7 @@ export async function openSession(o) {
       try { return await attempt(name, args); } catch (e) {
         if (!RETRIED.has(e.reason)) throw e;
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out"); // (no renew after a sign-out)
+        if (over) throw fault("OFFLINE", "past the call's deadline"); // (nor after the caller saw OFFLINE, #6209)
         await refresh();
         if (!live(g)) throw fault("AUTH_LAPSED", "signed out");
         if (over) throw fault("OFFLINE", "past the call's deadline");

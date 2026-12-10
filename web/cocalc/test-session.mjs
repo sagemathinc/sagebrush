@@ -552,6 +552,20 @@ function world({ hash = `#code=C1&project=${PROJECT}&path=hw%2Flab1.ipynb`, save
   await w.advance(5000); renewGo(); await settle();
   ok(sent === 1, "…and no second unlink when the renew answers at 35 s", sent);
 }
+for (const reason of ["PLACEMENT_STALE", "TOKEN_EXPIRED"]) {
+  // (a read refused at 35 s, after the caller saw OFFLINE at 30 s: no renew, no second read, #6209)
+  const w = world();
+  const { files } = await w.open();
+  let refuse; const refusedAt = new Promise((r) => { refuse = r; });
+  w.wire.read = [{ after: refusedAt, err: { code: reason } }];
+  let st = "pending"; code(files.read("a.txt")).then((x) => { st = x; });
+  const renews = () => w.requests.filter((r) => r.url.endsWith("/renew")).length;
+  const hosts = w.hosts.length;
+  await w.advance(CALL_TIMEOUT_MS); await settle();
+  ok(st === "OFFLINE" && renews() === 0, `read: OFFLINE at 30 s, no renew yet (${reason})`, { st, renews: renews() });
+  await w.advance(5000); refuse(); await settle();
+  ok(renews() === 0 && w.hosts.length === hosts, `…and ${reason} landing at 35 s sends no renew and opens no connection`, { renews: renews(), hosts: w.hosts.length - hosts });
+}
 {
   // (a renew whose body stalls after the headers: timed out at 30 s, retried 1 s later)
   const w = world();
