@@ -19,3 +19,14 @@ k2(x=1) | ((1, 3), ())
 8 slotted retained caller | (True, 7)
 9 no-arg None | (False, 5)
 12 shared name | ('d', 'd')
+C1 defaults fixed after the first call | (1, 1)
+C2 no-arg with an argument | ERR TypeError
+C2 no-arg through the class | ERR TypeError
+C3 no-arg methods sharing a name | ('f', 'g')
+C4 inherited class call | 7
+C5 extra defaults | (1, 18, 3)
+C7 name routes through the alias | ('f', 'f')
+C7b alias exposed | (True, 'alias')
+C8 shared name across arities | ERR TypeError
+C9 third positional argument | ERR TypeError
+C10 a non-string name | ERR TypeError

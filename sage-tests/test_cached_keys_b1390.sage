@@ -52,3 +52,59 @@ class A12:
     def e(self, x): return 'e'
 a12 = A12()
 t("12 shared name", lambda: (a12.d(1), a12.e(1)))
+# Codex review of #9306, round 1 (exceptions by their type: Sage's messages are its internals')
+def t2(label, fn):
+    try: print(label, "|", fn())
+    except Exception as e: print(label, "| ERR", type(e).__name__)
+def raw1(x=1): return x
+c1 = cached_function(raw1)
+first = c1()
+raw1.__defaults__ = (2,)
+t2("C1 defaults fixed after the first call", lambda: (first, c1()))
+class N2:
+    @cached_method
+    def f(self): return 5
+n2 = N2()
+t2("C2 no-arg with an argument", lambda: n2.f(1))
+t2("C2 no-arg through the class", lambda: N2.f(n2))
+class S3:
+    @cached_method(name='same')
+    def f(self): return 'f'
+    @cached_method(name='same')
+    def g(self): return 'g'
+s3 = S3()
+t2("C3 no-arg methods sharing a name", lambda: (s3.f(), s3.g()))
+class A4:
+    @cached_method
+    def f(self, x): return x + 1
+class Sub4(A4): pass
+a4 = A4(); a4.f.set_cache(7, 0)
+t2("C4 inherited class call", lambda: Sub4.f(a4, 0))
+def raw5(a, b, *, c=9): return (a, b, c)
+raw5.__defaults__ = (15, 16, 17, 18)
+c5 = cached_function(raw5)
+c5.set_cache('seed', 1, 17, c=3)
+t2("C5 extra defaults", lambda: c5(1, c=3))
+class A7:
+    @cached_method(name='g')
+    def f(self, x): return 'f'
+    @cached_method
+    def g(self, x): return 'g'
+a7b = A7()
+t2("C7 name routes through the alias", lambda: (a7b.f(0), a7b.g(1)))
+class A7c:
+    @cached_method(name='alias')
+    def f(self, x): return 'f'
+a7c = A7c(); a7c.f(0)
+t2("C7b alias exposed", lambda: (hasattr(a7c, 'alias'), a7c.f.__name__))
+class A8:
+    @cached_method(name='same')
+    def f(self): return 'plain'
+    @cached_method(name='same')
+    def g(self, x): return x
+a8b = A8()
+t2("C8 shared name across arities", lambda: (a8b.f(), a8b.g(1), a8b.f()))
+def raw9(self): return 1
+t2("C9 third positional argument", lambda: type(cached_method(raw9, None, 'alias')).__name__)
+def raw10(self, x): return x
+t2("C10 a non-string name", lambda: type(cached_method(name=4)(raw10)).__name__)
