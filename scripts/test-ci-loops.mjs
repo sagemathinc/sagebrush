@@ -112,6 +112,47 @@ for (const [label, env] of [["an unknown group", { WEB_GROUPS: "notebook no-such
   checks++;
   if (run(browser, { env }).status === 0) fail(`web-browser with ${label}: the step passed`);
 }
+
+// board-a's first-paint gate (#4638): the browser step's env must set the variable web/board/bench.mjs reads (its
+// name taken from bench.mjs), to '1' on the nightly run, a dispatch and ci-local.py and to '0' where a loaded runner
+// is shared; and with CI set, bench's own gate expression must gate on the first value and not on the second
+function stepEnv(name) {
+  const lines = yml.split("\n");
+  const env = {};
+  for (let i = lines.indexOf(`      - name: ${name}`) + 1; i < lines.length && lines[i] !== "        run: |" && /^ {8}/.test(lines[i]); i++) {
+    const m = /^ {10}([A-Za-z_]\w*): (.*)$/.exec(lines[i]);
+    if (m) env[m[1]] = m[2];
+  }
+  return env;
+}
+// (an evaluator of exactly github.event_name, '…' literals, ==, !=, && and ||, which yield an operand as JavaScript's do)
+function evalExpr(value, event) {
+  const m = /^\$\{\{\s*([\s\S]*?)\s*\}\}$/.exec(value);
+  if (!m) return value;
+  if (!/^(?:\s|'[^']*'|github\.event_name|==|!=|&&|\|\||[()])*$/.test(m[1])) throw new Error(`an expression this evaluator doesn't model: ${value}`);
+  return Function("event", `return (${m[1].replace(/github\.event_name/g, "event")});`)(event);
+}
+const bench = readFileSync(join(root, "web", "board", "bench.mjs"), "utf8");
+const gateLines = [/^const ci = .*$/m.exec(bench), /^out\.paintGated = .*$/m.exec(bench)];
+const gateVar = gateLines[1] && /process\.env\.(\w+)/.exec(gateLines[1][0].replace(/process\.env\.CI\b/g, ""));
+checks++;
+if (!gateLines[0] || !gateVar) fail("web/board/bench.mjs: no `const ci = ...` and `out.paintGated = ...process.env.NAME...` lines to read the paint gate from");
+else {
+  const browserEnv = stepEnv("browser groups ${{ matrix.groups }}");
+  const gated = (value) => Function("process", "out", `${gateLines[0][0]}\n${gateLines[1][0]}\nreturn out.paintGated;`)(
+    { env: { CI: "true", ...(value === undefined ? {} : { [gateVar[1]]: value }) } }, {});
+  if (!(gateVar[1] in browserEnv)) fail(`web-browser: the step's env has no ${gateVar[1]} (web/board/bench.mjs's paint gate), only ${Object.keys(browserEnv).join(" ")}`);
+  else {
+    for (const [event, want] of [["schedule", "1"], ["workflow_dispatch", "1"], ["local", "1"], ["pull_request", "0"], ["push", "0"], ["merge_group", "0"]]) {
+      checks++;
+      const value = evalExpr(browserEnv[gateVar[1]], event);
+      if (value !== want) fail(`web-browser: ${gateVar[1]} is ${JSON.stringify(value)} on ${event}, not '${want}'`);
+      if (gated(value) !== (want === "1")) fail(`web-browser: on ${event} (${gateVar[1]}=${value}, CI=true) bench.mjs's first paint is ${gated(value) ? "" : "not "}gated`);
+    }
+  }
+  checks++;
+  if (gated(undefined)) fail(`web/board/bench.mjs: with CI=true and no ${gateVar[1]} the first paint is gated; this check expects unset to mean off`);
+}
 report(check("conformance", conformance, { stopsAtFailure: false, expectGroups: ["node", "deno", "bun"] }));
 report(check("modes", modes, { stopsAtFailure: false, expectGroups: ["sage", "magma-matlab", "numeric", "aux"] }));
 
