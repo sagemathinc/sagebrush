@@ -309,6 +309,29 @@ test("all.equal() refuses a NaN or NA tolerance or scale", () => {
   }
 });
 
+// (#3526) matrices with the same dim and dimnames are compared as their values, as R 4.5.3 does
+// (isTRUE(all.equal(sqrt(matrix(c(1,4,9,16), 2)), matrix(1:4, 2))) is TRUE); different ones, whose R messages are
+// "Attributes: < ... >", are refused
+test("all.equal() of matrices compares their values, and refuses different dim or dimnames", () => {
+  for (const [src, out] of [
+    ["isTRUE(all.equal(sqrt(matrix(c(1,4,9,16), 2)), matrix(1:4, 2)))", "[1] TRUE\n"],
+    ["all.equal(matrix(1:4, 2), matrix(c(1, 2, 3, 5), 2))", "[1] \"Mean relative difference: 0.25\"\n"],
+    ["m <- matrix(1:4, 2, dimnames = list(c(\"a\", \"b\"), NULL)); all.equal(m, m + 0.5)", "[1] \"Mean relative difference: 0.2\"\n"],
+    ["all.equal(matrix(c(\"a\", \"b\"), 1), matrix(c(\"a\", \"c\"), 1))", "[1] \"1 string mismatch\"\n"]] as const) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 0, `${src}\n${r.stderr}`);
+    assert.equal(r.stdout, out, src);
+  }
+  for (const src of ["all.equal(matrix(1:4, 2), 1:4)", "all.equal(matrix(1:4, 2), matrix(1:4, 1))",
+                     "m <- matrix(1:4, 2, dimnames = list(c(\"a\", \"b\"), NULL)); all.equal(m, matrix(1:4, 2))",
+                     "all.equal(matrix(1:4, 2), matrix(letters[1:4], 2))"]) {
+    const r = rill(src, ROOT);
+    assert.equal(r.status, 1, src);
+    assert.equal(r.stdout, "", src);
+    assert.match(r.stderr, /doesn't support all\.equal\(\) of matrices or arrays with different modes, dim or dimnames yet/, src);
+  }
+});
+
 // (the automatic Codex review of #3580) R cuts an array of three and more extents past max.print by rows and
 // slices; Rill refuses it rather than print every value
 test("an array of three and more extents past max.print is refused, not printed whole", () => {
