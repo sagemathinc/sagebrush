@@ -961,6 +961,11 @@ class Expression:
             # any precision: _sage_real evaluates the expression tree
             import _sage_real
             return _sage_real.N(self, prec, digits)
+        if "arctanh" in self._s or "arccosh" in self._s:
+            # (by the MP evaluator, as Sage's values: exactly near the pole, arctanh(1 + 2^-53) is finite,
+            # and past the doubles, arccosh(-2^1024); the doubles gave +infinity and -infinity; audit B1901)
+            import _sage_real
+            return _sage_real.N(self, 53)
         re, im = _call("n", _lower_special(self._s))
         re, im = float(re), float(im)
         if re != re or im != im:
@@ -1913,8 +1918,39 @@ def _real_imag(e, k):
     if r[0] == "f" and r[3:4] in (["RDF"], ["CDF"]):
         # (a part of an element of RDF or CDF is one of RDF: SR(CDF(1, 2)).real_part() is 1.0)
         return Expression("d%s;" % _bits(float(r[1 + k])))
+    parts = _arc_hyp_parts(e)
+    if parts is not None:
+        return parts[k]
     c = complex(e)
     return _expr(c.imag if k else c.real)
+
+
+def _arc_hyp_parts(e):
+    """The exact real and imaginary parts of arctanh(q) or arccosh(q), q an exact rational off the real
+    domain, as Sage's: arctanh(2) is 1/2*log(3) + 1/2*pi*I, arccosh(-2) is -arccosh(2) + pi*I; a double
+    lost the parts' precision (audit B1901). None for anything else."""
+    op = e._op()
+    if op[0] == "mul" and len(op) == 3 and op[1].startswith("n"):
+        # (a rational multiple, as arctanh(-3) is -arctanh(3))
+        parts = _arc_hyp_parts(Expression(op[2]))
+        if parts is None:
+            return None
+        c = Expression(op[1])
+        return (c * parts[0], c * parts[1])
+    if len(op) != 2 or op[0] not in ("fun:arctanh", "fun:arccosh") or not op[1].startswith("n"):
+        return None
+    import sage_all as S
+    num, den = op[1][1:].rstrip(";").split("/")
+    q = S.QQ(int(num)) / S.QQ(int(den))
+    if op[0] == "fun:arctanh":
+        if abs(q) <= 1:
+            return None
+        return (S.log((q + 1) / (q - 1)) / 2, (S.pi / 2) if q > 0 else (-S.pi / 2))
+    if q >= 1:
+        return None
+    if q > -1:
+        return (Expression("n0/1;"), S.arccos(q))
+    return (-S.arccosh(-q), S.pi)
 
 
 class Typeset:
@@ -4309,7 +4345,19 @@ _FUNCTION_DOCS = {
         sage: arccosh(1)
         0
         sage: arccosh(x).diff(x)
-        1/(sqrt(x + 1)*sqrt(x - 1))""",
+        1/(sqrt(x + 1)*sqrt(x - 1))
+
+    Below 1 its value is Sage's: -arccosh(-x) + pi*I for x <= -1, and
+    arccos(x)*I between -1 and 1. Known differences from Sage, under the
+    correctness rule (audit B1901): Sage's arccosh(1/2).n() is NaN (and
+    arccosh(-1/2).n() is NaN + pi*I), though its arccosh(0).n() is pi/2*I;
+    and its 53-bit arccosh(1 + 2^-53).n() is 0, the argument rounded to 1,
+    where its .n(100) is 1.49e-8::
+
+        sage: arccosh(-2).n(100), arccosh(1/2).n()
+        (-1.3169578969248167086250463473 + 3.1415926535897932384626433833*I, 1.04719755119660*I)
+        sage: arccosh(1 + 2^-53).n()
+        1.49011611938477e-8""",
     'arctanh': """The inverse hyperbolic tangent (also atanh).
 
     EXAMPLES::
@@ -4317,7 +4365,18 @@ _FUNCTION_DOCS = {
         sage: arctanh(0)
         0
         sage: arctanh(x).diff(x)
-        -1/(x^2 - 1)""",
+        -1/(x^2 - 1)
+
+    Off (-1, 1) its value is log((x + 1)/(x - 1))/2 + sign(x)*pi/2*I, as
+    Sage's, an exact argument taken exactly (Sage's arctanh(1 + 2^-53) is
+    finite too). Known difference from Sage, under the correctness rule
+    (audit B1901): Sage's arctanh(2^1024) is purely imaginary, dropping the
+    real part, about 1/x; it is kept here::
+
+        sage: arctanh(2).n(100), arctanh(1 + 2^-53).n()
+        (0.54930614433405484569762261846 + 1.5707963267948966192313216916*I, 18.7149738751185 + 1.57079632679490*I)
+        sage: arctanh(2^1024).n()
+        5.56268464626800e-309 + 1.57079632679490*I""",
     'exp': """The exponential function.
 
     EXAMPLES::
