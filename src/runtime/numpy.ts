@@ -931,6 +931,12 @@ function discover(x: any, depth: number, shape: number[] & { leaf?: number }, ki
     const s = x.shape;
     if (depth + s.length > MAX_DIMS) nestedTooDeep();
     for (let i = 0; i < s.length; i++) setDim(shape, depth + i, s[i]);
+    // (its values are leaves at depth + ndim, as a scalar's at depth: an element of another rank beside it, an
+    // array or a scalar, is NumPy's inhomogeneous shape, never broadcast)
+    const end = depth + s.length;
+    if (shape.length > end) inhomogeneous(end, shape);
+    shape.leaf ??= end;
+    if (shape.leaf !== end) inhomogeneous(Math.min(end, shape.leaf), shape);
     kinds.dt = kinds.dt ? promote(kinds.dt, x.dt) : x.dt;
     return;
   }

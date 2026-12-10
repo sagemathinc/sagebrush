@@ -1019,12 +1019,17 @@ def _rhs_thunk(func, args, n, tfirst):
     def f(tv, yv, out):
         ya = np.array(yv, dtype=float)
         r = func(float(tv), ya, *args) if tfirst else func(ya, float(tv), *args)
-        if isinstance(r, np.ndarray) and r.ndim == 0 and r.dtype.kind not in "biuf":
-            raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
+        # An ndarray is cast to float64 safely, as SciPy's: a complex,
+        # object or string one is refused, whatever its dimension.
+        if isinstance(r, np.ndarray) and r.dtype.kind not in "biuf":
+            if r.ndim == 0:
+                raise TypeError("Cannot cast scalar from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
+            raise TypeError("Cannot cast array data from %r to dtype('float64') according to the rule 'safe'" % (r.dtype,))
         # The common small-RHS list and scalar cases need no temporary
-        # ndarray. Convert each original result after checking its container;
-        # the general path retains shape and safe-scalar error behavior.
-        if type(r) is list and len(r) == n:
+        # ndarray. Only a list of scalars (or zero-dimensional arrays): one
+        # holding an array of values takes the general path, which checks the
+        # rank as SciPy's conversion does.
+        if type(r) is list and len(r) == n and all(isinstance(v, (float, int)) or (isinstance(v, np.ndarray) and v.ndim == 0) for v in r):
             try:
                 values = [float(v) for v in r]
             except (TypeError, ValueError):

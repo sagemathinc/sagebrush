@@ -310,20 +310,24 @@ for y0 in (np.array(1.0,dtype=object),np.array("1.0"),np.array([[1.0]],dtype=obj
   ].join("\n"));
 });
 
-test("solve_ivp: a NaN derivative ends the run (status -1), and a one-value state's 2-D derivative is refused", () => {
+test("solve_ivp: a NaN derivative ends the run (status -1); a derivative is assigned into y0's shape, as SciPy's (#3820)", () => {
   const out = py(`
 import numpy as np
 from scipy.integrate import solve_ivp
 s = solve_ivp(lambda t, y: [float("nan")], (0.0, 0.25), [1.0])
 print(s.status, s.success)
+seen = []
+s = solve_ivp(lambda t, y: (seen.append(y.shape), -np.reshape(y, (1, 1)))[1], (0.0, 0.25), [1.0])
+print(s.status, s.y.shape[0], seen[:3])
 try:
-    solve_ivp(lambda t, y: np.array([[-float(y[0])]]), (0.0, 0.25), [1.0])
+    solve_ivp(lambda t, y: np.ones((2, 1)), (0.0, 0.25), [1.0, 2.0])
 except ValueError as e:
     print("ValueError", e)
 `);
   assert.equal(out, [
     "-1 False",
-    "ValueError solve_ivp: the function returned an array of shape (1, 1); it must have the shape of y0, (1,)",
+    "0 1 [(1,), (1, 1), (1,)]", // (SciPy's initial step gives its second call y0 + h0 * f0, of f0's (1, 1) shape)
+    "ValueError could not broadcast input array from shape (2,1) into shape (2,)",
     "",
   ].join("\n"));
 });
