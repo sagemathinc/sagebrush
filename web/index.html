@@ -826,7 +826,8 @@ if (!pairLink() && !location.search && !location.hash) { const h = takeHandoff(l
 import { listComputers, pageLegUrl } from "./workspace/remote-runners.ts";
 import { mockEnabled } from "./preview/mock.js";
 import { termKeep } from "./shell/term-keep.ts";
-import { projectFiles, attachProjectFiles } from "./project/notebook-files.ts";
+import { projectFiles, attachProjectFiles, projectIdentity } from "./project/notebook-files.ts";
+import { pageDrafts, clearDrafts, offerDownload } from "./project/drafts.ts";
 import { createNotebook, esc } from "./notebook/notebook.js";
 import { anchorOf, restoreAnchor } from "./notebook/anchor.js";
 import { keepView, viewToRestore } from "./workspace/view-state.ts";
@@ -1242,6 +1243,13 @@ function makeKernel(owner) {
           // asked to wait for past a cell's end is said, and its push goes on)
           pending: (n) => projectPending(w, n),
           waiting: (ps) => { if (owner === current.id) savedEl.textContent = `still saving ${ps.map(name).join(", ")} to the project: it asked to wait`; },
+          // (with the session's project and account, each write not in the project yet is kept in this browser too, and
+          // pushed again by the next page: web/project/drafts.ts; one that couldn't be kept stays pending here, and is said)
+          ...(projectIdentity() ? { drafts: { store: pageDrafts(), ...projectIdentity(), signedOutAt: () => Number(globalThis.__sagebrushProject?.signedOutAt?.()) || 0 } } : {}),
+          unkept: (p) => { if (owner === current.id) savedEl.textContent = `${name(p)} couldn't be kept in this browser: don't leave this page until it is saved to the project`; },
+          // (a kept write the project refused when this page pushed it again: the person's bytes offered as a download,
+          // never opened here)
+          lost: (p, bytes) => { offerDownload(p, bytes); if (owner === current.id) savedEl.textContent = `${name(p)} wasn't saved to the project: your version is offered as a download`; },
         }));
         return;
       }
@@ -6385,6 +6393,9 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
     let e = null, editsWereReadOnly = false;
     const signedOut = () => {
       entryGone = true;
+      // (the account's project writes kept in this browser, of every project, removed: web/project/drafts.ts)
+      const who = projectIdentity();
+      const draftsGone = who ? clearDrafts(null, who.accountId).catch(() => {}) : Promise.resolve();
       // (the project's notebook gone from this page for good, the reload let go on or not: its store closed (the trust
       //  bar closed it too, a read still out discarded), its unsaved edits (chosen to be discarded, or none) forgotten,
       //  the model emptied, its history closed, then its view)
@@ -6405,7 +6416,7 @@ const historyDbReady = openHistoryDb({ onVersionChange: () => { nbHistory?.close
       $("#cells").replaceChildren();
       // (the model emptied holding the navigation lease (a read still attaching finishes first, discarded), then reload)
       // (the reload waits for that, 5 s at most: a lease holder that never settles never keeps the page from reloading)
-      void Promise.race([dropEntryNotebook(), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
+      void Promise.race([Promise.all([dropEntryNotebook(), draftsGone]), new Promise((r) => setTimeout(r, 5000))]).finally(() => { historyQueue = []; location.reload(); });
     };
     e = await finishCocalcEntry(ENTRY, { open: (store, path) => open(store, "cocalc:" + path, "cocalc"), root: barRoot, status: (t) => { statusEl.textContent = t; }, onSignedOut: signedOut,
       // (before sign-out decides: the editor's edits flushed (an autosave still to run, run now) and waited for; a

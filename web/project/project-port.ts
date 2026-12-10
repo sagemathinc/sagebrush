@@ -51,6 +51,11 @@ export interface ProjectPortOptions {
   /** whether the operation being served was given up (a Stop): asked again just before each change it would make, after
    * every lookup it waited on, so a stopped one changes nothing (default: never) */
   cancelled?: () => boolean;
+  /** each pending write kept in this browser as it changes (`put`: false if it couldn't be), and dropped (`drop`) once
+   * it is in the project or refused for good (web/project/drafts.ts); project paths */
+  keep?: { put(pp: string, p: string, bytes: Uint8Array, base: string | null): void; drop(pp: string): void };
+  /** a write the project refused that a reload brought back (replay): its bytes, to offer the person as a download */
+  lost?: (path: string, bytes: Uint8Array) => void;
   /** (tests) the clock */
   now?: () => number;
 }
@@ -163,7 +168,8 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
   };
   // (the writes not pushed yet, by project path: the content, the SHA-256 it replaces (null: a file to create), its
   // revision, and the push's timer)
-  type Pending = { p: string; bytes: Uint8Array; base: string | null; rev: number; timer: ReturnType<typeof setTimeout> | null };
+  // (replayed: brought back by a reload from this browser's drafts: if the project refuses it, its bytes are offered)
+  type Pending = { p: string; bytes: Uint8Array; base: string | null; rev: number; timer: ReturnType<typeof setTimeout> | null; replayed?: boolean };
   const pending = new Map<string, Pending>();
   const pushMs = o.pushMs ?? 1000;
   // (a push the service asks to pause (RATE_LIMITED) is tried again after each pause until it is taken, the write
@@ -348,10 +354,16 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (pending.get(pp) === w) {
       pending.delete(pp);
       o.pending?.(pending.size);
+      o.keep?.drop(pp);
       // (the revision Python holds is the pushed version's now)
       revs.get(pp)!.set(r.version, w.rev);
       shas.set(`${pp}\0${w.rev}`, r.sha256);
-    } else pending.get(pp)!.base = r.sha256;
+    } else {
+      const next = pending.get(pp)!;
+      next.base = r.sha256;
+      // (the kept draft of the newer write now replaces this version)
+      o.keep?.put(pp, next.p, next.bytes, next.base);
+    }
     pushFailed.delete(pp);
     pushesDone++;
     o.wrote?.(w.p);
@@ -362,6 +374,9 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     if (pending.get(pp) === w) {
       pending.delete(pp);
       o.pending?.(pending.size);
+      o.keep?.drop(pp);
+      // (a write a reload brought back, refused now: its bytes offered to the person, never lost silently)
+      if (w.replayed) o.lost?.(w.p, w.bytes);
     }
     // (Python's file wasn't saved: its handles reach no other)
     ids.delete(pp);
@@ -480,6 +495,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
       next.timer = setTimeout(() => void push(pp), pushMs);
       pending.set(pp, next);
       o.pending?.(pending.size);
+      o.keep?.put(pp, p, b, baseSha);
       if (!w) listings.delete(parentOf(pp));
       return { fid: fidOf(pp, "file"), rev };
     },
@@ -565,6 +581,30 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     invalidate: () => {
       listGen++;
       listings.clear();
+    },
+    /**
+     * A write a reload brought back from this browser's drafts (web/project/drafts.ts), by project path: each one checked
+     * as a write now (the notebook's folder, the person's permission: one not allowed here stays kept, for the
+     * notebook it belongs to) and pushed at once, by compare-and-swap against the version it replaced or as a new
+     * file, resolved when that push ends (landed or refused). One the project refuses is said, and its bytes offered
+     * (lost). True if it was taken here.
+     */
+    async replay(d: { path: string; p: string; bytes: Uint8Array; base: string | null }): Promise<boolean> {
+      const pp = canonPath(d.path);
+      if (pending.has(pp)) return false;
+      const pyPath = root === "/" ? pp : pp === root ? "/" : pp.startsWith(root + "/") ? pp.slice(root.length) : null;
+      if (pyPath === null) return false;
+      try {
+        mutating(pyPath);
+      } catch {
+        return false;
+      }
+      if (d.bytes.length > bounds.fileBytes) return false;
+      const rev = revOf(pp, `local:${++localN}`);
+      pending.set(pp, { p: pyPath, bytes: d.bytes, base: d.base, rev, timer: null, replayed: true });
+      o.pending?.(pending.size);
+      await push(pp);
+      return true;
     },
     /** (tests) how many writes are pending */
     pendingCount: () => pending.size,
