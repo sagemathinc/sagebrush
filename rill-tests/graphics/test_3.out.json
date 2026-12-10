@@ -149,6 +149,102 @@
    "status": 0,
    "stderr": "",
    "stdout": "error: graphical parameter \"fin\" has the wrong length \n"
+  },
+  {
+   "id": "par-restore-after-mex",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$pin\n[1] 4.52 3.32\n\n$plt\n[1] 0.2342857 0.8800000 0.2914286 0.7657143\n\n$mex\n[1] 1\n\n$mai\n[1] 1.02 0.82 0.82 0.42\n\n"
+  },
+  {
+   "id": "par-restore-after-fig",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 5.9708 5.4728\n"
+  },
+  {
+   "id": "par-restore-pty",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$pty\n[1] \"m\"\n\n$pin\n[1] 5.76 5.16\n\n"
+  },
+  {
+   "id": "par-restore-old-mai-and-new",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.2 0.2 0.2 0.2\n[1] TRUE\n[1] 0.83\n[1] TRUE\n"
+  },
+  {
+   "id": "par-zero-width-regions",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1]  Inf 0.04\n[1]       Inf      -Inf 0.1457143 0.8828571\n[1]  NaN 5.16\n"
+  },
+  {
+   "id": "par-ylbias-set",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.2\n[1] 0.25\n[1] 1\n"
+  },
+  {
+   "id": "par-fig-invalid-before-layout",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid value specified for graphical parameter \\\"fig\\\"\"\n[1] 1 1\n[1] \"invalid value specified for graphical parameter \\\"fig\\\"\"\n[1] \"invalid value specified for graphical parameter \\\"fig\\\"\"\n[1] \"invalid value specified for graphical parameter \\\"fig\\\"\"\n"
+  },
+  {
+   "id": "par-mfg-validation",
+   "status": 0,
+   "stderr": "Warning messages:\n1: In par(mfg = m) : value of 'nr' in \"mfg\" is wrong and will be ignored\n2: In par(mfg = m) : value of 'nc' in \"mfg\" is wrong and will be ignored\n3: In par(mfg = m) : value of 'nc' in \"mfg\" is wrong and will be ignored\n",
+   "stdout": "$mfg\n[1] 1 1 1 1\n\n$new\n[1] TRUE\n\n$mfg\n[1] 1 1 1 1\n\n$new\n[1] TRUE\n\nERR parameter \"i\" in \"mfg\" is out of range \nERR parameter \"j\" in \"mfg\" is out of range \nERR invalid value specified for graphical parameter \"mfg\" \n$mfg\n[1] 1 1 1 1\n\n$new\n[1] TRUE\n\nERR invalid value specified for graphical parameter \"mfg\" \n$mfg\n[1] 1 1 1 1\n\n$new\n[1] TRUE\n\nERR parameter \"mfg\" has the wrong length \n"
+  },
+  {
+   "id": "par-mfg-then-layout",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$mfrow\n[1] 1 1\n\n$mfg\n[1] 2 2 2 2\n\n$mfcol\n[1] 2 2\n\n$mfg\n[1] 1 2 1 2\n\n$new\n[1] TRUE\n\n$mfrow\n[1] 1 2\n\n$fig\n[1] 0.5 1.0 0.0 1.0\n\n"
+  },
+  {
+   "id": "par-mfg-in-layout",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$mfg\n[1] 2 1 2 3\n\n$fig\n[1] 0.0000000 0.3333333 0.0000000 0.5000000\n\n$new\n[1] TRUE\n\n[1] 0.6666667 1.0000000 0.5000000 1.0000000\n"
+  },
+  {
+   "id": "par-repeated-setters",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 0.08857143 0.91142857 0.13142857 0.86857143\n[1] 0.1171429 0.9400000 0.1457143 0.8828571\n$mfrow\n[1] 1 1\n\n$mfg\n[1] 2 2 2 2\n\n$mfg\n[1] 1 1 2 2\n\n$mfrow\n[1] 2 2\n\n"
+  },
+  {
+   "id": "par-plot-region-kept",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] 1.02 0.82 0.82 0.42\n$plt\n[1] 0.2 0.8 0.2 0.8\n\n$pin\n[1] 3.96 3.96\n\n[1] 0.2 0.8 0.2 0.8\n[1] 0.02857143 0.97142857 0.02857143 0.97142857\n[1] 0.2857143 0.7142857 0.3571429 0.6428571\n$pin\n[1] 3 2\n\n$plt\n[1] 0.2857143 0.7142857 0.2142857 0.7857143\n\n"
+  },
+  {
+   "id": "par-plot-region-values",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$plt\n[1] 0.8 0.2 0.0 1.0\n\n$pin\n[1] -4.2  7.0\n\nERR invalid value specified for graphical parameter \"plt\" \n$plt\n[1] 0.0 1.5 0.0 1.0\n\n$pin\n[1] 10.5  7.0\n\nERR invalid value specified for graphical parameter \"pin\" \n$plt\n[1] 0.5000000 0.5000000 0.3571429 0.6428571\n\n$pin\n[1] 0 2\n\n$plt\n[1] -6.642857  7.642857 -6.642857  7.642857\n\n$pin\n[1] 100 100\n\n"
+  },
+  {
+   "id": "par-square-region",
+   "status": 0,
+   "stderr": "",
+   "stdout": "$pin\n[1] 5.76 5.16\n\n$plt\n[1] 0.1171429 0.9400000 0.1457143 0.8828571\n\n$pin\n[1] 5.8 5.8\n\n$plt\n[1] 0.05714286 0.88571429 0.05714286 0.88571429\n\n$pin\n[1] 2.3 2.3\n\n$plt\n[1] 0.1142857 0.7714286 0.3071429 0.6357143\n\n$pin\n[1] 5.16 5.16\n\n$plt\n[1] 0.1600000 0.8971429 0.1457143 0.8828571\n\n[1] 0.1600000 0.8971429 0.1457143 0.8828571\n"
+  },
+  {
+   "id": "par-tck-nan",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] TRUE\n[1] NA\n[1] 1\n"
+  },
+  {
+   "id": "par-error-keeps-earlier",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"invalid value specified for graphical parameter \\\"mfrow\\\"\"\n[1] 1 1 1 1\n"
   }
  ],
  "file": "rill-tests/graphics/test_3.R",

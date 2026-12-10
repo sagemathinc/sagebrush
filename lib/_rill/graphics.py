@@ -122,9 +122,16 @@ def _new_page(sess, page):
     new page when the page is full or its layout was just set; a page the host hasn't been shown yet is shown
     first, as R shows each page."""
     p = _open(sess)
-    page.margins = tuple(p["mai"].data)
+    if p["new"].data[0] or getattr(sess, "graphics_mfg", None) is not None:
+        # (R then draws in the figure par(mfg =) named, or over the current plot (par(new = TRUE)): not modelled)
+        raise NotSupported("a plot after par(mfg =) or par(new = TRUE)")
+    # (a new plot lays its region out again: square if pty is "s" now)
+    _relayout(sess)
+    margins = _plot_margins(sess)
+    if not all(math.isfinite(m) and m >= 0 for m in margins):
+        raise NotSupported("a plot in a plot region (par(plt =), par(pin =)) outside its figure")
+    page.margins = margins
     page.line_in = _CSI * p["cex"].data[0] * p["mex"].data[0]
-    page.pty = p["pty"].data[0]
     nr, nc, _ = _layout(sess)
     sheet = sess.graphics_sheet
     if sess.graphics_fresh or not sheet or len(sheet) >= nr * nc:
@@ -1118,7 +1125,8 @@ _PAR = {
     "mkh": (_dv(0.001), "num", 1, None, "draw"),
     "smo": (_dv(1), "num", 1, None, "draw"),
     "ps": (_iv(12), "int", 1, None, "draw"),
-    "ylbias": (_dv(0.2), "num", 1, None, "draw"),
+    # (where a y axis's labels sit: kept, as the margins are, our labels placed as R's default places them)
+    "ylbias": (_dv(0.2), "num", 1, None, "margin"),
 }
 # (read only, the device's constants: R 4.5.3's values on Rscript's default device, 7 inches square)
 _PAR_FIXED = {
@@ -1151,6 +1159,11 @@ def _open(sess):
         sess.graphics_units = {"mar": "lines", "oma": "lines"}
         # (par("usr") set before any plot)
         sess.graphics_usr = (0.0, 1.0, 0.0, 1.0)
+        # (the plot region: from the margins, made square when pty was "s" as it was last laid out; or as par(plt =)
+        # or par(pin =) set it, until the margins are set again)
+        sess.graphics_region = ("mai", False)
+        # (the figure par(mfg =) named, until a layout or a plot)
+        sess.graphics_mfg = None
     return sess.graphics_par
 
 
@@ -1195,8 +1208,11 @@ def _par_value(sess, name):
 
 
 def _cell(sess):
-    """(row, column) of the current figure in the layout: the last plot's place, or the layout's last place when
-    the next plot starts a new page's first (R 4.5.3, a black box: par("mfg") after par(mfrow = c(2, 2)) is 2 2 2 2)."""
+    """(row, column) of the current figure in the layout: the one par(mfg =) named; else the last plot's place, or the
+    layout's last place when the next plot starts a new page's first (R 4.5.3, a black box: par("mfg") after
+    par(mfrow = c(2, 2)) is 2 2 2 2)."""
+    if getattr(sess, "graphics_mfg", None) is not None:
+        return sess.graphics_mfg
     nr, nc, bycol = _layout(sess)
     sheet = sess.graphics_sheet
     k = len(sheet) - 1 if sheet and not sess.graphics_fresh else nr * nc - 1
@@ -1204,12 +1220,70 @@ def _cell(sess):
     return (k % nr + 1, k // nr + 1) if bycol else (k // nc + 1, k % nc + 1)
 
 
-def _derived(sess, name, pin=None):
+def _fig_size(sess):
+    """(width, height) of the current figure in inches: its part of the inner region (the device less the outer
+    margins), as the layout or par(fig =) gives it."""
+    p = sess.graphics_par
+    nr, nc, _ = _layout(sess)
+    ob, ol, ot, orr = p["omi"].data
+    reg = getattr(sess, "graphics_figreg", None)
+    if reg is not None:
+        return (reg[1] - reg[0]) * (_DIN - ol - orr), (reg[3] - reg[2]) * (_DIN - ob - ot)
+    return (_DIN - ol - orr) / nc, (_DIN - ob - ot) / nr
+
+
+def _relayout(sess, reset=False):
+    """The plot region laid out again, as R's is when the margins, the layout, the figure or the outer margins change,
+    or a plot starts: from the margins (reset: as they were just set, over any par(plt =) or par(pin =)), square if
+    pty is "s" now; and the margins in lines and inches agreeing with the current cex and mex."""
+    _sync_margins(sess)
+    if reset or sess.graphics_region[0] == "mai":
+        sess.graphics_region = ("mai", sess.graphics_par["pty"].data[0] == "s")
+
+
+def _plt(sess):
+    """par("plt"): the plot region as fractions of the figure (x0, x1, y0, y1)."""
+    kind, v = sess.graphics_region
+    if kind == "plt":
+        return tuple(v)
+    fw, fh = _fig_size(sess)
+    if kind == "pin":
+        # (the size set, centred in the figure)
+        w, h = v
+        return (_ratio(fw - w, 2 * fw), _ratio(fw + w, 2 * fw), _ratio(fh - h, 2 * fh), _ratio(fh + h, 2 * fh))
+    mb, ml, mt, mr = sess.graphics_par["mai"].data
+    if v:
+        # (square: the smaller side of the margins' region, centred in it, R 4.5.3: par(pty = "s"); par(mar =
+        # c(1, 2, 3, 4)) gives plt 0.0571 0.886 0.0571 0.886)
+        w, h = fw - ml - mr, fh - mb - mt
+        side = min(w, h)
+        ml, mb = ml + (w - side) / 2, mb + (h - side) / 2
+        mr, mt = fw - ml - side, fh - mb - side
+    return (_ratio(ml, fw), _ratio(fw - mr, fw), _ratio(mb, fh), _ratio(fh - mt, fh))
+
+
+def _pin(sess):
+    kind, v = sess.graphics_region
+    if kind == "pin":
+        return tuple(v)
+    # (the region's fractions times the figure's size: a figure of no width gives NaN, R 4.5.3)
+    x0, x1, y0, y1 = _plt(sess)
+    fw, fh = _fig_size(sess)
+    return ((x1 - x0) * fw, (y1 - y0) * fh)
+
+
+def _plot_margins(sess):
+    """(bottom, left, top, right): the plot region's margins in the figure, in inches, as the plot is drawn."""
+    x0, x1, y0, y1 = _plt(sess)
+    fw, fh = _fig_size(sess)
+    return (y0 * fh, x0 * fw, (1 - y1) * fh, (1 - x1) * fw)
+
+
+def _derived(sess, name):
     """A parameter derived from the layout, the outer and figure margins and the window, as R 4.5.3 reports it on
     Rscript's 7-inch device (a black box): the figure's region (fig, in the inner region) and size (fin), the plot's
-    size (pin, or `pin` as just set: the plot region centred in the figure) and region (plt), the inner region (omd),
-    the figure's place (mfg), a character's size in user units (cxy), and the axes' tick ranges (xaxp, yaxp). A
-    square plot region (pty "s") isn't modelled: refused."""
+    size (pin) and region (plt), the inner region (omd), the figure's place (mfg), a character's size in user units
+    (cxy), and the axes' tick ranges (xaxp, yaxp)."""
     p = sess.graphics_par
     nr, nc, _ = _layout(sess)
     i, j = _cell(sess)
@@ -1222,34 +1296,26 @@ def _derived(sess, name, pin=None):
     ob, ol, ot, orr = p["omi"].data
     if name == "omd":
         return _dv(ol / _DIN, (_DIN - orr) / _DIN, ob / _DIN, (_DIN - ot) / _DIN)
-    if reg is not None:
-        fw, fh = (reg[1] - reg[0]) * (_DIN - ol - orr), (reg[3] - reg[2]) * (_DIN - ob - ot)
-    else:
-        fw, fh = (_DIN - ol - orr) / nc, (_DIN - ob - ot) / nr
     if name == "fin":
-        return _dv(fw, fh)
+        return _dv(*_fig_size(sess))
+    page = _page(sess)
+    u = page.usr if page is not None else sess.graphics_usr
     if name in ("xaxp", "yaxp"):
-        page = _page(sess)
-        u = page.usr if page is not None else sess.graphics_usr
         lo, hi = (u[0], u[1]) if name == "xaxp" else (u[2], u[3])
+        if lo > hi:
+            # (a reversed window's tick range (R 4.5.3: par(usr = c(10, 0, 100, 0)) gives 0 0 1) isn't modelled, as
+            # its ticks aren't)
+            raise NotSupported("par(\"%s\") in a reversed window" % name)
         t = _ticks(lo, hi)
         return _dv(t[0], t[-1], len(t) - 1) if t else _dv(lo, hi, 5)
-    page = _page(sess)
-    if p["pty"].data[0] == "s" or (page is not None and page.pty == "s"):
-        raise NotSupported("par(\"%s\") with a square plot region (pty = \"s\")" % name)
-    mb, ml, mt, mr = p["mai"].data
-    if pin is not None:
-        # (a plot size just set: the plot region centred in the figure)
-        ml = mr = (fw - pin[0]) / 2
-        mb = mt = (fh - pin[1]) / 2
     if name == "pin":
-        return _dv(fw - ml - mr, fh - mb - mt)
+        return _dv(*_pin(sess))
     if name == "plt":
-        return _dv(ml / fw, (fw - mr) / fw, mb / fh, (fh - mt) / fh)
-    # (cxy: par("cin") over the plot's size, in user units)
-    u = page.usr if page is not None else sess.graphics_usr
+        return _dv(*_plt(sess))
+    # (cxy: par("cin") over the plot's size, in user units; a plot of no width gives Inf, R 4.5.3)
+    w, h = _pin(sess)
     cin = _PAR_FIXED["cin"].data
-    return _dv(cin[0] / (fw - ml - mr) * (u[1] - u[0]), cin[1] / (fh - mb - mt) * (u[3] - u[2]))
+    return _dv(_ratio(cin[0], w) * (u[1] - u[0]), _ratio(cin[1], h) * (u[3] - u[2]))
 
 
 # (read only: setting one is R's warning, and its value is returned unchanged)
@@ -1338,11 +1404,12 @@ def _layout_cex(nr, nc):
 def _par_state(sess):
     page = _page(sess)
     return (dict(sess.graphics_par), dict(sess.graphics_units), sess.graphics_bycol, sess.graphics_fresh,
-            sess.graphics_usr, page, page.usr if page is not None else None)
+            sess.graphics_usr, sess.graphics_region, sess.graphics_mfg, page, page.usr if page is not None else None)
 
 
 def _par_restore(sess, state):
-    par_, units, sess.graphics_bycol, sess.graphics_fresh, sess.graphics_usr, page, usr = state
+    (par_, units, sess.graphics_bycol, sess.graphics_fresh, sess.graphics_usr, sess.graphics_region,
+     sess.graphics_mfg, page, usr) = state
     sess.graphics_par.clear()
     sess.graphics_par.update(par_)
     sess.graphics_units = units
@@ -1353,6 +1420,31 @@ def _par_restore(sess, state):
 def _close_to(a, b):
     return len(a) == len(b) and all(x is not None and y is not None and abs(x - y) <= 1e-9 * max(1.0, abs(y))
                                     for x, y in zip(a, b))
+
+
+def _set_mfg(sess, call, v):
+    """par(mfg =): the figure to draw in next, c(i, j) or c(i, j, nr, nc) (nr and nc must be the layout's, else
+    ignored with R's warning); par("new") becomes TRUE, as R's. Validated as R 4.5.3 validates it (a black box)."""
+    vals = _numbers(v, "par(mfg =)")
+    if len(vals) not in (2, 4):
+        raise RError("parameter \"mfg\" has the wrong length", call)
+    if any(e is None or e != e or abs(e) == math.inf or int(e) < 1 for e in vals):
+        raise RError("invalid value specified for graphical parameter \"mfg\"", call)
+    vals = [int(e) for e in vals]
+    nr, nc, _ = _layout(sess)
+    if vals[0] > nr:
+        raise RError("parameter \"i\" in \"mfg\" is out of range", call)
+    if vals[1] > nc:
+        raise RError("parameter \"j\" in \"mfg\" is out of range", call)
+    if len(vals) == 4:
+        if vals[2] != nr:
+            sess.warn("value of 'nr' in \"mfg\" is wrong and will be ignored", call)
+        if vals[3] != nc:
+            sess.warn("value of 'nc' in \"mfg\" is wrong and will be ignored", call)
+    sess.graphics_mfg = (vals[0], vals[1])
+    sess.graphics_figreg = None
+    sess.graphics_par["new"] = _lv(True)
+    _relayout(sess)
 
 
 def par(sess, call, args):
@@ -1416,7 +1508,27 @@ def par(sess, call, args):
     # (the derived parameters set, checked once every setting is made: par(oldpar) sets fin before omi and pin before
     # mai, R 4.5.3 a black box; and the drawing ones, whose values must be the ones drawn: a layout's base cex, else
     # the default)
-    pending, drawn, pin_set, layout_at = [], [], None, -1
+    pending, drawn, layout_at = [], [], [-1]
+
+    def check():
+        """What the call leaves set, checked: a drawing parameter at a value other than the one drawn, or a figure's
+        part of the page, isn't modelled (refused, the whole call undone)."""
+        for name in drawn:
+            nr, nc = p["mfrow"].data
+            model = _dv(_layout_cex(nr, nc)) if name == "cex" else _PAR[name][0]
+            # (tck NaN is drawn as its default NA is, with tcl's ticks)
+            if name == "tck" and p[name].data[0] is not None and p[name].data[0] != p[name].data[0]:
+                continue
+            if not _same(p[name], model):
+                raise NotSupported("par(%s =) other than its current value" % name)
+        for at, name, vals in pending:
+            # (a layout set after the figure's region or size makes them anew, as R's par(oldpar) does; else each
+            # must be what the other settings leave it: setting the figure's part of the page isn't modelled)
+            if name in ("fig", "fin") and layout_at[0] > at:
+                continue
+            if getattr(sess, "graphics_figreg", None) is not None or not _close_to(vals, _derived(sess, name).data):
+                raise NotSupported("par(%s =) other than the value the other settings give it" % name)
+
     try:
         for at, (name, v) in enumerate(sets):
             if name == "usr":
@@ -1434,23 +1546,38 @@ def par(sess, call, args):
                 else:
                     page.usr = tuple(vals)
                 continue
+            if name == "mfg":
+                out_names.append(name)
+                out_vals.append(_par_value(sess, name))
+                _set_mfg(sess, call, v)
+                continue
             if name in _PAR_DERIVED:
                 vals = _numbers(v, "par(%s =)" % name)
                 if len(vals) != _PAR_DERIVED[name]:
                     raise RError("graphical parameter \"%s\" has the wrong length" % name, call)
                 if any(e is None or e != e or abs(e) == math.inf for e in vals):
                     raise RError("invalid value specified for graphical parameter \"%s\"" % name, call)
+                if name == "fig" and not (0 <= vals[0] < vals[1] <= 1 and 0 <= vals[2] < vals[3] <= 1):
+                    raise RError("invalid value specified for graphical parameter \"fig\"", call)
+                if name in ("pin", "plt") and any(e < 0 for e in vals):
+                    raise RError("invalid value specified for graphical parameter \"%s\"" % name, call)
                 out_names.append(name)
-                out_vals.append(_derived(sess, name, pin_set) if name == "plt" and pin_set else _par_value(sess, name))
+                out_vals.append(_par_value(sess, name))
                 if name == "fig":
                     # (one figure, as R makes it, the next plot starting a new page; cex and mex stay. Its region
                     # is the whole inner region, or, until a layout set after it in this call, part of it)
                     p["mfrow"] = p["mfcol"] = _iv(1, 1)
                     sess.graphics_bycol = False
                     sess.graphics_fresh = True
+                    sess.graphics_mfg = None
                     sess.graphics_figreg = None if vals == [0.0, 1.0, 0.0, 1.0] else tuple(vals)
-                if name == "pin":
-                    pin_set = vals
+                    _relayout(sess)
+                elif name in ("pin", "plt"):
+                    # (the plot region as set, kept until the margins are set: R 4.5.3, par(plt =) then par(mfrow =),
+                    # par(mex =), par(oma =) or a plot keeps it, par(mar =) lays it out from the margins again)
+                    _sync_margins(sess)
+                    sess.graphics_region = (name, tuple(vals))
+                    continue
                 pending.append((at, name, vals))
                 continue
             if name not in _PAR:
@@ -1465,8 +1592,8 @@ def par(sess, call, args):
                 continue
             if name == "tck" and isinstance(v, RVector) and v.type in ("logical", "double", "integer") \
                     and len(v.data) == 1 and (v.data[0] is None or v.data[0] != v.data[0]):
-                # (NA: the default, tcl's ticks)
-                problem, value = None, _dv(None)
+                # (NA: the default, tcl's ticks; NaN kept as NaN, as R's)
+                problem, value = None, _dv(v.data[0] if v.type == "double" else None)
             else:
                 problem, value = _par_coerce(name, v)
             if problem == "range":
@@ -1479,14 +1606,15 @@ def par(sess, call, args):
             out_names.append(name)
             out_vals.append(p[name])
             role = _PAR[name][4]
-            if role == "draw":
+            if role == "draw" and name != "new":
                 drawn.append(name)
             p[name] = value
             if role == "layout":
                 # (mfrow and mfcol are one setting, read either way; the next plot starts a new page. A layout sets
                 # the base cex, and mex goes back to 1; the margins follow (R 4.5.3, a black box))
-                layout_at = at
+                layout_at[0] = at
                 sess.graphics_figreg = None
+                sess.graphics_mfg = None
                 other = "mfcol" if name == "mfrow" else "mfrow"
                 p[other] = value
                 sess.graphics_bycol = name == "mfcol"
@@ -1494,33 +1622,25 @@ def par(sess, call, args):
                 nr, nc = value.data
                 p["cex"] = _dv(_layout_cex(nr, nc))
                 p["mex"] = _dv(1)
-                _sync_margins(sess)
+                _relayout(sess)
             elif name in ("mar", "mai", "oma", "omi", "mex"):
                 if name in ("mar", "oma"):
                     sess.graphics_units[name] = "lines"
                 elif name in ("mai", "omi"):
                     sess.graphics_units["mar" if name == "mai" else "oma"] = "inches"
-                _sync_margins(sess)
-        for name in drawn:
-            nr, nc = p["mfrow"].data
-            model = _dv(_layout_cex(nr, nc)) if name == "cex" else _PAR[name][0]
-            if not _same(p[name], model):
-                raise NotSupported("par(%s =) other than its current value" % name)
-        for at, name, vals in pending:
-            # (a layout set after the figure's region, size or place makes them anew, as R's par(oldpar) does; else
-            # each must be what the other settings leave it: setting the figure's part of the page or its place
-            # isn't modelled. The plot's size only with its region set after it)
-            if name in ("fig", "fin", "mfg") and layout_at > at:
-                continue
-            if name == "mfg":
-                # (the next plot's place without a layout after it: R's page then goes on, not modelled)
-                raise NotSupported("par(mfg =) without par(mfrow =) or par(mfcol =) after it")
-            if name == "pin" and not any(n == "plt" for n, _ in sets[at + 1:]):
-                raise NotSupported("par(pin =) without par(plt =) after it")
-            if getattr(sess, "graphics_figreg", None) is not None or not _close_to(vals, _derived(sess, name).data):
-                raise NotSupported("par(%s =) other than the value the other settings give it" % name)
+                _relayout(sess, reset=name in ("mar", "mai"))
+        check()
     except NotSupported:
         _par_restore(sess, state)
+        raise
+    except RError:
+        # (R's error leaves what was set before it set; when that is what a refusal would undo (R 4.5.3:
+        # par(cex = 2, mar = -1) leaves cex 2), the call is refused and undone instead)
+        try:
+            check()
+        except NotSupported:
+            _par_restore(sess, state)
+            raise
         raise
     finally:
         sess.graphics_figreg = None

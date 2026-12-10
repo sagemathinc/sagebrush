@@ -95,3 +95,35 @@ x <- par(tck = NA); print(x); print(par("tck"))
 x <- par(cxy = c(1, 1)); print(x)
 #-- par-derived-wrong-length
 tryCatch(par(fin = 1), error = function(e) cat("error:", conditionMessage(e), "\n"))
+#-- par-restore-after-mex
+par(mex = 2); op <- par(no.readonly = TRUE); par(mex = 1); par(op); print(par(c("pin", "plt", "mex", "mai")))
+#-- par-restore-after-fig
+par(mfrow = c(2, 2)); par(fig = c(0, 1, 0, 1)); op <- par(no.readonly = TRUE); par(op); print(par("pin"))
+#-- par-restore-pty
+op <- par(no.readonly = TRUE); par(pty = "s"); par(op); print(par(c("pty", "pin")))
+#-- par-restore-old-mai-and-new
+op <- par(no.readonly = TRUE); par(mfrow = c(2, 2), mar = rep(1, 4)); plot(1:3); old <- par(op); print(old$mai); print(old$new); print(old$cex); op <- par(no.readonly = TRUE); print(par(op)$new)
+#-- par-zero-width-regions
+par(mai = c(1, 3.5, 1, 3.5)); print(par("cxy")); par(mai = c(1.02, 0.82, 0.82, 0.42)); par(omi = c(0, 3.5, 0, 3.5)); print(par("plt")); print(par("pin"))
+#-- par-ylbias-set
+old <- par(ylbias = 0.25); print(old$ylbias); print(par("ylbias")); plot(1:3); print(1)
+#-- par-fig-invalid-before-layout
+tryCatch(par(fig = c(1, 0, 1, 0), mfrow = c(1, 2)), error = function(e) print(conditionMessage(e))); print(par("mfrow")); for (f in list(c(0, 1.5, 0, 1), c(-0.1, 1, 0, 1), c(0.5, 0.5, 0, 1))) tryCatch(par(fig = f), error = function(e) print(conditionMessage(e)))
+#-- par-mfg-validation
+for (m in list(c(1, 1, 2, 2), c(1, 1, 1, 3), c(8, 8, 2, 2), c(1, 2, 2, 2), c(NA, 1), c(1.7, 1), c(1, 1, 0, 1), c(TRUE, TRUE), 1)) tryCatch({par(mfg = m); print(par(c("mfg", "new")))}, error = function(e) cat("ERR", conditionMessage(e), "\n"))
+#-- par-mfg-then-layout
+x <- par(mfrow = c(2, 2), mfg = c(1, 1), mfcol = c(1, 2)); print(x); print(par(c("mfg", "new", "mfrow", "fig")))
+#-- par-mfg-in-layout
+x <- par(mfrow = c(2, 3), mfg = c(2, 1)); print(par(c("mfg", "fig", "new"))); par(mfg = c(1, 3)); print(par("fig"))
+#-- par-repeated-setters
+p <- par(no.readonly = TRUE); old <- par(pin = p$pin, plt = p$plt, plt = p$plt); print(old[[2L]]); print(old[[3L]]); o <- par(mfrow = c(2, 2), mfg = c(1, 1, 2, 2), mfg = c(1, 1, 2, 2), mfrow = c(1, 1)); print(o)
+#-- par-plot-region-kept
+par(plt = c(0.2, 0.8, 0.2, 0.8)); print(par("mai")); par(mfrow = c(1, 1)); par(mex = 1); par(oma = c(1, 1, 1, 1)); print(par(c("plt", "pin"))); par(oma = c(0, 0, 0, 0)); plot(1:3); print(par("plt")); par(mar = c(1, 1, 1, 1)); print(par("plt")); par(pin = c(3, 2)); print(par("plt")); par(mfrow = c(2, 1)); print(par(c("pin", "plt")))
+#-- par-plot-region-values
+f <- function(...) tryCatch({par(...); print(par(c("plt", "pin")))}, error = function(e) cat("ERR", conditionMessage(e), "\n")); f(plt = c(0.8, 0.2, 0, 1)); f(plt = c(-0.1, 1, 0, 1)); f(plt = c(0, 1.5, 0, 1)); f(pin = c(-1, 2)); f(pin = c(0, 2)); f(pin = c(100, 100))
+#-- par-square-region
+par(pty = "s"); print(par(c("pin", "plt"))); par(mar = c(1, 2, 3, 4)); print(par(c("pin", "plt"))); par(mfrow = c(1, 2)); print(par(c("pin", "plt"))); par(mfrow = c(1, 1), mar = c(5.1, 4.1, 4.1, 2.1)); plot(1:3); print(par(c("pin", "plt"))); par(pty = "m"); print(par("plt"))
+#-- par-tck-nan
+par(tck = NaN); print(is.nan(par("tck"))); par(tck = NA); print(par("tck")); plot(1:3); print(1)
+#-- par-error-keeps-earlier
+tryCatch(par(mar = c(1, 1, 1, 1), mfrow = c(0, 0)), error = function(e) print(conditionMessage(e))); print(par("mar"))
