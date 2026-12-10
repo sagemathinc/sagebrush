@@ -497,6 +497,10 @@ class FigureCanvas:
             for p in ax._prims:
                 if p.kind == "table" and p.table.get_visible():
                     p.table._update_positions()  # (its cells laid out, as matplotlib's draw lays them out)
+            # (a 3-D Axes' surfaces projected, their 2-D colors kept, as matplotlib's draw projects them)
+            for art in getattr(ax, "_art3d", ()):
+                if hasattr(art, "_project"):
+                    art._project()
         # (each line's processed data made again, as matplotlib's draw does)
         recache = getattr(self.figure, "_recache_lines", None)
         if recache is not None:

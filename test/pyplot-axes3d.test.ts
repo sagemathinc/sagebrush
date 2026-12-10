@@ -122,3 +122,19 @@ test("axlim_clip breaks a face's path at each masked vertex, as matplotlib's: a 
   const out = run("import re\nimport matplotlib.pyplot as plt, numpy as np\nX, Y = np.meshgrid([0.0, 1], [0.0, 1])\ndef filled(s):\n    m = re.search(r'd=\"([^\"]*)\" fill=\"#0000ff\"', s)\n    if not m:\n        return False\n    total = 0.0\n    for sub in m.group(1).split('M')[1:]:\n        pts = [tuple(float(v) for v in q.strip().rstrip('Z').split()) for q in sub.split('L')]\n        total += abs(sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))) / 2\n    return total > 1\nfor name, cs in (('c00', [(0, 0)]), ('c01', [(0, 1)]), ('c11', [(1, 1)]), ('c10', [(1, 0)]), ('adjacent', [(0, 0), (0, 1)]),\n                 ('diagonal', [(0, 0), (1, 1)]), ('three', [(0, 0), (0, 1), (1, 1)]), ('none', [])):\n    Z = np.zeros((2, 2))\n    for r, c in cs:\n        Z[r, c] = 2.0\n    ax = plt.figure().add_subplot(projection='3d'); ax.set_zlim(0, 1)\n    ax.plot_surface(X, Y, Z, axlim_clip=True, color='#0000ff', shade=False)\n    print(name, filled(ax.figure._svg()))\n    plt.close('all')");
   assert.equal(out, "c00 True\nc01 True\nc11 False\nc10 True\nadjacent False\ndiagonal False\nthree False\nnone True\n");
 });
+
+test("a surface's colors are those of its last projection, as matplotlib's (#5642, #7411): set after a draw, a legend or a first read, get_facecolor()/get_edgecolor() and a legend's swatch keep the old ones until it is drawn again (canvas.draw() or savefig)", () => {
+  // (matplotlib's Poly3DCollection returns the 2-D colors its last do_3d_projection kept, made on the first read if
+  // never drawn: red until the next draw, as #5642 reports for Matplotlib 3.11.1)
+  const out = run("import io, numpy as np, matplotlib.pyplot as plt\nr = lambda a: [[round(float(v), 4) for v in row] for row in np.asarray(a)][:1]\nX, Y = np.meshgrid([0, 1, 2], [0, 1, 2]); Z = X + Y\nax = plt.figure().add_subplot(projection='3d')\ns = ax.plot_surface(X, Y, Z, color='red', shade=False, label='s')\nax.figure.canvas.draw(); s.set_facecolor('yellow')\nprint('drawn', r(s.get_facecolor()), ax.legend().legend_handles[0].get_facecolor())\nax.figure.canvas.draw(); print('redrawn', r(s.get_facecolor()))\ns.set_alpha(0.5); s.set_edgecolor('blue'); print('set', r(s.get_facecolor()), r(s.get_edgecolor()[:, :3]))\nax.figure.savefig(io.BytesIO(), format='svg'); print('saved', r(s.get_facecolor()), r(s.get_edgecolor()[:, :3]))\nax = plt.figure().add_subplot(projection='3d')\nt = ax.plot_surface(X, Y, Z, color='red', shade=False, label='t')\nprint('first', r(t.get_facecolor())); t.set_facecolor('green'); print('read', r(t.get_facecolor()))\nu = ax.plot_surface(X, Y, Z, color='red', shade=False, label='u'); L = ax.legend(); u.set_facecolor('green'); print('legend', r(u.get_facecolor()))\nc = ax.plot_surface(X, Y, Z, cmap='viridis'); ax.figure.canvas.draw(); a = r(c.get_facecolor()); c.set_cmap('gray')\nprint('cmap', a == r(c.get_facecolor())); ax.figure.canvas.draw(); print('cmap drawn', a == r(c.get_facecolor()))\n");
+  assert.equal(out,
+    "drawn [[1.0, 0.0, 0.0, 1.0]] (1.0, 0.0, 0.0, 1.0)\n" +
+    "redrawn [[1.0, 1.0, 0.0, 1.0]]\n" +
+    "set [[1.0, 1.0, 0.0, 1.0]] []\n" +
+    "saved [[1.0, 1.0, 0.0, 0.5]] [[0.0, 0.0, 1.0]]\n" +
+    "first [[1.0, 0.0, 0.0, 1.0]]\n" +
+    "read [[1.0, 0.0, 0.0, 1.0]]\n" +
+    "legend [[1.0, 0.0, 0.0, 1.0]]\n" +
+    "cmap True\n" +
+    "cmap drawn False\n");
+});
