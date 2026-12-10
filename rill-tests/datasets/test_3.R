@@ -91,3 +91,15 @@ exists("state.region")
 #-- data-list-missing-name
 tryCatch(data(list = c(NA_character_, "cars")), error = function(e) cat(conditionMessage(e), "\n"))
 print(1L)
+#-- data-list-missing-name-after-a-set
+trees <- 0
+tryCatch(data(list = c("trees", NA_character_)), error = function(e) cat(conditionMessage(e), "\n"))
+length(trees)
+women <- 0
+tryCatch(data(sleep, list = c(NA_character_, "women")), error = function(e) cat(conditionMessage(e), "\n"))
+length(women)
+exists("sleep")
+cars <- 0
+tryCatch(data(list = c("nosuchset", "cars", NA_character_, "rivers")), error = function(e) cat(conditionMessage(e), "\n"))
+length(cars)
+exists("rivers")

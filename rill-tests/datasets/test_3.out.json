@@ -95,6 +95,12 @@
    "status": 0,
    "stderr": "",
    "stdout": "missing value where TRUE/FALSE needed \n[1] 1\n"
+  },
+  {
+   "id": "data-list-missing-name-after-a-set",
+   "status": 0,
+   "stderr": "Warning message:\nIn data(list = c(\"nosuchset\", \"cars\", NA_character_, \"rivers\")) :\n  data set ‘nosuchset’ not found\n",
+   "stdout": "missing value where TRUE/FALSE needed \n[1] 3\nmissing value where TRUE/FALSE needed \n[1] 1\n[1] TRUE\nmissing value where TRUE/FALSE needed \n[1] 2\n[1] TRUE\n"
   }
  ],
  "file": "rill-tests/datasets/test_3.R",

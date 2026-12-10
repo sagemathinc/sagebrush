@@ -445,9 +445,7 @@ def data_(sess, call, args):
         v = forced(given["list"])
         if not (isinstance(v, RVector) and v.type == "character"):
             raise NotSupported("data(list =) other than a character vector")
-        if None in v.data:
-            # (R's own test of each name fails on NA: its error, caught as any R error is)
-            raise RError("missing value where TRUE/FALSE needed", None)
+        # (an NA stays in its place: the sets before it are loaded, then R's own test of it fails)
         names += list(v.data)
     if "package" in given:
         v = forced(given["package"])
@@ -463,6 +461,9 @@ def data_(sess, call, args):
     # (each set is bound as it is built, in order, as R loads them: a value is never held past its reservation,
     # and a name given again replaces the copy before it)
     for name in names:
+        if name is None:
+            # (R's own test of the name fails on NA: its error, caught as any R error is, after the sets before it)
+            raise RError("missing value where TRUE/FALSE needed", None)
         members = FILES.get(name, (name,))
         if name in _IN_FILE or not all(m in DATASETS for m in members):
             sess.warn("data set \u2018%s\u2019 not found" % name, call)
