@@ -65,14 +65,19 @@ test("MATLAB page-order scoping: refused where the workspace is reached by name,
     // (the initialization's exist would be the cell's own: a function exist, or a variable (audit B1303))
     ["if false, x = 2; end\nfunction y = exist(varargin)\n  y = false;\nend", "x"], ["if false, x = 2; end\nexist = 1;", "x"],
     ["if false, x = 2; end\n[a, exist] = deal(1, 2);", "x"],
-    // (exist called before the cell assigns it is still the workspace's)
-    ["exist('x', 'var'); exist = 7;", "x"],
   ] as const) assert.equal(ren(src, name, { from: "definition" }), null, src);
   // (eval of an unrelated string is not refused)
   assert.equal(ren("eval('y = 2'); z = x", "x"), `eval('y = 2'); z = x${S}2`);
   // (nor a variable named exist: the cell assigns it before using it, so it is no lookup by name (audit B1303))
   assert.equal(ren("exist = 7; fprintf('x is %d, exist is %d\\n', x, exist);", "x"), `exist = 7; fprintf('x is %d, exist is %d\\n', x${S}2, exist);`);
   assert.equal(ren("x = 2; exist = 1;", "x", { from: "definition" }), `x${S}2 = 2; exist = 1;`);
+  // (but a lookup is still one: called before the assignment, on its own right-hand side, an assignment that may not
+  // run, a field s.clearvars, or a function's own variable clearvars (the Codex review of #10359))
+  for (const src of [
+    "exist('x', 'var'); exist = 7; y = x;", "exist = exist('x', 'var'); fprintf('%d %d\\n', exist, x);",
+    "if c, exist = 1; end; disp(exist('x', 'var')); y = x;",
+    "s.clearvars = 7; clearvars('x'); y = x;", "s = 1;\nfunction clearvars = f()\nclearvars = 7;\nend\nclearvars('x'); y = x;",
+  ]) assert.equal(ren(src, "x"), null, src);
   // (the cells' renames together, in page order, as the notebook asks for them)
   const cells = [
     { id: "a", code: "x = 1;", defines: true, reads: false },
@@ -131,5 +136,9 @@ test("MATLAB page-order scoping: a name-value label is not a spelling of the nam
     // (a function's arguments block, and a variable named exist, in a cell reading a redefined x (audit B1303))
     assert.equal((await run(["x=1;", "x=2;", "fprintf('%d %d\\n',f(3),x);\nfunction y=f(x)\narguments\n x\nend\ny=x;\nend"])).get("c2"), "3 2\n");
     assert.equal((await run(["x=1;", "x=2;", "exist=7; fprintf('x is %d, exist is %d\\n',x,exist);"])).get("c2"), "x is 2, exist is 7\n");
+    // (the initialization's exist is the workspace's: a string 'exist' with isvarname, or an exist nested in a local
+    // function, does not shadow it (the Codex review of #10359))
+    assert.equal((await run(["x=[1,2];", "x(1)=5; n=isvarname('y'); fprintf('exist %d %d %d\\n',n,x(1),x(2));"])).get("c1"), "exist 1 5 2\n");
+    assert.equal((await run(["x=[1,2];", "x(1)=f(5); fprintf('%d %d\\n',x(1),x(2));\nfunction y=f(a)\ny=exist(a);\nfunction z=exist(v)\nz=v+1;\nend\nend"])).get("c1"), "6 2\n");
   } finally { await interp.close(); }
 });

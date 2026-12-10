@@ -37,22 +37,31 @@ const word = (name: string) => new RegExp(`(?<![A-Za-z0-9_\u02b9])${name.replace
 
 /**
  * The occurrences of global `name` in a MATLAB cell's tokens, outside the
- * cell's functions; null if the cell is refused (see above).
+ * cell's functions; null if the cell is refused (see above).  `lookups` false
+ * skips the refusals for workspace lookups by name; `localFns` collects the
+ * names of the cell's local (not nested) functions.
  */
-function occurrences(toks: Tok[], name: string): Occ[] | null {
+function occurrences(toks: Tok[], name: string, opts: { lookups?: boolean; localFns?: string[] } = {}): Occ[] | null {
   const named = word(name);
-  if (toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
+  if (opts.lookups !== false && toks.some((t) => t.t === "cmd" && (t.v === name || (DYNAMIC.has(t.v) && t.args?.some((a) => named.test(a)))))) return null;
   const isOp = (t: Tok | undefined, v: string) => !!t && t.t === "op" && t.v === v;
-  // (a store `exist = 7`, outside brackets: `==` is its own token, and `exist =` is never command syntax; audit B1303)
+  // (a statement `exist = 7` of the cell's own code, outside brackets and blocks, which always runs: `==` is its own
+  // token, and `exist =` is never command syntax.  It is a variable once the statement ends: `exist = exist('x',
+  // 'var')` calls exist.  Not a field, s.exist = 7, nor a store in a function, whose workspace is its own; audit B1303)
   const assigned = new Set<string>();
-  let dynamic = false;
-  for (let k = 0, d = 0; k < toks.length && !dynamic; k++) {
-    const t = toks[k];
+  let pending: string[] = [];
+  let dynamic = false, inFns = false;
+  for (let k = 0, d = 0, blk = 0; k < toks.length && !dynamic && opts.lookups !== false; k++) {
+    const t = toks[k], prev = toks[k - 1];
     if (t.t === "op" && "([{".includes(t.v)) d++;
     else if (t.t === "op" && ")]}".includes(t.v)) d--;
-    else if (t.t === "kw" && t.v === "function") assigned.clear(); // (a function's own workspace)
+    else if (d <= 0 && (t.t === "nl" || isOp(t, ";") || isOp(t, ","))) { for (const p of pending) assigned.add(p); pending = []; }
+    else if (t.t === "kw" && t.v === "function") inFns = true; // (then only functions, whose workspaces are their own)
+    else if (t.t === "kw" && d <= 0 && OPENERS.has(t.v)) blk++;
+    else if (t.t === "kw" && d <= 0 && t.v === "end") blk--;
     else if ((t.t === "id" || t.t === "cmd") && DYNAMIC.has(t.v) && !assigned.has(t.v)) {
-      if (t.t === "id" && d <= 0 && isOp(toks[k + 1], "=")) assigned.add(t.v);
+      const atStmt = !prev || prev.t === "nl" || isOp(prev, ";") || isOp(prev, ",");
+      if (!inFns && t.t === "id" && d <= 0 && blk <= 0 && atStmt && isOp(toks[k + 1], "=")) pending.push(t.v);
       else dynamic = true;
     }
   }
@@ -137,6 +146,7 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
     if (t.t === "kw") {
       if (depth > 0) continue; // (end in an index)
       if (t.v === "function") {
+        if (fnBlock < 0) opts.localFns?.push(fnName(toks, k) ?? "");
         blocks.push("function");
         if (fnBlock < 0) fnBlock = blocks.length - 1;
         argsNext = true;
@@ -175,23 +185,19 @@ function occurrences(toks: Tok[], name: string): Occ[] | null {
   return out;
 }
 
-/** whether the cell defines a function `name`: function name(...), function y = name(...), function [a, b] = name */
-function definesFunction(toks: Tok[], name: string): boolean {
-  for (let k = 0; k < toks.length; k++) {
-    if (toks[k].t !== "kw" || toks[k].v !== "function") continue;
-    let first: Tok | undefined, afterEq: Tok | undefined, depth = 0;
-    for (let j = k + 1; j < toks.length && toks[j].t !== "nl" && toks[j].t !== "eof"; j++) {
-      const t = toks[j];
-      if (t.t === "op" && "([{".includes(t.v)) depth++;
-      else if (t.t === "op" && ")]}".includes(t.v)) depth--;
-      else if (depth <= 0 && t.t === "op" && (t.v === ";" || t.v === ",")) break;
-      else if (depth <= 0 && t.t === "op" && t.v === "=") afterEq = toks[j + 1];
-      else if (!first && t.t === "id") first = t;
-    }
-    const fn = afterEq ?? first;
-    if (fn?.t === "id" && fn.v === name) return true;
+/** the name of the function whose `function` keyword is toks[k]: function name(...), function y = name(...), function [a, b] = name */
+function fnName(toks: Tok[], k: number): string | undefined {
+  let first: Tok | undefined, afterEq: Tok | undefined, depth = 0;
+  for (let j = k + 1; j < toks.length && toks[j].t !== "nl" && toks[j].t !== "eof"; j++) {
+    const t = toks[j];
+    if (t.t === "op" && "([{".includes(t.v)) depth++;
+    else if (t.t === "op" && ")]}".includes(t.v)) depth--;
+    else if (depth <= 0 && t.t === "op" && (t.v === ";" || t.v === ",")) break;
+    else if (depth <= 0 && t.t === "op" && t.v === "=") afterEq = toks[j + 1];
+    else if (!first && t.t === "id") first = t;
   }
-  return false;
+  const fn = afterEq ?? first;
+  return fn?.t === "id" ? fn.v : undefined;
 }
 
 /**
@@ -224,8 +230,11 @@ export function renameMatlabCell(source: string, name: string, to: string, opts:
     if (first.partial) {
       // (a block comment must start its line: nothing can go before it)
       if (/^[ \t]*[%#]\{[ \t]*\r?$/.test(source.split("\n")[0])) return null;
-      // (nor can the initialization's exist be the cell's own: a function or a variable exist it defines; audit B1303)
-      if (definesFunction(toks, "exist") || (occurrences(toks, "exist")?.some((o) => o.store) ?? true)) return null;
+      // (nor can the initialization's exist be the cell's own: a local function or a variable exist it defines, where
+      // the cell's own code runs; a function nested in a local one is that function's own; audit B1303)
+      const localFns: string[] = [];
+      const exists = occurrences(toks, "exist", { lookups: false, localFns });
+      if (exists === null || exists.some((o) => o.store) || localFns.includes("exist")) return null;
       prefix = `if exist('${old}', 'var'), ${to} = ${old}; end; `;
       for (const o of occ) target.set(o, to);
     } else {
