@@ -1045,22 +1045,42 @@ class Series(object):
 
     def corr(self, other, method="pearson", min_periods=None):
         """Pearson's correlation with other over the labels both have and the
-        rows where both are present (see _pd_stats.series_corr); NaN with
+        rows where both are present (see _pd_corr.series_corr); NaN with
         fewer than min_periods of them."""
+        from . import _pd_corr as CR
+        x, y, readonly = self._pd_pair(other, "Series.corr")
+        if x is None:
+            return float("nan")
+        CR.check_method(method, "Series.corr")
+        return CR.series_corr(x, y, method, min_periods, readonly)
+
+    def cov(self, other, min_periods=None, ddof=1):
+        """The covariance with other over the labels both have and the rows
+        where both are present: numpy's cov (see _pd_corr.series_cov); NaN
+        with fewer than min_periods of them."""
+        from . import _pd_corr as CR
+        x, y, _ = self._pd_pair(other, "Series.cov")
+        if x is None:
+            return float("nan")
+        return CR.series_cov(x, y, min_periods, ddof)
+
+    def _pd_pair(self, other, what):
+        # (the two Series aligned on the labels both have (an inner join), as float64 arrays; None, None when
+        # there are none; and which of pandas' arrays are read-only views: a float64 Series')
+        from . import _pd_corr as CR
         if not isinstance(other, Series):
-            raise _unsupported("Series.corr of a %s" % type(other).__name__)
+            raise _unsupported("%s of a %s" % (what, type(other).__name__))
         a, b = self._pd_col, other._pd_col
         if not self._pd_index.equals(other._pd_index):
             if not self._pd_index.is_unique or not other._pd_index.is_unique:
-                raise _unsupported("Series.corr of Series with repeated labels")
+                raise _unsupported("%s of Series with repeated labels" % what)
             labels = [lab for lab in self._pd_index.tolist() if lab in other._pd_index]
             a = a.take([self._pd_index._pd_positions(lab) for lab in labels])
             b = b.take([other._pd_index._pd_positions(lab) for lab in labels])
         if not len(a):
-            return float("nan")
-        x, y = ST.float_columns([a, b], "Series.corr")
-        ST.check_method(method, "Series.corr")
-        return ST.series_corr(x, y, method, min_periods)
+            return None, None, None
+        x, y = CR.float_arrays([a, b], what)
+        return x, y, (a.dtype == "float64", b.dtype == "float64")
 
     def groupby(self, by=None, level=None, *, as_index=True, sort=True, group_keys=True, observed=True, dropna=True):
         """The Series grouped by one key (a Series of the same labels, a list

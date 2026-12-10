@@ -1,0 +1,417 @@
+== callable.writeable-float64
+[[1.0, 0.0], [0.0, 1.0]]
+== callable.writeable-float32
+[[1.0, 0.0], [0.0, 1.0]]
+== callable.writeable-int
+[[1.0, 3.0], [3.0, 1.0]]
+== callable.writeable-bool
+[[1.0, 3.0], [3.0, 1.0]]
+== callable.writeable-mixed
+[[1.0, 3.0], [3.0, 1.0]]
+== callable.writeable-str
+[[1.0, 3.0], [3.0, 1.0]]
+== callable.writeable-numeric-only
+[[1.0, 0.0], [0.0, 1.0]]
+== callable.writeable-missing
+[[1.0, 3.0], [3.0, 1.0]]
+== callable.write
+!! ValueError: assignment destination is read-only
+== callable.write-int
+[[1.0, 0.5], [0.5, 1.0]]
+== callable.input-dtype
+[[1.0, 1.0], [1.0, 1.0]]
+== callable.series-writeable
+0.0
+== callable.series-writeable-int
+1.0
+== callable.series-writeable-missing
+3.0
+== callable.returns-none
+[[1.0, nan], [nan, 1.0]]
+== callable.returns-str
+[[1.0, 3.0], [3.0, 1.0]]
+== callable.returns-bool
+[[1.0, 1.0], [1.0, 1.0]]
+== callable.returns-int
+[[1.0, 7.0], [7.0, 1.0]]
+== callable.returns-0d-array
+[[1.0, 2.5], [2.5, 1.0]]
+== callable.returns-float32
+[[1.0, 0.10000000149011612], [0.10000000149011612, 1.0]]
+== callable.returns-nan
+[[1.0, nan], [nan, 1.0]]
+== callable.returns-array
+!! ValueError: setting an array element with a sequence.
+== callable.returns-list
+!! ValueError: setting an array element with a sequence.
+== callable.returns-tuple
+!! ValueError: setting an array element with a sequence.
+== callable.returns-complex
+!! TypeError: float() argument must be a string or a real number, not 'complex'
+== callable.returns-huge-int
+!! OverflowError: int too large to convert to float
+== callable.returns-bad-str
+!! ValueError: could not convert string to float: 'x'
+== callable.returns-object
+!! TypeError: float() argument must be a string or a real number, not 'object'
+== min-periods.pearson.none
+[[1.0, 0.7857142857142858], [0.7857142857142858, 1.0]]
+== min-periods.spearman.none
+!! TypeError: 'NoneType' object cannot be interpreted as an integer
+== min-periods.kendall.none
+!! TypeError: 'NoneType' object cannot be interpreted as an integer
+== min-periods.cov.none
+[['2.33333333333', '0.916666666667'], ['0.916666666667', '0.583333333333']]
+== min-periods.cov-missing.none
+[[0.5]]
+== min-periods.pearson.str
+!! TypeError: an integer is required
+== min-periods.spearman.str
+!! TypeError: 'str' object cannot be interpreted as an integer
+== min-periods.kendall.str
+!! TypeError: 'str' object cannot be interpreted as an integer
+== min-periods.cov.str
+!! TypeError: '>' not supported between instances of 'str' and 'int'
+== min-periods.cov-missing.str
+!! TypeError: an integer is required
+== min-periods.pearson.float
+[[1.0, 0.7857142857142858], [0.7857142857142858, 1.0]]
+== min-periods.spearman.float
+!! TypeError: 'float' object cannot be interpreted as an integer
+== min-periods.kendall.float
+!! TypeError: 'float' object cannot be interpreted as an integer
+== min-periods.cov.float
+[['2.33333333333', '0.916666666667'], ['0.916666666667', '0.583333333333']]
+== min-periods.cov-missing.float
+[[0.5]]
+== min-periods.pearson.float-2.5
+[[1.0, 0.7857142857142858], [0.7857142857142858, 1.0]]
+== min-periods.spearman.float-2.5
+!! TypeError: 'float' object cannot be interpreted as an integer
+== min-periods.kendall.float-2.5
+!! TypeError: 'float' object cannot be interpreted as an integer
+== min-periods.cov.float-2.5
+[['2.33333333333', '0.916666666667'], ['0.916666666667', '0.583333333333']]
+== min-periods.cov-missing.float-2.5
+[[0.5]]
+== min-periods.pearson.np-float
+[[1.0, 0.7857142857142858], [0.7857142857142858, 1.0]]
+== min-periods.spearman.np-float
+!! TypeError: 'numpy.float64' object cannot be interpreted as an integer
+== min-periods.kendall.np-float
+!! TypeError: 'numpy.float64' object cannot be interpreted as an integer
+== min-periods.cov.np-float
+[['2.33333333333', '0.916666666667'], ['0.916666666667', '0.583333333333']]
+== min-periods.cov-missing.np-float
+[[0.5]]
+== min-periods.pearson.bool
+[[1.0, 0.7857142857142858], [0.7857142857142858, 1.0]]
+== min-periods.spearman.bool
+[[1.0, 0.5], [0.5, 1.0]]
+== min-periods.kendall.bool
+[[1.0, 0.3333333333333333], [0.3333333333333333, 1.0]]
+== min-periods.cov.bool
+[['2.33333333333', '0.916666666667'], ['0.916666666667', '0.583333333333']]
+== min-periods.cov-missing.bool
+[[0.5]]
+== min-periods.pearson.np-int8
+[[1.0, 0.7857142857142858], [0.7857142857142858, 1.0]]
+== min-periods.spearman.np-int8
+[[1.0, 0.5], [0.5, 1.0]]
+== min-periods.kendall.np-int8
+[[1.0, 0.3333333333333333], [0.3333333333333333, 1.0]]
+== min-periods.cov.np-int8
+[['2.33333333333', '0.916666666667'], ['0.916666666667', '0.583333333333']]
+== min-periods.cov-missing.np-int8
+[[0.5]]
+== min-periods.pearson.negative
+[[1.0, 0.7857142857142858], [0.7857142857142858, 1.0]]
+== min-periods.spearman.negative
+[[1.0, 0.5], [0.5, 1.0]]
+== min-periods.kendall.negative
+[[1.0, 0.3333333333333333], [0.3333333333333333, 1.0]]
+== min-periods.cov.negative
+[['2.33333333333', '0.916666666667'], ['0.916666666667', '0.583333333333']]
+== min-periods.cov-missing.negative
+[[0.5]]
+== min-periods.pearson.huge
+!! OverflowError: Python int too large to convert to C long
+== min-periods.spearman.huge
+!! OverflowError: Python int too large to convert to C ssize_t
+== min-periods.kendall.huge
+!! OverflowError: Python int too large to convert to C ssize_t
+== min-periods.cov.huge
+[['nan', 'nan'], ['nan', 'nan']]
+== min-periods.cov-missing.huge
+!! OverflowError: Python int too large to convert to C long
+== min-periods.pearson.nan
+!! ValueError: cannot convert float NaN to integer
+== min-periods.spearman.nan
+!! TypeError: 'float' object cannot be interpreted as an integer
+== min-periods.kendall.nan
+!! TypeError: 'float' object cannot be interpreted as an integer
+== min-periods.cov.nan
+[['2.33333333333', '0.916666666667'], ['0.916666666667', '0.583333333333']]
+== min-periods.cov-missing.nan
+!! ValueError: cannot convert float NaN to integer
+== min-periods.pearson.inf
+!! OverflowError: cannot convert float infinity to integer
+== min-periods.spearman.inf
+!! TypeError: 'float' object cannot be interpreted as an integer
+== min-periods.kendall.inf
+!! TypeError: 'float' object cannot be interpreted as an integer
+== min-periods.cov.inf
+[['nan', 'nan'], ['nan', 'nan']]
+== min-periods.cov-missing.inf
+!! OverflowError: cannot convert float infinity to integer
+== min-periods.callable-float
+[[nan]]
+== min-periods.callable-none
+[[1.0, 7.0], [7.0, 1.0]]
+== min-periods.callable-high
+[[nan, nan], [nan, nan]]
+== min-periods.callable-unused
+(0, 0)
+== order.convert-before-method
+!! TypeError: float() argument must be a string or a real number, not 'object'
+== order.bad-str-before-method
+!! ValueError: could not convert string to float: 'x'
+== order.method-before-min-periods
+!! ValueError: method must be either 'pearson', 'spearman', 'kendall', or a callable, 'bogus' was supplied
+== order.min-periods-on-empty
+!! TypeError: an integer is required
+== order.spearman-min-periods-on-empty
+!! TypeError: 'NoneType' object cannot be interpreted as an integer
+== numeric-only.array
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== numeric-only.one-array
+(1, 1)
+== numeric-only.empty-str
+
+     a
+a  1.0
+== numeric-only.cov-array
+!! ValueError: The truth value of an array with more than one element is ambiguous. Use a.any() or a.all()
+== labels.one-of-two
+RangeIndex(start=2, stop=4, step=2)
+== labels.cov-one-of-two
+RangeIndex(start=2, stop=4, step=2)
+== labels.none
+RangeIndex(start=2, stop=2, step=2)
+== labels.cov-none
+RangeIndex(start=2, stop=2, step=2)
+== labels.all
+RangeIndex(start=2, stop=6, step=2)
+== labels.cov-all
+RangeIndex(start=2, stop=6, step=2)
+== labels.evenly
+RangeIndex(start=0, stop=12, step=6)
+== labels.cov-evenly
+RangeIndex(start=0, stop=12, step=6)
+== labels.last-two
+RangeIndex(start=3, stop=9, step=3)
+== labels.cov-last-two
+RangeIndex(start=3, stop=9, step=3)
+== labels.uneven
+Index([0, 2, 3], dtype='int64')
+== labels.cov-uneven
+Index([0, 2, 3], dtype='int64')
+== labels.descending
+Index([10, 6, 4], dtype='int64')
+== labels.cov-descending
+Index([10, 6, 4], dtype='int64')
+== labels.named
+RangeIndex(start=0, stop=4, step=2, name='nm')
+== labels.cov-named
+RangeIndex(start=0, stop=4, step=2, name='nm')
+== labels.str-none
+Index([], dtype='str')
+== pearson.extremes
+[[nan, nan], [nan, 1.0]]
+== pearson.extremes-three
+[[nan, nan], [nan, nan]]
+== pearson.tiny
+[[nan, nan], [nan, 1.0]]
+== pearson.min-periods-zero
+[[nan, nan], [nan, nan]]
+== spearman.frame
+
+     a    b
+a  1.0  0.8
+b  0.8  1.0
+== spearman.ties
+[[1.0, 0.40555355282690636], [0.40555355282690636, 1.0]]
+== spearman.missing
+[[1.0, 0.5, -0.2], [0.5, 1.0, -0.8], [-0.2, -0.8, 1.0]]
+== spearman.same-missing
+[[1.0, -1.0], [-1.0, 1.0]]
+== spearman.inf
+[[1.0, -1.0], [-1.0, 1.0]]
+== spearman.neg-inf-both
+[[1.0, 0.2], [0.2, 1.0]]
+== spearman.neg-inf-one
+[[1.0, -1.0], [-1.0, 1.0]]
+== spearman.constant
+[[nan, nan], [nan, 1.0]]
+== spearman.all-missing
+[[nan, nan], [nan, 1.0]]
+== spearman.min-periods
+[[nan, nan], [nan, 1.0]]
+== spearman.min-periods-rows
+[[nan, nan], [nan, nan]]
+== spearman.one-row
+[[nan, nan], [nan, nan]]
+== spearman.empty
+
+Empty DataFrame
+Columns: []
+Index: []
+== spearman.no-rows
+[[nan, nan], [nan, nan]]
+== spearman.ints-bools
+[[1.0, -0.8660254037844387, -0.5], [-0.8660254037844387, 1.0, 0.8660254037844387], [-0.5, 0.8660254037844387, 1.0]]
+== spearman.signed-zero
+[[1.0, 0.8660254037844387], [0.8660254037844387, 1.0]]
+== spearman.wide
+[[1.0, -0.028132311689358667, -0.012517339678121703, 0.10437634861329055], [-0.028132311689358667, 1.0, 0.058618248448756925, -0.014800826423102452], [-0.012517339678121703, 0.058618248448756925, 1.0, -0.05574702218997521], [0.10437634861329055, -0.014800826423102452, -0.05574702218997521, 1.0]]
+== spearman.ties-large
+[[1.0, -0.0049388809008659475, 0.009437514541624606], [-0.0049388809008659475, 1.0, 0.0010014074097129066], [0.009437514541624606, 0.0010014074097129066, 1.0]]
+== spearman.numeric-only
+
+     x    y
+x  1.0 -1.0
+y -1.0  1.0
+== spearman.str
+!! ValueError: could not convert string to float: 'cat'
+== kendall.frame
+
+          a         b
+a  1.000000  0.666667
+b  0.666667  1.000000
+== kendall.ties
+[[1.0, 0.8], [0.8, 1.0]]
+== kendall.ties-both
+[[1.0, 0.7833494518006403], [0.7833494518006403, 1.0]]
+== kendall.anti
+[[1.0, -1.0], [-1.0, 1.0]]
+== kendall.missing
+[[1.0, 0.3333333333333333, 0.0], [0.3333333333333333, 1.0, -0.6666666666666666], [0.0, -0.6666666666666666, 1.0]]
+== kendall.inf
+[[1.0, 1.0], [1.0, 1.0]]
+== kendall.constant
+[[1.0, nan], [nan, 1.0]]
+== kendall.min-periods
+[[nan, nan], [nan, 1.0]]
+== kendall.min-periods-two
+[[1.0, 1.0], [1.0, 1.0]]
+== kendall.min-periods-zero
+[[1.0, nan], [nan, 1.0]]
+== kendall.one-row
+[[1.0, nan], [nan, 1.0]]
+== kendall.empty
+
+Empty DataFrame
+Columns: []
+Index: []
+== kendall.no-rows
+[[nan, nan], [nan, nan]]
+== kendall.ints-bools
+[[1.0, -0.7071067811865476, 0.0], [-0.7071067811865476, 1.0, 0.23570226039551587], [0.0, 0.23570226039551587, 1.0]]
+== kendall.wide
+[[1.0, -0.020156520156520155, -0.01106596933851092, 0.06632318712855625], [-0.020156520156520155, 1.0, 0.039257901969766376, -0.008924247665167763], [-0.01106596933851092, 0.039257901969766376, 1.0, -0.036218036218036216], [0.06632318712855625, -0.008924247665167763, -0.036218036218036216, 1.0]]
+== kendall.ties-large
+[[1.0, -0.0041382162090762824, 0.00676577196465796], [-0.0041382162090762824, 1.0, 0.0007090416572708957], [0.00676577196465796, 0.0007090416572708957, 1.0]]
+== kendall.numeric-only
+
+     x    y
+x  1.0 -1.0
+y -1.0  1.0
+== cov.frame
+
+          a    b
+a  2.333333 -0.5
+b -0.500000  1.0
+== cov.dtypes
+[dtype('float64'), dtype('float64')]
+== cov.wide
+[['0.824538712525', 'nan'], ['nan', 'nan']]
+== cov.wide-missing
+[[0.8245387125250099, -0.03888677099965084, -0.0025034284008162507, 0.06515518160913088], [-0.03888677099965084, 1.0444403711627575, 0.07647602875186475, -0.010228817465609429], [-0.0025034284008162507, 0.07647602875186475, 1.0038940597395936, -0.04453370336870026], [0.06515518160913088, -0.010228817465609429, -0.04453370336870026, 0.8698304030812162]]
+== cov.ties-missing
+[[1.9899789894947462, -0.005660043170968862, 0.013610405202601296], [-0.005660043170968862, 0.6792678998457604, -0.009572876348590982], [0.013610405202601296, -0.009572876348590982, 0.9833608704352175]]
+== cov.missing-ddof-unused
+[[2.0, 4.0], [4.0, 4.0]]
+== cov.min-periods-rows
+[[nan, nan], [nan, nan]]
+== cov.min-periods-rows-equal
+[['2.33333333333', '0.916666666667'], ['0.916666666667', '0.583333333333']]
+== cov.min-periods-missing
+[[nan, nan], [nan, 4.0]]
+== cov.ddof-0
+[['1.55555555556', '0.611111111111'], ['0.611111111111', '0.388888888889']]
+== cov.ddof-2
+[['4.66666666667', '1.83333333333'], ['1.83333333333', '1.16666666667']]
+== cov.ddof-float
+[['4.66666666667', '1.83333333333'], ['1.83333333333', '1.16666666667']]
+== cov.ddof-none
+[['2.33333333333', '0.916666666667'], ['0.916666666667', '0.583333333333']]
+== cov.ddof-too-big
+[[inf, inf], [inf, inf]]
+== cov.ddof-bad-float
+!! ValueError: ddof must be integer
+== cov.ddof-str
+!! ValueError: ddof must be integer
+== cov.one-row
+[[nan, nan], [nan, nan]]
+== cov.no-rows
+[[nan, nan], [nan, nan]]
+== cov.empty
+
+Empty DataFrame
+Columns: []
+Index: []
+== cov.one-column
+
+     a
+a  0.5
+== cov.inf
+[[nan, nan], [nan, 0.5]]
+== cov.extremes-missing
+[[-inf, inf], [inf, 1.0]]
+== cov.numeric-only
+
+     x    y
+x  0.5 -0.5
+y -0.5  0.5
+== cov.str
+!! ValueError: could not convert string to float: 'cat'
+== cov.str-numbers
+[['1', '-1'], ['-1', '2.33333333333']]
+== cov.min-periods-str
+!! TypeError: '>' not supported between instances of 'str' and 'int'
+== cov.original-kept
+
+     a    b
+0  0.0  1.0
+1  1.0  0.5
+2  3.0  2.0
+== series-cov.basic
+'-2.08333333333'
+== series-cov.type
+'float64'
+== series-cov.missing
+'-3.75'
+== series-cov.aligned
+'-2.83333333333'
+== series-cov.no-overlap
+nan
+== series-cov.min-periods
+nan
+== series-cov.ddof
+'-1.5625'
+== series-cov.ddof-too-big
+np.float64(-inf)
+== series-cov.one
+np.float64(nan)
+== series-cov.ints
+'-0.5'

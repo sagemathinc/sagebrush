@@ -1010,18 +1010,20 @@ class DataFrame(object):
         return DataFrame._pd_new(cols, self._pd_columns._pd_take(keep), Index(names))
 
     def corr(self, method="pearson", min_periods=1, numeric_only=False):
-        """Pearson's correlation of each pair of columns over the rows where
-        both are finite (pandas' nancorr, see _pd_stats): NaN for a constant
-        column or fewer than min_periods rows. Columns convert as
-        to_numpy(dtype=float) does; numeric_only keeps the numbers and bools."""
-        ST.check_method(method, "DataFrame.corr")
-        js = [j for j, c in enumerate(self._pd_cols) if not numeric_only or c.dtype in INTS or c.dtype in FLOATS or c.dtype == "bool"]
-        mat = ST.float_columns([self._pd_cols[j] for j in js], "DataFrame.corr")
-        minp = 1 if min_periods is None else int(min_periods)
-        out = ST.callable_corr(mat, method, minp) if callable(method) else ST.nancorr(mat, minp)
-        labels = self._pd_columns._pd_take(js)
-        cols = [Column("float64", np.array([out[i][j] for i in range(len(js))], dtype=np.float64)) for j in range(len(js))]
-        return DataFrame._pd_new(cols, labels, labels.copy())
+        """The correlation of each pair of columns over the rows where both
+        are finite: Pearson's, Spearman's, Kendall's tau-b or a function of
+        two arrays (see _pd_corr, which follows pandas' steps). Columns
+        convert as to_numpy(dtype=float) does, before the method is checked;
+        numeric_only keeps the numbers and bools."""
+        from . import _pd_corr as CR
+        return CR.frame_corr(self, method, min_periods, numeric_only)
+
+    def cov(self, min_periods=None, ddof=1, numeric_only=False):
+        """The covariance of each pair of columns: numpy's cov when no value
+        is missing, else pandas' nancorr over the rows where both are finite
+        (ddof then unused, as in pandas); see _pd_corr."""
+        from . import _pd_corr as CR
+        return CR.frame_cov(self, min_periods, ddof, numeric_only)
 
     def groupby(self, by=None, level=None, *, as_index=True, sort=True, group_keys=True, observed=True, dropna=True):
         """The frame grouped by one key (a column label, a Series of the same

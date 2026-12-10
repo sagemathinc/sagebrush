@@ -142,11 +142,6 @@
       "reason": "pandas.DataFrame.merge is outside M1's frozen support table (plan r7 C4); it raises before any work"
     },
     {
-      "case": "name.DataFrame.cov",
-      "message": "pandas.DataFrame.cov is not in Sagebrush's pandas 0.x subset",
-      "reason": "pandas.DataFrame.cov is outside M1's frozen support table (plan r7 C4); it raises before any work"
-    },
-    {
       "case": "name.DataFrame.rank",
       "message": "pandas.DataFrame.rank is not in Sagebrush's pandas 0.x subset",
       "reason": "pandas.DataFrame.rank is outside M1's frozen support table (plan r7 C4); it raises before any work"
@@ -1097,19 +1092,14 @@
       "reason": "include= and exclude= take select_dtypes' common spellings here (number, object, str, bool, integer, floating, datetime, category and the subset's dtypes); pandas takes any dtype spelling, and others raise before any work"
     },
     {
-      "case": "stats.corr-spearman",
-      "message": "pandas.DataFrame.corr(method='spearman') (a rank correlation) is not in Sagebrush's pandas 0.x subset",
-      "reason": "Spearman's correlation ranks the values with pandas' own rank routine, which this subset doesn't have yet; it raises before any work"
-    },
-    {
-      "case": "stats.corr-kendall",
-      "message": "pandas.DataFrame.corr(method='kendall') (a rank correlation) is not in Sagebrush's pandas 0.x subset",
-      "reason": "Kendall's tau counts concordant pairs with pandas' own routine, which this subset doesn't have yet; it raises before any work"
-    },
-    {
       "case": "stats.series-corr-spearman",
       "message": "pandas.Series.corr(method='spearman') (a rank correlation) is not in Sagebrush's pandas 0.x subset",
       "reason": "Series.corr with Spearman's method uses scipy's spearmanr, which isn't in Sagebrush; it raises once the two Series are aligned"
+    },
+    {
+      "case": "stats.series-corr-kendall",
+      "message": "pandas.Series.corr(method='kendall') (a rank correlation) is not in Sagebrush's pandas 0.x subset",
+      "reason": "Series.corr with Kendall's method uses scipy's kendalltau, which isn't in Sagebrush; it raises once the two Series are aligned (DataFrame.corr(method='kendall') is pandas' own routine and works)"
     },
     {
       "case": "stats.corr-datetime",
@@ -1542,6 +1532,21 @@
       "case": "str-dtype.no-na-value",
       "where": "pd.StringDtype() and pd.StringDtype('python') with no na_value (type(pd.Series(['x']).dtype)() too): Sagebrush gives the str dtype (na_value NaN, == 'str'); pandas gives the nullable 'string' dtype (na_value pd.NA)",
       "reason": "the subset has no pd.NA, so no nullable 'string' dtype; before StringDtype was public, its class called with no arguments made the str dtype, and the pickles of str Series written then load through that call. Strings themselves are the same; only a missing value differs (NaN here, pd.NA in pandas). An explicit na_value=np.nan is pandas' str dtype exactly (ruled a documented divergence)"
+    },
+    {
+      "case": "cov.no-missing-dot",
+      "where": "DataFrame.cov and Series.cov without missing values: the last bits of a covariance (tests/test_corr_divergences.py pins Sagebrush's 0.07952380952380952 where pandas gives 0.07952380952380951 there)",
+      "reason": "without missing values pandas calls numpy's cov, whose sums of products are OpenBLAS's dot: fused multiply-adds in an order that depends on the machine's kernel, so pandas' own last bits change from machine to machine. Sagebrush sums each product pairwise (numpy's sum). With missing values both use pandas' nancorr, and the floats are pandas'"
+    },
+    {
+      "case": "cov.no-missing-dot-overflow",
+      "where": "DataFrame.cov and Series.cov without missing values whose products overflow to infinities of both signs (tests/test_corr_divergences.py pins Sagebrush's [[inf, nan], [nan, inf]] where pandas gives [[inf, inf], [inf, inf]] there)",
+      "reason": "OpenBLAS's fused multiply-add adds a product before rounding it, so a product past the largest float can be absorbed by an infinite sum where Sagebrush's rounded product is an infinity of the other sign, and their sum NaN; as for cov.no-missing-dot, pandas' result there depends on the machine's kernel"
+    },
+    {
+      "case": "blocks.added-col-corr-callable",
+      "where": "DataFrame.corr with a callable on a frame of float columns of one dtype, one of them added after construction (df['x'] = ..., assign, insert): the arrays passed are read-only in Sagebrush, writable in pandas (tests/test_corr_divergences.py pins it)",
+      "reason": "pandas passes rows of a view of the frame's one float block (read-only) or of a new array when the columns are in several blocks (writable); an added column is its own block until pandas consolidates. Sagebrush treats a frame's columns of one float dtype as one block, as the constructor and read_csv make them. Only a callable that writes to its inputs can tell"
     }
   ]
 }
