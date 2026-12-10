@@ -31,6 +31,8 @@ export interface NotebookApi {
   readonly docKey?: unknown;
   /** Why the saves of the document `key` (a docKey) aren't made; null if they are, or are still to make. */
   saveFailure?(key: unknown): unknown;
+  /** "remote": a change from elsewhere was applied to the document shown. Returns its unsubscribe. */
+  on?(event: "remote", f: () => void): () => void;
 }
 export interface Host {
   nb: NotebookApi;

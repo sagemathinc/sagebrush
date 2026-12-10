@@ -196,16 +196,26 @@ export async function openTemplate(host: Host): Promise<void> {
     failed.delete(mine);
     const key = nb.docKey;
     const before = doc().metadata ?? {}, after = withOutline(before, outline);
+    // (a change from elsewhere applied while it is written (a newer revision, which may have removed or replaced the
+    // outline itself): what the store has is no longer known here, so a failed write puts nothing back)
+    let remote = false;
+    const unheard = nb.on?.("remote", () => { remote = true; });
     nb.setMeta({ metadata: after });
     // (a write that failed changes nothing: the outline written before (or none) put back in the document shown, if it is
-    // still this one and still has what was written, so the dialog, the File menu and the next save of anything agree
-    // with what the store has (#6019))
+    // still this one, its own save is the one that failed (not only another notebook's), nothing came from elsewhere
+    // meanwhile and its outline is still the one written (only the outline: another setting changed since, such as
+    // Figures, stays), so the dialog, the File menu and the next save of anything agree with what the store has (#6019))
+    const sub = (m: Record<string, unknown>) => (m.sagebrush && typeof m.sagebrush === "object" && !Array.isArray(m.sagebrush) ? (m.sagebrush as Record<string, unknown>) : null);
+    const outlineOf = (m: Record<string, unknown>) => JSON.stringify([m.gradescope ?? null, sub(m)?.gradescope ?? null]);
     const undo = () => {
-      if (nb.store !== mineStore || !nb.setMeta) return;
+      if (nb.store !== mineStore || !nb.setMeta || remote) return;
+      if (key !== undefined && nb.saveFailure && !nb.saveFailure(key)) return;
       const now: Record<string, unknown> = { ...(doc().metadata ?? {}) };
-      const keys = ["gradescope", "sagebrush"] as const;
-      if (keys.some((k) => JSON.stringify(now[k]) !== JSON.stringify(after[k]))) return;
-      for (const k of keys) if (k in before) now[k] = (before as Record<string, unknown>)[k]; else delete now[k];
+      if (outlineOf(now) !== outlineOf(after)) return;
+      if ("gradescope" in before) now.gradescope = before.gradescope;
+      else delete now.gradescope;
+      const was = sub(before);
+      if (was && "gradescope" in was) now.sagebrush = { ...(sub(now) ?? {}), gradescope: was.gradescope };
       nb.setMeta({ metadata: now });
     };
     const w = (async () => {
@@ -225,6 +235,8 @@ export async function openTemplate(host: Host): Promise<void> {
           if (own) failed.set(mine, said(own));
         } else failed.set(docOf(nb), said(e));
         if (failed.has(mine)) undo();
+      } finally {
+        unheard?.();
       }
     })();
     writing.set(mine, w);
