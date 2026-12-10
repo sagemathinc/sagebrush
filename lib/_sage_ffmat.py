@@ -2608,10 +2608,36 @@ class FFMatrix:
 
             sage: A = matrix(GF(7), [[1, 2, 3], [2, 4, 6]]); A.solve_right(vector(GF(7), [1, 2]))
             (1, 0, 0)
+
+        Over the ring where self and the right-hand side meet: one over ZZ
+        or a subfield is admitted, one over a ring with no common parent
+        (QQ, another GF(p)) is Sage's TypeError, not converted entry by
+        entry (1/2 was solved as 2 over GF(3))::
+
+            sage: matrix(GF(3), [[1]]).solve_right(matrix(ZZ, [[2]]))
+            [2]
+            sage: matrix(GF(3), [[1]]).solve_right(vector(GF(9, 'a'), [GF(9, 'a').gen()]))
+            (a)
+            sage: matrix(GF(3), [[1]]).solve_right(matrix(QQ, [[1/2]]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Rational Field'
+            sage: matrix(GF(3), [[1]]).solve_right(vector(QQ, [1/2]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Rational Field'
+            sage: matrix(GF(3), [[1]]).solve_right(matrix(GF(5), [[2]]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 3' and 'Finite Field of size 5'
         """
         from _sage_matrix import Matrix
-        if isinstance(b, Matrix):
-            # (over ZZ or QQ: its rows checked, then admitted, then converted: as Sage's coercion)
+        R = self._solve_ring(b)
+        if R is not self._base:
+            return self.change_ring(R).solve_right(b)
+        if isinstance(b, (Matrix, FFMatrix)) and b.base_ring() is not self._base:
+            # (over ZZ, or a ring that coerces into this one: its rows
+            # checked, then admitted, then converted)
             if b.nrows() != self.nrows():
                 raise ValueError("number of rows of self must equal number of rows of right-hand side")
             b = FFMatrix(self._base, b._rows, b.ncols())
@@ -2701,12 +2727,48 @@ class FFMatrix:
 
             sage: A = matrix(GF(7), [[1, 2], [3, 4]]); A.solve_left(vector(GF(7), [1, 0])) * A
             (1, 0)
+            sage: A.solve_left(matrix(ZZ, [[1, 0]]))
+            [5 1]
+            sage: A.solve_left(vector(QQ, [1/2, 0]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
+            sage: A.solve_left(matrix(QQ, [[1/2, 0]]))
+            Traceback (most recent call last):
+            ...
+            TypeError: no common canonical parent for objects with parents: 'Finite Field of size 7' and 'Rational Field'
         """
-        if isinstance(b, FFMatrix):
+        from _sage_matrix import Matrix
+        if isinstance(b, (FFMatrix, Matrix)):
             if b.ncols() != self.ncols():
                 raise ValueError("number of columns of self must equal number of columns of right-hand side")
             return self.transpose().solve_right(b.transpose()).transpose()
+        R = self._solve_ring(b)
+        if R is not self._base:
+            return self.change_ring(R).solve_left(b)
         return self.transpose().solve_right(_rhs_entries(b, self.ncols(), "columns"))
+
+    def _solve_ring(self, b):
+        """The ring where self and the right-hand side b of solve_right or
+        solve_left meet, as Sage's coercion finds it (_vector_pushout);
+        Sage's TypeError where there is none, before any entry is read (a
+        right-hand side over QQ, or over another GF(p), was converted into
+        this field entry by entry: 1/2 solved as 2 over GF(3)).  Self's own
+        ring for a b without one (a list), and for rings whose meeting
+        sagebrush does not model (converted, as before)."""
+        par = getattr(b, "base_ring", None)
+        if not callable(par):
+            return self._base
+        S = par()
+        if S is self._base:
+            return S
+        try:
+            R = _vector_pushout(self._base, S)
+        except NotImplementedError:
+            return self._base
+        if R is None:
+            raise TypeError("no common canonical parent for objects with parents: '%r' and '%r'" % (self._base, S))
+        return self._base if R == self._base else R
 
     def __truediv__(self, o):
         from _sage_matrix import Matrix
