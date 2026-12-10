@@ -975,7 +975,8 @@ class Parser {
             // in a function the name is its local, for the whole function
             if (this.capturing) this.uses.push({ name: target.py, bound: false, kind: "d", tok: target.tok });
             this.emit(`del ${target.py}`);
-            if (!this.fns.length && !this.capturing && !this.compRead && !this.ruleDepth) this.emit(`_msess.pop(${JSON.stringify(target.py)}, None)`);
+            // (at the top level: no longer the session's; a name the library binds too is the library's again)
+            if (this.atTop()) this.emit(`_m._forget(globals(), ${JSON.stringify(target.py)})`);
           }
           return;
         }
@@ -1140,8 +1141,13 @@ class Parser {
    * too, GrpPC, is then the session's, assigned, and kept from one input to the next); in a procedure, to one of
    * its references, the others the call passed the same variable at (_mal) given its value, so that each reads
    * what the last write left (only the one written is read: another may be unassigned). */
+  /** Whether code emitted now is the session's top level (module code, not a function's or a rule's). */
+  atTop() {
+    return !this.fns.length && !this.capturing && !this.compRead && !this.ruleDepth;
+  }
+
   wrote(py: string) {
-    if (!this.fns.length && !this.capturing && !this.compRead && !this.ruleDepth) {
+    if (this.atTop()) {
       this.emit(`_msess[${JSON.stringify(py)}] = ${py}`);
       return;
     }
@@ -1183,7 +1189,7 @@ class Parser {
       if (t.kind !== "name") return this.store(t, `_m._present(${tmp}[${k}])`);
       // a missing return value (return x, _;) leaves the variable unassigned
       this.store(t, `${tmp}[${k}]`);
-      this.emit(`if ${t.py} is _m._NOVAL: del ${t.py}`);
+      this.emit(`if ${t.py} is _m._NOVAL: del ${t.py}${this.atTop() ? `; _m._forget(globals(), ${JSON.stringify(t.py)})` : ""}`);
     });
   }
 
@@ -1241,6 +1247,9 @@ class Parser {
     this.expect("end");
     this.expect("for");
     this.expect(";");
+    // (a loop's variable is the loop's: at the top level, a name the library binds too is the library's again after
+    // it, not the session's)
+    if (this.atTop()) this.emit(`_m._forget(globals(), ${JSON.stringify(v)}, True)`);
   }
 
   whileStmt() {
@@ -1442,13 +1451,42 @@ class Parser {
   }
 
   /**
+   * An expression parsed where no statement can go (a func< >'s body or default, a lambda's): the functions defined
+   * in it (function ... end function, which are statements, `def`s) are made by a factory defined before the
+   * statement, given the values they read from around them (the func< >'s parameters and captures, read here), and
+   * called where the expression is evaluated, so that each evaluation makes them anew with those values.
+   */
+  lambdaSafe(parse: () => string): string {
+    this.hoisted.push([]);
+    let v: string, h: string[];
+    try {
+      v = parse();
+    } finally {
+      h = this.hoisted.pop()!;
+    }
+    if (!h.length) return v;
+    const names: string[] = [];
+    const body = h.map((l) => l.replace(/\u0000([ras])(\d+)\u0000/g, (_m, kind: string, ks: string) => {
+      const n = this.uses[Number(ks)].name;
+      if (!names.includes(n)) names.push(n);
+      return kind === "a" ? `_m._assigned_name(lambda: ${n})` : n;
+    }));
+    // (the functions, and the factories of func< >s in it, defined at its level)
+    const defs = h.flatMap((l) => /^def (_mf(?:ac)?\d+)\(/.exec(l)?.[1] ?? []);
+    const fac = this.fresh("_mfac");
+    this.hoisted[this.hoisted.length - 1].push(`def ${fac}(${names.join(", ")}):`, ...body.map((l) => "    " + l), `    return (${defs.map((d) => d + ", ").join("")})`);
+    const reads = names.map((n) => this.useVar(n, "r"));
+    return `(lambda ${defs.join(", ")}: ${v})(*${fac}(${reads.join(", ")}))`;
+  }
+
+  /**
    * The defaults of the optional parameters `later`, read in a function's scope (its parameters bound; each optional
    * one bound only once its own default is read, as Magma reads them in order at each call): each one's code.  A
    * function in one is defined just before it (`hoist`: in a function's body).  A default that reads an optional
    * parameter declared after it never reads that parameter: `bad` gets the name, the read and the declaration (the
    * definition is refused, readCheck).
    */
-  readDefaults(later: Later[], hoist: boolean, bad: Map<string, { read: Tok; decl: Tok }>): { name: string; v: string }[] {
+  readDefaults(later: Later[], hoist: boolean, bad: Map<string, { read: Tok; decl: Tok }>, each?: (name: string, v: string) => void): { name: string; v: string }[] {
     const back = this.i;
     const binds = this.bindings[this.bindings.length - 1];
     for (const d of later) binds.delete(d.name);
@@ -1460,7 +1498,7 @@ class Parser {
         if (hoist) this.hoisted.push([]);
         let v: string;
         try {
-          v = this.expr();
+          v = hoist ? this.expr() : this.lambdaSafe(() => this.expr());
         } finally {
           if (hoist) {
             const h = this.hoisted.pop()!;
@@ -1473,6 +1511,8 @@ class Parser {
           if (at >= 0 && !u.bound && u.tok && !bad.has(u.name)) bad.set(u.name, { read: u.tok, decl: later[at].tok });
         }
         out.push({ name: d.name, v });
+        // (its code where it is read, before the next one's: a function in the next sees it filled)
+        each?.(d.name, v);
         binds.set(d.name, "var");
       });
     } finally {
@@ -1534,10 +1574,10 @@ class Parser {
           // value semantics: arguments are the callee's own copies
           for (const v of p.py) if (!p.refs.includes(v)) this.emit(`${v} = _m._own(${v})`);
           // (an optional parameter not given: its default, read now)
-          for (const d of this.readDefaults(p.later, true, bad)) {
-            this.emit(`if ${d.name} is _m._DFLT:`);
-            this.block(() => this.emit(`${d.name} = ${d.v}`));
-          }
+          this.readDefaults(p.later, true, bad, (n, v) => {
+            this.emit(`if ${n} is _m._DFLT:`);
+            this.block(() => this.emit(`${n} = ${v}`));
+          });
           this.statements(["end"]);
           if (fn.procedure) this.emit(`return ${this.procReturn(fn)}`);
         });
@@ -2120,7 +2160,7 @@ class Parser {
           const dflt = this.readDefaults(p.later, false, bad);
           // (all of the body's values, as without defaults; the defaults filled in order, each read with those
           // before it, _m._fill, and the body called with them: two levels however many there are)
-          body = this.all(this.expr());
+          body = this.lambdaSafe(() => this.all(this.expr()));
           if (dflt.length) {
             const ns = dflt.map((d) => d.name);
             const fills = dflt.map((d, k) => `lambda ${ns.slice(0, k).join(", ")}: ${d.v}`);

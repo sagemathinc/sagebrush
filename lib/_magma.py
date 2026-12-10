@@ -2513,11 +2513,33 @@ def _session(g):
     s = g.get("_magma_session")
     if not isinstance(s, dict):
         s = g["_magma_session"] = {}
-    lib = globals()
+    lib = _LIB_NAMES()
     for k, v in s.items():
         if k in lib:
             g[k] = v
     return s
+
+
+def _forget(g, name, loop=False):
+    """The top-level variable `name` (Python's) deleted or left unassigned (or, `loop`, a loop's variable after the
+    loop): no longer the session's; a name the library binds too is the library's again (delete Sqrt; Sqrt(16))."""
+    if loop and name not in _LIB_NAMES():
+        return
+    s = g.get("_magma_session")
+    if isinstance(s, dict):
+        s.pop(name, None)
+    if name in _LIB_NAMES():
+        g[name] = globals()[name]
+
+
+_LIB = []
+
+
+def _LIB_NAMES():
+    """The names `from _magma import *` binds."""
+    if not _LIB:
+        _LIB.append(frozenset(globals().get("__all__") or (k for k in globals() if not k.startswith("_"))))
+    return _LIB[0]
 
 
 def _unset(g, names):
@@ -2528,9 +2550,7 @@ def _unset(g, names):
     for n in names:
         if g.get(n) is _NOVAL:
             del g[n]
-            s = g.get("_magma_session")
-            if isinstance(s, dict):
-                s.pop(n, None)
+            _forget(g, n)
 
 
 def _wread(v, name, pos, local):

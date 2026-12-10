@@ -76,3 +76,20 @@ x := 0; Q11(~x, ~x); print x;
 function F12() return 2, _; end function;
 procedure P12(~a, ~b) z, a := F12(); b := 7; end procedure;
 x := 0; P12(~x, ~x); print x;
+// A function in a func< >'s default or body; a later default's function
+C := 3; fa := func<x : q := (function(y) return C + y; end function) | q(x)>;
+C := 9; print fa(4);
+C := 3; fb := func<x | (function(y) return C + x + y; end function)(x)>;
+C := 9; print fb(4);
+function fc(x : a := 2, g := function(y) return a; end function)
+  return g(x); end function; print fc(0); print fc(0 : a := 5);
+fd := func<x : a := 2, g := func<y | a> | g(x)>; print fd(0), fd(0 : a := 5);
+// The library's name again once the session's is gone
+Sqrt := 9; delete Sqrt; print assigned Sqrt; print Sqrt(16);
+function F13() return 2, _; end function;
+Sqrt := 9; a, Sqrt := F13(); print assigned Sqrt; print Sqrt(16);
+for GrpPerm in [1, 2] do x := GrpPerm; end for; print assigned GrpPerm, x;
+function o1(k) h := func<x | (function(y) return k + y; end function)(x)>;
+  return h(1); end function; print o1(5);
+fe := func<x : q := func<y | (function(w) return w + x; end function)(y)>
+  | q(10)>; print fe(1);
