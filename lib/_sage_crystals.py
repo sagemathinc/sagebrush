@@ -164,9 +164,17 @@ class _FiniteWords:
             self._ranks = {letter: i for i, letter in enumerate(self._letters)}
 
     def __repr__(self):
-        if self._letters is None:
-            return "Finite words over Set of Python objects of class 'object'"
-        return "Finite words over {%s}" % ", ".join(map(repr, self._letters))
+        return "Finite words over %r" % self.alphabet()
+
+    def alphabet(self):
+        """The alphabet, in its own order.
+
+        EXAMPLES::
+
+            sage: list(Word('ba', alphabet=['b', 'a']).parent().alphabet())
+            ['b', 'a']
+        """
+        return _Alphabet(self)
 
     def __eq__(self, other):
         if not isinstance(other, _FiniteWords):
@@ -192,15 +200,81 @@ class _FiniteWords:
             # (no integer value found: compared with each integer, as Sage's
             # alphabet does, only for an alphabet small enough to compare)
             # (the range's size by its ends: len() overflows past 2^63)
+            # (a Python complex is no integer, even 1+0j, as in Sage)
             small = self._letters.stop - self._letters.start <= 1 << 16
-            return small and _equal_member(letter, self._letters)
-        return letter in self._ranks
+            return small and not isinstance(letter, complex) and _equal_member(letter, self._letters)
+        # (an unhashable letter is not in the alphabet: Sage says False)
+        return _equal_member(letter, self._ranks)
 
     def rank(self, letter):
         if self._ranks is not None:
             return self._ranks[letter]
         i = _integer_value(letter)
         return self._letters.index(letter if i is None else i)
+
+
+class _Alphabet:
+    """The alphabet of finite words: its letters in their order (the integers
+    1..n of an integer alphabet, as Sage integers), or, for words over any
+    letters, the set of all Python objects, which has no list."""
+
+    def __init__(self, words):
+        self._words = words
+
+    def __repr__(self):
+        letters = self._words._letters
+        if letters is None:
+            return "Set of Python objects of class 'object'"
+        if self._words._ranks is None and letters.stop - letters.start >= 6:
+            # (the integers 1..n, n >= 6, by their ends, as Sage prints {1, ..., 100})
+            return "{%d, ..., %d}" % (letters.start, letters.stop - 1)
+        return "{%s}" % ", ".join(map(repr, self))
+
+    def __eq__(self, other):
+        if not isinstance(other, _Alphabet):
+            return NotImplemented
+        return self._words == other._words
+
+    def __hash__(self):
+        return hash(self._words)
+
+    def __contains__(self, letter):
+        return self._words.accepts(letter)
+
+    def __iter__(self):
+        letters = self._words._letters
+        if letters is None:
+            # (an iterator whose first next() raises AttributeError, as Sage's)
+            return self._no_letters()
+        if self._words._ranks is None:
+            return map(_sa().Integer, letters)
+        return iter(letters)
+
+    def _no_letters(self):
+        raise AttributeError("the set of all Python objects has no list of its elements")
+        yield
+
+    def __bool__(self):
+        # (never by len(): the default alphabet has none, and len() overflows past 2^63)
+        letters = self._words._letters
+        return letters is None or (letters.stop > letters.start if self._words._ranks is None else bool(letters))
+
+    def __len__(self):
+        letters = self._words._letters
+        if letters is None:
+            raise TypeError("the set of all Python objects has no length")
+        return len(letters)
+
+    def list(self):
+        return list(self)
+
+    def cardinality(self):
+        letters = self._words._letters
+        if letters is None:
+            return _sa().Infinity
+        # (the range's size by its ends: len() overflows past 2^63)
+        # (an alphabet n <= 0 is empty: 0, never negative)
+        return _sa().Integer(max(0, letters.stop - letters.start) if self._words._ranks is None else len(letters))
 
 
 def _equal_member(letter, letters):
