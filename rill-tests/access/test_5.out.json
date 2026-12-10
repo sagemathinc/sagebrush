@@ -53,6 +53,24 @@
    "status": 0,
    "stderr": "",
    "stdout": "[[1]]\n[1] \"a\"\n\n"
+  },
+  {
+   "id": "drop-missing-and-numbers",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] b\nLevels: a b\n[1] 10 20\n[1] 20\n[1] b\nLevels: b\n[1] b\nLevels: a b\n[1] b\nLevels: b\n[[1]]\n[1] 20\n\n"
+  },
+  {
+   "id": "drop-second-is-a-subscript",
+   "status": 0,
+   "stderr": "",
+   "stdout": "[1] \"incorrect number of dimensions\"\n[1] 10 20\n[1] 99\n"
+  },
+  {
+   "id": "drop-malformed-factor",
+   "status": 0,
+   "stderr": "Warning message:\nIncompatible methods (\"Ops.factor\", \"Ops.ordered\") for \"+\" \n",
+   "stdout": "[1] \"malformed factor\"\n[1] 99\n"
   }
  ],
  "file": "rill-tests/access/test_5.R",

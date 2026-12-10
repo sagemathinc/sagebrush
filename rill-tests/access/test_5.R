@@ -40,3 +40,23 @@ letters[1:4][-2, drop = TRUE]
 #-- drop-list
 l <- list(1, "a")
 l[2, drop = TRUE]
+#-- drop-missing-and-numbers
+f <- factor("b", levels = c("a", "b"))
+f[drop = ]
+c(10, 20)[drop = ]
+c(20)[drop = 1]
+g <- factor(c("a", "b"))
+g[2, drop = 1]
+g[2, drop = 0]
+g[2, drop = 0.5]
+list(10, 20)[2, drop = 1]
+#-- drop-second-is-a-subscript
+tryCatch(c(10, 20)[2, drop = FALSE, drop = TRUE], error = function(e) conditionMessage(e))
+c(10, 20)[drop = FALSE, drop = TRUE]
+99L
+#-- drop-malformed-factor
+x <- factor("a")
+y <- ordered("b")
+z <- x + y
+tryCatch(nlevels(z[, drop = TRUE]), error = function(e) conditionMessage(e))
+99L

@@ -106,13 +106,23 @@ def index(sess, call, args):
     drop = None
     if dims(args[0][1]) is None and any(name == "drop" for name, _ in args[1:]):
         # (drop = is `[`'s own argument, never a subscript: x[, drop = TRUE] of a vector is x; a factor's drop = TRUE
-        # keeps only the levels its elements use, R 4.5.3)
-        drops = [v for name, v in args[1:] if name == "drop"]
-        d = drops[0]
-        if len(drops) > 1 or not (isinstance(d, RVector) and d.type == "logical" and len(d.data) == 1 and d.data[0] is not None):
-            raise NotSupported("`[`(drop =) other than one TRUE or FALSE")
-        drop = d.data[0]
-        args = [args[0]] + [(name, v) for name, v in args[1:] if name != "drop"]
+        # keeps only the levels its elements use.  Only the first drop = is the argument: a second is a subscript,
+        # so c(10, 20)[2, drop = FALSE, drop = TRUE] has too many dimensions, R 4.5.3)
+        at = next(k for k, (name, _) in enumerate(args) if k and name == "drop")
+        d = args[at][1]
+        args = args[:at] + args[at + 1:]
+        from .factors import is_factor
+        if is_factor(args[0][1]):
+            # (a factor reads it as `if (drop)`: missing is FALSE, a number is TRUE unless 0; NA, a string or a
+            # longer value is R's error there, refused here)
+            if d is MISSING:
+                drop = False
+            elif isinstance(d, RVector) and not d.attrs and d.type in ("logical", "integer", "double") \
+                    and len(d.data) == 1 and d.data[0] is not None and d.data[0] == d.data[0]:
+                drop = bool(d.data[0])
+            else:
+                raise NotSupported("a factor's `[`(drop =) other than one TRUE, FALSE or number")
+        # (a plain vector or a list ignores drop =, whatever it is: c(20)[drop = 1] is 20)
         # (x[, drop =]: the empty subscript left is the whole vector)
         if len(args) == 2 and args[1][1] is MISSING:
             args = args[:1]
@@ -147,10 +157,14 @@ def index(sess, call, args):
             names = {"names": x.attrs["names"]} if "names" in x.attrs else None
             picked = RVector("integer", x.data, names) if i is MISSING else index(sess, call, [(None, RVector("integer", x.data, names)), args[1]])
             codes = picked.data
+            levels = x.attrs["levels"].data
+            # (a code past the levels, as factor("a") + ordered("b") makes, is R's error as it remakes the factor)
+            if any(c is not None and not 1 <= c <= len(levels) for c in codes):
+                from .parse import parse
+                raise RError("malformed factor", parse("as.character.factor(x)")[0])
             # (only the levels the elements use, in level order; NA stays NA)
             used = sorted({c for c in codes if c is not None})
             remap = {c: j + 1 for j, c in enumerate(used)}
-            levels = x.attrs["levels"].data
             return make([None if c is None else remap[c] for c in codes], [levels[c - 1] for c in used],
                         "ordered" in x.attrs["class"].data, picked.attrs.get("names") if picked.attrs else None)
     if has_class(x, "Date") or has_class(x, "difftime"):
