@@ -7,7 +7,8 @@
 //   bun web/project/test-project-drafts.mjs
 import { FakeFileSync } from "./file-sync.ts";
 import { attachProjectFiles } from "./notebook-files.ts";
-import { memoryDrafts, clearDrafts, resetSignOut, safeBasename, downloadButton, withDraftLock, MAX_AGE_MS } from "./drafts.ts";
+import { readFileSync } from "node:fs";
+import { memoryDrafts, clearDrafts, resetSignOut, safeBasename, downloadButton, holdDraftLock, MAX_AGE_MS } from "./drafts.ts";
 
 let failures = 0;
 const ok = (c, msg) => {
@@ -19,15 +20,25 @@ const dec = (b) => new TextDecoder().decode(b);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (f, ms = 2000) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(5)) if (await f()) return true; return false; };
 
-// A lock manager as the browser's (Web Locks, ifAvailable), shared by the "tabs" of one test
+// A lock manager as the browser's (Web Locks: a request waits for the lock, or with ifAvailable gets null), shared by
+// the "tabs" of one test
 function fakeLocks() {
   const held = new Set();
+  const waiting = new Map();
+  const free = (name) => {
+    const q = waiting.get(name);
+    if (q?.length) q.shift()();
+    else held.delete(name);
+  };
   return {
     held,
     async request(name, opts, cb) {
-      if (held.has(name)) return cb(null);
-      held.add(name);
-      try { return await cb({ name }); } finally { held.delete(name); }
+      if (typeof opts === "function") [cb, opts] = [opts, {}];
+      if (held.has(name)) {
+        if (opts.ifAvailable) return cb(null);
+        await new Promise((go) => { if (!waiting.has(name)) waiting.set(name, []); waiting.get(name).push(go); });
+      } else held.add(name);
+      try { return await cb({ name }); } finally { free(name); }
     },
   };
 }
@@ -47,7 +58,7 @@ function attachWith(fs, store, o = {}) {
     files: fs, gen: 1, folder: "/course/hw1",
     wrote: (p) => events.wrote.push(p), failed: (p, why) => events.failed.push([p, why]),
     lost: (p, b) => events.lost.push([p, dec(b)]), unkept: (p) => events.unkept.push(p), pending: (n) => events.pending.push(n),
-    drafts: { store, projectId: o.projectId ?? "P1", accountId: o.accountId ?? "A1", signedOutAt: o.signedOutAt, now: o.now, locks: o.locks ?? fakeLocks() },
+    drafts: { store, projectId: o.projectId ?? "P1", accountId: o.accountId ?? "A1", signedOutAt: o.signedOutAt, now: o.now, locks: "locks" in o ? o.locks : fakeLocks() },
   });
   const writeText = async (path, text) => {
     const op = await r.ask(a, { op: "openw", args: { path, create: true, trunc: true, excl: false } });
@@ -115,6 +126,24 @@ function attachWith(fs, store, o = {}) {
   await r3.a.replayed;
   ok(store3.all().length === 0 && r3.events.lost.length === 1 && r3.events.failed.length === 1, "a replay the server refuses (no longer authorized): dropped, said, bytes offered");
 
+  // a project that can't be reached now (offline, moving): the draft kept for the next page, nothing offered
+  for (const code of ["OFFLINE", "PROJECT_MOVING"]) {
+    const fs5 = new FakeFileSync();
+    fs5.addFolder("/course/hw1");
+    const create5 = fs5.create.bind(fs5);
+    let down = true;
+    fs5.create = async (p, b) => { if (down) throw { code }; return create5(p, b); };
+    const store5 = memoryDrafts();
+    await store5.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/t.txt", p: "/course/hw1/t.txt", bytes: enc("later"), base: null, at: now, id: "t" });
+    const r5 = attachWith(fs5, store5);
+    await r5.a.replayed;
+    ok(store5.all().length === 1 && r5.events.lost.length === 0 && /kept in this browser/.test(r5.events.failed[0]?.[1] ?? ""), `a replay the project can't take now (${code}): kept for the next page, said, nothing offered`);
+    down = false;
+    const r6 = attachWith(fs5, store5);
+    await r6.a.replayed;
+    ok(dec(fs5.get("/course/hw1/t.txt") ?? enc("")) === "later" && store5.all().length === 0, "…and saved by the next page");
+  }
+
   // a draft outside this notebook's folder: not replayed here, and kept for the notebook it belongs to
   const store4 = memoryDrafts();
   await store4.put({ projectId: "P1", accountId: "A1", path: "/course/hw2/h.txt", p: "/course/hw2/h.txt", bytes: enc("y"), base: null, at: now });
@@ -130,6 +159,7 @@ function attachWith(fs, store, o = {}) {
   ok(safeBasename("/course/hw1/../evil<script>.html") === "evil_script_.html", `the basename only, characters a file name can't hold replaced (${safeBasename("/course/hw1/../evil<script>.html")})`);
   ok(safeBasename("/a/\u0007\u001b.html").startsWith("_") && !/[\u0000-\u001f]/.test(safeBasename("/a/\u0007\u001b.html")), "control characters removed; no leading dot");
   ok(safeBasename("/a/" + "x".repeat(500)).length === 120 && safeBasename("/a/") === "file", "at most 120 characters; never empty");
+  ok(safeBasename("/a/a\u0085.txt") === "a_.txt" && safeBasename("/a/x\u202egnp.exe") === "x_gnp.exe" && safeBasename("/a/\u200bz") === "_z", "C1 controls and invisible or direction-changing characters replaced too");
   const made = [];
   const el = (tag) => {
     const listeners = {};
@@ -170,10 +200,112 @@ function attachWith(fs, store, o = {}) {
   ok(creates === 1 && dec(fs.get("/course/hw1/two.txt")) === "once", `two tabs at once: the draft is pushed once (${creates} creates)`);
   ok(t1.events.lost.length + t2.events.lost.length === 0 && t1.events.failed.length + t2.events.failed.length === 0, "…no spurious conflict, nothing offered");
   ok(store.all().length === 0, "…and the draft is gone");
-  // (the lock itself: a second holder at the same time is refused)
-  let inner = null;
-  await withDraftLock(["P", "A", "/x"], async () => { inner = await withDraftLock(["P", "A", "/x"], async () => {}, locks); }, locks);
-  ok(inner === false, "a draft's lock held: another tab's attempt doesn't run");
+}
+
+// 3b. A tab whose own write is pending holds its lock: another tab attaching waits instead of replaying it, and takes it
+//     over when that tab goes (its lock with it)
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1");
+  const store = memoryDrafts();
+  const locks = fakeLocks();
+  await store.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/live.txt", p: "/course/hw1/live.txt", bytes: enc("unsaved"), base: null, at: Date.now(), id: "tab1" });
+  const release = holdDraftLock(["P1", "A1", "/course/hw1/live.txt"], locks);
+  const t2 = attachWith(fs, store, { locks });
+  await sleep(60);
+  ok(fs.get("/course/hw1/live.txt") === undefined && store.all().length === 1, "a draft another tab is still saving (its lock held): not replayed here meanwhile");
+  release();
+  await t2.a.replayed;
+  ok(dec(fs.get("/course/hw1/live.txt") ?? enc("")) === "unsaved" && store.all().length === 0, "…and once that tab goes (its lock released), this tab takes it over and saves it");
+}
+
+// 3c. Without Web Locks two tabs may both replay one draft: the second finds those very bytes there and counts them
+//     saved (no conflict said, nothing offered); so does a page whose create landed before it could drop the draft
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1");
+  const store = memoryDrafts();
+  await store.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/dup.txt", p: "/course/hw1/dup.txt", bytes: enc("same"), base: null, at: Date.now(), id: "d" });
+  const create = fs.create.bind(fs);
+  let creates = 0;
+  fs.create = async (p, b) => { creates++; await sleep(20); return create(p, b); };
+  const t1 = attachWith(fs, store, { locks: undefined });
+  const t2 = attachWith(fs, store, { locks: undefined });
+  await Promise.all([t1.a.replayed, t2.a.replayed]);
+  ok(dec(fs.get("/course/hw1/dup.txt")) === "same" && store.all().length === 0, `no Web Locks, two tabs: the draft saved once and gone (${creates} create attempts)`);
+  ok(t1.events.lost.length + t2.events.lost.length === 0 && t1.events.failed.length + t2.events.failed.length === 0, "…the second attempt finds the same bytes there: saved, no conflict said, nothing offered");
+
+  const fs2 = new FakeFileSync();
+  fs2.put("/course/hw1/landed.txt", "already");
+  const s2 = memoryDrafts();
+  await s2.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/landed.txt", p: "/course/hw1/landed.txt", bytes: enc("already"), base: null, at: Date.now(), id: "e" });
+  const r = attachWith(fs2, s2);
+  await r.a.replayed;
+  ok(s2.all().length === 0 && r.events.lost.length === 0 && r.events.failed.length === 0 && r.events.wrote.includes("/course/hw1/landed.txt"), "a draft whose create landed before its page could drop it: the next page clears it as saved, offering nothing");
+}
+
+// 3d. One file the project asks to wait for holds up no other draft
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1");
+  const store = memoryDrafts();
+  for (const n of ["a", "b"]) await store.put({ projectId: "P1", accountId: "A1", path: `/course/hw1/${n}.txt`, p: `/course/hw1/${n}.txt`, bytes: enc(n), base: null, at: Date.now(), id: n });
+  const create = fs.create.bind(fs);
+  let paused = true, triesA = 0;
+  fs.create = async (p, b) => {
+    if (p.endsWith("a.txt") && paused) { triesA++; throw { code: "RATE_LIMITED", retryMs: 50 }; }
+    return create(p, b);
+  };
+  const t = attachWith(fs, store);
+  ok(await until(() => fs.get("/course/hw1/b.txt") !== undefined), "a paused file (rate-limited) doesn't hold up another draft: it is saved meanwhile");
+  ok(triesA >= 1 && fs.get("/course/hw1/a.txt") === undefined, `…while the paused one is still being tried (${triesA} attempts)`);
+  paused = false;
+  await t.a.replayed;
+  ok(dec(fs.get("/course/hw1/a.txt") ?? enc("")) === "a" && store.all().length === 0, "…and saved once the project takes it");
+}
+
+// 3e. An older push landing doesn't remove a newer draft another tab kept at the same path since
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1");
+  const store = memoryDrafts();
+  const create = fs.create.bind(fs);
+  let releaseOld, releaseNew;
+  const oldHeld = new Promise((r) => (releaseOld = r)), newHeld = new Promise((r) => (releaseNew = r));
+  fs.create = async (p, b) => { await (dec(b) === "old!" ? oldHeld : newHeld); return create(p, b); };
+  const locks = fakeLocks();
+  const tA = attachWith(fs, store, { locks }), tB = attachWith(fs, store, { locks });
+  await Promise.all([tA.a.replayed, tB.a.replayed]);
+  await tA.writeText("/course/hw1/race.txt", "old!");
+  const settledA = tA.a.settle();
+  await tB.writeText("/course/hw1/race.txt", "new!");
+  ok(await until(() => dec(store.all()[0]?.bytes ?? enc("")) === "new!"), "another tab's newer write at the same path is kept, replacing the older draft");
+  releaseOld();
+  await settledA;
+  await sleep(20);
+  ok(store.all().length === 1 && dec(store.all()[0].bytes) === "new!", "…and the older write's push landing doesn't remove it: the newer draft stays for its replay");
+  releaseNew();
+  await tB.a.settle();
+}
+
+// 3f. A write is answered only once it is kept (a page closed right after loses none of it)
+{
+  const fs = new FakeFileSync();
+  fs.addFolder("/course/hw1");
+  const inner = memoryDrafts();
+  let releasePut;
+  const putHeld = new Promise((r) => (releasePut = r));
+  const store = { ...inner, put: async (d) => { await putHeld; return inner.put(d); }, all: inner.all };
+  const { a, writeText } = attachWith(fs, store);
+  await a.replayed;
+  let answered = false;
+  const w = writeText("/course/hw1/acked.txt", "durable").then((r) => { answered = true; return r; });
+  await sleep(100);
+  ok(!answered, "a write isn't answered to Python while this browser hasn't kept it yet");
+  releasePut();
+  await w;
+  ok(answered && inner.all().length === 1 && dec(inner.all()[0].bytes) === "durable", "…and is answered once it is kept");
+  await a.settle();
 }
 
 // 4. A store that can't keep a write: said, and the write stays pending here (the page still asks before it is left)
@@ -194,6 +326,31 @@ function attachWith(fs, store, o = {}) {
   release();
   await a.settle();
   ok(dec(fs.get("/course/hw1/k.txt")) === "kept here", "…and saved once the project takes it");
+
+  // no IndexedDB (the page's store in memory): each write said as not kept
+  const fs2 = new FakeFileSync();
+  fs2.addFolder("/course/hw1");
+  const r2 = attachWith(fs2, memoryDrafts({ durable: false }));
+  await r2.a.replayed;
+  await r2.writeText("/course/hw1/m.txt", "x");
+  ok(await until(() => r2.events.unkept.includes("/course/hw1/m.txt")), "no IndexedDB in this browser: a write is said as not kept here");
+  await r2.a.settle();
+
+  // a store that fails only after the project has the write: not said as pending (it is saved)
+  const fs3 = new FakeFileSync();
+  fs3.addFolder("/course/hw1");
+  const inner = memoryDrafts();
+  let failNow;
+  const failing = new Promise((r) => (failNow = r));
+  const late = { ...inner, put: async () => { await failing; return false; } };
+  const r3 = attachWith(fs3, late);
+  await r3.a.replayed;
+  await r3.writeText("/course/hw1/late.txt", "saved");
+  await r3.a.settle();
+  ok(dec(fs3.get("/course/hw1/late.txt") ?? enc("")) === "saved", "(a write the project took while this browser was still keeping it)");
+  failNow();
+  await sleep(20);
+  ok(r3.events.unkept.length === 0, "…a late failure to keep it isn't said: it is in the project");
 }
 
 // 5. Sign-out and expiry: the account's drafts of every project removed; another account's kept; drafts from before
@@ -214,10 +371,19 @@ function attachWith(fs, store, o = {}) {
   const s2 = memoryDrafts();
   await s2.put({ projectId: "P1", accountId: "A1", path: "/course/hw1/before.txt", p: "/course/hw1/before.txt", bytes: enc("b"), base: null, at: now - 1000 });
   await s2.put({ projectId: "P9", accountId: "A7", path: "/course/hw1/old.txt", p: "/course/hw1/old.txt", bytes: enc("o"), base: null, at: now - MAX_AGE_MS - 1 });
-  const r = attachWith(fs, s2, { signedOutAt: () => now - 500, now: () => now });
+  const asked = [];
+  const r = attachWith(fs, s2, { signedOutAt: (pid) => { asked.push(pid); return pid === "P1" ? now - 500 : 0; }, now: () => now });
   await r.a.replayed;
   ok(fs.get("/course/hw1/before.txt") === undefined && !s2.all().some((x) => x.path === "/course/hw1/before.txt"), "a draft from before the account's last sign-out: dropped, not replayed");
   ok(!s2.all().some((x) => x.accountId === "A7"), "a draft older than 7 days, of any account: removed at load");
+  ok(JSON.stringify(asked) === JSON.stringify(["P1"]), `the last sign-out asked for this project (${JSON.stringify(asked)})`);
+}
+
+// 6. The page: a project notebook opened from cocalc.ai writes (and replays) in its own folder, not the project's top
+{
+  const src = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  ok(/const at = typeof owner === "string" && owner\.startsWith\("cocalc:"\) \? "\/" \+ owner\.slice\("cocalc:"\.length\)/.test(src) && /folder = at \? at\.slice\(0, at\.lastIndexOf\("\/"\)\) \|\| "\/" : "\/";/.test(src), "a cocalc.ai project's notebook: its folder in the project is its working folder and the only one it writes in");
+  ok(/signedOutAt: \(pid\) => Number\(globalThis\.__sagebrushProject\?\.signedOutAt\?\.\(pid\)\)/.test(src), "the page asks the session for the project's own last sign-out");
 }
 
 console.log(failures ? `${failures} FAILED` : "all passed");

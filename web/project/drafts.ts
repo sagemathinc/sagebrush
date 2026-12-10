@@ -2,10 +2,12 @@
 // without a prompt (no user activation: the browser shows no beforeunload dialog) loses none of them. Each one is pushed
 // again, by compare-and-swap or exclusive create, the next time the page attaches the same project for the same account.
 //   - one record per (projectId, accountId, path): the latest bytes and the SHA-256 they replace (null: a file to create);
-//   - removed when its push lands, when the project refuses it for good, at the account's sign-out (every project of
-//     it), and after MAX_AGE_MS (checked at every load, for every record);
+//   - removed when its push lands (only the record that page wrote or replayed: never one another tab kept there since),
+//     when the project refuses it for good, at the account's sign-out (every project of it), and after MAX_AGE_MS
+//     (checked at every load, for every record); kept when the project can't be reached now (offline, moving);
 //   - a replay is authorized now, not then: only for the live session's account, through the server's checks; one
-//     tab at a time per record (a Web Lock), so two tabs never replay it twice.
+//     tab at a time per path (a Web Lock, held by a page from its write until its push ends, and by a replay), so a
+//     draft another tab is still saving isn't replayed, and a tab waiting takes it over if that tab goes first.
 // No path or content is logged.
 import { openDb } from "../board/idb-open";
 
@@ -24,13 +26,17 @@ export interface Draft {
   base: string | null;
   /** when it was last written (ms) */
   at: number;
+  /** this record's own id (random, per put): a page removes only the record it wrote or replayed, never one another
+   * tab wrote since at the same path */
+  id?: string;
 }
 export type DraftKey = [projectId: string, accountId: string, path: string];
 
 export interface DraftStore {
   /** kept (true), or not (false: quota, private mode, blocked): the caller says so */
   put(d: Draft): Promise<boolean>;
-  del(k: DraftKey): Promise<void>;
+  /** the record at `k`, only if it is still the one with this id (none given: whatever is there) */
+  del(k: DraftKey, id?: string): Promise<void>;
   list(projectId: string, accountId: string): Promise<Draft[]>;
   /** every record of the account (projectId null: of every project) */
   clear(projectId: string | null, accountId: string): Promise<void>;
@@ -44,6 +50,7 @@ export function draftOf(v: unknown): Draft | null {
   if (!d || typeof d !== "object") return null;
   if (typeof d.projectId !== "string" || typeof d.accountId !== "string" || typeof d.path !== "string" || !d.path.startsWith("/")) return null;
   if (typeof d.p !== "string" || !(d.bytes instanceof Uint8Array) || !(d.base === null || typeof d.base === "string") || typeof d.at !== "number") return null;
+  if (d.id !== undefined && typeof d.id !== "string") return null;
   return d;
 }
 
@@ -85,8 +92,13 @@ export function browserDrafts(): DraftStore {
         return false;
       }
     },
-    async del(k) {
-      await tx("readwrite", (s) => s.delete(k)).catch(() => {});
+    async del(k, id) {
+      await tx("readwrite", (s) => {
+        if (id === undefined) return s.delete(k);
+        // (read and removed in one transaction: another tab's put at this path can't come between)
+        const g = s.get(k);
+        g.onsuccess = () => { if (draftOf(g.result)?.id === id) s.delete(k); };
+      }).catch(() => {});
     },
     async list(projectId, accountId) {
       const all = (await tx<unknown[]>("readonly", (s) => s.getAll(IDBKeyRange.bound([projectId, accountId, ""], [projectId, accountId, "￿"]))).catch(() => [])) ?? [];
@@ -101,12 +113,15 @@ export function browserDrafts(): DraftStore {
   };
 }
 
-/** The store in memory (tests; and where IndexedDB isn't there: then nothing outlives the page, as before). */
-export function memoryDrafts(): DraftStore & { all(): Draft[]; failPut?: boolean } {
+/**
+ * The store in memory: the tests'; and the page's where IndexedDB isn't there (durable false), where nothing outlives
+ * the page: each put then says it wasn't kept (false), so the page says so, as for a full store.
+ */
+export function memoryDrafts(o: { durable?: boolean } = {}): DraftStore & { all(): Draft[]; failPut?: boolean } {
   const m = new Map<string, Draft>();
   const key = (k: DraftKey) => JSON.stringify(k);
   const self = {
-    failPut: false,
+    failPut: o.durable === false,
     all: () => [...m.values()],
     async put(d: Draft) {
       if (signingOut) return true;
@@ -114,8 +129,8 @@ export function memoryDrafts(): DraftStore & { all(): Draft[]; failPut?: boolean
       m.set(key([d.projectId, d.accountId, d.path]), { ...d, bytes: d.bytes.slice() });
       return true;
     },
-    async del(k: DraftKey) {
-      m.delete(key(k));
+    async del(k: DraftKey, id?: string) {
+      if (id === undefined || m.get(key(k))?.id === id) m.delete(key(k));
     },
     async list(projectId: string, accountId: string) {
       return [...m.values()].filter((d) => d.projectId === projectId && d.accountId === accountId);
@@ -133,7 +148,7 @@ export function memoryDrafts(): DraftStore & { all(): Draft[]; failPut?: boolean
 let shared: DraftStore | null = null;
 /** this page's store (IndexedDB, or memory where there is none) */
 export function pageDrafts(): DraftStore {
-  return (shared ??= typeof indexedDB === "undefined" ? memoryDrafts() : browserDrafts());
+  return (shared ??= typeof indexedDB === "undefined" ? memoryDrafts({ durable: false }) : browserDrafts());
 }
 
 /** Every draft of the account, of one project or of all (null): the session's sign-out, here or in another tab. */
@@ -146,27 +161,38 @@ export function resetSignOut() {
   signingOut = false;
 }
 
+const lockName = (k: DraftKey) => `sb-project-draft:${JSON.stringify(k)}`;
+const browserLocks = () => (globalThis as { navigator?: Navigator }).navigator?.locks;
+
 /**
- * `fn` holding this browser's lock on one draft (Web Locks), or not at all if another tab holds it now (that tab is
- * replaying it): true if it ran. Without Web Locks, it runs (one tab).
+ * `fn` holding this browser's lock on one draft (Web Locks), waiting for it while another tab holds it (that tab is
+ * pushing the same path: its own pending write, or its replay). Without Web Locks, it runs at once (a second replay of
+ * the same bytes is then seen as saved: project-port.ts).
  */
-export async function withDraftLock(k: DraftKey, fn: () => Promise<void>, locks: LockManager | undefined = (globalThis as { navigator?: Navigator }).navigator?.locks): Promise<boolean> {
-  if (!locks) {
-    await fn();
-    return true;
-  }
-  let ran = false;
-  await locks.request(`sb-project-draft:${JSON.stringify(k)}`, { ifAvailable: true }, async (lock) => {
-    if (!lock) return;
-    ran = true;
-    await fn();
-  });
-  return ran;
+export async function withDraftLock(k: DraftKey, fn: () => Promise<void>, locks: LockManager | undefined = browserLocks()): Promise<void> {
+  if (!locks) return fn();
+  await locks.request(lockName(k), async () => { await fn(); });
 }
 
-/** A file name safe to offer for download: the basename only, no control characters, at most 120 characters. */
+/**
+ * The lock on one draft held from now until `release()` (a page's own pending write at that path: no other tab replays
+ * it meanwhile; if this page goes first, the lock goes with it and a tab waiting for it takes the draft over). Taken as
+ * soon as the lock is free; released at once if `release()` came first.
+ */
+export function holdDraftLock(k: DraftKey, locks: LockManager | undefined = browserLocks()): () => void {
+  if (!locks) return () => {};
+  let release!: () => void;
+  const done = new Promise<void>((r) => (release = r));
+  void locks.request(lockName(k), () => done).catch(() => {});
+  return release;
+}
+
+/**
+ * A file name safe to offer for download: the basename only, no control characters (C0, C1), no invisible or
+ * direction-changing format characters, at most 120 characters.
+ */
 export function safeBasename(p: string): string {
-  const base = p.slice(p.lastIndexOf("/") + 1).replace(/[\u0000-\u001f\u007f\\/:*?"<>|]/g, "_").replace(/^\.+/, "_").slice(0, 120);
+  const base = p.slice(p.lastIndexOf("/") + 1).replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb\\/:*?"<>|]/g, "_").replace(/^\.+/, "_").slice(0, 120);
   return base || "file";
 }
 

@@ -16,7 +16,7 @@ import { fileHandler } from "../shell/file-channel";
 import { writeAnswer, RELAY_STATUS } from "../file-relay";
 import { projectPort } from "./project-port";
 import { FileSyncError, type FileSync } from "./file-sync";
-import { MAX_AGE_MS, withDraftLock, type DraftStore, type DraftKey } from "./drafts";
+import { MAX_AGE_MS, withDraftLock, holdDraftLock, type DraftStore, type DraftKey } from "./drafts";
 
 /** The page session's file-sync client, when this page runs inside a cocalc.ai project; else null. */
 export function projectFiles(): FileSync | null {
@@ -66,9 +66,9 @@ export function attachProjectFiles(
     /** writes still pending when a cell's end stopped waiting for them (the service asked to pause; their pushes go on) */
     waiting?: (paths: string[]) => void;
     /** where pending writes are kept in this browser, for the live session's project and account (all three, or none
-     * kept); `signedOutAt` is the account's last sign-out of the project seen by any tab (drafts written before it are
-     * dropped, not replayed) */
-    drafts?: { store: DraftStore; projectId: string; accountId: string; signedOutAt?: () => number; now?: () => number; locks?: LockManager };
+     * kept); `signedOutAt(projectId)` is the account's last sign-out of the project seen by any tab (drafts written
+     * before it are dropped, not replayed) */
+    drafts?: { store: DraftStore; projectId: string; accountId: string; signedOutAt?: (projectId: string) => number; now?: () => number; locks?: LockManager };
     /** a write that couldn't be kept in this browser (quota, private mode): it stays pending here, as before */
     unkept?: (path: string) => void;
     /** a kept write the project refused at its replay: its bytes, to offer as a download */
@@ -96,24 +96,45 @@ export function attachProjectFiles(
     ...(f.mkdir ? { mkdir: guard((...a: Parameters<NonNullable<FileSync["mkdir"]>>) => f.mkdir!(...a)) } : {}),
   };
   // (each path's store operations in order: a drop never overtaken by an earlier put still in flight)
+  // (mine: per path, the id of the record this page wrote or replayed there: a drop removes that record only, never one
+  // another tab wrote since; held: the lock this page holds on a path while its own write there is pending, so no other
+  // tab replays it meanwhile, and one waiting takes it over if this page goes first)
   const dr = o.drafts;
+  const locks = dr ? dr.locks ?? (globalThis as { navigator?: Navigator }).navigator?.locks : undefined;
   const chains = new Map<string, Promise<void>>();
+  const mine = new Map<string, string>();
+  const held = new Map<string, () => void>();
   const key = (pp: string): DraftKey => [dr!.projectId, dr!.accountId, pp];
+  const newId = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
   const inOrder = (pp: string, op: () => Promise<void>) => {
     const next = (chains.get(pp) ?? Promise.resolve()).then(op).catch(() => {});
     chains.set(pp, next);
     void next.then(() => { if (chains.get(pp) === next) chains.delete(pp); });
     return next;
   };
+  const unhold = (pp: string) => {
+    held.get(pp)?.();
+    held.delete(pp);
+  };
   const keep = dr && {
     put(pp: string, p: string, bytes: Uint8Array, base: string | null) {
-      void inOrder(pp, async () => {
-        const kept = await dr.store.put({ projectId: dr.projectId, accountId: dr.accountId, path: pp, p, bytes, base, at: (dr.now ?? Date.now)() });
-        if (!kept) o.unkept?.(p);
+      if (!held.has(pp)) held.set(pp, holdDraftLock(key(pp), locks));
+      const id = newId();
+      mine.set(pp, id);
+      return inOrder(pp, async () => {
+        const kept = await dr.store.put({ projectId: dr.projectId, accountId: dr.accountId, path: pp, p, bytes, base, at: (dr.now ?? Date.now)(), id });
+        // (said only while it is still pending here: one the project has taken meanwhile is saved)
+        if (!kept && port.isPending(pp)) o.unkept?.(p);
       });
     },
     drop(pp: string) {
-      void inOrder(pp, () => dr.store.del(key(pp)));
+      const id = mine.get(pp);
+      mine.delete(pp);
+      void inOrder(pp, () => dr.store.del(key(pp), id)).then(() => unhold(pp));
+    },
+    leave(pp: string) {
+      mine.delete(pp);
+      void inOrder(pp, async () => {}).then(() => unhold(pp));
     },
   };
   // (… nor any change here for its push: the port asks again just before each, after every lookup it waited on)
@@ -149,24 +170,26 @@ export function attachProjectFiles(
     else if (Number.isSafeInteger(m.fileId)) w.postMessage({ fileAns: m.fileId, status, bytes });
   }
   // The drafts kept by an earlier page: expired ones (any account's) and ones from before the account's last sign-out
-  // removed; each other one of this project and account replayed through the port, holding its lock (one tab replays
-  // a draft; another tab skips it), and read again under the lock (another tab may have just replayed it)
+  // removed; each other one of this project and account replayed through the port, all at once (one paused by the
+  // project holds up no other), each holding its lock (waiting while another tab holds it: that tab's own pending write
+  // or replay; taken over if that tab goes first), and read again under the lock (another tab may have just saved it)
   const replayed = (async () => {
     if (!dr) return;
     const now = (dr.now ?? Date.now)();
     await dr.store.expire(now - MAX_AGE_MS);
-    const out = dr.signedOutAt?.() ?? 0;
-    for (const d of await dr.store.list(dr.projectId, dr.accountId)) {
-      if (d.at < out) {
-        await dr.store.del(key(d.path));
-        continue;
-      }
+    const out = dr.signedOutAt?.(dr.projectId) ?? 0;
+    await Promise.all((await dr.store.list(dr.projectId, dr.accountId)).map(async (d) => {
+      if (d.at < out) return dr.store.del(key(d.path), d.id);
       await withDraftLock(key(d.path), async () => {
         const again = (await dr.store.list(dr.projectId, dr.accountId)).find((x) => x.path === d.path);
-        if (!again) return;
-        if (await port.replay(again)) await (chains.get(again.path) ?? Promise.resolve());
-      }, dr.locks ?? (globalThis as { navigator?: Navigator }).navigator?.locks);
-    }
+        if (!again || !port.live()) return;
+        const pp = again.path;
+        if (port.isPending(pp)) return;
+        if (again.id !== undefined) mine.set(pp, again.id);
+        if (await port.replay(again)) await (chains.get(pp) ?? Promise.resolve());
+        else if (mine.get(pp) === again.id) mine.delete(pp);
+      }, locks);
+    }));
   })().catch(() => {});
   return {
     replayed,
