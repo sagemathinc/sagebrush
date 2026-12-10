@@ -724,6 +724,9 @@ axis at a time, without the locator's other options (`integer`,
 `symmetric`, `prune`, other steps) and without its classic or
 round-numbers modes. The named colors of `lib/matplotlib/colors.py`
 (`CSS4_COLORS`) are the CSS Color Module's, as matplotlib lists them.
+`lib/matplotlib/_xkcd.py` (`XKCD_COLORS`) is data: the 949 colors of the xkcd color survey
+(https://xkcd.com/color/rgb/, dedicated to the public domain under CC0), as matplotlib 3.11.1's
+`matplotlib.colors.XKCD_COLORS` gives them, written by `test/mpl_xkcd_gen.py`; no code is copied.
 `lib/mpl_toolkits/mplot3d/` follows matplotlib's `mpl_toolkits.mplot3d` (3.11.1) so that a 3-D Axes is drawn
 as matplotlib draws it: `_proj.py` is its projection (`proj3d.world_transformation`, `_view_axes`,
 `_view_transformation_uvw`, `_persp_transformation`, `_ortho_transformation`, `Axes3D.get_proj` and

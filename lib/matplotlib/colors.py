@@ -662,6 +662,11 @@ TABLEAU_COLORS = {"tab:" + n: h for n, h in zip(
     ["blue", "orange", "green", "red", "purple", "brown", "pink", "gray", "olive", "cyan"], _TAB10)}
 TABLEAU_COLORS["tab:grey"] = TABLEAU_COLORS["tab:gray"]
 
+# the xkcd color survey's colors, as matplotlib's "xkcd:" names (lib/matplotlib/_xkcd.py, generated from matplotlib's)
+from matplotlib._xkcd import COLORS as _XKCD
+XKCD_COLORS = {"xkcd:" + n: "#" + h for n, h in (e.split("=") for e in _XKCD.split(";"))}
+del _XKCD
+
 # matplotlib's one-letter colors
 BASE_COLORS = {"b": (0, 0, 1), "g": (0, 0.5, 0), "r": (1, 0, 0), "c": (0, 0.75, 0.75), "m": (0.75, 0, 0.75),
                "y": (0.75, 0.75, 0), "k": (0, 0, 0), "w": (1, 1, 1)}
@@ -712,8 +717,10 @@ def to_rgba(c, alpha=None):
                 rgba = _hex_rgba(_TAB10[int(c[1:]) % 10], c)[:3] + (1,)
             else:
                 rgba = to_rgba(cyc[int(c[1:]) % len(cyc)])[:3] + (1,)
-        elif lc.startswith("xkcd:"):
-            raise NotImplementedError("the xkcd colors (%r) are not supported by sagebrush's matplotlib" % (c,))
+        elif lc in XKCD_COLORS:  # (any case)
+            rgba = _hex_rgba(XKCD_COLORS[lc], c)
+        elif lc.startswith("xkcd:") and "grey" not in lc and lc.replace("gray", "grey") in XKCD_COLORS:
+            rgba = _hex_rgba(XKCD_COLORS[lc.replace("gray", "grey")], c)  # (each "grey" name also as "gray", as matplotlib's)
         elif lc in TABLEAU_COLORS or lc in CSS4_COLORS:  # (names in any case)
             rgba = _hex_rgba(TABLEAU_COLORS.get(lc) or CSS4_COLORS[lc], c)
         elif c.startswith("#"):

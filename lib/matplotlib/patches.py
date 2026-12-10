@@ -19,15 +19,11 @@ def _f(v):
 
 def _check_color(c, alpha=None):
     # (a color as matplotlib's to_rgba reads it, with the patch's alpha replacing its own: one it refuses, its
-    # ValueError; sagebrush's own CSS forms ('currentColor', 'rgba(...)' as drawn) and one not supported yet are left
-    # to the drawing)
+    # ValueError; sagebrush's own CSS forms ('currentColor', 'rgba(...)' as drawn) are left to the drawing)
     if c is None or (isinstance(c, str) and (c == "currentColor" or c.startswith(("rgba(", "rgb(")))):
         return
     from matplotlib.colors import to_rgba
-    try:
-        to_rgba(c, alpha)
-    except NotImplementedError:
-        pass
+    to_rgba(c, alpha)
 
 
 def _check_alpha(alpha):
