@@ -6,6 +6,7 @@ import operator as _operator
 import warnings as _warnings
 from numpy.exceptions import DTypePromotionError as _DTypePromotionError
 import _npfft
+import _numpy as _array_core
 
 __all__ = ["fft", "ifft", "rfft", "irfft", "fft2", "ifft2", "fftn", "ifftn", "rfft2", "irfft2", "rfftn", "irfftn",
            "hfft", "ihfft", "fftfreq", "rfftfreq", "fftshift", "ifftshift"]
@@ -203,10 +204,16 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
         r = _np.empty(x.shape[:-1] + (N // 2 + 1,), _np.complex128)
         overflow = _npfft.rfft_rows(x, x.size // N, N, r, s, single)
     elif 0 not in a.shape[:-1]:
-        a = _np.asarray(a, _np.complex128)
         if real and inverse:
+            # (NumPy's result admitted first, as its own dtype and shape: a length past the limit is NumPy's
+            # MemoryError, naming that output, before the input is converted or any buffer is filled)
+            if out is None:
+                shape = list(a.shape[:-1])
+                shape.insert(axis, N)
+                _array_core._admit_array(tuple(shape), dtype)
             # Rebuild the Hermitian spectrum, ignoring imaginary endpoints, in the N-point work buffer: allocated
-            # first, so a length it cannot hold is refused with MemoryError before any of the spectrum is filled.
+            # first, so a length it cannot hold is refused with MemoryError before any of the spectrum is filled;
+            # only the k points used are converted from the input.
             k = N // 2 + 1
             x = _np.empty(a.shape[:-1] + (N,), _np.complex128)
             c = min(k, a.shape[-1])
@@ -218,7 +225,7 @@ def _transform(a, n, axis, norm, out, inverse=False, real=False, conjugate=False
             x[..., k:] = _np.flip(x[..., 1:1 + N - k], -1).conj()
         else:
             # The kernel overwrites its contiguous input.
-            x = _resize(a, N, -1).copy()
+            x = _resize(_np.asarray(a, _np.complex128), N, -1).copy()
         overflow = _npfft.rows(x, x.size // N, N, inverse, s, single, real)
         if real and inverse:
             r = x.real
