@@ -1308,6 +1308,7 @@ export function createNotebook(root, opts = {}) {
       cell.stoppedAfter = null;
       freshen(cell);
       cell.el.classList.remove("cancelled", "error", "edited");
+      cell.ended = null;
     };
     if (!viaWave) clear();
     // (the code its output will be from: outside the reactive notebook, an edit after it marks the cell edited)
@@ -1392,6 +1393,8 @@ export function createNotebook(root, opts = {}) {
         }
         cell.n.textContent = `[${kernel ? ++kernel.execCount : ++execCount}]`;
         kernel?.ran?.add(cell.id);
+        // (how it ended, as the scheduler's outcome says in the reactive notebook: graph()'s, outside it)
+        cell.ended = info?.interrupted ? "stopped" : info?.error ? "exception" : "ok";
         if (reactive()) refreshSkipped();
         if (!info?.interrupted) rememberTime(cell, ms);
         cell.time.textContent = `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
@@ -3262,8 +3265,12 @@ export function createNotebook(root, opts = {}) {
       const a = r?.graph.analysis(c.id);
       const cls = c.el.classList;
       // (how its last run ended, from the scheduler: raised, interrupted, waiting)
-      const end = r?.outcome.get(c.id);
-      const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error" : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : r && r.submitted(c.id) === undefined ? "not run" : "ok";
+      // (without a scheduler (R, the reactive notebook off, no kernel): the interpreter's record, the cells whose output
+      // it computed, and how the cell's last run in it ended; not the prompt, which a loaded output's count also fills)
+      const ran = !r && !!kernel?.ran?.has(c.id);
+      const end = r ? r.outcome.get(c.id) : ran ? c.ended : undefined;
+      const unrun = r ? r.submitted(c.id) === undefined : !ran;
+      const state = cls.contains("running") ? "running" : cls.contains("queued") ? "queued" : cls.contains("error") ? "error" : end === "cancelled" || cls.contains("cancelled") ? "cancelled" : cls.contains("stale") ? "stale" : end === "exception" ? "failed" : end === "stopped" ? "interrupted" : unrun ? "not run" : "ok";
       const written = (n) => (r ? r.written(n) : n);
       return {
         id: c.id, index: index(c), state, edited: cls.contains("edited"),
