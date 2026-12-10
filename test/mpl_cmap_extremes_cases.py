@@ -71,3 +71,31 @@ for name, make in (("empty listed", lambda: ListedColormap([])),
     show(name + " over", lambda: e([0.5, -1, 2, np.nan]))
     e.set_under('blue')
     show(name + " under", lambda: e([0.5, -1, 2, np.nan]))
+
+# (review round 1 of #9523: an empty table's over color after a setter, as matplotlib's table keeps it; getters
+# reading the extremes, not a subclass's lookup; the setters' checks of a (color, alpha) pair and of booleans and
+# array alphas, nothing kept when they refuse)
+e = ListedColormap([])
+e.set_bad('magenta')
+show("empty: over before", e.get_over)
+e.set_under('orange')
+show("empty: over after set_under", e.get_over)
+show("empty: lookup", lambda: e([0.5, 2, np.nan]))
+
+
+class Half(ListedColormap):
+    def __call__(self, X, alpha=None, bytes=False):
+        return super().__call__(.5, alpha, bytes)
+
+
+H = Half(['blue', 'red'])
+H.set_under('orange')
+H.set_over('green')
+H.set_bad('magenta')
+show("getters of a subclass", lambda: [H.get_under(), H.get_over(), H.get_bad()])
+for w in ("under", "over", "bad"):
+    for args in ((('red', .2),), (np.array([True, False, False]),), ('orange', np.array([.4])), ('orange', np.array(.4))):
+        F = ListedColormap(['blue', 'red'])
+        F.get_under()
+        show("set_%s%r" % (w, args), lambda: getattr(F, "set_" + w)(*args))
+        show("  then get_" + w, getattr(F, "get_" + w))
