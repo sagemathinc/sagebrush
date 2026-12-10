@@ -163,13 +163,20 @@ import numpy as np, pandas as pd, seaborn as sns, matplotlib.pyplot as plt
 d = pd.DataFrame([[1.0, 2.0], [3.0, 4.0]], index=["A", "B"], columns=["x", "y"])
 a = np.array([[1.0, 2.0], [3.0, 4.0]])
 b = [[True, False], [False, False]]
+ix = pd.qcut([0.0, 1.0, 2.0, 3.0], 2).categories
 for data, m in [(d, pd.DataFrame(b, index=["B", "A"], columns=["x", "y"])),
                 (d, pd.DataFrame(b, index=["A", "B"], columns=["y", "x"])),
                 (d, pd.DataFrame(b, index=["A", "B"], columns=["x", "y"])),
                 (d, np.array(b)),
                 (a, pd.DataFrame(b)),
                 (a, pd.DataFrame(b, index=["a", "b"])),
-                (a, np.zeros((2, 3), dtype=bool))]:
+                (a, np.zeros((2, 3), dtype=bool)),
+                (pd.DataFrame([[1], [2]], index=pd.Index([None, "A"], dtype=object)),
+                 pd.DataFrame([[True], [False]], index=pd.Index([float("nan"), "A"], dtype=object))),
+                (pd.DataFrame([[1], [2]], index=pd.Index([float("nan"), "A"], dtype=object)),
+                 pd.DataFrame([[True], [False]], index=pd.Index([np.float32("nan"), "A"], dtype=object))),
+                (pd.DataFrame([[1], [2]], index=ix),
+                 pd.DataFrame([[True], [False]], index=pd.Index(list(ix), dtype=object)))]:
     plt.close("all")
     try:
         ax = sns.heatmap(data, mask=m, annot=True, cbar=False)
@@ -185,6 +192,11 @@ for data, m in [(d, pd.DataFrame(b, index=["B", "A"], columns=["x", "y"])),
     "['2', '3', '4']",
     "ValueError Mask must have the same index and columns as data.",
     "ValueError Mask must have the same shape as data.",
+    // (missing labels match missing labels, None and NaN alike, as pandas' Index.equals; an IntervalIndex matches no
+    // object Index of the same intervals: seaborn 0.13.2's, per the review of #9839)
+    "['2']",
+    "['2']",
+    "ValueError Mask must have the same index and columns as data.",
     "",
   ].join("\n"));
 });
