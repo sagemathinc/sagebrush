@@ -3511,42 +3511,46 @@ def _m_reshape(self, *shape, order="C", copy=None):
 
 def _ravel_order(a, order):
     # (the axis order NumPy's ravel/flatten read the elements in: 'C' as is; 'F' reversed; 'A' as 'F' for a
-    # Fortran-contiguous array that isn't C-contiguous; 'K' memory order: axes by decreasing |stride|, each still read
-    # in its own direction, as NumPy's ravel; anything else NumPy's errors)
+    # Fortran-contiguous array that isn't C-contiguous; 'K' NumPy's nditer memory order; the argument read as
+    # NumPy's order converter reads it: a str or bytes value, a subclass's own methods never consulted, any
+    # other type TypeError naming the type as its C tp_name does)
     if order is None:
-        order = "C"
-    if isinstance(order, bytes):
-        order = order.decode("latin-1")
-    if not isinstance(order, str):
-        t = type(order)
-        raise TypeError("order must be str, not %s" % (t.__name__ if t.__module__ == "builtins" else t.__module__ + "." + t.__qualname__))
-    if order.upper() not in ("C", "F", "A", "K"):
-        raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (order,))
-    order = order.upper()
-    if a.ndim <= 1 or order == "C":
         return a
-    if order == "A":
-        order = "F" if (a.flags.f_contiguous and not a.flags.c_contiguous) else "C"
-        if order == "C":
+    if isinstance(order, bytes):
+        shown = bytes.__getitem__(order, slice(None))
+        o = bytes.decode(shown, "latin-1")
+    elif isinstance(order, str):
+        shown = o = str.__getitem__(order, slice(None))
+        str.encode(o, "utf-8")
+    else:
+        t = type(order)
+        mod = getattr(t, "__module__", "builtins")
+        raise TypeError("order must be str, not %s" % ("numpy." + t.__name__ if isinstance(mod, str) and mod.split(".")[0] == "numpy" else t.__name__))
+    o = str.upper(o)
+    if o not in ("C", "F", "A", "K"):
+        raise ValueError("order must be one of 'C', 'F', 'A', or 'K' (got %r)" % (shown,))
+    if a.ndim <= 1 or o == "C":
+        return a
+    if o == "A":
+        if not (a.flags.f_contiguous and not a.flags.c_contiguous):
             return a
-    if order == "F":
+        o = "F"
+    if o == "F":
         return a.transpose()
-    # (NumPy's nditer axis order: an insertion sort by decreasing |stride|, where a zero stride or a
-    # length-1 axis is ambiguous and never decides a swap, so broadcast axes keep their C place)
-    st, sh = a.strides, a.shape
-    perm = []
-    for ax in range(a.ndim):
-        pos = len(perm)
-        for j in range(len(perm) - 1, -1, -1):
-            b = perm[j]
-            if st[ax] == 0 or st[b] == 0 or sh[ax] == 1 or sh[b] == 1:
-                continue
-            if abs(st[ax]) > abs(st[b]):
-                pos = j
-            else:
-                break
-        perm.insert(pos, ax)
-    return a.transpose(perm)
+    # (NumPy's nditer axis order, npyiter_find_best_axis_ordering: an insertion sort, innermost axis first, by
+    # |stride|, where a zero stride (a broadcast or length-1 axis) is ambiguous and never decides a move)
+    st = [0 if a.shape[i] == 1 else a.strides[i] for i in range(a.ndim)]
+    perm = list(range(a.ndim - 1, -1, -1))
+    for i0 in range(1, len(perm)):
+        ipos, s0 = i0, st[perm[i0]]
+        for i1 in range(i0 - 1, -1, -1):
+            s1 = st[perm[i1]]
+            if s0 != 0 and s1 != 0:
+                if abs(s1) <= abs(s0):
+                    break
+                ipos = i1
+        perm.insert(ipos, perm.pop(i0))
+    return a.transpose(perm[::-1])
 
 
 def ravel(a, order="C"):
@@ -5513,7 +5517,10 @@ def _m_argsort(self, axis=-1, kind=None, order=None, *, stable=None):
 
 
 def _m_flatten(self, order="C"):
-    return _np.copy(_np.ravel(_ravel_order(self, order)))
+    # (one copy: ravel already copies an array whose order isn't contiguous)
+    t = _ravel_order(self, order)
+    r = _np.ravel(t)
+    return _np.copy(r) if r.base is not None or r is t else r
 
 
 def _m_ravel(self, order="C"):
