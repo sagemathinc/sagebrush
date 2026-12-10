@@ -372,6 +372,86 @@ for f in (lambda: (1/X).subs(X, 0), lambda: (1/X + Y).subs(X, 0), lambda: (X**-2
   ].join("\n"));
 });
 
+test("sympy: a direct division by zero or 0 to a negative power (SymPy's zoo, nan for 0/0) is refused by name, not the engine's error (#5293)", () => {
+  const out = py(`
+from sympy import Float, Integer, Rational, sympify
+from sympy.abc import X
+print(Integer(6)/4, 1/Integer(4), Rational(3, 4)/Rational(1, 2), Float(2.0)/4, Integer(0)**0, 2**Integer(-2), Float(0.5)**-1)
+for f in (lambda: Integer(1)/0, lambda: Integer(1)/Integer(0), lambda: 1/Integer(0), lambda: Integer(-3)/0,
+          lambda: Rational(1, 2)/0, lambda: Integer(0)/0, lambda: Integer(1)/0.0, lambda: Rational(1, 2)/0.0,
+          lambda: X/0, lambda: 1/(X - X), lambda: sympify("1/0"), lambda: Float(1.0)/0, lambda: Float(0.0)/Integer(0),
+          lambda: 1/Float(0.0), lambda: Integer(0)**-1, lambda: Integer(0)**Rational(-1, 2), lambda: Integer(0)**-1.0,
+          lambda: Float(0.0)**-1):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0])  # (SymPy 1.14: zoo, zoo, zoo, zoo, zoo, nan, zoo, zoo, zoo*X, zoo, zoo, zoo, nan, zoo, zoo, zoo, zoo, zoo)
+`);
+  assert.equal(out, [
+    "3/2 1/4 3/2 0.500000000000000 1 1/4 2.00000000000000",
+    "division of 1 by zero (SymPy's zoo)",
+    "division of 1 by zero (SymPy's zoo)",
+    "division of 1 by zero (SymPy's zoo)",
+    "division of -3 by zero (SymPy's zoo)",
+    "division of 1/2 by zero (SymPy's zoo)",
+    "division of 0 by zero (SymPy's nan)",
+    "division of 1 by zero (SymPy's zoo)",
+    "division of 1/2 by zero (SymPy's zoo)",
+    "division of X by zero (SymPy's a multiple of zoo)",
+    "division of 1 by zero (SymPy's zoo)",
+    "division of 1 by zero (SymPy's zoo)",
+    "division of 1.00000000000000 by zero (SymPy's zoo)",
+    "division of 0 by zero (SymPy's nan)",
+    "division of 1 by zero (SymPy's zoo)",
+    "0 to a negative power (SymPy's zoo)",
+    "0 to a negative power (SymPy's zoo)",
+    "0 to a negative power (SymPy's zoo)",
+    "0 to a negative power (SymPy's zoo)",
+    "",
+  ].join("\n"));
+});
+test("sympy: by zero, a Float over a float zero stays ZeroDivisionError and False a TypeError, as SymPy 1.14; oo/0, 0**(-sqrt(2)), huge integers, NumPy zeros and 53-bit Floats are refused naming SymPy's value (#5293 review)", () => {
+  const out = py(`
+import numpy as np
+from sympy import Float, Integer, Rational
+r = Integer(2)**Rational(1, 2)
+t = Float(1)/Integer(10**400)
+print(Integer(1)**(-r), Integer(2)/np.float64(4), Float(0.5)/Integer(2))
+for f in (lambda: Float(1)/0.0, lambda: Float(1)/Float(0), lambda: Float(0)/Float(0), lambda: Float(2)/np.float64(0),
+          lambda: Integer(1)/False, lambda: Rational(1, 2)/False, lambda: Float(1)/False,
+          lambda: Float("inf")/Integer(0), lambda: Float("nan")/Integer(0), lambda: Integer(0)**(-r), lambda: Float(0)**(-r),
+          lambda: Integer(10**400)/0.0, lambda: Integer(10**400)/Float(0), lambda: Float(0)**Integer(-10**400),
+          lambda: t/0, lambda: Integer(0)**(-t), lambda: Integer(2)/np.float64(0)):
+    try:
+        print(f())
+    except NotImplementedError as e:
+        print(str(e).split(" is not part")[0].replace("1" + "0" * 400, "10**400"))
+    except Exception as e:
+        print(type(e).__name__)  # (SymPy 1.14: ZeroDivisionError x4, TypeError x3, oo, nan, then zoo x8)
+`);
+  assert.equal(out, [
+    "1 0.500000000000000 0.250000000000000",
+    "ZeroDivisionError",
+    "ZeroDivisionError",
+    "ZeroDivisionError",
+    "ZeroDivisionError",
+    "TypeError",
+    "TypeError",
+    "TypeError",
+    "division of oo by zero (SymPy's oo)",
+    "division of nan by zero (SymPy's nan)",
+    "0 to a negative power (SymPy's zoo)",
+    "0 to a negative power (SymPy's zoo)",
+    "division of 10**400 by zero (SymPy's zoo)",
+    "division of 10**400 by zero (SymPy's zoo)",
+    "0 to a negative power (SymPy's zoo)",
+    "division of 1.00000000000000e-400 by zero (SymPy's zoo)",
+    "0 to a negative power (SymPy's zoo)",
+    "division of 2 by zero (SymPy's zoo)",
+    "",
+  ].join("\n"));
+});
+
 test("sympy: a product's sum factors in SymPy's order ((X - 1)*(X + 2)), and a lone sum numerator unparenthesized in LaTeX's \\frac, as SymPy 1.14", () => {
   const out = py(`
 from sympy import Float

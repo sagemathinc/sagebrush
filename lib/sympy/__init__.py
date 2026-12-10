@@ -242,6 +242,9 @@ def _float53_op(name):
         if reflected:
             a, b = b, a
         if name == "__truediv__" and b == 0:
+            if isinstance(other, int) and not isinstance(other, bool) or isinstance(other, Expr):
+                # (by an exact zero: SymPy's zoo, as for any other nonzero Float)
+                raise _div0_refused(self, "zoo")
             _float53_refused(self)
         # (the exact result rounded to 53 bits, as SymPy's mpf arithmetic: v + 1 is 1.00000000000000)
         return _float53_from(_round53(f(a, b)))
@@ -251,9 +254,16 @@ def _float53_op(name):
 
 for _n in ("__add__", "__radd__", "__sub__", "__rsub__", "__mul__", "__rmul__", "__truediv__", "__rtruediv__"):
     setattr(_Float53, _n, _float53_op(_n))
-for _n in ("__pow__", "__rpow__"):
-    setattr(_Float53, _n, _float53_refused)
-del _n
+def _float53_rpow(self, other):
+    # (0**t for a negative t: SymPy's zoo, as for any negative exponent)
+    if self._exact < 0 and (isinstance(other, (int, float)) and not isinstance(other, bool) and other == 0
+                            or isinstance(other, Expr) and _is_zero_num(other._e)):
+        raise _zero_pow()
+    _float53_refused(self)
+
+
+setattr(_Float53, "__pow__", _float53_refused)
+setattr(_Float53, "__rpow__", _float53_rpow)
 
 
 def _float53_subs(self, *args):
@@ -529,6 +539,12 @@ def _float_op(name):
         if (name == "__mod__" and isinstance(other, int) and not isinstance(other, bool) and other == 0
                 and 0 < float(self) < 0.5):
             return self  # (mpmath's mpf_mod: a positive dividend below 1/2 modulo an integer 0 is itself, as SymPy's)
+        if name == "__truediv__" and other is False:
+            raise _false_divisor(self)
+        if name in ("__pow__", "__rpow__") and isinstance(other, (int, float)):
+            b, x = (float(self), other) if name == "__pow__" else (other, float(self))
+            if x < 0 and b == 0:
+                raise _zero_pow()  # (before float(x), which overflows for Float(0)**Integer(-10**400): SymPy's zoo)
         if isinstance(other, (int, float)):
             if (name in _EXACT53 and isinstance(other, int) and not isinstance(other, bool) and _finite(float(self))
                     and abs(other) > 1 << 1023):
@@ -536,7 +552,14 @@ def _float_op(name):
                 b = _float53_value(other)
                 if not (b == 0 and "truediv" in name) and not (name == "__rtruediv__" and self == 0):
                     return _float53_from(_round53(_EXACT53[name](_float53_value(float(self)), b)))
-            r = f(float(self), other)
+            try:
+                r = f(float(self), other)
+            except ZeroDivisionError:
+                # (Float(1.0)/0 and 1/Float(0.0): SymPy's zoo, or nan for 0/0; a Float over a float zero,
+                # Float(1)/0.0, is mpmath's ZeroDivisionError in SymPy too, so left as it is)
+                if "truediv" in name and isinstance(other, int) and not isinstance(other, bool):
+                    raise _div0(_engine(self if name == "__truediv__" else other)) from None
+                raise
             if r is NotImplemented:
                 return r
             if isinstance(r, complex):
@@ -612,14 +635,36 @@ class Integer(int):
         return Integer(round(int(self), _ndigits(n) or 0))
 
     def __truediv__(self, other):
+        if hasattr(other, "dtype") and getattr(other, "shape", None) == ():
+            # (a NumPy number as the Python number it is: Integer(2)/np.float64(0) is SymPy's zoo, not NumPy's inf)
+            v = _number(other)
+            other = other if v is None else v
+        if other is False:
+            raise _false_divisor(self)
         if isinstance(other, int):
-            return _wrap(_E.SR(int(self)) / int(other))
-        return NotImplemented if isinstance(other, Expr) else sympify(int(self) / other)
+            return _wrap(_div(_E.SR(int(self)), _E.SR(int(other))))
+        if isinstance(other, Expr):
+            return NotImplemented
+        if isinstance(other, float) and other == 0:
+            # (before int / float, which overflows for Integer(10**400)/0.0)
+            raise _div0(_E.SR(int(self)))
+        try:
+            q = int(self) / other
+        except ZeroDivisionError:
+            raise _div0(_E.SR(int(self))) from None
+        return sympify(q)
 
     def __rtruediv__(self, other):
         if isinstance(other, int):
-            return _wrap(_E.SR(int(other)) / int(self))
-        return sympify(other / int(self))
+            return _wrap(_div(_E.SR(int(other)), _E.SR(int(self))))
+        try:
+            q = other / int(self)
+        except ZeroDivisionError:
+            e = _engine(other)
+            if e is None:
+                raise
+            raise _div0(e) from None
+        return sympify(q)
 
 
 def _int_op(name):
@@ -635,6 +680,10 @@ def _int_op(name):
                 other = int(other)
             else:
                 return NotImplemented
+        if name in ("__pow__", "__rpow__"):
+            b, x = (int(self), other) if name == "__pow__" else (other, int(self))
+            if x < 0 and b == 0:
+                raise _zero_pow()  # (also for Integer(0)**-1.0 and Integer(0)**float("-inf"): SymPy's zoo)
         if isinstance(other, float):
             if name in ("__mod__", "__floordiv__") and abs(int(self)) > 1 << 1023 and _finite(other) and other != 0:
                 # (an integer past a double with a Float, as SymPy: % by Rational.__mod__, the exact remainder rounded;
@@ -1063,6 +1112,83 @@ def _complex_refused(e):
                                % (e, _COVERED))
 
 
+def _div0(e):
+    # (a division of engine value e by an exact zero: SymPy's zoo, nan for 0/0 or nan/0, oo for oo/0, zoo*X for
+    # X/0; this subset has none of them)
+    if _kind(e) == "num":
+        v = _num(e)
+        if isinstance(v, float) and not _finite(v):
+            what = "nan" if v != v else "oo" if v > 0 else "-oo"
+        else:
+            what = "nan" if v == 0 else "zoo"
+    else:
+        what = "a multiple of zoo"
+    return _div0_refused(_wrap(e), what)
+
+
+def _div0_refused(shown, what):
+    return NotImplementedError("division of %s by zero (SymPy's %s) is not part of Sagebrush's sympy, which covers %s"
+                               % (shown, what, _COVERED))
+
+
+def _false_divisor(self, op="/"):
+    # (SymPy's False is a Boolean, no number: Integer(1)/False is a TypeError there, not zoo)
+    return TypeError("unsupported operand type(s) for %s: '%s' and 'bool'" % (op, type(self).__name__))
+
+
+def _is_zero_num(e):
+    """Whether engine value e is the number 0 (exact or a float)."""
+    if _kind(e) != "num":
+        return False
+    try:
+        return _num(e) == 0
+    except (TypeError, ValueError):
+        return False
+
+
+def _negative_const(e):
+    """Whether engine value e is a constant with a negative real value,
+    -sqrt(2) as well as -1, from its value at 200 bits."""
+    from fractions import Fraction
+    if e.variables():
+        return False
+    try:
+        return Fraction(str(e.n(prec=200))) < 0
+    except (TypeError, ValueError, ArithmeticError):
+        return False
+
+
+def _zero_pow():
+    # (0 to a negative power, Integer(0)**-1: SymPy's zoo, as sympify("0**-1"))
+    return NotImplementedError("0 to a negative power (SymPy's zoo) is not part of Sagebrush's sympy, which covers %s"
+                               % _COVERED)
+
+
+def _div(a, b):
+    """Engine a / b, a division by zero refused by name (SymPy's zoo or
+    nan), not the engine's error."""
+    try:
+        return a / b
+    except (ValueError, ZeroDivisionError) as x:
+        if "division by zero" not in str(x):
+            raise
+        raise _div0(a) from None
+
+
+def _pow(a, b):
+    """Engine a ** b, 0 to a negative power refused by name (SymPy's zoo),
+    not the engine's error."""
+    if _is_zero_num(a) and _negative_const(b):
+        # (0**(-sqrt(2)): SymPy's zoo, as 0**-1, where the engine leaves it unevaluated)
+        raise _zero_pow()
+    try:
+        return a ** b
+    except (ValueError, ZeroDivisionError) as x:
+        if "division by zero" not in str(x) and "negative power" not in str(x):
+            raise
+        raise _zero_pow() from None
+
+
 def _has_complex(e):
     """Whether a number in engine expression e is complex (a float one, or an
     exact one such as 2*I), anywhere in it."""
@@ -1259,16 +1385,18 @@ class Expr(object):
         return self._bin(o, lambda a, b: b * a, "__rmul__")
 
     def __truediv__(self, o):
-        return self._bin(o, lambda a, b: a / b, "__truediv__")
+        if o is False:
+            raise _false_divisor(self)
+        return self._bin(o, _div, "__truediv__")
 
     def __rtruediv__(self, o):
-        return self._bin(o, lambda a, b: b / a, "__rtruediv__")
+        return self._bin(o, lambda a, b: _div(b, a), "__rtruediv__")
 
     def __pow__(self, o):
-        return self._bin(o, lambda a, b: a ** b)
+        return self._bin(o, _pow)
 
     def __rpow__(self, o):
-        return self._bin(o, lambda a, b: b ** a)
+        return self._bin(o, lambda a, b: _pow(b, a))
 
     def __neg__(self):
         return _wrap(-self._e)
