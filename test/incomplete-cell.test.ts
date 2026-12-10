@@ -76,6 +76,34 @@ test("notebook: more incomplete shapes, and code wrong before or inside an unfin
   assert.deepEqual(emoji, ["    x = ('😃',", " ".repeat(4 + 9) + "^", "_IncompleteInputError: incomplete input"], JSON.stringify(emoji));
 });
 
+test("notebook: a line of only whitespace, a non-breaking space or U+3000 too, is a blank line, as IPython 9.19 makes it (#6454)", async () => {
+  const run = await session();
+  // (incomplete input at the blank line, not "invalid non-printable character U+00A0"; the line ending the cell
+  //  counts, as IPython adds its line break before it blanks it)
+  for (const [code, line] of [["def f():\n\u00a0", 2], ["def f():\n\u00a0\n", 2], ["def f():\n\u00a0\n\u00a0", 3], ["def f():\n\u00a0\n\n", 3],
+    ["def f():\n\u3000", 2], ["def f():\n\t\u00a0\t", 2], ["def f():\n\u2028", 2], ["def f():\n\u0085", 2], ["def f():\n\t", 2], ["def f():\n ", 2],
+    ["x = (\n\u00a0", 2], ["@dec\n\u00a0", 2], ["s = '''a\n\u00a0", 1]] as const) {
+    const r = await run(code);
+    assert.deepEqual([r.ename, r.evalue], ["_IncompleteInputError", `incomplete input (<cell>, line ${line})`], JSON.stringify(code));
+    if (line > 1) assert.deepEqual(r.text.trimEnd().split("\n").slice(-3), ["    ", "    ^", "_IncompleteInputError: incomplete input"], JSON.stringify(code));
+  }
+  // (a complete cell with such lines runs; inside a string the line is empty too, as IPython's)
+  for (const code of ["x = 1\n\u00a0", "\u00a0", "x = 1\n\u00a0\ny = 2", "print(\n\u00a0\n1)", "x = 1 \\\n\u00a0", "def f():\n    pass\n\u00a0",
+    "s = '''\n\u00a0\n  \n\u3000\t\n'''\nassert s == '\\n\\n\\n\\n', repr(s)", "s = '''a\n\u00a0b\n'''\nassert s == 'a\\n\\u00a0b\\n', repr(s)"]) {
+    assert.deepEqual([(await run(code)).ename], [null], JSON.stringify(code));
+  }
+  // (code wrong in itself keeps its error: a block with no body before the next line, a line with code after its
+  //  non-breaking space, and U+200B, which isn't whitespace)
+  for (const [code, ename, evalue] of [["def f():\n\u00a0\nx = 1", "IndentationError", "expected an indented block after function definition on line 1 (<cell>, line 3)"],
+    ["def f():\n\u00a0# c", "SyntaxError", "invalid non-printable character U+00A0 (<cell>, line 2)"],
+    ["print(1)\u00a0", "SyntaxError", "invalid non-printable character U+00A0 (<cell>, line 1)"],
+    ["def f():\n\u200b", "SyntaxError", "invalid non-printable character U+200B (<cell>, line 2)"],
+    ["x = 1 +\n\u00a0", "SyntaxError", "invalid syntax (<cell>, line 1)"]] as const) {
+    const r = await run(code);
+    assert.deepEqual([r.ename, r.evalue], [ename, evalue], JSON.stringify(code));
+  }
+});
+
 test("notebook: code wrong in itself keeps its error; a complete cell runs; the type is CPython's builtin", async () => {
   const run = await session();
   assert.deepEqual((await run("def f():\nreturn 1")).ename, "IndentationError");

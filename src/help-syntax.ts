@@ -29,6 +29,15 @@ export function helpSyntax(src: string): string {
 // (src/magic-syntax.ts) and help lines.
 // The code magics run is then expanded in the parsed tree (magicTransform).
 // In Sage mode, `time STATEMENT` is `%time STATEMENT` too, as in Sage.
+// First a line that is only whitespace, any str.isspace() character (a
+// non-breaking space, U+3000, a tab), is made empty, as IPython 9's cleanup
+// (textwrap.dedent) does on CPython 3.14, inside a string too: `def f():` and a
+// line of U+00A0 is incomplete input, not an invalid non-printable character.
+const BLANK_LINE = /^[\t\v\f\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/;
 export function ipythonSyntax(src: string, sage = false): string {
-  return helpSyntax(magicSyntax(src, sage));
+  const lines = src.split("\n");
+  // (IPython ends the cell with a line break before it blanks the last line: `def f():` and a line of spaces is
+  //  incomplete input at line 2, as a cell ending in an empty line is, not at line 1)
+  if (BLANK_LINE.test(lines[lines.length - 1])) lines.push("");
+  return helpSyntax(magicSyntax(lines.map((l) => (BLANK_LINE.test(l) ? "" : l)).join("\n"), sage));
 }
