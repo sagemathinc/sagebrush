@@ -1107,10 +1107,10 @@ class LinearCodeSyndromeDecoder(Decoder):
         n, k = code._length, int(code.dimension())
         if maximum_error_weight is None:
             maximum_error_weight = n - k
-        try:
-            self._max = int(_sa().ZZ(maximum_error_weight))
-        except (TypeError, ValueError):
-            raise ValueError("maximum_error_weight has to be a Sage integer or a Python int") from None
+        # (an Integer or an int only, as Sage: QQ(1) is refused, not converted)
+        if not isinstance(maximum_error_weight, int):
+            raise ValueError("maximum_error_weight has to be a Sage integer or a Python int")
+        self._max = int(maximum_error_weight)
         if self._max > n - k:
             raise ValueError("maximum_error_weight has to be less than code's length minus its dimension")
         self._table = None
@@ -1125,7 +1125,8 @@ class LinearCodeSyndromeDecoder(Decoder):
             q = int(F.order())
             need = q ** H.nrows()
             table = {}
-            tmax = 0
+            # (a negative bound searches no weight and is itself the radius, as in Sage)
+            tmax = min(self._max, 0)
             for w in range(0, self._max + 1):
                 for pos in itertools.combinations(range(n), w):
                     for vals in itertools.product(nonzero, repeat=w):
@@ -1720,12 +1721,41 @@ class GRSEvaluationVectorEncoder(Encoder):
         return G
 
 
+def _message_poly(R, p):
+    """p in the univariate polynomial ring R, when Sage's `p in R` holds: p's
+    parent coerces into R (R itself, ZZ[x], the integers, the base field), or
+    R's coerces into p's (polynomials in x over an extension field, an
+    extension field's constants) and p converts.  Otherwise ValueError, as
+    Sage's encoders refuse a message outside their message space:
+    GF(3)['x'].gen() is not converted into GF(5)['x'].  A parent whose
+    coercion sagebrush cannot decide (a list, the symbolic ring) converts as
+    before."""
+    from _sage_mpoly import _base_coerces, _coerces_into, _ring_kind
+    S = _sa().parent(p)
+    try:
+        into = _coerces_into(S, R)
+        meets = into or (_base_coerces(R.base_ring(), S) if _ring_kind(S) is not None else _coerces_into(R, S))
+    except (NotImplementedError, AttributeError):
+        return R(p)
+    if into:
+        return R(p)
+    if meets:
+        try:
+            return R(p)
+        except (TypeError, ValueError, ArithmeticError):
+            pass
+    raise ValueError("The value to encode must be in %s" % (R,))
+
+
 class GRSEvaluationPolynomialEncoder(Encoder):
     """Messages are polynomials of degree < k."""
 
     def __init__(self, code, polynomial_ring=None):
         Encoder.__init__(self, code)
         self._R = code._poly_ring() if polynomial_ring is None else polynomial_ring
+        from _sage_ff import PolynomialRing_ff_
+        if not isinstance(self._R, PolynomialRing_ff_):
+            raise ValueError("polynomial_ring has to be a univariate polynomial ring")
         if self._R.base_ring() != code.base_field():
             raise ValueError("polynomial_ring's base field has to be the same as code's")
 
@@ -1757,7 +1787,7 @@ class GRSEvaluationPolynomialEncoder(Encoder):
             (2, 3, 4, 5, 6)
         """
         F = self._code._base_field
-        coeffs = [F(c) for c in self._R(p).list()]
+        coeffs = [F(c) for c in _message_poly(self._R, p).list()]
         if len(coeffs) > self._code._dimension:
             raise ValueError("The polynomial to encode must have degree at most %d" % (self._code._dimension - 1))
         return self._code._evaluate(coeffs)
