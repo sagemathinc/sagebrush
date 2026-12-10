@@ -13976,14 +13976,14 @@ class _MPerm:
         G = self.G
         # (two groups, not two equal ones: DihedralGroup(4) made twice gives
         # two groups that are eq, and their elements' product is Sym(4)'s,
-        # as Magma's)
-        if o.G is not G:
+        # as Magma's; of a Sym(n) and a group eq to it, Sym(n) made twice
+        # or DihedralGroup(3), which is Sym(3), it stays in the first)
+        if o.G is not G and not (_is_sym(G) and o.G == G):
             if o.G.n != G.n:
                 raise MagmaError("Arguments are not compatible\nArgument types given: GrpPermElt, GrpPermElt", "'*'", True)
             # (of two groups on one set, a dihedral group's and Sym(n)'s: in
-            # that Sym(n), as Magma's (DihedralGroup(3) is Sym(3)); of two
-            # other groups, a new Sym(n))
-            G = G if _is_sym(G) else o.G if _is_sym(o.G) else _MSymGroup(G.n)
+            # that Sym(n), as Magma's; of two other groups, a new Sym(n))
+            G = G if isinstance(G, _MSymGroup) else o.G if isinstance(o.G, _MSymGroup) else _MSymGroup(G.n)
         # (left to right: i^(p*q) = (i^p)^q)
         return _MPerm(G, tuple(o.images[self.images[i] - 1] for i in range(G.n)))
 

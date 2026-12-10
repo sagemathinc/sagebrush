@@ -38,3 +38,14 @@ test("the parent of a product of two dihedral groups' permutations is a group of
   assert.match(out, /^false 24 GrpPerm\ntrue true\n/, out);
   assert.match(out, /Arguments are not compatible/, out);
 });
+
+test("a product of DihedralGroup(3)'s and Alt(3)'s permutations is in a Sym(3) that can be iterated (#3455)", () => {
+  // (as before #3455's change: DihedralGroup(3) is kept only with a group eq to it; of Alt(n) and DihedralGroup(n), a new Sym(n))
+  const out = run([
+    "D := DihedralGroup(3); A := Alt(3);",
+    "print #[g : g in Parent(D.1*A.1)], #[g : g in Parent(A.1*D.1)];",
+    "D4 := DihedralGroup(4); A4 := Alt(4);",
+    "print #[g : g in Parent(D4.1*A4!(1,2,3))], #[g : g in Parent(A4!(1,2,3)*D4.1)], #[g : g in Parent(D4.1*DihedralGroup(4).1)];",
+  ].join("\n"));
+  assert.equal(out, "6 6\n24 24 24\n");
+});
