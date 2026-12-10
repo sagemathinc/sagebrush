@@ -518,7 +518,20 @@ class object_(generic):
 
 
 _np.register_object(object_)
-_np.register_generic(generic)
+# (np.generic, np.float16 (refused) and NumPy 2.5.1's TypeError for each abstract scalar type as a dtype, a
+# subclass of one too)
+_np.register_generic(generic, float16, (
+    (generic, "Converting `np.generic` to a dtype is not allowed."),
+    (flexible, "Converting `np.generic` to a dtype is not allowed."),
+    (number, "Converting `np.inexact` or `np.floating` to a dtype not allowed"),
+    (inexact, "Converting `np.inexact` or `np.floating` to a dtype not allowed"),
+    (floating, "Converting `np.inexact` or `np.floating` to a dtype not allowed"),
+    (integer, "Converting 'np.integer' or 'np.signedinteger' to a dtype is not allowed"),
+    (signedinteger, "Converting 'np.integer' or 'np.signedinteger' to a dtype is not allowed"),
+    (unsignedinteger, "Converting `np.unsignedinteger` to a dtype is not allowed"),
+    (complexfloating, "Converting `np.complex` to a dtype is not allowed."),
+    (character, "Converting `np.character` to a dtype is not allowed"),
+))
 
 
 
@@ -4994,7 +5007,14 @@ def vectorize(pyfunc, otypes=None, excluded=None, signature=None):
         for k, col in enumerate(cols):
             dt = ots[k] if ots is not None else None
             # (an empty output has the declared otype, as NumPy's, never float64)
-            a = array(col, dtype=dt) if col else empty(0, dtype=dt)
+            if dt is not None and not isinstance(dt, str) and dt.kind == "O":
+                # (an object output holds each result as it is, a tuple or list too, never discovered as nested, as
+                # NumPy's ufunc loop stores them)
+                a = empty(len(col), dtype=object)
+                for i, v in enumerate(col):
+                    a[i] = v
+            else:
+                a = array(col, dtype=dt) if col else empty(0, dtype=dt)
             outs.append(a.reshape(shape))
         return outs[0] if nout == 1 else tuple(outs)
     return f

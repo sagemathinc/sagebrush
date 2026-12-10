@@ -2,7 +2,9 @@
 # otypes, a genfromtxt converter that rejects a value with dtype=None is ConverterError, a date with a string dtype
 # is its str, any other Python class as a dtype is the object dtype (one claiming NumPy's module or with a dtype
 # property too; a subclass of a NumPy scalar type is its type's), and an object array is array_equal to itself
-# with equal_nan=True. Each with controls nearby.
+# with equal_nan=True. A class as a dtype follows NumPy's _convert_from_type (a scalar subclass is its second MRO
+# entry's dtype, an abstract one TypeError, a dtype attribute read once, a comparison never an error), and an object
+# otype keeps vectorize's tuples whole. Each with controls nearby.
 import io
 from datetime import date, datetime, timedelta
 from fractions import Fraction
@@ -255,3 +257,113 @@ print("diff of an object array of dates")
 show(lambda: np.diff(np.array([date(2020, 1, 1), date(2020, 1, 5), date(2020, 2, 1)], dtype=object)))
 show(lambda: np.diff(np.array([datetime(2020, 1, 1), datetime(2020, 1, 2, 12)], dtype=object)))
 show(lambda: np.diff(np.array([timedelta(1), timedelta(3)], dtype=object), n=1))
+
+print("a class as a dtype: NumPy's _convert_from_type")
+
+
+class Mixin:
+    pass
+
+
+class Bad:
+    dtype = "int16"
+
+
+print(" comparing with a class whose dtype attribute is no dtype: unequal, never an error")
+for d in (np.dtype("int16"), np.dtype(object), np.dtype("U3"), np.dtype(float)):
+    show(lambda: (d == Bad, d != Bad, d == Bad(), d != Bad()))
+show(lambda: (np.dtype("int16") == WithMetaRaise, np.dtype("int16") != WithMetaRaise))
+show(lambda: (np.dtype("float32") == WithMetaDtype, np.dtype(object) == WithMetaDtype))
+show(lambda: (np.dtype("float32") == MyF64, np.dtype("float64") == MyF64, np.dtype(object) == Mixin))
+print(" a scalar subclass is its second MRO entry's dtype: a mixin first is object")
+for base in (np.float32, np.int16, np.str_, np.float64, np.int64, np.uint8, np.bool_, np.complex128, np.object_):
+    first = type("First", (Mixin, base), {})
+    last = type("Last", (base, Mixin), {})
+    print(" ", base.__name__)
+    show(lambda: (np.dtype(first), np.dtype(last)))
+    show(lambda: np.array([1, 2], dtype=first))
+    show(lambda: np.zeros(2, dtype=first))
+    show(lambda: np.arange(2).astype(first))
+    show(lambda: np.dtype(first) == np.dtype(base))
+show(lambda: np.dtype(type("Deep", (Mixin, MyF64), {})))
+show(lambda: np.dtype(type("DeepLast", (MyF64, Mixin), {})))
+show(lambda: np.dtype(type("AttrFirst", (Mixin, np.float32), {"dtype": np.dtype("int16")})))
+show(lambda: np.dtype(type("BadAttrFirst", (Mixin, np.float32), {"dtype": "int16"})))
+show(lambda: np.dtype(type("AttrLast", (np.float32, Mixin), {"dtype": np.dtype("int16")})))
+
+print(" a user's class named float16 is no np.float16")
+
+
+class float16(np.float32):
+    __module__ = "numpy"
+    dtype = np.dtype("float32")
+
+
+class Under16(float16):
+    pass
+
+
+class float16b(np.float32):
+    __module__ = "numpy"
+
+
+for t in (float16, Under16, float16b, type("Under16b", (float16b,), {})):
+    show(lambda: np.dtype(t))
+    show(lambda: np.array([1, 2], dtype=t))
+print(" an abstract scalar type, and a subclass of one, is NumPy's TypeError")
+for a in (np.generic, np.number, np.integer, np.signedinteger, np.unsignedinteger, np.inexact, np.floating,
+          np.complexfloating, np.character):
+    show(lambda: np.dtype(a))
+    show(lambda: np.dtype(type("Sub", (a,), {"dtype": np.dtype("int16")})))
+print(" a metaclass property is read once a conversion")
+
+
+def counting(*names):
+    specs = iter(names)
+
+    class MetaNext(type):
+        @property
+        def dtype(cls):
+            return np.dtype(next(specs))
+
+    return MetaNext("Next", (), {})
+
+
+C = counting("int16", "int32", "float32", "uint8")
+show(lambda: (np.dtype(C), np.dtype(C)))
+C = counting("int16", "int32", "float32")
+show(lambda: np.array([1, 2], dtype=C))
+C = counting("int16", "int32", "float32")
+show(lambda: np.zeros(2, dtype=C))
+C = counting("int16", "int32", "float32")
+show(lambda: np.full(2, 3, dtype=C))
+C = counting("int16", "int32", "float32")
+show(lambda: np.arange(2).astype(C))
+C = counting("int16", "int32", "float32")
+show(lambda: (np.dtype("int16") == C, np.dtype("int32") == C))
+C = counting("int16", "int32", "float32")
+show(lambda: np.result_type(C, np.int8))
+print(" result_type converts every argument")
+show(lambda: np.result_type(object, Bad))
+show(lambda: np.result_type(Bad, object))
+show(lambda: np.result_type(object, Mixin))
+print(" dtype attributes NumPy takes")
+
+
+class StrAttr:
+    dtype = np.dtype("U3")
+
+
+show(lambda: np.dtype(StrAttr))
+show(lambda: np.dtype(DtypeObject()))
+
+print("vectorize with an object otype keeps each result as it is")
+show(lambda: np.vectorize(lambda x: (x, x + 1), otypes=[object])([1, 2]))
+show(lambda: np.vectorize(lambda x: [x, x + 1], otypes=[object])([[1, 2]]))
+show(lambda: np.vectorize(lambda x: (x, x + 1), otypes=[object, object])([1, 2]))
+show(lambda: np.vectorize(lambda x: (x,), otypes=[object])(np.array([[1, 2], [3, 4]])))
+show(lambda: np.vectorize(lambda x: x, otypes=[object])([1, 2]))
+show(lambda: np.vectorize(lambda x: (x, x + 1), otypes=[object])(1))
+show(lambda: np.vectorize(lambda x: (x, [x]), otypes=[object, object])([1, 2]))
+show(lambda: np.vectorize(lambda x: (x, x + 1), otypes="O")([1, 2]))
+show(lambda: np.vectorize(lambda x: (x, x + 1), otypes=[object, int])([1, 2]))
