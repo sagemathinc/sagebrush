@@ -185,12 +185,30 @@ case("str-dtype-constructor", lambda: (pd.StringDtype(na_value=np.nan) == pd.Ser
                                        pd.StringDtype("python", np.nan) == "str", type(pd.Series(["x"]).dtype) is pd.StringDtype))
 case("str-dtype-bad-storage", lambda: pd.StringDtype("disk", np.nan))
 case("str-dtype-bad-na", lambda: pd.StringDtype(na_value=0))
-# (the refused value shown by str(), as pandas: a 0-d or 1-d array, a string, None, a tuple)
+# (the refused value shown as pandas shows it, in an f-string: a 0-d or 1-d array, a string, None, a tuple)
 case("str-dtype-bad-na-0d-array", lambda: pd.StringDtype(na_value=np.array(np.nan)))
 case("str-dtype-bad-na-array", lambda: pd.StringDtype(na_value=np.array([np.nan])))
 case("str-dtype-bad-na-str", lambda: pd.StringDtype(na_value="x"))
 case("str-dtype-bad-na-none", lambda: pd.StringDtype(na_value=None))
 case("str-dtype-bad-na-tuple", lambda: pd.StringDtype(na_value=(np.nan,)))
+# (by format(), as an f-string: a float32 scalar or 0-d array as its Python float, a value's own __format__, and a
+# __str__ that fails is never called)
+
+
+class _Fmt:
+    def __repr__(self):
+        return "Fmt-repr"
+
+    def __str__(self):
+        raise RuntimeError("display unavailable")
+
+    def __format__(self, spec):
+        return "Fmt-format"
+
+
+case("str-dtype-bad-na-float32", lambda: pd.StringDtype(na_value=np.float32(0.1)))
+case("str-dtype-bad-na-0d-float32", lambda: pd.StringDtype(na_value=np.array(0.1, dtype=np.float32)))
+case("str-dtype-bad-na-own-format", lambda: pd.StringDtype(na_value=_Fmt()))
 # (the dtype's class called with no arguments, and a subclass of it with an ABC mixin: usable as a Series' dtype)
 case("str-dtype-no-args", lambda: (lambda T: (pd.Series(["x"], dtype=T()).tolist(),
                                               isinstance(type("Mixed", (T, __import__("abc").ABC), {})(), T)))(

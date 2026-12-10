@@ -367,5 +367,11 @@ True
 !! ValueError: 'na_value' must be np.nan or pd.NA, got None
 == str-dtype-bad-na-tuple
 !! ValueError: 'na_value' must be np.nan or pd.NA, got (nan,)
+== str-dtype-bad-na-float32
+!! ValueError: 'na_value' must be np.nan or pd.NA, got 0.10000000149011612
+== str-dtype-bad-na-0d-float32
+!! ValueError: 'na_value' must be np.nan or pd.NA, got 0.10000000149011612
+== str-dtype-bad-na-own-format
+!! ValueError: 'na_value' must be np.nan or pd.NA, got Fmt-format
 == str-dtype-no-args
 (['x'], True)
