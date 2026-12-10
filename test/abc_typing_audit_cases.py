@@ -162,3 +162,91 @@ class Sep(str):
 
 
 print("seps", glob.translate('*', seps=[Sep('/')]), type(__import__('re').escape(Sep('a.b'))).__name__)
+
+
+# Codex round 1 rows: type() keeps the bases tuple unread and leaves a hook's __bases__; dict merges call an instance's
+# keys(); an empty dict copied empty; re.escape through a str subclass's translate(); a subclass's length hint asked
+# before it is listed; extend appends item by item; delattr on a builtin function says it has no __dict__.
+def show(label, f):
+    try: print(label, repr(f()))
+    except Exception as e: print(label, type(e).__name__, e)
+class B(tuple):
+    def __iter__(self): raise ValueError("unexpected iteration")
+b = B((int,))
+def t1():
+    C = type('C', b, {})
+    return C.__bases__ is b, C.__mro__[1] is int
+show("1 bases iter", t1)
+class A: pass
+class Bb: pass
+class Desc:
+    def __set_name__(self, owner, name):
+        owner.__bases__ = (Bb,)
+def t2():
+    C = type('C', (A,), {'x': Desc()})
+    return C.__base__ is Bb, C.__bases__ == (Bb,), issubclass(C, Bb)
+show("2 set_name bases", t2)
+seen = []
+class Reader:
+    def __set_name__(self, owner, name):
+        seen.append(owner.__bases__)
+tb = (A,)
+C2 = type('C2', tb, {'r': Reader()})
+show("2 reader", lambda: (seen[0] is tb, C2.__bases__ is tb))
+class F(dict):
+    def __iter__(self): return dict.__iter__(self)
+    def keys(self): return ['default']
+    def __getitem__(self, k): return 2 if k == 'default' else dict.__getitem__(self, k)
+d = F(actual=1); d.keys = lambda: ['actual']
+def t3():
+    u = {}; u.update(d)
+    return dict(d), u, {**d}, sorted(d.items() ^ {'actual': 1}.items())
+show("3 instance keys", t3)
+class V(dict):
+    def __iter__(self): return dict.__iter__(self)
+    def keys(self): return ['virtual']
+    def __getitem__(self, k): return 5
+show("4 empty xor", lambda: (sorted(V().items() ^ {}.items()), sorted(V(a=1).items() ^ {}.items())))
+class S(str):
+    def translate(self, table): return 'translated'
+import re, glob
+show("5 escape", lambda: (re.escape(S('a.b')), glob.translate('*', seps=[S('/')])))
+class LL(list):
+    def __iter__(self): yield 9
+    def __len__(self): return -1
+class TT(tuple):
+    def __iter__(self): yield 9
+    def __len__(self): return -1
+for x in (LL([1]), TT((1,))):
+    show("6 star list " + type(x).__name__, lambda: [*x])
+    show("6 star tuple " + type(x).__name__, lambda: (*x,))
+    def iadd():
+        a = [0]; a += x; return a
+    show("6 iadd " + type(x).__name__, iadd)
+    def ext():
+        a = [0]; a.extend(x); return a
+    show("6 extend " + type(x).__name__, ext)
+    show("6 list() " + type(x).__name__, lambda: list(x))
+    show("6 tuple() " + type(x).__name__, lambda: tuple(x))
+class Left(list):
+    __iadd__ = list.__iadd__
+class Bad(list):
+    def __iter__(self):
+        yield 9
+        raise ValueError("boom")
+def t7():
+    a = Left([0])
+    try: a += Bad()
+    except ValueError: pass
+    b = [0]
+    try: b.extend(Bad())
+    except ValueError: pass
+    c = [0]
+    try: c += Bad()
+    except ValueError: pass
+    return a, b, c
+show("7 partial", t7)
+show("9 builtin delattr", lambda: delattr(len, 'missing'))
+def f(): pass
+show("9 function delattr", lambda: delattr(f, 'missing'))
+show("9 object delattr", lambda: delattr(object(), 'missing'))

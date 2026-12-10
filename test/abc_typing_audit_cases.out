@@ -26,3 +26,25 @@ translate (?s:a)\z (?s:a)\z {'pat': 'a'}
 TypeError keywords must be strings
 TypeError keywords must be strings
 seps (?s:[^/.][^/]*)\z str
+1 bases iter (True, True)
+2 set_name bases (True, True, True)
+2 reader (True, True)
+3 instance keys ({'actual': 1}, {'actual': 1}, {'actual': 1}, [])
+4 empty xor ([], [('virtual', 5)])
+5 escape ('translated', '(?s:[^translated.][^translated]*)\\z')
+6 star list LL ValueError __len__() should return >= 0
+6 star tuple LL ValueError __len__() should return >= 0
+6 iadd LL ValueError __len__() should return >= 0
+6 extend LL ValueError __len__() should return >= 0
+6 list() LL ValueError __len__() should return >= 0
+6 tuple() LL (9,)
+6 star list TT ValueError __len__() should return >= 0
+6 star tuple TT ValueError __len__() should return >= 0
+6 iadd TT ValueError __len__() should return >= 0
+6 extend TT ValueError __len__() should return >= 0
+6 list() TT ValueError __len__() should return >= 0
+6 tuple() TT (9,)
+7 partial ([0, 9], [0, 9], [0, 9])
+9 builtin delattr AttributeError 'builtin_function_or_method' object has no attribute 'missing' and no __dict__ for setting new attributes
+9 function delattr AttributeError 'function' object has no attribute 'missing'
+9 object delattr AttributeError 'object' object has no attribute 'missing' and no __dict__ for setting new attributes

@@ -1117,11 +1117,7 @@ export function iadd(a: any, b: any): any {
   if (typeof a === "string" && typeof b === "string") return SP.glue(a, b);
   // (a Python subclass of list with its own __iadd__ goes through it)
   if (Array.isArray(a) && (a as any).$t !== true && !overrides(a, "__iadd__")) {
-    // (by items only for an exact list or tuple, or a subclass keeping the base __iter__, as PySequence_Fast)
-    if (arrayByItems(b)) {
-      const n = b.length;
-      for (let i = 0; i < n; i++) a.push(b[i]);
-    } else forEach(b, (v) => void a.push(v));
+    listExtend(a, b);
     return a;
   }
   return inplace(a, b, "add", "__iadd__");
@@ -2367,13 +2363,40 @@ export function pollInterrupt() {
   if (takeCtrlC()) raise(T.KeyboardInterrupt);
 }
 
+// (a list or tuple subclass with its own __iter__, about to be iterated into a list: its __len__ asked first, as
+// CPython's list_extend asks PyObject_LengthHint, so a negative length is its ValueError; a TypeError from it is
+// no hint)
+function subclassLengthHint(x: any): void {
+  if (!Array.isArray(x) || arrayByItems(x)) return;
+  try {
+    len(x);
+  } catch (e: any) {
+    if (!isinstance(e, T.TypeError)) throw e;
+  }
+}
 export function toArray(x: any): any[] {
   if (arrayByItems(x)) return x.slice();
+  subclassLengthHint(x);
   const it = iter(x);
   if (it instanceof DictIter) return it.rest();
   const out: any[] = [];
-  for (let v = it.$next(); v !== DONE; v = it.$next()) out.push(v);
+  // (Stop polled as the items come, as the loops over a long iterable poll)
+  for (let v = it.$next(), n = 1; v !== DONE; v = it.$next(), n++) {
+    if ((n & 65535) === 0) pollInterrupt();
+    out.push(v);
+  }
   return out;
+}
+// (a.extend(b), a += b and list.__iadd__, as CPython's list_extend: an exact list or tuple, or a subclass keeping the
+// base __iter__, by its items; anything else item by item, so the items before an error stay appended)
+export function listExtend(a: any[], b: any): void {
+  if (arrayByItems(b)) {
+    const n = b.length;
+    for (let i = 0; i < n; i++) a.push(b[i]);
+    return;
+  }
+  subclassLengthHint(b);
+  forEach(b, (v) => void a.push(v));
 }
 
 // `a, b = x`. Too many values: CPython 3.14 says how many only for an
@@ -2528,6 +2551,12 @@ export function dictUpdate(d: PyDict, other: any) {
   // through keys() and [])
   if (other instanceof PyDict && (typeOf(other) === T.dict || isOwnSlot(lookupType(typeOf(other), "__iter__"), lookupType(T.dict, "__iter__")))) {
     for (const [k, v] of other.$m) dictSet(d, dictKeyOf(other, k), v);
+    return;
+  }
+  // (a dict subclass with its own __iter__: its keys() found as any attribute, an instance's own too, as CPython's
+  // PyMapping_Keys calls it, every key taken first, then each looked up)
+  if (other instanceof PyDict) {
+    for (const k of toArray(callObj(getattr(other, "keys"), []))) dictSet(d, k, getitem(other, k));
     return;
   }
   const keys = special(other, "keys");

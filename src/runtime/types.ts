@@ -142,7 +142,8 @@ function typeMake(name: any, bases: any, ns: any, names: string[], values: any[]
   if (typeof name !== "string") raise(T.TypeError, `type.__new__() argument 1 must be str, not ${typeName(name)}`);
   if (!isinstance(bases, T.tuple)) raise(T.TypeError, `type.__new__() argument 2 must be tuple, not ${typeName(bases)}`);
   if (!(ns instanceof PyDict)) raise(T.TypeError, `type.__new__() argument 3 must be dict, not ${typeName(ns)}`);
-  const winner = classMetaclass(O.toArray(bases), [], []).meta;
+  // (the bases tuple by its items, a subclass's __iter__ unused, as CPython's type_new)
+  const winner = classMetaclass(Array.isArray(bases) ? bases.slice() : O.toArray(bases), [], []).meta;
   const obj = winner !== type && lookupType(winner, "__new__") !== typeNew
     ? callKw(getattr(winner, "__new__"), [winner, name, bases, ns], names, values)
     : typeNewImpl(type, name, bases, ns, new Map(names.map((n, i) => [n, values[i]])));
@@ -504,10 +505,8 @@ function typeNewImpl(mcls: any, name: any, bases: any, ns: any, kw: Map<string, 
     if (mb.$mro.includes(winner)) winner = mb;
     else raise(T.TypeError, "metaclass conflict: the metaclass of a derived class must be a (non-strict) subclass of the metaclasses of all its bases");
   }
-  const cls = buildClass(name, b, m, m.get("__module__") ?? hooks.callerModule(), m.get("__qualname__") ?? name, kw, winner);
   // (its __bases__ the tuple it was given, a subclass too, as CPython's type_new keeps it; () gives (object,))
-  if (b.length && isinstance(bases, T.tuple)) (cls as any).$basesTuple = bases;
-  return cls;
+  return buildClass(name, b, m, m.get("__module__") ?? hooks.callerModule(), m.get("__qualname__") ?? name, kw, winner, b.length && isinstance(bases, T.tuple) ? bases : undefined);
 }
 const typeInit = method(type, "__init__", (_c: any, ..._args: any[]) => null);
 typeInit.$kw = () => null;
@@ -1183,7 +1182,7 @@ function nsDict(ns: Map<string, any>, module: string, qualname: string): PyDict 
   return classDictHooks.view!(ns);
 }
 
-function buildClass(name: string, bases: any[], ns: Map<string, any>, module: string, qualname: string, kw: Map<string, any>, meta: PyType): PyType {
+function buildClass(name: string, bases: any[], ns: Map<string, any>, module: string, qualname: string, kw: Map<string, any>, meta: PyType, basesTuple?: any): PyType {
   for (const b of bases) if (!isType(b)) raise(T.TypeError, `bases must be types, not ${typeName(b)}`);
   if (!ns.has("__module__")) ns.set("__module__", module);
   if (!ns.has("__qualname__")) ns.set("__qualname__", qualname);
@@ -1258,6 +1257,9 @@ function buildClass(name: string, bases: any[], ns: Map<string, any>, module: st
     slotNames.sort(cmpCodePoints);
   }
   const cls = objectType(name, bases.length ? bases : [object], ns, module);
+  // (its __bases__ the tuple type() was given, kept before any __set_name__ or __init_subclass__ hook reads or sets it,
+  // as CPython's type_new)
+  if (basesTuple !== undefined) (cls as any).$basesTuple = basesTuple;
   (cls as any).$heap = true;
   (cls as any).$bestBase = best;
   if (slotNames !== null) {
@@ -3129,7 +3131,7 @@ method(list, "append", (a: any[], x: any) => {
   return null;
 });
 method(list, "extend", (a: any[], x: any) => {
-  O.iadd(a, x);
+  O.listExtend(a, x);
   return null;
 });
 method(list, "insert", (a: any[], i: any, x: any) => {
@@ -3219,7 +3221,7 @@ seqOps(tupleType, true);
 method(list, "__setitem__", (a: any[], k: any, v: any) => (O.arrSet(a, k, v), null));
 method(list, "__delitem__", (a: any[], k: any) => (O.arrDel(a, k), null));
 method(list, "__iadd__", (a: any[], b: any) => {
-  for (const v of O.toArray(b)) a.push(v);
+  O.listExtend(a, b);
   return a;
 });
 // (in place, as CPython's list_inplace_repeat: the count through __index__,
@@ -3348,7 +3350,8 @@ const viewTypes = ["dict_keys", "dict_values", "dict_items"].map((name, kind) =>
     const itemsXor = (a: DictView, b: DictView): any => {
       // (the first's dict copied as CPython's PyDict_Copy copies it: by its table when its type keeps dict's
       // __iter__, else through keys() and [])
-      const temp = typeOf(a.d) === T.dict || isOwnSlot(lookupType(typeOf(a.d), "__iter__"), lookupType(T.dict, "__iter__")) ? cloneDict(a.d, true) : (() => {
+      // (an empty one copied as a new empty dict, as PyDict_Copy's first case, nothing of the subclass called)
+      const temp = a.d.$m.size === 0 ? new PyDict() : typeOf(a.d) === T.dict || isOwnSlot(lookupType(typeOf(a.d), "__iter__"), lookupType(T.dict, "__iter__")) ? cloneDict(a.d, true) : (() => {
         const t = new PyDict();
         O.dictUpdate(t, a.d);
         return t;

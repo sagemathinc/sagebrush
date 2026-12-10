@@ -1267,7 +1267,8 @@ export function genericDelattr(o: any, name: string, t: PyType): void {
   }
   if (unloaded) return;
   // (an object without a __dict__ (a bare object(), None, a slotted instance) says so, as CPython's generic delete)
-  const noDict = !hasInstanceDict(o) && typeof o !== "function";
+  // (a builtin function has none either; a Python function has one)
+  const noDict = !hasInstanceDict(o) && (typeof o !== "function" || t.$name === "builtin_function_or_method");
   raise(T.AttributeError, `'${(t as any).$tpName ?? t.$name}' object has no attribute '${name}'${noDict ? " and no __dict__ for setting new attributes" : ""}`);
 }
 
