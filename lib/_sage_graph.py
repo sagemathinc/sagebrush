@@ -24,15 +24,21 @@ def _sorted(vs):
 
 
 class _EdgesView(list):
-    """The edges of a graph as a list that follows the graph (Sage's EdgesView): each read
-    recomputes them, so a relabelled or deleted edge shows."""
+    """The edges of a graph as a list that follows the graph (Sage's EdgesView): a read after the
+    graph changed (its mutation counter, _ver) recomputes them, so a relabelled or deleted edge
+    shows; reads in between use the list as it is (one computation, not one per read: engine
+    review of #9233)."""
 
-    def __init__(self, compute):
-        list.__init__(self, compute())
-        self._compute = compute
+    def __init__(self, G, labels, sort):
+        self._G, self._labels, self._sort = G, labels, sort
+        self._ver = getattr(G, "_ver", 0)
+        list.__init__(self, G._edge_list(labels, sort))
 
     def _sync(self):
-        list.__init__(self, self._compute())
+        v = getattr(self._G, "_ver", 0)
+        if v != self._ver:
+            self._ver = v
+            list.__init__(self, self._G._edge_list(self._labels, self._sort))
 
     def __iter__(self):
         self._sync()
@@ -183,6 +189,7 @@ class GenericGraph:
             sage: G = Graph(); G.add_vertex(3); G.vertices(sort=True)
             [3]
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         new = v is None
         if new:
             v = 0
@@ -212,6 +219,7 @@ class GenericGraph:
             sage: G = Graph(); G.add_edge(1, 2); G.edges(sort=True)
             [(1, 2, None)]
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         if v is None:
             if len(u) == 3:
                 u, v, label = u
@@ -256,6 +264,7 @@ class GenericGraph:
             sage: g.delete_edges([(0, 1, 'red')]); g.size()
             0
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         if v is None:
             # (an edge as a pair keeps the label= given: g.delete_edge((0, 1), label='new') leaves
             # (0, 1, 'old'), audit B1879)
@@ -328,6 +337,7 @@ class GenericGraph:
             ...
             ValueError: vertex (42) not in the graph
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         if not self._has(v):
             raise ValueError("vertex (%s) not in the graph" % (v,))
         for w in list(self._adj[v]):
@@ -421,7 +431,7 @@ class GenericGraph:
         """
         # (a view that follows the graph, as Sage's EdgesView: an edge relabelled after edges() was
         # called shows its new label, audit B1879)
-        return _EdgesView(lambda: self._edge_list(labels, sort))
+        return _EdgesView(self, labels, sort)
 
     def _edge_list(self, labels=True, sort=True):
         """The edges (u, v, label) as a list, sorted if sort."""
@@ -510,7 +520,7 @@ class GenericGraph:
         else:
             vs = [vertices]
         out, seen = [], set()
-        all_e = self.edges(sort=True)
+        all_e = self._edge_list(sort=True)
         for v in vs:
             for e in all_e:
                 if (e[0] == v or (not self._directed and e[1] == v)) and (e[0], e[1]) not in seen:
@@ -1003,6 +1013,7 @@ class GenericGraph:
             sage: G = Graph([(1, 2)]); G.set_edge_label(1, 2, "a"); G.edges(sort=True)
             [(1, 2, 'a')]
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         if v not in self._adj.get(u, {}):
             if not self._directed and u in self._adj.get(v, {}):
                 u, v = v, u
@@ -1046,6 +1057,7 @@ class GenericGraph:
             sage: G = graphs.GridGraph([2, 2]); G.relabel(); G.vertices(sort=True)
             [0, 1, 2, 3]
         """
+        self._ver = getattr(self, "_ver", 0) + 1  # (edges() views recompute after a change)
         vs = self.vertices(sort=True)
         if perm is None:
             perm = {v: i for i, v in enumerate(vs)}
@@ -1055,7 +1067,7 @@ class GenericGraph:
         H._name = self._name
         for v in vs:
             H.add_vertex(perm[v])
-        for u, v, l in self.edges(sort=False):
+        for u, v, l in self._edge_list(sort=False):
             H.add_edge(perm[u], perm[v], l)
         if inplace:
             self._adj, self._in = H._adj, H._in
@@ -1462,7 +1474,7 @@ class Graph(GenericGraph):
         """
         out = {v: set() for v in self.vertices(sort=False)}
         lab = {}
-        for u, v, l in self.edges(sort=True):
+        for u, v, l in self._edge_list(sort=True):
             out[u].add(v)
             lab[(u, v)] = lab[(v, u)] = l
         while True:
@@ -1510,7 +1522,7 @@ class Graph(GenericGraph):
         D = DiGraph(name=self._name)
         for v in self.vertices(sort=False):
             D.add_vertex(v)
-        for u, v, l in self.edges(sort=False):
+        for u, v, l in self._edge_list(sort=False):
             D.add_edge(u, v, l)
             D.add_edge(v, u, l)
         return D
@@ -1536,7 +1548,7 @@ class Graph(GenericGraph):
             sage: graphs.CycleGraph(3).tutte_polynomial()
             x^2 + x + y
         """
-        return _tutte(self.vertices(sort=True), [(u, v) for u, v, _ in self.edges(sort=True)])
+        return _tutte(self.vertices(sort=True), [(u, v) for u, v, _ in self._edge_list(sort=True)])
 
 
 def _tutte(verts, edges):
@@ -1645,7 +1657,7 @@ class DiGraph(GenericGraph):
         G = Graph(name=self._name)
         for v in self.vertices(sort=False):
             G.add_vertex(v)
-        for u, v, l in self.edges(sort=False):
+        for u, v, l in self._edge_list(sort=False):
             G.add_edge(u, v, l)
         return G
 
@@ -1663,7 +1675,7 @@ class DiGraph(GenericGraph):
         D = DiGraph(name=self._name)
         for v in self.vertices(sort=False):
             D.add_vertex(v)
-        for u, v, l in self.edges(sort=False):
+        for u, v, l in self._edge_list(sort=False):
             D.add_edge(v, u, l)
         return D
 
