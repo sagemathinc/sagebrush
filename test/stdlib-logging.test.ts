@@ -675,3 +675,79 @@ for (const [what, lines, want] of [
     sameUnderBun(code, ran);
   });
 }
+
+// ---- #3918: a frame whose last action is `return <call>` stays in the traceback under Bun too (JavaScriptCore ran
+// the compiled `return f();` as a proper tail call, which took the returning frame off the stack)
+test("atexit: a traceback keeps each frame that returns a call (a def's, a dunder's, a conditional's), as CPython 3.14, under Node and Bun", () => {
+  const code = [
+    "import atexit, sys",
+    "class W:",
+    "    def write(self, text):",
+    "        return self._deliver(text)",
+    "    def _deliver(self, text):",
+    "        sys.__stdout__.write('W:%r\\n' % (text,))",
+    "        raise OSError('no write')",
+    "    def flush(self): pass",
+    "class V:",
+    "    def __add__(self, o):",
+    "        return self._add(o)",
+    "    def _add(self, o):",
+    "        raise TypeError('add')",
+    "def helper():",
+    "    raise ValueError('boom')",
+    "def caller():",
+    "    return helper()",
+    "def bad():",
+    "    return caller()",
+    "def plus():",
+    "    return V() + 1",
+    "def either(x=0):",
+    "    return x if x else caller()",
+    "def later():",
+    "    print('later ran')",
+    "def setup():",
+    "    sys.stderr = W()",
+    "atexit.register(later)",
+    "atexit.register(bad)",
+    "atexit.register(setup)",
+    "atexit.register(either)",
+    "atexit.register(plus)",
+    "atexit.register(bad)",
+  ].join("\n");
+  const ran = sameAsCPython(code);
+  assert.match(ran.out, /, in either\n    return x if x else caller\(\)\n.*, in caller\n    return helper\(\)\n.*, in helper\n/);
+  assert.match(ran.out, /, in plus\n    return V\(\) \+ 1\n.*, in __add__\n    return self\._add\(o\)\n.*, in _add\n/);
+  assert.match(ran.out, /^W:'Exception ignored in sys\.unraisablehook'\nlater ran$/m);
+  sameUnderBun(code, ran);
+});
+
+test("a traceback keeps a lambda's, an eval's, a generator's and a coroutine's frame that return a call, under Bun as under Node", () => {
+  const code = [
+    "import traceback",
+    "def helper():",
+    "    raise ValueError('boom')",
+    "def caller():",
+    "    return helper()",
+    "def gen():",
+    "    yield 0",
+    "    return caller()",
+    "async def coro():",
+    "    return caller()",
+    "def resumed():",
+    "    g = gen()",
+    "    next(g)",
+    "    next(g)",
+    "for f in (lambda: caller(), lambda: eval('caller()'), resumed, lambda: coro().send(None)):",
+    "    try:",
+    "        f()",
+    "    except ValueError:",
+    "        traceback.print_exc()",
+  ].join("\n");
+  const { sb } = runBoth(code);
+  assert.equal(sb.status, 0, sb.out);
+  assert.equal(sb.out.match(/, in caller\n/g)?.length, 4, sb.out);
+  assert.equal(sb.out.match(/File "<string>", line 1, in <module>\n/g)?.length, 1, sb.out);
+  assert.match(sb.out, /, in gen\n    return caller\(\)\n.*, in caller\n/);
+  assert.match(sb.out, /, in coro\n    return caller\(\)\n.*, in caller\n/);
+  sameUnderBun(code, sb);
+});
