@@ -2,9 +2,11 @@
 // Sagebrush gives as Magma does; these rows pin what stays a refusal where Sagebrush can't name the value.
 import { test, assert, WALL, CLI } from "./_shared";
 
-// (the time R<x> := value takes against a baseline, the same input with no names: 4000 holds of a shared
+// (the time R<x> := value takes against a baseline, the same sequence made with no names, #[...] (an assignment
+// A := ... would copy it, and abort where the named run doesn't in a small heap): 4000 holds of a shared
 // sequence, typed once for AssignNames' error, add next to nothing, where typing it each time took 22-26 s
-// against 5-6 s (#5453); a ratio, not a deadline, since SAGEBRUSH_TIME_SCALE stretches a deadline in CI.
+// against 3-6 s (#5453); a ratio, not a deadline, since SAGEBRUSH_TIME_SCALE stretches a deadline in CI.
+// The count of scans, below, is the exact check; this one is the whole run's.
 // A run over twice its baseline is timed again once, so that one stalled run is not taken for the slowdown.)
 function namedAgainstBaseline(src: string) {
   const { spawnSync } = require("node:child_process");
@@ -13,7 +15,7 @@ function namedAgainstBaseline(src: string) {
     const r = spawnSync(process.execPath, [CLI, "--magma"], { input, encoding: "utf8", timeout: WALL(30000) });
     return { r, ms: Date.now() - t0 };
   };
-  const base = src.replace("A<x> :=", "A :=");
+  const base = src.replace("A<x> := ", "#");
   assert.notEqual(base, src);
   let named = run(src), plain = run(base);
   if (named.ms > 2 * plain.ms) {
@@ -60,4 +62,39 @@ test("a shared inner sequence one level deeper, [[S] : ...], is typed once too: 
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /Runtime error in 'AssignNames': Bad argument types\nArgument types given: SeqEnum\[SeqEnum\[SeqEnum\[MonStgElt\]\]\] ~, SeqEnum\[MonStgElt\]\n/);
   assert.match(r.stdout, /after\n$/);
+});
+
+test("AssignNames' error scans a sequence held many times once, at any depth: a count, not a time (#5453)", () => {
+  // (a rescan of the shared S per hold costs a fraction of a second, lost in a run's start; S counts its scans)
+  const { mkdtempSync, writeFileSync } = require("node:fs");
+  const { join } = require("node:path");
+  const { tmpdir } = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const f = join(mkdtempSync(join(tmpdir(), "magma-assign-names-")), "scans.py");
+  writeFileSync(f, [
+    "import _magma as m",
+    "class Counted(m.MSeq):",
+    "    __slots__ = ()",
+    "    scans = 0",
+    "    def __iter__(self):",
+    "        Counted.scans += 1",
+    "        return m.MSeq.__iter__(self)",
+    "for depth, holds, n in ((1, 4000, 600), (2, 4000, 600), (2, 3, 2)):",
+    "    S = Counted(['item'] * n)",
+    "    A = m.MSeq([S if depth == 1 else m.MSeq([S]) for _ in range(holds)])",
+    "    Counted.scans = 0",
+    "    try:",
+    "        m._assign_gen_names(A, ['x'])",
+    "        print('no error')",
+    "    except m.MagmaError as e:",
+    "        print(str(e).splitlines()[-1], Counted.scans)",
+    "",
+  ].join("\n"));
+  const r = spawnSync(process.execPath, [CLI, f], { encoding: "utf8", timeout: WALL(60000) });
+  assert.equal(r.stdout, [
+    "Argument types given: SeqEnum[SeqEnum[MonStgElt]] ~, SeqEnum[MonStgElt] 1",
+    "Argument types given: SeqEnum[SeqEnum[SeqEnum[MonStgElt]]] ~, SeqEnum[MonStgElt] 1",
+    "Argument types given: SeqEnum[SeqEnum[SeqEnum[MonStgElt]]] ~, SeqEnum[MonStgElt] 1",
+    "",
+  ].join("\n"), r.stderr);
 });
