@@ -215,10 +215,10 @@ export const LATEX_LAZY = {
 //  323,172 / 110,132), + 64)
 // (337,705 raw / 115,961 gzip: Dec 7 2026, R0 above on its merge with master 9e09a708, after the clean-room TikZ
 //  (#5731): 337,641 / 115,897 measured on the shipped build (+11,342 / +4,371 over master's 326,299 / 111,526), + 64)
-// (338,632 raw / 116,250 gzip: Dec 9 2026, a switch mid-paragraph styling the text after it only (each run's style kept
-//  as it was), a box's or span's text sized once (a table's cells, \mbox, \fbox, \alert and the rest), and tabularx's width shared by its X columns: 338,568 / 116,186 measured on the shipped build over master
+// (339,420 raw / 116,591 gzip: Dec 9 2026, a switch mid-paragraph styling the text after it only (each run's style kept
+//  as it was), a box's or span's text sized once (a table's cells, \mbox, \fbox, \alert and the rest), and tabularx's width shared by its X columns: 339,356 / 116,527 measured on the shipped build over master
 //  13f932ee, + 64 (the cap before: 337,705 / 115,961))
-export const LATEX_CAPS = { raw: 338632, gzip: 116250 };
+export const LATEX_CAPS = { raw: 339420, gzip: 116591 };
 export const gz = (b) => gzipSync(b, { level: 9 }).length;
 
 // Each lazy chunk's own cap (raw, gzip), fetched only on its own use, so outside the group:

@@ -123,14 +123,25 @@ export function buildTree(events, items = []) {
 }
 
 // ------------------------------------------------------------------ the flow (paragraphs and blocks)
-const styleKey = (s) => (s.f || "") + (s.b ? "b" : "") + (s.i ? "i" : "") + (s.sl ? "l" : "") + (s.sc ? "c" : "") + (s.u ? "u" : "") + (s.st ? "s" : "") + "|" + (s.size || "") + "|" + (s.color || "");
+const styleKey = (s) => (s.inh ? "^" + s.inh : "") + (s.f || "") + (s.b ? "b" : "") + (s.i ? "i" : "") + (s.sl ? "l" : "") + (s.sc ? "c" : "") + (s.u ? "u" : "") + (s.st ? "s" : "") + "|" + (s.size || "") + "|" + (s.color || "");
+// (the sizes' factors, style.ts's .sz-* rules: for text inside a span that already has a size (innerCtx's "inh"), a
+//  size switch there is its factor over that size's, so \normalsize in a \large box is normal, not large)
+const SIZE_EM = { "sz-tiny": 0.5, "sz-script": 0.7, "sz-foot": 0.8, "sz-small": 0.9, "": 1, "sz-large": 1.2, "sz-Large": 1.44, "sz-LARGE": 1.73, "sz-huge": 2.07, "sz-Huge": 2.49 };
 function styleOpen(s) {
   const cls = [];
   if (s.f === "tt") cls.push("tt"); else if (s.f === "sf") cls.push("sf");
   if (s.b) cls.push("b"); if (s.i) cls.push("it"); if (s.sl) cls.push("sl"); if (s.sc) cls.push("sc"); if (s.u) cls.push("ul"); if (s.st) cls.push("so");
-  if (s.size) cls.push(s.size);
-  if (!cls.length && !s.color) return null;
-  return "<span" + (cls.length ? ' class="' + cls.join(" ") + '"' : "") + (s.color ? ' style="color:' + s.color + '"' : "") + ">";
+  // (size: "=" the span around's own; with inh, the switch's factor over inh's as an em size; else its class)
+  let fs = "";
+  for (const p of String(s.size || "").split(" ").filter(Boolean)) {
+    if (p === "=") continue;
+    if (s.inh && Object.hasOwn(SIZE_EM, p)) { fs = (SIZE_EM[p] / (SIZE_EM[s.inh] ?? 1)).toFixed(4) + "em"; continue; }
+    cls.push(p);
+  }
+  if (s.inh && s.size === "") fs = (1 / (SIZE_EM[s.inh] ?? 1)).toFixed(4) + "em";
+  const style = (s.color ? "color:" + s.color + ";" : "") + (fs ? "font-size:" + fs : "");
+  if (!cls.length && !style) return null;
+  return "<span" + (cls.length ? ' class="' + cls.join(" ") + '"' : "") + (style ? ' style="' + style.replace(/;$/, "") + '"' : "") + ">";
 }
 // (a bibliography label's width in em, roughly a serif font's: wide for capitals, narrow for brackets; errs wide)
 function labelEm(t) { let w = 0.56 + 0.5; for (const c of String(t)) w += /[A-Z]/.test(c) ? 0.75 : /[a-z0-9]/.test(c) ? 0.52 : 0.4; return w; }
@@ -1071,7 +1082,13 @@ class Renderer {
     // (the cells' text: the table's size and colour are the span's around it (flow.html below), not set again inside each
     //  cell: a table in \footnotesize text as small as that text, not .8 of it)
     const cctx = this.innerCtx(ctx);
-    const spread = tw && (nX || /\\extracolsep\s*\{\s*\\fill/.test(spec));
+    // (without an X column the width only for l, c and r columns spread by \extracolsep{\fill}: p columns keep their
+    //  widths, the extra space between them, which a table can't draw, so not taken)
+    const spread = tw && (nX || (/\\extracolsep\s*\{\s*\\fill/.test(spec) && !cols.some((c) => c.w)));
+    // (an X column holding a box that can't break (\mbox, \makebox, \hbox, \fbox, \framebox, \url): as wide as that
+    //  box needs, as TeX's overfull column is, not drawn over the next one)
+    const BOXES = new Set(["mbox", "makebox", "hbox", "fbox", "framebox", "url"]), boxed = new Set();
+    if (tw && nX) for (const r of rows) r.cells.forEach((c, k) => { if (c.some((y) => BOXES.has(this.csName(y)))) boxed.add(k); });
     let h = '<table class="tabular' + (borderL ? " bl" : "") + '"' + (spread ? ' style="width:' + tw + '"' : "") + "><tbody>";
     for (const r of rows) {
       h += "<tr" + (r.top ? ' class="ht"' : "") + (r.bottom ? ' style="border-bottom:1px solid currentColor"' : "") + ">";
@@ -1087,7 +1104,9 @@ class Renderer {
         const col = cols[ci] || {};
         // (in a tabularx: an X column its share, its content not widening it (max-width 0: the browser's auto layout then
         //  gives each X column the same width); a p column its width, kept (min-width); l, c and r their text's width)
-        const style = (tw && nX ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;max-width:0;" : col.w ? "width:" + col.w + ";min-width:" + col.w + ";" : "width:0;white-space:nowrap;") : col.w ? "width:" + col.w + ";" : "") + (col.br ? "border-right:1px solid currentColor;" : "");
+        // (a \multicolumn over an X column: its text not widening the columns under it either)
+        const overX = tw && nX && span > 1 && cols.slice(ci, ci + span).some((c) => c.x);
+        const style = (overX ? "max-width:0;" : "") + (tw && nX && span === 1 ? (col.x ? "width:" + (100 / nX).toFixed(2) + "%;" + (boxed.has(ci) ? "" : "max-width:0;") : col.w ? "width:" + col.w + ";min-width:" + col.w + ";" : "width:0;white-space:nowrap;") : col.w ? "width:" + col.w + ";" : "") + (col.br ? "border-right:1px solid currentColor;" : "");
         h += "<td" + (span > 1 ? ' colspan="' + span + '"' : "") + ' class="al-' + al + '"' + (style ? ' style="' + style + '"' : "") + ">" + this.inline(content, cctx) + "</td>";
         ci += span;
       }
@@ -1352,7 +1371,12 @@ class Renderer {
   saveBox(a, fn) { const [h, keys] = this.captured(fn); this.boxes.set(this.boxName(a), { h, keys: [...new Set(keys)] }); }
   // (the text of a box or span the flow wraps in the run's own style (flow.html(..., ctx.st)): its size and colour are that
   //  span's, so not set again inside it (a \mbox or \alert in \large text as large as that text, not 1.2 of it))
-  innerCtx(ctx) { return Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { size: "", color: "" }) }); }
+  //  A size switch inside it is then relative to that span's size (styleOpen's inh). Its colour is the span's too, unless
+  //  the box has a colour of its own (clear: \alert, \structure: theirs, not the text's around)
+  innerCtx(ctx, clear = false) {
+    const eff = ctx.st.size === "=" ? ctx.st.inh : ctx.st.size;
+    return Object.assign({}, ctx, { st: Object.assign({}, ctx.st, { size: eff ? "=" : "", inh: eff || undefined }, clear ? { color: "" } : {}) });
+  }
   captured(fn) { const prev = this.sageField; this.sageField = []; try { return [fn(), this.sageField]; } finally { this.sageField = prev; } }
   // (acmart's and IEEEtran's \\maketitle print no date, \\date{} given or not; amsart's only one given. Its SageTeX is
   //  still run, as before: a hidden item stops the runners, so hiding it would block the body's items, issue #3594)
@@ -1473,8 +1497,8 @@ const CMDS = {
   date: function (nodes, i, ctx) { const [a, j] = this.arg(nodes, i); [this.meta.date, this.metaSage.date] = this.captured(() => this.inline(a, ctx)); return j; },
   maketitle: function (nodes, i, ctx, flow) { this.titleSeen = true; flow.block("\u0001TITLE\u0002"); return i; },
   titlepage: function (nodes, i, ctx, flow) { flow.block("\u0001TITLE\u0002"); return i; },   // (beamer's title frame)
-  alert: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="alert">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
-  structure: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="structure">' + this.inline(a, this.innerCtx(ctx)) + "</span>", ctx.st); return j; },
+  alert: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="alert">' + this.inline(a, this.innerCtx(ctx, true)) + "</span>", ctx.st); return j; },
+  structure: function (nodes, i, ctx, flow) { const j0 = this.spec(nodes, i); const [a, j] = this.arg(nodes, j0); flow.html('<span class="structure">' + this.inline(a, this.innerCtx(ctx, true)) + "</span>", ctx.st); return j; },
   note: function (nodes, i) { const j0 = this.spec(nodes, i); const [, j1] = this.opt(nodes, j0); const [, j] = this.arg(nodes, j1); return j; },
   institute: function (nodes, i, ctx) { const [, j0] = this.opt(nodes, i); const [a, j] = this.arg(nodes, j0); [this.meta.institute, this.metaSage.institute] = this.captured(() => this.inline(a, ctx)); return j; },
   tableofcontents: function (nodes, i, ctx, flow) { flow.block("\u0001TOC\u0002"); return i; },

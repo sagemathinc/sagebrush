@@ -46,5 +46,23 @@ check(p(doc("Plain \\bfseries bold")) === 'Plain <span class="b">bold</span>', "
   check(!/style="width/.test(t), "a tabular: no widths, as before", t.slice(0, 300));
 }
 
+// ---- the review's cases (round 2): a link keeps the text's colour; p columns spread by \extracolsep keep their widths;
+// an X column with an unbreakable box widens; a span over X columns doesn't unbalance them; a size switch inside a
+// box (and a table cell) is relative to the box's own size
+{
+  const D = (b) => new Engine({}).update("\\documentclass{article}\n\\usepackage{tabularx}\\usepackage{color}\\usepackage{hyperref}\n\\begin{document}\n" + b + "\n\\end{document}\n", {}).chunks.join("");
+  const l = D("{\\color{red} Before \\href{https://example.org}{Linked text} After}");
+  check(/<a [^>]*>(<span style="color:#d00">)?Linked text/.test(l) && /color:#d00/.test(l.slice(l.indexOf("<a "), l.indexOf("</a>"))), "\\href in red text: the link's text red too", l.slice(l.indexOf("<a ") - 60, l.indexOf("</a>") + 4));
+  const f = D("\\begin{tabularx}{300pt}{@{\\extracolsep{\\fill}}p{50pt}p{50pt}}one two & three four\\end{tabularx}");
+  check(/<table class="tabular">/.test(f) && /style="width:50\.00pt;">one two/.test(f), "\\extracolsep{\\fill} with p columns: no table width, each p its own", f.slice(f.indexOf("<table"), f.indexOf("<table") + 200));
+  const b = D("\\begin{tabularx}{300pt}{XX}\\mbox{An indivisible box} & Another entry\\end{tabularx}");
+  check(/<td class="al-l" style="width:50\.00%;"><span class="mbox">/.test(b) && /style="width:50\.00%;max-width:0;">Another/.test(b), "an X column with an \\mbox: as wide as the box (no max-width 0)", b.slice(b.indexOf("<table"), b.indexOf("<table") + 300));
+  const m = D("\\begin{tabularx}{300pt}{lXX}\\multicolumn{2}{c}{A longer heading} & Third \\\\ a & b & c\\end{tabularx}");
+  check(/<td colspan="2" class="al-c" style="max-width:0;">A longer heading/.test(m), "a \\multicolumn over an X column: max-width 0, the X columns kept equal", m.slice(m.indexOf("<table"), m.indexOf("<table") + 300));
+  check(p(doc("{\\large \\mbox{Before \\normalsize After} Outside}")) === '<span class="sz-large"><span class="mbox">Before <span style="font-size:0.8333em">After</span></span> Outside</span>', "\\normalsize in a \\large box: normal size (1/1.2 em)", p(doc("{\\large \\mbox{Before \\normalsize After} Outside}")));
+  const c = doc("{\\footnotesize Outer \\begin{tabular}{l}Before \\normalsize After\\end{tabular}}");
+  check(/<td class="al-l">Before <span style="font-size:1\.2500em">After<\/span><\/td>/.test(c), "\\normalsize in a \\footnotesize table's cell: normal size", c.slice(c.indexOf("<table"), c.indexOf("<table") + 200));
+}
+
 console.log(fails.length ? `FAIL: ${fails.length} of ${checks}:\n  ${fails.join("\n  ")}` : `ok: switches mid-paragraph and tabularx's width, ${checks} checks`);
 process.exit(fails.length ? 1 : 0);
