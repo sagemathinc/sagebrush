@@ -135,6 +135,13 @@ def pair(g):
     return {"shape": list(g.axes.shape), "cells": cells, "diag": diag,
             "legend": [t.get_text() for t in leg.get_texts()] if leg else None,
             "legend_title": leg.get_title().get_text() if leg else None}
+def wide(ax):
+    # (a wide-form lineplot: its lines, each with its dash pattern (None for a solid line), as unscaled)
+    g = linegeom(ax)
+    for d, l in zip(g["lines"], ax.lines):
+        pat = l._unscaled_dash_pattern[1]
+        d["dashes"] = None if pat is None or l.get_linestyle() == "-" else [float(v) for v in pat]
+    return g
 '''
 
 OURS_PRELUDE = r'''
@@ -183,7 +190,7 @@ def _line(p):
     o = p.options
     return {"x": list(p.xs), "y": list(p.ys), "color": _rgba(o.get("color")), "lw": o.get("thickness", 1.5 * PT) / PT,
             "marker": str(o.get("marker", "None")), "ms": 2 * o.get("markersize", 3) / PT if o.get("marker") else 6.0,
-            "label": o.get("label_given") or o.get("label") or ""}
+            "label": "" if str(o.get("label_given") or "").startswith("_") else o.get("label_given") or o.get("label") or ""}
 def linegeom(ax):
     return {"lines": [_line(p) for p in _kind(ax, "Line")], "frame": frame(ax), "legend": legend(ax)}
 def histgeom(ax):
@@ -259,6 +266,12 @@ def scat(ax):
     return {"coll": [coll(p) for p in _kind(ax, "Points")], "frame": frame(ax), "legend": legend(ax)}
 def legface(ax):
     return [_rgba(h._prim.options["color"]) for h in ax.get_legend().legend_handles]
+def wide(ax):
+    g = linegeom(ax)
+    for d, p in zip(g["lines"], _kind(ax, "Line")):
+        ls = p.options.get("linestyle", "-")
+        d["dashes"] = [float(v) for v in ls[1]] if isinstance(ls, tuple) else None
+    return g
 '''
 
 CASES = [
@@ -639,5 +652,140 @@ out = pair(g)
     ('pair-diag-none', r'''
 g = sns.pairplot(TIPS[["bill", "tip"]], diag_kind=None)
 out = pair(g)
+'''),
+    ('line-wide-frame', r'''
+# (#4102: one line per numeric column against the index, NaN rows left out per column, sorted along x; a color and a
+# dash style per column; a legend of the columns, titled with their name; the index name the x label)
+df = pd.DataFrame({"a": [1.0, np.nan, 3.0, 4.0], "s": ["p", "q", "r", "t"], "b": [4.0, 5.0, np.nan, 2.0],
+                   "c": [0, 1, 2, 3], "d": [True, False, True, True]}, index=[10, 30, 20, 40])
+df.index.name = "t"
+df.columns.name = "k"
+ax = sns.lineplot(data=df)
+out = wide(ax)
+'''),
+    ('line-wide-one-column', r'''
+ax = sns.lineplot(data=pd.DataFrame({"a": [3.0, 1.0, 2.0]}))
+out = wide(ax)
+'''),
+    ('line-wide-series', r'''
+s = pd.Series([3.0, np.nan, 1.0, 2.0], index=[5, 6, 8, 7], name="v")
+s.index.name = "ix"
+ax = sns.lineplot(data=s)
+ax = sns.lineplot(data=pd.Series([1.0, 2.0]))
+out = wide(ax)
+'''),
+    ('line-wide-vectors', r'''
+fig, axs = plt.subplots(1, 4)
+sns.lineplot(data=np.array([[1.0, 2.0], [3.0, np.nan], [5.0, 6.0]]), ax=axs[0])
+sns.lineplot(data={"p": [1, 2, 3], "q": pd.Series([3.0, 2.0], index=[4, 2])}, ax=axs[1])
+sns.lineplot(data=[[1, 2, 3], [4, 5]], ax=axs[2])
+sns.lineplot(data=[3.0, 1.0, 2.0], ax=axs[3])
+out = [wide(a) for a in axs]
+'''),
+    ('line-wide-empty-nan', r'''
+fig, axs = plt.subplots(1, 3)
+sns.lineplot(data=pd.DataFrame({"a": [np.nan, np.nan], "b": [1.0, 2.0]}), ax=axs[0])
+sns.lineplot(data=pd.DataFrame({"a": [], "b": []}), ax=axs[1])
+sns.lineplot(data=pd.DataFrame({"s": ["x", "y"]}), ax=axs[2])
+out = [wide(a) for a in axs]
+'''),
+    ('line-wide-many', r'''
+ax = sns.lineplot(data=pd.DataFrame({"c%02d" % i: [float(i), i + 1.0] for i in range(14)}))
+out = wide(ax)
+'''),
+    ('line-wide-options', r'''
+df = pd.DataFrame({"a": [3.0, 1.0, 2.0], "b": [1.0, 2.0, 3.0]}, index=[2, 0, 1])
+fig, axs = plt.subplots(1, 7)
+sns.lineplot(data=df, palette="deep", ax=axs[0])
+sns.lineplot(data=df, palette={"a": "red", "b": "blue"}, dashes=False, ax=axs[1])
+sns.lineplot(data=df, dashes=[(2, 2), ""], linewidth=3, ax=axs[2])
+sns.lineplot(data=df, legend=False, color="red", ax=axs[3])
+sns.lineplot(data=df, orient="y", ax=axs[4])
+sns.lineplot(data=df, sort=False, ax=axs[5])
+axs[6].plot([0, 1], [0, 1])
+sns.lineplot(data=df, ax=axs[6])
+out = [wide(a) for a in axs]
+'''),
+    ('line-wide-overlay-labels', r'''
+# (review of #8521: the next line drawn takes the next color; labels already set are kept; an empty or private name
+# isn't in the legend, the Axes' earlier labelled artists are)
+df = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
+fig, axs = plt.subplots(1, 6)
+sns.lineplot(data=df[["a"]], legend=False, ax=axs[0])
+axs[0].plot([0, 1], [9, 10])
+s = pd.Series([1.0, 2.0], name="value")
+s.index.name = "time"
+d2 = df.copy()
+d2.index.name = "time"
+for a, d in ((axs[1], s), (axs[2], d2)):
+    a.set_xlabel("prior x")
+    a.set_ylabel("prior y")
+    sns.lineplot(data=d, ax=a)
+axs[3].plot([0, 1], [5, 6], label="existing")
+sns.lineplot(data=df, ax=axs[3])
+sns.lineplot(data=pd.DataFrame({"_a": [1, 2], "b": [3, 4]}), ax=axs[4])
+sns.lineplot(data=pd.DataFrame({"": [1, 2], "b": [3, 4]}), ax=axs[5])
+out = [wide(a) for a in axs]
+'''),
+    ('line-wide-dashes-palette', r'''
+import io
+df = pd.DataFrame({"a": [1, 2], "b": [3, 4]})
+fig, axs = plt.subplots(1, 6)
+sns.lineplot(data=df[["a"]], dashes=False, linestyle=(0, (5, 1)), ax=axs[0])
+sns.lineplot(data=df, dashes=[(2, 2)], ax=axs[1])
+sns.lineplot(data=df, palette={"a": "none", "b": "blue"}, ax=axs[2])
+sns.lineplot(data=df, palette=[(1, 0, 0, 0.5), "blue"], ax=axs[3])
+sns.lineplot(data=df, palette=[], ax=axs[4])
+sns.lineplot(data=df, palette=["red"], dashes=[], ax=axs[5])
+out = [wide(a) for a in axs]
+errors = []
+for kw in ({"dashes": {"a": (2, 2)}}, {"dashes": {}}, {"dashes": [(3, -1), (2, 2)]}, {"dashes": [(0, 0), (2, 2)]}):
+    try:
+        # (a dash pattern is checked when drawn, at the latest)
+        sns.lineplot(data=df, ax=plt.subplots()[1], **kw).figure.savefig(io.BytesIO(), format="svg")
+        errors.append(None)
+    except ValueError as e:
+        errors.append(str(e).split(":")[0])
+out.append(errors)
+'''),
+    ('line-wide-levels', r'''
+# (numeric names sorted; a category column left out; names as pandas keys them: the last of a name, None left out)
+fig, axs = plt.subplots(1, 6)
+sns.lineplot(data=pd.DataFrame({20: [1, 2], 3: [3, 4], 8: [5, 6]}), ax=axs[0])
+sns.lineplot(data=pd.DataFrame({"a": pd.Series([1, 3], dtype="category"), "b": [4, 5]}), ax=axs[1])
+sns.lineplot(data=[pd.Series([1.0, 2.0], name=2), pd.Series([3.0, 4.0], name=1)], palette={1: "red", 2: "blue"}, ax=axs[2])
+sns.lineplot(data=[pd.Series([1.0, 2.0], name="a"), pd.Series([3.0, 4.0], name="a")], ax=axs[3])
+sns.lineplot(data=[pd.Series([1.0, 2.0]), pd.Series([3.0, 4.0])], ax=axs[4])
+sns.lineplot(data={None: [1.0, 2.0], "b": [3.0, 4.0]}, ax=axs[5])
+out = [wide(a) for a in axs]
+'''),
+    ('line-wide-ragged', r'''
+# (vectors aligned on their indexes' union, sorted unless they share one; the index name they share the x label)
+def ts(v, ix, nm, ixn):
+    s = pd.Series(v, index=ix, name=nm)
+    s.index.name = ixn
+    return s
+fig, axs = plt.subplots(1, 8)
+sns.lineplot(data={"a": [], "b": [2, 3]}, ax=axs[0])
+sns.lineplot(data=[[], [2, 3]], ax=axs[1])
+sns.lineplot(data={"a": 4, "b": [2, 3, 4]}, ax=axs[2])
+sns.lineplot(data={"a": None, "b": [2, 3, 4]}, ax=axs[3])
+sns.lineplot(data={"a": pd.Series([10, 11, 12], index=[5, 1, 7]), "b": pd.Series([20, 21, 22], index=[1, 7, 5])}, sort=False, ax=axs[4])
+sns.lineplot(data={"a": [1, 2, 3], "b": pd.Series([20, 21], index=[7, 5])}, sort=False, ax=axs[5])
+sns.lineplot(data={"a": ts([1.0, 2.0], [0, 1], "a", "time"), "b": ts([3.0], [1], "b", "time")}, ax=axs[6])
+sns.lineplot(data=[ts([1.0, 2.0], [0, 1], "a", "time"), ts([3.0, 4.0], [0, 1], "b", "other")], ax=axs[7])
+out = [wide(a) for a in axs]
+'''),
+    ('line-wide-no-rows', r'''
+# (no rows: the Axes untouched, a bad legend= not looked at; an all-NaN column: limits kept, its legend entry drawn)
+d = pd.DataFrame({"a": [], "b": []})
+d.index.name = "ix"
+fig, axs = plt.subplots(1, 4)
+sns.lineplot(data=d, ax=axs[0])
+sns.lineplot(data=d, legend="bad", ax=axs[1])
+sns.lineplot(data=pd.DataFrame({"a": [np.nan, np.nan]}), ax=axs[2])
+sns.lineplot(data=pd.DataFrame({"s": ["x"]}), ax=axs[3])
+axs[3].plot([0, 1], [9, 10])
+out = [wide(a) for a in axs]
 '''),
 ]
