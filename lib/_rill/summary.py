@@ -308,7 +308,10 @@ def class_summaries(call, args, fn):
     Date or a difftime and fn is one its method doesn't define (R: sum(as.Date(0)) is an error, not 0); the
     other arguments don't dispatch (sum(1, as.Date(0)) is 1)."""
     from .values import has_class
-    first = next((v for name, v in args if name != "na.rm"), NULL)
+    first = next((v for name, v in args if name != "na.rm"), None)
+    if first is None:
+        # (no other argument: na.rm is dispatched on, R 4.5.3: sum(na.rm = as.Date(1)) is Summary.Date's error)
+        first = next((v for name, v in args if name == "na.rm"), NULL)
     if has_class(first, "Date") or has_class(first, "difftime"):
         from .sumfactor import class_dispatch
         class_dispatch(call, args, fn)

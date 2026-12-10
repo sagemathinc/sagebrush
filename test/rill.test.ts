@@ -378,6 +378,23 @@ test("sum, prod, any and all of a Date are Summary.Date's error, not a number", 
       `Error in Summary.difftime(-1, na.rm = FALSE) : \n  'prod' not defined for "difftime" objects\n`],
     ["any(as.Date(1) - as.Date(0))", 1,
       `Error in Summary.difftime(1, na.rm = FALSE) : \n  'any' not defined for "difftime" objects\n`],
+    // (#8320's review: na.rm alone is dispatched on; names, complex values, lists and na.rm's attributes are written as
+    // R writes them, a named run of integers as a range)
+    ["sum(na.rm = as.Date(1))", 1, 'Error in Summary.Date(na.rm = 1) : sum not defined for "Date" objects\n'],
+    ["any(na.rm = as.Date(1) - as.Date(0))", 1,
+      `Error in Summary.difftime(na.rm = 1) : \n  'any' not defined for "difftime" objects\n`],
+    ["sum(c(a = as.Date(0), 5))", 1, date("Summary.Date(c(a = 0, 5), na.rm = FALSE)", "sum")],
+    ["sum(as.Date(0), c(a = 1L, b = 2L, c = 3L))", 1, date("Summary.Date(0, 1:3, na.rm = FALSE)", "sum")],
+    ["sum(as.Date(0), c(a = 1L, 4L), c(a = NA, b = 2L))", 1,
+      date("Summary.Date(0, c(a = 1L, 4L), c(a = NA, b = 2L), na.rm = FALSE)", "sum")],
+    ['sum(as.Date(0), 1i, list(a = 1, 2:3, list("x")))', 1,
+      date('Summary.Date(0, 0+1i, list(a = 1, 2:3, list("x")), na.rm = FALSE)', "sum")],
+    ["sum(as.Date(0), na.rm = matrix(TRUE, 1L))", 1, date("Summary.Date(0, na.rm = TRUE)", "sum")],
+    ["all(as.Date(1) - as.Date(0))", 1,
+      `Error in Summary.difftime(1, na.rm = FALSE) : \n  'all' not defined for "difftime" objects\n`],
+    ["sum(factor(\"a\"), c(a = 1L, b = 2L, c = 3L))", 1,
+      "Error in Summary.factor(1L, 1:3, na.rm = FALSE) : \n  \u2018sum\u2019 not meaningful for factors\n"],
+    ["tryCatch(sum(c(a = as.Date(0))), error = conditionMessage)", 0, ""],
     ["tryCatch(all(as.Date(0)), error = function(e) conditionMessage(e))", 0, ""],
     // (only the first argument dispatches)
     ["sum(1, as.Date(0))", 0, ""],
@@ -392,7 +409,8 @@ print(json.dumps(run_cases(${JSON.stringify(cases.map(([src], i) => [String(i), 
     assert.equal(got[i].status, status, src);
     assert.equal(got[i].stderr, stderr, src);
   });
-  assert.deepEqual(got.slice(-3).map((r: any) => r.stdout), ['[1] "all not defined for \\"Date\\" objects"\n', "[1] 1\n", "[1] 1\n"]);
+  assert.deepEqual(got.slice(-4).map((r: any) => r.stdout), ['[1] "sum not defined for \\"Date\\" objects"\n',
+    '[1] "all not defined for \\"Date\\" objects"\n', "[1] 1\n", "[1] 1\n"]);
 });
 
 // (the automatic Codex review of #3580 at 165286b7) array() and is.array() are found from R's namespace by
