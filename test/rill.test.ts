@@ -1977,6 +1977,11 @@ test("R mode: --r (or --rill) runs -c, a .R (or .r) file, stdin and the prompt; 
     // (R on stdin, and -c)
     assert.equal(run(["--r"], "y <- 1:3\ny + 1\n").stdout, "[1] 2 3 4\n");
     assert.equal(run(["--r", "-c", "2 * 21"]).stdout, "[1] 42\n");
+    // (-i after -c or an R file: the prompt goes on in the program's session, with what it defined, #3862)
+    const ic = run(["--r", "-q", "-i", "-c", "x <- 123L"], "print(x)\n");
+    assert.deepEqual([ic.status, ic.stdout, ic.stderr], [0, "> [1] 123\n> ", ""]);
+    const ifile = run(["-q", "-i", "y.r"], "z + 1\n");
+    assert.deepEqual([ifile.status, ifile.stdout, ifile.stderr], [0, "[1] 2\n> [1] 3\n> ", ""]);
     // (a function R has and Rill doesn't implement yet says so)
     assert.match(run(["--r", "-c", "pbirthday(23)"]).stderr, /could not find function "pbirthday" \(R has it: not implemented in Sagebrush yet\)/);
     // (and so do the names ls() hides; a dataset not made yet says so; a name R doesn't have gets no note)

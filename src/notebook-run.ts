@@ -84,16 +84,23 @@ export interface CellReport {
   error?: string;
 }
 
-/** The language a notebook's metadata names (web/notebook/nbformat.js modeOf, the same rule). */
+/** The language a notebook's metadata names (web/notebook/nbformat.js modeOf, the same rule): an explicit language (the
+ * kernelspec's, language_info's) wins over the kernel's name; between two, Magma, MATLAB, R and Sage win over Python (Sage's
+ * kernel says language_info python), but R with a Python language is Python; without one, the name (R by IRkernel's "ir"
+ * or Sagebrush's own "sagebrush-r" only, before Sage, whose test sagebrush-r would also pass). */
 export function modeOf(metadata: any): Mode {
   const k = metadata?.kernelspec ?? {};
-  const lang = `${k.name ?? ""} ${k.language ?? ""} ${metadata?.language_info?.name ?? ""}`;
-  // (R: by an exact signal only, nbformat.js isRKernel: the language R, or the kernel IRkernel's "ir" or Sagebrush's own
-  // "sagebrush-r"; a Python language wins;
-  // before Sage, whose test Sagebrush's own sagebrush-r would also pass)
-  const langs = [k.language, metadata?.language_info?.name].map((v) => (typeof v === "string" ? v.trim().toLowerCase() : ""));
-  const r = !langs.some((l) => /^python\d*$/.test(l)) && (langs.includes("r") || k.name === "ir" || k.name === "sagebrush-r");
-  return /magma/i.test(lang) ? "magma" : /matlab|octave/i.test(lang) ? "matlab" : r ? "r" : /sage/i.test(lang) ? "sage" : "python";
+  const languageMode = (v: unknown): Mode | null => {
+    const l = typeof v === "string" ? v.trim().toLowerCase() : "";
+    return /magma/.test(l) ? "magma" : /matlab|octave/.test(l) ? "matlab" : l === "r" ? "r" : /sage/.test(l) ? "sage" : /^python\d*$/.test(l) ? "python" : null;
+  };
+  const langs = [k.language, metadata?.language_info?.name].map(languageMode);
+  if (langs.some((m) => m !== null)) {
+    for (const m of ["magma", "matlab", "r", "sage"] as const) if (langs.includes(m) && !(m === "r" && langs.includes("python"))) return m;
+    return "python";
+  }
+  const name = typeof k.name === "string" ? k.name : "";
+  return /magma/i.test(name) ? "magma" : /matlab|octave/i.test(name) ? "matlab" : name === "ir" || name === "sagebrush-r" ? "r" : /sage/i.test(name) ? "sage" : "python";
 }
 const joinText = (t: unknown) => (Array.isArray(t) ? t.join("") : typeof t === "string" ? t : "");
 

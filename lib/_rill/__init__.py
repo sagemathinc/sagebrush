@@ -248,13 +248,14 @@ def is_incomplete(src):
     return parse.is_incomplete(src)
 
 
-def run(src, write_out=None, write_err=None):
+def run(src, write_out=None, write_err=None, shared=False):
     """Run R source as Rscript does; returns the exit status.  When the host shows figures (the command line:
     host_shows_figures), each page drawn is shown as R shows each, the last one when the program ends, an error's
-    end too; where Rscript writes them all to Rplots.pdf."""
+    end too; where Rscript writes them all to Rplots.pdf.  shared: in the session inputs and cells share (session()),
+    so that the prompt after it (sagebrush --r -i) has what the program defined."""
     write_out = write_out or sys.stdout.write
     write_err = write_err or sys.stderr.write
-    sess = Session(write_out, write_err)
+    sess = session() if shared else Session(write_out, write_err)
     sess.shows_figures = _HOST_SHOWS_FIGURES[0]
     try:
         with mem.reserve(0, "character", extra_bytes=len(src) * mem.PARSE_BYTES_PER_CHAR):

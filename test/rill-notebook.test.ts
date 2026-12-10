@@ -91,6 +91,32 @@ test("notebook run's language: R only by an exact signal, a Python language stay
   assert.equal(modeOf({ kernelspec: { name: "python-r", display_name: "Python (R)", language: "python" }, language_info: { name: "python" } }), "python");
   assert.equal(modeOf({ kernelspec: { name: "ir", language: "python" } }), "python");
   assert.equal(modeOf({ kernelspec: { name: "sagemath", language: "sage" } }), "sage");
+  // (an explicit language wins over the kernel's name, whatever the name says, #3862)
+  assert.equal(modeOf({ kernelspec: { name: "sagebrush-r", language: "python" } }), "python");
+  assert.equal(modeOf({ kernelspec: { name: "sagebrush-r" }, language_info: { name: "python3" } }), "python");
+  assert.equal(modeOf({ kernelspec: { name: "r-matlab-bridge", language: "R" } }), "r");
+  assert.equal(modeOf({ kernelspec: { name: "r-matlab-bridge" }, language_info: { name: "R" } }), "r");
+  assert.equal(modeOf({ kernelspec: { name: "magma-on-sage", language: "python" } }), "python");
+  assert.equal(modeOf({ kernelspec: { name: "octave-like", language: "sage" } }), "sage");
+  // (Sage's kernel says language_info python: Sage, as before; a language Sagebrush doesn't run leaves the name to say)
+  assert.equal(modeOf({ kernelspec: { name: "sagemath", display_name: "SageMath", language: "sage" }, language_info: { name: "python" } }), "sage");
+  assert.equal(modeOf({ kernelspec: { name: "ir", language: "R" }, language_info: { name: "python" } }), "python");
+  assert.equal(modeOf({ kernelspec: { name: "jupyter_matlab_kernel", language: "julia" } }), "matlab");
+  assert.equal(modeOf({ kernelspec: { name: "sagemath" } }), "sage");
+});
+
+// (an R cell binds nothing in __main__, which Python cells share: a Python variable _rill stays the user's, #3862)
+test("R cells leave a Python variable named _rill alone", async () => {
+  const msgs: any[] = [];
+  const s = notebookSession((m: any) => msgs.push(m), { captureStreams: true });
+  await s.ready;
+  const text = (i: number) => msgs.filter((m) => m.id === i && m.stream === "stdout").map((m) => m.text).join("");
+  const a = id(), b = id(), c = id();
+  await s.handle({ id: a, code: "_rill = 42" });
+  await s.handle({ id: b, code: "x <- 1L\nx", r: true });
+  assert.equal(text(b), "[1] 1\n");
+  await s.handle({ id: c, code: "print(_rill == 42)" });
+  assert.equal(text(c), "True\n");
 });
 
 // (the Jupyter kernel in R, `--jupyter-kernel --mode r`: completion is R's, from the session and Rill; an error is
@@ -127,5 +153,27 @@ test("the R Jupyter kernel: R's completions, and R's error as Jupyter's error", 
   } finally {
     k.close();
     await k.stop();
+  }
+});
+
+// (a MyST notebook's kernelspec: its language wins over its name, as nbformat.js modeOf, #3862)
+test("a MyST notebook's language: the kernelspec's language over its name", async () => {
+  const { pathToFileURL } = require("node:url");
+  const copies = mkdtempSync(join(tmpdir(), "sb-rill-myst-"));
+  try {
+    writeFileSync(join(copies, "package.json"), '{"type":"module"}\n');
+    const reader = require("node:fs").readFileSync(join(__dirname, "..", "..", "web", "notebook", "myst.js"), "utf8");
+    writeFileSync(join(copies, "myst.js"), reader.replace('from "./myst-head.js"', `from ${JSON.stringify(pathToFileURL(join(__dirname, "..", "web", "notebook", "myst-head.js")).href)}`));
+    const { fromMyst } = await new Function("u", "return import(u)")(pathToFileURL(join(copies, "myst.js")).href);
+    let k = 0;
+    const mode = (ks: string) => fromMyst("t.md", `---\njupytext:\n  text_representation:\n    extension: .md\n    format_name: myst\nkernelspec:\n${ks}---\n# T\n`, () => `c${k++}`).mode;
+    assert.equal(mode("  language: python\n  name: sagebrush-r\n"), "python");
+    assert.equal(mode("  language: R\n  name: r-matlab-bridge\n"), "r");
+    assert.equal(mode("  language: sage\n  name: sagemath\n"), "sage");
+    assert.equal(mode("  name: sagebrush-r\n"), "r");
+    assert.equal(mode("  name: sagemath\n"), "sage");
+    assert.equal(mode("  language: python\n  name: ir\n"), "python");
+  } finally {
+    rmSync(copies, { recursive: true, force: true });
   }
 });
