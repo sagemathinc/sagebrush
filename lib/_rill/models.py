@@ -68,8 +68,18 @@ def _data_class(v):
     f = _factors()
     if f.is_factor(v):
         return "ordered" if "ordered" in v.attrs["class"].data else "factor"
+    if _is_date(v):
+        # (.MFclass's "other": is.numeric() of a Date is FALSE, R 4.5.3)
+        return "other"
     return {"logical": "logical", "integer": "numeric", "double": "numeric", "character": "character"}.get(
         v.type, "other")
+
+
+def _is_date(v):
+    """A Date vector: a numeric vector classed "Date" and nothing else but names (R 4.5.3 keeps it a Date column)."""
+    c = v.attrs.get("class") if v.attrs else None
+    return (v.type in ("integer", "double") and c is not None and list(c.data) == ["Date"]
+            and set(v.attrs) <= {"class", "names"})
 
 
 def _missing_at(v, i):
@@ -161,7 +171,8 @@ def model_frame(sess, call, args):
     for e, label in zip(exprs, labels):
         v = _eval_variable(sess, e, columns)
         f = _factors()
-        if not (isinstance(v, RVector) and (not v.attrs or f.is_factor(v) or is_asis(v) or set(v.attrs) == {"names"})):
+        if not (isinstance(v, RVector) and (not v.attrs or f.is_factor(v) or is_asis(v) or set(v.attrs) == {"names"}
+                                            or _is_date(v))):
             raise NotSupported("a model frame's variable of this kind")
         if values and len(v.data) != len(values[0].data):
             raise RError("variable lengths differ (found for '%s')" % label, call)

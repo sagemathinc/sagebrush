@@ -214,7 +214,8 @@ def data_frame(sess, call, args):
                 out.append(f.make(reps, list(f.levels_of(c)), "ordered" in c.attrs["class"].data))
                 continue
             data = c.data if len(c.data) == n else [c.data[i % len(c.data)] for i in range(n)]
-            v = RVector(c.type, list(data))
+            # (a frame's Date column stays Dates, with its names, R 4.5.3)
+            v = RVector(c.type, list(data), _date_attrs(c, n) if _is_date_column(c) else None)
             # (stringsAsFactors makes factors of the character vectors given here, not of a frame's columns)
             if as_factors and c.type == "character" and not from_frame:
                 v = f.factor(sess, call, [("x", v)])
@@ -239,6 +240,20 @@ def _row_names_arg(v, n, call):
 
 # ---------------------------------------------------------------- printing
 
+def _is_date_column(col):
+    """A Date column (model.frame() makes one), classed "Date" and nothing else."""
+    return bool(col.attrs) and "class" in col.attrs and list(col.attrs["class"].data) == ["Date"]
+
+
+def _date_attrs(col, n):
+    """A Date column's class and names (recycled to n rows) for its copy."""
+    attrs = {"class": col.attrs["class"]}
+    nm = col.attrs.get("names")
+    if nm is not None:
+        attrs["names"] = RVector("character", [nm.data[i % len(nm.data)] for i in range(n)])
+    return attrs
+
+
 def _cells(col, opts):
     """A column's cells as print.data.frame shows them: numbers in their common layout, strings unquoted and a
     factor's labels, each escaped as print() escapes a string (a newline is \\n), with <NA> for a missing string
@@ -248,6 +263,10 @@ def _cells(col, opts):
         return ["<NA>" if s is None else fmt.escape_string(s, "") for s in f.labels_of(col)]
     if col.type == "character":
         return ["<NA>" if s is None else fmt.escape_string(s, "") for s in col.data]
+    if _is_date_column(col):
+        # (a Date column, from model.frame(), as its dates, <NA> where missing, R 4.5.3)
+        from . import dates
+        return ["<NA>" if s is None else s for s in dates.as_character(col).data]
     return fmt.format_elements(col, False, opts)
 
 
@@ -523,6 +542,13 @@ def _take(col, rows):
     data = [col.data[r] for r in rows]
     if f.is_factor(col):
         return f.make(data, list(f.levels_of(col)), "ordered" in col.attrs["class"].data)
+    if _is_date_column(col):
+        # (a Date column's rows stay Dates, with their names, R 4.5.3)
+        attrs = {"class": col.attrs["class"]}
+        nm = col.attrs.get("names")
+        if nm is not None:
+            attrs["names"] = RVector("character", [nm.data[r] for r in rows])
+        return RVector(col.type, data, attrs)
     return RVector(col.type, data)
 
 
