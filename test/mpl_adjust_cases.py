@@ -111,6 +111,55 @@ except Exception as e:
     print("wspace=-2 %s" % type(e).__name__)
 show("  after the refused call", fig)
 plt.close(fig)
+
+
+# a refused call keeps the parameters, as matplotlib's: the subplots before the one that raised are moved, it and
+# those after it stay where they were, until a call that leaves room moves them all
+def refused(name, fig, **kw):
+    try:
+        fig.subplots_adjust(**kw)
+        print(name, "no error")
+    except Exception as e:
+        print(name, type(e).__name__)
+    for i, ax in enumerate(fig.axes):
+        print("  %d %s" % (i, tuple(round(float(v), 6) for v in ax.get_position().bounds)))
+
+
+fig = plt.figure()
+fig.add_subplot(1, 1, 1).set_position([0.3, 0.3, 0.2, 0.2])
+fig.add_subplot(1, 2, 1)
+fig.add_subplot(1, 2, 2)
+refused("1x1 moved, then 1x2: wspace=-2", fig, wspace=-2)
+fig.subplots_adjust(wspace=0.5)
+refused("  left=0.3, wspace=-2", fig, left=0.3, wspace=-2)
+refused("  left=0.2 (wspace still -2)", fig, left=0.2)
+try:
+    fig.add_subplot(2, 2, 4)
+    print("  add_subplot(2, 2, 4) no error")
+except Exception as e:
+    print("  add_subplot(2, 2, 4)", type(e).__name__)
+refused("  wspace=0.1", fig, wspace=0.1)
+plt.close(fig)
+fig = plt.figure()
+fig.add_subplot(2, 1, 1).set_position([0.3, 0.3, 0.2, 0.2])
+fig.add_subplot(2, 1, 2)
+fig.add_subplot(1, 1, 1).set_position([0.4, 0.4, 0.2, 0.2])
+refused("2x1 first, then 1x1 moved: hspace=-2, bottom=0.3", fig, hspace=-2, bottom=0.3)
+refused("  hspace=0.3", fig, hspace=0.3)
+plt.close(fig)
+for gs in (True, False):
+    fig, axs = plt.subplots(1, 2)
+    fig.colorbar(axs[0].imshow([[1, 2], [3, 4]]), ax=axs[0], use_gridspec=gs)
+    refused("a colorbar, use_gridspec=%s: left=0.2, wspace=-2" % gs, fig, left=0.2, wspace=-2)
+    refused("  wspace=0.3", fig, wspace=0.3)
+    plt.close(fig)
+fig = plt.figure()
+ax = fig.add_subplot(1, 1, 1)
+ax.set_xlim(0, 100)
+fig.add_subplot(1, 2, 1).set_xlim(0, 100)
+refused("ticks after a refused left=0.45, right=0.55, wspace=-2", fig, left=0.45, right=0.55, wspace=-2)
+print("  x ticks", [[float(v) for v in a.get_xticks()] for a in fig.axes])
+plt.close(fig)
 # a fixed aspect shrinks the box the ticks are counted in, after subplots_adjust too, once the figure is drawn
 # (Sagebrush's figure is always as drawn)
 fig, axs = plt.subplots(1, 6, figsize=(6.4, 4.8))

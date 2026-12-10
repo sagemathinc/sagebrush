@@ -69,8 +69,10 @@ def _cell(ax, bounds=True):
     nrows, ncols = ax._grid
     x, y = rect[0], rect[1]
     fig = ax.figure
+    # (the parameters it was placed with, when a refused subplots_adjust left it where it was: as matplotlib's)
     return grid_bbox(nrows, ncols, min(nrows - 1, int(round(y * nrows))), min(ncols - 1, int(round(x * ncols))),
-                     getattr(fig, "_subplotpars", None) or getattr(fig, "_subplotpars0", None))
+                     getattr(ax, "_pars_kept", None) or getattr(fig, "_subplotpars", None)
+                     or getattr(fig, "_subplotpars0", None))
 
 
 def _cumsum(ratios, space, total):
