@@ -99,6 +99,24 @@ try:
     print("nan odeint stopped")
 except RuntimeError:
     print("nan odeint stopped")
+# the all-NaN norm (#4323): LSODA's max norm starts from 0 and C's fmax ignores a NaN, so a NaN derivative (or
+# state) has norm 0 and every step passes. SciPy returns NaN rows, "Integration successful." and no warning;
+# the rows, message, counters, step sizes and warnings are compared exactly, also with a finite component beside
+# the NaN, a NaN y0, a NaN that appears mid-run, descending t and a Jacobian
+_t = [0, 0.25, 0.5, 0.75, 1]
+_nan = float("nan")
+for _lab, _f, _y0, _tt, _kw in (("all-NaN", lambda y, t: [_nan], [1.0], _t, {}),
+                                ("all-NaN n=2", lambda y, t: [_nan, _nan], [1.0, 2.0], _t, {}),
+                                ("one NaN of 2", lambda y, t: [_nan, -y[1]], [1.0, 2.0], _t, {}),
+                                ("NaN y0", lambda y, t: [-y[0]], [_nan], _t, {}),
+                                ("NaN mid-run", lambda y, t: [_nan if t > 0.5 else -y[0]], [1.0], _t, {}),
+                                ("all-NaN descending", lambda y, t: [_nan], [1.0], _t[::-1], {}),
+                                ("all-NaN Dfun", lambda y, t: [_nan], [1.0], _t, {"Dfun": lambda y, t: [[_nan]]})):
+    with warnings.catch_warnings(record=True) as _ws:
+        warnings.simplefilter("always")
+        _sol, _info = odeint(_f, _y0, _tt, full_output=True, **_kw)
+    print(_lab, _sol.tolist(), _info["message"], [str(w.message) for w in _ws])
+    print(_lab, [_info[k].tolist() for k in ("nst", "nfe", "nje", "nqu", "mused", "hu", "tcur", "tolsf")])
 # odeint casts a zero-dimensional array safely: a complex or object one is refused, a real one is a scalar
 import warnings
 for _lab, _v in (("complex 0-d", np.array(2 + 3j)), ("object 0-d", np.array(2.0, dtype=object)), ("int 0-d", np.array(2))):
