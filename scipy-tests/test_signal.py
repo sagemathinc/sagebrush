@@ -102,6 +102,57 @@ show("widths-data", lambda: peak_widths(q, qp, prominence_data=peak_prominences(
 show("widths-bad-data", lambda: peak_widths(q, qp, prominence_data=(np.ones(5), np.zeros(5, int), np.zeros(5, int))))
 show("widths-bad-shape", lambda: peak_widths(q, qp, prominence_data=(np.ones(4), np.zeros(5, int), np.zeros(5, int))))
 
+# arguments as SciPy's Cython converts them (review of #9665): C doubles, intp windows, contiguous 1-D buffers
+show("rel-height-float32", lambda: peak_widths([0, 3, 0], [1], rel_height=np.float32(.34)))
+show("width-rel-height-float32", lambda: find_peaks([0, 3, 0], width=.68, rel_height=np.float32(.34)))
+show("rel-height-array", lambda: peak_widths([0, 3, 0], [1], rel_height=np.array([.5])))
+show("rel-height-array-negative", lambda: peak_widths([0, 3, 0], [1], rel_height=np.array([-.5])))
+show("rel-height-0d", lambda: peak_widths([0, 3, 0], [1], rel_height=np.array(.5)))
+show("rel-height-str", lambda: peak_widths([0, 3, 0], [1], rel_height="a"))
+show("rel-height-none", lambda: peak_widths([0, 3, 0], [1], rel_height=None))
+show("rel-height-complex", lambda: peak_widths([0, 3, 0], [1], rel_height=1j))
+show("distance-int-max", lambda: find_peaks([0, 1, 0, 2, 0], distance=2 ** 63 - 1))
+show("distance-np-int-max", lambda: find_peaks([0, 1, 0, 2, 0], distance=np.int64(2 ** 63 - 1)))
+show("distance-array", lambda: find_peaks([0, 1, 0, 2, 0], distance=np.array([2.0])))
+show("distance-float32", lambda: find_peaks([0, 1, 0, 2, 0, 1, 0], distance=np.float32(2.5)))
+show("wlen-float32", lambda: peak_prominences([0, 1, 3, 1, 0], [2], wlen=np.float32(3.1)))
+show("wlen-float32-b", lambda: peak_prominences([0, 1, 3, 1, 0], [2], wlen=np.float32(4.5)))
+show("wlen-2**63", lambda: peak_prominences([0, 2, 0], [1], wlen=2 ** 63))
+show("wlen-2**63-1", lambda: peak_prominences([0, 2, 0], [1], wlen=2 ** 63 - 1))
+show("wlen-1e300", lambda: peak_prominences([0, 2, 0], [1], wlen=1e300))
+show("wlen-uint64", lambda: peak_prominences([0, 2, 0], [1], wlen=np.uint64(2 ** 63)))
+show("wlen-2**63-find", lambda: find_peaks([0, 2, 0], prominence=0, wlen=2 ** 63))
+show("wlen-2**63-widths", lambda: peak_widths([0, 2, 0], [1], wlen=2 ** 63))
+show("wlen-array", lambda: peak_prominences([0, 2, 0], [1], wlen=np.array([3])))
+xx = [0, 1, 0, 2, 0, 3, 0]
+pd = peak_prominences(xx, [1, 3, 5])
+for name, data in [("strided", tuple(a[::2] for a in pd)), ("strided-bases", (pd[0][::2].copy(), pd[1][::2], pd[2][::2].copy())),
+                   ("reversed", (pd[0][1::-1], pd[1][:2], pd[2][:2])), ("column", (np.ones((2, 2))[:, 0], pd[1][::2], pd[2][::2])),
+                   ("strided-int", (np.array([1, 0, 3])[::2], pd[1][::2].copy(), pd[2][::2].copy()))]:
+    show("prominence-data-" + name, lambda: peak_widths(xx, [1, 5], prominence_data=data))
+for name, data in [("rank-2", (np.array([[2.]]), np.array([0]), np.array([2]))), ("rank-2-bases", (np.array([2.]), np.array([[0]]), np.array([2]))),
+                   ("rank-0", (np.array(2.), np.array([0]), np.array([2]))), ("lists", ([2.], [0], [2])),
+                   ("list-bases", (np.array([2.]), [0], [2])), ("tuple", ((2.,), np.array([0]), np.array([2]))),
+                   ("scalar", (2., np.array([0]), np.array([2]))), ("none", (None, np.array([0]), np.array([2]))),
+                   ("int-prominences", (np.array([2]), np.array([0]), np.array([2]))),
+                   ("float32-prominences", (np.array([2.], np.float32), np.array([0]), np.array([2]))),
+                   ("strided-length-1", (np.array([2., 5.])[::2], np.array([0]), np.array([2])))]:
+    show("prominence-data-" + name, lambda: peak_widths([0, 2, 0], [1], prominence_data=data))
+show("prominence-data-empty-float-bases", lambda: peak_widths([0, 2, 0], [], prominence_data=(np.array([]), np.array([]), np.array([]))))
+for dt in ["int8", "int16", "int32", "uint8", "uint16", "uint32", "uint64", "float32", "float64", "bool", "complex128", "complex64", "object"]:
+    show("prominence-data-bases-" + dt, lambda: peak_widths([0, 2, 0], [1], prominence_data=(np.array([2.]), np.array([0], dt), np.array([2]))))
+show("negative-prominence-plateau", lambda: peak_widths([0, 2, 2, 0], [1], prominence_data=(np.array([-1.]), np.array([0]), np.array([3]))))
+show("negative-prominence-plateau-2", lambda: peak_widths([0, 2, 2, 0], [2], prominence_data=(np.array([-1.]), np.array([0]), np.array([3]))))
+show("negative-prominence-plateau-3", lambda: peak_widths([0, 2, 2, 2, 0], [2], prominence_data=(np.array([-2.]), np.array([0]), np.array([4]))))
+# a bound of more dimensions than the peaks: NumPy's in-place `&=` refuses it
+for name, kw in [("height", dict(height=np.zeros((3, 1)))), ("height-max", dict(height=(None, np.ones((3, 1)) * 5))),
+                 ("height-1x3", dict(height=np.zeros((1, 3)))), ("threshold", dict(threshold=np.zeros((3, 1)))),
+                 ("threshold-max", dict(threshold=(None, np.ones((3, 1)) * 5))), ("prominence", dict(prominence=np.zeros((3, 1)))),
+                 ("width", dict(width=np.zeros((3, 1)))), ("plateau", dict(plateau_size=np.zeros((3, 1))))]:
+    show("bound-2d-" + name, lambda: find_peaks([0, 2, 0], **kw))
+show("bound-2d-two-peaks", lambda: find_peaks([0, 2, 0, 1, 0], height=np.zeros((5, 1))))
+show("bound-2d-no-peaks", lambda: find_peaks([0, 0, 0], height=np.zeros((3, 1))))
+
 # random signals: every condition, both sides of each bound
 rng = np.random.default_rng(7)
 for trial in range(10):

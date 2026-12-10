@@ -61,14 +61,60 @@ def _arg_peaks_as_expected(value):
     return value
 
 
+def _c_double(value):
+    # a C double argument of SciPy's Cython: a float, never a float32 product or an array
+    if isinstance(value, np.ndarray) and value.ndim != 0:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    if isinstance(value, (complex, np.complexfloating)) or not (hasattr(value, "__float__") or hasattr(value, "__index__")):
+        raise TypeError(f"must be real number, not {type(value).__name__}")
+    return float(value)
+
+
+def _np_intp(value):
+    # np.intp(value): a float other than float64 truncates, an unsigned integer wraps, any other integer must fit
+    if isinstance(value, np.ndarray) and value.ndim != 0:
+        raise TypeError("only 0-dimensional arrays can be converted to Python scalars")
+    unsigned = isinstance(value, np.unsignedinteger)
+    value = int(value)
+    if unsigned and value >= 2 ** 63:
+        value -= 2 ** 64
+    if not -2 ** 63 <= value < 2 ** 63:
+        raise OverflowError("Python int too large to convert to C long")
+    return value
+
+
+_CTYPES = {"float64": "double", "float32": "float", "int64": "long", "int32": "int",
+           "int16": "short", "int8": "signed char", "uint64": "unsigned long", "uint32": "unsigned int",
+           "uint16": "unsigned short", "uint8": "unsigned char", "bool": "bool", "complex128": "complex double",
+           "complex64": "complex float"}
+
+
+def _c_buffer(value, name, dtype):
+    # a `const dtype[::1]` argument of SciPy's Cython: a C-contiguous 1-D ndarray of exactly that dtype
+    if value is None:
+        raise TypeError(f"Argument '{name}' must not be None")
+    if not isinstance(value, np.ndarray):
+        raise TypeError(f"a bytes-like object is required, not '{type(value).__name__}'")
+    if value.ndim != 1:
+        raise ValueError(f"Buffer has wrong number of dimensions (expected 1, got {value.ndim})")
+    if not value.flags["C_CONTIGUOUS"]:
+        raise ValueError("ndarray is not C-contiguous")
+    if value.dtype != dtype:
+        got = "Python object" if value.dtype == object else "'%s'" % _CTYPES.get(value.dtype.name, value.dtype.name)
+        expected = "float64_t" if dtype == np.float64 else "intp_t"
+        raise ValueError(f"Buffer dtype mismatch, expected 'const {expected}' but got {got}")
+    return value
+
+
 def _arg_wlen_as_expected(value):
     if value is None:
         # (-1: no window, the whole signal)
         value = -1
     elif 1 < value:
-        if isinstance(value, float):
+        # (a Python or NumPy float64 is rounded up; np.intp truncates the other floats)
+        if isinstance(value, float) and (not isinstance(value, np.floating) or isinstance(value, np.float64)):
             value = math.ceil(value)
-        value = int(value)
+        value = _np_intp(value)
     else:
         raise ValueError(f"`wlen` must be larger than 1, was {value}")
     return value
@@ -108,12 +154,22 @@ def _unpack_condition_args(interval, x, peaks):
     return imin, imax
 
 
+def _and_into(keep, cond):
+    # keep &= cond, as NumPy's in-place operation: refuse a condition that would broadcast keep to more dimensions
+    shape = (keep & cond).shape
+    if shape != keep.shape:
+        fmt = lambda t: "(%s%s)" % (",".join(str(d) for d in t), "," if len(t) == 1 else "")
+        raise ValueError(f"non-broadcastable output operand with shape {fmt(keep.shape)} doesn't match the "
+                         f"broadcast shape {fmt(shape)}")
+    keep &= cond
+
+
 def _select_by_property(peak_properties, pmin, pmax):
     keep = np.ones(peak_properties.size, dtype=bool)
     if pmin is not None:
-        keep &= (pmin <= peak_properties)
+        _and_into(keep, pmin <= peak_properties)
     if pmax is not None:
-        keep &= (peak_properties <= pmax)
+        _and_into(keep, peak_properties <= pmax)
     return keep
 
 
@@ -122,9 +178,9 @@ def _select_by_peak_threshold(x, peaks, tmin, tmax):
     right = x[peaks] - x[peaks + 1]
     keep = np.ones(peaks.size, dtype=bool)
     if tmin is not None:
-        keep &= (tmin <= np.minimum(left, right))
+        _and_into(keep, tmin <= np.minimum(left, right))
     if tmax is not None:
-        keep &= (np.maximum(left, right) <= tmax)
+        _and_into(keep, np.maximum(left, right) <= tmax)
     return keep, left, right
 
 
@@ -134,6 +190,8 @@ def _select_by_peak_distance(peaks, priority, distance):
     n = len(pk)
     # (SciPy's is a C intp: a NaN, infinite or too large ceiling converts to the smallest intp on x86, as in
     # SciPy's results there, and then no peak is removed)
+    # (and a C double first: an integer distance rounds to a double, 2**63 - 1 to 2**63)
+    distance = _c_double(distance)
     distance_ = math.ceil(distance) if math.isfinite(distance) and math.ceil(distance) < 2 ** 63 else -2 ** 63
     keep = [True] * n
     order = np.argsort(priority).tolist()
@@ -188,10 +246,13 @@ def _peak_prominences(x, peaks, wlen):
 
 
 def _peak_widths(x, peaks, rel_height, prominences, left_bases, right_bases):
+    # (the arguments as SciPy's Cython takes them: a C double, then three C-contiguous 1-D buffers)
+    rel_height = _c_double(rel_height)
+    prominences = _c_buffer(prominences, "prominences", np.float64)
+    left_bases = _c_buffer(left_bases, "left_bases", np.intp)
+    right_bases = _c_buffer(right_bases, "right_bases", np.intp)
     if rel_height < 0:
         raise ValueError("`rel_height` must be greater or equal to 0.0")
-    prominences = np.asarray(prominences, dtype=np.float64)
-    left_bases, right_bases = _arg_peaks_as_expected(left_bases), _arg_peaks_as_expected(right_bases)
     if not (peaks.shape[0] == prominences.shape[0] == left_bases.shape[0] == right_bases.shape[0]):
         raise ValueError("arrays in `prominence_data` must have the same shape as `peaks`")
     xs = x.tolist()
@@ -207,13 +268,14 @@ def _peak_widths(x, peaks, rel_height, prominences, left_bases, right_bases):
         while i_min < i and height < xs[i]:
             i -= 1
         left_ip = float(i)
-        if xs[i] < height:
+        # (a flat step, possible only with supplied prominence data, adds nothing, as in SciPy)
+        if xs[i] < height and xs[i + 1] != xs[i]:
             left_ip += (height - xs[i]) / (xs[i + 1] - xs[i])
         i = peak
         while i < i_max and height < xs[i]:
             i += 1
         right_ip = float(i)
-        if xs[i] < height:
+        if xs[i] < height and xs[i - 1] != xs[i]:
             right_ip -= (height - xs[i]) / (xs[i - 1] - xs[i])
         w = right_ip - left_ip
         warn = warn or w == 0
