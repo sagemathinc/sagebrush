@@ -60,11 +60,23 @@ export function stripLiterals(code: string): [string, string[]] {
 
 export const restore = (code: string, lits: string[]) => code.replace(/\0(\d+)\0/g, (_, k) => lits[+k]);
 
+// (a backslash and the \\ or \N{...} name after it, in an f-string that isn't raw: \N{EM DASH} is text, not a field)
+const FSTRING_ESCAPE = /\\(?:\\|N\{[^{}]*\})/y;
+
 /** An f-string's replacement fields, preparsed (not their format specs). */
-function preparseFString(lit: string, f: (code: string) => string): string {
+function preparseFString(lit: string, raw: boolean, f: (code: string) => string): string {
   let out = "", i = 0;
   while (i < lit.length) {
     const c = lit[i];
+    if (c === "\\" && !raw) {
+      FSTRING_ESCAPE.lastIndex = i;
+      const esc = FSTRING_ESCAPE.exec(lit);
+      if (esc) {
+        out += esc[0];
+        i += esc[0].length;
+        continue;
+      }
+    }
     if ((c === "{" || c === "}") && lit[i + 1] === c) {
       out += c + c;
       i += 2;
@@ -84,6 +96,12 @@ function preparseFString(lit: string, f: (code: string) => string): string {
       else if (d === "}" && depth === 0) break;
       else if (d === "}") depth--;
       else if ((d === ":" || d === "!") && depth === 0 && lit[j + 1] !== "=") break;
+      else if (d === "'" || d === '"') {
+        // (a string in the field: its : ! { } are text, f"{'a: {1.5}'}")
+        const q = lit.startsWith(d.repeat(3), j) ? d.repeat(3) : d;
+        for (j += q.length; j < lit.length && !lit.startsWith(q, j);) j += lit[j] === "\\" ? 2 : 1;
+        j += q.length - 1;
+      }
     }
     out += "{" + f(lit.slice(i + 1, j));
     i = j;
@@ -351,11 +369,27 @@ export function preparse(source: string): string {
 }
 
 /** The literals put back. f-strings: their fields are code (prefix letters stay before the placeholder), and so
- *  are the fields of an f-string in a field, f'{f"{1.5}"}', as Sage preparses them. */
-function restoreLiterals(code: string, lits: string[]): string {
-  return code.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) =>
-    prefix + (/[fF]/.test(prefix) ? preparseFString(lits[+k], (c) => {
+ *  are the fields of an f-string in a field, f'{f"{1.5}"}', as Sage preparses them. quotes: in a field, the quotes
+ *  of the f-strings around it that end with one character (undefined: not in a field). */
+function restoreLiterals(code: string, lits: string[], quotes?: string): string {
+  return code.replace(/([rRbBuUfF]*)\0(\d+)\0/g, (_, prefix: string, k: string) => {
+    const lit = lits[+k];
+    if (!/[fF]/.test(prefix)) return prefix + lit;
+    // (the quotes its fields' strings can't use when it is in a field: its own, if one character, and those around it)
+    const inside = (quotes ?? "") + (lit.startsWith(lit[0].repeat(3)) ? "" : lit[0]);
+    return prefix + preparseFString(lit, /[rR]/.test(prefix), (c) => {
       const [s, ls] = stripLiterals(c);
-      return restoreLiterals(expression(s), ls);
-    }) : lits[+k]));
+      const e = expression(s);
+      return restoreLiterals(quotes === undefined ? e : requote(e, inside), ls, inside);
+    });
+  });
+}
+
+/** The strings the preparser added to a field, RealNumber('1.5'), in a quote none of the f-strings around it ends
+ *  with, as Sage writes them: the other quote, or str().join(map(chr, [49, 46, 53])) when both are taken. */
+function requote(code: string, quotes: string): string {
+  if (!quotes.includes("'")) return code;
+  if (!quotes.includes('"')) return code.replace(/'/g, '"');
+  return code.replace(/'([^']*)'/g, (_, t: string) =>
+    `str().join(map(chr, [${[...t].map((ch) => ch.codePointAt(0)).join(", ")}]))`);
 }
