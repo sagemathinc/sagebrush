@@ -778,26 +778,64 @@ def _round_rational(f, n, approx=None):
     return Float(x, text=(m if "." in m else m + ".") + "e%d" % int(k))
 
 
+_PERFECT_POWERS = {}
+
+
 def _perfect_power(n):
     """(m, k) with n == m**k for the largest k > 1, as SymPy's perfect_power,
     or None (n >= 2): a k-th root found for each prime k in turn, repeated
-    while it is exact (64 is 8**2, then 2**6)."""
+    while it is exact (64 is 8**2, then 2**6).  Remembered, as _wrap asks for
+    the same bases again and again."""
+    if n in _PERFECT_POWERS:
+        return _PERFECT_POWERS[n]
+    import math
     m, k, p = n, 1, 2
+    bits = n.bit_length()
+    composite = bytearray(bits + 1)
+    lg, mq = math.log2(m), m % _ROOT_PRIME
     while p <= m.bit_length():
-        # (the integer p-th root by Newton's method, from above)
-        r = 1 << -(-m.bit_length() // p)
-        while True:
-            s = ((p - 1) * r + m // r ** (p - 1)) // p
-            if s >= r:
-                break
-            r = s
-        if r ** p == m:
-            m, k = r, k * p
-            continue
-        p += 1
-        while any(p % d == 0 for d in range(2, int(p ** 0.5) + 1)):
+        if composite[p]:
             p += 1
-    return (m, k) if k > 1 else None
+            continue
+        r = _exact_root(m, p, lg, mq)
+        if r is not None:
+            m, k = r, k * p
+            lg, mq = math.log2(m), m % _ROOT_PRIME
+            continue
+        for j in range(p * p, bits + 1, p):
+            composite[j] = 1
+        p += 1
+    if len(_PERFECT_POWERS) > 256:
+        _PERFECT_POWERS.clear()
+    _PERFECT_POWERS[n] = r = (m, k) if k > 1 else None
+    return r
+
+
+_ROOT_PRIME = (1 << 61) - 1
+
+
+def _exact_root(m, p, lg, mq):
+    """The integer p-th root of m when m is a p-th power, else None (lg is
+    log2(m), mq is m modulo _ROOT_PRIME)."""
+    t = lg / p
+    if t < 50:
+        # (a root of under 50 bits: the float estimate and its neighbours, each checked modulo a prime first)
+        r = int(round(2.0 ** t))
+        for c in (r - 1, r, r + 1):
+            if c >= 2 and pow(c, p, _ROOT_PRIME) == mq and c ** p == m:
+                return c
+        return None
+    # (Newton's method from the float estimate: one step brings any start to the root or above it, as the mean of
+    # p - 1 copies of r and m/r**(p - 1) is at least m**(1/p); then it decreases to the integer root)
+    s = max(int(t) - 52, 0)
+    r = int(2.0 ** (t - s)) << s
+    r = ((p - 1) * r + m // r ** (p - 1)) // p
+    while True:
+        u = ((p - 1) * r + m // r ** (p - 1)) // p
+        if u >= r:
+            break
+        r = u
+    return r if r ** p == m else None
 
 
 def _radicals(e):
@@ -811,7 +849,11 @@ def _radicals(e):
         return None
     ops = e.operands()
     if k == "pow" and _kind(ops[0]) == "num" and _kind(ops[1]) == "num":
-        b, x = _num(ops[0]), _num(ops[1])
+        try:
+            b, x = _num(ops[0]), _num(ops[1])
+        except TypeError:
+            # (a complex number such as I: left as it is, for _wrap to refuse by name)
+            return None
         if not isinstance(b, int) or b < 2 or not isinstance(x, tuple):
             return None
         mk = _perfect_power(b)
@@ -1858,10 +1900,11 @@ def _sort_key(e):
 
 
 def _subs1(e, o, n):
-    # (a symbol through the engine's own subs, which is SymPy's for one; anything else as SymPy's _subs)
-    if o.is_symbol():
-        return e.subs({o: n})
-    return _sub(e, o, n)
+    # (a symbol through the engine's own subs, which is SymPy's for one; anything else as SymPy's _subs; each
+    # result in SymPy's radicals before the next pair, so [(X, 4), (4**(1/4), Y)] finds sqrt(2), and inside
+    # _subs_all's check, so a pole the rewrite reveals, 1/(4**(1/4) - sqrt(2)), is refused as any other)
+    r = e.subs({o: n}) if o.is_symbol() else _sub(e, o, n)
+    return _radicals(r) or r
 
 
 def _subs_all(e, args):
@@ -2150,7 +2193,8 @@ def _sorted_keys(factors):
 
 def _monomial(t):
     """Term t as {generator: exponent}: an integer or rational power's base
-    is the generator, a float power is a generator itself."""
+    is the generator, a float power is a generator itself; a number,
+    sqrt(2) included, is no generator but the coefficient, as in SymPy."""
     m = {}
 
     def add(g, k):
@@ -2161,7 +2205,7 @@ def _monomial(t):
             m[s] = (g, k)
 
     def factor(f):
-        if f.is_numeric():
+        if f.is_constant():
             return
         if f.is_symbol():
             add(f, 1)
@@ -2196,9 +2240,14 @@ def _ordered_terms(e, gen_key=None):
     gen_key = gen_key or _gen_key
     order = sorted(gens, key=lambda s: gen_key(gens[s]))
     keyed = [(tuple(m[s][1] if s in m else 0 for s in order), i) for i, m in enumerate(mons)]
+    coeffs = _term_coeffs(terms)
+    if coeffs is not None:
+        # (terms of one monomial by their numeric coefficient, a radical's value included, as SymPy's: 1 + sqrt(3),
+        # sqrt(2) + 3, X + sqrt(2)*X)
+        keyed.sort(key=lambda p: coeffs[p[1]])
     keyed.sort(key=lambda p: p[0], reverse=True)
     out = [terms[i] for _, i in keyed]
-    if len(out) == 2 and out[1].is_numeric() and _sign(_num(out[1])) > 0 and _single_negative(out[0]):
+    if len(out) == 2 and _is_number(out[1]) and _sign(_num(out[1])) > 0 and _single_negative(out[0]):
         out.reverse()
     return out
 
@@ -2209,8 +2258,27 @@ def _single_negative(t):
     if _opname(t) != "mul":
         return False
     ops = t.operands()
-    nums = [f for f in ops if f.is_numeric()]
+    nums = [f for f in ops if _is_number(f)]
     return len(nums) == 1 and len(ops) == 2 and _sign(_num(nums[0])) < 0
+
+
+def _term_coeffs(terms):
+    """The sort key of each term's numeric coefficient, radicals included,
+    as SymPy's ((imaginary part nonzero, imaginary part), (real part,
+    imaginary part)), or None when one has no complex value."""
+    out = []
+    for t in terms:
+        fs = t.operands() if _opname(t) == "mul" else [t]
+        c = _E.SR(1)
+        for f in fs:
+            if f.is_constant():
+                c = c * f
+        try:
+            v = complex(c)
+        except (TypeError, ValueError, ArithmeticError):
+            return None
+        out.append(((v.imag != 0, v.imag), (v.real, v.imag)))
+    return out
 
 
 PREC_ADD, PREC_MUL, PREC_POW, PREC_ATOM = 40, 50, 60, 1000
@@ -2338,6 +2406,9 @@ class _Printer(object):
     def pow_str(self, b, x):
         if isinstance(x, tuple) and x == (1, 2):
             return ("\\sqrt{%s}" if self.latex else "sqrt(%s)") % self.expr(b)
+        if self.latex and isinstance(x, tuple) and x[0] == 1:
+            # (SymPy's root notation for any 1/q: \\sqrt[4]{-1}, \\sqrt[3]{X + 1})
+            return "\\sqrt[%d]{%s}" % (x[1], self.expr(b))
         bs = self.paren(b, PREC_POW, strict=True)
         if self.latex:
             if isinstance(x, tuple):
