@@ -97,6 +97,9 @@ fn partitions_keeps_reuses_and_charges_its_pi() {
         assert_eq!(left, 0, "n={n}: left {left} bytes");
         // (its reservation: its peak and one copy of the kept pi, the resident's bytes)
         assert!(grew as u64 <= hrr::peak_bytes(n).unwrap() + held, "n={n}: grew {grew} > its reservation");
+        // and the kept pi is copied once, not twice (a small call's own peak is
+        // under 5 KB, the kept pi's one copy under its charge, held)
+        assert!(grew as u64 <= held + 12288, "n={n}: grew {grew}, more than one copy of the kept pi ({held})");
     }
     // a larger n replaces it: one resident, the new pi's, which grows by at
     // least what the call left allocated (its pi less the old one: the first
