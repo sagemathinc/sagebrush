@@ -180,7 +180,7 @@ for n in (20, 300):
     show("adversary-sort-%d" % n, lambda: adversary_run(n, False))
 
 # np.full with a sequence fill (broadcast elementwise), count_nonzero by truth, result_type with object,
-# Python ints beyond int64 and uint64 (an object array), and setitem with the target's object dtype
+# any and all by truth (booleans, as NumPy 2's), Python ints beyond int64 and uint64 (an object array), and setitem with the target's object dtype
 cnz = np.empty(7, dtype=object)
 cnz[:] = [0, None, 1, "a", "", [], 0.0]
 for name, f in [
@@ -193,6 +193,15 @@ for name, f in [
     ("count_nonzero", lambda: np.count_nonzero(cnz)), ("count_nonzero-none", lambda: np.count_nonzero(np.array([None, None], dtype=object))),
     ("count_nonzero-axis", lambda: np.count_nonzero(np.array([[0, 1], [None, "x"]], dtype=object), axis=0)),
     ("count_nonzero-keepdims", lambda: np.count_nonzero(np.array([[0, 1], [None, "x"]], dtype=object), axis=1, keepdims=True)),
+    ("any", lambda: np.any(cnz)), ("all", lambda: np.all(cnz)), ("any-none", lambda: np.any(None)), ("all-none", lambda: np.all(None)),
+    ("any-dicts", lambda: np.any([{"type": "eq"}])), ("any-empty-dict", lambda: np.any([{}])), ("any-dict", lambda: np.any({"a": 1})),
+    ("all-object", lambda: np.all(object())), ("any-axis", lambda: np.any(np.array([[None, 1], [0, "x"]], dtype=object), axis=0)),
+    ("all-keepdims", lambda: np.all(np.array([[None, 1], [0, "x"]], dtype=object), axis=1, keepdims=True)),
+    ("any-where", lambda: np.any(np.array([[None, 1], [0, "x"]], dtype=object), where=np.array([True, False]))),
+    ("all-where", lambda: np.all(np.array([[None, 1], [0, "x"]], dtype=object), axis=0, where=np.array([[True], [False]]))),
+    ("any-empty", lambda: np.any(np.empty((0, 2), dtype=object), axis=0)), ("all-nan", lambda: np.all(np.array([float("nan"), 1], dtype=object))),
+    ("any-out-bool", lambda: np.any(np.array([[None, 1], [0, "x"]], dtype=object), axis=0, out=np.zeros(2, bool))),
+    ("method-any", lambda: np.array([None, ""], dtype=object).any()), ("method-all", lambda: np.array([[1, "a"], [None, 2]], dtype=object).all(axis=1)),
     ("result_type-float32", lambda: np.result_type(np.array([1], dtype=object), np.float32)),
     ("result_type-int8", lambda: np.result_type(np.array([1], dtype=object), np.int8)), ("result_type-dtype", lambda: np.result_type(object, np.float64)),
     ("result_type-weak", lambda: np.result_type(np.array([1], dtype=object), 1)), ("result_type-str", lambda: np.result_type(np.array([1], dtype=object), "U3")),
@@ -269,3 +278,66 @@ for name, f in [
     ("0d-nodtype", lambda: np.array([np.array(1), np.array(2)])), ("0d-str", lambda: np.array([np.array("a")], dtype=object)),
 ]:
     show(name, f)
+
+# any and all of an object array: the axes and the mask checked before any element's bool(), out given the identity
+# first (a failing bool() leaves it there), bool() called in memory order (a transposed or reversed view's), every
+# element's, masked-out ones too; the methods' where=. (An object out is test/numpy-object.test.ts's: NumPy 2.5.1 can
+# crash at exit after a reduction into one)
+
+
+class Bad:
+    def __bool__(self):
+        raise RuntimeError("truth failed")
+
+
+truth_log = []
+
+
+class Logged:
+    def __init__(self, k, values):
+        self.k, self.values = k, values
+
+    def __bool__(self):
+        truth_log.append(self.k)
+        return next(self.values)
+
+
+def logged(view, red, **kw):
+    values = iter([False, True, False, False, True, False] * 2)
+    g = np.empty((2, 3, 2), dtype=object)
+    for k in range(12):
+        g[k // 6, k // 2 % 3, k % 2] = Logged(k, values)
+    truth_log.clear()
+    r = getattr(np, red)(view(g), **kw)
+    return r, list(truth_log)
+
+
+def into(red, a, out, **kw):
+    try:
+        getattr(np, red)(a, out=out, **kw)
+    except Exception as e:
+        return type(e).__name__, str(e), out
+    return out
+
+
+for red in ("any", "all"):
+    R = getattr(np, red)
+    for name, f in [
+        ("where-int", lambda: R(np.array([Bad()], dtype=object), where=np.array([1]))),
+        ("axis-where", lambda: R(np.array([Bad()], dtype=object), axis=2, where=[True])),
+        ("axis", lambda: R(np.array([Bad()], dtype=object), axis=2)),
+        ("where-shape", lambda: R(np.array([Bad(), Bad()], dtype=object), where=[True, False, True])),
+        ("out-shape", lambda: R(np.array([Bad()], dtype=object), out=np.zeros(3))),
+        ("bad-out", lambda: into(red, np.array([Bad()], dtype=object), np.array(9))),
+        ("bad-out-axis", lambda: into(red, np.array([[1, Bad()], [0, 1]], dtype=object), np.array([9, 9]), axis=0)),
+        ("method-where", lambda: (np.array([1], dtype=object).any(where=False), np.array([0], dtype=object).all(where=False))),
+        ("method-where-axis", lambda: getattr(np.array([[1, 0], [None, "a"]], dtype=object), red)(axis=1, where=[False, True])),
+        ("method-where-num", lambda: (np.array([1]).any(where=False), np.array([0]).all(where=False))),
+        ("order-T", lambda: logged(lambda g: g[0].T, red, axis=1)),
+        ("order-transpose", lambda: logged(lambda g: g.transpose(1, 2, 0), red, axis=(0, 2))),
+        ("order-reversed", lambda: logged(lambda g: g[:, ::-2, ::-1], red, axis=-1, keepdims=True)),
+        ("order-T-reversed", lambda: logged(lambda g: g[0].T[::-1], red)),
+        ("order-where", lambda: logged(lambda g: g.transpose(2, 0, 1), red, axis=0, where=np.array([True, False, True]))),
+        ("order-out", lambda: logged(lambda g: g, red, axis=1, out=np.zeros((2, 2), dtype=bool, order="F"))),
+    ]:
+        show(red + "-" + name, f)
