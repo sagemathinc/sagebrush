@@ -231,7 +231,54 @@ ok(T.parseArgs(["--tmp", "/data/t"], 32).tmpRoot === "/data/t", "--tmp names whe
     ok(T.reserveCores(T.cpuList("0-15"), 4, ht) === null && T.reserveCores(T.cpuList("0-7"), 4, (c) => [c, c + 8]) === null, "a core not wholly this process's gives no reservation (then after the lanes)");
     ok(/if \(alone\.length && a\.lanes >= 2 && process\.platform === "linux"\)/.test(src) && /const width = cores \? a\.lanes - 1 : a\.lanes;/.test(src) && /planUnits\(packed, width\)/.test(src) && /const slot = limiter\(width\);/.test(src),
       "the alone job takes one of the --lanes slots: the packed lanes and their retries share the other --lanes - 1, and --lanes 1 never reserves (then after the lanes)");
-    ok(/reserveCores\(cpuList\([^\n]*\), 4, siblingsOf\)/.test(src) && /thread_siblings_list/.test(src), "the run reserves by /sys's thread siblings");
+    ok(/reserveCores\(cpuList\([^\n]*\), 4, siblingsOf, cpuQuota\(\)\)/.test(src) && /thread_siblings_list/.test(src), "the run reserves by /sys's thread siblings, within the cgroup's CPU quota");
+    // (a cgroup CPU quota is shared by every lane and the alone jobs, pinned or not: the lanes get only what the quota
+    //  leaves beside the alone jobs' CPUs, and under 2 x 4 CPUs of quota nothing is reserved: the alone jobs run after)
+    ok(T.reserveCores(T.cpuList("0-7"), 4, undefined, 1) === null && T.reserveCores(T.cpuList("0-7"), 4, undefined, 7) === null && T.reserveCores(T.cpuList("0-31"), 4, undefined, 0) === null && T.reserveCores(T.cpuList("0-31"), 4, undefined, NaN) === null,
+      "reserveCores: a CPU quota under 8 CPUs (one CPU, or 8 CPUs allowed but 7 of quota) gives no reservation (then after the lanes)");
+    const q10 = T.reserveCores(T.cpuList("0-31"), 4, undefined, 10), q8 = T.reserveCores(T.cpuList("0-7"), 4, undefined, 8);
+    ok(q10.alone === "28,29,30,31" && q10.packed === "0,1,2,3,4,5" && q8.alone === "4,5,6,7" && q8.packed === "0,1,2,3" && T.reserveCores(T.cpuList("0-31"), 4, undefined, Infinity).packed === r32.packed,
+      `reserveCores keeps the lanes and the alone jobs within the quota (10 CPUs of 32: lanes ${q10?.packed})`);
+    const qh = T.reserveCores(T.cpuList("0-31"), 4, ht, 12);
+    ok(qh.alone === "14,15,30,31" && qh.packed.split(",").length === 8 && !qh.packed.split(",").some((c) => ["14", "15", "30", "31"].includes(c)), `with whole cores too (${qh?.packed})`);
+    ok(T.quotaCpus("100000 100000\n") === 1 && T.quotaCpus("50000 100000") === 1 && T.quotaCpus("250000 100000") === 2 && T.quotaCpus("max 100000\n") === Infinity && T.quotaCpus("") === Infinity && T.quotaCpus(undefined) === Infinity && T.quotaCpus("100000 0") === Infinity,
+      "quotaCpus reads cpu.max as whole CPUs (under one is 1; max or malformed is no limit)");
+    const fsOf = (files) => (f) => { if (f in files) return files[f]; throw new Error(`ENOENT ${f}`); };
+    ok(T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a/b\n", "/sys/fs/cgroup/a/b/cpu.max": "max 100000\n", "/sys/fs/cgroup/a/cpu.max": "100000 100000\n" })) === 1
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a/b\n", "/sys/fs/cgroup/a/b/cpu.max": "800000 100000\n", "/sys/fs/cgroup/a/cpu.max": "1600000 100000\n" })) === 8
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/\n", "/sys/fs/cgroup/cpu.max": "100000 100000\n" })) === 1
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a\n" })) === Infinity
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "12:cpu:/a\n" })) === Infinity && T.cpuQuota(fsOf({})) === Infinity,
+      "cpuQuota: the smallest cpu.max of this process's cgroup and its ancestors (a one-CPU parent limits a max child); none is no limit");
+    // (where the cgroup is under the mount: /proc/self/mountinfo's root for each cgroup2 mount. A parent's subtree
+    //  bind-mounted as the cgroupfs root, the namespace kept: /parent/child is the mount's child)
+    const mi = (root, at = "/sys/fs/cgroup") => `36 30 0:30 ${root} ${at} rw,nosuid shared:8 - cgroup2 cgroup2 rw,nsdelegate\n`;
+    ok(T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/parent/child\n", "/proc/self/mountinfo": mi("/parent"), "/sys/fs/cgroup/cpu.max": "max 100000\n", "/sys/fs/cgroup/child/cpu.max": "100000 100000\n" })) === 1
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/parent/child\n", "/proc/self/mountinfo": mi("/parent/child"), "/sys/fs/cgroup/cpu.max": "200000 100000\n" })) === 2
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a/b\n", "/proc/self/mountinfo": mi("/", "/mnt/cg\\040x"), "/mnt/cg x/a/cpu.max": "300000 100000\n" })) === 3
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/other/child\n", "/proc/self/mountinfo": mi("/parent"), "/sys/fs/cgroup/cpu.max": "100000 100000\n" })) === Infinity
+      && T.cpuQuota(fsOf({ "/proc/self/cgroup": "0::/a\n", "/proc/self/mountinfo": "22 1 8:1 / / rw - ext4 /dev/sda1 rw\n", "/sys/fs/cgroup/cpu.max": "100000 100000\n" })) === Infinity,
+      "cpuQuota finds the cgroup under a subtree mount by mountinfo's root (a one-CPU child of a bind-mounted unlimited parent is 1); a cgroup not under any cgroup2 mount has no visible quota");
+    // (a private cgroup namespace with the whole hierarchy's mount inherited: the cgroup is 0::/ and the mount's root
+    //  /../.., two levels above it; the directory that deep whose cgroup.procs lists this process is the cgroup)
+    const ns = { "/proc/self/cgroup": "0::/\n", "/proc/self/mountinfo": mi("/../.."), "/sys/fs/cgroup/x/scope/cgroup.procs": "1\n77\n", "/sys/fs/cgroup/x/other/cgroup.procs": "5\n",
+      "/sys/fs/cgroup/x/scope/cpu.max": "100000 100000\n", "/sys/fs/cgroup/x/other/cpu.max": "50000 100000\n", "/sys/fs/cgroup/x/cpu.max": "max 100000\n" };
+    const dirsOf = (tree) => (d) => { if (d in tree) return tree[d]; throw new Error(`ENOENT ${d}`); };
+    const tree = { "/sys/fs/cgroup": ["x", "y"], "/sys/fs/cgroup/x": ["other", "scope"], "/sys/fs/cgroup/y": [] };
+    ok(T.cpuQuota(fsOf(ns), dirsOf(tree), 77) === 1 && T.cpuQuota(fsOf({ ...ns, "/sys/fs/cgroup/x/scope/cpu.max": "max 100000\n" }), dirsOf(tree), 77) === Infinity
+      && T.cpuQuota(fsOf({ ...ns, "/proc/self/cgroup": "0::/sub\n", "/sys/fs/cgroup/x/scope/sub/cgroup.procs": "77\n", "/sys/fs/cgroup/x/scope/cgroup.procs": "" }), dirsOf({ ...tree }), 77) === 1
+      && T.cpuQuota(fsOf(ns), dirsOf(tree), 99) === Infinity,
+      "cpuQuota finds the cgroup under a mount from above its namespace root (/../..) by cgroup.procs, and its own one-CPU quota counts, not a sibling's");
+    ok(T.cpuQuota() >= 1, `this machine's CPU quota reads (${T.cpuQuota()})`);
+    // (this machine's own mountinfo and cgroup, with a one-CPU cpu.max where the cgroup's directory resolves to)
+    {
+      const cg = /^0::(\/.*)$/m.exec(readFileSync("/proc/self/cgroup", "utf8"))?.[1];
+      const m = readFileSync("/proc/self/mountinfo", "utf8").split("\n").map((l) => l.split(" ")).find((f) => f[f.indexOf("-", 6) + 1] === "cgroup2" && f[3] === "/");
+      if (cg && m) {
+        const want = [m[4].replace(/\/+$/, ""), ...cg.split("/").filter(Boolean), "cpu.max"].join("/");
+        ok(T.cpuQuota((f) => f === want ? "100000 100000\n" : readFileSync(f, "utf8")) === 1, `this machine's cgroup resolves to ${want}`);
+      }
+    }
     // (an alone job's result is folded in like a lane's: a failing alone job fails the run)
     ok(/for \(const \[n, x, y\] of cores \? await aloneRun : await runAlone\(null\)\) \{\n    shards\.push\(\{ jobs: \[n\] \}\); results\.push\(x\);/.test(src) && src.indexOf("const names = shards.flatMap((s) => s.jobs);") > src.indexOf("shards.push({ jobs: [n] }); results.push(x);"),
       "each alone job's result joins the lanes' before the run's statuses are read");
