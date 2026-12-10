@@ -62,7 +62,7 @@ for (const tz of ["UTC", "", "America/New_York", "Australia/Lord_Howe", "EST5EDT
   test(`time_tzset_cases.py: CPython's output under TZ=${JSON.stringify(tz)}`, () => same("time_tzset_cases.py", tz));
 // (a TZ refused here, after tzset(): refused as at import, naming it, until
 // a tzset() of one that is not)
-test("tzset() to a TZ refused here: local times and timezone refuse, naming it; a later tzset() undoes it", () => {
+test("tzset() to a TZ refused here: local times and timezone refuse, naming it; a later tzset() undoes it; nothing of the zone before is left", () => {
   const dir = mkdtempSync(tmpdir() + "/sagebrush-tzset-");
   try {
     const file = dir + "/case.py";
@@ -81,13 +81,26 @@ test("tzset() to a TZ refused here: local times and timezone refuse, naming it; 
       "os.environ['TZ'] = 'GMT+5'",
       "time.tzset()",
       "show('again', lambda: (time.localtime(0).tm_hour, time.timezone, time.tzname))",
+      // (a rule read, but its local time now refused: refused whole, nothing left of the zone before)
+      "os.environ['TZ'] = 'AAA0BBB,M3.2.0/2,M3.2.0/3'",
+      "show('same instant tzset', time.tzset)",
+      "show('same instant localtime', lambda: time.localtime(0))",
+      "show('same instant timezone', lambda: time.timezone)",
+      "show('same instant tzname', lambda: time.tzname)",
+      "show('same instant in dir', lambda: 'tzname' in dir(time))",
     ].join("\n") + "\n");
+    const same = "time: a TZ rule whose daylight saving starts and ends at the same instant";
     const why = "time: the host's time zone (TZ='ABC5DEF') is not available in Sagebrush: a TZ rule with daylight saving but without both of its rules";
     assert.deepEqual(run(process.execPath, [__dirname + "/../src/cli.js", file], "UTC"), [
       "localtime raises NotImplementedError " + why,
       "timezone raises NotImplementedError " + why,
       "in dir -> False",
       "again -> (19, 18000, ('GMT', 'GMT'))",
+      "same instant tzset -> None",
+      "same instant localtime raises NotImplementedError " + same,
+      "same instant timezone raises NotImplementedError " + same,
+      "same instant tzname raises NotImplementedError " + same,
+      "same instant in dir -> False",
       "",
     ]);
   } finally {

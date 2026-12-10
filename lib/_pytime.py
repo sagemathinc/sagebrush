@@ -31,8 +31,9 @@ CPython 3.14 on glibc 2.39 zone by zone, no glibc source read):
   now is not JavaScript Date's (the browser's own idea of the zone).
 - tzset() reads the zone again, as above, from os.environ's TZ and TZDIR
   (where CPython's os.environ puts them for glibc's tzset), refused the same
-  way; in a browser, a TZ set there is read as glibc reads it with the
-  pinned zone data as its zone files, and TZ unset is the zone Intl names.
+  way; in a browser, a TZ set there is read as glibc reads it (TZDIR too)
+  with the pinned zone data as its only zone files, in /usr/share/zoneinfo,
+  and TZ unset is the zone Intl names.
 - strptime() is refused, naming what it lacks, until CPython's _strptime
   (which needs calendar, enum, locale and encodings) can run here.
 """
@@ -60,25 +61,36 @@ def _read(path):
 def _read_pinned(path):
     """A zone file's bytes from the pinned zone data, as if it were in
     /usr/share/zoneinfo (a browser's, for tzset()), or None where it is not
-    there."""
-    # (the path's . and .. as a file system takes them)
-    words = []
-    for w in path.split("/"):
+    there (the only files a browser has)."""
+    if not path.startswith("/"):
+        return None  # (a path relative to a folder a browser does not have)
+    # (the path walked as a file system walks it: //, . and .. in directories
+    # that exist, a file's name ending it, with no / after; a directory is no
+    # zone file)
+    prefix = _tzrules.DEFAULT_TZDIR[1:] + "/"
+    try:
+        files = set(prefix + z for z in _time._pinned_zones())
+    except OSError as e:
+        raise _tzrules.ZoneUnsupported("the pinned zone data cannot be had here (%s)" % e) from None
+    dirs = {""}
+    for f in files:
+        parts = f.split("/")
+        for i in range(1, len(parts)):
+            dirs.add("/".join(parts[:i]))
+    at = []
+    for w in path.split("/")[1:]:
+        if "/".join(at) not in dirs:
+            return None  # (a component that is not a directory)
         if w == "..":
-            if words:
-                words.pop()
+            if at:
+                at.pop()
         elif w not in ("", "."):
-            words.append(w)
-    path = "/" + "/".join(words)
-    prefix = _tzrules.DEFAULT_TZDIR + "/"
-    if not path.startswith(prefix):
-        return None
-    # (its names: words of ASCII letters, digits, _, + and -, between /s)
-    name = path[len(prefix):]
-    if not all(w and all(c.isascii() and (c.isalnum() or c in "_+-") for c in w) for w in name.split("/")):
+            at.append(w)
+    name = "/".join(at)
+    if name not in files:
         return None
     try:
-        return _time._pinned(name)
+        return _time._pinned(name[len(prefix):])
     except OSError as e:
         raise _tzrules.ZoneUnsupported("the pinned zone data cannot be had here (%s)" % e) from None
 
@@ -91,10 +103,10 @@ def _host_zone(environ=None):
         tz, tzdir = [v if isinstance(v, str) else None for v in (environ.get("TZ"), environ.get("TZDIR"))]
         if not node and tz is not None:
             # (in a browser, a TZ set in os.environ: read as glibc reads it,
-            # the pinned zone data its zone files; TZ unset: the zone Intl
-            # names, as at import)
+            # TZDIR too, the pinned zone data its only zone files, in
+            # /usr/share/zoneinfo; TZ unset: the zone Intl names, as at import)
             try:
-                return _tzrules.resolve(tz, None, _read_pinned), None
+                return _tzrules.resolve(tz, tzdir, _read_pinned), None
             except _tzrules.ZoneUnsupported as e:
                 return None, "time: the time zone TZ=%r is not available in Sagebrush: %s" % (tz, e)
     if node:
@@ -918,9 +930,17 @@ _ZONE_NAMES = ("timezone", "altzone", "daylight", "tzname")
 
 
 def _set_timezone():
+    # (a zone whose local time now is refused (a TZ rule not matched here
+    # past its reading) is refused whole, as one refused when read)
+    global _bad
     g = globals()
     if _bad is None:
-        for k, v in zip(_ZONE_NAMES, _init_timezone(int(time()))):
+        try:
+            values = _init_timezone(int(time()))
+        except NotImplementedError as e:
+            _bad = str(e)
+    if _bad is None:
+        for k, v in zip(_ZONE_NAMES, values):
             g[k] = v
     else:
         for k in _ZONE_NAMES:

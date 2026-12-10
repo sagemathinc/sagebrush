@@ -6,5 +6,13 @@
  "lib/_pytime.py :: _read_pinned :: raise _tzrules.ZoneUnsupported(\"the pinned zone data cannot be had here (%s)\" % e) from None #0": {
   "class": "coverage",
   "owner": "python"
+ },
+ "lib/_pytime.py :: _read_pinned :: raise _tzrules.ZoneUnsupported(\"the pinned zone data cannot be had here (%s)\" % e) from None #1": {
+  "class": "coverage",
+  "owner": "python"
+ },
+ "lib/_pytime.py :: _set_timezone :: except NotImplementedError as e: #0": {
+  "class": "coverage",
+  "owner": "python"
  }
 }
