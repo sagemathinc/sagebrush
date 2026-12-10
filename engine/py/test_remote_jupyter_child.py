@@ -383,6 +383,54 @@ def test_kernel_exit_starts_a_new_one():
     assert "a new one was started" in err, err
 
 
+def test_a_restart_cut_short_starts_one_on_the_next_run():
+    """PR #8519's review: a restart whose close() failed after the reap (one EIO closing the kernel's log), or whose
+    start() failed (the kernel's executable gone for a moment), says so; the next run starts a kernel and runs."""
+    import errno
+    import sagebrush.remote.jupyter_child as jc
+    said = []
+    k = jc.JupyterKernel("python3", said.append, cwd=os.getcwd())
+
+    def run(rid, code):
+        k.run({"id": rid, "code": code})
+        done = [m for m in said if m.get("id") == rid and m.get("done")][-1]
+        out = "".join(m["out"] for m in said if m.get("id") == rid and m.get("stream") == "stdout")
+        return out, done
+
+    class EioOnce:
+        def __init__(self, f):
+            self.f, self.failed = f, False
+
+        def close(self):
+            if not self.failed:
+                self.failed = True
+                raise OSError(errno.EIO, "Input/output error")
+            self.f.close()
+
+    real_popen = jc.subprocess.Popen
+
+    def popen_fails_once(*a, **kw):
+        jc.subprocess.Popen = real_popen
+        raise OSError(errno.ENOENT, "No such file or directory")
+
+    try:
+        run(1, "import os\nos._exit(0)")
+        k.log = EioOnce(k.log)
+        out, done = run(2, "print(42)")
+        assert done.get("ename") == "OSError" and k.proc is None, (done, k.proc)
+        out, done = run(3, "print(42)")
+        assert out == "42\n" and not done.get("error"), (out, done)
+        run(4, "import os\nos._exit(0)")
+        jc.subprocess.Popen = popen_fails_once
+        out, done = run(5, "print(42)")
+        assert done.get("ename") == "Unavailable" and k.proc is None, (done, k.proc)
+        out, done = run(6, "print(42)")
+        assert out == "42\n" and not done.get("error"), (out, done)
+    finally:
+        jc.subprocess.Popen = real_popen
+        k.close()
+
+
 def test_big_output_in_pieces():
     """5 MiB flushed to stdout at once: delivered whole, in protocol lines of at most 64 KiB (Codex's #3)."""
     k = kernel()
@@ -724,6 +772,46 @@ def check_close_after_reap_signals_no_group():
         assert k.pgid is None and k.proc is None, (k.pgid, k.proc)
 
 
+def check_close_cut_short_after_a_wait_timeout_signals_again():
+    """PR #8519's review: a leader still unreaped after close()'s 1 s wait (TimeoutExpired), and that close() cut short
+    by a SIGTERM's exit: its handles are kept, so main()'s close() signals the group again (the leader still holds the
+    group's id).  A close() that runs to its end drops them, as before.  (No kernel needed.)"""
+    import shutil
+    import sagebrush.remote.jupyter_child as jc
+    p = subprocess.Popen(["sleep", "600"], start_new_session=True)
+    try:
+        k = object.__new__(jc.JupyterKernel)
+        k.kc = k.log = None
+        k.dir, k.proc, k.pgid = "/nonexistent-3955", p, p.pid
+        calls, real_killpg, real_rmtree, real_wait = [], os.killpg, shutil.rmtree, p.wait
+
+        def killpg(pgid, sig):
+            calls.append((sig, p.returncode is not None or proc_reaped(p.pid)))
+
+        def exit_in_cleanup(*a, **kw):
+            raise SystemExit(0)
+
+        def wait_times_out(timeout=None):
+            raise subprocess.TimeoutExpired(p.args, timeout)
+
+        os.killpg, shutil.rmtree, p.wait = killpg, exit_in_cleanup, wait_times_out
+        try:
+            try:
+                k.close()  # (cut short in its cleanup, the leader unreaped)
+            except SystemExit:
+                pass
+            assert k.proc is p and k.pgid == p.pid, (k.proc, k.pgid)
+            shutil.rmtree = real_rmtree
+            k.close()  # (main()'s: signals again, then drops the handles)
+        finally:
+            os.killpg, shutil.rmtree, p.wait = real_killpg, real_rmtree, real_wait
+        assert calls == [(signal.SIGTERM, False), (signal.SIGKILL, False)] * 2, calls
+        assert k.pgid is None and k.proc is None, (k.pgid, k.proc)
+    finally:
+        p.kill()
+        p.wait()
+
+
 def proc_reaped(pid):
     if not hasattr(os, "waitid"):
         return False
@@ -739,6 +827,8 @@ if __name__ == "__main__":
     print("ok take_jupyter")
     check_close_after_reap_signals_no_group()
     print("ok close_after_reap_signals_no_group")
+    check_close_cut_short_after_a_wait_timeout_signals_again()
+    print("ok close_cut_short_after_a_wait_timeout_signals_again")
     why = available()
     if why is not None:
         print("skipped: this Python can't start a python3 Jupyter kernel (%s)" % why)

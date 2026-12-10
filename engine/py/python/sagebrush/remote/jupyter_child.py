@@ -185,6 +185,8 @@ class JupyterKernel:
         """The kernel's exit status once it has exited, else None, without reaping it (os.waitid's WNOWAIT): until
         close() reaps it, its pid, and so its group's id, can't be another process's, so the group signals below
         never reach an unrelated job of this account (#3813)."""
+        if self.proc is None:  # (none: a close() cut short after its reap, or a start that failed; the next run starts one)
+            return -1
         if not hasattr(os, "waitid"):  # (macOS's CPython has none: poll(), which reaps, as before #3813)
             return self.proc.poll()
         try:
