@@ -430,21 +430,25 @@ def _incompatible_ops(sess, call, op, methods, a, b):
     la, lb = len(a.data), len(b.data)
     if "dim" in a.attrs and "dim" in b.attrs and a.attrs["dim"].data != b.attrs["dim"].data:
         raise RError("non-conformable arrays", call)
-    r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in (a, b)])
     if la == 0 or lb == 0:
+        r = arith(sess, call, [(None, RVector(v.type, v.data)) for v in (a, b)])
         # (an empty operand: none beside a dimensioned nonempty one, as R 4.5.3 gives integer(0); else the
         # first's, as before; R's own result here can depend on whether an operand is a temporary, backlog)
         other = b if la == 0 else a
         attrs = {} if len(other.data) and "dim" in other.attrs else dict(a.attrs)
-    elif la == lb:
-        attrs = {**b.attrs, **a.attrs}
-        if "dim" in attrs:
-            attrs.pop("names", None)
-    else:
-        longer, shorter = (a, b) if la > lb else (b, a)
-        if "dim" in shorter.attrs:
-            raise NotSupported("arithmetic between a dimensioned factor and a longer one")
-        attrs = dict(longer.attrs)
+        return RVector(r.type, r.data, attrs)
+    # (names, dim and dimnames as plain arithmetic gives them, with its recycling, its warnings and its errors: a
+    # one-cell array recycled over a longer vector with the deprecation warning, a shorter array's "dims [product 2]
+    # do not match the length of object [3]", no names beside a dim; every other attribute from each operand as long
+    # as the result, the first's first (R 4.5.3: outer(1, 1L, "factor") + as.Date(1:2) is a Date without levels))
+    structure = ("names", "dim", "dimnames")
+    r = arith(sess, call, [(None, RVector(v.type, v.data, {k: e for k, e in v.attrs.items() if k in structure} or None))
+                           for v in (a, b)])
+    attrs = {}
+    for v in (b, a):
+        if len(v.data) == len(r.data):
+            attrs.update((k, e) for k, e in v.attrs.items() if k not in structure)
+    attrs.update(r.attrs or {})
     return RVector(r.type, r.data, attrs)
 
 

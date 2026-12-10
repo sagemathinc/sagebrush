@@ -341,6 +341,9 @@ test("Date arithmetic with a factor warns of incompatible methods and computes o
   const warned = (methods: string, op: string) => `Warning message:\nIncompatible methods (${methods}) for "${op}" \n`;
   const malformed = "Error in as.character.factor(x) : malformed factor\n" +
     "Calls: <Anonymous> ... print.factor -> as.character -> as.character.factor\nIn addition: ";
+  const recycled = (methods: string, op: string, call: string, kind: string) =>
+    `Warning messages:\n1: Incompatible methods (${methods}) for "${op}" \n2: In ${call} :\n` +
+    `  Recycling array of length 1 in ${kind} arithmetic is deprecated.\n  Use c() or as.vector() instead.\n`;
   for (const [src, stdout, stderr, status] of [
     ['as.Date(0) - factor("a")', '[1] "1969-12-31"\n', warned('"-.Date", "Ops.factor"', "-"), 0],
     ['as.Date(5) + factor("a")', '[1] "1970-01-07"\n', warned('"+.Date", "Ops.factor"', "+"), 0],
@@ -354,6 +357,21 @@ test("Date arithmetic with a factor warns of incompatible methods and computes o
     ['class(as.Date(1) - factor(c("a", "b")))', '[1] "factor"\n', warned('"-.Date", "Ops.factor"', "-"), 0],
     ['as.Date(5) - factor(c("a", "b"))', "", malformed + warned('"-.Date", "Ops.factor"', "-"), 1],
     ['factor("a") + as.Date(5)', "", malformed + warned('"Ops.factor", "+.Date"', "+"), 1],
+    // (the Codex review of #8032: names, dim and dimnames as plain arithmetic gives them, its recycling of a one-cell
+    // array with the deprecation warning, its dims error, no names beside a dim; the other attributes from each
+    // operand as long as the result)
+    ['f <- outer(1, 1L, "factor"); as.Date(1:2) + f', '[1] "1970-01-03" "1970-01-04"\n',
+     recycled('"+.Date", "Ops.factor"', "+", "as.Date(1:2) + f", "vector-array"), 0],
+    ['f <- outer(1, 1L, "factor"); x <- f + as.Date(1:2); class(x); as.numeric(x); levels(x)', '[1] "Date"\n[1] 2 3\nNULL\n',
+     recycled('"Ops.factor", "+.Date"', "+", "f + as.Date(1:2)", "array-vector"), 0],
+    ['f <- outer(1, 1L, "factor"); x <- f + ordered(c("a", "b")); dim(x); as.numeric(x)', "NULL\n[1] 2 3\n",
+     recycled('"Ops.factor", "Ops.ordered"', "+", 'f + ordered(c("a", "b"))', "array-vector"), 0],
+    ['d <- as.Date(1:2) + matrix(0L, 2, 1); d + factor(c("a", "b", "c"))', "",
+     "Error: dims [product 2] do not match the length of object [3]\nIn addition: Warning messages:\n" +
+     '1: Incompatible methods ("+.Date", "Ops.factor") for "+" \n2: In d + factor(c("a", "b", "c")) :\n' +
+     "  longer object length is not a multiple of shorter object length\n", 1],
+    ['d <- as.Date(1:2) + matrix(0L, 2, 1); names(d) <- c("d1", "d2"); x <- d + factor("a"); names(x); dim(x)',
+     "NULL\n[1] 2 1\n", warned('"+.Date", "Ops.factor"', "+"), 0],
   ] as const) {
     const r = rill(src, ROOT);
     assert.deepEqual([r.stdout, r.stderr, r.status], [stdout, stderr, status], src);
