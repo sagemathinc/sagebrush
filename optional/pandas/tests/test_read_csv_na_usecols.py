@@ -134,3 +134,74 @@ case("usecols-str-array", lambda: rc("a,b\n1,2\n", usecols=np.array(["b"])))
 case("usecols-empty-int-array", lambda: rc("a\n", usecols=np.array([], dtype=int)))
 case("usecols-float-array", lambda: rc("a\n", usecols=np.array([1.0])))
 case("usecols-empty-list-control", lambda: rc("a\n1\n", usecols=[]))
+
+# --- numeric markers' own texts: a number adds its str, never the str of its float (float32's differs) ---------------
+T = "a\n1.5\n1.50\n1.500\n0.1\n0.10\n0.10000000149011612\n1\n1.0\n10.5\nx\n"
+for m, mname in ((["1.50"], "str-1.50"), ([1.5], "float"), ([np.float64(1.5)], "float64"), ([np.float32(1.5)], "float32"),
+                 (np.array([1.5], dtype=np.float32), "float32-array"), ([b"1.50"], "bytes-1.50"), ([b"1"], "bytes-1"),
+                 ([b"1.0"], "bytes-1.0"), ([b"1_0.5"], "bytes-underscore"), (["0.10"], "str-0.10"), ([b"0.10"], "bytes-0.10"),
+                 ([np.float32(0.1)], "float32-0.1"), (np.array([0.1], dtype=np.float32), "float32-array-0.1"),
+                 (np.float32(0.1), "float32-scalar-0.1"), ([np.float32(1.0)], "float32-integral"), ([np.int64(1)], "int64"),
+                 (b"1.50", "bytes-scalar")):
+    for dt in (str, None, object):
+        case("marker-%s %s" % (mname, getattr(dt, "__name__", dt)), lambda m=m, dt=dt: rc(T, dtype=dt, na_values=m, **K))
+t32 = "a\n0.1\n0.10000000149011612\n"
+case("float32-marker-witness", lambda: rc(t32, dtype=str, na_values=[np.float32(0.1)]))
+case("float32-array-marker-witness", lambda: rc(t32, dtype=str, na_values=np.array([0.1], dtype=np.float32)))
+case("float32-marker-float-column", lambda: rc(t32, na_values=[np.float32(0.1)]))
+case("bytes-number-marker-witness", lambda: rc("a\n1.5\n1.50\n", dtype=str, na_values=[b"1.50"]))
+
+# --- an integer outside int64, then only negative floats' texts: the texts, a missing value's too --------------------
+tok = {"P": top, "B": "18446744073709551616", "N": below, "F": "-1.5", "G": "1.5", "I": "-3", "A": "NA", "E": ""}
+for seq in ("PF", "BF", "NF", "PFB", "PFN", "NFB", "NFP", "PNF", "PBF", "FP", "PFA", "PAF", "PFE", "PEF", "PFI", "PFG", "AFP",
+            "PFAA", "NFA", "BFA", "PIF", "PFFA"):
+    text = "a,b\n" + "".join("%s,1\n" % tok[c] for c in seq)
+    case("texts %s" % seq, lambda text=text: rc(text))
+    case("texts %s int64" % seq, lambda text=text: rc(text, dtype={"a": "int64"}))
+    case("texts %s no-default-na" % seq, lambda text=text: rc(text, keep_default_na=False))
+case("texts-witness", lambda: rc("a\n%s\n-1.5\nNA\n" % top))
+case("texts-witness-int64", lambda: rc("a\n%s\n-1.5\n18446744073709551616\n" % top, dtype="int64"))
+
+
+# --- callable skiprows: called once per record, in order, not past the records pandas reads --------------------------
+def calls(text, f, **kw):
+    seen = []
+
+    def g(i):
+        seen.append(i)
+        return f(i)
+    out = rc(text, skiprows=g, **kw)
+    return out, seen
+
+
+def second_visit():
+    seen = {}
+
+    def g(i):
+        seen[i] = seen.get(i, 0) + 1
+        return seen[i] == 2
+    return rc("a\n1\n2\n", skiprows=g)
+
+
+case("skiprows-callable-calls-nrows", lambda: calls("a\n1\n2\n", lambda i: False, nrows=1))
+case("skiprows-callable-calls-all", lambda: calls("a\n1\n2\n", lambda i: False))
+case("skiprows-callable-second-visit", second_visit)
+for nr in (0, 1, 2):
+    for hdr in (0, None, 1):
+        case("skiprows-callable-calls nrows=%r header=%r" % (nr, hdr),
+             lambda nr=nr, hdr=hdr: calls("x\na\n1\n2\n3\n4\n", lambda i: i == 2, nrows=nr, header=hdr))
+case("skiprows-callable-calls-blank", lambda: calls("a\n\n1\n\n2\n3\n", lambda i: False, nrows=2))
+case("skiprows-callable-calls-names", lambda: calls("1\n2\n3\n", lambda i: False, nrows=1, names=["q"]))
+case("skiprows-callable-calls-quoted", lambda: calls('a\n"1\n2"\n3\n4\n', lambda i: False, nrows=1))
+
+# --- usecols: an Index of bools or floats refused, empty or not; a callable keeping nothing with an index ------------
+for ix, iname in ((pd.Index([], dtype=bool), "empty-bool"), (pd.Index([True]), "bool"), (pd.Index([1.0]), "float"),
+                  (pd.Index([], dtype=object), "empty-object"), (pd.Index([], dtype=str), "empty-str"),
+                  (pd.Index([0]).astype("int8"), "int8")):
+    case("usecols-index-%s" % iname, lambda ix=ix: rc("a\n1\n", usecols=ix))
+for ic in (0, 1, "a", "b", 2, -1):
+    case("usecols-callable-none-index %r" % (ic,), lambda ic=ic: rc("a,b\n1,2\n", usecols=lambda c: False, index_col=ic))
+    case("usecols-list-empty-index %r" % (ic,), lambda ic=ic: rc("a,b\n1,2\n", usecols=[], index_col=ic))
+    case("usecols-callable-a-index %r" % (ic,), lambda ic=ic: rc("a,b\n1,2\n", usecols=lambda c: c == "a", index_col=ic))
+case("usecols-callable-none-index-nrows0", lambda: rc("a,b\n1,2\n", usecols=lambda c: False, index_col=0, nrows=0))
+case("usecols-callable-none-index-no-rows", lambda: rc("a,b\n", usecols=lambda c: False, index_col=0))

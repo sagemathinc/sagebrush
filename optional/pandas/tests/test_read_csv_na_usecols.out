@@ -186,3 +186,331 @@
 !! ValueError: 'usecols' must either be list-like of all strings, all unicode, all integers or a callable.
 == usecols-empty-list-control
 ((0, 0), [], [], [])
+== marker-str-1.50 str
+((10, 1), [('a', 'str', [nan, nan, '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-str-1.50 None
+((10, 1), [('a', 'str', [nan, nan, '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-str-1.50 object
+((10, 1), [('a', 'object', [nan, nan, '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float str
+((10, 1), [('a', 'str', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float None
+((10, 1), [('a', 'str', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float object
+((10, 1), [('a', 'object', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float64 str
+((10, 1), [('a', 'str', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float64 None
+((10, 1), [('a', 'str', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float64 object
+((10, 1), [('a', 'object', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32 str
+((10, 1), [('a', 'str', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32 None
+((10, 1), [('a', 'str', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32 object
+((10, 1), [('a', 'object', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-array str
+((10, 1), [('a', 'str', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-array None
+((10, 1), [('a', 'str', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-array object
+((10, 1), [('a', 'object', [nan, '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-1.50 str
+((10, 1), [('a', 'str', [nan, nan, '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-1.50 None
+((10, 1), [('a', 'str', [nan, nan, '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-1.50 object
+((10, 1), [('a', 'object', [nan, nan, '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-1 str
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-1 None
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-1 object
+((10, 1), [('a', 'object', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-1.0 str
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-1.0 None
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-1.0 object
+((10, 1), [('a', 'object', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-underscore str
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', nan, 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-underscore None
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', nan, 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-underscore object
+((10, 1), [('a', 'object', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', nan, 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-str-0.10 str
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', nan, nan, '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-str-0.10 None
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', nan, nan, '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-str-0.10 object
+((10, 1), [('a', 'object', ['1.5', '1.50', '1.500', nan, nan, '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-0.10 str
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', nan, nan, '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-0.10 None
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', nan, nan, '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-0.10 object
+((10, 1), [('a', 'object', ['1.5', '1.50', '1.500', nan, nan, '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-0.1 str
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', nan, '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-0.1 None
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', nan, '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-0.1 object
+((10, 1), [('a', 'object', ['1.5', '1.50', '1.500', nan, '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-array-0.1 str
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', nan, '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-array-0.1 None
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', nan, '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-array-0.1 object
+((10, 1), [('a', 'object', ['1.5', '1.50', '1.500', nan, '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-scalar-0.1 str
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', nan, '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-scalar-0.1 None
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', nan, '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-scalar-0.1 object
+((10, 1), [('a', 'object', ['1.5', '1.50', '1.500', nan, '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-integral str
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-integral None
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-float32-integral object
+((10, 1), [('a', 'object', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-int64 str
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-int64 None
+((10, 1), [('a', 'str', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-int64 object
+((10, 1), [('a', 'object', ['1.5', '1.50', '1.500', '0.1', '0.10', '0.10000000149011612', nan, nan, '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-scalar str
+((10, 1), [('a', 'str', [nan, nan, '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-scalar None
+((10, 1), [('a', 'str', [nan, nan, '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== marker-bytes-scalar object
+((10, 1), [('a', 'object', [nan, nan, '1.500', '0.1', '0.10', '0.10000000149011612', '1', '1.0', '10.5', 'x'])], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [])
+== float32-marker-witness
+((2, 1), [('a', 'str', [nan, '0.10000000149011612'])], [0, 1], [])
+== float32-array-marker-witness
+((2, 1), [('a', 'str', [nan, '0.10000000149011612'])], [0, 1], [])
+== float32-marker-float-column
+((2, 1), [('a', 'float64', [nan, nan])], [0, 1], [])
+== bytes-number-marker-witness
+((2, 1), [('a', 'str', [nan, nan])], [0, 1], [])
+== texts PF
+((2, 2), [('a', 'str', ['9223372036854775808', '-1.5']), ('b', 'int64', [1, 1])], [0, 1], [])
+== texts PF int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PF no-default-na
+((2, 2), [('a', 'str', ['9223372036854775808', '-1.5']), ('b', 'int64', [1, 1])], [0, 1], [])
+== texts BF
+((2, 2), [('a', 'str', ['18446744073709551616', '-1.5']), ('b', 'int64', [1, 1])], [0, 1], [])
+== texts BF int64
+!! OverflowError: Overflow
+== texts BF no-default-na
+((2, 2), [('a', 'str', ['18446744073709551616', '-1.5']), ('b', 'int64', [1, 1])], [0, 1], [])
+== texts NF
+((2, 2), [('a', 'str', ['-9223372036854775809', '-1.5']), ('b', 'int64', [1, 1])], [0, 1], [])
+== texts NF int64
+!! OverflowError: Overflow
+== texts NF no-default-na
+((2, 2), [('a', 'str', ['-9223372036854775809', '-1.5']), ('b', 'int64', [1, 1])], [0, 1], [])
+== texts PFB
+((3, 2), [('a', 'str', ['9223372036854775808', '-1.5', '18446744073709551616']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFB int64
+!! OverflowError: Overflow
+== texts PFB no-default-na
+((3, 2), [('a', 'str', ['9223372036854775808', '-1.5', '18446744073709551616']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFN
+((3, 2), [('a', 'str', ['9223372036854775808', '-1.5', '-9223372036854775809']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFN int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PFN no-default-na
+((3, 2), [('a', 'str', ['9223372036854775808', '-1.5', '-9223372036854775809']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts NFB
+((3, 2), [('a', 'str', ['-9223372036854775809', '-1.5', '18446744073709551616']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts NFB int64
+!! OverflowError: Overflow
+== texts NFB no-default-na
+((3, 2), [('a', 'str', ['-9223372036854775809', '-1.5', '18446744073709551616']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts NFP
+((3, 2), [('a', 'str', ['-9223372036854775809', '-1.5', '9223372036854775808']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts NFP int64
+!! ValueError: Cannot convert to numerical dtype
+== texts NFP no-default-na
+((3, 2), [('a', 'str', ['-9223372036854775809', '-1.5', '9223372036854775808']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PNF
+((3, 2), [('a', 'str', ['9223372036854775808', '-9223372036854775809', '-1.5']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PNF int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PNF no-default-na
+((3, 2), [('a', 'str', ['9223372036854775808', '-9223372036854775809', '-1.5']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PBF
+((3, 2), [('a', 'str', ['9223372036854775808', '18446744073709551616', '-1.5']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PBF int64
+!! OverflowError: Overflow
+== texts PBF no-default-na
+((3, 2), [('a', 'str', ['9223372036854775808', '18446744073709551616', '-1.5']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts FP
+((2, 2), [('a', 'float64', [-1.5, 9.223372036854776e+18]), ('b', 'int64', [1, 1])], [0, 1], [])
+== texts FP int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== texts FP no-default-na
+((2, 2), [('a', 'float64', [-1.5, 9.223372036854776e+18]), ('b', 'int64', [1, 1])], [0, 1], [])
+== texts PFA
+((3, 2), [('a', 'str', ['9223372036854775808', '-1.5', 'NA']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFA int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PFA no-default-na
+((3, 2), [('a', 'str', ['9223372036854775808', '-1.5', 'NA']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PAF
+((3, 2), [('a', 'str', ['9223372036854775808', 'NA', '-1.5']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PAF int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PAF no-default-na
+((3, 2), [('a', 'str', ['9223372036854775808', 'NA', '-1.5']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFE
+((3, 2), [('a', 'str', ['9223372036854775808', '-1.5', '']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFE int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PFE no-default-na
+((3, 2), [('a', 'str', ['9223372036854775808', '-1.5', '']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PEF
+((3, 2), [('a', 'str', ['9223372036854775808', '', '-1.5']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PEF int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PEF no-default-na
+((3, 2), [('a', 'str', ['9223372036854775808', '', '-1.5']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFI
+((3, 2), [('a', 'str', ['9223372036854775808', '-1.5', '-3']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFI int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PFI no-default-na
+((3, 2), [('a', 'str', ['9223372036854775808', '-1.5', '-3']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFG
+((3, 2), [('a', 'float64', [9.223372036854776e+18, -1.5, 1.5]), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFG int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== texts PFG no-default-na
+((3, 2), [('a', 'float64', [9.223372036854776e+18, -1.5, 1.5]), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts AFP
+((3, 2), [('a', 'float64', [nan, -1.5, 9.223372036854776e+18]), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts AFP int64
+!! ValueError: cannot safely convert passed user dtype of int64 for float64 dtyped data in column 0
+== texts AFP no-default-na
+((3, 2), [('a', 'str', ['NA', '-1.5', '9223372036854775808']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFAA
+((4, 2), [('a', 'str', ['9223372036854775808', '-1.5', 'NA', 'NA']), ('b', 'int64', [1, 1, 1, 1])], [0, 1, 2, 3], [])
+== texts PFAA int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PFAA no-default-na
+((4, 2), [('a', 'str', ['9223372036854775808', '-1.5', 'NA', 'NA']), ('b', 'int64', [1, 1, 1, 1])], [0, 1, 2, 3], [])
+== texts NFA
+((3, 2), [('a', 'str', ['-9223372036854775809', '-1.5', 'NA']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts NFA int64
+!! OverflowError: Overflow
+== texts NFA no-default-na
+((3, 2), [('a', 'str', ['-9223372036854775809', '-1.5', 'NA']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts BFA
+((3, 2), [('a', 'str', ['18446744073709551616', '-1.5', 'NA']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts BFA int64
+!! OverflowError: Overflow
+== texts BFA no-default-na
+((3, 2), [('a', 'str', ['18446744073709551616', '-1.5', 'NA']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PIF
+((3, 2), [('a', 'str', ['9223372036854775808', '-3', '-1.5']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PIF int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PIF no-default-na
+((3, 2), [('a', 'str', ['9223372036854775808', '-3', '-1.5']), ('b', 'int64', [1, 1, 1])], [0, 1, 2], [])
+== texts PFFA
+((4, 2), [('a', 'str', ['9223372036854775808', '-1.5', '-1.5', 'NA']), ('b', 'int64', [1, 1, 1, 1])], [0, 1, 2, 3], [])
+== texts PFFA int64
+!! ValueError: Cannot convert to numerical dtype
+== texts PFFA no-default-na
+((4, 2), [('a', 'str', ['9223372036854775808', '-1.5', '-1.5', 'NA']), ('b', 'int64', [1, 1, 1, 1])], [0, 1, 2, 3], [])
+== texts-witness
+((3, 1), [('a', 'str', ['9223372036854775808', '-1.5', 'NA'])], [0, 1, 2], [])
+== texts-witness-int64
+!! OverflowError: Overflow
+== skiprows-callable-calls-nrows
+(((1, 1), [('a', 'int64', [1])], [0], []), [0, 1])
+== skiprows-callable-calls-all
+(((2, 1), [('a', 'int64', [1, 2])], [0, 1], []), [0, 1, 2])
+== skiprows-callable-second-visit
+((2, 1), [('a', 'int64', [1, 2])], [0, 1], [])
+== skiprows-callable-calls nrows=0 header=0
+(((0, 1), [('x', 'object', [])], [], []), [0, 1])
+== skiprows-callable-calls nrows=0 header=None
+(((0, 1), [('0', 'object', [])], [], []), [0])
+== skiprows-callable-calls nrows=0 header=1
+(((0, 1), [('a', 'object', [])], [], []), [0, 1, 2, 3])
+== skiprows-callable-calls nrows=1 header=0
+(((1, 1), [('x', 'str', ['a'])], [0], []), [0, 1])
+== skiprows-callable-calls nrows=1 header=None
+(((1, 1), [('0', 'str', ['x'])], [0], []), [0])
+== skiprows-callable-calls nrows=1 header=1
+(((1, 1), [('a', 'int64', [2])], [0], []), [0, 1, 2, 3])
+== skiprows-callable-calls nrows=2 header=0
+(((2, 1), [('x', 'str', ['a', '2'])], [0, 1], []), [0, 1, 2, 3])
+== skiprows-callable-calls nrows=2 header=None
+(((2, 1), [('0', 'str', ['x', 'a'])], [0, 1], []), [0, 1])
+== skiprows-callable-calls nrows=2 header=1
+(((2, 1), [('a', 'int64', [2, 3])], [0, 1], []), [0, 1, 2, 3, 4])
+== skiprows-callable-calls-blank
+(((2, 1), [('a', 'int64', [1, 2])], [0, 1], []), [0, 1, 2, 3, 4])
+== skiprows-callable-calls-names
+(((1, 1), [('q', 'int64', [1])], [0], []), [0])
+== skiprows-callable-calls-quoted
+(((1, 1), [('a', 'str', ['1\n2'])], [0], []), [0, 1])
+== usecols-index-empty-bool
+!! ValueError: 'usecols' must either be list-like of all strings, all unicode, all integers or a callable.
+== usecols-index-bool
+!! ValueError: 'usecols' must either be list-like of all strings, all unicode, all integers or a callable.
+== usecols-index-float
+!! ValueError: 'usecols' must either be list-like of all strings, all unicode, all integers or a callable.
+== usecols-index-empty-object
+((0, 0), [], [], [])
+== usecols-index-empty-str
+((0, 0), [], [], [])
+== usecols-index-int8
+((1, 1), [('a', 'int64', [1])], [0], [])
+== usecols-callable-none-index 0
+!! IndexError: pop from empty list
+== usecols-list-empty-index 0
+((0, 0), [], [], [])
+== usecols-callable-a-index 0
+((1, 0), [], [1], [])
+== usecols-callable-none-index 1
+!! IndexError: pop from empty list
+== usecols-list-empty-index 1
+((0, 0), [], [], [])
+== usecols-callable-a-index 1
+!! IndexError: list index out of range
+== usecols-callable-none-index 'a'
+!! TypeError: unsupported operand type(s) for -: 'str' and 'int'
+== usecols-list-empty-index 'a'
+((0, 0), [], [], [])
+== usecols-callable-a-index 'a'
+((1, 0), [], [1], [])
+== usecols-callable-none-index 'b'
+!! TypeError: unsupported operand type(s) for -: 'str' and 'int'
+== usecols-list-empty-index 'b'
+((0, 0), [], [], [])
+== usecols-callable-a-index 'b'
+!! ValueError: Index b invalid
+== usecols-callable-none-index 2
+!! IndexError: pop from empty list
+== usecols-list-empty-index 2
+!! IndexError: list index out of range
+== usecols-callable-a-index 2
+!! IndexError: list index out of range
+== usecols-callable-none-index -1
+!! IndexError: pop from empty list
+== usecols-list-empty-index -1
+((0, 0), [], [], [])
+== usecols-callable-a-index -1
+((1, 0), [], [1], [])
+== usecols-callable-none-index-nrows0
+!! IndexError: pop from empty list
+== usecols-callable-none-index-no-rows
+!! IndexError: pop from empty list

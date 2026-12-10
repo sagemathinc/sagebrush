@@ -382,9 +382,14 @@
       "reason": "a new row into a category column: pandas keeps the category where the value is one of its categories, by rules of its own; refused rather than guessed"
     },
     {
-      "case": "cast.enlarge-int8",
-      "message": "pandas: setting with enlargement into an int8 column is not in Sagebrush's pandas 0.x subset",
-      "reason": "a new row into an int8, int16, int32, uint8, uint16 or uint32 column: pandas keeps the smaller integer where the value fits and widens otherwise; refused rather than guessed"
+      "case": "cast.enlarge-empty-numpy-int8",
+      "message": "pandas: setting a numpy int8 scalar with enlargement into an empty column is not in Sagebrush's pandas 0.x subset",
+      "reason": "an empty column's first value as a numpy integer smaller than int64: pandas mostly keeps the value's own dtype, by rules of its own (an int32 column with an int8 becomes int8, an int16 one with a uint8 stays int16); refused rather than guessed"
+    },
+    {
+      "case": "cast.enlarge-empty-nat",
+      "message": "pandas: setting NaT with enlargement into an empty column is not in Sagebrush's pandas 0.x subset",
+      "reason": "NaT as an empty column's first value (other than a Series' datetime one): pandas makes a datetime64[s] column, a unit Sagebrush's datetime columns don't have"
     },
     {
       "case": "category.describe",
@@ -590,6 +595,11 @@
       "case": "csv.below-int64",
       "message": "pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
       "reason": "pandas makes a uint64 or object column for an integer outside int64; Sagebrush has neither, so it is refused"
+    },
+    {
+      "case": "csv.missing-then-uint64-negative-float",
+      "message": "pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset",
+      "reason": "pandas keeps the column's texts, a missing value's too; the text of a missing value read before the integer isn't kept, so it is refused rather than given as NaN"
     },
     {
       "case": "csv.wide-after-na '1\\nNA\\n18446744073709551615'",

@@ -94,3 +94,53 @@ option display.max_colwidth 50
 ('int64', [200])
 == small-sum-control
 [4, 2]
+== index-column-array-key
+[('index', 'int64', [3, 4]), ('v', 'int64', [5, 6]), [0, 1], None]
+== index-column-witness
+'Series'
+== index-column-series-key
+[('index', 'int64', [3, 4]), ('v', 'int64', [5, 6]), [0, 1], None]
+== index-column-index-key
+[('index', 'int64', [3, 4]), ('v', 'int64', [5, 6]), [0, 1], None]
+== index-column-mean
+[('index', 'float64', [3.5]), ('v', 'float64', [5.5]), [0], None]
+== index-column-agg
+[('index', 'int64', [7]), ('v', 'int64', [11]), [0], None]
+== index-column-count
+[('index', 'int64', [1, 1]), ('v', 'int64', [1, 1]), [0, 1], None]
+== index-column-max
+[('index', 'int64', [3, 4]), ('v', 'int64', [5, 6]), [0, 1], None]
+== index-column-size
+[('index', 'int64', [0, 1]), ('size', 'int64', [1, 1]), [0, 1], None]
+== index-column-select-v
+[('index', 'int64', [0, 1]), ('v', 'int64', [5, 6]), [0, 1], None]
+== index-column-select-index
+[('index', 'int64', [3, 4]), [0, 1], None]
+== index-column-select-list
+[('index', 'int64', [0, 1]), ('v', 'int64', [5, 6]), [0, 1], None]
+== named-index-key-match
+[('g', 'int64', [1, 2]), ('v', 'int64', [5, 6]), [0, 1], None]
+== named-index-key-other
+[('g', 'int64', [0, 1]), ('h', 'int64', [1, 2]), ('v', 'int64', [5, 6]), [0, 1], None]
+== named-series-key-match
+[('g', 'int64', [1, 2]), ('v', 'int64', [5, 6]), [0, 1], None]
+== named-series-key-match-v
+[('g', 'int64', [1, 2]), ('v', 'int64', [5, 6]), [0, 1], None]
+== named-index-key-select-key
+[('g', 'int64', [1, 2]), [0, 1], None]
+== column-key-select-key
+[('g', 'int64', [1, 2]), [0, 1], None]
+== column-key-select-key-list
+[('g', 'int64', [1, 2]), ('v', 'int64', [5, 6]), [0, 1], None]
+== series-named-index
+!! TypeError: as_index=False only valid with DataFrame
+== series-unnamed-control
+!! TypeError: as_index=False only valid with DataFrame
+== missing-repeated
+!! KeyError: "Columns not found: 'b'"
+== missing-repeated-with-present
+!! KeyError: "Columns not found: 'b'"
+== missing-repeated-ints
+!! KeyError: 'Columns not found: 1, 3'
+== missing-one-label
+!! KeyError: 'Column not found: b'

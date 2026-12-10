@@ -338,8 +338,10 @@
 !! NotImplementedError: pandas.Series comparison with a Categorical is not in Sagebrush's pandas 0.x subset
 == category.enlarge
 !! NotImplementedError: pandas: setting with enlargement into a category column is not in Sagebrush's pandas 0.x subset
-== cast.enlarge-int8
-!! NotImplementedError: pandas: setting with enlargement into an int8 column is not in Sagebrush's pandas 0.x subset
+== cast.enlarge-empty-numpy-int8
+!! NotImplementedError: pandas: setting a numpy int8 scalar with enlargement into an empty column is not in Sagebrush's pandas 0.x subset
+== cast.enlarge-empty-nat
+!! NotImplementedError: pandas: setting NaT with enlargement into an empty column is not in Sagebrush's pandas 0.x subset
 == get_dummies.sparse
 !! NotImplementedError: pandas.get_dummies(sparse=True) is not in Sagebrush's pandas 0.x subset
 == get_dummies.series-list-prefix
@@ -416,6 +418,8 @@
 !! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.below-int64
 !! NotImplementedError: pandas.read_csv: the integer -9223372036854775809 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
+== csv.missing-then-uint64-negative-float
+!! NotImplementedError: pandas.read_csv: the integer 9223372036854775808 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.wide-after-na '1\nNA\n18446744073709551615'
 !! NotImplementedError: pandas.read_csv: the integer 18446744073709551615 is outside int64 (pandas makes uint64 or object), not in Sagebrush's pandas 0.x subset
 == csv.wide-after-na '1\nNA\n-9223372036854775809'

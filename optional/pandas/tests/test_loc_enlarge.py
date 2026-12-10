@@ -1,8 +1,9 @@
 # .loc as pandas 3.1: a new row label (setting with enlargement) casts each column as pandas does, with its
 # Pandas4Warning where the column's dtype can't hold the value (a frame's bool column with an int becomes int64, a
-# Series' object); a NaN slice bound absent from a monotonic index sorts after every number (so it selects nothing
-# from an increasing index, and setting through it changes nothing), and [] on an integer index refuses a float bound;
-# a number looks up the interval that holds it in qcut's IntervalIndex.
+# Series' object; an empty column keeps its dtype where it holds the value, a smaller integer where the value fits); a
+# NaN slice bound absent from a monotonic numeric index sorts after every number (so it selects nothing from an
+# increasing index, and setting through it changes nothing), an object or str index refuses a number it lacks, and []
+# on an integer index refuses a float bound; a number looks up the interval that holds it in qcut's IntervalIndex.
 import warnings
 
 import numpy as np
@@ -123,6 +124,16 @@ case("getitem-str-index-nan", lambda: S([1, 2], index=["a", "b"])[N:].tolist())
 case("getitem-frame-nan", lambda: D({"a": [1, 2]})[N:].shape)
 case("getitem-frame-float-index-nan", lambda: D({"a": [1, 2]}, index=[0.5, 1.5])[N:].shape)
 case("getitem-ints-control", lambda: S([1, 2, 3])[1:].tolist())
+for idx, iname in ((pd.Index([1, 2], dtype=object), "object-ints"), (pd.Index([1.5, 2.5], dtype=object), "object-floats"),
+                   (pd.Index(["a", "b"], dtype=object), "object-str"), (pd.Index([1, "a"], dtype=object), "object-mixed"),
+                   (["a", "b"], "str"), (pd.Index([], dtype=str), "empty-str"), (pd.Index([], dtype=object), "empty-object"),
+                   (pd.Index([], dtype="int64"), "empty-int"), (pd.Index([], dtype="float64"), "empty-float")):
+    s2 = S([10, 20][:len(idx)], index=idx, dtype=float)
+    for key, kname in ((slice(N, None), "nan:"), (slice(None, N), ":nan"), (slice(1.5, None), "1.5:"), (slice(3, None), "3:"),
+                       (slice(1, None), "1:")):
+        case("loc-bound %s %s" % (iname, kname), lambda s2=s2, key=key: s2.loc[key].tolist())
+case("loc-bound-frame-object", lambda: D({"a": [10, 20]}, index=pd.Index([1, 2], dtype=object)).loc[N:].shape)
+case("getitem-bound-object", lambda: S([10, 20], index=pd.Index([1, 2], dtype=object))[N:].tolist())
 
 # --- a number in qcut's IntervalIndex ------------------------------------------------------------------------------------
 iv = pd.qcut([0, 1, 2, 3], 2).categories
@@ -136,3 +147,47 @@ case("interval-loc-list", lambda: si.loc[[0, 3]].tolist())
 case("interval-frame-row", lambda: (lambda r: (r.tolist(), str(r.name)))(D({"a": [3, 4]}, index=iv).loc[0]))
 case("interval-qcut-eight", lambda: int(S(range(4), index=pd.qcut(range(8), 4).categories).loc[4.5]))
 case("interval-witness", lambda: int(S([3, 4], index=pd.qcut([0, 1], 2).categories).loc[0]))
+
+
+# --- an empty column's first value: the column's dtype where it holds the value, else the value's own ----------------
+def se_empty(s, value):
+    s.loc[4] = value
+    return (str(s.dtype), s.tolist(), s.index.tolist())
+
+
+def fr_empty(d, value):
+    d.loc[4] = value
+    return frame(d)
+
+
+empty_values = [1.0, 0.1, 1e300, 1.5, 1, 200, -1, 2 ** 31, -2 ** 31 - 1, 2 ** 24 + 1, True, None, N, "a", np.float32(1.5),
+                np.float64(1.0), np.int64(2)]
+for dt in ("float32", "float64", "int64", "bool", "str", "object", "int8", "uint8", "int32", "uint32"):
+    def empty(dt=dt):
+        return S([], dtype="int64").astype(dt) if dt.startswith(("int", "uint")) and dt != "int64" else S([], dtype=dt)
+    for v in empty_values:
+        case("empty-series-%s %r" % (dt, v), lambda empty=empty, v=v: recorded(lambda: se_empty(empty(), v)))
+        case("empty-frame-%s %r" % (dt, v), lambda empty=empty, v=v: recorded(lambda: fr_empty(D({"x": empty()}), [v])))
+    case("empty-frame-scalar-%s None" % dt, lambda empty=empty: recorded(lambda: fr_empty(D({"x": empty()}), None)))
+case("empty-series-datetime-none", lambda: recorded(lambda: se_empty(S(pd.to_datetime(["2020-01-01"])).iloc[:0], None)))
+case("empty-series-datetime-nan", lambda: recorded(lambda: se_empty(S(pd.to_datetime(["2020-01-01"])).iloc[:0], N)))
+case("empty-frame-datetime-nan", lambda: recorded(lambda: fr_empty(D({"t": pd.to_datetime(["2020-01-01"])}).iloc[:0], [N])))
+case("empty-frame-two", lambda: recorded(lambda: fr_empty(D({"x": S([], dtype="float32"), "y": S([], dtype="int64")}), [1.0, 2.5])))
+
+
+def strict(fn):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        return fn()
+
+
+case("empty-series-witness-strict", lambda: strict(lambda: se_empty(S([], dtype=int), None)))
+case("small-series-witness-strict", lambda: strict(lambda: se_empty(S([1]).astype("int8"), None)))
+
+# --- smaller integers: kept where the value fits, else widened as pandas ------------------------------------------------
+for dt in ("int8", "uint8", "int16", "uint16", "int32", "uint32"):
+    for v in (None, N, 1, -1, 200, 300, 70000, 2 ** 31, 2 ** 33, 1.0, 1.5, 1e300, True, "a", np.float32(1.5), np.int64(2),
+              np.uint8(200), np.int8(-1)):
+        case("small-series-%s %r" % (dt, v), lambda dt=dt, v=v: recorded(lambda: se_empty(S([1]).astype(dt), v)))
+        case("small-frame-%s %r" % (dt, v), lambda dt=dt, v=v: recorded(lambda: fr_empty(D({"x": S([1]).astype(dt)}), [v])))
+case("small-frame-two", lambda: recorded(lambda: fr_empty(D({"x": S([1]).astype("int8"), "y": [2]}), [None, 3])))

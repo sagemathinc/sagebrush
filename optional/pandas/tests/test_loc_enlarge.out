@@ -836,6 +836,100 @@
 (0, 1)
 == getitem-ints-control
 [2, 3]
+== loc-bound object-ints nan:
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound object-ints :nan
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound object-ints 1.5:
+!! TypeError: cannot do slice indexing on Index with these indexers [1.5] of type float
+== loc-bound object-ints 3:
+!! TypeError: cannot do slice indexing on Index with these indexers [3] of type int
+== loc-bound object-ints 1:
+[10.0, 20.0]
+== loc-bound object-floats nan:
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound object-floats :nan
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound object-floats 1.5:
+[10.0, 20.0]
+== loc-bound object-floats 3:
+!! TypeError: cannot do slice indexing on Index with these indexers [3] of type int
+== loc-bound object-floats 1:
+!! TypeError: cannot do slice indexing on Index with these indexers [1] of type int
+== loc-bound object-str nan:
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound object-str :nan
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound object-str 1.5:
+!! TypeError: cannot do slice indexing on Index with these indexers [1.5] of type float
+== loc-bound object-str 3:
+!! TypeError: cannot do slice indexing on Index with these indexers [3] of type int
+== loc-bound object-str 1:
+!! TypeError: cannot do slice indexing on Index with these indexers [1] of type int
+== loc-bound object-mixed nan:
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound object-mixed :nan
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound object-mixed 1.5:
+!! TypeError: cannot do slice indexing on Index with these indexers [1.5] of type float
+== loc-bound object-mixed 3:
+!! TypeError: cannot do slice indexing on Index with these indexers [3] of type int
+== loc-bound object-mixed 1:
+[10.0, 20.0]
+== loc-bound str nan:
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound str :nan
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound str 1.5:
+!! TypeError: cannot do slice indexing on Index with these indexers [1.5] of type float
+== loc-bound str 3:
+!! TypeError: cannot do slice indexing on Index with these indexers [3] of type int
+== loc-bound str 1:
+!! TypeError: cannot do slice indexing on Index with these indexers [1] of type int
+== loc-bound empty-str nan:
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound empty-str :nan
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound empty-str 1.5:
+!! TypeError: cannot do slice indexing on Index with these indexers [1.5] of type float
+== loc-bound empty-str 3:
+!! TypeError: cannot do slice indexing on Index with these indexers [3] of type int
+== loc-bound empty-str 1:
+!! TypeError: cannot do slice indexing on Index with these indexers [1] of type int
+== loc-bound empty-object nan:
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound empty-object :nan
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== loc-bound empty-object 1.5:
+!! TypeError: cannot do slice indexing on Index with these indexers [1.5] of type float
+== loc-bound empty-object 3:
+!! TypeError: cannot do slice indexing on Index with these indexers [3] of type int
+== loc-bound empty-object 1:
+!! TypeError: cannot do slice indexing on Index with these indexers [1] of type int
+== loc-bound empty-int nan:
+[]
+== loc-bound empty-int :nan
+[]
+== loc-bound empty-int 1.5:
+[]
+== loc-bound empty-int 3:
+[]
+== loc-bound empty-int 1:
+[]
+== loc-bound empty-float nan:
+[]
+== loc-bound empty-float :nan
+[]
+== loc-bound empty-float 1.5:
+[]
+== loc-bound empty-float 3:
+[]
+== loc-bound empty-float 1:
+[]
+== loc-bound-frame-object
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
+== getitem-bound-object
+!! TypeError: cannot do slice indexing on Index with these indexers [nan] of type float
 == interval-loc 0
 np.int64(3)
 == interval-loc 1.5
@@ -872,3 +966,1149 @@ np.int64(3)
 2
 == interval-witness
 3
+== empty-series-float32 1.0
+(('float32', [1.0], [4]), [])
+== empty-frame-float32 1.0
+([('x', 'float32', [1.0]), [4]], [])
+== empty-series-float32 0.1
+(('float32', [0.10000000149011612], [4]), [])
+== empty-frame-float32 0.1
+([('x', 'float32', [0.10000000149011612]), [4]], [])
+== empty-series-float32 1e+300
+(('float64', [1e+300], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-float32 1e+300
+([('x', 'float64', [1e+300]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-float32 1.5
+(('float32', [1.5], [4]), [])
+== empty-frame-float32 1.5
+([('x', 'float32', [1.5]), [4]], [])
+== empty-series-float32 1
+(('int64', [1], [4]), [])
+== empty-frame-float32 1
+([('x', 'int64', [1]), [4]], [])
+== empty-series-float32 200
+(('int64', [200], [4]), [])
+== empty-frame-float32 200
+([('x', 'int64', [200]), [4]], [])
+== empty-series-float32 -1
+(('int64', [-1], [4]), [])
+== empty-frame-float32 -1
+([('x', 'int64', [-1]), [4]], [])
+== empty-series-float32 2147483648
+(('int64', [2147483648], [4]), [])
+== empty-frame-float32 2147483648
+([('x', 'int64', [2147483648]), [4]], [])
+== empty-series-float32 -2147483649
+(('int64', [-2147483649], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-float32 -2147483649
+([('x', 'int64', [-2147483649]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-float32 16777217
+(('int64', [16777217], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-float32 16777217
+([('x', 'int64', [16777217]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-float32 True
+(('bool', [True], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-frame-float32 True
+([('x', 'bool', [True]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-series-float32 None
+(('float32', [nan], [4]), [])
+== empty-frame-float32 None
+([('x', 'object', [None]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== empty-series-float32 nan
+(('float32', [nan], [4]), [])
+== empty-frame-float32 nan
+([('x', 'float32', [nan]), [4]], [])
+== empty-series-float32 'a'
+(('str', ['a'], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-frame-float32 'a'
+([('x', 'str', ['a']), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float32 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-series-float32 np.float32(1.5)
+(('float32', [1.5], [4]), [])
+== empty-frame-float32 np.float32(1.5)
+([('x', 'float32', [1.5]), [4]], [])
+== empty-series-float32 np.float64(1.0)
+(('float32', [1.0], [4]), [])
+== empty-frame-float32 np.float64(1.0)
+([('x', 'float32', [1.0]), [4]], [])
+== empty-series-float32 np.int64(2)
+(('int64', [2], [4]), [])
+== empty-frame-float32 np.int64(2)
+([('x', 'int64', [2]), [4]], [])
+== empty-frame-scalar-float32 None
+([('x', 'float32', [nan]), [4]], [])
+== empty-series-float64 1.0
+(('float64', [1.0], [4]), [])
+== empty-frame-float64 1.0
+([('x', 'float64', [1.0]), [4]], [])
+== empty-series-float64 0.1
+(('float64', [0.1], [4]), [])
+== empty-frame-float64 0.1
+([('x', 'float64', [0.1]), [4]], [])
+== empty-series-float64 1e+300
+(('float64', [1e+300], [4]), [])
+== empty-frame-float64 1e+300
+([('x', 'float64', [1e+300]), [4]], [])
+== empty-series-float64 1.5
+(('float64', [1.5], [4]), [])
+== empty-frame-float64 1.5
+([('x', 'float64', [1.5]), [4]], [])
+== empty-series-float64 1
+(('int64', [1], [4]), [])
+== empty-frame-float64 1
+([('x', 'int64', [1]), [4]], [])
+== empty-series-float64 200
+(('int64', [200], [4]), [])
+== empty-frame-float64 200
+([('x', 'int64', [200]), [4]], [])
+== empty-series-float64 -1
+(('int64', [-1], [4]), [])
+== empty-frame-float64 -1
+([('x', 'int64', [-1]), [4]], [])
+== empty-series-float64 2147483648
+(('int64', [2147483648], [4]), [])
+== empty-frame-float64 2147483648
+([('x', 'int64', [2147483648]), [4]], [])
+== empty-series-float64 -2147483649
+(('int64', [-2147483649], [4]), [])
+== empty-frame-float64 -2147483649
+([('x', 'int64', [-2147483649]), [4]], [])
+== empty-series-float64 16777217
+(('int64', [16777217], [4]), [])
+== empty-frame-float64 16777217
+([('x', 'int64', [16777217]), [4]], [])
+== empty-series-float64 True
+(('bool', [True], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-frame-float64 True
+([('x', 'bool', [True]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-series-float64 None
+(('float64', [nan], [4]), [])
+== empty-frame-float64 None
+([('x', 'object', [None]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== empty-series-float64 nan
+(('float64', [nan], [4]), [])
+== empty-frame-float64 nan
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-float64 'a'
+(('str', ['a'], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-frame-float64 'a'
+([('x', 'str', ['a']), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype float64 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-series-float64 np.float32(1.5)
+(('float32', [1.5], [4]), [])
+== empty-frame-float64 np.float32(1.5)
+([('x', 'float32', [1.5]), [4]], [])
+== empty-series-float64 np.float64(1.0)
+(('float64', [1.0], [4]), [])
+== empty-frame-float64 np.float64(1.0)
+([('x', 'float64', [1.0]), [4]], [])
+== empty-series-float64 np.int64(2)
+(('int64', [2], [4]), [])
+== empty-frame-float64 np.int64(2)
+([('x', 'int64', [2]), [4]], [])
+== empty-frame-scalar-float64 None
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-int64 1.0
+(('int64', [1], [4]), [])
+== empty-frame-int64 1.0
+([('x', 'int64', [1]), [4]], [])
+== empty-series-int64 0.1
+(('float64', [0.1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-int64 0.1
+([('x', 'float64', [0.1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-int64 1e+300
+(('float64', [1e+300], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-int64 1e+300
+([('x', 'float64', [1e+300]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-int64 1.5
+(('float64', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-int64 1.5
+([('x', 'float64', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-int64 1
+(('int64', [1], [4]), [])
+== empty-frame-int64 1
+([('x', 'int64', [1]), [4]], [])
+== empty-series-int64 200
+(('int64', [200], [4]), [])
+== empty-frame-int64 200
+([('x', 'int64', [200]), [4]], [])
+== empty-series-int64 -1
+(('int64', [-1], [4]), [])
+== empty-frame-int64 -1
+([('x', 'int64', [-1]), [4]], [])
+== empty-series-int64 2147483648
+(('int64', [2147483648], [4]), [])
+== empty-frame-int64 2147483648
+([('x', 'int64', [2147483648]), [4]], [])
+== empty-series-int64 -2147483649
+(('int64', [-2147483649], [4]), [])
+== empty-frame-int64 -2147483649
+([('x', 'int64', [-2147483649]), [4]], [])
+== empty-series-int64 16777217
+(('int64', [16777217], [4]), [])
+== empty-frame-int64 16777217
+([('x', 'int64', [16777217]), [4]], [])
+== empty-series-int64 True
+(('bool', [True], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-frame-int64 True
+([('x', 'bool', [True]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-series-int64 None
+(('float64', [nan], [4]), [])
+== empty-frame-int64 None
+([('x', 'object', [None]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== empty-series-int64 nan
+(('float64', [nan], [4]), [])
+== empty-frame-int64 nan
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-int64 'a'
+(('str', ['a'], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-frame-int64 'a'
+([('x', 'str', ['a']), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-series-int64 np.float32(1.5)
+(('float32', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-frame-int64 np.float32(1.5)
+([('x', 'float32', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-series-int64 np.float64(1.0)
+(('int64', [1], [4]), [])
+== empty-frame-int64 np.float64(1.0)
+([('x', 'int64', [1]), [4]], [])
+== empty-series-int64 np.int64(2)
+(('int64', [2], [4]), [])
+== empty-frame-int64 np.int64(2)
+([('x', 'int64', [2]), [4]], [])
+== empty-frame-scalar-int64 None
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-bool 1.0
+(('float64', [1.0], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-bool 1.0
+([('x', 'float64', [1.0]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-bool 0.1
+(('float64', [0.1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-bool 0.1
+([('x', 'float64', [0.1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-bool 1e+300
+(('float64', [1e+300], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-bool 1e+300
+([('x', 'float64', [1e+300]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-bool 1.5
+(('float64', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-bool 1.5
+([('x', 'float64', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-bool 1
+(('int64', [1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-bool 1
+([('x', 'int64', [1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-bool 200
+(('int64', [200], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-bool 200
+([('x', 'int64', [200]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-bool -1
+(('int64', [-1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-bool -1
+([('x', 'int64', [-1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-bool 2147483648
+(('int64', [2147483648], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-bool 2147483648
+([('x', 'int64', [2147483648]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-bool -2147483649
+(('int64', [-2147483649], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-bool -2147483649
+([('x', 'int64', [-2147483649]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-bool 16777217
+(('int64', [16777217], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-bool 16777217
+([('x', 'int64', [16777217]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-bool True
+(('bool', [True], [4]), [])
+== empty-frame-bool True
+([('x', 'bool', [True]), [4]], [])
+== empty-series-bool None
+(('float64', [nan], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-bool None
+([('x', 'object', [None]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== empty-series-bool nan
+(('float64', [nan], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-bool nan
+([('x', 'float64', [nan]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-bool 'a'
+(('str', ['a'], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-frame-bool 'a'
+([('x', 'str', ['a']), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-series-bool np.float32(1.5)
+(('float32', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-frame-bool np.float32(1.5)
+([('x', 'float32', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-series-bool np.float64(1.0)
+(('float64', [1.0], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-bool np.float64(1.0)
+([('x', 'float64', [1.0]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-bool np.int64(2)
+(('int64', [2], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-bool np.int64(2)
+([('x', 'int64', [2]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-scalar-bool None
+([('x', 'float64', [nan]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype bool cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-str 1.0
+(('float64', [1.0], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-str 1.0
+([('x', 'float64', [1.0]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-str 0.1
+(('float64', [0.1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-str 0.1
+([('x', 'float64', [0.1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-str 1e+300
+(('float64', [1e+300], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-str 1e+300
+([('x', 'float64', [1e+300]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-str 1.5
+(('float64', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-str 1.5
+([('x', 'float64', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-str 1
+(('int64', [1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-str 1
+([('x', 'int64', [1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-str 200
+(('int64', [200], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-str 200
+([('x', 'int64', [200]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-str -1
+(('int64', [-1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-str -1
+([('x', 'int64', [-1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-str 2147483648
+(('int64', [2147483648], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-str 2147483648
+([('x', 'int64', [2147483648]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-str -2147483649
+(('int64', [-2147483649], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-str -2147483649
+([('x', 'int64', [-2147483649]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-str 16777217
+(('int64', [16777217], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-str 16777217
+([('x', 'int64', [16777217]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-str True
+(('bool', [True], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-frame-str True
+([('x', 'bool', [True]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-series-str None
+(('float64', [nan], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-str None
+([('x', 'object', [None]), [4]], [])
+== empty-series-str nan
+(('float64', [nan], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-str nan
+([('x', 'float64', [nan]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-str 'a'
+(('str', ['a'], [4]), [])
+== empty-frame-str 'a'
+([('x', 'str', ['a']), [4]], [])
+== empty-series-str np.float32(1.5)
+(('float32', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-frame-str np.float32(1.5)
+([('x', 'float32', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-series-str np.float64(1.0)
+(('float64', [1.0], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-str np.float64(1.0)
+([('x', 'float64', [1.0]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-str np.int64(2)
+(('int64', [2], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-str np.int64(2)
+([('x', 'int64', [2]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-scalar-str None
+([('x', 'float64', [nan]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype str cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-object 1.0
+(('float64', [1.0], [4]), [])
+== empty-frame-object 1.0
+([('x', 'float64', [1.0]), [4]], [])
+== empty-series-object 0.1
+(('float64', [0.1], [4]), [])
+== empty-frame-object 0.1
+([('x', 'float64', [0.1]), [4]], [])
+== empty-series-object 1e+300
+(('float64', [1e+300], [4]), [])
+== empty-frame-object 1e+300
+([('x', 'float64', [1e+300]), [4]], [])
+== empty-series-object 1.5
+(('float64', [1.5], [4]), [])
+== empty-frame-object 1.5
+([('x', 'float64', [1.5]), [4]], [])
+== empty-series-object 1
+(('int64', [1], [4]), [])
+== empty-frame-object 1
+([('x', 'int64', [1]), [4]], [])
+== empty-series-object 200
+(('int64', [200], [4]), [])
+== empty-frame-object 200
+([('x', 'int64', [200]), [4]], [])
+== empty-series-object -1
+(('int64', [-1], [4]), [])
+== empty-frame-object -1
+([('x', 'int64', [-1]), [4]], [])
+== empty-series-object 2147483648
+(('int64', [2147483648], [4]), [])
+== empty-frame-object 2147483648
+([('x', 'int64', [2147483648]), [4]], [])
+== empty-series-object -2147483649
+(('int64', [-2147483649], [4]), [])
+== empty-frame-object -2147483649
+([('x', 'int64', [-2147483649]), [4]], [])
+== empty-series-object 16777217
+(('int64', [16777217], [4]), [])
+== empty-frame-object 16777217
+([('x', 'int64', [16777217]), [4]], [])
+== empty-series-object True
+(('bool', [True], [4]), [])
+== empty-frame-object True
+([('x', 'bool', [True]), [4]], [])
+== empty-series-object None
+(('object', [None], [4]), [])
+== empty-frame-object None
+([('x', 'object', [None]), [4]], [])
+== empty-series-object nan
+(('float64', [nan], [4]), [])
+== empty-frame-object nan
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-object 'a'
+(('str', ['a'], [4]), [])
+== empty-frame-object 'a'
+([('x', 'str', ['a']), [4]], [])
+== empty-series-object np.float32(1.5)
+(('float32', [1.5], [4]), [])
+== empty-frame-object np.float32(1.5)
+([('x', 'float32', [1.5]), [4]], [])
+== empty-series-object np.float64(1.0)
+(('float64', [1.0], [4]), [])
+== empty-frame-object np.float64(1.0)
+([('x', 'float64', [1.0]), [4]], [])
+== empty-series-object np.int64(2)
+(('int64', [2], [4]), [])
+== empty-frame-object np.int64(2)
+([('x', 'int64', [2]), [4]], [])
+== empty-frame-scalar-object None
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-int8 1.0
+(('int8', [1], [4]), [])
+== empty-frame-int8 1.0
+([('x', 'int8', [1]), [4]], [])
+== empty-series-int8 0.1
+(('float64', [0.1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-int8 0.1
+([('x', 'float64', [0.1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-int8 1e+300
+(('float64', [1e+300], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-int8 1e+300
+([('x', 'float64', [1e+300]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-int8 1.5
+(('float64', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-int8 1.5
+([('x', 'float64', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-int8 1
+(('int8', [1], [4]), [])
+== empty-frame-int8 1
+([('x', 'int8', [1]), [4]], [])
+== empty-series-int8 200
+(('int64', [200], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-int8 200
+([('x', 'int64', [200]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-int8 -1
+(('int8', [-1], [4]), [])
+== empty-frame-int8 -1
+([('x', 'int8', [-1]), [4]], [])
+== empty-series-int8 2147483648
+(('int64', [2147483648], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-int8 2147483648
+([('x', 'int64', [2147483648]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-int8 -2147483649
+(('int64', [-2147483649], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-int8 -2147483649
+([('x', 'int64', [-2147483649]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-int8 16777217
+(('int64', [16777217], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-int8 16777217
+([('x', 'int64', [16777217]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-int8 True
+(('bool', [True], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-frame-int8 True
+([('x', 'bool', [True]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-series-int8 None
+(('float64', [nan], [4]), [])
+== empty-frame-int8 None
+([('x', 'object', [None]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== empty-series-int8 nan
+(('float64', [nan], [4]), [])
+== empty-frame-int8 nan
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-int8 'a'
+(('str', ['a'], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-frame-int8 'a'
+([('x', 'str', ['a']), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-series-int8 np.float32(1.5)
+(('float32', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-frame-int8 np.float32(1.5)
+([('x', 'float32', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-series-int8 np.float64(1.0)
+(('int8', [1], [4]), [])
+== empty-frame-int8 np.float64(1.0)
+([('x', 'int8', [1]), [4]], [])
+== empty-series-int8 np.int64(2)
+(('int8', [2], [4]), [])
+== empty-frame-int8 np.int64(2)
+([('x', 'int8', [2]), [4]], [])
+== empty-frame-scalar-int8 None
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-uint8 1.0
+(('uint8', [1], [4]), [])
+== empty-frame-uint8 1.0
+([('x', 'uint8', [1]), [4]], [])
+== empty-series-uint8 0.1
+(('float64', [0.1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-uint8 0.1
+([('x', 'float64', [0.1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-uint8 1e+300
+(('float64', [1e+300], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-uint8 1e+300
+([('x', 'float64', [1e+300]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-uint8 1.5
+(('float64', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-uint8 1.5
+([('x', 'float64', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-uint8 1
+(('uint8', [1], [4]), [])
+== empty-frame-uint8 1
+([('x', 'uint8', [1]), [4]], [])
+== empty-series-uint8 200
+(('uint8', [200], [4]), [])
+== empty-frame-uint8 200
+([('x', 'uint8', [200]), [4]], [])
+== empty-series-uint8 -1
+(('int64', [-1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-uint8 -1
+([('x', 'int64', [-1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-uint8 2147483648
+(('int64', [2147483648], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-uint8 2147483648
+([('x', 'int64', [2147483648]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-uint8 -2147483649
+(('int64', [-2147483649], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-uint8 -2147483649
+([('x', 'int64', [-2147483649]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-uint8 16777217
+(('int64', [16777217], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-uint8 16777217
+([('x', 'int64', [16777217]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-uint8 True
+(('bool', [True], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-frame-uint8 True
+([('x', 'bool', [True]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-series-uint8 None
+(('float64', [nan], [4]), [])
+== empty-frame-uint8 None
+([('x', 'object', [None]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== empty-series-uint8 nan
+(('float64', [nan], [4]), [])
+== empty-frame-uint8 nan
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-uint8 'a'
+(('str', ['a'], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-frame-uint8 'a'
+([('x', 'str', ['a']), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-series-uint8 np.float32(1.5)
+(('float32', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-frame-uint8 np.float32(1.5)
+([('x', 'float32', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-series-uint8 np.float64(1.0)
+(('uint8', [1], [4]), [])
+== empty-frame-uint8 np.float64(1.0)
+([('x', 'uint8', [1]), [4]], [])
+== empty-series-uint8 np.int64(2)
+(('uint8', [2], [4]), [])
+== empty-frame-uint8 np.int64(2)
+([('x', 'uint8', [2]), [4]], [])
+== empty-frame-scalar-uint8 None
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-int32 1.0
+(('int32', [1], [4]), [])
+== empty-frame-int32 1.0
+([('x', 'int32', [1]), [4]], [])
+== empty-series-int32 0.1
+(('float64', [0.1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-int32 0.1
+([('x', 'float64', [0.1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-int32 1e+300
+(('float64', [1e+300], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-int32 1e+300
+([('x', 'float64', [1e+300]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-int32 1.5
+(('float64', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-int32 1.5
+([('x', 'float64', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-int32 1
+(('int32', [1], [4]), [])
+== empty-frame-int32 1
+([('x', 'int32', [1]), [4]], [])
+== empty-series-int32 200
+(('int32', [200], [4]), [])
+== empty-frame-int32 200
+([('x', 'int32', [200]), [4]], [])
+== empty-series-int32 -1
+(('int32', [-1], [4]), [])
+== empty-frame-int32 -1
+([('x', 'int32', [-1]), [4]], [])
+== empty-series-int32 2147483648
+(('int64', [2147483648], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-int32 2147483648
+([('x', 'int64', [2147483648]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-int32 -2147483649
+(('int64', [-2147483649], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-int32 -2147483649
+([('x', 'int64', [-2147483649]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-int32 16777217
+(('int32', [16777217], [4]), [])
+== empty-frame-int32 16777217
+([('x', 'int32', [16777217]), [4]], [])
+== empty-series-int32 True
+(('bool', [True], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-frame-int32 True
+([('x', 'bool', [True]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-series-int32 None
+(('float64', [nan], [4]), [])
+== empty-frame-int32 None
+([('x', 'object', [None]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== empty-series-int32 nan
+(('float64', [nan], [4]), [])
+== empty-frame-int32 nan
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-int32 'a'
+(('str', ['a'], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-frame-int32 'a'
+([('x', 'str', ['a']), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-series-int32 np.float32(1.5)
+(('float32', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-frame-int32 np.float32(1.5)
+([('x', 'float32', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-series-int32 np.float64(1.0)
+(('int32', [1], [4]), [])
+== empty-frame-int32 np.float64(1.0)
+([('x', 'int32', [1]), [4]], [])
+== empty-series-int32 np.int64(2)
+(('int32', [2], [4]), [])
+== empty-frame-int32 np.int64(2)
+([('x', 'int32', [2]), [4]], [])
+== empty-frame-scalar-int32 None
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-uint32 1.0
+(('uint32', [1], [4]), [])
+== empty-frame-uint32 1.0
+([('x', 'uint32', [1]), [4]], [])
+== empty-series-uint32 0.1
+(('float64', [0.1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-uint32 0.1
+([('x', 'float64', [0.1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-uint32 1e+300
+(('float64', [1e+300], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-uint32 1e+300
+([('x', 'float64', [1e+300]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-uint32 1.5
+(('float64', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-uint32 1.5
+([('x', 'float64', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-uint32 1
+(('uint32', [1], [4]), [])
+== empty-frame-uint32 1
+([('x', 'uint32', [1]), [4]], [])
+== empty-series-uint32 200
+(('uint32', [200], [4]), [])
+== empty-frame-uint32 200
+([('x', 'uint32', [200]), [4]], [])
+== empty-series-uint32 -1
+(('int64', [-1], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-uint32 -1
+([('x', 'int64', [-1]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-uint32 2147483648
+(('uint32', [2147483648], [4]), [])
+== empty-frame-uint32 2147483648
+([('x', 'uint32', [2147483648]), [4]], [])
+== empty-series-uint32 -2147483649
+(('int64', [-2147483649], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-frame-uint32 -2147483649
+([('x', 'int64', [-2147483649]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== empty-series-uint32 16777217
+(('uint32', [16777217], [4]), [])
+== empty-frame-uint32 16777217
+([('x', 'uint32', [16777217]), [4]], [])
+== empty-series-uint32 True
+(('bool', [True], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-frame-uint32 True
+([('x', 'bool', [True]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype bool. Cast the object to bool before this operation to retain the current behavior.'])
+== empty-series-uint32 None
+(('float64', [nan], [4]), [])
+== empty-frame-uint32 None
+([('x', 'object', [None]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== empty-series-uint32 nan
+(('float64', [nan], [4]), [])
+== empty-frame-uint32 nan
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-uint32 'a'
+(('str', ['a'], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-frame-uint32 'a'
+([('x', 'str', ['a']), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype str. Cast the object to str before this operation to retain the current behavior.'])
+== empty-series-uint32 np.float32(1.5)
+(('float32', [1.5], [4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-frame-uint32 np.float32(1.5)
+([('x', 'float32', [1.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== empty-series-uint32 np.float64(1.0)
+(('uint32', [1], [4]), [])
+== empty-frame-uint32 np.float64(1.0)
+([('x', 'uint32', [1]), [4]], [])
+== empty-series-uint32 np.int64(2)
+(('uint32', [2], [4]), [])
+== empty-frame-uint32 np.int64(2)
+([('x', 'uint32', [2]), [4]], [])
+== empty-frame-scalar-uint32 None
+([('x', 'float64', [nan]), [4]], [])
+== empty-series-datetime-none
+(('datetime64[us]', [NaT], [4]), [])
+== empty-series-datetime-nan
+(('datetime64[us]', [NaT], [4]), [])
+== empty-frame-datetime-nan
+([('t', 'float64', [nan]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype datetime64[us] cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-frame-two
+([('x', 'float32', [1.0]), ('y', 'float64', [2.5]), [4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int64 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== empty-series-witness-strict
+('float64', [nan], [4])
+== small-series-witness-strict
+('float64', [1.0, nan], [0, 4])
+== small-series-int8 None
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-int8 None
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-int8 nan
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-int8 nan
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-int8 1
+(('int8', [1, 1], [0, 4]), [])
+== small-frame-int8 1
+([('x', 'int8', [1, 1]), [0, 4]], [])
+== small-series-int8 -1
+(('int8', [1, -1], [0, 4]), [])
+== small-frame-int8 -1
+([('x', 'int8', [1, -1]), [0, 4]], [])
+== small-series-int8 200
+(('int64', [1, 200], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-int8 200
+([('x', 'int64', [1, 200]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-int8 300
+(('int64', [1, 300], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-int8 300
+([('x', 'int64', [1, 300]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-int8 70000
+(('int64', [1, 70000], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-int8 70000
+([('x', 'int64', [1, 70000]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-int8 2147483648
+(('int64', [1, 2147483648], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-int8 2147483648
+([('x', 'int64', [1, 2147483648]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-int8 8589934592
+(('int64', [1, 8589934592], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-int8 8589934592
+([('x', 'int64', [1, 8589934592]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-int8 1.0
+(('int8', [1, 1], [0, 4]), [])
+== small-frame-int8 1.0
+([('x', 'int8', [1, 1]), [0, 4]], [])
+== small-series-int8 1.5
+(('float64', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-int8 1.5
+([('x', 'float64', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-int8 1e+300
+(('float64', [1.0, 1e+300], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-int8 1e+300
+([('x', 'float64', [1.0, 1e+300]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-int8 True
+(('object', [1, True], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-int8 True
+([('x', 'int8', [1, 1]), [0, 4]], [])
+== small-series-int8 'a'
+(('object', [1, 'a'], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-int8 'a'
+([('x', 'object', [1, 'a']), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-series-int8 np.float32(1.5)
+(('float32', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== small-frame-int8 np.float32(1.5)
+([('x', 'float32', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== small-series-int8 np.int64(2)
+(('int8', [1, 2], [0, 4]), [])
+== small-frame-int8 np.int64(2)
+([('x', 'int8', [1, 2]), [0, 4]], [])
+== small-series-int8 np.uint8(200)
+(('int16', [1, 200], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int16. Cast the object to int16 before this operation to retain the current behavior.'])
+== small-frame-int8 np.uint8(200)
+([('x', 'int16', [1, 200]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int8 cannot hold the value being set, so the result has dtype int16. Cast the object to int16 before this operation to retain the current behavior.'])
+== small-series-int8 np.int8(-1)
+(('int8', [1, -1], [0, 4]), [])
+== small-frame-int8 np.int8(-1)
+([('x', 'int8', [1, -1]), [0, 4]], [])
+== small-series-uint8 None
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-uint8 None
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-uint8 nan
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-uint8 nan
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-uint8 1
+(('uint8', [1, 1], [0, 4]), [])
+== small-frame-uint8 1
+([('x', 'uint8', [1, 1]), [0, 4]], [])
+== small-series-uint8 -1
+(('int64', [1, -1], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint8 -1
+([('x', 'int64', [1, -1]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint8 200
+(('uint8', [1, 200], [0, 4]), [])
+== small-frame-uint8 200
+([('x', 'uint8', [1, 200]), [0, 4]], [])
+== small-series-uint8 300
+(('int64', [1, 300], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint8 300
+([('x', 'int64', [1, 300]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint8 70000
+(('int64', [1, 70000], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint8 70000
+([('x', 'int64', [1, 70000]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint8 2147483648
+(('int64', [1, 2147483648], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint8 2147483648
+([('x', 'int64', [1, 2147483648]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint8 8589934592
+(('int64', [1, 8589934592], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint8 8589934592
+([('x', 'int64', [1, 8589934592]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint8 1.0
+(('uint8', [1, 1], [0, 4]), [])
+== small-frame-uint8 1.0
+([('x', 'uint8', [1, 1]), [0, 4]], [])
+== small-series-uint8 1.5
+(('float64', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-uint8 1.5
+([('x', 'float64', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-uint8 1e+300
+(('float64', [1.0, 1e+300], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-uint8 1e+300
+([('x', 'float64', [1.0, 1e+300]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-uint8 True
+(('object', [1, True], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-uint8 True
+([('x', 'uint8', [1, 1]), [0, 4]], [])
+== small-series-uint8 'a'
+(('object', [1, 'a'], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-uint8 'a'
+([('x', 'object', [1, 'a']), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-series-uint8 np.float32(1.5)
+(('float32', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== small-frame-uint8 np.float32(1.5)
+([('x', 'float32', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== small-series-uint8 np.int64(2)
+(('uint8', [1, 2], [0, 4]), [])
+== small-frame-uint8 np.int64(2)
+([('x', 'uint8', [1, 2]), [0, 4]], [])
+== small-series-uint8 np.uint8(200)
+(('uint8', [1, 200], [0, 4]), [])
+== small-frame-uint8 np.uint8(200)
+([('x', 'uint8', [1, 200]), [0, 4]], [])
+== small-series-uint8 np.int8(-1)
+(('int16', [1, -1], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int16. Cast the object to int16 before this operation to retain the current behavior.'])
+== small-frame-uint8 np.int8(-1)
+([('x', 'int16', [1, -1]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint8 cannot hold the value being set, so the result has dtype int16. Cast the object to int16 before this operation to retain the current behavior.'])
+== small-series-int16 None
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-int16 None
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-int16 nan
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-int16 nan
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-int16 1
+(('int16', [1, 1], [0, 4]), [])
+== small-frame-int16 1
+([('x', 'int16', [1, 1]), [0, 4]], [])
+== small-series-int16 -1
+(('int16', [1, -1], [0, 4]), [])
+== small-frame-int16 -1
+([('x', 'int16', [1, -1]), [0, 4]], [])
+== small-series-int16 200
+(('int16', [1, 200], [0, 4]), [])
+== small-frame-int16 200
+([('x', 'int16', [1, 200]), [0, 4]], [])
+== small-series-int16 300
+(('int16', [1, 300], [0, 4]), [])
+== small-frame-int16 300
+([('x', 'int16', [1, 300]), [0, 4]], [])
+== small-series-int16 70000
+(('int64', [1, 70000], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-int16 70000
+([('x', 'int64', [1, 70000]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-int16 2147483648
+(('int64', [1, 2147483648], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-int16 2147483648
+([('x', 'int64', [1, 2147483648]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-int16 8589934592
+(('int64', [1, 8589934592], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-int16 8589934592
+([('x', 'int64', [1, 8589934592]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-int16 1.0
+(('int16', [1, 1], [0, 4]), [])
+== small-frame-int16 1.0
+([('x', 'int16', [1, 1]), [0, 4]], [])
+== small-series-int16 1.5
+(('float64', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-int16 1.5
+([('x', 'float64', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-int16 1e+300
+(('float64', [1.0, 1e+300], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-int16 1e+300
+([('x', 'float64', [1.0, 1e+300]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-int16 True
+(('object', [1, True], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-int16 True
+([('x', 'int16', [1, 1]), [0, 4]], [])
+== small-series-int16 'a'
+(('object', [1, 'a'], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-int16 'a'
+([('x', 'object', [1, 'a']), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-series-int16 np.float32(1.5)
+(('float32', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== small-frame-int16 np.float32(1.5)
+([('x', 'float32', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int16 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== small-series-int16 np.int64(2)
+(('int16', [1, 2], [0, 4]), [])
+== small-frame-int16 np.int64(2)
+([('x', 'int16', [1, 2]), [0, 4]], [])
+== small-series-int16 np.uint8(200)
+(('int16', [1, 200], [0, 4]), [])
+== small-frame-int16 np.uint8(200)
+([('x', 'int16', [1, 200]), [0, 4]], [])
+== small-series-int16 np.int8(-1)
+(('int16', [1, -1], [0, 4]), [])
+== small-frame-int16 np.int8(-1)
+([('x', 'int16', [1, -1]), [0, 4]], [])
+== small-series-uint16 None
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-uint16 None
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-uint16 nan
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-uint16 nan
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-uint16 1
+(('uint16', [1, 1], [0, 4]), [])
+== small-frame-uint16 1
+([('x', 'uint16', [1, 1]), [0, 4]], [])
+== small-series-uint16 -1
+(('int64', [1, -1], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint16 -1
+([('x', 'int64', [1, -1]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint16 200
+(('uint16', [1, 200], [0, 4]), [])
+== small-frame-uint16 200
+([('x', 'uint16', [1, 200]), [0, 4]], [])
+== small-series-uint16 300
+(('uint16', [1, 300], [0, 4]), [])
+== small-frame-uint16 300
+([('x', 'uint16', [1, 300]), [0, 4]], [])
+== small-series-uint16 70000
+(('int64', [1, 70000], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint16 70000
+([('x', 'int64', [1, 70000]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint16 2147483648
+(('int64', [1, 2147483648], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint16 2147483648
+([('x', 'int64', [1, 2147483648]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint16 8589934592
+(('int64', [1, 8589934592], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint16 8589934592
+([('x', 'int64', [1, 8589934592]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint16 1.0
+(('uint16', [1, 1], [0, 4]), [])
+== small-frame-uint16 1.0
+([('x', 'uint16', [1, 1]), [0, 4]], [])
+== small-series-uint16 1.5
+(('float64', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-uint16 1.5
+([('x', 'float64', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-uint16 1e+300
+(('float64', [1.0, 1e+300], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-uint16 1e+300
+([('x', 'float64', [1.0, 1e+300]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-uint16 True
+(('object', [1, True], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-uint16 True
+([('x', 'uint16', [1, 1]), [0, 4]], [])
+== small-series-uint16 'a'
+(('object', [1, 'a'], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-uint16 'a'
+([('x', 'object', [1, 'a']), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-series-uint16 np.float32(1.5)
+(('float32', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== small-frame-uint16 np.float32(1.5)
+([('x', 'float32', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype float32. Cast the object to float32 before this operation to retain the current behavior.'])
+== small-series-uint16 np.int64(2)
+(('uint16', [1, 2], [0, 4]), [])
+== small-frame-uint16 np.int64(2)
+([('x', 'uint16', [1, 2]), [0, 4]], [])
+== small-series-uint16 np.uint8(200)
+(('uint16', [1, 200], [0, 4]), [])
+== small-frame-uint16 np.uint8(200)
+([('x', 'uint16', [1, 200]), [0, 4]], [])
+== small-series-uint16 np.int8(-1)
+(('int32', [1, -1], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype int32. Cast the object to int32 before this operation to retain the current behavior.'])
+== small-frame-uint16 np.int8(-1)
+([('x', 'int32', [1, -1]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint16 cannot hold the value being set, so the result has dtype int32. Cast the object to int32 before this operation to retain the current behavior.'])
+== small-series-int32 None
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-int32 None
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-int32 nan
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-int32 nan
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-int32 1
+(('int32', [1, 1], [0, 4]), [])
+== small-frame-int32 1
+([('x', 'int32', [1, 1]), [0, 4]], [])
+== small-series-int32 -1
+(('int32', [1, -1], [0, 4]), [])
+== small-frame-int32 -1
+([('x', 'int32', [1, -1]), [0, 4]], [])
+== small-series-int32 200
+(('int32', [1, 200], [0, 4]), [])
+== small-frame-int32 200
+([('x', 'int32', [1, 200]), [0, 4]], [])
+== small-series-int32 300
+(('int32', [1, 300], [0, 4]), [])
+== small-frame-int32 300
+([('x', 'int32', [1, 300]), [0, 4]], [])
+== small-series-int32 70000
+(('int32', [1, 70000], [0, 4]), [])
+== small-frame-int32 70000
+([('x', 'int32', [1, 70000]), [0, 4]], [])
+== small-series-int32 2147483648
+(('int64', [1, 2147483648], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-int32 2147483648
+([('x', 'int64', [1, 2147483648]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-int32 8589934592
+(('int64', [1, 8589934592], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-int32 8589934592
+([('x', 'int64', [1, 8589934592]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-int32 1.0
+(('int32', [1, 1], [0, 4]), [])
+== small-frame-int32 1.0
+([('x', 'int32', [1, 1]), [0, 4]], [])
+== small-series-int32 1.5
+(('float64', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-int32 1.5
+([('x', 'float64', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-int32 1e+300
+(('float64', [1.0, 1e+300], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-int32 1e+300
+([('x', 'float64', [1.0, 1e+300]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-int32 True
+(('object', [1, True], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-int32 True
+([('x', 'int32', [1, 1]), [0, 4]], [])
+== small-series-int32 'a'
+(('object', [1, 'a'], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-int32 'a'
+([('x', 'object', [1, 'a']), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-series-int32 np.float32(1.5)
+(('float64', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-int32 np.float32(1.5)
+([('x', 'float64', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype int32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-int32 np.int64(2)
+(('int32', [1, 2], [0, 4]), [])
+== small-frame-int32 np.int64(2)
+([('x', 'int32', [1, 2]), [0, 4]], [])
+== small-series-int32 np.uint8(200)
+(('int32', [1, 200], [0, 4]), [])
+== small-frame-int32 np.uint8(200)
+([('x', 'int32', [1, 200]), [0, 4]], [])
+== small-series-int32 np.int8(-1)
+(('int32', [1, -1], [0, 4]), [])
+== small-frame-int32 np.int8(-1)
+([('x', 'int32', [1, -1]), [0, 4]], [])
+== small-series-uint32 None
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-uint32 None
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-uint32 nan
+(('float64', [1.0, nan], [0, 4]), [])
+== small-frame-uint32 nan
+([('x', 'float64', [1.0, nan]), [0, 4]], [])
+== small-series-uint32 1
+(('uint32', [1, 1], [0, 4]), [])
+== small-frame-uint32 1
+([('x', 'uint32', [1, 1]), [0, 4]], [])
+== small-series-uint32 -1
+(('int64', [1, -1], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint32 -1
+([('x', 'int64', [1, -1]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint32 200
+(('uint32', [1, 200], [0, 4]), [])
+== small-frame-uint32 200
+([('x', 'uint32', [1, 200]), [0, 4]], [])
+== small-series-uint32 300
+(('uint32', [1, 300], [0, 4]), [])
+== small-frame-uint32 300
+([('x', 'uint32', [1, 300]), [0, 4]], [])
+== small-series-uint32 70000
+(('uint32', [1, 70000], [0, 4]), [])
+== small-frame-uint32 70000
+([('x', 'uint32', [1, 70000]), [0, 4]], [])
+== small-series-uint32 2147483648
+(('uint32', [1, 2147483648], [0, 4]), [])
+== small-frame-uint32 2147483648
+([('x', 'uint32', [1, 2147483648]), [0, 4]], [])
+== small-series-uint32 8589934592
+(('int64', [1, 8589934592], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint32 8589934592
+([('x', 'int64', [1, 8589934592]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-series-uint32 1.0
+(('uint32', [1, 1], [0, 4]), [])
+== small-frame-uint32 1.0
+([('x', 'uint32', [1, 1]), [0, 4]], [])
+== small-series-uint32 1.5
+(('float64', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-uint32 1.5
+([('x', 'float64', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-uint32 1e+300
+(('float64', [1.0, 1e+300], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-uint32 1e+300
+([('x', 'float64', [1.0, 1e+300]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-uint32 True
+(('object', [1, True], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-uint32 True
+([('x', 'uint32', [1, 1]), [0, 4]], [])
+== small-series-uint32 'a'
+(('object', [1, 'a'], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-frame-uint32 'a'
+([('x', 'object', [1, 'a']), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype object. Cast the object to object before this operation to retain the current behavior.'])
+== small-series-uint32 np.float32(1.5)
+(('float64', [1.0, 1.5], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-frame-uint32 np.float32(1.5)
+([('x', 'float64', [1.0, 1.5]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype float64. Cast the object to float64 before this operation to retain the current behavior.'])
+== small-series-uint32 np.int64(2)
+(('uint32', [1, 2], [0, 4]), [])
+== small-frame-uint32 np.int64(2)
+([('x', 'uint32', [1, 2]), [0, 4]], [])
+== small-series-uint32 np.uint8(200)
+(('uint32', [1, 200], [0, 4]), [])
+== small-frame-uint32 np.uint8(200)
+([('x', 'uint32', [1, 200]), [0, 4]], [])
+== small-series-uint32 np.int8(-1)
+(('int64', [1, -1], [0, 4]), ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-uint32 np.int8(-1)
+([('x', 'int64', [1, -1]), [0, 4]], ['Pandas4Warning: Setting an item of incompatible dtype is deprecated and will raise an error in a future version of pandas. The existing dtype uint32 cannot hold the value being set, so the result has dtype int64. Cast the object to int64 before this operation to retain the current behavior.'])
+== small-frame-two
+([('x', 'float64', [1.0, nan]), ('y', 'int64', [2, 3]), [0, 4]], [])

@@ -11,7 +11,7 @@ import operator
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, set_values, enlarge_column, enlarge_warn
+from ._pd_column import Column, column_from, set_values, enlarge_column, enlarge_empty, enlarge_warn
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype, listed
 from ._pd_index import Index, RangeIndex, default_index, ensure_index
 from ._pd_series import Series, _astype, _broadcast, _head_positions, _tail_positions, _sample_positions, dtype_object, diff_column, \
@@ -81,10 +81,24 @@ def _rows_column(values, want):
     from ._pd_category import is_category
     if want is None or want == "object" or is_category(want):
         return column_from(values, want)
-    col = column_from(values)
-    if want in INTS and col.dtype in FLOATS and bool(col.isna().any()):
-        from .errors import IntCastingNaNError
-        raise IntCastingNaNError("Cannot convert non-finite values (NA or inf) to integer")
+    try:
+        col = column_from(values)
+    except NotImplementedError:
+        # (an integer Sagebrush's int64 arrays can't hold (beyond 2**53): without a missing value pandas' inferred
+        # column is int64, whose cast is the values' own)
+        if any(is_missing(v) for v in values):
+            raise
+        return column_from(values, want)
+    if want in INTS and col.dtype in FLOATS:
+        if not bool(np.isfinite(col._pd_values).all()):
+            from .errors import IntCastingNaNError
+            raise IntCastingNaNError("Cannot convert non-finite values (NA or inf) to integer")
+        if not bool((col._pd_values == np.floor(col._pd_values)).all()):
+            # (pandas' cast of a fractional float: no truncation)
+            raise ValueError("Trying to coerce float values to integers")
+    if want == "int64" and col.dtype not in INTS and col.dtype not in FLOATS:
+        # (an object column (None): the values' own cast, with its errors, as before inference)
+        return column_from(values, want)
     return _astype(col, want)
 
 
@@ -243,7 +257,8 @@ class DataFrame(object):
             cols = [column_from(data[:, j].copy(), want) for j in range(m)]
             self._pd_init_checked(cols, columns, index, n)
             return
-        data = listed(data)
+        # (a set is values in its own order, as pandas takes it for a frame; a Series refuses one)
+        data = list(data) if isinstance(data, (set, frozenset)) else listed(data)
         if isinstance(data, (list, tuple, range)):
             self._pd_from_list(list(data), index, columns, want)
             return
@@ -274,14 +289,16 @@ class DataFrame(object):
         keys = list(data.keys())
         if columns is not None:
             keys = ensure_index(columns).tolist()
-        vals = dict((k, listed(v)) for k, v in data.items())
+        # (only the columns kept are consumed or checked: an excluded generator is never run, an excluded set never
+        # refused)
+        vals = dict((k, listed(v) if k in keys else v) for k, v in data.items())
         # (the Series given as Series, not made from dicts: pandas casts those to the dtype before aligning them)
         given = set(k for k, v in vals.items() if isinstance(v, Series))
         series = [v for k, v in vals.items() if k in keys and isinstance(v, Series)]
         dicts = [v for k, v in vals.items() if k in keys and isinstance(v, dict)]
         if dicts:
             series = series + [Series(v) for v in dicts]
-            vals = dict((k, Series(v) if isinstance(v, dict) else v) for k, v in vals.items())
+            vals = dict((k, Series(v) if isinstance(v, dict) and k in keys else v) for k, v in vals.items())
         if index is not None:
             idx = ensure_index(index)
         elif series:
@@ -1476,17 +1493,11 @@ class DataFrame(object):
             raise _unsupported("DataFrame.loc[new_label] = %s" % type(value).__name__)
         if row in FLOATS:
             # (a float row: every value a float, None NaN)
-            vals = [float("nan") if v is None else float(v) for v in vals]
+            vals = [float("nan") if v is None else v if isinstance(v, np.floating) else float(v) for v in vals]
         old = [c.dtype for c in self._pd_cols]
-        if len(self):
-            done = [enlarge_column(c, v, True) for c, v in zip(self._pd_cols, vals)]
-        else:
-            # (an empty frame takes the row's own dtypes; pandas warns where a column's can't hold them)
-            done = []
-            for c, v in zip(self._pd_cols, vals):
-                col = column_from([v])
-                hold = col.dtype == c.dtype or c.dtype == "object" or (c.dtype in FLOATS and col.dtype in ("int64", "float64"))
-                done.append((col, None if hold else str(dtype_object(col.dtype))))
+        # (an empty frame takes the row's own dtypes where its columns can't hold them: enlarge_empty)
+        grow = enlarge_column if len(self) else enlarge_empty
+        done = [grow(c, v, True) for c, v in zip(self._pd_cols, vals)]
         self._pd_cols = [col for col, _ in done]
         self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
         for d, (_, warn) in zip(old, done):

@@ -144,6 +144,11 @@ def _slice_bound(index, label, side):
         return p[0] if side == "left" else p[-1] + 1
     if p is not None:
         return p if side == "left" else p + 1
+    if (str(index.dtype) in ("object", "str") and not isinstance(label, (bool, np.bool_))
+            and isinstance(label, (int, float, np.integer, np.floating))):
+        # (a number absent from an object or str index, NaN too: pandas' slice bound refuses it, monotonic or not)
+        raise TypeError("cannot do slice indexing on %s with these indexers [%s] of type %s"
+                        % (type(index).__name__, label, type(label).__name__))
     # (a missing label: by sorted position on a monotonic index, increasing
     # or decreasing, else KeyError)
     vals = index.tolist()

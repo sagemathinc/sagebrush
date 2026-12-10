@@ -1,8 +1,10 @@
 # Construction where values are missing or come lazily, as pandas 3.1 builds them: a Series or dict of values given
 # with index= and dtype= is cast first, then aligned (a label it lacks is missing in the cast dtype's way: bool
 # becomes object, int64 float64, an int cast to str stays '1'); records and rows are inferred column by column, then
-# cast (1 with a missing value is 1.0, so '1.0' as str); iterators and dict views are consumed, a set refused; and a
-# label the data lacks (an empty list, None or {} with index= and columns=) is a column of missing values.
+# cast (1 with a missing value is 1.0, so '1.0' as str; a fraction or None to an integer pandas' error, an integer past
+# 2**53 its own cast); iterators and dict views are consumed (not those of a column columns= leaves out), a set refused
+# by a Series but a frame's one column; and a label the data lacks (an empty list, None or {} with index= and columns=)
+# is a column of missing values.
 import numpy as np
 import pandas as pd
 from _cases import case
@@ -99,3 +101,51 @@ case("missing-tuple", lambda: cols(D((), index=[0], columns=["x"])))
 case("missing-list-no-columns", lambda: (D([], index=[0]).shape, D([], index=[0]).index.tolist()))
 case("missing-dict-partial", lambda: cols(D({"x": [1, 2]}, columns=["x", "y"])))
 case("missing-dict-partial-int64", lambda: cols(D({"x": [1, 2]}, columns=["x", "y"], dtype="int64")))
+
+# --- rows and records cast to an integer dtype: a fraction or None is pandas' error, never truncated -------------------
+case("rows-int-fraction", lambda: col(D([[1.5], [2.5]], dtype=int)[0]))
+case("rows-int-none", lambda: col(D([[None]], dtype=int)[0]))
+case("rows-int-none-then-one", lambda: col(D([[None], [1]], dtype=int)[0]))
+case("rows-int-integral", lambda: col(D([[1.0], [2.0]], dtype=int)[0]))
+case("rows-int-nan", lambda: col(D([[N]], dtype=int)[0]))
+case("rows-int-inf", lambda: col(D([[float("inf")]], dtype=int)[0]))
+case("rows-int-bool", lambda: col(D([[True]], dtype=int)[0]))
+case("rows-int8-fraction", lambda: col(D([[1.5]], dtype="int8")[0]))
+case("records-int-fraction", lambda: col(D([{"x": 1.5}], dtype=int)["x"]))
+case("records-int-none", lambda: col(D([{"x": None}], dtype=int)["x"]))
+case("records-int-fraction-missing", lambda: col(D([{"x": 1.5}, {}], dtype=int)["x"]))
+
+# --- integers past 2**53 cast to another dtype: their own cast ----------------------------------------------------------
+for dt in (str, bool, float, "float32", object):
+    case("rows-big-%s" % getattr(dt, "__name__", dt), lambda dt=dt: col(D([[2 ** 53 + 1]], dtype=dt)[0]))
+    case("records-big-%s" % getattr(dt, "__name__", dt), lambda dt=dt: col(D([{"x": 2 ** 53 + 1}], dtype=dt)["x"]))
+case("rows-big-str-two", lambda: col(D([[2 ** 53 + 1], [-(2 ** 60)]], dtype=str)[0]))
+
+
+# --- columns left out by columns=: never consumed or checked ------------------------------------------------------------
+def raising():
+    raise RuntimeError("consumed")
+    yield 1
+
+
+def excluded_left_unconsumed():
+    g = iter([1, 2])
+    D({"x": [1, 2], "u": g}, columns=["x"])
+    return list(g)
+
+
+case("excluded-set", lambda: col(D({"x": [1, 2], "unused": {3, 4}}, columns=["x"])["x"]))
+case("excluded-generator-raising", lambda: col(D({"x": [1, 2], "u": raising()}, columns=["x"])["x"]))
+case("excluded-generator-unconsumed", excluded_left_unconsumed)
+case("excluded-keys-view", lambda: col(D({"x": [1, 2], "u": {"a": 1}.keys()}, columns=["x"])["x"]))
+case("excluded-short-list", lambda: col(D({"x": [1, 2], "u": [1]}, columns=["x"])["x"]))
+case("included-set-control", lambda: D({"x": {1, 2}}, columns=["x"]))
+
+# --- a set as a frame's data: one column of its values -------------------------------------------------------------------
+case("frame-set", lambda: cols(D({1, 2})))
+case("frame-frozenset", lambda: cols(D(frozenset([1, 2]))))
+case("frame-set-empty", lambda: D(set()).shape)
+case("frame-set-str", lambda: cols(D({"a"})))
+case("frame-set-columns", lambda: cols(D({1}, columns=["c"])))
+case("frame-set-dtype", lambda: cols(D({1}, dtype=float)))
+case("series-set-control", lambda: S({1, 2}))

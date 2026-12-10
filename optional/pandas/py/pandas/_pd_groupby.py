@@ -118,6 +118,15 @@ class _Groups(object):
         # (the key's column with as_index=False: its name, or 'index' for an unnamed array, Series or Index)
         return "index" if self.name is None else self.name
 
+    def with_key(self, cols, labels):
+        """as_index=False's frame: the key's column first, unless the result
+        already has a column of its label (pandas inserts it only then)."""
+        from ._pd_frame import DataFrame
+        lab = self.label()
+        if lab not in labels:
+            cols, labels = [self.key_col.take(self.keys)] + cols, [lab] + labels
+        return DataFrame._pd_new(cols, Index(labels), default_index(len(self.keys)))
+
 
 # --- one column's reductions ------------------------------------------------
 
@@ -450,8 +459,7 @@ class SeriesGroupBy(_GroupBy):
         g = self._pd_groups
         s = self._pd_obj
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys), col], Index([g.label(), s.name if name is None else name]),
-                                     default_index(len(g.keys)))
+            return g.with_key([col], [s.name if name is None else name])
         return Series._pd_new(col, g.index(), s.name if name is None else name)
 
     def _pd_reduce(self, op, min_count=0):
@@ -560,8 +568,13 @@ class DataFrameGroupBy(_GroupBy):
         missing = [lab for lab in labels if lab not in f.columns]
         if missing:
             if isinstance(key, list):
-                # (pandas' message for a list: the missing labels' reprs)
-                raise KeyError("Columns not found: %s" % str(missing)[1:-1])
+                # (pandas' message for a list: the missing labels' reprs, each once (pandas lists a set of them, in
+                # CPython's set order: here in order of first appearance))
+                left = []
+                for lab in missing:
+                    if lab not in left:
+                        left.append(lab)
+                raise KeyError("Columns not found: %s" % ", ".join(repr(x) for x in left))
             raise KeyError("Column not found: %s" % (key,))
         if isinstance(key, list):
             out = DataFrameGroupBy.__new__(DataFrameGroupBy)
@@ -592,8 +605,7 @@ class DataFrameGroupBy(_GroupBy):
         f = self._pd_obj
         labels = f.columns._pd_take(js)
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.label()] + labels.tolist()),
-                                     default_index(len(g.keys)))
+            return g.with_key(cols, labels.tolist())
         return DataFrame._pd_new(cols, labels, g.index())
 
     def _pd_reduce(self, op, numeric_only=False, min_count=0):
@@ -715,7 +727,7 @@ class DataFrameGroupBy(_GroupBy):
         from ._pd_frame import DataFrame
         g = self._pd_groups
         if not self._pd_as_index:
-            return DataFrame._pd_new([g.key_col.take(g.keys)] + cols, Index([g.label()] + names), default_index(len(g.keys)))
+            return g.with_key(cols, list(names))
         return DataFrame._pd_new(cols, Index(names), g.index())
 
 

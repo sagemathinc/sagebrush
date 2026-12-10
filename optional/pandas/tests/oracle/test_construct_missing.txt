@@ -238,3 +238,73 @@ nan
 [('x', 'int64', [1, 2]), ('y', 'object', [nan, nan]), [0, 1]]
 == missing-dict-partial-int64
 [('x', 'int64', [1, 2]), ('y', 'float64', [nan, nan]), [0, 1]]
+== rows-int-fraction
+!! ValueError: Trying to coerce float values to integers
+== rows-int-none
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== rows-int-none-then-one
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== rows-int-integral
+('int64', [1, 2])
+== rows-int-nan
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== rows-int-inf
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== rows-int-bool
+('int64', [1])
+== rows-int8-fraction
+!! ValueError: Trying to coerce float values to integers
+== records-int-fraction
+!! ValueError: Trying to coerce float values to integers
+== records-int-none
+!! TypeError: int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+== records-int-fraction-missing
+!! IntCastingNaNError: Cannot convert non-finite values (NA or inf) to integer
+== rows-big-str
+('str', ['9007199254740993'])
+== records-big-str
+('str', ['9007199254740993'])
+== rows-big-bool
+('bool', [True])
+== records-big-bool
+('bool', [True])
+== rows-big-float
+('float64', [9007199254740992.0])
+== records-big-float
+('float64', [9007199254740992.0])
+== rows-big-float32
+('float32', [9007199254740992.0])
+== records-big-float32
+('float32', [9007199254740992.0])
+== rows-big-object
+('object', [9007199254740993])
+== records-big-object
+('object', [9007199254740993])
+== rows-big-str-two
+('str', ['9007199254740993', '-1152921504606846976'])
+== excluded-set
+('int64', [1, 2])
+== excluded-generator-raising
+('int64', [1, 2])
+== excluded-generator-unconsumed
+[1, 2]
+== excluded-keys-view
+('int64', [1, 2])
+== excluded-short-list
+('int64', [1, 2])
+== included-set-control
+!! TypeError: 'set' type is unordered
+== frame-set
+[('0', 'int64', [1, 2]), [0, 1]]
+== frame-frozenset
+[('0', 'int64', [1, 2]), [0, 1]]
+== frame-set-empty
+(0, 0)
+== frame-set-str
+[('0', 'str', ['a']), [0]]
+== frame-set-columns
+[('c', 'int64', [1]), [0]]
+== frame-set-dtype
+[('0', 'float64', [1.0]), [0]]
+== series-set-control
+!! TypeError: 'set' type is unordered

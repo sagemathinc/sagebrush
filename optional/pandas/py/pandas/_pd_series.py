@@ -7,7 +7,7 @@ derived from a Series is an eager copy (Copy-on-Write, r7 §C3).
 import numpy as np
 
 from ._pd_errors import unsupported_name, hint, NotInSagebrushYet, context
-from ._pd_column import Column, column_from, set_values, astype_column, enlarge_column, enlarge_warn
+from ._pd_column import Column, column_from, set_values, astype_column, enlarge_column, enlarge_empty, enlarge_warn
 from ._pd_dtypes import STR, INTS, FLOATS, infer, is_missing, resolve_dtype, listed
 from ._pd_datetime import DT, NaT, FIELDS
 from .errors import _INPLACE, inplace_given
@@ -852,13 +852,8 @@ class Series(object):
         # (a new label: appended with pandas 3.1's casting rules and its Pandas4Warning where the dtype can't hold
         # the value; see enlarge_column)
         old = self._pd_col.dtype
-        if len(self):
-            col, warn = enlarge_column(self._pd_col, value, False)
-        else:
-            # (an empty Series takes the value's own dtype; pandas warns where its dtype can't hold it)
-            col = column_from([float("nan") if value is None else value])
-            hold = col.dtype == old or old == "object" or (old in FLOATS and col.dtype in ("int64", "float64"))
-            warn = None if hold else str(dtype_object(col.dtype))
+        # (an empty Series takes the value's own dtype where its dtype can't hold it: enlarge_empty)
+        col, warn = (enlarge_column if len(self) else enlarge_empty)(self._pd_col, value, False)
         self._pd_col = col
         self._pd_index = Index(self._pd_index.tolist() + [label], name=self._pd_index.name)
         if warn:
