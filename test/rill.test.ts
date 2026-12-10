@@ -3981,9 +3981,10 @@ def run(srcs, allowance):
     return r
 r = run(("nrow(d[TRUE, , drop = FALSE])", "nrow(filter(d, TRUE))", "nrow(filter(d, flags))", "nrow(filter(d, none))",
          "nrow(arrange(d, x))", "nrow(mutate(d, y = 1L))", "nrow(filter(e, x > 5))", "nrow(arrange(e, x))",
-         "nrow(mutate(e, y = 1L))"), 64 * 1024)
+         "nrow(mutate(e, y = 1L))", "nrow(arrange(d))"), 64 * 1024)
 r.update(run(("ncol(mutate(w, y = TRUE))", "ncol(mutate(w, y = TRUE, z = FALSE))", "ncol(tibble(x = wx, y = TRUE))",
-              "ncol(tibble(x = wx, y = TRUE, z = FALSE))", "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))"),
+              "ncol(tibble(x = wx, y = TRUE, z = FALSE))", "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))",
+              "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))"),
              3 * 1024 * 1024 // 2))
 print(json.dumps(r))
 `);
@@ -3993,10 +3994,14 @@ print(json.dumps(r))
     "nrow(mutate(d, y = 1L))": "refused",
     // (small results are admitted under the same allowance)
     "nrow(filter(e, x > 5))": 5, "nrow(arrange(e, x))": 10, "nrow(mutate(e, y = 1L))": 10,
+    // (#7842's round 2: arrange() with no keys sorts nothing and reserves nothing)
+    "nrow(arrange(d))": 50000,
     // (one recycled column of 150000 fits 1.5 MiB; two, held together, don't)
     "ncol(mutate(w, y = TRUE))": 2, "ncol(mutate(w, y = TRUE, z = FALSE))": "refused",
     "ncol(tibble(x = wx, y = TRUE))": 2, "ncol(tibble(x = wx, y = TRUE, z = FALSE))": "refused",
     "ncol(as_tibble(list(x = wx, y = TRUE, z = FALSE)))": "refused",
+    // (#7842's round 2: a removed column gives its reservation back)
+    "ncol(mutate(w, y = TRUE, y = NULL, z = FALSE))": 2,
   };
   for (const k of Object.keys(want)) want[k + " open"] = 0;
   assert.deepEqual(got, want);

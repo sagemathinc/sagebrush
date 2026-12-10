@@ -6,7 +6,7 @@ frames and factors are refused.
 
 import math
 
-from ..eval import NotSupported, RError, force_arg
+from ..eval import Callback, LazyArg, NotSupported, RError
 from ..values import NULL, RList, RVector, lgl
 from .rlang import RlangError
 
@@ -50,39 +50,49 @@ def _key(a):
     return ("nan",) if isinstance(a, float) and a != a else a
 
 
-def _two(sess, args, call, fn):
-    """x and y as R binds them: x = and y = by name first, then the unnamed arguments in order (dplyr 1.2.1:
-    setdiff(y = c(1, 2), x = c(2, 3)) is 3)."""
+def _two(args, fn):
+    """x and y as R binds them, still unevaluated: x = and y = by name first, then the unnamed arguments in order
+    (dplyr 1.2.1: setdiff(y = c(1, 2), x = c(2, 3)) is 3)."""
     named = {n: v for n, v in args if n is not None}
     unnamed = [v for n, v in args if n is None]
     if set(named) - {"x", "y"} or len(named) + len(unnamed) != 2 or len(named) != len([n for n, _ in args if n]):
         raise NotSupported("%s() with these arguments" % fn)
     x = named["x"] if "x" in named else unnamed.pop(0)
     y = named["y"] if "y" in named else unnamed.pop(0)
-    # (taken unevaluated and forced x first, as the generic's dispatch on x forces it: setdiff(y = f(), x = g())
-    # runs g() before f())
-    x = force_arg(sess, x)
-    y = force_arg(sess, y)
-    return _plain(x, fn), _plain(y, fn)
+    return x, y
 
 
-def union_(sess, call, args):
-    x, y = _two(sess, args, call, "union")
+def _set_operation(op, fn):
+    """A set operation that forces x before y, as the generic's dispatch on x forces it (setdiff(y = f(), x = g())
+    runs g() before f()).  The arguments are yielded to the evaluator's own loop (a Callback), so a recursive call
+    in one of them takes no more of the host's stack than an eagerly evaluated builtin's argument does."""
+    def steps(sess, call, args):
+        x, y = _two(args, fn)
+        x = (yield x.expr) if isinstance(x, LazyArg) else x
+        y = (yield y.expr) if isinstance(y, LazyArg) else y
+        return op(_plain(x, fn), _plain(y, fn))
+
+    def verb(sess, call, args):
+        return Callback(steps(sess, call, args))
+    verb.unevaluated = True
+    verb.__name__ = fn
+    return verb
+
+
+def _union(x, y):
     t = _common(x, y, "union")
     return RVector(t, _unique(_conv(x, t) + _conv(y, t)))
 
 
-def intersect_(sess, call, args):
-    x, y = _two(sess, args, call, "intersect")
+def _intersect(x, y):
     t = _common(x, y, "intersect")
     ys = {_key(a) for a in _conv(y, t)}
     return RVector(t, _unique([a for a in _conv(x, t) if _key(a) in ys]))
 
 
-def setdiff_(sess, call, args):
+def _setdiff(x, y):
     """x's values not in y, compared in the common type, kept in x's own type (R 4.5.3 with dplyr 1.2.1:
     setdiff(1:3, 2) is integer, setdiff(c(TRUE, FALSE), 1L) logical)."""
-    x, y = _two(sess, args, call, "setdiff")
     t = _common(x, y, "setdiff")
     ys = {_key(a) for a in _conv(y, t)}
     seen, out = set(), []
@@ -94,8 +104,7 @@ def setdiff_(sess, call, args):
     return RVector(x.type, out)
 
 
-def setequal_(sess, call, args):
-    x, y = _two(sess, args, call, "setequal")
+def _setequal(x, y):
     t = _common(x, y, "setequal")
     xs, ys = {_key(a) for a in _conv(x, t)}, {_key(a) for a in _conv(y, t)}
     return lgl([xs == ys])
@@ -323,7 +332,9 @@ def nth_(sess, call, args):
     return _pick(x, k - 1 if k > 0 else (k if k < 0 else None), default, call, "nth")
 
 
-for _f in (union_, intersect_, setdiff_, setequal_):
-    _f.unevaluated = True
+union_ = _set_operation(_union, "union")
+intersect_ = _set_operation(_intersect, "intersect")
+setdiff_ = _set_operation(_setdiff, "setdiff")
+setequal_ = _set_operation(_setequal, "setequal")
 
 ENTRIES = {"first": first_, "last": last_, "nth": nth_, "union": union_, "intersect": intersect_, "setdiff": setdiff_, "setequal": setequal_, "lag": lag_}
