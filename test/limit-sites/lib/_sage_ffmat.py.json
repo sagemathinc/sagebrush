@@ -64,6 +64,11 @@
   "owner": "matrices over inexact fields (@sagebrush-sage2)",
   "reason": "Sage's refusal (TypeError) of a vector divided by anything that has no inverse (a str, a list, an object with its own __rtruediv__), in Sage's text; refuses nothing for size"
  },
+ "lib/_sage_ffmat.py :: FFVectorSpace.__contains__ :: except (TypeError, NotImplementedError, AttributeError): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a membership test: a ring whose coercion query fails is not in the space; refuses nothing for size (audit B1407)"
+ },
  "lib/_sage_ffmat.py :: _AlgCharge :: against the budget for one matrix. A charge per entry alone admitted #0": {
   "class": "2",
   "owner": "linear algebra/runtime memory",

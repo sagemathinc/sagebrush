@@ -30,6 +30,16 @@
   "owner": "sage",
   "reason": "the BCH decoder's descent to and lift from the splitting field, charged to _sage_ffsub's work budget (Codex review of #9431)"
  },
+ "lib/_sage_coding.py :: GeneralizedReedSolomonCode.__init__ :: except (AttributeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a parent with no is_field() is taken as a field, as the finite fields are; refuses nothing for size (audit B1407)"
+ },
+ "lib/_sage_coding.py :: GeneralizedReedSolomonCode.__init__ :: except (TypeError, NotImplementedError): #0": {
+  "class": "none",
+  "owner": "sage",
+  "reason": "a candidate parent whose coercion query fails is not the common field; refuses nothing for size (audit B1407)"
+ },
  "lib/_sage_coding.py :: LinearCodeSyndromeDecoder.__init__ :: if maximum_error_weight is None: #0": {
   "class": "none",
   "owner": "sage"

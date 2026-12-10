@@ -3565,7 +3565,28 @@ class FFVectorSpace:
         return FFVector(self._base, [self._base.random_element() for _ in range(self._n)])
 
     def __contains__(self, v):
-        return isinstance(v, FFVector) and len(v) == self._n and v._base is self._base
+        # (a vector of this degree whose ring coerces into the field, as Sage's: a GF(2) vector is in
+        # GF(4)^n and a ZZ vector in GF(5)^n, a QQ or GF(3) one is not; audit B1407)
+        if isinstance(v, FFVector):
+            if len(v) != self._n:
+                return False
+            if v._base is self._base:
+                return True
+            R = v._base
+        else:
+            br = getattr(v, "base_ring", None)
+            if br is None or not hasattr(v, "__len__"):
+                return False
+            try:
+                if len(v) != self._n:
+                    return False
+                R = br()
+            except (TypeError, ValueError, AttributeError):
+                return False
+        try:
+            return bool(self._base.has_coerce_map_from(R))
+        except (TypeError, NotImplementedError, AttributeError):
+            return False
 
     def cardinality(self):
         """q^n.
