@@ -152,6 +152,55 @@ print("negative", int(((a[:, :, 0] > .9) & (a[:, :, 1] < .1) & (a[:, :, 2] < .1)
   }
 });
 
+test("xkcd colors (#4548): a table cell's text in one saves, drawn in it; the names in any case, grey as gray", () => {
+  const out = py(pre + `
+from matplotlib.colors import to_rgba, to_hex, XKCD_COLORS
+from matplotlib.text import Text
+fig = plt.figure(figsize=(4, 4), dpi=100); ax = fig.add_axes([0, 0, 1, 1])
+t = ax.table(cellText=[['WWWW']], loc='center'); t.auto_set_font_size(False); t.set_fontsize(40)
+t[0, 0].get_text().set_color('xkcd:azure'); print(t[0, 0].get_text().get_color())
+b = io.BytesIO(); fig.savefig(b, format='png'); b.seek(0); a = (plt.imread(b)[:, :, :3] * 255).round().astype(int)
+print('azure text', bool(((a[:, :, 0] == 6) & (a[:, :, 1] == 154) & (a[:, :, 2] == 243)).any()))
+print(len(XKCD_COLORS), XKCD_COLORS['xkcd:azure'], list(XKCD_COLORS)[:2], 'xkcd:gray' in XKCD_COLORS)
+print(to_rgba('xkcd:azure'), to_hex('XKCD:Sky Blue'), to_hex("xkcd:robin's egg"), to_rgba(('xkcd:azure', .3))[3])
+print(to_hex('xkcd:grey'), to_hex('xkcd:gray'), to_hex('xkcd:Cool Gray'), to_hex('xkcd:cool grey'))
+for s in ('xkcd:', 'xkcd:nope', 'xkcd:skyblue', 'xkcd:sky  blue', 'xkcd: azure', 'xkcd:grey gray', 'azure blue'):
+    print(tr(lambda: to_rgba(s)))
+print(tr(lambda: Text(color='xkcd:nope')).split(':')[0], tr(lambda: ax.bar([0], [1], color='xkcd:nope')).split(':')[0])
+`);
+  assert.equal(out, [
+    "xkcd:azure",
+    "azure text True",
+    "949 #069af3 ['xkcd:cloudy blue', 'xkcd:dark pastel green'] False",
+    "(0.023529411764705882, 0.6039215686274509, 0.9529411764705882, 1.0) #75bbfd #6dedfd 0.3",
+    "#929591 #929591 #95a3a6 #95a3a6",
+    "ValueError: Invalid RGBA argument: 'xkcd:'",
+    "ValueError: Invalid RGBA argument: 'xkcd:nope'",
+    "ValueError: Invalid RGBA argument: 'xkcd:skyblue'",
+    "ValueError: Invalid RGBA argument: 'xkcd:sky  blue'",
+    "ValueError: Invalid RGBA argument: 'xkcd: azure'",
+    "ValueError: Invalid RGBA argument: 'xkcd:grey gray'",
+    "ValueError: Invalid RGBA argument: 'azure blue'",
+    "ValueError ValueError", ""].join("\n"));
+});
+
+test("review row (#8544): the named colors read as at import; changing XKCD_COLORS, CSS4_COLORS, ... changes no color", () => {
+  const out = py(pre + `
+import matplotlib.colors as mc
+fig = plt.figure(figsize=(4, 4), dpi=100); ax = fig.add_axes([0, 0, 1, 1])
+t = ax.table(cellText=[['WWWW']], loc='center'); t.auto_set_font_size(False); t.set_fontsize(40)
+t[0, 0].get_text().set_color('xkcd:azure'); mc.XKCD_COLORS.pop('xkcd:azure')
+b = io.BytesIO(); fig.savefig(b, format='png'); b.seek(0); a = (plt.imread(b)[:, :, :3] * 255).round().astype(int)
+print('azure text', bool(((a[:, :, 0] == 6) & (a[:, :, 1] == 154) & (a[:, :, 2] == 243)).any()))
+mc.XKCD_COLORS['xkcd:avocado'] = '#ff0000'; mc.XKCD_COLORS['xkcd:mine'] = '#123456'; mc.CSS4_COLORS['azure'] = '#ff0000'
+mc.CSS4_COLORS.pop('salmon'); mc.TABLEAU_COLORS['tab:blue'] = '#ff0000'; mc.BASE_COLORS['r'] = (0, 1, 0)
+print([mc.to_hex(s) for s in ('xkcd:azure', 'xkcd:avocado', 'azure', 'salmon', 'tab:blue', 'r', 'xkcd:gray')], tr(lambda: mc.to_hex('xkcd:mine')))
+`);
+  assert.equal(out, [
+    "azure text True",
+    "['#069af3', '#90b134', '#f0ffff', '#fa8072', '#1f77b4', '#ff0000', '#929591'] ValueError: Invalid RGBA argument: 'xkcd:mine'", ""].join("\n"));
+});
+
 test("review rows: xkcd text colours kept, hidden table text, arrow vertices edited, ec=None, auto=None per Axes", () => {
   const out = py(pre + `
 from matplotlib.text import Text

@@ -38,13 +38,9 @@ def _font_size(size):
 
 
 def _check_color(color):
-    # (an invalid colour its ValueError, as matplotlib's set_color; one Sagebrush's converter cannot read yet (an
-    # xkcd: name) kept as given, as before)
+    # (an invalid colour its ValueError, as matplotlib's set_color)
     from matplotlib.colors import to_rgba
-    try:
-        to_rgba(color)
-    except NotImplementedError:
-        pass
+    to_rgba(color)
 
 
 def _check(v, ok, what):
