@@ -15,8 +15,10 @@ import { join } from "node:path";
 // (+2 715 / +828); the ceilings at that measurement + 64.  An empty write at a position or the end committing nothing
 // (Nov 28 2026, a Codex audit's finding): measured by CI 23 738 / 8 573 (+103 / +28); the ceilings at that
 // measurement + 64.  A read slot per file read last, bounded, so files open at once don't evict each other (#5377):
-// measured 23 944 / 8 676 (+144 / +89); the ceilings at that measurement + 64)
-const LIMIT_RAW = 24008, LIMIT_GZIP = 8740;
+// measured 23 944 / 8 676 (+144 / +89), and with its review's fixes (another file's slot checked on a fresh stat, a
+// slot kept through a failed read, room made before a fetch) 24 059 / 8 712 (+115 / +36); the ceilings at that
+// measurement + 64)
+const LIMIT_RAW = 24123, LIMIT_GZIP = 8776;
 // (the reviewed inputs: the bridge, its file channel's handler (file-channel.ts, shared with a notebook's project
 // port), the command line's reader, the file channel and a prompt's two requests' wire format; loader.ts and host.ts
 // by type only)

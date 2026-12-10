@@ -5,7 +5,7 @@
 //   bun web/project/test-project-port.mjs
 import { FakeFileSync } from "./file-sync.ts";
 import { projectPort, PROJECT_BOUNDS } from "./project-port.ts";
-import { fileHandler, HELD_FILES } from "../shell/file-channel.ts";
+import { fileHandler, HELD_FILES, HELD_BYTES } from "../shell/file-channel.ts";
 import { attachProjectFiles } from "./notebook-files.ts";
 
 let failures = 0;
@@ -56,7 +56,7 @@ function session(opts = {}) {
     }
     return { rev };
   };
-  return { fs, port, req, readAll, writeAll, wrote, failed };
+  return { fs, port, req, readAll, writeAll, wrote, failed, held: () => h.held() };
 }
 
 // ---- the T10 helper-code example: a module and a data file in subfolders, read lazily
@@ -106,6 +106,70 @@ function session(opts = {}) {
   const r = await read("/course/hw1/a.txt", (await s.req("open", { path: "/course/hw1/a.txt" })).fid, 2);
   ok(r === "a" && s.fs.calls.read === 3, `a file changed elsewhere is fetched again, not served from its old slot (${r}, ${s.fs.calls.read} reads)`);
   ok((await read("/course/hw1/b.txt", B.fid, 2)) === "B" && s.fs.calls.read === 3, `b's slot is kept meanwhile (${s.fs.calls.read} reads)`);
+}
+// (with the listing cached (its default 2 s): going back to a file's slot checks it on a fresh listing, so a change or
+// removal elsewhere is seen as a fetch would see it, and an unchanged file is still not fetched again)
+{
+  const files = async () => {
+    const s = session();
+    s.fs.put("/course/hw1/a.txt", "AAAA");
+    s.fs.put("/course/hw1/b.txt", "BBBB");
+    const A = await s.req("open", { path: "/course/hw1/a.txt" });
+    const B = await s.req("open", { path: "/course/hw1/b.txt" });
+    const read = (path, fid, pos) => s.req("read", { path, fid, pos, max: 1 }).then((b) => (b.error ? b.error : dec(b)));
+    const a = (pos) => read("/course/hw1/a.txt", A.fid, pos), b = (pos) => read("/course/hw1/b.txt", B.fid, pos);
+    return { s, a, b, got: [await a(0), await b(0)] };
+  };
+  let { s, a, b, got } = await files();
+  got.push(await a(1), await b(1));
+  ok(got.join(",") === "A,B,A,B" && s.fs.calls.read === 2, `listing cached: A, B, A, B each fetched once (${got.join(",")}, ${s.fs.calls.read} reads)`);
+  ({ s, a, got } = await files());
+  s.fs.put("/course/hw1/a.txt", "aaaa");
+  got.push(await a(1));
+  ok(got.join(",") === "A,B,a", `listing cached: a file rewritten elsewhere, then read after another: its new bytes, not its slot's (${got.join(",")})`);
+  ({ s, a, got } = await files());
+  await s.fs.trash("course/hw1/a.txt");
+  got.push(await a(1));
+  ok(got.join(",") === "A,B,EBADF", `listing cached: a file removed elsewhere, then read after another: refused, not its slot's bytes (${got.join(",")})`);
+}
+// (a refused or failed read keeps a slot that still holds: the next read of it fetches nothing, within a quota of one file)
+{
+  const s = session({ bounds: { fileBytes: 100, sessionBytes: 4, entries: 100 }, listMs: 0 });
+  s.fs.put("/course/hw1/a.txt", "OLD!");
+  const old = await s.req("open", { path: "/course/hw1/a.txt" });
+  await s.fs.trash("course/hw1/a.txt");
+  ok((await s.req("stat", { path: "/course/hw1/a.txt" })).error === "ENOENT", "the file removed elsewhere");
+  s.fs.put("/course/hw1/a.txt", "NEW!");
+  const now = await s.req("open", { path: "/course/hw1/a.txt" });
+  const read = (fid, pos) => s.req("read", { path: "/course/hw1/a.txt", fid, pos, max: 1 }).then((b) => (b.error ? b.error : dec(b)));
+  const got = [await read(now.fid, 0), await read(old.fid, 0), await read(now.fid, 1)];
+  ok(got.join(",") === "N,EBADF,E" && s.fs.calls.read === 1, `the old descriptor refused (EBADF) keeps the new file's slot (${got.join(",")}, ${s.fs.calls.read} reads)`);
+  const t = session({ bounds: { fileBytes: 100, sessionBytes: 4, entries: 100 }, listMs: 0 });
+  t.fs.put("/course/hw1/a.txt", "ABCD");
+  const A = await t.req("open", { path: "/course/hw1/a.txt" });
+  const list = t.fs.list;
+  const r = [await t.req("read", { path: "/course/hw1/a.txt", fid: A.fid, pos: 0, max: 1 })];
+  t.fs.list = async () => ((t.fs.list = list), Promise.reject(Object.assign(new Error("busy"), { code: "RATE_LIMITED" })));
+  r.push(await t.req("read", { path: "/course/hw1/a.txt", fid: A.fid, pos: 1, max: 1 }));
+  r.push(await t.req("read", { path: "/course/hw1/a.txt", fid: A.fid, pos: 1, max: 1 }));
+  const shown = r.map((x) => (x.error ? x.error : dec(x))).join(",");
+  ok(shown === `A,${r[1].error},B` && !!r[1].error && t.fs.calls.read === 1, `a read whose stat failed keeps the slot: the retry fetches nothing (${shown}, ${t.fs.calls.read} reads)`);
+}
+// (room made before a fetch: the slots held and the file fetched are never more than HELD_BYTES together)
+{
+  const s = session();
+  const big = 40 * 2 ** 20;
+  s.fs.put("/course/hw1/x.bin", new Uint8Array(big));
+  s.fs.put("/course/hw1/y.bin", new Uint8Array(big));
+  const atFetch = [];
+  const read = s.fs.read.bind(s.fs);
+  s.fs.read = (p) => (atFetch.push(s.held()), read(p));
+  for (const name of ["x.bin", "y.bin"]) {
+    const o = await s.req("open", { path: `/course/hw1/${name}` });
+    await s.req("read", { path: `/course/hw1/${name}`, fid: o.fid, pos: 0, max: 1 });
+  }
+  ok(JSON.stringify(atFetch) === "[0,0]" && s.held() === big, `two ${big / 2 ** 20} MiB files: the first's slot dropped before the second is fetched (held at each fetch: ${atFetch}; ${s.held()} B after)`);
+  ok(HELD_BYTES === 64 * 2 ** 20, "the slots' bound: 64 MiB, one file at the read bounds");
 }
 // (the slots' bound: past HELD_FILES files the oldest is dropped, and fetched again when read)
 {

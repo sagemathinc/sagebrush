@@ -418,7 +418,7 @@ export function projectPort(service: FileSync, o: ProjectPortOptions) {
     canon: canonPath,
     check: () => {},
     mutating,
-    ws: () => ({ stat: (p: string) => stat(p) }),
+    ws: () => ({ stat: (p: string, o?: { fresh?: boolean }) => stat(p, !!o?.fresh) }),
     async readCapped(p: string): Promise<{ entry: Entry; content: Uint8Array }> {
       const pp = proj(p);
       const w = pending.get(pp);

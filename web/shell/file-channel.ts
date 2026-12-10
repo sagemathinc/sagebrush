@@ -53,7 +53,8 @@ export function headerOk(h: Header): boolean {
 /** What the file channel's handler uses of a run: a Terminal command's CommandPort, or a notebook's port onto a
  * cocalc.ai project's files (web/project/project-port.ts). */
 export type FilePort = Pick<CommandPort, "live" | "turn" | "canon" | "check" | "mutating" | "readCapped" | "commit" | "mkdir" | "rm" | "mv" | "flush" | "list" | "refuse" | "over" | "limits" | "ledger"> & {
-  ws(): { stat(p: string, o: { admit: CommandPort["check"] }): Promise<unknown> };
+  // (fresh: not from a cache that may lag the file, as a project's listing does; a workspace's stat always is)
+  ws(): { stat(p: string, o: { admit: CommandPort["check"]; fresh?: boolean }): Promise<unknown> };
 };
 
 type Slot = { fid: string; rev: number; bytes: Uint8Array };
@@ -72,7 +73,11 @@ export function fileHandler(port: FilePort) {
   const heldBytes = () => [...slots.values()].reduce((n, s) => n + s.bytes.length, 0);
   let inflight = 0;
   const ws = () => port.ws();
-  const stat = async (p: string): Promise<Entry | undefined> => (p === "/" ? { kind: "folder", fid: "/", rev: 0, size: 0, updated: 0 } : ((await ws().stat(p, { admit: port.check })) as any));
+  const stat = async (p: string, fresh = false): Promise<Entry | undefined> => (p === "/" ? { kind: "folder", fid: "/", rev: 0, size: 0, updated: 0 } : ((await ws().stat(p, { admit: port.check, fresh })) as any));
+  // (the slots other than keep dropped, the oldest first, until they and `extra` more bytes are within the bounds)
+  const trim = (keep: string, extra: number) => {
+    for (const k of slots.keys()) if (k !== keep && (slots.size > HELD_FILES || heldBytes() + extra > HELD_BYTES)) slots.delete(k);
+  };
   // (a data file at p, or the refusal for what is there; a notebook or board is refused in this PR, r1 §4.2)
   const dataFile = (p: string, e: Entry | undefined, missing = "ENOENT"): Entry => {
     if (!e) throw port.refuse(missing, p, missing === "EBADF" ? "the file was removed" : undefined);
@@ -81,21 +86,25 @@ export function fileHandler(port: FilePort) {
     return e;
   };
   // (the bytes of the file at p, which must still be fid: p's slot if its key still holds, else one atomic read into
-  // it, the oldest other slots dropped past the bounds)
+  // it, the oldest other slots dropped first to make room.  A read that goes back to another file's slot checks it on a
+  // fresh stat, as fresh as the fetch it saves (#5377); a slot is dropped only when a stat shows it stale, never for a
+  // refusal of another descriptor or a failed stat)
   const bytesOf = async (p: string, fid: string): Promise<{ rev: number; bytes: Uint8Array }> => {
+    const st = await stat(p, slots.has(p) && [...slots.keys()].pop() !== p);
     const was = slots.get(p);
-    slots.delete(p);
-    const e = dataFile(p, await stat(p), "EBADF");
+    if (was && (st?.kind !== "file" || st.fid !== was.fid || (st.rev ?? 0) !== was.rev)) slots.delete(p);
+    const e = dataFile(p, st, "EBADF");
     if (e.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
-    let slot = was && was.fid === fid && was.rev === (e.rev ?? 0) ? was : null;
+    let slot = slots.get(p);
     if (!slot) {
+      trim(p, e.size ?? 0);
       const r = await port.readCapped(p);
       if (r.entry.fid !== fid) throw port.refuse("EBADF", p, "the file was removed");
       slot = { fid, rev: r.entry.rev ?? 0, bytes: r.content };
     }
     slots.delete(p);
     slots.set(p, slot);
-    for (const k of slots.keys()) if (k !== p && (slots.size > HELD_FILES || heldBytes() > HELD_BYTES)) slots.delete(k);
+    trim(p, 0);
     return slot;
   };
   const alive = (p: string) => {
