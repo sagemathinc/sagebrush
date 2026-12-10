@@ -476,3 +476,15 @@ f <- function(d) as.character(d, format = NA); f(as.Date(1))
 as.character(as.Date(0), tz = "UTC")
 as.character(as.Date(0), form = "%Y")
 as.character(as.Date(0), format.x = "%Y")
+#-- as-character-date-digits-twice
+as.character(as.Date(0), digits = 1, digits = 2, format = "%Y")
+#-- as-character-date-digits-twice-dots
+f <- function(...) as.character(as.Date(0), digits = 1, ...); f(digits = 2, format = "%Y")
+#-- as-character-date-outdec-twice
+as.character(as.Date(0), OutDec = ".", OutDec = ".", format = "%Y")
+#-- as-character-date-digits-partial-twice
+as.character(as.Date(0), dig = 1, di = 2, format = "%Y")
+#-- as-character-date-digits-once
+as.character(as.Date(0), dig = 1, digits = 2, format = "%Y")
+as.character(as.Date(0), tz = 1, tz = 2)
+as.character(as.Date(0), digits = 1, OutDec = ".", d = 2)
